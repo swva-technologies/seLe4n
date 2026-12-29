@@ -25,3 +25,7 @@ gitleaks-report*.json
 # CI timing/trace telemetry artifacts produced by scripts/ci_capture_timing.sh
 # (uploaded as workflow artifacts in CI; should never be committed).
 .ci-artifacts/
+
+# The codebase map is generated, never committed (scripts/generate_codebase_map.py);
+# CI publishes it at each push to main as the `codebase-map` artifact.
+/docs/codebase_map.json

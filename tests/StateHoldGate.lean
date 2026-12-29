@@ -20,6 +20,12 @@ the committing exports; compares the holds with `StateHoldPins.pinnedHolds`
 both ways; fails on any closure application it cannot decide; and fails unless
 every planted witness (`StateHoldWitnesses`) is reported.
 
+A value that cannot hold the state but is a part of one, such as the object
+store, counts too where it is written while it or its parent stays live.  A
+part that shares a closed constant or a value an extern keeps is not covered:
+boot copies such tables before they enter the state, and the QEMU heap gate
+measures the first write.
+
 It links only Lean and the analysis: the kernel's environment is loaded at run
 time from the reachability census's `.olean` (built in Tier 1), whose own
 `committingExports` gives the roots, so the roots and the census are one answer.
@@ -66,8 +72,17 @@ unsafe def main (args : List String) : IO UInt32 := do
   if args.contains "--constructs" then
     for row in SeLe4n.Testing.StateHoldWitnesses.constructRows do
       IO.println s!"| `{row.tag}` | {row.rule} | {row.witness} | {if tags.contains row.tag then "yes" else "no"} |"
+  -- the reference cells used linearly, over the code every export reaches (a
+  -- read-only export can break the discipline as well as a committing one)
+  let exports := env.constants.toList.filterMap fun (n, _) =>
+    if n.components.any (· == `SeLe4n) && (getExportNameFor? env n).isSome then some n else none
+  let ((linear, refFails), _) ← (refDiscipline (irClosure env exports.toArray)).toIO coreCtx { env }
+  IO.println s!"reference cells holding the state, used linearly: {linear.toList}"
+  for f in refFails do failures := failures.push s!"reference cell discipline: {f}"
+  let linear := if refFails.isEmpty then linear else {}
   let act : CoreM Report :=
     analyseDecls decls (roots.foldl (·.insert ·) {}) (fun n => Lean.Compiler.LCNF.getMonoDecl? n)
+      (linearRefs := linear)
   let (r, _) ← act.toIO coreCtx { env }
   -- every partial derivation the kernel's run took has a row, and every row's witness ran
   let partialTags := r.partials.foldl (fun (m : Std.HashMap String Nat) e =>

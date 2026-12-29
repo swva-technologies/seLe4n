@@ -636,22 +636,34 @@ pub unsafe fn zero_normal_memory(base: usize, len: usize) {
         unsafe { core::ptr::write_bytes(base as *mut u8, 0, head) };
     }
     let mut at = base.wrapping_add(head);
-    // Four blocks a step while four fit: a page is 16 steps rather than 64.
-    let quad = block.wrapping_mul(4);
-    for _ in 0..blocks.checked_div(quad).unwrap_or(0) {
+    // Eight blocks a step while eight fit: a page of 64-byte blocks is 8 steps
+    // rather than 64.  The asm advances `at` itself, one add per block, so the
+    // step needs no address registers of its own.
+    let eight = block.wrapping_mul(8);
+    for _ in 0..blocks.checked_div(eight).unwrap_or(0) {
         #[cfg(target_arch = "aarch64")]
-        // SAFETY: four `block`-aligned blocks of the caller's Normal range,
-        // each wholly inside it (`zva_plan`).
+        // SAFETY: eight `block`-aligned blocks of the caller's Normal range,
+        // each wholly inside it (`zva_plan`); `at` ends one step further on.
         unsafe {
             core::arch::asm!(
-                "dc zva, {0}",
-                "dc zva, {1}",
-                "dc zva, {2}",
-                "dc zva, {3}",
-                in(reg) at,
-                in(reg) at.wrapping_add(block),
-                in(reg) at.wrapping_add(2 * block),
-                in(reg) at.wrapping_add(3 * block),
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                "dc zva, {at}",
+                "add {at}, {at}, {block}",
+                at = inout(reg) at,
+                block = in(reg) block,
                 options(nostack, preserves_flags)
             );
         }
@@ -659,11 +671,11 @@ pub unsafe fn zero_normal_memory(base: usize, len: usize) {
         #[cfg(not(target_arch = "aarch64"))]
         // SAFETY: as for the head.
         unsafe {
-            core::ptr::write_bytes(at as *mut u8, 0, quad);
+            core::ptr::write_bytes(at as *mut u8, 0, eight);
+            at = at.wrapping_add(eight);
         }
-        at = at.wrapping_add(quad);
     }
-    for _ in 0..(blocks % quad.max(1)).checked_div(block).unwrap_or(0) {
+    for _ in 0..(blocks % eight.max(1)).checked_div(block).unwrap_or(0) {
         #[cfg(target_arch = "aarch64")]
         // SAFETY: a `block`-aligned block of the caller's Normal range,
         // wholly inside it (`zva_plan`).

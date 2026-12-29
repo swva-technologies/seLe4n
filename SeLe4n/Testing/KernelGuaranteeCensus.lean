@@ -1852,6 +1852,7 @@ def concurrencyGuarantees : List Name := [
 
 /-- Architecture: register decode, exceptions, interrupts, VSpace and TLB. -/
 def architectureGuarantees : List Name := [
+  ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
   ``SeLe4n.Kernel.Architecture.pageTableMap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.tableRefsRecorded.unique,

@@ -677,10 +677,9 @@ says whether the owner still runs, and the registers cannot be read inside the
 pure step; the entry lock is what keeps the two one critical section.  A raw id
 naming no core, and a core with nothing to release, cost one state read. -/
 def releaseSwitchedFpOwnerOnCore (c : CoreId) : BaseIO Unit := do
-  let st ← Platform.FFI.getKernelState
-  match Architecture.fpReleaseNeeded st c with
-  | none => pure ()
-  | some _ =>
+  let needed ← Platform.FFI.modifyGetKernelState fun st =>
+    ((Architecture.fpReleaseNeeded st c).isSome, st)
+  if !needed then pure () else do
     -- WS-ZA ZA6.31: the owner's saved context is taken out of its TCB first
     -- (`fpTakeOwnerCell`), so the capture is handed the one reference to it and
     -- rewrites it in place; the release then writes it back

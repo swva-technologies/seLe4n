@@ -2857,6 +2857,31 @@ holds no pool. -/
   | some (.asidPool p) => some p
   | _ => none
 
+/-- WS-SX SX53.4: **a key holding no ASID pool has no pool object.** -/
+theorem SystemState.asidPoolAt?_eq_none_of (st : SystemState) {x : SeLe4n.ObjId}
+    (h : ∀ p, st.objects[x]? ≠ some (.asidPool p)) : st.asidPoolAt? x = none := by
+  unfold SystemState.asidPoolAt?
+  cases hx : st.objects[x]? with
+  | none => rfl
+  | some v => cases v <;> first | rfl | exact absurd hx (h _)
+
+/-- WS-SX SX53.4: **a write of an object that is no ASID pool, at a key holding
+none, keeps every pool object.** -/
+theorem SystemState.asidPoolAt?_insert_of_not_pool (st : SystemState) (o : SeLe4n.ObjId)
+    (ob : KernelObject) (h0 : ∀ p, st.objects[o]? ≠ some (.asidPool p))
+    (h1 : ∀ p, ob ≠ .asidPool p) (x : SeLe4n.ObjId) :
+    ({ st with objects := st.objects.insert o ob } : SystemState).asidPoolAt? x =
+      st.asidPoolAt? x := by
+  by_cases e : o = x
+  · subst e
+    rw [SystemState.asidPoolAt?_eq_none_of st h0]
+    refine SystemState.asidPoolAt?_eq_none_of _ (fun p hp => h1 p ?_)
+    rw [ObjectStore.getElem?_insert', ite_eq_left (beq_self_eq_true _)] at hp
+    exact Option.some.inj hp
+  · unfold SystemState.asidPoolAt?
+    dsimp only
+    rw [ObjectStore.getElem?_insert', ite_eq_right (fun h => e (eq_of_beq h))]
+
 /-- WS-SX SX53.2 part 8: **pool `p'` binds within pool `p`**: it was made for
 the same slot, and each entry of `p'` that names a root names it in `p`.  An
 entry cleared (seL4's `deleteASID`) keeps a pool within itself. -/
@@ -3075,6 +3100,38 @@ theorem SystemState.asidLookup_of_poolsBindWithin {st st' : SystemState}
         exact hE a r h
       · rw [ite_eq_right hs] at h; cases h
 
+/-- WS-SX SX53.4: **a step that only frees table slots and binds within each
+pool binds no ASID it did not bind** (an ASID pool's delete frees its slot). -/
+theorem SystemState.asidLookup_of_poolsBindWithin_sub {st st' : SystemState}
+    (hT : ∀ k o, st'.asidPools.poolAt? k = some o → st.asidPools.poolAt? k = some o)
+    (hP : SystemState.poolsBindWithin st st')
+    {a : SeLe4n.ASID} {r : SeLe4n.ObjId} (h : st'.asidLookup a = some r) :
+    st.asidLookup a = some r := by
+  unfold SystemState.asidLookup SystemState.asidPoolView at h ⊢
+  split at h
+  · cases h
+  rename_i hV
+  rw [ite_eq_right hV]
+  cases hK : st'.asidPools.poolAt? a.poolSlot with
+  | none => rw [hK] at h; cases h
+  | some oid =>
+    rw [hK] at h
+    rw [hT _ _ hK]
+    dsimp only at h ⊢
+    cases hO : st'.asidPoolAt? oid with
+    | none => rw [hO] at h; cases h
+    | some p' =>
+      rw [hO] at h
+      dsimp only at h
+      obtain ⟨p, hp, hS, hE⟩ := hP oid p' hO
+      rw [hp]
+      dsimp only
+      by_cases hs : p'.slot = a.poolSlot
+      · rw [ite_eq_left hs] at h
+        rw [ite_eq_left (hS ▸ hs)]
+        exact hE a r h
+      · rw [ite_eq_right hs] at h; cases h
+
 /-- **A bound ASID's slot holds a pool, and it is not `ASID.invalid`.** -/
 theorem SystemState.asidPoolView_of_lookup {st : SystemState} {a : SeLe4n.ASID}
     {oid : SeLe4n.ObjId} (h : st.asidLookup a = some oid) :
@@ -3234,6 +3291,26 @@ writes the object table; the index, index set and type table are ghosts
     SystemState :=
   withFreshBookkeeping (withObjectInserted st id obj) id obj.objectType
 
+/-- The state a store over a held id that changes the id's kind (or stores a
+root) leaves, given what the old table said: whether the id was held
+(`present`) and whether the kind is kept (`keeps`).  Out of line and handed
+both reads, so they run before the write: a read after it would keep the old
+table live, and the write would copy it. -/
+@[noinline] def storeObjectRekinded (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject)
+    (present keeps : Bool) : SystemState :=
+  { st with
+      objects := st.objects.insertNoResize id obj
+      objectIndexGhost :=
+        if present then st.objectIndexGhost
+        else SeLe4n.Erased.mk (id :: st.objectIndex)
+      objectIndexSetGhost :=
+        if present then st.objectIndexSetGhost
+        else SeLe4n.Erased.mk (st.objectIndexSet.insert id)
+      lifecycle :=
+        if keeps then st.lifecycle
+        else { objectTypesGhost :=
+          SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id obj.objectType) } }
+
 /-- WS-ZA ZA1.4: the compiled `storeObject`.  When the store changes only
 `objects` (`storeLeavesIndexAndTypes`), only `objects` is written: one record
 update over an exclusively owned state, so the object table is written in place.
@@ -3249,24 +3326,12 @@ def storeObjectImpl (id : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
       .ok ((), { st with objects := st.objects.insertNoResize id obj })
     else if storeIsFresh st id then .ok ((), storeFresh st id obj)
     else
-    .ok ((), {
-      st with
-        objects := st.objects.insertNoResize id obj
-        objectIndexGhost :=
-          if (st.objects[id]?).isSome then st.objectIndexGhost
-          else SeLe4n.Erased.mk (id :: st.objectIndex)
-        objectIndexSetGhost :=
-          if (st.objects[id]?).isSome then st.objectIndexSetGhost
-          else SeLe4n.Erased.mk (st.objectIndexSet.insert id)
-        lifecycle :=
-          if storeKeepsKind st id obj.objectType then st.lifecycle
-          else { objectTypesGhost :=
-            SeLe4n.Erased.mk (st.lifecycle.objectTypes.insert id obj.objectType) }
-    })
+    .ok ((), storeObjectRekinded st id obj (st.objects[id]?).isSome
+      (storeKeepsKind st id obj.objectType))
 
 @[csimp] theorem storeObject_eq_impl : @storeObject = @storeObjectImpl := by
   funext id obj st
-  unfold storeObject storeObjectImpl
+  unfold storeObject storeObjectImpl storeObjectRekinded
   by_cases h : storeLeavesIndexAndTypes st id obj.objectType = true
   · rw [ite_eq_left h]
     simp only [storeLeavesIndexAndTypes, Bool.and_eq_true] at h
@@ -3317,9 +3382,11 @@ set already hold the id.  Out of line, and a state rather than a result, so no
 caller builds the result's cells (`storeObjectPresentImpl`). -/
 @[noinline] def storeObjectPresentState (id : SeLe4n.ObjId) (obj : KernelObject)
     (st : SystemState) : SystemState :=
-  if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
-  else withKindRecorded (withObjectWritten st id obj)
-    (storeKeepsKind st id obj.objectType) id obj.objectType
+  -- the kind check reads the object table, so it runs before the write: a read
+  -- after it would keep the old table live and the write would copy it
+  let keeps := storeKeepsKind st id obj.objectType
+  if keeps && obj.objectType != .vspaceRoot then withObjectWritten st id obj
+  else withKindRecorded (withObjectWritten st id obj) keeps id obj.objectType
 
 /-- `storeObjectPresent` as compiled: a success over the written state, inline,
 so a caller that matches on it reads the state and builds no result. -/
@@ -3331,9 +3398,13 @@ so a caller that matches on it reads the state and builds no result. -/
   funext id obj st h
   unfold storeObjectPresent storeObjectPresentImpl storeObjectPresentState
   rw [storeObject_eq_impl]
-  unfold storeObjectImpl
+  unfold storeObjectImpl storeObjectRekinded
   have hF : storeIsFresh st id = false := by
     simpa [storeIsFresh, Option.isNone_iff_eq_none, Option.isSome_iff_ne_none] using h
+  have hC : (storeKeepsKind st id obj.objectType && obj.objectType != .vspaceRoot) =
+      storeLeavesIndexAndTypes st id obj.objectType := by
+    unfold storeLeavesIndexAndTypes; exact Bool.and_comm _ _
+  simp only [hC]
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
   · simp only [h1, ↓reduceIte, withObjectWritten]
   · simp only [h1, hF, h, Bool.false_eq_true, ↓reduceIte, withObjectWritten, withKindRecorded]
@@ -8520,7 +8591,7 @@ theorem storeObject_cnode_eq_storeCNodeWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.cnode (f cn)).objectType = .cnode from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -8604,7 +8675,7 @@ theorem storeObject_tcb_eq_storeTcbWith {st : SystemState} {id : SeLe4n.ObjId} {
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.tcb (f t)).objectType = .tcb from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -8640,7 +8711,7 @@ theorem storeObject_reply_eq_storeReplyWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.reply (f r)).objectType = .reply from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -9034,7 +9105,7 @@ theorem storeObject_frame_eq_storeFrameWith {st : SystemState} {id : SeLe4n.ObjI
   split
   · next hL =>
     rw [storeObject_eq_impl]
-    unfold storeObjectImpl modifyObject
+    unfold storeObjectImpl storeObjectRekinded modifyObject
     rw [show (KernelObject.frame (f fr)).objectType = .frame from rfl, ite_eq_left hL,
       ObjectStore.modify_of_getElem? h,
       ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -9080,7 +9151,7 @@ theorem storeObject_pageTable_eq_storePageTableWith {st : SystemState} {id : SeL
   rw [h]
   dsimp only
   rw [storeObject_eq_impl]
-  unfold storeObjectImpl modifyObject
+  unfold storeObjectImpl storeObjectRekinded modifyObject
   rw [show (KernelObject.pageTable (f t)).objectType = .pageTable from rfl, ite_eq_left hL,
     ObjectStore.modify_of_getElem? h,
     ObjectStore.insert_eq_insertNoResize_of_getElem? h]
@@ -9199,18 +9270,15 @@ theorem updateTcb_objects_ne (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB
 /-- WS-SX SX53.2 part 8: **the typed TCB write rewrites no ASID pool**: it
 writes a thread over a thread, or nothing. -/
 theorem updateTcb_asidPoolAt? (st : SystemState) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
-    (hInv : st.objects.invExt) (x : SeLe4n.ObjId) :
+    (x : SeLe4n.ObjId) :
     (st.updateTcb tid f).asidPoolAt? x = st.asidPoolAt? x := by
-  by_cases h : tid.toObjId = x
-  · subst h
-    cases hT : st.getTcb? tid with
-    | none => rw [updateTcb_eq_self_of_none hT]
-    | some t =>
-      have hO := (getTcb?_eq_some_iff st tid t).mp hT
-      unfold asidPoolAt?
-      rw [updateTcb_eq_of_some hT]
-      rw [ObjectStore.getElem?_insert_self st.objects tid.toObjId _ hInv, hO]
-  · unfold asidPoolAt?; rw [updateTcb_objects_ne st tid f x h hInv]
+  cases hT : st.getTcb? tid with
+  | none => rw [updateTcb_eq_self_of_none hT]
+  | some t =>
+    have hO := (getTcb?_eq_some_iff st tid t).mp hT
+    rw [updateTcb_eq_of_some hT]
+    exact asidPoolAt?_insert_of_not_pool st _ _ (fun p hp => by rw [hO] at hp; cases hp)
+      (fun p hp => by cases hp) x
 
 /-- WS-UC UC2: `updateTcb` keeps the object count — it rewrites a stored TCB in
 place or leaves the table as it is. -/

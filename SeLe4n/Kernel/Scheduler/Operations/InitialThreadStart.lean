@@ -74,9 +74,22 @@ def initialThreadStartable (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
 
 /-- **WS-BP BP7.11**: start `tid` — mark it `.Ready`, then the kernel model's
 own enqueue on its home core. -/
-def startInitialThreadOnCore (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+noncomputable def startInitialThreadOnCore (st : SystemState) (tid : SeLe4n.ThreadId) :
+    SystemState :=
   enqueueRunnableOnCore (st.updateTcb tid fun t => { t with threadState := .Ready })
     (determineTargetCore st tid) tid
+
+/-- **The compiled `startInitialThreadOnCore`**: the home core is read before
+the thread's state is written, so the write takes the last reference to the
+state and writes the object table in place.  The specification reads the core
+from `st` after the write, which left the table shared and copied the whole
+boot-sized store once per started thread. -/
+def startInitialThreadOnCoreImpl (st : SystemState) (tid : SeLe4n.ThreadId) : SystemState :=
+  let core := determineTargetCore st tid
+  enqueueRunnableOnCore (st.updateTcb tid fun t => { t with threadState := .Ready }) core tid
+
+@[csimp] theorem startInitialThreadOnCore_eq_impl :
+    @startInitialThreadOnCore = @startInitialThreadOnCoreImpl := rfl
 
 /-- **WS-BP BP7.11**: what `initialThreadStartable` says, as facts. -/
 theorem initialThreadStartable_spec {st : SystemState} {tid : SeLe4n.ThreadId}

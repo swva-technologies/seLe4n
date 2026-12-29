@@ -916,7 +916,15 @@ pub fn is_boot_cacheable_range(base: u64, size: u64) -> bool {
             RAM_EXTENSIONS[i].1.load(Ordering::Relaxed),
         );
     }
-    boot_cacheable_range_for(base, size, &extensions[..recorded], &image_layout())
+    let extensions = &extensions[..recorded];
+    // A thread page lies at or above the reserved extent's end, where no
+    // guard page is (`boot_cacheable_range_for` returns there before reading
+    // the layout): answer it without building the layout, which the compiler
+    // otherwise computes ahead of the branch on every call.
+    if base >= KERNEL_RESERVED_END {
+        return ram_range_covered(base, size, extensions);
+    }
+    boot_cacheable_range_for(base, size, extensions, &image_layout())
 }
 
 /// **PR #904 (`v0.36.41`)**: [`is_boot_cacheable_range`] over a given layout —

@@ -134,13 +134,12 @@ theorem threadSlotCopied_threadSlotsDrawnFrom {st : SystemState} {tid : SeLe4n.T
 
 /-- WS-SX SX53.2 part 8: **a slot copy binds what it bound**, through the same
 pool objects. -/
-theorem threadSlotCopied_asidBindingsSub {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
-    (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
+theorem threadSlotCopied_asidBindingsSub (st : SystemState) (tid : SeLe4n.ThreadId) (slot : SeLe4n.Slot)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) :
     SystemState.asidBindingsSub st (threadSlotCopied st tid slot srcCNode srcSlot rights data) :=
   .of_pools_eq (threadSlotCopied_asidPools st tid slot srcCNode srcSlot rights data)
     (SystemState.asidPoolView_congr (threadSlotCopied_asidPools st tid slot srcCNode srcSlot rights data)
-      (threadSlotCopied_asidPoolAt? hObjInv hT slot srcCNode srcSlot rights data))
+      (threadSlotCopied_asidPoolAt? st tid slot srcCNode srcSlot rights data))
 
 /-- **An object a slot copy leaves that is neither a CNode nor a thread is the
 object the pre-state held there**: the copy writes the thread and derivation
@@ -204,7 +203,7 @@ theorem threadSlotCopied_preserves_liveMappingsRecorded {st : SystemState}
   refine SystemState.liveMappingsRecorded.of_shrink (fun rid r' hR => ?_)
     (SystemState.mappingRecordsKept.of_fwd (fun r cap hc hm => ?_) (fun fid f hf => ?_))
     (threadSlotCopied_threadSlotsDrawnFrom hObjInv hT slot srcCNode srcSlot rights data)
-    (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)
+    (threadSlotCopied_asidBindingsSub _ _ slot srcCNode srcSlot rights data)
     (fun hTR => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hTR hFall
       (fun _ pt hp => ⟨pt, threadSlotCopied_objects_pageTable hObjInv hT slot srcCNode srcSlot
         rights data hp, rfl⟩))

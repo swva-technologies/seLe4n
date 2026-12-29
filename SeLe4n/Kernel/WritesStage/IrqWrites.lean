@@ -15,7 +15,7 @@ Putting a line at `IRQSignal` or `IRQInactive` (`setIrqLineSignal`, in
 `DeleteWrites`) records the controller's one mask write; `seL4_IRQControl_Get`
 makes that write and then installs the handler capability, which records
 nothing.  A handler's bind over a plain delete records nothing; over a
-notification capability it runs the zombie delete (≤ 500), and so does the
+notification capability it runs the zombie delete (≤ 1,020), and so does the
 clear.
 -/
 
@@ -66,20 +66,22 @@ theorem irqHandlerSetNotificationPerform {k : Nat} (line : Nat) (src : CSpaceAdd
   unfold Kernel.irqHandlerSetNotificationPerform
   exact of_ledger_eq (by simp) (by simp)
 
-/-- **A handler's bind over a notification capability appends at most 500
+/-- **A handler's bind over a notification capability appends at most 1,020
 writes**: the zombie delete of the node slot, then the copy. -/
 theorem irqHandlerSetNotificationOverFinalPerform (ec : Concurrency.CoreId)
-    (hP : ∀ w, w.teardownShape → P w) (line : Nat) (src : CSpaceAddr) (st : SystemState) :
-    WritesStage P 500 st (Kernel.irqHandlerSetNotificationOverFinalPerform ec line src st) := by
+    (hP : ∀ w, w.teardownShape → P w) (line : Nat) (src : CSpaceAddr) (st : SystemState)
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity) :
+    WritesStage P 1020 st (Kernel.irqHandlerSetNotificationOverFinalPerform ec line src st) := by
   unfold Kernel.irqHandlerSetNotificationOverFinalPerform
-  exact (zombieDeleteRun ec hP (irqNodeAddr line).cnode (irqNodeAddr line).slot st).trans
+  exact (zombieDeleteRun ec hP (irqNodeAddr line).cnode (irqNodeAddr line).slot st hW).trans
     (of_ledger_eq (k := 0) (by simp) (by simp))
 
-/-- **`seL4_IRQHandler_SetNotification` appends at most 500 writes.** -/
+/-- **`seL4_IRQHandler_SetNotification` appends at most 1,020 writes.** -/
 theorem irqHandlerSetNotification (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     {line : Nat} {src : CSpaceAddr} {st st' : SystemState}
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.irqHandlerSetNotification ec line src st = .ok ((), st')) :
-    WritesStage P 500 st st' := by
+    WritesStage P 1020 st st' := by
   unfold Kernel.irqHandlerSetNotification at h
   repeat' split at h
   all_goals first
@@ -87,17 +89,18 @@ theorem irqHandlerSetNotification (ec : Concurrency.CoreId) (hP : ∀ w, w.teard
     | (simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h; subst h;
        first
         | exact irqHandlerSetNotificationPerform line src st
-        | exact irqHandlerSetNotificationOverFinalPerform ec hP line src st)
+        | exact irqHandlerSetNotificationOverFinalPerform ec hP line src st hW)
 
-/-- **`seL4_IRQHandler_Clear` appends at most 500 writes**: the node slot's
+/-- **`seL4_IRQHandler_Clear` appends at most 1,020 writes**: the node slot's
 finalising delete. -/
 theorem irqHandlerClear (ec : Concurrency.CoreId) (hP : ∀ w, w.teardownShape → P w)
     {line : Nat} {st st' : SystemState}
-    (h : Kernel.irqHandlerClear ec line st = .ok ((), st')) : WritesStage P 500 st st' := by
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
+    (h : Kernel.irqHandlerClear ec line st = .ok ((), st')) : WritesStage P 1020 st st' := by
   unfold Kernel.irqHandlerClear at h
   split at h
   · cases h
-  · exact cspaceDeleteSlotZombie ec hP h
+  · exact cspaceDeleteSlotZombie ec hP hW h
 
 end WritesStage
 

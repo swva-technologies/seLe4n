@@ -92,7 +92,7 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
     · rw [ite_eq_right (by omega), ite_eq_right hc, ite_eq_right hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
-def stackOf (n : Nat) (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) : WordVec n :=
+noncomputable def stackOf (n : Nat) (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) : WordVec n :=
   WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word) h
 
 theorem stackIds_stackOf {n : Nat} (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
@@ -553,7 +553,7 @@ theorem toUInt32_size_toNat {base size : Nat} {present : SeLe4n.ObjId → Bool}
 /-- **The pool of the range `[base, base + size)`**, its stack and its bytes
 handed in, each equal to the range's ids that `present` does not hold
 (`rangeFreeIds`, `rangeMember`): what lets a builder compute them in loops. -/
-def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
+noncomputable def ofRangeWith (base size : Nat) (fits : base + size < 2 ^ 32) (hw : 8 * size < USize.size)
     (present : SeLe4n.ObjId → Bool) (free : Array SeLe4n.ObjId) (member : ByteArray)
     (hF : free = (rangeFreeIds base size present).toArray)
     (hM : member = rangeMember base size present) : ObjIdPool where

@@ -114,10 +114,12 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.retypeWindowSlotsRefusalW",
     "SeLe4n.Kernel.untypedRetypeWindowCode",
     "SeLe4n.Model.ObjIdPool.popNW"]),
-  -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer)
+  -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer); a pool's
+  -- delete releases each entry once (seL4's `deleteASIDPool`)
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
-    "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop"]),
+    "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop",
+    "SeLe4n.Kernel.asidPoolReleaseWordLoop"]),
   -- one run leader a turn: a wait ring holds at most one per priority
   (.turns ``WaitRing.maxPrio, [
     "SeLe4n.Kernel.WaitRing.walkOCode"]),
