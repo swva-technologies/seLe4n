@@ -189,6 +189,34 @@ theorem poolAt?_makePool_ne (t : AsidPoolTable) {k j : Nat} (oid : SeLe4n.ObjId)
     simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD, ite_eq_right h]
   · rw [dite_eq_right hj, dite_eq_right hj]
 
+/-- **Free slot `k`**, in place (seL4's `armKSASIDTable[k] = NULL`, written by
+`deleteASIDPool`): the slot's word zeroed.  A slot past the table is left as it
+is. -/
+@[inline] def clearSlot (t : AsidPoolTable) (k : Nat) : AsidPoolTable :=
+  t.setD k 0
+
+/-- **The slots after slot `k` is freed**: slot `k` names no pool, and every
+other slot is as it was. -/
+theorem poolAt?_clearSlot (t : AsidPoolTable) (k j : Nat) :
+    (t.clearSlot k).poolAt? j = if k = j then none else t.poolAt? j := by
+  unfold poolAt? poolWord clearSlot
+  by_cases hj : j < asidPoolCount
+  · rw [dite_eq_left hj, dite_eq_left hj]
+    simp only [SeLe4n.WordVec.getElem_eq_get, SeLe4n.WordVec.get_setD]
+    by_cases h : k = j
+    · subst h; simp [asidEntryRoot?]
+    · simp [h]
+  · rw [dite_eq_right hj, dite_eq_right hj]
+    by_cases h : k = j <;> simp [h, asidEntryRoot?]
+
+/-- A slot the freed table names a pool in named it before. -/
+theorem poolAt?_of_clearSlot {t : AsidPoolTable} {k j : Nat} {o : SeLe4n.ObjId}
+    (h : (t.clearSlot k).poolAt? j = some o) : t.poolAt? j = some o := by
+  rw [poolAt?_clearSlot] at h
+  split at h
+  · cases h
+  · exact h
+
 end AsidPoolTable
 
 /-- **The root ASID `a`'s entry names in array `e`**, `none` for an empty

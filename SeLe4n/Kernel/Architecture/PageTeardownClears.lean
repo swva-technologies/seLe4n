@@ -57,10 +57,12 @@ theorem teardownWellFormed_of_tables_eq {st st' : SystemState}
   rw [hO, SystemState.asidLookup_of_objects_eq hA hO]
   exact h3
 
-/-- **A step that binds every ASID as before and keeps every address-space root
-keeps the state well formed**: the VSpace bundle reads nothing else. -/
-theorem teardownWellFormed_of_roots_eq {st st' : SystemState} (hInv : st'.objects.invExt)
-    (hA : st'.asidLookup = st.asidLookup)
+/-- **A step that binds no ASID anew and keeps every address-space root keeps
+the state well formed**: the VSpace bundle reads nothing else, and each binding
+it reads after the step held before it (WS-SX SX53.4: an ASID pool's delete
+unbinds). -/
+theorem teardownWellFormed_of_roots_sub {st st' : SystemState} (hInv : st'.objects.invExt)
+    (hA : ∀ a o, st'.asidLookup a = some o → st.asidLookup a = some o)
     (hR : ∀ (oid : SeLe4n.ObjId) (r : VSpaceRoot),
       st'.objects[oid]? = some (KernelObject.vspaceRoot r) ↔
         st.objects[oid]? = some (KernelObject.vspaceRoot r))
@@ -71,17 +73,26 @@ theorem teardownWellFormed_of_roots_eq {st st' : SystemState} (hInv : st'.object
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
     Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
-  obtain ⟨-, c2, ⟨c3a, c3c, c3d⟩, c4, c5, -, c7⟩ := h3
+  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7⟩ := h3
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
-    fun o r h => c2 o r ((hR _ _).1 h), ⟨fun a o hT => ?_, by rw [hA]; exact c3c,
+    fun o r h => c2 o r ((hR _ _).1 h), ⟨fun a o hT => ?_, SystemState.asidLookup_invalid _,
       fun o r h hv => c3d o r ((hR _ _).1 h) hv⟩,
     fun o r v p q h => c4 o r v p q ((hR _ _).1 h),
     fun o r v p q h => c5 o r v p q ((hR _ _).1 h),
     Architecture.vspaceCrossAsidIsolation_holds _,
     fun o r v p q h => c7 o r v p q ((hR _ _).1 h)⟩
-  rw [hA] at hT
-  obtain ⟨r, hr, ha⟩ := c3a a o hT
+  obtain ⟨r, hr, ha⟩ := c3a a o (hA a o hT)
   exact ⟨r, (hR _ _).2 hr, ha⟩
+
+/-- **A step that binds every ASID as before and keeps every address-space root
+keeps the state well formed**: the VSpace bundle reads nothing else. -/
+theorem teardownWellFormed_of_roots_eq {st st' : SystemState} (hInv : st'.objects.invExt)
+    (hA : st'.asidLookup = st.asidLookup)
+    (hR : ∀ (oid : SeLe4n.ObjId) (r : VSpaceRoot),
+      st'.objects[oid]? = some (KernelObject.vspaceRoot r) ↔
+        st.objects[oid]? = some (KernelObject.vspaceRoot r))
+    (h : teardownWellFormed st) : teardownWellFormed st' :=
+  teardownWellFormed_of_roots_sub hInv (fun a o hT => by rw [← hA]; exact hT) hR h
 
 /-- **Every root after a step was a root before it, with no more**: the same
 ASID, no address mapped to a new entry, no leaf entry valid after the step

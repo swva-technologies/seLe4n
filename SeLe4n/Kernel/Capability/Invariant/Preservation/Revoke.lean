@@ -198,16 +198,8 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
   obtain ⟨hI', -, -, hCdt, hW⟩ := retireFinalObject_frame ec target finalWord st h.2.2.2.2.1
   rcases retireFinalObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨hT, hAdm, hTk, -⟩
   · rw [hE]
-    have hB : capabilityInvariantBundle
-        { st with cdt := st.cdt.withCarves (leftObjectCarves st finalWord) } := by
-      unfold leftObjectCarves
-      split
-      · refine ⟨h.1, h.2.1, h.2.2.1, h.2.2.2.1, h.2.2.2.2.1, h.2.2.2.2.2.1,
-          ⟨CapDerivationTree.linksAgree_withCarves.mpr h.2.2.2.2.2.2.1.1, h.2.2.2.2.2.2.1.2⟩, ?_⟩
-        exact SystemState.TreeShapeOver.retireRecord hShape _
-      · rw [CapDerivationTree.withCarves_id]; exact h
-    exact capabilityInvariantBundle_of_objects_and_cdt_eq hB rfl rfl
-  have hCdtX : st.cdt.withCarves (finalRetireCarves st target finalWord) =
+    exact capabilityInvariantBundle_of_objects_and_cdt_eq h rfl rfl
+  have hCdtX : st.cdt.withCarves (finalRetireCarves st target) =
       st.cdt.withCarves (·.retire ⟨target⟩) := by rw [finalRetireCarves, ite_eq_left hTk]
   rw [hCdtX] at hCdt
   generalize hX : (⟨target⟩ : SeLe4n.ObjId) = x at hNamed hAdm hW hCdt
@@ -224,13 +216,14 @@ theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.
     rcases hW oid with e | ⟨hxo, hcp, hn⟩ | ⟨_, p, p', -, -, -, hP, hP', -⟩
     · exact .inl e
     · refine .inr ⟨fun o hO s => ?_, .inl hn⟩
-      rcases hcp with (⟨f, hf⟩ | ⟨u, hu⟩ | ⟨r, hr⟩ | ⟨p, hp⟩) | hp
+      rcases hcp with (⟨f, hf⟩ | ⟨u, hu⟩ | ⟨r, hr⟩ | ⟨p, hp⟩) | hp | ⟨q, hq⟩
       · rw [hf] at hO; cases hO; rfl
       · rw [hu] at hO; cases hO; rfl
       · rw [hr] at hO; cases hO; rfl
       · rw [hp] at hO; cases hO; rfl
       · subst hxo
         exact finalRetireAdmitted.slotCap hAdm hp o hO s
+      · rw [hq] at hO; cases hO; rfl
     · exact .inr ⟨fun o hO s => by rw [hP] at hO; cases hO; rfl, .inr ⟨_, hP'⟩⟩
   have hAfter : ∀ oid : SeLe4n.ObjId, (st'.objects[oid]? = none ∨
       ∃ p, st'.objects[oid]? = some (.asidPool p)) → ∀ o, st'.objects[oid]? = some o →
