@@ -2133,6 +2133,8 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
 
 **Acceptance:** `set-sched-params`.
 
+- **SX68.1, `v0.38.14` (LANDED):** the timeout-handler slot is the TCB's fifth space slot (`TCB.timeoutHandlerSlot`, slot 4), and `TCB_SetTimeoutEndpoint` (invocation label 9, `SyscallId.tcbSetTimeoutEndpoint`) copies its extra capability there with the fault handler's rights and validity check (`faultHandlerSourceAdmitted`: an empty slot, or an endpoint capability with send and a grant right; else `invalidCapability 1`; no extra capability is `truncatedMessage`). Delete, revoke, the derivation tree, the zombie walk and the information-flow rules cover slot 4 exactly as slot 3. **The handler is stored, not used:** no timeout fault is sent until SX69.1, and the conformance table records the row as a deviation owned by SX69.1.
+
 ### SX69 — Timeout faults (D74)
 
 | Sub-task | Change | Proofs | Gates and fixtures |
