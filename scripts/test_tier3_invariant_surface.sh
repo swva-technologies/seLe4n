@@ -4924,8 +4924,8 @@ run_check "INVARIANT" rg -n -U '@\[csimp\] theorem CarveRequest\.object_eq_impl 
 run_check "INVARIANT" rg -n -U '  \| \.tcb dom core => \(KernelObject\.tcb \(carvedTcb childId dom core\)\)\.unshareFresh\n' SeLe4n/Kernel/Lifecycle/Operations/ScrubAndUntyped.lean
 run_check "INVARIANT" rg -n '^      spaceCaps := t\.spaceCaps\.unshare$' SeLe4n/Model/Object/Unshare.lean
 # A thread slot's delete and set write the slot's words in place.
-run_check "INVARIANT" rg -n '^  \{ t with spaceCaps := t\.spaceCaps\.clearSlot 4 rfl s \}$' SeLe4n/Model/ObjectSlots.lean
-run_check "INVARIANT" rg -n '^  \{ t with spaceCaps := t\.spaceCaps\.putSlot 4 rfl s cap \}$' SeLe4n/Model/ObjectSlots.lean
+run_check "INVARIANT" rg -n '^  \{ t with spaceCaps := t\.spaceCaps\.clearSlot 5 rfl s \}$' SeLe4n/Model/ObjectSlots.lean
+run_check "INVARIANT" rg -n '^  \{ t with spaceCaps := t\.spaceCaps\.putSlot 5 rfl s cap \}$' SeLe4n/Model/ObjectSlots.lean
 # A register word is passed unboxed.
 run_check "INVARIANT" rg -n 'registerContext := \{ t\.registerContext with x0 := opaqueWord t\.registerContext\.x0 \}' SeLe4n/Model/Object/Unshare.lean
 run_check "INVARIANT" rg -n '^    \(stD\.updateTcb tid \(·\.insertSpaceCap slot \(TCB\.spaceCopyOf cap rights data\)\)\)\.cdtAddChild$' SeLe4n/Kernel/Lifecycle/Operations/SetSpace.lean
@@ -9192,7 +9192,7 @@ run_check "INVARIANT" rg -n 'NEGATIVE: the PRE-EPOCH rule would have stamped thi
 run_check "INVARIANT" rg -n 'NEGATIVE: an unconfigured deployment still has the cliff' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n '^private def auditReaderTraceLines($|[ ({:\[\]])' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n 'audit view: trail 3 entries' tests/fixtures/smp_information_flow.expected
-run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=53' tests/fixtures/smp_information_flow.expected
+run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=54' tests/fixtures/smp_information_flow.expected
 # The end-to-end ABI witness: the returned word is the SELECTED one, not the
 # caller's own preloaded `x0`.  Without the staged frame the assertion below
 # would read back whatever the caller left there.
@@ -10247,7 +10247,7 @@ run_check "INVARIANT" rg -n '^private def refusalLedgerTraceLines($|[ ({:\[\]])'
 run_check "INVARIANT" rg -n 'refusal seam: recordingSyscalls=2' tests/fixtures/smp_information_flow.expected
 run_check "INVARIANT" rg -n 'refusal write: attempts=1 version=1 trailMoved=false' tests/fixtures/smp_information_flow.expected
 run_check "INVARIANT" rg -n 'refusal read .partial.: status=SeLe4n.Model.KernelError.illegalAuthority' tests/fixtures/smp_information_flow.expected
-run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=53 opcodes=30 readableStructures=2' tests/fixtures/smp_information_flow.expected
+run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=54 opcodes=30 readableStructures=2' tests/fixtures/smp_information_flow.expected
 
 # ============================================================================
 # WS-SM SM9.C — the data-carrying declassification
@@ -19361,7 +19361,7 @@ run_check "INVARIANT" rg -n -U '        match a\.roots\.find\? \(fun q => decide
 # v0.36.131: boot groups its root chains by the object a capability names
 # (seL4's sameObjectAs), not by its target, so one object's slots are one run.
 run_negative_check "INVARIANT" rg -n 'q\.2 = cap\.target|roots := a\.roots \+\+ \[\(r, cap\.target\)\]' SeLe4n/Platform/Boot/CapabilityLinks.lean
-run_check "INVARIANT" rg -n -U '^def bootCapabilitySlots \(objs : List ObjectEntry\) \(extra : List SlotRef := \[\]\) : List SlotRef :=\n  objs\.flatMap \(fun e => match e\.obj with\n    \| \.cnode cn => cn\.occupiedSlots\.map fun p => ⟨e\.id, p\.1⟩\n    \| _ => \[\]\) \+\+ extra \+\+\n  objs\.flatMap \(fun e => match e\.obj with\n    \| \.tcb _ => \[⟨e\.id, SeLe4n\.Slot\.ofNat 0⟩, ⟨e\.id, SeLe4n\.Slot\.ofNat 1⟩, ⟨e\.id, SeLe4n\.Slot\.ofNat 2⟩,\n      ⟨e\.id, SeLe4n\.Slot\.ofNat 3⟩\]' SeLe4n/Platform/Boot/CapabilityLinks.lean
+run_check "INVARIANT" rg -n -U '^def bootCapabilitySlots \(objs : List ObjectEntry\) \(extra : List SlotRef := \[\]\) : List SlotRef :=\n  objs\.flatMap \(fun e => match e\.obj with\n    \| \.cnode cn => cn\.occupiedSlots\.map fun p => ⟨e\.id, p\.1⟩\n    \| _ => \[\]\) \+\+ extra \+\+\n  objs\.flatMap \(fun e => match e\.obj with\n    \| \.tcb _ => \[⟨e\.id, SeLe4n\.Slot\.ofNat 0⟩, ⟨e\.id, SeLe4n\.Slot\.ofNat 1⟩, ⟨e\.id, SeLe4n\.Slot\.ofNat 2⟩,\n      ⟨e\.id, SeLe4n\.Slot\.ofNat 3⟩, ⟨e\.id, SeLe4n\.Slot\.ofNat 4⟩\]' SeLe4n/Platform/Boot/CapabilityLinks.lean
 run_check "INVARIANT" rg -n '^theorem BootLinks\.Sound\.step($|[ ({:\[\]])' SeLe4n/Platform/Boot/CapabilityLinks.lean
 run_check "INVARIANT" rg -n '^theorem linkBootCapabilities_bootLinkedShape($|[ ({:\[\]])' SeLe4n/Platform/Boot/CapabilityLinks.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_bootLinkedShape($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
