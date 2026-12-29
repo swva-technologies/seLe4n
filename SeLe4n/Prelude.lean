@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Builders
 import Std.Data.HashMap
 import Std.Data.HashSet
 

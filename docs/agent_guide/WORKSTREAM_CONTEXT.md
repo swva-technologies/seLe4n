@@ -611,14 +611,14 @@ trace (PK4, Odo X9). It owns the two
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
 at the `.reply` arm's caller premise". Plan:
 [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md).
-WS-CK's other rows (CK2–CK4) close when the state-hold pin reaches 0, and
+WS-CK's other rows (CK2–CK4) closed when the state-hold pin reached 0, and
 FZ3 (no builder operation reachable after boot) moved to WS-KI.
 **Standing constraints for new code until it lands:** a per-entry theorem that
 needs a chain fact takes it as a premise read off the state the step runs from
 (at a compound arm's mid state, a field of the dispatch pack, as
 `replyRecvStage` does) and cites the first of those rows; a new refusal on a
 committing entry is checked before the first write, and the state-hold gate
-refuses a new hold; no frozen operation and no second representation, so a
+refuses any hold (its pin is empty); no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
 ### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
