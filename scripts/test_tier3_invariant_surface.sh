@@ -5765,13 +5765,13 @@ run_check "INVARIANT" rg -n '^theorem faultMessage_transfers_no_authority($|[ ({
 run_check "INVARIANT" rg -n '@\[export lean_handle_fault\]' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n '@\[export lean_classify_synchronous_exception\]' SeLe4n/Kernel/FaultEntry.lean
 # PR #887 review round 2: the fault tags are the MCS layout of seL4's
-# `arch/shared_types.bf` — `Timeout` is 5 and `VMFault` is 6 — and the two
-# reserved tags below the VM fault are named and proven never carried, so the
+# `arch/shared_types.bf` — `Timeout` is 5 and `VMFault` is 6.  The debug tag is
+# proven never carried and only a timeout fault carries 5 (WS-SX SX69.1), so the
 # non-MCS layout (`VMFault 5`) cannot be mistaken for this ABI again.
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def debugException : Nat := 4' SeLe4n/Kernel/Architecture/Fault.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def timeout : Nat := 5' SeLe4n/Kernel/Architecture/Fault.lean
 run_check "INVARIANT" rg -n '^def vmFault : Nat := 6' SeLe4n/Kernel/Architecture/Fault.lean
-run_check "INVARIANT" rg -n '^theorem faultLabel_ne_timeout($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Fault.lean
+run_check "INVARIANT" rg -n '^theorem faultLabel_eq_timeout_iff($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Fault.lean
 run_check "INVARIANT" rg -n '^theorem faultLabel_ne_debugException($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Fault.lean
 # PR #887 review round 2: the classifier upcall is a Lean-emitted symbol like
 # every other, so it sits behind the readiness gate — the declaration and the

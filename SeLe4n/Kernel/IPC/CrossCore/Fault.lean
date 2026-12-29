@@ -504,7 +504,8 @@ theorem faultReplyOnCore_abandon_not_runnable (replier faulted : SeLe4n.ThreadId
     (hTcb : st.getTcb? faulted = some tcb) (hFault : tcb.pendingFault = some tf)
     (hLabel : mi.label ≠ 0)
     (hArm : (∃ n, tf.fault = .unknownSyscall n) ∨
-            (∃ n c, tf.fault = .userException n c))
+            (∃ n c, tf.fault = .userException n c) ∨
+            (∃ b c, tf.fault = .timeout b c))
     (hStep : faultReplyOnCore replier faulted mi regs c st = (st', .ok (outcome, sgi?))) :
     outcome = .abandon ∧
     ∃ home : CoreId,

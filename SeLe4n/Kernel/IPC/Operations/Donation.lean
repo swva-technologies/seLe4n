@@ -722,10 +722,26 @@ theorem applyRendezvousCallDonation_donated_donor_pushes
       · obtain rfl : scId' = scId := Option.some.inj (hSome.symm.trans hScV)
         exact ⟨st1, hPush, hEq⟩
 
-/-- **WS-OD OD3.6: did the receive leg dequeue a `Call`?**
+/-- **WS-SX SX69.1: does a caller a receive takes lend its scheduling context?**
+
+seL4 MCS `receiveIPC` (endpoint.c) takes a queued caller with
+`canDonate = sender has a scheduling context && the sender's fault is not a
+timeout`, read off the sender's recorded fault (`tcbFault`) alone: a thread
+whose budget ran out and that is delivering a timeout fault to its handler
+(`handleTimeout`, `sendFaultIPC` with `can_donate = false`) never hands the
+spent context to the handler.  The recorded kind is `Fault.kindCode`, the
+timeout's `5`.  The take writes no fault word, so the test reads the same on
+the state the hand-off runs on. -/
+@[inline] def _root_.SeLe4n.Model.TCB.lendsOnTake (t : TCB) : Bool := t.faultKind != 5
+
+@[simp] theorem _root_.SeLe4n.Model.TCB.lendsOnTake_setIpcState (t : TCB) (s : ThreadIpcState) :
+    (t.setIpcState s).lendsOnTake = t.lendsOnTake := rfl
+
+/-- **WS-OD OD3.6: did the receive leg dequeue a `Call` that lends?**
 
 The post-state question the donation is gated on: a `Call` sender lands
-`.blockedOnReply` at the rendezvous, a plain `Send` sender lands `.ready`, and a
+`.blockedOnReply` at the rendezvous (and lends unless it is delivering a
+timeout fault, `TCB.lendsOnTake`, WS-SX SX69.1), a plain `Send` sender lands `.ready`, and a
 receive that dequeued nothing returns the receiver's own id — which is
 `.blockedOnReceive`, so the guard is false without a separate rendezvous test.
 
@@ -735,23 +751,24 @@ Reads through `lookupTcb`, not `getTcb?`, because `lookupTcb` refuses a reserved
   match lookupTcb st dequeued with
   | some tcb =>
       match tcb.ipcState with
-      | .blockedOnReply _ => true
+      | .blockedOnReply _ => tcb.lendsOnTake
       | _                   => false
   | none => false
 
-/-- WS-ZA ZA4.5: the rendezvous guard reads a thread's `ipcState`, which is off
-the run-queue links. -/
+/-- WS-ZA ZA4.5: the rendezvous guard reads a thread's `ipcState` and its
+recorded fault kind, both off the run-queue links. -/
 theorem rendezvousDequeuedCall_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffRunLinks s1) (t : SeLe4n.ThreadId) :
     rendezvousDequeuedCall s2 t = rendezvousDequeuedCall s1 t := by
-  have hm := TCB.map_proj_eq_of_map_withoutRunLinks_eq (·.ipcState)
+  have hm := TCB.map_proj_eq_of_map_withoutRunLinks_eq (fun x => (x.ipcState, x.lendsOnTake))
     (lookupTcb_map_of_objectsAgreeOffRunLinks h t)
   unfold rendezvousDequeuedCall
   cases e2 : lookupTcb s2 t <;> cases e1 : lookupTcb s1 t <;> rw [e1, e2] at hm <;>
     first
       | rfl
       | (simp at hm; done)
-      | (simp only [Option.map_some, Option.some.injEq] at hm; simp only [hm])
+      | (simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hm
+         simp only [hm.1, hm.2])
 
 /-- **WS-OD OD3.6**: the guarded step — donate when the rendezvous dequeued a
 `Call`, and otherwise change nothing.  This is what a receiving arm calls. -/

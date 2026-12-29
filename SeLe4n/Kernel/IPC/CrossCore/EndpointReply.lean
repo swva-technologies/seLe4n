@@ -5318,12 +5318,12 @@ private theorem rendezvousDequeuedCall_congr_getTcb? (st' st : SystemState)
     split
     · rfl
     · exact h
-  have hI := TCB.map_proj_of_map_withoutLinks_eq (·.ipcState) hL
+  have hI := TCB.map_proj_of_map_withoutLinks_eq (fun x => (x.ipcState, x.lendsOnTake)) hL
   unfold rendezvousDequeuedCall
   cases h1 : lookupTcb st' tid <;> cases h2 : lookupTcb st tid <;>
     simp only [h1, h2, Option.map_some, Option.map_none, Option.some.injEq,
-      reduceCtorEq] at hI ⊢
-  rw [hI]
+      reduceCtorEq, Prod.mk.injEq] at hI ⊢
+  rw [hI.1, hI.2]
 
 /-- **WS-RR RR8.12 (PR #897 Codex review)**: a `.ready` thread is not a dequeued
 `Call`.  The `lookupTcb`/`getTcb?` bridge the walk below needs: a reserved id
