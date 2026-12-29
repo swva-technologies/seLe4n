@@ -1344,7 +1344,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeB
 # only dangle — a `donationChainWellFormed` violation installed before the first
 # instruction runs.  The reservation reads the head too, since it is an object id.
 run_check "INVARIANT" bash -lc 'rg -U -n "sc\.boundThread\.isNone &&\n    sc\.scReply\.isNone" SeLe4n/Platform/Boot.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "\(SeLe4n\.ReplyId\.ofLinkCode scReplyCode\)\.any \(fun rid => SeLe4n\.Kernel\.isIdleObjId rid\.toObjId\)" SeLe4n/Platform/Boot.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\(SeLe4n\.ReplyId\.ofLinkCode scReplyCode\)\.any \(fun rid => SeLe4n\.Kernel\.isIdleWindowObjId rid\.toObjId\)" SeLe4n/Platform/Boot.lean'
 # OD2.2: the head is erased by the NI projection, in the same class as
 # `boundThread` — and erased in the SAME cut as the field, or the OD4 push would
 # be observable in the interval.
@@ -6786,8 +6786,8 @@ run_check "INVARIANT" rg -n '^      decide \(r\.asid ≠ SeLe4n\.ASID\.invalid\)
 run_check "INVARIANT" rg -n -U '^  let pools := bootPoolPairs config\.initialObjects\n(  --[^\n]*\n)*  pools\.all \(fun p => decide \(p\.1 < asidPoolCount\)\) &&\n    decide \(pools\.map \(·\.1\)\)\.Nodup &&\n    config\.initialObjects\.all \(fun e => bootRootAsidPooled pools e\.obj\) &&\n    config\.bootVSpaceRoot\.all \(fun e => decide \(e\.root\.asid = SeLe4n\.ASID\.invalid\)\) &&\n    bootPoolsBound config\.initialObjects$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootAsidsPooled_sound($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_asidsPooled($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\)\] \+\+$' SeLe4n/Platform/RPi5/Deployment.lean
-run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\) \] \+\+$' SeLe4n/Platform/QemuVirt/Deployment.lean
+run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\)\]$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\) \]$' SeLe4n/Platform/QemuVirt/Deployment.lean
 run_check "INVARIANT" rg -n -U '^  \| \.asidControl _ => sid == \.asidControlMakePool\n  \| \.asidPool _ => sid == \.asidPoolAssign$' SeLe4n/Kernel/API.lean
 # WS-SX SX53.2 part 3 (D89): the assign.  seL4's checks read the root through
 # the typed reader; the records and the VSpace bundle survive it; the dispatch
@@ -9924,7 +9924,7 @@ run_check "INVARIANT" rg -n -U '    \(fun _ _ => untypedRetypeWindowResult_prese
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_idPoolsCounted($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n -U '^    \(bootFromPlatformCheckedStartedFor_idPoolsSound cores config ist h\)\.2\n    \(bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^def objIdRangesPlaced \(config : PlatformConfig\) : Bool :=\n  decide \(config\.objIdRanges\.length < 2 \^ 32\) &&\n    extentsPairwiseDisjoint config\.objIdRanges &&\n    decide \(extentsTotalSize config\.objIdRanges \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n      InterruptLineSet\.capacity \+ 1 ≤ maxObjects\) &&$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^def objIdRangesPlaced \(config : PlatformConfig\) : Bool :=\n  decide \(config\.objIdRanges\.length < 2 \^ 32\) &&\n    extentsPairwiseDisjoint config\.objIdRanges &&\n    decide \(extentsTotalSize config\.objIdRanges \+ SeLe4n\.Kernel\.Concurrency\.maxCoreCount \+\n      InterruptLineSet\.capacity \+ 1 ≤ maxObjects\) &&$' SeLe4n/Platform/Boot.lean
 # No global count refuses a carve: neither the window's refusal nor a carve's
 # admission nor the caller-id carve reads `maxObjects`.
 run_negative_check "INVARIANT" rg -n 'maxObjects' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
@@ -10158,7 +10158,7 @@ run_check "INVARIANT" rg -n 'RefusalStatus = 12' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'RefusalRequestedTarget = 20' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'REFUSAL_RING_SIZE: u64 = 32' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'MAX_REFUSAL_COUNT: u64 = 65535' rust/sele4n-sys/src/audit.rs
-run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 256' rust/sele4n-sys/src/audit.rs
+run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 65536' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'fn refusal_word_decoders_roundtrip' rust/sele4n-sys/src/audit.rs
 
 # SM9.B.10: the retirement.  `refusalIsUnrecorded`'s statement is now FALSE, so
@@ -19522,7 +19522,7 @@ run_check "INVARIANT" rg -n -U '^  \(bootFromPlatformCheckedWithIdleThreadsFor c
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_irqNodesFresh($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 # The node ids are the kernel's: a wellFormed conjunct, and the budget counts them.
 run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config &&\n    bootThreadSlotsHoldTheirKinds config$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^def objectBudgetRespected \(config : PlatformConfig\) : Bool :=\n  config\.initialObjects\.length \+ 1 \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n    InterruptLineSet\.capacity \+ rootServerPages ≤ maxObjects$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^def objectBudgetRespected \(config : PlatformConfig\) : Bool :=\n  config\.initialObjects\.length \+ 1 \+ SeLe4n\.Kernel\.Concurrency\.maxCoreCount \+\n    InterruptLineSet\.capacity \+ rootServerPages ≤ maxObjects$' SeLe4n/Platform/Boot.lean
 # No resolved capability reaches a node.
 run_check "INVARIANT" rg -n '^theorem syscallResolveCap_ok_not_irqNode($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # The projection labels a line by its node.

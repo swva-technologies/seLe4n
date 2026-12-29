@@ -118,7 +118,7 @@ theorem installRootServerAt_preserves_tableEntriesAgree (r : RootServerReservati
       rootServerObjects r t cn vs (fun k => ist.state.objects[k]?) k := fun k => by
     rw [e, recordBootPhysicalWrites_objects, createEntries_rootServerEntries_objects hT hCn hV hI]
   generalize (installRootServerAt r ist).state = st' at hObj ⊢
-  obtain ⟨-, hFresh, hBase, hTop, -, -, -, -, -, hCanon, -, hId⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, hFresh, hBase, hTop, -, -, -, -, -, hCanon, -, hId, -⟩ := rootServerInstallable_spec hI
   have hTB : vs.tableBased = true := by
     cases hb : vs.tableBased with
     | true => rfl
