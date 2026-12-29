@@ -450,7 +450,7 @@ idle thread's, an interrupt node's or the sentinel's reserved id. -/
 stack's top is the lowest: `ObjIdPool.rangeFreeIds` over `bootIdTaken`
 (`bootFreeIdsInto_eq`), built by a loop that reads `st` and captures it in no
 closure. -/
-def bootFreeIdsInto (st : SystemState) (base : Nat) :
+noncomputable def bootFreeIdsInto (st : SystemState) (base : Nat) :
     Nat → Array SeLe4n.ObjId → Array SeLe4n.ObjId
   | 0, acc => acc
   | i + 1, acc =>
