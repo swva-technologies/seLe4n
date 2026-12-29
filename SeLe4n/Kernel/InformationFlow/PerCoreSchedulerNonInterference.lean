@@ -650,9 +650,7 @@ theorem perCoreRescheduleStep_lowEquivalent (st : SystemState) (coreId : UInt64)
   unfold perCoreRescheduleStepImpl
   split
   · rename_i hc
-    have hc' : coreId.toNat < Concurrency.numCores := by
-      have := UInt64.lt_iff_toNat_lt.mp hc
-      unfold Concurrency.numCores; simpa using this
+    have hc' : coreId.toNat < Concurrency.numCores := (Concurrency.lt_coreCountWord_iff coreId).mp hc
     have e : coreOfWordLt coreId hc = ⟨coreId.toNat, hc'⟩ := Fin.ext (coreOfWordLt_val coreId hc)
     rw [e]
     exact handleRescheduleOnCoreState_lowEquivalent st _ (h hc')

@@ -376,6 +376,7 @@ def fixtureTableReservation (tableBase : SeLe4n.PAddr) : SeLe4n.Platform.RootSer
     bufferVAddr := fixtureUserVAddr 0
     firstObjId := SeLe4n.ObjId.ofNat (0xF_0000 + 4 * (tableBase.toNat / SeLe4n.pageBytes))
     frameSlot := SeLe4n.Slot.ofNat 0
+    schedControlSlot := SeLe4n.Slot.ofNat 0
     ramExtensions := [] }
 
 /-- **WS-BP BP7.1 (`v0.36.13`)**: a fixture address space a frame can be mapped

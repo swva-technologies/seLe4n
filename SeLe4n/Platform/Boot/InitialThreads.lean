@@ -1011,6 +1011,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
     cases config.bootVSpaceRoot <;> simp
   have hSplit := length_filter_add_not
     (fun x => (config.objIdRanges.map (bootIdPool S.state)).any (·.holds x)) S.state.objectIndex
+  have hNM := SeLe4n.Kernel.Concurrency.numCores_le_max
   omega
 
 /-- **WS-SX SX53.3 part 3.7.4.13: every object of the started boot has an id
@@ -1045,9 +1046,12 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
   · exact hLab _ hl
   · have hc := c.isLt
     have hv : (idleThreadId c).toObjId.toNat = idleThreadIdBase + c.val := idleThreadId_val c
+    have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
+    unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
     rw [hv]
-    unfold idleThreadIdBase maxObjects
-    unfold SeLe4n.Kernel.Concurrency.numCores at hc
+    unfold idleThreadIdBase maxObjects at *
+    have hk : c.val < 4096 := Nat.lt_of_lt_of_le hc hN
+    generalize c.val = k at hk ⊢
     omega
   · simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq
     have := hq.2
@@ -1308,7 +1312,8 @@ theorem installRootServer_untypedCapInCNode (config : PlatformConfig) (ist : Int
     untypedCapInCNode (installRootServer config ist).state r := by
   intro c u ut hc ht hu
   rw [installRootServer_getUntyped?] at hu
-  rcases installRootServer_slotCapAt_some config ist r c hc with h0 | ⟨-, o, ho, h0, -⟩
+  rcases installRootServer_slotCapAt_some config ist r c hc with h0 | ⟨-, o, ho, h0, -⟩ |
+      ⟨-, core, rfl⟩
   · obtain ⟨cn, hO⟩ := h c u ut h0 ht hu
     rcases installRootServer_objects_cases config ist r.cnode with e | ⟨_, _, hc' | hc' | hc' | hc'⟩
     · exact ⟨cn, e.trans hO⟩
@@ -1318,6 +1323,7 @@ theorem installRootServer_untypedCapInCNode (config : PlatformConfig) (ist : Int
     · obtain ⟨t, -, e, -⟩ := hc'; rw [hO] at e; cases e
   · rw [ho] at ht; cases ht
     rw [SystemState.getUntyped?_eq_bind, h0] at hu; cases hu
+  · cases ht
 
 /-- **WS-UC UC8: every untyped capability the started boot leaves is full**:
 its free index is its untyped's size, as seL4's boot leaves it. -/

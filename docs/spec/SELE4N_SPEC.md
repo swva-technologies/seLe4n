@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.4` (`lakefile.toml`) |
+| **Package version** | `0.38.6` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -7154,8 +7154,10 @@ Every kernel object has a decidable well-formedness predicate:
     context cannot run is taken off its queue.  A configure through a scheduling-context
     capability is refused (`.invalidCapability`).  Bind and unbind stay on the
     context's capability.  Boot installs core `c`'s control in the root task's
-    CNode at slot `base + c` (`schedControlBootSlots`; RPi5 slots 12–15, QEMU
-    `virt` slots 16–19).  ABI: the context is the
+    CNode at slot `base + c`, one per core the boot brings up, in the
+    root-server stage as seL4-MCS's `create_sched_control_caps`
+    (`insertSchedControlCaps`, the reservation's `schedControlSlot`; RPi5
+    base 12, QEMU `virt` base 16).  ABI: the context is the
     message's extra capability 0, MR0 the budget, MR1 the period, MR2 the extra
     refills, MR3 the badge and MR4 the flags; the kernel range-checks the first
     three (`decodeSchedContextConfigureArgsChecked`, `.rangeError`) and stores
@@ -8136,8 +8138,9 @@ Every kernel object has a decidable well-formedness predicate:
 - **Object ids are dense** (`v0.37.144`, SX53.3 part 3.7.4.12).  Every
   reserved id and every label range of a shipped deployment lies below
   `maxObjects`: sentinel `0`, boot VSpace root `1`, lower range
-  `[2, 0x7002)`, idle threads `[0x7002, 0x7006)`, interrupt nodes
-  `[0x7006, 0x7146)`, upper range `[0x7200, 0xE200)` (57,856 ids).  The boot
+  `[2, 0x7002)`, interrupt nodes `[0x7006, 0x7146)`, idle threads
+  `[0x7146, 0x8146)` (one id per core, room for `maxCoreCount` = 4,096
+  cores whatever the board has), upper range `[0x8200, 0xF200)`.  The boot
   refuses a range that ends past `maxObjects` (`objIdRangesPlaced`), and the
   pools keep the bound (`idPoolsPlaced.dense`).
 - **The object store is an array indexed by id** (`v0.37.145`, SX53.3 part
@@ -8529,6 +8532,16 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   the buffer's frame.  A page table's clear overwrites its words in place
   through a bounded copy (`WordArray.overwriteWithin`), which the allocation
   census accepts by its shape.
+- **Message decode and time slice on words** (`v0.38.5`).  The message
+  label is read through `wordToNatBounded`, a conversion whose type takes a
+  proof that the word is below `2 ^ 62`, derived from the 12-bit shift
+  (`shiftRight_toNat_lt_bounded`); the allocation census accepts that one
+  declaration, in exactly that shape and type, and planted witnesses show a
+  wider bound, a missing proof or extra code are still counted.  The routed
+  long tail's one-past-the-registers test reads the clamped length word less
+  one (`routedLongTailW_eq`), and a thread's time slice and the default slice
+  are `UInt64`, as seL4's `tcbTimeSlice`.  Fault, reply and capability-word
+  index arithmetic runs on machine words.
 - **No owned page above a free index, across every entry** (`v0.37.227`,
   WS-UC UC8.2, second part).  `pagesBelowFreeIndex st` says no byte of a page
   an object owns (a frame's page, a root's table page and every page it maps,

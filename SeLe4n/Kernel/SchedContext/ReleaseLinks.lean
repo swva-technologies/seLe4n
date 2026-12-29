@@ -703,9 +703,9 @@ theorem default_releaseQueueRefined : (default : SystemState).releaseQueueRefine
     (fun c => by
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
+    (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
     (fun c => congrArg UInt64.toNat
-      (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c))
+      (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c))
     (fun c s => by
       have h : (default : SystemState).objects[s.toObjId]? = none :=
         SystemState.default_objects_getElem? _
@@ -1949,24 +1949,25 @@ theorem releaseInsertOn_agree (st : SystemState) (c : CoreId) (s : SeLe4n.SchedC
 context alone. -/
 @[inline] def _root_.SeLe4n.Kernel.SchedContext.releaseCore? (sc : SchedContext) : Option CoreId :=
   if h : sc.releaseCoreCode < noReleaseCoreWord then
-    some ⟨sc.releaseCoreCode.toUInt8.toNat, by
+    some ⟨sc.releaseCoreCode.toUInt32.toNat, by
       rw [UInt64.lt_iff_toNat_lt, noReleaseCoreWord_toNat] at h
-      rw [UInt64.toNat_toUInt8]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) h⟩
+      rw [UInt64.toNat_toUInt32]; exact Nat.lt_of_le_of_lt (Nat.mod_le _ _) h⟩
   else none
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_some_iff (sc : SchedContext) (d : CoreId) :
     sc.releaseCore? = some d ↔ sc.releaseCoreCode = coreWord d := by
   unfold SchedContext.releaseCore?
-  have hd : d.val < 4 := d.isLt
+  have hd : d.val < SeLe4n.Kernel.Concurrency.numCores := d.isLt
+  have hWord := SeLe4n.Kernel.Concurrency.numCores_lt_word32
   rw [eq_coreWord_iff]
   constructor
   · intro e
     split at e
     · rename_i h
       rw [UInt64.lt_iff_toNat_lt] at h
-      have h' : sc.releaseCoreCode.toNat < 4 := h
+      rw [noReleaseCoreWord_toNat] at h
       have := congrArg Fin.val (Option.some.inj e)
-      simp only [UInt64.toNat_toUInt8] at this
+      simp only [UInt64.toNat_toUInt32] at this
       omega
     · cases e
   · intro e
@@ -1974,8 +1975,8 @@ theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_some_iff (sc : SchedCo
       rw [UInt64.lt_iff_toNat_lt, noReleaseCoreWord_toNat, e]; exact d.isLt
     rw [dite_eq_left h]
     congr 1; apply Fin.ext
-    show sc.releaseCoreCode.toUInt8.toNat = d.val
-    rw [UInt64.toNat_toUInt8]; omega
+    show sc.releaseCoreCode.toUInt32.toNat = d.val
+    rw [UInt64.toNat_toUInt32]; omega
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseCore?_eq_none_iff (sc : SchedContext) :
     sc.releaseCore? = none ↔ ∀ d : CoreId, sc.releaseCoreCode ≠ coreWord d := by
@@ -2077,6 +2078,7 @@ theorem releaseQueuedAnywhere_eq_false_iff (st : SystemState) (s : SeLe4n.SchedC
       | false => rfl
       | true =>
         have hlt := UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true hb)
+        rw [noReleaseCoreWord_toNat] at hlt
         have := h ⟨sc.releaseCoreCode.toNat, hlt⟩
         rw [ite_eq_left (eq_coreWord_iff.mpr rfl)] at this
         cases this

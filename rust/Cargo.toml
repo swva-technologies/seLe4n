@@ -14,8 +14,8 @@ members = [
 ]
 
 [workspace.package]
-# Version tracks the Lean lakefile.toml version (currently 0.38.4)
-version = "0.38.4"
+# Version tracks the Lean lakefile.toml version (currently 0.38.6)
+version = "0.38.6"
 edition = "2021"
 license = "GPL-3.0-or-later"
 repository = "https://github.com/swva-technologies/seLe4n"

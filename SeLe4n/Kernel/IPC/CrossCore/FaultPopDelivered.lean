@@ -29,7 +29,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
   let S1 := storeFaultReplyLeg st c rid
   performFaultAnswer (bif recv then replyRecvPopWritten S1 rid c (determineTargetCore S1 c)
       else replyPopWritten S1 rid c (determineTargetCore S1 c) keepCurrent core)
-    c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0
+    c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n
 
 /-- **The checked fault reply, written**: a reply to a faulted caller blocked
 on it, the pop's refusal code reading nothing, commits the fault answer over
@@ -51,7 +51,7 @@ theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : Syste
       .ok ((), performFaultAnswer (replyDispatchWritten st c rid IpcMessage.empty core keep)
         c ct.faultKind mi.label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7
-        layout rf (min mi.length layout.msgRegs.size) 0) := by
+        layout rf (min mi.length layout.msgRegs.size)) := by
   have hTc : st.getTcb? c = some ct := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
   have hLC := storeLeavesIndexAndTypes_of_getTcb? hTc
   have hPre : replyPopRefusalPre? st rid c = none := by rw [← replyPopRefusalCode_eq, hK]; rfl
@@ -72,7 +72,7 @@ theorem faultReplyTransferChecked_popWritten (ctx : LabelingContext) (st : Syste
   rw [hD]
   simp only []
   rw [faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF mi _ layout rf
-    (min mi.length layout.msgRegs.size) 0
+    (min mi.length layout.msgRegs.size)
     (by simp only [Architecture.regMessageRegs, Array.size_map])
     (fun i _ => wordAt_regMessageRegs layout rf i)]
 
@@ -83,7 +83,7 @@ theorem performFaultReplyPopAnswer_eq (st : SystemState) (c : SeLe4n.ThreadId)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (n : Nat) (keep : Bool) :
     performFaultAnswer (replyDispatchWritten st c rid IpcMessage.empty core keep)
-        c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0 =
+        c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n =
       performFaultReplyPopAnswer st c rid core kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7
         layout rf n keep := rfl
 

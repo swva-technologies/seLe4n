@@ -245,6 +245,18 @@ theorem bufferWordPAddrOf?_eq (st : SystemState) (tcb : TCB) (idx : Nat) (w : Bo
   | some pa => Architecture.recordPhysicalWrites st [.storeUserWord pa badge.word]
   | none => st
 
+/-- `recordBadgeOf` as compiled: the word's index and address on machine words. -/
+@[inline] def recordBadgeOfImpl (st : SystemState) (cell : Option Capability) (buf : SeLe4n.VAddr)
+    (i : Nat) (badge : SeLe4n.Badge) : SystemState :=
+  match capsWordPAddrIn? (bufferFrameBase? st true cell buf) i with
+  | some pa => Architecture.recordPhysicalWrites st [.storeUserWord pa badge.word]
+  | none => st
+
+@[csimp] theorem recordBadgeOf_eq_impl : @recordBadgeOf = @recordBadgeOfImpl := by
+  funext st cell buf i badge
+  unfold recordBadgeOf recordBadgeOfImpl bufferWordPAddrOf?
+  rw [capsWordPAddrIn?_eq]
+
 theorem recordUnwrappedBadge_eq_of (st : SystemState) (tcb : TCB) (i : Nat) (b : SeLe4n.Badge) :
     recordUnwrappedBadge st tcb i b = recordBadgeOf st tcb.ipcBufferCap tcb.ipcBuffer i b := rfl
 
@@ -262,6 +274,18 @@ theorem recordUnwrappedBadge_eq_words (st : SystemState) (tcb : TCB) (i : Nat) (
   match bufferWordPAddrOf? st sv sb (ipcBufferCapsOrBadgesWord i) false with
   | none => kNone ()
   | some pa => k (SeLe4n.CPtr.ofWord (userWordAt st.machine pa))
+
+/-- `senderCapAddrK` as compiled: the word's index and address on machine words. -/
+@[inline] def senderCapAddrKImpl {α : Type} (st : SystemState) (sv : Option Capability)
+    (sb : SeLe4n.VAddr) (i : Nat) (kNone : Unit → α) (k : SeLe4n.CPtr → α) : α :=
+  match capsWordPAddrIn? (bufferFrameBase? st false sv sb) i with
+  | none => kNone ()
+  | some pa => k (SeLe4n.CPtr.ofWord (userWordAt st.machine pa))
+
+@[csimp] theorem senderCapAddrK_eq_impl : @senderCapAddrK = @senderCapAddrKImpl := by
+  funext α st sv sb i kNone k
+  unfold senderCapAddrK senderCapAddrKImpl bufferWordPAddrOf?
+  rw [capsWordPAddrIn?_eq]
 
 theorem senderCapAddrK_eq {α : Type} (st : SystemState) (stcb : TCB) (i : Nat)
     (kNone : Unit → α) (k : SeLe4n.CPtr → α) :
