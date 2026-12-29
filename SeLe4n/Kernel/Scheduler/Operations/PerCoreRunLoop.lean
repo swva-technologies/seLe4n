@@ -333,16 +333,18 @@ noncomputable def perCoreRescheduleStep (st : SystemState) (coreId : UInt64) : S
 /-- A core id word below the core count, as its index: the word is compared
 as a word and narrowed before it becomes a number, so no conversion of a full
 machine word to a `Nat` is compiled (`coreOfWordLt_val`). -/
-@[inline] def coreOfWordLt (coreId : UInt64) (h : coreId < 4) : CoreId :=
+@[inline] def coreOfWordLt (coreId : UInt64) (h : coreId < Concurrency.coreCountWord ()) : CoreId :=
   ⟨coreId.toUInt32.toNat, by
-    have h4 : coreId.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
+    have h4 : coreId.toNat < numCores := (Concurrency.lt_coreCountWord_iff coreId).mp h
+    have hWord := Concurrency.numCores_lt_word32
     have : coreId.toUInt32.toNat = coreId.toNat := by
       rw [UInt64.toNat_toUInt32]; omega
-    unfold numCores; omega⟩
+    omega⟩
 
-theorem coreOfWordLt_val (coreId : UInt64) (h : coreId < 4) :
+theorem coreOfWordLt_val (coreId : UInt64) (h : coreId < Concurrency.coreCountWord ()) :
     (coreOfWordLt coreId h).val = coreId.toNat := by
-  have h4 : coreId.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
+  have h4 : coreId.toNat < numCores := (Concurrency.lt_coreCountWord_iff coreId).mp h
+  have hWord := Concurrency.numCores_lt_word32
   show coreId.toUInt32.toNat = coreId.toNat
   rw [UInt64.toNat_toUInt32]; omega
 
@@ -351,16 +353,16 @@ form (`handleRescheduleOnCoreState`), which never refuses, so nothing keeps the
 pre-state for a refusal and the step writes the state in place.  The core id is
 checked and narrowed as a word (`coreOfWordLt`). -/
 def perCoreRescheduleStepImpl (st : SystemState) (coreId : UInt64) : SystemState :=
-  if h : coreId < 4 then handleRescheduleOnCoreState st (coreOfWordLt coreId h)
+  if h : coreId < Concurrency.coreCountWord () then handleRescheduleOnCoreState st (coreOfWordLt coreId h)
   else st
 
 @[csimp] theorem perCoreRescheduleStep_eq_impl :
     @perCoreRescheduleStep = @perCoreRescheduleStepImpl := by
   funext st coreId
   unfold perCoreRescheduleStep perCoreRescheduleStepImpl
-  have hIff : coreId.toNat < numCores ↔ coreId < 4 := by
-    rw [UInt64.lt_iff_toNat_lt]; unfold numCores; simp
-  by_cases h : coreId < 4
+  have hIff : coreId.toNat < numCores ↔ coreId < Concurrency.coreCountWord () :=
+    (Concurrency.lt_coreCountWord_iff coreId).symm
+  by_cases h : coreId < Concurrency.coreCountWord ()
   · rw [dite_eq_left (hIff.mpr h), dite_eq_left h, handleRescheduleSgiOnCore_eq_state]
     show handleRescheduleOnCoreState st _ = _
     congr 1

@@ -1218,7 +1218,7 @@ structure MachineState where
       the switch records an owner as a scalar and builds no `some` cell;
       `MachineState.fpOwner` is the decoded view. -/
   fpOwnerCode : WordVec numCores :=
-    WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
+    WordVec.zero numCores (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec)
   /-- **PR #904 review (`v0.36.41`): the thread whose EL0 context each core's
       registers hold** — the thread the core's last context restore resumed, or
       `none` for a core resuming its idle loop or nothing.  Written by
@@ -1234,7 +1234,7 @@ structure MachineState where
       resumed on another until the first has saved it
       (`Architecture.residentElsewhere`). -/
   residentCode : WordVec numCores :=
-    WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
+    WordVec.zero numCores (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec)
   /-- **WS-ZA ZA5.2: the IPC-buffer words this entry read from RAM**, as
       `entryWordCount` sixteen-byte pairs — each a physical address then the
       word there, little-endian (`IpcBufferRead.pairAddr`, `pairWord`) — which
@@ -2056,6 +2056,11 @@ field).  Per-core code uses `regsOnCore c` instead. -/
 /-- WS-SM SM5.I: `regs` is the boot core's bank by definition. -/
 theorem MachineState.regs_eq_regsOnCore_bootCore (ms : MachineState) :
     ms.regs = ms.regsOnCore bootCoreId := rfl
+
+/-- The default machine's boot-core bank is the default register file. -/
+theorem MachineState.default_regs : (default : MachineState).regs = default := by
+  show (_root_.Vector.replicate numCores (default : RegisterFile)).get bootCoreId = default
+  simp
 
 /-- WS-SM SM5.I (store/load algebra): read-after-write at the same core. -/
 @[simp] theorem MachineState.regsOnCore_setRegsOnCore_self (ms : MachineState)

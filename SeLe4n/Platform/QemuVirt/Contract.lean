@@ -117,7 +117,7 @@ def qemuVirtBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
 
 /-- The index the untrusted domain begins at — the deployment's labeling
     boundary. -/
-def qemuVirtUpperDomainBase : Nat := 0x7200
+def qemuVirtUpperDomainBase : Nat := 0x8200
 
 /-- The lower separation witness: `2`, the first slot the boot root leaves
     free, below the boundary and the idle-thread slots. -/
@@ -135,6 +135,14 @@ theorem qemuVirtLowerWitnessIndex_below_boundary :
 theorem qemuVirtUpperDomainBase_clears_boot :
     SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores ≤ qemuVirtUpperDomainBase ∧
     qemuVirtBootVSpaceRootObjId.toNat < qemuVirtUpperDomainBase := by
+  have := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at this
+  refine ⟨?_, by decide⟩
+  unfold SeLe4n.Kernel.idleThreadIdBase qemuVirtUpperDomainBase
+  omega
+
+theorem qemuVirtUpperDomainBase_clear :
+    SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ qemuVirtUpperDomainBase := by
   decide
 
 /-- The `virt` boot contract: the object store is empty at boot, and the
@@ -170,6 +178,11 @@ def qemuVirtRootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
     slots after it. -/
 def qemuVirtRootServerFrameSlot : Nat := 10
 
+/-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
+    `c`'s at `16 + c`: the root-server stage puts one scheduling-control
+    capability per core there, as seL4-MCS's `create_sched_control_caps`. -/
+def qemuVirtSchedControlSlotBase : Nat := 16
+
 /-- **WS-SX SX5.1 (D13, D14)**: the root server's reservation with its frame
     capability at root CNode slot `frameSlot`: the root task's four pages cut
     from the one extension the boot maps, directly below its region map
@@ -178,7 +191,7 @@ def qemuVirtRootServerFrameSlot : Nat := 10
 def qemuVirtRootServerAt (frameSlot : Nat) : Option SeLe4n.Platform.RootServerReservation :=
   SeLe4n.Platform.rootServerReservationOf qemuVirtBootRamExtensions
     (SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex) qemuVirtRootTaskIpcBufferVAddr qemuVirtRootServerFirstObjId
-    (SeLe4n.Slot.ofNat frameSlot)
+    (SeLe4n.Slot.ofNat frameSlot) (SeLe4n.Slot.ofNat qemuVirtSchedControlSlotBase)
 
 /-- The QEMU `virt` platform binding. -/
 instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatform where
@@ -192,19 +205,21 @@ instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatf
   memoryPartitionsFor := fun _ =>
     SeLe4n.Platform.confinedMemoryPartitions
       (SeLe4n.Platform.untypedExtentsOf qemuVirtBootRamExtensions)
-  coreCount := 4
-  coreCountPos := by decide
-  coreCountLe := by decide
-  declaredCoreCountAgrees := by decide
+  coreCount := SeLe4n.Kernel.Concurrency.numCores
+  coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
+  coreCountLe := Nat.le_refl _
+  declaredCoreCountAgrees := rfl
   bindMachineConfig_declaredCoreCount := fun _ => rfl
-  bootCoreId := ⟨0, by decide⟩
+  bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   deploymentLabeling :=
     SeLe4n.Kernel.confinedDeploymentLabeling qemuVirtUpperDomainBase qemuVirtLowerWitnessIndex
       qemuVirtLowerWitnessIndex_admissible qemuVirtLowerWitnessIndex_below_boundary
   labelingConstant := SeLe4n.Platform.confinedObjIdRanges_labelingConstant
     (b := qemuVirtUpperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper qemuVirtUpperDomainBase_clear (by decide)]
+    decide
 
 /-- The binding installs its own machine configuration for every account — a
     fixed configuration, so the account selects nothing. -/
@@ -229,6 +244,10 @@ theorem qemuVirt_deploymentLabeling :
 theorem qemuVirt_deploymentLabeling_separatedThreads :
     (SeLe4n.Platform.PlatformBinding.labeling (platform := QemuVirtPlatform)).separatedThreads =
       some ((SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex), (SeLe4n.ThreadId.ofNat qemuVirtUpperDomainBase)) := by
-  decide
+  rw [qemuVirt_deploymentLabeling]
+  simp [SeLe4n.Kernel.confinedLabelingContext_eq_deploymentLabelingContext,
+    SeLe4n.Kernel.deploymentLabelingContext,
+    SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper qemuVirtUpperDomainBase_clear (by decide)]
+  rfl
 
 end SeLe4n.Platform.QemuVirt

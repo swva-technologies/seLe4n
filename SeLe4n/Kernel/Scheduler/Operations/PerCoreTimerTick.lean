@@ -258,9 +258,11 @@ theorem allCoreRunQueueLockSegment_keys_runQueue {k : LockKey}
 sequence.  Closed (no free variables), hence decidable at `numCores`. -/
 theorem allCoreRunQueueLockSegment_pairwise_le :
     (allCoreRunQueueLockSegment.map (·.1)).Pairwise (· ≤ ·) := by
-  unfold allCoreRunQueueLockSegment allCores
+  unfold allCoreRunQueueLockSegment
   simp only [List.map_map]
-  decide
+  have h := Concurrency.allCores_pairwise_le
+  refine List.Pairwise.map _ (fun a b hab => ?_) h
+  simpa [Function.comp] using hab
 
 /-- **WS-RR RR7.39 (the target-aware replenish footprint)**: the
 **additional** run-queue write locks the SM5.D.4 replenishment drain takes

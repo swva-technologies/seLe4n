@@ -2629,7 +2629,7 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
     dsimp only
     by_cases hw : coreW.toNat < SeLe4n.Kernel.Concurrency.numCores
     · rw [ite_eq_left ((wordLtNat_iff _ _).mpr hw),
-        wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hw; omega)]
+        wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
       generalize coreW.toNat = core
       rw [callerExtraCapAddrK_eq]
       cases callerExtraCapAddr? st tid xc 0 with

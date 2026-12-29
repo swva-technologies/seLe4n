@@ -442,7 +442,15 @@ pub fn apply_physical_write(write: PhysicalWrite) {
             let _ = (entry, value);
             crate::barriers::dsb_ish();
         }
-        PhysicalWrite::InvalidateAsid(asid) => crate::tlb::tlbi_aside1is(asid),
+        PhysicalWrite::InvalidateAsid(asid) => {
+            // The initiator leaves the ASID first, as a target does
+            // (`shootdown::leave_retired_translation`): its own `TTBR0_EL1`
+            // may still name the root this syscall retired.  A live ASID's
+            // flush (a table unmap) leaves it too; the restore reinstalls it.
+            crate::shootdown::leave_retired_translation(crate::shootdown::ASIDE1_OP_TAG, asid);
+            crate::shootdown::note_flush(crate::shootdown::ASIDE1_OP_TAG, asid);
+            crate::tlb::tlbi_aside1is(asid)
+        }
         PhysicalWrite::StoreUserWord { addr, value } => {
             #[cfg(target_arch = "aarch64")]
             {

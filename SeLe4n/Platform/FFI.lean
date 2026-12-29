@@ -1152,7 +1152,7 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
     -- make no heap number: it is below `numCores`.
     have hc := (wordLtNat_iff _ _).mp h
     kernelStateRef.modifyGet fun st => (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
-        rw [wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hc; omega)]
+        rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
         exact hc⟩
       (SeLe4n.CPtr.ofWord untyped) (SeLe4n.CPtr.ofWord root)
       (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset), st)
@@ -2141,7 +2141,7 @@ hardware binding, which is what makes the round-20 affinity refusal read the
 right number on every RPi5 variant. -/
 theorem bootAndInitialiseRPi5_bound_config_declaredCoreCount (config : PlatformConfig) :
     (bindPlatformConfig SeLe4n.Platform.RPi5.RPi5Platform config).machineConfig.declaredCoreCount
-      = 4 := rfl
+      = SeLe4n.Kernel.Concurrency.numCores := rfl
 
 /-- WS-ZA ZA6.32: the bound configuration's interrupt-line count is the
 GIC-400's, `gicSpiCount + 32`, on every account and every RPi5 variant. -/

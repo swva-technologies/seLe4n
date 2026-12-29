@@ -1344,7 +1344,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeB
 # only dangle — a `donationChainWellFormed` violation installed before the first
 # instruction runs.  The reservation reads the head too, since it is an object id.
 run_check "INVARIANT" bash -lc 'rg -U -n "sc\.boundThread\.isNone &&\n    sc\.scReply\.isNone" SeLe4n/Platform/Boot.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "\(SeLe4n\.ReplyId\.ofLinkCode scReplyCode\)\.any \(fun rid => SeLe4n\.Kernel\.isIdleObjId rid\.toObjId\)" SeLe4n/Platform/Boot.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\(SeLe4n\.ReplyId\.ofLinkCode scReplyCode\)\.any \(fun rid => SeLe4n\.Kernel\.isIdleWindowObjId rid\.toObjId\)" SeLe4n/Platform/Boot.lean'
 # OD2.2: the head is erased by the NI projection, in the same class as
 # `boundThread` — and erased in the SAME cut as the field, or the OD4 push would
 # be observable in the interval.
@@ -5143,13 +5143,23 @@ run_check "INVARIANT" rg -n '^  \| \.cspaceRevoke => false$' SeLe4n/Kernel/Concu
 # eviction must precede the local invalidation on both servicing paths.  The
 # round is posted by a root's final delete (`asidReleaseRound`); the reset
 # retires nothing since WS-ZA ZA5.4 part 36.
-run_check "INVARIANT" rg -n -U '                    Some\(decoded\) => \{(\n([ \t][^\n]*)?)*?                        left \|= evict_translation_for\(op\);\n                        crate::tlb::tlbi_local\(decoded\)' rust/sele4n-hal/src/shootdown.rs
-run_check "INVARIANT" rg -n -U '                    None => \{\n(([ \t][^\n]*)?\n)*?                        left \|= evict_user_translation\(\);\n                        crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
-run_check "INVARIANT" rg -n -U '        _ => \{\n            let left = evict_user_translation\(\);\n            crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '                    Some\(decoded\) => \{(\n([ \t][^\n]*)?)*?                        left \|= evict_translation_for\(op\);\n                        note_flush\(op\.op_tag, op\.asid\);\n                        crate::tlb::tlbi_local\(decoded\)' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '                    None => \{\n(([ \t][^\n]*)?\n)*?                        left \|= evict_user_translation\(\);\n                        note_flush\(FULL_FLUSH_OP_TAG, 0\);\n                        crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '        _ => \{\n            let left = evict_user_translation\(\);\n            note_flush\(FULL_FLUSH_OP_TAG, 0\);\n            crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n -U '^pub const fn op_retires_translation\(op_tag: u32, op_asid: u16, ttbr0: u64\) -> bool \{\n    match op_tag \{\n        1 \| 3 => false,\n        ASIDE1_OP_TAG => translation_retired_by\(ttbr0, op_asid\),\n        _ => ttbr0 >> 48 != 0,' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n -U '    if left \{\n        crate::trap::reschedule_after_translation_eviction\(\);\n    \}' rust/sele4n-hal/src/shootdown.rs
-run_check "INVARIANT" rg -n -U '            for op in ops\.iter\(\)\.take\(len\) \{\n                let _ = evict_translation_for\(op\);\n            \}\n        \}\n        _ => \{\n            let _ = evict_user_translation\(\);\n        \}\n    \}\n    crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '            for op in ops\.iter\(\)\.take\(len\) \{\n                let _ = evict_translation_for\(op\);\n                note_flush\(op\.op_tag, op\.asid\);\n            \}\n        \}\n        _ => \{\n            let _ = evict_user_translation\(\);\n            note_flush\(FULL_FLUSH_OP_TAG, 0\);\n        \}\n    \}\n    crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^pub const fn translation_retired_by\(ttbr0: u64, retired: u16\) -> bool \{$' rust/sele4n-hal/src/shootdown.rs
+# v0.38.7: one rule for every flush, remote or the initiator's own.  The PE
+# leaves an address space the flush retires (TTBR0 write, then ISB inside
+# `install_translation`) before the TLBI; both servicing paths route through
+# `leave_retired_translation`, and so do the initiator's ASID invalidation and
+# its broadcast lane flush.
+run_check "INVARIANT" rg -n -U '^pub fn leave_retired_translation\(op_tag: u32, op_asid: u16\) -> bool \{\n    #\[cfg\(target_arch = "aarch64"\)\]\n    \{\n        if op_retires_translation\(op_tag, op_asid, crate::registers::read_ttbr0_el1\(\)\) \{\n            crate::user_translation::install_translation\(\n                crate::user_translation::Translation::Kernel,' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '^pub fn evict_translation_for\(op: &ShootdownOp\) -> bool \{\n    leave_retired_translation\(op\.op_tag, op\.asid\)\n\}' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '^pub fn evict_user_translation\(\) -> bool \{\n    leave_retired_translation\(FULL_FLUSH_OP_TAG, 0\)\n\}' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '        PhysicalWrite::InvalidateAsid\(asid\) => \{\n(([ \t][^\n]*)?\n)*?            crate::shootdown::leave_retired_translation\(crate::shootdown::ASIDE1_OP_TAG, asid\);\n            crate::shootdown::note_flush\(crate::shootdown::ASIDE1_OP_TAG, asid\);\n            crate::tlb::tlbi_aside1is\(asid\)' rust/sele4n-hal/src/user_translation.rs
+run_check "INVARIANT" rg -n -U '    crate::shootdown::leave_retired_translation\(op_tag, asid\);\n    crate::shootdown::note_flush\(op_tag, asid\);\n    crate::tlb::tlbi_for_sharing\(domain, op\);' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n 'the revocation retires both roots and the frame, releasing the roots. ASIDs' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n -F '(SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))' tests/VSpaceCapabilityBindingSuite.lean
 # WS-BP BP7.1 (v0.36.11): a thread runs in a carved address space.  The
@@ -6786,8 +6796,8 @@ run_check "INVARIANT" rg -n '^      decide \(r\.asid ≠ SeLe4n\.ASID\.invalid\)
 run_check "INVARIANT" rg -n -U '^  let pools := bootPoolPairs config\.initialObjects\n(  --[^\n]*\n)*  pools\.all \(fun p => decide \(p\.1 < asidPoolCount\)\) &&\n    decide \(pools\.map \(·\.1\)\)\.Nodup &&\n    config\.initialObjects\.all \(fun e => bootRootAsidPooled pools e\.obj\) &&\n    config\.bootVSpaceRoot\.all \(fun e => decide \(e\.root\.asid = SeLe4n\.ASID\.invalid\)\) &&\n    bootPoolsBound config\.initialObjects$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootAsidsPooled_sound($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_asidsPooled($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\)\] \+\+$' SeLe4n/Platform/RPi5/Deployment.lean
-run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\) \] \+\+$' SeLe4n/Platform/QemuVirt/Deployment.lean
+run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\)\]$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\) \]$' SeLe4n/Platform/QemuVirt/Deployment.lean
 run_check "INVARIANT" rg -n -U '^  \| \.asidControl _ => sid == \.asidControlMakePool\n  \| \.asidPool _ => sid == \.asidPoolAssign$' SeLe4n/Kernel/API.lean
 # WS-SX SX53.2 part 3 (D89): the assign.  seL4's checks read the root through
 # the typed reader; the records and the VSpace bundle survive it; the dispatch
@@ -9924,7 +9934,7 @@ run_check "INVARIANT" rg -n -U '    \(fun _ _ => untypedRetypeWindowResult_prese
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_idPoolsCounted($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n -U '^    \(bootFromPlatformCheckedStartedFor_idPoolsSound cores config ist h\)\.2\n    \(bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h\)$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n 'hRefill, hYield, ⟨ist\.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^def objIdRangesPlaced \(config : PlatformConfig\) : Bool :=\n  decide \(config\.objIdRanges\.length < 2 \^ 32\) &&\n    extentsPairwiseDisjoint config\.objIdRanges &&\n    decide \(extentsTotalSize config\.objIdRanges \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n      InterruptLineSet\.capacity \+ 1 ≤ maxObjects\) &&$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^def objIdRangesPlaced \(config : PlatformConfig\) : Bool :=\n  decide \(config\.objIdRanges\.length < 2 \^ 32\) &&\n    extentsPairwiseDisjoint config\.objIdRanges &&\n    decide \(extentsTotalSize config\.objIdRanges \+ SeLe4n\.Kernel\.Concurrency\.maxCoreCount \+\n      InterruptLineSet\.capacity \+ 1 ≤ maxObjects\) &&$' SeLe4n/Platform/Boot.lean
 # No global count refuses a carve: neither the window's refusal nor a carve's
 # admission nor the caller-id carve reads `maxObjects`.
 run_negative_check "INVARIANT" rg -n 'maxObjects' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
@@ -10158,7 +10168,7 @@ run_check "INVARIANT" rg -n 'RefusalStatus = 12' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'RefusalRequestedTarget = 20' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'REFUSAL_RING_SIZE: u64 = 32' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'MAX_REFUSAL_COUNT: u64 = 65535' rust/sele4n-sys/src/audit.rs
-run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 256' rust/sele4n-sys/src/audit.rs
+run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 65536' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'fn refusal_word_decoders_roundtrip' rust/sele4n-sys/src/audit.rs
 
 # SM9.B.10: the retirement.  `refusalIsUnrecorded`'s statement is now FALSE, so
@@ -19522,7 +19532,7 @@ run_check "INVARIANT" rg -n -U '^  \(bootFromPlatformCheckedWithIdleThreadsFor c
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_irqNodesFresh($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 # The node ids are the kernel's: a wellFormed conjunct, and the budget counts them.
 run_check "INVARIANT" rg -n -U '^    irqNodeIdsReserved config && bootCapabilitiesHaveCNodeGeometry config &&\n    rootServerPlaced config && objIdRangesPlaced config && bootUntypedsLabelled config &&\n    bootAsidsPooled config && bootRootsAsidLabelled config &&\n    bootThreadSlotsHoldTheirKinds config$' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n -U '^def objectBudgetRespected \(config : PlatformConfig\) : Bool :=\n  config\.initialObjects\.length \+ 1 \+ SeLe4n\.Kernel\.Concurrency\.numCores \+\n    InterruptLineSet\.capacity \+ rootServerPages ≤ maxObjects$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n -U '^def objectBudgetRespected \(config : PlatformConfig\) : Bool :=\n  config\.initialObjects\.length \+ 1 \+ SeLe4n\.Kernel\.Concurrency\.maxCoreCount \+\n    InterruptLineSet\.capacity \+ rootServerPages ≤ maxObjects$' SeLe4n/Platform/Boot.lean
 # No resolved capability reaches a node.
 run_check "INVARIANT" rg -n '^theorem syscallResolveCap_ok_not_irqNode($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 # The projection labels a line by its node.

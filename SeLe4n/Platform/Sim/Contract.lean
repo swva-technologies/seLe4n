@@ -171,7 +171,7 @@ noncomputable def simMachineConfig : SeLe4n.MachineConfig :=
     -- PR #889 review round 20: the 4-core simulation topology, stated where
     -- the machine is described.  `simSingleCoreMachineConfig` below narrows it
     -- for the one binding that declares fewer PEs.
-    declaredCoreCount := 4
+    declaredCoreCount := SeLe4n.Kernel.Concurrency.numCores
   }
 
 /-- **PR #889 review round 20**: the single-core simulation's machine.
@@ -208,16 +208,16 @@ noncomputable instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimP
   -- the same `coreCount` the production binding exposes.  A future
   -- single-core simulation variant (for testing per-core code on a
   -- minimal topology) can use `coreCount := 1` in its own binding.
-  coreCount := 4
-  coreCountPos := by decide
+  coreCount := SeLe4n.Kernel.Concurrency.numCores
+  coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
   -- PR #889 review round 5: no binding declares more cores than the model has.
-  coreCountLe := by decide
+  coreCountLe := Nat.le_refl _
   -- PR #889 review round 20: machine and binding agree on the PE count.
-  declaredCoreCountAgrees := by decide
+  declaredCoreCountAgrees := rfl
   -- PR #892 review round 2: one hardware description, bound unconditionally
   -- (the class default), so the family's PE count is the machine's.
   bindMachineConfig_declaredCoreCount := fun _ => rfl
-  bootCoreId := ⟨0, by decide⟩
+  bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   -- WS-RR RR5.1: the harness labeling's shape — every configured id in one
   -- domain — so a simulation boot runs under a labeling the fail-closed guard
@@ -228,7 +228,8 @@ noncomputable instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimP
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id
   -- (`simBootVSpaceRootObjId`, `ObjId.ofNat 1`) — decided by evaluation.
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.simDeploymentLabeling_separatedUpper]; decide
 
 /-- S5-D: Marker type for the simulation restrictive (substantive) platform. -/
 structure SimRestrictivePlatform where
@@ -253,23 +254,24 @@ noncomputable instance simRestrictivePlatformBinding :
   -- sim binding — the boot pipeline reads no runtime contract.
   bootVSpaceRoot := some simBootVSpaceRootEntry
   -- WS-SM SM0.G: same 4-core topology as the permissive sim binding.
-  coreCount := 4
-  coreCountPos := by decide
+  coreCount := SeLe4n.Kernel.Concurrency.numCores
+  coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
   -- PR #889 review round 5: no binding declares more cores than the model has.
-  coreCountLe := by decide
+  coreCountLe := Nat.le_refl _
   -- PR #889 review round 20: machine and binding agree on the PE count.
-  declaredCoreCountAgrees := by decide
+  declaredCoreCountAgrees := rfl
   -- PR #892 review round 2: one hardware description, bound unconditionally
   -- (the class default), so the family's PE count is the machine's.
   bindMachineConfig_declaredCoreCount := fun _ => rfl
-  bootCoreId := ⟨0, by decide⟩
+  bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   -- WS-RR RR5.1: same labeling as the permissive sim binding.
   deploymentLabeling := SeLe4n.Kernel.simDeploymentLabeling
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id
   -- (`simBootVSpaceRootObjId`, `ObjId.ofNat 1`) — decided by evaluation.
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.simDeploymentLabeling_separatedUpper]; decide
 
 /-- **WS-SM SM4.A.5**: Marker type for the single-core simulation
     platform. -/
@@ -307,7 +309,7 @@ noncomputable instance simSingleCorePlatformBinding :
   coreCount := 1
   coreCountPos := by decide
   -- PR #889 review round 5: no binding declares more cores than the model has.
-  coreCountLe := by decide
+  coreCountLe := SeLe4n.Kernel.Concurrency.numCores_pos
   -- PR #889 review round 20: machine and binding agree on the PE count.
   declaredCoreCountAgrees := by decide
   -- PR #892 review round 2: one hardware description, bound unconditionally
@@ -320,7 +322,8 @@ noncomputable instance simSingleCorePlatformBinding :
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id
   -- (`simBootVSpaceRootObjId`, `ObjId.ofNat 1`) — decided by evaluation.
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.simDeploymentLabeling_separatedUpper]; decide
 
 /-- U8-A/U-L16: Compile-time consistency theorem proving that the
     `simSubstantiveMemoryMap` used in `RuntimeContract.lean` is identical to
