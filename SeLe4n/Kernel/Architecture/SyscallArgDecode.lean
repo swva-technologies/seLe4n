@@ -118,9 +118,10 @@ counterparts, and their checks:
   and the destination root are extra capabilities 0 and 1, a missing one
   refused `.truncatedMessage` in the same check);
 * `schedContextBind` `tcbBindNotification` `irqHandlerSetNotification`
-  read no word: seL4's `decodeSchedContext_Bind`, `decodeBindNotification` and
-  `decodeIRQHandlerInvocation` check only for an extra capability, and its
-  absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4);
+  `tcbSetTimeoutEndpoint` read no word: seL4's `decodeSchedContext_Bind`,
+  `decodeBindNotification`, `decodeIRQHandlerInvocation` and
+  `decodeSetTimeoutEndpoint` check only for an extra capability, and its
+  absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4, SX68.1);
 * `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1:
   model calls with no seL4 counterpart, held to their decodes' word counts as
   every invocation is.

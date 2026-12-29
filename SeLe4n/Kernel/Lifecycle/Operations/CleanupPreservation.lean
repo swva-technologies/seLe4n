@@ -1666,21 +1666,24 @@ theorem spliceOccupiedSlot_shape (st : SystemState) (ref : SlotRef) :
   · exact ⟨st.cdt, .refl _⟩
 
 set_option compiler.extract_closed false in
-/-- **Splice all four of a thread's slots out of the derivation tree**
+/-- **Splice all five of a thread's slots out of the derivation tree**
 (`spliceOccupiedSlot`, the delete's own tree step on a slot that holds a
 capability), as `detachCNodeSlots` does a CNode's: run on a thread being
 destroyed, so no edge outlives its CSpace and VSpace root slots, its
-IPC-buffer slot and its fault-handler slot (seL4's `tcbCTable`, `tcbVTable`,
-`tcbBuffer` and `tcbFaultHandler`) and each slot's children are derived from
-its parent instead. -/
+IPC-buffer slot, its fault-handler slot and its timeout-handler slot (seL4's
+`tcbCTable`, `tcbVTable`, `tcbBuffer`, `tcbFaultHandler` and
+`tcbTimeoutHandler`) and each slot's children are derived from its parent
+instead. -/
 noncomputable def detachTcbSlots (st : SystemState) (tcbId : SeLe4n.ObjId) : SystemState :=
   spliceOccupiedSlot
     (spliceOccupiedSlot
       (spliceOccupiedSlot
-        (spliceOccupiedSlot st { cnode := tcbId, slot := TCB.cspaceRootSlot })
-        { cnode := tcbId, slot := TCB.vspaceRootSlot })
-      { cnode := tcbId, slot := TCB.ipcBufferSlot })
-    { cnode := tcbId, slot := TCB.faultHandlerSlot }
+        (spliceOccupiedSlot
+          (spliceOccupiedSlot st { cnode := tcbId, slot := TCB.cspaceRootSlot })
+          { cnode := tcbId, slot := TCB.vspaceRootSlot })
+        { cnode := tcbId, slot := TCB.ipcBufferSlot })
+      { cnode := tcbId, slot := TCB.faultHandlerSlot })
+    { cnode := tcbId, slot := TCB.timeoutHandlerSlot }
 
 /-- **`detachTcbSlots` writes the tree and link words alone**: every other
 field is the pre-state's. -/
@@ -1703,7 +1706,17 @@ theorem detachTcbSlots_shape (st : SystemState) (tcbId : SeLe4n.ObjId) :
         { cnode := tcbId, slot := TCB.vspaceRootSlot })
       { cnode := tcbId, slot := TCB.ipcBufferSlot })
     { cnode := tcbId, slot := TCB.faultHandlerSlot }
-  exact ⟨c₄, (((h₁.with_cdt c₂).trans h₂ |>.with_cdt c₃).trans h₃ |>.with_cdt c₄).trans h₄⟩
+  obtain ⟨c₅, h₅⟩ := spliceOccupiedSlot_shape
+    (spliceOccupiedSlot
+      (spliceOccupiedSlot
+        (spliceOccupiedSlot
+          (spliceOccupiedSlot st { cnode := tcbId, slot := TCB.cspaceRootSlot })
+          { cnode := tcbId, slot := TCB.vspaceRootSlot })
+        { cnode := tcbId, slot := TCB.ipcBufferSlot })
+      { cnode := tcbId, slot := TCB.faultHandlerSlot })
+    { cnode := tcbId, slot := TCB.timeoutHandlerSlot }
+  exact ⟨c₅, ((((h₁.with_cdt c₂).trans h₂ |>.with_cdt c₃).trans h₃ |>.with_cdt c₄).trans h₄
+    |>.with_cdt c₅).trans h₅⟩
 
 /-- `detachTcbSlots` keeps every object up to derivation links, and the store
 invariant. -/
@@ -1746,7 +1759,7 @@ theorem detachTcbSlots_tlbShootdown_eq (st : SystemState) (tcbId : SeLe4n.ObjId)
     - If the current object is a TCB: refuse a running thread, end its
       reservation the way the suspend's G3 does (`cancelDonationArmOnCore`,
       since `v0.35.164`), then clean up scheduler + IPC references and splice
-      its four slots out of the derivation tree (`detachTcbSlots`).
+      its five slots out of the derivation tree (`detachTcbSlots`).
     - If the current object is a CNode: refuse when a slot still records a
       frame mapping or names an installed page table, and otherwise take every
       slot out of the derivation tree as a delete does.  Retype destroys every
@@ -1803,7 +1816,7 @@ noncomputable def lifecyclePreRetypeCleanup (st : SystemState) (target : SeLe4n.
   -- is read off the record the caller looked up before any write).  The
   -- reference sweep is the suspend's dequeue and IPC cancel, which `suspend`
   -- ends with the thread's own `schedContext_cancelYieldTo` (`cancelYieldTo`).
-  -- A thread's four slots then leave the derivation tree as a deleted
+  -- A thread's five slots then leave the derivation tree as a deleted
   -- slot does (`detachTcbSlots`), as a CNode's slots do below.
   let st := match currentObj with
     | .tcb tcb => detachTcbSlots (cancelYieldTo

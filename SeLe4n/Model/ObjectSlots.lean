@@ -20,7 +20,7 @@ VSpace root slots, its IPC-buffer slot and its fault-handler slot,
 `tcbCTable`, `tcbVTable`, `tcbBuffer` and `tcbFaultHandler`).
 The readers and writers here dispatch on the object's kind: the `.cnode` arm is
 the CNode's own function, so every CNode theorem is reused, and the `.tcb` arm
-reads and writes the thread's four slots, indices 0 to 3.  Any other index of a thread, and any slot of any other kind
+reads and writes the thread's five slots, indices 0 to 4.  Any other index of a thread, and any slot of any other kind
 of object, is no slot.
 -/
 
@@ -28,9 +28,9 @@ namespace SeLe4n.Model
 
 namespace TCB
 
-/-- The capability a thread's space slot `s` holds; slots 0 to 3 only. -/
+/-- The capability a thread's space slot `s` holds; slots 0 to 4 only. -/
 noncomputable def spaceSlotCap (t : TCB) (s : SeLe4n.Slot) : Option Capability :=
-  if h : s.toNat < 4 then t.spaceCells[s.toNat] else none
+  if h : s.toNat < 5 then t.spaceCells[s.toNat] else none
 
 /-- `spaceSlotCap` as compiled: decoded from the slot's words (`capAtSlot`).
 Inlined, so a caller that matches the result builds neither the `some` nor the
@@ -48,7 +48,7 @@ theorem spaceSlotCap_eq_capAt (t : TCB) (s : SeLe4n.Slot) :
 @[csimp] theorem spaceSlotCap_eq_w : @spaceSlotCap = @spaceSlotCapW := by
   funext t s; rw [spaceSlotCap_eq_capAt, spaceSlotCapW, capAtSlot_eq]
 
-/-- The object word of link `f` of the thread's space slot `s` (0 past slot 3). -/
+/-- The object word of link `f` of the thread's space slot `s` (0 past slot 4). -/
 @[inline] def spaceLinkNodeWord (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
   CNode.nodeWordIn t.spaceLinks.1 s f
 
@@ -74,19 +74,19 @@ noncomputable def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Opti
 projection reads a thread through this, so the links, like the derivation tree
 they encode, are never observable. -/
 noncomputable def withoutLinks (t : TCB) : TCB :=
-  { t with spaceLinks := ⟨WordArray.zeros 32 (SeLe4n.WordArray.fits_of_lt (by decide)), WordArray.bytes_size_zeros _ _⟩ }
+  { t with spaceLinks := ⟨WordArray.zeros 40 (SeLe4n.WordArray.fits_of_lt (by decide)), WordArray.bytes_size_zeros _ _⟩ }
 
-/-- The thread with its space slot `s` emptied (the identity past slot 3). -/
+/-- The thread with its space slot `s` emptied (the identity past slot 4). -/
 noncomputable def removeSpaceCap (t : TCB) (s : SeLe4n.Slot) : TCB :=
   { t with spaceCaps := t.spaceCaps.put s.toNat none }
 
-/-- The thread with its space slot `s` holding `cap` (the identity past slot 3). -/
+/-- The thread with its space slot `s` holding `cap` (the identity past slot 4). -/
 noncomputable def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
   { t with spaceCaps := t.spaceCaps.put s.toNat (some cap) }
 
 /-- `removeSpaceCap` as compiled: the slot's words zeroed in place. -/
 @[inline] def removeSpaceCapW (t : TCB) (s : SeLe4n.Slot) : TCB :=
-  { t with spaceCaps := t.spaceCaps.clearSlot 4 rfl s }
+  { t with spaceCaps := t.spaceCaps.clearSlot 5 rfl s }
 
 @[csimp] theorem removeSpaceCap_eq_w : @removeSpaceCap = @removeSpaceCapW := by
   funext t s; unfold removeSpaceCap removeSpaceCapW; rw [CapArray.clearSlot_eq]
@@ -94,7 +94,7 @@ noncomputable def insertSpaceCap (t : TCB) (s : SeLe4n.Slot) (cap : Capability) 
 /-- `insertSpaceCap` as compiled: the capability's words written over the slot's
 in place, so filling a slot builds nothing. -/
 @[inline] def insertSpaceCapW (t : TCB) (s : SeLe4n.Slot) (cap : Capability) : TCB :=
-  { t with spaceCaps := t.spaceCaps.putSlot 4 rfl s cap }
+  { t with spaceCaps := t.spaceCaps.putSlot 5 rfl s cap }
 
 @[csimp] theorem insertSpaceCap_eq_w : @insertSpaceCap = @insertSpaceCapW := by
   funext t s cap; unfold insertSpaceCap insertSpaceCapW; rw [CapArray.putSlot_eq]
@@ -103,7 +103,7 @@ in place, so filling a slot builds nothing. -/
 capability; `hw` says they are a capability's (`insertSpaceCapWords_eq`). -/
 @[inline] def insertSpaceCapWords (t : TCB) (s : SeLe4n.Slot) (w0 w1 w2 w3 w4 w5 w6 : UInt64)
     (hw : ∃ o, SlotWordsOf o w0 w1 w2 w3 w4 w5 w6) : TCB :=
-  { t with spaceCaps := t.spaceCaps.putWordsIn 4 rfl s w0 w1 w2 w3 w4 w5 w6 hw }
+  { t with spaceCaps := t.spaceCaps.putWordsIn 5 rfl s w0 w1 w2 w3 w4 w5 w6 hw }
 
 theorem insertSpaceCapWords_eq (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
     t.insertSpaceCapWords s cap.head cap.targetWord cap.badgeWord.word cap.mapVaddr.word
@@ -134,7 +134,8 @@ theorem insertSpaceCapWords_eq (t : TCB) (s : SeLe4n.Slot) (cap : Capability) :
 /-- The capabilities the thread's space slots hold, with their slots. -/
 def spaceSlotCaps (t : TCB) : List (SeLe4n.Slot × Capability) :=
   [(cspaceRootSlot, t.cspaceRootCap), (vspaceRootSlot, t.vspaceRootCap),
-    (ipcBufferSlot, t.ipcBufferCap), (faultHandlerSlot, t.faultHandlerCap)].filterMap
+    (ipcBufferSlot, t.ipcBufferCap), (faultHandlerSlot, t.faultHandlerCap),
+    (timeoutHandlerSlot, t.timeoutHandlerCap)].filterMap
     fun p => p.2.map (p.1, ·)
 
 /-- **Every space-slot link word is 0**: the thread's slots hold no derivation
@@ -154,8 +155,8 @@ theorem mem_spaceSlotCaps {t : TCB} {s : SeLe4n.Slot} {cap : Capability}
   split at h
   · next hs =>
     unfold spaceSlotCaps
-    have : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 := by omega
-    rcases this with e | e | e | e
+    have : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 ∨ s.toNat = 4 := by omega
+    rcases this with e | e | e | e | e
     · refine ⟨cspaceRootSlot, List.mem_filterMap.mpr ⟨(cspaceRootSlot, t.cspaceRootCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
     · refine ⟨vspaceRootSlot, List.mem_filterMap.mpr ⟨(vspaceRootSlot, t.vspaceRootCap), by simp, ?_⟩⟩
@@ -163,6 +164,9 @@ theorem mem_spaceSlotCaps {t : TCB} {s : SeLe4n.Slot} {cap : Capability}
     · refine ⟨ipcBufferSlot, List.mem_filterMap.mpr ⟨(ipcBufferSlot, t.ipcBufferCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
     · refine ⟨faultHandlerSlot, List.mem_filterMap.mpr ⟨(faultHandlerSlot, t.faultHandlerCap), by simp, ?_⟩⟩
+      simp only [e] at h; simp [h]
+    · refine ⟨timeoutHandlerSlot,
+        List.mem_filterMap.mpr ⟨(timeoutHandlerSlot, t.timeoutHandlerCap), by simp, ?_⟩⟩
       simp only [e] at h; simp [h]
   · cases h
 
@@ -210,17 +214,17 @@ theorem map_proj_of_map_withoutLinks_eq {α : Sort _} {o o' : Option TCB} (f : T
     obtain ⟨t, rfl, hw⟩ := exists_of_map_withoutLinks_eq h rfl
     exact congrArg some (proj_eq_of_withoutLinks_eq f hw hf)
 
-/-- **Writing a link's words** sets that link, for one of the thread's four
+/-- **Writing a link's words** sets that link, for one of the thread's five
 slots, and leaves every other link. -/
-theorem spaceLinkAt_setSpaceLinkWords (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 4)
+theorem spaceLinkAt_setSpaceLinkWords (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 5)
     (f : LinkField) (c w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
     (t.setSpaceLinkWords s f c w).spaceLinkAt s' f' =
       if s' = s ∧ f' = f then decodeLink c w else t.spaceLinkAt s' f' :=
   CNode.decode_writeLinkIn t.spaceLinks.1 c w
-    (by rw [t.spaceLinks.2]; exact CNode.linkBytes_lt (rw := 2) (by simpa using hs) f) s' f'
+    (by rw [t.spaceLinks.2]; exact CNode.linkBytes_lt_count hs f) s' f'
 
-/-- A thread's links past its four slots read as none. -/
-theorem spaceLinkAt_of_ge (t : TCB) {s : SeLe4n.Slot} (hs : 4 ≤ s.toNat) (f : LinkField) :
+/-- A thread's links past its five slots read as none. -/
+theorem spaceLinkAt_of_ge (t : TCB) {s : SeLe4n.Slot} (hs : 5 ≤ s.toNat) (f : LinkField) :
     t.spaceLinkAt s f = none := by
   have : t.spaceLinks.1.bytes.size ≤ 8 * CNode.linkBase s f := by
     rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
@@ -264,9 +268,9 @@ theorem spaceSlotCap_removeSpaceCap_back {t : TCB} {s s' : SeLe4n.Slot} {cap : C
   · cases h
   · exact h
 
-/-- **Filling a space slot** fills that slot, one of the thread's four, and
+/-- **Filling a space slot** fills that slot, one of the thread's five, and
 leaves the others. -/
-theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 4)
+theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 5)
     (cap : Capability) (s' : SeLe4n.Slot) :
     (t.insertSpaceCap s cap).spaceSlotCap s' = if s' = s then some cap else t.spaceSlotCap s' := by
   unfold spaceSlotCap
@@ -285,7 +289,7 @@ theorem spaceSlotCap_insertSpaceCap (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 
 theorem spaceSlotCap_insertSpaceCap_back {t : TCB} {s s' : SeLe4n.Slot} {cap c : Capability}
     (h : (t.insertSpaceCap s cap).spaceSlotCap s' = some c) :
     c = cap ∨ t.spaceSlotCap s' = some c := by
-  by_cases hs : s.toNat < 4
+  by_cases hs : s.toNat < 5
   · rw [spaceSlotCap_insertSpaceCap t hs] at h
     split at h
     · cases h; exact .inl rfl
@@ -304,7 +308,7 @@ theorem spaceSlotCap_insertSpaceCap_back {t : TCB} {s s' : SeLe4n.Slot} {cap c :
     (t.insertSpaceCap s cap).spaceLinks = t.spaceLinks := rfl
 
 /-- A filled slot holds every capability its record held, and the one put in. -/
-theorem spaceSlotCap_insertSpaceCap_mono (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 4)
+theorem spaceSlotCap_insertSpaceCap_mono (t : TCB) {s : SeLe4n.Slot} (hs : s.toNat < 5)
     (cap : Capability) (s' : SeLe4n.Slot) (h : t.spaceSlotCap s' ≠ none) :
     (t.insertSpaceCap s cap).spaceSlotCap s' ≠ none := by
   rw [spaceSlotCap_insertSpaceCap t hs]
@@ -373,11 +377,11 @@ space slot, nothing for any other object. -/
   | _ => none
 
 /-- `s` is a slot of the object: below a CNode's slot count, or one of a
-thread's four space slots. -/
+thread's five space slots. -/
 def hasSlot (o : KernelObject) (s : SeLe4n.Slot) : Prop :=
   match o with
   | .cnode cn => s.toNat < 2 ^ cn.radixWidth
-  | .tcb _ => s.toNat < 4
+  | .tcb _ => s.toNat < 5
   | _ => False
 
 /-- The object word of link `f` of slot `s` (0 when it has no target). -/
@@ -435,8 +439,8 @@ theorem hasSlot_of_slotCap {o : KernelObject} {s : SeLe4n.Slot} (h : o.slotCap s
     have := (CNode.slotAddressable_iff_lt_cells cn s).mp (CNode.slotAddressable_of_lookup cn s cap hCap)
     rw [cn.cells_size] at this; exact this
   case tcb t =>
-    show s.toNat < 4
-    if hs : s.toNat < 4 then exact hs
+    show s.toNat < 5
+    if hs : s.toNat < 5 then exact hs
     else exact absurd (by simp only [slotCap, TCB.spaceSlotCap, hs, dite_false]) h
   all_goals exact absurd rfl h
 
@@ -497,8 +501,8 @@ noncomputable def withoutLinks (o : KernelObject) : KernelObject :=
 
 /-- A thread's space slots and their links; none for any other object.  The
 part of a thread the capability invariants read. -/
-noncomputable def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 4 ×
-    {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)}) :=
+noncomputable def tcbSlots (o : KernelObject) : Option (Vector (Option Capability) 5 ×
+    {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) :=
   match o with
   | .tcb t => some (t.spaceCells, t.spaceLinks)
   | _ => none
@@ -790,7 +794,7 @@ theorem linkWords_setLinkWords_of_not_hasSlot {o : KernelObject} {s : SeLe4n.Slo
     rw [CNode.writeLinkIn_eq, WordArray.set_of_size_le _ hb,
       WordArray.set_of_size_le _ (by omega)]
   | tcb t =>
-    have hs : 4 ≤ s.toNat := Nat.le_of_not_lt h
+    have hs : 5 ≤ s.toNat := Nat.le_of_not_lt h
     have hb : t.spaceLinks.1.bytes.size ≤ 8 * CNode.linkBase s f := by
       rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
     show CNode.writeLinkIn t.spaceLinks.1 s f c w = t.spaceLinks.1
@@ -834,12 +838,12 @@ noncomputable def slotCaps (o : KernelObject) : List (SeLe4n.Slot × Capability)
   | _ => []
 
 /-- **The object's slot store is well formed**: a CNode's slot map is unique
-(`CNode.slotsUnique`), and a thread's slot store has its four cells.  Both hold
+(`CNode.slotsUnique`), and a thread's slot store has its five cells.  Both hold
 by construction (`slotsUnique_holds`). -/
 def slotsUnique (o : KernelObject) : Prop :=
   match o with
   | .cnode cn => cn.slotsUnique
-  | .tcb t => t.spaceCells.toArray.size = 4
+  | .tcb t => t.spaceCells.toArray.size = 5
   | _ => True
 
 theorem slotsUnique_holds (o : KernelObject) : o.slotsUnique := by

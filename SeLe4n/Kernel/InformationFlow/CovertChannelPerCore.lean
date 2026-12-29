@@ -172,7 +172,7 @@ classified. -/
 noncomputable def enforcementBoundaryPerCore : List EnforcementClass :=
   enforcementBoundaryExtended ++ crossCoreEnforcementEntries
 
-/-- SM8.B.6: the per-core boundary has 67 entries — the live canonical 53 (39
+/-- SM8.B.6: the per-core boundary has 68 entries — the live canonical 54 (40
 plus the 2PL bracket SM8.E.3 promoted into it, plus WS-SM SM9.A.11's two
 audit-trail entries, plus WS-SM SM9.C.8's data-carrying declassification, plus
 WS-BP
@@ -187,7 +187,8 @@ yield `yieldOnCore`, WS-ZA ZA6.9's Consumed invocation
 `irqHandlerSetNotificationFromCap` and handler clear `irqHandlerClear` and WS-SX SX8.3's
 unbind-object invocation `schedContextUnbindThreadObjectOnCore` and WS-SX SX53.2 part 3's
 ASID pool assign `asidPoolAssignFromCap` and part 6's ASID control MakePool
-`asidControlMakePoolFromCap`, less WS-ZA ZA5.4 part 14's two retired in-place retype
+`asidControlMakePoolFromCap` and WS-SX SX68.1's timeout-endpoint change
+`setTimeoutEndpoint`, less WS-ZA ZA5.4 part 14's two retired in-place retype
 entries `lifecycleRetypeObject` / `lifecycleRevokeDeleteRetype` and the
 read-only `lookupObject`, which nothing called, and WS-SX SX7's retired reset
 `untypedResetFromCap`) and the
@@ -209,7 +210,7 @@ round 38 caught it stale at 53 one commit after the theorem moved.
 The SM8.E.3 promotion left the total **unchanged**, which is the point of
 appending the bracket last in the canonical list; SM9.A.11 moves it, because the
 two audit entries are genuinely new operations rather than a reclassification. -/
-theorem enforcementBoundaryPerCore_count : enforcementBoundaryPerCore.length = 69 := by rfl
+theorem enforcementBoundaryPerCore_count : enforcementBoundaryPerCore.length = 70 := by rfl
 
 /-- SM8.B.7 (completeness, part 1): the per-core boundary **extends** the
 canonical one — it is the canonical list followed by the fourteen live cross-core

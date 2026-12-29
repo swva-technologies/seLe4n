@@ -226,15 +226,21 @@ pub enum SyscallId {
     /// message registers; the address returns in the first message register
     /// (x2) with a one-register `MessageInfo` in x1.
     PageGetAddress = 58,
+    /// WS-SX SX68.1: set a thread's timeout-fault endpoint — seL4-MCS's
+    /// `seL4_TCB_SetTimeoutEndpoint`.  Invoked on the thread capability
+    /// (`Write` right) with the endpoint capability as extra capability 0 (an
+    /// empty slot removes the handler) and no message registers.  Returns no
+    /// value.
+    TcbSetTimeoutEndpoint = 59,
 }
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 53;
+    pub const COUNT: usize = 54;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 59;
+    pub const ENCODING_BOUND: u64 = 60;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -304,6 +310,7 @@ impl SyscallId {
             56 => Some(Self::PageCleanInvalidateData),
             57 => Some(Self::PageUnifyInstruction),
             58 => Some(Self::PageGetAddress),
+            59 => Some(Self::TcbSetTimeoutEndpoint),
             _ => None,
         }
     }
@@ -324,6 +331,7 @@ impl SyscallId {
             Self::UntypedRetype => Some(1),
             Self::TcbSetPriority => Some(6),
             Self::TcbSetMCPriority => Some(7),
+            Self::TcbSetTimeoutEndpoint => Some(9),
             Self::TcbSetIPCBuffer => Some(10),
             Self::TcbSetSpace => Some(11),
             Self::TcbSuspend => Some(12),
@@ -438,6 +446,7 @@ impl SyscallId {
             | Self::TcbSetIPCBuffer
             | Self::TcbSetAffinity
             | Self::TcbSetSpace
+            | Self::TcbSetTimeoutEndpoint
             | Self::TcbBindNotification
             | Self::TcbUnbindNotification => Some(AccessRight::Write),
             Self::PageTableMap | Self::PageTableUnmap => Some(AccessRight::Write),
@@ -840,9 +849,19 @@ mod tests {
             Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
-        assert_eq!(SyscallId::from_u64(59), None);
-        assert_eq!(SyscallId::COUNT, 53);
-        assert_eq!(SyscallId::ENCODING_BOUND, 59);
+        // WS-SX SX68.1: the timeout-endpoint invocation, appended the same way.
+        assert_eq!(
+            SyscallId::from_u64(59),
+            Some(SyscallId::TcbSetTimeoutEndpoint)
+        );
+        assert_eq!(
+            SyscallId::TcbSetTimeoutEndpoint.required_right(),
+            Some(AccessRight::Write)
+        );
+        assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
+        assert_eq!(SyscallId::from_u64(60), None);
+        assert_eq!(SyscallId::COUNT, 54);
+        assert_eq!(SyscallId::ENCODING_BOUND, 60);
     }
 
     #[test]

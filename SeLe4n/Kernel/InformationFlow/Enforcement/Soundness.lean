@@ -296,7 +296,7 @@ theorem enforcement_sufficiency_endpointReceiveDual
 noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enforcementBoundary
 
 /-- V6-L/Z8-M/D2/D3/AC4-D (L-IF-3): Completeness assertion — `enforcementBoundaryExtended`
-    has exactly 53 entries, matching the canonical `enforcementBoundary`.
+    has exactly 54 entries, matching the canonical `enforcementBoundary`.
 
     WS-SX SX6.5 removed the fault-handler configuration
     (`setThreadFaultHandlerOp`): seL4-MCS sets the fault endpoint in
@@ -337,12 +337,13 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     the ASID control's MakePool, capability-only.  The read-only `lookupObject` left
     with the definition, which nothing called.  WS-SX SX77.1 replaced the page
     unify with seL4's cache maintenance: `vspaceFlush`, `pageFlush` and
-    `pageGetAddressOnCore`, all capability-only.
+    `pageGetAddressOnCore`, all capability-only.  WS-SX SX68.1 added
+    `setTimeoutEndpoint`, the timeout-endpoint change, capability-only.
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 55 := by rfl
+    enforcementBoundaryExtended.length = 56 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding

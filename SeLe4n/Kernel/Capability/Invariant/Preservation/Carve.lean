@@ -424,8 +424,9 @@ theorem CarveRequest.object_slotCap (childId : SeLe4n.ObjId) (ut : UntypedObject
     simp only [CarveRequest.object, KernelObject.slotCap, TCB.spaceSlotCap, carvedTcb]
     split
     · next h =>
-      rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3) with e | e | e | e <;>
-        simp [e]
+      have h5 : s.toNat < 5 := h
+      rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 ∨ s.toNat = 4) with
+        e | e | e | e | e <;> simp [e]
     · rfl
   all_goals
     simp [CarveRequest.object, KernelObject.slotCap, carvedCNode,
@@ -441,7 +442,7 @@ theorem CarveRequest.object_linkAt (childId : SeLe4n.ObjId) (ut : UntypedObject)
     exact CNode.linkAt_of_linksClear (by simp [CNode.linksClear, carvedCNode, CNode.ofSlots]) s f
   case tcb dom core =>
     exact TCB.spaceLinkAt_of_spaceLinksClear
-      (by simp [TCB.spaceLinksClear, carvedTcb, WordArray.zerosW_eq 256 (n := 32) (count := 256) WordArray.fits_256 rfl]) s f
+      (by simp [TCB.spaceLinksClear, carvedTcb, WordArray.zerosW_eq 320 (n := 40) (count := 320) WordArray.fits_320 rfl]) s f
   all_goals rfl
 
 /-- **The untyped carve preserves the capability bundle** (WS-ZA ZA5.4 part 17),

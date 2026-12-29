@@ -401,6 +401,7 @@ instance : ToString SyscallId where
     | .cspaceRevoke          => "cspaceRevoke"
     | .untypedRetype         => "untypedRetype"
     | .tcbSetSpace           => "tcbSetSpace"
+    | .tcbSetTimeoutEndpoint => "tcbSetTimeoutEndpoint"
     | .pageTableMap          => "pageTableMap"
     | .pageTableUnmap        => "pageTableUnmap"
     | .yield                 => "yield"

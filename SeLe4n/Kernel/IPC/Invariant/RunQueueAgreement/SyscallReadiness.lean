@@ -1584,6 +1584,26 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   refine readyKeptStage.of_stage ?_
                   exact setIPCBufferOp_runQueueStage hSet
     all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  refine readyKeptStage.of_stage ?_
+                  exact setTimeoutEndpoint_runQueueStage hSet
+    all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>

@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.13` (`lakefile.toml`) |
+| **Package version** | `0.38.14` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -5598,6 +5598,14 @@ budget, the `timedOut` flag and the `blockedThreadTimeoutConsistent` conjunct
 of `ipcInvariantFull`.  The `.ipcTimeout` error (discriminant 42) stays in the
 ABI.  What seL4 MCS does on an overrun, raising `seL4_Fault_Timeout` to the
 context's timeout handler, is the WS-SX SX69 row.
+
+`TCB_SetTimeoutEndpoint` (`v0.38.14`, WS-SX SX68.1) installs the handler: the
+extra capability, an empty slot or an endpoint capability with send and a
+grant right, is copied into the thread's timeout-handler slot (slot 4), which
+delete, revoke and the derivation tree treat as they treat the fault-handler
+slot.  Until SX69.1 lands the kernel stores the handler and never reads it: a
+budget overrun still runs the round-robin append or the postpone, and no
+timeout fault is sent.
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to

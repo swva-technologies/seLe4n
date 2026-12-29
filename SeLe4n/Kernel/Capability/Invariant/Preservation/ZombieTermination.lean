@@ -249,13 +249,14 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : UInt64) :
       exact .inr ⟨k, hk, (cnode_slotCap_ne_none_iff cn hw).2 hO, hne, hw⟩
   | tcb t =>
     have hS : ∀ i, i < 2 ^ 64 → (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat i) =
-        if h : i < 4 then t.spaceCells[i] else none := fun i hw => by
-      show (if h : (SeLe4n.Slot.ofNat i).val < 4 then _ else none) = _
+        if h : i < 5 then t.spaceCells[i] else none := fun i hw => by
+      show (if h : (SeLe4n.Slot.ofNat i).val < 5 then _ else none) = _
       simp only [SeLe4n.Slot.toNat, SeLe4n.Slot.val_ofNat hw]
     have hS0 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 0) = t.cspaceRootCap := rfl
     have hS1 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 1) = t.vspaceRootCap := rfl
     have hS2 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 2) = t.ipcBufferCap := rfl
     have hS3 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 3) = t.faultHandlerCap := rfl
+    have hS4 : (KernelObject.tcb t).slotCap (SeLe4n.Slot.ofNat 4) = t.timeoutHandlerCap := rfl
     have hw : ∀ k : UInt64, skip ≠ k → k.toNat ≠ skip.toNat := fun k h e =>
       h (UInt64.toNat_inj.mp e.symm)
     dsimp only [zombieNextSlot]
@@ -264,38 +265,45 @@ theorem zombieNextSlot_spec (o : KernelObject) (skip : UInt64) :
       simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
       refine .inr ⟨0, rfl, ?_, hw 1 hA.2, by decide⟩
       rw [hS0]; exact Option.isSome_iff_ne_none.1 hA.1
-    · rw [ite_eq_right hA]
-      by_cases hB : (t.vspaceRootCap.isSome && skip != 2) = true
-      · rw [ite_eq_left hB]
-        simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hB
-        refine .inr ⟨1, rfl, ?_, hw 2 hB.2, by decide⟩
-        rw [hS1]; exact Option.isSome_iff_ne_none.1 hB.1
-      · rw [ite_eq_right hB]
-        by_cases hC : (t.ipcBufferCap.isSome && skip != 3) = true
-        · rw [ite_eq_left hC]
-          simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
-          refine .inr ⟨2, rfl, ?_, hw 3 hC.2, by decide⟩
-          rw [hS2]; exact Option.isSome_iff_ne_none.1 hC.1
-        · rw [ite_eq_right hC]
-          by_cases hD : (t.faultHandlerCap.isSome && skip != 4) = true
-          · rw [ite_eq_left hD]
-            simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hD
-            refine .inr ⟨3, rfl, ?_, hw 4 hD.2, by decide⟩
-            rw [hS3]; exact Option.isSome_iff_ne_none.1 hD.1
-          · rw [ite_eq_right hD]
-            simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hA hB hC hD
-            refine .inl ⟨rfl, fun i hw hi => ?_⟩
-            rw [hS i hw] at hi
-            by_cases hi2 : i < 4
-            · rw [dite_eq_left hi2] at hi
-              have hs := Option.isSome_iff_ne_none.2 hi
-              have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 := by omega
-              rcases this with rfl | rfl | rfl | rfl
-              · rw [hA hs]; rfl
-              · rw [hB hs]; rfl
-              · rw [hC hs]; rfl
-              · rw [hD hs]; rfl
-            · rw [dite_eq_right hi2] at hi; exact absurd rfl hi
+    rw [ite_eq_right hA]
+    by_cases hB : (t.vspaceRootCap.isSome && skip != 2) = true
+    · rw [ite_eq_left hB]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hB
+      refine .inr ⟨1, rfl, ?_, hw 2 hB.2, by decide⟩
+      rw [hS1]; exact Option.isSome_iff_ne_none.1 hB.1
+    rw [ite_eq_right hB]
+    by_cases hC : (t.ipcBufferCap.isSome && skip != 3) = true
+    · rw [ite_eq_left hC]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
+      refine .inr ⟨2, rfl, ?_, hw 3 hC.2, by decide⟩
+      rw [hS2]; exact Option.isSome_iff_ne_none.1 hC.1
+    rw [ite_eq_right hC]
+    by_cases hD : (t.faultHandlerCap.isSome && skip != 4) = true
+    · rw [ite_eq_left hD]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hD
+      refine .inr ⟨3, rfl, ?_, hw 4 hD.2, by decide⟩
+      rw [hS3]; exact Option.isSome_iff_ne_none.1 hD.1
+    rw [ite_eq_right hD]
+    by_cases hE : (t.timeoutHandlerCap.isSome && skip != 5) = true
+    · rw [ite_eq_left hE]
+      simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hE
+      refine .inr ⟨4, rfl, ?_, hw 5 hE.2, by decide⟩
+      rw [hS4]; exact Option.isSome_iff_ne_none.1 hE.1
+    rw [ite_eq_right hE]
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, not_and, Decidable.not_not] at hA hB hC hD hE
+    refine .inl ⟨rfl, fun i hw hi => ?_⟩
+    rw [hS i hw] at hi
+    by_cases hi2 : i < 5
+    · rw [dite_eq_left hi2] at hi
+      have hs := Option.isSome_iff_ne_none.2 hi
+      have : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3 ∨ i = 4 := by omega
+      rcases this with rfl | rfl | rfl | rfl | rfl
+      · rw [hA hs]; rfl
+      · rw [hB hs]; rfl
+      · rw [hC hs]; rfl
+      · rw [hD hs]; rfl
+      · rw [hE hs]; rfl
+    · rw [dite_eq_right hi2] at hi; exact absurd rfl hi
   | _ => exact .inl ⟨rfl, fun _ _ h => absurd rfl h⟩
 
 -- ============================================================================

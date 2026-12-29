@@ -76,6 +76,7 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.schedContextConfigure_preserves_projection,
   ``SeLe4n.Kernel.schedContextUnbind_preserves_projection,
   ``SeLe4n.Kernel.setIPCBufferOp_preserves_projection,
+  ``SeLe4n.Kernel.setTimeoutEndpoint_preserves_projection,
   ``SeLe4n.Kernel.storeTcbPendingMessage_preserves_projection,
   ``SeLe4n.Kernel.vspaceLookup_preserves_lowEquivalent,
   ``SeLe4n.Kernel.vspaceMapPage_preserves_lowEquivalent,

@@ -787,8 +787,8 @@ def runInformationFlowChecks : IO Unit := do
   -- v0.36.198: the read-only `lookupObject` entry left with the deleted
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
-  expect "enforcement boundary: total 55 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 55)
+  expect "enforcement boundary: total 56 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 56)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1321,12 +1321,13 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- (the bind now runs the two-way label gate before any write).
   -- WS-SX SX53.2 part 3: 36 → 37, `asidPoolAssignFromCap`.
   -- WS-SX SX53.2 part 6: 37 → 38, `asidControlMakePoolFromCap`.
-  expect "enforcement boundary has 40 capability-only"
-    (coCount = 40)
+  -- WS-SX SX68.1: one more, `setTimeoutEndpoint`.
+  expect "enforcement boundary has 41 capability-only"
+    (coCount = 41)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 55"
-    (boundary.length = 55)
+  expect "enforcement boundary total is 56"
+    (boundary.length = 56)
 
   IO.println "enforcement boundary completeness verified"
 
@@ -1425,8 +1426,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 55 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 55)
+  expect "enforcementBoundaryExtended has 56 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 56)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 
