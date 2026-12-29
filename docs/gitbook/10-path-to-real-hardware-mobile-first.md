@@ -184,7 +184,7 @@ WS-AN Phase AN9 closes every hardware-binding deferred item from
   after Phase 4 (TPIDR_EL1 / IRQ enable) and before Phase 6
   (Lean kernel handoff).  **Default from v0.32.142 is
   `smp_enabled=true smp_max_cores=4`; operators opt OUT via the
-  kernel command line** (on the HAL-only image; since v0.38.7 the
+  kernel command line** (on the HAL-only image; since v0.38.8 the
   Lean-linked image reads no command line and boots every PE) — maintainer decision #7 puts SMP on by
   default at v1.0.0 "once SM5 lands", and SM5.I (kernel-entry
   serialisation) landed at v0.32.142.  It was `false` from v0.32.136
