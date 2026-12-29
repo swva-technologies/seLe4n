@@ -898,7 +898,12 @@ the boot path because its extent is the link's rather than the model's.
   `cleanRangeIallu` over its page (`zeroPage_discharges_obligation`),
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
-  step, after the store and its `DSB ISH`.
+  step. Before it, the zeroed page is cleaned to the Point of Coherency and
+  the clean ends in `DSB SY`, as seL4's `Arch_createObject` cleans a new frame
+  (`cleanCacheRange_RAM`): a zeroing left in the data cache would leave the
+  previous owner's bytes in RAM, where a non-coherent DMA master the new owner
+  programs with the address `GetAddress` returns could read them. `Clean_Data`
+  and the other range cleans end in the same `DSB SY`.
 - **The instruction-cache ledger.**  What an unmap owes is two
   words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
   code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
