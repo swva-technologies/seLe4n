@@ -5576,7 +5576,7 @@ run_negative_check "INVARIANT" rg -n 'def frameOfContext' tests/SmpCancellationS
 # expected-unresolved symbol left.
 run_check "INVARIANT" rg -n '^import SeLe4n\.Platform\.RPi5\.KernelMain$' SeLe4n.lean
 # WS-BP BP4.4: the entry is the device-tree boot on the blob it receives.
-run_check "INVARIANT" rg -U -n '^@\[export lean_kernel_main\]\ndef kernelMain \(dtb : ByteArray\) \(console : UInt8\) : BaseIO Unit :=\n  Platform\.FFI\.bootAndInitialiseRPi5FromDtbOrHalt dtb console rpi5InitialObjectsForConsole none$' SeLe4n/Platform/RPi5/KernelMain.lean
+run_check "INVARIANT" rg -U -n '^@\[export lean_kernel_main\]\ndef kernelMain \(dtb : ByteArray\) \(console : UInt8\) : BaseIO Unit :=\n  Platform\.FFI\.bootAndInitialiseRPi5FromDtbOrHalt dtb console rpi5InitialObjectsFor\n    rpi5ConsoleKeptInitialObjectsFor none$' SeLe4n/Platform/RPi5/KernelMain.lean
 # Odo's need X21: the console word selects the deployment and the binding, and
 # any word but the two the HAL writes halts every PE.
 run_check "INVARIANT" rg -n '^theorem kernelMain_consoleRefused($|[ ({:\[\]])' SeLe4n/Platform/RPi5/KernelMain.lean

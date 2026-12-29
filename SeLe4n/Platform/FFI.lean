@@ -1560,29 +1560,32 @@ image, `consoleWordKept` from an image built with `kernel_console`
 carries any console code, so this word is the other half of one setting: the
 shipped word boots the shipped binding, whose `kernelDevices` leave the console
 out and whose deployment hands its page to the root task
-(`initialObjectsFor false`); the debug word boots `ConsoleKept RPi5Platform`,
-which keeps it (`initialObjectsFor true`, with no untyped over it).  Any other
+(`handedOverObjectsFor`); the debug word boots `ConsoleKept RPi5Platform`,
+which keeps it (`keptObjectsFor`, with no untyped over it).  Two object lists
+rather than one indexed by the setting: a list applied to the setting here
+would be a closure the boot holds.  Any other
 word halts every PE before anything is parsed (`FatalCode.consoleModeRefused`):
 a word the HAL never writes says the two halves disagree about the image, and
 neither reading is safe to guess. -/
 def bootAndInitialiseRPi5FromDtbOrHalt (blob : ByteArray) (console : UInt8)
-    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
   if console = consoleWordHandedOver then
-    bootAndInitialiseRPi5HandedOverFromDtbOrHalt blob (initialObjectsFor false) bootVSpaceRoot
+    bootAndInitialiseRPi5HandedOverFromDtbOrHalt blob handedOverObjectsFor bootVSpaceRoot
   else if console = consoleWordKept then
-    bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob (initialObjectsFor true) bootVSpaceRoot
+    bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob keptObjectsFor bootVSpaceRoot
   else
     ffiFatalHaltAll FatalCode.consoleModeRefused
 
 /-- **A word the HAL never writes boots nothing.** -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused (blob : ByteArray) (console : UInt8)
-    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob console initialObjectsFor bootVSpaceRoot
+    bootAndInitialiseRPi5FromDtbOrHalt blob console handedOverObjectsFor keptObjectsFor
+      bootVSpaceRoot
       = ffiFatalHaltAll FatalCode.consoleModeRefused := by
   unfold bootAndInitialiseRPi5FromDtbOrHalt
   rw [ite_eq_right h₀, ite_eq_right h₁]
@@ -1590,11 +1593,12 @@ theorem bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused (blob : ByteArray) (co
 /-- **The debug word boots the binding that keeps the console**, on the debug
 deployment's objects. -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_kept (blob : ByteArray)
-    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordKept initialObjectsFor bootVSpaceRoot
-      = bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob (initialObjectsFor true)
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordKept handedOverObjectsFor keptObjectsFor
+      bootVSpaceRoot
+      = bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob keptObjectsFor
           bootVSpaceRoot := by
   unfold bootAndInitialiseRPi5FromDtbOrHalt
   rw [ite_eq_right (by decide), ite_eq_left rfl]
@@ -1603,12 +1607,13 @@ theorem bootAndInitialiseRPi5FromDtbOrHalt_kept (blob : ByteArray)
 rather than falling through to a boot on a default configuration (the shipped
 word's path). -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_unparseable (blob : ByteArray)
-    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (e : DeviceTreeBootRefusal)
-    (h : rpi5PlatformConfigFromDtb blob (initialObjectsFor false) bootVSpaceRoot = .error e) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver initialObjectsFor bootVSpaceRoot
+    (h : rpi5PlatformConfigFromDtb blob handedOverObjectsFor bootVSpaceRoot = .error e) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver handedOverObjectsFor
+      keptObjectsFor bootVSpaceRoot
       = ffiFatalHaltAll FatalCode.deviceTreeRefused := by
   unfold bootAndInitialiseRPi5FromDtbOrHalt bootAndInitialiseRPi5HandedOverFromDtbOrHalt
   rw [ite_eq_left rfl, h]
@@ -1619,12 +1624,13 @@ entry contract.  **WS-BP BP4.6**: preceded by mapping that board's RAM outside
 the kernel's reserved extent (WS-BP BP7.10), and by nothing else.  Stated for
 the shipped word, whose binding is `RPi5Platform`. -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_accepted (blob : ByteArray)
-    (initialObjectsFor : Bool → SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (config : SeLe4n.Platform.Boot.PlatformConfig)
-    (h : rpi5PlatformConfigFromDtb blob (initialObjectsFor false) bootVSpaceRoot = .ok config) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver initialObjectsFor bootVSpaceRoot
+    (h : rpi5PlatformConfigFromDtb blob handedOverObjectsFor bootVSpaceRoot = .ok config) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver handedOverObjectsFor
+      keptObjectsFor bootVSpaceRoot
       = (do
           extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
           bootAndInitialiseRPi5OrHalt config) := by

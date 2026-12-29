@@ -1269,7 +1269,7 @@ private def variantMap (gib : Nat) : List MemoryRegion :=
 (`RPi5.kernelMain`), so this is its pure half: the bridge, then the checked
 idle-thread boot on the binding's cores.  `none` is the halt. -/
 private def kernelEntryBoot? (blob : ByteArray) : Option (PlatformConfig × IntermediateState) :=
-  match rpi5PlatformConfigFromDtb blob (rpi5InitialObjectsForConsole false) none with
+  match rpi5PlatformConfigFromDtb blob rpi5InitialObjectsFor none with
   | .error _ => none
   | .ok config =>
       match bootFromPlatformCheckedWithIdleThreadsFor
@@ -1283,7 +1283,7 @@ word that keeps the console — the debug deployment, bound by `ConsoleKept
 RPi5Platform`, whose kernel devices and boot root keep the console. -/
 private def kernelEntryBootKept? (blob : ByteArray) :
     Option (PlatformConfig × IntermediateState) :=
-  match rpi5PlatformConfigFromDtb blob (rpi5InitialObjectsForConsole true) none with
+  match rpi5PlatformConfigFromDtb blob rpi5ConsoleKeptInitialObjectsFor none with
   | .error _ => none
   | .ok config =>
       match bootFromPlatformCheckedWithIdleThreadsFor

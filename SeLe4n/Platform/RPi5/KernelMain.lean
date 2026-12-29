@@ -54,7 +54,8 @@ setting, at the type `BootEntryContract.expectedBootEntryType` pins
 reference over. -/
 @[export lean_kernel_main]
 def kernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
-  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt dtb console rpi5InitialObjectsForConsole none
+  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt dtb console rpi5InitialObjectsFor
+    rpi5ConsoleKeptInitialObjectsFor none
 
 /-- **A console word the HAL never writes boots nothing**: every PE halts
 before the device tree is read. -/
@@ -62,7 +63,7 @@ theorem kernelMain_consoleRefused (dtb : ByteArray) (console : UInt8)
     (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
     kernelMain dtb console =
       Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.consoleModeRefused :=
-  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused _ _ _ _ h₀ h₁
+  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused _ _ _ _ _ h₀ h₁
 
 /-- **A debug image boots the binding that keeps the console**, on the debug
 deployment, which hands out no untyped over it. -/
@@ -70,7 +71,7 @@ theorem kernelMain_kept (dtb : ByteArray) :
     kernelMain dtb consoleWordKept =
       Platform.FFI.bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt dtb
         rpi5ConsoleKeptInitialObjectsFor none :=
-  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept _ _ _
+  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept _ _ _ _
 
 /-- **WS-BP BP4.4**: a device tree the bridge refuses — unparseable, or a board
 that is not the one this image was built for — boots nothing: every PE halts. -/
@@ -79,7 +80,8 @@ theorem kernelMain_refuses (dtb : ByteArray) (e : Platform.FFI.DeviceTreeBootRef
       .error e) :
     kernelMain dtb consoleWordHandedOver =
       Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.deviceTreeRefused :=
-  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_unparseable dtb rpi5InitialObjectsForConsole none e h
+  Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_unparseable dtb rpi5InitialObjectsFor
+    rpi5ConsoleKeptInitialObjectsFor none e h
 
 /-- **WS-BP BP4.4**: a device tree the bridge accepts installs the deployment's
 boot state on the variant the board's account selects, and the binding's
@@ -109,8 +111,8 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
         Platform.FFI.initialiseKernelLabelingContext
           (PlatformBinding.labeling (platform := RPi5Platform))) := by
   unfold kernelMain
-  rw [Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_accepted dtb rpi5InitialObjectsForConsole none
-      config h,
+  rw [Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_accepted dtb rpi5InitialObjectsFor
+      rpi5ConsoleKeptInitialObjectsFor none config h,
     rpi5PlatformConfigFromDtb_deployment_ok dtb config h,
     bootAndInitialiseRPi5OrHalt_rpi5PlatformConfigFor]
   have e : (rpi5PlatformConfigFor config.machineConfig).machineConfig = config.machineConfig := rfl

@@ -504,13 +504,6 @@ def rpi5InitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
 def rpi5ConsoleKeptInitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
   withBootAsidPools (rpi5ConsoleKeptConfiguredObjectsFor v) rpi5BootAsidPools
 
-/-- **The deployment's objects for the console setting the image was built
-    with**: the shipped ones when the boot hands the console out, the debug
-    build's when it keeps it.  What the boot entry passes for the word it is
-    handed (`Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt`). -/
-def rpi5InitialObjectsForConsole (kept : Bool) (v : BCM2712Config) : List ObjectEntry :=
-  if kept then rpi5ConsoleKeptInitialObjectsFor v else rpi5InitialObjectsFor v
-
 /-- **WS-BP BP3.1 / BP4.4**: the RPi5 deployment's configuration on a board
     account — the caller's half.  `bindPlatformConfig` supplies the binding's
     boot VSpace root and binds the machine configuration; `board` is only the
