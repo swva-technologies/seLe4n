@@ -1461,11 +1461,13 @@ noncomputable def unmapExecutablePaddrSpec (st : SystemState) (asid : SeLe4n.ASI
     (leafTranslationAt? st rr.1 vaddr).bind fun lk =>
       if lk.2.execute then some lk.1 else none
 
-/-- `unmapExecutablePaddrSpec` as its word, out of line: the page's address,
-or `1` when there is none — no page address is `1`, since a leaf's output
-address is page aligned (`leafTranslationAt?_word_ne_one`).  A word, so the
-answer is never boxed into an `Option`. -/
-@[noinline] def unmapExecutablePaddr (st : SystemState) (asid : SeLe4n.ASID)
+/-- `unmapExecutablePaddrSpec` as its word: the page's address, or `1` when
+there is none — no page address is `1`, since a leaf's output address is page
+aligned (`leafTranslationAt?_word_ne_one`).  A word, so the answer is never
+boxed into an `Option`.  Inline: the kernel's unmap reads the translation in
+place (`vspaceUnmapPerformAtCells`), so only the specification's evaluations
+reach it. -/
+@[inline] def unmapExecutablePaddr (st : SystemState) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) : UInt64 :=
   match resolveAsidRoot st asid with
   | none => 1
