@@ -277,6 +277,13 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- CSpace root that is the last capability to a populated CNode through the
   -- zombie loop first, under the same authority as the delete's.
   , .capabilityOnly "copyThreadSpacesZombie"
+  -- WS-SX SX68.1: the timeout-endpoint change (seL4-MCS's
+  -- `TCB_SetTimeoutEndpoint`).  Capability-only, as the space change's fault
+  -- slot is: the authority is the TCB capability's write right and a valid
+  -- handler capability the caller holds, and the write touches one TCB's
+  -- timeout-handler slot and its derivation links; the timeout fault it later
+  -- delivers is policy-gated as every fault delivery is.
+  , .capabilityOnly "setTimeoutEndpoint"
   -- **WS-BP BP7.1 (`v0.36.12`)**: intermediate page tables.  Capability-only:
   -- the authority is the table capability's write right plus, for the install,
   -- the caller's own `.write` capability to the address space — and what moves
@@ -447,6 +454,7 @@ noncomputable def syscallIdToEnforcementName : SyscallId → String
   | .tcbSetIPCBuffer => "setIPCBuffer"
   | .tcbSetAffinity => "setThreadCpuAffinity"
   | .tcbSetSpace => "copyThreadSpacesZombie"
+  | .tcbSetTimeoutEndpoint => "setTimeoutEndpoint"
   | .pageTableMap => "pageTableMap"
   | .pageTableUnmap => "pageTableUnmap"
   | .yield => "yieldOnCore"

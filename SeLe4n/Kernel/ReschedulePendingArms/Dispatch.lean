@@ -86,6 +86,15 @@ theorem setIPCBufferOp_machine_eq {ec : CoreId} {st st' : SystemState}
   rw [SystemState.updateTcb_machine, (retireFinalObject_fields ec _ _ _).2.2,
     threadSlotCopied_machine]
 
+/-- WS-SX SX68.1: a timeout-endpoint change writes no machine state: its slot
+set's copy and retire write none. -/
+theorem setTimeoutEndpoint_machine_eq {ec : CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') : st'.machine = st.machine := by
+  obtain ⟨t, -, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  unfold threadSlotSet
+  rw [(retireFinalObject_fields ec _ _ _).2.2, threadSlotCopied_machine]
+
 theorem setConsumed_machine {callOnly : Bool} (st : SystemState) (s : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId) :
     (setConsumed st s t callOnly).machine = st.machine := by
   unfold setConsumed
@@ -321,8 +330,11 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (threadSlotCopied_machine _ _ _ _ _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (setIPCBufferOp_machine_eq (by assumption)).trans ?_;
-   machine_chain))
+  first
+  | (with_reducible refine (setIPCBufferOp_machine_eq (by assumption)).trans ?_;
+     machine_chain)
+  | (with_reducible refine (setTimeoutEndpoint_machine_eq (by assumption)).trans ?_;
+     machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (setConsumed_machine _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -663,6 +675,16 @@ theorem setIPCBufferOp_stepCovers (e ec : CoreId) {st st' : SystemState}
     (hRes := by rw [SystemState.updateTcb_machine])
     (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))
       (hFp := by rw [SystemState.updateTcb_machine]))
+
+/-- WS-SX SX68.1: **a timeout-endpoint change covers**: it is one slot set
+(`threadSlotSet_stepCovers`). -/
+theorem setTimeoutEndpoint_stepCovers (e ec : CoreId) {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (hObjInv : st.objects.invExt)
+    (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet_stepCovers e ec hObjInv hI hL hT _ _ _ _ _
 
 /-! ### Retype -/
 
@@ -1864,6 +1886,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (setMCPriorityOnCore_stepCovers _ _ _ _ _ _ _ hInv hU)
         | exact (setThreadCpuAffinityOnCore_stepCovers _ _ _ _ _ _ hInv hU)
         | exact setIPCBufferOp_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
+        | exact setTimeoutEndpoint_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
         | exact copyThreadSpacesZombie_stepCovers _ _ _ _ _ _ _ _ _ hB hU
         | exact readRegistersOnCore_stepCovers hInv hU
         | exact writeRegistersOnCore_stepCovers hInv hU

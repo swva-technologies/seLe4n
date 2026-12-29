@@ -4068,6 +4068,34 @@ noncomputable def lockSet_tcbSetIPCBuffer (callerTid : ThreadId)
       (bufferFrameObjId.map (fun f => (pageLock f, .read))))
     (queueOwnerMember queueOwner)
 
+/-- WS-SX SX68.1: `lockSet` for `tcbSetTimeoutEndpoint`.
+
+`setTimeoutEndpoint` takes the timeout endpoint as extra capability 0, the seL4
+MCS shape, resolved through the **caller's** CSpace root
+(`resolveSetTimeoutEndpoint`).  It reads the endpoint the capability names to
+check it is one (`faultHandlerSourceAdmitted`), then deletes the target's
+timeout-handler slot (slot 4) and inserts the derived capability with a copy
+edge — the slot write `copyThreadSpaces` makes for the fault handler.  So the
+target TCB is written (`tcbLock targetTcbTid .write`), the derivation tree and
+the links around the slot are written (WS-RR RR7.9's `stateLevelLock` write),
+and the endpoint is read: without its lock a concurrent retype of the
+endpoint races the kind check.  The caller pre-resolves the capability's
+`.object` target the way the operation does; `none` when the lookup fails or
+the slot is empty, since the operation then reads no endpoint. -/
+noncomputable def lockSet_tcbSetTimeoutEndpoint (callerTid : ThreadId)
+    (cnodeRootObjId : ObjId) (targetTcbTid : ThreadId)
+    (handlerEndpointObjId : Option ObjId)
+    (queueOwner : Option QueueOwner) : LockSet :=
+  lockSetExtendOpt
+    (lockSetExtendOpt
+      (lockSetOfList
+        [(tcbLock callerTid, .read),
+         (cnodeLock cnodeRootObjId, .read),
+         (tcbLock targetTcbTid, .write),
+         (stateLevelLock, .write)])
+      (handlerEndpointObjId.map (fun e => (endpointLock e, .read))))
+    (queueOwnerMember queueOwner)
+
 /-- WS-SM SM5.H.4: `lockSet` for `tcbSetAffinity`.
 
 `setThreadCpuAffinityOp` writes the target TCB's `cpuAffinity` field (covered by
@@ -4421,6 +4449,11 @@ noncomputable def permittedKinds (sid : SyscallId) : List LockKind :=
       [.tcb, .cnode, .schedContext, .endpoint, .notification]
   | .tcbSetIPCBuffer =>
       [.tcb, .cnode, .page, .endpoint, .notification, .objStore]
+  -- WS-SX SX68.1: the timeout-endpoint change writes the target TCB's slot,
+  -- reads the endpoint the source names, and writes the derivation tree and
+  -- links (`.objStore`, as the space change's fault-handler slot does).
+  | .tcbSetTimeoutEndpoint =>
+      [.tcb, .cnode, .endpoint, .notification, .objStore]
   -- WS-SM SM5.H.4: `setThreadCpuAffinityOp` writes the target TCB's `cpuAffinity`
   -- and, for a SchedContext-bound target, migrates that SC's pending replenishments
   -- (so the bound SchedContext object is in the conservative kernel-object footprint;
@@ -4487,7 +4520,7 @@ noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification | .asidPoolAssign | .asidControlMakePool
   | .declassify | .declassifySignal | .auditRead | .auditDrain => true
 
@@ -6457,6 +6490,32 @@ theorem lockSet_consistent_tcbSetIPCBuffer (callerTid : ThreadId)
           cases bufferFrame with
           | none => simp at hpp
           | some f => simp at hpp; rw [← hpp]; simp [pageLock, permittedKinds]))
+    (queueOwnerMember_kind queueOwner _ (by decide) (by decide))
+
+/-- WS-SX SX68.1 for `.tcbSetTimeoutEndpoint`: the base four locks (caller
+TCB read, CNode read, target TCB write, the state-level write the slot's delete
+and copy take) plus the optional read of the timeout endpoint. -/
+theorem lockSet_consistent_tcbSetTimeoutEndpoint (callerTid : ThreadId)
+    (cnRoot : ObjId) (targetTcb : ThreadId) (handlerEp : Option ObjId)
+    (queueOwner : Option QueueOwner) :
+    ∀ p ∈ (lockSet_tcbSetTimeoutEndpoint callerTid cnRoot targetTcb handlerEp queueOwner).pairs,
+      p.fst.kind ∈ permittedKinds .tcbSetTimeoutEndpoint :=
+  lockSet_consistent_extendOpt _ _ _
+    (lockSet_consistent_base_plus_opt _ _ _
+      (by intro p hMem
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          rcases List.mem_cons.mp hMem with h | hMem
+          · rw [h]; simp; decide
+          exact absurd hMem (by intro h; cases h))
+      (by intro pp hpp
+          cases handlerEp with
+          | none => simp at hpp
+          | some e => simp at hpp; rw [← hpp]; simp [endpointLock, permittedKinds]))
     (queueOwnerMember_kind queueOwner _ (by decide) (by decide))
 
 /-- WS-SM SM5.H.4 for `.tcbSetAffinity`.

@@ -2101,7 +2101,8 @@ on the ZA5.4 thread, card, 2026-10-25: "list order"). -/
     if t.cspaceRootCap.isSome && skip != 1 then 1
     else if t.vspaceRootCap.isSome && skip != 2 then 2
     else if t.ipcBufferCap.isSome && skip != 3 then 3
-    else if t.faultHandlerCap.isSome && skip != 4 then 4 else 0
+    else if t.faultHandlerCap.isSome && skip != 4 then 4
+    else if t.timeoutHandlerCap.isSome && skip != 5 then 5 else 0
   | _ => 0
 
 /-- **Whether a thread the loop reaches is finalised**: its own record quiescent

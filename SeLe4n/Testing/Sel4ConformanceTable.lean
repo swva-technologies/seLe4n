@@ -301,7 +301,8 @@ def sel4LabelRowsCore : List LabelRow := [
   unitRow 8 "TCBSetSchedParams" (src "decodeSetSchedParams" "object/tcb.c" 1338) (obj .tcb)
     2 3 [truncatedMessage, invalidCapability, rangeError, illegalOperation] (.absent "SX68.2"),
   unitRow 9 "TCBSetTimeoutEndpoint" (src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306) (obj .tcb)
-    0 1 [truncatedMessage, invalidCapability] (.absent "SX68.1"),
+    0 1 [truncatedMessage, invalidCapability] (.deviation .tcbSetTimeoutEndpoint "SX69.1" none
+      "the handler is stored and not yet read: no timeout fault is sent until SX69.1"),
   unitRow 10 "TCBSetIPCBuffer" (src "decodeSetIPCBuffer" "object/tcb.c" 1457) (obj .tcb)
     1 1 [truncatedMessage, alignmentError, illegalOperation, invalidCapability]
     (.implemented .tcbSetIPCBuffer),
@@ -734,6 +735,8 @@ def sel4RightRows : List RightRow := [
     status := .seL4 },
   { op := .pageGetAddress, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1813, sel4 := none,
     status := .seL4 },
+  { op := .tcbSetTimeoutEndpoint, source := src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306, sel4 := none,
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
   { op := .tcbReadRegisters, source := src "decodeReadRegisters" "object/tcb.c" 1001, sel4 := none,
     status := .hardening .read "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
   { op := .tcbWriteRegisters, source := src "decodeWriteRegisters" "object/tcb.c" 1046, sel4 := none,

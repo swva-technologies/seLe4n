@@ -72,7 +72,9 @@ structure Site where
   deriving Inhabited
 
 /-- The hardware layer's bindings the kernel reaches, each classified by what
-its Rust definition does: a binding returning a word or unit allocates nothing;
+its Rust definition does (for an `AArch64` primitive, its body in
+`aarch64_primitives.h`, one instruction): a binding returning a word or unit
+allocates nothing;
 `ffiEntryWordBuffer`, `ffiTrapContext` and `ffiStalledContext` hand back
 persistent objects;
 `ffiFpCaptureInto` rewrites the context it is handed in place and builds a
@@ -84,7 +86,8 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiFpCaptureInto => some [.copyIfShared]
   | `SeLe4n.Platform.FFI.ffiEntryWordBuffer | `SeLe4n.Platform.FFI.ffiTrapContext
   | `SeLe4n.Platform.FFI.ffiApplyPhysicalWrite | `SeLe4n.Platform.FFI.ffiCaptureUserWords
-  | `SeLe4n.Platform.FFI.ffiCurrentCoreId | `SeLe4n.Platform.FFI.ffiFatalHaltAll
+  | `SeLe4n.Platform.FFI.ffiFatalHaltAll
+  | `SeLe4n.Platform.FFI.ffiLeaveRetiredTranslation
   | `SeLe4n.Platform.FFI.ffiFpLoadCommit | `SeLe4n.Platform.FFI.ffiFpStageContext
   | `SeLe4n.Platform.FFI.ffiIcMaintenance | `SeLe4n.Platform.FFI.ffiKernelHeapFreeBytes
   | `SeLe4n.Platform.FFI.ffiPerCoreIrqCount | `SeLe4n.Platform.FFI.ffiPerCoreSgiCount
@@ -99,7 +102,18 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiStallAndCapture | `SeLe4n.Platform.FFI.ffiStalledContext
   | `SeLe4n.Platform.FFI.ffiStallIfChanged | `SeLe4n.Platform.FFI.ffiSwitchToThread
   | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
-  | `SeLe4n.Platform.FFI.ffiTlbiForSharing => some []
+  | `SeLe4n.Kernel.Architecture.AArch64.currentCoreIndex
+  | `SeLe4n.Kernel.Architecture.AArch64.readInstructionSetAttributes0
+  | `SeLe4n.Kernel.Architecture.AArch64.dsbIsh | `SeLe4n.Kernel.Architecture.AArch64.dsbOsh
+  | `SeLe4n.Kernel.Architecture.AArch64.isb
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVmalle1is
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVae1is
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiAside1is
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVale1is
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVmalle1os
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVae1os
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiAside1os
+  | `SeLe4n.Kernel.Architecture.AArch64.tlbiVale1os => some []
   | _ => none
 
 /-- The callees whose code the IR does not carry, classified by the classes of
@@ -113,7 +127,8 @@ that applies a closure it is handed (a predicate, an equality, an element
 function) is an `indirect` site as well, since the closure's code is not
 known here. -/
 def leafClass (n : Name) : Option (List SiteClass) :=
-  if n.getPrefix == `SeLe4n.Platform.FFI then ffiClass n
+  if n.getPrefix == `SeLe4n.Platform.FFI || n.getPrefix == `SeLe4n.Kernel.Architecture.AArch64 then
+    ffiClass n
   else match n with
   -- comparisons and fixed-width word arithmetic and conversions
   | `Nat.decEq | `Nat.decLt | `Nat.decLe

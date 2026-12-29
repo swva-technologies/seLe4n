@@ -134,6 +134,15 @@ theorem setIPCBufferOpArm {ec : Concurrency.CoreId} {st st' : SystemState} {vtid
     | (cases h; done)
     | exact (setIPCBufferFrom h).mono (by decide)
 
+/-- WS-SX SX68.1: the timeout-endpoint change sets one thread slot: one write,
+at the arm bound. -/
+theorem setTimeoutEndpointArm {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : Kernel.setTimeoutEndpoint ec st vtid src = .ok st') :
+    WritesStage anyWrite armWriteBound st st' := by
+  obtain ⟨t, -, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  exact (threadSlotSet ec (fun _ _ => trivial) _ _ _ _ _ _ _).mono (by decide)
+
 /-- The optional suspend of a register operation keeps the ledger. -/
 theorem suspendIf_ledger (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
     (c : Concurrency.CoreId) :
@@ -299,6 +308,7 @@ macro_rules
     | (exact asidControlMakePoolFromCapArm $h:ident)
     | (exact irqHandlerSetNotificationFromCapArm (by assumption) $h:ident)
     | (cases $h:ident; exact setIPCBufferOpArm (by assumption))
+    | (cases $h:ident; exact setTimeoutEndpointArm (by assumption))
     | (cases $h:ident; exact readRegistersOnCoreArm (by assumption))
     | (cases $h:ident; exact writeRegistersOnCoreArm (by assumption))
     | (cases $h:ident; exact copyRegistersOnCoreArm (by assumption)))

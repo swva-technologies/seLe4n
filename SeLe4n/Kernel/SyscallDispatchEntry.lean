@@ -1194,7 +1194,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
                 stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
               execCore frame) wordBytes
             (wordToNatSmall wordCount))
-          heapFree.toNat)
+          heapFree)
       let post := Architecture.IpcBufferRead.clearUserWords r.2
       ((r.1, Architecture.restoreCommitKindOnCore post execCore,
           Architecture.restoreContextOnCore post execCore,
@@ -1299,7 +1299,7 @@ theorem syscallDispatchCrossCoreEntry_def :
                       stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁)
                     execCore frame) wordBytes
                   (wordToNatSmall wordCount))
-                heapFree.toNat)
+                heapFree)
             let post := Architecture.IpcBufferRead.clearUserWords r.2
             ((r.1, Architecture.restoreCommitKindOnCore post execCore,
                 Architecture.restoreContextOnCore post execCore,

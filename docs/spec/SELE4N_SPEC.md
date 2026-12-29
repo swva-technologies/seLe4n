@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.12` (`lakefile.toml`) |
+| **Package version** | `0.38.15` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -898,7 +898,12 @@ the boot path because its extent is the link's rather than the model's.
   `cleanRangeIallu` over its page (`zeroPage_discharges_obligation`),
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
-  step, after the store and its `DSB ISH`.
+  step. Before it, the zeroed page is cleaned to the Point of Coherency and
+  the clean ends in `DSB SY`, as seL4's `Arch_createObject` cleans a new frame
+  (`cleanCacheRange_RAM`): a zeroing left in the data cache would leave the
+  previous owner's bytes in RAM, where a non-coherent DMA master the new owner
+  programs with the address `GetAddress` returns could read them. `Clean_Data`
+  and the other range cleans end in the same `DSB SY`.
 - **The instruction-cache ledger.**  What an unmap owes is two
   words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
   code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
@@ -1950,8 +1955,9 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `migrate_info_type`).  WS-SM Phase SM1.B (closes SMP-M4) populates
    the per-CPU data block (`PerCpuData` in
    `rust/sele4n-hal/src/per_cpu.rs`) and exposes
-   `current_core_id_from_tpidr()` via the new
-   `ffi_current_core_id` FFI export; the Lean side wraps it as
+   `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
+   same word in place through the AArch64 primitive
+   `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as
    `Concurrency.currentCoreId : BaseIO CoreId` in
    `SeLe4n/Kernel/Concurrency/Runtime.lean`, where the typed `CoreId
    = Fin numCores` return value is range-checked against `numCores`.
@@ -2017,7 +2023,13 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `SharingDomain` and `TlbInvalidation` enums; the dispatcher is
    surfaced to Lean via the typed wrapper
    `SeLe4n.Kernel.Architecture.tlbiForSharing` (in
-   `TlbiForSharing.lean`) backed by `ffiTlbiForSharing` FFI export.
+   `TlbiForSharing.lean`).  Since v0.38.15 the kernel's dispatcher is
+   Lean's own: `Platform.FFI.ffiTlbiForSharing` decodes the tags, reads
+   `ID_AA64ISAR0_EL1` before an outer-shareable form, and issues the
+   instruction, its `DSB` and the `ISB` as AArch64 primitives
+   (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`, bodies in
+   `aarch64_primitives.h`), with no Rust between; the Rust dispatcher
+   serves only the HAL's own exercisers.
 
    **The four OS-variants are FEAT_TLBIOS and Cortex-A76 is not**
    (WS-RR RR1.4, `v0.34.41`).  `TLBI VMALLE1OS / VAE1OS / ASIDE1OS /
@@ -5384,7 +5396,12 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
   (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
   the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.
+  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
+  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
+  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
+  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
+  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
+  and `CarveRequest.objectW_eq`, with no premise.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
@@ -5588,6 +5605,14 @@ budget, the `timedOut` flag and the `blockedThreadTimeoutConsistent` conjunct
 of `ipcInvariantFull`.  The `.ipcTimeout` error (discriminant 42) stays in the
 ABI.  What seL4 MCS does on an overrun, raising `seL4_Fault_Timeout` to the
 context's timeout handler, is the WS-SX SX69 row.
+
+`TCB_SetTimeoutEndpoint` (`v0.38.14`, WS-SX SX68.1) installs the handler: the
+extra capability, an empty slot or an endpoint capability with send and a
+grant right, is copied into the thread's timeout-handler slot (slot 4), which
+delete, revoke and the derivation tree treat as they treat the fault-handler
+slot.  Until SX69.1 lands the kernel stores the handler and never reads it: a
+budget overrun still runs the round-robin append or the postpone, and no
+timeout fault is sent.
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to

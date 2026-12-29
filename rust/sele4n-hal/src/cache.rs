@@ -242,8 +242,11 @@ enum DataRangeOp {
 }
 
 /// `[base, base + bytes)` walked one data line at a time by `op`, from the
-/// line holding `base`, then `DSB ISH`: every clean has reached the Point of
-/// Coherency before the caller returns to the thread.
+/// line holding `base`, then `DSB SY`: every clean has reached the Point of
+/// Coherency, and completed for every observer in the system, a non-coherent
+/// DMA master included, before the caller returns to the thread.  seL4's
+/// `cleanCacheRange_RAM` ends in the same full-system `dsb()`: `DSB ISH` orders
+/// the clean only for the PEs of the Inner Shareable domain.
 fn data_range_poc(op: DataRangeOp, base: u64, bytes: u64) {
     let end = base.saturating_add(bytes);
     let mut line = base & !(CACHE_LINE_SIZE - 1);
@@ -275,7 +278,7 @@ fn data_range_poc(op: DataRangeOp, base: u64, bytes: u64) {
         let _ = op;
         line = line.saturating_add(CACHE_LINE_SIZE);
     }
-    barriers::dsb_ish();
+    barriers::dsb_sy();
 }
 
 /// **WS-SX SX77.1**: seL4's `cleanCacheRange_RAM` — clean `[base, base +

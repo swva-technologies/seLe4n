@@ -660,6 +660,21 @@ theorem updateTcb_ipcBuffer_mappingStage (st : SystemState) (tid : SeLe4n.Thread
     rw [← SystemState.rewriteObject_tcb_eq_updateTcb hT _ (SystemState.rewriteAdmissible_tcb hT _)]
     exact MappingStage.rewriteObject_tcb hT _
 
+/-- WS-SX SX68.1: **a timeout-endpoint change is a mapping stage**: the slot's
+set keeps the capability bundle, the mappings recorded and the bookkeeping, its
+source naming an endpoint, never an untyped. -/
+theorem setTimeoutEndpoint_mappingStage {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (P : MappingArmPremises st)
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') : MappingStage H st st' := by
+  obtain ⟨t, hT, hF, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  exact MappingStage.of_preserves
+    (fun _ => objects_invExt_of_capabilityInvariantBundle _
+      (threadSlotSet_preserves_capabilityInvariantBundle ec P.caps hT (by decide) _ _ _ _
+        (faultHandlerSource_notUntyped hF) (fun _ _ _ _ _ _ h0 => absurd rfl h0)))
+    (fun _ hL => threadSlotSet_preserves_liveMappingsRecorded ec P.caps hT (by decide) _ _ _ _ hL)
+    (fun hI hB => (threadSlotSet_preserves_bookkeepingAgrees ec hI hT _ _ _ _ _ hB).2)
+    fun hI => SystemState.PageStep.threadSlotSet hI hT (faultHandlerSource_notUntyped hF)
+
 /-- WS-SX SX6.6: **a buffer change is a mapping stage**: the buffer slot's set
 keeps the capability bundle, the mappings recorded and the bookkeeping, and the
 address write is a thread rewrite keeping its slots. -/

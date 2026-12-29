@@ -56,7 +56,7 @@ returned `MessageInfo` where seL4 puts it. -/
 inductive ReturnShape where
   /-- `x0 = 0` and the empty `MessageInfo` in `x1`, `x2`-`x5` untouched
   (seL4's `replyFromKernel_success_empty`, written only for a `Call`) — 37 of
-  the 45 syscalls. -/
+  the 46 syscalls. -/
   | unit
   /-- `x0` = full-width badge, `x1`-`x5` untouched (`.notificationWait`;
   seL4's `receiveSignal` writes `badgeRegister` alone). -/
@@ -120,6 +120,7 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .tcbSetIPCBuffer       => .unit
   | .tcbSetAffinity        => .unit
   | .tcbSetSpace           => .unit
+  | .tcbSetTimeoutEndpoint => .unit
   | .pageTableMap          => .unit
   | .pageTableUnmap        => .unit
   | .yield                 => .unit

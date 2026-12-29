@@ -226,29 +226,35 @@ pub enum SyscallId {
     /// message registers; the address returns in the first message register
     /// (x2) with a one-register `MessageInfo` in x1.
     PageGetAddress = 58,
+    /// WS-SX SX68.1: set a thread's timeout-fault endpoint — seL4-MCS's
+    /// `seL4_TCB_SetTimeoutEndpoint`.  Invoked on the thread capability
+    /// (`Write` right) with the endpoint capability as extra capability 0 (an
+    /// empty slot removes the handler) and no message registers.  Returns no
+    /// value.
+    TcbSetTimeoutEndpoint = 59,
     /// WS-SX SX74.1: read a thread's registers in seL4's order (its frame
     /// registers, then its integer registers) — seL4's
     /// `seL4_TCB_ReadRegisters`.  `x2` holds the flags (bit 0: suspend the
     /// thread first) and `x3` the count, 1 to 36.
-    TcbReadRegisters = 59,
+    TcbReadRegisters = 60,
     /// WS-SX SX74.1: set a thread's registers — seL4's
     /// `seL4_TCB_WriteRegisters`.  `x2` holds the flags (bit 0: resume the
     /// thread after), `x3` the count, and the values follow in seL4's order.
-    TcbWriteRegisters = 60,
+    TcbWriteRegisters = 61,
     /// WS-SX SX74.1: copy one thread's registers to another — seL4's
     /// `seL4_TCB_CopyRegisters`.  The source is extra capability 0; `x2` holds
     /// the flags (bit 0 suspend the source, 1 resume the target, 2 the frame
     /// registers, 3 the integer registers).
-    TcbCopyRegisters = 61,
+    TcbCopyRegisters = 62,
 }
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 56;
+    pub const COUNT: usize = 57;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 62;
+    pub const ENCODING_BOUND: u64 = 63;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -318,9 +324,10 @@ impl SyscallId {
             56 => Some(Self::PageCleanInvalidateData),
             57 => Some(Self::PageUnifyInstruction),
             58 => Some(Self::PageGetAddress),
-            59 => Some(Self::TcbReadRegisters),
-            60 => Some(Self::TcbWriteRegisters),
-            61 => Some(Self::TcbCopyRegisters),
+            59 => Some(Self::TcbSetTimeoutEndpoint),
+            60 => Some(Self::TcbReadRegisters),
+            61 => Some(Self::TcbWriteRegisters),
+            62 => Some(Self::TcbCopyRegisters),
             _ => None,
         }
     }
@@ -344,6 +351,7 @@ impl SyscallId {
             Self::TcbCopyRegisters => Some(4),
             Self::TcbSetPriority => Some(6),
             Self::TcbSetMCPriority => Some(7),
+            Self::TcbSetTimeoutEndpoint => Some(9),
             Self::TcbSetIPCBuffer => Some(10),
             Self::TcbSetSpace => Some(11),
             Self::TcbSuspend => Some(12),
@@ -458,6 +466,7 @@ impl SyscallId {
             | Self::TcbSetIPCBuffer
             | Self::TcbSetAffinity
             | Self::TcbSetSpace
+            | Self::TcbSetTimeoutEndpoint
             | Self::TcbBindNotification
             | Self::TcbUnbindNotification => Some(AccessRight::Write),
             // WS-SX SX74.1: reading a thread's registers takes the read right
@@ -707,11 +716,11 @@ mod tests {
 
     #[test]
     fn register_operations_discriminants_labels_and_rights() {
-        // WS-SX SX74.1: appended at 59-61, at seL4's labels 2-4.
+        // WS-SX SX74.1: appended at 60-62, at seL4's labels 2-4.
         for (sid, n, label, right) in [
-            (SyscallId::TcbReadRegisters, 59, 2, AccessRight::Read),
-            (SyscallId::TcbWriteRegisters, 60, 3, AccessRight::Write),
-            (SyscallId::TcbCopyRegisters, 61, 4, AccessRight::Write),
+            (SyscallId::TcbReadRegisters, 60, 2, AccessRight::Read),
+            (SyscallId::TcbWriteRegisters, 61, 3, AccessRight::Write),
+            (SyscallId::TcbCopyRegisters, 62, 4, AccessRight::Write),
         ] {
             assert_eq!(sid.to_u64(), n);
             assert_eq!(SyscallId::from_u64(n), Some(sid));
@@ -880,9 +889,19 @@ mod tests {
             Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
-        assert_eq!(SyscallId::from_u64(62), None);
-        assert_eq!(SyscallId::COUNT, 56);
-        assert_eq!(SyscallId::ENCODING_BOUND, 62);
+        // WS-SX SX68.1: the timeout-endpoint invocation, appended the same way.
+        assert_eq!(
+            SyscallId::from_u64(59),
+            Some(SyscallId::TcbSetTimeoutEndpoint)
+        );
+        assert_eq!(
+            SyscallId::TcbSetTimeoutEndpoint.required_right(),
+            Some(AccessRight::Write)
+        );
+        assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
+        assert_eq!(SyscallId::from_u64(63), None);
+        assert_eq!(SyscallId::COUNT, 57);
+        assert_eq!(SyscallId::ENCODING_BOUND, 63);
     }
 
     #[test]

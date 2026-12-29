@@ -170,6 +170,34 @@ impl SetAffinityArgs {
     }
 }
 
+/// Arguments for `tcbSetTimeoutEndpoint` (syscall 59) — seL4-MCS's
+/// `TCB_SetTimeoutEndpoint` (label 9).  No message registers: the endpoint
+/// travels as extra capability 0, addressed in the **caller's** CSpace by the
+/// IPC buffer's `caps_or_badges` word, and is copied into the thread's
+/// timeout-handler slot (an endpoint capability with send and grant or
+/// grant-reply; an empty slot clears it).  No extra capability is
+/// `TruncatedMessage`, any other capability `InvalidCapability` (1).
+///
+/// Lean: `SetTimeoutEndpointArgs` (SyscallArgDecode.lean)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetTimeoutEndpointArgs;
+
+impl SetTimeoutEndpointArgs {
+    /// Extra-cap index of the timeout endpoint.
+    pub const TIMEOUT_EP_EXTRA_CAP: usize = 0;
+    /// Number of extra caps the invocation carries.
+    pub const EXTRA_CAPS: usize = 1;
+
+    pub const fn encode(&self) -> [u64; 0] {
+        []
+    }
+
+    /// Decode from message registers. No registers required.
+    pub fn decode(_regs: &[u64]) -> KernelResult<Self> {
+        Ok(Self)
+    }
+}
+
 /// Arguments for `tcbSetSpace` (syscall 38) — seL4-MCS's `TCB_SetSpace`.
 /// Register mapping: x2 = seL4's `cspace_root_data` (when nonzero, the CSpace
 /// root copy's guard in bits 63:6 and guard size in bits 5:0, as
@@ -385,6 +413,19 @@ impl CopyRegistersArgs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // -- WS-SX SX68.1: SetTimeoutEndpoint --
+
+    #[test]
+    fn set_timeout_endpoint_roundtrip() {
+        let args = SetTimeoutEndpointArgs;
+        assert_eq!(
+            SetTimeoutEndpointArgs::decode(&args.encode()).unwrap(),
+            args
+        );
+        assert_eq!(SetTimeoutEndpointArgs::TIMEOUT_EP_EXTRA_CAP, 0);
+        assert_eq!(SetTimeoutEndpointArgs::EXTRA_CAPS, 1);
+    }
 
     // -- WS-SX SX74.1: the register operations --
 

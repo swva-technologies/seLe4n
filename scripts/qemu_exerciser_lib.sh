@@ -407,9 +407,12 @@ for driver in drivers:
         # run link words go: 1840 bytes (was 1856).
         # WS-SX: the deleted timeout pass's budget and timed-out flag leave the
         # thread: 1832 bytes (was 1840).
+        # WS-SX SX68.1: the timeout-handler slot is a fifth capability slot,
+        # one 64-byte entry more in the slot array and in its link array:
+        # 1960 bytes (was 1832).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1832), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1960), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
@@ -716,7 +719,9 @@ for driver in drivers:
             "suspend-wait-wake-root", "suspended-tcb-delete", "tcb-bind-notification",
             "tcb-resume", "tcb-resume-bound", "tcb-resume-postpone", "tcb-set-affinity",
             "tcb-set-affinity-running", "set-space-fault-handler-cleared",
-            "set-space-fault-handler-not-endpoint", "tcb-set-ipc-buffer",
+            "set-space-fault-handler-not-endpoint", "tcb-set-timeout-endpoint",
+            "tcb-set-timeout-endpoint-not-endpoint", "tcb-set-timeout-endpoint-no-cap",
+            "tcb-set-timeout-endpoint-cleared", "tcb-set-ipc-buffer",
             "tcb-set-mc-priority", "tcb-set-priority", "tcb-set-space", "tcb-suspend",
             "tcb-suspend-bound", "tcb-suspend-receive-blocked", "tcb-suspend-release-queued",
             "tcb-suspend-reply-blocked", "tcb-suspend-reply-donated",
@@ -775,7 +780,10 @@ for driver in drivers:
             "cspace-mint-source-empty", "vspace-remap-other-address",
             "untyped-retype-upper-cnode", "cspace-copy-flow-refused",
             "cspace-mint-flow-refused", "upper-cnode-delete",
-            "vspace-unify-instruction", "vspace-unmap", "vspace-unmap-first",
+            "vspace-unify-instruction",
+            "vspace-clean-data", "vspace-invalidate-data", "vspace-clean-invalidate-data",
+            "page-clean-data", "page-invalidate-data", "page-clean-invalidate-data",
+            "page-unify-instruction", "page-get-address", "vspace-unmap", "vspace-unmap-first",
             "vspace-root-delete", "vspace-unmap-moved", "vspace-map-beneath", "vspace-unmap-stale", "wait-blocks", "wait-on-carved", "wait-pending",
             "waited-partner-calls", "waited-reply-cap-mint", "waited-root-waits",
             "waited-server-delete", "waited-server-receives", "waited-server-resumes-partner",
@@ -1220,6 +1228,10 @@ for driver in drivers:
             "cspace-delete-short", "cspace-revoke-short", "mint-reply-cap-short",
             "untyped-retype-short", "untyped-retype-five-words", "vspace-map-short",
             "vspace-unify-instruction-short", "page-table-map-short",
+            "vspace-clean-data-short", "vspace-invalidate-data-short",
+            "vspace-clean-invalidate-data-short", "page-clean-data-short",
+            "page-invalidate-data-short", "page-clean-invalidate-data-short",
+            "page-unify-instruction-short",
             "sched-context-configure-short", "sched-context-bind-short",
             "tcb-bind-notification-short", "tcb-set-priority-short",
             "tcb-set-mc-priority-short", "tcb-set-ipc-buffer-short",
