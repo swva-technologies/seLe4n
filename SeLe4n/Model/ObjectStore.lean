@@ -413,9 +413,35 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
         split <;> simp_all
   · simp only [dite_eq_right h]
 
+/-- `a` followed by `k` empty slots. -/
+def appendNones (a : Array (Option KernelObject)) (k : Nat) : Array (Option KernelObject) :=
+  a ++ Array.replicate k none
+
+/-- `appendNones` as pushes onto the array it owns: no second array is built and
+appended. -/
+def appendNonesImpl (a : Array (Option KernelObject)) : Nat → Array (Option KernelObject)
+  | 0 => a
+  | k + 1 => appendNonesImpl (a.push none) k
+
+theorem appendNonesImpl_eq (a : Array (Option KernelObject)) (k : Nat) :
+    appendNonesImpl a k = a ++ Array.replicate k none := by
+  induction k generalizing a with
+  | zero => simp [appendNonesImpl]
+  | succ k ih =>
+    rw [appendNonesImpl, ih]
+    apply Array.ext'
+    simp only [Array.toList_append, Array.toList_push, Array.toList_replicate, List.append_assoc,
+      List.singleton_append]
+    rw [← List.replicate_succ, List.replicate_succ']
+
+@[csimp] theorem appendNones_eq_impl : @appendNones = @appendNonesImpl := by
+  funext a k
+  rw [appendNonesImpl_eq]
+  rfl
+
 /-- The store with its array extended to `n` slots (no shorter than it was). -/
 def grow (s : ObjectStore) (n : Nat) : ObjectStore :=
-  ⟨s.slots ++ Array.replicate (n - s.cap) none, s.cap + (n - s.cap), by simp [s.hCap],
+  ⟨appendNones s.slots (n - s.cap), s.cap + (n - s.cap), by simp [appendNones, s.hCap],
     s.hHigh.append_replicate _⟩
 
 /-- Whether a write at `id` fits the store as it is: the id is below the
@@ -867,7 +893,7 @@ namespace ObjectStore
 private theorem getElem?_grow (s : ObjectStore) (n : Nat) (k : SeLe4n.ObjId) :
     (s.grow n)[k]? = s[k]? := by
   rw [getElem?_slots, getElem?_slots]
-  unfold grow
+  unfold grow appendNones
   by_cases hk : k.val < s.slots.size
   · rw [dite_eq_left (by simp; omega), dite_eq_left hk, Array.getElem_append_left hk]
   · rw [dite_eq_right hk]

@@ -7,6 +7,8 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Builders
+
 /-!
 # Word arrays
 
@@ -1019,9 +1021,11 @@ theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
   · rename_i h; rw [ite_eq_right (fun e => h (by rw [e]; exact j.isLt))]
 
 /-- The words `f` names, written one by one over zeros (boot and test tables).
-Inline, so each table's fill is its own loop and applies no closure. -/
+Inline, so each table's fill is its own loop and applies no closure. The
+indices come from `finRangeR`: an inlined body is compiled after the call
+site's `@[csimp]` pass, so `List.finRange` here would not be replaced. -/
 @[inline] def ofFn (f : Fin n → UInt64) (h : 8 * n < USize.size) : WordVec n :=
-  (List.finRange n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
+  (SeLe4n.Builders.finRangeR n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
 
 private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
     ∀ (l : List (Fin n)) (v : WordVec n),
@@ -1045,7 +1049,8 @@ private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
 
 @[simp] theorem get_ofFn (f : Fin n → UInt64) (h : 8 * n < USize.size) (i : Fin n) :
     (ofFn f h).get i = f i := by
-  unfold ofFn; rw [get_foldl_set, ite_eq_left (List.mem_finRange i)]
+  unfold ofFn
+  rw [get_foldl_set, ite_eq_left (by rw [← SeLe4n.Builders.finRange_eq_finRangeR]; exact List.mem_finRange i)]
 
 instance : DecidableEq (WordVec n) := fun a b =>
   if h : a.arr = b.arr then isTrue (by cases a; cases b; simp only at h; subst h; rfl)
