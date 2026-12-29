@@ -886,6 +886,19 @@ theorem schedContextConsumedOnCore_savedRegsWrittenFree {e : CoreId} {st st' : S
       (.updateTcb_written _ caller _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) rfl)
   · exact .of_objects_eq rfl
 
+/-- WS-SX SX77.1: **`GetAddress` writes the caller's saved registers alone**:
+the frame's address lands in the caller's first message register, and the
+caller is the executing core's current thread. -/
+theorem pageGetAddressOnCore_savedRegsWrittenFree {e : CoreId} {st st' : SystemState}
+    {f : SeLe4n.ObjId} (hInv : st.objects.invExt) (hU : currentsUnique st)
+    (hN : st.currentNotResidentElsewhere)
+    (h : Architecture.pageGetAddressOnCore f e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  obtain ⟨caller, w, hCur, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  refine savedRegsWrittenFree.of_kept (W := (· = caller)) ?_
+    (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur)
+  exact .updateTcb_written _ caller _ hInv rfl
+
 /-! ### The yieldTo invocation -/
 
 /-- WS-ZA ZA6.29: `setConsumed` writes its thread's saved registers alone. -/
@@ -1675,7 +1688,8 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
     | exact hF (untypedRetypeFromCap_savedRegsKept hInv P.ready h)
     | exact hF (vspaceMapOrRemapFromFrameCap_savedRegsKept hInv h)
     | exact hF (vspaceUnmapFrameCap_savedRegsKept hInv h)
-    | exact hF (vspaceUnifyInstructionPage_savedRegsKept h)
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.vspaceFlush_step h))
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.pageFlush_step h))
     | exact hF (pageTableMap_savedRegsKept hInv h)
     | exact hF (asidPoolAssignFromCap_savedRegsKept hInv h)
     | exact hF (asidControlMakePoolFromCap_savedRegsKept hInv P.ready h)
@@ -1696,6 +1710,7 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
         | exact hX (schedContextUnbindAllOnCore_savedRegsKeptExcept hInv hS)
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
         | exact hW (schedContextConsumedOnCore_savedRegsWrittenFree hInv hU hN hS)
+        | exact hW (pageGetAddressOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hW (schedContextYieldToOnCore_savedRegsWrittenFree hInv hU hN hYA hYN hS)
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
         | exact hW (suspendThreadOnCore_savedRegsWrittenFree hInv hU hN P.toEntryPremises.blocked

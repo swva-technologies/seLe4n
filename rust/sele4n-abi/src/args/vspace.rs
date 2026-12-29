@@ -4,7 +4,7 @@
 //! Lean: `SeLe4n/Kernel/Architecture/SyscallArgDecode.lean` lines 117–131.
 
 use crate::args::PagePerms;
-use sele4n_types::{Asid, KernelError, KernelResult, VAddr};
+use sele4n_types::{KernelError, KernelResult, VAddr};
 
 /// Arguments for `vspaceMap` (syscall 9) — seL4's `seL4_ARM_Page_Map`.
 /// Register mapping: x2 = the virtual address, x3 = seL4's rights word
@@ -65,23 +65,25 @@ impl VSpaceMapArgs {
     }
 }
 
-/// **WS-SM SM7.D**: arguments for `vspaceUnifyInstruction` (syscall 29) — an
-/// address space and a virtual page.
-/// Register mapping: x2=asid, x3=vaddr.
+/// **WS-SX SX77.1**: arguments of seL4's cache maintenance — the VSpace
+/// root's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+/// `Unify_Instruction`, and the frame's four.
+/// Register mapping: x2 = the range's start, x3 = its end (exclusive): virtual
+/// addresses on the VSpace root, offsets into the frame on a frame.
 ///
 /// `vspaceUnmap` (seL4's `Page_Unmap`) takes no arguments: it is invoked on the
 /// frame capability and unmaps the mapping that capability records.
 ///
-/// Lean: `VSpaceUnifyInstructionArgs` (SyscallArgDecode.lean)
+/// Lean: `CacheFlushArgs` (SyscallArgDecode.lean)
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct VSpaceUnifyInstructionArgs {
-    pub asid: Asid,
-    pub vaddr: VAddr,
+pub struct CacheFlushArgs {
+    pub start: u64,
+    pub end: u64,
 }
 
-impl VSpaceUnifyInstructionArgs {
+impl CacheFlushArgs {
     pub const fn encode(&self) -> [u64; 2] {
-        [self.asid.raw(), self.vaddr.raw()]
+        [self.start, self.end]
     }
 
     pub fn decode(regs: &[u64]) -> KernelResult<Self> {
@@ -89,8 +91,8 @@ impl VSpaceUnifyInstructionArgs {
             return Err(KernelError::InvalidMessageInfo);
         }
         Ok(Self {
-            asid: Asid::from(regs[0]),
-            vaddr: VAddr::from(regs[1]),
+            start: regs[0],
+            end: regs[1],
         })
     }
 }
@@ -153,15 +155,15 @@ mod tests {
     }
 
     #[test]
-    fn unify_instruction_roundtrip() {
-        // WS-SM SM7.D: the unify operand shape is the unmap operand shape.
-        let args = VSpaceUnifyInstructionArgs {
-            asid: Asid::from(2u64),
-            vaddr: VAddr::from(0x4000u64),
+    fn cache_flush_roundtrip() {
+        let args = CacheFlushArgs {
+            start: 0x4000,
+            end: 0x4040,
         };
+        assert_eq!(CacheFlushArgs::decode(&args.encode()).unwrap(), args);
         assert_eq!(
-            VSpaceUnifyInstructionArgs::decode(&args.encode()).unwrap(),
-            args
+            CacheFlushArgs::decode(&[1]),
+            Err(KernelError::InvalidMessageInfo)
         );
     }
 

@@ -1259,16 +1259,13 @@ per-kind builders stay one declaration each. -/
 @[noinline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut idx).base.word, tableBased := true }
 
-private theorem toNat_toUInt64_word (idx : UInt64) : idx.toNat.toUInt64 = idx := by
-  rw [Nat.toUInt64_eq]; exact UInt64.ofNat_toNat
-
 theorem untypedNextFrameW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextFrameW ut idx = untypedNextFrame ut idx.toNat := by
-  simp only [untypedNextFrameW, untypedNextFrame, toNat_toUInt64_word]
+  simp only [untypedNextFrameW, untypedNextFrame, SeLe4n.WordVec.toNat_toUInt64_self]
 
 theorem untypedNextChildW_eq (ut : UntypedObject) (idx : UInt64) (sizeBits : Nat) :
     untypedNextChildW ut idx sizeBits = untypedNextChild ut idx.toNat sizeBits := by
-  simp only [untypedNextChildW, untypedNextChild, toNat_toUInt64_word]
+  simp only [untypedNextChildW, untypedNextChild, SeLe4n.WordVec.toNat_toUInt64_self]
 
 theorem untypedNextPageTableW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextPageTableW ut idx = untypedNextPageTable ut idx.toNat := by

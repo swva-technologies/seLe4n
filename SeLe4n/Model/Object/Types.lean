@@ -2179,6 +2179,27 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 8 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
+  | vspaceCleanData        -- WS-SX SX77.1: clean a range of an address space
+                           -- to the Point of Coherency (seL4_ARM_VSpace_Clean_Data),
+                           -- through `Architecture.vspaceFlush .clean`
+  | vspaceInvalidateData   -- WS-SX SX77.1: invalidate a range of an address
+                           -- space (seL4_ARM_VSpace_Invalidate_Data), performed
+                           -- as a clean and invalidate (`CacheFlushOp.dataWrite`)
+  | vspaceCleanInvalidateData -- WS-SX SX77.1: clean and invalidate a range of an
+                           -- address space (seL4_ARM_VSpace_CleanInvalidate_Data)
+  | pageCleanData          -- WS-SX SX77.1: clean a range of a mapped frame
+                           -- (seL4_ARM_Page_Clean_Data), through
+                           -- `Architecture.pageFlush .clean`
+  | pageInvalidateData     -- WS-SX SX77.1: invalidate a range of a mapped frame
+                           -- (seL4_ARM_Page_Invalidate_Data), performed as a
+                           -- clean and invalidate
+  | pageCleanInvalidateData -- WS-SX SX77.1: clean and invalidate a range of a
+                           -- mapped frame (seL4_ARM_Page_CleanInvalidate_Data)
+  | pageUnifyInstruction   -- WS-SX SX77.1: make a range of a mapped frame's
+                           -- instructions coherent with its data
+                           -- (seL4_ARM_Page_Unify_Instruction)
+  | pageGetAddress         -- WS-SX SX77.1: the physical address of a frame
+                           -- (seL4_ARM_Page_GetAddress), one message register
 deriving DecidableEq
 
 /- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
@@ -2243,13 +2264,21 @@ namespace SyscallId
   | .schedContextUnbindObject => 48
   | .asidPoolAssign        => 49
   | .asidControlMakePool   => 50
+  | .vspaceCleanData => 51
+  | .vspaceInvalidateData => 52
+  | .vspaceCleanInvalidateData => 53
+  | .pageCleanData => 54
+  | .pageInvalidateData => 55
+  | .pageCleanInvalidateData => 56
+  | .pageUnifyInstruction => 57
+  | .pageGetAddress => 58
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 45
+def count : Nat := 53
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 51
+def encodingBound : Nat := 59
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2309,6 +2338,14 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 48 => some .schedContextUnbindObject
   | 49 => some .asidPoolAssign
   | 50 => some .asidControlMakePool
+  | 51 => some .vspaceCleanData
+  | 52 => some .vspaceInvalidateData
+  | 53 => some .vspaceCleanInvalidateData
+  | 54 => some .pageCleanData
+  | 55 => some .pageInvalidateData
+  | 56 => some .pageCleanInvalidateData
+  | 57 => some .pageUnifyInstruction
+  | 58 => some .pageGetAddress
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
@@ -2330,7 +2367,10 @@ noncomputable def all : List SyscallId :=
   , .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed
   , .schedContextYieldTo, .irqHandlerAck, .irqControlGet
   , .irqHandlerSetNotification, .irqHandlerClear, .schedContextUnbindObject
-  , .asidPoolAssign, .asidControlMakePool ]
+  , .asidPoolAssign, .asidControlMakePool
+  , .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData
+  , .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData, .pageUnifyInstruction
+  , .pageGetAddress ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2363,9 +2403,9 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 =>
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 51 => intro s h; simp [ofNat?] at h
+  | n + 59 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
@@ -2386,8 +2426,8 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 => rfl
-  | n + 51 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 => rfl
+  | n + 59 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2676,11 +2716,19 @@ noncomputable def label? : SyscallId → Option Nat
   | .schedContextUnbindObject => some 36
   | .schedContextConsumed => some 37
   | .schedContextYieldTo => some 38
+  | .vspaceCleanData => some 39
+  | .vspaceInvalidateData => some 40
+  | .vspaceCleanInvalidateData => some 41
   | .vspaceUnifyInstruction => some 42
   | .pageTableMap => some 44
   | .pageTableUnmap => some 45
   | .vspaceMap => some 46
   | .vspaceUnmap => some 47
+  | .pageCleanData => some 48
+  | .pageInvalidateData => some 49
+  | .pageCleanInvalidateData => some 50
+  | .pageUnifyInstruction => some 51
+  | .pageGetAddress => some 52
   | .asidControlMakePool => some 53
   | .asidPoolAssign => some 54
   | .mintReplyCap => some 60
@@ -2739,11 +2787,19 @@ def ofLabel? : Nat → Option SyscallId
   | 36 => some .schedContextUnbindObject
   | 37 => some .schedContextConsumed
   | 38 => some .schedContextYieldTo
+  | 39 => some .vspaceCleanData
+  | 40 => some .vspaceInvalidateData
+  | 41 => some .vspaceCleanInvalidateData
   | 42 => some .vspaceUnifyInstruction
   | 44 => some .pageTableMap
   | 45 => some .pageTableUnmap
   | 46 => some .vspaceMap
   | 47 => some .vspaceUnmap
+  | 48 => some .pageCleanData
+  | 49 => some .pageInvalidateData
+  | 50 => some .pageCleanInvalidateData
+  | 51 => some .pageUnifyInstruction
+  | 52 => some .pageGetAddress
   | 53 => some .asidControlMakePool
   | 54 => some .asidPoolAssign
   | 60 => some .mintReplyCap

@@ -3,11 +3,11 @@
 //!
 //! Lean: `SeLe4n/Kernel/API.lean` — `apiVspaceMap`, `apiVspaceUnmap`.
 
-use sele4n_abi::args::{PagePerms, PageTableMapArgs, VSpaceMapArgs, VSpaceUnifyInstructionArgs};
+use sele4n_abi::args::{CacheFlushArgs, PagePerms, PageTableMapArgs, VSpaceMapArgs};
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
 #[cfg(test)]
 use sele4n_types::KernelError;
-use sele4n_types::{Asid, CPtr, KernelResult, SyscallId, VAddr};
+use sele4n_types::{CPtr, KernelResult, SyscallId, VAddr};
 
 /// Map a frame into a virtual address space — seL4's `seL4_ARM_Page_Map`.
 ///
@@ -212,56 +212,146 @@ pub fn vspace_unmap(frame_cap: CPtr) -> KernelResult<SyscallResponse> {
     })
 }
 
-/// **WS-SM SM7.D**: publish freshly written instructions — unify the data and
-/// instruction views of one mapped page.
+/// One cache maintenance invocation: `op` on `cap` with the range `[start, end)`.
+#[inline]
+fn cache_flush(cap: CPtr, op: SyscallId, start: u64, end: u64) -> KernelResult<SyscallResponse> {
+    let encoded = CacheFlushArgs { start, end }.encode();
+    invoke_syscall(SyscallRequest {
+        cap_addr: cap,
+        msg_info: MessageInfo::new_const(2, 0, 0),
+        msg_regs: [encoded[0], encoded[1], 0, 0],
+        syscall_id: op,
+        reply_cap: CPtr::NULL,
+    })
+}
+
+/// **WS-SX SX77.1**: clean `[start, end)` of an address space to the Point of
+/// Coherency — seL4's `seL4_ARM_VSpace_Clean_Data`.
 ///
-/// Lean: `Architecture.vspaceUnifyInstructionPage` (PerCoreCacheModel.lean),
-/// live through `API.dispatchWithCapChecked`.  seLe4n's equivalent of seL4's
-/// `seL4_ARM_Page_Unify_Instruction`.
+/// Invoked on the VSpace root capability; no right is asked of it, as in seL4.
+/// The range lies inside the one page `start` lies in.  Refused
+/// `InvalidArgument` (argument 1) when `end <= start`, `IllegalOperation` past
+/// the user range or on memory that is not cacheable RAM, `InvalidCapability`
+/// for a root that holds no ASID, and `RangeError` across the page's end.  An
+/// unmapped `start` succeeds with nothing done: no stale data can be cached
+/// for it.
 ///
-/// **When you need this.**  After writing code through a *writable* mapping — a
-/// JIT emitting instructions, a loader or dynamic linker placing a segment —
-/// the stores sit in the data cache, while an instruction fetch reads at the
-/// Point of Unification.  Without this call the fetch may observe the *old*
-/// contents of the page, even on the very core that performed the stores.  The
-/// kernel cannot do it implicitly: it has no way to know when a writer has
-/// finished emitting, and a JIT patching an already-mapped page never re-enters
-/// a mapping operation at all.
+/// Lean: `Architecture.vspaceFlush .clean` (Architecture/CacheFlush/Spec.lean).
+#[inline]
+pub fn vspace_clean_data(vspace_cap: CPtr, start: u64, end: u64) -> KernelResult<SyscallResponse> {
+    cache_flush(vspace_cap, SyscallId::VSpaceCleanData, start, end)
+}
+
+/// **WS-SX SX77.1**: invalidate `[start, end)` of an address space — seL4's
+/// `seL4_ARM_VSpace_Invalidate_Data`.  As [`vspace_clean_data`], and refused
+/// `IllegalOperation` on a mapping without the write right.  seLe4n cleans
+/// before it invalidates, so stores still in the cache are written back rather
+/// than lost; a caller that has just had a device write the memory sees the
+/// device's data either way.
+#[inline]
+pub fn vspace_invalidate_data(
+    vspace_cap: CPtr,
+    start: u64,
+    end: u64,
+) -> KernelResult<SyscallResponse> {
+    cache_flush(vspace_cap, SyscallId::VSpaceInvalidateData, start, end)
+}
+
+/// **WS-SX SX77.1**: clean and invalidate `[start, end)` of an address space —
+/// seL4's `seL4_ARM_VSpace_CleanInvalidate_Data`.  As [`vspace_clean_data`].
+#[inline]
+pub fn vspace_clean_invalidate_data(
+    vspace_cap: CPtr,
+    start: u64,
+    end: u64,
+) -> KernelResult<SyscallResponse> {
+    cache_flush(vspace_cap, SyscallId::VSpaceCleanInvalidateData, start, end)
+}
+
+/// **WS-SX SX77.1**: publish freshly written instructions in `[start, end)` of
+/// an address space — seL4's `seL4_ARM_VSpace_Unify_Instruction`.
 ///
-/// **Authority.**  Requires the `.write` right on `vspace_cap`, and the
-/// capability must name the VSpace root bound to `asid` — publishing code is
-/// gated on being able to write it.  A capability for a different address space
-/// is refused with `IllegalAuthority`.
-///
-/// Deliberately **not** gated on the mapping being executable: the writer holds
-/// the *data* mapping, so requiring execute permission would make the operation
-/// useless in exactly the case it exists for.
-///
-/// Fails closed with `TranslationFault` if `vaddr` is not mapped in that address
-/// space, so it can only maintain memory the caller already has a translation
-/// for.
-///
-/// **An unbound `asid` returns `IllegalAuthority`, not `AsidNotBound`.** The
-/// capability binding runs first and treats an ASID that resolves to no VSpace
-/// root as authorized by no capability — deliberately, so the unauthorized path
-/// cannot be used as an ASID-existence oracle. Callers matching on the error
-/// should expect `IllegalAuthority` for both "wrong address space" and
-/// "no such address space".
+/// After writing code through a writable mapping (a JIT, a loader) the stores
+/// sit in the data cache, while an instruction fetch reads at the Point of
+/// Unification; without this call the fetch may see the page's old contents,
+/// even on the core that wrote it.  As [`vspace_clean_data`] otherwise.
 #[inline]
 pub fn vspace_unify_instruction(
     vspace_cap: CPtr,
-    asid: Asid,
-    vaddr: VAddr,
+    start: u64,
+    end: u64,
 ) -> KernelResult<SyscallResponse> {
-    let args = VSpaceUnifyInstructionArgs { asid, vaddr };
-    let encoded = args.encode();
-    invoke_syscall(SyscallRequest {
-        cap_addr: vspace_cap,
-        msg_info: MessageInfo::new_const(2, 0, 0),
-        msg_regs: [encoded[0], encoded[1], 0, 0],
-        syscall_id: SyscallId::VSpaceUnifyInstruction,
+    cache_flush(vspace_cap, SyscallId::VSpaceUnifyInstruction, start, end)
+}
+
+/// **WS-SX SX77.1**: clean `[start, end)` of a mapped frame, as offsets into
+/// the frame — seL4's `seL4_ARM_Page_Clean_Data`.
+///
+/// Invoked on the frame capability, no right asked.  Refused
+/// `IllegalOperation` when the capability records no mapping or the memory is
+/// not cacheable RAM, `FailedLookup` when its ASID resolves no root,
+/// `InvalidArgument` (1) when `end <= start` and (0) past the frame's end, and
+/// `InvalidCapability` when the mapping the capability records is no longer in
+/// the table.
+///
+/// Lean: `Architecture.pageFlush .clean` (Architecture/CacheFlush/Spec.lean).
+#[inline]
+pub fn page_clean_data(frame_cap: CPtr, start: u64, end: u64) -> KernelResult<SyscallResponse> {
+    cache_flush(frame_cap, SyscallId::PageCleanData, start, end)
+}
+
+/// **WS-SX SX77.1**: invalidate `[start, end)` of a mapped frame — seL4's
+/// `seL4_ARM_Page_Invalidate_Data`.  As [`page_clean_data`], refused
+/// `IllegalOperation` on a mapping without the write right, and performed as a
+/// clean and invalidate.
+#[inline]
+pub fn page_invalidate_data(
+    frame_cap: CPtr,
+    start: u64,
+    end: u64,
+) -> KernelResult<SyscallResponse> {
+    cache_flush(frame_cap, SyscallId::PageInvalidateData, start, end)
+}
+
+/// **WS-SX SX77.1**: clean and invalidate `[start, end)` of a mapped frame —
+/// seL4's `seL4_ARM_Page_CleanInvalidate_Data`.  As [`page_clean_data`].
+#[inline]
+pub fn page_clean_invalidate_data(
+    frame_cap: CPtr,
+    start: u64,
+    end: u64,
+) -> KernelResult<SyscallResponse> {
+    cache_flush(frame_cap, SyscallId::PageCleanInvalidateData, start, end)
+}
+
+/// **WS-SX SX77.1**: publish freshly written instructions in `[start, end)` of
+/// a mapped frame — seL4's `seL4_ARM_Page_Unify_Instruction`.  As
+/// [`page_clean_data`].
+#[inline]
+pub fn page_unify_instruction(
+    frame_cap: CPtr,
+    start: u64,
+    end: u64,
+) -> KernelResult<SyscallResponse> {
+    cache_flush(frame_cap, SyscallId::PageUnifyInstruction, start, end)
+}
+
+/// **WS-SX SX77.1**: the physical address of a frame — seL4's
+/// `seL4_ARM_Page_GetAddress`.  Invoked on the frame capability with no
+/// message registers; the address returns in the first message register.  A
+/// driver hands it to a device for DMA.
+///
+/// Lean: `Architecture.pageGetAddressOnCore` (Architecture/PageGetAddress/Spec.lean).
+#[inline]
+pub fn page_get_address(frame_cap: CPtr) -> KernelResult<u64> {
+    let resp = invoke_syscall(SyscallRequest {
+        cap_addr: frame_cap,
+        msg_info: MessageInfo::new_const(0, 0, 0),
+        msg_regs: [0; 4],
+        syscall_id: SyscallId::PageGetAddress,
         reply_cap: CPtr::NULL,
-    })
+    })?;
+    Ok(resp.msg_regs[0])
 }
 
 /// Convenience: map a read-only page of RAM.

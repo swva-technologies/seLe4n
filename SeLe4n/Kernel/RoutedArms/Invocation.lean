@@ -27,10 +27,13 @@ namespace SeLe4n.Kernel
 
 open SeLe4n.Model
 
+set_option maxHeartbeats 400000 in
 /-- **The invocation arm**: `dispatchOperandCheckedK` on the operand and the
 invocation's arm (`invocationOperandArmR`) over the caller's registers, its
 results reported, the arm's refusal pushed from its words
-(`dispatchOperandCheckedKW`), so a refusal with a payload builds no error. -/
+(`dispatchOperandCheckedKW`), so a refusal with a payload builds no error.
+The compiler's budget is doubled, as for `replyRecvRoutedArm`: with WS-SX
+SX77.1's nine invocations the arm passes the default. -/
 @[noinline] def invocationRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
     SystemState :=

@@ -730,6 +730,13 @@ theorem schedContextConsumedOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact .of_stage (SystemState.setConsumed_runQueueStage st s caller)
 
+/-- WS-SX SX77.1: `GetAddress` writes the caller's reply registers alone. -/
+theorem pageGetAddressOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {f : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') : readyKeptStage S st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl))
+
 /-- WS-ZA ZA6.29: two readiness frames compose over a step that keeps the link
 invariants. -/
 theorem readyKeptStage.trans_links {S : SeLe4n.ThreadId → Prop} {a b c : SystemState}
@@ -1240,18 +1247,39 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           refine readyKeptStage.of_stage ?_
           exact vspaceUnmapFrameCap_runQueueStage hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · refine readyKeptStage.of_stage ?_
-            exact vspaceUnifyInstructionPage_runQueueStage hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact pageGetAddressOnCore_readyKeptStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

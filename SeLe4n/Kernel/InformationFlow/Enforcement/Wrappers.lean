@@ -323,14 +323,17 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- AC4-D: VSpace operations (capability-only; internally delegate to storeObject)
   , .capabilityOnly "vspaceMapPageCheckedWithShootdownFromState"
   , .capabilityOnly "vspaceUnmapPageWithShootdown"
-  -- WS-SM SM7.D: instruction/data unification of one mapped page (seL4
-  -- Page_Unify_Instruction). Capability-only: it modifies no page table and
-  -- carries no message payload — it publishes the caller's *own* stores to the
-  -- Point of Unification and drops the corresponding instruction lines. The
-  -- authority is the `.write` right on the page's capability (you may publish
-  -- code you were able to write); there is no information-flow policy to
-  -- consult, because no data crosses a label boundary.
-  , .capabilityOnly "vspaceUnifyInstructionPage"
+  -- WS-SX SX77.1: seL4's cache maintenance, on an address space's range
+  -- (VSpace Clean/Invalidate/CleanInvalidate_Data, Unify_Instruction) and on a
+  -- frame's (the page's four and GetAddress). Capability-only: a flush modifies
+  -- no page table and carries no message payload, and GetAddress answers the
+  -- frame's own address to the capability's holder. As in seL4 no capability
+  -- right is asked; Invalidate asks the mapping's write right, because it can
+  -- discard stores. No data crosses a label boundary, so there is no policy to
+  -- consult.
+  , .capabilityOnly "vspaceFlush"
+  , .capabilityOnly "pageFlush"
+  , .capabilityOnly "pageGetAddressOnCore"
   -- WS-SM SM8.C.9: the live declassification. **Policy-gated**, and it is the
   -- one entry whose gate is not `securityFlowsTo`: it runs the two-check
   -- `declassificationDecision` (base policy must *deny*, declassification policy
@@ -450,7 +453,11 @@ noncomputable def syscallIdToEnforcementName : SyscallId → String
   | .tcbBindNotification => "bindNotificationChecked"
   | .tcbUnbindNotification => "unbindNotification"
   | .mintReplyCap => "mintReplyCapWithCdt"
-  | .vspaceUnifyInstruction => "vspaceUnifyInstructionPage"
+  | .vspaceUnifyInstruction | .vspaceCleanData | .vspaceInvalidateData
+  | .vspaceCleanInvalidateData => "vspaceFlush"
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction => "pageFlush"
+  | .pageGetAddress => "pageGetAddressOnCore"
   | .declassify => "declassifyObjectFromCore"
   | .declassifySignal => "notificationSignalDeclassifiedCrossCoreDispatch"
   | .auditRead => "auditReadFromCore"

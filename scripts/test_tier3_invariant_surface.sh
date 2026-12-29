@@ -3650,7 +3650,7 @@ run_check "INVARIANT" rg -n '^theorem frameMappingAdmissible_mode($|[ ({:\[\]])'
 # capability's rights before the W^X check, and the mask grants no write the
 # capability lacks.  Mutation: put `some .read` back on `.vspaceUnmap`.
 run_check "INVARIANT" rg -n -U '^@\[inline, reducible\] def admitsRight \(cap : Capability\) : Option AccessRight → Bool\n  \| none => true\n  \| some right => cap\.hasRight right$' SeLe4n/Model/Object/Capability.lean
-run_check "INVARIANT" rg -n -U '^theorem syscallRequiredRight_eq_none_iff \(sid : SyscallId\) :\n    syscallRequiredRight sid = none ↔\n      sid ∈ \[\.untypedRetype, \.vspaceMap, \.vspaceUnmap, \.schedContextBind, \.yield\] := by$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n -U '^theorem syscallRequiredRight_eq_none_iff \(sid : SyscallId\) :\n    syscallRequiredRight sid = none ↔\n      sid ∈ \[\.untypedRetype, \.vspaceMap, \.vspaceUnmap, \.schedContextBind, \.yield,$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^theorem syscallLookupCap_of_requiredRight_none \(gate : SyscallGate\)\n    \(h : gate\.requiredRight = none\) :\n    syscallLookupCap gate = syscallResolveCap gate := by$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^theorem syscallLookupCap_illegalAuthority_of_resolved [^\n]*(\n([ \t][^\n]*)?)*    ∃ r, gate\.requiredRight = some r ∧ cap\.hasRight r = false := by$' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '^theorem sel4RightRows_agree :\n    sel4RightRows\.map \(·\.op\) = SyscallId\.all ∧\n      sel4RightRows\.all \(fun r => SeLe4n\.Kernel\.syscallRequiredRight r\.op == r\.seLe4nRight\) = true := by\n  decide$' SeLe4n/Testing/Sel4ConformanceTable.lean
@@ -5958,7 +5958,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\.toNat\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The kernel heap's free bytes are read as a word before the atomic step, from
 # the HAL's export, which the exerciser image alone may cap.
 run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean
@@ -7151,24 +7151,39 @@ run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance : UInt32 → UInt64 → UI
 run_check "INVARIANT" rg -n '^def runSmpCacheMaintenanceChecks($|[ ({:\[\]])' tests/SmpCacheMaintenanceSuite.lean
 run_check "INVARIANT" rg -n '^run_check(_with_timeout)? "TRACE" lake exe smp_cache_maintenance_suite' scripts/test_tier2_negative.sh
 run_check "INVARIANT" rg -n '^name = "smp_cache_maintenance_suite"' lakefile.toml
-# SM7.D code-publication syscall `.vspaceUnifyInstruction` (unify point-of-unification):
-# the transition, its fail-closed arms, the reach theorem, the ABI mirrors, the
-# lock set, the information-flow enforcement entry, and the live dispatch arm.
-run_check "INVARIANT" rg -n '^(noncomputable )?def unifyTargetPaddr($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^noncomputable def vspaceUnifyInstructionPage($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_asid_unbound($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_unmapped($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_frame($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_records_unify($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_invalidates_all_cores($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
-run_check "INVARIANT" rg -n '^theorem vspaceUnifyInstructionPage_preserves_icacheCoherent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PerCoreCacheModel.lean
+# WS-SX SX77.1: seL4's cache maintenance (the VSpace root's four and the
+# frame's four) and GetAddress: the transitions, the compiled forms and the
+# proofs joining them, the step relation, the ABI mirrors, the lock sets, the
+# information-flow enforcement entries, and the live dispatch arms.
+run_check "INVARIANT" rg -n '^noncomputable def vspaceFlush($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean
+run_check "INVARIANT" rg -n '^noncomputable def pageFlush($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def cacheFlushEffect($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean
+run_check "INVARIANT" rg -n '^def CacheFlushStep($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Theorems.lean
+run_check "INVARIANT" rg -n '^theorem vspaceFlush_step($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Theorems.lean
+run_check "INVARIANT" rg -n '^theorem pageFlush_step($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Theorems.lean
+run_check "INVARIANT" rg -n '^theorem vspaceFlush_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Refinement.lean
+run_check "INVARIANT" rg -n '^theorem vspaceFlush_of_refused($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Refinement.lean
+run_check "INVARIANT" rg -n '^theorem pageFlush_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Refinement.lean
+run_check "INVARIANT" rg -n '^theorem pageFlush_of_refused($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/CacheFlush/Refinement.lean
+run_check "INVARIANT" rg -n '^noncomputable def pageGetAddressOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageGetAddress/Spec.lean
+run_check "INVARIANT" rg -n '^theorem pageGetAddressOnCore_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageGetAddress/Spec.lean
+run_check "INVARIANT" rg -n '^theorem pageGetAddressOnCore_of_refused($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/PageGetAddress/Spec.lean
 run_check "INVARIANT" rg -n '^  \| vspaceUnifyInstruction' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def lockSet_vspaceUnifyInstruction($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
+run_check "INVARIANT" rg -n '^  \| pageGetAddress' SeLe4n/Model/Object/Types.lean
+run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def lockSet_vspaceFlush($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
+run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def lockSet_pageFlush($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_consistent_vspaceUnifyInstruction($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
-run_check "INVARIANT" rg -n 'vspaceUnifyInstructionPage' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_vspaceUnifyInstruction_delegates($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^theorem lockSet_consistent_pageGetAddress($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
+run_check "INVARIANT" rg -n '\.capabilityOnly "vspaceFlush"' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
+run_check "INVARIANT" rg -n '\.capabilityOnly "pageFlush"' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
+run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_vspaceFlush_delegates($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_pageFlush_delegates($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^theorem cacheFlushStep($|[ ({:\[\]])' SeLe4n/Kernel/WritesStage/VSpaceWrites.lean
 run_check "INVARIANT" rg -n '    VSpaceUnifyInstruction = 29,' rust/sele4n-types/src/syscall.rs
+run_check "INVARIANT" rg -n '    PageGetAddress = 58,' rust/sele4n-types/src/syscall.rs
 run_check "INVARIANT" rg -n 'fn vspace_unify_instruction_roundtrip' rust/sele4n-abi/tests/conformance.rs
+run_check "INVARIANT" rg -n '^pub const PHYSICAL_WRITE_CLEAN_INVALIDATE_DATA_RANGE: u64 = 9;' rust/sele4n-hal/src/user_translation.rs
+run_check "INVARIANT" rg -n '^pub fn clean_invalidate_data_range_poc' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn unify_instruction_page_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn dc_cvau' rust/sele4n-hal/src/cache.rs
 
@@ -7176,18 +7191,12 @@ run_check "INVARIANT" rg -n '^pub fn dc_cvau' rust/sele4n-hal/src/cache.rs
 # PR #845 review (P1) — VSpace capability binding (confused-deputy closure)
 #
 # `syscallLookupCap` proves only that the caller holds *a* capability carrying
-# the required right.  The VSpace arms that name a caller-supplied address
-# space (map, unify) must bind the capability to it, or a holder of any
-# writable object capability could act on an arbitrary one; Page_Unmap names
-# none and acts only on its own frame capability's mapping record.  These
-# anchors pin the predicate, its fail-closed theorems, the rejection duals, and
-# the regression suite.
+# the required right.  Every VSpace arm acts on what its capability names, as
+# in seL4: the map on the address space its extra capability names, Page_Unmap
+# on its own frame capability's mapping record, and the cache maintenance
+# (WS-SX SX77.1) on the VSpace root or frame it is invoked on.  These anchors
+# pin the rejection duals and the regression suite.
 # ============================================================================
-run_check "INVARIANT" rg -n '^@\[inline\] def vspaceCapAuthorizesAsid($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem vspaceCapAuthorizesAsid_iff($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem vspaceCapAuthorizesAsid_false_of_ne($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem vspaceCapAuthorizesAsid_false_of_unbound($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^theorem vspaceCapAuthorizesAsid_false_of_not_object($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_vspaceMap_unauthorized($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem resolvePageMapOperandsK_eq($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n -U '  \| \.vspaceMap \| \.vspaceUnmap => some \.frame\n' SeLe4n/Kernel/API.lean
@@ -7208,13 +7217,6 @@ run_check "INVARIANT" rg -n '^@\[noinline\] def vspaceUnmapFrameCapPerformAt($|[
 # thread; every other case commits as the in-place perform.
 run_check "INVARIANT" rg -n '^          \(fun st => restartPerform st vtid executingCore\)$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n '^theorem restartThreadOnCore_of_admitted($|[ ({:\[\]])' SeLe4n/Kernel/RefusalCarryingInvocation.lean
-run_check "INVARIANT" rg -n '^theorem dispatchWithCapChecked_vspaceUnifyInstruction_unauthorized($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-# The gate must be present in both ASID-naming arms.  That is guaranteed by the
-# `…_unauthorized` theorems anchored above rather than by a grep: each
-# asserts that its arm returns `.illegalAuthority` when authorization fails, so
-# deleting the gate from an arm makes the corresponding theorem unprovable and
-# breaks the build.  A textual occurrence count would be both weaker (it cannot
-# tell which arm a match came from) and fragile across shells.
 run_check "INVARIANT" rg -n '^def runVSpaceCapabilityBindingChecks($|[ ({:\[\]])' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n '^run_check_with_timeout "TRACE" lake exe vspace_capability_binding_suite' scripts/test_tier2_negative.sh
 run_check "INVARIANT" rg -n '^name = "vspace_capability_binding_suite"' lakefile.toml
@@ -7226,7 +7228,8 @@ run_check "INVARIANT" rg -n 'paddr.toNat % pageBytes' SeLe4n/Kernel/Architecture
 run_check "INVARIANT" rg -n 'alignmentError' SeLe4n/Kernel/Architecture/VSpace.lean
 # PR #845 review (P2) — the syscall is reachable from the safe Rust API.
 run_check "INVARIANT" rg -n '^pub fn vspace_unify_instruction' rust/sele4n-sys/src/vspace.rs
-run_check "INVARIANT" rg -n '^pub struct VSpaceUnifyInstructionArgs' rust/sele4n-abi/src/args/vspace.rs
+run_check "INVARIANT" rg -n '^pub struct CacheFlushArgs' rust/sele4n-abi/src/args/vspace.rs
+run_check "INVARIANT" rg -n '^pub fn page_get_address' rust/sele4n-sys/src/vspace.rs
 run_check "INVARIANT" bash -c "! rg -q 'VspaceUnifyInstruction' rust/sele4n-types/src/syscall.rs rust/sele4n-hal/src/svc_dispatch.rs"
 
 # `v0.36.35`: the VSpace-root-target preservation theorems are retired — a root
@@ -7590,7 +7593,7 @@ run_check "INVARIANT" rg -n '^theorem crossCoreLeakage_bounded_by_globalProjecti
 run_check "INVARIANT" rg -n '^theorem crossCoreTransition_invisible_to_every_observer($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^noncomputable def enforcementBoundaryPerCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore\.length = 67' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore\.length = 69' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_extends_canonical($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^noncomputable def enforcementBoundaryPerCoreComplete($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_is_complete($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
@@ -7712,7 +7715,7 @@ run_check "INVARIANT" rg -n '^theorem endpointCallOnCore_crossCoreNonInterferenc
 run_check "INVARIANT" rg -n '^theorem wakeThread_crossCoreNonInterference_of_visible_thread($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 # SM9.A.4b took the inventory 26 -> 28 with the two audit readers, both of
 # which take an executing core and carry an EMPTY write set.
-run_check "INVARIANT" rg -n 'CrossCoreTransition.all.length = 41' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
+run_check "INVARIANT" rg -n 'CrossCoreTransition.all.length = 42' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 
 # PR #861 review round 34: the context-restore gate lives in WRAPPERS, never
 # inside the transitions.  An in-transition `if contextRestoreSeamLive` reduces
@@ -7980,7 +7983,7 @@ run_check "INVARIANT" rg -n '^theorem endpointReceiveDualOnCore_crossCoreNonInte
 # Audit IPC-2 (`v0.36.49`): the two-leg ReplyRecv composite these three named is
 # deleted; the live transition took its name and its entries are anchored above.
 run_negative_check "INVARIANT" rg -n '^(noncomputable )?def endpointReplyRecvWriteSet($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
-run_check "INVARIANT" rg -n '^theorem crossCoreNiTheorem_count : CrossCoreTransition\.all\.length = 41' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
+run_check "INVARIANT" rg -n '^theorem crossCoreNiTheorem_count : CrossCoreTransition\.all\.length = 42' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 # WS-ZA ZA5.4 part 22: the space change takes the executing core for its retire,
 # so it is a cross-core inventory entry, delegation-backed; part 26: through the
 # zombie delete, which may write every core.
@@ -8343,7 +8346,7 @@ run_check "INVARIANT" rg -n 'NEGATIVE: linearOrder disagrees on exactly one of t
 # SM9.A.11 took it 40 -> 42 with the two audit readers; WS-RR RR8.16
 # (`v0.35.190`) took it 44 -> 45 with `cspaceRevokeCdt`.  The anchor pins HEAD's
 # value; the arrows above are history, which is why they are not restated in it.
-run_check "INVARIANT" rg -n 'enforcementBoundaryExtended.length = 53' SeLe4n/Kernel/InformationFlow/Enforcement/Soundness.lean
+run_check "INVARIANT" rg -n 'enforcementBoundaryExtended.length = 55' SeLe4n/Kernel/InformationFlow/Enforcement/Soundness.lean
 run_check "INVARIANT" rg -n '^  runEndpointPolicyGateChecks' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n 'NEGATIVE: a widening override cannot open a flow the lattice denies' tests/SmpInformationFlowSuite.lean
 
@@ -8822,7 +8825,7 @@ run_check "INVARIANT" rg -n 'NEGATIVE: it IS visible at the core it landed on' t
 run_check "INVARIANT" rg -n 'NEGATIVE: the remote wake is not confined to the EXECUTING core' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n 'SCOPE: the decidable slice cannot see a badge write' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n '^\[smp-information-flow\]' tests/fixtures/smp_information_flow.expected
-run_check "INVARIANT" rg -n 'enforcement boundary: canonical 53' tests/fixtures/smp_information_flow.expected
+run_check "INVARIANT" rg -n 'enforcement boundary: canonical 55' tests/fixtures/smp_information_flow.expected
 run_check "INVARIANT" rg -n 'smp_information_flow\.expected' tests/fixtures/smp_information_flow.expected.sha256
 # The FIXTURE's independence probe must land on a core whose current thread the
 # low observer can SEE, or the reported set is `allCores` and the line is
@@ -9003,11 +9006,11 @@ run_check "INVARIANT" rg -n '32 => some \.auditDrain' SeLe4n/Model/Object/Types.
 # `.tcbSetFaultHandler` took it to 35 and WS-RR RR8.16's `.cspaceRevoke` to 36;
 # WS-ZA ZA5.4 part 14 retired number 8 and WS-SX SX6.5 number 34, and WS-SX SX7.1 number 37, leaving 45
 # variants under a bound of 48.
-run_check "INVARIANT" rg -n '^def count : Nat := 45' SeLe4n/Model/Object/Types.lean
+run_check "INVARIANT" rg -n '^def count : Nat := 53' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n 'AuditRead = 31' rust/sele4n-types/src/syscall.rs
 run_check "INVARIANT" rg -n 'AuditDrain = 32' rust/sele4n-types/src/syscall.rs
-run_check "INVARIANT" rg -n 'pub const COUNT: usize = 45;' rust/sele4n-types/src/syscall.rs
-run_check "INVARIANT" rg -n 'pub const ENCODING_BOUND: u64 = 51;' rust/sele4n-types/src/syscall.rs
+run_check "INVARIANT" rg -n 'pub const COUNT: usize = 53;' rust/sele4n-types/src/syscall.rs
+run_check "INVARIANT" rg -n 'pub const ENCODING_BOUND: u64 = 59;' rust/sele4n-types/src/syscall.rs
 run_check "INVARIANT" rg -n 'pub const RETIRED: \[u64; 6\] = \[8, 11, 12, 13, 34, 37\];' rust/sele4n-types/src/syscall.rs
 
 # WS-ZA ZA4.3: the yield syscall, both ABI halves, and the proofs that cover it:
@@ -9119,7 +9122,7 @@ run_check "INVARIANT" rg -n '^  runAuditDrainSignalChecks' tests/SmpInformationF
 run_check "INVARIANT" rg -n 'capabilityOnly "auditReadFromCore"' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
 run_negative_check "INVARIANT" rg -n 'capabilityOnly "auditReadWord"' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
 run_check "INVARIANT" rg -n 'capabilityOnly "auditDrainVisiblePrefix"' SeLe4n/Kernel/InformationFlow/Enforcement/Wrappers.lean
-run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore.length = 67' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore.length = 69' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def lockSet_auditRead($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def lockSet_auditDrain($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 # PR #870 round 6 (the lock domain): a declared footprint covers the COMMITTED
@@ -9189,7 +9192,7 @@ run_check "INVARIANT" rg -n 'NEGATIVE: the PRE-EPOCH rule would have stamped thi
 run_check "INVARIANT" rg -n 'NEGATIVE: an unconfigured deployment still has the cliff' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n '^private def auditReaderTraceLines($|[ ({:\[\]])' tests/SmpInformationFlowSuite.lean
 run_check "INVARIANT" rg -n 'audit view: trail 3 entries' tests/fixtures/smp_information_flow.expected
-run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=45' tests/fixtures/smp_information_flow.expected
+run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=53' tests/fixtures/smp_information_flow.expected
 # The end-to-end ABI witness: the returned word is the SELECTED one, not the
 # caller's own preloaded `x0`.  Without the staged frame the assertion below
 # would read back whatever the caller left there.
@@ -10244,7 +10247,7 @@ run_check "INVARIANT" rg -n '^private def refusalLedgerTraceLines($|[ ({:\[\]])'
 run_check "INVARIANT" rg -n 'refusal seam: recordingSyscalls=2' tests/fixtures/smp_information_flow.expected
 run_check "INVARIANT" rg -n 'refusal write: attempts=1 version=1 trailMoved=false' tests/fixtures/smp_information_flow.expected
 run_check "INVARIANT" rg -n 'refusal read .partial.: status=SeLe4n.Model.KernelError.illegalAuthority' tests/fixtures/smp_information_flow.expected
-run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=45 opcodes=30 readableStructures=2' tests/fixtures/smp_information_flow.expected
+run_check "INVARIANT" rg -n 'audit ABI: auditRead=31 auditDrain=32 syscalls=53 opcodes=30 readableStructures=2' tests/fixtures/smp_information_flow.expected
 
 # ============================================================================
 # WS-SM SM9.C — the data-carrying declassification
@@ -10397,7 +10400,7 @@ run_negative_check "INVARIANT" rg -n 'declassifiedSignal' SeLe4n/Kernel/Informat
 # SM9.C.8: the syscall, both Rust mirrors and the seam classification the total
 # `refusalSeamClass` forced it to supply.
 run_check "INVARIANT" rg -n '^  \| declassifySignal' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n 'def count : Nat := 45' SeLe4n/Model/Object/Types.lean
+run_check "INVARIANT" rg -n 'def count : Nat := 53' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n 'DeclassifySignal = 33' rust/sele4n-types/src/syscall.rs
 run_check "INVARIANT" rg -n '^pub fn declassify_signal' rust/sele4n-sys/src/declassify.rs
 run_check "INVARIANT" rg -n 'assert_names\("declassify_signal", SyscallId::DeclassifySignal\)' rust/sele4n-abi/tests/conformance.rs
@@ -11992,7 +11995,7 @@ run_check "INVARIANT" rg -n '^theorem encode_decode_roundtrip($|[ ({:\[\]])' SeL
 run_check "INVARIANT" rg -n 'def requireMsgReg($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^structure CSpaceMintArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^structure VSpaceMapArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
-run_check "INVARIANT" rg -n '^structure VSpaceUnifyInstructionArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
+run_check "INVARIANT" rg -n '^structure CacheFlushArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^noncomputable def decodeCSpaceMintArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^noncomputable def decodePageMapArgs($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
 run_check "INVARIANT" rg -n '^theorem decodePageMapArgs_eq_by($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/SyscallArgDecode.lean
@@ -19535,6 +19538,8 @@ run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_stepCovers($|[ 
 run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_confinedToCores($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/SchedContextArms.lean
 run_check "INVARIANT" rg -n '^theorem schedContextConsumedOnCore_crossCoreNonInterference($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 run_check "INVARIANT" rg -n '^theorem syscallDelegates_schedContextConsumed($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" rg -n '^theorem pageGetAddressOnCore_crossCoreNonInterference($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
+run_check "INVARIANT" rg -n '^theorem syscallDelegates_pageGetAddress($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_consistent_schedContextConsumed($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean
 run_check "INVARIANT" rg -n '^theorem lockSet_schedContextConsumed_size_le($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/Deadlock.lean
 # seL4_SchedContext_YieldTo: the four checks before any write, the completion

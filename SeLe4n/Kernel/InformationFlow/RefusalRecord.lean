@@ -992,6 +992,9 @@ def refusalSeamClass : SeLe4n.Model.SyscallId → RefusalSeamClass
   | .auditRead | .auditDrain => .exempt
   | .asidPoolAssign => .exempt
   | .asidControlMakePool => .exempt
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .exempt
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => .exempt
 
 /-- WS-SM SM9.B.9: the totality anchor.  The *mechanism* is the definition
 itself — an exhaustive match with no wildcard; this theorem is the named

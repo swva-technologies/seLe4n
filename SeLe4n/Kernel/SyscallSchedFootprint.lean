@@ -236,6 +236,9 @@ noncomputable def schedLockSetForSyscall (sid : SyscallId) (ops : SyscallLockOpe
   | .untypedRetype
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .tcbSetIPCBuffer | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal
@@ -295,6 +298,9 @@ noncomputable def declaredSchedFootprintSyscall : SyscallId → Bool
   | .untypedRetype
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .tcbSetIPCBuffer | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal

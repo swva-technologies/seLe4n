@@ -1493,21 +1493,45 @@ noncomputable def lockSet_vspaceUnmap (callerTid : ThreadId)
        (stateLevelLock, .read)])
     (leafTableObjId.map fun l => (pageLock l, .write))
 
-/-- WS-SM SM7.D: `lockSet` for `vspaceUnifyInstruction`.
+/-- WS-SM SM7.D, WS-SX SX77.1: `lockSet` for the address space's cache
+maintenance — `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+`Unify_Instruction` on the VSpace root.
 
-The VSpaceRoot lock is taken in **read** mode, not write: the unify is a pure
-cache operation (`vspaceUnifyInstructionPage_frame` — it modifies no page
+The VSpaceRoot lock is taken in **read** mode, not write: a flush is a pure
+cache operation (`Architecture.CacheFlushStep.frame` — it modifies no page
 table).  It reads the root to resolve the page's physical address, and its only
 state effect is on `perCoreICache` and the emission ledger, neither of which is
-a per-object lock subject.  This is the one VSpace syscall whose footprint is
-read-only on the address space, which is also why it can safely run
-concurrently with another subject's unify of a different page. -/
-noncomputable def lockSet_vspaceUnifyInstruction (callerTid : ThreadId)
+a per-object lock subject.  These are the VSpace syscalls whose footprint is
+read-only on the address space, which is also why they can safely run
+concurrently with another subject's flush of a different page. -/
+noncomputable def lockSet_vspaceFlush (callerTid : ThreadId)
     (cnodeRootObjId : ObjId) (vspaceRootObjId : ObjId) : LockSet :=
   lockSetOfList
     [(tcbLock callerTid, .read),
      (cnodeLock cnodeRootObjId, .read),
      (vspaceRootLock vspaceRootObjId, .read)]
+
+/-- WS-SX SX77.1: `lockSet` for a frame's cache maintenance (`Clean_Data`,
+`Invalidate_Data`, `CleanInvalidate_Data`, `Unify_Instruction` on the frame).
+Every member is read: the frame for its record, and the object store for the
+ASID lookup and the walk that checks the record is current — a flush writes no
+object. -/
+noncomputable def lockSet_pageFlush (callerTid : ThreadId)
+    (cnodeRootObjId : ObjId) (frameObjId : ObjId) : LockSet :=
+  lockSetOfList
+    [(tcbLock callerTid, .read),
+     (cnodeLock cnodeRootObjId, .read),
+     (pageLock frameObjId, .read),
+     (stateLevelLock, .read)]
+
+/-- WS-SX SX77.1: `lockSet` for `GetAddress`: it reads the frame and writes the
+frame's address into the caller's return registers. -/
+noncomputable def lockSet_pageGetAddress (callerTid : ThreadId)
+    (cnodeRootObjId : ObjId) (frameObjId : ObjId) : LockSet :=
+  lockSetOfList
+    [(tcbLock callerTid, .write),
+     (cnodeLock cnodeRootObjId, .read),
+     (pageLock frameObjId, .read)]
 
 /-! ## Declassification (2 transitions)
 
@@ -4247,10 +4271,18 @@ noncomputable def permittedKinds (sid : SyscallId) : List LockKind :=
       [.tcb, .cnode, .untyped, .page, .vspaceRoot, .objStore,
        .endpoint, .notification, .reply, .schedContext]
   -- VSpace syscalls
-  -- `.vspaceUnifyInstruction` (SM7.D) takes the VSpaceRoot in read mode: it
-  -- modifies no page table, only cache state.
-  | .vspaceUnifyInstruction =>
+  -- The address space's cache maintenance (SM7.D, SX77.1) takes the
+  -- VSpaceRoot in read mode: it modifies no page table, only cache state.
+  | .vspaceUnifyInstruction | .vspaceCleanData | .vspaceInvalidateData
+  | .vspaceCleanInvalidateData =>
       [.tcb, .cnode, .vspaceRoot]
+  -- The frame's (SX77.1) reads the frame and, for the walk, the object store.
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction =>
+      [.tcb, .cnode, .page, .objStore]
+  -- GetAddress reads the frame and writes the caller.
+  | .pageGetAddress =>
+      [.tcb, .cnode, .page]
   -- `Page_Unmap` reads the frame its capability names and clears that
   -- capability's mapping record.
   | .vspaceUnmap =>
@@ -4438,6 +4470,9 @@ noncomputable def declaresStaticLockFootprint : SyscallId → Bool
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .mintReplyCap
   | .untypedRetype
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
@@ -5751,10 +5786,10 @@ theorem lockSet_consistent_vspaceMap (callerTid : ThreadId)
         · rw [h]; simp [stateLevelLock]; decide
         exact absurd hMem (by intro h; cases h))
 
-/-- WS-SM SM7.D for `.vspaceUnifyInstruction`. -/
+/-- WS-SX SX77.1 for `.vspaceUnifyInstruction`. -/
 theorem lockSet_consistent_vspaceUnifyInstruction (callerTid : ThreadId)
-    (cnRoot vId : ObjId) :
-    ∀ p ∈ (lockSet_vspaceUnifyInstruction callerTid cnRoot vId).pairs,
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_vspaceFlush callerTid cnRoot oId).pairs,
       p.fst.kind ∈ permittedKinds .vspaceUnifyInstruction :=
   lockSet_consistent_of_extended_base _ _
     (by intro p hMem
@@ -5764,6 +5799,134 @@ theorem lockSet_consistent_vspaceUnifyInstruction (callerTid : ThreadId)
         · rw [h]; simp; decide
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.vspaceCleanData`. -/
+theorem lockSet_consistent_vspaceCleanData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_vspaceFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .vspaceCleanData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.vspaceInvalidateData`. -/
+theorem lockSet_consistent_vspaceInvalidateData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_vspaceFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .vspaceInvalidateData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.vspaceCleanInvalidateData`. -/
+theorem lockSet_consistent_vspaceCleanInvalidateData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_vspaceFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .vspaceCleanInvalidateData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.pageCleanData`. -/
+theorem lockSet_consistent_pageCleanData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_pageFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .pageCleanData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [pageLock]; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [stateLevelLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.pageInvalidateData`. -/
+theorem lockSet_consistent_pageInvalidateData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_pageFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .pageInvalidateData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [pageLock]; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [stateLevelLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.pageCleanInvalidateData`. -/
+theorem lockSet_consistent_pageCleanInvalidateData (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_pageFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .pageCleanInvalidateData :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [pageLock]; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [stateLevelLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.pageUnifyInstruction`. -/
+theorem lockSet_consistent_pageUnifyInstruction (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_pageFlush callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .pageUnifyInstruction :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [pageLock]; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [stateLevelLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.1 for `.pageGetAddress`. -/
+theorem lockSet_consistent_pageGetAddress (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_pageGetAddress callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .pageGetAddress :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [pageLock]; decide
         exact absurd hMem (by intro h; cases h))
 
 /-- WS-SM SM3.B.4 for `.vspaceUnmap`. -/

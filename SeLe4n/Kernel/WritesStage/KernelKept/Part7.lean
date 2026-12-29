@@ -87,6 +87,22 @@ theorem schedContextConsumedOnCore_physicalWritesDrained {st st' : SystemState} 
   unfold SeLe4n.Kernel.schedContextConsumedOnCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (schedContextConsumedOnCore_physicalWritesDrained (by assumption)) ?_)
 
+/-- WS-SX SX77.1: `GetAddress` writes its caller's return registers alone. -/
+theorem pageGetAddressOnCore_physicalWrites {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Architecture.pageGetAddressOnCore a0 a1 st = .ok st') :
+    st'.physicalWrites = st.physicalWrites := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Architecture.pageGetAddressOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (pageGetAddressOnCore_physicalWrites (by assumption)) ?_)
+
+/-- WS-SX SX77.1: `GetAddress` keeps the drained flag. -/
+theorem pageGetAddressOnCore_physicalWritesDrained {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Architecture.pageGetAddressOnCore a0 a1 st = .ok st') :
+    st'.physicalWritesDrained = st.physicalWritesDrained := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Architecture.pageGetAddressOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (pageGetAddressOnCore_physicalWritesDrained (by assumption)) ?_)
+
 -- SKIP schedContextUnbind ['MISSING']
 
 -- SKIP schedContextUnbindAllOnCore ['MISSING']
