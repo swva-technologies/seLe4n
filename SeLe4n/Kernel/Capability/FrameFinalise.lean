@@ -874,7 +874,7 @@ theorem teardownWellFormed_of_linkReach {st₀ st : SystemState}
     (h : SystemState.linkReach st₀ st) (hW : teardownWellFormed st₀) : teardownWellFormed st := by
   refine teardownWellFormed_of_roots_eq (h.invExt hW.1) ?_
     (vspaceRoot_iff_of_agree (h.agree hW.1)) hW
-  exact SystemState.asidLookup_congr (h.asidPoolView hW.1)
+  exact SystemState.asidLookup_congr h.asidPoolView
 
 /-- **The core delete keeps the teardown's state well formed**: it writes a
 CNode where a CNode stands, never an address-space root or the ASID table. -/
@@ -1872,7 +1872,7 @@ theorem cspaceDeleteSlot_shrinks {addr : CSpaceAddr} {st st' : SystemState}
   generalize st.slotFinalObject addr.cnode addr.slot = named
   have hR := (spliceLostCdtNode_agree hWC.1 named addr).1
   have hV : (spliceDeletedCdtNode (stC.loseCarve named) addr).asidPoolView = stC.asidPoolView :=
-    ((spliceDeletedCdtNode_reach (stC.loseCarve named) addr).asidPoolView hWC.1).trans rfl
+    ((spliceDeletedCdtNode_reach (stC.loseCarve named) addr).asidPoolView).trans rfl
   exact (cspaceDeleteSlotCore_shrinks hW.1 hC).trans
     (vspaceRootsShrink_of_roots (fun oid r h => (vspaceRoot_iff_of_agree hR oid r).1 h)
       (fun oid t h => pageTable_of_agree hR oid t h) (SystemState.asidLookup_congr hV))
@@ -1948,7 +1948,7 @@ theorem exchangeSlots_teardown {st : SystemState} (hW : teardownWellFormed st) (
     exact ⟨teardownWellFormed_of_linkReach hR hQ.1, hQ.2.trans
       (vspaceRootsShrink_of_roots (fun oid r h => (vspaceRoot_iff_of_agree hA oid r).1 h)
         (fun oid t h => pageTable_of_agree hA oid t h)
-        (SystemState.asidLookup_congr (hR.asidPoolView hI)))⟩
+        (SystemState.asidLookup_congr hR.asidPoolView))⟩
 
 /-- **A run of finalising deletes, finalisations and slot exchanges**, one after
 another: what seL4's `cteRevoke` and `cteDelete`'s zombie loop are made of.  A
@@ -2180,10 +2180,13 @@ theorem deleteWorkUnitLimit_eq : deleteWorkUnitLimit = 100 := rfl
 
 /-- WS-SX SX53.3 part 2: **the ledger entries the delete loop keeps free for
 its next unit**: a call stops before a unit when fewer remain below
-`Architecture.ledgerCapacity`. -/
-noncomputable def deleteUnitLedgerMargin : Nat := 512
+`Architecture.ledgerCapacity`.  WS-SX SX53.4: a unit appends at most 516 (an
+ASID pool's delete, `asidPoolSize`, after a table's detach and a page's unmap),
+and a space change sets three slots after its delete, so the margin keeps four
+more than a unit and a call ends with at most 1,020 owed. -/
+noncomputable def deleteUnitLedgerMargin : Nat := 520
 
-theorem deleteUnitLedgerMargin_eq : deleteUnitLedgerMargin = 512 := rfl
+theorem deleteUnitLedgerMargin_eq : deleteUnitLedgerMargin = 520 := rfl
 
 /-- WS-SX SX53.3 part 2: **the compiled decision of `deleteWorkUnitLimit ≤
 units`**: against the literal (`deleteWorkUnitLimit_eq`), so compiled code holds
@@ -2197,17 +2200,18 @@ no module-level constant for the limit; `deleteWorkUnitLimit` is the one owner. 
 (`ledgerCapacity_eq`, `deleteUnitLedgerMargin_eq`), with no addition to run;
 part 3.7.1: the capacity is the one the ledger is provisioned with at boot
 (`Architecture.ledgerCapacity`). -/
-@[inline] instance (priority := high) decLtLedgerCapacity (n : Nat) :
-    Decidable (Architecture.ledgerCapacity < n + deleteUnitLedgerMargin) :=
-  decidable_of_iff (512 < n)
-    (by rw [Architecture.ledgerCapacity_eq, deleteUnitLedgerMargin_eq]; omega)
+@[inline] instance (priority := high) decLtLedgerCapacity (n : UInt64) :
+    Decidable (Architecture.ledgerCapacity < n.toNat + deleteUnitLedgerMargin) :=
+  decidable_of_iff (504 < n)
+    (by rw [Architecture.ledgerCapacity_eq, deleteUnitLedgerMargin_eq, UInt64.lt_iff_toNat_lt]
+        show 504 < n.toNat ↔ _; omega)
 
 /-- WS-SX SX53.3 part 2: **whether the delete loop stops before its next unit**:
 the call has run `deleteWorkUnitLimit` units, or the next could overrun the
 per-call ledger, the buffer provisioned at boot (D91: no interrupt is read). -/
 @[inline] def deletePreemptAfter (units : UInt64) (st : SystemState) : Bool :=
   deleteWorkUnitLimit ≤ units ||
-    Architecture.ledgerCapacity < st.physicalWrites.baseCount st.physicalWritesDrained +
+    Architecture.ledgerCapacity < (st.physicalWrites.baseCount st.physicalWritesDrained).toNat +
       deleteUnitLedgerMargin
 
 /-- WS-SX SX53.3 part 3.7.1: **a unit the delete loop goes on to has the
@@ -2216,7 +2220,7 @@ unit, the entries owed plus `deleteUnitLedgerMargin` fit in
 `ledgerCapacity`. -/
 theorem deletePreemptAfter_false_room {units : UInt64} {st : SystemState}
     (h : deletePreemptAfter units st = false) :
-    st.physicalWrites.baseCount st.physicalWritesDrained + deleteUnitLedgerMargin ≤
+    (st.physicalWrites.baseCount st.physicalWritesDrained).toNat + deleteUnitLedgerMargin ≤
       Architecture.ledgerCapacity := by
   unfold deletePreemptAfter at h
   simp only [Bool.or_eq_false_iff, decide_eq_false_iff_not] at h

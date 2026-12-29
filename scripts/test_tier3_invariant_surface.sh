@@ -4923,15 +4923,25 @@ run_check "INVARIANT" rg -n '^    \(stD\.updateTcb tid \(·\.insertSpaceCap slot
 run_negative_check "INVARIANT" rg -n 'spaceCellOver|threadSpaceCell ' SeLe4n
 run_check "INVARIANT" rg -n -U '@\[noinline, never_extract\] def KernelObject\.unshareFresh \(o : KernelObject\) : KernelObject :=\n  o\.unshare' SeLe4n/Model/Object/Unshare.lean
 run_check "INVARIANT" rg -n -U 'def slotRetireTarget[^\n]*(\n([ \t][^\n]*)?){0,4}\n    \| \.object x => if retirableKind st x && st\.capIsFinal cnode slot then x\.word else 0' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectType\? x with\n  \| some \.frame \| some \.pageTable \| some \.vspaceRoot => true\n  \| some \.endpoint \| some \.notification \| some \.reply \| some \.cnode => true\n  \| some \.tcb \| some \.schedContext => true\n  \| some \.untyped => true\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectType\? x with\n  \| some \.frame \| some \.pageTable \| some \.vspaceRoot => true\n  \| some \.endpoint \| some \.notification \| some \.reply \| some \.cnode => true\n  \| some \.tcb \| some \.schedContext => true\n  \| some \.untyped => true\n  \| some \.asidPool => true\n  \| _ => false' SeLe4n/Kernel/Capability/FinalRetire.lean
 # A final delete of an untyped with children splices it out of the carve
 # records, as seL4's derivation tree does: its recorder adopts its children, no
 # compiled code walks them, and an object that outlives its last capability is
 # marked on its untyped's id pool, which the reset reads.
 run_check "INVARIANT" rg -n '^inductive CarvedFrom \(R : CarveRecords\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem recordsChild_retire \{R : CarveRecords\} \{v x y : SeLe4n\.ObjId\}$' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n -U '@\[inline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  leaveFinalObject \(leavesAsidPool st named\) named st$' SeLe4n/Kernel/Capability/FinalRetire.lean
-run_check "INVARIANT" rg -n -U '@\[noinline\] def leaveFinalObject \(pool : Bool\) \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with\n    cdt := st\.cdt\.withCarves \(if pool then \(·\.retire ⟨named⟩\) else id\)\n    idPools := strandFinalPools \(if pool then 0 else named\) st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '@\[noinline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_negative_check "INVARIANT" rg -n 'leaveFinalObject|leavesAsidPool|leftObjectCarves' SeLe4n tests
+# WS-SX SX53.4: the last capability to an ASID pool runs seL4's deleteASIDPool:
+# every ASID it binds released, the table slot freed while it names the pool,
+# the pool erased; one unit of the delete loop, inside the loop's margin.
+run_check "INVARIANT" rg -n -U '  \| none =>\n    match st\.asidPoolAt\? x with\n    \| some p => deleteAsidPoolAt executingCore x \(asidPoolSlotOf p\) st\n    \| none => retireCarvedObject st x$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '^  withObjectErased\n    \(if st\.asidPools\.poolWord slot == asidEntryWord id then\n      withAsidPoolCleared \(asidPoolRelease executingCore id slot st\) slot\n    else st\) id$' SeLe4n/Kernel/Capability/AsidPoolDelete.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem asidPoolRelease_eq_word : @asidPoolRelease = @asidPoolReleaseW :=' SeLe4n/Kernel/Capability/AsidPoolDelete.lean
+run_check "INVARIANT" rg -n '^theorem deleteAsidPoolAt_preserves_tlbInvalidationConsistent_perCore($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n '^noncomputable def deleteUnitLedgerMargin : Nat := 520$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^    WritesStage P 1020 st \(Kernel\.deleteLoop ec src srcSlot revoking 0 st\) := by$' SeLe4n/Kernel/WritesStage/DeleteWrites.lean
+run_check "INVARIANT" rg -n '^def armWriteBound : Nat := 1024$' SeLe4n/Kernel/WritesStage/DispatchWrites.lean
 run_negative_check "INVARIANT" rg -n 'childListAdopt|childListErase|childListRebase|retireUnrecord|recorderFor ' SeLe4n tests
 # WS-SX SX43 (review): a released ASID's round retires the ASID on the
 # executing core's own view, in the specification and as compiled, and the
@@ -4943,7 +4953,7 @@ run_negative_check "INVARIANT" rg -n 'unrecordChild|untypedWithoutChild' SeLe4n
 # A capability's target is a tag and one word, whatever its constructor.
 run_check "INVARIANT" rg -n '^  \| asidPool \(pool : SeLe4n\.ObjId\)$' SeLe4n/Model/Object/Capability.lean
 run_negative_check "INVARIANT" rg -n 'replyCapOver|schedControlOver|auditTrailOver|irqControlOver|cnodeSlotWordOver|cnodeSlotOver|CapTarget\.ofCnodeSlot |\| cnodeSlot|pairWords' SeLe4n
-run_check "INVARIANT" rg -n -U 'def retireMemoryObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st x root\) \(retireCarvedObject st x\)\n  \| none => retireCarvedObject st x' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retireMemoryObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st x root\) \(retireCarvedObject st x\)\n  \| none =>$' SeLe4n/Kernel/Capability/FinalRetire.lean
 # v0.36.139: the retire forgets the freed id's declassification provenance.
 # WS-ZA ZA5.12: the provenance is the target's own taint words, which the
 # passive erase takes out, so the separate table clear is gone.
@@ -5078,14 +5088,14 @@ run_check "INVARIANT" rg -n -U '^theorem cspaceRevokeRunR_preempted_lower [^\n]*
 run_check "INVARIANT" rg -n -U '^  if revoking && zc\.word == 0 then done s\n  else if \(s\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal s else done s\)\n  else stopped s$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def deleteWorkUnitLimit : UInt64 := 100$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^  decidable_of_iff \(100 ≤ units\) \(by rw \[deleteWorkUnitLimit_eq\]\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq\]; omega\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(504 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq, UInt64\.lt_iff_toNat_lt\]$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # WS-SX SX53.3 part 3.7.1: the ledger provisioned at boot with one capacity, which the delete
 # loop's preemption check reads; the loop's own capacity constant is retired.
 run_check "INVARIANT" rg -n '^noncomputable def ledgerCapacity : Nat := 1024$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
 run_check "INVARIANT" rg -n '^noncomputable def ledgerCapacityBytes : Nat := ledgerEntryBytes \* ledgerCapacity$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def empty : PhysicalWriteLedger where\n  ghost := SeLe4n\.Erased\.mk \[\]\n  bytes := SeLe4n\.WordArray\.pushZeros \(ByteArray\.emptyWithCapacity 24576\) 24576$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
-run_check "INVARIANT" rg -n '^theorem empty_bytes_size : empty\.bytes\.size = ledgerCapacityBytes := by$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
-run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < st\.physicalWrites\.baseCount st\.physicalWritesDrained \+\n      deleteUnitLedgerMargin$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^theorem empty_bytes_size : empty\.bytes\.size = ledgerCapacityBytes := bytes_size _$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
+run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < \(st\.physicalWrites\.baseCount st\.physicalWritesDrained\)\.toNat \+\n      deleteUnitLedgerMargin$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_negative_check "INVARIANT" rg -n '(deleteLedgerCapacity|ledgerInitialEntries)' SeLe4n
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem cspaceRevokeRunR_eq_reported : @cspaceRevokeRunR = @cspaceRevokeRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem zombieDeleteRunR_eq_reported : @zombieDeleteRunR = @zombieDeleteRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -6728,7 +6738,7 @@ run_check "INVARIANT" rg -n '^theorem rpi5BootRamExtensions_admissible($|[ ({:\[
 run_check "INVARIANT" rg -U -n '^@\[extern "ffi_extend_boot_ram_map"\]\nopaque ffiExtendBootRamMap \(base size : UInt64\) : BaseIO Unit$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -U -n '^  \| \.ok config => do\n      extendBootRamMap \(SeLe4n\.Platform\.RPi5\.rpi5BootRamExtensionsFor config\.machineConfig\)\n      bootAndInitialiseRPi5OrHalt config$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -U -n '^theorem kernelMain_installs[^\n]*(\n([ \t][^\n]*)?)*?        Platform\.FFI\.extendBootRamMap\n          \(rpi5BootRamExtensions \(rpi5VariantFor config\.machineConfig\)\)\n        Platform\.FFI\.completePhysicalWrites\n          \(rpi5DeploymentBootStateAt \(rpi5VariantFor config\.machineConfig\)\)\.state\.drainedPhysicalWrites\n        Platform\.FFI\.initialiseKernelState' SeLe4n/Platform/RPi5/KernelMain.lean
-run_check "INVARIANT" rg -U -n '^pub fn is_boot_cacheable_range\(base: u64, size: u64\) -> bool \{[^\n]*(\n([ \t][^\n]*)?)*?    boot_cacheable_range_for\(base, size, &extensions\[\.\.recorded\], &image_layout\(\)\)\n\}' rust/sele4n-hal/src/mmu.rs
+run_check "INVARIANT" rg -U -n '^pub fn is_boot_cacheable_range\(base: u64, size: u64\) -> bool \{[^\n]*(\n([ \t][^\n]*)?)*?    let extensions = &extensions\[\.\.recorded\];(\n([ \t][^\n]*)?)*?    if base >= KERNEL_RESERVED_END \{\n        return ram_range_covered\(base, size, extensions\);\n    \}\n    boot_cacheable_range_for\(base, size, extensions, &image_layout\(\)\)\n\}' rust/sele4n-hal/src/mmu.rs
 run_negative_check "INVARIANT" rg -n 'pub const fn is_boot_cacheable_range' rust/sele4n-hal/src
 run_check "INVARIANT" rg -U -n '^pub fn extend_boot_ram_map\(base: u64, size: u64\) -> Result<\(\), RamExtensionRefusal> \{\n    if BOOT_MAP_SEALED\.load\(Ordering::Acquire\) \{\n        return Err\(RamExtensionRefusal::Sealed\);' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -U -n '^    unsafe \{ BOOT_TABLES\.with_inner_mut\(\|tables\| extend_boot_tables\(tables, base, size\)\) \}\?;\n([ \t]*\n|    //[^\n]*\n)*    unsafe \{ crate::cache::clean_pagetable_range\(BOOT_TABLES\.pa\(\), PageTableCell::size\(\)\) \};\n    barriers::dsb_ish\(\);\n    barriers::isb\(\);\n    RAM_EXTENSIONS\[recorded\]' rust/sele4n-hal/src/mmu.rs
@@ -6785,17 +6795,20 @@ run_check "INVARIANT" rg -n '^      exact RecordsStage\.asidPoolAssign hA$' SeLe
 run_check "INVARIANT" rg -n '^theorem asidPoolAssign_rootHidden_of_poolHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CapabilityArmNonInterference.lean
 run_check "INVARIANT" rg -n '^      asidPoolAssignLabelGate ctx xc tid pool$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n '^    decide \(vs\.asid ≠ SeLe4n\.ASID\.invalid\) &&$' SeLe4n/Platform/Boot/RootServer.lean
-# The exerciser's root CNode holds pool 0's capability in slot 53; the QEMU
-# driver refuses two assigns through it, then deletes it before the windows.
-run_check "INVARIANT" rg -n '^def asidPoolSlot : Nat := 53$' SeLe4n/Platform/Exerciser/Deployment.lean
+# The exerciser's root CNode holds pool 0's capability in slot 36; the QEMU
+# driver refuses two assigns through it, and deletes it last (SX53.4).
+run_check "INVARIANT" rg -n '^def asidPoolSlot : Nat := 36$' SeLe4n/Platform/Exerciser/Deployment.lean
 run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidPoolSlot, Capability\.asidPoolOf bootAsidPoolId\)$' SeLe4n/Platform/Exerciser/Deployment.lean
-run_check "INVARIANT" rg -n '^const ASID_POOL_SLOT: u64 = 53;$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n '^const ASID_POOL_SLOT: u64 = 36;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^const DELETE_ASID_POOL: RoundTrip = RoundTrip \{\n    returns: Some\(\(0, \[None; 4\]\)\),\n    \.\.invocation\(\n        "delete-asid-pool-capability",\n        CSPACE_DELETE,\n        CNODE_CAP,\n        \[ASID_POOL_SLOT, 0, 0, 0\],$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 4: the pool capability lives through the lifecycle
-# scenario, which assigns its carved roots, and is deleted right after it,
-# before the windows; each carved root a later step maps or sets as a thread's
-# space is assigned right after its carve, measured as a success.
-run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+# scenario, which assigns its carved roots; each carved root a later step maps
+# or sets as a thread's space is assigned right after its carve, measured as a
+# success.  SX53.4: after the lifecycle scenario the empty boot pool is filled
+# with 129 roots and deleted; pool 0's capability is deleted last.
+run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            if !fill_empty_pool\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n '^const EMPTY_POOL_FILL_ROOTS: u64 = 129;$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^    if !stale_root_after_pool_delete\(\) \{\n        return Some\(false\);\n    \}\n    Some\(true\)\n\}$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^    &LIFECYCLE_SCENARIO,\n    &WINDOW_THREE_SCENARIO,$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        \[VSPACE_ROOT_TYPE, CNODE_CAP, MOVE_SLOT\],\n        ROOT_IPC_BUFFER,\n    \),\n    asid_pool_assign\("space-root-asid-pool-assign", MOVE_CAP\),$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        \[VSPACE_ROOT_TYPE, CNODE_CAP, MOVE_SLOT\],\n        ROOT_IPC_BUFFER,\n    \),\n    asid_pool_assign\("thread-root-asid-pool-assign", MOVE_CAP\),$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -6811,7 +6824,7 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat emptyAsidPoolSlot, Capab
 run_check "INVARIANT" rg -n '^  withBootAsidPools \(configuredObjects tablePage extensions\) bootAsidPools$' SeLe4n/Platform/Exerciser/Deployment.lean
 run_check "INVARIANT" rg -n '^const EMPTY_ASID_POOL_SLOT: u64 = 56;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^            "untyped-retype-empty-pool-root",\n            UNTYPED_CAP,\n            \[VSPACE_ROOT_TYPE, CNODE_CAP, FRAME_SLOT\],\n            ROOT_IPC_BUFFER,\n        \),\n        empty_asid_pool_assign\("empty-pool-root-asid-pool-assign", FRAME_CAP\),\n        invocation\(\n            "empty-pool-root-delete",$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^fn stale_root_after_pool_delete\(\) -> bool \{\n    for first in \[true, false\] \{\n[^\n]*\n        if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^@\[noinline, never_extract\]\ndef freshPool \(size : Nat\) \(h : 8 \* size < USize\.size\) : SeLe4n\.WordVec size := SeLe4n\.WordVec\.zero size h$' SeLe4n/Model/AsidPoolTable.lean
 run_check "INVARIANT" rg -n -U '^def bootPoolEntries \(objs : List ObjectEntry\) \(k : Nat\) : AsidPoolEntries :=\n  objs\.foldl \(bootEntryBind k\) \(AsidPoolTable\.freshPool asidPoolSize \(SeLe4n\.WordVec\.fits_of_le \(by decide\)\)\)$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^const fn asid_pool_assign\(name: &.static str, root: u64\) -> RoundTrip \{\n    RoundTrip \{\n        returns: Some\(\(0, \[None; 4\]\)\),\n        \.\.cap_argument\(name, ASID_POOL_ASSIGN, ASID_POOL_CAP, root, ROOT_IPC_BUFFER\)$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -6917,7 +6930,7 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidControlSlot, Capabil
 run_check "INVARIANT" rg -n '^          \| \.asidPool p => p\.word$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^const ASID_CONTROL_SLOT: u64 = 57;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        RoundTrip \{\n            returns: refused\(REVOCATION_REQUIRED\),\n            \.\.asid_control_make_pool\("asid-control-make-pool-revoke-first", FRAME_CAP, MOVE_SLOT\)\n        \},$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            if !empty_pool_fill_cleanup\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 2, part 8: a slot of the ASID pool table carries the label
 # of the pool object it names (l4v's `pasASIDAbs` read at the pool is
 # `pasObjectAbs` of the pool), and the projection shows a slot only to an
@@ -9298,7 +9311,8 @@ run_check "INVARIANT" rg -n '^  runLazyFpChecks$' tests/FaultHandlingSuite.lean
 # a binding's started threads are its labeling's two separation witnesses; the
 # bundle is one argument over a named boot shape; and the RPi5 deployment starts
 # the root task on the boot core and the untrusted thread pinned to core 1.
-run_check "INVARIANT" rg -U -n '^def startInitialThreadOnCore \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) : SystemState :=\n  enqueueRunnableOnCore \(st\.updateTcb tid fun t => \{ t with threadState := \.Ready \}\)\n    \(determineTargetCore st tid\) tid$' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
+run_check "INVARIANT" rg -U -n '^noncomputable def startInitialThreadOnCore \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) :\n    SystemState :=\n  enqueueRunnableOnCore \(st\.updateTcb tid fun t => \{ t with threadState := \.Ready \}\)\n    \(determineTargetCore st tid\) tid$' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
+run_check "INVARIANT" rg -U -n '^def startInitialThreadOnCoreImpl \(st : SystemState\) \(tid : SeLe4n\.ThreadId\) : SystemState :=\n  let core := determineTargetCore st tid\n  enqueueRunnableOnCore \(st\.updateTcb tid fun t => \{ t with threadState := \.Ready \}\) core tid$' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem initialThreadStartable_spec($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_objectsAgree($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_runQueueRefined($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
@@ -9394,9 +9408,9 @@ run_check "INVARIANT" rg -n -U '^            qemu_rpi5_card firmware\n          
 run_check "INVARIANT" rg -n -U '^    if tf_a:\n        config \+= f"armstub=\{TF_A_ARMSTUB\}\\n"$' scripts/rpi5_boot_files.py
 run_check "INVARIANT" rg -n -U '^"\$\{SOURCE_DIR\}/scripts/firmware" "\$\{MACHINE_ROOT\}/firmware" bl31\.bin bcm2712-rpi-5-b\.dtb >&2\ncp "\$\{SOURCE_DIR\}/scripts/rpi5-boot" "\$\{MACHINE_ROOT\}/rpi5-boot"\ncp "\$\{SOURCE_DIR\}/build/dtmerge" "\$\{MACHINE_ROOT\}/dtmerge"\n\ncp "\$\{SOURCE_DIR\}/build/qemu-system-aarch64" "\$\{MACHINE_BIN\}\.partial"$' scripts/setup_rpi5_machine.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F 'line=$(grep -n -F -m1 -- "${fragment}" < <(tail -n "+$((after + 1))" "${QEMU_LOG}") | cut -d: -f1) || line=""' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F 'line=$(grep -n -F -m1 -- "${fragment}" < <(tail -n "+$((after + 1))" "${log}") | cut -d: -f1) || line=""' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F 'sha256sum -c "$(basename "${FIXTURE}").sha256"' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F 'sha256sum -c "$(basename "${fixture}").sha256"' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
 run_check "INVARIANT" rg -n -F -- '--features "${IMAGE_FEATURES},${VIRT_FEATURE}" --bin "${IMAGE_BIN}"' scripts/test_aarch64_cross_build.sh
 # WS-BP BP8.1 slice 2 (v0.36.25): the Lean `virt` binding and its boot entry.
@@ -9599,7 +9613,7 @@ run_check "INVARIANT" rg -n -U 'let mut fuel = protocol\.acquire_fuel;[^\n]*(\n(
 run_check "INVARIANT" rg -n -U 'if outcome == RoundOutcome::TimedOut \{[^\n]*(\n([ \t][^\n]*)?)*crate::gic::halt_all\(\);' rust/sele4n-hal/src/smp_exercisers.rs
 # v0.36.38: the exerciser's round runs inside the kernel-entry bracket, as the
 # seam's does, so no target can sit in a Lean tick through the bounded wait.
-run_check "INVARIANT" rg -n -U 'let saved = crate::interrupts::disable_interrupts\(\);\n[ ]*let \(generation, outcome\) = crate::kernel_entry::with_kernel_entry\(initiator, \|\| \{\n[ ]*let \(generation, outcome\) = run_round_in\(' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U 'let saved = crate::interrupts::disable_interrupts\(\);\n[ ]*let \(generation, outcome\) = crate::kernel_entry::with_kernel_entry\(initiator, PROBE, \|\| \{\n[ ]*let \(generation, outcome\) = run_round_in\(' rust/sele4n-hal/src/smp_exercisers.rs
 run_negative_check "INVARIANT" rg -n 'tlbi_local|fatal_halt' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U 'pub fn production_protocol\(\) -> RoundProtocol<.static> \{[^\n]*(\n([ \t][^\n]*)?)*acquire_fuel: ROUND_LOCK_ACQUIRE_FUEL,' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^pub const ROUND_LOCK_ACQUIRE_FUEL: u64 = 1_000_000;$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -9705,7 +9719,7 @@ run_check "INVARIANT" rg -n -U '"src/smp_exercisers\.rs",\n        "lean_stats_c
 # v0.36.34 (Lean Action CI run 36499869963): the stats read runs with IRQs
 # masked, inside the kernel-entry bracket, restoring the mask it saved — and
 # build.rs derives that every Lean upcall is bracketed or registered.
-run_check "INVARIANT" rg -n -U '^        let saved_daif = crate::interrupts::disable_interrupts\(\);\n        let word = crate::kernel_entry::with_kernel_entry\(core_id as usize, \|\| \{' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^        let saved_daif = crate::interrupts::disable_interrupts\(\);\n        let word = crate::kernel_entry::with_kernel_entry\(core_id as usize, PROBE, \|\| \{' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^            unsafe \{ lean_per_core_stats_component\(core as u64, selector\) \}\n        \}\);\n        crate::interrupts::restore_interrupts\(saved_daif\);$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &\[\(&str, &str, &str, usize, &str\)\] = &\[$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n -U '^const LEAN_UPCALLS_IN_THREAD_CONTEXT: &\[\(&str, &str\)\] =\n    &\[\("src/smp_exercisers\.rs", "lean_stats_component"\)\];$' rust/sele4n-hal/build.rs
@@ -9735,7 +9749,7 @@ run_check "INVARIANT" rg -n -F -- 'if ticks + sgis > irqs:' scripts/qemu_exercis
 run_check "INVARIANT" rg -n -F -- 'if irqs == 0 or ticks == 0:' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if not all(b <= w <= a for b, w, a in zip(before, words, after)):' scripts/qemu_exerciser_lib.sh
 run_check "INVARIANT" rg -n -F -- 'if len(set(sgis_by_core.values())) != len(sgis_by_core):' scripts/qemu_exerciser_lib.sh
-run_check "INVARIANT" rg -n '^EXERCISER_DRIVERS=\(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall\)$' scripts/qemu_exerciser_lib.sh
+run_check "INVARIANT" rg -n '^EXERCISER_DRIVERS=\(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall ledger-high-water remote-stall\)$' scripts/qemu_exerciser_lib.sh
 # The gate runs on the Lean-linked image alone and reports NOT RUN otherwise;
 # the Tier-4 runner runs it in that mode only, and the archive lane reaches it
 # through the all-driver gate's Lean run.
@@ -9826,11 +9840,14 @@ run_check "INVARIANT" rg -n -U 'crate::lean_entry::report_heap_census\("the libr
 run_check "INVARIANT" rg -n -F -- 'heap.check_invariants().map_err(|_| HeapFault::Corrupt)?;' rust/sele4n-hal/src/lean_heap.rs
 run_check "INVARIANT" rg -n -U 'let crate::lean_entry::SecondaryReleasePermit \{ \.\. \} = permit;\n\s+if !enabled\.load\(Ordering::Acquire\) \{\n\s+return 0;\n\s+\}\n(\s+//[^\n]*\n)*\s+crate::kprintln!\("\[smp\] releasing the secondaries under the install permit"\);' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n -F -- 'RELEASE          | [smp] releasing the secondaries under the install permit' tests/fixtures/qemu_lean_boot_expected.txt
-run_check "INVARIANT" rg -n -F -- 'if not release[0] < secondary[0]:' scripts/test_qemu.sh
-run_check "INVARIANT" rg -n -F -- 'if not install[0] < release[0]:' scripts/test_qemu.sh
-run_check "INVARIANT" rg -n -F -- 'if not 0 < live_init < live_boot:' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F -- 'if not release[0] < secondary[0]:' scripts/boot_log_lib.sh
+run_check "INVARIANT" rg -n -F -- 'if not install[0] < release[0]:' scripts/boot_log_lib.sh
+run_check "INVARIANT" rg -n -F -- 'if not 0 < live_init < live_boot:' scripts/boot_log_lib.sh
 # shellcheck disable=SC2016
-run_check "INVARIANT" rg -n -F -- 'lean_boot_relations "${label}"' scripts/test_qemu.sh
+run_check "INVARIANT" rg -n -F -- 'lean_boot_relations "${label}" "${log}" || pass=1' scripts/boot_log_lib.sh
+# WS-BP BP8.6: the emulated boot and the board's are judged by one check.
+# shellcheck disable=SC2016
+run_check "INVARIANT" rg -n -F -- 'boot_log_check "${label}" "${QEMU_LOG}" "${FIXTURE}" "${LEAN_KERNEL}" "$@" || BOOT_PASS=false' scripts/test_qemu.sh
 
 # ============================================================================
 # WS-SM SM9.B — refusal auditing

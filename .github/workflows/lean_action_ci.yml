@@ -22,6 +22,10 @@ concurrency:
 
 jobs:
   test-hygiene:
+    # CONTRACT with the website's sync (hatter6822.github.io,
+    # scripts/sync-upstream.mjs): it finds this job by its display name and
+    # downloads its `codebase-map` artifact.  Renaming the job or the artifact
+    # breaks the site's sync until the site is changed too (docs/CI_POLICY.md).
     name: Tiered Tests / Hygiene (Tier 0)
     runs-on: ubuntu-24.04
 
@@ -91,6 +95,36 @@ jobs:
           name: ci-telemetry-hygiene
           path: .ci-artifacts/telemetry/
           if-no-files-found: ignore
+
+      # The codebase map is generated, never committed.  Each push to main
+      # publishes the map its tree generates, once Tier 0 has passed; the
+      # website's sync reads it from the run at the commit it snapshots, as it
+      # reads the kernel image report, and refuses a map whose
+      # `repository.head.commit_sha` is not the run's head SHA.  The artifact
+      # name `codebase-map` and the file name `codebase_map.json` are part of
+      # the contract above.
+      - name: Generate the codebase map
+        if: github.event_name != 'pull_request'
+        env:
+          RUN_SHA: ${{ github.sha }}
+        run: |
+          python3 scripts/generate_codebase_map.py --pretty
+          python3 - <<'PY'
+          import json, os, sys
+          sha = json.load(open("docs/codebase_map.json"))["repository"]["head"]["commit_sha"]
+          if sha != os.environ["RUN_SHA"]:
+              sys.exit(f"codebase map names {sha}, not the run's commit {os.environ['RUN_SHA']}")
+          print(f"codebase map generated at {sha}")
+          PY
+
+      - name: Upload the codebase map
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: codebase-map
+          path: docs/codebase_map.json
+          if-no-files-found: error
+          retention-days: 90
 
   test-fast:
     name: Tiered Tests / Build (Tier 1)

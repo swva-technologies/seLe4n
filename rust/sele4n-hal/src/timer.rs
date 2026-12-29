@@ -440,6 +440,7 @@ pub fn per_core_timer_tick_isr(core_id: u64) {
                 /// and re-buckets its run queue.
                 fn lean_per_core_timer_tick(core_id: u64) -> crate::lean_runtime::LeanBaseIoUnit;
             }
+            let entry = crate::kernel_entry::LedgerEntry::TimerTick;
             // WS-SM SM5.I: the tick commits kernel state through the same
             // `modifyGetKernelState` read-then-write the syscall path uses,
             // so it takes the same kernel-entry lock.  Without it a tick on
@@ -454,7 +455,7 @@ pub fn per_core_timer_tick_isr(core_id: u64) {
             // this core's Lean runtime is initialized (the readiness gate above
             // established that) and inside the kernel-entry bracket, which
             // serialises its `IO.Ref` commit against every other entry.
-            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, || unsafe {
+            let res = crate::kernel_entry::with_kernel_entry(core_id as usize, entry, || unsafe {
                 lean_per_core_timer_tick(core_id)
             });
             // The export returns its `BaseIO Unit` value, `lean_box(0)`,

@@ -483,6 +483,17 @@ and cache it under the setup script's hash.  A console line is one lock acquisit
 before its own MMU is on.  The other QEMU scripts and the board need artefacts
 BP8.4 and BP8.5 produced and the board boot, BP8.6, produces.
 
+The board itself (WS-BP BP8.6) runs on a bench: the computer beside the
+Raspberry Pi 5 serves its boot files over TFTP, reads its debug UART and
+power-cycles it through a Shelly plug.  `scripts/rpi5_bench_host_setup.sh`
+prepares the computer once and `scripts/rpi5_bench_eeprom.sh`, run on the
+board, puts network boot first (each previews with `plan`, changes with
+`apply`, reverses with `undo`); `scripts/rpi5_bench.sh` stages an image,
+boots it and holds the log to `boot_log_check` (`scripts/boot_log_lib.sh`),
+the check `scripts/test_qemu.sh` holds the emulated boot to.  Its
+`self-test` runs in Tier 0 against a fake plug and UART.  Wiring and steps:
+`docs/HARDWARE_TESTING.md` §3.3–3.4.
+
 ---
 
 ## 5. Repository layout
@@ -669,8 +680,7 @@ This section holds the procedures.
 
 ```bash
 ./scripts/sync_documentation_metrics.sh          # the whole chain, in order
-python3 scripts/generate_codebase_map.py --pretty # regenerate the map
-python3 scripts/generate_codebase_map.py --pretty --check  # is it current?
+python3 scripts/generate_codebase_map.py --pretty # generate the map (never committed)
 ./scripts/sync_readme_from_codebase_map.sh       # README + spec metrics
 python3 scripts/generate_doc_navigation.py       # GitBook README + SUMMARY
 python3 scripts/report_current_state.py          # current metrics, one per line
@@ -799,7 +809,6 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 | `bracket nesting level exceeded maximum of 256` | deep `do`-chain in a suite | split into per-area helpers (`CLAUDE.md`) |
 | Tier 0 naming gate passes locally, fails in CI | gate reads the git index | `git add` first, then re-run |
 | `check_version_sync.sh` fails | a version site missed | `./scripts/bump_version.sh <version>` |
-| `docs/codebase_map.json is stale` (Tier 0) | Lean sources changed after the last sync | `./scripts/sync_documentation_metrics.sh` in the same pull request |
 | `LARGE_FILES.md 'Known large files' differs` | a file crossed the 10% tolerance | `./scripts/find_large_lean_files.sh --format bullets`, replace the block in `docs/agent_guide/LARGE_FILES.md` |
 | Cross build fails but `cargo check` was clean | `check` never reaches codegen | that is the point — fix the `asm!` or the encoding |
 | A `TLBI *OS` wrapper halts the core | FEAT_TLBIOS is ARMv8.4-A; Cortex-A76 is ARMv8.2-A | use the `*IS` variant; the `*OS` path is fail-closed by design |
@@ -853,7 +862,7 @@ python3 scripts/check_tlbi_broadcast_discipline.py
 # --- version and docs --------------------------------------------------
 ./scripts/bump_version.sh <x.y.z>
 ./scripts/sync_documentation_metrics.sh
-python3 scripts/generate_codebase_map.py --pretty [--check]
+python3 scripts/generate_codebase_map.py --pretty
 python3 scripts/generate_doc_navigation.py
 python3 scripts/generate_smp_theorem_manifest.py [--check]
 python3 scripts/report_current_state.py

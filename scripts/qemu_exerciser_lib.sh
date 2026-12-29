@@ -34,7 +34,7 @@
 # serialising them means.
 
 EXERCISER_SUMMARY="[smp-test] exercisers: "
-EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall remote-stall)
+EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall ledger-high-water remote-stall)
 
 # exerciser_parse_args "$@": `--lean-kernel` selects the Lean-linked image
 # (LEAN_KERNEL=1); any other argument is an error.
@@ -144,6 +144,7 @@ every = ["sgi-round-trip", "kprintln-stress", "tlb-shootdown", "tlb-shootdown-st
 if lean:
     every.append("per-core-stats")
     every.append("heap-allocations-per-syscall")
+    every.append("ledger-high-water")
 every.append("remote-stall")
 if "all" in drivers:
     drivers = every
@@ -234,6 +235,33 @@ for driver in drivers:
             require(f"[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user")
             if lean:
                 require(f"[smp-test] remote-stall: core {core}: its next kernel entry met the request")
+    elif driver == "ledger-high-water":
+        # Every commit hands the HAL at most the physical writes the kernel
+        # proves for its entry (Platform.LedgerRun).  The driver prints each
+        # entry kind's highest count beside its bound; the gate reads both and
+        # holds every count to its bound itself, and requires every kind the
+        # HAL's bracket names, once.
+        kinds = {}
+        for m in matches(r"\[smp-test\] ledger-high-water: ([a-z-]+): highest (\d+) of proved (\d+)"):
+            if m.group(1) in kinds:
+                failures.append(f"ledger-high-water: {m.group(1)} reported twice")
+            kinds[m.group(1)] = (int(m.group(2)), int(m.group(3)))
+        expected = {"syscall": 1024, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
+                    "timer-tick": 0, "reschedule": 0, "fp-access": 0, "probe": 0}
+        if set(kinds) != set(expected):
+            failures.append(f"ledger-high-water: kinds {sorted(kinds)}, expected {sorted(expected)}")
+        for kind, (high, bound) in kinds.items():
+            if expected.get(kind) != bound:
+                failures.append(f"ledger-high-water: {kind}: printed bound {bound}, proved {expected.get(kind)}")
+            if high > bound:
+                failures.append(f"ledger-high-water: {kind}: {high} writes in one commit, above {bound}")
+        if kinds.get("syscall", (0, 0))[0] == 0:
+            failures.append("ledger-high-water: no syscall's commit wrote, so the count reaches no write")
+        boot = matches(r"\[smp-test\] ledger-high-water: boot: (\d+) of proved 8")
+        if len(boot) != 1:
+            failures.append(f"ledger-high-water: expected one boot line, found {len(boot)}")
+        elif int(boot[0].group(1)) > 8:
+            failures.append(f"ledger-high-water: boot: {boot[0].group(1)} writes, above 8")
     elif driver == "heap-allocations-per-syscall":
         # A kernel entry allocates nothing (CLAUDE.md; WS-CV CV0.1, WS-ZA
         # ZA4.1 to ZA6.35).  Each round trip runs twice on the boot core, its
@@ -413,16 +441,19 @@ for driver in drivers:
             "contextless-top-waits", "contextless-top-wakes-root", "cross-core-home-root",
             "cross-core-home-root-back", "cross-core-partner-calls", "cspace-copy",
             "cspace-delete", "cspace-mint", "cspace-move", "cspace-revoke",
-            # WS-SX SX53.2 part 3: the pool assign's two refusals, and the
-            # pool capability's delete before the retype windows; part 4:
-            # the assign of each carved root the lifecycle scenario uses.
+            # WS-SX SX53.2 part 3: the pool assign's two refusals; part 4:
+            # the assign of each carved root the lifecycle scenario uses;
+            # SX53.4: pool 0's delete, last, which retires it, then a table
+            # map into the stale root refused, the table deleted and a frame
+            # unmapped through the stale root.
             "asid-pool-assign-truncated", "asid-pool-assign-named-root",
-            "delete-asid-pool-capability",
+            "delete-asid-pool-capability", "stale-root-page-table-map",
+            "stale-root-page-table-delete", "stale-root-frame-unmap",
             "space-root-asid-pool-assign", "thread-root-asid-pool-assign",
             "tabled-root-asid-pool-assign",
             # A root carved, assigned into the pool the boot took empty (that
             # pool's first write) and deleted; that pool capability's delete
-            # beside pool 0's.
+            # after the lifecycle scenario.
             "untyped-retype-empty-pool-root", "empty-pool-root-asid-pool-assign",
             "empty-pool-root-delete", "delete-empty-asid-pool-capability",
             # WS-SX SX53.2 part 6: a pool made from the childless pool-sized
@@ -433,7 +464,8 @@ for driver in drivers:
             "asid-control-make-pool", "asid-control-make-pool-revoke-first",
             "made-asid-pool-delete", "untyped-retype-four-page-untyped",
             # WS-SX SX53.2 part 8: the pool made from a pool-sized untyped
-            # carved from the untyped the pools are made from, deleted after.
+            # carved from the root task's untyped, deleted after (SX53.4: the
+            # pool's delete retires it, so the untyped stays resettable).
             "untyped-retype-pool-untyped", "pool-untyped-delete",
             "asid-control-make-pool-four-page-untyped", "four-page-untyped-delete",
             "asid-control-make-pool-short",

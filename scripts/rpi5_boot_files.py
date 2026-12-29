@@ -147,6 +147,19 @@ def _address(values: dict[str, str], key: str) -> int:
         raise GateFailure(f"{CONFIG_NAME}: `{key}={values[key]}` is not an address") from None
 
 
+def entry_problems(values: dict[str, str]) -> list[str]:
+    """What @values gets wrong about the file the firmware loads and the state
+    it enters it in -- the part of `config.txt` that needs no ELF to check."""
+    problems: list[str] = []
+    if values["arm_64bit"] != "1":
+        problems.append(f"{CONFIG_NAME}: `arm_64bit={values['arm_64bit']}`; the kernel is "
+                        f"an AArch64 image and is entered in AArch64")
+    if values["kernel"] != KERNEL_NAME:
+        problems.append(f"{CONFIG_NAME}: `kernel={values['kernel']}` names a file the image "
+                        f"build does not write ({KERNEL_NAME})")
+    return problems
+
+
 def check_boot_files(image: Image, table: dict[str, int], origin: int,
                      reserved: tuple[int, int], config_text: str, flat: bytes,
                      expected: bytes) -> list[str]:
@@ -160,12 +173,7 @@ def check_boot_files(image: Image, table: dict[str, int], origin: int,
         values = parse_config(config_text)
     except GateFailure as e:
         return problems + [str(e)]
-    if values["arm_64bit"] != "1":
-        problems.append(f"{CONFIG_NAME}: `arm_64bit={values['arm_64bit']}`; the kernel is "
-                        f"an AArch64 image and is entered in AArch64")
-    if values["kernel"] != KERNEL_NAME:
-        problems.append(f"{CONFIG_NAME}: `kernel={values['kernel']}` names a file the image "
-                        f"build does not write ({KERNEL_NAME})")
+    problems += entry_problems(values)
     kernel_address = _address(values, "kernel_address")
     if not kernel_address == image.entry == table.get("_start") == origin:
         problems.append(f"{CONFIG_NAME}: `kernel_address` is {kernel_address:#x}; the "
@@ -233,8 +241,12 @@ def package(elf: Path, out: Path) -> str:
 
 
 def machine_options(config_text: str) -> str:
-    """`raspi5b`'s options for the addresses @config_text sets."""
+    """`raspi5b`'s options for the addresses @config_text sets.  A config whose
+    entry the firmware would get wrong is refused, ELF or no ELF."""
     values = parse_config(config_text)
+    problems = entry_problems(values)
+    if problems:
+        raise GateFailure("; ".join(problems))
     return ",".join(f"{prop}={_address(values, key):#x}"
                     for key, prop in MACHINE_PROPERTIES)
 
@@ -259,6 +271,9 @@ def card(out: Path, firmware: Path, path: Path, tf_a: bool) -> None:
     names no armstub, so that line is the card's, not the boot files'."""
     config = (out / CONFIG_NAME).read_text()
     parse_config(config)
+    # A line appended below must not run into a last line with no newline.
+    if config and not config.endswith("\n"):
+        config += "\n"
     if tf_a:
         config += f"armstub={TF_A_ARMSTUB}\n"
     mbr = bytearray(CARD_SECTOR)
@@ -379,7 +394,14 @@ def self_test() -> int:
     if options != "kernel-address=0x80000,dtb-address=0x4f6b000,dtb-end=0x516b000":
         failures += 1
         print(f"  FAIL the machine options read {options!r}", file=sys.stderr)
-    total = len(cases) + 2
+    for key, value in (("kernel", "missing.img"), ("arm_64bit", "0")):
+        try:
+            machine_options(config(**{key: value}))
+            failures += 1
+            print(f"  FAIL the machine options accepted {key}={value}", file=sys.stderr)
+        except GateFailure:
+            pass
+    total = len(cases) + 4
     print(f"rpi5_boot_files self-test: {total - failures}/{total} passed")
     return 1 if failures else 0
 

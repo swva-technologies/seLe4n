@@ -250,12 +250,20 @@ theorem asidBindingsSub.of_objects_eq {st st' : SystemState}
     asidBindingsSub st st' :=
   .of_pools_eq hA (SystemState.asidPoolView_of_objects_eq hA hO)
 
-/-- A step that keeps the pool table and binds within every pool binds what
-it bound. -/
-theorem asidBindingsSub.of_poolsBindWithin {st st' : SystemState}
-    (hA : st'.asidPools = st.asidPools) (h : SystemState.poolsBindWithin st st') :
-    asidBindingsSub st st' :=
-  fun _ _ hL => ⟨SystemState.asidLookup_of_poolsBindWithin hA h hL, by rw [hA]⟩
+/-- WS-SX SX53.4: **a step that only frees table slots and binds within each
+pool binds no ASID anew, nor moves the slot of one it binds.** -/
+theorem asidBindingsSub.of_poolsBindWithin_sub {st st' : SystemState}
+    (hT : ∀ k, st'.asidPools.poolAt? k = st.asidPools.poolAt? k ∨ st'.asidPools.poolAt? k = none)
+    (h : SystemState.poolsBindWithin st st') : asidBindingsSub st st' := by
+  intro a r hL
+  have hNe : st'.asidPools.poolAt? a.poolSlot ≠ none := by
+    intro hN
+    simp [SystemState.asidLookup, SystemState.asidPoolView, hN] at hL
+  refine ⟨SystemState.asidLookup_of_poolsBindWithin_sub (fun k o hk => ?_) h hL, ?_⟩
+  · rcases hT k with e | e
+    · rwa [← e]
+    · rw [e] at hk; cases hk
+  · exact (hT a.poolSlot).resolve_right hNe
 
 /-- **A step keeps every record**: each mapping a slot records before it, a slot
 records after it, to a frame with the same base whose mode admits the same
@@ -422,7 +430,7 @@ theorem liveMappingsRecorded.of_linkReach {st₀ st : SystemState} (hR : linkRea
   refine liveMappingsRecorded.of_slotWrite (fun k => ?_)
     (fun r cap hc _ => ⟨r, cap, (hF.slotCapAt r).trans hc, rfl, rfl⟩)
     (threadSlotsDrawnFrom.of_agreeOffLinks (hR.agree hInv))
-    (asidBindingsSub.of_pools_eq hR.asidPools (hR.asidPoolView hInv)) h
+    (asidBindingsSub.of_pools_eq hR.asidPools hR.asidPoolView) h
   rcases hR.agree hInv k with e | ⟨cn, cn', h1, h2, -⟩ | ⟨t, t', h1, h2, -⟩
   · exact .inl e
   · exact .inr ⟨_, _, h1, h2, rfl, rfl⟩

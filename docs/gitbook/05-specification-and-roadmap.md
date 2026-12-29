@@ -13,7 +13,7 @@ machine-checked proofs, improving on seL4 architecture. First hardware target:
 
 | Attribute | Value |
 |-----------|-------|
-| Version | `0.37.234` |
+| Version | `0.38.2` |
 | Lean toolchain | `v4.37.1` |
 | Production LoC | refresh via `scripts/generate_codebase_map.py` (regenerated each phase) |
 | Test LoC | refresh via `scripts/generate_codebase_map.py` (regenerated each phase) |
@@ -21,7 +21,7 @@ machine-checked proofs, improving on seL4 architecture. First hardware target:
 | Latest audit | [`AUDIT_v0.30.11_COMPREHENSIVE`](../audits/AUDIT_v0.30.11_COMPREHENSIVE.md) + [`AUDIT_v0.30.11_DEEP_VERIFICATION`](../audits/AUDIT_v0.30.11_DEEP_VERIFICATION.md) — pre-1.0 readiness audit cut after WS-AN closure. Remediation plan: [`AUDIT_v0.30.11_WORKSTREAM_PLAN`](../audits/AUDIT_v0.30.11_WORKSTREAM_PLAN.md) (WS-RC, 15 phases R0..R14). Plan-author errata: [`AUDIT_v0.30.11_ERRATA.md`](../audits/AUDIT_v0.30.11_ERRATA.md) (E-1 DEEP-ARCH-01 verification rationale corrected; E-2 DEEP-ARCH-02 consumer count corrected; E-3 DEEP-RUST-01/02 partial-verification clarification; E-4 plan-internal corrections). WS-AN remediation artefacts archived: [`AUDIT_v0.30.6_COMPREHENSIVE`](../dev_history/audits/AUDIT_v0.30.6_COMPREHENSIVE.md). Discharge index: [`AUDIT_v0.30.6_DISCHARGE_INDEX.md`](../dev_history/audits/AUDIT_v0.30.6_DISCHARGE_INDEX.md). Predecessor (also archived): [`AUDIT_v0.29.0_COMPREHENSIVE`](../dev_history/audits/AUDIT_v0.29.0_COMPREHENSIVE.md), [`AUDIT_v0.29.0_ERRATA.md`](../dev_history/audits/AUDIT_v0.29.0_ERRATA.md), [`AUDIT_v0.29.0_DEFERRED.md`](../dev_history/audits/AUDIT_v0.29.0_DEFERRED.md) (14/15 RESOLVED at WS-AN closure). |
 | Active workstreams | [`WORKSTREAM_CONTEXT.md`](../agent_guide/WORKSTREAM_CONTEXT.md) (live status) and [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) (the workstream index) |
 | Registered debt | [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
-| Metrics source of truth | [`docs/codebase_map.json`](../../docs/codebase_map.json) (`readme_sync` key) |
+| Metrics source of truth | `docs/codebase_map.json` (generated) (`readme_sync` key) |
 
 
 ## Roadmap

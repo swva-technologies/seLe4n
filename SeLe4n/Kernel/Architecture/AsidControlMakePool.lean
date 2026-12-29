@@ -457,7 +457,6 @@ theorem asidPoolWindow_poolMade {parent dst : CSpaceAddr} {k : Nat} {st : System
     (·.insert (retypeChildSlot dst 0).slot ((CarveRequest.asidPool k).capability oid)) = s5
     at hI5 hS5 hA5 hP
   have hS6 := (SystemState.cdtAddChild_reach s5 parent (retypeChildSlot dst 0) .retype).asidPoolAt?
-    hI5
   have hT : (untypedRetypePerformAt parent (retypeChildSlot dst 0) oid (.asidPool k) st).asidPools =
       st.asidPools := by
     rw [hP]

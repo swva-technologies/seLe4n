@@ -3850,7 +3850,14 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
         (fun hn _ h => freeIdsKept_strandObjId (hNamed hn) h)).2
   have hA : projectAsidPools ctx observer (retireFinalObject ec target finalWord st) =
       projectAsidPools ctx observer st :=
-    projectAsidPools_eq_of_asidPools_eq ctx observer (retireFinalObject_asidPools ec target finalWord st)
+    match retireFinalObject_asidPools ec target finalWord st with
+    | .inl e => projectAsidPools_eq_of_asidPools_eq ctx observer e
+    | .inr ⟨_, hk, e⟩ =>
+      projectAsidPools_clearSlot_hidden ctx observer hk
+        (hx (fun h0 => by
+          subst h0
+          unfold AsidPoolTable.poolAt? at hk
+          exact ((asidEntryRoot?_eq_some_iff).mp hk).1 ((asidEntryRoot?_eq_some_iff).mp hk).2)) e
   generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA
   have hPO : projectObjects ctx observer s = projectObjects ctx observer st := by
     funext o
@@ -3951,7 +3958,7 @@ theorem threadSlotSet_preserves_projection (ctx : LabelingContext) (observer : I
       obtain ⟨c, hc, hn, -⟩ := threadSlotRetireTarget_names h0
       exact (hRoot c _ hc hn).of_root_back
         (fun r hr => threadSlotCopied_vspaceRoot_back hObjInv hT slot srcCNode srcSlot rights data hr)
-        (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data))]
+        (threadSlotCopied_asidBindingsSub _ _ slot srcCNode srcSlot rights data))]
   exact threadSlotCopied_preserves_projection ctx observer hHigh hObjInv hT _ _ _ _ _
 
 /-- **WS-SX SX6.6: a hidden thread's buffer change is invisible when what it
@@ -4037,8 +4044,8 @@ theorem threadSlotSet_keepsRootPoolHidden (ctx : LabelingContext) (observer : If
     ite_eq_right (fun h => absurd h.2 hne)] at hc'
   exact (hB c o hc' hn).of_root_back
     (fun r hr => threadSlotSet_vspaceRoot_back ec hObjInv hT slot srcCNode srcSlot rights data hr)
-    (.trans (threadSlotCopied_asidBindingsSub hObjInv hT slot srcCNode srcSlot rights data)
-      (.of_poolsBindWithin (retireFinalObject_asidPools ec _ _ _)
+    (.trans (threadSlotCopied_asidBindingsSub _ _ slot srcCNode srcSlot rights data)
+      (.of_poolsBindWithin_sub (retireFinalObject_poolAt?_cases ec _ _ _)
         (retireFinalObject_frame ec _ _ _ hI1).2.2.2.2.poolsBindWithin))
 
 /-- **Setting a hidden thread's space is invisible when what it retires is

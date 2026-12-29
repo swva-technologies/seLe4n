@@ -22,7 +22,6 @@ namespace SeLe4n.Testing.NoAllocationPins
 def pins : Array (String × String × Nat) := #[
   ("arrayGrowth", "SeLe4n.WordArray.pushZeros", 1),
   ("bignum", "SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord", 1),
-  ("bignum", "SeLe4n.Kernel.Architecture.PhysicalWriteLedger.pushWords._redArg", 27),
   ("bignum", "SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf", 1),
   ("bignum", "SeLe4n.Kernel.carvedCNodeImpl", 3),
   ("bignum", "SeLe4n.Kernel.faultEntry", 1),
@@ -39,7 +38,6 @@ def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.untypedRetypeWindowCode", 4),
   ("bignum", "SeLe4n.Model.ObjectStore.applyObjectUpdate._at_.SeLe4n.Model.ObjectStore.applyCellUpdate._at_.SeLe4n.Model.ObjectStore.mapValueAtImpl._at_.SeLe4n.Model.SystemState.modifyObject._at_.SeLe4n.Kernel.timerTickOnCore.spec_1.spec_2.spec_4.spec_7", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),
-  ("bignum", "SeLe4n.Platform.FFI.applyLedgerFrom", 26),
   ("bignum", "SeLe4n.WordVec.zero._redArg", 1),
   ("fresh", "SeLe4n.Kernel.Architecture.IpcBufferRead.syncUserWords", 1),
   ("fresh", "SeLe4n.Kernel.CarveRequest.objectW", 15),

@@ -138,7 +138,7 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |
 | **वर्कस्ट्रीम** | हर खुले वर्कस्ट्रीम की स्थिति: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); सूचकांक और ऋण रजिस्टर: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **ऑडिट** | [`docs/audits/`](../../../docs/audits/README.md) — सक्रिय ऑडिट की सामग्री; पिछले ऑडिट संग्रहीत हैं |
-| **कोडबेस मानचित्र** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — मशीन-पठनीय घोषणा सूची |
+| **कोडबेस मानचित्र** | `docs/codebase_map.json` (generated) — मशीन-पठनीय घोषणा सूची |
 
 वर्तमान संस्करण और कोड के आँकड़े [अंग्रेज़ी README](../../../README.md#current-state) में हैं।
 
@@ -164,7 +164,7 @@ lake exe sele4n                # run the trace harness
 |-------------------|-----|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — कार्यप्रवाह, सत्यापन, PR चेकलिस्ट | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — विनिर्देश और पड़ाव |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — पूरी पुस्तिका | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — seL4 का संदर्भ शब्दार्थ |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — मशीन-पठनीय सूची | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — हर स्थगित मद, उत्तरदायी सहित |
+| `docs/codebase_map.json` (generated) — मशीन-पठनीय सूची | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — हर स्थगित मद, उत्तरदायी सहित |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — योगदान प्रक्रिया | [`CHANGELOG.md`](../../../CHANGELOG.md) — संस्करण इतिहास |
 
 ## सत्यापन कमांड
@@ -263,7 +263,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 `Operations.lean` में, प्रमाण `Invariant.lean` में। एकीकृत `apiInvariantBundle` सभी
 उपप्रणाली अपरिवर्तनीयों को एक प्रमाण-दायित्व में एकत्र करता है। उपप्रणाली मानचित्र
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5 है; प्रति-फ़ाइल पूरी सूची के लिए
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) देखें।
+`docs/codebase_map.json` (generated) देखें।
 
 ## seL4 से तुलना
 

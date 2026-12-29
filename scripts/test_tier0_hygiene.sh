@@ -367,16 +367,12 @@ run_check "HYGIENE" "${SCRIPT_DIR}/check_no_orphan_fields.sh"
 
 run_check "HYGIENE" python3 -m unittest scripts.tests.test_generate_codebase_map
 
-# v0.37.201: the committed codebase map describes the tree it ships in.  Every
-# pull request that changes a Lean source regenerates it
-# (`scripts/sync_documentation_metrics.sh`), and this check refuses one
-# that did not, so the map's `source_digest` on `main` is the digest of
-# `main`'s own sources and a consumer (the website's sync) never falls back to
-# an older commit.  Two pull requests that both change Lean both rewrite the
-# map, so the second conflicts with the first and is regenerated on the merged
-# tree before it merges.  `repository.head` is left out of the comparison: a
-# merge commit is never the commit the map was generated at.
-run_check "HYGIENE" python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty --check
+# The codebase map is generated, never committed.  The check is that
+# it still generates over the live tree; the website reads the copy CI
+# publishes at each push to `main` (the `codebase-map` artifact).
+CODEBASE_MAP_PROBE="$(mktemp -d)"
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty --output "${CODEBASE_MAP_PROBE}/codebase_map.json"
+rm -rf "${CODEBASE_MAP_PROBE}"
 
 # v0.35.109: witnesses for the scenario-traceability manifest machinery — the
 # row-shape classifier, the fail-closed producer declaration, and the fragment
@@ -476,6 +472,11 @@ run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_kernel_image_survivors.py" --se
 # `config.txt` and a synthetic image, broken one at a time with both files
 # kept present and well-formed.
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/rpi5_boot_files.py" --self-test
+# WS-BP BP8.6: the Raspberry Pi 5 bench, end to end against a fake plug and a
+# pseudo-terminal UART: a passing boot, then each way a run must fail (a core
+# that never dispatches, a fatal line, an unreachable or password-protected
+# plug, a foreign config key, nothing staged).  The board itself is the bench's.
+run_check "HYGIENE" "${SCRIPT_DIR}/rpi5_bench.sh" self-test
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/kernel_image_report.py" --self-test
 
 # WS-RR RR1.9: the TLBI broadcast discipline `SMP_RUST_HAL_PLAN.md` §4.4
