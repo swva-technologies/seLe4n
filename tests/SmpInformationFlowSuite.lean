@@ -5441,9 +5441,9 @@ private def runPerCoreCoverageChecks : IO Unit := do
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
 private def runEnforcementBoundaryChecks : IO Unit := do
   IO.println "--- §4.7 the per-core enforcement boundary ---"
-  assertBool "67 entries: 53 canonical (the 2PL bracket, the two audit readers, the declassifying signal, WS-BP BP7.1's untyped carve and reset and the two finalising destroyers, the space change, the two page-table operations, the yield, the Consumed invocation, the yieldTo invocation and the interrupt acknowledge) + 14 cross-core wrappers"
-    (decide (enforcementBoundaryPerCore.length = 67) &&
-     decide (enforcementBoundaryExtended.length = 53) &&
+  assertBool "69 entries: 55 canonical + 14 cross-core wrappers"
+    (decide (enforcementBoundaryPerCore.length = 69) &&
+     decide (enforcementBoundaryExtended.length = 55) &&
      decide (crossCoreEnforcementEntries.length = 14))
   assertBool "every SyscallId is still covered by the extended boundary (single-core half)"
     (enforcementBoundaryPerCoreComplete)

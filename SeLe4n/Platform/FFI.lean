@@ -3164,6 +3164,14 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .tcbUnbindNotification  => some false
   | .mintReplyCap           => some false
   | .vspaceUnifyInstruction => some false
+  | .vspaceCleanData        => some false
+  | .vspaceInvalidateData   => some false
+  | .vspaceCleanInvalidateData => some false
+  | .pageCleanData          => some false
+  | .pageInvalidateData     => some false
+  | .pageCleanInvalidateData => some false
+  | .pageUnifyInstruction   => some false
+  | .pageGetAddress         => some false
   | .declassify             => none
   | .auditRead              => some false
   | .auditDrain             => some false

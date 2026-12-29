@@ -250,16 +250,68 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
         | .error e => .error e
         | .ok (slot, _, _) => vspaceUnmapFrameCap executingCore slot st
     | _ => .error (.invalidCapability 0)
+  | .vspaceCleanData =>
+    match cap.target with
+    | .object rootId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .clean rootId args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .vspaceInvalidateData =>
+    match cap.target with
+    | .object rootId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .invalidate rootId args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .vspaceCleanInvalidateData =>
+    match cap.target with
+    | .object rootId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .cleanInvalidate rootId args.start args.stop st
+    | _ => .error (.invalidCapability 0)
   | .vspaceUnifyInstruction =>
     match cap.target with
-    | .object _ =>
-        match decodeVSpaceUnifyInstructionArgsBy (msgRegOfFile layout regs) st.machine.maxASID with
+    | .object rootId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
         | .error e => .error e
-        | .ok args =>
-          if !vspaceCapAuthorizesAsid cap args.asid st then
-            .error .illegalAuthority
-          else
-            Architecture.vspaceUnifyInstructionPage args.asid args.vaddr st
+        | .ok args => Architecture.vspaceFlush .unify rootId args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .pageCleanData =>
+    match cap.target with
+    | .object frameId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .clean frameId cap.mapping args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .pageInvalidateData =>
+    match cap.target with
+    | .object frameId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .invalidate frameId cap.mapping args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .pageCleanInvalidateData =>
+    match cap.target with
+    | .object frameId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .cleanInvalidate frameId cap.mapping args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .pageUnifyInstruction =>
+    match cap.target with
+    | .object frameId =>
+        match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .unify frameId cap.mapping args.start args.stop st
+    | _ => .error (.invalidCapability 0)
+  | .pageGetAddress =>
+    match cap.target with
+    | .object frameId =>
+        match Architecture.pageGetAddressOnCore frameId executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e
     | _ => .error (.invalidCapability 0)
   | .schedContextBind =>
     match cap.target with
@@ -557,7 +609,7 @@ theorem dispatchWithCapChecked_eq_invocationBy (ctx : LabelingContext)
   have hReply := decodeMintReplyCapArgs_eq_by layout regs decoded hRegs
   have hDelete := decodeCSpaceDeleteArgs_eq_by layout regs decoded hRegs
   have hMap := decodePageMapArgs_eq_by layout regs decoded hRegs
-  have hUnify := decodeVSpaceUnifyInstructionArgs_eq_by layout regs decoded st.machine.maxASID hRegs
+  have hUnify := decodeCacheFlushArgs_eq_by layout regs decoded hRegs
   have hPrio := decodeSetPriorityArgs_eq_by layout regs decoded hRegs
   have hMcp := decodeSetMCPriorityArgs_eq_by layout regs decoded hRegs
   have hIpcBuf := decodeSetIPCBufferArgs_eq_by layout regs decoded hRegs
@@ -1249,17 +1301,100 @@ refusal is read where it is, never rebuilt. -/
             | .error e => .error (e, st)
             | .ok r => .ok r
     | _ => .error (.invalidCapability 0, st)
-  | .vspaceUnifyInstruction =>
+  | .vspaceCleanData =>
     match cap.target with
-    | .object _ =>
-      match decodeVSpaceUnifyInstructionArgsBy (msgRegOfFile layout regs) st.machine.maxASID with
+    | .object rootId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
       | .error e => .error (e, st)
       | .ok args =>
-        if !vspaceCapAuthorizesAsid cap args.asid st then .error (.illegalAuthority, st)
-        else
-          RefusalCarrying.ofCheckedExact (vspaceUnifyAdmittedAt st args.asid args.vaddr)
-            (fun st => vspaceUnifyPerformAt args.asid args.vaddr st)
-            (fun st => vspaceUnifyRefusalAt st args.asid) st
+        RefusalCarrying.ofCheckedExact
+          (Architecture.vspaceFlushAdmittedAt .clean rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushPerformAt .clean rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushRefusalAt .clean rootId args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .vspaceInvalidateData =>
+    match cap.target with
+    | .object rootId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.vspaceFlushAdmittedAt .invalidate rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushPerformAt .invalidate rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushRefusalAt .invalidate rootId args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .vspaceCleanInvalidateData =>
+    match cap.target with
+    | .object rootId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.vspaceFlushAdmittedAt .cleanInvalidate rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushPerformAt .cleanInvalidate rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushRefusalAt .cleanInvalidate rootId args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .vspaceUnifyInstruction =>
+    match cap.target with
+    | .object rootId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.vspaceFlushAdmittedAt .unify rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushPerformAt .unify rootId args.start args.stop st)
+          (fun st => Architecture.vspaceFlushRefusalAt .unify rootId args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .pageCleanData =>
+    match cap.target with
+    | .object frameId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.pageFlushAdmittedAt .clean frameId cap.mapping args.start args.stop st)
+          (fun st => Architecture.pageFlushPerformAt .clean frameId args.start args.stop st)
+          (fun st => Architecture.pageFlushRefusalAt .clean frameId cap.mapping args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .pageInvalidateData =>
+    match cap.target with
+    | .object frameId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.pageFlushAdmittedAt .invalidate frameId cap.mapping args.start args.stop st)
+          (fun st => Architecture.pageFlushPerformAt .invalidate frameId args.start args.stop st)
+          (fun st => Architecture.pageFlushRefusalAt .invalidate frameId cap.mapping args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .pageCleanInvalidateData =>
+    match cap.target with
+    | .object frameId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.pageFlushAdmittedAt .cleanInvalidate frameId cap.mapping args.start args.stop st)
+          (fun st => Architecture.pageFlushPerformAt .cleanInvalidate frameId args.start args.stop st)
+          (fun st => Architecture.pageFlushRefusalAt .cleanInvalidate frameId cap.mapping args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .pageUnifyInstruction =>
+    match cap.target with
+    | .object frameId =>
+      match decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        RefusalCarrying.ofCheckedExact
+          (Architecture.pageFlushAdmittedAt .unify frameId cap.mapping args.start args.stop st)
+          (fun st => Architecture.pageFlushPerformAt .unify frameId args.start args.stop st)
+          (fun st => Architecture.pageFlushRefusalAt .unify frameId cap.mapping args.start args.stop st) st
+    | _ => .error (.invalidCapability 0, st)
+  | .pageGetAddress =>
+    match cap.target with
+    | .object frameId =>
+      RefusalCarrying.ofCheckedExact (Architecture.pageGetAddressAdmitted st frameId executingCore)
+        (fun st => Architecture.pageGetAddressPerform st frameId executingCore)
+        (fun st => Architecture.pageGetAddressRefusal st executingCore) st
     | _ => .error (.invalidCapability 0, st)
   | .pageTableMap =>
     match cap.target with
@@ -2184,24 +2319,46 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
         · cases cspaceClearFrameMappingImpl { cnode := cnode, slot := slot }
             (vspaceUnmapFrameCapTeardownAt executingCore cnode slot st) <;> rfl
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target
     case object rootId =>
       dsimp only
-      cases hD : decodeVSpaceUnifyInstructionArgsBy (msgRegOfFile layout regs) st.machine.maxASID with
+      cases hD : decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
       | ok args =>
         dsimp only
-        split
-        · next hAu => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD, hAu]
-        · next hAu =>
-          apply RefusalCarrying.ofCheckedExact_eq
-          · intro hA
-            simp only [dispatchInvocationBy, hTgt, hD, hAu, Bool.false_eq_true, ↓reduceIte,
-              vspaceUnifyInstructionPage_of_admitted args.asid args.vaddr st hA]
-          · intro hA
-            simp only [dispatchInvocationBy, hTgt, hD, hAu, Bool.false_eq_true, ↓reduceIte,
-              vspaceUnifyInstructionPage_of_refused hA]
+        apply RefusalCarrying.ofCheckedExact_eq
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hD, Architecture.vspaceFlush_of_admitted hA]
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hD, Architecture.vspaceFlush_of_refused hA]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target
+    case object frameId =>
+      dsimp only
+      cases hD : decodeCacheFlushArgsBy (msgRegOfFile layout regs) with
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hD]
+      | ok args =>
+        dsimp only
+        apply RefusalCarrying.ofCheckedExact_eq
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hD, Architecture.pageFlush_of_admitted hA]
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, hD, Architecture.pageFlush_of_refused hA]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case pageGetAddress =>
+    cases hTgt : cap.target
+    case object frameId =>
+      dsimp only
+      refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+      · intro hA
+        simp only [dispatchInvocationBy, hTgt,
+          Architecture.pageGetAddressOnCore_of_admitted _ _ _ hA]
+      · intro hRf
+        simp only [dispatchInvocationBy, hTgt,
+          Architecture.pageGetAddressOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case pageTableMap =>
     cases hTgt : cap.target

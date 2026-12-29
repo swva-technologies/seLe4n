@@ -3,6 +3,7 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ResidentsHaveTcbs
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 
 /-!
 # The saved-register frame and the capability-only dispatch's object arms
@@ -344,12 +345,10 @@ theorem vspaceMapOrRemapFromFrameCap_savedRegsKept {tid : SeLe4n.ThreadId} {ec :
       (vspaceMapFromFrameCap_savedRegsKept
         (vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_frame _ _ _ _ _ hInv hU).1 hM)
 
-/-- **The instruction unification** is cache maintenance: it writes no object. -/
-theorem vspaceUnifyInstructionPage_savedRegsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState}
-    (hStep : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    savedRegsKept st st' :=
-  savedRegsKept.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame hStep).1
+/-- **WS-SX SX77.1: a cache flush** is cache maintenance: it writes no object. -/
+theorem cacheFlushStep_savedRegsKept {st st' : SystemState}
+    (hStep : Architecture.CacheFlushStep st st') : savedRegsKept st st' :=
+  savedRegsKept.of_objects_eq hStep.frame.1
 
 /-- WS-ZA ZA6.32: **the interrupt acknowledge** writes the line's mask and the
 physical write ledger, no object. -/

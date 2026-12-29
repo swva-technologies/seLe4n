@@ -448,18 +448,39 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           refine RunQueueStage.entry ?_
           exact vspaceUnmapFrameCap_runQueueStage hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · refine RunQueueStage.entry ?_
-            exact vspaceUnifyInstructionPage_runQueueStage hStep
+          refine RunQueueStage.entry ?_
+          exact cacheFlushStep_runQueueStage (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          refine RunQueueStage.entry ?_
+          exact cacheFlushStep_runQueueStage (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact pageGetAddressOnCore_runQueueEntryStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

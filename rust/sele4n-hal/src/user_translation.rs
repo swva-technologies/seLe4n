@@ -63,6 +63,16 @@ pub const PHYSICAL_WRITE_UNIFY_PAGE: u64 = 6;
 /// length in bytes: a power of two no larger than a page, with the base aligned
 /// to it, so the chunk lies inside one page.
 pub const PHYSICAL_WRITE_ZERO_RANGE: u64 = 7;
+/// Tag of a data range's clean to the Point of Coherency
+/// (`PhysicalWrite.cleanDataRange`, WS-SX SX77.1): seL4's `Clean_Data`.  The
+/// address operand is the range's base, the value its length in bytes, the
+/// whole range inside one page.
+pub const PHYSICAL_WRITE_CLEAN_DATA_RANGE: u64 = 8;
+/// Tag of a data range's clean and invalidate to the Point of Coherency
+/// (`PhysicalWrite.cleanInvalidateDataRange`, WS-SX SX77.1): seL4's
+/// `CleanInvalidate_Data`, and `Invalidate_Data` performed as it (a clean
+/// before the invalidate loses no store).  Operands as tag 8.
+pub const PHYSICAL_WRITE_CLEAN_INVALIDATE_DATA_RANGE: u64 = 9;
 
 /// Bits `[1:0]` of a valid page (level 3) or table (levels 0–2) descriptor.
 const DESC_PAGE_OR_TABLE: u64 = 0b11;
@@ -140,6 +150,33 @@ pub enum PhysicalWrite {
     /// Zero this many bytes from this address, inside one page: a chunk of an
     /// untyped's reset (WS-UC UC8).  A data-side store with no maintenance.
     ZeroRange { base: u64, bytes: u64 },
+    /// Clean this many bytes from this address, inside one page, to the Point
+    /// of Coherency (`DC CVAC`, WS-SX SX77.1).  Stores nothing.
+    CleanDataRange { base: u64, bytes: u64 },
+    /// Clean and invalidate this many bytes from this address, inside one
+    /// page, to the Point of Coherency (`DC CIVAC`, WS-SX SX77.1).  Stores
+    /// nothing: every dirty line is written back before it is dropped.
+    CleanInvalidateDataRange { base: u64, bytes: u64 },
+}
+
+/// **Is `[base, base + bytes)` a nonempty range inside one admissible thread
+/// page?**  What the two data-cache tags (8 and 9) name: the Lean side records
+/// a range the address space or the frame maps as cacheable RAM, refused when
+/// it crosses the page (`RangeError`, `InvalidArgument 0`).
+fn data_range_admissible(
+    base: u64,
+    bytes: u64,
+    covered: impl Fn(u64, u64) -> bool,
+) -> Result<(), PhysicalWriteRefusal> {
+    if bytes == 0 || bytes > PAGE_BYTES {
+        Err(PhysicalWriteRefusal::Misaligned(bytes))
+    } else if (base & (PAGE_BYTES - 1)) + bytes > PAGE_BYTES {
+        Err(PhysicalWriteRefusal::Misaligned(base))
+    } else if !thread_page_admissible(base & !(PAGE_BYTES - 1), covered) {
+        Err(PhysicalWriteRefusal::NotAThreadPage(base))
+    } else {
+        Ok(())
+    }
 }
 
 /// Why a physical write was refused.
@@ -355,6 +392,17 @@ pub fn decode_physical_write(
                 })
             }
         }
+        PHYSICAL_WRITE_CLEAN_DATA_RANGE => {
+            data_range_admissible(addr, value, covered).map(|()| PhysicalWrite::CleanDataRange {
+                base: addr,
+                bytes: value,
+            })
+        }
+        PHYSICAL_WRITE_CLEAN_INVALIDATE_DATA_RANGE => data_range_admissible(addr, value, covered)
+            .map(|()| PhysicalWrite::CleanInvalidateDataRange {
+                base: addr,
+                bytes: value,
+            }),
         other => Err(PhysicalWriteRefusal::UnknownTag(other)),
     }
 }
@@ -388,7 +436,9 @@ pub const fn icache_maintenance(write: PhysicalWrite) -> Option<crate::cache::IC
         | PhysicalWrite::InvalidateAsid(_)
         | PhysicalWrite::StoreUserWord { .. }
         | PhysicalWrite::SetInterruptMask { .. }
-        | PhysicalWrite::ZeroRange { .. } => None,
+        | PhysicalWrite::ZeroRange { .. }
+        | PhysicalWrite::CleanDataRange { .. }
+        | PhysicalWrite::CleanInvalidateDataRange { .. } => None,
     }
 }
 
@@ -464,6 +514,14 @@ pub fn apply_physical_write(write: PhysicalWrite) {
         }
         // Stores nothing: the unify is its maintenance, below.
         PhysicalWrite::UnifyPage(_) => {}
+        // Store nothing: data-cache maintenance on a range of one thread page,
+        // through the identity map, ending in `DSB ISH`.
+        PhysicalWrite::CleanDataRange { base, bytes } => {
+            crate::cache::clean_data_range_poc(base, bytes);
+        }
+        PhysicalWrite::CleanInvalidateDataRange { base, bytes } => {
+            crate::cache::clean_invalidate_data_range_poc(base, bytes);
+        }
         PhysicalWrite::ZeroRange { base, bytes } => {
             // The region allocator's backstop, asked before each chunk: no
             // zero lands on a range with a live cell.
@@ -908,6 +966,50 @@ mod tests {
         assert_eq!(PHYSICAL_WRITE_SET_INTERRUPT_MASK, 5);
         assert_eq!(PHYSICAL_WRITE_UNIFY_PAGE, 6);
         assert_eq!(PHYSICAL_WRITE_ZERO_RANGE, 7);
+        assert_eq!(PHYSICAL_WRITE_CLEAN_DATA_RANGE, 8);
+        assert_eq!(PHYSICAL_WRITE_CLEAN_INVALIDATE_DATA_RANGE, 9);
+    }
+
+    #[test]
+    fn a_data_cache_range_is_decoded_inside_one_page() {
+        for (tag, make) in [
+            (
+                PHYSICAL_WRITE_CLEAN_DATA_RANGE,
+                (|base, bytes| PhysicalWrite::CleanDataRange { base, bytes })
+                    as fn(u64, u64) -> PhysicalWrite,
+            ),
+            (PHYSICAL_WRITE_CLEAN_INVALIDATE_DATA_RANGE, |base, bytes| {
+                PhysicalWrite::CleanInvalidateDataRange { base, bytes }
+            }),
+        ] {
+            // Any nonempty range of a thread page, unaligned included.
+            assert_eq!(
+                decode_physical_write(tag, RAM_PAGE + 3, 5, covered),
+                Ok(make(RAM_PAGE + 3, 5))
+            );
+            assert_eq!(
+                decode_physical_write(tag, RAM_PAGE, PAGE_BYTES, covered),
+                Ok(make(RAM_PAGE, PAGE_BYTES))
+            );
+            // Empty, longer than a page, or crossing into the next page.
+            for bad in [0, PAGE_BYTES + 1] {
+                assert_eq!(
+                    decode_physical_write(tag, RAM_PAGE, bad, covered),
+                    Err(PhysicalWriteRefusal::Misaligned(bad))
+                );
+            }
+            assert_eq!(
+                decode_physical_write(tag, RAM_PAGE + 1, PAGE_BYTES, covered),
+                Err(PhysicalWriteRefusal::Misaligned(RAM_PAGE + 1))
+            );
+            // The kernel's own image is never named.
+            assert_eq!(
+                decode_physical_write(tag, 0x8_0000, 64, covered),
+                Err(PhysicalWriteRefusal::NotAThreadPage(0x8_0000))
+            );
+            // A data-side operation owes no instruction-side maintenance.
+            assert_eq!(icache_maintenance(make(RAM_PAGE, 64)), None);
+        }
     }
 
     #[test]
@@ -1089,8 +1191,8 @@ mod tests {
             Err(PhysicalWriteRefusal::InterruptLineRefused(2))
         );
         assert_eq!(
-            decode_physical_write(8, RAM_PAGE, 0, covered),
-            Err(PhysicalWriteRefusal::UnknownTag(8))
+            decode_physical_write(10, RAM_PAGE, 0, covered),
+            Err(PhysicalWriteRefusal::UnknownTag(10))
         );
     }
 

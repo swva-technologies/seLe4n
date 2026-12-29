@@ -144,8 +144,12 @@ def lockSetTheorems : List LockSetTheorem :=
       lockSet_vspaceMap .lockSet,
     lkst! "lockSet for vspaceUnmap"
       lockSet_vspaceUnmap .lockSet,
-    lkst! "lockSet for vspaceUnifyInstruction"
-      lockSet_vspaceUnifyInstruction .lockSet,
+    lkst! "lockSet for the address space's cache maintenance"
+      lockSet_vspaceFlush .lockSet,
+    lkst! "lockSet for the frame's cache maintenance"
+      lockSet_pageFlush .lockSet,
+    lkst! "lockSet for pageGetAddress"
+      lockSet_pageGetAddress .lockSet,
     lkst! "lockSet for declassify"
       lockSet_declassify .lockSet,
     lkst! "lockSet for declassifySignal"
@@ -233,6 +237,22 @@ def lockSetTheorems : List LockSetTheorem :=
       lockSet_consistent_vspaceUnmap .consistency,
     lkst! "lockSet_consistent for vspaceUnifyInstruction"
       lockSet_consistent_vspaceUnifyInstruction .consistency,
+    lkst! "lockSet_consistent for vspaceCleanData"
+      lockSet_consistent_vspaceCleanData .consistency,
+    lkst! "lockSet_consistent for vspaceInvalidateData"
+      lockSet_consistent_vspaceInvalidateData .consistency,
+    lkst! "lockSet_consistent for vspaceCleanInvalidateData"
+      lockSet_consistent_vspaceCleanInvalidateData .consistency,
+    lkst! "lockSet_consistent for pageCleanData"
+      lockSet_consistent_pageCleanData .consistency,
+    lkst! "lockSet_consistent for pageInvalidateData"
+      lockSet_consistent_pageInvalidateData .consistency,
+    lkst! "lockSet_consistent for pageCleanInvalidateData"
+      lockSet_consistent_pageCleanInvalidateData .consistency,
+    lkst! "lockSet_consistent for pageUnifyInstruction"
+      lockSet_consistent_pageUnifyInstruction .consistency,
+    lkst! "lockSet_consistent for pageGetAddress"
+      lockSet_consistent_pageGetAddress .consistency,
     lkst! "lockSet_consistent for declassify"
       lockSet_consistent_declassify .consistency,
     lkst! "lockSet_consistent for declassifySignal"
@@ -322,21 +342,23 @@ def lockSetTheorems : List LockSetTheorem :=
     lkst! "LockSet.containsKey_iff: key membership iff exists mode"
       LockSet.containsKey_iff .algebra]
 
-/-- WS-SM SM3.B: the inventory has exactly 101 entries.  A cut that adds or
+/-- WS-SM SM3.B: the inventory has exactly 111 entries.  A cut that adds or
 removes a theorem without updating the inventory fails this count. -/
 theorem lockSetTheorems_count :
-    lockSetTheorems.length = 101 := by decide
+    lockSetTheorems.length = 111 := by decide
 
-/-- WS-SM SM3.B: 43 entries in the `lockSet` category (one per statically
-declared SyscallId variant). -/
+/-- WS-SM SM3.B: 45 entries in the `lockSet` category: one per statically
+declared SyscallId variant, except that WS-SX SX77.1's cache maintenance shares
+one footprint across the VSpace root's four operations and one across the
+frame's four. -/
 theorem lockSetTheorems_lockSet_count :
-    (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 43 := by
+    (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 45 := by
   decide
 
-/-- WS-SM SM3.B: 43 entries in the `consistency` category (one per statically
+/-- WS-SM SM3.B: 51 entries in the `consistency` category (one per statically
 declared SyscallId variant). -/
 theorem lockSetTheorems_consistency_count :
-    (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 43 := by
+    (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 51 := by
   decide
 
 /-- WS-SM SM3.B: 6 entries in the `acquireSort` category

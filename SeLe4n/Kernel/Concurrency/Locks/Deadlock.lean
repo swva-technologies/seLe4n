@@ -1482,12 +1482,24 @@ theorem lockSet_vspaceUnmap_size_le (a : ThreadId) (b c d e : ObjId) (f : Option
   unfold lockSet_vspaceUnmap maxLockSetSize
   exact Nat.le_trans (size_le_1 _ _) (by size_bound)
 
-/-- **PR #845 review (P2)**: `.vspaceUnifyInstruction` (WS-SM SM7.D) is within
-the deadlock bound.  Same three-lock footprint as its VSpace siblings, differing
-only in taking the VSpaceRoot in read mode. -/
-theorem lockSet_vspaceUnifyInstruction_size_le (a : ThreadId) (b c : ObjId) :
-    (lockSet_vspaceUnifyInstruction a b c).size ≤ maxLockSetSize := by
-  unfold lockSet_vspaceUnifyInstruction maxLockSetSize
+/-- **PR #845 review (P2)**: the address space's cache maintenance (WS-SM SM7.D,
+WS-SX SX77.1) is within the deadlock bound.  Same three-lock footprint as its
+VSpace siblings, differing only in taking the VSpaceRoot in read mode. -/
+theorem lockSet_vspaceFlush_size_le (a : ThreadId) (b c : ObjId) :
+    (lockSet_vspaceFlush a b c).size ≤ maxLockSetSize := by
+  unfold lockSet_vspaceFlush maxLockSetSize
+  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
+
+/-- WS-SX SX77.1: the frame's cache maintenance locks four members. -/
+theorem lockSet_pageFlush_size_le (a : ThreadId) (b c : ObjId) :
+    (lockSet_pageFlush a b c).size ≤ maxLockSetSize := by
+  unfold lockSet_pageFlush maxLockSetSize
+  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
+
+/-- WS-SX SX77.1: `GetAddress` locks three members. -/
+theorem lockSet_pageGetAddress_size_le (a : ThreadId) (b c : ObjId) :
+    (lockSet_pageGetAddress a b c).size ≤ maxLockSetSize := by
+  unfold lockSet_pageGetAddress maxLockSetSize
   exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
 
 /-- **WS-SM SM8.C.9**: `.declassify` is within the deadlock bound.
@@ -1745,7 +1757,9 @@ theorem maxLockSetSize_bounds_ipcLockSets :
     (∀ a b c d e g f n, (lockSet_untypedRetype a b c d e g f n).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f, (lockSet_vspaceMap a b c d e f).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f, (lockSet_vspaceUnmap a b c d e f).size ≤ maxLockSetSize) ∧
-    (∀ a b c, (lockSet_vspaceUnifyInstruction a b c).size ≤ maxLockSetSize) ∧
+    (∀ a b c, (lockSet_vspaceFlush a b c).size ≤ maxLockSetSize) ∧
+    (∀ a b c, (lockSet_pageFlush a b c).size ≤ maxLockSetSize) ∧
+    (∀ a b c, (lockSet_pageGetAddress a b c).size ≤ maxLockSetSize) ∧
     (∀ a b t, (lockSet_declassify a b t).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f, (lockSet_declassifySignal a b c d e f).size ≤ maxLockSetSize) ∧
     (∀ a b, (lockSet_auditRead a b).size ≤ maxLockSetSize) ∧
@@ -1782,7 +1796,8 @@ theorem maxLockSetSize_bounds_ipcLockSets :
    lockSet_cspaceDelete_size_le,
    lockSet_untypedRetype_size_le,
    lockSet_vspaceMap_size_le, lockSet_vspaceUnmap_size_le,
-   lockSet_vspaceUnifyInstruction_size_le, lockSet_declassify_size_le,
+   lockSet_vspaceFlush_size_le, lockSet_pageFlush_size_le,
+   lockSet_pageGetAddress_size_le, lockSet_declassify_size_le,
    lockSet_declassifySignal_size_le,
    lockSet_auditRead_size_le, lockSet_auditDrain_size_le,
    lockSet_schedContextConfigure_size_le,

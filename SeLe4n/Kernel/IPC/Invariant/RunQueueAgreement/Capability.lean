@@ -448,11 +448,19 @@ theorem vspaceMapOrRemapFromFrameCap_runQueueStage {tid : SeLe4n.ThreadId}
     (fun _ _ hU => vspaceUnmapPageWithShootdownAndIcacheBroadcast_runQueueStage hU)
     (fun _ _ _ h₁ h₂ => h₁.trans h₂) h
 
-theorem vspaceUnifyInstructionPage_runQueueStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    RunQueueStage st st' :=
-  have hF := Architecture.vspaceUnifyInstructionPage_frame h
+/-- WS-SX SX77.1: a cache flush writes no object and no scheduler field. -/
+theorem cacheFlushStep_runQueueStage {st st' : SystemState}
+    (h : Architecture.CacheFlushStep st st') : RunQueueStage st st' :=
+  have hF := h.frame
   RunQueueStage.of_frame hF.1 (by rw [hF.2.2.1]) (by rw [hF.2.2.1]) (by rw [hF.2.2.1])
+
+/-- WS-SX SX77.1: `GetAddress` writes the caller's reply registers alone, and
+opens no scheduling point. -/
+theorem pageGetAddressOnCore_runQueueEntryStage {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact (RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl)).entry
 
 /-! ### One-field TCB rewrites -/
 

@@ -135,6 +135,14 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .tcbUnbindNotification => .unit
   | .mintReplyCap          => .unit
   | .vspaceUnifyInstruction => .unit
+  -- WS-SX SX77.1: the flushes return only an error code.
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .unit
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction => .unit
+  -- WS-SX SX77.1: `GetAddress` returns the frame's physical address in the
+  -- first message register (seL4's `performPageGetAddress`, message length 1),
+  -- staged in the caller's registers as `.schedContextConsumed` stages its time.
+  | .pageGetAddress => .message
   | .declassify            => .unit
   -- WS-SM SM9.A.10: the audit reads are the `.word` syscalls.
   -- `.word` rather than `.badge` for the reason the shape exists: the Rust
@@ -163,13 +171,14 @@ theorem syscallReturnShape_total (sid : SyscallId) :
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`SyscallId.all` (plan §1.3): eight syscalls return a value — the four WS-RA
-classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation
-and WS-ZA ZA6.29's yieldTo invocation. -/
+`SyscallId.all` (plan §1.3): nine syscalls return a value — the four WS-RA
+classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation,
+WS-ZA ZA6.29's yieldTo invocation and WS-SX SX77.1's GetAddress. -/
 theorem syscallReturnShape_value_returning :
     SyscallId.all.filter (fun sid => syscallReturnShape sid != .unit) =
       [.receive, .call, .notificationWait, .replyRecv,
-       .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo] := by
+       .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo,
+       .pageGetAddress] := by
   decide
 
 /-- The refuted design, kept refuted (plan §3.4): a hand-maintained list of

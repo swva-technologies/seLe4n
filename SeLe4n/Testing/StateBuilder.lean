@@ -46,6 +46,8 @@ def physicalWriteOfWords : UInt64 × UInt64 × UInt64 → Option Kernel.Architec
   | (5, a, v) => some (.setInterruptMask a.toNat (v != 0))
   | (6, a, _) => some (.unifyPage (SeLe4n.PAddr.ofNat a.toNat))
   | (7, a, v) => some (.zeroRange (SeLe4n.PAddr.ofNat a.toNat) v)
+  | (8, a, v) => some (.cleanDataRange (SeLe4n.PAddr.ofNat a.toNat) v)
+  | (9, a, v) => some (.cleanInvalidateDataRange (SeLe4n.PAddr.ofNat a.toNat) v)
   | _ => none
 
 /-- The writes a ledger holds, read off its buffer as the HAL reads them. -/

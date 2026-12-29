@@ -446,14 +446,16 @@ private def sad011_vspaceMapInvalidPerms : IO Unit := do
   expect "SAD-011b read-only, cacheable, never executable"
     (q.read && !q.write && !q.execute && q.user && q.cacheable)
 
-/-- SAD-012: decodeVSpaceUnifyInstructionArgs — valid and invalid ASID. -/
+/-- SAD-012: decodeCacheFlushArgs (WS-SX SX77.1) — the range's two words, read
+as they are, and a one-word message refused. -/
 private def sad012_vspaceUnmap : IO Unit := do
-  let stub := mkStub #[⟨1⟩, ⟨0x1000⟩]
-  let result := decodeVSpaceUnifyInstructionArgs stub 65536
-  expect "SAD-012a vspace unmap ok" result.isOk
-  let stubBad := mkStub #[⟨65536⟩, ⟨0x1000⟩]
-  let resultBad := decodeVSpaceUnifyInstructionArgs stubBad 65536
-  expect "SAD-012b vspace unmap invalid ASID" (!resultBad.isOk)
+  let stub := mkStub #[⟨0x1000⟩, ⟨0x1040⟩]
+  let result := decodeCacheFlushArgs stub
+  expect "SAD-012a a flush reads its start and end"
+    (match result with | .ok a => a.start == 0x1000 && a.stop == 0x1040 | .error _ => false)
+  let stubBad := mkStub #[⟨0x1000⟩]
+  let resultBad := decodeCacheFlushArgs stubBad
+  expect "SAD-012b a one-word flush is truncated" (!resultBad.isOk)
 
 -- Notification family ----------------------------------------------------------
 

@@ -382,7 +382,7 @@ deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.VS
 
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.PageMapArgs
 
-deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs
+deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.CacheFlushArgs
 
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.NotificationWaitArgs
 

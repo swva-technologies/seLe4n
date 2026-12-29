@@ -528,13 +528,13 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CacheFlushArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceCopyArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs_eq_by
 
 -- WS-K-D: Lifecycle and VSpace dispatch helpers
@@ -554,7 +554,7 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodePageMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeVSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCacheFlushArgs
 -- WS-K-F2: Layer 2 round-trip proofs
 -- WS-K-F3: Layer 1 extraction round-trip
 -- WS-K-F4: Dispatch decode purity

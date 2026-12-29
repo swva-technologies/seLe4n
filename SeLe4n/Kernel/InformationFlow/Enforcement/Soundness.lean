@@ -273,10 +273,9 @@ theorem enforcement_sufficiency_endpointReceiveDual
     WS-SM SM6.D / PR #822 Phase H expanded from 36 to 37 entries with the
     reply-cap mint (mintReplyCapWithCdt).
     WS-SM SM7.D expanded from 37 to 38 entries with the instruction/data
-    unification of one mapped page (vspaceUnifyInstructionPage — seL4's
-    Page_Unify_Instruction; capability-only, gated by the `.write` right on the
-    page's capability, with no information-flow policy to consult because no
-    data crosses a label boundary).
+    unification of one mapped page (seL4's Page_Unify_Instruction;
+    capability-only, with no information-flow policy to consult because no
+    data crosses a label boundary; WS-SX SX77.1 made it `vspaceFlush`).
     WS-SM SM8.C expanded from 38 to 39 entries with the live declassification
     entry point (declassifyObjectFromCore — **policy-gated**, and the only
     policy-gated entry that may complete when `securityFlowsTo` says no: it
@@ -336,12 +335,14 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     capability-only, and WS-SX SX53.2 part 3 `asidPoolAssignFromCap`, the ASID
     pool's assign, capability-only, and part 6 `asidControlMakePoolFromCap`,
     the ASID control's MakePool, capability-only.  The read-only `lookupObject` left
-    with the definition, which nothing called.
+    with the definition, which nothing called.  WS-SX SX77.1 replaced the page
+    unify with seL4's cache maintenance: `vspaceFlush`, `pageFlush` and
+    `pageGetAddressOnCore`, all capability-only.
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 53 := by rfl
+    enforcementBoundaryExtended.length = 55 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding
