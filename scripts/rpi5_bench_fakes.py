@@ -11,7 +11,7 @@ Serves the part of a Shelly Gen2+ plug's RPC the bench calls
 loopback port, and plays a recorded serial log into a pseudo-terminal each
 time the plug switches on, as the board prints on its UART once powered.
 
-    rpi5_bench_fakes.py LOG [--password PW] [--on-command CMD]
+    rpi5_bench_fakes.py LOG [--password PW] [--on-command CMD] [--stale FILE]
 
 Prints `PORT <n>` and `SERIAL <path>`, then serves until its standard input
 closes.  With a password the plug answers 401 with a digest challenge until a
@@ -24,6 +24,10 @@ With `--on-command` the board is a program instead of a recording: each
 switch-on runs CMD under `sh -c` with its standard output streamed into the
 pseudo-terminal, and each switch-off ends it -- an emulated board, such as
 rpi5_machine's `raspi5b` booting the files the bench staged.
+
+With `--stale` FILE is written into the pseudo-terminal before the plug
+answers anything: output a previous powered-on session left queued on the
+line, which no run may count as its own.
 """
 
 import http.server
@@ -40,7 +44,7 @@ import urllib.parse
 def main(argv):
     options = {}
     rest = argv[2:]
-    while rest and len(rest) >= 2 and rest[0] in ("--password", "--on-command"):
+    while rest and len(rest) >= 2 and rest[0] in ("--password", "--on-command", "--stale"):
         options[rest[0]] = rest[1]
         rest = rest[2:]
     if len(argv) < 2 or rest:
@@ -53,6 +57,10 @@ def main(argv):
     running = {}
     master, slave = pty.openpty()
     slave_path = os.ttyname(slave)
+    if "--stale" in options:
+        with open(options["--stale"], encoding="utf-8") as handle:
+            for line in handle.read().splitlines():
+                os.write(master, (line + "\r\n").encode())
     state = {"output": True}
     lock = threading.Lock()
 
