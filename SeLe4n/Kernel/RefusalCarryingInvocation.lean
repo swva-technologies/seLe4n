@@ -92,6 +92,32 @@ theorem callerExtraCapAddrK_eq {α : Type} (st : SystemState) (tid : SeLe4n.Thre
       rcases Architecture.IpcBufferRead.lookupIPCBuffer false st tcb with _ | base <;> rfl
   · simp only [h1, ↓reduceIte]
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `callerExtraCapAddrK` as compiled: the word's bound and address on machine
+words (`IpcBufferRead.capsWordIn?`). -/
+@[inline] def callerExtraCapAddrKImpl {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
+    (n i : Nat) (kNone : Unit → α) (kSome : SeLe4n.CPtr → α) : α :=
+  if i < min n maxExtraCaps then
+    match st.getObject? tid.toObjId with
+    | some (.tcb tcb) =>
+      if i < 6 then
+        Architecture.IpcBufferRead.bufferFrameBaseK st false tcb.ipcBufferCap tcb.ipcBuffer kNone
+          (fun base =>
+            let pa := PAddr.ofWord (base.word + (122 + i.toUInt64) * 8)
+            if Architecture.IpcBufferRead.bufferWordAligned pa then
+              kSome (SeLe4n.CPtr.ofWord (Architecture.IpcBufferRead.userWordAt st.machine pa))
+            else kNone ())
+      else kNone ()
+    | _ => kNone ()
+  else kNone ()
+
+@[csimp] theorem callerExtraCapAddrK_eq_impl : @callerExtraCapAddrK = @callerExtraCapAddrKImpl := by
+  funext α st tid n i kNone kSome
+  unfold callerExtraCapAddrK callerExtraCapAddrKImpl
+  obtain ⟨hB, _⟩ := Architecture.IpcBufferRead.capsOrBadgesWord_bounds i
+  simp only [Architecture.IpcBufferRead.ipcBufferWordAt_capsOrBadges, hB]
+
 /-- **A CNode operation's two slots, its source root the caller's extra
 capability 0** (seL4's `excaprefs[0]`): `resolveCNodeOpSlotsK` on the address
 `callerExtraCapAddr?` reads, each case handed a known constructor, so the

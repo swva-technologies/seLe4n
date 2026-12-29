@@ -812,9 +812,8 @@ def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
     (idx : UInt64) : BaseIO UInt64 :=
   let count := (msgInfo >>> 7) &&& 0x3
   if count == 0 then pure idx else
-  match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
-      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb)
-      (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0) with
+  match Architecture.IpcBufferRead.capsWordPAddrIn?
+      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb) 0 with
   | some pa => do
     Platform.FFI.ffiCaptureUserWords idx pa.word count
     pure (idx + count)

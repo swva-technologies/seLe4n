@@ -1349,7 +1349,7 @@ theorem deliverReplyRecvCapsFrameW_eq (capInfo : Nat) (Y : SystemState) (c : SeL
     replyFrameWord_regLayoutWord layout rf len _ (by decide : 3 < 4)]
 
 /-- Reply word `i` of a fault reply of `n` inline words, or the faulted
-thread's own `fallback` past them (`faultReplyWord` at offset 0, read from the
+thread's own `fallback` past them (`faultReplyWord`, read from the
 four inline words).  Out of line, as `faultReplyWord`. -/
 @[noinline] def faultReplyWordW (n i : Nat) (fallback m0 m1 m2 m3 : UInt64) : UInt64 :=
   if i < n then replyInlineWord m0 m1 m2 m3 i else fallback
@@ -1358,13 +1358,13 @@ theorem faultReplyWordW_eq (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.
     (n i : Nat) (fb : UInt64) (h : n ≤ 4) :
     faultReplyWordW n i fb (Architecture.regLayoutWord layout rf 0)
       (Architecture.regLayoutWord layout rf 1) (Architecture.regLayoutWord layout rf 2)
-      (Architecture.regLayoutWord layout rf 3) = faultReplyWord layout rf n 0 i fb := by
+      (Architecture.regLayoutWord layout rf 3) = faultReplyWord layout rf n i fb := by
   unfold faultReplyWordW faultReplyWord
   split
-  · next hi => rw [replyInlineWord_regLayoutWord layout rf i (by omega), Nat.add_zero]
+  · next hi => rw [replyInlineWord_regLayoutWord layout rf i (by omega)]
   · rfl
 
-/-- `performFaultAnswer` of a reply of `n` inline words at offset 0, each word
+/-- `performFaultAnswer` of a reply of `n` inline words, each word
 read from the reply's four inline words (`faultReplyWordW`) in place of the
 replier's register file. -/
 @[noinline] def performFaultAnswerW (X : SystemState) (c : SeLe4n.ThreadId) (kind label : Nat)
@@ -1395,7 +1395,7 @@ theorem performFaultAnswerW_eq (X : SystemState) (c : SeLe4n.ThreadId) (kind lab
     performFaultAnswerW X c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 n
       (Architecture.regLayoutWord layout rf 0) (Architecture.regLayoutWord layout rf 1)
       (Architecture.regLayoutWord layout rf 2) (Architecture.regLayoutWord layout rf 3) =
-      performFaultAnswer X c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n 0 := by
+      performFaultAnswer X c kind label ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf n := by
   unfold performFaultAnswerW performFaultAnswer
   simp only [faultReplyWordW_eq layout rf n _ _ h]
 
@@ -1418,6 +1418,23 @@ theorem faultReplyWordLongW_eq (X : SystemState) (s : SeLe4n.ThreadId)
   · split
     · next hi => rw [replyInlineWord_regLayoutWord _ rf i hi]
     · rfl
+  · rfl
+
+/-- `faultReplyWordLongW` as compiled (`faultReplyWordLongW_eq_word`). -/
+@[noinline] def faultReplyWordLongWI (X : @& SystemState) (s : SeLe4n.ThreadId) (len i : Nat)
+    (fallback m0 m1 m2 m3 : UInt64) : UInt64 :=
+  if i < len then
+    (if i < 4 then replyInlineWord m0 m1 m2 m3 i
+     else if i < 120 then overflowWordAtW X s (UInt64.ofNat i - 4) else 0)
+  else fallback
+
+@[csimp] theorem faultReplyWordLongW_eq_word : @faultReplyWordLongW = @faultReplyWordLongWI := by
+  funext X s len i fb m0 m1 m2 m3
+  unfold faultReplyWordLongW faultReplyWordLongWI
+  split
+  · split
+    · rfl
+    · rename_i h4; rw [overflowWordAt_sub_four X s i h4]
   · rfl
 
 /-- `performFaultAnswerLong` with each inline reply word read from the four
@@ -2419,10 +2436,10 @@ theorem replyRecvTransferOnCore_arm_callFaultTake (arm : ReplyRecvArm) (lends : 
         (arm.pop (storeReplyLeg st c rid IpcMessage.empty) c tid scId home) c =
       performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c ct.faultKind label
         ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
-        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) 0 := by
+        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) := by
     rw [hAns, storeFaultReplyLeg_eq]
     exact faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF _ _ layout rf
-      (Architecture.regMessageLength layout len) 0
+      (Architecture.regMessageLength layout len)
       (by simp only [Architecture.regMessageBody_size, Nat.min_self])
       (fun i hi => wordAt_regMessageBody layout rf len i hi)
   have hSL : ∀ Z, replyRecvStageLast (replyRecvCallerFaultAnswer? st c label

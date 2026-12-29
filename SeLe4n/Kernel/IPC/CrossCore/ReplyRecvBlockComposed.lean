@@ -2154,7 +2154,7 @@ reply's writes with no message, the arm's pop, then the fault answer
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat) :
     SystemState :=
   arm.tailFast (performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c kind label
-    ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf (Architecture.regMessageLength layout len) 0)
+    ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf (Architecture.regMessageLength layout len))
     tid rid epId tailCode core
 
 /-- The server the receive's tail leaves blocked on the state a fault's answer
@@ -2219,10 +2219,10 @@ theorem replyRecvTransferOnCore_arm_fault_inPlace (arm : ReplyRecvArm)
           { registers := Architecture.regMessageBody layout rf len, badge := badge }) X c 0 =
       performFaultAnswer X c ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
         ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6 ct.faultX7 layout rf
-        (Architecture.regMessageLength layout len) 0 := fun X => by
+        (Architecture.regMessageLength layout len) := fun X => by
     rw [hAns]
     exact faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF _ _ layout rf
-      (Architecture.regMessageLength layout len) 0
+      (Architecture.regMessageLength layout len)
       (by simp only [Architecture.regMessageBody_size, Nat.min_self])
       (fun i hi => wordAt_regMessageBody layout rf len i hi)
   have hL : replyRecvLegMessage (replyRecvCallerFaultAnswer? st c label
@@ -2234,7 +2234,7 @@ theorem replyRecvTransferOnCore_arm_fault_inPlace (arm : ReplyRecvArm)
         (arm.pop (storeReplyLeg st c rid IpcMessage.empty) c tid scId home) c =
       performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c ct.faultKind label
         ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
-        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) 0 := by
+        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) := by
     rw [← hAp, hAns, storeFaultReplyLeg_eq]; rfl
   have hSL : ∀ Z, replyRecvStageLast (replyRecvCallerFaultAnswer? st c label
       { registers := Architecture.regMessageBody layout rf len, badge := badge }) Z c 0 = Z :=

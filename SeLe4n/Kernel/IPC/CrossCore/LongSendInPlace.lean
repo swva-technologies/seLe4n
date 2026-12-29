@@ -398,6 +398,32 @@ theorem overflowWordAt_eq (S : SystemState) (s : SeLe4n.ThreadId) (i : Nat) :
   rw [Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
   rfl
 
+/-- `overflowWordAt` with the slot index on a machine word
+(`overflowWordAtW_eq`): the slot's bound and its address are word arithmetic. -/
+@[inline] def overflowWordAtW (S : SystemState) (s : SeLe4n.ThreadId) (i : UInt64) : UInt64 :=
+  if i < Architecture.IpcBufferRead.maxOverflowSlots.toUInt64 then
+    match S.getTcb? s with
+    | some tcb =>
+      Architecture.IpcBufferRead.bufferFrameBaseK S false tcb.ipcBufferCap tcb.ipcBuffer
+        (fun _ => 0)
+        (fun base => Architecture.IpcBufferRead.userWordAt S.machine (PAddr.ofWord (base.word +
+          (Architecture.IpcBufferRead.ipcBufferOverflowBaseWord.toUInt64 + i) * 8)))
+    | none => 0
+  else 0
+
+theorem overflowWordAtW_eq (S : SystemState) (s : SeLe4n.ThreadId) (i : Nat) (hi : i < 2 ^ 64) :
+    overflowWordAtW S s (UInt64.ofNat i) = overflowWordAt S s i := by
+  unfold overflowWordAtW overflowWordAt Architecture.IpcBufferRead.ipcBufferReadMrK
+    Architecture.IpcBufferRead.ipcBufferWordAt
+  have hM : Architecture.IpcBufferRead.maxOverflowSlots = 116 := by decide
+  have hL : (UInt64.ofNat i < Architecture.IpcBufferRead.maxOverflowSlots.toUInt64) ↔
+      i < Architecture.IpcBufferRead.maxOverflowSlots := by
+    rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_ofNat', Nat.mod_eq_of_lt hi, hM]; exact Iff.rfl
+  by_cases h : i < Architecture.IpcBufferRead.maxOverflowSlots
+  · rw [ite_eq_left (hL.mpr h), ite_eq_right (Nat.not_le.mpr h)]
+    rfl
+  · rw [ite_eq_right (fun h' => h (hL.mp h')), ite_eq_left (Nat.le_of_not_lt h)]
+
 theorem ipcWordReadsAgree.overflowWordAt {S S' : SystemState} (h : ipcWordReadsAgree S' S)
     (s : SeLe4n.ThreadId) (i : Nat) :
     SeLe4n.Kernel.overflowWordAt S' s i = SeLe4n.Kernel.overflowWordAt S s i := by
