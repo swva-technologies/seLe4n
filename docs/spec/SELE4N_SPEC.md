@@ -240,7 +240,10 @@ The device-tree pair was written as **interim**.  BP2.6 (§6.2.7) removed the
 Rust `/memory` walk from the boot path, so the Lean parser is the only reader of
 the blob's memory; it kept the Rust bootargs reader, whose structure walk still
 answers "is this block readable" beside the Lean parser, so the corpus and its
-gate were **retargeted** onto that question rather than retired.  The ABI and
+gate were **retargeted** onto that question rather than retired.  Since v0.38.6
+the Lean-linked image reads no command line and links neither the bootargs
+reader nor its structure walk; the walk and its corpus gate remain for the
+HAL-only image and the Lean initialization refusal probe, which still read one.  The ABI and
 boot-map pairs are permanent.
 
 ### 6.2.3 The kernel's Lean object code for the target (WS-BP BP1, v0.36.2)
@@ -1870,6 +1873,9 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    dispatches `bring_up_secondaries_with_limit` (SM1.D.6 limit-aware
    variant).  **Default from v0.32.142 is `smp_enabled=true
    smp_max_cores=4`; operators opt OUT via the kernel command line.**
+   **Since v0.38.6 the Lean-linked image takes `CmdlineConfig::default()`
+   and reads no command line**: both options could only halt its boot at
+   the Phase-7 topology refusal, so they remain on the HAL-only image.
    Maintainer decision #7 puts SMP on by default at v1.0.0 "once SM5
    lands", and SM5.I — serialising kernel entry — landed at v0.32.142,
    so the precondition is met.  It was `false` from v0.32.136 to

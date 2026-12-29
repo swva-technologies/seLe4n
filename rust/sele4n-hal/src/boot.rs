@@ -506,6 +506,12 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // online by default once the kernel state is installed; an operator opts
     // out with `smp_enabled=false`.
     // -----------------------------------------------------------------------
+    // The Lean-linked image reads no command line: its two options could
+    // only halt the boot at the Phase-7 topology refusal below, and Lean
+    // parses the device tree itself.  It brings up every PE.
+    #[cfg(feature = "hw_target")]
+    let cmdline_cfg = crate::cmdline::CmdlineConfig::default();
+    #[cfg(not(feature = "hw_target"))]
     let cmdline_cfg = crate::cmdline::parse_cmdline_from_dtb(dtb_ptr);
     crate::kprintln!(
         "[boot] cmdline parsed: smp_enabled=",
