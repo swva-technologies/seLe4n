@@ -414,7 +414,7 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
   · simp only [dite_eq_right h]
 
 /-- `a` followed by `k` empty slots. -/
-def appendNones (a : Array (Option KernelObject)) (k : Nat) : Array (Option KernelObject) :=
+noncomputable def appendNones (a : Array (Option KernelObject)) (k : Nat) : Array (Option KernelObject) :=
   a ++ Array.replicate k none
 
 /-- `appendNones` as pushes onto the array it owns: no second array is built and

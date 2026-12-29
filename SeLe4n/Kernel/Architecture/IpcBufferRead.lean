@@ -836,7 +836,7 @@ another closure that the committed state kept, so every syscall carrying
 overflow registers grew the kernel heap for good.  Now `memory` is left as it
 was (`syncUserWords_memory`) and the committed state holds no words
 (`clearUserWords`). -/
-def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState :=
+noncomputable def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState :=
   if n = 0 then
     { st with machine := { st.machine with entryWordBytes := ByteArray.empty, entryWordCount := 0 } }
   else
@@ -845,7 +845,7 @@ def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState
 /-- **WS-ZA ZA5.2: the committed state holds no entry words** — what the syscall
 entry applies to the step's result, so the core's buffer, which the next entry
 on that core rewrites, is never read after the entry that filled it. -/
-@[inline] def clearUserWords (st : SystemState) : SystemState :=
+noncomputable def clearUserWords (st : SystemState) : SystemState :=
   syncUserWords st ByteArray.empty 0
 
 /-- **The kernel heap's free bytes handed to the step** — the syscall entry's
