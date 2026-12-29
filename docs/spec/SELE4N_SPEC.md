@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.6` (`lakefile.toml`) |
+| **Package version** | `0.38.7` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -9000,7 +9000,11 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing a round, on the precise path and on the
   self-service path, installs the kernel's boot tables in `TTBR0_EL1` before it
   acknowledges whenever an operand retires the ASID that register carries
-  (`shootdown::op_retires_translation`, `evict_translation_for`), and the
+  (`shootdown::op_retires_translation`, `evict_translation_for`); since
+  `v0.38.7` the initiating PE follows the same rule, through the same function
+  (`leave_retired_translation`), before its own `TLBI ASIDE1IS` and its
+  broadcast lane flushes, because its own `TTBR0_EL1` still names the root its
+  syscall retired until the final restore; and the
   initiator's wait completes inside the kernel-entry bracket, so no later carve
   can hand the retired root's table page out while a PE still walks it.  Since
   `v0.38.2` a full flush retires every ASID, as do the fallbacks for an
