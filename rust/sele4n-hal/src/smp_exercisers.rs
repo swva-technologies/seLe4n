@@ -3603,11 +3603,9 @@ const FOUR_PAGE_UNTYPED_TYPE: u64 = 5 + (14 << 8);
 /// the carve the region refuses (`untyped-retype-region-exhausted`).
 #[cfg(feature = "hw_target")]
 const UNTYPED_REGION_EXHAUSTED_TYPE: u64 = 5 + (46 << 8);
-/// The root task's ASID and the user address the frame is mapped at: the
-/// first page of the user window (`VAddr.userWindowBase`, 2^39), whose walk
-/// the three page tables complete.
-#[cfg(feature = "hw_target")]
-const ROOT_ASID: u64 = 1;
+/// The user address the frame is mapped at: the first page of the user
+/// window (`VAddr.userWindowBase`, 2^39), whose walk the three page tables
+/// complete.
 #[cfg(feature = "hw_target")]
 const FRAME_VADDR: u64 = 1 << 39;
 /// The page after it, where the frame's copy is mapped before the revoke that
@@ -4739,21 +4737,22 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 ROOT_IPC_BUFFER,
             )
         },
+        // seL4's `ARMVSpaceUnify_Instruction` on the range `[start, stop)`
+        // of the mapped page: the page's unify recorded for the HAL.
         invocation(
             "vspace-unify-instruction",
             VSPACE_UNIFY_INSTRUCTION,
             VSPACE_CAP,
-            [ROOT_ASID, FRAME_VADDR, 0, 0],
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
         ),
-        RoundTrip {
-            returns: refused(TRANSLATION_FAULT),
-            ..invocation(
-                "vspace-unify-instruction-unmapped",
-                VSPACE_UNIFY_INSTRUCTION,
-                VSPACE_CAP,
-                [ROOT_ASID, FRAME_VADDR + (1 << 21), 0, 0],
-            )
-        },
+        // A range in a page the space does not map succeeds with nothing
+        // done, as seL4 answers it ("there can't be any stale cached data").
+        invocation(
+            "vspace-unify-instruction-unmapped",
+            VSPACE_UNIFY_INSTRUCTION,
+            VSPACE_CAP,
+            [FRAME_VADDR + (1 << 21), FRAME_VADDR + (1 << 21) + 64, 0, 0],
+        ),
         // WS-SX SX44: Page_Map masks the mapping's rights by the frame
         // capability's, as seL4's `maskVMRights` does, and refuses none: a
         // read-only copy asked for a writable mapping maps the page read-only,
@@ -5185,13 +5184,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 FRAME_VADDR,
             )
         },
+        // A range ending past seL4's `USER_TOP` is `IllegalOperation`.
         RoundTrip {
-            returns: refused(ADDRESS_OUT_OF_BOUNDS),
+            returns: refused(ILLEGAL_STATE),
             ..invocation(
                 "vspace-unify-instruction-wide-vaddr",
                 VSPACE_UNIFY_INSTRUCTION,
                 VSPACE_CAP,
-                [ROOT_ASID, WIDE_WORD, 0, 0],
+                [FRAME_VADDR, WIDE_WORD, 0, 0],
             )
         },
         RoundTrip {
@@ -18853,7 +18853,7 @@ static LIFECYCLE_SCENARIO: [RoundTrip; 127] = [
         "mapped-frame-unify",
         VSPACE_UNIFY_INSTRUCTION,
         VSPACE_CAP,
-        [ROOT_ASID, FRAME_VADDR, 0, 0],
+        [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
     ),
     page_unmap("mapped-frame-unmap-code", MOVE_CAP),
     // The capability's record was cleared by the unmap, so a second unmap
@@ -19370,9 +19370,6 @@ const WIDE_WORD: u64 = 1 << 63;
 const ADDRESS_OUT_OF_BOUNDS: u64 = 26;
 #[cfg(feature = "hw_target")]
 const INVALID_SYSCALL_ARGUMENT: u64 = 41;
-/// `KernelError.translationFault`'s discriminant (`sele4n-types`).
-#[cfg(feature = "hw_target")]
-const TRANSLATION_FAULT: u64 = 12;
 /// `KernelError.invalidSyscallNumber`'s discriminant (`sele4n-types`): seL4's
 /// `IllegalOperation`, a label the invoked capability's type does not take.
 #[cfg(feature = "hw_target")]
@@ -27901,7 +27898,7 @@ const MOVE_UNIFY: RoundTrip = invocation(
     "move-unify-instruction",
     VSPACE_UNIFY_INSTRUCTION,
     VSPACE_CAP,
-    [ROOT_ASID, FRAME_VADDR, 0, 0],
+    [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
 );
 /// The thread resumed (ready on core 0, below the root task); the root task's
 /// receive, which blocks and switches core 0 to the thread; the thread's send,
