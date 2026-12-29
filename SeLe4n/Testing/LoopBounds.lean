@@ -69,7 +69,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.captureOverflowRuns",
-    "SeLe4n.Kernel.faultOverflowStore",
+    "SeLe4n.Kernel.faultOverflowStoreLoop",
     "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0"]),

@@ -830,9 +830,8 @@ resolves. -/
 @[inline] def senderCapAddrsPAddr? (st : SystemState) (k : UInt64) : Option SeLe4n.PAddr :=
   match st.getTcb? ⟨k⟩ with
   | some stcb =>
-    Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
-      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb)
-      (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0)
+    Architecture.IpcBufferRead.capsWordPAddrIn?
+      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb) 0
   | none => none
 
 /-- **The extra-capability addresses read from RAM** (`senderExtraCapAddrs`

@@ -258,7 +258,7 @@ private def mkTcb (tid : Nat) (prio : Nat) (dom : Nat) : TCB :=
 private def core1 : CoreId := ⟨1, by decide⟩
 
 /-- An unbound thread with an explicit time-slice (for the SM5.D.5 budget tick). -/
-private def mkUnboundTcb (ts : Nat) : TCB :=
+private def mkUnboundTcb (ts : UInt64) : TCB :=
   { mkTcb 300 10 0 with scBindingScCode := 0, scBindingOwnerCode := 0, timeSlice := ts }
 
 /-- A freshly-booted (idle) state: no current thread on any core, empty run /
@@ -280,7 +280,7 @@ private def stDomain : SystemState :=
 the witnessed lookup the budget tick consumes can find it: since the raw-write
 migration (Cut B2) the tick charges a thread the store holds, never a TCB handed in
 beside the state. -/
-private def stUnbound (ts : Nat) : SystemState :=
+private def stUnbound (ts : UInt64) : SystemState :=
   (BootstrapBuilder.empty.withObject (ThreadId.ofNat 300).toObjId
     (.tcb (mkUnboundTcb ts))).build
 

@@ -185,13 +185,11 @@ theorem replyRecvFaultAnswer_eq (X : SystemState) (c : SeLe4n.ThreadId) (ct : TC
         { length := msg.registers.size, extraCaps := 0, label := label } msg.registers) =
       performFaultAnswer X c ct.faultKind label ct.faultIp ct.faultSp ct.faultLr
         ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5 ct.faultX6
-        ct.faultX7 layout rf (Architecture.regMessageLength layout len) 0 := by
+        ct.faultX7 layout rf (Architecture.regMessageLength layout len) := by
   rw [hMsg]
-  exact faultReplyApplyOnCore_decode_eq_performFaultAnswer X c ct tf hPF _ _ layout rf _ 0
+  exact faultReplyApplyOnCore_decode_eq_performFaultAnswer X c ct tf hPF _ _ layout rf _
     (by simp only [Architecture.regMessageBody_size, Nat.min_self])
-    (fun i h => by
-      rw [Nat.add_zero]
-      exact wordAt_regMessageBody layout rf len i h)
+    (fun i h => wordAt_regMessageBody layout rf len i h)
 
 /-- The reply step's tail when the reply answers a fault
 (`performFaultReplyPopAnswer`). -/

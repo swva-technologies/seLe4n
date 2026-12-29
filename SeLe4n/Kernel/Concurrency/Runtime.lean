@@ -567,6 +567,20 @@ built from a full-width word. -/
     exact congrArg some (Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega)).symm)
   · rfl
 
+/-- The core a word below `numCores` names, its number read through the word's
+low half (`wordToNatSmall`), so no number is built from a full-width word
+(`coreOfWord_eq`). -/
+@[inline] def coreOfWord (coreId : UInt64) (h : wordLtNat coreId numCores = true) : CoreId :=
+  ⟨wordToNatSmall coreId, by
+    have := (wordLtNat_iff _ _).mp h
+    rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+
+/-- `coreOfWord` is the core the word's number names. -/
+theorem coreOfWord_eq (coreId : UInt64) (h : wordLtNat coreId numCores = true) :
+    coreOfWord coreId h = ⟨coreId.toNat, (wordLtNat_iff _ _).mp h⟩ := by
+  have := (wordLtNat_iff _ _).mp h
+  exact Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega))
+
 /-- **WS-RR RR7.26**: `coreIdOfUInt64?` accepts exactly the ids the model has a
 core for, and the core it yields is the one the verified step used. -/
 @[simp] theorem coreIdOfUInt64?_eq_some (coreId : UInt64) (h : coreId.toNat < numCores) :
