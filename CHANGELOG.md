@@ -28,6 +28,7 @@ file below.  `scripts/changelog_entries.py --check` (Tier 0) holds all of this.
 | Versions | File |
 | --- | --- |
 | The open series | [`docs/changelog/entries/`](docs/changelog/entries/), one file per version |
+| v0.37.233 to v0.37.236 | [`docs/changelog/v0.37.233-v0.37.236.md`](docs/changelog/v0.37.233-v0.37.236.md) |
 | v0.37.131 to v0.37.232 | [`docs/changelog/v0.37.131-v0.37.232.md`](docs/changelog/v0.37.131-v0.37.232.md) |
 | v0.37.68 to v0.37.130 | [`docs/changelog/v0.37.68-v0.37.130.md`](docs/changelog/v0.37.68-v0.37.130.md) |
 | v0.37.6 to v0.37.67 | [`docs/changelog/v0.37.6-v0.37.67.md`](docs/changelog/v0.37.6-v0.37.67.md) |
