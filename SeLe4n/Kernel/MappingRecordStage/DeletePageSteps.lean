@@ -255,11 +255,6 @@ theorem retireCarve {x : SeLe4n.ObjId} : PageStep H st (st.retireCarve x) :=
   of_objects_eq (by unfold SystemState.retireCarve SystemState.modifyCdt; rfl)
     (by unfold SystemState.retireCarve SystemState.modifyCdt; rfl)
 
-/-- An object left in the store: its page step. -/
-theorem leaveFinalObject {pool : Bool} {named : UInt64} :
-    PageStep H st (SeLe4n.Kernel.leaveFinalObject pool named st) :=
-  of_objects_eq rfl rfl
-
 /-- A passive object's erase: its page step. -/
 theorem eraseRetiredObject {x : SeLe4n.ObjId} (hInv : st.objects.invExt) :
     PageStep H st (SeLe4n.Kernel.eraseRetiredObject st x) := by
@@ -285,6 +280,55 @@ theorem withAsidReleased {a : SeLe4n.ASID} : PageStep H st (SeLe4n.Kernel.withAs
       (SystemState.pendingPhysicalWrites_recordPhysicalWrite _ _)
       (by simp [Architecture.PhysicalWrite.stores, Architecture.PhysicalWrite.storedWord?])
 
+/-- **One entry of a pool's delete: its page step**: its ASID's invalidation
+recorded, which stores no byte, and its round. -/
+theorem asidPoolReleaseStep {ec : Concurrency.CoreId} {id : SeLe4n.ObjId} {slot i : Nat} :
+    PageStep H st (SeLe4n.Kernel.asidPoolReleaseStep ec id slot i st) := by
+  unfold SeLe4n.Kernel.asidPoolReleaseStep
+  split
+  · exact refl _
+  dsimp only
+  split
+  · exact refl _
+  next hA =>
+  have h1 : PageStep H st (st.recordPhysicalWrite
+      (.invalidateAsid (Architecture.asidPoolEntry slot i))) := by
+    have := withAsidReleased (H := H) (st := st) (a := Architecture.asidPoolEntry slot i)
+    unfold SeLe4n.Kernel.withAsidReleased at this
+    rwa [ite_eq_right hA] at this
+  exact h1.trans asidReleaseRound
+
+/-- **A pool's delete loop: its page step.** -/
+theorem asidPoolReleaseLoop {ec : Concurrency.CoreId} {id : SeLe4n.ObjId} {slot : Nat} :
+    ∀ (n i : Nat) (s : SystemState), PageStep H s (SeLe4n.Kernel.asidPoolReleaseLoop ec id slot n i s)
+  | 0, _, _ => refl _
+  | n + 1, i, _ => asidPoolReleaseStep.trans (asidPoolReleaseLoop n (i + 1) _)
+
+/-- The pool's release, as a page step: its loop over the pool's entries. -/
+theorem asidPoolRelease {ec : Concurrency.CoreId} {id : SeLe4n.ObjId} {slot : Nat} :
+    PageStep H st (SeLe4n.Kernel.asidPoolRelease ec id slot st) :=
+  asidPoolReleaseLoop asidPoolSize 0 st
+
+/-- The slot freed after a release and the pool erased: a page step after the
+release's own. -/
+theorem deleteAsidPoolTail {id : SeLe4n.ObjId} {slot : Nat} {r : SystemState}
+    (hL : PageStep H st r) (hI : r.objects.invExt) :
+    PageStep H st (SeLe4n.Kernel.withObjectErased (SeLe4n.Kernel.withAsidPoolCleared r slot) id) :=
+  (hL.trans (of_objects_eq rfl rfl)).trans (withObjectErased hI)
+
+/-- **A pool's delete: its page step**: the loop's records store no byte, the
+table slot freed writes no object, and the pool is erased.  The release is
+handed on whole (`deleteAsidPoolTail`), never unfolded: its 512 entries are no
+term to reduce. -/
+theorem deleteAsidPoolAt {ec : Concurrency.CoreId} {id : SeLe4n.ObjId} {slot : Nat}
+    (hInv : st.objects.invExt) :
+    PageStep H st (SeLe4n.Kernel.deleteAsidPoolAt ec id slot st) := by
+  unfold SeLe4n.Kernel.deleteAsidPoolAt
+  split
+  · obtain ⟨_, _, _, _, _, hW⟩ := asidPoolRelease_eq_with ec id slot st
+    exact deleteAsidPoolTail asidPoolRelease (by rw [hW]; exact hInv)
+  · exact withObjectErased hInv
+
 /-- **A carved object's retire: its page step**: a root's ASID entry cleared in
 its pool, the object erased, the ASID's invalidation recorded. -/
 theorem retireCarvedObject {id : SeLe4n.ObjId} (hInv : st.objects.invExt) :
@@ -306,7 +350,7 @@ theorem retireFinalObject {ec : Concurrency.CoreId} {target named : UInt64}
     (hInv : st.objects.invExt) :
     PageStep H st (SeLe4n.Kernel.retireFinalObject ec target named st) := by
   rcases retireFinalObject_cases ec target named st with ⟨-, h⟩ | ⟨-, -, -, h⟩ <;> rw [h]
-  · exact leaveFinalObject
+  · exact of_objects_eq rfl rfl
   · have hI1 : (st.retireCarve ⟨target⟩).objects.invExt := by
       unfold SystemState.retireCarve SystemState.modifyCdt; exact hInv
     have h1 : PageStep H st (SeLe4n.Kernel.eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩) :=
@@ -319,7 +363,9 @@ theorem retireFinalObject {ec : Concurrency.CoreId} {target named : UInt64}
     unfold retireMemoryObject
     split
     · exact (retireCarvedObject hI2).trans asidReleaseRound
-    · exact retireCarvedObject hI2
+    · split
+      · exact deleteAsidPoolAt hI2
+      · exact retireCarvedObject hI2
 
 /-- **A line's signal turned off: its page step**: it records the line's mask,
 which stores nothing. -/

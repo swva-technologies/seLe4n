@@ -151,7 +151,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 | **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
 | **ワークストリーム** | 開いている各ワークストリームの状態：[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)。索引と負債台帳：[`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **監査** | [`docs/audits/`](../../../docs/audits/README.md) — 現在の監査の成果物。以前の監査はアーカイブ済み |
-| **コードベースマップ** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 機械可読な宣言インベントリ |
+| **コードベースマップ** | `docs/codebase_map.json` (generated) — 機械可読な宣言インベントリ |
 
 現在のバージョンとコードの数値は[英語版 README](../../../README.md#current-state)にあります。
 
@@ -177,7 +177,7 @@ lake exe sele4n                # run the trace harness
 |--------------|------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — 作業手順、検証、PR チェックリスト | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — 仕様とマイルストーン |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — ハンドブック全体 | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — seL4 の参照意味論 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 機械可読なインベントリ | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 担当者付きの、すべての先送り項目 |
+| `docs/codebase_map.json` (generated) — 機械可読なインベントリ | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 担当者付きの、すべての先送り項目 |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 貢献の手順 | [`CHANGELOG.md`](../../../CHANGELOG.md) — バージョン履歴 |
 
 ## 検証コマンド
@@ -278,7 +278,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 `apiInvariantBundle` が、すべてのサブシステムの不変条件を一つの証明義務にまとめ
 ます。サブシステムの地図は [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5、
 ファイル単位の完全なインベントリは
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) を参照してください。
+`docs/codebase_map.json` (generated) を参照してください。
 
 ## seL4 との比較
 

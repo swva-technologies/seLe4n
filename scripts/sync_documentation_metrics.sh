@@ -52,33 +52,26 @@ section() { printf '\n=== %s ===\n' "$1"; }
 overall_exit=0
 
 # ──────────────────────────────────────────────────────────────────
-# Step 1 — Regenerate (or --check) docs/codebase_map.json
+# Step 1 — Generate docs/codebase_map.json
 # ──────────────────────────────────────────────────────────────────
 section "1/3  codebase_map.json"
-if (( CHECK_MODE )); then
-  if python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty --check; then
-    echo "  PASS"
-  else
-    echo "  FAIL — docs/codebase_map.json does not match live Lean surface." >&2
-    overall_exit=1
-  fi
-else
-  python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty
-  echo "  OK — docs/codebase_map.json regenerated"
-fi
+# The map is generated, never committed (git ignores it), so both modes
+# regenerate it from the live tree before reading it.
+python3 "${SCRIPT_DIR}/generate_codebase_map.py" --pretty
+echo "  OK — docs/codebase_map.json generated"
 
 # ──────────────────────────────────────────────────────────────────
 # Step 2 — Push readme_sync into README.md + SELE4N_SPEC.md
 # ──────────────────────────────────────────────────────────────────
 section "2/3  README.md / SELE4N_SPEC.md"
 if (( CHECK_MODE )); then
-  if "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --check; then
+  if "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --check --map docs/codebase_map.json; then
     :
   else
     overall_exit=1
   fi
 else
-  "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh"
+  "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --map docs/codebase_map.json
 fi
 
 # ──────────────────────────────────────────────────────────────────
@@ -88,13 +81,13 @@ fi
 # ──────────────────────────────────────────────────────────────────
 section "3/3  GitBook chapters"
 if (( CHECK_MODE )); then
-  if python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --check; then
+  if python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --check --map docs/codebase_map.json; then
     :
   else
     overall_exit=1
   fi
 else
-  python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py"
+  python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --map docs/codebase_map.json
   python3 "${SCRIPT_DIR}/generate_doc_navigation.py" >/dev/null
   echo "  OK — navigation regenerated from the manifest"
 fi

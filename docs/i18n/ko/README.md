@@ -139,7 +139,7 @@ Rust 하드웨어 계층과 함께 대상 기기에서 부팅되는 커널 이�
 | **부팅 레인** | 모든 QEMU 레인은 먼저 [rpi5_machine](https://github.com/hatter6822/rpi5_machine)의 `raspi5b` 머신에서 Raspberry Pi 5 이미지를 부팅하고, 그다음 QEMU의 `virt`에서 `virt` 이미지를 부팅합니다 |
 | **워크스트림** | 열린 각 워크스트림의 상태: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); 색인과 부채 대장: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **감사** | [`docs/audits/`](../../../docs/audits/README.md) — 현재 감사의 산출물. 이전 감사는 보관됨 |
-| **코드베이스 맵** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 기계가 읽을 수 있는 선언 목록 |
+| **코드베이스 맵** | `docs/codebase_map.json` (generated) — 기계가 읽을 수 있는 선언 목록 |
 
 현재 버전과 코드 수치는 [영어 README](../../../README.md#current-state)에 있습니다.
 
@@ -165,7 +165,7 @@ lake exe sele4n                # run the trace harness
 |-------------|------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — 작업 흐름, 검증, PR 체크리스트 | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — 명세와 마일스톤 |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — 전체 핸드북 | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — seL4 참조 의미론 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 기계 판독 목록 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 담당자가 있는 모든 연기 항목 |
+| `docs/codebase_map.json` (generated) — 기계 판독 목록 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 담당자가 있는 모든 연기 항목 |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 기여 절차 | [`CHANGELOG.md`](../../../CHANGELOG.md) — 버전 이력 |
 
 ## 검증 명령
@@ -264,7 +264,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 `Operations.lean`에, 증명은 `Invariant.lean`에 있습니다. 통합된
 `apiInvariantBundle`이 모든 서브시스템 불변식을 하나의 증명 의무로 모읍니다.
 서브시스템 지도는 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5, 파일별 전체
-목록은 [`docs/codebase_map.json`](../../../docs/codebase_map.json)을 보세요.
+목록은 `docs/codebase_map.json` (generated)을 보세요.
 
 ## seL4와의 비교
 

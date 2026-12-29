@@ -556,21 +556,36 @@ theorem threadSlotCopied_frame {st : SystemState} {tid : SeLe4n.ThreadId} {t : T
 
 /-- WS-SX SX53.2 part 8: **a slot copy keeps every ASID pool object**: it
 writes a thread and CNodes alone. -/
-theorem threadSlotCopied_asidPoolAt? {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}
-    (hObjInv : st.objects.invExt) (hT : st.getTcb? tid = some t) (slot : SeLe4n.Slot)
-    (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64)
-    (o : SeLe4n.ObjId) :
+theorem threadSlotCopied_asidPoolAt? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (slot : SeLe4n.Slot) (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet)
+    (data : UInt64) (o : SeLe4n.ObjId) :
     (threadSlotCopied st tid slot srcCNode srcSlot rights data).asidPoolAt? o = st.asidPoolAt? o := by
-  obtain ⟨hFar, t', hT', -⟩ := threadSlotCopied_frame hObjInv hT slot srcCNode srcSlot rights data
-  unfold SystemState.asidPoolAt?
-  by_cases hne : o = tid.toObjId
-  · subst hne
-    rw [(SystemState.getTcb?_eq_some_iff _ tid t').mp hT',
-      (SystemState.getTcb?_eq_some_iff st tid t).mp hT]
-  · rcases hFar o hne with e | ⟨cn, cn', h1, h2, -⟩ | ⟨t0, t0', h1, h2, -⟩
-    · rw [e]
-    · rw [h1, h2]
-    · rw [h1, h2]
+  have hC : ∀ s : SystemState, (threadSlotCleared tid.toObjId slot s).asidPoolAt? o =
+      s.asidPoolAt? o := by
+    intro s
+    unfold threadSlotCleared
+    rw [SystemState.storeTcbWith_eq_impl]
+    unfold SystemState.storeTcbWithImpl SystemState.getObject? SystemState.modifyObject
+    split
+    · next t h =>
+      rw [ObjectStore.modify_of_getElem? h]
+      exact SystemState.asidPoolAt?_insert_of_not_pool _ _ _ (fun p hp => by rw [h] at hp; cases hp)
+        (fun p hp => by cases hp) o
+    · rfl
+  have hD : (spliceDeletedCdtNode ((threadSlotCleared tid.toObjId slot st).loseCarve
+      (st.slotFinalObject tid.toObjId slot)) { cnode := tid.toObjId, slot := slot }).asidPoolAt? o =
+      st.asidPoolAt? o := by
+    unfold spliceDeletedCdtNode
+    rw [(SystemState.cdtSplice_reach _ _).asidPoolAt? o]
+    exact hC st
+  unfold threadSlotCopied
+  dsimp only
+  split
+  · exact hD
+  · rw [(SystemState.cdtAddChild_reach _ _ _ _).asidPoolAt? o]
+    show (SystemState.updateTcb _ tid _).asidPoolAt? o = _
+    rw [SystemState.updateTcb_asidPoolAt?]
+    exact hD
 
 /-- **A slot copy from a filled source fills the thread's slot.** -/
 theorem threadSlotCopied_slotFilled {st : SystemState} {tid : SeLe4n.ThreadId} {t : TCB}

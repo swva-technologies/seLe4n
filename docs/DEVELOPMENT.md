@@ -680,8 +680,7 @@ This section holds the procedures.
 
 ```bash
 ./scripts/sync_documentation_metrics.sh          # the whole chain, in order
-python3 scripts/generate_codebase_map.py --pretty # regenerate the map
-python3 scripts/generate_codebase_map.py --pretty --check  # is it current?
+python3 scripts/generate_codebase_map.py --pretty # generate the map (never committed)
 ./scripts/sync_readme_from_codebase_map.sh       # README + spec metrics
 python3 scripts/generate_doc_navigation.py       # GitBook README + SUMMARY
 python3 scripts/report_current_state.py          # current metrics, one per line
@@ -810,7 +809,6 @@ Copy the checklist in [`CLAUDE.md`](../CLAUDE.md) *PR checklist* into the PR bod
 | `bracket nesting level exceeded maximum of 256` | deep `do`-chain in a suite | split into per-area helpers (`CLAUDE.md`) |
 | Tier 0 naming gate passes locally, fails in CI | gate reads the git index | `git add` first, then re-run |
 | `check_version_sync.sh` fails | a version site missed | `./scripts/bump_version.sh <version>` |
-| `docs/codebase_map.json is stale` (Tier 0) | Lean sources changed after the last sync | `./scripts/sync_documentation_metrics.sh` in the same pull request |
 | `LARGE_FILES.md 'Known large files' differs` | a file crossed the 10% tolerance | `./scripts/find_large_lean_files.sh --format bullets`, replace the block in `docs/agent_guide/LARGE_FILES.md` |
 | Cross build fails but `cargo check` was clean | `check` never reaches codegen | that is the point — fix the `asm!` or the encoding |
 | A `TLBI *OS` wrapper halts the core | FEAT_TLBIOS is ARMv8.4-A; Cortex-A76 is ARMv8.2-A | use the `*IS` variant; the `*OS` path is fail-closed by design |
@@ -864,7 +862,7 @@ python3 scripts/check_tlbi_broadcast_discipline.py
 # --- version and docs --------------------------------------------------
 ./scripts/bump_version.sh <x.y.z>
 ./scripts/sync_documentation_metrics.sh
-python3 scripts/generate_codebase_map.py --pretty [--check]
+python3 scripts/generate_codebase_map.py --pretty
 python3 scripts/generate_doc_navigation.py
 python3 scripts/generate_smp_theorem_manifest.py [--check]
 python3 scripts/report_current_state.py

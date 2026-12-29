@@ -169,9 +169,6 @@ cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
 ```bash
 # 코드베이스 맵 재생성
 ./scripts/generate_codebase_map.py --pretty
-
-# 파일 쓰기 없이 검증만
-./scripts/generate_codebase_map.py --pretty --check
 ```
 
 ## 문제 해결

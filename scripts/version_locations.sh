@@ -129,8 +129,5 @@ _reg 'docs/gitbook/05-specification-and-roadmap.md' \
      '\| Version \| `@VER@`' \
      'docs/gitbook/05-specification-and-roadmap.md Version row'
 
-# --- Machine-readable codebase map ------------------------------------------
-_reg 'docs/codebase_map.json' \
-     's/("version": ")[0-9]+[.][0-9]+[.][0-9]+(")/\1@NEW@\2/' \
-     '"version": "@VER@"' \
-     'docs/codebase_map.json version field'
+# The codebase map is generated, never committed, so it is no version site.
+

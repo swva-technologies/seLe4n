@@ -165,7 +165,7 @@ los puntos siguientes remiten a ella.
 | **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU |
 | **Flujos de trabajo** | Estado de cada flujo de trabajo abierto: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); índice y registro de deuda: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Auditorías** | [`docs/audits/`](../../../docs/audits/README.md) — los artefactos de la auditoría activa; las anteriores están archivadas |
-| **Mapa del código** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventario de declaraciones legible por máquina |
+| **Mapa del código** | `docs/codebase_map.json` (generated) — inventario de declaraciones legible por máquina |
 
 La versión actual y las cifras del código están en el [README en inglés](../../../README.md#current-state).
 
@@ -191,7 +191,7 @@ colaborador están en [`CLAUDE.md`](../../../CLAUDE.md).
 |--------------|---------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — flujo de trabajo, validación, lista de PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — especificación e hitos |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — manual completo | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — semántica de referencia de seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventario legible por máquina | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada elemento diferido, con un responsable |
+| `docs/codebase_map.json` (generated) — inventario legible por máquina | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada elemento diferido, con un responsable |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — mecánica de contribución | [`CHANGELOG.md`](../../../CHANGELOG.md) — historial de versiones |
 
 ## Comandos de validación
@@ -294,7 +294,7 @@ en `Operations.lean`, las pruebas en `Invariant.lean`. El `apiInvariantBundle`
 unificado agrega todos los invariantes de los subsistemas en una única
 obligación de prueba. El mapa de subsistemas es
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5; para el inventario completo
-por archivo, véase [`docs/codebase_map.json`](../../../docs/codebase_map.json).
+por archivo, véase `docs/codebase_map.json` (generated).
 
 ## Comparación con seL4
 

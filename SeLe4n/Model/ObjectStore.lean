@@ -1229,7 +1229,7 @@ namespace ObjectStore
 
 /-- A lookup after a removal: nothing at the removed id, and what it read
 before at any other. -/
-private theorem getElem?_erase (s : ObjectStore) (id id' : SeLe4n.ObjId) :
+theorem getElem?_erase (s : ObjectStore) (id id' : SeLe4n.ObjId) :
     (s.erase id)[id']? = if id == id' then none else s[id']? := by
   rw [erase_eq_slot]; unfold eraseSlot
   split

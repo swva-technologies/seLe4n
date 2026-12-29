@@ -27,9 +27,10 @@
 #      stages files without sudo
 #   4. this user in the dialout group, for the serial adapter
 #   5. the bench's settings file (mode 600, outside the repository)
-# Steps 1-4 need sudo, and each sudo command is printed before it runs.  apply
-# records what it changed in ~/.local/state/sele4n/rpi5-bench-host.changes,
-# and undo reverses exactly those changes, newest first.
+# Steps 1-4 need sudo, and each sudo command is printed before it runs.  Before
+# each change, apply records it and what was there before in
+# ~/.local/state/sele4n/rpi5-bench-host.changes, and undo puts back exactly
+# that, newest first, leaving alone whatever setup found in place.
 
 set -euo pipefail
 
@@ -129,39 +130,71 @@ fw() {
 }
 
 # ── The steps ──────────────────────────────────────────────────────────────
-# Each step's `*_done` answers whether it is in place; `*_apply` changes it and
-# records the change; `*_undo` reverses a recorded change.
+# Each step's `*_done` answers whether it is in place; `*_apply` changes it;
+# `*_undo` reverses what apply changed.  One rule makes every change
+# reversible, however apply ends: a step records, before it changes anything,
+# what it is about to change and what was there before, and its undo puts that
+# back and is a no-op on whatever was never changed.  So a run that stops
+# half-way leaves a journal that undo can follow, and a second undo after a
+# partial one only finishes the work.  Undo never removes what was there
+# before setup.  An undo function runs on the left of `||`, where errexit is
+# off, so each chains its commands with `&&`.
 
 package_done() { rpm -q tftp-server > /dev/null 2>&1; }
-package_apply() { run_sudo dnf install -y tftp-server && record package; }
-package_undo() { run_sudo dnf remove -y tftp-server; }
+package_apply() { record package && run_sudo dnf install -y tftp-server; }
+package_undo() {
+    if rpm -q tftp-server > /dev/null 2>&1; then run_sudo dnf remove -y tftp-server; fi
+}
 
+# The socket's two states are recorded apart (`socket ENABLED ACTIVE`, each
+# yes or no) and restored apart: a socket that was running but disabled, or
+# enabled but stopped, comes back that way.
 socket_done() { systemctl is-enabled --quiet tftp.socket 2>/dev/null && systemctl is-active --quiet tftp.socket; }
-socket_apply() { run_sudo systemctl enable --now tftp.socket && record socket; }
-socket_undo() { run_sudo systemctl disable --now tftp.socket; }
+socket_apply() {
+    local enabled=no active=no
+    if systemctl is-enabled --quiet tftp.socket 2>/dev/null; then enabled=yes; fi
+    if systemctl is-active --quiet tftp.socket 2>/dev/null; then active=yes; fi
+    record "socket ${enabled} ${active}"
+    if [[ "${enabled}" == no ]]; then run_sudo systemctl enable tftp.socket; fi
+    if [[ "${active}" == no ]]; then run_sudo systemctl start tftp.socket; fi
+}
+socket_undo() {
+    [[ "${1:-}" =~ ^(yes|no)$ && "${2:-}" =~ ^(yes|no)$ ]] || return 1
+    { [[ "$2" == yes ]] || run_sudo systemctl stop tftp.socket; } \
+        && { [[ "$1" == yes ]] || run_sudo systemctl disable tftp.socket; }
+}
 
 # A zone bound to the board's address alone: traffic from the board lands in
 # it, and it admits only TFTP (whose firewalld service brings the conntrack
 # helper TFTP's data transfers need).  Replies to connections this computer
 # opens, such as SSH to the board running Linux, are allowed in any zone.
+# In place means in force: the permanent configuration holds the zone, and so
+# does the running firewall, which takes it only at a reload.  A setup that
+# stopped before its reload is therefore not in place, and apply reloads.
 zone_done() {
     firewalld_running || return 0
-    local info
-    info=$(fw --permanent --info-zone="${ZONE}" 2>/dev/null) || return 1
-    grep -Eq "^  sources: ${PI_ADDRESS//./\\.}(/32)?$" <<< "${info}" \
-        && grep -Eq "^  services: tftp$" <<< "${info}"
+    local scope info
+    for scope in --permanent ""; do
+        info=$(fw ${scope:+"${scope}"} --info-zone="${ZONE}" 2>/dev/null) || return 1
+        grep -Eq "^  sources: ${PI_ADDRESS//./\\.}(/32)?$" <<< "${info}" \
+            && grep -Eq "^  services: tftp$" <<< "${info}" || return 1
+    done
 }
+# A query's output is read whole before it is searched: with pipefail, a
+# `grep -q` that exits at its first match can leave the writer to die of
+# SIGPIPE and fail the pipeline on a match.
+zone_exists() { local zones; zones=$(fw --permanent --get-zones 2>/dev/null) && grep -qx "${ZONE}" <<< "${zones// /$'\n'}"; }
 # Undo deletes the zone, so setup changes only a zone it created: one this
 # computer already had under that name is reported and left alone.  Its own
 # zone is brought back to the board's address and TFTP alone (the board's
 # address may have changed since).
 zone_apply() {
-    local created=0 info item
-    if fw --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -qx "${ZONE}"; then
+    local info item
+    local -a items
+    if zone_exists; then
         grep -qx zone "${CHANGES}" 2>/dev/null \
             || die "this computer already has a firewalld zone ${ZONE} that this setup did not create; see it with \`sudo firewall-cmd --permanent --info-zone=${ZONE}\`, remove or rename it, and run again"
         info=$(fw --permanent --info-zone="${ZONE}")
-        local -a items
         read -r -a items <<< "$(sed -n 's/^  sources: //p' <<< "${info}")"
         for item in "${items[@]}"; do
             [[ "${item}" == "${PI_ADDRESS}/32" || "${item}" == "${PI_ADDRESS}" ]] \
@@ -172,18 +205,15 @@ zone_apply() {
             [[ "${item}" == tftp ]] || run_sudo firewall-cmd --permanent --zone="${ZONE}" --remove-service="${item}"
         done
     else
+        record zone
         run_sudo firewall-cmd --permanent --new-zone="${ZONE}"
-        created=1
     fi
     run_sudo firewall-cmd --permanent --zone="${ZONE}" --add-source="${PI_ADDRESS}/32"
     run_sudo firewall-cmd --permanent --zone="${ZONE}" --add-service=tftp
     run_sudo firewall-cmd --reload
-    if (( created == 1 )); then record zone; fi
 }
-# An undo function runs on the left of `||`, where errexit is off, so each one
-# chains its commands with `&&`: a failed step fails the change and keeps it.
 zone_undo() {
-    run_sudo firewall-cmd --permanent --delete-zone="${ZONE}" \
+    { ! zone_exists || run_sudo firewall-cmd --permanent --delete-zone="${ZONE}"; } \
         && run_sudo firewall-cmd --reload
 }
 
@@ -193,7 +223,7 @@ dir_done() {
     # to list and enter the directory.
     [[ -n "$(find "${TFTP_DIR}" -maxdepth 0 -perm -o=rx)" ]] || return 1
     if selinux_enabled; then
-        stat -c %C "${TFTP_DIR}" | grep -q ':tftpdir_t:' || return 1
+        [[ "$(stat -c %C "${TFTP_DIR}")" == *:tftpdir_t:* ]] || return 1
     fi
 }
 # A directory apply created is the bench's, and undo removes the bench's files
@@ -201,16 +231,16 @@ dir_done() {
 # corrected, so apply records what it was (`dirmeta OWNER GROUP MODE [LABEL]`)
 # and undo puts that back and removes nothing.
 dir_apply() {
-    local before=""
+    local before="dir"
     if [[ -d "${TFTP_DIR}" ]]; then
         before="dirmeta $(stat -c '%u %g %a' "${TFTP_DIR}")"
         if selinux_enabled; then before="${before} $(stat -c %C "${TFTP_DIR}")"; fi
     fi
+    record "${before}"
     run_sudo install -d -o "${USER_NAME}" -g "${GROUP_NAME}" -m 0755 "${TFTP_DIR}"
     if selinux_enabled; then
         run_sudo restorecon -v "${TFTP_DIR}"
     fi
-    record "${before:-dir}"
 }
 dir_undo() {
     # Only the bench's own files, then the directory if that empties it.
@@ -221,17 +251,24 @@ dir_undo() {
 }
 # dirmeta_undo OWNER GROUP MODE [LABEL]: the directory's metadata as it was.
 dirmeta_undo() {
-    [[ "$1" =~ ^[[:digit:]]+$ && "$2" =~ ^[[:digit:]]+$ && "$3" =~ ^[0-7]{3,4}$ ]] || return 1
+    [[ "${1:-}" =~ ^[[:digit:]]+$ && "${2:-}" =~ ^[[:digit:]]+$ && "${3:-}" =~ ^[0-7]{3,4}$ ]] || return 1
     [[ -d "${TFTP_DIR}" ]] || return 0
     run_sudo chown "$1:$2" "${TFTP_DIR}" \
         && run_sudo chmod "$3" "${TFTP_DIR}" \
         && if [[ -n "${4:-}" ]]; then run_sudo chcon -- "$4" "${TFTP_DIR}"; fi
 }
 
-dialout_done() { id -nG "${USER_NAME}" | tr ' ' '\n' | grep -qx dialout; }
-dialout_apply() { run_sudo usermod -aG dialout "${USER_NAME}" && record dialout; }
-dialout_undo() { run_sudo gpasswd -d "${USER_NAME}" dialout; }
+in_dialout() { local groups; groups=$(id -nG "${USER_NAME}") && [[ " ${groups} " == *" dialout "* ]]; }
+dialout_done() { in_dialout; }
+dialout_apply() { record dialout && run_sudo usermod -aG dialout "${USER_NAME}"; }
+dialout_undo() { ! in_dialout || run_sudo gpasswd -d "${USER_NAME}" dialout; }
 
+# The settings file is the user's too: setup writes the four keys it manages
+# and keeps every other line.  A file that was there is copied aside first
+# (`settings saved`), and undo puts the copy back; a file setup created
+# (`settings`) is removed.
+SETTINGS_SAVED="${STATE_DIR}/rpi5-bench.conf.before-setup"
+MANAGED_KEYS=(PI_ADDRESS PLUG_ADDRESS SERIAL_DEVICE TFTP_DIR)
 settings_done() {
     [[ -f "${SETTINGS}" ]] && [[ "$(setting PI_ADDRESS)" == "${PI_ADDRESS}" ]] \
         && [[ "$(setting PLUG_ADDRESS)" == "${PLUG_ADDRESS}" ]] \
@@ -239,33 +276,46 @@ settings_done() {
         && [[ "$(setting TFTP_DIR)" == "${TFTP_DIR}" ]]
 }
 settings_apply() {
-    say "    write ${SETTINGS} (mode 600)"
+    say "    write the board, plug, serial and TFTP settings to ${SETTINGS} (mode 600; other lines kept)"
     [[ "${MODE}" == apply ]] || return 0
-    local password created=0
-    password="$(setting PLUG_PASSWORD)"
-    [[ -f "${SETTINGS}" ]] || created=1
-    mkdir -p "$(dirname "${SETTINGS}")"
+    mkdir -p "$(dirname "${SETTINGS}")" "${STATE_DIR}"
+    if [[ -f "${SETTINGS}" ]]; then
+        if ! grep -qxE "settings( saved)?" "${CHANGES}" 2>/dev/null; then
+            (umask 077; cp -p -- "${SETTINGS}" "${SETTINGS_SAVED}")
+            record "settings saved"
+        fi
+    else
+        record settings
+    fi
+    local pattern key
+    pattern="^($(IFS='|'; echo "${MANAGED_KEYS[*]}"))="
     (
         umask 077
         {
-            echo "# The Raspberry Pi 5 bench's settings (scripts/rpi5_bench.sh)."
-            echo "# Written by scripts/rpi5_bench_host_setup.sh; edit freely."
-            echo "PI_ADDRESS=${PI_ADDRESS}"
-            echo "PLUG_ADDRESS=${PLUG_ADDRESS}"
-            echo "SERIAL_DEVICE=${SERIAL_DEVICE}"
-            echo "TFTP_DIR=${TFTP_DIR}"
-            echo "# The plug's password, if you turned its authentication on:"
-            echo "PLUG_PASSWORD=${password}"
+            if [[ -f "${SETTINGS}" ]]; then
+                grep -Ev -- "${pattern}" "${SETTINGS}" || true
+            else
+                echo "# The Raspberry Pi 5 bench's settings (scripts/rpi5_bench.sh)."
+                echo "# Written by scripts/rpi5_bench_host_setup.sh; edit freely."
+                echo "# The plug's password, if you turned its authentication on:"
+                echo "PLUG_PASSWORD="
+            fi
+            for key in "${MANAGED_KEYS[@]}"; do echo "${key}=${!key}"; done
         } > "${SETTINGS}.partial"
     )
     mv -f "${SETTINGS}.partial" "${SETTINGS}"
-    if [[ "${created}" -eq 1 ]]; then
-        record settings
-    fi
 }
 settings_undo() {
-    say "    remove ${SETTINGS}"
-    if [[ "${MODE}" == undo ]]; then rm -f "${SETTINGS}"; fi
+    if [[ "${1:-}" == saved ]]; then
+        say "    put back ${SETTINGS} as it was before setup"
+        [[ "${MODE}" == undo ]] || return 0
+        [[ -f "${SETTINGS_SAVED}" ]] || return 1
+        cp -p -- "${SETTINGS_SAVED}" "${SETTINGS}" && rm -f -- "${SETTINGS_SAVED}"
+    else
+        [[ -z "${1:-}" ]] || return 1
+        say "    remove ${SETTINGS}"
+        if [[ "${MODE}" == undo ]]; then rm -f "${SETTINGS}"; fi
+    fi
 }
 
 STEPS=(package socket zone dir dialout settings)
@@ -337,10 +387,11 @@ status() {
     for step in "${STEPS[@]}"; do
         if "${step}_done"; then say "  ok       $(describe "${step}")"; else say "  missing  $(describe "${step}")"; ok=0; fi
     done
-    if [[ -d "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] && curl -V | grep -q '^Protocols:.* tftp'; then
+    if [[ -d "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] && grep -q '^Protocols:.* tftp' <<< "$(curl -V)"; then
         local token probe="${TFTP_DIR}/.probe"
         token="probe-$(date +%s)-$$"
-        echo "${token}" > "${probe}.partial" && mv -f "${probe}.partial" "${probe}"
+        # World-readable whatever the umask: the server serves only o+r files.
+        echo "${token}" > "${probe}.partial" && chmod 0644 "${probe}.partial" && mv -f "${probe}.partial" "${probe}"
         if [[ "$(curl --silent --max-time 5 "tftp://127.0.0.1/sele4n/.probe" 2>/dev/null)" == "${token}" ]]; then
             say "  ok       the TFTP server serves ${TFTP_DIR} (probe file read back)"
         else
@@ -371,8 +422,7 @@ undo() {
     while IFS= read -r change; do
         read -r name args <<< "${change}"
         case "${name}" in
-            package|socket|zone|dir|dialout|settings) [[ -z "${args}" ]] || die "${CHANGES} has a malformed line: ${change}"
-                say "  $(describe "${name}")" ;;
+            package|socket|zone|dir|dialout|settings) say "  $(describe "${name}")" ;;
             dirmeta) say "  $(describe dir) (put back as it was)" ;;
             *) die "${CHANGES} names an unknown change ${change}" ;;
         esac

@@ -434,7 +434,7 @@ pub mod entered_sites {
 /// the per-entry theorems it is built from in `WritesStage/EntryWrites.lean`).
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum LedgerEntry {
-    /// `syscallDispatchCrossCoreEntry`: at most `armWriteBound`, 512.
+    /// `syscallDispatchCrossCoreEntry`: at most `armWriteBound`, 1024.
     Syscall,
     /// `faultEntry`: at most 119 (`faultEntryStepState_ledger`).
     Fault,
@@ -470,7 +470,7 @@ impl LedgerEntry {
     #[must_use]
     pub const fn proved_bound(self) -> u32 {
         match self {
-            LedgerEntry::Syscall => 512,
+            LedgerEntry::Syscall => 1024,
             LedgerEntry::Fault | LedgerEntry::UnknownSyscall => 119,
             LedgerEntry::Interrupt => 1,
             LedgerEntry::TimerTick
