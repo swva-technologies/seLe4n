@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.15` (`lakefile.toml`) |
+| **Package version** | `0.38.16` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -8671,7 +8671,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   first page and recorded as its child, places the frame's page in the record
   below the capability's free index (`w_carvePlacement`,
   `w_placement_nonvacuous`).
-- **The kernel kinds are built in their range** (`vUC9`, WS-UC UC9).  A
+- **The kernel kinds are built in their range** (`v0.38.16`, WS-UC UC9).  A
   carve of a thread, an endpoint, a notification, a reply, a CNode or a
   scheduling context (`carvesIntoRange`) no longer takes its cells from the
   kernel heap: the carve's store (`CarveRequest.storedW`) calls
