@@ -125,7 +125,10 @@ pub extern "C" fn ffi_timer_advance_tick_count() -> crate::lean_runtime::Obj {
 ///
 /// Lean binding: `SeLe4n.Platform.FFI.ffiLeaveRetiredTranslation`
 #[no_mangle]
-pub extern "C" fn ffi_leave_retired_translation(op_tag: u32, asid: u16) -> crate::lean_runtime::Obj {
+pub extern "C" fn ffi_leave_retired_translation(
+    op_tag: u32,
+    asid: u16,
+) -> crate::lean_runtime::Obj {
     crate::shootdown::leave_retired_translation(op_tag, asid);
     crate::shootdown::note_flush(op_tag, asid);
     crate::lean_runtime::base_io_unit()
