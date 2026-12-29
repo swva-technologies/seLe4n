@@ -737,9 +737,13 @@ def initialiseKernelState (st : SystemState) : BaseIO Unit :=
 
 /-- WS-RC R2.A.2: Read the current kernel state.
 
-Used by every `@[export]` body on entry to obtain the live
-`SystemState` before invoking the verified Lean handler. -/
-def getKernelState : BaseIO SystemState :=
+For the host suites and censuses only.  A read leaves the value in the cell as
+well as with the reader, so a later commit could no longer write the state in
+place; no kernel entry reaches this, and the state-hold gate's reference-cell
+discipline fails if one does.  An entry reads what it needs off the state in its
+cell instead (`modifyGetKernelState` with `fun st => (a, st)`, `a` a scalar).
+Noncomputable: no compiled code reads the cell this way. -/
+noncomputable def getKernelState : BaseIO SystemState :=
   kernelStateRef.get
 
 /-- WS-RC R2.A.2: Apply a state-transforming function to the current
@@ -790,7 +794,8 @@ kernel-entry bracket (`smp_exercisers::lean_retyped_object_id_word`, a
 @[export lean_retyped_object_id]
 def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 := do
   if h : wordLtNat coreId SeLe4n.Kernel.Concurrency.numCores = true then
-    let st ← getKernelState
+    -- Read off the state in its cell and answered as a word, so the state goes
+    -- back sharing nothing (`modifyGetKernelState`, which this file defines below).
     -- The addresses stay words (`CPtr.ofWord`): one at or above `2^63` through
     -- a `Nat` would be a heap number.  The core id is tested on its word, and
     -- the offset is read as the retype reads its window offset
@@ -798,11 +803,11 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
     -- The core id is read through its low 32 bits (`wordToNatSmall`), which
     -- make no heap number: it is below `numCores`.
     have hc := (wordLtNat_iff _ _).mp h
-    pure (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
-        rw [wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hc; omega)]
+    kernelStateRef.modifyGet fun st => (retypedObjectIdWord st ⟨wordToNatSmall coreId, by
+        rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]
         exact hc⟩
       (SeLe4n.CPtr.ofWord untyped) (SeLe4n.CPtr.ofWord root)
-      (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset))
+      (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset), st)
   else pure retypedObjectIdRefused
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
@@ -1869,7 +1874,7 @@ hardware binding, which is what makes the round-20 affinity refusal read the
 right number on every RPi5 variant. -/
 theorem bootAndInitialiseRPi5_bound_config_declaredCoreCount (config : PlatformConfig) :
     (bindPlatformConfig SeLe4n.Platform.RPi5.RPi5Platform config).machineConfig.declaredCoreCount
-      = 4 := rfl
+      = SeLe4n.Kernel.Concurrency.numCores := rfl
 
 /-- WS-ZA ZA6.32: the bound configuration's interrupt-line count is the
 GIC-400's, `gicSpiCount + 32`, on every account and every RPi5 variant. -/
@@ -4496,7 +4501,7 @@ answer builds no error (`errorRefusalWordsW_eq`). -/
       (Architecture.recordErrorOverflowWord s tid len w4)
     if d = KernelError.preempted.toDiscriminant then ((4, 0, 0, 0, 0, 0, 0), s')
     else
-      ((0, 0, (Architecture.errorLabelBase + da).toUInt64 <<< 12 ||| msgLen.toUInt64, w0, w1, w2, w3),
+      ((0, 0, (Architecture.errorLabelBase.toUInt64 + da.toUInt64) <<< 12 ||| msgLen.toUInt64, w0, w1, w2, w3),
         s')
   else
     let s' := recordSyscallRefusalW ctx executingCore opCode tid d w0 w1 w2 w3 w4 x0 s
@@ -4538,7 +4543,7 @@ theorem errorRefusalWordsW_eq (ctx : LabelingContext)
     rw [← Architecture.errorOverflowWritten_eq]
     unfold KernelError.messageLength
     by_cases h : ke.abi.payloadLength ≤ 4 <;> simp [h]
-  rw [hLen, hP 0, hP 1, hP 2, hP 3]
+  rw [hLen, hP 0, hP 1, hP 2, hP 3, ← UInt64.ofNat_add]
   by_cases hd : ke.toDiscriminant = KernelError.preempted.toDiscriminant <;>
     simp only [hd, ↓reduceIte] <;> rfl
 

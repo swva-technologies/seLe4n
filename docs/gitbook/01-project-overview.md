@@ -19,9 +19,9 @@ works forward: executable semantics and proofs are developed together, and the
 kernel *is* the specification. This eliminates the verification gap between
 specification and implementation.
 
-Current state (as of v0.38.0): 695,769 lines of production Lean across 831 files, 84,865 lines across 66 Lean test suites,
+Current state (as of v0.38.1): 695,769 lines of production Lean across 831 files, 84,865 lines across 66 Lean test suites,
 28,268 theorem/lemma declarations, zero unsound constructs.
-Metrics source: [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key).
+Metrics source: `docs/codebase_map.json` (generated) (`readme_sync` key).
 
 ## 3. Architectural improvements over seL4
 
@@ -157,7 +157,7 @@ and a boot core that never dispatched.
 RR6 re-registered rather than absorbed — complete at v0.34.55. A queued core
 may take its request back in the abstract lock, in the ticket-FIFO refinement
 and in the queued lock design (a model with no implementation since its
-unlinked Rust lock was deleted at v0.38.6); all five reader-writer invariants are
+unlinked Rust lock was deleted at v0.38.7); all five reader-writer invariants are
 preserved and the liveness results that conclude "becomes the holder" are
 restated under an explicit no-withdrawal window; both two-phase-locking unwinds
 withdraw before they release; and the lock-delay bounds are denominated — in

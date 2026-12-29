@@ -14,7 +14,7 @@ Current stage context: **Active workstream: WS-RR (SMP release readiness) — pr
 - **Tier 3** invariant surface checks (`scripts/test_tier3_invariant_surface.sh`, via full suite),
   including code/theorem/trace anchor verification for all milestone surfaces.
 - **Tier 4** staged nightly candidates (`scripts/test_tier4_nightly_candidates.sh` via `scripts/test_nightly.sh`; explicit opt-in extension point with mode-aware status messaging for default vs enabled runs) plus the SMP boot-check family (`scripts/test_tier4_smp_bootcheck.sh` orchestrating the `test_qemu_smp_*.sh` exercisers when a QEMU environment is available)
-- **Ticket-lock oracle** (Tier 2, `scripts/test_ticket_lock_oracle.sh`): the deployed `TicketLock` against its Lean model, trace by trace (the Tier 5 queued-lock oracle went with that unlinked lock at v0.38.6)
+- **Ticket-lock oracle** (Tier 2, `scripts/test_ticket_lock_oracle.sh`): the deployed `TicketLock` against its Lean model, trace by trace (the Tier 5 queued-lock oracle went with that unlinked lock at v0.38.7)
 
 No tier tests documentation: gates, tests and anchors check code (Lean, Rust, build, toolchain, fixtures produced by code, identifier naming). Documentation is kept accurate by review.
 

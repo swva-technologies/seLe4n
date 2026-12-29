@@ -378,7 +378,7 @@ private def censusWitnessIndirectCommit : BaseIO Unit :=
   censusWitnessCommitHelper default
 
 /-- Commits nothing: reads the state and returns. -/
-private def censusWitnessNoCommit : BaseIO Unit := do
+private noncomputable def censusWitnessNoCommit : BaseIO Unit := do
   let _ ← SeLe4n.Platform.FFI.getKernelState
   pure ()
 

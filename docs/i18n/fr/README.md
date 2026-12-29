@@ -163,7 +163,7 @@ points ci-dessous y renvoient.
 | **Voies de démarrage** | Chaque voie QEMU démarre d'abord l'image Raspberry Pi 5 sur la machine `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine), puis l'image `virt` sur la machine `virt` de QEMU |
 | **Flux de travail** | État de chaque flux de travail ouvert : [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md) ; index et registre de dette : [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Audits** | [`docs/audits/`](../../../docs/audits/README.md) — les artefacts de l'audit actif ; les audits antérieurs sont archivés |
-| **Carte de la base de code** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventaire lisible par machine des déclarations |
+| **Carte de la base de code** | `docs/codebase_map.json` (generated) — inventaire lisible par machine des déclarations |
 
 La version actuelle et les chiffres du code figurent dans le [README anglais](../../../README.md#current-state).
 
@@ -189,7 +189,7 @@ contributeur sont dans [`CLAUDE.md`](../../../CLAUDE.md).
 |---------------|---------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — flux de travail, validation, liste de contrôle des PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — spécification et jalons |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — manuel complet | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — sémantique de référence de seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventaire lisible par machine | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — chaque élément différé, avec un responsable |
+| `docs/codebase_map.json` (generated) — inventaire lisible par machine | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — chaque élément différé, avec un responsable |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — mécanique de contribution | [`CHANGELOG.md`](../../../CHANGELOG.md) — historique des versions |
 
 ## Commandes de validation
@@ -292,7 +292,7 @@ transitions dans `Operations.lean`, les preuves dans `Invariant.lean`. Le
 `apiInvariantBundle` unifié agrège tous les invariants des sous-systèmes en une
 seule obligation de preuve. La carte des sous-systèmes est
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5 ; pour l'inventaire complet
-par fichier, voir [`docs/codebase_map.json`](../../../docs/codebase_map.json).
+par fichier, voir `docs/codebase_map.json` (generated).
 
 ## Comparaison avec seL4
 

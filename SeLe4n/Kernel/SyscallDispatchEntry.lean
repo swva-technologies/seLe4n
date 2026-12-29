@@ -231,13 +231,29 @@ theorem laneSlotOpTag_eq (h v : UInt64) :
   L.word t c 7 (by decide) == L.word t' c 7 (by decide) &&
   L.word t c 8 (by decide) == L.word t' c 8 (by decide)
 
+/-- Word `k` of the lane of target `t` and initiator `c`, read off the state in
+its cell.  The state goes back before the word is used, and the word is a
+scalar, so nothing the round holds shares the state: a commit on another core
+that writes the lanes still finds them unshared and writes them in place.
+Only this core's commits and its own catch-up write this core's lanes, and the
+round runs between them, so every read of one round sees the same words. -/
+@[inline] def laneWordNow (t c : CoreId) (k : Nat) (hk : k < Architecture.laneWords) :
+    BaseIO UInt64 :=
+  Platform.FFI.modifyGetKernelState fun st => (st.tlbShootdown.lanes.word t c k hk, st)
+
+/-- `lanesAgree`, read off the state in its cell (`laneWordNow`): the answer is a
+`Bool`, so the state goes back sharing nothing. -/
+@[inline] def lanesAgreeNow (t t' c : CoreId) : BaseIO Bool :=
+  Platform.FFI.modifyGetKernelState fun st => (lanesAgree st.tlbShootdown.lanes t t' c, st)
+
 /-- Publish slot `k` of the lane of target `t` and initiator `c` into mailbox
 slot `i` when the lane holds it, answering the next free mailbox slot. -/
-@[inline] def publishLaneSlot (L : Architecture.ShootdownLanes) (t c : CoreId) (k : Nat)
+@[inline] def publishLaneSlot (t c : CoreId) (k : Nat)
     (hk : k < Architecture.laneSlots) (i : UInt64) : BaseIO UInt64 := do
-  if k.toUInt64 < L.count t c then
-    let h := L.word t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
-    let v := L.word t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
+  let n ← laneWordNow t c 0 (by decide)
+  if k.toUInt64 < n then
+    let h ← laneWordNow t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
+    let v ← laneWordNow t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
     Concurrency.shootdownPublishSlot i (laneSlotOpTag h) (h % 65536).toUInt16 v
     pure (i + 1)
   else
@@ -245,31 +261,29 @@ slot `i` when the lane holds it, answering the next free mailbox slot. -/
 
 /-- Publish every invalidation the lane of target `t` and initiator `c` holds,
 from mailbox slot `i`, answering the next free mailbox slot. -/
-@[inline] def publishLane (L : Architecture.ShootdownLanes) (t c : CoreId) (i : UInt64) :
-    BaseIO UInt64 := do
-  let i ← publishLaneSlot L t c 0 (by decide) i
-  let i ← publishLaneSlot L t c 1 (by decide) i
-  let i ← publishLaneSlot L t c 2 (by decide) i
-  publishLaneSlot L t c 3 (by decide) i
+@[inline] def publishLane (t c : CoreId) (i : UInt64) : BaseIO UInt64 := do
+  let i ← publishLaneSlot t c 0 (by decide) i
+  let i ← publishLaneSlot t c 1 (by decide) i
+  let i ← publishLaneSlot t c 2 (by decide) i
+  publishLaneSlot t c 3 (by decide) i
 
 /-- Issue slot `k` of the lane of target `t` and initiator `c` as a broadcast
 TLBI in `domain` when the lane holds it. -/
-@[inline] def tlbiLaneSlot (domain : Concurrency.SharingDomain)
-    (L : Architecture.ShootdownLanes) (t c : CoreId) (k : Nat)
+@[inline] def tlbiLaneSlot (domain : Concurrency.SharingDomain) (t c : CoreId) (k : Nat)
     (hk : k < Architecture.laneSlots) : BaseIO Unit := do
-  if k.toUInt64 < L.count t c then
-    let h := L.word t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
-    let v := L.word t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
+  let n ← laneWordNow t c 0 (by decide)
+  if k.toUInt64 < n then
+    let h ← laneWordNow t c (1 + 2 * k) (Architecture.ShootdownLanes.slotHead_lt hk)
+    let v ← laneWordNow t c (2 + 2 * k) (Architecture.ShootdownLanes.slotAddr_lt hk)
     Platform.FFI.ffiTlbiForSharing domain.toTag (laneSlotOpTag h) (h % 65536).toUInt16 v
 
 /-- Issue every invalidation the lane of target `t` and initiator `c` holds as a
 broadcast TLBI in `domain`. -/
-@[inline] def tlbiLane (domain : Concurrency.SharingDomain) (L : Architecture.ShootdownLanes)
-    (t c : CoreId) : BaseIO Unit := do
-  tlbiLaneSlot domain L t c 0 (by decide)
-  tlbiLaneSlot domain L t c 1 (by decide)
-  tlbiLaneSlot domain L t c 2 (by decide)
-  tlbiLaneSlot domain L t c 3 (by decide)
+@[inline] def tlbiLane (domain : Concurrency.SharingDomain) (t c : CoreId) : BaseIO Unit := do
+  tlbiLaneSlot domain t c 0 (by decide)
+  tlbiLaneSlot domain t c 1 (by decide)
+  tlbiLaneSlot domain t c 2 (by decide)
+  tlbiLaneSlot domain t c 3 (by decide)
 
 /-- **WS-SM SM7.B (debt (1))**: publish what initiator `execCore` owes into the
 Rust per-descriptor mailbox under the seqlock discipline — `begin`, one `slot`
@@ -289,30 +303,29 @@ lock, before the SGIs fire.
 acknowledges afterwards.  That is what makes an acknowledgment name the
 round it discharged, so a `.tlbShootdownReq` SGI left pending by an
 earlier round can never satisfy this one's wait. -/
-def publishShootdownLanes (L : Architecture.ShootdownLanes) (execCore : CoreId)
-    (gen : UInt64) : BaseIO Unit := do
+def publishShootdownLanes (execCore : CoreId) (gen : UInt64) : BaseIO Unit := do
   Concurrency.shootdownPublishBegin
   match Architecture.shootdownTargets execCore with
   | [] => Concurrency.shootdownPublishCommit 0 gen
   | t0 :: rest =>
-    let mut i ← publishLane L t0 execCore 0
+    let mut i ← publishLane t0 execCore 0
     for t in rest do
-      if !lanesAgree L t0 t execCore then
-        i ← publishLane L t execCore i
+      if !(← lanesAgreeNow t0 t execCore) then
+        i ← publishLane t execCore i
     Concurrency.shootdownPublishCommit i gen
 
 /-- The initiator's own broadcast TLBIs for what it owes: the first target's
 lane, then every lane that differs from it (the same cover as
 `publishShootdownLanes`). -/
-def tlbiShootdownLanes (domain : Concurrency.SharingDomain) (L : Architecture.ShootdownLanes)
-    (execCore : CoreId) : BaseIO Unit := do
+def tlbiShootdownLanes (domain : Concurrency.SharingDomain) (execCore : CoreId) :
+    BaseIO Unit := do
   match Architecture.shootdownTargets execCore with
   | [] => pure ()
   | t0 :: rest =>
-    tlbiLane domain L t0 execCore
+    tlbiLane domain t0 execCore
     for t in rest do
-      if !lanesAgree L t0 t execCore then
-        tlbiLane domain L t execCore
+      if !(← lanesAgreeNow t0 t execCore) then
+        tlbiLane domain t execCore
 
 /-- **WS-SM SM7.B (the live round runtime)**: complete the shootdown
 round(s) a syscall commit posted — the runtime realisation of plan
@@ -395,12 +408,14 @@ conjunct has to be carried rather than fall out:
 is the statement for this transition, resting on the per-core handler and
 its fold.
 
-The lanes are read from a state value that is dead before the catch-up
-commits, so the catch-up empties the state's own lanes in place. -/
+The lanes are read a word at a time off the state in its cell
+(`laneWordNow`, `lanesAgreeNow`): each read puts the state back before its word
+is used, so the round holds nothing that shares the state, and the catch-up
+empties the state's own lanes in place. -/
 def completeShootdownRounds (execCore : Concurrency.CoreId) : BaseIO Unit := do
-  let st ← Platform.FFI.getKernelState
-  let lanes := st.tlbShootdown.lanes
-  if !Architecture.shootdownPostedBy st execCore then
+  let posted ← Platform.FFI.modifyGetKernelState fun st =>
+    (Architecture.shootdownPostedBy st execCore, st)
+  if !posted then
     pure ()
   else do
     acquireShootdownRoundLockServicingSelf execCore
@@ -446,7 +461,7 @@ def completeShootdownRounds (execCore : Concurrency.CoreId) : BaseIO Unit := do
     -- `dsb ish` in `sendSgiToCore` (SM1.F.8) orders this publish before any
     -- target can take the SGI.  There is no ack reset to race — see the
     -- header.
-    publishShootdownLanes lanes execCore roundGen
+    publishShootdownLanes execCore roundGen
     -- One CORE_IRQ_READY snapshot per round (the IRQ-serviceable set,
     -- not the CORE_READY release handshake — PR #839 review P1;
     -- bring-up never overlaps a round per the SM7.A P1 contract, so the
@@ -455,7 +470,7 @@ def completeShootdownRounds (execCore : Concurrency.CoreId) : BaseIO Unit := do
     for c in Architecture.shootdownTargets execCore do
       if Concurrency.coreOnlineInMask onlineMask c then
         Concurrency.sendSgiToCore c .tlbShootdownReq
-    tlbiShootdownLanes shootdownSharingDomain lanes execCore
+    tlbiShootdownLanes shootdownSharingDomain execCore
     -- PR #854 review: the wait is driven by **this round's** `onlineMask`,
     -- the same snapshot the SGI loop targeted, not by a fresh
     -- `CORE_IRQ_READY` read on the Rust side.  A secondary that publishes
@@ -539,11 +554,12 @@ catch-up: everything the round does sits behind the lanes' test
 inertness of the runtime bracket at the definition level; the trace fixture's
 byte-identity rests on it. -/
 theorem completeShootdownRounds_nil (execCore : Concurrency.CoreId) :
-    ∃ round : SystemState → BaseIO Unit,
+    ∃ round : BaseIO Unit,
       completeShootdownRounds execCore =
         (do
-          let st ← Platform.FFI.getKernelState
-          if !Architecture.shootdownPostedBy st execCore then pure () else round st) :=
+          let posted ← Platform.FFI.modifyGetKernelState fun st =>
+            (Architecture.shootdownPostedBy st execCore, st)
+          if !posted then pure () else round) :=
   ⟨_, rfl⟩
 
 /-- **WS-LS LS2.4: the syscall seam's bracket.**
@@ -785,19 +801,40 @@ has three words read that the step never uses. -/
     | none => 0
   else 0
 
+/-- Where thread `k`'s receive-path words sit, when its IPC buffer resolves. -/
+@[inline] def receivePathPAddr? (st : SystemState) (k : UInt64) : Option SeLe4n.PAddr :=
+  match st.getTcb? ⟨k⟩ with
+  | some rtcb =>
+    Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
+      (Architecture.IpcBufferRead.lookupIPCBuffer true st rtcb)
+      Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord
+  | none => none
+
 /-- **The receive-path words read from RAM** (`receiveSlot?` reads them): the
 receiver's `receive_cnode`, `receive_index` and `receive_depth`, three adjacent
 words of its IPC buffer, so one page (`ipcBufferWords_within_alignment`),
 captured into the core's buffer from pair `idx` as one run; the next free pair
-is answered.  A receiver whose buffer does not resolve has none read. -/
-@[inline] def captureReceivePath (st : SystemState) (rtcb : TCB) (idx : UInt64) : BaseIO UInt64 :=
-  match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
-      (Architecture.IpcBufferRead.lookupIPCBuffer true st rtcb)
-      Architecture.IpcBufferRead.ipcBufferReceiveCNodeWord with
-  | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx pa.word 3
+is answered.  A receiver whose buffer does not resolve has none read.
+Thread `k`'s words are looked up off the state in its cell, whether they resolve
+and then where, each answered as a scalar, so the state goes back sharing
+nothing. -/
+@[inline] def captureReceivePath (k idx : UInt64) : BaseIO UInt64 := do
+  let resolves ← Platform.FFI.modifyGetKernelState fun st => ((receivePathPAddr? st k).isSome, st)
+  if resolves then do
+    let pa ← Platform.FFI.modifyGetKernelState fun st =>
+      (((receivePathPAddr? st k).map SeLe4n.PAddr.word).getD 0, st)
+    Platform.FFI.ffiCaptureUserWords idx pa 3
     pure (idx + 3)
-  | none => pure idx
+  else pure idx
+
+/-- Where thread `k`'s `caps_or_badges` words sit, when its IPC buffer
+resolves. -/
+@[inline] def senderCapAddrsPAddr? (st : SystemState) (k : UInt64) : Option SeLe4n.PAddr :=
+  match st.getTcb? ⟨k⟩ with
+  | some stcb =>
+    Architecture.IpcBufferRead.capsWordPAddrIn?
+      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb) 0
+  | none => none
 
 /-- **The extra-capability addresses read from RAM** (`senderExtraCapAddrs`
 reads them): the first `extraCaps` of a sender's `caps_or_badges` words, the
@@ -809,18 +846,19 @@ Out of line: the entry calls it for its caller and for the sender a receive
 takes, so one copy serves both, and the constants it reads belong to a function
 the entry reaches.  Inlined, the compiler hoisted those constants under this
 declaration's name, which then outlived the inlining in the linked image.  Its
-arguments and answer are scalars, so the call builds nothing. -/
-def captureSenderCapAddrs (st : SystemState) (stcb : TCB) (msgInfo : UInt64)
-    (idx : UInt64) : BaseIO UInt64 :=
+arguments and answer are scalars, so the call builds nothing, and thread `k`'s
+buffer is looked up off the state in its cell, answered as scalars, so the
+state goes back sharing nothing. -/
+def captureSenderCapAddrs (k msgInfo idx : UInt64) : BaseIO UInt64 := do
   let count := (msgInfo >>> 7) &&& 0x3
   if count == 0 then pure idx else
-  match Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
-      (Architecture.IpcBufferRead.lookupIPCBuffer false st stcb)
-      (Architecture.IpcBufferRead.ipcBufferCapsOrBadgesWord 0) with
-  | some pa => do
-    Platform.FFI.ffiCaptureUserWords idx pa.word count
+  let resolves ← Platform.FFI.modifyGetKernelState fun st => ((senderCapAddrsPAddr? st k).isSome, st)
+  if resolves then do
+    let pa ← Platform.FFI.modifyGetKernelState fun st =>
+      (((senderCapAddrsPAddr? st k).map SeLe4n.PAddr.word).getD 0, st)
+    Platform.FFI.ffiCaptureUserWords idx pa count
     pure (idx + count)
-  | none => pure idx
+  else pure idx
 
 /-- **WS-ZA ZA5.2: the overflow words a receive reads from the sender it takes**
 (`rendezvousSenderCode`): that sender's slots, cut to the length in its saved
@@ -836,6 +874,33 @@ noncomputable def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n
         (readRegWord stcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg)
     | none => []
 
+/-- The first slot at or after `i`, below `stop`, of thread `k`'s overflow that
+resolves (`nextResolvedSlotW`); `stop` when none does or `k` names no thread. -/
+@[inline] def overflowRunStart (st : SystemState) (k stop i : UInt64) : UInt64 :=
+  match st.getTcb? ⟨k⟩ with
+  | some tcb => Architecture.IpcBufferRead.nextResolvedSlotW st tcb i (stop - i)
+  | none => stop
+
+/-- The address of slot `s` of thread `k`'s overflow; `0` when it does not
+resolve, which `overflowRunLength` then reports as an empty run. -/
+@[inline] def overflowRunAddr (st : SystemState) (k s : UInt64) : UInt64 :=
+  match st.getTcb? ⟨k⟩ with
+  | some tcb =>
+    match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
+    | some pa => pa.word
+    | none => 0
+  | none => 0
+
+/-- The length of the run of thread `k`'s overflow slots starting at slot `s`
+(`runExtentW`), at least `1`; `0` when slot `s` does not resolve. -/
+@[inline] def overflowRunLength (st : SystemState) (k stop s : UInt64) : UInt64 :=
+  match st.getTcb? ⟨k⟩ with
+  | some tcb =>
+    match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
+    | some pa => Architecture.IpcBufferRead.runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1))
+    | none => 0
+  | none => 0
+
 /-- **WS-BP BP7.8 (batched at the `v0.36.47` audit; into the core's buffer at
 WS-ZA ZA5.2): read a thread's overflow slots from RAM**, run by run, into the
 executing core's entry-word buffer from pair `idx`, answering the next free
@@ -846,19 +911,24 @@ run lengths stay far below `2 ^ 32`) and which `overflowRuns` runs on
 handed to the HAL (`ffiCaptureUserWords`) where that one conses it onto a list,
 so the runs read are the runs `expandRuns_overflowRuns` proves are the slots
 the decode reads, and `overflowRuns_within_page` proves the HAL never refuses.
-Every argument and answer is a scalar, so nothing is allocated. -/
-def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop fuel i idx : UInt64) :
-    BaseIO UInt64 :=
+Every argument and answer is a scalar, so nothing is allocated, and each step
+reads the run off the state in its cell (`overflowRunStart`, `overflowRunLength`,
+`overflowRunAddr`), answered as scalars, so the state goes back sharing nothing.
+The step's reads see one state: the kernel-entry lock serialises every entry,
+and the capture writes no state. -/
+def captureOverflowRuns (k stop fuel i idx : UInt64) : BaseIO UInt64 :=
   if _hf : fuel = 0 then pure idx
-  else
-    let s := Architecture.IpcBufferRead.nextResolvedSlotW st tcb i (stop - i)
-    if s < stop then
-      match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
-      | some pa => do
-        let len := Architecture.IpcBufferRead.runExtentW st tcb pa.word (s + 1) 1 (stop - (s + 1))
-        Platform.FFI.ffiCaptureUserWords idx pa.word len
-        captureOverflowRuns st tcb stop (fuel - 1) (s + len) (idx + len)
-      | none => pure idx
+  else do
+    let s ← Platform.FFI.modifyGetKernelState fun st =>
+      (overflowRunStart st k stop i, st)
+    if s < stop then do
+      let len ← Platform.FFI.modifyGetKernelState fun st =>
+        (overflowRunLength st k stop s, st)
+      if len = 0 then pure idx else do
+        let pa ← Platform.FFI.modifyGetKernelState fun st =>
+          (overflowRunAddr st k s, st)
+        Platform.FFI.ffiCaptureUserWords idx pa len
+        captureOverflowRuns k stop (fuel - 1) (s + len) (idx + len)
     else pure idx
   termination_by fuel.toNat
   decreasing_by
@@ -866,6 +936,28 @@ def captureOverflowRuns (st : SystemState) (tcb : TCB) (stop fuel i idx : UInt64
       rw [SeLe4n.Model.SlotOccupancy.toNat_sub_one _hf]
       have : fuel.toNat ≠ 0 := fun e => _hf (UInt64.toNat_inj.mp (by simpa using e))
       omega
+
+/-- The thread current on core `execCore`, as its code, when it has a TCB; `0`
+otherwise, and the entry then captures nothing. -/
+@[inline] def entryCallerCode (st : SystemState) (execCore : CoreId) : UInt64 :=
+  match st.scheduler.currentOnCore execCore with
+  | some tid => if (st.getTcb? tid).isSome then tid.word else 0
+  | none => 0
+
+/-- The operation thread `k`'s trapped words select (`operationCodeOfWords`),
+as the capture keys on it; `0` when `k` names no thread. -/
+@[inline] def entryOperationCode (st : SystemState) (k : UInt64) (syscallId : UInt32)
+    (capWord msgInfo : UInt64) : UInt32 :=
+  match st.getTcb? ⟨k⟩ with
+  | some tcb =>
+    (operationCodeOfWords st tcb (Syscall.wordOfNumber syscallId) capWord msgInfo).toUInt32
+  | none => 0
+
+/-- Thread `k`'s saved message-info word; `0` when `k` names no thread. -/
+@[inline] def threadMsgInfoWord (st : SystemState) (k : UInt64) : UInt64 :=
+  match st.getTcb? ⟨k⟩ with
+  | some tcb => readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg
+  | none => 0
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -899,43 +991,32 @@ overflow reads nothing.
 word is built: the entry allocates nothing for its overflow words. -/
 @[inline] def captureEntryWords (execCore : CoreId) (syscallId : UInt32)
     (capWord msgInfo replyWord : UInt64) : BaseIO UInt64 := do
-  let st ← Platform.FFI.getKernelState
-  match st.scheduler.currentOnCore execCore with
-  | none => pure 0
-  | some tid =>
-    match st.getTcb? tid with
-    | none => pure 0
-    | some tcb =>
-      -- WS-SX SX7.2: the operation the trapped words select (seL4's
-      -- `handleSyscall` then `decodeInvocation` / `handleRecv`), read from the
-      -- frame before it is saved, on the state the step runs on; the captures
-      -- below are keyed on it, as the step's decode is
-      let opCode := (operationCodeOfWords st tcb (Syscall.wordOfNumber syscallId) capWord
-        msgInfo).toUInt32
-      let stop := Architecture.IpcBufferRead.overflowStopW msgInfo
-      let n0 ← captureOverflowRuns st tcb stop stop 0 0
-      let n1 ← captureSenderCapAddrs st tcb msgInfo n0
-      let ks := rendezvousSenderCode st tid opCode capWord
-      let n ← if ks = 0 then pure n1 else
-          match st.getTcb? ⟨ks⟩ with
-          | some stcb =>
-            let sInfo := readRegWord stcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg
-            let sstop := Architecture.IpcBufferRead.overflowStopW sInfo
-            let n2 ← captureOverflowRuns st stcb sstop sstop 0 n1
-            captureSenderCapAddrs st stcb sInfo n2
-          | none => pure n1
-      let kr := transferReceiverCode st tid opCode capWord
-      let n3 ← if kr = 0 then pure n else
-          match st.getTcb? ⟨kr⟩ with
-          | some rtcb => captureReceivePath st rtcb n
-          | none => pure n
-      -- A reply-receive's reply leg transfers into the caller it answers: that
-      -- caller's receive path, the entry's second.
-      let k := replyRecvAnsweredCallerCode st tid opCode replyWord
-      if k = 0 then pure n3 else
-        match st.getTcb? ⟨k⟩ with
-        | some rtcb => captureReceivePath st rtcb n3
-        | none => pure n3
+  let tidW ← Platform.FFI.modifyGetKernelState fun st => (entryCallerCode st execCore, st)
+  if tidW = 0 then pure 0 else do
+    -- WS-SX SX7.2: the operation the trapped words select (seL4's
+    -- `handleSyscall` then `decodeInvocation` / `handleRecv`), read from the
+    -- frame before it is saved, on the state the step runs on; the captures
+    -- below are keyed on it, as the step's decode is
+    let opCode ← Platform.FFI.modifyGetKernelState fun st =>
+      (entryOperationCode st tidW syscallId capWord msgInfo, st)
+    let stop := Architecture.IpcBufferRead.overflowStopW msgInfo
+    let n0 ← captureOverflowRuns tidW stop stop 0 0
+    let n1 ← captureSenderCapAddrs tidW msgInfo n0
+    let ks ← Platform.FFI.modifyGetKernelState fun st =>
+      (rendezvousSenderCode st ⟨tidW⟩ opCode capWord, st)
+    let n ← if ks = 0 then pure n1 else do
+        let sInfo ← Platform.FFI.modifyGetKernelState fun st => (threadMsgInfoWord st ks, st)
+        let sstop := Architecture.IpcBufferRead.overflowStopW sInfo
+        let n2 ← captureOverflowRuns ks sstop sstop 0 n1
+        captureSenderCapAddrs ks sInfo n2
+    let kr ← Platform.FFI.modifyGetKernelState fun st =>
+      (transferReceiverCode st ⟨tidW⟩ opCode capWord, st)
+    let n3 ← if kr = 0 then pure n else captureReceivePath kr n
+    -- A reply-receive's reply leg transfers into the caller it answers: that
+    -- caller's receive path, the entry's second.
+    let k ← Platform.FFI.modifyGetKernelState fun st =>
+      (replyRecvAnsweredCallerCode st ⟨tidW⟩ opCode replyWord, st)
+    if k = 0 then pure n3 else captureReceivePath k n3
 
 /-- **The context the syscall entry dispatches on, or the outcome it answers
 without one.**  An `SVC` handler always publishes its frame before it

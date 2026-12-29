@@ -1869,6 +1869,17 @@ fn reschedule_sgi_handler(_intid: u8, _source_cpu: u8) {
     let _ = core_id;
 }
 
+/// **A PE that left a thread's address space while servicing a shootdown round
+/// takes its translation back here** (`v0.38.2`): the reschedule entry, as the
+/// `.reschedule` SGI's handler takes it, whose restore installs what the core's
+/// current thread may run under now.  A thread whose root the round retired
+/// gets the global address space; any other gets its own root, so a full
+/// flush, which evicts every thread's, never resumes a live thread under the
+/// boot tables.  Called from the round's SGI handler after it acknowledged.
+pub(crate) fn reschedule_after_translation_eviction() {
+    reschedule_sgi_handler(RESCHEDULE_INTID, 0);
+}
+
 /// **WS-ZA ZA6.1**: the `.reschedule` SGI's entry, as its handler takes it,
 /// for the allocation exerciser, which measures it on the boot core.
 #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]

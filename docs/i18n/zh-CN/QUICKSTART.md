@@ -123,7 +123,7 @@ seLe4n 按分层契约组织，从底层基础到顶层 API：
 1. [`docs/DEVELOPMENT.md`](../../DEVELOPMENT.md) —— 日常开发流程与 PR 检查清单
 2. [`docs/gitbook/README.md`](../../gitbook/README.md) —— 完整手册（架构详解、证明体系、硬件路径）
 3. [`docs/spec/SELE4N_SPEC.md`](../../spec/SELE4N_SPEC.md) —— 项目规格说明与里程碑
-4. [`docs/codebase_map.json`](../../codebase_map.json) —— 机器可读的模块与声明清单
+4. `docs/codebase_map.json` (generated) —— 机器可读的模块与声明清单
 5. [`CONTRIBUTING.md`](CONTRIBUTING.md) —— 贡献指南
 
 ## 常见问题

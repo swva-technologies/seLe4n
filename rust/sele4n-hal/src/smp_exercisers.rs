@@ -133,6 +133,12 @@ pub const COMMAND_EXIT_GATE: u32 = 7;
 /// The result is `1` when released, `0` on the timeout.
 pub const COMMAND_HOLD: u32 = 8;
 
+/// Run under ASID `arg` and hold as [`COMMAND_HOLD`] does, servicing every
+/// shootdown round through the round's own SGI handler meanwhile
+/// ([`hold_under_asid`]).  The result is the ASID `TTBR0_EL1` carries at the
+/// release, after which the core takes the kernel's translation back.
+pub const COMMAND_HOLD_UNDER_ASID: u32 = 9;
+
 /// Raised by a core entering [`COMMAND_HOLD`]'s wait.
 pub static HOLD_ENTERED: AtomicBool = AtomicBool::new(false);
 /// Raised by the boot core to end [`COMMAND_HOLD`]'s wait.
@@ -779,8 +785,40 @@ fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
                 core::hint::spin_loop();
             }
         }
+        COMMAND_HOLD_UNDER_ASID => hold_under_asid(core, arg),
         _ => u64::MAX,
     }
+}
+
+/// **A remote core running under a thread's ASID while another core's round
+/// retires it** ([`COMMAND_HOLD_UNDER_ASID`]).  `TTBR0_EL1` takes the boot
+/// tables tagged with ASID `asid`, which is what a core still holding a
+/// thread's root looks like to the round's handler: it decides from the ASID
+/// field alone.  The core then holds, its IRQs masked, and services each round
+/// it owes through `tlb_shootdown_req_handler`, the handler the round's SGI
+/// runs, so the round's acknowledgment and any restore it takes are the
+/// handler's own.  The result is the ASID `TTBR0_EL1` carries at the release.
+fn hold_under_asid(core: usize, asid: u64) -> u64 {
+    crate::registers::write_ttbr0_el1(crate::mmu::boot_ttbr0_value() | (asid << 48));
+    crate::barriers::isb();
+    HOLD_ENTERED.store(true, Ordering::Release);
+    let start = crate::timer::read_counter();
+    let timeout = command_timeout_ticks();
+    while !HOLD_RELEASED.load(Ordering::Acquire)
+        && crate::timer::read_counter().saturating_sub(start) < timeout
+    {
+        let owed = crate::shootdown::current_generation_in(&crate::shootdown::SHOOTDOWN_OPS);
+        if crate::shootdown::acked_gen_in_slice(&crate::shootdown::SHOOTDOWN_ACK, core) < owed {
+            crate::shootdown::tlb_shootdown_req_handler(
+                crate::shootdown::TLB_SHOOTDOWN_REQ_INTID,
+                0,
+            );
+        }
+        core::hint::spin_loop();
+    }
+    let running = crate::registers::read_ttbr0_el1() >> 48;
+    crate::user_translation::install_translation(crate::user_translation::Translation::Kernel);
+    running
 }
 
 /// The agent SGI's handler: service the executing core's slot.
@@ -1096,9 +1134,10 @@ fn shootdown_stress() -> bool {
     pass
 }
 
-/// How many drivers this image runs: the four of BP8.4 on every image, and
-/// the per-core counter check on the image that links the kernel (BP8.5).
-const DRIVER_COUNT: u32 = if cfg!(feature = "hw_target") { 7 } else { 5 };
+/// How many drivers this image runs: the four of BP8.4 and the remote stall
+/// on every image, and on the image that links the kernel the per-core
+/// counter check (BP8.5), the allocation gate and the state cell's check.
+const DRIVER_COUNT: u32 = if cfg!(feature = "hw_target") { 8 } else { 5 };
 
 /// How long the boot core waits for every PE to become IRQ-serviceable: one
 /// second of the counter.
@@ -1168,6 +1207,10 @@ pub fn run_on_boot_core(smp_enabled: bool) {
     // The remote-core stall's protocol between the boot core and each
     // secondary, last, so its extra SGIs reach no counter a driver above reads.
     tally("remote-stall", remote_stall());
+    // Last: every entry the drivers above made, on every core, has been read.
+    if let Some(ok) = state_exclusive() {
+        tally("state-exclusive", ok);
+    }
     crate::kprintln_fmt!("[smp-test] exercisers: {passed} passed, {failed} failed");
 }
 
@@ -1961,9 +2004,15 @@ const fn receive_path(name: &'static str, buffer: u64, words: [u64; 3]) -> Round
 /// at the release, once the core has entered the wait.
 #[cfg(feature = "hw_target")]
 fn hold_core(core: usize) -> Option<u64> {
+    hold_core_with(core, COMMAND_HOLD, 0)
+}
+
+/// [`hold_core`] with hold command `code` and its argument.
+#[cfg(feature = "hw_target")]
+fn hold_core_with(core: usize, code: u32, arg: u64) -> Option<u64> {
     HOLD_RELEASED.store(false, Ordering::Release);
     HOLD_ENTERED.store(false, Ordering::Release);
-    let sequence = agent_issue_in(&AGENTS, core, COMMAND_HOLD, 0);
+    let sequence = agent_issue_in(&AGENTS, core, code, arg);
     crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
     let start = crate::timer::read_counter();
     let timeout = command_timeout_ticks();
@@ -2464,16 +2513,15 @@ const AUDIT_SLOT: u64 = COPY_SLOT;
 #[cfg(feature = "hw_target")]
 const IRQ_CONTROL_SLOT: u64 = 20;
 /// The root task's capability to ASID pool 0 (`Exerciser.asidPoolSlot`, WS-SX
-/// SX53.2 part 3): a retype window's slot past the empty slots the refusal and
-/// walk scenarios name, deleted ([`DELETE_ASID_POOL`]) after the lifecycle
-/// scenario assigns its carved roots and before the windows run.
+/// SX53.2 part 3): below the retype windows' slots, kept for the whole run as
+/// a root task keeps its own pool's capability, and deleted last
+/// ([`DELETE_ASID_POOL`]), which retires pool 0 (WS-SX SX53.4).
 #[cfg(feature = "hw_target")]
-const ASID_POOL_SLOT: u64 = 53;
+const ASID_POOL_SLOT: u64 = 36;
 /// The root task's capability to the pool its boot takes and binds nothing in
 /// (`Exerciser.emptyAsidPoolSlot`, to `Exerciser.emptyBootAsidPool`): a retype
 /// window's slot no earlier scenario names, deleted
-/// ([`DELETE_EMPTY_ASID_POOL`]) with [`ASID_POOL_SLOT`]'s before the windows
-/// run.
+/// ([`DELETE_EMPTY_ASID_POOL`]) before the windows run.
 #[cfg(feature = "hw_target")]
 const EMPTY_ASID_POOL_SLOT: u64 = 56;
 /// The root task's ASID-control capability (`Exerciser.asidControlSlot`, WS-SX
@@ -2482,21 +2530,6 @@ const EMPTY_ASID_POOL_SLOT: u64 = 56;
 /// capabilities before the windows run.
 #[cfg(feature = "hw_target")]
 const ASID_CONTROL_SLOT: u64 = 57;
-/// The root task's capability to the untyped the exerciser makes its ASID
-/// pools from (`Exerciser.poolUntypedSlot`, WS-SX SX53.2 part 8): a retype
-/// window's slot no other scenario names, deleted ([`POOL_UNTYPED_DELETES`])
-/// before the windows run.  A pool object outlives its capability until part
-/// 10 wires its retire, so the untyped a pool is carved from can never be
-/// reset afterwards; the pools are made from this untyped, which nothing else
-/// carves from, so the root task's untyped stays resettable.
-#[cfg(feature = "hw_target")]
-const POOL_UNTYPED_SLOT: u64 = 58;
-/// The slot of the pool untyped's first carve, an endpoint made once and
-/// unmeasured ([`POOL_ANCHOR_CARVE`]) and kept until the windows: while it
-/// lives the untyped has a derivation child, so each run's carve from it
-/// continues at its free index and is never a reset over the pools.
-#[cfg(feature = "hw_target")]
-const POOL_ANCHOR_SLOT: u64 = 59;
 /// The rights the boot gives the interrupt-control capability (`write` alone,
 /// `Capability.irqControl`), as a mint's rights word.
 #[cfg(feature = "hw_target")]
@@ -2585,9 +2618,6 @@ const EMPTY_ASID_POOL_CAP: u64 = cap_address(EMPTY_ASID_POOL_SLOT);
 const ASID_CONTROL_CAP: u64 = cap_address(ASID_CONTROL_SLOT);
 #[cfg(feature = "hw_target")]
 const UNTYPED_CAP: u64 = cap_address(UNTYPED_SLOT);
-/// [`POOL_UNTYPED_SLOT`]'s capability address.
-#[cfg(feature = "hw_target")]
-const POOL_UNTYPED_CAP: u64 = cap_address(POOL_UNTYPED_SLOT);
 #[cfg(feature = "hw_target")]
 const UPPER_UNTYPED_CAP: u64 = cap_address(UPPER_UNTYPED_SLOT);
 #[cfg(feature = "hw_target")]
@@ -17955,7 +17985,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         ),
         // WS-SX SX53.2 part 8: the child untyped's capability deleted, which
         // retires it, and a pool-sized untyped carved in its place from the
-        // untyped the pools are made from ([`POOL_UNTYPED_SLOT`]).
+        // root task's untyped.
         invocation(
             "child-untyped-delete",
             CSPACE_DELETE,
@@ -17964,7 +17994,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         ),
         retype(
             "untyped-retype-pool-untyped",
-            POOL_UNTYPED_CAP,
+            UNTYPED_CAP,
             [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FRAME_SLOT],
             ROOT_IPC_BUFFER,
         ),
@@ -17973,9 +18003,9 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         // first free slot (a carve of the pool object's own cells, part 8);
         // the same call again is refused `RevokeFirst`, the pool's capability
         // now the untyped's derivation child (`ensureNoChildren`), before the
-        // occupied destination is read.  The pool's capability is deleted;
-        // the pool object stays in the ASID table (SX53.4), and no untyped
-        // records it.
+        // occupied destination is read.  The pool's capability is deleted,
+        // which runs seL4's `deleteASIDPool` (WS-SX SX53.4): the pool leaves
+        // the ASID table and its untyped, which is then deleted and retired.
         RoundTrip {
             returns: Some((0, [None; 4])),
             ..asid_control_make_pool("asid-control-make-pool", FRAME_CAP, MOVE_SLOT)
@@ -19641,13 +19671,12 @@ const ASID_POOL_ASSIGN_SCENARIO: [RoundTrip; 2] = [
         )
     },
 ];
-/// **The pool capability's delete**, measured, after the lifecycle scenario
-/// (whose carved roots it assigns) and before the windows: it must succeed (an
-/// empty frame), so the slot the windows carve into is empty again; a pool
-/// capability retires nothing (`capabilityRetiresNothing`).  Like every
-/// measured round trip it runs twice: the first call deletes the capability,
-/// the second deletes the slot it left empty, which seL4 also answers with
-/// success.
+/// **Pool 0's capability deleted, last** (WS-SX SX53.4): the root task's own
+/// pool's last capability, so its delete is seL4's `deleteASIDPool` and
+/// retires pool 0 (every ASID it binds released, the table's slot freed, the
+/// pool object erased, no root written).  Measured and run twice: the first
+/// call retires the pool, the second deletes the slot it left empty, which
+/// seL4 also answers with success.
 #[cfg(feature = "hw_target")]
 const DELETE_ASID_POOL: RoundTrip = RoundTrip {
     returns: Some((0, [None; 4])),
@@ -19658,9 +19687,339 @@ const DELETE_ASID_POOL: RoundTrip = RoundTrip {
         [ASID_POOL_SLOT, 0, 0, 0],
     )
 };
-/// **The empty pool's capability delete**, measured, beside
-/// [`DELETE_ASID_POOL`] and for the same reason: the windows carve into its
-/// slot.
+/// `KernelError.asidNotBound`'s discriminant (`sele4n-types`), seL4's
+/// `FailedLookup` from `findVSpaceForASID` for an ASID whose pool is gone.
+#[cfg(feature = "hw_target")]
+const ASID_NOT_BOUND: u64 = 9;
+/// The stale-root scenario's page table, carved unmeasured into the windows'
+/// first slot, which no scenario holds at the end of the run.
+#[cfg(feature = "hw_target")]
+const STALE_ROOT_TABLE_CARVE: RoundTrip = retype(
+    "stale-root-retype-page-table",
+    UNTYPED_CAP,
+    [PAGE_TABLE_TYPE, CNODE_CAP, WINDOW_FIRST_SLOT],
+    ROOT_IPC_BUFFER,
+);
+/// **A table map into the stale root**, measured: refused `asidNotBound`
+/// with no payload (seL4's `findVSpaceForASID` check: the root keeps its ASID,
+/// which binds nothing once its pool is gone), and nothing written.
+#[cfg(feature = "hw_target")]
+const STALE_ROOT_TABLE_MAP: RoundTrip = RoundTrip {
+    returns: refused_with(ASID_NOT_BOUND, 0, [None; 4]),
+    ..page_table_map(
+        "stale-root-page-table-map",
+        cap_address(WINDOW_FIRST_SLOT),
+        VSPACE_CAP,
+        ROOT_IPC_BUFFER,
+    )
+};
+/// **The refused table's capability deleted**, measured: the table was never
+/// installed, so the delete succeeds and retires it.
+#[cfg(feature = "hw_target")]
+const STALE_ROOT_TABLE_DELETE: RoundTrip = RoundTrip {
+    returns: Some((0, [None; 4])),
+    ..invocation(
+        "stale-root-page-table-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [WINDOW_FIRST_SLOT, 0, 0, 0],
+    )
+};
+/// **A frame unmapped through the stale root**, measured: the root task's IPC
+/// buffer frame, whose leaf the stale root still holds.  seL4's `unmapPage`
+/// finds no address space for the ASID and returns, so the unmap succeeds,
+/// the capability forgets its mapping and the root is not written.
+#[cfg(feature = "hw_target")]
+const STALE_ROOT_FRAME_UNMAP: RoundTrip = RoundTrip {
+    returns: Some((0, [None; 4])),
+    ..page_unmap("stale-root-frame-unmap", ROOT_IPC_BUFFER_FRAME_CAP)
+};
+
+/// **WS-SX SX53.4: seL4's stale root, on the hardware**, the last scenario,
+/// after everything that maps into the root task's address space: pool 0's
+/// capability deleted ([`DELETE_ASID_POOL`]), which retires pool 0, so the
+/// root task's address space keeps its ASID and is stale; a page table
+/// carved, its map into that root refused `asidNotBound`
+/// ([`STALE_ROOT_TABLE_MAP`]), the table's capability deleted, and a frame
+/// whose leaf the root still holds unmapped ([`STALE_ROOT_FRAME_UNMAP`]).
+/// Each measured trip runs twice, first call and steady state, and each
+/// reading must be 0.
+#[cfg(feature = "hw_target")]
+fn stale_root_after_pool_delete() -> bool {
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        if heap_allocations_round_trip(&DELETE_ASID_POOL, which) != Some(true) {
+            return false;
+        }
+    }
+    if !unmeasured(
+        &STALE_ROOT_TABLE_CARVE,
+        "the stale root's page table could not be carved",
+    ) {
+        return false;
+    }
+    for trip in [
+        &STALE_ROOT_TABLE_MAP,
+        &STALE_ROOT_TABLE_DELETE,
+        &STALE_ROOT_FRAME_UNMAP,
+    ] {
+        for first in [true, false] {
+            let which = if first { " (first call)" } else { "" };
+            if heap_allocations_round_trip(trip, which) != Some(true) {
+                return false;
+            }
+        }
+    }
+    true
+}
+/// The VSpace roots [`fill_empty_pool`] assigns into the pool the boot left
+/// empty before its delete: past 128, so the release crosses every power of
+/// two up to the pool's first 129 entries.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_FILL_ROOTS: u64 = 129;
+/// The root slots each batch of [`fill_empty_pool`] carves its roots into: the
+/// windows' slots before the refusal and walk scenarios' (37 to 47), empty
+/// whenever no window scenario runs.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_FILL_BATCH: u64 = 11;
+/// The CNode the filled roots' capabilities are kept in, a radix-8 CNode
+/// carved into the root slot pool 0's capability left (53), so the roots
+/// outlive the root slots each batch reuses.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_FILL_CNODE_SLOT: u64 = 53;
+/// The fill CNode's type word: a CNode of radix 8, room for every root.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_FILL_CNODE_TYPE: u64 = 3 + (8 << 8);
+
+/// Issue `trip` unmeasured and require a success frame, failing the driver
+/// with `why` otherwise.
+#[cfg(feature = "hw_target")]
+fn unmeasured_success(trip: &RoundTrip, why: &str) -> bool {
+    let ok = matches!(
+        dispatch_round_trip(trip).0,
+        Dispatched::Returned(regs) if regs[1] >> 12 < crate::svc_dispatch::ERROR_LABEL_BASE
+    );
+    if !ok {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {}: {why}",
+            trip.name
+        );
+    }
+    ok
+}
+
+/// **WS-SX SX53.4: the pool the boot left empty, filled**, unmeasured, before
+/// its delete ([`DELETE_EMPTY_ASID_POOL`]): [`EMPTY_POOL_FILL_ROOTS`] VSpace
+/// roots, each carved into a root slot, assigned into the pool and moved into
+/// the fill CNode, so the delete's release invalidates that many bound ASIDs
+/// in one syscall and the reading holds the whole release to allocating
+/// nothing.
+#[cfg(feature = "hw_target")]
+fn fill_empty_pool() -> bool {
+    if !unmeasured_success(
+        &retype(
+            "empty-pool-fill-cnode",
+            UNTYPED_CAP,
+            [
+                EMPTY_POOL_FILL_CNODE_TYPE,
+                CNODE_CAP,
+                EMPTY_POOL_FILL_CNODE_SLOT,
+            ],
+            ROOT_IPC_BUFFER,
+        ),
+        "the fill CNode could not be carved",
+    ) {
+        return false;
+    }
+    let mut placed = 0;
+    while placed < EMPTY_POOL_FILL_ROOTS {
+        let count = if EMPTY_POOL_FILL_ROOTS - placed < EMPTY_POOL_FILL_BATCH {
+            EMPTY_POOL_FILL_ROOTS - placed
+        } else {
+            EMPTY_POOL_FILL_BATCH
+        };
+        if !unmeasured_success(
+            &retype_window(
+                "empty-pool-fill-roots",
+                UNTYPED_CAP,
+                [VSPACE_ROOT_TYPE, CNODE_CAP, WINDOW_FIRST_SLOT],
+                count,
+                ROOT_IPC_BUFFER,
+            ),
+            "the fill's roots could not be carved",
+        ) {
+            return false;
+        }
+        for k in 0..count {
+            let slot = WINDOW_FIRST_SLOT + k;
+            if !unmeasured_success(
+                &empty_asid_pool_assign("empty-pool-fill-assign", cap_address(slot)),
+                "a fill root could not be assigned",
+            ) {
+                return false;
+            }
+            let moved = cnode_trip(
+                "empty-pool-fill-move",
+                CSPACE_MOVE,
+                cap_address(EMPTY_POOL_FILL_CNODE_SLOT),
+                CNODE_CAP,
+                [
+                    placed + k,
+                    EMPTY_POOL_FILL_CNODE_TYPE >> 8,
+                    cap_address(slot),
+                    ROOT_DEPTH,
+                ],
+                ROOT_IPC_BUFFER,
+            );
+            if !unmeasured_success(&moved, "a fill root could not be moved") {
+                return false;
+            }
+        }
+        placed += count;
+    }
+    true
+}
+
+/// How many roots [`cnode_delete_evicts_remote_core`] retires in one call: more
+/// than a lane's four slots, so every remote core's lane collapses.
+#[cfg(feature = "hw_target")]
+const ZOMBIE_ROOTS: u64 = 6;
+
+/// The CNode [`cnode_delete_evicts_remote_core`] carves: radix 3, eight slots,
+/// so its delete visits few enough to finish in one call.
+#[cfg(feature = "hw_target")]
+const ZOMBIE_CNODE_TYPE: u64 = 3 + (3 << 8);
+
+/// **A CNode's delete retiring several running address spaces with a remote
+/// core still under one of them** (`v0.38.2`), the path main had before the
+/// pool delete: [`ZOMBIE_ROOTS`] roots carved, assigned from the pool the boot
+/// leaves empty (ASIDs `512` to `517`, the pool being fresh) and moved into a
+/// carved CNode, whose last capability's delete then finalises every slot in
+/// one call (a zombie delete), so one `.aside1` round per root reaches every
+/// remote core's lane and the fifth collapses it to a full flush.  Core 1 holds
+/// under the last root's ASID ([`COMMAND_HOLD_UNDER_ASID`]); the scenario fails
+/// if it still runs under it once the delete has returned.  The pool's entries
+/// are released, so [`fill_empty_pool`] starts again at ASID `512`.
+#[cfg(feature = "hw_target")]
+fn cnode_delete_evicts_remote_core() -> bool {
+    const NAME: &str = "cnode-delete-remote-core";
+    const LAST_ASID: u64 = 512 + ZOMBIE_ROOTS - 1;
+    if !unmeasured_success(
+        &retype(
+            "zombie-cnode",
+            UNTYPED_CAP,
+            [ZOMBIE_CNODE_TYPE, CNODE_CAP, EMPTY_POOL_FILL_CNODE_SLOT],
+            ROOT_IPC_BUFFER,
+        ),
+        "the CNode could not be carved",
+    ) || !unmeasured_success(
+        &retype_window(
+            "zombie-roots",
+            UNTYPED_CAP,
+            [VSPACE_ROOT_TYPE, CNODE_CAP, WINDOW_FIRST_SLOT],
+            ZOMBIE_ROOTS,
+            ROOT_IPC_BUFFER,
+        ),
+        "the roots could not be carved",
+    ) {
+        return false;
+    }
+    for k in 0..ZOMBIE_ROOTS {
+        let slot = WINDOW_FIRST_SLOT + k;
+        if !unmeasured_success(
+            &empty_asid_pool_assign("zombie-assign", cap_address(slot)),
+            "a root could not be assigned",
+        ) || !unmeasured_success(
+            &cnode_trip(
+                "zombie-move",
+                CSPACE_MOVE,
+                cap_address(EMPTY_POOL_FILL_CNODE_SLOT),
+                CNODE_CAP,
+                [k, ZOMBIE_CNODE_TYPE >> 8, cap_address(slot), ROOT_DEPTH],
+                ROOT_IPC_BUFFER,
+            ),
+            "a root could not be moved",
+        ) {
+            return false;
+        }
+    }
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, LAST_ASID) else {
+        crate::kprintln_fmt!("[smp-test] FAIL: {NAME}: core 1 did not enter its hold");
+        return false;
+    };
+    let deleted = unmeasured_success(
+        &invocation(
+            "zombie-cnode-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [EMPTY_POOL_FILL_CNODE_SLOT, 0, 0, 0],
+        ),
+        "the CNode could not be deleted",
+    );
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    deleted && remote_core_left(NAME, LAST_ASID, running)
+}
+
+/// Report whether core 1 left `asid` ([`COMMAND_HOLD_UNDER_ASID`]'s result).
+#[cfg(feature = "hw_target")]
+fn remote_core_left(name: &str, asid: u64, running: Option<u64>) -> bool {
+    match running {
+        Some(now) if now != asid => {
+            crate::kprintln_fmt!("[smp-test] PASS: {name}: core 1 left ASID {asid} (now {now})");
+            true
+        }
+        Some(now) => {
+            crate::kprintln_fmt!(
+                "[smp-test] FAIL: {name}: core 1 still runs under retired ASID {now}"
+            );
+            false
+        }
+        None => {
+            crate::kprintln_fmt!("[smp-test] FAIL: {name}: core 1 did not report");
+            false
+        }
+    }
+}
+
+/// The fill's roots deleted after the pool's delete, unmeasured: each is
+/// stale, so its retire releases no ASID; then the fill CNode itself.
+#[cfg(feature = "hw_target")]
+fn empty_pool_fill_cleanup() -> bool {
+    for i in 0..EMPTY_POOL_FILL_ROOTS {
+        if !unmeasured_success(
+            &invocation(
+                "empty-pool-fill-root-delete",
+                CSPACE_DELETE,
+                cap_address(EMPTY_POOL_FILL_CNODE_SLOT),
+                [i, 0, 0, 0],
+            ),
+            "a fill root could not be deleted",
+        ) {
+            return false;
+        }
+    }
+    unmeasured_success(
+        &invocation(
+            "empty-pool-fill-cnode-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [EMPTY_POOL_FILL_CNODE_SLOT, 0, 0, 0],
+        ),
+        "the fill CNode could not be deleted",
+    )
+}
+
+/// **The empty pool's capability delete**, measured, after the lifecycle
+/// scenario: the windows carve into its slot.  Its last capability, so the
+/// delete retires the pool the boot left empty (WS-SX SX53.4); the second
+/// call deletes the slot it left empty.
 #[cfg(feature = "hw_target")]
 const DELETE_EMPTY_ASID_POOL: RoundTrip = RoundTrip {
     returns: Some((0, [None; 4])),
@@ -19671,9 +20030,43 @@ const DELETE_EMPTY_ASID_POOL: RoundTrip = RoundTrip {
         [EMPTY_ASID_POOL_SLOT, 0, 0, 0],
     )
 };
+/// The ASID of the last root [`fill_empty_pool`] assigns: entry
+/// `EMPTY_POOL_FILL_ROOTS - 1` of the pool in ASID table slot `1`, the pool the
+/// boot leaves empty.  Its round is posted after more than four others to every
+/// remote core, so it reaches them inside a lane collapsed to a full flush.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_LAST_ASID: u64 = 512 + EMPTY_POOL_FILL_ROOTS - 1;
+
+/// **The empty pool's delete with a remote core still running under one of its
+/// ASIDs** (`v0.38.2`): the first call of [`DELETE_EMPTY_ASID_POOL`], measured,
+/// while core 1 holds under [`EMPTY_POOL_LAST_ASID`]
+/// ([`COMMAND_HOLD_UNDER_ASID`]).  The pool binds 129 roots, so each remote
+/// core's lane collapses to one full flush and names none of their ASIDs; core
+/// 1 must leave the address space anyway, because the delete returns every
+/// root's page to its untyped.  It fails if core 1 still runs under the ASID
+/// when the delete has returned.
+#[cfg(feature = "hw_target")]
+fn empty_pool_delete_evicts_remote_core() -> bool {
+    const NAME: &str = "delete-empty-asid-pool-remote-core";
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, EMPTY_POOL_LAST_ASID) else {
+        crate::kprintln_fmt!("[smp-test] FAIL: {NAME}: core 1 did not enter its hold");
+        return false;
+    };
+    let deleted = heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, " (first call)");
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    deleted == Some(true) && remote_core_left(NAME, EMPTY_POOL_LAST_ASID, running)
+}
+
 /// **The ASID-control capability's delete**, measured, beside
-/// [`DELETE_ASID_POOL`] and for the same reason: the windows carve into its
-/// slot.  An ASID-control capability retires nothing.
+/// [`DELETE_EMPTY_ASID_POOL`] and for the same reason: the windows carve into
+/// its slot.  An ASID-control capability retires nothing.
 #[cfg(feature = "hw_target")]
 const DELETE_ASID_CONTROL: RoundTrip = RoundTrip {
     returns: Some((0, [None; 4])),
@@ -19684,35 +20077,6 @@ const DELETE_ASID_CONTROL: RoundTrip = RoundTrip {
         [ASID_CONTROL_SLOT, 0, 0, 0],
     )
 };
-/// **The pool untyped's first carve** (WS-SX SX53.2 part 8), unmeasured and
-/// made once, before the scenarios: an endpoint into [`POOL_ANCHOR_SLOT`],
-/// kept so the untyped always has a derivation child and its later carves are
-/// never a reset over the pools made from it.
-#[cfg(feature = "hw_target")]
-const POOL_ANCHOR_CARVE: RoundTrip = retype(
-    "untyped-retype-pool-anchor",
-    POOL_UNTYPED_CAP,
-    [ENDPOINT_TYPE, CNODE_CAP, POOL_ANCHOR_SLOT],
-    ROOT_IPC_BUFFER,
-);
-/// **The pool untyped's capabilities deleted** (WS-SX SX53.2 part 8),
-/// unmeasured, with the pool capabilities before the windows run, whose slots
-/// they are: its first carve's, then its own.
-#[cfg(feature = "hw_target")]
-const POOL_UNTYPED_DELETES: [RoundTrip; 2] = [
-    invocation(
-        "pool-anchor-delete",
-        CSPACE_DELETE,
-        CNODE_CAP,
-        [POOL_ANCHOR_SLOT, 0, 0, 0],
-    ),
-    invocation(
-        "pool-untyped-capability-delete",
-        CSPACE_DELETE,
-        CNODE_CAP,
-        [POOL_UNTYPED_SLOT, 0, 0, 0],
-    ),
-];
 /// The boot audit capability minted read-only into [`READ_ONLY_AUDIT_SLOT`],
 /// unmeasured, while the root task's IPC buffer holds the mint's fifth word
 /// (after [`PARTNER_SETUP`]); deleted with the boot audit capability.
@@ -21382,9 +21746,6 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             return Some(false);
         }
     }
-    if !unmeasured(&POOL_ANCHOR_CARVE, "the pool untyped's first carve failed") {
-        return Some(false);
-    }
     if !unmeasured(
         &READ_ONLY_AUDIT_MINT,
         "the read-only audit capability was not minted",
@@ -21625,29 +21986,29 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             }
         }
         // WS-SX SX53.2 part 4: the lifecycle scenario's carved roots are
-        // assigned through the pool capability; once it has run, the
-        // capability is deleted so its slot is a retype window's again.
+        // assigned through pool capabilities; once it has run, the empty
+        // pool's and the ASID-control capabilities are deleted.  Pool 0's
+        // capability stays: its delete retires pool 0 (SX53.4), so it runs
+        // last ([`stale_root_after_pool_delete`]).
         if scenario.as_ptr() == LIFECYCLE_SCENARIO.as_ptr() {
-            for first in [true, false] {
-                let which = if first { " (first call)" } else { "" };
-                if heap_allocations_round_trip(&DELETE_ASID_POOL, which) != Some(true) {
-                    return Some(false);
-                }
+            if !cnode_delete_evicts_remote_core() {
+                return Some(false);
             }
-            for first in [true, false] {
-                let which = if first { " (first call)" } else { "" };
-                if heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, which) != Some(true) {
-                    return Some(false);
-                }
+            if !fill_empty_pool() {
+                return Some(false);
+            }
+            if !empty_pool_delete_evicts_remote_core() {
+                return Some(false);
+            }
+            if heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, "") != Some(true) {
+                return Some(false);
+            }
+            if !empty_pool_fill_cleanup() {
+                return Some(false);
             }
             for first in [true, false] {
                 let which = if first { " (first call)" } else { "" };
                 if heap_allocations_round_trip(&DELETE_ASID_CONTROL, which) != Some(true) {
-                    return Some(false);
-                }
-            }
-            for step in POOL_UNTYPED_DELETES.iter() {
-                if !unmeasured(step, "the pool untyped's delete failed") {
                     return Some(false);
                 }
             }
@@ -21760,6 +22121,11 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: no captured word was checked"
         );
+        return Some(false);
+    }
+    // WS-SX SX53.4: pool 0 retired, last, and its root read stale on the
+    // hardware.
+    if !stale_root_after_pool_delete() {
         return Some(false);
     }
     Some(true)
@@ -28730,6 +29096,41 @@ const fn charged_bytes(tag: u64, size_bits: u64) -> u64 {
         (6, 9..=47) => 1 << size_bits,
         _ => 0,
     }
+}
+
+/// The kernel state's cell is the state's only holder at every kernel entry
+/// (`kernel_entry::state_exclusive`): each core's readings, before each entry
+/// takes the state and after it puts it back.  The driver passes when the boot
+/// core and at least one secondary were read and no reading found the value
+/// shared; the host-side gate holds the printed counts to the same.
+#[cfg(feature = "hw_target")]
+fn state_exclusive() -> Option<bool> {
+    let mut ok = true;
+    let mut secondaries = 0usize;
+    for core in 0..crate::kernel_entry::state_exclusive::CORES {
+        let (checked, shared) = crate::kernel_entry::state_exclusive::counts(core);
+        crate::kprintln!(
+            "[smp-test] state-exclusive: core ",
+            core,
+            ": checked=",
+            checked,
+            " shared=",
+            shared
+        );
+        if shared != 0 || (core == 0 && checked == 0) {
+            ok = false;
+        }
+        if core != 0 && checked != 0 {
+            secondaries += 1;
+        }
+    }
+    Some(ok && secondaries != 0)
+}
+
+#[cfg(not(feature = "hw_target"))]
+fn state_exclusive() -> Option<bool> {
+    crate::kprintln!("[smp-test] state-exclusive: not run (no Lean kernel linked)");
+    None
 }
 
 /// The bytes an ASID-control make-pool charges its untyped: the whole untyped,

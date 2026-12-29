@@ -18,7 +18,7 @@
 //! | `smp_enabled`   | bool   | `true`  | Enable SMP secondary-core bring-up.      |
 //! | `smp_max_cores` | usize  | 4       | Upper bound on cores to bring up [0..4]. |
 //!
-//! **The Lean-linked image reads no command line** (since v0.38.6).  There
+//! **The Lean-linked image reads no command line** (since v0.38.7).  There
 //! both options could only halt the boot (the v0.36.2 audit): the boot core's
 //! Phase 7 refuses the topology unless every PE the linked kernel declares
 //! serves the kernel within the bounded window, so `smp_enabled=false` or a

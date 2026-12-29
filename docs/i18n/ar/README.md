@@ -132,7 +132,7 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |
 | **مسارات العمل** | حالة كل مسار عمل مفتوح: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)؛ الفهرس وسجل الديون: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **التدقيقات** | [`docs/audits/`](../../../docs/audits/README.md) — مخرجات التدقيق النشط؛ التدقيقات السابقة مؤرشفة |
-| **خريطة الشيفرة** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — جرد للتصريحات قابل للقراءة آليًا |
+| **خريطة الشيفرة** | `docs/codebase_map.json` (generated) — جرد للتصريحات قابل للقراءة آليًا |
 
 الإصدار الحالي وأرقام الشيفرة في [README الإنجليزي](../../../README.md#current-state).
 
@@ -157,7 +157,7 @@ lake exe sele4n                # run the trace harness
 |----------|-----|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — سير العمل والتحقق وقائمة PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — المواصفة والمعالم |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — الدليل الكامل | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — الدلالات المرجعية لـ seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — جرد قابل للقراءة آليًا | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — كل بند مؤجل مع مسؤوله |
+| `docs/codebase_map.json` (generated) — جرد قابل للقراءة آليًا | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — كل بند مؤجل مع مسؤوله |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — آلية المساهمة | [`CHANGELOG.md`](../../../CHANGELOG.md) — تاريخ الإصدارات |
 
 ## أوامر التحقق
@@ -255,7 +255,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 والبراهين في `Invariant.lean`. ويجمع `apiInvariantBundle` الموحّد لامتغيّرات الأنظمة
 الفرعية كلها في التزام برهاني واحد. خريطة الأنظمة الفرعية في
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5، والجرد الكامل لكل ملف في
-[`docs/codebase_map.json`](../../../docs/codebase_map.json).
+`docs/codebase_map.json` (generated).
 
 ## المقارنة مع seL4
 

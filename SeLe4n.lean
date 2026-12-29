@@ -50,6 +50,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveLedgerCommute
 -- composite as defined (consumed by the definition switch).
 import SeLe4n.Kernel.IPC.CrossCore.ReplyRecvAnswerFirst
 import SeLe4n.Kernel.Architecture.VSpaceBackend
+import SeLe4n.Kernel.Architecture.Stage2Descriptor.Theorems
 import SeLe4n.Kernel.Architecture.TlbModel
 import SeLe4n.Kernel.Architecture.RegisterDecode
 -- WS-RA: the syscall return convention (ReturnShape / SyscallReturnFrame /

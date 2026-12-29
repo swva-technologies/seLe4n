@@ -56,7 +56,7 @@ CAS-retry lock took its refinement entry with it (30).
   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` say that the
   queued lock design satisfies the specification, FIFO admission included.
   The design has no implementation: its Rust lock, which no kernel image
-  linked, was deleted (v0.38.6), and the kernel's one lock is the ticket
+  linked, was deleted (v0.38.7), and the kernel's one lock is the ticket
   lock.  The two entries are kept as the design model's results while
   per-object locking is undecided.
 
@@ -175,7 +175,7 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock writer-readers exclusion (INV-R1)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.wf_writerReadersExclusion,
     category    := .rwLock },
-  { description := "RwLock reader multiplicity (∃ state with ≥ 2 readers)",
+  { description := "RwLock reader multiplicity (∃ state with ≥ 2 readers, given ≥ 2 cores)",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity,
     category    := .rwLock },
   { description := "RwLock FIFO admission: head waiter admitted first",

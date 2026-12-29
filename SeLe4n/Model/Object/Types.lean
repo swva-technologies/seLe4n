@@ -46,8 +46,8 @@ structure TCB where
   threadState : ThreadState := .Inactive
   /-- M-04/WS-E6: Remaining time-slice ticks before preemption. Reset to the
       scheduler's own `configDefaultTimeSlice` on expiry. Default value matches seL4's CONFIG_TIMER_TICK_MS-based
-      quantum. -/
-  timeSlice : Nat := 5
+      quantum.  A machine word, as seL4's `tcbTimeSlice`. -/
+  timeSlice : UInt64 := 5
   /-- WS-F1: Pending IPC message for transfer during endpoint rendezvous.
       Stored in the sender's TCB while blocked; transferred to the receiver
       on handshake/dequeue. `none` = no pending message. -/
@@ -785,6 +785,16 @@ theorem TCB.setIpcState_ready_of_ready {t : TCB} (h : t.ipcState = .ready) :
 
 @[simp] theorem TCB.setIpcState_threadState (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).threadState = t.threadState := rfl
+
+/-- A time slice above one stays positive when one tick is taken off it. -/
+theorem TCB.timeSlice_sub_one_pos {t : UInt64} (h : ¬ t ≤ 1) : 0 < t - 1 := by
+  have h1 : 1 < t.toNat := by
+    rw [UInt64.le_iff_toNat_le] at h
+    simpa using h
+  rw [UInt64.lt_iff_toNat_lt, UInt64.toNat_sub_of_le t 1
+    (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+  simp
+  omega
 
 @[simp] theorem TCB.setIpcState_timeSlice (t : TCB) (s : ThreadIpcState) :
     (t.setIpcState s).timeSlice = t.timeSlice := rfl

@@ -302,7 +302,8 @@ theorem cancelReceiveBusyReply (ctx : LabelingContext) (e : Concurrency.CoreId)
 register and decode reads write nothing, then the checked dispatch. -/
 theorem syscallEntryChecked {ctx : LabelingContext}
     {layout : SeLe4n.SyscallRegisterLayout} {e : Concurrency.CoreId} {regCount : Nat}
-    {st st' : SystemState} (h : Kernel.syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
+    {st st' : SystemState} (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
+    (h : Kernel.syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.syscallEntryChecked at h
   split at h
@@ -313,7 +314,7 @@ theorem syscallEntryChecked {ctx : LabelingContext}
   · cases h
   split at h
   · cases h
-  exact dispatchSyscallChecked h
+  exact dispatchSyscallChecked hW h
 
 /-- **The ABI dispatch appends at most `armWriteBound` writes**: the argument
 spill writes a register file, then the checked entry, or a refusal's reported
@@ -321,6 +322,7 @@ state with a capability-fault delivery or a refusal record. -/
 theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
     {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     WritesStage anyWrite armWriteBound st st' := by
@@ -330,7 +332,7 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
   rename_i tid hCur
   split at h
   · cases h; exact refl _ _ _
-  have hW : WritesStage anyWrite 0 st
+  have hWr : WritesStage anyWrite 0 st
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
     of_ledger_eq (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
       (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
@@ -338,7 +340,7 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
     of_ledger_eq (by ledger_close) (by ledger_close)
   have hC : WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
-    ((hW.trans (cancelReceiveBusyReply ctx e badgeAny stageAny)).trans (hPop _)).mono (by omega)
+    ((hWr.trans (cancelReceiveBusyReply ctx e badgeAny stageAny)).trans (hPop _)).mono (by omega)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
       WritesStage anyWrite 0 s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
     of_ledger_eq (by unfold Platform.FFI.recordSyscallRefusal; split <;> (try split) <;> (try split) <;> ledger_close)
@@ -366,7 +368,11 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
         exact (hC.trans (hRec _ _ _)).mono (by decide)
   · rename_i hE
     cases h
-    exact ((hW.trans (syscallEntryChecked hE)).trans (hPop _)).mono (by decide)
+    have hW' : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5
+        x6).pendingPhysicalWrites.length ≤ ledgerCapacity := by
+      obtain ⟨ws, eq, l, -⟩ := hWr.mono (Nat.le_refl 0)
+      rw [eq, List.eq_nil_of_length_eq_zero (Nat.le_zero.mp l), List.append_nil]; exact hW
+    exact ((hWr.trans (syscallEntryChecked hW' hE)).trans (hPop _)).mono (by decide)
 
 /-- From a drained start, a stage's owed list is its appended writes. -/
 theorem pending_length_le_of_drained {k : Nat} {st st' : SystemState}
@@ -389,7 +395,8 @@ theorem syscallDispatchCrossCoreStep_ledger {ctx : LabelingContext} {e : Concurr
   dsimp only
   rw [SystemState.toList_drainedPhysicalWrites]
   refine pending_length_le_of_drained (P := anyWrite) ?_ hD
-  refine ((syscallDispatchFromAbi hA).trans (k' := 0) ?_).mono (by decide)
+  refine ((syscallDispatchFromAbi (by rw [hD]; exact Nat.zero_le _) hA).trans (k' := 0) ?_).mono
+    (by decide)
   exact of_ledger_eq (by ledger_close) (by ledger_close)
 
 /-- **The syscall entry's step hands the HAL at most `armWriteBound` physical

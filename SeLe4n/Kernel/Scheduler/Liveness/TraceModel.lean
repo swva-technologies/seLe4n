@@ -197,7 +197,7 @@ noncomputable def maxBudgetInBand (st : SystemState) (targetPrio : Priority)
             | none => maxB
           -- AC2-C: Unbound threads use the system default time-slice as their
           -- effective budget for liveness analysis.
-          | .unbound => Nat.max maxB st.scheduler.configDefaultTimeSlice
+          | .unbound => Nat.max maxB st.scheduler.configDefaultTimeSlice.toNat
         | none => maxB
       else maxB
     | none => maxB
@@ -318,7 +318,7 @@ noncomputable def maxBudgetInBandOnCore (st : SystemState) (targetPrio : Priorit
             match st.getSchedContext? scId with
             | some sc => Nat.max maxB sc.budget.val
             | none => maxB
-          | .unbound => Nat.max maxB st.scheduler.configDefaultTimeSlice
+          | .unbound => Nat.max maxB st.scheduler.configDefaultTimeSlice.toNat
         | none => maxB
       else maxB
     | none => maxB

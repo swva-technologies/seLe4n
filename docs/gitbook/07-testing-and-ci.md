@@ -26,7 +26,7 @@ What each version changed is in [`CHANGELOG.md`](../../CHANGELOG.md).
   - malformed/negative and IF-M1 runtime suites (`lake exe negative_state_suite`, `lake exe information_flow_suite`) run under `scripts/test_tier2_negative.sh`,
   - the codebase map's reference gate (`scripts/check_codebase_map_references.py`, run by `scripts/test_tier2_negative.sh` after its `--self-test`): every `called` target the map records is one the elaborator resolved at that site, read from the module's `.ilean`,
   - fixture lines are bracket-prefixed (`[PREFIX-NNN] expected_trace_fragment`; the parser also accepts an optional pipe-delimited `scenario_id | risk_class | fragment` form) for audit traceability (WS-I1/R-03), with the subsystem mapping in `scenario_registry.yaml`,
-  - all trace output lines (186 fixture lines at v0.38.0) tagged with scenario IDs across 15+ prefix families (ENT, CAT, SST, LEP, CIC, IMT, IMB, DDT, ICS, BME, STD, UMT, SGT, RCF, ITR, PTY, …),
+  - all trace output lines (186 fixture lines at v0.38.1) tagged with scenario IDs across 15+ prefix families (ENT, CAT, SST, LEP, CIC, IMT, IMB, DDT, ICS, BME, STD, UMT, SGT, RCF, ITR, PTY, …),
   - 38 inter-transition invariant assertions (WS-I1/R-01, V8-C) check invariant families after every major transition group including post-mutation checks,
   - fixtures include WS-A4 scale scenarios for deep CNode radix, large runnable queues, multi-endpoint IPC, depth-5 service dependencies, and boundary memory addresses.
   - WS-B11 scenario metadata is maintained in `tests/scenarios/scenario_catalog.json` and validated by `scripts/scenario_catalog.py` in smoke/nightly gates.
@@ -53,8 +53,8 @@ What each version changed is in [`CHANGELOG.md`](../../CHANGELOG.md).
   - `./scripts/test_nightly.sh` uses mode-aware status messaging (default extension-point guidance vs explicit executed signal when `NIGHTLY_ENABLE_EXPERIMENTAL=1`),
   - includes seeded `trace_sequence_probe` sequence-diversity checks in experimental mode,
   - default remains explicit extension-point behavior unless `NIGHTLY_ENABLE_EXPERIMENTAL=1` is set.
-- **Ticket-lock oracle** (Tier 2, since v0.38.6) — `scripts/test_ticket_lock_oracle.sh` drives the deployed kernel-entry `TicketLock` and a Lean fold of `TicketLockState` over the same traces and requires the same counters, holder and queue after every op, across the counter wraparound, with a planted wrong trace that must diverge.  See `docs/DEVELOPMENT.md`.
-- **Concurrency model checking** — `scripts/test_loom_remote_stall.sh` explores the remote stall's interleavings under `loom`, run in CI as the `test-loom-concurrency-model` job.  (The queued reader-writer lock's Tier 5 oracle, loom models and miri lane went with that unlinked lock at v0.38.6.)
+- **Ticket-lock oracle** (Tier 2, since v0.38.7) — `scripts/test_ticket_lock_oracle.sh` drives the deployed kernel-entry `TicketLock` and a Lean fold of `TicketLockState` over the same traces and requires the same counters, holder and queue after every op, across the counter wraparound, with a planted wrong trace that must diverge.  See `docs/DEVELOPMENT.md`.
+- **Concurrency model checking** — `scripts/test_loom_remote_stall.sh` explores the remote stall's interleavings under `loom`, run in CI as the `test-loom-concurrency-model` job.  (The queued reader-writer lock's Tier 5 oracle, loom models and miri lane went with that unlinked lock at v0.38.7.)
 
 ### The two Rust lanes
 

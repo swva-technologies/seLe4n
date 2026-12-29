@@ -217,7 +217,11 @@ stage() {
     local tree staged
     tree=$(bench_tree)
     staged=$(mktemp)
-    { cat -- "${dir}/${BOOT_CONFIG}"; echo "${BENCH_CONFIG_LINE}"; } > "${staged}"
+    # The bench's line goes on a line of its own, even after a last line that
+    # has no newline.
+    { cat -- "${dir}/${BOOT_CONFIG}"
+      if [[ -n "$(tail -c 1 -- "${dir}/${BOOT_CONFIG}")" ]]; then echo; fi
+      echo "${BENCH_CONFIG_LINE}"; } > "${staged}"
     # Withdraw the old config first, so the board never boots a mix of two runs.
     rm -f -- "${TFTP_DIR:?}/${BOOT_CONFIG}"
     place "${tree}" "${BOOT_TREE}"
@@ -603,6 +607,16 @@ with zipfile.ZipFile(sys.argv[1], "w") as good, zipfile.ZipFile(sys.argv[2], "w"
     echo "EXTRA=1" >> "${RPI5_BENCH_CONFIG}"
     self_check "an unknown setting is refused" fail "${bench}" config
     write_config "127.0.0.1:9" "${work}/tree.dtb"
+    mkdir -p "${work}/unterminated"
+    cp "${work}/image/${BOOT_KERNEL}" "${work}/unterminated/"
+    printf '%s' "$(cat "${work}/image/${BOOT_CONFIG}")" > "${work}/unterminated/${BOOT_CONFIG}"
+    self_check "a config.txt with no final newline keeps its last line whole" pass \
+        sh -c "\"${bench}\" stage \"${work}/unterminated\" > /dev/null && tail -n 2 \"${work}/tftp/${BOOT_CONFIG}\" | head -n 1 | grep -qx \"\$(tail -n 1 \"${work}/image/${BOOT_CONFIG}\")\""
+    mkdir -p "${work}/elsewhere"
+    cp "${work}/image/${BOOT_KERNEL}" "${work}/elsewhere/"
+    sed "s/^kernel=.*/kernel=missing.img/" "${work}/image/${BOOT_CONFIG}" > "${work}/elsewhere/${BOOT_CONFIG}"
+    self_check "a config.txt naming a kernel file the bench does not stage is refused" fail \
+        "${bench}" stage "${work}/elsewhere"
     echo "start_x=1" >> "${work}/image/${BOOT_CONFIG}"
     self_check "a config.txt with a key the image build never writes is refused" fail \
         "${bench}" stage "${work}/image"

@@ -74,7 +74,7 @@ its scenarios need, and in nothing else.
 | scheduling context (unconfigured, unbound) | `10` |
 | the root task's IPC buffer frame and the three tables that reach it, which the boot builds (`rootServer`) | `11` to `14` |
 | one untyped per further extension (boards past their first gigabyte) | `0x7000`, … |
-| untrusted initial TCB (the upper witness, pinned to core 1) | `0x7200` |
+| untrusted initial TCB (the upper witness, pinned to core 1) | `0x8200` |
 | its CNode | `0x10_0001` |
 | its VSpace (ASID 32768, pool 64, page 1) | `0x10_0002` |
 | the root task's untrusted-domain untyped: the rest of the first extension's untyped part (`upperLabelPartOf`) | `0x10_0003` |
@@ -104,8 +104,7 @@ namespace SeLe4n.Platform.Exerciser
 open SeLe4n.Model
 open SeLe4n.Platform.Boot
 open SeLe4n.Platform.FFI
-open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped
-  schedControlBootSlots)
+open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped)
 
 -- ============================================================================
 -- The labeling
@@ -113,7 +112,7 @@ open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi
 
 /-- The index the untrusted domain begins at: the boundary both boards' shipped
     deployments draw (`rpi5UpperDomainBase`, `qemuVirtUpperDomainBase`). -/
-def upperDomainBase : Nat := 0x7200
+def upperDomainBase : Nat := 0x8200
 
 /-- The lower separation witness, the root task's TCB: the shipped one on both
     boards (`rpi5LowerWitnessIndex`, `qemuVirtLowerWitnessIndex`). -/
@@ -216,11 +215,6 @@ def rootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
     the boot domain's id range (`confinedObjIdRanges`), so each is a
     boot-domain untyped (WS-SX SX53.1). -/
 def extraUntypedIdBase : Nat := 0x7000
-/-- **WS-SX SX53.2 part 8: the untyped the exerciser makes its ASID pools
-    from** (`poolUntyped`), at an id of the boot domain's range below its boot
-    pools' and the further extensions' untypeds'.  Part 10 retires it. -/
-def poolUntypedId : SeLe4n.ObjId :=
-  (.ofNat (lowerWitnessIndex + SeLe4n.Platform.confinedObjIdRangeSize - 5))
 /-- The untrusted domain's initial TCB — the upper separation witness. -/
 def untrustedTcbId : SeLe4n.ObjId := (.ofNat (upperDomainBase))
 /-- Its CNode. -/
@@ -248,7 +242,8 @@ def rootTaskCNodeGuard : UInt64 := 2 ^ 57
 def rootTaskCNodeGuardSize : UInt8 := 58
 
 /-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
-    `c`'s at `16 + c`. -/
+    `c`'s at `16 + c`, which the root-server stage fills, one capability per
+    core (seL4-MCS's `create_sched_control_caps`). -/
 def schedControlSlotBase : Nat := 16
 
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
@@ -256,13 +251,14 @@ def schedControlSlotBase : Nat := 16
 def irqControlSlot : Nat := 20
 
 /-- **WS-SX SX53.2 part 3**: the root CNode slot of the root task's capability
-    to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), a retype window's
-    slot past the empty slots the refusal and walk scenarios name (48 to 52).
-    The exerciser invokes it, assigns the lifecycle scenario's carved VSpace
-    roots through it (part 4), and deletes it before the windows run, so the
-    windows find the slot empty.  `rust/sele4n-hal/src/smp_exercisers.rs`
-    names it `ASID_POOL_SLOT`. -/
-def asidPoolSlot : Nat := 53
+    to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), the slot after the
+    root server's four, below the retype windows' slots.  The exerciser
+    invokes it, assigns the lifecycle scenario's carved VSpace roots through
+    it (part 4), and keeps it, as a root task keeps its own pool's capability,
+    until its last scenario, whose delete retires pool 0 and leaves the root
+    task's address space stale (WS-SX SX53.4).
+    `rust/sele4n-hal/src/smp_exercisers.rs` names it `ASID_POOL_SLOT`. -/
+def asidPoolSlot : Nat := 36
 
 /-- **The ASID pool the exerciser's boot takes and binds nothing in**: a pool
     slot of the trusted label (the lower half of the table) beside pool 0, so the
@@ -297,8 +293,8 @@ def bootAsidPools : List (Nat × SeLe4n.ObjId) :=
     SeLe4n.Platform.confinedBootAsidPoolId upperDomainBase 0)]
 
 /-- The root CNode slot of the root task's capability to `emptyBootAsidPool`,
-    a retype window's slot no earlier scenario names, deleted with
-    `asidPoolSlot`'s before the windows run.
+    a retype window's slot no earlier scenario names, deleted before the
+    windows run.
     `rust/sele4n-hal/src/smp_exercisers.rs` names it `EMPTY_ASID_POOL_SLOT`. -/
 def emptyAsidPoolSlot : Nat := 56
 
@@ -312,18 +308,6 @@ def emptyAsidPoolSlot : Nat := 56
     invariants.
     `rust/sele4n-hal/src/smp_exercisers.rs` names it `ASID_CONTROL_SLOT`. -/
 def asidControlSlot : Nat := 57
-
-/-- **WS-SX SX53.2 part 8: the root CNode slot of the root task's capability
-    to `poolUntyped`**, a retype window's slot no other scenario names, and the
-    slot after it, which holds the untyped's first carve, kept while the
-    exerciser makes pools from it so the untyped is never reset over them;
-    both deleted before the windows run.  A pool object outlives its
-    capability until part 10 wires its retire, so its untyped cannot be reset
-    once a pool is carved from it; the exerciser therefore makes its pools
-    from this untyped, which no other scenario carves from, and leaves the
-    root task's untyped resettable.  `rust/sele4n-hal/src/smp_exercisers.rs`
-    names them `POOL_UNTYPED_SLOT` and `POOL_ANCHOR_SLOT`. -/
-def poolUntypedSlot : Nat := 58
 
 /-- The root CNode slot holding the boot audit capability: the exerciser's copy
     slot, which no scenario fills before the audit scenarios end, and whose
@@ -367,8 +351,7 @@ def rootIpcBufferVAddr : Nat := 2 <<< 39
     (WS-SX SX53.1) the untrusted domain's untyped (`upperUntypedSlot`), and
     (WS-SX SX53.2 part 3) pool 0's capability (`asidPoolSlot`), and the
     capability to the pool the boot leaves empty (`emptyAsidPoolSlot`), and
-    (part 6) the ASID-control capability (`asidControlSlot`), and (part 8)
-    the untyped the exerciser makes pools from (`poolUntypedSlot`).  The
+    (part 6) the ASID-control capability (`asidControlSlot`).  The
     boot adds the root server's four (`rootServerFrameSlot`). -/
 def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap rootTaskTcbId [.read, .write, .grant, .grantReply])
@@ -385,12 +368,9 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat asidPoolSlot, Capability.asidPoolOf bootAsidPoolId)
   , (SeLe4n.Slot.ofNat emptyAsidPoolSlot, Capability.asidPoolOf emptyBootAsidPoolId)
   , (SeLe4n.Slot.ofNat asidControlSlot, Capability.asidControl)
-  , (SeLe4n.Slot.ofNat poolUntypedSlot,
-      rpi5InitialCap poolUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
-      rpi5InitialCap upperUntypedId [.read, .write, .retype]) ] ++
-  schedControlBootSlots schedControlSlotBase ++
-  [ (auditSlot, Capability.auditTrailManage) ] ++
+      rpi5InitialCap upperUntypedId [.read, .write, .retype]),
+    (auditSlot, Capability.auditTrailManage) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
@@ -420,28 +400,14 @@ def untrustedCNode : CNode :=
   { asid := asid
     tableBaseWord := (tablePage page).word, tableBased := true }
 
-/-- **WS-SX SX53.2 part 8: the bytes of `poolUntyped`**: four pools' worth
-    (8 KiB each since WS-UC UC7), the untyped's first carve and each run's
-    pool-sized child untyped a pool is made from, each on its own boundary. -/
-def poolUntypedBytes : Nat := 4 * 8192
-
 /-- The root task's untyped: the boot domain's part (`lowerLabelPartOf`) of the
     first extension's untyped part (`untypedExtentsOf`: below the region map's
     reservation, and below the root server's when the first extension is the
-    last), less its top `poolUntypedBytes` (`poolUntyped`, WS-SX SX53.2
-    part 8). -/
+    last).  WS-SX SX53.4: the exerciser makes its ASID pools from it, as a
+    pool's last capability retires the pool and leaves the untyped resettable. -/
 def rootTaskUntyped (extensions : List (Nat × Nat)) : UntypedObject :=
   rpi5InitialUntyped (lowerLabelPartOf ((untypedExtentsOf extensions).headD (0, 0))).1
-    ((lowerLabelPartOf ((untypedExtentsOf extensions).headD (0, 0))).2 - poolUntypedBytes)
-
-/-- **WS-SX SX53.2 part 8: the untyped the exerciser makes its ASID pools
-    from**: the top `poolUntypedBytes` of the boot domain's part of the first
-    extension, above the root task's untyped (`poolUntypedSlot` says why). -/
-def poolUntyped (extensions : List (Nat × Nat)) : UntypedObject :=
-  rpi5InitialUntyped
-    ((lowerLabelPartOf ((untypedExtentsOf extensions).headD (0, 0))).1 +
-      (lowerLabelPartOf ((untypedExtentsOf extensions).headD (0, 0))).2 - poolUntypedBytes)
-    poolUntypedBytes
+    (lowerLabelPartOf ((untypedExtentsOf extensions).headD (0, 0))).2
 
 /-- **WS-SX SX53.1 (D87)**: the root task's untrusted-domain untyped: the rest
     of the first extension's untyped part (`upperLabelPartOf`). -/
@@ -463,7 +429,7 @@ def extraUntypeds (extensions : List (Nat × Nat)) : List (SeLe4n.ObjId × Untyp
     binding returns as its `rootServerFor`. -/
 def rootServer (extensions : List (Nat × Nat)) : Option RootServerReservation :=
   rootServerReservationOf extensions (.ofNat lowerWitnessIndex) (SeLe4n.VAddr.ofNat rootIpcBufferVAddr)
-    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot)
+    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot) (SeLe4n.Slot.ofNat schedControlSlotBase)
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id, obj := .tcb tcb
@@ -551,7 +517,6 @@ def untrustedThread : TCB :=
   , vspaceEntry tablePage rootTaskVSpaceId (SeLe4n.ASID.ofNat 1) 0
   , notificationEntry interruptNotificationId
   , untypedEntry rootTaskUntypedId (rootTaskUntyped extensions)
-  , untypedEntry poolUntypedId (poolUntyped extensions)
   , tcbEntry partnerTcbId (rootThread partnerTcbId)
   , endpointEntry endpointId
   , replyEntry replyId
@@ -571,19 +536,15 @@ def untrustedThread : TCB :=
 
 /-- On a board whose boot maps one extension, the root task's untypeds run
     from the extension's base to the root server's reservation, which ends at
-    the region map's base — the boot domain's first, then (WS-SX SX53.2
-    part 8) the untyped its pools are made from, then the untrusted domain's
+    the region map's base — the boot domain's first, then the untrusted domain's
     from where that ends: the exerciser hands the root task the memory the
     shipped deployment does, and none of the reservation's or the map's
     pages. -/
 theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
     (h : rootServerReserveBytes ≤ untypedSizeOf e.2)
-    (hP : poolUntypedBytes ≤ (lowerLabelPartOf (untypedExtentBelowRootServerOf e)).2)
     (hW : e.1 + e.2 < 2 ^ 64) :
     (rootTaskUntyped [e]).regionBase.toNat = e.1 ∧
     (rootTaskUntyped [e]).regionBase.toNat + (rootTaskUntyped [e]).regionSize =
-      (poolUntyped [e]).regionBase.toNat ∧
-    (poolUntyped [e]).regionBase.toNat + (poolUntyped [e]).regionSize =
       (upperUntyped [e]).regionBase.toNat ∧
     (upperUntyped [e]).regionBase.toNat + (upperUntyped [e]).regionSize =
       rootServerBaseOf e ∧
@@ -596,7 +557,7 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   have hU : (untypedExtentsOf [(b, s)]).headD (0, 0) = untypedExtentBelowRootServerOf (b, s) := by
     simp only [untypedExtentsOf, List.isEmpty_nil, ite_true, List.headD_cons]
   obtain ⟨t1, -, t3, t4⟩ := labelParts_tile (untypedExtentBelowRootServerOf (b, s))
-  unfold rootTaskUntyped poolUntyped upperUntyped
+  unfold rootTaskUntyped upperUntyped
   rw [hU]
   simp only [hBase, hSize]
   -- Each fact is stated over the extension's two fields: the kernel compares
@@ -622,8 +583,7 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   generalize lowerLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = lo at *
   generalize upperLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = up at *
   generalize untypedExtentBelowRootServerOf (b, s) = u at *
-  generalize poolUntypedBytes = q at *
-  refine ⟨by omega, by omega, by omega, by omega, hRM⟩
+  refine ⟨by omega, by omega, by omega, hRM⟩
 
 /-- The root task's IPC buffer is page aligned, canonical, and under a level-0
     entry of its own: not the scenarios' window (level-0 index 1). -/

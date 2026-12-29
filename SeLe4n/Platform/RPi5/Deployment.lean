@@ -41,7 +41,7 @@ initial thread, its CSpace and its own address space (BP3.2):
 | interrupt notification (every SPI signals it) | `5` | boot |
 | untypeds over the board's RAM outside the kernel's extent, one per BP4.6 extension: the first gigabyte's `[256 MiB, lowRamTop)` as the firmware reports it, then — on every board larger than 1 GiB — the DRAM above the gigabyte (the BCM2712's DRAM is contiguous from 0); each stops below its region map, the last below the root server's pages too | `6`, … | boot |
 | root server (WS-SX SX5.1): the root task's IPC-buffer frame and its three page tables, built by the boot in the four pages below the last region map; the mapped frame capability at root CNode slot `7`, a derived copy in the TCB's buffer slot | `8`–`11` | boot |
-| untrusted initial TCB (the upper separation witness) | `0x7200` | untrusted (`highUntrusted`) |
+| untrusted initial TCB (the upper separation witness) | `0x8200` | untrusted (`highUntrusted`) |
 | its CNode | `0x10_0001` | untrusted |
 | its VSpace (ASID 32768, pool 64, empty) | `0x10_0002` | untrusted |
 
@@ -254,18 +254,6 @@ def rpi5InitialCap (target : SeLe4n.ObjId) (rights : List AccessRight) (guard : 
 def rpi5InitialCNode (slots : List (SeLe4n.Slot × Capability)) : CNode :=
   CNode.ofSlots 4 slots
 
-/-- **WS-ZA ZA6.4**: the scheduling-control capabilities the boot hands the root
-    task, one per core, core `c`'s at slot `base + c` — seL4-MCS's boot info
-    `schedcontrol` range, the only authority to configure a scheduling
-    context's budget and period. -/
-def schedControlBootSlots (base : Nat) : List (SeLe4n.Slot × Capability) :=
-  (List.range SeLe4n.Kernel.Concurrency.numCores).map fun c =>
-    (SeLe4n.Slot.ofNat (base + c), Capability.schedControlOf (UInt64.ofNat c))
-
-/-- The first of the root task's scheduling-control slots: the CNode's top
-    four, above the untypeds'. -/
-def rpi5SchedControlSlotBase : Nat := 12
-
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, below the
     scheduling controls — seL4's boot info `seL4_CapIRQControl`, the only
     authority to issue an interrupt handler (`seL4_IRQControl_Get`). -/
@@ -352,8 +340,7 @@ theorem rpi5BootRamExtensions_length (v : BCM2712Config) (hv : v.Admissible) :
     CNode and VSpace, the interrupt notification, and untyped `i` at slot
     `5 + i` (`rpi5RootTaskUntypedSlot`), (WS-SX SX53.1) the untrusted domain's
     untyped at `rpi5UpperUntypedSlot`, (WS-ZA ZA6.32) the interrupt control
-    at `rpi5IrqControlSlot`, (WS-ZA ZA6.4) each core's scheduling control
-    from `rpi5SchedControlSlotBase`, and (WS-SX SX53.2) the ASID control and
+    at `rpi5IrqControlSlot`, and (WS-SX SX53.2) the ASID control and
     pool `0` at `rpi5AsidControlSlot` and `rpi5AsidPoolSlot`.  A function of the count, because a
     capability names an object and not its extent. -/
 def rpi5RootTaskCNodeSlotsKeptOfCount (n : Nat) : List (SeLe4n.Slot × Capability) :=
@@ -368,8 +355,7 @@ def rpi5RootTaskCNodeSlotsKeptOfCount (n : Nat) : List (SeLe4n.Slot × Capabilit
       rpi5InitialCap rpi5UpperUntypedId [.read, .write, .retype]),
    (SeLe4n.Slot.ofNat rpi5IrqControlSlot, Capability.irqControl),
    (SeLe4n.Slot.ofNat rpi5AsidControlSlot, Capability.asidControl),
-   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)] ++
-  schedControlBootSlots rpi5SchedControlSlotBase
+   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)]
 
 /-- **The shipped root task's CNode slots for `n` untypeds**: the debug
     build's (`rpi5RootTaskCNodeSlotsKeptOfCount`), and the console's device
@@ -661,7 +647,7 @@ theorem rpi5BoundPlatformConfigAt_withoutExtents (v : BCM2712Config) (hv : v.Adm
           objectWithoutUntypedExtent, untypedWithoutExtent, rpi5InitialUntyped]
   have hRS : (rpi5RootServerAt v).map RootServerReservation.withoutMemory =
       (rpi5RootServerAt v.uncut).map RootServerReservation.withoutMemory :=
-    rootServerReservationOf_withoutMemory _ _ hLen _ _ _ _
+    rootServerReservationOf_withoutMemory _ _ hLen _ _ _ _ _
   have hCfg : (rpi5ConfiguredObjectsFor v).map ObjectEntry.withoutUntypedExtent =
       (rpi5ConfiguredObjectsFor v.uncut).map ObjectEntry.withoutUntypedExtent := by
     unfold rpi5ConfiguredObjectsFor
@@ -1741,6 +1727,7 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
           { thread := (.ofNat rpi5LowerWitnessIndex), base := SeLe4n.PAddr.ofNat (rootServerBaseOf ext),
             bufferVAddr := rpi5RootTaskIpcBufferVAddr, firstObjId := rpi5RootServerFirstObjId,
             frameSlot := SeLe4n.Slot.ofNat rpi5RootServerFrameSlot,
+            schedControlSlot := SeLe4n.Slot.ofNat rpi5SchedControlSlotBase,
             ramExtensions := rpi5BootRamExtensions v } := by
         unfold rpi5RootServerAt rootServerReservationOf
         rw [hL, Option.map_some]

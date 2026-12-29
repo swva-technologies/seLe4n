@@ -99,10 +99,11 @@ recovering a `Fin n` from a `Nat` without introducing an unconditional
 `unsafeCast`. -/
 def currentCoreId : BaseIO CoreId := do
   let raw ← Platform.FFI.ffiCurrentCoreId
-  if h : raw < 4 then
+  if h : raw < coreCountWord () then
     pure ⟨wordToNatSmall raw, by
-      have : raw.toNat < 4 := UInt64.lt_iff_toNat_lt.mp h
-      rw [wordToNatSmall_eq (by omega)]; unfold numCores; exact this⟩
+      have hr : raw.toNat < numCores := (lt_coreCountWord_iff raw).mp h
+      have hw := numCores_lt_word32
+      rw [wordToNatSmall_eq (by omega)]; exact hr⟩
   else
     -- On hardware this is unreachable under the post-boot invariants
     -- enforced by `check_per_cpu_invariants` in
@@ -110,7 +111,8 @@ def currentCoreId : BaseIO CoreId := do
     -- 0 which trivially satisfies the bound.  This arm is a totality
     -- witness against a corrupt `TPIDR_EL1`: it halts every core, fail
     -- closed, rather than run on as some other core.
-    do Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.coreIdOutOfRange; pure ⟨0, by decide⟩
+    do Platform.FFI.ffiFatalHaltAll Platform.FFI.FatalCode.coreIdOutOfRange
+       pure ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
 
 /-- **WS-SM SM1.B.5**: the typed core-id is always in range
 `[0, numCores)`.  Trivial from the `Fin numCores` representation —
@@ -497,7 +499,7 @@ built from a full-width word. -/
   if h : wordLtNat coreId numCores = true then
     some ⟨wordToNatSmall coreId, by
       have := (wordLtNat_iff _ _).mp h
-      rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+      rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]; exact this⟩
   else none
 
 @[csimp] theorem coreIdOfUInt64?_eq_impl : @coreIdOfUInt64? = @coreIdOfUInt64?Impl := by
@@ -506,8 +508,22 @@ built from a full-width word. -/
   split
   · rename_i h
     have := (wordLtNat_iff _ _).mp h
-    exact congrArg some (Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega)).symm)
+    exact congrArg some (Fin.ext (wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)).symm)
   · rfl
+
+/-- The core a word below `numCores` names, its number read through the word's
+low half (`wordToNatSmall`), so no number is built from a full-width word
+(`coreOfWord_eq`). -/
+@[inline] def coreOfWord (coreId : UInt64) (h : wordLtNat coreId numCores = true) : CoreId :=
+  ⟨wordToNatSmall coreId, by
+    have := (wordLtNat_iff _ _).mp h
+    rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+
+/-- `coreOfWord` is the core the word's number names. -/
+theorem coreOfWord_eq (coreId : UInt64) (h : wordLtNat coreId numCores = true) :
+    coreOfWord coreId h = ⟨coreId.toNat, (wordLtNat_iff _ _).mp h⟩ := by
+  have := (wordLtNat_iff _ _).mp h
+  exact Fin.ext (wordToNatSmall_eq (by unfold numCores at this; omega))
 
 /-- **WS-RR RR7.26**: `coreIdOfUInt64?` accepts exactly the ids the model has a
 core for, and the core it yields is the one the verified step used. -/
@@ -605,10 +621,9 @@ says whether the owner still runs, and the registers cannot be read inside the
 pure step; the entry lock is what keeps the two one critical section.  A raw id
 naming no core, and a core with nothing to release, cost one state read. -/
 def releaseSwitchedFpOwnerOnCore (c : CoreId) : BaseIO Unit := do
-  let st ← Platform.FFI.getKernelState
-  match Architecture.fpReleaseNeeded st c with
-  | none => pure ()
-  | some _ =>
+  let needed ← Platform.FFI.modifyGetKernelState fun st =>
+    ((Architecture.fpReleaseNeeded st c).isSome, st)
+  if !needed then pure () else do
     -- WS-ZA ZA6.31: the owner's saved context is taken out of its TCB first
     -- (`fpTakeOwnerCell`), so the capture is handed the one reference to it and
     -- rewrites it in place; the release then writes it back
@@ -1166,7 +1181,10 @@ theorem shootdownSelfServiceRound_eq_ffi (c : CoreId) :
     unreachable from well-typed kernel code.  The SM7.A analogue of
     `tlbiForSharing_ffi_args_in_range`. -/
 theorem shootdownAck_ffi_core_in_range :
-    ∀ c : CoreId, (UInt64.ofNat c.val).toNat < numCores := by decide
+    ∀ c : CoreId, (UInt64.ofNat c.val).toNat < numCores := by
+  intro c
+  have hw := numCores_lt_word32
+  rw [UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)]; exact c.isLt
 
 -- ============================================================================
 -- WS-BP BP8.5 — the counters read on the booted machine

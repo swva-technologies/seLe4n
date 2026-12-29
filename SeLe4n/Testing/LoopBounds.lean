@@ -56,6 +56,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.affinityRunningElsewhere",
     "SeLe4n.Kernel.markKeyFlagsOver",
     "SeLe4n.Kernel.markQueuedOrCurrent",
+    "SeLe4n.Kernel.nthCoreSome",
     "SeLe4n.Kernel.placedCoreOfOver",
     "SeLe4n.Kernel.runningCoreOfOver",
     "SeLe4n.Kernel.runningOnCoresImpl",
@@ -69,7 +70,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.captureOverflowRuns",
-    "SeLe4n.Kernel.faultOverflowStore",
+    "SeLe4n.Kernel.faultOverflowStoreLoop",
     "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0"]),
@@ -114,10 +115,12 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.retypeWindowSlotsRefusalW",
     "SeLe4n.Kernel.untypedRetypeWindowCode",
     "SeLe4n.Model.ObjIdPool.popNW"]),
-  -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer)
+  -- one turn a pool entry, or a pool slot (`asidPoolCount`, fewer); a pool's
+  -- delete releases each entry once (seL4's `deleteASIDPool`)
   (.turns ``SeLe4n.asidPoolSize, [
     "SeLe4n.Kernel.Architecture.asidFreeSlotWordLoop",
-    "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop"]),
+    "SeLe4n.Kernel.Architecture.asidPoolFreeIndexWordLoop",
+    "SeLe4n.Kernel.asidPoolReleaseWordLoop"]),
   -- one run leader a turn: a wait ring holds at most one per priority
   (.turns ``WaitRing.maxPrio, [
     "SeLe4n.Kernel.WaitRing.walkOCode"]),

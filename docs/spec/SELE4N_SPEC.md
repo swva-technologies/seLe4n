@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.0` (`lakefile.toml`) |
+| **Package version** | `0.38.8` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -58,8 +58,8 @@ enforcement, and scheduling.
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
 | **Workstream history** | [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
-| **Metrics source of truth** | [`docs/codebase_map.json`](../codebase_map.json) (`readme_sync` key) |
-| **Codebase map** | `docs/codebase_map.json` (generated via `./scripts/generate_codebase_map.py --pretty`; validated with `--check`, which Tier 0 runs, so every pull request changing a Lean source regenerates it) |
+| **Metrics source of truth** | `docs/codebase_map.json` (generated) (`readme_sync` key) |
+| **Codebase map** | `docs/codebase_map.json`, generated by `./scripts/generate_codebase_map.py --pretty` and never committed; Tier 0 checks that it generates, and CI publishes it as the `codebase-map` artifact on each push to `main` |
 
 ---
 
@@ -240,7 +240,7 @@ The device-tree pair was written as **interim**.  BP2.6 (§6.2.7) removed the
 Rust `/memory` walk from the boot path, so the Lean parser is the only reader of
 the blob's memory; it kept the Rust bootargs reader, whose structure walk still
 answers "is this block readable" beside the Lean parser, so the corpus and its
-gate were **retargeted** onto that question rather than retired.  Since v0.38.6
+gate were **retargeted** onto that question rather than retired.  Since v0.38.7
 the Lean-linked image reads no command line and links neither the bootargs
 reader nor its structure walk; the walk and its corpus gate remain for the
 HAL-only image and the Lean initialization refusal probe, which still read one.  The ABI and
@@ -465,7 +465,7 @@ no size.
   `[IMAGE_ORIGIN, BOOT_TABLE_POOL_BASE)` (since BP3.2, §6.2.8, and from the
   image origin since v0.36.36; before BP3.2, anywhere in the first gigabyte)
   and outside `[_start, __lean_heap_end)`; otherwise the boot is refused.
-- **The words are Lean's (since vBOOTTABLES).**  The Lean-linked image
+- **The words are Lean's (since v0.38.8).**  The Lean-linked image
   fills every entry of every boot table from
   `SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord`, called through
   the `lean_boot_table_word` export once per entry in boot Phase 2.  That is
@@ -550,14 +550,20 @@ root CNode holds the ASID-control capability at slot `17` and pool 0's at slot
 `qemuVirtBootAsidPoolId`).  A pool capability selects
 `seL4_ARM_ASIDPool_Assign` (since v0.37.107, below) and the control capability
 `seL4_ARM_ASIDControl_MakePool` (since v0.37.110, below); the plan's SX53.2
-row orders the deletes.  Until SX53.4 wires `deleteASIDPool`, a pool object
-is no retirable kind (`retirableKind`), so deleting the last capability to it
-leaves the pool and its bindings in the ASID table.  Its untyped's memory is
-recovered (since v0.37.183): the binding array lives in the pool object and
-nothing reads the page it was carved from, so the delete takes the pool out of
-the carve records (`strandFinalObject`) and the untyped can be reset.  Only the
-ASID-control holder makes pools, and it is confined to the trusted
-initialiser.
+row orders the deletes.
+
+**The pool delete (since v0.38.2).**  Deleting the last capability to a pool
+is seL4's `deleteASIDPool` (`deleteAsidPoolAt`): for each of the pool's 512
+entries, re-read at each step, an entry that names a root has its ASID's
+invalidation recorded and its shootdown round posted; then, while the table's
+slot still names the pool, the slot is cleared; then the pool object is
+erased, which takes it out of its untyped's carve records, so the untyped can
+be reset.  No root is written, so the pool's roots are stale (below).  The
+delete keeps every core's cached translations admissible
+(`deleteAsidPoolAt_preserves_tlbInvalidationConsistent_perCore`).  It is one
+unit of the delete loop with no preemption point inside it, as in seL4, so a
+unit records at most 516 physical writes, under the loop's margin (below).
+Deleting the ASID-control capability does nothing to the table.
 
 **The pool shape (since v0.37.108).**  Every bound ASID lies in the pool
 object of a taken high slot, and ASID 0 is bound to nothing.  Both hold by the
@@ -592,9 +598,9 @@ roots' mappings.  A stale root is unusable
 and restored on no core (`threadTranslationOperands_staleRoot`,
 `restoreTargetOnCore_staleRoot`), and every TLB entry tagged with its ASID
 agrees with the root the ASID names now or is covered by a pending shootdown
-(`tlbInvalidationConsistent_perCore.staleRoot`).  The pool delete itself lands
-with SX53.4 part 1, behind SX53.3's bounded delete, after SX53.2 part 8 makes a pool an object (v0.37.112) and part 9
-moves the pool capability onto it (v0.37.113).
+(`tlbInvalidationConsistent_perCore.staleRoot`).  The pool delete (above) is
+what makes roots stale; a pool made again in the freed slot binds nothing
+there, so the root stays stale until the ASID is assigned to another root.
 
 **The pools' labels (since v0.37.106).**  Every ASID carries its pool's label
 as l4v's `pasASIDAbs` labels it.  Since v0.37.112 a pool's label is its
@@ -1688,6 +1694,12 @@ internal; nothing a thread writes names one.
     shrink, and each pinned entry must still have its holds behind it. A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
+    A value whose type cannot hold the state but that is a projection of one
+    that may (the object store, a per-core table) counts too, where a callee
+    may write it while it or its parent stays live. Not covered: a part that
+    shares a closed constant or a value an extern keeps; boot copies such
+    tables before they enter the state (`withFresh…`), and the QEMU heap gate
+    measures each entry's first write.
   - **The compiled-reach gate.** Specifications never compile: Tier 2's
     `scripts/check_compiled_reach.py` walks the IR of every module the kernel
     archive compiles from its roots, the kernel image's `@[export]` and
@@ -1959,7 +1971,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    dispatches `bring_up_secondaries_with_limit` (SM1.D.6 limit-aware
    variant).  **Default from v0.32.142 is `smp_enabled=true
    smp_max_cores=4`; operators opt OUT via the kernel command line.**
-   **Since v0.38.6 the Lean-linked image takes `CmdlineConfig::default()`
+   **Since v0.38.7 the Lean-linked image takes `CmdlineConfig::default()`
    and reads no command line**: both options could only halt its boot at
    the Phase-7 topology refusal, so they remain on the HAL-only image.
    Maintainer decision #7 puts SMP on by default at v1.0.0 "once SM5
@@ -2009,7 +2021,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    sites clean.
    SM1.F adds the GICD_SGIR-based SGI primitive surface
    (`gic::send_sgi`, `send_sgi_to_all_but_self`; a self-only variant
-   went at v0.38.6 with nothing calling it)
+   went at v0.38.7 with nothing calling it)
    plus the `register_sgi_handler` / `dispatch_sgi` handler-table
    infrastructure; each send-SGI variant emits `dsb ish` BEFORE
    the GICD_SGIR write per ARM ARM B2.7.5, pinned by the
@@ -2032,7 +2044,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    entry vector to this function); per-core IRQ priority masking
    documentation (GICC_PMR per-core banking + DAIF.I per-PE
    scoping); per-core idle-wait primitives at three layers
-   (removed at v0.38.6: the idle path never called them);
+   (removed at v0.38.7: the idle path never called them);
    new `per_cpu_stats.rs` module with cache-line aligned
    `PerCpuStats` cohabiting six AtomicU64 counters
    (`irq_count`, `timer_tick_count`, `sgi_count`,
@@ -2301,7 +2313,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      trace, and the store happens before the load.  It replaced
      the event-level `rwLock_release_acquire_pairing_read`.
      The location-disjointness theorems for the lock FFI handles
-     (SX55.4) went with those handles at v0.38.6.
+     (SX55.4) went with those handles at v0.38.7.
    * `rwLock_wf_invariant` — wf preserved by every kernel-facing
      transition (`tryAcquireRead`, `releaseRead`,
      `tryAcquireWrite`, `releaseWrite`, `cancel`).  Aggregates
@@ -2362,7 +2374,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    kernel runs a reader-writer lock: every entry runs under the one
    kernel-entry ticket lock.  The Rust ticket-FIFO `QueuedRwLock` that
    the refinement below was written against sat in a lock pool that
-   no kernel image linked, and was deleted at v0.38.6 with the pool,
+   no kernel image linked, and was deleted at v0.38.7 with the pool,
    its oracle and its model-checking lanes; the Lean model and its
    proofs are kept as the design of per-object locking, which is
    undecided.  Everything below about the lock's words describes the
@@ -2428,8 +2440,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    of SM2 with all 8 sub-tasks landed.  See
    `docs/dev_history/planning/SMP_VERIFIED_LOCK_PRIMITIVES_PLAN.md` §5.4 for
    the full plan.  The FFI layer and the Rust bridge described here
-   were removed at v0.38.6, with nothing in any kernel image using
-   them (see **Removed at v0.38.6** at the end of this item); the
+   were removed at v0.38.7, with nothing in any kernel image using
+   them (see **Removed at v0.38.7** at the end of this item); the
    refinement bridges and the aggregator stay.
 
    **Lean FFI layer** (`SeLe4n/Platform/FFI.lean` + new
@@ -2556,7 +2568,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    live entry, which is what FIFO is about.
 
    **WS-LC LC3 — the withdrawal in the lock design** (v0.34.53;
-   the Rust lock was deleted at v0.38.6 and this describes the
+   the Rust lock was deleted at v0.38.7 and this describes the
    modelled lock): the ticket-FIFO lock carries the withdrawal the
    refinement above describes.  `acquire_read` and
    `acquire_write` remain the *fused* spellings — one call takes a
@@ -2755,7 +2767,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    reader's three cycle-denominated admission bounds, with the two
    ordering theorems in the pairing lemmas' places.  Deleting the
    undeployed CAS-retry lock took its refinement entry with it (30).
-   **Removed at v0.38.6.**  The Lean lock FFI layer (`LockBridge.lean`,
+   **Removed at v0.38.7.**  The Lean lock FFI layer (`LockBridge.lean`,
    its 16 externs, typed handles, RAII combinators and the handles'
    location-disjointness theorems), the Rust bridge (`lock_bridge.rs`,
    both static pools and their exports), the cross-language symmetry
@@ -5802,8 +5814,8 @@ A kernel object (a CNode, a TCB, an endpoint) may have no capability left yet
 still live, and the untyped's memory must not be carved again while it does: the
 delete that leaves it so marks its id range (`strandFinalObject`,
 `ObjIdPool.stranded`), and the reset refuses an untyped of a marked range
-(`retypeResetAdmitted`).  An ASID pool, which uses none of that memory, leaves the
-carve records instead of marking the range.  The mark is one flag, so neither the delete nor the
+(`retypeResetAdmitted`).  An ASID pool is retired by its last capability's
+delete (`deleteAsidPoolAt`, since v0.38.2), so no pool is left so.  The mark is one flag, so neither the delete nor the
 carve searches for the object; kernel kinds are finalised from
 `v0.36.133` on (below), and the restriction is lifted once every kind is
 (`docs/dev_history/planning/UNTYPED_RESET_PLAN.md` row 26).  The capability bundle is preserved
@@ -8011,12 +8023,13 @@ Every kernel object has a decidable well-formedness predicate:
   Every kernel step has its stage lemma: the steps that record nothing keep
   both ledger fields (`KernelKept`, `IpcKept`, `SchedulingKept`,
   `FinaliseKept`), the IPC writers append their exact badge, error-word and
-  overflow stores (`IpcWrites`), the delete and reset loops append at most
-  three writes a unit (`DeleteWrites`), and the VSpace, table and retype
+  overflow stores (`IpcWrites`), a unit of the delete loop appends at most
+  516 writes, a pool's retire at most `asidPoolSize` of them, and a delete or
+  revocation call at most 1,020 (`DeleteWrites`), and the VSpace, table and retype
   writers append their entries (`VSpaceWrites`, `RetypeWrites`, `IrqWrites`).
-  The checked dispatch appends at most `armWriteBound` = 512 writes
-  (`DispatchWrites.dispatchSyscallChecked`), and from a drained start each
-  entry hands the HAL at most: a syscall 512
+  The checked dispatch appends at most `armWriteBound` = 1024 writes
+  (`DispatchWrites.dispatchSyscallChecked`; 512 until `v0.38.2`), and from a
+  drained start each entry hands the HAL at most: a syscall 1024
   (`syscallDispatchCrossCoreBracketedStepWords_ledger`; at `v0.37.230` its
   statement left out the kernel-heap reading the seam wraps around the frame
   save and the IPC-buffer sync, and assumed a well-formed object table, so it
@@ -8066,8 +8079,9 @@ Every kernel object has a decidable well-formedness predicate:
   lies, which neither grows nor reallocates it (the buffer's size is part of
   its type since `v0.37.236`).  The delete
   loop's preemption check reads the same capacity: it stops before a unit
-  when fewer than `deleteUnitLedgerMargin` = 512 entries remain
-  (`deletePreemptAfter`, `deletePreemptAfter_false_room`).  The QEMU heap gate
+  when fewer than `deleteUnitLedgerMargin` = 520 entries remain
+  (`deletePreemptAfter`, `deletePreemptAfter_false_room`): one unit's 516
+  and four more, as the check reads the base count as a word.  The QEMU heap gate
   drives the largest single unit a delete runs, a level-1 table's final delete
   with its subtree installed and a page live beneath
   (`populated-table-delete-1`), the same with four pages beneath
@@ -8558,6 +8572,16 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   the buffer's frame.  A page table's clear overwrites its words in place
   through a bounded copy (`WordArray.overwriteWithin`), which the allocation
   census accepts by its shape.
+- **Message decode and time slice on words** (`v0.38.5`).  The message
+  label is read through `wordToNatBounded`, a conversion whose type takes a
+  proof that the word is below `2 ^ 62`, derived from the 12-bit shift
+  (`shiftRight_toNat_lt_bounded`); the allocation census accepts that one
+  declaration, in exactly that shape and type, and planted witnesses show a
+  wider bound, a missing proof or extra code are still counted.  The routed
+  long tail's one-past-the-registers test reads the clamped length word less
+  one (`routedLongTailW_eq`), and a thread's time slice and the default slice
+  are `UInt64`, as seL4's `tcbTimeSlice`.  Fault, reply and capability-word
+  index arithmetic runs on machine words.
 - **No owned page above a free index, across every entry** (`v0.37.227`,
   WS-UC UC8.2, second part).  `pagesBelowFreeIndex st` says no byte of a page
   an object owns (a frame's page, a root's table page and every page it maps,
@@ -9013,13 +9037,29 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   modelled view as well as the scalar one, so the retire keeps every core's
   cached translations admissible
   (`retireMemoryObject_preserves_tlbInvalidationConsistent_perCore`).  From `v0.36.37` to
-  `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing an `.aside1` round, on the precise path and on the
-  self-service path, installs the kernel's boot tables in `TTBR0_EL1` when that
-  register still carries the retired ASID
-  (`shootdown::evict_retired_translation`, `translation_retired_by`) before it
-  acknowledges, and the initiator's wait completes inside the kernel-entry
-  bracket — so no later carve can hand the retired root's table page out while a
-  PE still walks it.  Witness: §5i.
+  `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing a round, on the precise path and on the
+  self-service path, installs the kernel's boot tables in `TTBR0_EL1` before it
+  acknowledges whenever an operand retires the ASID that register carries
+  (`shootdown::op_retires_translation`, `evict_translation_for`), and the
+  initiator's wait completes inside the kernel-entry bracket, so no later carve
+  can hand the retired root's table page out while a PE still walks it.  Since
+  `v0.38.2` a full flush retires every ASID, as do the fallbacks for an
+  unreadable round: a lane owing more than four invalidations to one target
+  collapses to one full flush and no longer names the `.aside1` operands it
+  replaced (a pool's delete posts one per bound ASID).  The model states the
+  rule (`TlbInvalidation.retiresTranslation`) and that a lane keeps every
+  retirement through its collapse (`ShootdownLanes.view_enqueue_retirement_covered`,
+  `asidReleaseRound_retiresTranslation`).  A full flush evicts a live thread's
+  address space too, so a PE that left one in the round's SGI handler enters the
+  reschedule entry once it has acknowledged, whose restore installs its current
+  thread's root, or the global address space for a root no ASID binds back
+  (`trap::reschedule_after_translation_eviction`).  Which root each PE holds is
+  not modelled: the HAL's eviction carries it (registered debt, WS-PK).
+  From `v0.36.37` to `v0.38.1` a call retiring five or more assigned roots (a
+  revoke, a CNode's delete) left a remote core under a retired root.  Witness:
+  §5i; the QEMU heap scenarios `cnode-delete-remote-core` (six roots in one
+  CNode's delete) and `delete-empty-asid-pool-remote-core` (129 in a pool's),
+  each with core 1 under one of the retired ASIDs.
 - **The whole trap frame, saved at every entry** (`v0.36.16`, WS-BP BP7.3).
   `RegisterFile` carries `pstate` (`SPSR_EL1`).  The HAL publishes the in-flight
   trap frame for a handler's duration (`trap::InFlightFrame`), and every

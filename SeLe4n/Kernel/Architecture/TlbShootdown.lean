@@ -272,7 +272,8 @@ descriptor — `drainShootdowns` followed by `enqueueShootdown` on the
 same core therefore always succeeds
 (`enqueueShootdown_isSome_after_drain`). -/
 theorem maxPendingPerCore_pos : 0 < maxPendingPerCore := by
-  unfold maxPendingPerCore lanePendingCapacity laneSlots numCores; decide
+  unfold maxPendingPerCore lanePendingCapacity laneSlots
+  have := numCores_pos; omega
 
 -- ============================================================================
 -- SM7.A.2 + SM7.A.3 — Per-core shootdown state
@@ -660,31 +661,26 @@ theorem pendingBounded.owed_le {st : TlbShootdownState} (h : pendingBounded st) 
 
 /-- A queue is the sum of what each core owes on it. -/
 theorem length_eq_owed_sum (q : List TlbShootdownDescriptor) :
-    q.length = (q.filter (·.initiator = ⟨0, by decide⟩)).length +
-      (q.filter (·.initiator = ⟨1, by decide⟩)).length +
-      (q.filter (·.initiator = ⟨2, by decide⟩)).length +
-      (q.filter (·.initiator = ⟨3, by decide⟩)).length := by
+    q.length = (allCores.map (fun c => (q.filter (·.initiator = c)).length)).sum := by
   induction q with
-  | nil => rfl
+  | nil => simp only [List.filter_nil, List.length_nil, List.length_nil]; rw [sum_map_zero_cores]
   | cons d q ih =>
-    obtain ⟨op, ⟨i, hi⟩, g⟩ := d
-    have h4 : numCores = 4 := rfl
-    rw [h4] at hi
-    simp only [List.filter_cons, List.length_cons]
-    rcases (by omega : i = 0 ∨ i = 1 ∨ i = 2 ∨ i = 3) with rfl | rfl | rfl | rfl <;>
-      simp [Fin.ext_iff] at ih ⊢ <;> omega
+    have hsplit : (allCores.map (fun c => ((d :: q).filter (·.initiator = c)).length)) =
+        (allCores.map (fun c => (q.filter (·.initiator = c)).length + (if c = d.initiator then 1 else 0))) := by
+      apply List.map_congr_left
+      intro c _
+      by_cases hc : c = d.initiator
+      · subst hc; simp
+      · simp [Ne.symm hc, hc]
+    rw [hsplit, sum_map_add_cores, ← ih, sum_map_allCores_ite]
+    simp
 
 /-- Under the tie, no target holds more than `maxPendingPerCore` descriptors. -/
 theorem pendingBounded.length_le {st : TlbShootdownState} (h : pendingBounded st) (t : CoreId) :
     (st.pendingOnCore t).length ≤ maxPendingPerCore := by
   rw [length_eq_owed_sum]
-  have h0 := h.owed_le t ⟨0, by decide⟩
-  have h1 := h.owed_le t ⟨1, by decide⟩
-  have h2 := h.owed_le t ⟨2, by decide⟩
-  have h3 := h.owed_le t ⟨3, by decide⟩
-  unfold maxPendingPerCore lanePendingCapacity numCores
-  unfold laneSlots at *
-  omega
+  unfold maxPendingPerCore lanePendingCapacity
+  exact sum_map_allCores_le _ _ (fun c => h.owed_le t c)
 
 /-- **WS-SM SM7.F.3 (PR #854 review)**: well-formedness — no core has
 acknowledged a round that has not been opened.
@@ -799,7 +795,7 @@ theorem allAcked_not_serviced_prefix :
       ackBounded st ∧ allAcked st ∧ ¬ shootdownQuiescent st := by
   let d : TlbShootdownDescriptor := { op := .vmalle1, initiator := bootCoreId, generation := 1 }
   refine ⟨{ pendingShootdowns := SeLe4n.GhostVector.ofVector
-              ((Vector.replicate numCores ([] : List TlbShootdownDescriptor)).set 0 [d]),
+              ((Vector.replicate numCores ([] : List TlbShootdownDescriptor)).set 0 [d] numCores_pos),
             shootdownAck := SeLe4n.GhostVector.replicate numCores 2,
             roundGenerationGhost := SeLe4n.Erased.mk 2 }, ?_, ?_, ?_⟩
   · intro c
@@ -808,7 +804,7 @@ theorem allAcked_not_serviced_prefix :
     simp [TlbShootdownState.ackOnCore, TlbShootdownState.ackedGenOnCore,
       TlbShootdownState.roundGeneration]
   · intro h
-    have := h.1 ⟨0, by decide⟩
+    have := h.1 ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
     simp [TlbShootdownState.pendingOnCore, SeLe4n.GhostVector.get, Vector.get, Vector.set,
       Array.getElem_set] at this
     exact this rfl

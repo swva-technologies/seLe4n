@@ -86,7 +86,7 @@ The design's lock is the ticket-FIFO lock of
 **in order**, so admission order is the spec's queue order as a theorem
 (`RwLockState.waiters_hold_queuedRwLock_tickets_in_order`).  That model has
 no implementation: the Rust lock it was written against was never linked
-into a kernel image and was deleted (v0.38.6).  A kernel that adopts the
+into a kernel image and was deleted (v0.38.7).  A kernel that adopts the
 design must implement that lock and hold it to the model before §3's bound
 describes it.  (Before WS-RR RR6.10 the lock pool held a CAS-retry lock with
 no queue at all, so the bound described a lock nothing ran even as a design;
@@ -263,13 +263,14 @@ discharge this with a lock word the protocol never reaches — and the claim bei
 made here is precisely that the invisible multiplicity is one the protocol *does*
 reach.  `rwLock_reader_multiplicity_reachable` supplies the derivation. -/
 theorem readerMultiplicity_not_observable_at_reachable_witness (ctx : LabelingContext)
-    (c : CoreId) (L : SecurityLabel) (s : LockedSystemState) (k : LockKey) :
+    (c : CoreId) (L : SecurityLabel) (s : LockedSystemState) (k : LockKey)
+    (hTwo : 1 < SeLe4n.Kernel.Concurrency.numCores) :
     ∃ shared : RwLockState, SeLe4n.Kernel.Concurrency.RwLockReachable shared ∧
       shared.wf ∧ 2 ≤ shared.readers.length ∧
       ObservableState.onCore ctx c L (setLockAt s k shared).kernel
         = ObservableState.onCore ctx c L (setLockAt s k RwLockState.unheld).kernel := by
   obtain ⟨shared, hReach, hWf, hLen⟩ :=
-    SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity_reachable
+    SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity_reachable hTwo
   exact ⟨shared, hReach, hWf, hLen, onCore_lock_indistinguishable ctx c L s k _ _⟩
 
 /-- SM8.D.2 (the CC-5 restatement, which is the only open form): reader

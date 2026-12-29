@@ -2506,7 +2506,8 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
       rename_i hnotle
       simp only [Prod.mk.injEq] at hStep
       obtain ⟨rfl, _⟩ := hStep
-      exact allThreadsTimeSlicePositive_of_insert_pos hInv rfl (by simp only []; omega) h
+      exact allThreadsTimeSlicePositive_of_insert_pos hInv rfl
+        (by simp only []; exact TCB.timeSlice_sub_one_pos hnotle) h
   · -- bound
     rename_i scId heqB
     split at hStep

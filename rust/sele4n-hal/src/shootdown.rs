@@ -857,7 +857,44 @@ pub const fn translation_retired_by(ttbr0: u64, retired: u16) -> bool {
     retired != 0 && (ttbr0 >> 48) as u16 == retired
 }
 
-/// **An `.aside1` round retires its ASID on the executing PE** (`v0.36.37`).
+/// Leave any thread's address space for the kernel's boot tables: the
+/// conservative form of [`evict_translation_for`], for a full flush and for
+/// a round whose operands cannot be read.  Returns whether the PE left one.
+pub fn evict_user_translation() -> bool {
+    #[cfg(target_arch = "aarch64")]
+    {
+        if crate::registers::read_ttbr0_el1() >> 48 != 0 {
+            crate::user_translation::install_translation(
+                crate::user_translation::Translation::Kernel,
+            );
+            return true;
+        }
+    }
+    false
+}
+
+/// **Does a round operand retire the address space of a PE whose `TTBR0_EL1`
+/// is `ttbr0`?**  The HAL's form of the model's
+/// `TlbInvalidation.retiresTranslation`: an `.aside1` retires its own ASID, and
+/// a full flush (`vmalle1`, tag 0) retires **every** ASID, because a full flush
+/// is what a lane collapses to once more than four invalidations are owed to
+/// one target, and the `.aside1` operands it replaced are no longer readable
+/// (`asidReleaseRound_retiresTranslation`,
+/// `ShootdownLanes.view_enqueue_retirement_covered`).  A per-address operand
+/// (tags 1 and 3) retires nothing; a tag this HAL cannot decode counts as a
+/// full flush.  The running ASID is `ttbr0`'s field ([`translation_retired_by`]);
+/// ASID `0` is the kernel's boot tables, which nothing retires.
+#[must_use]
+pub const fn op_retires_translation(op_tag: u32, op_asid: u16, ttbr0: u64) -> bool {
+    match op_tag {
+        1 | 3 => false,
+        ASIDE1_OP_TAG => translation_retired_by(ttbr0, op_asid),
+        _ => ttbr0 >> 48 != 0,
+    }
+}
+
+/// **A round operand that retires the executing PE's ASID evicts it**
+/// (`v0.36.37` for an `.aside1`; a full flush since `v0.38.2`).
 ///
 /// Every `.aside1` round this kernel posts names an ASID no thread may run under
 /// any more: a VSpace root its final delete retired, an address space a
@@ -871,37 +908,45 @@ pub const fn translation_retired_by(ttbr0: u64, retired: u16) -> bool {
 /// frame.  A PE that walked it then would read that thread's descriptors: at
 /// EL0 any physical page, at EL1 the kernel window, which is the page's entry 0.
 ///
+/// The same holds for a full flush, which stands for every `.aside1` operand a
+/// collapsed lane dropped ([`op_retires_translation`]).
+///
 /// So a PE servicing the round leaves the address space first — `TTBR0_EL1`
 /// takes the kernel's boot tables — and the initiator's wait for its
 /// acknowledgment is what makes "no PE runs under a retired ASID" true before
-/// the reset commits.  The PE's next restore installs whatever it resumes.
-/// A thread interrupted at EL0 under the retired ASID resumes under the boot
-/// tables, which grant EL0 nothing, so it faults rather than running on.
-pub fn evict_retired_translation(retired: u16) {
+/// the reset commits.  The PE's next restore installs what it resumes: the SGI handler enters the
+/// reschedule entry once it has acknowledged ([`tlb_shootdown_req_handler`]),
+/// and a self-servicing PE is entering the kernel anyway.  A thread whose root
+/// a round retired restores the global address space, which grants EL0
+/// nothing, so it faults rather than running on; a thread whose address space
+/// is live (a full flush evicts it too) gets its own root back.  Returns
+/// whether the PE left an address space.
+pub fn evict_translation_for(op: &ShootdownOp) -> bool {
     #[cfg(target_arch = "aarch64")]
     {
-        if translation_retired_by(crate::registers::read_ttbr0_el1(), retired) {
+        if op_retires_translation(op.op_tag, op.asid, crate::registers::read_ttbr0_el1()) {
             crate::user_translation::install_translation(
                 crate::user_translation::Translation::Kernel,
             );
+            return true;
         }
     }
     #[cfg(not(target_arch = "aarch64"))]
-    let _ = retired;
+    let _ = op;
+    false
 }
 
-/// Leave any thread's address space for the kernel's boot tables — the
-/// conservative form of [`evict_retired_translation`], for a round whose
-/// operands cannot be read.
-pub fn evict_user_translation() {
-    #[cfg(target_arch = "aarch64")]
-    {
-        if crate::registers::read_ttbr0_el1() >> 48 != 0 {
-            crate::user_translation::install_translation(
-                crate::user_translation::Translation::Kernel,
-            );
-        }
-    }
+/// What servicing a round did on this PE: how many per-descriptor
+/// invalidations it issued (`None` for the conservative full flush), and
+/// whether it left the PE's user address space, which the handler must then
+/// restore from the kernel before the PE returns to EL0
+/// ([`tlb_shootdown_req_handler`]).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct RoundRetired {
+    /// Per-descriptor invalidations issued, or `None` for the full flush.
+    pub invalidations: Option<usize>,
+    /// Whether the PE left a thread's address space.
+    pub left_user_translation: bool,
 }
 
 /// **WS-SM SM7.B**: retire the published round operands on the LOCAL PE
@@ -911,40 +956,62 @@ pub fn evict_user_translation() {
 /// or an undecodable operand).  Testable inner form of the handler's
 /// TLB-effect step.
 pub fn retire_round_ops_in(mb: &ShootdownOpMailbox, expected_gen: u64) -> Option<usize> {
+    retire_round_in(mb, expected_gen).invalidations
+}
+
+/// [`retire_round_ops_in`], reporting as well whether the PE left a thread's
+/// address space.  Every branch decides that by one rule: an operand that
+/// retires the PE's ASID ([`op_retires_translation`]) evicts it, and the two
+/// conservative full flushes (an unreadable round, an undecodable operand)
+/// evict any thread's, as a decoded full flush does.  A full flush is what a
+/// lane holding more than four invalidations collapses to, so it stands for
+/// `.aside1` operands it no longer names.
+pub fn retire_round_in(mb: &ShootdownOpMailbox, expected_gen: u64) -> RoundRetired {
     match snapshot_round_ops_in(mb) {
         // The precise path requires the snapshot to belong to the round
         // the caller latched.  A mismatch means a newer round published
         // between the generation read and the snapshot, so the snapshot's
         // operands do not discharge `expected_gen` — fall back.
         Some((ops, len, body_gen)) if len > 0 && body_gen == expected_gen => {
+            let mut left = false;
             for op in ops.iter().take(len) {
                 match crate::tlb::decode_tlb_invalidation(op.op_tag, op.asid, op.vaddr) {
                     Some(decoded) => {
-                        // An `.aside1` round retires its ASID (see
-                        // [`evict_retired_translation`]): a PE still running
-                        // under it leaves that address space first.
-                        if let crate::tlb::TlbInvalidation::Aside1 { asid } = decoded {
-                            evict_retired_translation(asid);
-                        }
+                        // An operand that retires the PE's address space (an
+                        // `.aside1` of its ASID, or a full flush): the PE
+                        // leaves it first (see [`evict_translation_for`]).
+                        left |= evict_translation_for(op);
                         crate::tlb::tlbi_local(decoded)
                     }
                     None => {
                         // An operand we cannot decode → fail safe.
+                        left |= evict_user_translation();
                         crate::tlb::tlbi_vmalle1();
-                        return None;
+                        return RoundRetired {
+                            invalidations: None,
+                            left_user_translation: left,
+                        };
                     }
                 }
             }
-            Some(len)
+            RoundRetired {
+                invalidations: Some(len),
+                left_user_translation: left,
+            }
         }
         // Empty round, torn read, or a generation mismatch → conservative
         // local full flush.  Sound for `expected_gen` because the caller
         // read that generation *before* calling, so the round's page-table
         // changes happened-before this flush and no entry it retires can
-        // be re-walked.
+        // be re-walked.  The operands are unread, so any thread's address
+        // space is left.
         _ => {
+            let left = evict_user_translation();
             crate::tlb::tlbi_vmalle1();
-            None
+            RoundRetired {
+                invalidations: None,
+                left_user_translation: left,
+            }
         }
     }
 }
@@ -1069,10 +1136,21 @@ pub const TLB_SHOOTDOWN_REQ_INTID: u8 = 1;
 /// at v1.0.0).
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
 pub fn tlb_shootdown_req_handler(_intid: u8, _source_cpu: u8) {
-    tlb_shootdown_req_handler_in(
+    let left = tlb_shootdown_req_handler_in(
         &SHOOTDOWN_ACK,
         crate::per_cpu::current_core_id_from_tpidr() as usize,
     );
+    // A PE that left a thread's address space for the boot tables takes its
+    // translation back from the kernel before it returns to EL0: a full flush
+    // evicts any thread's, a live one among them.  It enters the reschedule
+    // entry, whose restore installs what the core's current thread may run
+    // under now (`threadTranslationOperands`: the global address space for a
+    // root whose ASID no longer binds it).  The round is acknowledged first,
+    // so the initiator, which holds the kernel-entry lock until its round
+    // completes, is never waited on here.
+    if left {
+        crate::trap::reschedule_after_translation_eviction();
+    }
 }
 
 /// **WS-SM SM7.B.3** (testable inner form): the handler body over an
@@ -1084,14 +1162,14 @@ pub fn tlb_shootdown_req_handler(_intid: u8, _source_cpu: u8) {
 /// SM7.B test-hardening cut closed exactly that vacuity, and SM7.F.3
 /// re-based it from flags onto generations).
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
-pub fn tlb_shootdown_req_handler_in(slots: &[ShootdownAckSlot], core_id: usize) {
+pub fn tlb_shootdown_req_handler_in(slots: &[ShootdownAckSlot], core_id: usize) -> bool {
     if core_id >= slots.len() {
         // Fail closed: no ack (see docstring).  Unreachable on
         // correctly-initialised hardware (TPIDR_EL1 is set to the
         // core id at boot, always < 4 on BCM2712).
-        return;
+        return false;
     }
-    tlb_shootdown_req_service_in(&SHOOTDOWN_OPS, slots, core_id);
+    tlb_shootdown_req_service_in(&SHOOTDOWN_OPS, slots, core_id)
 }
 
 /// **WS-SM SM7.B.3 + SM7.F.3** (testable inner form over both an
@@ -1127,9 +1205,9 @@ pub fn tlb_shootdown_req_service_in(
     mb: &ShootdownOpMailbox,
     slots: &[ShootdownAckSlot],
     core_id: usize,
-) {
+) -> bool {
     if core_id >= slots.len() {
-        return; // fail closed, as above
+        return false; // fail closed, as above
     }
     // Step 0 (WS-SM SM7.F.3): latch the round identity BEFORE any TLB work.
     let gen = current_generation_in(mb);
@@ -1138,11 +1216,13 @@ pub fn tlb_shootdown_req_service_in(
     // per-descriptor `applyTlbInvalidations`.  Each `tlbi_*` retires with
     // its own `dsb ish; isb`, so the invalidations are complete before
     // the acknowledgment.
-    retire_round_ops_in(mb, gen);
+    let retired = retire_round_in(mb, gen);
     // Step 2: the release edge — monotone, and it names the round.
     ack_round_in_slice(slots, core_id, gen);
     // Step 3: wake event-paced waiters.
     crate::cpu::sev();
+    // Whether the PE left a thread's address space, which its caller restores.
+    retired.left_user_translation
 }
 
 /// **WS-SM SM7.B.7 + SM7.F.3** (testable inner form): the cooperative
@@ -1176,19 +1256,21 @@ pub fn self_service_round_in(
     if acked_gen_in_slice(slots, core_id) >= gen {
         return false; // nothing outstanding for this core
     }
-    // An `.aside1` operand retires its ASID: leave that address space before
-    // the flush, as the precise path does.  An unreadable snapshot leaves any
-    // user translation — every self-service caller is kernel code that
-    // restores a translation before it returns to EL0.
+    // An operand that retires the PE's address space (an `.aside1` of its
+    // ASID, or a full flush, which stands for the `.aside1` operands a
+    // collapsed lane no longer names): leave it before the flush, as the
+    // precise path does.  An unreadable snapshot leaves any user translation.
+    // Every self-service caller is kernel code that restores a translation
+    // before it returns to EL0.
     match snapshot_round_ops_in(mb) {
         Some((ops, len, body_gen)) if body_gen == gen => {
             for op in ops.iter().take(len) {
-                if op.op_tag == ASIDE1_OP_TAG {
-                    evict_retired_translation(op.asid);
-                }
+                let _ = evict_translation_for(op);
             }
         }
-        _ => evict_user_translation(),
+        _ => {
+            let _ = evict_user_translation();
+        }
     }
     crate::tlb::tlbi_vmalle1();
     ack_round_in_slice(slots, core_id, gen);
@@ -1337,6 +1419,47 @@ mod tests {
         // The kernel's boot tables (ASID 0) are never evicted.
         assert!(!translation_retired_by(under(0, 0x4000_0000), 0));
         assert!(!translation_retired_by(0, 0));
+    }
+
+    /// The HAL's eviction rule mirrors `TlbInvalidation.retiresTranslation`: an
+    /// `.aside1` retires its own ASID, a full flush retires every thread's (it
+    /// is what a lane of more than four owed invalidations collapses to), a
+    /// per-address operand none, an undecodable tag counts as a full flush, and
+    /// the kernel's ASID 0 is never retired.
+    #[test]
+    fn op_retires_translation_counts_a_full_flush_as_every_asid() {
+        let under = |asid: u64| (asid << 48) | 0x4000_0000;
+        // `.aside1`: its own ASID only.
+        assert!(op_retires_translation(ASIDE1_OP_TAG, 5, under(5)));
+        assert!(!op_retires_translation(ASIDE1_OP_TAG, 6, under(5)));
+        // The full flush (`vmalle1`, tag 0): any thread's ASID.
+        assert!(op_retires_translation(0, 0, under(5)));
+        assert!(op_retires_translation(0, 0, under(0xFFFF)));
+        assert_eq!(ShootdownOp::VMALLE1.op_tag, 0);
+        // Per-address operands retire nothing.
+        assert!(!op_retires_translation(1, 5, under(5)));
+        assert!(!op_retires_translation(3, 5, under(5)));
+        // An undecodable tag fails safe, as a full flush.
+        assert!(op_retires_translation(9, 0, under(5)));
+        // The kernel's boot tables are never left.
+        assert!(!op_retires_translation(0, 0, under(0)));
+        assert!(!op_retires_translation(ASIDE1_OP_TAG, 0, under(0)));
+        assert!(!op_retires_translation(9, 0, under(0)));
+    }
+
+    /// A lane that collapsed publishes one full flush in place of its
+    /// `.aside1` operands; the precise path then reports the PE as having
+    /// left nothing on the host (no `TTBR0_EL1`), and counts the flush.
+    #[test]
+    fn a_collapsed_round_is_serviced_as_a_full_flush() {
+        let mb = ShootdownOpMailbox::new();
+        publish_round_ops_in(&mb, &[ShootdownOp::VMALLE1], 3);
+        let retired = retire_round_in(&mb, 3);
+        assert_eq!(retired.invalidations, Some(1));
+        assert!(
+            !retired.left_user_translation,
+            "the host has no TTBR0_EL1 to leave"
+        );
     }
 
     // ------------------------------------------------------------------------

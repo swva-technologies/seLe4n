@@ -1852,6 +1852,7 @@ def concurrencyGuarantees : List Name := [
 
 /-- Architecture: register decode, exceptions, interrupts, VSpace and TLB. -/
 def architectureGuarantees : List Name := [
+  ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
   ``SeLe4n.Kernel.Architecture.pageTableMap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.tableRefsRecorded.unique,
@@ -2539,6 +2540,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_tcb_lookup,
   ``SeLe4n.Kernel.Lifecycle.Suspend.resumeContext_machine,
   ``SeLe4n.Kernel.asidReleaseRound_tlbShootdown,
+  ``SeLe4n.Kernel.asidReleaseRound_retiresTranslation,
   ``SeLe4n.Kernel.cancelBoundDonationOnCore_target_unbound,
   ``SeLe4n.Kernel.cancelDonatedDonationOnCore_runQueueStage,
   ``SeLe4n.Kernel.cancelDonatedDonationOnCore_target_unbound,

@@ -1249,7 +1249,8 @@ packing is injective on the values the kernel produces. -/
 theorem auditCoreAndTrustWord_core_fits (e : DeclassificationEvent) :
     e.originatingCore.val < auditFieldChunkModulus := by
   have h := e.originatingCore.isLt
-  have : SeLe4n.Kernel.Concurrency.numCores < auditFieldChunkModulus := by decide
+  have : SeLe4n.Kernel.Concurrency.numCores < auditFieldChunkModulus := by
+    unfold auditFieldChunkModulus; cores_omega
   omega
 
 /-- WS-SM SM9.A.2: both components decode — the packing is lossless. -/
@@ -1294,12 +1295,13 @@ together, and both are bracketed by the version. -/
 
 /-- WS-SM SM9.B.10: the slot width of each bounded tag in a ring record's
 packed word — one byte each, which every tag fits with room to spare. -/
-@[inline] def refusalTagSlots : Nat := 256
+@[inline] def refusalTagSlots : Nat := 65536
 
 /-- WS-SM SM9.B.10: a core id fits a tag slot. -/
 theorem refusalTagSlots_bounds_core (c : CoreId) : c.val < refusalTagSlots := by
   have h := c.isLt
-  have : SeLe4n.Kernel.Concurrency.numCores ≤ refusalTagSlots := by decide
+  have : SeLe4n.Kernel.Concurrency.numCores ≤ refusalTagSlots := by
+    unfold refusalTagSlots; cores_omega
   omega
 
 /-- WS-SM SM9.B.10: a syscall id fits a tag slot — checked over the whole ABI

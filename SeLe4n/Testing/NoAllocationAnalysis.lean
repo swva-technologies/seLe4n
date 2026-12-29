@@ -265,7 +265,8 @@ def boxAllocates : IRType → Bool
 /-- The sites and calls of one body, skipping its join point bodies (each is
 scanned on its own, in the context `joinContexts` gives it). -/
 partial def scanBody (all : Std.HashMap Name Decl) (fn : Name) (b : FnBody) (ctx : Bool)
-    (shared : Std.HashSet Nat) (s : DeclScan) (overwrite : Bool := false) : DeclScan :=
+    (shared : Std.HashSet Nat) (s : DeclScan) (overwrite : Bool := false)
+    (convert : Bool := false) : DeclScan :=
   match b with
   | .vdecl x ty e k =>
     let site (c : SiteClass) (d : String) (s : DeclScan) : DeclScan :=
@@ -291,29 +292,31 @@ partial def scanBody (all : Std.HashMap Name Decl) (fn : Name) (b : FnBody) (ctx
         | some (.fdecl _ ps _ _ _) => if ps.isEmpty then s else { s with calls := s.calls.push c }
         | _ =>
           if overwrite && c == ``ByteArray.copySlice then site .copyIfShared c.toString s
+          else if convert && c == ``UInt64.toNat then s
           else match leafClass c with
           | some cs => cs.foldl (fun s cls => site cls c.toString s) s
           | none => { s with unclassified := s.unclassified.push c }
       | _ => s
-    scanBody all fn k ctx (match e with | .isShared _ => shared.insert x.idx | _ => shared) s overwrite
-  | .jdecl _ _ _ k => scanBody all fn k ctx shared s overwrite
+    scanBody all fn k ctx (match e with | .isShared _ => shared.insert x.idx | _ => shared) s overwrite convert
+  | .jdecl _ _ _ k => scanBody all fn k ctx shared s overwrite convert
   | .case _ x _ cs => cs.foldl (fun s alt =>
-      scanBody all fn alt.body (ctx || (shared.contains x.idx && sharedArm cs alt)) shared s overwrite) s
+      scanBody all fn alt.body (ctx || (shared.contains x.idx && sharedArm cs alt)) shared s overwrite convert) s
   | .ret _ | .jmp _ _ | .unreachable => s
-  | k => scanBody all fn k.body ctx shared s overwrite
+  | k => scanBody all fn k.body ctx shared s overwrite convert
 
 /-- One declaration's scan: its body, then each join point a jump reaches, in
 that join point's context.  `overwrite` says the declaration is a bounded
 overwrite (`boundedOverwrites`): its one `ByteArray.copySlice` is then
-copy-if-shared. -/
+copy-if-shared.  `convert` says it is a bounded conversion
+(`boundedConversions`): its one `UInt64.toNat` then builds nothing. -/
 def scanDecl (all : Std.HashMap Name Decl) (fn : Name) (body : FnBody)
-    (overwrite : Bool := false) : DeclScan := Id.run do
+    (overwrite : Bool := false) (convert : Bool := false) : DeclScan := Id.run do
   let joins := joinBodies body {}
   let flags := sharedFlags body
   let ctxOf := joinContexts body joins flags
-  let mut s := scanBody all fn body false flags {} overwrite
+  let mut s := scanBody all fn body false flags {} overwrite convert
   for (j, c) in ctxOf.toArray.qsort (·.1 < ·.1) do
-    if let some v := joins.get? j then s := scanBody all fn v c flags s overwrite
+    if let some v := joins.get? j then s := scanBody all fn v c flags s overwrite convert
   return s
 
 /-! ## The bounded overwrite
@@ -365,10 +368,44 @@ def boundedOverwrites (env : Environment) (all : Std.HashMap Name Decl) (expecte
       | none => acc
     | _ => acc
 
+/-! ## The bounded conversion
+
+`UInt64.toNat` builds a heap number when the word is at least `2 ^ 63`, the
+small-number limit on the 64-bit target, so a call is `bignum`.  The one
+exception is read off the code, not granted by name: an IR declaration whose
+whole body is `UInt64.toNat` of its first parameter, returned, and whose Lean
+declaration has exactly the type `∀ (w : UInt64), w.toNat < 2 ^ 62 → Nat`, the
+bound an explicit argument.  Every caller then supplies a proof that the word
+is below `2 ^ 62`, so the number is a scalar.  Every other `UInt64.toNat`
+stays `bignum`, and so does this body under any other bound. -/
+
+/-- Whether `body`, over the parameters `ps`, is exactly the bounded
+conversion's compiled form: the return of `UInt64.toNat ps[0]`, the bound's
+parameter, if the IR keeps it, irrelevant. -/
+def conversionShape (ps : Array Param) (body : FnBody) : Bool :=
+  (ps.size == 1 || (ps.size == 2 && ps[1]!.ty == .erased)) &&
+  match body with
+  | .vdecl r _ (.fap ``UInt64.toNat #[.var a]) (.ret (.var r')) => r == r' && a == ps[0]!.x
+  | _ => false
+
+/-- The IR declarations that are a bounded conversion: the compiled form
+`conversionShape` reads, of a Lean declaration (the IR name, less a `_redArg`
+suffix) whose type is alpha-equivalent to `expected`, the type the census
+elaborates. -/
+def boundedConversions (env : Environment) (all : Std.HashMap Name Decl) (expected : Lean.Expr) :
+    Std.HashSet Name :=
+  all.fold (init := {}) fun acc n d => match d with
+    | .fdecl _ ps _ body _ =>
+      let lean := match n with | .str p "_redArg" => p | _ => n
+      match env.find? lean with
+      | some ci => if conversionShape ps body && ci.type.eqv expected then acc.insert n else acc
+      | none => acc
+    | _ => acc
+
 /-- The walk from `roots`: every declaration with parameters reached through
 `fap` and `pap`, scanned once. -/
 def walk (all : Std.HashMap Name Decl) (roots : Array Name)
-    (overwrites : Std.HashSet Name := {}) :
+    (overwrites : Std.HashSet Name := {}) (conversions : Std.HashSet Name := {}) :
     Std.HashSet Name × DeclScan := Id.run do
   let mut seen : Std.HashSet Name := {}
   let mut out : DeclScan := {}
@@ -381,7 +418,7 @@ def walk (all : Std.HashMap Name Decl) (roots : Array Name)
     match all.get? c with
     | some (.fdecl _ ps _ body _) =>
       if ps.isEmpty then continue
-      let s := scanDecl all c body (overwrites.contains c)
+      let s := scanDecl all c body (overwrites.contains c) (conversions.contains c)
       out := { sites := out.sites ++ s.sites, calls := out.calls,
                unclassified := out.unclassified ++ s.unclassified }
       work := s.calls.toList ++ work

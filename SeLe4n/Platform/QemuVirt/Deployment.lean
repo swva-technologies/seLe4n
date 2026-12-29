@@ -32,7 +32,7 @@ but the root server's four pages and the region map at its top.
 | exerciser scheduling context (unconfigured, unbound) | `10` | boot |
 | the console's device untyped over the PL011's page (the shipped build only; root CNode slot `25`) | `15` | boot |
 | root server (WS-SX SX5.1): the root task's IPC-buffer frame at `0x7FE7_C000` and its three page tables, built by the boot; the mapped frame capability at root CNode slot `10`, a derived copy in the TCB's buffer slot | `11`–`14` | boot |
-| untrusted initial TCB (the upper witness, pinned to core 1) | `0x7200` | untrusted |
+| untrusted initial TCB (the upper witness, pinned to core 1) | `0x8200` | untrusted |
 | its CNode | `0x10_0001` | untrusted |
 | its VSpace (ASID 32768, pool 64, page 1) | `0x10_0002` | untrusted |
 
@@ -189,10 +189,6 @@ def qemuVirtRootTaskCNodeGuardSize : UInt8 := 59
 def qemuVirtRootCNodeOf (slots : List (SeLe4n.Slot × Capability)) : CNode :=
   CNode.ofSlots 5 slots
 
-/-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
-    `c`'s at `16 + c`. -/
-def qemuVirtSchedControlSlotBase : Nat := 16
-
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def qemuVirtIrqControlSlot : Nat := 20
@@ -226,8 +222,7 @@ def qemuVirtBootAsidPoolId : SeLe4n.ObjId := confinedBootAsidPoolId qemuVirtLowe
     partner thread, endpoint and reply object, and in slot 0 the exerciser's
     scheduling context (slot 9 is left free for the reply capability the
     exerciser mints from slot 8, and slots 10 to 15 for the objects it copies
-    and carves), (WS-ZA ZA6.4) each core's scheduling control from
-    `qemuVirtSchedControlSlotBase`, (WS-ZA ZA6.32) the interrupt control
+    and carves), (WS-ZA ZA6.32) the interrupt control
     at `qemuVirtIrqControlSlot`, and (WS-SX SX53.1) the untrusted domain's
     untyped at `qemuVirtUpperUntypedSlot`, and (WS-SX SX53.2) the ASID control
     and pool `0` at `qemuVirtAsidControlSlot` and `qemuVirtAsidPoolSlot`. -/
@@ -246,8 +241,7 @@ def qemuVirtConsoleKeptRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat qemuVirtUpperUntypedSlot,
       rpi5InitialCap qemuVirtUpperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat qemuVirtAsidControlSlot, Capability.asidControl)
-  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId) ] ++
-  SeLe4n.Platform.RPi5.schedControlBootSlots qemuVirtSchedControlSlotBase
+  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId) ]
 
 /-- **The shipped root task's boot capabilities**: the debug build's
     (`qemuVirtConsoleKeptRootTaskCNodeSlots`) and the console's device untyped

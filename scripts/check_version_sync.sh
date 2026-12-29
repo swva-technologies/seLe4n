@@ -12,7 +12,7 @@
 # scripts/version_locations.sh (shared with scripts/bump_version.sh so the
 # verifier and the bumper can never disagree).  Per CLAUDE.md, every PR bumps
 # the patch version and updates ALL version locations (README.md, GitBook,
-# Rust crates, the spec, codebase_map.json, …); this Tier 0 gate
+# Rust crates, the spec, …); this Tier 0 gate
 # (called from test_tier0_hygiene.sh) and the pre-commit hook make a forgotten
 # location a hard failure rather than a silent drift.
 #

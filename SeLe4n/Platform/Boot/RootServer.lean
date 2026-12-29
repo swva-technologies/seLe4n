@@ -147,13 +147,25 @@ def rootServerFrameCap (r : RootServerReservation) (asid : SeLe4n.ASID) : Capabi
 def rootServerBufferCap (r : RootServerReservation) : Capability :=
   frameCapability (r.objId 0)
 
+/-- Core `c`'s scheduling control capability, which the boot puts in the root
+    CNode (seL4's `create_sched_control_caps`). -/
+def schedControlCapOf (c : SeLe4n.Kernel.Concurrency.CoreId) : Capability :=
+  Capability.schedControlOf (UInt64.ofNat c.val)
+
+/-- Each listed core's scheduling control capability in its slot
+    (`RootServerReservation.schedSlotAt`). -/
+def insertSchedControlCaps (r : RootServerReservation)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) : CNode :=
+  cores.foldl (fun cn c => cn.insert (r.schedSlotAt c.val) (schedControlCapOf c)) cn
+
 /-- The root CNode once the stage has run: the frame's capability in the
     reservation's first slot, the three tables' (`pageTableCapability`) in the
-    next three. -/
+    next three, and every core's scheduling control capability in its slot. -/
 def rootServerCNode (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode) : CNode :=
-  (((cn.insert (r.cnodeSlot 0) (rootServerFrameCap r asid)).insert (r.cnodeSlot 1)
-    (pageTableCapability (r.objId 1))).insert (r.cnodeSlot 2)
-    (pageTableCapability (r.objId 2))).insert (r.cnodeSlot 3) (pageTableCapability (r.objId 3))
+  insertSchedControlCaps r SeLe4n.Kernel.Concurrency.allCores
+    ((((cn.insert (r.cnodeSlot 0) (rootServerFrameCap r asid)).insert (r.cnodeSlot 1)
+      (pageTableCapability (r.objId 1))).insert (r.cnodeSlot 2)
+      (pageTableCapability (r.objId 2))).insert (r.cnodeSlot 3) (pageTableCapability (r.objId 3)))
 
 -- Its proofs read the CNode, and the thread's slots, through their lemmas, never
 -- through the slot writes.
@@ -191,7 +203,15 @@ def rootServerInstallable (st : SystemState) (r : RootServerReservation) (t : TC
     -- `ASID.invalid` — since a root no ASID names holds no mapping epoch and
     -- no table (`asidBindingsConsistent`), and the stage writes both into it.
     decide (vs.asid ≠ SeLe4n.ASID.invalid) &&
-    (List.range rootServerPages).all (fun i => (r.objId i).word != 0)
+    (List.range rootServerPages).all (fun i => (r.objId i).word != 0) &&
+    -- The scheduling control slots: one per core, in range, clear of the
+    -- reservation's four and empty (seL4's `create_sched_control_caps`).
+    decide (cn.slotCount ≤ 2 ^ 32) &&
+    decide (r.frameSlot.toNat + rootServerPages ≤ cn.slotCount) &&
+    decide (r.schedControlSlot.toNat + SeLe4n.Kernel.Concurrency.numCores ≤ cn.slotCount) &&
+    (decide (r.frameSlot.toNat + rootServerPages ≤ r.schedControlSlot.toNat) ||
+      decide (r.schedControlSlot.toNat + SeLe4n.Kernel.Concurrency.numCores ≤ r.frameSlot.toNat)) &&
+    SeLe4n.Kernel.Concurrency.allCores.all (fun c => (cn.lookup (r.schedSlotAt c.val)).isNone)
 
 /-- An object the stage installs: its id and the object.  Unlike a
     configuration's `ObjectEntry`, it carries no proof that an address space
@@ -324,6 +344,47 @@ theorem createEntries_frame {α : Type} (proj : SystemState → α)
   | nil => rfl
   | cons e rest ih => exact (ih _).trans (hStep _ _ _)
 
+/-- A slot offset that does not pass `2 ^ 64` adds. -/
+theorem slot_offset_toNat (s : SeLe4n.Slot) (i : Nat) (h : s.toNat + i < 2 ^ 64) :
+    (s.offset i).toNat = s.toNat + i := by
+  simp only [SeLe4n.Slot.offset, SeLe4n.Slot.toNat, SeLe4n.Slot.val, UInt64.toNat_add,
+    UInt64.toNat_ofNat'] at h ⊢
+  omega
+
+/-- **The scheduling control slots fit the root CNode**: each core's slot is in
+    range, no two cores share one, none is one of the reservation's four, and
+    each is empty. -/
+structure SchedSlotsFit (r : RootServerReservation) (cn : CNode) : Prop where
+  inRange : ∀ c : SeLe4n.Kernel.Concurrency.CoreId, (r.schedSlotAt c.val).toNat < cn.slotCount
+  inj : ∀ c d : SeLe4n.Kernel.Concurrency.CoreId, r.schedSlotAt c.val = r.schedSlotAt d.val → c = d
+  clear : ∀ (c : SeLe4n.Kernel.Concurrency.CoreId) (i : Nat), i < rootServerPages →
+    r.schedSlotAt c.val ≠ r.cnodeSlot i
+  empty : ∀ c : SeLe4n.Kernel.Concurrency.CoreId, cn.lookup (r.schedSlotAt c.val) = none
+
+/-- The scheduling control clauses of the installable check give the fit. -/
+theorem schedSlotsFit_of_checks {r : RootServerReservation} {cn : CNode}
+    (hCount : cn.slotCount ≤ 2 ^ 32)
+    (hFrame : r.frameSlot.toNat + rootServerPages ≤ cn.slotCount)
+    (hSched : r.schedControlSlot.toNat + SeLe4n.Kernel.Concurrency.numCores ≤ cn.slotCount)
+    (hApart : r.frameSlot.toNat + rootServerPages ≤ r.schedControlSlot.toNat ∨
+      r.schedControlSlot.toNat + SeLe4n.Kernel.Concurrency.numCores ≤ r.frameSlot.toNat)
+    (hEmpty : ∀ c : SeLe4n.Kernel.Concurrency.CoreId, cn.lookup (r.schedSlotAt c.val) = none) :
+    SchedSlotsFit r cn := by
+  have hS : ∀ c : SeLe4n.Kernel.Concurrency.CoreId,
+      (r.schedSlotAt c.val).toNat = r.schedControlSlot.toNat + c.val := fun c =>
+    slot_offset_toNat _ _ (by have := c.isLt; omega)
+  have hF : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat = r.frameSlot.toNat + i := fun i hi =>
+    slot_offset_toNat _ _ (by omega)
+  refine ⟨fun c => ?_, fun c d h => ?_, fun c i hi h => ?_, hEmpty⟩
+  · rw [hS]; have := c.isLt; omega
+  · have := congrArg SeLe4n.Slot.toNat h
+    rw [hS, hS] at this
+    exact Fin.ext (by omega)
+  · have := congrArg SeLe4n.Slot.toNat h
+    rw [hS, hF i hi] at this
+    have := c.isLt
+    omega
+
 /-- The installable check, read clause by clause. -/
 theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation} {t : TCB}
     {cn : CNode} {vs : VSpaceRoot} (h : rootServerInstallable st r t cn vs = true) :
@@ -338,15 +399,22 @@ theorem rootServerInstallable_spec {st : SystemState} {r : RootServerReservation
     (r.pageAddr 0).toNat < 2 ^ 48 ∧
     (r.bufferVAddr.isCanonical = true ∧ r.bufferVAddr.toNat % SeLe4n.pageBytes = 0) ∧
     vs.asid ≠ SeLe4n.ASID.invalid ∧
-    ∀ i, i < rootServerPages → (r.objId i).word ≠ 0 := by
+    (∀ i, i < rootServerPages → (r.objId i).word ≠ 0) ∧
+    SchedSlotsFit r cn := by
   unfold rootServerInstallable at h
   simp only [Bool.and_eq_true] at h
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h6⟩, h7⟩, h8⟩, h9⟩, hBound⟩, hCanon⟩, hAlign⟩, hNamed⟩, hId⟩ := h
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h3⟩, h4⟩, h6⟩, h7⟩, h8⟩, h9⟩, hBound⟩, hCanon⟩, hAlign⟩, hNamed⟩,
+    hId⟩, hCount⟩, hFrame⟩, hSched⟩, hApart⟩, hEmpty⟩ := h
   refine ⟨Option.isNone_iff_eq_none.mp h1, fun i hi => ?_, h3, (TableEntries.allInvalid_iff _).1 h4,
     of_decide_eq_true h6, of_decide_eq_true h7,
     of_decide_eq_true h8, fun i hi => ?_, of_decide_eq_true hBound,
     ⟨hCanon, of_decide_eq_true hAlign⟩, of_decide_eq_true hNamed,
-    fun i hi => bne_iff_ne.1 (List.all_eq_true.mp hId i (List.mem_range.mpr hi))⟩
+    fun i hi => bne_iff_ne.1 (List.all_eq_true.mp hId i (List.mem_range.mpr hi)),
+    schedSlotsFit_of_checks (of_decide_eq_true hCount) (of_decide_eq_true hFrame)
+      (of_decide_eq_true hSched)
+      (by simpa only [Bool.or_eq_true, decide_eq_true_eq] using hApart)
+      (fun c => Option.isNone_iff_eq_none.mp
+        (List.all_eq_true.mp hEmpty c (SeLe4n.Kernel.Concurrency.mem_allCores c)))⟩
   · have := List.all_eq_true.mp h2 i (List.mem_range.mpr hi)
     simp only [Bool.and_eq_true, decide_eq_true_eq, Option.isNone_iff_eq_none] at this
     exact ⟨this.1.1, this.1.2, this.2⟩
@@ -760,26 +828,102 @@ theorem CNode.lookup_insert_of_lt (cn : CNode) (slot s : SeLe4n.Slot) (cap : Cap
       ((CNode.slotAddressable_iff_lt_cells cn s).2 (cn.cells_size.symm ▸ h))
   · next e => exact CNode.lookup_insert_ne cn slot s cap (fun h' => e h'.symm) (CNode.slotsUnique_holds cn)
 
-/-- **The root CNode's slots after the stage**: the tables' capabilities in the
+theorem insertSchedControlCaps_cons (r : RootServerReservation)
+    (c : SeLe4n.Kernel.Concurrency.CoreId) (rest : List SeLe4n.Kernel.Concurrency.CoreId)
+    (cn : CNode) :
+    insertSchedControlCaps r (c :: rest) cn =
+      insertSchedControlCaps r rest (cn.insert (r.schedSlotAt c.val) (schedControlCapOf c)) := rfl
+
+@[simp] theorem insertSchedControlCaps_radixWidth (r : RootServerReservation)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) :
+    (insertSchedControlCaps r cores cn).radixWidth = cn.radixWidth := by
+  induction cores generalizing cn with
+  | nil => rfl
+  | cons c rest ih => rw [insertSchedControlCaps_cons, ih]; simp
+
+@[simp] theorem insertSchedControlCaps_linksClear (r : RootServerReservation)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) :
+    (insertSchedControlCaps r cores cn).linksClear = cn.linksClear := by
+  induction cores generalizing cn with
+  | nil => rfl
+  | cons c rest ih =>
+      rw [insertSchedControlCaps_cons, ih]; simp [CNode.linksClear, CNode.insert_links]
+
+/-- The scheduling control writes leave every other slot as it was. -/
+theorem insertSchedControlCaps_lookup_ne (r : RootServerReservation)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode) (s : SeLe4n.Slot)
+    (hIn : ∀ c ∈ cores, (r.schedSlotAt c.val).toNat < cn.slotCount)
+    (hs : ∀ c ∈ cores, r.schedSlotAt c.val ≠ s) :
+    (insertSchedControlCaps r cores cn).lookup s = cn.lookup s := by
+  induction cores generalizing cn with
+  | nil => rfl
+  | cons c rest ih =>
+      rw [insertSchedControlCaps_cons,
+        ih _ (fun d hd => by rw [CNode.insert_slotCount]; exact hIn d (List.mem_cons_of_mem _ hd))
+          (fun d hd => hs d (List.mem_cons_of_mem _ hd)),
+        CNode.lookup_insert_of_lt _ _ _ _ (hIn c List.mem_cons_self),
+        ite_eq_right (fun e => hs c List.mem_cons_self e.symm)]
+
+/-- A listed core's slot holds its scheduling control capability. -/
+theorem insertSchedControlCaps_lookup_mem (r : RootServerReservation)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (cn : CNode)
+    (c : SeLe4n.Kernel.Concurrency.CoreId) (hc : c ∈ cores) (hNd : cores.Nodup)
+    (hIn : ∀ c ∈ cores, (r.schedSlotAt c.val).toNat < cn.slotCount)
+    (hInj : ∀ c d : SeLe4n.Kernel.Concurrency.CoreId,
+      r.schedSlotAt c.val = r.schedSlotAt d.val → c = d) :
+    (insertSchedControlCaps r cores cn).lookup (r.schedSlotAt c.val) = some (schedControlCapOf c) := by
+  induction cores generalizing cn with
+  | nil => cases hc
+  | cons d rest ih =>
+      rw [insertSchedControlCaps_cons]
+      have hIn' : ∀ e ∈ rest, (r.schedSlotAt e.val).toNat <
+          (cn.insert (r.schedSlotAt d.val) (schedControlCapOf d)).slotCount := fun e he => by
+        rw [CNode.insert_slotCount]; exact hIn e (List.mem_cons_of_mem _ he)
+      rcases List.mem_cons.mp hc with rfl | hm
+      · rw [insertSchedControlCaps_lookup_ne r rest _ _ hIn'
+          (fun e he h => (List.nodup_cons.mp hNd).1 (hInj e c h ▸ he)),
+          CNode.lookup_insert_of_lt _ _ _ _ (hIn c List.mem_cons_self), ite_eq_left rfl]
+      · exact ih _ hm (List.nodup_cons.mp hNd).2 hIn'
+
+/-- **The root CNode's slots after the stage**: every core's scheduling
+    control capability in its slot, the tables' capabilities in the
     reservation's last three slots, the mapped frame's in its first, and the
     CNode's own everywhere else. -/
 theorem rootServerCNode_lookup (r : RootServerReservation) (asid : SeLe4n.ASID) (cn : CNode)
-    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount) (s : SeLe4n.Slot) :
+    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount)
+    (hFit : SchedSlotsFit r cn) (s : SeLe4n.Slot) :
     (rootServerCNode r asid cn).lookup s =
-      if s = r.cnodeSlot 3 then some (pageTableCapability (r.objId 3))
+      if h : ∃ c : SeLe4n.Kernel.Concurrency.CoreId, r.schedSlotAt c.val = s then
+        some (schedControlCapOf (Classical.choose h))
+      else if s = r.cnodeSlot 3 then some (pageTableCapability (r.objId 3))
       else if s = r.cnodeSlot 2 then some (pageTableCapability (r.objId 2))
       else if s = r.cnodeSlot 1 then some (pageTableCapability (r.objId 1))
       else if s = r.cnodeSlot 0 then some (rootServerFrameCap r asid)
       else cn.lookup s := by
   unfold rootServerCNode
-  rw [CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 3 (by decide)),
-    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 2 (by decide)),
-    CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 1 (by decide)),
-    CNode.lookup_insert_of_lt _ _ _ _ (hIn 0 (by decide))]
+  have hIn' : ∀ c ∈ SeLe4n.Kernel.Concurrency.allCores, (r.schedSlotAt c.val).toNat <
+      ((((cn.insert (r.cnodeSlot 0) (rootServerFrameCap r asid)).insert (r.cnodeSlot 1)
+        (pageTableCapability (r.objId 1))).insert (r.cnodeSlot 2)
+        (pageTableCapability (r.objId 2))).insert (r.cnodeSlot 3)
+          (pageTableCapability (r.objId 3))).slotCount := fun c _ => by
+    simp only [CNode.insert_slotCount]; exact hFit.inRange c
+  split
+  · next h =>
+    exact (congrArg _ (Classical.choose_spec h).symm).trans
+      (insertSchedControlCaps_lookup_mem r _ _ _ (SeLe4n.Kernel.Concurrency.mem_allCores _)
+        SeLe4n.Kernel.Concurrency.allCores_nodup hIn' hFit.inj)
+  · next h =>
+    rw [insertSchedControlCaps_lookup_ne r _ _ s hIn' (fun c _ e => h ⟨c, e⟩),
+      CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 3 (by decide)),
+      CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 2 (by decide)),
+      CNode.lookup_insert_of_lt _ _ _ _ (by simpa [CNode.insert_slotCount] using hIn 1 (by decide)),
+      CNode.lookup_insert_of_lt _ _ _ _ (hIn 0 (by decide))]
 
 @[simp] theorem rootServerCNode_radixWidth (r : RootServerReservation) (asid : SeLe4n.ASID)
     (cn : CNode) : (rootServerCNode r asid cn).radixWidth = cn.radixWidth := by
-  simp [rootServerCNode]
+  unfold rootServerCNode
+  rw [insertSchedControlCaps_radixWidth]
+  simp
 
 /-- **The thread's space slots after the stage**: the derived frame capability
     in its buffer slot, its roots where they were. -/
@@ -807,10 +951,12 @@ theorem rootServerThread_spaceSlotCap (r : RootServerReservation) (t : TCB) (s :
   rw [hC, Vector.getElem_setIfInBounds_ne (by decide) (by decide)]
 
 /-- **A capability the stage makes**: the mapped frame's (in the root CNode),
-    its derived copy (in the buffer slot), or a table's. -/
+    its derived copy (in the buffer slot), a table's, or a core's scheduling
+    control capability. -/
 def rootServerCap (r : RootServerReservation) (c : Capability) : Prop :=
   (∃ asid, c = rootServerFrameCap r asid) ∨ c = rootServerBufferCap r ∨
-    ∃ l, 1 ≤ l ∧ l ≤ 3 ∧ c = pageTableCapability (r.objId l)
+    (∃ l, 1 ≤ l ∧ l ≤ 3 ∧ c = pageTableCapability (r.objId l)) ∨
+    ∃ core, c = schedControlCapOf core
 
 /-- **Every slot after the stage** holds what it held, or held nothing and is
     one of the slots the stage fills (`rootServerSlotRefs`), now holding one of
@@ -838,6 +984,7 @@ theorem installRootServer_slotCapAt_cases (config : PlatformConfig) (ist : Inter
             (rootServerWrites (createEntries (rootServerEntries r r.thread.toObjId t cn vs) ist).state r
               t.vspaceRoot)).state =
           (List.range rootServerPages).map (fun i => ⟨t.cspaceRoot, r.cnodeSlot i⟩) ++
+            SeLe4n.Kernel.Concurrency.allCores.map (fun c => ⟨t.cspaceRoot, r.schedSlotAt c.val⟩) ++
             [⟨r.thread.toObjId, TCB.ipcBufferSlot⟩] := by
         unfold rootServerSlotRefs
         rw [hr]
@@ -863,24 +1010,36 @@ theorem installRootServer_slotCapAt_cases (config : PlatformConfig) (ist : Inter
       by_cases hc : ref.cnode = t.cspaceRoot
       · rw [hc, rootServerObjects_cnode hT hC hV hI, hC]
         simp only [Option.bind_some, KernelObject.slotCap]
-        rw [rootServerCNode_lookup r vs.asid cn hIn]
+        have hFit := (rootServerInstallable_spec hI).2.2.2.2.2.2.2.2.2.2.2.2
+        rw [rootServerCNode_lookup r vs.asid cn hIn hFit]
         have hNew : ∀ i, i < rootServerPages → ref.slot = r.cnodeSlot i →
             cn.lookup ref.slot = none ∧
             (⟨t.cspaceRoot, ref.slot⟩ : SlotRef) ∈ (List.range rootServerPages).map
               (fun i => (⟨t.cspaceRoot, r.cnodeSlot i⟩ : SlotRef)) ++
+              SeLe4n.Kernel.Concurrency.allCores.map
+                (fun c => (⟨t.cspaceRoot, r.schedSlotAt c.val⟩ : SlotRef)) ++
               [⟨r.thread.toObjId, TCB.ipcBufferSlot⟩] := fun i hi e => by
-          refine ⟨e ▸ (hS i hi).2.1, List.mem_append_left _ (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, ?_⟩)⟩
+          refine ⟨e ▸ (hS i hi).2.1, List.mem_append_left _ (List.mem_append_left _
+            (List.mem_map.mpr ⟨i, List.mem_range.mpr hi, ?_⟩))⟩
           rw [e]
         have hRef : ref = ⟨t.cspaceRoot, ref.slot⟩ := by cases ref; simp_all
         split
+        · next h =>
+          have e := Classical.choose_spec h
+          refine .inr ⟨e ▸ hFit.empty _, hRef ▸ List.mem_append_left _ (List.mem_append_right _
+            (List.mem_map.mpr ⟨Classical.choose h, SeLe4n.Kernel.Concurrency.mem_allCores _, ?_⟩)),
+            r, _, hr, rfl,
+            .inr (.inr (.inr ⟨_, rfl⟩))⟩
+          rw [e]
+        split
         · next e => obtain ⟨h0, hm⟩ := hNew 3 (by decide) e
-                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr ⟨3, by decide, by decide, rfl⟩)⟩
+                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr (.inl ⟨3, by decide, by decide, rfl⟩))⟩
         split
         · next e => obtain ⟨h0, hm⟩ := hNew 2 (by decide) e
-                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr ⟨2, by decide, by decide, rfl⟩)⟩
+                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr (.inl ⟨2, by decide, by decide, rfl⟩))⟩
         split
         · next e => obtain ⟨h0, hm⟩ := hNew 1 (by decide) e
-                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr ⟨1, by decide, by decide, rfl⟩)⟩
+                    exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inr (.inr (.inl ⟨1, by decide, by decide, rfl⟩))⟩
         split
         · next e => obtain ⟨h0, hm⟩ := hNew 0 (by decide) e
                     exact .inr ⟨h0, hRef ▸ hm, r, _, hr, rfl, .inl ⟨_, rfl⟩⟩
@@ -973,12 +1132,15 @@ theorem rootServerVSpace_mappingsSafe {r : RootServerReservation} {vs : VSpaceRo
     badge and none is a reply capability. -/
 theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4n.ASID} {cn : CNode}
     (h : bootCNodeShape cn)
-    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount) :
+    (hIn : ∀ i, i < rootServerPages → (r.cnodeSlot i).toNat < cn.slotCount)
+    (hFit : SchedSlotsFit r cn) :
     bootCNodeShape (rootServerCNode r asid cn) := by
   obtain ⟨h1, h3, h4⟩ := h
   refine ⟨by simpa using h1, fun slot cap badge hl hb => ?_,
     fun slot cap rid hl ht => ?_⟩
-  · rw [rootServerCNode_lookup r asid cn hIn] at hl
+  · rw [rootServerCNode_lookup r asid cn hIn hFit] at hl
+    split at hl
+    · cases hl; cases hb
     split at hl
     · cases hl; cases hb
     split at hl
@@ -988,7 +1150,9 @@ theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4
     split at hl
     · cases hl; cases hb
     · exact h3 slot cap badge hl hb
-  · rw [rootServerCNode_lookup r asid cn hIn] at hl
+  · rw [rootServerCNode_lookup r asid cn hIn hFit] at hl
+    split at hl
+    · cases hl; cases ht
     split at hl
     · cases hl; cases ht
     split at hl
@@ -1001,7 +1165,9 @@ theorem rootServerCNode_bootCNodeShape {r : RootServerReservation} {asid : SeLe4
 
 @[simp] theorem rootServerCNode_linksClear (r : RootServerReservation) (asid : SeLe4n.ASID)
     (cn : CNode) : (rootServerCNode r asid cn).linksClear = cn.linksClear := by
-  simp [rootServerCNode, CNode.linksClear, CNode.insert_links]
+  unfold rootServerCNode
+  rw [insertSchedControlCaps_linksClear]
+  simp [CNode.linksClear, CNode.insert_links]
 
 /-- **The root task keeps its shape**: the derived frame capability in its
     buffer slot carries no badge and no mapping record, and is no reply
@@ -1128,7 +1294,9 @@ theorem installRootServer_objectShape {config : PlatformConfig} {ist : Intermedi
     have hs := (hShape _ _ hC).1.2.2.1 cn rfl
     have hl := (hShape _ _ hC).2.1 cn rfl
     exact ⟨⟨fun _ e => (by cases e), fun _ e => (by cases e),
-      fun x e => by cases e; exact rootServerCNode_bootCNodeShape hs hIn,
+      fun x e => by
+        cases e
+        exact rootServerCNode_bootCNodeShape hs hIn (rootServerInstallable_spec hI).2.2.2.2.2.2.2.2.2.2.2.2,
       fun _ e => (by cases e), fun _ e => (by cases e),
       fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
       fun _ e => (by cases e)⟩, fun x e => by cases e; rw [rootServerCNode_linksClear]; exact hl,
@@ -1362,7 +1530,7 @@ theorem rootServerObjects_tableRefsRecorded (hT : st.objects[r.thread.toObjId]? 
     (hI : rootServerInstallable st r t cn vs = true)
     (hO : ∀ k, st'.objects[k]? = rootServerObjects r t cn vs (fun k => st.objects[k]?) k)
     (hR : tableRefsRecorded st) : tableRefsRecorded st' := by
-  obtain ⟨-, -, hBase, hTop, -, -, -, -, -, hCan, -, hId⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, -, hBase, hTop, -, -, -, -, -, hCan, -, hId, -⟩ := rootServerInstallable_spec hI
   intro k l i h0
   by_cases hk : k = t.vspaceRoot
   · subst hk
@@ -1393,7 +1561,7 @@ theorem rootServerObjects_vspace_leaf (hT : st.objects[r.thread.toObjId]? = some
       leafDescriptorAt st' t.vspaceRoot v =
         userPageDescriptorValue (r.pageAddr 0) rootServerBufferPerms ∧
       leafEpochAt st' t.vspaceRoot v = 1 := by
-  obtain ⟨-, -, hBase, hTop, -, -, -, -, -, hCan, -, hId⟩ := rootServerInstallable_spec hI
+  obtain ⟨-, -, hBase, hTop, -, -, -, -, -, hCan, -, hId, -⟩ := rootServerInstallable_spec hI
   have hW := rootServerVSpace_entryWords (st := st')
     (by rw [hO]; exact rootServerObjects_vspace hT hC hV hI _) hBase hTop hCan.1 hId
     (fun l h1 h3 => by rw [hO]; exact rootServerObjects_table _ h1 h3)
@@ -1492,7 +1660,10 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
           omega)
         rw [SystemState.slotCapAt_of_object (by rw [hO]; exact rootServerObjects_cnode hT hC hV hI _)]
         show (rootServerCNode r vs.asid cn).lookup (r.cnodeSlot 0) = _
-        rw [rootServerCNode_lookup r vs.asid cn hIn, ite_eq_right (hne 3 (by decide) (by decide)),
+        have hFit := (rootServerInstallable_spec hI).2.2.2.2.2.2.2.2.2.2.2.2
+        rw [rootServerCNode_lookup r vs.asid cn hIn hFit,
+          dite_eq_right (fun ⟨c, e⟩ => hFit.clear c 0 (by decide) e),
+          ite_eq_right (hne 3 (by decide) (by decide)),
           ite_eq_right (hne 2 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)), ite_eq_left rfl]
       · rw [hO]; exact rootServerObjects_frame _
       · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
@@ -1647,13 +1818,16 @@ theorem installRootServer_bootStartShape (config : PlatformConfig) (ist : Interm
 -- §6  What the stage leaves the linking
 -- ============================================================================
 
-/-- A capability the stage makes names one of its four pages. -/
+/-- A capability the stage makes names one of its four pages, or is a core's
+    scheduling control capability. -/
 theorem rootServerCap_target {r : RootServerReservation} {c : Capability} (h : rootServerCap r c) :
-    ∃ i, i < rootServerPages ∧ c.target = .object (r.objId i) := by
-  rcases h with ⟨asid, rfl⟩ | rfl | ⟨l, h1, h3, rfl⟩
-  · exact ⟨0, by decide, rfl⟩
-  · exact ⟨0, by decide, rfl⟩
-  · exact ⟨l, by unfold rootServerPages; omega, rfl⟩
+    (∃ i, i < rootServerPages ∧ c.target = .object (r.objId i)) ∨
+      ∃ core, c = schedControlCapOf core := by
+  rcases h with ⟨asid, rfl⟩ | rfl | ⟨l, h1, h3, rfl⟩ | ⟨core, rfl⟩
+  · exact .inl ⟨0, by decide, rfl⟩
+  · exact .inl ⟨0, by decide, rfl⟩
+  · exact .inl ⟨l, by unfold rootServerPages; omega, rfl⟩
+  · exact .inr ⟨core, rfl⟩
 
 /-- **Every key after the stage, against the key before**: unchanged, one of
     the four fresh pages, or the address space, root CNode or thread
@@ -1724,18 +1898,22 @@ theorem installRootServer_objectPresent (config : PlatformConfig) (ist : Interme
 
 /-- **The slots after the stage, read for the linking**: a slot holding a
     capability held it before, or the capability is the stage's, naming one of
-    its four pages, now present and no interrupt node. -/
+    its four pages, now present and no interrupt node, or a core's scheduling
+    control capability, which names no object. -/
 theorem installRootServer_slotCapAt_some (config : PlatformConfig) (ist : IntermediateState)
     (ref : SlotRef) (c : Capability) (h : (installRootServer config ist).state.slotCapAt ref = some c) :
     ist.state.slotCapAt ref = some c ∨
     (ist.state.slotCapAt ref = none ∧ ∃ o, c.target = .object o ∧ ist.state.objects[o]? = none ∧
       (installRootServer config ist).state.objectPresent o ∧
-      (installRootServer config ist).state.getCNode? o = none) := by
+      (installRootServer config ist).state.getCNode? o = none) ∨
+    (ist.state.slotCapAt ref = none ∧ ∃ core, c = schedControlCapOf core) := by
   rcases installRootServer_slotCapAt_cases config ist ref with e | ⟨hn, -, r', c', hr', hc, hcap⟩
   · rw [← e]; exact .inl h
   rw [h] at hc; cases hc
-  refine .inr ⟨hn, ?_⟩
-  obtain ⟨i, hi, ht⟩ := rootServerCap_target hcap
+  rcases rootServerCap_target hcap with ⟨i, hi, ht⟩ | hSched
+  rotate_left
+  · exact .inr (.inr ⟨hn, hSched⟩)
+  refine .inr (.inl ⟨hn, ?_⟩)
   rcases installRootServer_installed config ist with e | ⟨r, t, cn, vs, hr, hT, hC, hV, hI, hO⟩
   · rw [e] at h; rw [h] at hn; cases hn
   have hrr : r = r' := Option.some.inj (hr.symm.trans hr')
@@ -1771,10 +1949,12 @@ theorem installRootServer_untypedCapAt (config : PlatformConfig) (ist : Intermed
     SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u := by
   obtain ⟨c, hc, ht, hu⟩ := h
   rw [installRootServer_getUntyped?] at hu
-  rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o, ho, h0, -⟩
+  rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o, ho, h0, -⟩ |
+      ⟨-, core, rfl⟩
   · exact ⟨c, h, ht, hu⟩
   · rw [ho] at ht; cases ht
     rw [SystemState.getUntyped?_eq_bind, h0] at hu; exact absurd rfl hu
+  · cases ht
 
 /-- **The stage keeps what the linking reads of the slots**, with its own slots
     listed after the configuration's (`bootLinkOrder`): every slot's
@@ -1803,16 +1983,20 @@ theorem installRootServer_linkInputs (config : PlatformConfig) (ist : Intermedia
     rcases installRootServer_slotCapAt_cases config ist r with e | ⟨-, hm, -⟩
     · exact mem_bootCapabilitySlots_extra (hListed r (by rw [← e]; exact hr)) _
     · exact mem_bootCapabilitySlots_of_extra hm
-  · rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o', ho, -, hp, -⟩
+  · rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o', ho, -, hp, -⟩ |
+        ⟨-, core, rfl⟩
     · exact installRootServer_objectPresent config ist o (hLive r o ⟨c, h, hn⟩)
     · unfold Capability.namedObject at hn; rw [ho] at hn; cases hn; exact hp
+    · cases hn
   · rw [hU] at hu
-    rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o', ho, h0, -⟩
+    rcases installRootServer_slotCapAt_some config ist r c hc with h | ⟨-, o', ho, h0, -⟩ |
+        ⟨-, core, rfl⟩
     · obtain ⟨c', hc', ht', hu'⟩ := hNamedU r u ⟨c, h, hn⟩ hu
       rw [h] at hc'; cases hc'
       exact ⟨c, hc, ht', hU ▸ hu'⟩
     · unfold Capability.namedObject at hn; rw [ho] at hn; cases hn
       rw [SystemState.getUntyped?_eq_bind, h0] at hu; exact absurd rfl hu
+    · cases hn
 
 /-- The stage keeps every reply and every CNode present. -/
 theorem installRootServer_getReply?_ne_none (config : PlatformConfig) (ist : IntermediateState)
@@ -1851,10 +2035,12 @@ theorem installRootServer_capTargetKindBacked (config : PlatformConfig) (ist : I
   intro oid o slot c hO hc
   have hS : (installRootServer config ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
-  rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨-, o', ho, -⟩
+  rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨-, o', ho, -⟩ |
+      ⟨-, core, rfl⟩
   · exact SeLe4n.Kernel.capTargetKindBackedAt_mono
       (installRootServer_getReply?_ne_none config ist) _ (h.slotCapAt h')
   · rw [ho]; trivial
+  · trivial
 
 /-- The stage keeps every capability's CNode geometry: the ones it adds carry
     no guard and name no CNode. -/
@@ -1864,16 +2050,19 @@ theorem installRootServer_cnodeCapGeometry (config : PlatformConfig) (ist : Inte
   intro oid o slot c hO hc
   have hS : (installRootServer config ist).state.slotCapAt ⟨oid, slot⟩ = some c := by
     rw [SystemState.slotCapAt_of_object hO]; exact hc
-  rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨hn0, o', ho, -, -, hN⟩
+  rcases installRootServer_slotCapAt_some config ist _ c hS with h' | ⟨hn0, o', ho, -, -, hN⟩ |
+      ⟨-, core, rfl⟩
   · exact SeLe4n.Kernel.cnodeCapGeometryAt_mono (installRootServer_getCNode? config ist) c
       (h.slotCapAt h')
+  rotate_left
+  · exact ⟨Nat.two_pow_pos _, fun id cn hT _ => nomatch hT⟩
   · obtain ⟨r, -, hcap⟩ : ∃ r, config.rootServer = some r ∧ rootServerCap r c := by
       rcases installRootServer_slotCapAt_cases config ist ⟨oid, slot⟩ with
         e | ⟨-, -, r, c', hr, hc', hcap⟩
       · rw [e] at hS; rw [hS] at hn0; cases hn0
       · rw [hS] at hc'; cases hc'; exact ⟨r, hr, hcap⟩
     refine ⟨?_, fun id cn hT hC => ?_⟩
-    · rcases hcap with ⟨asid, rfl⟩ | rfl | ⟨l, -, -, rfl⟩ <;> exact Nat.two_pow_pos _
+    · rcases hcap with ⟨asid, rfl⟩ | rfl | ⟨l, -, -, rfl⟩ | ⟨core, rfl⟩ <;> exact Nat.two_pow_pos _
     · rw [ho] at hT; cases hT; rw [hN] at hC; cases hC
 
 -- ============================================================================

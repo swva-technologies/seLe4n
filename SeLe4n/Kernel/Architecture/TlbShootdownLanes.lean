@@ -43,6 +43,14 @@ def laneWords : Nat := 1 + 2 * laneSlots
 /-- The words of every lane: one lane per (target, initiator) pair. -/
 def laneTableWords : Nat := numCores * numCores * laneWords
 
+/-- The lane table fits one word vector. -/
+theorem laneTableWords_le : laneTableWords ≤ 2 ^ 28 := by
+  have h := numCores_le_max
+  unfold maxCoreCount at h
+  unfold laneTableWords laneWords laneSlots
+  have : numCores * numCores ≤ 4096 * 4096 := Nat.mul_le_mul h h
+  omega
+
 /-- The pending entries one target can hold: one lane's worth per initiator. -/
 noncomputable def lanePendingCapacity : Nat := numCores * laneSlots
 
@@ -116,13 +124,23 @@ theorem TlbInvalidation.ofWords_encode (op : TlbInvalidation) :
 theorem laneBase_add_inj {t c t' c' : CoreId} {k k' : Nat} (hk : k < laneWords)
     (hk' : k' < laneWords) (h : laneBase t c + k = laneBase t' c' + k') :
     t = t' ∧ c = c' ∧ k = k' := by
-  have ht := t.isLt; have hc := c.isLt; have ht' := t'.isLt; have hc' := c'.isLt
-  unfold laneBase laneWords laneSlots at *
-  unfold numCores at *
-  have hk2 : k = k' := by omega
-  subst hk2
-  have hi : t.val * 4 + c.val = t'.val * 4 + c'.val := by omega
-  exact ⟨Fin.ext (by omega), Fin.ext (by omega), rfl⟩
+  have hc := c.isLt; have hc' := c'.isLt
+  unfold laneBase at h
+  -- the offset is the remainder and the lane index the quotient by `laneWords`
+  have hm := congrArg (· % laneWords) h
+  have hd := congrArg (· / laneWords) h
+  have hw : 0 < laneWords := by unfold laneWords; omega
+  simp only [Nat.mul_add_mod_of_lt hk, Nat.mul_add_mod_of_lt hk'] at hm
+  simp only [Nat.add_comm _ k, Nat.add_comm _ k', Nat.add_mul_div_right _ _ hw,
+    Nat.div_eq_of_lt hk, Nat.div_eq_of_lt hk', Nat.zero_add] at hd
+  have hq := congrArg (· / numCores) hd
+  have hr := congrArg (· % numCores) hd
+  have hn : 0 < numCores := numCores_pos
+  simp only [Nat.add_comm _ c.val, Nat.add_comm _ c'.val, Nat.add_mul_div_right _ _ hn,
+    Nat.div_eq_of_lt hc, Nat.div_eq_of_lt hc', Nat.zero_add] at hq
+  simp only [Nat.add_comm _ c.val, Nat.add_comm _ c'.val, Nat.add_mul_mod_self_right,
+    Nat.mod_eq_of_lt hc, Nat.mod_eq_of_lt hc'] at hr
+  exact ⟨Fin.ext hq, Fin.ext hr, hm⟩
 
 /-- The lanes: every (target, initiator) pair's count and slots, in one word
 vector written in place. -/
@@ -157,19 +175,26 @@ theorem word_setWord (L : ShootdownLanes) (t c t' c' : CoreId) (k k' : Nat) (x :
 /-- The word index of word `k` of the lane of target `t` and initiator `c`,
 computed in words (`laneWordIndex_toNat`). -/
 @[inline] def laneWordIndex (t c : CoreId) (k : UInt64) : UInt64 :=
-  (t.val.toUInt64 * 4 + c.val.toUInt64) * 9 + k
+  (t.val.toUInt64 * numCores.toUInt64 + c.val.toUInt64) * 9 + k
 
 theorem laneWordIndex_toNat (t c : CoreId) {k : UInt64} (hk : k.toNat < laneWords) :
     (laneWordIndex t c k).toNat = laneBase t c + k.toNat := by
   have ht := t.isLt; have hc := c.isLt
+  have hmax := numCores_le_max
+  unfold maxCoreCount at hmax
   unfold laneWordIndex laneBase
   unfold laneWords laneSlots at hk
-  unfold numCores at ht hc ⊢
+  have e0 : numCores.toUInt64.toNat = numCores := WordVec.toUInt64_toNat_of_lt (by omega)
   have e1 : t.val.toUInt64.toNat = t.val := WordVec.toUInt64_toNat_of_lt (by omega)
   have e2 : c.val.toUInt64.toNat = c.val := WordVec.toUInt64_toNat_of_lt (by omega)
-  simp only [UInt64.toNat_add, UInt64.toNat_mul, e1, e2]
+  have hlane : t.val * numCores + c.val < 4096 * 4096 := by
+    have h1 : t.val * numCores + c.val < (t.val + 1) * numCores := by rw [Nat.succ_mul]; omega
+    have h2 : (t.val + 1) * numCores ≤ 4096 * 4096 := Nat.mul_le_mul (by omega) hmax
+    omega
+  have hm1 : t.val * numCores < 2 ^ 64 := by omega
+  simp only [UInt64.toNat_add, UInt64.toNat_mul, e0, e1, e2, Nat.mod_eq_of_lt hm1]
   unfold laneWords laneSlots
-  show ((t.val * 4 % 2 ^ 64 + c.val) % 2 ^ 64 * 9 % 2 ^ 64 + k.toNat) % 2 ^ 64 = _
+  show ((t.val * numCores + c.val) % 2 ^ 64 * 9 % 2 ^ 64 + k.toNat) % 2 ^ 64 = _
   omega
 
 /-- `word` as it runs: the index computed in words. -/
@@ -219,6 +244,21 @@ theorem slotAddr_lt {i : Nat} (hi : i < laneSlots) : 2 + 2 * i < laneWords := by
 @[inline] def slotOp (L : ShootdownLanes) (t c : CoreId) (i : Fin laneSlots) : TlbInvalidation :=
   TlbInvalidation.ofWords (L.word t c (1 + 2 * i.val) (slotHead_lt i.isLt))
     (L.word t c (2 + 2 * i.val) (slotAddr_lt i.isLt))
+
+/-- **Whether a core servicing `op` must leave the address space of ASID `a`**:
+an `.aside1` retires its own ASID, and a full flush retires every one, because a
+lane that owes more than `laneSlots` invalidations collapses to one full flush
+in place of the `.aside1` operands it held (`pushOwed`).  A per-address
+invalidation retires none.  A round's `.aside1` names an address space whose
+root goes back to its untyped, so a core still running under it must leave it
+before it acknowledges; the HAL's round handler evicts `TTBR0_EL1` by exactly
+this rule (`op_retires_translation`). -/
+def _root_.SeLe4n.Kernel.Architecture.TlbInvalidation.retiresTranslation :
+    TlbInvalidation → UInt16 → Prop
+  | .vmalle1, _ => True
+  | .aside1 b, a => b = a
+  | .vae1 _ _, _ => False
+  | .vale1 _ _, _ => False
 
 /-- **What a lane owes**: the invalidations initiator `c` has posted to target
 `t` and not yet seen completed, in posting order.  The proof view of the lane. -/
@@ -348,10 +388,10 @@ round complete. -/
   L.setWord t c 0 0 (by decide)
 
 /-- Every lane empty: the boot value. -/
-def empty : ShootdownLanes := ⟨WordVec.zero laneTableWords (WordVec.fits_of_le (by decide))⟩
+def empty : ShootdownLanes := ⟨WordVec.zero laneTableWords (WordVec.fits_of_le laneTableWords_le)⟩
 
 theorem word_empty (t c : CoreId) (k : Nat) (hk : k < laneWords) : empty.word t c k hk = 0 := by
-  unfold empty word; exact WordVec.get_zero _ (WordVec.fits_of_le (by decide)) _
+  unfold empty word; exact WordVec.get_zero _ (WordVec.fits_of_le laneTableWords_le) _
 
 /-- At boot no lane owes anything. -/
 @[simp] theorem view_empty (t c : CoreId) : empty.view t c = [] := by
@@ -486,6 +526,36 @@ theorem view_enqueue (L : ShootdownLanes) (t c t' c' : CoreId) (op : TlbInvalida
       exact TlbInvalidation.ofWords_encode _
   · rename_i h; exact view_congr (word_enqueue_of_ne L op h)
 
+/-- **A lane's posting never drops a retirement**: an ASID that an invalidation
+the lane owed retires, or that the posted one retires, is still retired by an
+invalidation the lane owes afterwards, the collapse to a full flush included. -/
+theorem pushOwed_retirement_covered (l : List TlbInvalidation) (op : TlbInvalidation)
+    (a : UInt16) (h : (∃ o ∈ l, o.retiresTranslation a) ∨ op.retiresTranslation a) :
+    ∃ o ∈ pushOwed l op, o.retiresTranslation a := by
+  unfold pushOwed
+  split
+  · rcases h with ⟨o, ho, hr⟩ | hr
+    · exact ⟨o, List.mem_append_left _ ho, hr⟩
+    · exact ⟨op, List.mem_append_right _ (List.mem_singleton_self _), hr⟩
+  · exact ⟨.vmalle1, List.mem_singleton_self _, trivial⟩
+
+/-- **A posting keeps every retirement a lane owes**: after `enqueue` into the
+lane from `c` to `t`, the lane from `c` to any `t'` still owes an invalidation
+retiring each ASID it owed one for, and the lane posted to owes one retiring the
+ASID the posted invalidation retires, also when it collapsed to a full flush. -/
+theorem view_enqueue_retirement_covered (L : ShootdownLanes) (t c t' : CoreId)
+    (op : TlbInvalidation) (a : UInt16)
+    (h : (∃ o ∈ L.view t' c, o.retiresTranslation a) ∨ (t' = t ∧ op.retiresTranslation a)) :
+    ∃ o ∈ (L.enqueue t c op).view t' c, o.retiresTranslation a := by
+  rw [view_enqueue]
+  by_cases ht : t' = t
+  · subst ht; simp only [and_self, ↓reduceIte]
+    exact pushOwed_retirement_covered _ op a (h.imp id And.right)
+  · simp only [ht, false_and, ↓reduceIte]
+    rcases h with h | h
+    · exact h
+    · exact absurd h.1 ht
+
 /-- **Empty every lane of target `t`**: the target serviced everything
 queued for it. -/
 noncomputable def clearTarget (L : ShootdownLanes) (t : CoreId) : ShootdownLanes :=
@@ -539,14 +609,14 @@ theorem ext {L L' : ShootdownLanes}
   apply WordVec.ext
   intro ⟨i, hi⟩
   have hw : 0 < laneWords := by unfold laneWords; omega
-  have hn : numCores = 4 := rfl
+  have hn : 0 < numCores := numCores_pos
   let k := i % laneWords
   let j := i / laneWords
   have hj : j < numCores * numCores := by
     unfold laneTableWords at hi
     exact Nat.div_lt_of_lt_mul (by rw [Nat.mul_comm]; exact hi)
-  let t : CoreId := ⟨j / numCores, by rw [hn] at hj ⊢; omega⟩
-  let c : CoreId := ⟨j % numCores, Nat.mod_lt _ (by rw [hn]; decide)⟩
+  let t : CoreId := ⟨j / numCores, Nat.div_lt_of_lt_mul hj⟩
+  let c : CoreId := ⟨j % numCores, Nat.mod_lt _ hn⟩
   have hk : k < laneWords := Nat.mod_lt _ hw
   have hidx : laneBase t c + k = i := by
     unfold laneBase

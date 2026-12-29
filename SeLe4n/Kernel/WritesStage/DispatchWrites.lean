@@ -28,9 +28,10 @@ namespace WritesStage
 /-- No constraint on a write's shape: the dispatch bounds count only. -/
 abbrev anyWrite : PhysicalWrite → Prop := fun _ => True
 
-/-- The most physical writes one arm of the checked dispatch appends: a delete
-loop's 500 and a thread-space copy's three more, rounded to the loop margin. -/
-def armWriteBound : Nat := 512
+/-- The most physical writes one arm of the checked dispatch appends: the
+ledger's capacity, `ledgerCapacity`.  A delete call ends owing at most 1,020
+(`deleteLoop`), and a space change sets three slots after its delete. -/
+def armWriteBound : Nat := 1024
 
 theorem badgeAny : ∀ rtcb s i b, WritesStage anyWrite 1 s (Kernel.recordUnwrappedBadge s rtcb i b) :=
   fun rtcb s i b => recordUnwrappedBadge s rtcb i b (Nat.le_refl 1) (fun _ _ => trivial)
@@ -50,9 +51,10 @@ theorem irqHandlerAck {line : Nat} {st st' : SystemState} {u : Unit}
 /-- A thread-space copy that deletes first, at the arm bound. -/
 theorem copyThreadSpacesZombieArm {ec : Concurrency.CoreId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr}
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.copyThreadSpacesZombie ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :
     WritesStage anyWrite armWriteBound st st' :=
-  (copyThreadSpacesZombie ec (fun _ _ => trivial) h).mono (by decide)
+  (copyThreadSpacesZombie ec (fun _ _ => trivial) hW h).mono (by decide)
 
 /-- The notification bind's arm over the unchecked bind keeps the ledger. -/
 theorem tcbBindNotificationArmPlain {tid : SeLe4n.ThreadId} {xc : Nat} {tcbObjId : SeLe4n.ObjId}
@@ -92,7 +94,7 @@ theorem asidControlMakePoolFromCapArm {tid : SeLe4n.ThreadId} {ut? root? : Optio
 /-- An interrupt handler's notification set from its operands. -/
 theorem irqHandlerSetNotificationFromCapArm {tid : SeLe4n.ThreadId} {ec : Concurrency.CoreId}
     {line : Nat} {args? : Except KernelError SyscallArgDecode.IrqHandlerSetNotificationArgs}
-    {st st' : SystemState} {u : Unit}
+    {st st' : SystemState} {u : Unit} (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.irqHandlerSetNotificationFromCap tid ec line args? st = .ok (u, st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.irqHandlerSetNotificationFromCap at h
@@ -100,7 +102,7 @@ theorem irqHandlerSetNotificationFromCapArm {tid : SeLe4n.ThreadId} {ec : Concur
   · cases h
   split at h
   · cases h
-  · exact (irqHandlerSetNotification ec (fun _ _ => trivial) h).mono (by decide)
+  · exact (irqHandlerSetNotification ec (fun _ _ => trivial) hW h).mono (by decide)
 
 /-- Setting a thread's IPC buffer sets its buffer slot: one write. -/
 theorem setIPCBufferPerform (ec : Concurrency.CoreId) (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -140,31 +142,35 @@ macro_rules
     | (cases $h:ident; done)
     | (cases $h:ident; refine of_ledger_eq ?_ ?_ <;> (ledger_close; done))
     | (refine of_ledger_eq ?_ ?_ <;> (ledger_ok $h:ident; done))
-    | (refine (cspaceDeleteSlotZombie (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
-    | (refine (cspaceRevokeCdtFinalising (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
+    | (refine (cspaceDeleteSlotZombie (h := $h:ident) (hP := fun _ _ => trivial)
+        (hW := by assumption) ..).mono ?_; decide)
+    | (refine (cspaceRevokeCdtFinalising (h := $h:ident) (hP := fun _ _ => trivial)
+        (hW := by assumption) ..).mono ?_; decide)
     | (refine (vspaceMapOrRemapFromFrameCap (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
     | (refine (vspaceUnmapFrameCap (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
     | (refine (irqControlGetFromCap (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
     | (exact asidControlMakePool (h := $h:ident))
     | (refine (untypedRetypeFromCap (h := $h:ident) (hR := fun _ _ => trivial)
         (hP := fun _ _ _ _ _ => trivial)).mono ?_; decide)
-    | (refine (irqHandlerSetNotification (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
-    | (refine (irqHandlerClear (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
+    | (refine (irqHandlerSetNotification (h := $h:ident) (hP := fun _ _ => trivial)
+        (hW := by assumption) ..).mono ?_; decide)
+    | (refine (irqHandlerClear (h := $h:ident) (hP := fun _ _ => trivial)
+        (hW := by assumption) ..).mono ?_; decide)
     | (refine (pageTableMap (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
     | (refine (pageTableUnmap (h := $h:ident) (hP := fun _ _ => trivial) ..).mono ?_; decide)
     | (refine (vspaceUnifyInstructionPage (h := $h:ident) (hP := fun _ => trivial) ..).mono ?_; decide)
     | (refine (irqHandlerAck $h:ident).mono ?_; decide)
     | (exact tcbBindNotificationArmPlain $h:ident)
-    | (cases $h:ident; exact copyThreadSpacesZombieArm (by assumption))
+    | (cases $h:ident; exact copyThreadSpacesZombieArm (by assumption) (by assumption))
     | (exact untypedRetypeFromCapArm $h:ident)
     | (exact asidControlMakePoolFromCapArm $h:ident)
-    | (exact irqHandlerSetNotificationFromCapArm $h:ident)
+    | (exact irqHandlerSetNotificationFromCapArm (by assumption) $h:ident)
     | (cases $h:ident; exact setIPCBufferOpArm (by assumption)))
 
 set_option maxHeartbeats 2000000 in
 theorem dispatchCapabilityOnly {decoded : SyscallDecodeResult} {cap : Capability}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {k : Kernel Unit}
-    {st st' : SystemState} {u : Unit}
+    {st st' : SystemState} {u : Unit} (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (hk : Kernel.dispatchCapabilityOnly decoded cap tid c = some k)
     (h : k st = .ok (u, st')) :
     WritesStage anyWrite armWriteBound st st' := by
@@ -177,7 +183,7 @@ set_option maxHeartbeats 4000000 in
 `armWriteBound` writes. -/
 theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {cap : Capability}
-    {st st' : SystemState} {u : Unit}
+    {st st' : SystemState} {u : Unit} (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.dispatchWithCapChecked ctx decoded tid c gate cap st = .ok (u, st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.dispatchWithCapChecked at h
@@ -185,9 +191,9 @@ theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
   | some k =>
     rw [hk] at h
     exact dispatchCapabilityOnlyChecked
-      (fun {s'} {v} hk' => dispatchCapabilityOnly hk hk')
+      (fun {s'} {v} hk' => dispatchCapabilityOnly hW hk hk')
       (fun {pool s'} {v} hA => asidPoolAssignLabelGate
-        (fun v' s'' hk' => dispatchCapabilityOnly hk hk') hA) h
+        (fun v' s'' hk' => dispatchCapabilityOnly hW hk hk') hA) h
   | none =>
     rw [hk] at h
     dsimp only at h
@@ -218,17 +224,19 @@ theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
 theorem dispatchSyscallArmChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate}
     {xf : Option (SeLe4n.CPtr × LookupFault)} {st st' : SystemState} {u : Unit}
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.dispatchSyscallArmChecked ctx decoded tid c gate xf st = .ok (u, st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.dispatchSyscallArmChecked at h
   split at h
   · exact (dispatchReplyRecvAfterReply_writes badgeAny stageAny
-      (fun hD => dispatchWithCapChecked hD) h).mono (by decide)
-  · exact syscallInvokeTyped (fun hD => dispatchWithCapChecked hD) h
+      (fun hD => dispatchWithCapChecked hW hD) h).mono (by decide)
+  · exact syscallInvokeTyped (fun hD => dispatchWithCapChecked hW hD) h
 
 /-- **The checked dispatch appends at most `armWriteBound` physical writes.** -/
 theorem dispatchSyscallChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {st st' : SystemState} {u : Unit}
+    (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
     (h : Kernel.dispatchSyscallChecked ctx decoded tid c st = .ok (u, st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Kernel.dispatchSyscallChecked at h
@@ -244,7 +252,7 @@ theorem dispatchSyscallChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
     · rename_i stPost hArm
       simp only [Except.ok.injEq, Prod.mk.injEq] at h
       obtain ⟨-, rfl⟩ := h
-      exact (dispatchSyscallArmChecked hArm).trans (k' := 0) checkedArmTaint
+      exact (dispatchSyscallArmChecked hW hArm).trans (k' := 0) checkedArmTaint
   all_goals cases h
 
 end WritesStage

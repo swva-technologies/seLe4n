@@ -2527,11 +2527,13 @@ private def makeUt     : SeLe4n.ObjId    := ⟨1511⟩
 private def makeBigUt  : SeLe4n.ObjId    := ⟨1512⟩
 private def makeVs     : SeLe4n.ObjId    := ⟨1513⟩
 private def makeCaller : SeLe4n.ThreadId := ⟨1514⟩
+private def makeRoot   : SeLe4n.ObjId    := ⟨1515⟩
 
 /-- The caller's CSpace: slot 0 the ASID-control capability, slot 1 an 8 KiB
 untyped's (one pool's size), slot 2 the CNode's own (the destination root),
-slot 3 a 16 KiB untyped's; slot 5 is empty.  Pool-table slots 0 and 1 are taken, so a
-make-pool takes slot 2, the table's first free slot. -/
+slot 3 a 16 KiB untyped's, slot 4 an unassigned VSpace root's; slot 5 is empty.
+Pool-table slots 0 and 1 are taken, so a make-pool takes slot 2, the table's
+first free slot. -/
 private def makeScenario : SystemState :=
   let capTo (t : CapTarget) (rs : List AccessRight) : Capability :=
     (Capability.of t (AccessRightSet.ofList rs))
@@ -2542,12 +2544,14 @@ private def makeScenario : SystemState :=
       |>.withObject makeBigUt (.untyped
           { regionBase := SeLe4n.PAddr.ofNat 0x210000, regionSizeWord := 2 * (8192 : UInt64) })
       |>.withMappableRoot makeVs (SeLe4n.ASID.ofNat 7)
+      |>.withObject makeRoot (.vspaceRoot { asid := SeLe4n.ASID.invalid })
       |>.withObject makeCn (.cnode
           (CNode.ofList 4
             [(SeLe4n.Slot.ofNat 0, Capability.asidControl),
              (SeLe4n.Slot.ofNat 1, capTo (.object makeUt) [.read, .write]),
              (SeLe4n.Slot.ofNat 2, capTo (.object makeCn) [.read, .write]),
-             (SeLe4n.Slot.ofNat 3, capTo (.object makeBigUt) [.read, .write])]))
+             (SeLe4n.Slot.ofNat 3, capTo (.object makeBigUt) [.read, .write]),
+             (SeLe4n.Slot.ofNat 4, capTo (.object makeRoot) [.read, .write])]))
       |>.withObject makeCaller.toObjId (.tcb
           { tid := makeCaller, priority := ⟨40⟩, domain := ⟨0⟩,
             spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf makeCn makeVs),
@@ -2600,9 +2604,26 @@ private def runAsidControlMakePoolChecks : IO Unit := do
       ((capAt st' 1).map (·.freeIndexWord) == some (8192 : UInt64))
     assertBool "NEGATIVE: the untyped, now with a derivation child, is refused (revocationRequired)"
       (isErr .revocationRequired (makePoolAs (decodeMakePool 6) 1 st'))
-    -- The pool's binding array uses none of the untyped's memory, so once its
-    -- capability is deleted the untyped is carved again from its start; the
-    -- pool keeps its slot of the table.
+    -- WS-SX SX53.4: a root assigned from the made pool, then the pool's last
+    -- capability deleted, which is seL4's `deleteASIDPool`: the root's ASID
+    -- released, the table's slot freed, the pool object erased, the root
+    -- itself not written, and the untyped carved again from its start.
+    let decodeAssignMade : SyscallDecodeResult :=
+      { capAddr   := SeLe4n.CPtr.ofNat 5
+      , msgInfo   := { length := 0, extraCaps := 1, label := 0 }
+      , syscallId := .asidPoolAssign
+      , msgRegs   := #[] }
+    let assignMade (s : SystemState) : Except KernelError (Unit × SystemState) :=
+      dispatchSyscallCheckedAsCurrent SeLe4n.Kernel.harnessLabelingContext decodeAssignMade
+        makeCaller Concurrency.bootCoreId
+        (SeLe4n.Testing.withSenderCapAddrs s makeCaller #[SeLe4n.CPtr.ofNat 4])
+    let madeAsid := SeLe4n.ASID.ofNat (2 * asidPoolSize)
+    let st' ← match assignMade st' with
+      | .error e => throw (IO.userError s!"  FAIL: the assign from the made pool was refused: {repr e}")
+      | .ok ((), s) => pure s
+    assertBool "CONTROL: the made pool binds the root at its first ASID"
+      ((resolveAsidRoot st' madeAsid).map (·.1) == some makeRoot &&
+        (rootAt st' makeRoot.toNat).map (·.asid) == some madeAsid)
     let decodeDeletePool : SyscallDecodeResult :=
       { capAddr   := SeLe4n.CPtr.ofNat 2
       , msgInfo   := { length := 1, extraCaps := 0, label := 0 }
@@ -2611,13 +2632,26 @@ private def runAsidControlMakePoolChecks : IO Unit := do
     match dispatchSyscallAsCurrent decodeDeletePool makeCaller Concurrency.bootCoreId st' with
     | .error e => throw (IO.userError s!"  FAIL: the pool capability's delete was refused: {repr e}")
     | .ok ((), stDel) =>
-      assertBool "the pool's last capability deleted: the pool stays bound, and its untyped's next carve resets"
-        ((capAt stDel 5).isNone && taken stDel 2 && carveResets stDel 1 makeCn)
+      assertBool "the pool's last capability deleted: its slot is free, its object gone, and its untyped's next carve resets"
+        ((capAt stDel 5).isNone && !taken stDel 2 && carveResets stDel 1 makeCn &&
+          (match st'.asidPools.poolAt? 2 with
+           | some oid => (stDel.objects[oid]?).isNone
+           | none => false))
+      assertBool "the root is stale: it keeps its ASID, which binds nothing"
+        ((rootAt stDel makeRoot.toNat).map (·.asid) == some madeAsid &&
+          (resolveAsidRoot stDel madeAsid).isNone)
       match makePoolAs (decodeMakePool 5) 1 (SeLe4n.Testing.withNextObjId stDel 0x8001) with
       | .error e => throw (IO.userError s!"  FAIL: the second make-pool was refused: {repr e}")
       | .ok ((), stAgain) =>
-        assertBool "a second pool made from the same untyped takes the next free slot"
-          (taken stAgain 3 && !taken stAgain 4)
+        assertBool "a second pool made from the same untyped takes the freed slot"
+          (taken stAgain 2 && !taken stAgain 3)
+        -- The regression: the new pool sits where the stale root's ASID
+        -- points, and binds nothing there, so the root stays stale.
+        assertBool "the stale root's ASID binds nothing in the pool made in its place"
+          ((rootAt stAgain makeRoot.toNat).map (·.asid) == some madeAsid &&
+            (resolveAsidRoot stAgain madeAsid).isNone)
+        assertBool "NEGATIVE: the stale root is not assigned again (invalidCapability 1) — it keeps its ASID"
+          (isErr (.invalidCapability 1) (assignMade stAgain))
   assertBool "NEGATIVE: a 16 KiB untyped is refused (invalidCapability 1)"
     (isErr (.invalidCapability 1) (makePoolAs (decodeMakePool 5) 3 st))
   assertBool "NEGATIVE: a capability that names no untyped is refused (invalidCapability 1)"
