@@ -65,13 +65,13 @@ echo "  OK — docs/codebase_map.json generated"
 # ──────────────────────────────────────────────────────────────────
 section "2/3  README.md / SELE4N_SPEC.md"
 if (( CHECK_MODE )); then
-  if "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --check; then
+  if "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --check --map docs/codebase_map.json; then
     :
   else
     overall_exit=1
   fi
 else
-  "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh"
+  "${SCRIPT_DIR}/sync_readme_from_codebase_map.sh" --map docs/codebase_map.json
 fi
 
 # ──────────────────────────────────────────────────────────────────
@@ -81,13 +81,13 @@ fi
 # ──────────────────────────────────────────────────────────────────
 section "3/3  GitBook chapters"
 if (( CHECK_MODE )); then
-  if python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --check; then
+  if python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --check --map docs/codebase_map.json; then
     :
   else
     overall_exit=1
   fi
 else
-  python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py"
+  python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --map docs/codebase_map.json
   python3 "${SCRIPT_DIR}/generate_doc_navigation.py" >/dev/null
   echo "  OK — navigation regenerated from the manifest"
 fi
