@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.37.235` (`lakefile.toml`) |
+| **Package version** | `0.37.236` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,611 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -7988,7 +7988,7 @@ Every kernel object has a decidable well-formedness predicate:
   bounds lie under `ledgerCapacity`; the theorems are listed in the
   kernel-guarantee census.
 - **The ledger is a fixed buffer, and every commit is a counted commit**
-  (`vLEDGER3`).  `PhysicalWriteLedger` carries its 24 KiB buffer's size in its
+  (`v0.37.236`).  `PhysicalWriteLedger` carries its 24 KiB buffer's size in its
   type (`size_eq`), counts its entries in a word (`count`, `count_eq`) and
   stores each write at the count masked to the buffer (`pushWords`), with no
   growth path and no overflow branch; a drain hands the HAL the buffer and the
@@ -8021,7 +8021,7 @@ Every kernel object has a decidable well-formedness predicate:
   (`PhysicalWriteLedger.fresh`, `size_fresh`); each seam marks it drained and
   the next write starts it over.  Every write is stored where the buffer
   lies, which neither grows nor reallocates it (the buffer's size is part of
-  its type since `vLEDGER3`).  The delete
+  its type since `v0.37.236`).  The delete
   loop's preemption check reads the same capacity: it stops before a unit
   when fewer than `deleteUnitLedgerMargin` = 512 entries remain
   (`deletePreemptAfter`, `deletePreemptAfter_false_room`).  The QEMU heap gate
