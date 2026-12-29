@@ -320,8 +320,10 @@ qemu_build_image() {
             finalize_report
         fi
         # Odo's need X21: the shipped image carries no console code at all.
+        # `--console-only`: `virt`'s image is linked at another RAM base, so
+        # `link.ld`'s layout checks are the cross lane's, over the Pi 5 image.
         if [[ "${QEMU_CONSOLE}" == "handed-over" ]] \
-            && ! python3 "${REPO_ROOT}/scripts/check_kernel_image.py" --console handed-over \
+            && ! python3 "${REPO_ROOT}/scripts/check_kernel_image.py" --console-only handed-over \
                 "${KERNEL_BIN}"; then
             record_failure "BUILD" "the ${label} ${QEMU_BOARD} image hands the console over and still carries console code"
             finalize_report
@@ -417,8 +419,6 @@ qemu_rpi5_card_done() {
 # With an empty UNTIL_FRAGMENT it runs for TIMEOUT seconds; otherwise until LOG
 # carries UNTIL_COUNT lines holding UNTIL_FRAGMENT, or the TIMEOUT deadline.
 # Carriage returns are stripped.  Returns 1 when LOG could not be read.
-# QEMU_MONITOR, when set, is the `-monitor` device (a unix socket the release
-# lane reads memory through); it is `none` otherwise.
 #
 # `-nic none`: `virt`'s default NIC is a virtio-net-pci device whose option ROM
 # (`efi-virtio.rom`) ships in `ipxe-qemu`, a Recommends of `qemu-system-arm` that
@@ -438,7 +438,7 @@ qemu_run() {
         -nic none
         -kernel "${QEMU_IMAGE}"
         -serial "file:${log}"
-        -monitor "${QEMU_MONITOR:-none}"
+        -monitor none
         -display none
         -no-reboot)
     if [[ -n "${QEMU_CARD}" ]]; then
@@ -461,7 +461,7 @@ qemu_run() {
             -m "${QEMU_MEMORY}"
             -nic none
             -serial "file:${log}"
-            -monitor "${QEMU_MONITOR:-none}")
+            -monitor none)
     fi
     local status=0
     if [[ -z "${until}" ]]; then

@@ -408,12 +408,15 @@ example : RPi5.VSpaceBoot.permsTextRX.wxCompliant = true ∧
     canonical BCM2712 device regions.  A regression that drops (e.g.) the
     GIC CPU interface mapping breaks kernel boot on real silicon.  WS-SX words
     row: the translation view is proof-only, so the coverage is checked when
-    this module compiles. -/
-example : RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get? (VAddr.ofNat uart0Base.toNat) =
-    some (uart0Base, RPi5.VSpaceBoot.permsMmioRW) := by
-  simp only [RPi5.VSpaceBoot.rpi5BootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
+    this module compiles.  Odo X21: the console is a kernel device only in the
+    debug build, so its page is in the debug build's root (the shipped
+    root's window leaving it out is checked below, with the boot entry). -/
+example : RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot.mappings.get?
+    (VAddr.ofNat uart0Base.toNat) = some (uart0Base, RPi5.VSpaceBoot.permsMmioRW) := by
+  simp only [RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot, RPi5.VSpaceBoot.insertIdentity,
     VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert]
   decide
+
 
 example : (RPi5.VSpaceBoot.rpi5BootVSpaceRoot.mappings.get?
     (VAddr.ofNat gicDistributorBase.toNat)).isSome := by

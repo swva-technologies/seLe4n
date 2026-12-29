@@ -62,13 +62,14 @@ image_symbol() {
     printf '0x%s' "${address}"
 }
 
-# monitor_read SOCKET OUT CMD...: send each monitor command, the output of all
-# of them written to OUT, then quit QEMU.
+# monitor_read SOCKET OUT CMD...: run each human monitor command through QMP
+# (`human-monitor-command`, so no line editor echoes into the answer), the
+# answers written to OUT, then quit QEMU.
 monitor_read() {
     local socket="$1" out="$2"
     shift 2
     python3 -I - "${socket}" "${out}" "$@" <<'PY'
-import socket, sys, time
+import json, socket, sys, time
 
 path, out, commands = sys.argv[1], sys.argv[2], sys.argv[3:]
 deadline = time.monotonic() + 10
@@ -79,34 +80,47 @@ while True:
         break
     except OSError:
         if time.monotonic() > deadline:
-            sys.exit(f"could not connect to the QEMU monitor at {path}")
+            sys.exit(f"could not connect to QMP at {path}")
         time.sleep(0.1)
 conn.settimeout(10)
+stream = conn.makefile("rwb")
 
-def until_prompt():
-    data = b""
-    while not data.endswith(b"(qemu) "):
-        chunk = conn.recv(4096)
-        if not chunk:
-            break
-        data += chunk
-    return data.decode(errors="replace")
+def reply():
+    """The next answer to a command; asynchronous events are skipped."""
+    while True:
+        line = stream.readline()
+        if not line:
+            sys.exit("QMP closed the connection")
+        message = json.loads(line)
+        if "return" in message:
+            return message["return"]
+        if "error" in message:
+            sys.exit(f"QMP refused a command: {message['error']}")
 
-until_prompt()
-text = []
-for command in commands:
-    conn.sendall(command.encode() + b"\n")
-    text.append(until_prompt())
-conn.sendall(b"quit\n")
+def execute(name, arguments=None):
+    request = {"execute": name}
+    if arguments is not None:
+        request["arguments"] = arguments
+    stream.write(json.dumps(request).encode() + b"\n")
+    stream.flush()
+    return reply()
+
+json.loads(stream.readline())  # the greeting
+execute("qmp_capabilities")
+text = [execute("human-monitor-command", {"command-line": c}) for c in commands]
+stream.write(b'{"execute": "quit"}\n')
+stream.flush()
 conn.close()
 with open(out, "w") as f:
     f.write("\n".join(text))
 PY
 }
 
-# words OUT: the 64-bit words of every `xp /Ngx` line in OUT, in order.
+# words OUT: the 64-bit words of every `xp /Ngx` line in OUT, in order (the
+# monitor ends its lines in CR LF).
 words() {
-    grep -E '^[0-9a-f]+: ' "$1" | sed -E 's/^[0-9a-f]+: //' | tr ' ' '\n' | grep -E '^0x[0-9a-f]+$' || true
+    tr -d '\r' < "$1" | grep -E '^[0-9a-f]+: ' | sed -E 's/^[0-9a-f]+: //' | tr ' ' '\n' \
+        | grep -E '^0x[0-9a-f]+$' || true
 }
 
 # release_boot LABEL MACHINE: boot the release image on MACHINE and read it.
@@ -119,22 +133,21 @@ release_boot() {
     record=$(image_symbol sele4n_fatal_record)
     stats=$(image_symbol PER_CPU_STATS)
     log_section "TRACE" "RUN: ${label} — -machine ${machine} (${WINDOW}s, then the monitor)"
-    QEMU_MONITOR="unix:${socket},server,nowait" \
-        qemu_run "${label}" "${log}" "${machine}" "${CORES}" "$((WINDOW + 30))" "" 0 \
-        -icount "shift=0,sleep=off" &
+    qemu_run "${label}" "${log}" "${machine}" "${CORES}" "$((WINDOW + 30))" "" 0 \
+        -icount "shift=0,sleep=off" -qmp "unix:${socket},server=on,wait=off" &
     local runner=$!
     sleep "${WINDOW}"
     # The record area: `current` (16 words), `previous` (16 words), `claim`.
     # The stats: one 64-byte slot (8 words) per core, `irq_count` first.
     if ! monitor_read "${socket}" "${out}" "xp /33gx ${record}" "xp /$((CORES * 8))gx ${stats}"; then
-        record_failure "TRACE" "${label}: the QEMU monitor could not be read"
+        record_failure "TRACE" "${label}: the QEMU monitor could not be read through QMP"
         PASS=false
     fi
     wait "${runner}" || true
     local all=() nonzero=0 core irq
     mapfile -t all < <(words "${out}")
     if [[ "${#all[@]}" -ne $((33 + CORES * 8)) ]]; then
-        record_failure "TRACE" "${label}: the monitor returned ${#all[@]} words, not $((33 + CORES * 8))"
+        record_failure "TRACE" "${label}: the monitor returned ${#all[@]} words, not $((33 + CORES * 8)): $(head -c 600 "${out}")"
         PASS=false
         return
     fi

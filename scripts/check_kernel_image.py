@@ -62,7 +62,8 @@ same questions, and the ones only a real link can answer, of the image itself
      would link the module back in.  With `--console kept` the image must
      carry the console's writer (`print_values`): the debug build's boot keeps
      the console, and an image without its code would disagree with the word
-     it hands the Lean boot.
+     it hands the Lean boot.  `--console-only` asks that one question and
+     no other, for the `virt` image, as `--exclusion-only` does.
 
 It reads the ELF header and section headers itself (a few `struct` fields,
 so there is no second tool to disagree with) and the symbol table with the
@@ -71,6 +72,7 @@ toolchain-pinned `llvm-nm`.  An input it cannot read is refused.
     check_kernel_image.py [--lean-kernel <libsele4n.roots.ld>] [--excludes <archive>]
                           [--console handed-over|kept] <sele4n-kernel ELF>
     check_kernel_image.py --exclusion-only --excludes <archive> <sele4n-kernel ELF>
+    check_kernel_image.py --console-only handed-over|kept <sele4n-kernel ELF>
     check_kernel_image.py --self-test
 """
 
@@ -550,12 +552,30 @@ def exclusion_only(archive: Path, path: Path) -> int:
     return 0
 
 
+def console_only(console: str, path: Path) -> int:
+    """The `--console` relation alone, for an image linked for a board whose
+    layout is not `link.ld`'s (QEMU `virt`): its console code agrees with the
+    setting it was built with."""
+    try:
+        problems = console_problems(symbols(path), console)
+    except (GateFailure, Unreadable, subprocess.CalledProcessError, OSError) as e:
+        print(f"check_kernel_image: FAIL — {e}", file=sys.stderr)
+        return 1
+    if problems:
+        print(f"check_kernel_image: FAIL — {'; '.join(problems)}", file=sys.stderr)
+        return 1
+    print(f"  {path.name}: console {console}")
+    return 0
+
+
 def main(argv: list[str]) -> int:
     if argv[1:] == ["--self-test"]:
         return self_test()
     args = argv[1:]
     if len(args) == 4 and args[:2] == ["--exclusion-only", "--excludes"]:
         return exclusion_only(Path(args[2]), Path(args[3]))
+    if len(args) == 3 and args[0] == "--console-only" and args[1] in CONSOLE_SETTINGS:
+        return console_only(args[1], Path(args[2]))
     roots_path = None
     excludes_path = None
     console = None
