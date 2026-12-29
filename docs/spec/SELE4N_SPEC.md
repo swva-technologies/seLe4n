@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.1` (`lakefile.toml`) |
+| **Package version** | `0.38.2` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -531,7 +531,7 @@ root CNode holds the ASID-control capability at slot `17` and pool 0's at slot
 `seL4_ARM_ASIDControl_MakePool` (since v0.37.110, below); the plan's SX53.2
 row orders the deletes.
 
-**The pool delete (since v0.37.240).**  Deleting the last capability to a pool
+**The pool delete (since v0.38.2).**  Deleting the last capability to a pool
 is seL4's `deleteASIDPool` (`deleteAsidPoolAt`): for each of the pool's 512
 entries, re-read at each step, an entry that names a root has its ASID's
 invalidation recorded and its shootdown round posted; then, while the table's
@@ -5766,7 +5766,7 @@ still live, and the untyped's memory must not be carved again while it does: the
 delete that leaves it so marks its id range (`strandFinalObject`,
 `ObjIdPool.stranded`), and the reset refuses an untyped of a marked range
 (`retypeResetAdmitted`).  An ASID pool is retired by its last capability's
-delete (`deleteAsidPoolAt`, since v0.37.240), so no pool is left so.  The mark is one flag, so neither the delete nor the
+delete (`deleteAsidPoolAt`, since v0.38.2), so no pool is left so.  The mark is one flag, so neither the delete nor the
 carve searches for the object; kernel kinds are finalised from
 `v0.36.133` on (below), and the restriction is lifted once every kind is
 (`docs/dev_history/planning/UNTYPED_RESET_PLAN.md` row 26).  The capability bundle is preserved
@@ -7979,7 +7979,7 @@ Every kernel object has a decidable well-formedness predicate:
   revocation call at most 1,020 (`DeleteWrites`), and the VSpace, table and retype
   writers append their entries (`VSpaceWrites`, `RetypeWrites`, `IrqWrites`).
   The checked dispatch appends at most `armWriteBound` = 1024 writes
-  (`DispatchWrites.dispatchSyscallChecked`; 512 until `v0.37.240`), and from a
+  (`DispatchWrites.dispatchSyscallChecked`; 512 until `v0.38.2`), and from a
   drained start each entry hands the HAL at most: a syscall 1024
   (`syscallDispatchCrossCoreBracketedStepWords_ledger`; at `v0.37.230` its
   statement left out the kernel-heap reading the seam wraps around the frame
