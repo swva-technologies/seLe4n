@@ -8,6 +8,8 @@
 -/
 
 import SeLe4n.Kernel.ContextLenders.SyscallDispatch
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
 
 /-! # The capability-only arms' writes keep the lenders' flow
 
@@ -239,6 +241,13 @@ theorem schedContextConsumedOnCore {s : SeLe4n.SchedContextId} {c : CoreId}
     (h : _root_.SeLe4n.Kernel.schedContextConsumedOnCore s c st = .ok st') : LendersFrame st st' := by
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed st s caller hInv
+
+/-- WS-SX SX77.1: `GetAddress` writes the caller's reply registers alone. -/
+theorem pageGetAddressOnCore {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') : LendersFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb _ caller _ hInv
 
 theorem setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : LendersFrame st (_root_.SeLe4n.Kernel.setYieldLink st s caller) :=
@@ -737,12 +746,10 @@ theorem of_addressSpaceOnlyWrite {st st' : SystemState} (h : addressSpaceOnlyWri
     (hI : st'.objects.invExt) : LendersFrame st st' :=
   ⟨(chainObjectsKept.of_addressSpaceOnlyWrite h).linksShrink, hI⟩
 
-theorem vspaceUnifyInstructionPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    LendersFrame st st' :=
-  of_kept (chainObjectsKept.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).1)
-    (RecordsFrame.vspaceUnifyInstructionPage hInv h)
+/-- WS-SX SX77.1: a cache flush writes no object. -/
+theorem cacheFlushStep {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.CacheFlushStep st st') : LendersFrame st st' :=
+  of_kept (chainObjectsKept.of_objects_eq h.frame.1) (RecordsFrame.cacheFlushStep hInv h)
 
 theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast {ec : CoreId}
     {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {st st' : SystemState} (hInv : st.objects.invExt)
@@ -1494,6 +1501,13 @@ theorem copyThreadSpaces (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.Val
   obtain ⟨tcb, t1, t2, hT, -, -, -, hT1, hI1, hT2, hI2, rfl⟩ := copyThreadSpaces_ok_steps hInv hStep
   exact ((threadSlotSet ec hInv hT _ _ _ _ _).andThen fun _ => threadSlotSet ec hI1 hT1 _ _ _ _ _).andThen
     fun _ => threadSlotSet ec hI2 hT2 _ _ _ _ _
+
+theorem setTimeoutEndpoint (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {src : CSpaceAddr} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.setTimeoutEndpoint ec st vtid src = .ok st') :
+    LendersFrame st st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet ec hInv hT _ _ _ _ _
 
 theorem setIPCBufferOp (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {callerTid : SeLe4n.ThreadId} {bufferCap? : Option SeLe4n.CPtr} {addr : SeLe4n.VAddr}

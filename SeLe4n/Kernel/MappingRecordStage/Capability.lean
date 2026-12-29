@@ -409,12 +409,10 @@ theorem vspaceMapOrRemapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId}
       (hPA.of_eq (by rw [e, unmapPageState_machine])) (hL0 hL)
       ((vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_ready hI hL.2.2.1 hU _).trans hReady) hM
 
-theorem vspaceUnifyInstructionPage_mappingStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    MappingStage H st st' :=
-  MappingStage.of_objects_eq_page (Architecture.vspaceUnifyInstructionPage_frame h).1
-    (Architecture.vspaceUnifyInstructionPage_ghostsKept h)
-    (SystemState.PageStep.vspaceUnifyInstructionPage h)
+/-- WS-SX SX77.1: a cache flush keeps every mapping record. -/
+theorem cacheFlushStep_mappingStage {st st' : SystemState}
+    (h : Architecture.CacheFlushStep st st') : MappingStage H st st' :=
+  MappingStage.of_objects_eq_page h.frame.1 h.ghostsKept (SystemState.PageStep.cacheFlushStep h)
 
 /-- The page-table install stores the table, then writes its one entry. -/
 theorem pageTableMap_objects_invExt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
@@ -661,6 +659,21 @@ theorem updateTcb_ipcBuffer_mappingStage (st : SystemState) (tid : SeLe4n.Thread
   | some t =>
     rw [← SystemState.rewriteObject_tcb_eq_updateTcb hT _ (SystemState.rewriteAdmissible_tcb hT _)]
     exact MappingStage.rewriteObject_tcb hT _
+
+/-- WS-SX SX68.1: **a timeout-endpoint change is a mapping stage**: the slot's
+set keeps the capability bundle, the mappings recorded and the bookkeeping, its
+source naming an endpoint, never an untyped. -/
+theorem setTimeoutEndpoint_mappingStage {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (P : MappingArmPremises st)
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') : MappingStage H st st' := by
+  obtain ⟨t, hT, hF, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  exact MappingStage.of_preserves
+    (fun _ => objects_invExt_of_capabilityInvariantBundle _
+      (threadSlotSet_preserves_capabilityInvariantBundle ec P.caps hT (by decide) _ _ _ _
+        (faultHandlerSource_notUntyped hF) (fun _ _ _ _ _ _ h0 => absurd rfl h0)))
+    (fun _ hL => threadSlotSet_preserves_liveMappingsRecorded ec P.caps hT (by decide) _ _ _ _ hL)
+    (fun hI hB => (threadSlotSet_preserves_bookkeepingAgrees ec hI hT _ _ _ _ _ hB).2)
+    fun hI => SystemState.PageStep.threadSlotSet hI hT (faultHandlerSource_notUntyped hF)
 
 /-- WS-SX SX6.6: **a buffer change is a mapping stage**: the buffer slot's set
 keeps the capability bundle, the mappings recorded and the bookkeeping, and the

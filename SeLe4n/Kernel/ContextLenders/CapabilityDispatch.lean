@@ -123,17 +123,37 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           simp only [hR] at hStep
           exact LendersStep.of_frame <| LendersFrame.vspaceUnmapFrameCap hInv hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · exact LendersStep.of_frame <| LendersFrame.vspaceUnifyInstructionPage hInv hStep
+          exact LendersStep.of_frame <| LendersFrame.cacheFlushStep hInv (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          exact LendersStep.of_frame <| LendersFrame.cacheFlushStep hInv (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact LendersStep.of_frame <| LendersFrame.pageGetAddressOnCore hInv hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -432,6 +452,25 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
                   simp only [hSet] at hStep
                   cases hStep
                   exact LendersStep.of_frame <| LendersFrame.setIPCBufferOp executingCore hInv hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  exact LendersStep.of_frame <| LendersFrame.setTimeoutEndpoint executingCore hInv hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

@@ -2688,6 +2688,15 @@ theorem queueOwnership_respected_by_tcbSetIPCBuffer (callerTid : SeLe4n.ThreadId
       (SeLe4n.Kernel.Concurrency.lockSet_tcbSetIPCBuffer callerTid cnodeRootObjId neighbourTid bufferFrameObjId (some o)) neighbourTid o :=
   fun _ => queueOwner_mem_write_of_extendOpt _ o
 
+theorem queueOwnership_respected_by_tcbSetTimeoutEndpoint (callerTid : SeLe4n.ThreadId)
+    (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)
+    (handlerEndpointObjId : Option SeLe4n.ObjId)
+    (o : SeLe4n.Kernel.Concurrency.QueueOwner) :
+    queueOwnershipRespectedBy
+      (SeLe4n.Kernel.Concurrency.lockSet_tcbSetTimeoutEndpoint callerTid cnodeRootObjId neighbourTid
+        handlerEndpointObjId (some o)) neighbourTid o :=
+  fun _ => queueOwner_mem_write_of_extendOpt _ o
+
 theorem queueOwnership_respected_by_tcbSetAffinity (callerTid : SeLe4n.ThreadId)
     (cnodeRootObjId : SeLe4n.ObjId) (neighbourTid : SeLe4n.ThreadId)
     (boundSchedContextId : Option SeLe4n.SchedContextId)

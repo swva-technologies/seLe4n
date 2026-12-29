@@ -197,6 +197,36 @@ pub fn tcb_set_space(
     })
 }
 
+/// Set a thread's timeout-fault endpoint — seL4-MCS's
+/// `TCB_SetTimeoutEndpoint`.
+///
+/// `timeout_ep` travels as the message's extra capability 0, addressed **in
+/// the caller's CSpace** through `caps_or_badges` of `buf`, the caller's IPC
+/// buffer, and is copied into the thread's timeout-handler slot: an endpoint
+/// capability with send and grant or grant-reply, or an empty slot, which
+/// clears the handler (`InvalidCapability` otherwise).  No message word is
+/// sent.  Requires `.write` on the target TCB capability.  A thread with a
+/// timeout handler whose scheduling context is not round robin is sent a
+/// timeout fault on its handler when its budget runs out.
+///
+/// Lean: the `.tcbSetTimeoutEndpoint` arm (API.lean, WS-SX SX68.1) over
+/// `setTimeoutEndpoint` (Lifecycle/Operations/SetSpace.lean).
+#[inline]
+pub fn tcb_set_timeout_endpoint(
+    tcb_cap: CPtr,
+    timeout_ep: CPtr,
+    buf: &mut IpcBuffer,
+) -> KernelResult<SyscallResponse> {
+    buf.caps_or_badges[SetTimeoutEndpointArgs::TIMEOUT_EP_EXTRA_CAP] = timeout_ep.raw();
+    invoke_syscall(SyscallRequest {
+        cap_addr: tcb_cap,
+        msg_info: MessageInfo::new_const(0, SetTimeoutEndpointArgs::EXTRA_CAPS as u8, 0),
+        msg_regs: [0; 4],
+        syscall_id: SyscallId::TcbSetTimeoutEndpoint,
+        reply_cap: CPtr::NULL,
+    })
+}
+
 /// Bind a notification object to a TCB (PR #866 round-3 review: the
 /// wrapper the ABI documented but never had — the syscall was callable
 /// only via hand-encoded requests, leaving it outside the prefilter

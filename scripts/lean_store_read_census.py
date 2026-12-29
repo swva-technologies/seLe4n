@@ -137,6 +137,10 @@ _TABLE_OPS = {
     "fits": "other",
     "grownCapacity": "other",
     "grow": "other",
+    # `grow`'s free slots: the slot array with `none` cells appended, and its
+    # push loop.  Constructors over the slots, yielding no object.
+    "appendNones": "other",
+    "appendNonesImpl": "other",
     "invExt": "other",
     "invExtK": "other",
     "size": "other",
@@ -146,11 +150,10 @@ _TABLE_OPS = {
     "slots": "other",
     "capacity": "other",
     "keys": "other",
-    # `ObjectStore`'s other fields beside `slots`: the occupied-slot count, the
-    # capacity word and the proof that the array has that many slots.
-    # Projections, so they yield no object.
+    # `ObjectStore`'s occupied-slot count (the length of its entries, a proof
+    # view), its capacity word and the proof that the array has that many
+    # slots.  They yield no object.
     "count": "other",
-    "countGhost": "other",
     "cap": "other",
     "hCap": "other",
     # ...and the proof that no slot past the id words holds an object, with

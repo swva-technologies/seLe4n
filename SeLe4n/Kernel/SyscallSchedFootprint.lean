@@ -236,7 +236,10 @@ noncomputable def schedLockSetForSyscall (sid : SyscallId) (ops : SyscallLockOpe
   | .untypedRetype
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .tcbSetIPCBuffer | .pageTableMap | .pageTableUnmap
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal
   -- WS-ZA ZA6.9: the Consumed invocation writes a context's consumed time and
@@ -295,7 +298,10 @@ noncomputable def declaredSchedFootprintSyscall : SyscallId → Bool
   | .untypedRetype
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .tcbSetIPCBuffer | .pageTableMap | .pageTableUnmap
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal
   | .schedContextConsumed | .irqHandlerAck | .irqControlGet | .asidPoolAssign

@@ -1138,6 +1138,13 @@ theorem copyThreadSpacesZombie (ec : CoreId) {st st' : SystemState} {vtid : SeLe
   · exact hChain _ hR
   · exact (hChain s hR).andThen fun hI => copyThreadSpaces ec hI h2
 
+theorem setTimeoutEndpoint (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {src : CSpaceAddr} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.setTimeoutEndpoint ec st vtid src = .ok st') :
+    QueueLabelsFrame st st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet ec hInv hT _ _ _ _ _
+
 theorem setIPCBufferOp (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {callerTid : SeLe4n.ThreadId} {bufferCap? : Option SeLe4n.CPtr} {addr : SeLe4n.VAddr}
     (hInv : st.objects.invExt)
@@ -1289,17 +1296,37 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
           simp only [hR] at hStep
           exact QueueLabelsFrame.vspaceUnmapFrameCap hInv hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · exact QueueLabelsFrame.of_frame (RecordsFrame.vspaceUnifyInstructionPage hInv hStep)
+          exact QueueLabelsFrame.of_frame (RecordsFrame.cacheFlushStep hInv (Architecture.vspaceFlush_step hStep))
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          exact QueueLabelsFrame.of_frame (RecordsFrame.cacheFlushStep hInv (Architecture.pageFlush_step hStep))
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact QueueLabelsFrame.of_frame (RecordsFrame.pageGetAddressOnCore hInv hC)
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1540,6 +1567,25 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
                   simp only [hSet] at hStep
                   cases hStep
                   exact QueueLabelsFrame.setIPCBufferOp executingCore hInv hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  exact QueueLabelsFrame.setTimeoutEndpoint executingCore hInv hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

@@ -1783,7 +1783,7 @@ theorem slotLinkWords_zero_of_not_slotInObject {st : SystemState} {o : SeLe4n.Ob
         have := Nat.mul_le_mul_left slotLinkWords (Nat.le_of_not_lt hs); omega
       | tcb t =>
         show t.spaceLinks.1.bytes.size ≤ _
-        have hs' : 4 ≤ s.toNat := Nat.le_of_not_lt hs
+        have hs' : 5 ≤ s.toNat := Nat.le_of_not_lt hs
         rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
       | _ => exact Nat.zero_le _
     exact ⟨WordArray.get_of_size_le _ hb, WordArray.get_of_size_le _ (by omega)⟩

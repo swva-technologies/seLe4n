@@ -45,8 +45,8 @@ theorem CarveRequest.object_threadSlotsEmpty (childId : SeLe4n.ObjId)
   unfold TCB.spaceSlotCap at hc
   split at hc
   · next hs =>
-    have : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 := by omega
-    rcases this with h | h | h | h <;> simp [carvedTcb, h] at hc
+    have : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 ∨ s.toNat = 4 := by omega
+    rcases this with h | h | h | h | h <;> simp [carvedTcb, h] at hc
   · cases hc
 
 /-- WS-SX SX53.2 part 8: **a carved object binds nothing**: a carved pool

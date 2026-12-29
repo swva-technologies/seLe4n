@@ -5,7 +5,7 @@
 
 use crate::rights::AccessRight;
 
-/// Syscall identifier. 45 variants matching the Lean `SyscallId` inductive.
+/// Syscall identifier. 53 variants matching the Lean `SyscallId` inductive.
 ///
 /// The `toNat` encoding from Lean is reflected in the `#[repr(u64)]` discriminants.
 /// Numbers 8, the retired in-place `lifecycleRetype`, 34, the retired
@@ -55,10 +55,11 @@ pub enum SyscallId {
     // Reply-cap mint (WS-SM SM6.D / PR #822 Phase H): derive a `.replyCap` from an
     // `.object` cap to a retyped Reply object.
     MintReplyCap = 28,
-    // Instruction/data unification of one mapped page (WS-SM SM7.D): seLe4n's
-    // equivalent of seL4's `Page_Unify_Instruction`.  Publishes freshly written
-    // code — an instruction fetch reads at the Point of Unification, so stores
-    // that are still only in the data cache must be cleaned there first.
+    // seL4's `seL4_ARM_VSpace_Unify_Instruction` (WS-SX SX77.1): publish
+    // freshly written code in a range of an address space — an instruction
+    // fetch reads at the Point of Unification, so stores still only in the data
+    // cache are cleaned there first.  Invoked on the VSpace root capability
+    // with the range's start and end in message registers 0 and 1.
     VSpaceUnifyInstruction = 29,
     // Declassification (WS-SM SM8.C.9): authorize and audit a cross-domain
     // downgrade.  The one syscall whose authority is a *policy* rather than a
@@ -191,15 +192,55 @@ pub enum SyscallId {
     /// capability 0, a CNode root as extra capability 1, and the destination
     /// slot's index and depth in message registers 0 and 1.  Returns no value.
     AsidControlMakePool = 50,
+    /// WS-SX SX77.1: clean a range of an address space to the Point of
+    /// Coherency — seL4's `seL4_ARM_VSpace_Clean_Data`.  Invoked on the VSpace
+    /// root capability (no right asked), with the range's start and end
+    /// (exclusive) in message registers 0 and 1; the range lies inside one
+    /// mapped page.  Returns no value.
+    VSpaceCleanData = 51,
+    /// WS-SX SX77.1: invalidate a range of an address space — seL4's
+    /// `seL4_ARM_VSpace_Invalidate_Data`.  Arguments as `VSpaceCleanData`;
+    /// refused on a mapping without the write right.  seLe4n cleans before it
+    /// invalidates, so a dirty line's stores are never discarded.
+    VSpaceInvalidateData = 52,
+    /// WS-SX SX77.1: clean and invalidate a range of an address space — seL4's
+    /// `seL4_ARM_VSpace_CleanInvalidate_Data`.  Arguments as `VSpaceCleanData`.
+    VSpaceCleanInvalidateData = 53,
+    /// WS-SX SX77.1: clean a range of a mapped frame — seL4's
+    /// `seL4_ARM_Page_Clean_Data`.  Invoked on the frame capability (no right
+    /// asked), with the range's start and end as offsets into the frame in
+    /// message registers 0 and 1.  Returns no value.
+    PageCleanData = 54,
+    /// WS-SX SX77.1: invalidate a range of a mapped frame — seL4's
+    /// `seL4_ARM_Page_Invalidate_Data`, refused on a mapping without the write
+    /// right, and performed as a clean and invalidate.
+    PageInvalidateData = 55,
+    /// WS-SX SX77.1: clean and invalidate a range of a mapped frame — seL4's
+    /// `seL4_ARM_Page_CleanInvalidate_Data`.
+    PageCleanInvalidateData = 56,
+    /// WS-SX SX77.1: publish freshly written code in a range of a mapped frame
+    /// — seL4's `seL4_ARM_Page_Unify_Instruction`.
+    PageUnifyInstruction = 57,
+    /// WS-SX SX77.1: the frame's physical address — seL4's
+    /// `seL4_ARM_Page_GetAddress`.  Invoked on the frame capability with no
+    /// message registers; the address returns in the first message register
+    /// (x2) with a one-register `MessageInfo` in x1.
+    PageGetAddress = 58,
+    /// WS-SX SX68.1: set a thread's timeout-fault endpoint — seL4-MCS's
+    /// `seL4_TCB_SetTimeoutEndpoint`.  Invoked on the thread capability
+    /// (`Write` right) with the endpoint capability as extra capability 0 (an
+    /// empty slot removes the handler) and no message registers.  Returns no
+    /// value.
+    TcbSetTimeoutEndpoint = 59,
 }
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 45;
+    pub const COUNT: usize = 54;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 51;
+    pub const ENCODING_BOUND: u64 = 60;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -261,6 +302,15 @@ impl SyscallId {
             48 => Some(Self::SchedContextUnbindObject),
             49 => Some(Self::AsidPoolAssign),
             50 => Some(Self::AsidControlMakePool),
+            51 => Some(Self::VSpaceCleanData),
+            52 => Some(Self::VSpaceInvalidateData),
+            53 => Some(Self::VSpaceCleanInvalidateData),
+            54 => Some(Self::PageCleanData),
+            55 => Some(Self::PageInvalidateData),
+            56 => Some(Self::PageCleanInvalidateData),
+            57 => Some(Self::PageUnifyInstruction),
+            58 => Some(Self::PageGetAddress),
+            59 => Some(Self::TcbSetTimeoutEndpoint),
             _ => None,
         }
     }
@@ -281,6 +331,7 @@ impl SyscallId {
             Self::UntypedRetype => Some(1),
             Self::TcbSetPriority => Some(6),
             Self::TcbSetMCPriority => Some(7),
+            Self::TcbSetTimeoutEndpoint => Some(9),
             Self::TcbSetIPCBuffer => Some(10),
             Self::TcbSetSpace => Some(11),
             Self::TcbSuspend => Some(12),
@@ -302,11 +353,19 @@ impl SyscallId {
             Self::SchedContextUnbindObject => Some(36),
             Self::SchedContextConsumed => Some(37),
             Self::SchedContextYieldTo => Some(38),
+            Self::VSpaceCleanData => Some(39),
+            Self::VSpaceInvalidateData => Some(40),
+            Self::VSpaceCleanInvalidateData => Some(41),
             Self::VSpaceUnifyInstruction => Some(42),
             Self::PageTableMap => Some(44),
             Self::PageTableUnmap => Some(45),
             Self::VSpaceMap => Some(46),
             Self::VSpaceUnmap => Some(47),
+            Self::PageCleanData => Some(48),
+            Self::PageInvalidateData => Some(49),
+            Self::PageCleanInvalidateData => Some(50),
+            Self::PageUnifyInstruction => Some(51),
+            Self::PageGetAddress => Some(52),
             Self::AsidControlMakePool => Some(53),
             Self::AsidPoolAssign => Some(54),
             Self::MintReplyCap => Some(60),
@@ -341,88 +400,65 @@ impl SyscallId {
         }
     }
 
-    /// Required access right for this syscall.
-    ///
-    /// Matches the `SyscallGate.requiredRight` usage in `SeLe4n/Kernel/API.lean`.
-    pub const fn required_right(self) -> AccessRight {
+    /// **The right the invoked capability must carry**, or `None` where seL4
+    /// asks none (the capability's type is the authority, or the operation
+    /// invokes no capability).  Lean: `syscallRequiredRight`, entry for entry.
+    pub const fn required_right(self) -> Option<AccessRight> {
         match self {
-            Self::Send | Self::Call | Self::Reply => AccessRight::Write,
-            Self::Receive => AccessRight::Read,
-            Self::CSpaceMint | Self::CSpaceCopy | Self::CSpaceMove => AccessRight::Grant,
-            Self::CSpaceDelete => AccessRight::Write,
+            Self::Send | Self::Call | Self::Reply => Some(AccessRight::Write),
+            Self::Receive => Some(AccessRight::Read),
+            Self::CSpaceMint | Self::CSpaceCopy | Self::CSpaceMove => Some(AccessRight::Grant),
+            Self::CSpaceDelete => Some(AccessRight::Write),
             // WS-RR RR8.16: revocation writes the CNodes holding the derived
             // capabilities, so it is a write on the invoked CNode exactly as the
-            // delete is.  Not `Grant`: grant authorises *creating* a derivation
-            // (mint/copy/move), and destroying one is not that authority.
-            Self::CspaceRevoke => AccessRight::Write,
-            // WS-BP BP7.1: a carve is a retype of the untyped's memory.
-            Self::UntypedRetype => AccessRight::Retype,
-            // WS-BP BP7.1: setting a thread's roots configures the thread.
-            Self::TcbSetSpace => AccessRight::Write,
-            // WS-BP BP7.1: installing or removing a table changes the table.
-            Self::PageTableMap | Self::PageTableUnmap => AccessRight::Write,
-            // WS-SX SX6.3 (D6): `Page_Map` and `Page_Unmap` are invocations of
-            // the frame capability, held with `Read` (Lean `syscallRequiredRight`).
-            Self::VSpaceMap | Self::VSpaceUnmap => AccessRight::Read,
-            Self::NotificationSignal => AccessRight::Write,
-            Self::NotificationWait => AccessRight::Read,
-            Self::ReplyRecv => AccessRight::Read,
+            // delete is.
+            Self::CspaceRevoke => Some(AccessRight::Write),
+            // seL4 asks no right of an untyped capability: holding it is the
+            // authority to carve.  `Page_Map` and `Page_Unmap` read the
+            // frame capability's rights as the mapping's, not as a gate.
+            Self::UntypedRetype | Self::VSpaceMap | Self::VSpaceUnmap => None,
+            // WS-SX SX77.1: seL4's cache maintenance and `GetAddress` ask no
+            // capability right; `Invalidate_Data` asks the *mapping's* write
+            // right, which the kernel reads from the page table.
+            Self::VSpaceUnifyInstruction
+            | Self::VSpaceCleanData
+            | Self::VSpaceInvalidateData
+            | Self::VSpaceCleanInvalidateData
+            | Self::PageCleanData
+            | Self::PageInvalidateData
+            | Self::PageCleanInvalidateData
+            | Self::PageUnifyInstruction
+            | Self::PageGetAddress => None,
+            Self::Declassify | Self::DeclassifySignal => Some(AccessRight::Write),
+            Self::AuditRead => Some(AccessRight::Read),
+            Self::AuditDrain => Some(AccessRight::Write),
+            Self::NotificationSignal => Some(AccessRight::Write),
+            Self::NotificationWait | Self::ReplyRecv => Some(AccessRight::Read),
             Self::SchedContextConfigure
-            | Self::SchedContextBind
             | Self::SchedContextUnbind
-            | Self::SchedContextUnbindObject => AccessRight::Write,
-            Self::TcbSuspend | Self::TcbResume => AccessRight::Write,
-            Self::TcbSetPriority | Self::TcbSetMCPriority => AccessRight::Write,
-            Self::TcbSetIPCBuffer => AccessRight::Write,
-            Self::TcbSetAffinity => AccessRight::Write,
-            Self::TcbBindNotification | Self::TcbUnbindNotification => AccessRight::Write,
-            // PR #822 Phase H: deriving a reply cap requires grant authority on the
-            // source object cap (matches the cspaceMint/Copy/Move family).
-            Self::MintReplyCap => AccessRight::Grant,
-            // WS-SM SM7.D: least-privilege reading of seL4's frame-cap authority —
-            // the operation publishes the caller's own stores, so the subject
-            // that needs it could by construction write the page.
-            Self::VSpaceUnifyInstruction => AccessRight::Write,
-            // WS-SM SM8.C.9: declassifying releases the caller's information
-            // *into* the target object's domain, so the flow direction is
-            // subject -> object and the authority is the write right.
-            Self::Declassify => AccessRight::Write,
-            // WS-SM SM9.A.10: the reader needs the read right and the drain the
-            // write right, on an audit capability.  The split is what lets a
-            // deployment mint a reader that cannot remove evidence.
-            Self::AuditRead => AccessRight::Read,
-            Self::AuditDrain => AccessRight::Write,
-            // WS-SM SM9.C.8: the data-carrying declassification signals a
-            // notification, so its authority is the same write right the
-            // ordinary signal requires.  The declassification is an
-            // *additional* gate on top of that authority, never a substitute:
-            // a read-only notification cap cannot signal, and so cannot
-            // declassify through a signal either, whatever the policy says.
-            Self::DeclassifySignal => AccessRight::Write,
-            // WS-ZA ZA4.3: yield invokes no capability, so no right is ever
-            // checked for it (the kernel dispatches it before the capability
-            // gate).  `Read` is the value the Lean `syscallRequiredRight` gives.
-            Self::Yield => AccessRight::Read,
-            // WS-ZA ZA6.9: the Consumed invocation resets the context's consumed
-            // time, so it carries the write right Bind and Unbind carry.
-            Self::SchedContextConsumed => AccessRight::Write,
-            // WS-ZA ZA6.29: the yieldTo invocation resets the context's consumed
-            // time and requeues its thread, so it carries the same write right.
-            Self::SchedContextYieldTo => AccessRight::Write,
-            // WS-ZA ZA6.32: the acknowledge writes the line's mask, the right
-            // seL4's IRQHandler invocations need on the handler capability.
-            Self::IrqHandlerAck => AccessRight::Write,
-            // WS-ZA ZA6.32: the issue, bind and unbind write kernel state; the
-            // Lean `syscallRequiredRight` gives each the write right.
-            Self::IrqControlGet | Self::IrqHandlerSetNotification | Self::IrqHandlerClear => {
-                AccessRight::Write
-            }
-            // WS-SX SX53.2 part 3: the assign writes the pool's bindings, the
-            // write right every pool capability carries.
-            Self::AsidPoolAssign => AccessRight::Write,
-            // WS-SX SX53.2 part 6: the MakePool writes the ASID table, the
-            // write right the ASID-control capability carries.
-            Self::AsidControlMakePool => AccessRight::Write,
+            | Self::SchedContextUnbindObject => Some(AccessRight::Write),
+            // seL4's `SchedContext_Bind` asks no right.
+            Self::SchedContextBind => None,
+            Self::TcbSuspend
+            | Self::TcbResume
+            | Self::TcbSetPriority
+            | Self::TcbSetMCPriority
+            | Self::TcbSetIPCBuffer
+            | Self::TcbSetAffinity
+            | Self::TcbSetSpace
+            | Self::TcbSetTimeoutEndpoint
+            | Self::TcbBindNotification
+            | Self::TcbUnbindNotification => Some(AccessRight::Write),
+            Self::PageTableMap | Self::PageTableUnmap => Some(AccessRight::Write),
+            Self::MintReplyCap => Some(AccessRight::Grant),
+            // The yield invokes no capability.
+            Self::Yield => None,
+            Self::SchedContextConsumed | Self::SchedContextYieldTo => Some(AccessRight::Write),
+            Self::IrqHandlerAck
+            | Self::IrqControlGet
+            | Self::IrqHandlerSetNotification
+            | Self::IrqHandlerClear => Some(AccessRight::Write),
+            Self::AsidPoolAssign | Self::AsidControlMakePool => Some(AccessRight::Write),
         }
     }
 }
@@ -586,57 +622,104 @@ mod tests {
 
     #[test]
     fn required_right_ipc() {
-        assert_eq!(SyscallId::Send.required_right(), AccessRight::Write);
-        assert_eq!(SyscallId::Receive.required_right(), AccessRight::Read);
-        assert_eq!(SyscallId::Call.required_right(), AccessRight::Write);
-        assert_eq!(SyscallId::Reply.required_right(), AccessRight::Write);
+        assert_eq!(SyscallId::Send.required_right(), Some(AccessRight::Write));
+        assert_eq!(SyscallId::Receive.required_right(), Some(AccessRight::Read));
+        assert_eq!(SyscallId::Call.required_right(), Some(AccessRight::Write));
+        assert_eq!(SyscallId::Reply.required_right(), Some(AccessRight::Write));
     }
 
     #[test]
     fn required_right_cspace() {
-        assert_eq!(SyscallId::CSpaceMint.required_right(), AccessRight::Grant);
-        assert_eq!(SyscallId::CSpaceCopy.required_right(), AccessRight::Grant);
-        assert_eq!(SyscallId::CSpaceMove.required_right(), AccessRight::Grant);
-        assert_eq!(SyscallId::CSpaceDelete.required_right(), AccessRight::Write);
+        assert_eq!(
+            SyscallId::CSpaceMint.required_right(),
+            Some(AccessRight::Grant)
+        );
+        assert_eq!(
+            SyscallId::CSpaceCopy.required_right(),
+            Some(AccessRight::Grant)
+        );
+        assert_eq!(
+            SyscallId::CSpaceMove.required_right(),
+            Some(AccessRight::Grant)
+        );
+        assert_eq!(
+            SyscallId::CSpaceDelete.required_right(),
+            Some(AccessRight::Write)
+        );
     }
 
     #[test]
     fn required_right_vspace() {
-        assert_eq!(SyscallId::VSpaceMap.required_right(), AccessRight::Read);
-        assert_eq!(SyscallId::VSpaceUnmap.required_right(), AccessRight::Read);
+        // seL4 reads a frame capability's rights as the mapping's, not as a
+        // gate; its cache maintenance asks none either (WS-SX SX77.1).
+        for sid in [
+            SyscallId::VSpaceMap,
+            SyscallId::VSpaceUnmap,
+            SyscallId::VSpaceUnifyInstruction,
+            SyscallId::VSpaceCleanData,
+            SyscallId::VSpaceInvalidateData,
+            SyscallId::VSpaceCleanInvalidateData,
+            SyscallId::PageCleanData,
+            SyscallId::PageInvalidateData,
+            SyscallId::PageCleanInvalidateData,
+            SyscallId::PageUnifyInstruction,
+            SyscallId::PageGetAddress,
+        ] {
+            assert_eq!(sid.required_right(), None);
+        }
+    }
+
+    #[test]
+    fn cache_maintenance_discriminants_and_labels() {
+        // WS-SX SX77.1: appended at 51-58, each at seL4's invocation label.
+        for (sid, n, label) in [
+            (SyscallId::VSpaceCleanData, 51, 39),
+            (SyscallId::VSpaceInvalidateData, 52, 40),
+            (SyscallId::VSpaceCleanInvalidateData, 53, 41),
+            (SyscallId::PageCleanData, 54, 48),
+            (SyscallId::PageInvalidateData, 55, 49),
+            (SyscallId::PageCleanInvalidateData, 56, 50),
+            (SyscallId::PageUnifyInstruction, 57, 51),
+            (SyscallId::PageGetAddress, 58, 52),
+        ] {
+            assert_eq!(sid.to_u64(), n);
+            assert_eq!(SyscallId::from_u64(n), Some(sid));
+            assert_eq!(sid.label(), Some(label));
+        }
+        assert_eq!(SyscallId::VSpaceUnifyInstruction.label(), Some(42));
     }
 
     #[test]
     fn required_right_notification() {
         assert_eq!(
             SyscallId::NotificationSignal.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         assert_eq!(
             SyscallId::NotificationWait.required_right(),
-            AccessRight::Read
+            Some(AccessRight::Read)
         );
     }
 
     #[test]
     fn required_right_reply_recv() {
-        assert_eq!(SyscallId::ReplyRecv.required_right(), AccessRight::Read);
+        assert_eq!(
+            SyscallId::ReplyRecv.required_right(),
+            Some(AccessRight::Read)
+        );
     }
 
     #[test]
     fn required_right_sched_context() {
-        // Z5-J: All SchedContext operations require Write (API.lean:381-383)
         assert_eq!(
             SyscallId::SchedContextConfigure.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
-        assert_eq!(
-            SyscallId::SchedContextBind.required_right(),
-            AccessRight::Write
-        );
+        // seL4's `SchedContext_Bind` asks no right of the capability.
+        assert_eq!(SyscallId::SchedContextBind.required_right(), None);
         assert_eq!(
             SyscallId::SchedContextUnbind.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
     }
 
@@ -683,7 +766,10 @@ mod tests {
         // earlier discriminant is unchanged.
         assert_eq!(SyscallId::CspaceRevoke.to_u64(), 35);
         assert_eq!(SyscallId::from_u64(35), Some(SyscallId::CspaceRevoke));
-        assert_eq!(SyscallId::CspaceRevoke.required_right(), AccessRight::Write);
+        assert_eq!(
+            SyscallId::CspaceRevoke.required_right(),
+            Some(AccessRight::Write)
+        );
     }
 
     #[test]
@@ -692,10 +778,8 @@ mod tests {
         // earlier discriminant is unchanged.
         assert_eq!(SyscallId::UntypedRetype.to_u64(), 36);
         assert_eq!(SyscallId::from_u64(36), Some(SyscallId::UntypedRetype));
-        assert_eq!(
-            SyscallId::UntypedRetype.required_right(),
-            AccessRight::Retype
-        );
+        // seL4 asks no right of an untyped capability.
+        assert_eq!(SyscallId::UntypedRetype.required_right(), None);
     }
 
     #[test]
@@ -722,7 +806,7 @@ mod tests {
         assert_eq!(SyscallId::from_u64(44), Some(SyscallId::IrqHandlerAck));
         assert_eq!(
             SyscallId::IrqHandlerAck.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         // WS-ZA ZA6.32: the handler issue, bind and unbind, appended the same way.
         assert_eq!(SyscallId::from_u64(45), Some(SyscallId::IrqControlGet));
@@ -736,7 +820,7 @@ mod tests {
             SyscallId::IrqHandlerSetNotification,
             SyscallId::IrqHandlerClear,
         ] {
-            assert_eq!(sid.required_right(), AccessRight::Write);
+            assert_eq!(sid.required_right(), Some(AccessRight::Write));
         }
         // WS-SX SX8.3: the unbind-object invocation, appended the same way.
         assert_eq!(
@@ -745,14 +829,14 @@ mod tests {
         );
         assert_eq!(
             SyscallId::SchedContextUnbindObject.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::SchedContextUnbindObject.label(), Some(36));
         // WS-SX SX53.2 part 3: the pool assign, appended the same way.
         assert_eq!(SyscallId::from_u64(49), Some(SyscallId::AsidPoolAssign));
         assert_eq!(
             SyscallId::AsidPoolAssign.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::AsidPoolAssign.label(), Some(54));
         // WS-SX SX53.2 part 6: the MakePool, appended the same way.
@@ -762,19 +846,35 @@ mod tests {
         );
         assert_eq!(
             SyscallId::AsidControlMakePool.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
-        assert_eq!(SyscallId::from_u64(51), None);
-        assert_eq!(SyscallId::COUNT, 45);
-        assert_eq!(SyscallId::ENCODING_BOUND, 51);
+        // WS-SX SX68.1: the timeout-endpoint invocation, appended the same way.
+        assert_eq!(
+            SyscallId::from_u64(59),
+            Some(SyscallId::TcbSetTimeoutEndpoint)
+        );
+        assert_eq!(
+            SyscallId::TcbSetTimeoutEndpoint.required_right(),
+            Some(AccessRight::Write)
+        );
+        assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
+        assert_eq!(SyscallId::from_u64(60), None);
+        assert_eq!(SyscallId::COUNT, 54);
+        assert_eq!(SyscallId::ENCODING_BOUND, 60);
     }
 
     #[test]
     fn required_right_tcb_lifecycle() {
         // D1: Suspend/Resume require Write (API.lean:387-388)
-        assert_eq!(SyscallId::TcbSuspend.required_right(), AccessRight::Write);
-        assert_eq!(SyscallId::TcbResume.required_right(), AccessRight::Write);
+        assert_eq!(
+            SyscallId::TcbSuspend.required_right(),
+            Some(AccessRight::Write)
+        );
+        assert_eq!(
+            SyscallId::TcbResume.required_right(),
+            Some(AccessRight::Write)
+        );
     }
 
     #[test]
@@ -782,11 +882,11 @@ mod tests {
         // D2: Priority management requires Write (API.lean:389-390)
         assert_eq!(
             SyscallId::TcbSetPriority.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
         assert_eq!(
             SyscallId::TcbSetMCPriority.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
     }
 
@@ -795,7 +895,7 @@ mod tests {
         // D3: IPC buffer configuration requires Write (API.lean:391)
         assert_eq!(
             SyscallId::TcbSetIPCBuffer.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
     }
 
@@ -804,7 +904,7 @@ mod tests {
         // WS-SM SM5.H.4: CPU-affinity configuration requires Write
         assert_eq!(
             SyscallId::TcbSetAffinity.required_right(),
-            AccessRight::Write
+            Some(AccessRight::Write)
         );
     }
 

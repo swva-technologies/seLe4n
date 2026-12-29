@@ -1293,8 +1293,9 @@ structure MachineState where
       refuses, before any write, a carve whose objects the heap could not
       hold (`CarveRequest.heapAdmitted`, seL4's `seL4_NotEnoughMemory`).  It
       starts at the whole arena (`kernelHeapArenaBytes`), which is what a
-      state the entry never refreshed reads. -/
-  kernelHeapFreeBytes : Nat := kernelHeapArenaBytes
+      state the entry never refreshed reads.  A word, as the HAL reports it, so
+      the entry writes it without making a number. -/
+  kernelHeapFreeBytes : UInt64 := kernelHeapArenaBytes.toUInt64
   /-- **WS-ZA ZA6.32: the interrupt lines masked at the interrupt
       controller**, seL4's `irq_masks`: bit `n % 64` of word `n / 64` is set
       while line `n` is disabled at the distributor (`irqLineMasked`).  The

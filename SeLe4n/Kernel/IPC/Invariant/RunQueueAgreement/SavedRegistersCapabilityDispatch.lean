@@ -886,6 +886,19 @@ theorem schedContextConsumedOnCore_savedRegsWrittenFree {e : CoreId} {st st' : S
       (.updateTcb_written _ caller _ (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) rfl)
   · exact .of_objects_eq rfl
 
+/-- WS-SX SX77.1: **`GetAddress` writes the caller's saved registers alone**:
+the frame's address lands in the caller's first message register, and the
+caller is the executing core's current thread. -/
+theorem pageGetAddressOnCore_savedRegsWrittenFree {e : CoreId} {st st' : SystemState}
+    {f : SeLe4n.ObjId} (hInv : st.objects.invExt) (hU : currentsUnique st)
+    (hN : st.currentNotResidentElsewhere)
+    (h : Architecture.pageGetAddressOnCore f e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  obtain ⟨caller, w, hCur, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  refine savedRegsWrittenFree.of_kept (W := (· = caller)) ?_
+    (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur)
+  exact .updateTcb_written _ caller _ hInv rfl
+
 /-! ### The yieldTo invocation -/
 
 /-- WS-ZA ZA6.29: `setConsumed` writes its thread's saved registers alone. -/
@@ -1482,6 +1495,26 @@ theorem setIPCBufferOp_savedRegsKeptOffCore {e ec : CoreId} {st st' : SystemStat
     · exact (r d hd).1 x
     · exact (r d hd).2 x
 
+/-- WS-SX SX68.1: **a timeout-endpoint change writes the saved registers of no
+thread another core holds**: its slot set writes only a thread its retire
+removes (`threadSlotSet_savedRegs`), and moves neither the scheduler nor the
+machine. -/
+theorem setTimeoutEndpoint_savedRegsKeptOffCore {e ec : CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (hInv : st.objects.invExt)
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') : savedRegsKeptOffCore e st st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  intro d hd u hu
+  obtain ⟨hs, hm⟩ := threadSlotSet_scheduler_machine ec st vtid.val TCB.timeoutHandlerSlot
+    src.cnode src.slot TCB.faultHandlerRights 0
+  rw [hs, hm] at hu
+  rcases threadSlotSet_savedRegs (e := e) (ec := ec) hInv hT TCB.timeoutHandlerSlot
+      src.cnode src.slot TCB.faultHandlerRights 0 u with r | r
+  · exact r
+  · exfalso
+    rcases hu with x | x
+    · exact (r d hd).1 x
+    · exact (r d hd).2 x
+
 /-- WS-ZA ZA6.25: **a space change writes the saved registers only of threads no
 core holds after it**: each slot set writes only a thread its retire removes,
 and neither moves the scheduler or the machine. -/
@@ -1675,7 +1708,8 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
     | exact hF (untypedRetypeFromCap_savedRegsKept hInv P.ready h)
     | exact hF (vspaceMapOrRemapFromFrameCap_savedRegsKept hInv h)
     | exact hF (vspaceUnmapFrameCap_savedRegsKept hInv h)
-    | exact hF (vspaceUnifyInstructionPage_savedRegsKept h)
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.vspaceFlush_step h))
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.pageFlush_step h))
     | exact hF (pageTableMap_savedRegsKept hInv h)
     | exact hF (asidPoolAssignFromCap_savedRegsKept hInv h)
     | exact hF (asidControlMakePoolFromCap_savedRegsKept hInv P.ready h)
@@ -1696,6 +1730,7 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
         | exact hX (schedContextUnbindAllOnCore_savedRegsKeptExcept hInv hS)
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
         | exact hW (schedContextConsumedOnCore_savedRegsWrittenFree hInv hU hN hS)
+        | exact hW (pageGetAddressOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hW (schedContextYieldToOnCore_savedRegsWrittenFree hInv hU hN hYA hYN hS)
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
         | exact hW (suspendThreadOnCore_savedRegsWrittenFree hInv hU hN P.toEntryPremises.blocked
@@ -1706,4 +1741,5 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
         | exact hW (setMCPriorityOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hX (setThreadCpuAffinityWithMigration_savedRegsKeptExcept hInv hS)
         | exact setIPCBufferOp_savedRegsKeptOffCore hInv hS
+        | exact setTimeoutEndpoint_savedRegsKeptOffCore hInv hS
         | exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS)

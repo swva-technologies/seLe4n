@@ -7,6 +7,8 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Builders
+
 /-!
 # Word arrays
 
@@ -729,15 +731,19 @@ noncomputable def zerosW (cap : Nat) (count : UInt64) (h : count.toNat < USize.s
       Array.size_replicate]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (by simp; rfl)) h⟩
 
 /-- The compiled zero words: the fill counts down a word, so it makes no
-number. -/
-@[inline] def zerosWImpl (cap : Nat) (count : UInt64) (h : count.toNat < USize.size) : WordArray :=
-  ⟨pushZeros (ByteArray.emptyWithCapacity cap) count, by
+number.  The array's capacity is only a hint (`ByteArray.emptyWithCapacity` is
+the empty array whatever it is asked), so it is read off the count's own word
+rather than the caller's number, which is then never made: a count below
+`2 ^ 32` as its 32-bit word, which converts without a number. -/
+@[inline] def zerosWImpl (_cap : Nat) (count : UInt64) (h : count.toNat < USize.size) : WordArray :=
+  ⟨pushZeros (ByteArray.emptyWithCapacity
+      (if count < 4294967296 then count.toUInt32.toNat else 0)) count, by
     rw [pushZeros_eq]; simp only [ByteArray.emptyWithCapacity, ByteArray.size, Array.size_append,
       Array.size_replicate]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (by simp; rfl)) h⟩
 
 @[csimp] theorem zerosW_eq_impl : @zerosW = @zerosWImpl := by
   funext cap count h
-  simp only [zerosW, zerosWImpl, pushZeros_eq, pushZerosN_eq]
+  simp only [zerosW, zerosWImpl, pushZeros_eq, pushZerosN_eq, ByteArray.emptyWithCapacity]
 
 theorem zerosW_eq {n : Nat} (cap : Nat) {count : UInt64} (hc : count.toNat < USize.size)
     (h : count.toNat = 8 * n) : zerosW cap count hc = zeros n (h ▸ hc) := by
@@ -779,16 +785,16 @@ noncomputable instance : Inhabited WordArray := ⟨⟨ByteArray.empty, by
   simp only [ByteArray.size, ByteArray.empty, ByteArray.emptyWithCapacity]
   exact USize.size_pos⟩⟩
 
-/-- 256 bytes fit the address space. -/
-theorem fits_256 : (256 : UInt64).toNat < USize.size := fits_of_lt (by decide)
+/-- 320 bytes fit the address space. -/
+theorem fits_320 : (320 : UInt64).toNat < USize.size := fits_of_lt (by decide)
 
 /-- A thread's default link words read zero. -/
-@[simp] theorem allZero_zerosW_spaceLinks : (zerosW 256 256 fits_256).allZero = true := by
-  rw [zerosW_eq 256 (n := 32) fits_256 (by decide)]; exact allZero_zeros _ _
+@[simp] theorem allZero_zerosW_spaceLinks : (zerosW 320 320 fits_320).allZero = true := by
+  rw [zerosW_eq 320 (n := 40) fits_320 (by decide)]; exact allZero_zeros _ _
 
-/-- The size of a thread's default link words (four slots of eight words). -/
-theorem zerosW_spaceLinks_size : (zerosW 256 256 fits_256).bytes.size = 256 := by
-  rw [zerosW_eq (n := 32) _ fits_256 (by decide), bytes_size_zeros]
+/-- The size of a thread's default link words (five slots of eight words). -/
+theorem zerosW_spaceLinks_size : (zerosW 320 320 fits_320).bytes.size = 320 := by
+  rw [zerosW_eq (n := 40) _ fits_320 (by decide), bytes_size_zeros]
 
 /-- The words, in bytes the caller owns: a write of byte 0 over itself, which
 copies the bytes when they are shared (a carve's default words are one static
@@ -1019,9 +1025,11 @@ theorem get_setD (v : WordVec n) (i : Nat) (x : UInt64) (j : Fin n) :
   · rename_i h; rw [ite_eq_right (fun e => h (by rw [e]; exact j.isLt))]
 
 /-- The words `f` names, written one by one over zeros (boot and test tables).
-Inline, so each table's fill is its own loop and applies no closure. -/
+Inline, so each table's fill is its own loop and applies no closure. The
+indices come from `finRangeR`: an inlined body is compiled after the call
+site's `@[csimp]` pass, so `List.finRange` here would not be replaced. -/
 @[inline] def ofFn (f : Fin n → UInt64) (h : 8 * n < USize.size) : WordVec n :=
-  (List.finRange n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
+  (SeLe4n.Builders.finRangeR n).foldl (fun v i => v.set i.val (f i) i.isLt) (zero n h)
 
 private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
     ∀ (l : List (Fin n)) (v : WordVec n),
@@ -1045,7 +1053,8 @@ private theorem get_foldl_set (f : Fin n → UInt64) (i : Fin n) :
 
 @[simp] theorem get_ofFn (f : Fin n → UInt64) (h : 8 * n < USize.size) (i : Fin n) :
     (ofFn f h).get i = f i := by
-  unfold ofFn; rw [get_foldl_set, ite_eq_left (List.mem_finRange i)]
+  unfold ofFn
+  rw [get_foldl_set, ite_eq_left (by rw [← SeLe4n.Builders.finRange_eq_finRangeR]; exact List.mem_finRange i)]
 
 instance : DecidableEq (WordVec n) := fun a b =>
   if h : a.arr = b.arr then isTrue (by cases a; cases b; simp only at h; subst h; rfl)

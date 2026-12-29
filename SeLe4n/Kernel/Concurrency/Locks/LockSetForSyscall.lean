@@ -412,10 +412,13 @@ noncomputable def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands
   | .mintReplyCap
   | .untypedRetype
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
   | .asidPoolAssign | .asidControlMakePool
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify
@@ -1440,10 +1443,13 @@ noncomputable def declaredFootprintSyscall : SyscallId → Bool
   | .mintReplyCap
   | .untypedRetype
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
   | .asidPoolAssign | .asidControlMakePool
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal

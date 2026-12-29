@@ -1392,19 +1392,16 @@ the specification's pop otherwise. -/
       let st' := returnUnheldSchedContextInPlace st c s
       SchedContextOps.settleReturnedContext st' (determineTargetCore st' c) s
     else if donationRecipientAcceptable st c then
-      match returnUnheldSchedContextResolved st s c with
-      | .ok st' => SchedContextOps.settleReturnedContext st' (determineTargetCore st' c) s
-      | .error _ => st
-    else
-      match severUnheldSchedContextResolved st s with
-      | .ok st' => st'
-      | .error _ => st
+      returnUnheldThen st s c fun st' =>
+        SchedContextOps.settleReturnedContext st' (determineTargetCore st' c) s
+    else severUnheldOrSelf st s
   | _ => st
 
 @[csimp] theorem finaliseReplyUnheldPop_eq_impl :
     @finaliseReplyUnheldPop = @finaliseReplyUnheldPopImpl := by
   funext st r c
   unfold finaliseReplyUnheldPop finaliseReplyUnheldPopImpl
+  simp only [returnUnheldThen_eq, severUnheldOrSelf_eq]
   split
   · next s _ =>
     cases hG : unheldPopsInPlace st s c with

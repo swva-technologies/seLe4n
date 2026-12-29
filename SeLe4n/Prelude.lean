@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Builders
 import Std.Data.HashMap
 import Std.Data.HashSet
 
@@ -1505,9 +1506,6 @@ def canonicalBound : Nat := 2^48
 /-- U2-A/U-H06: A virtual address is canonical if it lies within [0, 2^48).
     Non-canonical addresses would fault on ARM64 hardware. -/
 @[inline] def isCanonical (addr : VAddr) : Bool := addr.word < 0x1000000000000
-
-theorem isCanonical_eq (addr : VAddr) : addr.isCanonical = decide (addr.val < canonicalBound) := by
-  simp only [isCanonical, canonicalBound, val, UInt64.lt_iff_toNat_lt]; rfl
 
 /-- **WS-BP BP7.2**: the lowest virtual address a thread's address space may
     map.  A thread's translation root is installed in `TTBR0_EL1` beside the

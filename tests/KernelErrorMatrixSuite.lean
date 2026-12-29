@@ -429,19 +429,20 @@ private def row_revocationRequired_retype_inUse_reply : KernelErrorRejection :=
       runUnit (SeLe4n.Kernel.lifecyclePreRetypeCleanup (default : SystemState) target inUse
         (.reply { replyId := ⟨999⟩ })) }
 
-/-- Row: `decodeVSpaceUnifyInstructionArgs` rejects ASID at or above maxASID with
-`.asidNotBound`.  (WS-SX SX6.3, D6: a map names its address space as extra
-capability 0 and takes that root's own ASID, so the unmap is the decode that
-still reads an ASID word.) -/
-private def row_asidNotBound_vspaceUnmap : KernelErrorRejection :=
-  { syscall       := "decodeVSpaceUnifyInstructionArgs"
+/-- Row: a remap whose ASID resolves no address space is refused `.asidNotBound`
+(`vspaceRemapRefusal`, seL4's `findVSpaceForASID`).  WS-SX SX77.1 retired the
+unify's ASID word, the decode this row read before. -/
+private def row_asidNotBound_remap : KernelErrorRejection :=
+  { syscall       := "vspaceRemapRefusal"
     expectedError := .asidNotBound
-    scenarioTag   := "AN11A.3.asidNotBound.over_maxASID"
-    scenarioDesc  := "U2-G/U-H08: decode of vspaceUnmap rejects ASID ≥" ++
-                     " platform-configured maxASID with .asidNotBound"
+    scenarioTag   := "AN11A.3.asidNotBound.unresolved_asid"
+    scenarioDesc  := "a remap naming an ASID that resolves no root is refused" ++
+                     " .asidNotBound"
     runScenario   := fun _ =>
-      runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs
-        (mkDecoded #[rv 65536, rv 0]) 65536) }
+      SeLe4n.Kernel.vspaceRemapRefusal (default : SystemState)
+        { asid := SeLe4n.ASID.ofNat 1, vaddr := SeLe4n.VAddr.ofNat 0x1000,
+          frame := CPtr.ofNat 0, perms := {} }
+        (default : Capability) { base := SeLe4n.PAddr.ofNat 0x1000 } }
 
 /-- Row: `bootScheduleChecked` rejects when the current TCB is missing with
 `.schedulerInvariantViolation`. -/
@@ -663,17 +664,16 @@ private def row_invalidTypeTag : KernelErrorRejection :=
 -- AN11-A.5 — Architecture / Capability / Service residual variants
 -- ============================================================================
 
-/-- Row: `decodeVSpaceUnifyInstructionArgs` rejects non-canonical VAddr (≥ 2^48) with
-`.addressOutOfBounds`. -/
-private def row_addressOutOfBounds_vaddr : KernelErrorRejection :=
-  { syscall       := "decodeVSpaceUnifyInstructionArgs"
-    expectedError := .addressOutOfBounds
-    scenarioTag   := "AN11A.5.addressOutOfBounds.non_canonical_vaddr"
-    scenarioDesc  := "U2-B/U-H06: vspaceUnmap rejects VAddr ≥ 2^48 (outside" ++
-                     " ARM64 48-bit canonical range)"
+/-- Row: a cache maintenance invocation with one message word is refused
+`.truncatedMessage` (WS-SX SX77.1, seL4's `length < 2` check). -/
+private def row_truncatedMessage_cacheFlush : KernelErrorRejection :=
+  { syscall       := "decodeCacheFlushArgs"
+    expectedError := .truncatedMessage
+    scenarioTag   := "AN11A.5.truncatedMessage.cache_flush_one_word"
+    scenarioDesc  := "SX77.1: a flush needs its range's start and end"
     runScenario   := fun _ =>
-      runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs
-        (mkDecoded #[rv 0, rv (2^48)]) 65536) }
+      runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
+        (mkDecoded #[rv 0x1000] (syscallId := .vspaceCleanData))) }
 
 /-- Row: an audit read whose opcode names no read is refused
 `.invalidSyscallArgument` (X5-E / M-11), as `decodeAuditReadOp` refuses it.
@@ -958,7 +958,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_nullCapability_mint,
     -- AN11-A.3 security-priority
     row_revocationRequired_retype_inUse_reply,
-    row_asidNotBound_vspaceUnmap,
+    row_asidNotBound_remap,
     row_schedulerInvariantViolation,
     row_alignmentError_security,
     row_targetSlotOccupied,
@@ -976,7 +976,7 @@ def errorMatrix : List KernelErrorRejection :=
     row_illegalAuthority_over_mcp,
     row_invalidTypeTag,
     -- AN11-A.5 architecture / residual
-    row_addressOutOfBounds_vaddr,
+    row_truncatedMessage_cacheFlush,
     row_invalidSyscallArgument_auditOpcode,
     row_addressOutOfBounds_paddr,
     row_objectNotFound_mint_missing_cnode,

@@ -86,6 +86,15 @@ theorem setIPCBufferOp_machine_eq {ec : CoreId} {st st' : SystemState}
   rw [SystemState.updateTcb_machine, (retireFinalObject_fields ec _ _ _).2.2,
     threadSlotCopied_machine]
 
+/-- WS-SX SX68.1: a timeout-endpoint change writes no machine state: its slot
+set's copy and retire write none. -/
+theorem setTimeoutEndpoint_machine_eq {ec : CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') : st'.machine = st.machine := by
+  obtain ⟨t, -, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  unfold threadSlotSet
+  rw [(retireFinalObject_fields ec _ _ _).2.2, threadSlotCopied_machine]
+
 theorem setConsumed_machine {callOnly : Bool} (st : SystemState) (s : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId) :
     (setConsumed st s t callOnly).machine = st.machine := by
   unfold setConsumed
@@ -321,8 +330,11 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (threadSlotCopied_machine _ _ _ _ _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  (with_reducible refine (setIPCBufferOp_machine_eq (by assumption)).trans ?_;
-   machine_chain))
+  first
+  | (with_reducible refine (setIPCBufferOp_machine_eq (by assumption)).trans ?_;
+     machine_chain)
+  | (with_reducible refine (setTimeoutEndpoint_machine_eq (by assumption)).trans ?_;
+     machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (setConsumed_machine _ _ _).trans ?_; machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
@@ -663,6 +675,16 @@ theorem setIPCBufferOp_stepCovers (e ec : CoreId) {st st' : SystemState}
     (hRes := by rw [SystemState.updateTcb_machine])
     (hBank := banksKeptOffCore_of_eq (by rw [SystemState.updateTcb_machine]))
       (hFp := by rw [SystemState.updateTcb_machine]))
+
+/-- WS-SX SX68.1: **a timeout-endpoint change covers**: it is one slot set
+(`threadSlotSet_stepCovers`). -/
+theorem setTimeoutEndpoint_stepCovers (e ec : CoreId) {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (hObjInv : st.objects.invExt)
+    (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet_stepCovers e ec hObjInv hI hL hT _ _ _ _ _
 
 /-! ### Retype -/
 
@@ -1356,6 +1378,30 @@ theorem schedContextConsumedOnCore_stepCovers (e : CoreId) {s : SeLe4n.SchedCont
       (SystemState.setConsumed_scheduler st s caller),
     SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv⟩
 
+/-- WS-SX SX77.1: **`GetAddress` is covered at every core**: it writes the
+caller's three return registers alone, as `setConsumed` does. -/
+theorem pageGetAddressOnCore_stepCovers (e : CoreId) {f : SeLe4n.ObjId}
+    {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact ⟨stepCovers_of_keys_sched
+      (keyInputsEq_of_objectsAgreeOffYield
+        (SystemState.updateTcb_objectsAgreeOffYield st caller (TCB.withConsumedMsg · w true) hInv
+          (fun _ => rfl)))
+      (SystemState.updateTcb_scheduler _ _ _),
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
+
+/-- WS-SX SX77.1: **a cache flush is covered at every core**: it writes no
+object, no scheduler field and no machine state. -/
+theorem cacheFlushStep_stepCovers (e : CoreId) {st st' : SystemState}
+    (hInv : st.objects.invExt) (h : Architecture.CacheFlushStep st st') :
+    stepCovers e st st' ∧ st'.objects.invExt :=
+  (capabilityKeyFrame_of_objects_scheduler_eq hInv h.frame.1 h.frame.2.2.1).stepCoversInv
+    (e := e) (hRes := by rw [h.frame.2.2.2.1])
+    (hBank := banksKeptOffCore_of_eq (by rw [h.frame.2.2.2.1]))
+    (hFp := by rw [h.frame.2.2.2.1])
+
 /-! ### The yieldTo invocation (WS-ZA ZA6.29) -/
 
 /-- WS-ZA ZA6.29: **a step that keeps every core but `h`'s queue, current
@@ -1657,11 +1703,8 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
     | exact (vspaceUnmapFrameCap_keyFrame _ _ _ _ hInv h).stepCoversInv
     | exact asidPoolAssignFromCap_stepCovers hInv h
     | exact asidControlMakePoolFromCap_stepCovers ec hInv hBi hPlaced hReady h
-    | exact (capabilityKeyFrame_of_objects_scheduler_eq hInv
-        (Architecture.vspaceUnifyInstructionPage_frame h).1
-        (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv
-        (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]) (hBank := banksKeptOffCore_of_eq (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
-        (hFp := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
+    | exact cacheFlushStep_stepCovers _ hInv (Architecture.vspaceFlush_step h)
+    | exact cacheFlushStep_stepCovers _ hInv (Architecture.pageFlush_step h)
     | exact (schedControlConfigure_stepCovers _ _ _ _ _ _ _ _ _ _ hInv hBi h)
     | exact (schedContextBind_stepCovers _ _ _ _ _ hInv hBi h)
     | exact (schedContextBindNotification_keyFrame hInv h).stepCoversInv
@@ -1677,6 +1720,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (schedContextUnbindAllOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextConsumedOnCore_stepCovers _ hInv hU)
+        | exact (pageGetAddressOnCore_stepCovers _ hInv hU)
         | exact (schedContextYieldToOnCore_stepCovers hInv hU)
         | exact (unbindNotification_keyFrame _ _ _ hInv hU).stepCoversInv
             (hRes := by rw [unbindNotification_machine_eq hU]) (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hU]))
@@ -1687,6 +1731,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (setMCPriorityOnCore_stepCovers _ _ _ _ _ _ _ hInv hU)
         | exact (setThreadCpuAffinityOnCore_stepCovers _ _ _ _ _ _ hInv hU)
         | exact setIPCBufferOp_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
+        | exact setTimeoutEndpoint_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
         | exact copyThreadSpacesZombie_stepCovers _ _ _ _ _ _ _ _ _ hB hU)
   all_goals
     exact untypedRetypeFromCap_stepCovers ec hInv hBi hPlaced hReady h

@@ -962,10 +962,12 @@ place** (`replyRecvCompletesSignalArm`, `replyRecvSignalArmR_eq`): seL4's
 `doReplyTransfer` alone, run as the `.reply` arm runs it on the reply object
 the reply capability names, under its grant right (`endpointReplyArmCheckedR`, whose
 in-place forms answer every caller shape a reply may write in its slots), then,
-when the receive's test holds on the state the reply left, `receiveIPC`'s
-`completeSignal` (`notificationWaitGatedR`, the wait's in-place consumption).
-No result is built between the legs: the reply arm is inlined and its result
-matched where it is made. -/
+when the receive's test holds on the state the reply left and the completion
+refuses nothing there (`completeSignalAdmits`), `receiveIPC`'s `completeSignal`
+(`notificationWaitGatedR`, the wait's in-place consumption).  Nothing after the
+reply refuses, so a committed reply is never rolled back and the arm holds no
+state across it.  No result is built between the legs: the reply arm is inlined
+and its result matched where it is made. -/
 @[inline] def replyRecvSignalArmR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len label : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId)
@@ -975,11 +977,9 @@ matched where it is made. -/
         false grant true st with
     | .error r => .error r
     | .ok ((), st1) =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
-          match notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore
-              st1 with
-          | .ok r => .ok r
-          | .error (e, _) => .error (e, st)
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
+          notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore st1
         else .ok ((), st1)
 
 -- Extracts no boot-time constants into the kernel image.
@@ -1586,11 +1586,9 @@ completion, as `replyRecvSignalArmR` runs them for a short reply
         false grant true st with
     | .error r => .error r
     | .ok ((), st1) =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
-          match notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore
-              st1 with
-          | .ok r => .ok r
-          | .error (e, _) => .error (e, st)
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
+          notificationWaitGatedR ctx tid (receiverBoundNotification st1 tid) executingCore st1
         else .ok ((), st1)
 
 /-- The checked long reply-receive once its reply capability resolved to reply

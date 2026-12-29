@@ -14,26 +14,28 @@ structure TCB where
   tid : SeLe4n.ThreadId
   priority : SeLe4n.Priority
   domain : SeLe4n.DomainId
-  /-- The thread's four capability slots, seL4's `tcbCTable`, `tcbVTable`,
-      `tcbBuffer` and MCS's `tcbFaultHandler`: slot 0 holds the capability to
-      its CSpace root, slot 1 the capability to its VSpace root
-      (`TCB.cspaceRootSlot`, `TCB.vspaceRootSlot`), read through
-      `TCB.cspaceRoot` and `TCB.vspaceRoot`, slot 2 the capability to the
-      frame of its IPC buffer (`TCB.ipcBufferSlot`), and slot 3 the capability
+  /-- The thread's five capability slots, seL4-MCS's `tcbCTable`,
+      `tcbVTable`, `tcbBuffer`, `tcbFaultHandler` and `tcbTimeoutHandler`:
+      slot 0 holds the capability to its CSpace root, slot 1 the capability to
+      its VSpace root (`TCB.cspaceRootSlot`, `TCB.vspaceRootSlot`), read
+      through `TCB.cspaceRoot` and `TCB.vspaceRoot`, slot 2 the capability to
+      the frame of its IPC buffer (`TCB.ipcBufferSlot`), slot 3 the capability
       to the endpoint its faults are sent to (`TCB.faultHandlerSlot`), which
-      `TCB_SetSpace` copies in, and which fault delivery reads.  Held as a
-      CNode's slots are (`CNode.caps`): four slots of eight machine words, read
-      through the `TCB.spaceCells` view and written in place, so filling,
-      emptying or copying a slot builds nothing.  An empty root slot reads as
-      the sentinel root, an empty fault-handler slot as no handler. -/
-  spaceCaps : CapArray 4 := CapArray.empty 4 (SeLe4n.WordArray.fits_of_lt (by decide))
-  /-- The derivation links of the four slots, `slotLinkWords` words per slot in
+      `TCB_SetSpace` copies in, and which fault delivery reads, and slot 4 the
+      capability to the endpoint its timeout faults are sent to
+      (`TCB.timeoutHandlerSlot`), which `TCB_SetTimeoutEndpoint` copies in.
+      Held as a CNode's slots are (`CNode.caps`): five slots of eight machine
+      words, read through the `TCB.spaceCells` view and written in place, so
+      filling, emptying or copying a slot builds nothing.  An empty root slot
+      reads as the sentinel root, an empty handler slot as no handler. -/
+  spaceCaps : CapArray 5 := CapArray.empty 5 (SeLe4n.WordArray.fits_of_lt (by decide))
+  /-- The derivation links of the five slots, `slotLinkWords` words per slot in
       the layout of a CNode's `links` (parent, first child, next and previous
       sibling, each an object word and a slot word, a word of 0 meaning no
       link), unboxed (`WordArray`).  The default is made at its full size by
       the carve's zero fill (`WordArray.zerosW`). -/
-  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 4)} :=
-    ⟨WordArray.zerosW 256 256 SeLe4n.WordArray.fits_256, WordArray.zerosW_spaceLinks_size⟩
+  spaceLinks : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)} :=
+    ⟨WordArray.zerosW 320 320 SeLe4n.WordArray.fits_320, WordArray.zerosW_spaceLinks_size⟩
   ipcBuffer : SeLe4n.VAddr
   /-- WS-ZA ZA4.7: the object word of the thread's IPC state, read with
       `ipcStateCode` through `TCB.ipcState` and written with it through
@@ -437,12 +439,13 @@ macro "yield_code_kept" : tactic =>
     | (simp_all; done)
     | (intro _; simp_all; done))
 
-/-! ### A thread's slots (seL4's `tcbCTable`, `tcbVTable`, `tcbBuffer` and `tcbFaultHandler`)
+/-! ### A thread's slots (seL4's `tcbCTable`, `tcbVTable`, `tcbBuffer`, `tcbFaultHandler` and `tcbTimeoutHandler`)
 
 A thread holds its CSpace and VSpace roots as capabilities in two slots of its
 own (`TCB.spaceCells`), slot 0 the CSpace root and slot 1 the VSpace root, in
-slot 2 the capability to its IPC buffer's frame, and in slot 3 the capability
-to its fault-handler endpoint (seL4-MCS's `tcbFaultHandler`).  The roots are
+slot 2 the capability to its IPC buffer's frame, in slot 3 the capability
+to its fault-handler endpoint (seL4-MCS's `tcbFaultHandler`) and in slot 4 the
+capability to its timeout-handler endpoint (seL4-MCS's `tcbTimeoutHandler`).  The roots are
 reads of those slots: the object the capability names, or the sentinel when the
 slot is empty (an unconfigured thread). -/
 
@@ -462,6 +465,14 @@ seL4-MCS's `tcbFaultHandler`: `TCB_SetSpace` copies the endpoint capability
 in (`invokeTCB_ThreadControlCaps`), and fault delivery sends to the endpoint it
 names (`handleFault`, `sendFaultIPC`).  Empty on a thread with no handler. -/
 @[inline] def TCB.faultHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 3
+
+/-- The slot index of the capability to a thread's timeout-handler endpoint,
+seL4-MCS's `tcbTimeoutHandler`: `TCB_SetTimeoutEndpoint` copies the endpoint
+capability in (`decodeSetTimeoutEndpoint`, `installTCBCap`).  Empty on a
+thread with no timeout handler.  The kernel stores the handler and does not yet
+read it: no timeout fault is sent until WS-SX SX69.1 lands `endTimeslice` and
+`handleTimeout`, which read this slot. -/
+@[inline] def TCB.timeoutHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
 
 /-- The rights of the slot a fault-handler capability is copied into: every
 right, so the copy keeps the rights of the capability it is derived from, as
@@ -526,26 +537,27 @@ is a zero guard of `64 - radix` bits, so a one-level root resolves a whole
   · simp only [h, Bool.false_eq_true, ite_false, Capability.withCNodeGuard_target,
       Capability.of_target]
 
-/-- The four slots of a thread whose CSpace root is CNode `c`, named with
+/-- The five slots of a thread whose CSpace root is CNode `c`, named with
 the root guard `guard` of `guardSize` bits (`cspaceCellOf`), and whose VSpace
-root is `v`, its buffer and fault-handler slots empty. -/
+root is `v`, its buffer and handler slots empty. -/
 @[inline] def TCB.spaceCellsOfRoot (c : SeLe4n.ObjId) (guard : UInt64) (guardSize : UInt8)
-    (v : SeLe4n.ObjId) : Vector (Option Capability) 4 :=
-  #v[TCB.cspaceCellOf c guard guardSize, TCB.spaceCellOf v TCB.vspaceRootRights, none, none]
+    (v : SeLe4n.ObjId) : Vector (Option Capability) 5 :=
+  #v[TCB.cspaceCellOf c guard guardSize, TCB.spaceCellOf v TCB.vspaceRootRights, none, none, none]
 
-/-- The four slots of a thread whose CSpace root is `c` and VSpace root
+/-- The five slots of a thread whose CSpace root is `c` and VSpace root
 `v`, each root slot the capability the root implies (`spaceCellOf`), its buffer
-and fault-handler slots empty. -/
-@[inline] def TCB.spaceCellsOf (c v : SeLe4n.ObjId) : Vector (Option Capability) 4 :=
-  #v[TCB.spaceCellOf c TCB.cspaceRootRights, TCB.spaceCellOf v TCB.vspaceRootRights, none, none]
+and handler slots empty. -/
+@[inline] def TCB.spaceCellsOf (c v : SeLe4n.ObjId) : Vector (Option Capability) 5 :=
+  #v[TCB.spaceCellOf c TCB.cspaceRootRights, TCB.spaceCellOf v TCB.vspaceRootRights, none, none,
+    none]
 
-/-- **What the thread's four slots hold**, the view of their words. -/
-@[reducible] noncomputable def TCB.spaceCells (t : TCB) : Vector (Option Capability) 4 :=
+/-- **What the thread's five slots hold**, the view of their words. -/
+@[reducible] noncomputable def TCB.spaceCells (t : TCB) : Vector (Option Capability) 5 :=
   ⟨t.spaceCaps.view, CapArray.size_view _⟩
 
 /-- `TCB.spaceCells` as compiled, for the host suites; the kernel reads one slot
 at a time (`TCB.cspaceRootCap` and its siblings, `TCB.spaceSlotCap`). -/
-def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 4 :=
+def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 5 :=
   ⟨t.spaceCaps.viewImpl, by rw [← CapArray.view_eq_impl]; exact CapArray.size_view _⟩
 
 @[csimp] theorem TCB.spaceCells_eq_impl : @TCB.spaceCells = @TCB.spaceCellsImpl := by
@@ -553,7 +565,7 @@ def TCB.spaceCellsImpl (t : TCB) : Vector (Option Capability) 4 :=
 
 /-- Slot `s` of a thread, decoded from its words: inlined, so a caller that
 matches it builds neither the `some` nor the capability. -/
-theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 4) :
+theorem TCB.capAtSlot_spaceCaps (t : TCB) (s : SeLe4n.Slot) (h : s.toNat < 5) :
     capAtSlot t.spaceCaps.words s = t.spaceCells[s.toNat] := by
   rw [capAtSlot_eq]; exact (CapArray.getElem_view t.spaceCaps s.toNat (by simpa using h)).symm
 
@@ -700,6 +712,21 @@ set_option compiler.extract_closed false in
 
 @[csimp] theorem TCB.faultHandlerCap_eq_w : @TCB.faultHandlerCap = @TCB.faultHandlerCapW :=
   funext fun t => (t.capAtSlot_spaceCaps TCB.faultHandlerSlot (by decide)).symm
+
+/-- **The thread's timeout-handler capability**, the one its timeout-handler
+slot holds (`TCB.timeoutHandlerSlot`, seL4-MCS's `tcbTimeoutHandler`), `none`
+when the slot is empty. -/
+@[reducible] noncomputable def TCB.timeoutHandlerCap (t : TCB) : Option Capability :=
+  t.spaceCells[4]
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `TCB.timeoutHandlerCap` as compiled: the slot's words decoded. -/
+@[inline] def TCB.timeoutHandlerCapW (t : TCB) : Option Capability :=
+  capAtSlot t.spaceCaps.words TCB.timeoutHandlerSlot
+
+@[csimp] theorem TCB.timeoutHandlerCap_eq_w : @TCB.timeoutHandlerCap = @TCB.timeoutHandlerCapW :=
+  funext fun t => (t.capAtSlot_spaceCaps TCB.timeoutHandlerSlot (by decide)).symm
 
 /-- WS-ZA ZA5.2: the bound notification, read from its code.  Reducible, so a
 record update that leaves the code alone reads the old value by `rfl`.  Written
@@ -2179,6 +2206,30 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 8 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
+  | vspaceCleanData        -- WS-SX SX77.1: clean a range of an address space
+                           -- to the Point of Coherency (seL4_ARM_VSpace_Clean_Data),
+                           -- through `Architecture.vspaceFlush .clean`
+  | vspaceInvalidateData   -- WS-SX SX77.1: invalidate a range of an address
+                           -- space (seL4_ARM_VSpace_Invalidate_Data), performed
+                           -- as a clean and invalidate (`CacheFlushOp.dataWrite`)
+  | vspaceCleanInvalidateData -- WS-SX SX77.1: clean and invalidate a range of an
+                           -- address space (seL4_ARM_VSpace_CleanInvalidate_Data)
+  | pageCleanData          -- WS-SX SX77.1: clean a range of a mapped frame
+                           -- (seL4_ARM_Page_Clean_Data), through
+                           -- `Architecture.pageFlush .clean`
+  | pageInvalidateData     -- WS-SX SX77.1: invalidate a range of a mapped frame
+                           -- (seL4_ARM_Page_Invalidate_Data), performed as a
+                           -- clean and invalidate
+  | pageCleanInvalidateData -- WS-SX SX77.1: clean and invalidate a range of a
+                           -- mapped frame (seL4_ARM_Page_CleanInvalidate_Data)
+  | pageUnifyInstruction   -- WS-SX SX77.1: make a range of a mapped frame's
+                           -- instructions coherent with its data
+                           -- (seL4_ARM_Page_Unify_Instruction)
+  | pageGetAddress         -- WS-SX SX77.1: the physical address of a frame
+                           -- (seL4_ARM_Page_GetAddress), one message register
+  | tcbSetTimeoutEndpoint  -- WS-SX SX68.1: set a thread's timeout-fault endpoint,
+                           -- extra capability 0 (seL4_TCB_SetTimeoutEndpoint),
+                           -- through `setTimeoutEndpoint`
 deriving DecidableEq
 
 /- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
@@ -2243,13 +2294,22 @@ namespace SyscallId
   | .schedContextUnbindObject => 48
   | .asidPoolAssign        => 49
   | .asidControlMakePool   => 50
+  | .vspaceCleanData => 51
+  | .vspaceInvalidateData => 52
+  | .vspaceCleanInvalidateData => 53
+  | .pageCleanData => 54
+  | .pageInvalidateData => 55
+  | .pageCleanInvalidateData => 56
+  | .pageUnifyInstruction => 57
+  | .pageGetAddress => 58
+  | .tcbSetTimeoutEndpoint => 59
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 45
+def count : Nat := 54
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 51
+def encodingBound : Nat := 60
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2309,6 +2369,15 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 48 => some .schedContextUnbindObject
   | 49 => some .asidPoolAssign
   | 50 => some .asidControlMakePool
+  | 51 => some .vspaceCleanData
+  | 52 => some .vspaceInvalidateData
+  | 53 => some .vspaceCleanInvalidateData
+  | 54 => some .pageCleanData
+  | 55 => some .pageInvalidateData
+  | 56 => some .pageCleanInvalidateData
+  | 57 => some .pageUnifyInstruction
+  | 58 => some .pageGetAddress
+  | 59 => some .tcbSetTimeoutEndpoint
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
@@ -2330,7 +2399,10 @@ noncomputable def all : List SyscallId :=
   , .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed
   , .schedContextYieldTo, .irqHandlerAck, .irqControlGet
   , .irqHandlerSetNotification, .irqHandlerClear, .schedContextUnbindObject
-  , .asidPoolAssign, .asidControlMakePool ]
+  , .asidPoolAssign, .asidControlMakePool
+  , .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData
+  , .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData, .pageUnifyInstruction
+  , .pageGetAddress, .tcbSetTimeoutEndpoint ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2363,9 +2435,9 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 =>
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 51 => intro s h; simp [ofNat?] at h
+  | n + 60 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
@@ -2386,8 +2458,8 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 => rfl
-  | n + 51 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 => rfl
+  | n + 60 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2655,6 +2727,7 @@ noncomputable def label? : SyscallId → Option Nat
   | .untypedRetype => some 1
   | .tcbSetPriority => some 6
   | .tcbSetMCPriority => some 7
+  | .tcbSetTimeoutEndpoint => some 9
   | .tcbSetIPCBuffer => some 10
   | .tcbSetSpace => some 11
   | .tcbSuspend => some 12
@@ -2676,11 +2749,19 @@ noncomputable def label? : SyscallId → Option Nat
   | .schedContextUnbindObject => some 36
   | .schedContextConsumed => some 37
   | .schedContextYieldTo => some 38
+  | .vspaceCleanData => some 39
+  | .vspaceInvalidateData => some 40
+  | .vspaceCleanInvalidateData => some 41
   | .vspaceUnifyInstruction => some 42
   | .pageTableMap => some 44
   | .pageTableUnmap => some 45
   | .vspaceMap => some 46
   | .vspaceUnmap => some 47
+  | .pageCleanData => some 48
+  | .pageInvalidateData => some 49
+  | .pageCleanInvalidateData => some 50
+  | .pageUnifyInstruction => some 51
+  | .pageGetAddress => some 52
   | .asidControlMakePool => some 53
   | .asidPoolAssign => some 54
   | .mintReplyCap => some 60
@@ -2718,6 +2799,7 @@ def ofLabel? : Nat → Option SyscallId
   | 1 => some .untypedRetype
   | 6 => some .tcbSetPriority
   | 7 => some .tcbSetMCPriority
+  | 9 => some .tcbSetTimeoutEndpoint
   | 10 => some .tcbSetIPCBuffer
   | 11 => some .tcbSetSpace
   | 12 => some .tcbSuspend
@@ -2739,11 +2821,19 @@ def ofLabel? : Nat → Option SyscallId
   | 36 => some .schedContextUnbindObject
   | 37 => some .schedContextConsumed
   | 38 => some .schedContextYieldTo
+  | 39 => some .vspaceCleanData
+  | 40 => some .vspaceInvalidateData
+  | 41 => some .vspaceCleanInvalidateData
   | 42 => some .vspaceUnifyInstruction
   | 44 => some .pageTableMap
   | 45 => some .pageTableUnmap
   | 46 => some .vspaceMap
   | 47 => some .vspaceUnmap
+  | 48 => some .pageCleanData
+  | 49 => some .pageInvalidateData
+  | 50 => some .pageCleanInvalidateData
+  | 51 => some .pageUnifyInstruction
+  | 52 => some .pageGetAddress
   | 53 => some .asidControlMakePool
   | 54 => some .asidPoolAssign
   | 60 => some .mintReplyCap

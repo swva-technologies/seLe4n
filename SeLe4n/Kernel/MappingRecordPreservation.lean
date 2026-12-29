@@ -866,15 +866,13 @@ theorem vspaceUnmapPageWithShootdownAndIcacheBroadcast_preserves_liveMappingsRec
       (vspaceUnmapPage_asidPools asid vaddr hU).symm) hO)
     (vspaceUnmapPage_preserves_liveMappingsRecorded hW hL hU)
 
-/-- **The `.vspaceUnifyInstruction` arm keeps the mappings recorded**: a cache
-operation, it writes no object. -/
-theorem vspaceUnifyInstructionPage_preserves_liveMappingsRecorded {asid : SeLe4n.ASID}
-    {vaddr : SeLe4n.VAddr} {st st' : SystemState} (hL : st.liveMappingsRecorded)
-    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
+/-- **WS-SX SX77.1: the cache maintenance arms keep the mappings recorded**: a
+cache operation writes no object. -/
+theorem cacheFlushStep_preserves_liveMappingsRecorded {st st' : SystemState}
+    (hL : st.liveMappingsRecorded) (h : Architecture.CacheFlushStep st st') :
     st'.liveMappingsRecorded :=
-  SystemState.liveMappingsRecorded.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).1
-    (.of_objects_eq (Architecture.vspaceUnifyInstructionPage_frame h).2.1
-      (Architecture.vspaceUnifyInstructionPage_frame h).1) hL
+  SystemState.liveMappingsRecorded.of_objects_eq h.frame.1
+    (.of_objects_eq h.frame.2.1 h.frame.1) hL
 
 /-- **The `.pageTableMap` arm keeps the mappings recorded.**  It writes the
 table's install record and the one entry that names the table, whose every entry

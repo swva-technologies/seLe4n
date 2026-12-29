@@ -2133,6 +2133,8 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
 
 **Acceptance:** `set-sched-params`.
 
+- **SX68.1, `v0.38.14` (LANDED):** the timeout-handler slot is the TCB's fifth space slot (`TCB.timeoutHandlerSlot`, slot 4), and `TCB_SetTimeoutEndpoint` (invocation label 9, `SyscallId.tcbSetTimeoutEndpoint`) copies its extra capability there with the fault handler's rights and validity check (`faultHandlerSourceAdmitted`: an empty slot, or an endpoint capability with send and a grant right; else `invalidCapability 1`; no extra capability is `truncatedMessage`). Delete, revoke, the derivation tree, the zombie walk and the information-flow rules cover slot 4 exactly as slot 3. **The handler is stored, not used:** no timeout fault is sent until SX69.1, and the conformance table records the row as a deviation owned by SX69.1.
+
 ### SX69 — Timeout faults (D74)
 
 | Sub-task | Change | Proofs | Gates and fixtures |
@@ -2211,7 +2213,7 @@ allocation per entry. `ARM_SMC_Call` stays absent, as in seL4's default build
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
-| SX77.1 | `ARM_VSpace_Clean_Data`, `Invalidate_Data` and `CleanInvalidate_Data` (`Unify_Instruction` is implemented already), and the page's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data`, `Unify_Instruction` and `GetAddress`. Odo X16 waits on the page's `Clean_Data` (a guest starts with its MMU off and reads past the cache), and Odo X18's SD card and USB drivers can use `Clean_Data` with `Invalidate_Data` until uncached RAM lands. | As SX74.1. | As SX74.1 |
+| SX77.1 | `ARM_VSpace_Clean_Data`, `Invalidate_Data` and `CleanInvalidate_Data` (`Unify_Instruction` is implemented already), and the page's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data`, `Unify_Instruction` and `GetAddress`. Odo X16 waits on the page's `Clean_Data` (a guest starts with its MMU off and reads past the cache), and Odo X18's SD card and USB drivers can use `Clean_Data` with `Invalidate_Data` until uncached RAM lands. Landed at `v0.38.12`: the unit `SeLe4n/Kernel/Architecture/CacheFlush/` (`vspaceFlush`, `pageFlush`, `CacheFlushStep`; seL4's check order and errors, no capability right, `Invalidate_Data` refused on a mapping that is not read-write and performed as clean and invalidate, the reasons in its `Spec`), `GetAddress` in `PageGetAddress/Spec.lean` (`pageGetAddressOnCore`, the base in x2), the ledger's tags 8 and 9 with their HAL operations, one write each (`WritesStage.cacheFlushStep`), and the old right-gated `(asid, vaddr)` unify retired. | As SX74.1. | As SX74.1 |
 | SX77.2 | **Describe an untyped, and tell an empty slot from a full one (Odo X17; a seLe4n extension, as seL4 says an untyped's address and size only once, in its boot information).** `Untyped_Describe` answers the invoked untyped's physical start, its size bits, whether it is a device untyped, and whether anything was carved from it (its free index above 0); `CNode_SlotOccupied` answers whether a slot of the invoked CNode holds a capability. Both change nothing and read only the invoked capability's own object, so each answers its holder only about what it holds. Odo's VM manager rebuilds its records with them after a restart | Each is the identity on the state; non-interference by the invoked object's label (a read of the caller's own object) | the conformance suite marks both as extensions; QEMU: each answer and first refusal at 0 |
 
 ### SX78 — Done in SX53.2

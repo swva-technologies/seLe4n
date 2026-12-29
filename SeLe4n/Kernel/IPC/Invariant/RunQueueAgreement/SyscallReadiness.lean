@@ -730,6 +730,13 @@ theorem schedContextConsumedOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact .of_stage (SystemState.setConsumed_runQueueStage st s caller)
 
+/-- WS-SX SX77.1: `GetAddress` writes the caller's reply registers alone. -/
+theorem pageGetAddressOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {f : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') : readyKeptStage S st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl))
+
 /-- WS-ZA ZA6.29: two readiness frames compose over a step that keeps the link
 invariants. -/
 theorem readyKeptStage.trans_links {S : SeLe4n.ThreadId → Prop} {a b c : SystemState}
@@ -1240,18 +1247,39 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           refine readyKeptStage.of_stage ?_
           exact vspaceUnmapFrameCap_runQueueStage hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · refine readyKeptStage.of_stage ?_
-            exact vspaceUnifyInstructionPage_runQueueStage hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact pageGetAddressOnCore_readyKeptStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1555,6 +1583,26 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   cases hStep
                   refine readyKeptStage.of_stage ?_
                   exact setIPCBufferOp_runQueueStage hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  refine readyKeptStage.of_stage ?_
+                  exact setTimeoutEndpoint_runQueueStage hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1869,15 +1917,75 @@ theorem replyTransferOnCoreChecked_keeps_receiveCompletesSignal {ctx : LabelingC
     dsimp only
     rw [hCode]
 
+/-- **The receive's completion refuses nothing where bindings are reciprocal**
+(`notificationBindingReciprocal`, a conjunct of `ipcInvariantFull`): the
+receiver's bound notification names the receiver back, so it is bound to no other
+thread, and the receiver is an unreserved thread in the store, so the
+consumption writes both objects in place (`completeSignalAdmits`).  seL4's
+`completeSignal` has no failure; this is why the model's has none in any state
+the invariant holds. -/
+theorem completeSignalAdmits_of_reciprocal {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {st : SystemState} (hRec : notificationBindingReciprocal st)
+    (hSig : receiveCompletesSignal ctx st tid = true) :
+    completeSignalAdmits st tid = true := by
+  unfold receiveCompletesSignal at hSig
+  unfold completeSignalAdmits receiverBoundNotification
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at hSig; cases hSig
+  | some t =>
+    rw [hT] at hSig
+    dsimp only at hSig ⊢
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hSig
+    obtain ⟨⟨hC, hN⟩, -⟩ := hSig
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
+    | none => rw [hn] at hN; cases hN
+    | some ntfn =>
+      have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+      have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hn
+      have hBn : t.boundNotification = some ⟨t.boundNotificationCode⟩ := by
+        simp [TCB.boundNotification, SeLe4n.ObjId.ofLinkCode, hC]
+      obtain ⟨n', hO', hCode⟩ := hRec.tcb hTo hBn
+      rw [hO] at hO'
+      cases hO'
+      -- the notification's bound thread is the receiver
+      have hW : ntfn.boundTCBCode = tid.word ∧ tid.word ≠ 0 := by
+        revert hCode
+        unfold Notification.boundTCB SeLe4n.ThreadId.ofLinkCode
+        split
+        · intro h; simp [SeLe4n.ThreadId.optCode] at h
+        · next h0 =>
+          intro h
+          simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.val, SeLe4n.ThreadId.toObjId,
+            SeLe4n.ObjId.val, Nat.add_right_cancel_iff] at h
+          have e : ntfn.boundTCBCode = tid.word := UInt64.toNat_inj.mp h
+          exact ⟨e, e ▸ h0⟩
+      have hR : tid.isReserved = false := by
+        simp [SeLe4n.ThreadId.isReserved, hW.2]
+      have hB : notificationBoundElsewhere st ⟨t.boundNotificationCode⟩ tid = false := by
+        unfold notificationBoundElsewhere
+        rw [hn]
+        simp [hW.1]
+      have hLN : storeLeavesIndexAndTypes st ⟨t.boundNotificationCode⟩ .notification = true := by
+        unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl
+      rw [hB]
+      show waitConsumesInPlace st ⟨t.boundNotificationCode⟩ tid = true
+      unfold waitConsumesInPlace
+      rw [hR, hLN, ObjectStore.findsKey_of_getElem? hO, storeLeavesIndexAndTypes_of_getTcb? hT, hT]
+      rfl
+
 /-- **seL4's `handleReplyRecv` by construction**: on a reply-receive that chose
 the completion path (its receive's test holds on the entry state, the replier
 ready), the arm is the reply and then the completion of the notification the
 entry state named — the last branch, returning with nothing received, is never
-taken. -/
+taken.  The completion's admission (`completeSignalAdmits`) holds wherever the
+bindings are reciprocal (`completeSignalAdmits_of_reciprocal`), so in every state
+the IPC invariant holds the arm is seL4's reply followed by its `completeSignal`,
+and no refusal follows the reply. -/
 theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRec : notificationBindingReciprocal st)
     (hSig : receiveCompletesSignal ctx st tid = true) (hRdy : receiverIpcReady st tid = true) :
     replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st =
       match replyTransferOnCoreChecked ctx tid prevCaller (replyRecvReplyMessageInfo label msg)
@@ -1894,7 +2002,10 @@ theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
     obtain ⟨⟨⟩, st1⟩ := v
     obtain ⟨h1, h2, h3⟩ := replyTransferOnCoreChecked_keeps_receiveCompletesSignal
       hInv hRf hD hSig hRdy hR
-    simp only [h1, h2, Bool.and_self, ↓reduceIte, h3]
+    have hRec1 : notificationBindingReciprocal st1 :=
+      .of_codes (notificationsAndBindingsKept.of_replyTransferOnCoreChecked hInv hR).2.1 hRec
+    have hA := completeSignalAdmits_of_reciprocal hRec1 h1
+    simp only [h1, h2, hA, Bool.and_self, ↓reduceIte, h3]
 
 /-- **seL4's `maybeReturnSchedContext` blocks no thread**: the identity's frame,
 or seL4's writes and the purge (`schedContextReturnPerform_runQueueStage`). -/

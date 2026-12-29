@@ -749,7 +749,8 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
         let so := receiveLegSourceCode st1 epId
         withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
             .ok ((), joinTaintAt
@@ -848,7 +849,8 @@ refusal is built. -/
         let so := receiveLegSourceCode st1 epId
         withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
             kOk (joinTaintAt

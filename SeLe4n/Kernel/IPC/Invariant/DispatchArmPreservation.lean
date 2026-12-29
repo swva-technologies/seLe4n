@@ -31,6 +31,8 @@ import SeLe4n.Kernel.Lifecycle.Operations.SetSpace
 import SeLe4n.Kernel.Architecture.PageTableInstall
 import SeLe4n.Kernel.Architecture.AsidPoolAssign
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
 
 /-!
 # `ipcInvariantFull` bundles for the non-IPC dispatch arms
@@ -112,15 +114,12 @@ theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
 -- §2  Cache-maintenance arm (`.vspaceUnifyInstruction`)
 -- ============================================================================
 
-/-- `.vspaceUnifyInstruction`: pure cache maintenance — no page table, no
+/-- WS-SX SX77.1: a cache flush is pure cache maintenance — no page table, no
 object, no scheduler state moves, so the whole bundle transports. -/
-theorem vspaceUnifyInstructionPage_preserves_ipcInvariantFull
-    {st st' : SystemState} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    (hInv : ipcInvariantFull st)
-    (hStep : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    ipcInvariantFull st' := by
-  obtain ⟨hObjs, _, hSched, _⟩ := Architecture.vspaceUnifyInstructionPage_frame hStep
-  exact ipcInvariantFull_of_objects_eq hObjs hInv
+theorem cacheFlushStep_preserves_ipcInvariantFull {st st' : SystemState}
+    (hInv : ipcInvariantFull st) (hStep : Architecture.CacheFlushStep st st') :
+    ipcInvariantFull st' :=
+  ipcInvariantFull_of_objects_eq hStep.frame.1 hInv
 
 -- ============================================================================
 -- §3  Return-frame staging (every arm that stages a result register)
@@ -4256,7 +4255,7 @@ theorem threadSlotCopied_preserves_ipcInvariantFull {st : SystemState} {tid : Se
 holds a capability, so the retire after the copy cannot take the thread. -/
 theorem threadSlotSet_getTcb? (ec : Concurrency.CoreId) {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt)
-    (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot} (hs : slot.toNat < 4)
+    (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot} (hs : slot.toNat < 5)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) {cap : Capability}
     (hL : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap) :
     ((threadSlotSet ec st tid slot srcCNode srcSlot rights data).getTcb? tid).isSome := by
@@ -4571,6 +4570,15 @@ theorem schedContextConsumedOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedC
     ipcInvariantFull st' := by
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed_preserves_ipcInvariantFull st s caller hObjInv hInv
+
+/-- WS-SX SX77.1: `GetAddress` keeps the bundle: it writes the caller's reply
+registers, a field no conjunct reads. -/
+theorem pageGetAddressOnCore_preserves_ipcInvariantFull {f : SeLe4n.ObjId}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hInv : ipcInvariantFull st) (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    ipcInvariantFull st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_yieldWrite_preserves_ipcInvariantFull _ caller _ hObjInv hInv (by intro; rfl)
 
 /-- WS-ZA ZA6.29: the link's set keeps the bundle: two yield codes. -/
 theorem setYieldLink_preserves_ipcInvariantFull (st : SystemState) (s : SeLe4n.SchedContextId)
