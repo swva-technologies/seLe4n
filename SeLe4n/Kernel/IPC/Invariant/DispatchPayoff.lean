@@ -1921,18 +1921,9 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
       · rw [ite_eq_left h2]
       · rw [ite_eq_right h2]
 
-/-- The witnesses invoke no `CopyRegisters`: its source and target obligation
-holds vacuously, on a capability naming no object or a syscall that is not
-the copy. -/
-local macro "copy_not_called" : tactic =>
-  `(tactic| (intro _ _ _ _ _ _ _ _ _ hSy hTgt
-             first
-             | (simp [witnessCap] at hTgt)
-             | (exact absurd hSy (by decide))))
-
 private theorem witnessCapOnly :
     capabilityDispatchQuiescence witnessDecoded witnessCap witnessSt3 := by
-  refine ⟨witnessSt3_links, ?_, (by copy_not_called),
+  refine ⟨witnessSt3_links, ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))),
     replyStackOuterCallerValid_of_no_stacks witnessSt3 witnessSt3_noStacks,
     .of_no_loans witnessSt3_noLoans⟩
   · intro objId _ hTgt
@@ -2063,7 +2054,7 @@ private theorem witnessCapOnlySignal :
     capabilityDispatchQuiescence witnessDecodedSignal witnessCapTcbObject
       witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, (by copy_not_called), witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt vtid hVal
     injection hTgt with hObj
@@ -2407,7 +2398,7 @@ private def witnessGateMint : SyscallGate :=
 private theorem witnessCapOnlyMint :
     capabilityDispatchQuiescence witnessDecodedMint witnessCap witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, (by copy_not_called), witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt
     simp [witnessCap] at hTgt
@@ -2628,7 +2619,7 @@ private theorem witnessSt4_links : schedContextLinkInvariant witnessSt4 := by
 private theorem witnessCapOnlyReply :
     capabilityDispatchQuiescence witnessDecodedReply witnessCapReply
       witnessSt4 := by
-  refine ⟨witnessSt4_links, ?_, (by copy_not_called),
+  refine ⟨witnessSt4_links, ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))),
     replyStackOuterCallerValid_of_no_stacks witnessSt4 witnessSt4_noStacks,
     .of_no_loans fun tid tcb scId owner hLk => by
       rw [witnessSt4_lookup] at hLk
@@ -2700,7 +2691,7 @@ private def witnessGateBind : SyscallGate :=
 private theorem witnessCapOnlyBind :
     capabilityDispatchQuiescence witnessDecodedBind witnessCap witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, (by copy_not_called), witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt
     simp [witnessCap] at hTgt
@@ -2756,7 +2747,7 @@ private theorem witnessCapOnlySuspend :
     capabilityDispatchQuiescence witnessDecodedSuspend witnessCapTcbObject
       witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, (by copy_not_called), witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt vtid hVal
     injection hTgt with hObj
