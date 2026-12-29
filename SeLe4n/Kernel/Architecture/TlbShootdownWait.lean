@@ -25,7 +25,7 @@ fail-closed panic never fires on a completed round).
 ## Runtime correspondence
 
 * SM7.B.4's trace events model `rust/sele4n-hal/src/shootdown.rs`:
-  `ack_round` is the release-store — a monotone
+  `ack_round_in_slice` is the release-store — a monotone
   `acked_gen.fetch_max(gen, Release)`, not a plain store — the
   initiator's `all_acked_for_round` poll is the acquire-load
   (`acked_gen.load(Acquire)`, tested `>= gen`), and the target's
@@ -88,7 +88,7 @@ If, in a well-formed execution trace:
 * the target's TLBI-retirement event (`e_tlbi` — the `dsb` completing
   its drained invalidations) is sequenced before its ack
   release-store `e_rel` (program order in the SGI handler: TLBI, then
-  `dsb`, then `ack_round`);
+  `dsb`, then `ack_round_in_slice`);
 * the release-store synchronizes-with the initiator's acquire-load
   `e_acq` (same ack location, the load observes the stored generation
   — ARM ARM B2.3.7); and
@@ -113,7 +113,7 @@ theorem shootdownAck_release_acquire (t : MemoryTrace)
 -- ============================================================================
 
 /-- **WS-SM SM7.B.4**: the target's ack release-store event shape —
-`ack_round(target, gen)` in `shootdown.rs`, i.e.
+`ack_round_in_slice(slots, target, gen)` in `shootdown.rs`, i.e.
 `SHOOTDOWN_ACK[target].acked_gen.fetch_max(gen, Release)`.  `value`
 is the acknowledged generation (1 in the witness below), not a
 Boolean flag. -/

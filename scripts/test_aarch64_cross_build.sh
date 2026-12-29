@@ -52,6 +52,10 @@ RUNTIME_PKG="sele4n-lean-runtime"
 # WS-BP BP5.1: the kernel image, the one final bare-metal binary in the tree.
 IMAGE_BIN="sele4n-kernel"
 IMAGE_FEATURES="kernel_image"
+# Odo's need X21: the debug build's feature -- the kernel keeps the console and
+# prints; without it the image carries no console code and the boot hands the
+# console to user space.
+CONSOLE_FEATURE="kernel_console"
 # WS-BP BP8.1: the board feature that builds the image for QEMU's `virt`.
 VIRT_FEATURE="board_qemu_virt"
 # WS-BP BP8.4: the Tier-4 in-image exercisers, built into the `virt` TEST image
@@ -180,8 +184,8 @@ if ! grep -q '^clippy' < <(rustup component list --installed 2> /dev/null); then
 fi
 # WS-BP BP5.1: `--lib --bins` with the image's feature lints the kernel image
 # binary too -- its `#[panic_handler]` exists only on the bare-metal target, so
-# the host lane never sees it.  `rw_lock_oracle` needs `host_tools` and stays
-# out.
+# the host lane never sees it.  `ticket_lock_oracle` needs `host_tools` and
+# stays out.
 #
 # WS-VZ VZ1.1: the Lean runtime is a crate of its own, and clippy lints only the
 # packages it is given, so it is named beside the HAL; `hw_target` turns on its
@@ -256,11 +260,20 @@ echo "[7/7] Linking the kernel image (${IMAGE_BIN}, debug + release) and checkin
 rm -f "target/${CROSS_TARGET}/debug/${IMAGE_BIN}" "target/${CROSS_TARGET}/release/${IMAGE_BIN}"
 cargo build --target "${CROSS_TARGET}" -p "${CROSS_PKG}" --features "${IMAGE_FEATURES}" --bin "${IMAGE_BIN}"
 cargo build --release --target "${CROSS_TARGET}" -p "${CROSS_PKG}" --features "${IMAGE_FEATURES}" --bin "${IMAGE_BIN}"
-python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" \
+python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" --console handed-over \
     target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}"
 python3 "${PROJECT_ROOT}/scripts/check_fp_simd_free_objects.py" \
     target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}"
-echo "      ✓ the kernel image links under link.ld and is FP/SIMD-free"
+echo "      ✓ the kernel image links under link.ld, is FP/SIMD-free and carries no console code"
+# Odo's need X21: the debug image (`kernel_console`) keeps the console, and must
+# carry its writer, or the word it hands the Lean boot (`CONSOLE_KEPT`) would
+# disagree with what it can do.  It links to the same path, so it comes after
+# the release image's checks.
+cargo build --release --target "${CROSS_TARGET}" -p "${CROSS_PKG}" \
+    --features "${IMAGE_FEATURES},${CONSOLE_FEATURE}" --bin "${IMAGE_BIN}"
+python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" --console kept \
+    target/"${CROSS_TARGET}"/release/"${IMAGE_BIN}"
+echo "      ✓ the debug kernel image keeps the console and carries its writer"
 # WS-BP BP8.1: the same image built for QEMU's `virt` (`board_qemu_virt`) --
 # `virt`'s device map, and a link script `build.rs` derives from `link.ld` at
 # `virt`'s RAM base -- is linted, linked and read for FP/SIMD too, so the board

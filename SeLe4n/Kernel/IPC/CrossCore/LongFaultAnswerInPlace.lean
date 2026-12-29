@@ -41,12 +41,45 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 replier `s`'s message, its inline register below four and its IPC-buffer
 overflow slot past them, read in `X`.  Out of line, reading `X` borrowed, so it
 returns a bare machine word and the state is not held across the restart. -/
-@[noinline] def faultReplyWordLong (X : @& SystemState) (s : SeLe4n.ThreadId)
+@[noinline] noncomputable def faultReplyWordLong (X : @& SystemState) (s : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len i : Nat) (fallback : UInt64) : UInt64 :=
   if i < len then
     (if i < 4 then Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf i
      else overflowWordAt X s (i - 4))
   else fallback
+
+/-- `faultReplyWordLong` as compiled: its overflow slot `i - 4` read on a word
+(`faultReplyWordLong_eq_word`), below the last message register and `0` past
+it, where the read refuses. -/
+@[noinline] def faultReplyWordLongI (X : @& SystemState) (s : SeLe4n.ThreadId)
+    (rf : SeLe4n.RegisterFile) (len i : Nat) (fallback : UInt64) : UInt64 :=
+  if i < len then
+    (if i < 4 then Architecture.regLayoutWord SeLe4n.arm64DefaultLayout rf i
+     else if i < 120 then overflowWordAtW X s (UInt64.ofNat i - 4) else 0)
+  else fallback
+
+theorem overflowWordAt_sub_four (X : SystemState) (s : SeLe4n.ThreadId) (i : Nat) (h4 : ¬ i < 4) :
+    (if i < 120 then overflowWordAtW X s (UInt64.ofNat i - 4) else 0) = overflowWordAt X s (i - 4) := by
+  split
+  · rename_i h
+    have : UInt64.ofNat i - 4 = UInt64.ofNat (i - 4) := by
+      apply UInt64.toNat_inj.mp
+      rw [UInt64.toNat_sub_of_le _ _ (by rw [UInt64.le_iff_toNat_le]; simp; omega)]
+      simp; omega
+    rw [this, overflowWordAtW_eq X s (i - 4) (by omega)]
+  · rename_i h
+    unfold overflowWordAt Architecture.IpcBufferRead.ipcBufferReadMrK
+    have hM : Architecture.IpcBufferRead.maxOverflowSlots = 116 := by decide
+    rw [ite_eq_left (by rw [hM]; omega)]
+
+@[csimp] theorem faultReplyWordLong_eq_word : @faultReplyWordLong = @faultReplyWordLongI := by
+  funext X s rf len i fb
+  unfold faultReplyWordLong faultReplyWordLongI
+  split
+  · split
+    · rfl
+    · rename_i h4; rw [overflowWordAt_sub_four X s i h4]
+  · rfl
 
 /-- **The fault answer to a long reply** -- `performFaultAnswer` with each reply
 word read by `faultReplyWordLong`. -/

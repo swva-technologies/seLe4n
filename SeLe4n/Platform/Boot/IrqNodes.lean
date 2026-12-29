@@ -447,10 +447,11 @@ theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId)
   intro h
   have hcap : InterruptLineSet.capacity < 2 ^ 32 := by decide
   have h1 : (SeLe4n.Kernel.idleThreadId c).val = (irqNodeId l).val := congrArg SeLe4n.ObjId.val h
-  have hc : c.val < 4 := c.isLt
   rw [SeLe4n.Kernel.idleThreadId_val] at h1
   simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat',
     SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase, Nat.mod_eq_of_lt (by omega : 28678 + l < 2 ^ 64)] at h1
+  have hl' : l < 320 := hl
+  generalize c.val = k at h1
   omega
 
 /-- **The idle boot of a configuration that reserves the nodes' ids holds no

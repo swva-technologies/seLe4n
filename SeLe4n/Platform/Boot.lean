@@ -838,22 +838,22 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      _ipcCanGrantReply,
      -- The priority-run leader links name threads, as the wait links do.
      runLeadPrevCode, runLeadNextCode⟩ =>
-    SeLe4n.Kernel.isIdleThreadId tid ||
-    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[0]'(by simp))) ||
-    SeLe4n.Kernel.isIdleObjId (TCB.spaceCellObject (spaceCaps.view[1]'(by simp))) ||
-    (SeLe4n.ObjId.ofLinkCode boundNotificationCode).any SeLe4n.Kernel.isIdleObjId ||
+    SeLe4n.Kernel.isIdleWindowThreadId tid ||
+    SeLe4n.Kernel.isIdleWindowObjId (TCB.spaceCellObject (spaceCaps.view[0]'(by simp))) ||
+    SeLe4n.Kernel.isIdleWindowObjId (TCB.spaceCellObject (spaceCaps.view[1]'(by simp))) ||
+    (SeLe4n.ObjId.ofLinkCode boundNotificationCode).any SeLe4n.Kernel.isIdleWindowObjId ||
     (match SeLe4n.Kernel.SchedContextBinding.ofCodes scBindingScCode scBindingOwnerCode with
      | .unbound => false
-     | .bound scId => SeLe4n.Kernel.isIdleObjId scId.toObjId
+     | .bound scId => SeLe4n.Kernel.isIdleWindowObjId scId.toObjId
      | .donated scId owner =>
-       SeLe4n.Kernel.isIdleObjId scId.toObjId || SeLe4n.Kernel.isIdleThreadId owner) ||
-    (SeLe4n.ReplyId.ofLinkCode replyObjectCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
+       SeLe4n.Kernel.isIdleWindowObjId scId.toObjId || SeLe4n.Kernel.isIdleWindowThreadId owner) ||
+    (SeLe4n.ReplyId.ofLinkCode replyObjectCode).any (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
     (SeLe4n.ReplyId.ofLinkCode pendingReceiveReplyCode).any
-      (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-    (SeLe4n.ThreadId.ofLinkCode waitNextCode.toUInt64).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode waitPrevCode.toUInt64).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode runLeadNextCode.toUInt64).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode runLeadPrevCode.toUInt64).any SeLe4n.Kernel.isIdleThreadId
+      (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
+    (SeLe4n.ThreadId.ofLinkCode waitNextCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode waitPrevCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadNextCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadPrevCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId
 
 /-- PR #889 review round 8: the TCB reference check in projection form —
     the same Boolean, read off the fields rather than the constructor.  Proved
@@ -863,20 +863,20 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     this rewrite does not. -/
 theorem tcbReferencesReservedIdleSlot_def (tcb : TCB) :
     tcbReferencesReservedIdleSlot tcb =
-      (SeLe4n.Kernel.isIdleThreadId tcb.tid ||
-       SeLe4n.Kernel.isIdleObjId tcb.cspaceRoot || SeLe4n.Kernel.isIdleObjId tcb.vspaceRoot ||
-       tcb.boundNotification.any SeLe4n.Kernel.isIdleObjId ||
+      (SeLe4n.Kernel.isIdleWindowThreadId tcb.tid ||
+       SeLe4n.Kernel.isIdleWindowObjId tcb.cspaceRoot || SeLe4n.Kernel.isIdleWindowObjId tcb.vspaceRoot ||
+       tcb.boundNotification.any SeLe4n.Kernel.isIdleWindowObjId ||
        (match tcb.schedContextBinding with
         | .unbound => false
-        | .bound scId => SeLe4n.Kernel.isIdleObjId scId.toObjId
+        | .bound scId => SeLe4n.Kernel.isIdleWindowObjId scId.toObjId
         | .donated scId owner =>
-          SeLe4n.Kernel.isIdleObjId scId.toObjId || SeLe4n.Kernel.isIdleThreadId owner) ||
-       tcb.replyObject.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-       tcb.pendingReceiveReply.any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId) ||
-       tcb.waitNext.any SeLe4n.Kernel.isIdleThreadId ||
-       tcb.waitPrev.any SeLe4n.Kernel.isIdleThreadId ||
-       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadNextCode).any SeLe4n.Kernel.isIdleThreadId ||
-       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadPrevCode).any SeLe4n.Kernel.isIdleThreadId) :=
+          SeLe4n.Kernel.isIdleWindowObjId scId.toObjId || SeLe4n.Kernel.isIdleWindowThreadId owner) ||
+       tcb.replyObject.any (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
+       tcb.pendingReceiveReply.any (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
+       tcb.waitNext.any SeLe4n.Kernel.isIdleWindowThreadId ||
+       tcb.waitPrev.any SeLe4n.Kernel.isIdleWindowThreadId ||
+       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadNextCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+       (SeLe4n.ThreadId.ofLinkCode tcb.runLeadPrevCode).any SeLe4n.Kernel.isIdleWindowThreadId) :=
   rfl
 
 /-- **WS-SX SX53.3 part 3.4: some top-level entry below `n` names an idle
@@ -885,7 +885,7 @@ theorem tcbReferencesReservedIdleSlot_def (tcb : TCB) :
 def topEntriesNameIdleSlotBelow (t : TableEntries) : Nat → Bool
   | 0 => false
   | n + 1 =>
-    SeLe4n.Kernel.isIdleObjId
+    SeLe4n.Kernel.isIdleWindowObjId
         ⟨SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)⟩ ||
       topEntriesNameIdleSlotBelow t n
 
@@ -938,7 +938,7 @@ def frameReferencesReservedIdleSlot (f : FrameObject) : Bool :=
 def pageTableReferencesReservedIdleSlot (p : PageTableObject) : Bool :=
   match p with
   | ⟨_base, installed, installRoot, _level, _index, _entries⟩ =>
-    installed && SeLe4n.Kernel.isIdleObjId installRoot
+    installed && SeLe4n.Kernel.isIdleWindowObjId installRoot
 
 /-- WS-SX SX53.2 part 8: a boot **ASID pool** names an object in each entry
     that binds one (a VSpace root's id); its slot is a table index, no id.
@@ -947,7 +947,7 @@ def asidPoolReferencesReservedIdleSlot (p : AsidPool) : Bool :=
   match p with
   | ⟨_slot, entries⟩ =>
     (List.finRange asidPoolSize).any fun i =>
-      (asidEntryRoot? (entries.get i)).any SeLe4n.Kernel.isIdleObjId
+      (asidEntryRoot? (entries.get i)).any SeLe4n.Kernel.isIdleWindowObjId
 
 /-- PR #889 review round 8: a boot **SchedContext**'s own id (`scId`, which
     `replenishScOnCore` keys the replenishment queue by), its bound thread and
@@ -965,13 +965,13 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
      boundThreadCode, scReplyCode, _isActive,
      releaseNextCode, _releaseCoreCode, _releaseAt, releasePrevCode, _consumed, _yieldFromCode,
      _notificationCode⟩ =>
-    SeLe4n.Kernel.isIdleObjId scId.toObjId ||
+    SeLe4n.Kernel.isIdleWindowObjId scId.toObjId ||
     -- **WS-ZA ZA6.3**: and its release-queue neighbours, which name scheduling
     -- contexts by their ids (`0` is none).
-    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releaseNextCode⟩) ||
-    (releasePrevCode != 0 && SeLe4n.Kernel.isIdleObjId ⟨releasePrevCode⟩) ||
-    (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ReplyId.ofLinkCode scReplyCode).any (fun rid => SeLe4n.Kernel.isIdleObjId rid.toObjId)
+    (releaseNextCode != 0 && SeLe4n.Kernel.isIdleWindowObjId ⟨releaseNextCode⟩) ||
+    (releasePrevCode != 0 && SeLe4n.Kernel.isIdleWindowObjId ⟨releasePrevCode⟩) ||
+    (SeLe4n.ThreadId.ofLinkCode boundThreadCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ReplyId.ofLinkCode scReplyCode).any (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId)
 
 /-- PR #889 review round 8: a boot **Reply**'s own id, its blocked caller and its
     two reply-stack links — `prev` (a reply object id the round-6 arm did not
@@ -981,13 +981,13 @@ def schedContextReferencesReservedIdleSlot (sc : SchedContext) : Bool :=
 def replyReferencesReservedIdleSlot (r : Reply) : Bool :=
   match r with
   | ⟨replyId, callerCode, prevCode, nextFrameCode, headOfCode, stasherCode⟩ =>
-    SeLe4n.Kernel.isIdleObjId replyId.toObjId ||
-    (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleThreadId ||
-    (SeLe4n.ReplyId.ofLinkCode prevCode).any (fun p => SeLe4n.Kernel.isIdleObjId p.toObjId) ||
+    SeLe4n.Kernel.isIdleWindowObjId replyId.toObjId ||
+    (SeLe4n.ThreadId.ofLinkCode callerCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode stasherCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ReplyId.ofLinkCode prevCode).any (fun p => SeLe4n.Kernel.isIdleWindowObjId p.toObjId) ||
     (ReplyStackLink.ofCodes nextFrameCode headOfCode).any (fun
-      | .frame above => SeLe4n.Kernel.isIdleObjId above.toObjId
-      | .head sc => SeLe4n.Kernel.isIdleObjId sc.toObjId)
+      | .frame above => SeLe4n.Kernel.isIdleWindowObjId above.toObjId
+      | .head sc => SeLe4n.Kernel.isIdleWindowObjId sc.toObjId)
 
 /-- PR #889 review round 2: does a boot object **reference** a reserved idle
     slot?  A config entry at an ordinary id can still name an idle thread in
@@ -1063,10 +1063,10 @@ def bootObjectReferencesReservedIdleSlot (obj : KernelObject) : Bool :=
     (`bootFromPlatformCheckedWithIdleThreadsFor_undeclared_idle_absent`). -/
 def idleSlotsReserved (config : PlatformConfig) : Bool :=
   config.initialObjects.all (fun entry =>
-    !isIdleObjId entry.id && !bootObjectReferencesReservedIdleSlot entry.obj) &&
+    !isIdleWindowObjId entry.id && !bootObjectReferencesReservedIdleSlot entry.obj) &&
   (match config.bootVSpaceRoot with
    | none => true
-   | some entry => !isIdleObjId entry.id)
+   | some entry => !isIdleWindowObjId entry.id)
 
 /-- PR #889 review round 7: every boot TCB's **embedded identity is its own
     slot** — `tcb.tid.toObjId = entry.id` for every `.tcb` entry.
@@ -1179,7 +1179,7 @@ theorem embeddedIdentitiesMatchSlots_iff (config : PlatformConfig) :
     root server's four objects (`rootServerPages`, reserved whether or not the
     configuration names a reservation). -/
 def objectBudgetRespected (config : PlatformConfig) : Bool :=
-  config.initialObjects.length + 1 + SeLe4n.Kernel.Concurrency.numCores +
+  config.initialObjects.length + 1 + SeLe4n.Kernel.Concurrency.maxCoreCount +
     InterruptLineSet.capacity + rootServerPages ≤ maxObjects
 
 /-- PR #889 review round 19: the object budget's own boot diagnostic.  Round 18
@@ -1192,7 +1192,7 @@ def objectBudgetRespected (config : PlatformConfig) : Bool :=
 def objectBudgetBootError : String :=
   "boot: platform config leaves no object-index room for the boot VSpace root, the " ++
     "per-core idle threads and the interrupt nodes " ++
-    "(initialObjects + 1 + numCores + the line capacity must not exceed maxObjects) " ++
+    "(initialObjects + 1 + maxCoreCount + the line capacity must not exceed maxObjects) " ++
     "(PR #889 review rounds 18 and 19)"
 
 /-- The first conjunct's diagnostic. -/
@@ -1769,7 +1769,7 @@ def rootServerTaskPlaced (config : PlatformConfig) (r : RootServerReservation) :
 def rootServerIdsFresh (config : PlatformConfig) (r : RootServerReservation) : Bool :=
   (List.range rootServerPages).all fun i =>
     let id := r.objId i
-    !id.isReserved && !isIdleObjId id && !isIrqNodeObjId InterruptLineSet.capacity id &&
+    !id.isReserved && !isIdleWindowObjId id && !isIrqNodeObjId InterruptLineSet.capacity id &&
       config.initialObjects.all (fun e => e.id != id) &&
       config.bootVSpaceRoot.all (fun e => e.id != id)
 
@@ -1874,11 +1874,11 @@ def bootObjIdsIndexed (config : PlatformConfig) : Bool :=
 def objIdRangesPlaced (config : PlatformConfig) : Bool :=
   decide (config.objIdRanges.length < 2 ^ 32) &&
     extentsPairwiseDisjoint config.objIdRanges &&
-    decide (extentsTotalSize config.objIdRanges + SeLe4n.Kernel.Concurrency.numCores +
+    decide (extentsTotalSize config.objIdRanges + SeLe4n.Kernel.Concurrency.maxCoreCount +
       InterruptLineSet.capacity + 1 ≤ maxObjects) &&
     config.objIdRanges.all (fun r =>
       decide (0 < r.1) &&
-        extentsDisjoint r (idleThreadIdBase, SeLe4n.Kernel.Concurrency.numCores) &&
+        extentsDisjoint r (idleThreadIdBase, SeLe4n.Kernel.Concurrency.maxCoreCount) &&
         extentsDisjoint r (irqNodeIdBase, InterruptLineSet.capacity) &&
         config.bootVSpaceRoot.all (fun v => !objIdInRange r v.id.toNat) &&
         decide (r.1 + r.2 ≤
@@ -2387,7 +2387,7 @@ theorem idleSlotsReserved_initialObjects (config : PlatformConfig)
   intro e he
   have h1 := ((Bool.and_eq_true _ _).mp h).1
   have hE := (Bool.and_eq_true _ _).mp (List.all_eq_true.mp h1 e he)
-  simpa using hE.1
+  exact SeLe4n.Kernel.isIdleObjId_false_of_window (by simpa using hE.1)
 
 /-- PR #889 review round 2: no config object references an idle slot under the
     reservation. -/
@@ -2410,7 +2410,7 @@ theorem idleSlotsReserved_no_idle_tid (config : PlatformConfig)
   rw [hObj] at hRef
   simp only [bootObjectReferencesReservedIdleSlot, tcbReferencesReservedIdleSlot_def,
     Bool.or_eq_false_iff, and_assoc] at hRef
-  exact hRef.1
+  exact SeLe4n.Kernel.isIdleThreadId_false_of_window hRef.1
 
 /-- **WS-RR RR5.13**: the boot VSpace root, when present, is not in an idle slot
     under the reservation. -/
@@ -2419,11 +2419,17 @@ theorem idleSlotsReserved_bootVSpaceRoot (config : PlatformConfig)
     (hSome : config.bootVSpaceRoot = some entry) : isIdleObjId entry.id = false := by
   have h2 := ((Bool.and_eq_true _ _).mp h).2
   rw [hSome] at h2
-  simpa using h2
+  exact SeLe4n.Kernel.isIdleObjId_false_of_window (by simpa using h2)
 
 /-- U6-E/F: Empty config is well-formed. -/
 theorem PlatformConfig.wellFormed_empty :
     PlatformConfig.wellFormed { initialObjects := [] } = true := by
+  have hCores : declaredCoreCountInRange { initialObjects := [] } = true := by
+    unfold declaredCoreCountInRange
+    simp only [decide_eq_true_eq, Bool.and_eq_true]
+    exact ⟨SeLe4n.Kernel.Concurrency.numCores_pos, Nat.le_refl _⟩
+  unfold PlatformConfig.wellFormed
+  rw [hCores]
   decide +kernel
 
 /-- X2-F: Transparent empty object ID uniqueness — fully kernel-evaluable. -/
@@ -5395,8 +5401,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectCountBounded
         unfold objectBudgetRespected at hBudget
         have hBudget' : config.initialObjects.length + 1 +
             SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
-              maxObjects := by
-          simpa using decide_eq_true_eq.mp hBudget
+              maxObjects :=
+          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.numCores_le_max; omega)
+            (decide_eq_true_eq.mp hBudget)
         have hChecked := bootFromPlatformChecked_ok_objectIndex_length_le config base hBase
         have hFold := foldl_storeIdleThread_objectIndex_length_le cores base
         have hIst : ist = cores.foldl storeIdleThread base := by
@@ -5434,8 +5441,9 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_objectIndex_room
         unfold objectBudgetRespected at hBudget
         have hBudget' : config.initialObjects.length + 1 +
             SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + rootServerPages ≤
-              maxObjects := by
-          simpa using decide_eq_true_eq.mp hBudget
+              maxObjects :=
+          Nat.le_trans (by have := SeLe4n.Kernel.Concurrency.numCores_le_max; omega)
+            (decide_eq_true_eq.mp hBudget)
         have hChecked := bootFromPlatformChecked_ok_objectIndex_length_le config base hBase
         have hFold := foldl_storeIdleThread_objectIndex_length_le cores base
         have hIst : ist = cores.foldl storeIdleThread base := by
@@ -5868,7 +5876,7 @@ theorem bootFromPlatformWithIdleThreads_schedulerInvariantBundleFull (config : P
     simp only [SeLe4n.Kernel.currentTimeSlicePositive, SystemState.getTcb?, hCur.1, hCur.2]
     decide
   · -- contextMatchesCurrent (machine.regs = default = idle.registerContext)
-    exact SeLe4n.Kernel.contextMatchesCurrent_of_regs_eq hCur.1 hCur.2 (hRegs.trans rfl)
+    exact SeLe4n.Kernel.contextMatchesCurrent_of_regs_eq hCur.1 hCur.2 (hRegs.trans (by rw [show (default : SystemState).machine = default from rfl, MachineState.default_regs]; rfl))
   · -- runnableThreadsAreTCBs (vacuous: empty run queue)
     intro tid hMem
     rw [hNil] at hMem
@@ -7070,7 +7078,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_objects_of_mem
     have hNotIdle : SeLe4n.Kernel.isIdleObjId e.id = false := by
       unfold idleSlotsReserved at hRes
       simp only [Bool.and_eq_true, List.all_eq_true, Bool.not_eq_true'] at hRes
-      exact (hRes.1 e hMem).1
+      exact SeLe4n.Kernel.isIdleObjId_false_of_window (hRes.1 e hMem).1
     rw [foldl_storeIdleThread_objects_frame_of_not_idle cores base e.id
       (fun c _ => SeLe4n.Kernel.idleThreadId_toObjId_ne_of_not_isIdleObjId e.id hNotIdle c)]
     exact bootFromPlatformChecked_ok_objects_of_mem config base hChecked e hMem
@@ -8037,7 +8045,7 @@ theorem bootPoolEntries_of_ge {objs : List ObjectEntry} {k : Nat} (hk : asidPool
     configured object is one: each entry it binds names a configured address
     space (`bootPoolEntries_root?`). -/
 theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k : Nat}
-    (h : objs.all (fun e => !SeLe4n.Kernel.isIdleObjId e.id) = true) :
+    (h : objs.all (fun e => !SeLe4n.Kernel.isIdleWindowObjId e.id) = true) :
     asidPoolReferencesReservedIdleSlot { slot := k, entries := bootPoolEntries objs k } = false := by
   unfold asidPoolReferencesReservedIdleSlot
   rw [Bool.eq_false_iff]
@@ -8085,24 +8093,24 @@ theorem asidPoolReferencesReservedIdleSlot_bootPool {objs : List ObjectEntry} {k
 theorem idleSlotsReserved_withBootAsidPools {config : PlatformConfig} {objs : List ObjectEntry}
     {pools : List (Nat × SeLe4n.ObjId)} (hC : config.initialObjects = withBootAsidPools objs pools) :
     idleSlotsReserved config =
-      (objs.all (fun e => !SeLe4n.Kernel.isIdleObjId e.id && !bootObjectReferencesReservedIdleSlot e.obj) &&
-        pools.all (fun p => !SeLe4n.Kernel.isIdleObjId p.2) &&
+      (objs.all (fun e => !SeLe4n.Kernel.isIdleWindowObjId e.id && !bootObjectReferencesReservedIdleSlot e.obj) &&
+        pools.all (fun p => !SeLe4n.Kernel.isIdleWindowObjId p.2) &&
         (match config.bootVSpaceRoot with
          | none => true
-         | some entry => !SeLe4n.Kernel.isIdleObjId entry.id)) := by
+         | some entry => !SeLe4n.Kernel.isIdleWindowObjId entry.id)) := by
   unfold idleSlotsReserved
   rw [hC, withBootAsidPools, List.all_append, List.all_map]
-  cases hO : objs.all (fun e => !SeLe4n.Kernel.isIdleObjId e.id && !bootObjectReferencesReservedIdleSlot e.obj)
+  cases hO : objs.all (fun e => !SeLe4n.Kernel.isIdleWindowObjId e.id && !bootObjectReferencesReservedIdleSlot e.obj)
   · cases config.bootVSpaceRoot <;> simp only [Bool.false_and]
-  · have hI : objs.all (fun e => !SeLe4n.Kernel.isIdleObjId e.id) = true := by
+  · have hI : objs.all (fun e => !SeLe4n.Kernel.isIdleWindowObjId e.id) = true := by
       rw [List.all_eq_true] at hO ⊢
       intro e he
       have := hO e he
       simp only [Bool.and_eq_true] at this
       exact this.1
-    have hP : (pools.all ((fun e : ObjectEntry => !SeLe4n.Kernel.isIdleObjId e.id &&
+    have hP : (pools.all ((fun e : ObjectEntry => !SeLe4n.Kernel.isIdleWindowObjId e.id &&
           !bootObjectReferencesReservedIdleSlot e.obj) ∘ fun p => bootAsidPoolEntry objs p.1 p.2)) =
-        pools.all (fun p => !SeLe4n.Kernel.isIdleObjId p.2) := by
+        pools.all (fun p => !SeLe4n.Kernel.isIdleWindowObjId p.2) := by
       congr 1
       funext p
       simp only [Function.comp, bootAsidPoolEntry, bootObjectReferencesReservedIdleSlot,
@@ -9480,11 +9488,11 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
     (fun c => by
       rw [hSch]
       exact congrArg UInt64.toNat
-        (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c))
+        (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c))
     (fun c s => by
       unfold SystemState.releaseQueuedOn SystemState.getSchedContext?
       cases hO : ist.state.objects[s.toObjId]? with

@@ -1409,7 +1409,7 @@ deschedule. -/
     (rf : SeLe4n.RegisterFile) (len : Nat) : SystemState :=
   arm.faultTakeLegs (receiveReturnSchedContextFast true
     (performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c kind label
-      ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf (Architecture.regMessageLength layout len) 0)
+      ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 layout rf (Architecture.regMessageLength layout len))
     tid.word) tid s epId core
 
 /-- The fault take over the arm, its legs and then the server's frame, each out
@@ -1498,10 +1498,10 @@ theorem replyRecvTransferOnCore_arm_faultTake (arm : ReplyRecvArm)
         (arm.pop (storeReplyLeg st c rid IpcMessage.empty) c tid scId home) c =
       performFaultAnswer (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c ct.faultKind label
         ct.faultIp ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4
-        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) 0 := by
+        ct.faultX5 ct.faultX6 ct.faultX7 layout rf (Architecture.regMessageLength layout len) := by
     rw [hAns, storeFaultReplyLeg_eq]
     exact faultReplyApplyOnCore_decode_eq_performFaultAnswer _ c ct tf hPF _ _ layout rf
-      (Architecture.regMessageLength layout len) 0
+      (Architecture.regMessageLength layout len)
       (by simp only [Architecture.regMessageBody_size, Nat.min_self])
       (fun i hi => wordAt_regMessageBody layout rf len i hi)
   have hSL : ∀ Z, replyRecvStageLast (replyRecvCallerFaultAnswer? st c label

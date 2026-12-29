@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Platform.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Platform.RPi5.RuntimeContract
 import SeLe4n.Platform.RPi5.BootContract
 import SeLe4n.Platform.RPi5.ProofHooks
@@ -101,6 +102,16 @@ def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages
   hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_window
 
+/-- **The debug build's boot root entry**: the shipped root's id, and the root
+    that maps the console too (`rpi5ConsoleKeptBootVSpaceRoot`). -/
+def rpi5ConsoleKeptBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
+  id := rpi5BootVSpaceRootObjId
+  root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot
+  hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_epochsVacant
+  hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_translationsSafe
+  window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootRootPages
+  hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_window
+
 /-- **WS-RR RR5.1**: the entity index at which the RPi5 deployment's untrusted
     domain begins — the one number `confinedLabelingContext` asks a deployment
     for.
@@ -119,13 +130,18 @@ def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
     this one is the hardware deployment's choice (WS-SX SX53.3 part 3.7.4.12:
     the start of the upper label's dense id range, so every id stays below
     `maxObjects`) and moves only with the deployment. -/
-def rpi5UpperDomainBase : Nat := 0x7200
+def rpi5UpperDomainBase : Nat := 0x8200
 
 /-- **WS-RR RR5.1**: the per-core idle threads sit below the RPi5 domain
     boundary, so they carry the boot domain's label. -/
 theorem rpi5UpperDomainBase_clears_idle_range :
     SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores ≤
       rpi5UpperDomainBase := by
+  unfold SeLe4n.Kernel.idleThreadIdBase rpi5UpperDomainBase
+  cores_omega
+
+theorem rpi5UpperDomainBase_clear :
+    SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ rpi5UpperDomainBase := by
   decide
 
 /-- **WS-RR RR5.1**: the boot VSpace root sits below the RPi5 domain boundary. -/
@@ -182,12 +198,19 @@ def rpi5RootServerFirstObjId : SeLe4n.ObjId := ⟨8⟩
     and the interrupt control (11). -/
 def rpi5RootServerFrameSlot : Nat := 7
 
+/-- The first of the root task's scheduling-control slots, core `c`'s at
+    `12 + c`, above the interrupt control: the root-server stage puts one
+    scheduling-control capability per core there, as seL4-MCS's
+    `create_sched_control_caps` fills boot info's `schedcontrol` range. -/
+def rpi5SchedControlSlotBase : Nat := 12
+
 /-- **WS-SX SX5.1 (D13, D14)**: the root server's reservation on a board
     bound to `v`: four pages cut from the last extension the boot maps,
     directly below its region map (`rootServerReservationOf`). -/
 def rpi5RootServerAt (v : BCM2712Config) : Option SeLe4n.Platform.RootServerReservation :=
   SeLe4n.Platform.rootServerReservationOf (rpi5BootRamExtensions v) (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex)
     rpi5RootTaskIpcBufferVAddr rpi5RootServerFirstObjId (SeLe4n.Slot.ofNat rpi5RootServerFrameSlot)
+    (SeLe4n.Slot.ofNat rpi5SchedControlSlotBase)
 
 /-- The Raspberry Pi 5 platform binding instance.
 
@@ -210,14 +233,14 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   -- proceeds on the PE whose affinity is zero; the Cortex-A76 sets
   -- `MPIDR_EL1.MT`, so the secondaries are Aff1 = 1, 2, 3, MPIDR 0x100,
   -- 0x200, 0x300 (`rust/sele4n-hal/src/board.rs`'s `RPI5.secondary_mpidrs`).
-  coreCount := 4
-  coreCountPos := by decide
+  coreCount := SeLe4n.Kernel.Concurrency.numCores
+  coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
   -- PR #889 review round 5: the model is exactly this wide
   -- (`numCores_eq_rpi5_coreCount`), so the bound is an equality here.
-  coreCountLe := by decide
+  coreCountLe := Nat.le_refl _
   -- PR #889 review round 20: the machine the boot installs has exactly the
   -- PEs this binding declares (`rpi5MachineConfig.declaredCoreCount = 4`).
-  declaredCoreCountAgrees := by decide
+  declaredCoreCountAgrees := rfl
   -- PR #892 review round 2: the board's account selects the RAM variant — the
   -- largest of `rpi5Variants` it covers, the smallest when it covers none —
   -- and every member is the canonical configuration with its own map, so the
@@ -229,11 +252,13 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   rootServerFor := fun board => rpi5RootServerAt (rpi5VariantFor board)
   objIdRanges := confinedObjIdRanges rpi5LowerWitnessIndex rpi5UpperDomainBase
   -- WS-SX SX53.1 (D87): each label's memory, cut from the RAM the boot maps
-  -- for the variant the account selects (`confinedMemoryPartitions`).
+  -- for the variant the account selects (`confinedMemoryPartitions`), and
+  -- the console's page in the boot label's, where the boot hands it over.
   memoryPartitionsFor := fun board =>
-    SeLe4n.Platform.confinedMemoryPartitions
-      (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions (rpi5VariantFor board)))
-  bootCoreId := ⟨0, by decide⟩
+    SeLe4n.Platform.withConsolePartition rpi5ConsolePage
+      (SeLe4n.Platform.confinedMemoryPartitions
+        (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions (rpi5VariantFor board))))
+  bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   -- WS-RR RR5.1: the production labeling — two mutually isolated domains
   -- split at `rpi5UpperDomainBase`, witnessed below by `rpi5LowerWitnessIndex`.
@@ -248,7 +273,20 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
     (b := rpi5UpperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
   -- PR #889 review round 5: neither witness is the canonical boot root's id
   -- (`rpi5BootVSpaceRootObjId`, `ObjId.ofNat 1`) — decided by evaluation.
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper rpi5UpperDomainBase_clear (by decide)]
+    decide
+
+/-- **The Raspberry Pi 5's console**: the debug header's PL011, its whole page
+    (`rpi5ConsolePage`) and INTID 153.  The shipped binding hands it out; the
+    debug build's binding, `ConsoleKept RPi5Platform`, keeps it as a kernel
+    device and maps it in the kernel's boot root. -/
+instance rpi5ConsoleBinding : SeLe4n.Platform.ConsoleBinding RPi5Platform where
+  console := rpi5ConsolePage
+  consoleWholePages := by decide
+  consoleInterrupt := rpi5ConsoleInterrupt
+  keptBootVSpaceRoot := some rpi5ConsoleKeptBootVSpaceRootEntry
+  keptWitnessesOff := by decide
 
 /-- **PR #892 review round 2**: what the hardware boot installs for a board
     account, pinned — the RPi5 binding's bound configuration *is* the variant
@@ -279,7 +317,11 @@ theorem rpi5_deploymentLabeling :
 theorem rpi5_deploymentLabeling_separatedThreads :
     (SeLe4n.Platform.PlatformBinding.labeling (platform := RPi5Platform)).separatedThreads =
       some (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex, SeLe4n.ThreadId.ofNat rpi5UpperDomainBase) := by
-  decide
+  rw [rpi5_deploymentLabeling]
+  simp [SeLe4n.Kernel.confinedLabelingContext_eq_deploymentLabelingContext,
+    SeLe4n.Kernel.deploymentLabelingContext,
+    SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper rpi5UpperDomainBase_clear (by decide)]
+  rfl
 
 /-- **WS-RR RR5.1**: every entity the boot image creates is in the boot
     domain — an index below `idleThreadIdBase` (where the canonical configs keep
@@ -302,9 +344,11 @@ theorem rpi5_deploymentLabeling_idle_lowTrusted (c : SeLe4n.Kernel.Concurrency.C
   rw [rpi5_deploymentLabeling, SeLe4n.Kernel.confinedLabelingContext]
   apply SeLe4n.Kernel.indexPartitionedLabelingContext_threadLabel_below
   have hc := c.isLt
+  have hm := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hm
   simp only [SeLe4n.Kernel.separationBoundary, rpi5UpperDomainBase, SeLe4n.Kernel.idleThreadId,
     SeLe4n.Kernel.idleThreadIdBase, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.ofNat,
-    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.val_mk] at hc ⊢
+    SeLe4n.ThreadId.val_mk] at hc ⊢
   rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
   omega
 

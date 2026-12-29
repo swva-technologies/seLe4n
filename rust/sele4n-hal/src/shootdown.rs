@@ -333,18 +333,6 @@ pub fn all_acked_for_round_in_slice(
 // Production accessors over the global SHOOTDOWN_ACK array
 // ============================================================================
 
-/// **WS-SM SM7.F.3**: acknowledge round generation `gen` for the given
-/// core in [`SHOOTDOWN_ACK`].
-///
-/// Called by a target core's `.tlbShootdownReq` SGI handler (SM7.B.3)
-/// only *after* the invalidations for `gen` have retired locally — the
-/// release edge of the SM7.B.4 release-acquire pairing.  Panics on
-/// out-of-range `core_id` (fail-closed; see [`ack_round_in_slice`]).
-#[inline]
-pub fn ack_round(core_id: usize, gen: u64) {
-    ack_round_in_slice(&SHOOTDOWN_ACK, core_id, gen);
-}
-
 /// **WS-SM SM7.F.3**: acquire-load the highest round generation the
 /// given core has acknowledged.  Panics on out-of-range `core_id`
 /// (fail-closed).
@@ -873,16 +861,60 @@ pub const fn translation_retired_by(ttbr0: u64, retired: u16) -> bool {
 /// conservative form of [`evict_translation_for`], for a full flush and for
 /// a round whose operands cannot be read.  Returns whether the PE left one.
 pub fn evict_user_translation() -> bool {
+    leave_retired_translation(FULL_FLUSH_OP_TAG, 0)
+}
+
+/// The mailbox tag of a full flush (`vmalle1`, `TlbInvalidation.toOpTag`).
+pub const FULL_FLUSH_OP_TAG: u32 = 0;
+
+/// **The one rule by which a PE leaves an address space a flush retires**,
+/// for every flush this HAL issues, local or broadcast, on the initiator or on
+/// a target (`v0.38.7`): before the PE invalidates `(op_tag, op_asid)`, if
+/// that operand retires the ASID its `TTBR0_EL1` carries
+/// ([`op_retires_translation`]), it installs the kernel's boot tables, and
+/// the write is synchronised (`ISB`, in `install_translation`) before the
+/// caller's TLBI.  A PE still holding the retired root at the flush could
+/// refill, by a speculative walk at EL1 or by EL0 itself, entries of that
+/// ASID from the old root after the invalidation, and an ASID the pool hands
+/// out again is assigned without a flush.  The target's round handler, the
+/// self-service of a PE spinning for a lock, the initiator's own ASID
+/// invalidation (`PhysicalWrite.invalidateAsid`) and its broadcast lane
+/// flushes all call this, so their rule cannot drift apart.  The PE's next
+/// restore installs what its thread may run under (`threadTranslationOperands`).
+/// Returns whether the PE left an address space.
+pub fn leave_retired_translation(op_tag: u32, op_asid: u16) -> bool {
     #[cfg(target_arch = "aarch64")]
     {
-        if crate::registers::read_ttbr0_el1() >> 48 != 0 {
+        if op_retires_translation(op_tag, op_asid, crate::registers::read_ttbr0_el1()) {
             crate::user_translation::install_translation(
                 crate::user_translation::Translation::Kernel,
             );
             return true;
         }
     }
+    #[cfg(not(target_arch = "aarch64"))]
+    let _ = (op_tag, op_asid);
     false
+}
+
+/// **How many flushes ran while the PE still held the address space they
+/// retire** (the in-image exercisers only): read off `TTBR0_EL1` right
+/// before each TLBI ([`note_flush`]), so the exercisers hold every flush path
+/// to [`leave_retired_translation`] on the machine.
+#[cfg(feature = "smp_exercisers")]
+pub static FLUSHES_UNDER_RETIRED: AtomicU64 = AtomicU64::new(0);
+
+/// Count a flush of `(op_tag, op_asid)` issued while `TTBR0_EL1` still carries
+/// the ASID it retires ([`FLUSHES_UNDER_RETIRED`]); nothing outside the
+/// exercisers' image.
+#[inline]
+pub fn note_flush(op_tag: u32, op_asid: u16) {
+    #[cfg(all(feature = "smp_exercisers", target_arch = "aarch64"))]
+    if op_retires_translation(op_tag, op_asid, crate::registers::read_ttbr0_el1()) {
+        FLUSHES_UNDER_RETIRED.fetch_add(1, Ordering::Relaxed);
+    }
+    #[cfg(not(all(feature = "smp_exercisers", target_arch = "aarch64")))]
+    let _ = (op_tag, op_asid);
 }
 
 /// **Does a round operand retire the address space of a PE whose `TTBR0_EL1`
@@ -934,18 +966,7 @@ pub const fn op_retires_translation(op_tag: u32, op_asid: u16, ttbr0: u64) -> bo
 /// is live (a full flush evicts it too) gets its own root back.  Returns
 /// whether the PE left an address space.
 pub fn evict_translation_for(op: &ShootdownOp) -> bool {
-    #[cfg(target_arch = "aarch64")]
-    {
-        if op_retires_translation(op.op_tag, op.asid, crate::registers::read_ttbr0_el1()) {
-            crate::user_translation::install_translation(
-                crate::user_translation::Translation::Kernel,
-            );
-            return true;
-        }
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    let _ = op;
-    false
+    leave_retired_translation(op.op_tag, op.asid)
 }
 
 /// What servicing a round did on this PE: how many per-descriptor
@@ -993,11 +1014,13 @@ pub fn retire_round_in(mb: &ShootdownOpMailbox, expected_gen: u64) -> RoundRetir
                         // `.aside1` of its ASID, or a full flush): the PE
                         // leaves it first (see [`evict_translation_for`]).
                         left |= evict_translation_for(op);
+                        note_flush(op.op_tag, op.asid);
                         crate::tlb::tlbi_local(decoded)
                     }
                     None => {
                         // An operand we cannot decode → fail safe.
                         left |= evict_user_translation();
+                        note_flush(FULL_FLUSH_OP_TAG, 0);
                         crate::tlb::tlbi_vmalle1();
                         return RoundRetired {
                             invalidations: None,
@@ -1019,6 +1042,7 @@ pub fn retire_round_in(mb: &ShootdownOpMailbox, expected_gen: u64) -> RoundRetir
         // space is left.
         _ => {
             let left = evict_user_translation();
+            note_flush(FULL_FLUSH_OP_TAG, 0);
             crate::tlb::tlbi_vmalle1();
             RoundRetired {
                 invalidations: None,
@@ -1276,12 +1300,16 @@ pub fn self_service_round_in(
     // before it returns to EL0.
     match snapshot_round_ops_in(mb) {
         Some((ops, len, body_gen)) if body_gen == gen => {
+            // The local full flush covers these operands; what it retires is
+            // what they retire, which the PE has just left.
             for op in ops.iter().take(len) {
                 let _ = evict_translation_for(op);
+                note_flush(op.op_tag, op.asid);
             }
         }
         _ => {
             let _ = evict_user_translation();
+            note_flush(FULL_FLUSH_OP_TAG, 0);
         }
     }
     crate::tlb::tlbi_vmalle1();

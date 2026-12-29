@@ -493,7 +493,7 @@ by coincidence.  Raising the constant is what surfaced it. -/
 theorem migrateSchedContextReplenishmentLockSet_size_le_maxLockSetSize (fromCore toCore : CoreId) :
     (migrateSchedContextReplenishmentLockSet fromCore toCore).length
       ≤ Concurrency.maxLockSetSize := by
-  rw [migrateSchedContextReplenishmentLockSet_length]; decide
+  rw [migrateSchedContextReplenishmentLockSet_length]; cores_omega
 
 -- WS-RR RR8.12 Cut C3b-i (`v0.35.167`): the two SM5.H.4 parametric footprints below
 -- arrived from the staged `Scheduler/Operations/PerCoreCbs.lean`, for the reason the
@@ -616,6 +616,6 @@ theorem setThreadCpuAffinityWithMigrationLockSet_pairwise_le_of_core_le (oldCore
 theorem setThreadCpuAffinityWithMigrationLockSet_size_le_maxLockSetSize (oldCore newCore : CoreId) :
     (setThreadCpuAffinityWithMigrationLockSet oldCore newCore).length
       ≤ Concurrency.maxLockSetSize := by
-  rw [setThreadCpuAffinityWithMigrationLockSet_length]; decide
+  rw [setThreadCpuAffinityWithMigrationLockSet_length]; cores_omega
 
 end SeLe4n.Kernel

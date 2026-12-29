@@ -56,6 +56,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.affinityRunningElsewhere",
     "SeLe4n.Kernel.markKeyFlagsOver",
     "SeLe4n.Kernel.markQueuedOrCurrent",
+    "SeLe4n.Kernel.nthCoreSome",
     "SeLe4n.Kernel.placedCoreOfOver",
     "SeLe4n.Kernel.runningCoreOfOver",
     "SeLe4n.Kernel.runningOnCoresImpl",
@@ -69,7 +70,7 @@ def bounds : List (Bound × List String) := [
     "SeLe4n.Kernel.Architecture.IpcBufferRead.runExtentW",
     "SeLe4n.Kernel.Architecture.IpcBufferRead.syncedWordLoop",
     "SeLe4n.Kernel.captureOverflowRuns",
-    "SeLe4n.Kernel.faultOverflowStore",
+    "SeLe4n.Kernel.faultOverflowStoreLoop",
     "SeLe4n.Kernel.overflowCopyLoop",
     "SeLe4n.Kernel.overflowSlotsCount",
     "_private.Init.Data.Array.Basic.0.Array.anyMUnsafe.any._at_.SeLe4n.Kernel.Architecture.RegisterDecode.regsBelow.spec_0"]),
@@ -126,8 +127,11 @@ def bounds : List (Bound × List String) := [
   -- halts the kernel when spent
   (.turns ``shootdownRoundLockAcquireFuel, [
     "SeLe4n.Kernel.acquireShootdownRoundLockServicingSelf.go"]),
-  -- the memory regions, untypeds and pools the boot configured
+  -- the memory regions, untypeds and pools the boot configured, and the boot
+  -- tables' secondary stacks and section boundaries (one per core, a fixed few)
   (.boot, [
+    "SeLe4n.Kernel.Architecture.BootTranslation.inSecondaryGuardFrom",
+    "SeLe4n.Kernel.Architecture.BootTranslation.slotWalk",
     "SeLe4n.Kernel.Architecture.SyscallArgDecode.firstRegionIsDevice",
     "SeLe4n.Model.poolIndexWord"]),
   -- the parked core's loop, entered only by a fatal halt

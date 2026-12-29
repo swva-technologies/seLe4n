@@ -40,9 +40,8 @@
 //!
 //! ## Bridge to Lean model
 //!
-//! FFI functions `ffi_mmio_read32` / `ffi_mmio_write32` (in `ffi.rs`) call
-//! these primitives, connecting the `MmioSafe` model (`MmioAdapter.lean`)
-//! to actual hardware register access.
+//! The HAL's device drivers call these primitives; the `MmioSafe` model
+//! (`MmioAdapter.lean`) describes the accesses they make.
 //!
 //! On non-AArch64 hosts, functions return 0 (reads) or are no-ops (writes)
 //! for compilation and testing.
@@ -52,10 +51,6 @@
 /// non-negative `addr`, but avoids the modulo operator and the
 /// `clippy::manual_is_multiple_of` lint).
 const MMIO32_ALIGN_MASK: usize = 4 - 1;
-
-/// Bitmask isolating the low 3 bits of an address; `(addr & MMIO64_ALIGN_MASK) == 0`
-/// is true iff `addr` is 8-byte aligned (equivalent to `addr % 8 == 0`).
-const MMIO64_ALIGN_MASK: usize = 8 - 1;
 
 /// Read a 32-bit value from an MMIO address using volatile semantics.
 ///
@@ -111,54 +106,6 @@ pub fn mmio_write32(addr: usize, val: u32) {
     }
 }
 
-/// Read a 64-bit value from an MMIO address using volatile semantics.
-///
-/// # Arguments
-/// * `addr` - Physical address of the MMIO register (must be 8-byte aligned)
-#[inline(always)]
-pub fn mmio_read64(addr: usize) -> u64 {
-    assert!(
-        (addr & MMIO64_ALIGN_MASK) == 0,
-        "MMIO read64: address {:#x} not 8-byte aligned",
-        addr
-    );
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: The caller provides a valid 8-byte-aligned MMIO address.
-        // Volatile read ensures the access reaches the hardware register. (ARM ARM B2.1)
-        unsafe { core::ptr::read_volatile(addr as *const u64) }
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let _ = addr;
-        0
-    }
-}
-
-/// Write a 64-bit value to an MMIO address using volatile semantics.
-///
-/// # Arguments
-/// * `addr` - Physical address of the MMIO register (must be 8-byte aligned)
-/// * `val` - Value to write
-#[inline(always)]
-pub fn mmio_write64(addr: usize, val: u64) {
-    assert!(
-        (addr & MMIO64_ALIGN_MASK) == 0,
-        "MMIO write64: address {:#x} not 8-byte aligned",
-        addr
-    );
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: The caller provides a valid 8-byte-aligned MMIO address.
-        // Volatile write ensures the value reaches the hardware register. (ARM ARM B2.1)
-        unsafe { core::ptr::write_volatile(addr as *mut u64, val) }
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let _ = (addr, val);
-    }
-}
-
 // ============================================================================
 // Tests
 // ============================================================================
@@ -179,29 +126,11 @@ mod tests {
     }
 
     #[test]
-    fn mmio_read64_returns_zero_on_host() {
-        assert_eq!(mmio_read64(0x1000), 0);
-    }
-
-    #[test]
-    fn mmio_write64_no_panic() {
-        mmio_write64(0x1000, 0xDEAD_BEEF_CAFE_BABE);
-    }
-
-    #[test]
     fn mmio_read32_aligned() {
         // 4-byte aligned addresses should not panic
         assert_eq!(mmio_read32(0x0), 0);
         assert_eq!(mmio_read32(0x4), 0);
         assert_eq!(mmio_read32(0x100), 0);
-    }
-
-    #[test]
-    fn mmio_read64_aligned() {
-        // 8-byte aligned addresses should not panic
-        assert_eq!(mmio_read64(0x0), 0);
-        assert_eq!(mmio_read64(0x8), 0);
-        assert_eq!(mmio_read64(0x100), 0);
     }
 
     // AJ5-A/M-20: Alignment checks are now runtime assert! (not debug_assert!),
@@ -217,17 +146,5 @@ mod tests {
     #[should_panic(expected = "not 4-byte aligned")]
     fn mmio_write32_unaligned_panics() {
         mmio_write32(0x1001, 0);
-    }
-
-    #[test]
-    #[should_panic(expected = "not 8-byte aligned")]
-    fn mmio_read64_unaligned_panics() {
-        mmio_read64(0x1001);
-    }
-
-    #[test]
-    #[should_panic(expected = "not 8-byte aligned")]
-    fn mmio_write64_unaligned_panics() {
-        mmio_write64(0x1001, 0);
     }
 }

@@ -49,9 +49,12 @@ structure RPi5ExerciserPlatform where
 /-- The exerciser's binding: the RPi5 binding with the exerciser's labeling
     and its root server
     (`Exerciser.rootServer`, WS-SX SX5.1) over the RAM the boot maps for the
-    variant the account selects. -/
+    variant the account selects.  The exerciser image is a debug image — it
+    reports on the console — so its binding is the one that keeps the console
+    (`ConsoleKept RPi5Platform`): the console among the kernel's devices and in
+    its boot root, and no untyped over it. -/
 instance rpi5ExerciserPlatformBinding : PlatformBinding RPi5ExerciserPlatform :=
-  { (rpi5PlatformBinding : PlatformBinding RPi5Platform) with
+  { (consoleKeptBinding RPi5Platform : PlatformBinding (ConsoleKept RPi5Platform)) with
     name := "Raspberry Pi 5 allocation exerciser (BCM2712 / ARM64)"
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun board => Exerciser.rootServer (rpi5BootRamExtensions (rpi5VariantFor board))
@@ -73,11 +76,12 @@ def rpi5ExerciserInitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
 /-- The configuration the exerciser's boot checks on a board bound to `v`. -/
 def rpi5ExerciserBoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
   { initialObjects := rpi5ExerciserInitialObjectsFor v
-    machineConfig := rpi5MachineConfigForVariant v
+    machineConfig := keepConsole rpi5ConsolePage (rpi5MachineConfigForVariant v)
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5ExerciserPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := RPi5ExerciserPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := RPi5ExerciserPlatform)
-    memoryPartitions := confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v))
+    memoryPartitions := withConsolePartition rpi5ConsolePage
+      (confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v)))
     rootServer := Exerciser.rootServer (rpi5BootRamExtensions v) }
 
 /-- **The configuration the exerciser measures on**: rpi5_machine's `raspi5b`
@@ -101,21 +105,27 @@ theorem rpi5ExerciserMeasuredVariant_admissible : rpi5ExerciserMeasuredVariant.A
     handled (`Exerciser.bootAndInitialiseOrHalt`).  What
     `lean_kernel_main_rpi5_exerciser` is, and what
     `SeLe4n/Testing/BootEntryContract.lean` holds that entry to. -/
-def bootAndInitialiseRPi5ExerciserFromDtbOrHalt (blob : ByteArray)
+def bootAndInitialiseRPi5ExerciserFromDtbOrHalt (blob : ByteArray) (console : UInt8)
     (initialObjectsFor : BCM2712Config → List ObjectEntry)
     (bootVSpaceRoot : Option BootVSpaceRootEntry) : BaseIO Unit :=
-  match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
-  | .error _ => ffiFatalHaltAll
-  | .ok config => do
-      extendBootRamMap (rpi5BootRamExtensionsFor config.machineConfig)
-      Exerciser.bootAndInitialiseOrHalt RPi5ExerciserPlatform config
+  if console = consoleWordKept then
+    match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
+    | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
+    | .ok config => do
+        extendBootRamMap (rpi5BootRamExtensionsFor config.machineConfig)
+        Exerciser.bootAndInitialiseOrHalt RPi5ExerciserPlatform config
+  else
+    -- The exerciser's binding keeps the console, so an image that does not
+    -- (built without `kernel_console`) disagrees with it.
+    ffiFatalHaltAll FatalCode.consoleModeRefused
 
 /-- The exerciser image's boot entry: `lean_kernel_main_rpi5_exerciser`, which
     `rust/sele4n-hal/src/lean_entry.rs` calls in place of `lean_kernel_main`
-    on a Raspberry Pi 5 image built with `smp_exercisers`. -/
+    on a Raspberry Pi 5 image built with `smp_exercisers` (which implies
+    `kernel_console`). -/
 @[export lean_kernel_main_rpi5_exerciser]
-def exerciserKernelMain (dtb : ByteArray) : BaseIO Unit :=
-  bootAndInitialiseRPi5ExerciserFromDtbOrHalt dtb rpi5ExerciserInitialObjectsFor none
+def exerciserKernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
+  bootAndInitialiseRPi5ExerciserFromDtbOrHalt dtb console rpi5ExerciserInitialObjectsFor none
 
 -- ============================================================================
 -- What differs, and what does not
@@ -149,7 +159,7 @@ theorem rpi5Exerciser_initialThreads :
     account, so the device tree selects the board for both alike. -/
 theorem rpi5Exerciser_bindMachineConfig :
     PlatformBinding.bindMachineConfig (platform := RPi5ExerciserPlatform) =
-      rpi5BoundMachineConfig := rfl
+      fun board => keepConsole rpi5ConsolePage (rpi5BoundMachineConfig board) := rfl
 
 /-- WS-RB RB3: the exerciser's bound configuration serves the GIC-400's lines,
     `gicSpiCount + 32`, which include the two the HAL raises on the Pi 5
@@ -230,7 +240,7 @@ theorem rpi5ExerciserMeasured_rootNonSentinel :
 
 theorem rpi5ExerciserMeasured_rootSafe :
     bootVSpaceRootSafe (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant) = true :=
-  SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_bootSafeCheck
+  SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_bootSafeCheck
 
 /-- The exerciser's checked boot on the measured board takes its success arm —
     none of its refusals is reachable. -/
@@ -239,12 +249,12 @@ theorem rpi5ExerciserMeasured_checked :
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot
           (bootFromPlatform (rpi5ExerciserBoundPlatformConfigAt rpi5ExerciserMeasuredVariant))
-          rpi5BootVSpaceRootEntry.id rpi5BootVSpaceRootEntry.root)) :=
+          rpi5ConsoleKeptBootVSpaceRootEntry.id rpi5ConsoleKeptBootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ rpi5ExerciserMeasured_wellFormed
     rpi5ExerciserMeasured_bootSafe rpi5ExerciserMeasured_asidsDistinct
     (rpi5MachineConfigForVariant_wellFormed _ rpi5ExerciserMeasuredVariant_admissible)
     (by decide)
     rpi5ExerciserMeasured_rootDistinct rpi5ExerciserMeasured_rootNonSentinel
-    rpi5ExerciserMeasured_rootSafe rpi5BootVSpaceRootEntry rfl
+    rpi5ExerciserMeasured_rootSafe rpi5ConsoleKeptBootVSpaceRootEntry rfl
 
 end SeLe4n.Platform.RPi5

@@ -98,7 +98,7 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
   if hc : wordLtNat coreId numCores = true then
     let c : CoreId := ⟨wordToNatSmall coreId, by
       have := (wordLtNat_iff _ _).mp hc
-      rw [wordToNatSmall_eq (by unfold numCores at this; omega)]; exact this⟩
+      rw [wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)]; exact this⟩
     let pending0 := reschedulePendingSnapshot st
     let moves := tickMovesClock st c
     let st' := perCoreTimerTickPost st c
@@ -112,7 +112,7 @@ Proven equal (`perCoreTimerTickStepWithClockAdvance_eq_impl`). -/
   by_cases hc : coreId.toNat < numCores
   · have hw : wordLtNat coreId numCores = true := (wordLtNat_iff _ _).mpr hc
     have hs : wordToNatSmall coreId = coreId.toNat :=
-      wordToNatSmall_eq (by unfold numCores at hc; omega)
+      wordToNatSmall_eq (by have := SeLe4n.Kernel.Concurrency.numCores_lt_word32; omega)
     rw [dite_eq_left hw, perCoreTimerTickStep_valid_core st coreId hc]
     simp only [hs]
     simp only [perCoreTimerTickPost_machine_timer, reschedulePendingSnapshot,

@@ -217,11 +217,8 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Model.default_tlbShootdown_pendingBounded
 
 -- SM7.A completion cut — FFI seam (Rust SHOOTDOWN_ACK realisation):
-#check @SeLe4n.Platform.FFI.ffiShootdownAckRound
 #check @SeLe4n.Platform.FFI.ffiShootdownSelfServiceRound
-#check @SeLe4n.Kernel.Concurrency.shootdownAckRound
 #check @SeLe4n.Kernel.Concurrency.shootdownSelfServiceRound
-#check @SeLe4n.Kernel.Concurrency.shootdownAckRound_eq_ffi
 #check @SeLe4n.Kernel.Concurrency.shootdownSelfServiceRound_eq_ffi
 #check @SeLe4n.Kernel.Concurrency.shootdownAck_ffi_core_in_range
 
