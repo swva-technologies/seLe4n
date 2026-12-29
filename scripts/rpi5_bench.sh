@@ -12,7 +12,8 @@
 # plug, so a run needs nobody at the board:
 #
 #   stage  -> the boot files go where the board's bootloader fetches them
-#   boot   -> serial capture starts, the plug power-cycles the board, the log
+#   boot   -> the plug switches the board off, the line is emptied, serial
+#             capture starts, the plug switches the board on, the log
 #             is held to `boot_log_check` (`scripts/boot_log_lib.sh`), the same
 #             check the emulated board's boot is held to
 #   release-> the boot files are withdrawn and the board boots its own SD card
@@ -70,9 +71,10 @@ BOOT_TREE="bcm2712-rpi-5-b.dtb"
 # says where it stopped.  `scripts/rpi5_boot_files.py`'s card adds its armstub
 # line the same way, to the copy and never to the boot files.
 BENCH_CONFIG_LINE="uart_2ndstage=1"
-# The plug switches the board off and turns itself back on after this many
-# seconds: one request, so a power cycle completes even if this computer stops
-# mid-way.  Long enough for the PMIC to drop the board.
+# How long the board stays off: in `power cycle`, where the plug turns itself
+# back on after this many seconds (one request, so a cycle completes even if
+# this computer stops mid-way), and in a run, before the line is emptied.
+# Long enough for the PMIC to drop the board.
 POWER_OFF_SECONDS="${RPI5_BENCH_POWER_OFF_SECONDS:-3}"
 # After the last awaited line, how long the capture runs on for whatever is
 # still in flight on the line.  The self-test shortens both.
@@ -228,11 +230,42 @@ release() {
     echo "released: the board boots its own SD card from its next power-up"
 }
 
+# The files the image job uploads (`.github/workflows/lean_action_ci.yml`).
+# upload-artifact roots the archive at the paths' common ancestor, so the
+# entries carry these paths, or a tail of them when some file was missing.
+ARTIFACT_FILES=(
+    "rust/target/aarch64-unknown-none-softfloat/release/sele4n-kernel"
+    ".lake/build/rpi5-image/kernel8.img"
+    ".lake/build/rpi5-image/config.txt"
+    ".lake/build/rpi5-image/kernel-image-report.json"
+)
+
+# artifact_file ENTRY: the file name ENTRY is unpacked as, if ENTRY is one of
+# ARTIFACT_FILES or a tail of one; `-` for a directory entry on the way to one.
+artifact_file() {
+    local known
+    for known in "${ARTIFACT_FILES[@]}"; do
+        if [[ "$1" == "${known}" || "/${known}" == *"/$1" ]]; then
+            [[ "$1" == */ ]] && return 1
+            echo "${known##*/}"
+            return 0
+        fi
+        if [[ "$1" == */ && "${known}" == "$1"* ]]; then
+            echo "-"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # fetch COMMIT DIR: CI's `rpi5-kernel-image` artifact built at COMMIT, unpacked
-# into the new directory DIR.  Needs `gh`, signed in.  The archive is untrusted
-# input: it is unpacked only if every entry is a plain file name.
+# into the new directory DIR as the flat package `stage` takes.  Needs `gh`,
+# signed in.  The archive is untrusted input: every entry must be one of the
+# files the image job uploads, and each is written under its own file name,
+# never under a path the archive chose.
 fetch() {
-    local commit="${1:-}" dir="${2:-}" id archive entry
+    local commit="${1:-}" dir="${2:-}" id archive entry name
+    local -A wanted=()
     [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || die "fetch takes a full 40-character commit"
     [[ -n "${dir}" && ! -e "${dir}" ]] || die "fetch takes a directory that does not exist yet"
     command -v gh > /dev/null || die "fetch needs the GitHub CLI (gh), signed in"
@@ -242,10 +275,20 @@ fetch() {
     archive=$(mktemp)
     gh api "repos/swva-technologies/seLe4n/actions/artifacts/${id}/zip" > "${archive}"
     while IFS= read -r entry; do
-        [[ "${entry}" =~ ^[[:alnum:]._-]+$ ]] || { rm -f "${archive}"; die "the artifact holds ${entry}, not a plain file name"; }
+        name=$(artifact_file "${entry}") \
+            || { rm -f "${archive}"; die "the artifact holds ${entry}, which the image job does not upload"; }
+        [[ "${name}" == - ]] && continue
+        [[ -z "${wanted[${name}]:-}" ]] || { rm -f "${archive}"; die "the artifact holds ${name} twice"; }
+        wanted[${name}]="${entry}"
     done < <(unzip -Z -1 "${archive}")
+    [[ -n "${wanted[${BOOT_KERNEL}]:-}" && -n "${wanted[${BOOT_CONFIG}]:-}" ]] \
+        || { rm -f "${archive}"; die "the artifact lacks ${BOOT_KERNEL} or ${BOOT_CONFIG}"; }
     mkdir -p -- "${dir}"
-    unzip -q -o "${archive}" -d "${dir}"
+    for name in "${!wanted[@]}"; do
+        # -p writes the entry's bytes to standard output; the name here is ours.
+        unzip -p -- "${archive}" "${wanted[${name}]}" > "${dir}/${name}" \
+            || { rm -f "${archive}"; die "could not unpack ${wanted[${name}]}"; }
+    done
     rm -f "${archive}"
     echo "fetched rpi5-kernel-image for ${commit} into ${dir}:"
     find "${dir}" -mindepth 1 -maxdepth 1 -printf '  %f\n'
@@ -257,6 +300,27 @@ fetch() {
 # requires of the same image (`scripts/test_qemu.sh`) -- and every core's
 # readiness and first idle dispatch.
 BOARD_FRAGMENTS=("booting on Raspberry Pi 5 (BCM2712)" "Entered at EL2, running at EL1" "PSCI conduit: Smc")
+
+# serial_flush: discard whatever the line holds now.  Called with the board
+# off, so nothing a previous powered-on session printed can enter a run's log
+# and pass it: the tty's input queue is flushed, then anything still arriving
+# from the adapter is read off until the line is quiet.
+serial_flush() {
+    python3 -I -c '
+import os, sys, termios, time
+fd = os.open(sys.argv[1], os.O_RDONLY | os.O_NONBLOCK | os.O_NOCTTY)
+termios.tcflush(fd, termios.TCIFLUSH)
+quiet_since = time.monotonic()
+while time.monotonic() - quiet_since < 0.2:
+    try:
+        if os.read(fd, 4096):
+            quiet_since = time.monotonic()
+            continue
+    except BlockingIOError:
+        pass
+    time.sleep(0.02)
+os.close(fd)' "${SERIAL_DEVICE}"
+}
 
 CAPTURE_PID=""
 stop_capture() {
@@ -302,14 +366,28 @@ boot() {
     # 115200 8N1, raw, and no hang-up on close: the PL011's settings
     # (`rust/sele4n-hal/src/uart.rs`).
     stty -F "${SERIAL_DEVICE}" 115200 cs8 -cstopb -parenb raw -echo -hupcl clocal
+    log_section "TRACE" "RUN: ${label} — power cycle, serial ${SERIAL_DEVICE}, log ${log} (timeout: ${timeout}s)"
+    # The run's log starts at a reset it made: off, the line emptied while the
+    # board cannot print, capture, then on.  Starting capture before a single
+    # off-and-back-on request let a previous boot's queued lines pass a board
+    # that stayed silent.  Two requests leave the board off, never half-cycled,
+    # if this computer stops between them.
+    if ! power off; then
+        record_failure "TRACE" "${label}: the plug did not switch the board off"
+        finalize_report
+    fi
+    sleep "${POWER_OFF_SECONDS}"
+    if ! serial_flush; then
+        record_failure "TRACE" "${label}: could not empty ${SERIAL_DEVICE} before the run"
+        finalize_report
+    fi
     : > "${log}"
     trap stop_capture EXIT
     cat -- "${SERIAL_DEVICE}" >> "${log}" &
     CAPTURE_PID=$!
-    log_section "TRACE" "RUN: ${label} — power cycle, serial ${SERIAL_DEVICE}, log ${log} (timeout: ${timeout}s)"
-    if ! power cycle; then
+    if ! power on; then
         stop_capture
-        record_failure "TRACE" "${label}: the plug did not power-cycle the board"
+        record_failure "TRACE" "${label}: the plug did not switch the board on"
         finalize_report
     fi
 
@@ -447,11 +525,17 @@ self_test() {
     self_check "the staged kernel is the image's" pass \
         cmp -s "${work}/image/${BOOT_KERNEL}" "${work}/tftp/${BOOT_KERNEL}"
     self_check "a board that boots every core passes" pass "${bench}" boot --timeout 20
-    self_check "the run power-cycled through one request, then switched off" pass \
-        grep -qx -e "/rpc/Switch.Set id=0&on=false&toggle_after=${POWER_OFF_SECONDS}" "${work}/journal"
+    self_check "the run switched off, then on, then off" pass \
+        sh -c "grep -o -e '^/rpc/Switch.Set id=0&on=[a-z]*\$' \"${work}/journal\" | sed 's/.*on=//' | tr '\n' ' ' | grep -qx 'false true false '"
     self_check "the board is off after the run" pass \
         sh -c "\"${bench}\" power status | grep -qx 'board power: off'"
     self_check "a run from off switches the board on" pass "${bench}" boot --timeout 20
+    stop_fake
+
+    : > "${work}/silent.log"
+    start_fake "${work}/silent.log" "${work}" --stale "${work}/good.log"
+    write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}"
+    self_check "a previous boot's queued output does not pass a silent board" fail "${bench}" boot --timeout 1
     stop_fake
 
     start_fake "${work}/core3.log" "${work}"
@@ -471,6 +555,28 @@ self_test() {
     write_config "127.0.0.1:${FAKE_PORT}" "${FAKE_SERIAL}" bench-secret
     self_check "a plug with a password answers with it" pass "${bench}" boot --timeout 20
     stop_fake
+
+    # fetch, against a stand-in `gh` serving archives laid out as upload-artifact
+    # lays out the image job's files, and one with an entry it does not upload.
+    mkdir -p "${work}/bin"
+    # shellcheck disable=SC2016 # the stand-in expands these, not this shell
+    printf '#!/bin/sh\ncase "$*" in *"/zip"*) cat "$FAKE_ARCHIVE" ;; *) echo 1 ;; esac\n' > "${work}/bin/gh"
+    chmod +x "${work}/bin/gh"
+    python3 -I -c '
+import sys, zipfile
+files = sys.argv[3:]
+with zipfile.ZipFile(sys.argv[1], "w") as good, zipfile.ZipFile(sys.argv[2], "w") as bad:
+    for name in files:
+        good.writestr(name, name)
+        bad.writestr(name, name)
+    bad.writestr(files[1].rsplit("/", 1)[0] + "/../../../.profile", "x")' \
+        "${work}/artifact.zip" "${work}/hostile.zip" "${ARTIFACT_FILES[@]}"
+    local commit=0123456789abcdef0123456789abcdef01234567
+    self_check "fetch unpacks the image job's archive as a flat package" pass \
+        env PATH="${work}/bin:${PATH}" FAKE_ARCHIVE="${work}/artifact.zip" sh -c \
+        "\"${bench}\" fetch ${commit} \"${work}/fetched\" > /dev/null && test -f \"${work}/fetched/${BOOT_KERNEL}\" && test -f \"${work}/fetched/${BOOT_CONFIG}\""
+    self_check "fetch refuses an archive entry the image job does not upload" fail \
+        env PATH="${work}/bin:${PATH}" FAKE_ARCHIVE="${work}/hostile.zip" "${bench}" fetch "${commit}" "${work}/hostile"
 
     write_config "127.0.0.1:9" "${work}/tree.dtb"
     self_check "an unreachable plug fails the run" fail "${bench}" boot --timeout 5

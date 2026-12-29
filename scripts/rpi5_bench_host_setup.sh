@@ -160,9 +160,11 @@ zone_apply() {
     run_sudo firewall-cmd --reload
     record zone
 }
+# An undo function runs on the left of `||`, where errexit is off, so each one
+# chains its commands with `&&`: a failed step fails the change and keeps it.
 zone_undo() {
-    run_sudo firewall-cmd --permanent --delete-zone="${ZONE}"
-    run_sudo firewall-cmd --reload
+    run_sudo firewall-cmd --permanent --delete-zone="${ZONE}" \
+        && run_sudo firewall-cmd --reload
 }
 
 dir_done() {
@@ -171,19 +173,36 @@ dir_done() {
         stat -c %C "${TFTP_DIR}" | grep -q ':tftpdir_t:' || return 1
     fi
 }
+# A directory apply created is the bench's, and undo removes the bench's files
+# from it and then the directory.  A directory that was already there is only
+# corrected, so apply records what it was (`dirmeta OWNER GROUP MODE [LABEL]`)
+# and undo puts that back and removes nothing.
 dir_apply() {
+    local before=""
+    if [[ -d "${TFTP_DIR}" ]]; then
+        before="dirmeta $(stat -c '%u %g %a' "${TFTP_DIR}")"
+        if selinux_enabled; then before="${before} $(stat -c %C "${TFTP_DIR}")"; fi
+    fi
     run_sudo install -d -o "${USER_NAME}" -g "${GROUP_NAME}" -m 0755 "${TFTP_DIR}"
     if selinux_enabled; then
-        run_sudo restorecon -Rv "${TFTP_DIR}"
+        run_sudo restorecon -v "${TFTP_DIR}"
     fi
-    record dir
+    record "${before:-dir}"
 }
 dir_undo() {
     # Only the bench's own files, then the directory if that empties it.
-    run_sudo rm -f "${TFTP_DIR}/config.txt" "${TFTP_DIR}/kernel8.img" "${TFTP_DIR}/bcm2712-rpi-5-b.dtb"
-    if [[ -d "${TFTP_DIR}" ]]; then
-        run_sudo rmdir --ignore-fail-on-non-empty "${TFTP_DIR}"
-    fi
+    run_sudo rm -f "${TFTP_DIR}/config.txt" "${TFTP_DIR}/kernel8.img" "${TFTP_DIR}/bcm2712-rpi-5-b.dtb" \
+        && if [[ -d "${TFTP_DIR}" ]]; then
+            run_sudo rmdir --ignore-fail-on-non-empty "${TFTP_DIR}"
+        fi
+}
+# dirmeta_undo OWNER GROUP MODE [LABEL]: the directory's metadata as it was.
+dirmeta_undo() {
+    [[ "$1" =~ ^[[:digit:]]+$ && "$2" =~ ^[[:digit:]]+$ && "$3" =~ ^[0-7]{3,4}$ ]] || return 1
+    [[ -d "${TFTP_DIR}" ]] || return 0
+    run_sudo chown "$1:$2" "${TFTP_DIR}" \
+        && run_sudo chmod "$3" "${TFTP_DIR}" \
+        && if [[ -n "${4:-}" ]]; then run_sudo chcon -- "$4" "${TFTP_DIR}"; fi
 }
 
 dialout_done() { id -nG "${USER_NAME}" | tr ' ' '\n' | grep -qx dialout; }
@@ -325,17 +344,22 @@ undo() {
         return 0
     fi
     say "Reversing what apply changed, newest first:"
-    local change failed=0
+    local change name args kept=()
     while IFS= read -r change; do
-        case "${change}" in
-            package|socket|zone|dir|dialout|settings)
-                say "  $(describe "${change}")"
-                "${change}_undo" || { say "    could not reverse this; left as it is"; failed=1; } ;;
+        read -r name args <<< "${change}"
+        case "${name}" in
+            package|socket|zone|dir|dialout|settings) [[ -z "${args}" ]] || die "${CHANGES} has a malformed line: ${change}"
+                say "  $(describe "${name}")" ;;
+            dirmeta) say "  $(describe dir) (put back as it was)" ;;
             *) die "${CHANGES} names an unknown change ${change}" ;;
         esac
+        # shellcheck disable=SC2086 # dirmeta's fields are words by design
+        "${name}_undo" ${args} || { say "    could not reverse this; left as it is"; kept=("${change}" "${kept[@]}"); }
     done < <(tac "${CHANGES}")
-    if (( failed == 1 )); then
-        die "some changes were not reversed; ${CHANGES} is kept, so undo can be run again"
+    if (( ${#kept[@]} > 0 )); then
+        # Keep only what is still to reverse, in apply's order.
+        printf '%s\n' "${kept[@]}" > "${CHANGES}.partial" && mv -f "${CHANGES}.partial" "${CHANGES}"
+        die "${#kept[@]} change(s) were not reversed; ${CHANGES} keeps them, so undo can be run again"
     fi
     rm -f "${CHANGES}"
     say "Done."
