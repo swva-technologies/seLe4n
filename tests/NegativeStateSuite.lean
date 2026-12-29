@@ -1714,7 +1714,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   -- The untyped's whole region is left (no child, so the carve starts at 0).
   expectErr "carve the kernel heap cannot hold" (carve low) (.untypedRegionExhausted 0x4000)
   expectErr "carve one byte short of its need"
-    (carve (roomy.withKernelHeapFreeBytes (need - 1))) (.untypedRegionExhausted 0x4000)
+    (carve (roomy.withKernelHeapFreeBytes (need - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
   -- The heap is asked last, as seL4 checks the capability first: through an
   -- empty slot the refusal is the capability's, not the heap's.
   expectErr "the capability lookup precedes the heap refusal"
@@ -1732,7 +1732,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       (SeLe4n.Kernel.CarveRequest.kindWord .notification)
       (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
   expectCond "heap" "the carve at exactly its need succeeds"
-    (match carve (roomy.withKernelHeapFreeBytes need) with
+    (match carve (roomy.withKernelHeapFreeBytes need.toUInt64) with
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "the carve on the default capacity succeeds"
@@ -1757,9 +1757,9 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   let carvePool (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) (.asidPool 0) st
   expectErr "a pool one byte short of its heap need"
-    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1))) (.untypedRegionExhausted 0x4000)
+    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
   expectCond "heap" "a pool at exactly its heap need is carved"
-    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed) with
+    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed.toUInt64) with
      | .ok _ => true
      | .error _ => false)
 

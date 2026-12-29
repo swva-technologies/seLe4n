@@ -24,6 +24,55 @@
 #[cfg(feature = "hw_target")]
 use crate::lean_runtime::Obj;
 
+/// The objects built in their range since the start, and the cells their ranges hold once built (each range's live
+/// count read right after its build).  The heap gate holds a carve of a
+/// range kind to zero heap cells and to its object's own cells here.  Test
+/// images only: the entry lock serialises every build, so plain relaxed
+/// counters suffice.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+static BUILT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The cells the ranges built since the start hold ([`BUILT`]); a range
+/// whose live count could not be read adds `u64::MAX`, which no pin meets.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+static BUILT_CELLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The region cells freed since the start: every free the heap routes to a
+/// range ([`crate::lean_heap::kernel_free`]).  Test images only.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+static REGION_FREES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Counts one region cell freed ([`REGION_FREES`]).
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn note_region_free() {
+    REGION_FREES.fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+}
+
+/// The region cells freed since the start ([`REGION_FREES`]).
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn region_frees() -> u64 {
+    REGION_FREES.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The base of the range the last build used ([`last_built_base`]).
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+static LAST_BUILT_BASE: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The base of the range the last build used, `0` before the first: a
+/// scenario holds a carve to the bytes it expects the object in.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn last_built_base() -> u64 {
+    LAST_BUILT_BASE.load(core::sync::atomic::Ordering::Relaxed)
+}
+
+/// The objects built in their range since the start, and the cells their
+/// ranges held once built; a reader takes the difference of two readings.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn built_totals() -> (u64, u64) {
+    use core::sync::atomic::Ordering;
+    (BUILT.load(Ordering::Relaxed), BUILT_CELLS.load(Ordering::Relaxed))
+}
+
 #[cfg(feature = "hw_target")]
 extern "C" {
     /// # Safety
@@ -68,5 +117,14 @@ pub unsafe extern "C" fn sele4n_build_carved_object(
     // on exactly once, and the entry lock makes the Lean runtime this core's.
     let built = unsafe { sele4n_carved_region_object(child, k, n, dom, core) };
     drop(guard);
+    #[cfg(feature = "smp_exercisers")]
+    {
+        use core::sync::atomic::Ordering;
+        let cells = crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX);
+        BUILT.fetch_add(1, Ordering::Relaxed);
+        LAST_BUILT_BASE.store(base, Ordering::Relaxed);
+        BUILT_CELLS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| Some(c.saturating_add(cells)))
+            .ok();
+    }
     built
 }

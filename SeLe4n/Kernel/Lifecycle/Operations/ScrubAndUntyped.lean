@@ -1011,7 +1011,7 @@ regionBase + idx + 2 ^ sizeBits)` — of the parent's memory kind.  The carve is
 the only way a live state acquires a child untyped, so this is the only child untyped a live
 state can hold.  One definition, read by the carve and by every statement
 about which memory the child owns. -/
-def untypedNextChild (ut : UntypedObject) (idx : Nat) (sizeBits : Nat) : UntypedObject :=
+noncomputable def untypedNextChild (ut : UntypedObject) (idx : Nat) (sizeBits : Nat) : UntypedObject :=
   { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice }
@@ -1220,7 +1220,7 @@ inductive CarveRequest where
 /-- **WS-BP BP7.1 (`v0.36.12`): the page table a carve makes** — installed
 nowhere, on the page at the free index, the same page
 `untypedNextFrame` names. -/
-def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
+noncomputable def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
   { base := (untypedNextFrame ut idx).base }
 
 /-- **WS-BP BP7.1 (`v0.36.12`): the capability a carve hands back for a page
@@ -1235,7 +1235,7 @@ untyped's free index**, the same page `untypedNextFrame` names, so the root owns
 exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
-def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
+noncomputable def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
 
 /-- `untypedNextFrame` at the index's word, so the carve makes no number of it. -/

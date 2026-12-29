@@ -81,7 +81,7 @@ def witnessClasses : List (Name × List String) :=
    (w ++ `largeBoundConversionWitness, ["bignum"]),
    (w ++ `unboundedConversionWitness, ["bignum"]),
    (w ++ `optionalBoundConversionWitness, ["bignum"]),
-   (w ++ `regionBuilderCalledWitness, ["arrayGrowth", "bignum", "fresh"]), (w ++ `regionExternCalledWitness, [])]
+   (w ++ `regionBuilderCalledWitness, ["arrayGrowth", "fresh"]), (w ++ `regionExternCalledWitness, [])]
 
 run_cmd Command.liftTermElabM do
   let env ← getEnv

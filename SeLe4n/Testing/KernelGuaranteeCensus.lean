@@ -2748,6 +2748,7 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.waitFindsNothing_blocking,
   ``SeLe4n.Kernel.waitFrame.refl,
   ``SeLe4n.Kernel.WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger,
+  ``SeLe4n.Kernel.syscallDispatchCrossCoreStep_retype_region,
   ``SeLe4n.Kernel.WritesStage.timerTickBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.rescheduleBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.interruptBracket_ledger,

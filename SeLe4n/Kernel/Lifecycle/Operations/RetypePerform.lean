@@ -304,9 +304,12 @@ theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n 
   | 10 => AccessRightSet.ofList [.write]
   | _ => kernelObjectRights
 
-/-- `CarveRequest.objectImpl` of the words: the object built with its cells, out of
-line, so the carve's new cells are built here alone. -/
-@[noinline] def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
+/-- `CarveRequest.objectImpl` of the words: the object a carve makes, which the
+proofs read.  Since WS-UC UC9 no compiled carve builds it: a kind carved outside
+its range is built by `CarveRequest.objectPageW` and one carved into it by
+`buildCarvedObject`, each proved equal to this (`CarveRequest.objectPageW_eq`,
+`carvedRegionObject_eq_objectW`). -/
+noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx : UInt64) (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
   match k with
@@ -361,7 +364,7 @@ region allocator begins is the carve's own, `2 ^ bits` bytes
 @[inline] def CarveRequest.regionLog2W (k n : Nat) : UInt8 :=
   match k with
   | 4 => 11 | 5 => 9 | 6 => 9 | 8 => 9
-  | 7 => UInt8.ofNat (min n maxCSpaceDepth + 8)
+  | 7 => UInt8.ofNat (min n maxCSpaceDepth) + 8
   | _ => UInt8.ofNat n
 
 /-- WS-UC UC9: **the carve's object stored**: a kind carved in its range is
@@ -793,18 +796,33 @@ theorem untypedRetypeIndexW_ne_refused {st : SystemState} {src dst : CSpaceAddr}
 /-- WS-UC UC9: **the carve's admission as its index word**: the aligned index
 where the carve is admitted, `carveRefusedIndex` where it is refused.  Out of
 line, so the carve's writes take the word it returns as data: an index
-the compiler can neither fold nor move above the test that produced it. -/
-@[noinline] def untypedRetypeAdmittedIndexW (st : SystemState) (src dst : CSpaceAddr)
+the compiler can neither fold nor move above the test that produced it.  It
+takes the slots' words, so a caller that names them builds no address. -/
+@[noinline] def untypedRetypeAdmittedIndexWords (st : SystemState) (srcCnode : SeLe4n.ObjId)
+    (srcSlot : SeLe4n.Slot) (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot)
     (childId : SeLe4n.ObjId) (k n : Nat) : UInt64 :=
-  if untypedRetypeAdmittedCode st src dst childId k n then untypedRetypeIndexW st src k n
+  if untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ childId k n then
+    untypedRetypeIndexW st ⟨srcCnode, srcSlot⟩ k n
   else carveRefusedIndex
+
+/-- `untypedRetypeAdmittedIndexWords` of two slot addresses. -/
+@[inline] def untypedRetypeAdmittedIndexW (st : SystemState) (src dst : CSpaceAddr)
+    (childId : SeLe4n.ObjId) (k n : Nat) : UInt64 :=
+  untypedRetypeAdmittedIndexWords st src.cnode src.slot dst.cnode dst.slot childId k n
+
+/-- The index word unfolded to the admission's test. -/
+theorem untypedRetypeAdmittedIndexW_eq_ite (st : SystemState) (src dst : CSpaceAddr)
+    (childId : SeLe4n.ObjId) (k n : Nat) :
+    untypedRetypeAdmittedIndexW st src dst childId k n =
+      if untypedRetypeAdmittedCode st src dst childId k n then untypedRetypeIndexW st src k n
+      else carveRefusedIndex := rfl
 
 /-- The index word is no refusal exactly where the carve is admitted. -/
 theorem untypedRetypeAdmittedIndexW_ne_iff (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (k n : Nat) :
     untypedRetypeAdmittedIndexW st src dst childId k n ≠ carveRefusedIndex ↔
       untypedRetypeAdmittedCode st src dst childId k n = true := by
-  unfold untypedRetypeAdmittedIndexW
+  rw [untypedRetypeAdmittedIndexW_eq_ite]
   by_cases h : untypedRetypeAdmittedCode st src dst childId k n = true
   · rw [ite_eq_left h]; exact ⟨fun _ => h, fun _ => untypedRetypeIndexW_ne_refused h⟩
   · rw [ite_eq_right h]; exact ⟨fun hne => absurd rfl hne, fun h' => absurd h' h⟩
@@ -814,7 +832,7 @@ theorem untypedRetypeAdmittedIndexW_of_admitted {st : SystemState} {src dst : CS
     {childId : SeLe4n.ObjId} {k n : Nat}
     (h : untypedRetypeAdmittedCode st src dst childId k n = true) :
     untypedRetypeAdmittedIndexW st src dst childId k n = untypedRetypeIndexW st src k n := by
-  unfold untypedRetypeAdmittedIndexW; rw [ite_eq_left h]
+  rw [untypedRetypeAdmittedIndexW_eq_ite, ite_eq_left h]
 
 theorem untypedRetypeAdmittedCode_eq (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (dom0 : SeLe4n.DomainId) (core0 : SeLe4n.Kernel.Concurrency.CoreId)
