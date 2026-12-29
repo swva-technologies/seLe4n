@@ -5143,8 +5143,12 @@ run_check "INVARIANT" rg -n '^  \| \.cspaceRevoke => false$' SeLe4n/Kernel/Concu
 # eviction must precede the local invalidation on both servicing paths.  The
 # round is posted by a root's final delete (`asidReleaseRound`); the reset
 # retires nothing since WS-ZA ZA5.4 part 36.
-run_check "INVARIANT" rg -n -U '                    Some\(decoded\) => \{(\n([ \t][^\n]*)?)*?                        if let crate::tlb::TlbInvalidation::Aside1 \{ asid \} = decoded \{\n                            evict_retired_translation\(asid\);\n                        \}\n                        crate::tlb::tlbi_local\(decoded\)' rust/sele4n-hal/src/shootdown.rs
-run_check "INVARIANT" rg -n -U '                if op\.op_tag == ASIDE1_OP_TAG \{\n                    evict_retired_translation\(op\.asid\);\n                \}\n            \}\n        \}\n        _ => evict_user_translation\(\),\n    \}\n    crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '                    Some\(decoded\) => \{(\n([ \t][^\n]*)?)*?                        left \|= evict_translation_for\(op\);\n                        crate::tlb::tlbi_local\(decoded\)' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '                    None => \{\n(([ \t][^\n]*)?\n)*?                        left \|= evict_user_translation\(\);\n                        crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '        _ => \{\n            let left = evict_user_translation\(\);\n            crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '^pub const fn op_retires_translation\(op_tag: u32, op_asid: u16, ttbr0: u64\) -> bool \{\n    match op_tag \{\n        1 \| 3 => false,\n        ASIDE1_OP_TAG => translation_retired_by\(ttbr0, op_asid\),\n        _ => ttbr0 >> 48 != 0,' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '    if left \{\n        crate::trap::reschedule_after_translation_eviction\(\);\n    \}' rust/sele4n-hal/src/shootdown.rs
+run_check "INVARIANT" rg -n -U '            for op in ops\.iter\(\)\.take\(len\) \{\n                let _ = evict_translation_for\(op\);\n            \}\n        \}\n        _ => \{\n            let _ = evict_user_translation\(\);\n        \}\n    \}\n    crate::tlb::tlbi_vmalle1\(\);' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n '^pub const fn translation_retired_by\(ttbr0: u64, retired: u16\) -> bool \{$' rust/sele4n-hal/src/shootdown.rs
 run_check "INVARIANT" rg -n 'the revocation retires both roots and the frame, releasing the roots. ASIDs' tests/VSpaceCapabilityBindingSuite.lean
 run_check "INVARIANT" rg -n -F '(SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))' tests/VSpaceCapabilityBindingSuite.lean
@@ -6806,7 +6810,7 @@ run_check "INVARIANT" rg -n -U '^const DELETE_ASID_POOL: RoundTrip = RoundTrip \
 # or sets as a thread's space is assigned right after its carve, measured as a
 # success.  SX53.4: after the lifecycle scenario the empty boot pool is filled
 # with 129 roots and deleted; pool 0's capability is deleted last.
-run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            if !fill_empty_pool\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            if !cnode_delete_evicts_remote_core\(\) \{\n                return Some\(false\);\n            \}\n            if !fill_empty_pool\(\) \{\n                return Some\(false\);\n            \}\n            if !empty_pool_delete_evicts_remote_core\(\) \{\n                return Some\(false\);\n            \}\n            if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, ""\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^const EMPTY_POOL_FILL_ROOTS: u64 = 129;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^    if !stale_root_after_pool_delete\(\) \{\n        return Some\(false\);\n    \}\n    Some\(true\)\n\}$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^    &LIFECYCLE_SCENARIO,\n    &WINDOW_THREE_SCENARIO,$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -6930,7 +6934,9 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidControlSlot, Capabil
 run_check "INVARIANT" rg -n '^          \| \.asidPool p => p\.word$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^const ASID_CONTROL_SLOT: u64 = 57;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        RoundTrip \{\n            returns: refused\(REVOCATION_REQUIRED\),\n            \.\.asid_control_make_pool\("asid-control-make-pool-revoke-first", FRAME_CAP, MOVE_SLOT\)\n        \},$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            if !empty_pool_fill_cleanup\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^            if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, ""\) != Some\(true\) \{\n                return Some\(false\);\n            \}\n            if !empty_pool_fill_cleanup\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^    let deleted = heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, " \(first call\)"\);\n    HOLD_RELEASED\.store\(true, Ordering::Release\);' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^        if crate::shootdown::acked_gen_in_slice\(&crate::shootdown::SHOOTDOWN_ACK, core\) < owed \{\n            crate::shootdown::tlb_shootdown_req_handler\($' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 2, part 8: a slot of the ASID pool table carries the label
 # of the pool object it names (l4v's `pasASIDAbs` read at the pool is
 # `pasObjectAbs` of the pool), and the projection shows a slot only to an

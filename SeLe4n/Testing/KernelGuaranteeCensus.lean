@@ -2540,6 +2540,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.Lifecycle.Suspend.restoreToReady_tcb_lookup,
   ``SeLe4n.Kernel.Lifecycle.Suspend.resumeContext_machine,
   ``SeLe4n.Kernel.asidReleaseRound_tlbShootdown,
+  ``SeLe4n.Kernel.asidReleaseRound_retiresTranslation,
   ``SeLe4n.Kernel.cancelBoundDonationOnCore_target_unbound,
   ``SeLe4n.Kernel.cancelDonatedDonationOnCore_runQueueStage,
   ``SeLe4n.Kernel.cancelDonatedDonationOnCore_target_unbound,
