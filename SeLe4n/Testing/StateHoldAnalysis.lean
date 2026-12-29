@@ -1064,6 +1064,12 @@ def refCellVars (refs : Std.HashSet Name) (b : FnBody) : Std.HashSet Nat := Id.r
           grew := true
   return vs
 
+/-- Positions destructive in either table (a callee missing from one takes the other's). -/
+def mergePD (a b : PD) : PD :=
+  b.fold (fun m n row => match m.get? n with
+    | some r => m.insert n ((List.range (max r.size row.size)).toArray.map fun i => r.getD i false || row.getD i false)
+    | none => m.insert n row) a
+
 structure BodyCtx where
   sig : Sig
   sums : Sums
@@ -1078,6 +1084,14 @@ structure BodyCtx where
   d : PD
   /-- the variables that read a cell used linearly (`refDiscipline`) -/
   linearVars : Std.HashSet Nat := {}
+  /-- what binds each variable: a part of a state value is found through its
+  projections (`partAncestors`) -/
+  defs : Std.HashMap Nat Def := {}
+  /-- each declaration's destructive positions with its part positions: where a
+  value that cannot hold the state, a part of one, may be written -/
+  dPart : PD := {}
+  /-- variables of a type the runtime never writes in place (`Nat`, `Int`) -/
+  neverWritten : Std.HashSet Nat := {}
 
 /-- The arguments a callee may write in place: `f`'s destructive positions from
 its parameter `k`, for the arguments from `s`; a callee with no positions
@@ -1543,6 +1557,14 @@ partial def withoutJoinBody (j : Nat) (b : FnBody) : FnBody :=
   | .ret _ | .jmp _ _ | .unreachable => b
   | b => b.setBody (withoutJoinBody j b.body)
 
+/-- The values `x` is a part of in its declaration: each projection's parent,
+transitively. -/
+partial def partAncestors (defs : Std.HashMap Nat Def) (x : Nat) (fuel : Nat := 64) : Array Nat :=
+  match fuel, defs.get? x with
+  | 0, _ => #[]
+  | n + 1, some (.expr (.proj _ y)) => #[y.idx] ++ partAncestors defs y.idx n
+  | _, _ => #[]
+
 /-- The holds at each call, after the fixpoint.  One liveness: a variable is
 live after the call when the rest of the body (or a join point it may jump
 to) uses it, or it is a borrowed parameter; the call's own result is not.
@@ -1552,22 +1574,41 @@ state, is counted once: `capture` where the call builds a closure over it;
 live value whose type may hold the state reaches an atom of one class with
 it (only a value that may hold the state has atoms, so every class may).
 
-Scope: only a value whose type may hold the state is checked.  A state-free
-part of a live state (the object store, a per-core table) passed at a
-destructive position while its parent stays live is not counted, though the
-write copies it; such a copy is outside this gate's claim. -/
+A value that cannot hold the state but is a projection of one that may (the
+object store, a per-core table) is counted as `part` where a callee may write
+it (a part position, `dp`) while it, or a value it is a part of, stays live:
+the write copies it.  A `Nat` or an `Int` is never written in place. -/
 partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outside : Nat → UF)
     (free borrowed bound : Std.HashSet Nat) (jb : Std.HashMap Nat FnBody) (b : FnBody) (acc : Array Hit) : Array Hit :=
   match b with
   | .vdecl x _ e k =>
     let ds := destrArgs c.d c.apm c.fn x e true
-    let acc := if ds.isEmpty then acc else Id.run do
+    let dsP := match e with
+      | .fap .. => (destrArgs c.dPart c.apm c.fn x e).filter fun (p : Name × VarId) => free.contains p.2.idx
+      | _ => #[]
+    let acc := if ds.isEmpty && dsP.isEmpty then acc else Id.run do
       let ls := liveSet jb k
       -- a value live after the call exists at it: bound before it (a later
       -- variable only holds values after the call)
       let live (y : Nat) : Bool := y != x.idx && bound.contains y && (borrowed.contains y || ls.contains y)
       let closure := buildsClosure c.sig c.apm c.fnResults c.fn x e
       let mut acc := acc
+      -- a value that cannot hold the state may still be a part of one (the
+      -- object store, a per-core table): written while it or a value it is a
+      -- part of stays live, the write copies it
+      let mut doneP : Array (Name × Nat) := #[]
+      for (g, a) in dsP do
+        if doneP.contains (g, a.idx) then continue
+        doneP := doneP.push (g, a.idx)
+        if c.scalars.contains a.idx || c.neverWritten.contains a.idx then continue
+        let ancs := partAncestors c.defs a.idx
+        if !ancs.any (fun y => !free.contains y) then continue
+        let site : Hit := { f := c.fn, g, kind := "part", site := x.idx, arg := a.idx }
+        if live a.idx then
+          acc := acc.push { site with detail := "part (itself live)", rel := a.idx }
+        else match ancs.find? live with
+          | some w => acc := acc.push { site with detail := "part (parent live)", rel := w }
+          | none => pure ()
       let mut done : Array (Name × Nat) := #[]
       for (g, a) in ds do
         if done.contains (g, a.idx) then continue
@@ -1977,6 +2018,8 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
   let mut externsUndecided := 0
   let mut partials : Array String := #[]
   let mut d : PD := {}
+  -- the part positions: a parameter that cannot hold the state that a body may write
+  let mut dp : PD := {}
   for dcl in decls do
     if let .extern n ps _ _ := dcl then
       let (r, m) ← (externSummary n ps).run memo
@@ -1998,6 +2041,9 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
   -- value built by `SystemState.mk` (a constructor, a reuse) state-free.
   let mut resultTy : Std.HashMap Name (Option Lean.Expr) := {}
   let mut stateFree : Std.HashMap Name (Std.HashSet Nat) := {}
+  -- the variables of a type the runtime never writes in place (a `Nat` or an
+  -- `Int`: every operation on one builds a new value), each by its Lean type
+  let mut neverWritten : Std.HashMap Name (Std.HashSet Nat) := {}
   let mut knownCtors : Std.HashMap Name (Std.HashMap Nat (Array Arg)) := {}
   for dcl in fdecls do
     if let .fdecl n _ _ _ _ := dcl then
@@ -2084,6 +2130,14 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
                 if !a.isEmpty then
                   tys := tys.insert x a
                   grew := true
+      let mut nw : Std.HashSet Nat := {}
+      for (x, ts) in tys.toList do
+        let mut all := !ts.isEmpty
+        for t in ts do
+          let t ← unfoldHead t
+          if !(t.isConstOf ``Nat || t.isConstOf ``Int) then all := false
+        if all then nw := nw.insert x
+      neverWritten := neverWritten.insert n nw
       let mut sf : Std.HashSet Nat := info.scalars
       for (x, ts) in tys.toList do
         let mut isFree := true
@@ -2134,7 +2188,7 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       sums := sums.insert n { result := (List.range (ps.size + 1)).toArray.map fun _ => false }
   let ctxOf (sums : Sums) (d : PD) (n : Name) (info : DeclInfo) : BodyCtx :=
     { sig, sums, externRA, apm, fnResults, fn := n, scalars := info.scalars,
-      known := knownCtors.getD n {}, d, linearVars := linearVarsOf.getD n {} }
+      known := knownCtors.getD n {}, d, linearVars := linearVarsOf.getD n {}, defs := info.defs }
   let ctxClasses (pctx : Std.HashMap Name (Std.HashSet (Nat × Nat))) (n : Name) (ps : Array Param) (u0 : UF) : UF :=
     (pctx.getD n {}).fold (fun u (i, j) => u.union (paramAtom ps i) (paramAtom ps j)) u0
   -- the least fixpoint of the summaries, the destructive positions and the
@@ -2161,6 +2215,19 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
         -- through it holds no state
         let row := ps.map fun p =>
           !p.borrow && !free.contains p.x.idx && wc.contains (u1.find p.x.idx)
+        -- a parameter that cannot hold the state may still be a part of one
+        -- (the object store): a part position (`dp`) where the body may write
+        -- it, read over every object value (only scalars have no atoms) and
+        -- over the part positions of its callees.  Part positions decide only
+        -- the part rule (`siteHolds`), never another hold
+        if ps.any (fun p => !p.borrow && free.contains p.x.idx && !info.scalars.contains p.x.idx) then
+          let q2 := bodyEqns (ctxOf sums (mergePD d dp) n info) {} b {}
+          let r2 := solveReach ps info.scalars q2
+          let u2 := storeClasses r2 info.scalars q2 {}
+          let wc2 : Std.HashSet Nat := q2.writes.foldl (fun acc w => (classesOf r2 u2 w).fold (·.insert ·) acc) {}
+          let row2 := ps.map fun p =>
+            !p.borrow && free.contains p.x.idx && !info.scalars.contains p.x.idx && wc2.contains (u2.find p.x.idx)
+          if row2 != dp.getD n #[] then dp := dp.insert n row2; changed := true
         if row != d.getD n #[] then d := d.insert n row; changed := true
         for (g, ys) in q.calls do
           let gn := (sig.arity g).getD 0
@@ -2183,7 +2250,7 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
   for dcl in fdecls do
     if let .fdecl n ps _ b _ := dcl then
       let info := infos.getD n {}
-      let c := ctxOf sums d n info
+      let c := { ctxOf sums d n info with dPart := mergePD d dp, neverWritten := neverWritten.getD n {} }
       let q := bodyEqns c {} b {}
       for w in q.bad do unresolved := unresolved.push ⟨n, 0, w⟩
       for t in q.partials do partials := partials.push s!"{t}\t{n}"

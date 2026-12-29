@@ -88,6 +88,25 @@ def fieldHolder : Decl :=
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
      .ret (.var (v 4))) witnessInfo
 
+/-- `storeWriter x₁` writes its argument, an object store, in place. -/
+def storeWriter : Decl :=
+  .fdecl `stateHoldWitness.storeWriter #[p 1] .object
+    (.vdecl (v 2) .object (.reset 2 (v 1)) <|
+     .vdecl (v 3) .object (.reuse (v 2) pairCtor false #[.var (v 1), .var (v 1)]) <|
+     .ret (.var (v 3))) witnessInfo
+
+/-- `storeInsertedWhileRead x₁`, boot's old `Builder.createObject`: it passes
+the state's object store to a writer and reads the store again after the
+write, so the store is live across it and the write copies it. -/
+def storeInsertedWhileRead : Decl :=
+  .fdecl `stateHoldWitness.storeInsertedWhileRead #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .inc (v 2) 2 true false <|
+     .vdecl (v 3) .object (.fap `stateHoldWitness.storeWriter #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.proj 0 (v 2)) <|
+     .vdecl (v 5) .object (.ctor pairCtor #[.var (v 3), .var (v 4)]) <|
+     .ret (.var (v 5))) witnessInfo
+
 /-- `retainer x₁` counts the state up, passes it to `consume` and keeps it: it
 takes its own reference. -/
 def retainer : Decl :=
@@ -827,8 +846,14 @@ def runWitnesses : CoreM (Array String × Array String) := do
   let fh := w ++ `fieldHolder
   let natPair : Lean.Expr := mkApp2 (.const ``Prod [.succ .zero, .succ .zero]) (.const ``Nat []) (.const ``Nat [])
   let r ← run #[consumeCell, fieldHolder] [fh] [(fh, typedMono fh #[mkApp2 (.const ``Prod [.succ .zero, .succ .zero]) natPair stateTy])]
-  out := expect out "a field that cannot hold the state, written while its state-carrying parent is live, is no hold"
-    r.holds.isEmpty
+  out := expect out "a field that cannot hold the state, written while its state-carrying parent is live, is a hold"
+    (holdKeys r == [("part", toString fh, toString (w ++ `consumeCell), 1)])
+  let si := w ++ `storeInsertedWhileRead
+  let sw := w ++ `storeWriter
+  let r ← run #[storeWriter, storeInsertedWhileRead] [si]
+    [(si, typedMono si #[stateTy]), (sw, typedMono sw #[.const `SeLe4n.Model.ObjectStore []])]
+  out := expect out "the state's object store written while it is read again after the write is a hold"
+    (holdKeys r == [("part", toString si, toString sw, 1)])
   let ft := w ++ `fieldTaker
   let r ← run #[consume, retainer, fieldTaker] [ft] [(ft, typedMono ft #[statePairTy])]
   out := expect out "a field of the state taken by a callee that counts it up is a hold"
@@ -1171,7 +1196,8 @@ def constructRows : Array ConstructRow := #[
   ⟨"Rule.outsideEntry", "a root, an export, an initializer and a closure's target are called by code the gate does not see: their parameters from the first such a caller supplies are resolved by no known caller, and may share any storage", "an export's closure parameter is not decided by its known callers"⟩,
   ⟨"Rule.sharedParamWrite", "a write through a parameter writes each parameter its callers, seen or not, may pass sharing it: each is a destructive position", "a write through a parameter writes every parameter it may share"⟩,
   ⟨"Rule.closureBuilt", "an application builds or keeps a closure by its targets' arity, or, its target unknown, by its declaration's mono closure results being functions, asked before its callee is decided: the capture rule runs on every path", "an application its types decide that builds a closure keeps what the closure captured"⟩,
-  ⟨"Rule.typeScope", "a value whose type cannot hold the state has no atoms (the scope: storage that may contain the state)", "a field that cannot hold the state, written while its state-carrying parent is live, is no hold"⟩,
+  ⟨"Rule.typeScope", "a value whose type cannot hold the state has no atoms; one that is a part of a value that may hold it is checked by the part rule", "a field that cannot hold the state, written while its state-carrying parent is live, is a hold"⟩,
+  ⟨"Rule.statePart", "a value that cannot hold the state, a projection of one that may, written while it or a value it is a part of stays live", "the state's object store written while it is read again after the write is a hold"⟩,
   ⟨"Rule.externWorld", "an extern's signature is read past its action's binder (`ST`, `BaseIO`, `EIO` unfold to a function of the world token its IR takes last)", "a world-taking extern's signature lines up past its action's binder"⟩,
   ⟨"Rule.pin", "the holds found against the pinned list, both ways", "an unpinned hold fails"⟩]
 
