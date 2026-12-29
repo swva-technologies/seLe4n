@@ -3962,7 +3962,7 @@ specification commits that state (`dispatchRetypeByR_agrees`). -/
                 untypedRetypeResetK
                   (fun st1 => .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode
                     dstSlot k n dom core args.numObjects (UInt64.ofNat args.numObjects) st1))
-                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ st))
+                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ (carvesIntoRange k) st))
   | _ => .error (.invalidCapability 0, st)
 
 /-- **The retype arm agrees with its specification**: refusals report the state
@@ -4015,15 +4015,31 @@ theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concur
             left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
               hQ, hR, hW]
           | none =>
-            cases hP : untypedResetPending ⟨sc, ss⟩ (untypedRetypeReset ⟨sc, ss⟩ st) with
-            | false =>
-              left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
-                hQ, hR, hW, hP]
+            cases hA : (carvesIntoRange req.kindWord && untypedResetClearsRegion ⟨sc, ss⟩ st) with
             | true =>
+              have hP : untypedRetypeStops ⟨sc, ss⟩ req st = true := by
+                unfold untypedRetypeStops; rw [hA]; rfl
               right
-              refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, rfl, by simp, ?_⟩
-              simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX, hQ,
-                hR, hW, hP]
+              refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, ?_, by simp, ?_⟩
+              · simp
+              · simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX, hQ,
+                  hR, hW, hP]
+            | false =>
+              cases hP0 : untypedResetPending ⟨sc, ss⟩ (untypedRetypeReset ⟨sc, ss⟩ st) with
+              | false =>
+                have hP : untypedRetypeStops ⟨sc, ss⟩ req st = false := by
+                  unfold untypedRetypeStops; rw [hA, hP0]; rfl
+                left
+                simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+                  hQ, hR, hW, hP]
+              | true =>
+                have hP : untypedRetypeStops ⟨sc, ss⟩ req st = true := by
+                  unfold untypedRetypeStops; rw [hA, hP0]; rfl
+                right
+                refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, ?_, by simp, ?_⟩
+                · simp
+                · simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+                    hQ, hR, hW, hP]
   | _ => left; simp [dispatchRetypeBy, hT]
 
 /-- An untyped retype's taint step leaves the state as its arm left it. -/

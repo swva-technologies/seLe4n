@@ -592,6 +592,26 @@ carve, which holds the slot from its admission
     | .ok ((), st') => st'
     | .error _ => st
 
+/-- WS-UC UC9: **`storedStateRoom` of a cell**: the same store, writing the
+cell it is handed into the slot (`withCellWritten`), so a carve's cell, built in
+its untyped's range, is stored as it is rather than boxed again. -/
+@[inline] def storedCellStateRoom (id : SeLe4n.ObjId) (cell : Option KernelObject)
+    (st : SystemState) (h : id.val < st.objects.capacity) : SystemState :=
+  match cell with
+  | some obj =>
+    if storeLeavesIndexAndTypes st id obj.objectType then withCellWritten st id cell
+    else if hF : storeIsFresh st id then
+      withFreshBookkeeping (withCellWritten st id cell) id obj.objectType
+    else match storeObjectPresent id obj st (isSome_of_not_storeIsFresh hF) with
+      | .ok ((), st') => st'
+      | .error _ => st
+  | none => let _ := h; st
+
+/-- A `some` cell's store is the object's. -/
+@[simp] theorem storedCellStateRoom_some (id : SeLe4n.ObjId) (obj : KernelObject)
+    (st : SystemState) (h : id.val < st.objects.capacity) :
+    storedCellStateRoom id (some obj) st h = storedStateRoom id obj st h := rfl
+
 /-- WS-UC UC6: a store at an id with a slot is the no-growth store. -/
 theorem storedState_eq_room {id : SeLe4n.ObjId} {obj : KernelObject} {st : SystemState}
     (h : id.val < st.objects.capacity) : storedState id obj st = storedStateRoom id obj st h := by

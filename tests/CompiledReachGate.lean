@@ -5,11 +5,14 @@ This program comes with ABSOLUTELY NO WARRANTY.
 This is free software, and you are welcome to redistribute it
 under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
+import SeLe4n.Testing.CarveRegionHost
 import Lean
 import SeLe4n.Testing.CompiledReachAnalysis
 import SeLe4n.Testing.CompiledReachWitnesses
 import SeLe4n.Testing.CompiledSourceListing
+import SeLe4n.Testing.PureExternSites
 open Lean SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.CompiledSourceListing
+open SeLe4n.Testing.PureExternSites (pureExternSites pureExternAllowed)
 
 /-!
 # The compiled-reach gate
@@ -92,15 +95,33 @@ partial def resultIsBaseIO : Expr → Bool
 
 /-- The `@[extern]` constants of the modules `inModule` accepts: how many there
 are, and those whose type is not a `BaseIO` action, read from the environment's
-own extern attribute rather than from the source text. -/
-def externEffects (env : Environment) (inModule : Name → Bool) : Nat × Array Name :=
+own extern attribute rather than from the source text.  A pure extern stands
+only when `allowed` names it and it carries `@[never_extract]`
+(`pureExternAllowed`); its call sites are then read one by one. -/
+def externEffects (env : Environment) (inModule : Name → Bool) (allowed : Array Name) :
+    Nat × Array Name :=
   env.constants.fold (init := (0, #[])) fun (k, bad) n ci =>
     match env.getModuleIdxFor? n with
     | some i =>
       if isExtern env n && inModule env.header.moduleNames[i.toNat]! then
-        (k + 1, if resultIsBaseIO ci.type then bad else bad.push n)
+        (k + 1, if resultIsBaseIO ci.type || pureExternAllowed env allowed n then bad else bad.push n)
       else (k, bad)
     | none => (k, bad)
+
+/-- WS-UC UC9: **the closed list of pure kernel externs**, each with the
+argument positions that must come from run-time values and its child id's:
+the region builder, whose base (0) and child id (2) do.  Each must carry
+`@[never_extract]`, and every call site is read (`PureExternSites`). -/
+def pureKernelExterns : Array (Name × Array Nat × Nat) :=
+  #[(`SeLe4n.Kernel.buildCarvedObject, #[0, 2], 2)]
+
+/-- The IR declarations of the modules `inModule` accepts. -/
+def irDeclsIn (env : Environment) (inModule : Name → Bool) : Array IR.Decl := Id.run do
+  let mut out := #[]
+  for i in [0:env.header.moduleNames.size] do
+    if inModule env.header.moduleNames[i]! then
+      out := out ++ IR.declMapExt.getModuleEntries env i
+  return out
 
 /-- The witnesses (`CompiledReachWitnesses`): the module's compiled IR classified
 with its `@[export]` as class (1) and `classTwoRoot` as class (2), each
@@ -163,9 +184,20 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   -- an extern that is no `BaseIO` action is refused: the witness module's
   -- one pure foreign function is found, and nothing else is
   ran := ran + 1
-  let (kw, badW) := externEffects env (· == W)
-  unless kw == 1 && badW == #[W ++ `foreignWitness] do
-    out := out.push s!"witness extern effect: {kw} externs, refused {badW}, expected [foreignWitness]"
+  let (kw, badW) := externEffects env (· == W) #[W ++ `siteWitness, W ++ `listedNoAttrWitness]
+  unless kw == 3 && badW.size == 2 && badW.contains (W ++ `foreignWitness) &&
+      badW.contains (W ++ `listedNoAttrWitness) do
+    out := out.push s!"witness extern effect: {kw} externs, refused {badW}, expected \
+      [foreignWitness, listedNoAttrWitness]"
+  -- the call sites of a listed pure extern: the run-time site is accepted,
+  -- the closed, literal and doubled ones refused, and nothing else is found
+  ran := ran + 1
+  let sites := pureExternSites (irDeclsIn env (· == W)) (W ++ `siteWitness) #[0, 1] 1
+  let refused := sites.filter (!·.problems.isEmpty) |>.map (·.decl)
+  let wantRefused := #[`closedSiteWitness, `literalSiteWitness, `twiceSiteWitness].map (W ++ ·)
+  unless sites.any (fun s => s.decl == W ++ `goodSiteWitness && s.problems.isEmpty) &&
+      wantRefused.all refused.contains && refused.all wantRefused.contains do
+    out := out.push s!"witness pure extern sites: refused {refused}, expected {wantRefused}"
   -- the pins both ways: a found constant not pinned, a pin no longer found
   let r := reconcile "w" #[`a, `b] #["b", "c"]
   ran := ran + 1
@@ -260,13 +292,26 @@ unsafe def main (args : List String) : IO UInt32 := do
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
   IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.externAdapters.size} foreign-function adapters, {c.enumDecoders.size} enumeration decoders, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
   -- every kernel extern is a `BaseIO` action, so the compiler keeps each call
-  let (kExt, pureExt) := externEffects env image.contains
+  let (kExt, pureExt) := externEffects env image.contains (pureKernelExterns.map (·.1))
   -- a failed derivation is not an empty one
   if kExt == 0 then failures := failures.push "no kernel-image extern read"
   IO.println s!"kernel externs: {kExt}, {pureExt.size} not a BaseIO action"
   for n in pureExt do
     failures := failures.push s!"kernel extern is no BaseIO action: {n} (the compiler may hoist or \
       delete a pure call; give it a BaseIO result)"
+  -- each listed pure extern: present, and every call site in the package's
+  -- compiled IR, inlined copies included, of the shape the list requires
+  let pkgDecls := irDeclsIn env (fun m => m.getRoot == `SeLe4n && m != witnessModule)
+  for (ext, checked, child) in pureKernelExterns do
+    unless env.contains ext && hasNeverExtractAttribute env ext do
+      failures := failures.push s!"listed pure extern {ext} is missing or has no @[never_extract]"
+    let sites := pureExternSites pkgDecls ext checked child
+    -- a failed derivation is not an empty one
+    if sites.isEmpty then failures := failures.push s!"no call site of {ext} read"
+    IO.println s!"pure extern {ext}: {sites.size} call sites"
+    for s in sites do
+      for p in s.problems do
+        failures := failures.push s!"call site of {ext} in {s.decl}: {p}"
   -- no boot builder reachable after boot
   if postBootRoots.isEmpty then failures := failures.push "no post-boot root derived"
   for t in bootStateTypes do

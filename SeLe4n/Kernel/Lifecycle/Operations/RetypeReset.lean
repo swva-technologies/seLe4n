@@ -459,14 +459,35 @@ theorem RetypeResetSteps.refusal {src dst : CSpaceAddr} {req : CarveRequest} {co
     exact (ih (setCapFreeIndex_preserves_objects_invExt hInv)).trans
       (untypedRetypeWindowRefusal_setCapFreeIndex req count hInv hO hL hNC)
 
+/-- **Whether a retype stops after its reset and carves nothing**: the reset
+stopped at a preemption point (`untypedResetPending`), or (WS-UC UC9) the carve
+is built in its range and the reset cleared bytes, which reach memory only at
+the entry's commit (`untypedRetypeResetK`).  The restarted call owes no reset
+once the reset is done (`untypedRetypeStops_of_not_pending`). -/
+noncomputable def untypedRetypeStops (src : CSpaceAddr) (req : CarveRequest) (st : SystemState) :
+    Bool :=
+  (carvesIntoRange req.kindWord && untypedResetClearsRegion src st) ||
+    untypedResetPending src (untypedRetypeReset src st)
+
+/-- **Progress**: a retype whose reset is done does not stop, whatever it
+carves: it carves without resetting again. -/
+theorem untypedRetypeStops_of_not_pending {src : CSpaceAddr} {req : CarveRequest}
+    {st : SystemState} (h : untypedResetPending src st = false) :
+    untypedRetypeStops src req st = false := by
+  unfold untypedRetypeStops
+  rw [untypedResetClearsRegion_of_not_pending h, untypedRetypeReset_of_not_pending h, h]
+  simp
+
 /-- **WS-UC UC8: the retype invocation** — seL4's `invokeUntyped_Retype`: every
 refusal first (`untypedRetypeWindowRefusal`, which reads no byte the reset
 writes), then the reset a capability with no derivation child owes
 (`untypedRetypeReset`), then the window's carves from 0.  A reset that stopped
 at a preemption point commits what it cleared and carves nothing
-(`untypedResetPending`): the specification commits that state, and the
+(`untypedRetypeStops`): the specification commits that state, and the
 compiled arm answers the internal `preempted` with it, so the thread restarts
 the call, which resumes the reset where it stopped (`untypedResetLoopIndex_lt`).
+WS-UC UC9: a carve built in its range stops the same way after a reset that
+cleared bytes, and the restarted call carves.
 An admitted retype through a capability with a child, or whose untyped is
 already reset, is the window (`untypedRetypeInvoke_of_not_pending`). -/
 noncomputable def untypedRetypeInvoke (src dst : CSpaceAddr) (req : CarveRequest) (count : Nat) :
@@ -475,8 +496,7 @@ noncomputable def untypedRetypeInvoke (src dst : CSpaceAddr) (req : CarveRequest
     match untypedRetypeWindowRefusal st src dst req count with
     | some e => .error e
     | none =>
-      if untypedResetPending src (untypedRetypeReset src st) then
-        .ok ((), untypedRetypeReset src st)
+      if untypedRetypeStops src req st then .ok ((), untypedRetypeReset src st)
       else .ok ((), untypedRetypeWindowResult src dst req count (untypedRetypeReset src st))
 
 
@@ -486,8 +506,7 @@ that finished and the window's carves from the state it leaves. -/
 theorem untypedRetypeInvoke_ok {src dst : CSpaceAddr} {req : CarveRequest} {count : Nat}
     {st st' : SystemState} (h : untypedRetypeInvoke src dst req count st = .ok ((), st')) :
     untypedRetypeWindowRefusal st src dst req count = none ∧
-      ((untypedResetPending src (untypedRetypeReset src st) = true ∧
-          st' = untypedRetypeReset src st) ∨
+      ((untypedRetypeStops src req st = true ∧ st' = untypedRetypeReset src st) ∨
         (untypedResetPending src (untypedRetypeReset src st) = false ∧
           st' = untypedRetypeWindowResult src dst req count (untypedRetypeReset src st))) := by
   unfold untypedRetypeInvoke at h
@@ -497,30 +516,29 @@ theorem untypedRetypeInvoke_ok {src dst : CSpaceAddr} {req : CarveRequest} {coun
     rw [hR] at h
     simp only at h
     refine ⟨rfl, ?_⟩
-    cases hP : untypedResetPending src (untypedRetypeReset src st) <;>
+    cases hP : untypedRetypeStops src req st <;>
       simp only [hP, Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq,
         true_and] at h
-    · exact .inr ⟨rfl, h.symm⟩
+    · refine .inr ⟨?_, h.symm⟩
+      unfold untypedRetypeStops at hP
+      simp only [Bool.or_eq_false_iff] at hP
+      exact hP.2
     · exact .inl ⟨rfl, h.symm⟩
 
-/-- **An admitted retype whose untyped owes no reset is the window.** -/
+/-- **An admitted retype whose untyped owes no reset is the window**: the
+progress a restarted call makes once its reset is done. -/
+theorem untypedRetypeInvoke_of_reset_done {src dst : CSpaceAddr} {req : CarveRequest}
+    {count : Nat} {st : SystemState} (hP : untypedResetPending src st = false) :
+    untypedRetypeInvoke src dst req count st = untypedRetypeWindow src dst req count st := by
+  unfold untypedRetypeInvoke untypedRetypeWindow
+  rw [untypedRetypeStops_of_not_pending hP, untypedRetypeReset_of_not_pending hP]
+  rfl
+
+/-- **An admitted retype through a capability with a child is the window.** -/
 theorem untypedRetypeInvoke_of_not_pending {src dst : CSpaceAddr} {req : CarveRequest}
     {count : Nat} {st : SystemState} (hNC : hasCdtChildren st src = true) :
-    untypedRetypeInvoke src dst req count st = untypedRetypeWindow src dst req count st := by
-  have hId : untypedRetypeReset src st = st := by
-    unfold untypedRetypeReset
-    split
-    · split
-      · split
-        · rw [ite_eq_left hNC]
-        · rfl
-      · rfl
-    · rfl
-  have hP : untypedResetPending src st = false := by
-    unfold untypedResetPending; split <;> simp [hNC]
-  unfold untypedRetypeInvoke untypedRetypeWindow
-  rw [hId, hP]
-  rfl
+    untypedRetypeInvoke src dst req count st = untypedRetypeWindow src dst req count st :=
+  untypedRetypeInvoke_of_reset_done (by unfold untypedResetPending; split <;> simp [hNC])
 
 /-- A reset leaves the id pools. -/
 theorem RetypeResetSteps.idPools {src : CSpaceAddr} {st st' : SystemState}
