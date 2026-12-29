@@ -136,9 +136,19 @@ What each tier is for:
 |------|--------|---------------------|
 | 0 | `test_tier0_hygiene.sh` | Is the tree well-formed? (code gates: naming, versions, website links, staging partition, axioms, TLBI discipline, cross-target config, de-threading) |
 | 1 | `test_tier1_build.sh` | Does everything compile, including staged modules? — and, through `test_lean_boundary_layout.sh`, does the compiled Lean place every word of the boundary contexts where the HAL reads it? |
-| 2 | `test_tier2_trace.sh`, `_determinism.sh`, `_negative.sh`, `test_ticket_lock_oracle.sh` | Does the kernel produce the fixture trace, deterministically, and reject bad states? Does the deployed ticket lock agree with its Lean model? |
+| 2 | `test_tier2_trace.sh`, `_determinism.sh`, `_negative.sh`, `test_ticket_lock_oracle.sh`, `test_boot_table_oracle.sh` | Does the kernel produce the fixture trace, deterministically, and reject bad states? Does the deployed ticket lock agree with its Lean model? Do the Rust boot-table builder and the Lean boot tables agree word for word? |
 | 3 | `test_tier3_invariant_surface.sh` | Do the named theorems, invariants and code shapes still exist? |
 | 4 | `test_tier4_smp_bootcheck.sh`, `_nightly_candidates.sh` | SMP acceptance under QEMU — the bring-up and the in-image exercisers execute on both images, on rpi5_machine's `raspi5b` and then on `virt` (WS-BP BP8.4, WS-RB RB2–RB3), and so does the PE-withheld boot (RB5), the per-core counter check on the Lean-linked one alone (BP8.5); the eight gates that need a user program report NOT RUN until SM10's root task |
+
+The boot-table oracle (`test_boot_table_oracle.sh`, run by `test_smoke.sh` and
+in CI's smoke lane) builds the boot translation tables with the Rust builder
+for each layout, on both boards, and holds every entry of every table to
+`BootTranslation.bootTableWord`, the Lean function the Lean-linked image fills
+its tables from before translation is on.  It runs fixed and pseudo-random
+layouts, and the layout of each linked kernel ELF named in
+`SELE4N_BOOT_TABLE_ELFS`; an altered word and a dropped word must both fail.
+Building `boot_translation_audit` fails unless the code that Lean export
+reaches is words alone: no allocation and no constant an initializer sets.
 
 The ticket-lock oracle (`test_ticket_lock_oracle.sh`, run by `test_smoke.sh`
 and in CI's smoke lane) **drives** the deployed `TicketLock` (the kernel-entry

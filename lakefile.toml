@@ -216,6 +216,19 @@ root = "tests.RwLockSuite"
 name = "ticket_lock_oracle"
 root = "tests.TicketLockOracle"
 
+# The boot-table oracle's Lean half: holds the Rust boot-table builder's words,
+# read on stdin, to `BootTranslation.bootTableWord` (scripts/test_boot_table_oracle.sh).
+[[lean_exe]]
+name = "boot_table_oracle"
+root = "tests.BootTableOracle"
+
+# The boot table seam audit: building it fails unless the code
+# `lean_boot_table_word` reaches is words alone (no allocation, no constant an
+# initializer sets), the seam the HAL calls before Lean is initialized.
+[[lean_exe]]
+name = "boot_translation_audit"
+root = "tests.BootTranslationAudit"
+
 # WS-SM SM2.C-defer D-1..D-4: deferred-completion test suite.
 # Surface anchors + decidable examples + runtime assertions for the
 # Execution / Reachable infrastructure, writerWaitDepth, append/drop

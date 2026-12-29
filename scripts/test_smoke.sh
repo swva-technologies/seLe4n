@@ -33,5 +33,6 @@ run_check "BUILD" lake build SeLe4n.Platform.Sim.Contract
 run_check "META" "${SCRIPT_DIR}/test_rust.sh"
 # The deployed Rust ticket lock against the Lean specification, trace by trace.
 run_check "META" "${SCRIPT_DIR}/test_ticket_lock_oracle.sh"
+run_check "META" "${SCRIPT_DIR}/test_boot_table_oracle.sh"
 
 finalize_report

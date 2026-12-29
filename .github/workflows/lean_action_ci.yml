@@ -240,8 +240,8 @@ jobs:
       - name: Run Tier 2 negative-state checks
         run: ./scripts/ci_capture_timing.sh smoke-negative ./scripts/test_tier2_negative.sh
 
-      # The ticket-lock oracle drives the deployed Rust lock, so this lane
-      # needs the same pinned Rust toolchain as the Rust job.
+      # The ticket-lock and boot-table oracles build Rust, so this lane needs
+      # the same pinned Rust toolchain as the Rust job.
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31 # master
         with:
@@ -249,6 +249,9 @@ jobs:
 
       - name: Run the ticket-lock oracle (deployed Rust lock against the Lean specification)
         run: ./scripts/ci_capture_timing.sh smoke-ticket-lock ./scripts/test_ticket_lock_oracle.sh
+
+      - name: Run the boot-table oracle (Rust builder against the Lean boot tables, both boards)
+        run: ./scripts/ci_capture_timing.sh smoke-boot-tables ./scripts/test_boot_table_oracle.sh
 
       - name: Upload trace fixture diagnostics on failure
         if: failure()
