@@ -9,17 +9,16 @@ before the binding can be called validated.
 `./scripts/test_lean_aarch64_archive.sh` builds `sele4n-kernel` with the Lean
 kernel linked in and `./scripts/build_rpi5_image.sh` cuts `kernel8.img` +
 `config.txt` to `.lake/build/rpi5-image/`; CI publishes them as the
-`rpi5-kernel-image` artifact.  What has not run yet is a **boot** of that
-image (WS-BP BP8): QEMU ships no machine that models the BCM2712 the image
-programs, and the first board boot is BP8.6.  The procedures below are
-therefore still the contract those runs will be held to, and two things the
-`v0.36.2` audit found must be read before the first one: the binding refuses
-every real board's firmware memory account until plan row BP7.10 derives the
-deployment's RAM from it, and on the Lean-linked image the Phase-7 topology
-refusal halts the system unless every declared PE serves the kernel — so
-`smp_enabled=false` and `smp_max_cores` below the binding's four are not a
-partial bring-up on that image but a halt (they remain a partial bring-up on
-the HAL-only image, which links no Lean kernel).
+`rpi5-kernel-image` artifact.  Since WS-RB (v0.37.30) every PR boots that
+image on rpi5_machine's `raspi5b`, an emulated BCM2712, to every core's first
+idle dispatch (`scripts/test_qemu.sh --lean-kernel`).  What the emulator
+cannot show is the silicon — the real firmware's device tree and RAM account,
+and the cores' own timing, caches and memory ordering — and that is the board
+boot, WS-BP BP8.6, run on the bench in §3.4.  On the Lean-linked image the
+Phase-7 topology refusal halts the system unless every declared PE serves the
+kernel, so `smp_enabled=false` and `smp_max_cores` below the binding's four
+are not a partial bring-up on that image but a halt (they remain a partial
+bring-up on the HAL-only image, which links no Lean kernel).
 
 The Lean kernel + Rust HAL build, link, and pass every host unit test
 without any of the steps below.  These steps verify that the **emitted
@@ -117,28 +116,76 @@ themselves are detect-and-warn only):
 Run this script once on a new development machine; it is idempotent
 and skips any tool that is already installed.
 
-### 3.3 Hardware: Raspberry Pi 5 board (optional but recommended)
+### 3.3 Hardware: Raspberry Pi 5 board
 
-For maximum confidence (real silicon validation):
-
-- **Board**: Raspberry Pi 5 (BCM2712, Cortex-A76 ×4, 4 GiB+ RAM).
-- **Storage**: a microSD card (≥ 8 GiB) flashed with the seLe4n
-  bootloader image.
-- **Console**: PL011 UART (GPIO14/15 at 115200 8N1) connected to a
-  USB-to-serial adapter on the host.
-- **Power**: 27 W USB-C PD (Pi 5 official supply).
+- **Board**: Raspberry Pi 5 (BCM2712, Cortex-A76 ×4, 4 GiB+ RAM), on wired
+  Ethernet.
+- **Console**: the kernel's console is the BCM2712's own PL011 debug UART at
+  `0x10_7D00_1000` (`BoardMap::RPI5.uart_base`, `rust/sele4n-hal/src/board.rs`),
+  which the Pi 5 brings out on the **3-pin JST-SH connector marked UART,
+  between the two micro-HDMI ports** — not GPIO14/15, which are RP1's UART
+  behind PCIe and which the kernel never drives.  115200 8N1, 3.3 V.  The
+  Raspberry Pi Debug Probe plugs straight in; any 3.3 V USB-UART adapter works
+  through a JST-SH pigtail, wired to Raspberry Pi's debug connector
+  specification (pins counted from the board's side): adapter TX → pin 1 (the
+  board's RX), GND → pin 2, adapter RX → pin 3 (the board's TX), VCC
+  unconnected.
+- **Power**: the official 27 W USB-C supply, through a Shelly smart plug
+  (Gen2+ RPC API) so the bench can power-cycle a board that hangs.
 
 The deployable image (`kernel8.img` + `config.txt`) is built by
 `./scripts/build_rpi5_image.sh` (WS-BP BP5.3, v0.36.2) from the
 `sele4n-kernel` binary the Lean archive lane links under `link.ld`
 (`rust/sele4n-hal/src/bin/sele4n_kernel.rs`, `--features
 hw_target,kernel_image`); `cargo build -p sele4n-hal` alone still produces
-only the HAL's `.rlib`.  Copy the two files to the SD card's boot partition
-and boot the board — the first time that is done is WS-BP BP8.6, after BP7.10
-has made the binding accept the firmware's memory account.  All Section 2
-tests
-that require real silicon (TLB coherence, OSH multi-cluster,
-PMCCNTR_EL0 timing) execute on this path.
+only the HAL's `.rlib`.  The firmware loads it beside the Raspberry Pi 5
+device tree, `bcm2712-rpi-5-b.dtb`.  All Section 2 tests that require real
+silicon (TLB coherence, OSH multi-cluster, PMCCNTR_EL0 timing) execute on this
+path.
+
+### 3.4 The bench: the board driven from the computer beside it
+
+The board runs the kernel bare metal, so the run is driven from a computer
+beside it.  The board network-boots from that computer, prints on its debug
+UART into it, and is powered through the plug, so a run needs nobody at the
+board and never writes its SD card.  Three scripts, each of which previews
+what it would change before it changes anything:
+
+```bash
+# Once, on the computer (RHEL 10 and relatives: dnf, firewalld, SELinux enforcing):
+# tftp-server, a firewalld zone admitting TFTP from the board's address alone,
+# /var/lib/tftpboot/sele4n owned by the user, dialout, and the settings file.
+./scripts/rpi5_bench_host_setup.sh plan  --pi-address IP --plug-address IP
+./scripts/rpi5_bench_host_setup.sh apply --pi-address IP --plug-address IP
+./scripts/rpi5_bench_host_setup.sh status        # each step, a TFTP probe, the plug
+./scripts/rpi5_bench_host_setup.sh undo          # reverses only what apply changed
+
+# Once, on the board under Raspberry Pi OS: network boot first, from the computer.
+./scripts/rpi5_bench_eeprom.sh plan  --server COMPUTER-IP
+./scripts/rpi5_bench_eeprom.sh apply --server COMPUTER-IP   # then reboot the board
+./scripts/rpi5_bench_eeprom.sh undo
+
+# Each run, on the computer:
+./scripts/rpi5_bench.sh fetch COMMIT DIR   # CI's rpi5-kernel-image for COMMIT (needs gh)
+./scripts/rpi5_bench.sh stage DIR          # kernel8.img, config.txt, the device tree
+./scripts/rpi5_bench.sh boot               # power-cycle, capture, judge the log
+./scripts/rpi5_bench.sh release            # the board boots its own SD card again
+```
+
+`boot` holds the board's serial log to `boot_log_check`
+(`scripts/boot_log_lib.sh`), the same check `scripts/test_qemu.sh` holds the
+emulated `raspi5b` boot to: the fixture's boot-core fragments in order, the
+board's banner, the EL2 entry and SMC conduit, every core's readiness and first
+idle dispatch, no fatal line, and the install/release/census relations.  The
+device tree is the one the emulated board boots with: the Raspberry Pi firmware
+release rpi5_machine's `scripts/firmware` pins by SHA-256, at the rpi5_machine
+commit `scripts/setup_rpi5_machine.sh --commit` names.  The bench adds one line
+to its copy of `config.txt`, `uart_2ndstage=1`, and the EEPROM change sets
+`BOOT_UART=1`, so a board that never reaches the kernel shows where its boot
+stopped.  Settings (the board's and the plug's addresses, the serial adapter,
+the plug's password if any) live in `~/.config/sele4n/rpi5-bench.conf`, mode
+600, outside the repository.  `./scripts/rpi5_bench.sh self-test` (Tier 0)
+runs a whole bench run against a fake plug and a pseudo-terminal UART.
 
 ---
 
@@ -151,11 +198,10 @@ and emits the canonical `dsb ishst → dc cvac → dsb ish → tlbi → dsb ish
 → isb → ic iallu` sequence, subsequent instruction fetches must see
 the new mapping.
 
-**Procedure** (the script currently **self-skips** — the image exists since
-BP5, but no QEMU machine models the BCM2712 it programs, and the script is a
-stub registered as SM10.3.14 in `docs/planning/SMP_RELEASE_CLOSURE_PLAN.md`
-until WS-BP BP8.1 supplies the machine — so the steps below describe the run
-once it is wired):
+**Procedure** (the script currently **self-skips**: it is a stub registered
+as SM10.3.14 in `docs/planning/SMP_RELEASE_CLOSURE_PLAN.md`, and the image and
+the emulated board it needs now exist (WS-BP BP5, WS-RB), so the steps below
+describe the run once it is wired):
 
 ```bash
 # 1. Boot the kernel under QEMU with virt machine (8 GB RAM).

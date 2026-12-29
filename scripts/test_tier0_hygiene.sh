@@ -472,6 +472,11 @@ run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_kernel_image_survivors.py" --se
 # `config.txt` and a synthetic image, broken one at a time with both files
 # kept present and well-formed.
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/rpi5_boot_files.py" --self-test
+# WS-BP BP8.6: the Raspberry Pi 5 bench, end to end against a fake plug and a
+# pseudo-terminal UART: a passing boot, then each way a run must fail (a core
+# that never dispatches, a fatal line, an unreachable or password-protected
+# plug, a foreign config key, nothing staged).  The board itself is the bench's.
+run_check "HYGIENE" "${SCRIPT_DIR}/rpi5_bench.sh" self-test
 run_check "HYGIENE" python3 "${SCRIPT_DIR}/kernel_image_report.py" --self-test
 
 # WS-RR RR1.9: the TLBI broadcast discipline `SMP_RUST_HAL_PLAN.md` §4.4

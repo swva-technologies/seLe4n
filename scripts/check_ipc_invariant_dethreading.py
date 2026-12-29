@@ -334,6 +334,9 @@ MACHINERY_PINS = {
     ("SeLe4n/Kernel/WritesStage/Kept.lean", "syntax"): 1,
     ("SeLe4n/Kernel/WritesStage/Kept.lean", "macro"): 3,
     ("SeLe4n/Kernel/WritesStage/Kept.lean", "macro_rules"): 2,
+    ("SeLe4n/Kernel/WritesStage/RefusalKept.lean", "syntax"): 2,
+    ("SeLe4n/Kernel/WritesStage/RefusalKept.lean", "macro"): 1,
+    ("SeLe4n/Kernel/WritesStage/RefusalKept.lean", "macro_rules"): 8,
     ("SeLe4n/Kernel/WritesStage/IpcKept.lean", "macro_rules"): 94,
     ("SeLe4n/Kernel/WritesStage/SchedulingPoint.lean", "macro"): 2,
     # The ledger bound's own tactics: `ledger_step` rules for the kernel steps'

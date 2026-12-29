@@ -2851,7 +2851,7 @@ private def runFinalDeleteRetireChecks : IO Unit := do
       assertBool "the unassigned root is retired and unrecorded"
         ((rootAt st1 980).isNone && !recordsChildAt st1 carveUt 980)
       let owed := (Architecture.decodeLedger st1.physicalWrites.bytes
-        st1.physicalWrites.count).drop st.physicalWrites.count
+        st1.physicalWrites.count.toNat).drop st.physicalWrites.count.toNat
       assertBool "and its delete owes no ASID invalidation"
         (owed.all fun w => w.1 != 2)
   -- A child untyped that still records a frame goes with its capability,

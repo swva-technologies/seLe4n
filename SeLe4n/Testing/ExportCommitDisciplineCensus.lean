@@ -15,6 +15,7 @@ import Lean.Elab.Command
 -- would read as absent and this census would pass vacuously about it.
 import SeLe4n
 import SeLe4n.Platform.Staged
+import SeLe4n.Platform.LedgerRun
 -- WS-ZA ZA5.13: the allocation exerciser's library (`SeLe4nExerciser`),
 -- outside `SeLe4n.lean`'s closure so the shipped images do not carry it; its
 -- boot entries are symbols of the exerciser images' archive, so they are in this
@@ -381,6 +382,68 @@ private def censusWitnessNoCommit : BaseIO Unit := do
   let _ ← SeLe4n.Platform.FFI.getKernelState
   pure ()
 
+/-! ## Every commit is a counted commit
+
+`Platform.LedgerRun` proves that every state the kernel reference holds owes no
+physical write and that every commit hands the HAL at most its entry's bound.
+Its `LedgerCommit` and `LedgerRun.boot` constructors are the commit closures,
+each written over the step it runs.  This half of the census ties the two: for
+every state-committing seam, the steps it reaches among those the
+constructors are written over must be exactly the ones recorded for it, and
+each recorded constructor's statement must name its step.  A new seam, or a
+seam that starts running a step no constructor covers, fails here. -/
+
+/-- Each counted commit: the constructor that states it, and the step it is
+written over. -/
+def ledgerCommitForms : List (Name × Name) :=
+  [ (``SeLe4n.Platform.LedgerCommit.timer, ``SeLe4n.Kernel.timerTickBracket)
+  , (``SeLe4n.Platform.LedgerCommit.reschedule, ``SeLe4n.Kernel.rescheduleBracket)
+  , (``SeLe4n.Platform.LedgerCommit.interrupt, ``SeLe4n.Kernel.interruptBracket)
+  , (``SeLe4n.Platform.LedgerCommit.fault, ``SeLe4n.Kernel.faultEntryStepState)
+  , (``SeLe4n.Platform.LedgerCommit.unknownSyscall, ``SeLe4n.Kernel.unknownSyscallEntryStepState)
+  , (``SeLe4n.Platform.LedgerCommit.syscall,
+      ``SeLe4n.Kernel.syscallDispatchCrossCoreBracketedStepWords)
+  , (``SeLe4n.Platform.LedgerCommit.fpAccess, ``SeLe4n.Kernel.Architecture.fpAccessStateOnCore)
+  , (``SeLe4n.Platform.LedgerCommit.fpTake, ``SeLe4n.Kernel.Concurrency.fpTakeOwnerCell)
+  , (``SeLe4n.Platform.LedgerCommit.fpRelease, ``SeLe4n.Kernel.Architecture.fpReleaseOnCore)
+  , (``SeLe4n.Platform.LedgerRun.boot, ``SeLe4n.Platform.Boot.drainBootPhysicalWrites) ]
+
+/-- Every state-committing seam with the counted commits it runs. -/
+def ledgerCommitRegistry : List (Name × List Name) :=
+  let fp := [``SeLe4n.Platform.LedgerCommit.fpTake, ``SeLe4n.Platform.LedgerCommit.fpRelease]
+  [ (`SeLe4n.Kernel.syscallDispatchCrossCoreEntry, [``SeLe4n.Platform.LedgerCommit.syscall] ++ fp)
+  , (`SeLe4n.Kernel.perCoreTimerTickEntry, [``SeLe4n.Platform.LedgerCommit.timer] ++ fp)
+  , (`SeLe4n.Kernel.perCoreRescheduleEntry, [``SeLe4n.Platform.LedgerCommit.reschedule] ++ fp)
+  , (`SeLe4n.Kernel.secondaryKernelMain, [``SeLe4n.Platform.LedgerCommit.reschedule] ++ fp)
+  , (`SeLe4n.Kernel.interruptEntry, [``SeLe4n.Platform.LedgerCommit.interrupt] ++ fp)
+  , (`SeLe4n.Kernel.faultEntry, [``SeLe4n.Platform.LedgerCommit.fault] ++ fp)
+  , (`SeLe4n.Kernel.unknownSyscallEntry, [``SeLe4n.Platform.LedgerCommit.unknownSyscall] ++ fp)
+  , (`SeLe4n.Kernel.fpAccessEntry, [``SeLe4n.Platform.LedgerCommit.fpAccess] ++ fp)
+  , (`SeLe4n.Platform.RPi5.kernelMain, [``SeLe4n.Platform.LedgerRun.boot])
+  , (`SeLe4n.Platform.QemuVirt.kernelMain, [``SeLe4n.Platform.LedgerRun.boot])
+  , (`SeLe4n.Platform.QemuVirt.exerciserKernelMain, [``SeLe4n.Platform.LedgerRun.boot])
+  , (`SeLe4n.Platform.RPi5.exerciserKernelMain, [``SeLe4n.Platform.LedgerRun.boot]) ]
+
+/-- Why seam `n`'s recorded counted commits are not the ones it runs; `[]`
+when they are.  The commits it runs are the forms whose step it reaches; each
+recorded constructor's statement must name its step. -/
+def ledgerCommitViolations (env : Environment) (n : Name) (recorded : List Name) : List String :=
+  let reached := ledgerCommitForms.filterMap fun (k, step) =>
+    if reachesAny env [step] n then some k else none
+  let missing := reached.filter (fun k => !recorded.contains k)
+  let extra := recorded.filter (fun k => !reached.contains k)
+  let unnamed := recorded.filter fun k =>
+    match ledgerCommitForms.lookup k, env.find? k with
+    | some step, some info => !info.type.getUsedConstants.contains step
+    | _, _ => true
+  (if missing.isEmpty then [] else
+    [s!"`{n}` runs the step of {missing}, and its record does not list it"]) ++
+  (if extra.isEmpty then [] else
+    [s!"`{n}` is recorded as running {extra}, and does not reach its step"]) ++
+  (if unnamed.isEmpty then [] else
+    [s!"{unnamed}, recorded for `{n}`, is not a counted commit whose statement names its step"]) ++
+  (if reached.isEmpty then [s!"`{n}` commits kernel state through no counted commit"] else [])
+
 /-! ## Every export returns `BaseIO` of `Unit` or of a C scalar
 
 Post-BP4.5 ABI audit.  The C a Lean `@[export]` compiles to is decided by its
@@ -514,6 +577,25 @@ run_cmd Command.liftTermElabM do
     let violations := disciplineViolations env n d
     unless violations.isEmpty do
       throwError "export-commit census: {violations}"
+  -- Every commit is a counted commit: the witnesses first, then the seams.
+  for (k, step) in ledgerCommitForms do
+    unless (env.find? k).isSome && (env.find? step).isSome do
+      throwError "ledger census: `{k}` or `{step}` is not a declaration of this environment"
+  if (ledgerCommitViolations env ``censusWitnessBareCommit []).isEmpty then
+    throwError "ledger census: a commit through no counted commit was ACCEPTED"
+  if (ledgerCommitViolations env ``censusWitnessBareCommit
+      [``SeLe4n.Platform.LedgerCommit.timer]).isEmpty then
+    throwError "ledger census: a seam recorded as running a step it does not reach was accepted"
+  if (ledgerCommitViolations env `SeLe4n.Kernel.perCoreTimerTickEntry
+      [``SeLe4n.Platform.LedgerCommit.fpTake, ``SeLe4n.Platform.LedgerCommit.fpRelease]).isEmpty then
+    throwError "ledger census: a seam whose record leaves out a step it runs was accepted"
+  let ledgerMismatches := reconciliationViolations derived (ledgerCommitRegistry.map (·.1))
+  unless ledgerMismatches.isEmpty do
+    throwError "ledger census: {ledgerMismatches}"
+  for (n, ks) in ledgerCommitRegistry do
+    let violations := ledgerCommitViolations env n ks
+    unless violations.isEmpty do
+      throwError "ledger census: {violations}"
   -- Post-BP4.5 ABI audit: every export returns `Unit` or a C scalar.
   let typeOf (n : Name) : MetaM Expr := do
     match env.find? n with
