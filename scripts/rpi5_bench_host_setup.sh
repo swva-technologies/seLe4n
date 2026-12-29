@@ -151,14 +151,34 @@ zone_done() {
     grep -Eq "^  sources: ${PI_ADDRESS//./\\.}(/32)?$" <<< "${info}" \
         && grep -Eq "^  services: tftp$" <<< "${info}"
 }
+# Undo deletes the zone, so setup changes only a zone it created: one this
+# computer already had under that name is reported and left alone.  Its own
+# zone is brought back to the board's address and TFTP alone (the board's
+# address may have changed since).
 zone_apply() {
-    if ! fw --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -qx "${ZONE}"; then
+    local created=0 info item
+    if fw --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -qx "${ZONE}"; then
+        grep -qx zone "${CHANGES}" 2>/dev/null \
+            || die "this computer already has a firewalld zone ${ZONE} that this setup did not create; see it with \`sudo firewall-cmd --permanent --info-zone=${ZONE}\`, remove or rename it, and run again"
+        info=$(fw --permanent --info-zone="${ZONE}")
+        local -a items
+        read -r -a items <<< "$(sed -n 's/^  sources: //p' <<< "${info}")"
+        for item in "${items[@]}"; do
+            [[ "${item}" == "${PI_ADDRESS}/32" || "${item}" == "${PI_ADDRESS}" ]] \
+                || run_sudo firewall-cmd --permanent --zone="${ZONE}" --remove-source="${item}"
+        done
+        read -r -a items <<< "$(sed -n 's/^  services: //p' <<< "${info}")"
+        for item in "${items[@]}"; do
+            [[ "${item}" == tftp ]] || run_sudo firewall-cmd --permanent --zone="${ZONE}" --remove-service="${item}"
+        done
+    else
         run_sudo firewall-cmd --permanent --new-zone="${ZONE}"
+        created=1
     fi
     run_sudo firewall-cmd --permanent --zone="${ZONE}" --add-source="${PI_ADDRESS}/32"
     run_sudo firewall-cmd --permanent --zone="${ZONE}" --add-service=tftp
     run_sudo firewall-cmd --reload
-    record zone
+    if (( created == 1 )); then record zone; fi
 }
 # An undo function runs on the left of `||`, where errexit is off, so each one
 # chains its commands with `&&`: a failed step fails the change and keeps it.
@@ -169,6 +189,9 @@ zone_undo() {
 
 dir_done() {
     [[ -d "${TFTP_DIR}" && -O "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] || return 1
+    # The TFTP server reads as another user (`nobody`), so others must be able
+    # to list and enter the directory.
+    [[ -n "$(find "${TFTP_DIR}" -maxdepth 0 -perm -o=rx)" ]] || return 1
     if selinux_enabled; then
         stat -c %C "${TFTP_DIR}" | grep -q ':tftpdir_t:' || return 1
     fi

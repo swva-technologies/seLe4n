@@ -117,7 +117,10 @@ plug_rpc() {
     need_setting PLUG_ADDRESS
     local url="http://${PLUG_ADDRESS}/rpc/${method}${query:+?${query}}"
     if [[ -n "${PLUG_PASSWORD}" ]]; then
-        printf 'user = "admin:%s"\n' "${PLUG_PASSWORD}" \
+        # Inside a curl config file's double quotes, \ and " are escaped.
+        local password="${PLUG_PASSWORD//\\/\\\\}"
+        password="${password//\"/\\\"}"
+        printf 'user = "admin:%s"\n' "${password}" \
             | curl --fail --silent --show-error --max-time 10 --digest -K - -- "${url}"
     else
         curl --fail --silent --show-error --max-time 10 -- "${url}"
@@ -269,8 +272,19 @@ fetch() {
     [[ "${commit}" =~ ^[0-9a-f]{40}$ ]] || die "fetch takes a full 40-character commit"
     [[ -n "${dir}" && ! -e "${dir}" ]] || die "fetch takes a directory that does not exist yet"
     command -v gh > /dev/null || die "fetch needs the GitHub CLI (gh), signed in"
-    id=$(gh api "repos/swva-technologies/seLe4n/actions/artifacts?name=rpi5-kernel-image&per_page=100" \
-        --jq ".artifacts[] | select(.workflow_run.head_sha == \"${commit}\" and (.expired | not)) | .id" | head -n 1)
+    # Page by page, newest first, until COMMIT's artifact or an empty page.
+    local page=1 listing count
+    id=""
+    while [[ -z "${id}" ]]; do
+        listing=$(gh api "repos/swva-technologies/seLe4n/actions/artifacts?name=rpi5-kernel-image&per_page=100&page=${page}" \
+            --jq "(.artifacts | length), (.artifacts[] | select(.workflow_run.head_sha == \"${commit}\" and (.expired | not)) | .id)") \
+            || die "could not list the rpi5-kernel-image artifacts"
+        count=$(head -n 1 <<< "${listing}")
+        id=$(sed -n 2p <<< "${listing}")
+        [[ "${count}" =~ ^[0-9]+$ ]] || die "the artifact listing did not parse"
+        (( count > 0 && page < 100 )) || break
+        page=$((page + 1))
+    done
     [[ -n "${id}" ]] || die "no unexpired rpi5-kernel-image artifact for ${commit}"
     archive=$(mktemp)
     gh api "repos/swva-technologies/seLe4n/actions/artifacts/${id}/zip" > "${archive}"
@@ -560,7 +574,10 @@ self_test() {
     # lays out the image job's files, and one with an entry it does not upload.
     mkdir -p "${work}/bin"
     # shellcheck disable=SC2016 # the stand-in expands these, not this shell
-    printf '#!/bin/sh\ncase "$*" in *"/zip"*) cat "$FAKE_ARCHIVE" ;; *) echo 1 ;; esac\n' > "${work}/bin/gh"
+    # Its listing answers the --jq projection fetch asks for: page 1 holds two
+    # other commits' artifacts, page 2 one, the commit's (id 1), and page 3 is
+    # empty -- so a fetch that reads one page only finds nothing.
+    printf '#!/bin/sh\ncase "$*" in *"/zip"*) cat "$FAKE_ARCHIVE" ;; *"&page=1 "*) echo 2 ;; *"&page=2 "*) printf "1\\n1\\n" ;; *) echo 0 ;; esac\n' > "${work}/bin/gh"
     chmod +x "${work}/bin/gh"
     python3 -I -c '
 import sys, zipfile
