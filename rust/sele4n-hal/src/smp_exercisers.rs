@@ -18219,7 +18219,9 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         .iter()
         .all(|step| heap_allocations_round_trip(step, which) == Some(true));
     let after = read();
-    let region_cells = crate::carve::built_totals().1.wrapping_sub(region_cells_before);
+    let region_cells = crate::carve::built_totals()
+        .1
+        .wrapping_sub(region_cells_before);
     let region_freed = crate::carve::region_frees().wrapping_sub(region_freed_before);
     if ok {
         ok = rest
@@ -28489,11 +28491,16 @@ fn revoke_mapped_failed(why: &str) -> bool {
 /// through its cell after the commit (the measured carve's own readout).
 #[cfg(feature = "hw_target")]
 fn revoke_mapped_then_carve(which: &str) -> bool {
-    use crate::shootdown::{acked_gen_in_slice, current_generation_in, SHOOTDOWN_ACK, SHOOTDOWN_OPS};
+    use crate::shootdown::{
+        acked_gen_in_slice, current_generation_in, SHOOTDOWN_ACK, SHOOTDOWN_OPS,
+    };
     if !REVOKED_SETUP
         .iter()
         .all(|step| unmeasured_success(step, "the untyped, frame or copy was not set up"))
-        || !unmeasured_all(&MOVE_SETUP_PAGE[..6], "the user window's tables were not set up")
+        || !unmeasured_all(
+            &MOVE_SETUP_PAGE[..6],
+            "the user window's tables were not set up",
+        )
         || !unmeasured(&REVOKED_MAP, "the frame's copy was not mapped")
     {
         return false;
@@ -28557,7 +28564,10 @@ fn revoke_mapped_then_carve(which: &str) -> bool {
     REVOKED_TEARDOWN
         .iter()
         .all(|step| unmeasured_success(step, "the endpoint or the untyped was not deleted"))
-        && unmeasured_all(&MOVE_TEARDOWN[6..], "the user window's tables were not taken down")
+        && unmeasured_all(
+            &MOVE_TEARDOWN[6..],
+            "the user window's tables were not taken down",
+        )
 }
 
 /// The value the first remote thread leaves in `d0` before core 0 deletes it.
@@ -29213,7 +29223,8 @@ fn heap_allocations_round_trip_at(
     // it (`untypedRetypeResetK`); the re-issued call owes no reset and carves.
     // One user syscall, so one reading across both calls.
     let mut restarts = 0u32;
-    while trip.syscall == UNTYPED_RETYPE && matches!(outcome, Dispatched::Restarted) && restarts < 2 {
+    while trip.syscall == UNTYPED_RETYPE && matches!(outcome, Dispatched::Restarted) && restarts < 2
+    {
         restarts += 1;
         let (o, _, a, r) = dispatch_round_trip_at(trip, pc);
         outcome = o;

@@ -70,7 +70,10 @@ pub fn last_built_base() -> u64 {
 #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
 pub fn built_totals() -> (u64, u64) {
     use core::sync::atomic::Ordering;
-    (BUILT.load(Ordering::Relaxed), BUILT_CELLS.load(Ordering::Relaxed))
+    (
+        BUILT.load(Ordering::Relaxed),
+        BUILT_CELLS.load(Ordering::Relaxed),
+    )
 }
 
 #[cfg(feature = "hw_target")]
@@ -123,7 +126,10 @@ pub unsafe extern "C" fn sele4n_build_carved_object(
         let cells = crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX);
         BUILT.fetch_add(1, Ordering::Relaxed);
         LAST_BUILT_BASE.store(base, Ordering::Relaxed);
-        BUILT_CELLS.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| Some(c.saturating_add(cells)))
+        BUILT_CELLS
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| {
+                Some(c.saturating_add(cells))
+            })
             .ok();
     }
     built

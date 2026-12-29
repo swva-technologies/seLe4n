@@ -2130,6 +2130,8 @@ INDIRECT_PRIMITIVES = {
     ("SeLe4n/Model/ObjectStore.lean", "erase"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "findsKey"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertCellNoResize"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertCellNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,
