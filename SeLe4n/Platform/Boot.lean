@@ -1192,7 +1192,7 @@ def objectBudgetRespected (config : PlatformConfig) : Bool :=
 def objectBudgetBootError : String :=
   "boot: platform config leaves no object-index room for the boot VSpace root, the " ++
     "per-core idle threads and the interrupt nodes " ++
-    "(initialObjects + 1 + numCores + the line capacity must not exceed maxObjects) " ++
+    "(initialObjects + 1 + maxCoreCount + the line capacity must not exceed maxObjects) " ++
     "(PR #889 review rounds 18 and 19)"
 
 /-- The first conjunct's diagnostic. -/

@@ -1575,8 +1575,11 @@ theorem separationBoundary_le (upperDomainBase : Nat) :
   simp only [separationBoundary]; omega
 
 /-- WS-RR RR5.1: the index of the upper-domain witness — the boundary itself,
-    lifted past the kernel's reserved ids (the idle threads and, above them,
-    the interrupt nodes) when the boundary falls inside them.
+    lifted past the kernel's reserved ids (the interrupt nodes and, above them,
+    the idle threads' window at its largest, `maxCoreCount` cores) when the
+    boundary falls inside them.  The window, not today's count, because the
+    boot's configuration checks refuse any object in the window whatever the
+    count (`isIdleWindowThreadId`).
 
     Any index at or above the boundary is in the upper domain
     (`separationBoundary_le_upperWitnessIndex`), so the witness stays separated
@@ -1587,7 +1590,7 @@ theorem separationBoundary_le (upperDomainBase : Nat) :
     the guard refuses. -/
 def upperWitnessIndex (upperDomainBase : Nat) : Nat :=
   max (separationBoundary upperDomainBase)
-    (idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores)
+    (idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount)
 
 theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
     separationBoundary upperDomainBase ≤ upperWitnessIndex upperDomainBase :=
@@ -1597,8 +1600,7 @@ theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
 theorem upperWitnessIndex_lt (upperDomainBase : Nat) :
     upperWitnessIndex upperDomainBase < 2 ^ 64 := by
   have := separationBoundary_le upperDomainBase
-  have := SeLe4n.Kernel.Concurrency.numCores_lt_word32
-  simp only [upperWitnessIndex, idleThreadIdBase]
+  simp only [upperWitnessIndex, idleThreadIdBase, SeLe4n.Kernel.Concurrency.maxCoreCount]
   omega
 
 /-- WS-RR RR5.1: the upper witness is admissible for every boundary. -/
@@ -1606,6 +1608,7 @@ theorem separationWitnessAdmissible_upperWitnessIndex (upperDomainBase : Nat) :
     separationWitnessAdmissible (SeLe4n.ThreadId.ofNat (upperWitnessIndex upperDomainBase)) = true := by
   rw [separationWitnessAdmissible_iff, SeLe4n.ThreadId.toNat,
     SeLe4n.ThreadId.val_ofNat (upperWitnessIndex_lt upperDomainBase)]
+  have := SeLe4n.Kernel.Concurrency.numCores_le_max
   simp only [upperWitnessIndex, separationBoundary, idleThreadIdBase]
   omega
 
@@ -1945,10 +1948,9 @@ noncomputable def simDeploymentLabeling : DeploymentLabeling :=
 /-- The simulation labeling's upper witness is its boundary. -/
 theorem simDeploymentLabeling_separatedUpper :
     simDeploymentLabeling.separatedUpper = SeLe4n.ThreadId.ofNat simSeparationBoundary := by
-  have h := SeLe4n.Kernel.Concurrency.numCores_le_max
   have hu : upperWitnessIndex simSeparationBoundary = simSeparationBoundary := by
     unfold upperWitnessIndex separationBoundary simSeparationBoundary idleThreadIdBase
-    unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+      SeLe4n.Kernel.Concurrency.maxCoreCount
     omega
   simp [simDeploymentLabeling, indexPartitionedDeploymentLabeling, hu]
 
@@ -1958,10 +1960,9 @@ theorem simDeploymentLabeling_separatedUpper :
 theorem harnessLabelingContext_separatedThreads :
     harnessLabelingContext.separatedThreads =
       some ((SeLe4n.ThreadId.ofNat harnessLowerWitnessIndex), (SeLe4n.ThreadId.ofNat harnessSeparationBoundary)) := by
-  have h := SeLe4n.Kernel.Concurrency.numCores_le_max
   have hu : upperWitnessIndex harnessSeparationBoundary = harnessSeparationBoundary := by
     unfold upperWitnessIndex separationBoundary harnessSeparationBoundary idleThreadIdBase
-    unfold SeLe4n.Kernel.Concurrency.maxCoreCount at h
+      SeLe4n.Kernel.Concurrency.maxCoreCount
     omega
   simp [harnessLabelingContext, indexPartitionedLabelingContext,
     indexPartitionedDeploymentLabeling, deploymentLabelingContext, hu]

@@ -883,15 +883,18 @@ private def runBootValidationParityChecks : IO Unit := do
         (Capability.of (.object idle0Obj) (AccessRightSet.ofList [.write])) == true &&
      SeLe4n.Kernel.capTargetsReservedKernelObject
         (Capability.of (.object ⟨9⟩) (AccessRightSet.ofList [.write])) == false)
-  -- The same object one slot below the idle range is accepted: the refusal is
-  -- the reservation, not the object.
+  -- The same object one slot above the idle window is accepted: the refusal is
+  -- the reservation, not the object.  (Below the idle range sit the interrupt
+  -- nodes, also reserved; the window is the idle range at its largest,
+  -- `maxCoreCount` cores, so the configuration checks hold for any count.)
   let neighbour : SeLe4n.Platform.Boot.PlatformConfig :=
-    { initialObjects := [ { id := SeLe4n.ObjId.ofNat (idleThreadIdBase - 1),
+    { initialObjects := [ { id := SeLe4n.ObjId.ofNat
+                              (idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount),
                             obj := .notification { state := .idle, 
                                                    hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero },
                             hSlots := fun _ h => KernelObject.noConfusion h,
                             hMappings := fun _ h => KernelObject.noConfusion h } ] }
-  assertBool "the same object just below the idle range is accepted"
+  assertBool "the same object just above the idle window is accepted"
     (SeLe4n.Platform.Boot.bootFromPlatformCheckedWithIdleThreads neighbour).toOption.isSome
 
 /-- §**PR #889 review round 23**: a configuration must declare at least one PE.
@@ -1160,16 +1163,18 @@ private def runBootInterruptHandlerChecks : IO Unit := do
     config sized to fit exactly would boot to `maxObjects + numCores - 1`. -/
 private def runObjectBudgetChecks : IO Unit := do
   let cap := SeLe4n.Model.maxObjects
-  let cores := SeLe4n.Kernel.Concurrency.numCores
+  -- the idle window at its largest: the budget reserves it whatever the count
+  let cores := SeLe4n.Kernel.Concurrency.maxCoreCount
   -- A config filled to the old ceiling: every other conjunct holds, and the
   -- boot root plus the idle threads would take it past the cap.
   let filler (n : Nat) : List SeLe4n.Platform.Boot.ObjectEntry :=
     (List.range n).map fun (i : Nat) =>
-      -- from 2 up, stepping over the idle threads and the interrupt nodes, so
-      -- every id stays an index of the store (`bootObjIdsIndexed`)
-      { id := .ofNat (if 2 + i < SeLe4n.Kernel.idleThreadIdBase then 2 + i
-               else 2 + i + (SeLe4n.Model.irqNodeIdBase + SeLe4n.InterruptLineSet.capacity -
-                 SeLe4n.Kernel.idleThreadIdBase)),
+      -- from 2 up, stepping over the interrupt nodes and the idle window
+      -- above them, so every id stays an index of the store
+      -- (`bootObjIdsIndexed`)
+      { id := .ofNat (if 2 + i < SeLe4n.Model.irqNodeIdBase then 2 + i
+               else 2 + i + (SeLe4n.Kernel.idleThreadIdBase + cores -
+                 SeLe4n.Model.irqNodeIdBase)),
         obj := .notification { state := .idle, 
                                hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero },
         hSlots := fun _ h => KernelObject.noConfusion h,
@@ -1202,7 +1207,8 @@ private def runObjectBudgetChecks : IO Unit := do
         (ist.state.objectIds.length <= cap)
       assertBool "...and it carries the config's objects plus one idle thread per core"
         (ist.state.objectIds.length ==
-          cap - 1 - SeLe4n.InterruptLineSet.capacity - SeLe4n.Platform.rootServerPages)
+          (cap - cores - 1 - SeLe4n.InterruptLineSet.capacity - SeLe4n.Platform.rootServerPages) +
+            SeLe4n.Kernel.Concurrency.numCores)
   | .error e =>
       assertBool s!"the budget-respecting config must boot (got: {e})" false
   -- PR #889 review round 19: the budget has its own diagnostic.  Round 18 added
