@@ -627,11 +627,15 @@ def check_lean_primitive_routing(root: str) -> list[str]:
     dispatcher_bodies = 0
     for base in LEAN_SOURCE_ROOTS:
         for rel in walk(root, base, (".lean",)):
-            if rel == PRIMITIVES_MODULE:
-                continue
             code = lean_code_view.strip(read(root, rel))
             for match in reference.finditer(code):
                 owner = enclosing_lean_decl(code, match.start())
+                # The primitives module is scanned like any other: only a
+                # primitive's own declaration of its name is exempt there,
+                # so a helper beside the primitives that calls one is caught
+                # rather than hidden by a whole-module exemption.
+                if rel == PRIMITIVES_MODULE and owner == match.group(1):
+                    continue
                 if owner != LEAN_DISPATCHER:
                     lineno = code.count("\n", 0, match.start()) + 1
                     problems.append(
@@ -2405,6 +2409,12 @@ def self_test_cases() -> int:
     no_barrier = fixture()
     no_barrier["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace("; perform dsbIsh; perform isb", "; perform isb")
     cases.append(Case("the dispatcher issues a TLBI without its DSB", no_barrier, True, check="lean_primitive_routing", mutation="preserving"))
+
+    primitive_helper = fixture()
+    primitive_helper[PRIMITIVES_MODULE] = PRIMITIVES_MODULE_TEXT.replace(
+        "\nend SeLe4n.Kernel.Architecture.AArch64",
+        "\ndef uncheckedFlush (v : UInt64) : BaseIO UInt8 := tlbiVae1is v\n\nend SeLe4n.Kernel.Architecture.AArch64")
+    cases.append(Case("a helper beside the primitives reaches a TLBI primitive", primitive_helper, True, check="lean_primitive_routing", mutation="preserving"))
 
     barriers_first = fixture()
     barriers_first["SeLe4n/Platform/Dispatcher.lean"] = DISPATCHER_LEAN.replace(
