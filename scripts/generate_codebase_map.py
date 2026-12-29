@@ -20,8 +20,10 @@ Outputs JSON with:
 - `private: true` on a private declaration (absent otherwise): only its own
   module can refer to it
 
-This lets consumers invalidate stale local caches whenever Lean declaration
-surface changes, while avoiding branch/merge-only churn.
+The map is generated, never committed (v0.37.233): readers in this tree
+generate it where they need it (`docs/codebase_map.json`, ignored by git), and
+CI publishes the one generated at each push to `main` as the `codebase-map`
+artifact, which the website's sync reads at the commit it snapshots.
 """
 from __future__ import annotations
 
@@ -232,27 +234,6 @@ def git_head_metadata() -> dict[str, str]:
     }
 
 
-def normalized_for_check(payload: dict) -> dict:
-    """Return the subset that must remain stable for `--check`.
-
-    ``repository.head`` is intentionally excluded because branch/commit metadata
-    is expected to change across PR branch updates and merge commits.
-    """
-    repository = payload.get("repository", {})
-    normalized_repository = {
-        "name": repository.get("name"),
-        "url": repository.get("url"),
-    }
-    return {
-        "schema_version": payload.get("schema_version"),
-        "repository": normalized_repository,
-        "source_sync": payload.get("source_sync"),
-        "summary": payload.get("summary"),
-        "readme_sync": payload.get("readme_sync"),
-        "modules": payload.get("modules"),
-    }
-
-
 def build_map() -> dict:
     paths = lean_files()
 
@@ -356,35 +337,11 @@ def main() -> int:
         help="Output JSON path relative to repository root (default: docs/codebase_map.json)",
     )
     parser.add_argument("--pretty", action="store_true", help="Pretty-print JSON output")
-    parser.add_argument(
-        "--check",
-        action="store_true",
-        help="Fail if output file is out of date instead of writing it",
-    )
     args = parser.parse_args()
 
     payload = build_map()
     output = ROOT / args.output
     rendered = render_json(payload, pretty=args.pretty)
-
-    if args.check:
-        if not output.exists():
-            print(
-                f"{output.relative_to(ROOT)} is stale. Regenerate with: "
-                f"./scripts/generate_codebase_map.py {'--pretty ' if args.pretty else ''}--output {args.output}",
-                file=sys.stderr,
-            )
-            return 1
-
-        existing_payload = json.loads(output.read_text(encoding="utf-8"))
-        if normalized_for_check(existing_payload) != normalized_for_check(payload):
-            print(
-                f"{output.relative_to(ROOT)} is stale. Regenerate with: "
-                f"./scripts/generate_codebase_map.py {'--pretty ' if args.pretty else ''}--output {args.output}",
-                file=sys.stderr,
-            )
-            return 1
-        return 0
 
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(rendered, encoding="utf-8")

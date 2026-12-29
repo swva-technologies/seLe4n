@@ -173,7 +173,6 @@ lake build 2>&1 > /tmp/build.log
 
 ```bash
 ./scripts/generate_codebase_map.py --pretty           # पुनः उत्पन्न करें
-./scripts/generate_codebase_map.py --pretty --check    # बिना लिखे सत्यापित करें
 ```
 
 ## सहायता और संसाधन (Help and Resources)
