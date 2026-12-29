@@ -4,10 +4,10 @@
     "name": "swva-technologies/seLe4n",
     "url": "https://github.com/swva-technologies/seLe4n",
     "head": {
-      "branch": "ledger-fixed",
-      "commit_sha": "61c49e40c46e2f6ccff9f1fdd49bec402e1f279a",
-      "tree_sha": "5d0d341be2e14e034916287342b26f079d58bba5",
-      "committed_at_utc": "2026-12-29T00:44:39+00:00"
+      "branch": "claude/project-thread-311ot4",
+      "commit_sha": "2e1a221686c444502fc86bfd2c6ecd416a68de2e",
+      "tree_sha": "29912b33fff6122b59f59def5f03b2593d5d6926",
+      "committed_at_utc": "2026-12-29T01:24:05+00:00"
     }
   },
   "source_sync": {
@@ -17,20 +17,20 @@
       "tests/**/*.lean"
     ],
     "digest_algorithm": "sha256",
-    "source_digest": "1a3072ad0675da4a40f2aebb02e56bc8fa64239c72253cebda59a23701c23d0f"
+    "source_digest": "3086e0051c90aeb1e26c868d9c8c0d4e603dd979d8f50b9ae463a9d2ab0886f6"
   },
   "summary": {
     "module_count": 897,
-    "declaration_count": 42405
+    "declaration_count": 42417
   },
   "readme_sync": {
-    "version": "0.37.240",
+    "version": "0.37.237",
     "lean_toolchain": "v4.37.1",
     "production_files": 831,
-    "production_loc": 695611,
+    "production_loc": 695769,
     "test_files": 66,
     "test_loc": 84865,
-    "proved_theorem_lemma_decls": 28261,
+    "proved_theorem_lemma_decls": 28268,
     "hardware_target": "Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A)"
   },
   "modules": [
@@ -458197,7 +458197,7 @@
     {
       "module": "SeLe4n.Kernel.Scheduler.Operations.InitialThreadStart",
       "path": "SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean",
-      "declaration_count": 52,
+      "declaration_count": 54,
       "declarations": [
         {
           "kind": "def",
@@ -458238,10 +458238,33 @@
           ]
         },
         {
+          "kind": "def",
+          "name": "startInitialThreadOnCoreImpl",
+          "full_name": "SeLe4n.Kernel.startInitialThreadOnCoreImpl",
+          "line": 87,
+          "called": [
+            "SeLe4n.Kernel.determineTargetCore",
+            "SeLe4n.Kernel.enqueueRunnableOnCore",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.updateTcb",
+            "SeLe4n.ThreadId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "startInitialThreadOnCore_eq_impl",
+          "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_eq_impl",
+          "line": 91,
+          "called": [
+            "SeLe4n.Kernel.startInitialThreadOnCore",
+            "SeLe4n.Kernel.startInitialThreadOnCoreImpl"
+          ]
+        },
+        {
           "kind": "theorem",
           "name": "initialThreadStartable_spec",
           "full_name": "SeLe4n.Kernel.initialThreadStartable_spec",
-          "line": 82,
+          "line": 95,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -458255,7 +458278,7 @@
           "kind": "theorem",
           "name": "initialThreadStartable_not_idle",
           "full_name": "SeLe4n.Kernel.initialThreadStartable_not_idle",
-          "line": 98,
+          "line": 111,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Kernel.isIdleThreadId",
@@ -458267,7 +458290,7 @@
           "kind": "def",
           "name": "startFresh",
           "full_name": "SeLe4n.Kernel.startFresh",
-          "line": 110,
+          "line": 123,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -458280,7 +458303,7 @@
           "kind": "theorem",
           "name": "startFresh_ready",
           "full_name": "SeLe4n.Kernel.startFresh_ready",
-          "line": 115,
+          "line": 128,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -458303,7 +458326,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objectsAgree",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objectsAgree",
-          "line": 149,
+          "line": 162,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_objectsAgree_marked",
             "SeLe4n.Kernel.startFresh",
@@ -458327,7 +458350,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_scheduler",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_scheduler",
-          "line": 173,
+          "line": 186,
           "called": [
             "SeLe4n.Kernel.RunQueueEnds",
             "SeLe4n.Kernel.determineTargetCore",
@@ -458354,7 +458377,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_onlyObjectsSchedulerDiffer",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_onlyObjectsSchedulerDiffer",
-          "line": 197,
+          "line": 210,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_onlyObjectsSchedulerDiffer",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458368,7 +458391,7 @@
           "kind": "theorem",
           "name": "le_startInitialThreadOnCore_objects_capacity",
           "full_name": "SeLe4n.Kernel.le_startInitialThreadOnCore_objects_capacity",
-          "line": 206,
+          "line": 219,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Model.ObjectStore.capacity",
@@ -458380,7 +458403,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_eq_of_none",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_eq_of_none",
-          "line": 214,
+          "line": 227,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458395,7 +458418,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_eq_of_declined",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_eq_of_declined",
-          "line": 225,
+          "line": 238,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore",
             "SeLe4n.Kernel.startFresh",
@@ -458419,7 +458442,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objects_self",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objects_self",
-          "line": 247,
+          "line": 260,
           "called": [
             "SeLe4n.Kernel.startFresh",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458439,7 +458462,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objects_ne",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objects_ne",
-          "line": 257,
+          "line": 270,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore",
             "SeLe4n.Kernel.startFresh",
@@ -458464,7 +458487,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_scheduler_runQueueOnly",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_scheduler_runQueueOnly",
-          "line": 282,
+          "line": 295,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458478,7 +458501,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_currentOnCore",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_currentOnCore",
-          "line": 294,
+          "line": 307,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458492,7 +458515,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runQueueOnCore_self",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runQueueOnCore_self",
-          "line": 303,
+          "line": 316,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.startFresh",
@@ -458512,7 +458535,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runQueueOnCore_ne'",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runQueueOnCore_ne'",
-          "line": 316,
+          "line": 329,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.startFresh",
@@ -458530,7 +458553,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runQueueOnCore_ne",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runQueueOnCore_ne",
-          "line": 329,
+          "line": 342,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.determineTargetCore",
@@ -458555,7 +458578,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_allTablesInvExtK",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_allTablesInvExtK",
-          "line": 354,
+          "line": 367,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_objects_invExtK",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458573,7 +458596,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objects_cases",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objects_cases",
-          "line": 371,
+          "line": 384,
           "called": [
             "SeLe4n.Kernel.startFresh",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458601,7 +458624,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objects_of_nonTcb",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objects_of_nonTcb",
-          "line": 406,
+          "line": 419,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_eq_of_none",
@@ -458622,7 +458645,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_getTcb?_isSome",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_getTcb?_isSome",
-          "line": 423,
+          "line": 436,
           "called": [
             "SeLe4n.Kernel.startFresh",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458645,7 +458668,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objects_ne_none",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objects_ne_none",
-          "line": 448,
+          "line": 461,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_getTcb?_isSome",
@@ -458664,7 +458687,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_frame",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_frame",
-          "line": 470,
+          "line": 483,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_onlyObjectsSchedulerDiffer",
@@ -458676,7 +458699,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_asidPools",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_asidPools",
-          "line": 477,
+          "line": 490,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_onlyObjectsSchedulerDiffer",
@@ -458688,7 +458711,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_asidPoolAt?",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_asidPoolAt?",
-          "line": 483,
+          "line": 496,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_objects_of_nonTcb",
@@ -458703,7 +458726,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_asidLookup",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_asidLookup",
-          "line": 507,
+          "line": 520,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_asidPoolAt?",
@@ -458720,7 +458743,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_objects_invExt",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_objects_invExt",
-          "line": 514,
+          "line": 527,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_preserves_objects_invExt",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458734,7 +458757,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runQueueRefined",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runQueueRefined",
-          "line": 522,
+          "line": 535,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_runQueueRefined",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458750,7 +458773,7 @@
           "kind": "theorem",
           "name": "enqueueRunnableOnCore_objectsRunStep_of_ready",
           "full_name": "SeLe4n.Kernel.enqueueRunnableOnCore_objectsRunStep_of_ready",
-          "line": 532,
+          "line": 545,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.enqueueRunnableOnCore",
@@ -458775,7 +458798,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_objectsRunStep",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_objectsRunStep",
-          "line": 554,
+          "line": 567,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.enqueueRunnableOnCore",
@@ -458807,7 +458830,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_perObjectSlotsInvariant",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_perObjectSlotsInvariant",
-          "line": 608,
+          "line": 621,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Model.ObjectStore.invExt",
@@ -458821,7 +458844,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_objectTypeMetadataConsistent",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_objectTypeMetadataConsistent",
-          "line": 616,
+          "line": 629,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_preserves_objectTypeMetadataConsistent",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458837,7 +458860,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_bookkeepingAgreesUnbounded",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_bookkeepingAgreesUnbounded",
-          "line": 627,
+          "line": 640,
           "called": [
             "SeLe4n.Kernel.startInitialThreadOnCore",
             "SeLe4n.Kernel.startInitialThreadOnCore_frame",
@@ -458854,7 +458877,7 @@
           "kind": "theorem",
           "name": "queuedOn_false_of_runnableOnSomeCore_false",
           "full_name": "SeLe4n.Kernel.queuedOn_false_of_runnableOnSomeCore_false",
-          "line": 655,
+          "line": 668,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.Concurrency.mem_allCores",
@@ -458868,7 +458891,7 @@
           "kind": "theorem",
           "name": "not_mem_runQueueOnCore_of_runnableOnSomeCore_false",
           "full_name": "SeLe4n.Kernel.not_mem_runQueueOnCore_of_runnableOnSomeCore_false",
-          "line": 663,
+          "line": 676,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.RunQueue.mem_iff_contains",
@@ -458884,7 +458907,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runnableOnSomeCore_ne",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runnableOnSomeCore_ne",
-          "line": 673,
+          "line": 686,
           "called": [
             "SeLe4n.Kernel.enqueueRunnableOnCore_queuedOn",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -458901,7 +458924,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runningOnSomeCore",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runningOnSomeCore",
-          "line": 687,
+          "line": 700,
           "called": [
             "SeLe4n.Kernel.runningOnSomeCore",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -458914,7 +458937,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_queuedOn_self",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_queuedOn_self",
-          "line": 695,
+          "line": 708,
           "called": [
             "SeLe4n.Kernel.determineTargetCore",
             "SeLe4n.Kernel.enqueueRunnableOnCore_queuedOn",
@@ -458939,7 +458962,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_runnableOnSomeCore_self",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_runnableOnSomeCore_self",
-          "line": 715,
+          "line": 728,
           "called": [
             "SeLe4n.Kernel.Concurrency.mem_allCores",
             "SeLe4n.Kernel.runnableOnSomeCore",
@@ -458957,7 +458980,7 @@
           "kind": "theorem",
           "name": "initialThreadStartable_ne_zero",
           "full_name": "SeLe4n.Kernel.initialThreadStartable_ne_zero",
-          "line": 724,
+          "line": 737,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Model.SystemState",
@@ -458971,7 +458994,7 @@
           "kind": "theorem",
           "name": "initialThreadStartable_fits",
           "full_name": "SeLe4n.Kernel.initialThreadStartable_fits",
-          "line": 730,
+          "line": 743,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Model.SystemState",
@@ -458983,7 +459006,7 @@
           "kind": "theorem",
           "name": "startFresh_of_startable",
           "full_name": "SeLe4n.Kernel.startFresh_of_startable",
-          "line": 737,
+          "line": 750,
           "called": [
             "SeLe4n.Kernel.RunQueue.contains_false_of_not_mem",
             "SeLe4n.Kernel.determineTargetCore",
@@ -459005,7 +459028,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_threadStateConsistent",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_threadStateConsistent",
-          "line": 754,
+          "line": 767,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Kernel.initialThreadStartable",
@@ -459037,7 +459060,7 @@
           "kind": "def",
           "name": "runQueueBootSound",
           "full_name": "SeLe4n.Kernel.runQueueBootSound",
-          "line": 788,
+          "line": 801,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SchedulerState.runQueueOnCore",
@@ -459048,7 +459071,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_runQueueBootSound",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_runQueueBootSound",
-          "line": 798,
+          "line": 811,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Kernel.RunQueue.contains_false_of_not_mem",
@@ -459085,7 +459108,7 @@
           "kind": "def",
           "name": "threadStarted",
           "full_name": "SeLe4n.Kernel.threadStarted",
-          "line": 857,
+          "line": 870,
           "called": [
             "SeLe4n.Kernel.runnableOnSomeCore",
             "SeLe4n.Model.SystemState",
@@ -459097,7 +459120,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_threadStarted",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_threadStarted",
-          "line": 861,
+          "line": 874,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Kernel.initialThreadStartable_spec",
@@ -459119,7 +459142,7 @@
           "kind": "theorem",
           "name": "startInitialThreadOnCore_preserves_threadStarted",
           "full_name": "SeLe4n.Kernel.startInitialThreadOnCore_preserves_threadStarted",
-          "line": 873,
+          "line": 886,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Kernel.initialThreadStartable_spec",
@@ -459143,7 +459166,7 @@
           "kind": "theorem",
           "name": "initialThreadStartable_of_start_ne",
           "full_name": "SeLe4n.Kernel.initialThreadStartable_of_start_ne",
-          "line": 892,
+          "line": 905,
           "called": [
             "SeLe4n.Kernel.initialThreadStartable",
             "SeLe4n.Kernel.startInitialThreadOnCore",
@@ -515902,7 +515925,7 @@
     {
       "module": "SeLe4n.Model.Builder",
       "path": "SeLe4n/Model/Builder.lean",
-      "declaration_count": 1,
+      "declaration_count": 5,
       "declarations": [
         {
           "kind": "def",
@@ -515927,6 +515950,68 @@
             "SeLe4n.Model.storeObject_isOk",
             "SeLe4n.Model.storeObject_preserves_bookkeepingAgreesUnbounded",
             "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "createObjectState",
+          "full_name": "SeLe4n.Model.Builder.createObjectState",
+          "line": 91,
+          "called": [
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.KernelObject.objectType",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.storeFresh",
+            "SeLe4n.Model.storeIsFresh",
+            "SeLe4n.Model.storeKeepsKind",
+            "SeLe4n.Model.storeLeavesIndexAndTypes",
+            "SeLe4n.Model.withKindRecorded",
+            "SeLe4n.Model.withObjectInserted",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "createObjectState_eq",
+          "full_name": "SeLe4n.Model.Builder.createObjectState_eq",
+          "line": 100,
+          "called": [
+            "SeLe4n.Model.Builder.createObject",
+            "SeLe4n.Model.Builder.createObjectState",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.Model.KernelObject.objectType",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.SystemState.getObject?",
+            "SeLe4n.Model.storeIsFresh",
+            "SeLe4n.Model.storeKeepsKind",
+            "SeLe4n.Model.storeLeavesIndexAndTypes",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "createObjectImpl",
+          "full_name": "SeLe4n.Model.Builder.createObjectImpl",
+          "line": 131,
+          "called": [
+            "SeLe4n.Model.Builder.createObject",
+            "SeLe4n.Model.Builder.createObjectState",
+            "SeLe4n.Model.Builder.createObjectState_eq",
+            "SeLe4n.Model.IntermediateState",
+            "SeLe4n.Model.KernelObject",
+            "SeLe4n.ObjId"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "createObject_eq_impl",
+          "full_name": "SeLe4n.Model.Builder.createObject_eq_impl",
+          "line": 139,
+          "called": [
+            "SeLe4n.Model.Builder.createObject",
+            "SeLe4n.Model.Builder.createObjectImpl",
+            "SeLe4n.Model.Builder.createObjectState_eq"
           ]
         }
       ]
@@ -564270,7 +564355,7 @@
     {
       "module": "SeLe4n.Platform.Boot.CapabilityLinks",
       "path": "SeLe4n/Platform/Boot/CapabilityLinks.lean",
-      "declaration_count": 59,
+      "declaration_count": 65,
       "declarations": [
         {
           "kind": "structure",
@@ -564726,9 +564811,94 @@
         },
         {
           "kind": "def",
+          "name": "bootFreeStackInto",
+          "full_name": "SeLe4n.Platform.Boot.bootFreeStackInto",
+          "line": 547,
+          "called": [
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.ObjId.ofNat",
+            "SeLe4n.Platform.Boot.bootIdTaken",
+            "SeLe4n.WordVec"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "stackOf_push",
+          "full_name": "SeLe4n.Platform.Boot.stackOf_push",
+          "line": 556,
+          "called": [
+            "SeLe4n.Model.stackOf",
+            "SeLe4n.ObjId",
+            "SeLe4n.WordVec.ext",
+            "SeLe4n.WordVec.get_ofFn",
+            "SeLe4n.WordVec.get_setD"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "stackOf_empty",
+          "full_name": "SeLe4n.Platform.Boot.stackOf_empty",
+          "line": 572,
+          "called": [
+            "SeLe4n.Model.stackOf",
+            "SeLe4n.WordVec.ext",
+            "SeLe4n.WordVec.get_ofFn",
+            "SeLe4n.WordVec.get_zero",
+            "SeLe4n.WordVec.zero"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "bootFreeStackInto_eq",
+          "full_name": "SeLe4n.Platform.Boot.bootFreeStackInto_eq",
+          "line": 580,
+          "called": [
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.stackOf",
+            "SeLe4n.ObjId",
+            "SeLe4n.ObjId.ofNat",
+            "SeLe4n.Platform.Boot.bootFreeIdsInto",
+            "SeLe4n.Platform.Boot.bootFreeStackInto",
+            "SeLe4n.Platform.Boot.bootIdTaken",
+            "SeLe4n.Platform.Boot.stackOf_push"
+          ]
+        },
+        {
+          "kind": "def",
+          "name": "bootRangePoolImpl",
+          "full_name": "SeLe4n.Platform.Boot.bootRangePoolImpl",
+          "line": 599,
+          "called": [
+            "SeLe4n.Model.ObjIdPool",
+            "SeLe4n.Model.SystemState",
+            "SeLe4n.Model.stackOf",
+            "SeLe4n.Platform.Boot.bootFreeIdsInto",
+            "SeLe4n.Platform.Boot.bootFreeStackInto",
+            "SeLe4n.Platform.Boot.bootFreeStackInto_eq",
+            "SeLe4n.Platform.Boot.bootMemberInto",
+            "SeLe4n.Platform.Boot.bootRangePool",
+            "SeLe4n.Platform.Boot.stackOf_empty",
+            "SeLe4n.WordVec.zero"
+          ]
+        },
+        {
+          "kind": "theorem",
+          "name": "bootRangePool_eq_impl",
+          "full_name": "SeLe4n.Platform.Boot.bootRangePool_eq_impl",
+          "line": 617,
+          "called": [
+            "SeLe4n.Model.ObjIdPool.ofRangeWith",
+            "SeLe4n.Platform.Boot.bootFreeStackInto_eq",
+            "SeLe4n.Platform.Boot.bootRangePool",
+            "SeLe4n.Platform.Boot.bootRangePoolImpl",
+            "SeLe4n.Platform.Boot.stackOf_empty"
+          ]
+        },
+        {
+          "kind": "def",
           "name": "bootIdPool",
           "full_name": "SeLe4n.Platform.Boot.bootIdPool",
-          "line": 548,
+          "line": 629,
           "called": [
             "SeLe4n.Model.ObjIdPool",
             "SeLe4n.Model.SystemState",
@@ -564742,7 +564912,7 @@
           "kind": "theorem",
           "name": "bootIdPool_base",
           "full_name": "SeLe4n.Platform.Boot.bootIdPool_base",
-          "line": 551,
+          "line": 632,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.maxObjects",
@@ -564755,7 +564925,7 @@
           "kind": "theorem",
           "name": "bootIdPool_size",
           "full_name": "SeLe4n.Platform.Boot.bootIdPool_size",
-          "line": 555,
+          "line": 636,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.maxObjects",
@@ -564768,7 +564938,7 @@
           "kind": "def",
           "name": "bootIdPoolsInto",
           "full_name": "SeLe4n.Platform.Boot.bootIdPoolsInto",
-          "line": 560,
+          "line": 641,
           "called": [
             "SeLe4n.Model.ObjIdPool",
             "SeLe4n.Model.SystemState",
@@ -564779,7 +564949,7 @@
           "kind": "theorem",
           "name": "bootIdPoolsInto_eq",
           "full_name": "SeLe4n.Platform.Boot.bootIdPoolsInto_eq",
-          "line": 564,
+          "line": 645,
           "called": [
             "SeLe4n.Model.ObjIdPool",
             "SeLe4n.Model.SystemState",
@@ -564791,7 +564961,7 @@
           "kind": "def",
           "name": "bootIdPools",
           "full_name": "SeLe4n.Platform.Boot.bootIdPools",
-          "line": 579,
+          "line": 660,
           "called": [
             "SeLe4n.Model.IdPools",
             "SeLe4n.Model.IdPools.empty",
@@ -564803,7 +564973,7 @@
           "kind": "theorem",
           "name": "bootIdPools_toArray",
           "full_name": "SeLe4n.Platform.Boot.bootIdPools_toArray",
-          "line": 584,
+          "line": 665,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Platform.Boot.bootIdPool",
@@ -564816,7 +564986,7 @@
           "kind": "theorem",
           "name": "bootIdPools_getElem?",
           "full_name": "SeLe4n.Platform.Boot.bootIdPools_getElem?",
-          "line": 594,
+          "line": 675,
           "called": [
             "SeLe4n.Model.IdPools.getElem?_toArray",
             "SeLe4n.Model.SystemState",
@@ -564829,7 +564999,7 @@
           "kind": "theorem",
           "name": "mem_bootIdPool_free",
           "full_name": "SeLe4n.Platform.Boot.mem_bootIdPool_free",
-          "line": 601,
+          "line": 682,
           "called": [
             "SeLe4n.Model.ObjIdPool.ofRangeWith_free",
             "SeLe4n.Model.ObjIdPool.rangeFreeIds",
@@ -564848,7 +565018,7 @@
           "kind": "def",
           "name": "linkBootCapabilities",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities",
-          "line": 626,
+          "line": 707,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.perObjectSlotsInvariant_holds",
@@ -564863,7 +565033,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_state",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_state",
-          "line": 641,
+          "line": 722,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Platform.Boot.PlatformConfig",
@@ -564877,7 +565047,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_idPoolsSound",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_idPoolsSound",
-          "line": 650,
+          "line": 731,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.ObjIdPool",
@@ -564904,7 +565074,7 @@
           "kind": "theorem",
           "name": "getTcb?_map_of_agree",
           "full_name": "SeLe4n.Platform.Boot.getTcb?_map_of_agree",
-          "line": 711,
+          "line": 792,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -564919,7 +565089,7 @@
           "kind": "theorem",
           "name": "runLinkOn_of_agree",
           "full_name": "SeLe4n.Platform.Boot.runLinkOn_of_agree",
-          "line": 718,
+          "line": 799,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SystemState",
@@ -564934,7 +565104,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_fields",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_fields",
-          "line": 727,
+          "line": 808,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Platform.Boot.PlatformConfig",
@@ -564948,7 +565118,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_agree",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_agree",
-          "line": 737,
+          "line": 818,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.SystemState.objectsAgreeOffDerivationLinks",
@@ -564961,7 +565131,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_asidLookup",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_asidLookup",
-          "line": 743,
+          "line": 824,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.SystemState.asidLookup",
@@ -564976,7 +565146,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_scheduler",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_scheduler",
-          "line": 749,
+          "line": 830,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.SystemState",
@@ -564989,7 +565159,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_machine",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_machine",
-          "line": 753,
+          "line": 834,
           "called": [
             "SeLe4n.Model.IntermediateState",
             "SeLe4n.Model.SystemState",
@@ -565002,7 +565172,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_bootLinkedShape",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_bootLinkedShape",
-          "line": 765,
+          "line": 846,
           "called": [
             "SeLe4n.Kernel.capTargetKindBacked",
             "SeLe4n.Kernel.capTargetKindBacked_of_agree",
@@ -565057,7 +565227,7 @@
           "kind": "theorem",
           "name": "queuedOn_of_agree",
           "full_name": "SeLe4n.Platform.Boot.queuedOn_of_agree",
-          "line": 885,
+          "line": 966,
           "called": [
             "SeLe4n.Kernel.Concurrency.CoreId",
             "SeLe4n.Model.SystemState",
@@ -565072,7 +565242,7 @@
           "kind": "theorem",
           "name": "runnableOnSomeCore_of_agree",
           "full_name": "SeLe4n.Platform.Boot.runnableOnSomeCore_of_agree",
-          "line": 891,
+          "line": 972,
           "called": [
             "SeLe4n.Kernel.runnableOnSomeCore",
             "SeLe4n.Model.SystemState",
@@ -565085,7 +565255,7 @@
           "kind": "theorem",
           "name": "exists_getTcb?_of_agree",
           "full_name": "SeLe4n.Platform.Boot.exists_getTcb?_of_agree",
-          "line": 897,
+          "line": 978,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.getTcb?",
@@ -565100,7 +565270,7 @@
           "kind": "theorem",
           "name": "threadStarted_of_agree",
           "full_name": "SeLe4n.Platform.Boot.threadStarted_of_agree",
-          "line": 920,
+          "line": 1001,
           "called": [
             "SeLe4n.Kernel.threadStarted",
             "SeLe4n.Model.SystemState",
@@ -565114,7 +565284,7 @@
           "kind": "theorem",
           "name": "threadStateConsistent_of_agree",
           "full_name": "SeLe4n.Platform.Boot.threadStateConsistent_of_agree",
-          "line": 926,
+          "line": 1007,
           "called": [
             "SeLe4n.Kernel.inferThreadState",
             "SeLe4n.Kernel.runningOnSomeCore",
@@ -565133,7 +565303,7 @@
           "kind": "theorem",
           "name": "stateMono_of_agree",
           "full_name": "SeLe4n.Platform.Boot.stateMono_of_agree",
-          "line": 939,
+          "line": 1020,
           "called": [
             "SeLe4n.Model.SystemState",
             "SeLe4n.Model.SystemState.StateMono",
@@ -565150,7 +565320,7 @@
           "kind": "theorem",
           "name": "linkBootCapabilities_declaredWitnessesInstalled",
           "full_name": "SeLe4n.Platform.Boot.linkBootCapabilities_declaredWitnessesInstalled",
-          "line": 966,
+          "line": 1047,
           "called": [
             "SeLe4n.Kernel.LabelingContext",
             "SeLe4n.Model.IntermediateState",
