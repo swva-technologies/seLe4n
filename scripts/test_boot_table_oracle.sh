@@ -133,12 +133,17 @@ for board in rpi5 qemu_virt; do
     total=$((total + $(grep -c '^agree' "$work/$board.verdict")))
 done
 
-# The planted runs: one word altered, one word dropped.  Each MUST fail.
+# The planted runs: one word altered, one word dropped, an unended layout.
+# Each MUST fail.
 first_word="$(grep -m1 -n '^word ' "$work/rpi5.rust" | cut -d: -f1)"
 awk -v n="$first_word" 'NR == n { $4 = $4 "0" } { print }' \
     "$work/rpi5.rust" > "$work/planted-altered"
 sed "${first_word}d" "$work/rpi5.rust" > "$work/planted-dropped"
-for planted in planted-altered planted-dropped; do
+# The first layout altered and left open: its `end` removed, so a correct
+# layout follows an incorrect one that was never compared.
+first_end="$(grep -m1 -n '^end ' "$work/planted-altered" | cut -d: -f1)"
+sed "${first_end}d" "$work/planted-altered" > "$work/planted-unended"
+for planted in planted-altered planted-dropped planted-unended; do
     if "$LEAN_ORACLE" < "$work/$planted" > /dev/null; then
         echo "boot-table oracle: FAIL — the $planted output compared equal;"
         echo "boot-table oracle:        the harness is not comparing the two builders."
@@ -147,4 +152,4 @@ for planted in planted-altered planted-dropped; do
 done
 
 echo "boot-table oracle: PASS — $total layouts agree word for word across both boards;"
-echo "boot-table oracle:        an altered word and a dropped word were both caught"
+echo "boot-table oracle:        an altered word, a dropped word and an unended layout were all caught"
