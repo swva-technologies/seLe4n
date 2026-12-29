@@ -1587,7 +1587,7 @@ internal; nothing a thread writes names one.
   - The untyped reset is retired, and its code 37 is reserved beside 8 and 34
     (`SyscallId.retiredNumbers`). A retype through a capability with no
     derivation child resets the untyped (§8.6).
-  - Labels 67 to 90 are the hypervisor's (WS-VZ VZ2, v0.38.20): the
+  - Labels 67 to 90 are the hypervisor's (WS-VZ VZ2, v0.38.21): the
     interface `HypervisorOp` (`SeLe4n/Kernel/Hypervisor/Interface/`), with its
     exit message (`SeLe4n/Kernel/Hypervisor/ExitMessage/`, tags 10 to 13), is
     types and theorems only. No syscall selects any of them yet, so each is

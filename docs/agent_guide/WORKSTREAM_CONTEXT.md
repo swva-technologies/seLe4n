@@ -647,7 +647,7 @@ entry goes into the census under a kernel constant, never `.owed`; a new long
 operation stops at a preemption point with its progress in the object it
 works on, as the delete loop does.
 
-### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; VZ3.1 v0.38.3; VZ2, the interface as types, v0.38.20; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
+### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; VZ3.1 v0.38.3; VZ2, the interface as types, v0.38.21; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
 The kernel leaves EL2 at boot and has no guest address space, virtual CPU,
 world switch, virtual interrupt interface or guest exit. WS-VZ adds exactly
