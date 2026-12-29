@@ -900,18 +900,19 @@ theorem byteArray_eq_empty_of_size {b : ByteArray} (h : b.size = 0) : b = ByteAr
 clearing the words builds no buffer. -/
 @[noinline] def noEntryWords : ByteArray := ByteArray.empty
 
-/-- A state's entry words dropped, out of line: it receives the state's only
-reference and rewrites its machine record in place (inline, the entry's join
-point took the record's fields apart first and built a fresh one). -/
-@[noinline] def dropEntryWords (st : SystemState) : SystemState :=
-  { st with machine := { st.machine with entryWordBytes := noEntryWords, entryWordCount := 0 } }
+/-- `clearUserWords` handing over `noEntryWords`. -/
+@[inline] def clearUserWordsImpl (st : SystemState) : SystemState :=
+  syncUserWords st noEntryWords 0
+
+@[csimp] theorem clearUserWords_eq_impl : @clearUserWords = @clearUserWordsImpl := rfl
 
 /-- The compiled `syncUserWords`: an entry with no words over a state holding
 none writes nothing, so the common syscall rebuilds no record. -/
 @[inline] def syncUserWordsImpl (st : SystemState) (bytes : ByteArray) (n : Nat) :
     SystemState :=
   if n = 0 ∧ st.machine.entryWordCount = 0 ∧ st.machine.entryWordBytes.size = 0 then st
-  else if n = 0 then dropEntryWords st
+  else if n = 0 then
+    { st with machine := { st.machine with entryWordBytes := noEntryWords, entryWordCount := 0 } }
   else
     { st with machine := { st.machine with entryWordBytes := bytes, entryWordCount := n.toUInt16 } }
 
@@ -930,20 +931,6 @@ none writes nothing, so the common syscall rebuilds no record. -/
         simp_all
     · simp only [hS, and_false, ite_false, ite_true]; rfl
   · simp only [hN, false_and, ite_false]
-
-/-- `clearUserWords` handing over `noEntryWords`, through the compiled sync. -/
-@[inline] def clearUserWordsImpl (st : SystemState) : SystemState :=
-  syncUserWordsImpl st noEntryWords 0
-
-@[csimp] theorem clearUserWords_eq_impl : @clearUserWords = @clearUserWordsImpl := by
-  funext st
-  unfold clearUserWords clearUserWordsImpl
-  rw [syncUserWords_eq_impl]
-  unfold syncUserWordsImpl
-  simp only [true_and]
-  split
-  · rfl
-  · rfl
 
 @[simp] theorem syncUserWords_objects (st : SystemState) (bytes : ByteArray) (n : Nat) :
     (syncUserWords st bytes n).objects = st.objects := by
