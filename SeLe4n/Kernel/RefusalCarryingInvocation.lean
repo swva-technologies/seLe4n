@@ -1352,9 +1352,9 @@ refusal is read where it is, never rebuilt. -/
       | .error e => .error (e, st)
       | .ok args =>
         RefusalCarrying.ofCheckedExact
-          (Architecture.pageFlushAdmittedAt .clean frameId cap.mapping args.start args.stop st)
+          (Architecture.pageFlushAdmittedAt .clean frameId cap args.start args.stop st)
           (fun st => Architecture.pageFlushPerformAt .clean frameId args.start args.stop st)
-          (fun st => Architecture.pageFlushRefusalAt .clean frameId cap.mapping args.start args.stop st) st
+          (fun st => Architecture.pageFlushRefusalAt .clean frameId cap args.start args.stop st) st
     | _ => .error (.invalidCapability 0, st)
   | .pageInvalidateData =>
     match cap.target with
@@ -1363,9 +1363,9 @@ refusal is read where it is, never rebuilt. -/
       | .error e => .error (e, st)
       | .ok args =>
         RefusalCarrying.ofCheckedExact
-          (Architecture.pageFlushAdmittedAt .invalidate frameId cap.mapping args.start args.stop st)
+          (Architecture.pageFlushAdmittedAt .invalidate frameId cap args.start args.stop st)
           (fun st => Architecture.pageFlushPerformAt .invalidate frameId args.start args.stop st)
-          (fun st => Architecture.pageFlushRefusalAt .invalidate frameId cap.mapping args.start args.stop st) st
+          (fun st => Architecture.pageFlushRefusalAt .invalidate frameId cap args.start args.stop st) st
     | _ => .error (.invalidCapability 0, st)
   | .pageCleanInvalidateData =>
     match cap.target with
@@ -1374,9 +1374,9 @@ refusal is read where it is, never rebuilt. -/
       | .error e => .error (e, st)
       | .ok args =>
         RefusalCarrying.ofCheckedExact
-          (Architecture.pageFlushAdmittedAt .cleanInvalidate frameId cap.mapping args.start args.stop st)
+          (Architecture.pageFlushAdmittedAt .cleanInvalidate frameId cap args.start args.stop st)
           (fun st => Architecture.pageFlushPerformAt .cleanInvalidate frameId args.start args.stop st)
-          (fun st => Architecture.pageFlushRefusalAt .cleanInvalidate frameId cap.mapping args.start args.stop st) st
+          (fun st => Architecture.pageFlushRefusalAt .cleanInvalidate frameId cap args.start args.stop st) st
     | _ => .error (.invalidCapability 0, st)
   | .pageUnifyInstruction =>
     match cap.target with
@@ -1385,9 +1385,9 @@ refusal is read where it is, never rebuilt. -/
       | .error e => .error (e, st)
       | .ok args =>
         RefusalCarrying.ofCheckedExact
-          (Architecture.pageFlushAdmittedAt .unify frameId cap.mapping args.start args.stop st)
+          (Architecture.pageFlushAdmittedAt .unify frameId cap args.start args.stop st)
           (fun st => Architecture.pageFlushPerformAt .unify frameId args.start args.stop st)
-          (fun st => Architecture.pageFlushRefusalAt .unify frameId cap.mapping args.start args.stop st) st
+          (fun st => Architecture.pageFlushRefusalAt .unify frameId cap args.start args.stop st) st
     | _ => .error (.invalidCapability 0, st)
   | .pageGetAddress =>
     match cap.target with

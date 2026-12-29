@@ -19,10 +19,12 @@ its refusal, read in place (`…RefusalAt`).  Each follows its specification's
 order check for check, so `Refinement` proves the three are it.  The refusals
 are built where they are returned, never as shared constants.
 
-The checks and the write are out of line, one copy each that the four
-invocations of a kind share (they return a `Bool` and the state, so the call
-builds nothing); the refusal is inlined into its arm, so a refusal with a
-payload builds no error (`dispatchOperandCheckedKW`).
+The address space's checks and both writes are out of line, one copy each
+that the four invocations of a kind share (they take words and return a
+`Bool` or the state, so the call builds nothing).  The frame's checks are
+inlined and read the capability's mapping words (`mapped`, `mapAsid`,
+`mapVaddr`), never its `Option` view, which would be built from them; and every refusal is inlined into its arm, so a refusal with
+a payload builds no error (`dispatchOperandCheckedKW`).
 -/
 
 namespace SeLe4n.Kernel.Architecture
@@ -93,12 +95,11 @@ set_option compiler.extract_closed false in
               else .illegalState
 
 /-- **A frame flush's checks**: every check of `pageFlush` passes. -/
-@[noinline] def pageFlushAdmittedAt (op : CacheFlushOp) (frameId : SeLe4n.ObjId)
-    (mapping : Option FrameMapping) (start stop : UInt64) (st : SystemState) : Bool :=
-  match mapping with
-  | none => false
-  | some m =>
-    match resolveAsidRoot st m.asid with
+@[inline] def pageFlushAdmittedAt (op : CacheFlushOp) (frameId : SeLe4n.ObjId)
+    (cap : Capability) (start stop : UInt64) (st : SystemState) : Bool :=
+  if !cap.mapped then false
+  else
+    match resolveAsidRoot st cap.mapAsid with
     | none => false
     | some (rootId, _) =>
       if stop ≤ start then false
@@ -107,7 +108,7 @@ set_option compiler.extract_closed false in
         match st.getFrame? frameId with
         | none => false
         | some f =>
-          match leafTranslationAt? st rootId m.vaddr with
+          match leafTranslationAt? st rootId cap.mapVaddr with
           | none => false
           | some (page, perms) =>
             if page ≠ f.base then false
@@ -128,11 +129,10 @@ set_option compiler.extract_closed false in
 /-- **The refusal a frame flush answers**, in `pageFlush`'s order
 (`illegalState` on an admitted state, which no caller reads). -/
 @[inline] def pageFlushRefusalAt (op : CacheFlushOp) (frameId : SeLe4n.ObjId)
-    (mapping : Option FrameMapping) (start stop : UInt64) (st : SystemState) : KernelError :=
-  match mapping with
-  | none => .illegalState
-  | some m =>
-    match resolveAsidRoot st m.asid with
+    (cap : Capability) (start stop : UInt64) (st : SystemState) : KernelError :=
+  if !cap.mapped then .illegalState
+  else
+    match resolveAsidRoot st cap.mapAsid with
     | none => .failedLookup false .invalidRoot
     | some (rootId, _) =>
       if stop ≤ start then .invalidArgument 1
@@ -142,7 +142,7 @@ set_option compiler.extract_closed false in
         match st.getFrame? frameId with
         | none => .invalidCapability 0
         | some f =>
-          match leafTranslationAt? st rootId m.vaddr with
+          match leafTranslationAt? st rootId cap.mapVaddr with
           | none => .invalidCapability 0
           | some (page, perms) =>
             if page ≠ f.base then .invalidCapability 0

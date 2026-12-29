@@ -96,17 +96,17 @@ theorem vspaceFlush_of_refused {op : CacheFlushOp} {rootId : SeLe4n.ObjId}
 
 /-- **An admitted frame flush is its write.** -/
 theorem pageFlush_of_admitted {op : CacheFlushOp} {frameId : SeLe4n.ObjId}
-    {mapping : Option FrameMapping} {start stop : UInt64} {st : SystemState}
-    (h : pageFlushAdmittedAt op frameId mapping start stop st = true) :
-    pageFlush op frameId mapping start stop st =
+    {cap : Capability} {start stop : UInt64} {st : SystemState}
+    (h : pageFlushAdmittedAt op frameId cap start stop st = true) :
+    pageFlush op frameId cap.mapping start stop st =
       .ok ((), pageFlushPerformAt op frameId start stop st) := by
   unfold pageFlushAdmittedAt at h
-  unfold pageFlush pageFlushPerformAt
-  cases mapping with
-  | none => cases h
-  | some m =>
-    dsimp only at h ⊢
-    cases hA : resolveAsidRoot st m.asid with
+  unfold pageFlush pageFlushPerformAt Capability.mapping
+  cases hm : cap.mapped with
+  | false => simp only [hm, Bool.not_false, ite_true] at h; cases h
+  | true =>
+    simp only [hm, Bool.not_true, Bool.false_eq_true, ite_false, ite_true] at h ⊢
+    cases hA : resolveAsidRoot st cap.mapAsid with
     | none => rw [hA] at h; cases h
     | some p =>
       obtain ⟨rootId, r⟩ := p
@@ -119,7 +119,7 @@ theorem pageFlush_of_admitted {op : CacheFlushOp} {frameId : SeLe4n.ObjId}
       | none => rw [hF] at h; cases h
       | some f =>
         rw [hF] at h; dsimp only at h ⊢
-        cases hL : leafTranslationAt? st rootId m.vaddr with
+        cases hL : leafTranslationAt? st rootId cap.mapVaddr with
         | none => rw [hL] at h; cases h
         | some q =>
           obtain ⟨page, perms⟩ := q
@@ -135,17 +135,17 @@ theorem pageFlush_of_admitted {op : CacheFlushOp} {frameId : SeLe4n.ObjId}
 
 /-- **A refused frame flush is its refusal, read in place.** -/
 theorem pageFlush_of_refused {op : CacheFlushOp} {frameId : SeLe4n.ObjId}
-    {mapping : Option FrameMapping} {start stop : UInt64} {st : SystemState}
-    (h : pageFlushAdmittedAt op frameId mapping start stop st = false) :
-    pageFlush op frameId mapping start stop st =
-      .error (pageFlushRefusalAt op frameId mapping start stop st) := by
+    {cap : Capability} {start stop : UInt64} {st : SystemState}
+    (h : pageFlushAdmittedAt op frameId cap start stop st = false) :
+    pageFlush op frameId cap.mapping start stop st =
+      .error (pageFlushRefusalAt op frameId cap start stop st) := by
   unfold pageFlushAdmittedAt at h
-  unfold pageFlush pageFlushRefusalAt
-  cases mapping with
-  | none => rfl
-  | some m =>
-    dsimp only at h ⊢
-    cases hA : resolveAsidRoot st m.asid with
+  unfold pageFlush pageFlushRefusalAt Capability.mapping
+  cases hm : cap.mapped with
+  | false => simp only [Bool.not_false, ite_true, Bool.false_eq_true, ite_false]
+  | true =>
+    simp only [hm, Bool.not_true, Bool.false_eq_true, ite_false, ite_true] at h ⊢
+    cases hA : resolveAsidRoot st cap.mapAsid with
     | none => rfl
     | some p =>
       obtain ⟨rootId, r⟩ := p
@@ -158,7 +158,7 @@ theorem pageFlush_of_refused {op : CacheFlushOp} {frameId : SeLe4n.ObjId}
       | none => rfl
       | some f =>
         rw [hF] at h; dsimp only at h ⊢
-        cases hL : leafTranslationAt? st rootId m.vaddr with
+        cases hL : leafTranslationAt? st rootId cap.mapVaddr with
         | none => rfl
         | some q =>
           obtain ⟨page, perms⟩ := q

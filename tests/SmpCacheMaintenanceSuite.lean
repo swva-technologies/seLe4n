@@ -824,7 +824,7 @@ private def vspaceFlushRun (op : CacheFlushOp) (r : SeLe4n.ObjId) (s e : UInt64)
   else .error (vspaceFlushRefusalAt op r s e st)
 
 /-- The compiled frame flush (`pageFlush_of_admitted`, `pageFlush_of_refused`). -/
-private def pageFlushRun (op : CacheFlushOp) (f : SeLe4n.ObjId) (m : Option FrameMapping)
+private def pageFlushRun (op : CacheFlushOp) (f : SeLe4n.ObjId) (m : Capability)
     (s e : UInt64) (st : SystemState) : Except KernelError (Unit × SystemState) :=
   if pageFlushAdmittedAt op f m s e st then .ok ((), pageFlushPerformAt op f s e st)
   else .error (pageFlushRefusalAt op f m s e st)
@@ -925,7 +925,8 @@ private def runUnifyInstructionChecks : IO Unit := do
         | .ok _ => true | _ => false)
   -- The frame's form: a capability that records no mapping is refused first.
   assertBool "a frame flush through an unmapped capability is IllegalOperation"
-    (match pageFlushRun .clean udVsp none 0 64 st0 with
+    (match pageFlushRun .clean udVsp (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
+        0 64 st0 with
       | .error .illegalState => true | _ => false)
   assertBool "GetAddress of an object that is no frame is InvalidCapability 0"
     (match getAddressRun udCn bootCoreId st0 with
