@@ -92,6 +92,9 @@ def run (input : String) : IO UInt32 := do
   let mut words : Array (Nat × Nat × UInt64) := #[]
   for line in rest do
     if let some v := fields "layout" line then
+      if let some (open_, _) := current then
+        IO.println s!"boot-table oracle: FAIL, `{open_}` has no `end` before the next layout"
+        return 1
       current := some (line, v)
       words := #[]
     else if let ["end", c] := line.splitOn " " then
