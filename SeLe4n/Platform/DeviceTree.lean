@@ -98,8 +98,6 @@ structure InterruptControllerInfo where
     **Invariant**: `memoryMap` must satisfy `MachineConfig.wellFormed` when
     combined with `machineConfig`. This is checked by `DeviceTree.validate`. -/
 structure DeviceTree where
-  /-- Platform identification string. -/
-  platformName : String
   /-- Architectural parameters (register width, address widths, page size). -/
   machineConfig : MachineConfig
   /-- Peripheral devices discovered from the device tree. -/
@@ -122,14 +120,12 @@ def DeviceTree.validate (dt : DeviceTree) : Bool :=
     in `RPi5/Board.lean`. The result can be validated at compile time via
     `decide` on `DeviceTree.validate`. -/
 noncomputable def DeviceTree.fromBoardConstants
-    (name : String)
     (config : MachineConfig)
     (peripherals : List DeviceEntry)
     (ic : InterruptControllerInfo)
     (timerHz : Nat)
     (uartBase : Option PAddr := none) : DeviceTree :=
-  { platformName := name
-    machineConfig := config
+  { machineConfig := config
     peripherals := peripherals
     interruptController := ic
     timerFrequencyHz := timerHz
@@ -1806,7 +1802,6 @@ def DeviceTree.fromDtbFull (blob : ByteArray) (physicalAddressWidth : Nat)
             memoryMap := memRegions
           }
           let dt : DeviceTree := {
-            platformName := s!"DTB-parsed (version {hdr.version.toNat})"
             machineConfig := config
             peripherals := extractPeripherals nodes
             interruptController := extractInterruptController nodes

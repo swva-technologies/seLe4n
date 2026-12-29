@@ -3263,7 +3263,7 @@ def bootFromPlatformChecked (config : PlatformConfig) :
             else
               .error "boot: bootVSpaceRoot ObjId collides with an initialObjects entry (WS-RC R3 / DEEP-BOOT-01)"
           else
-            .error s!"boot: MachineConfig.physicalAddressWidth {config.machineConfig.physicalAddressWidth} > 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
+            .error "boot: MachineConfig.physicalAddressWidth exceeds 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
         else
           .error "boot: MachineConfig fails well-formedness (AK9-F / P-M05)"
       else

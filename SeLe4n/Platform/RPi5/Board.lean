@@ -538,7 +538,6 @@ ensures internal consistency of the declared values.
     Future WS-T work will add DTB parsing to populate this at runtime. -/
 noncomputable def rpi5DeviceTree : SeLe4n.Platform.DeviceTree :=
   SeLe4n.Platform.DeviceTree.fromBoardConstants
-    "Raspberry Pi 5 (BCM2712 / ARM64)"
     rpi5MachineConfig
     [ { name := "uart0", base := uart0Base, size := 0x200 }
     , { name := "gic-distributor", base := gicDistributorBase, size := 0x1000 }
