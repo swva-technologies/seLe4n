@@ -6795,11 +6795,11 @@ run_check "INVARIANT" rg -n '^      exact RecordsStage\.asidPoolAssign hA$' SeLe
 run_check "INVARIANT" rg -n '^theorem asidPoolAssign_rootHidden_of_poolHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CapabilityArmNonInterference.lean
 run_check "INVARIANT" rg -n '^      asidPoolAssignLabelGate ctx xc tid pool$' SeLe4n/Kernel/RefusalCarryingInvocation.lean
 run_check "INVARIANT" rg -n '^    decide \(vs\.asid ≠ SeLe4n\.ASID\.invalid\) &&$' SeLe4n/Platform/Boot/RootServer.lean
-# The exerciser's root CNode holds pool 0's capability in slot 53; the QEMU
-# driver refuses two assigns through it, then deletes it before the windows.
-run_check "INVARIANT" rg -n '^def asidPoolSlot : Nat := 53$' SeLe4n/Platform/Exerciser/Deployment.lean
+# The exerciser's root CNode holds pool 0's capability in slot 36; the QEMU
+# driver refuses two assigns through it, and deletes it last (SX53.4).
+run_check "INVARIANT" rg -n '^def asidPoolSlot : Nat := 36$' SeLe4n/Platform/Exerciser/Deployment.lean
 run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidPoolSlot, Capability\.asidPoolOf bootAsidPoolId\)$' SeLe4n/Platform/Exerciser/Deployment.lean
-run_check "INVARIANT" rg -n '^const ASID_POOL_SLOT: u64 = 53;$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n '^const ASID_POOL_SLOT: u64 = 36;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^const DELETE_ASID_POOL: RoundTrip = RoundTrip \{\n    returns: Some\(\(0, \[None; 4\]\)\),\n    \.\.invocation\(\n        "delete-asid-pool-capability",\n        CSPACE_DELETE,\n        CNODE_CAP,\n        \[ASID_POOL_SLOT, 0, 0, 0\],$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 4: the pool capability lives through the lifecycle
 # scenario, which assigns its carved roots, and is deleted right after it,

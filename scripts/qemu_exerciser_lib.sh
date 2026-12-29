@@ -441,16 +441,19 @@ for driver in drivers:
             "contextless-top-waits", "contextless-top-wakes-root", "cross-core-home-root",
             "cross-core-home-root-back", "cross-core-partner-calls", "cspace-copy",
             "cspace-delete", "cspace-mint", "cspace-move", "cspace-revoke",
-            # WS-SX SX53.2 part 3: the pool assign's two refusals, and the
-            # pool capability's delete before the retype windows; part 4:
-            # the assign of each carved root the lifecycle scenario uses.
+            # WS-SX SX53.2 part 3: the pool assign's two refusals; part 4:
+            # the assign of each carved root the lifecycle scenario uses;
+            # SX53.4: pool 0's delete, last, which retires it, then a table
+            # map into the stale root refused, the table deleted and a frame
+            # unmapped through the stale root.
             "asid-pool-assign-truncated", "asid-pool-assign-named-root",
-            "delete-asid-pool-capability",
+            "delete-asid-pool-capability", "stale-root-page-table-map",
+            "stale-root-page-table-delete", "stale-root-frame-unmap",
             "space-root-asid-pool-assign", "thread-root-asid-pool-assign",
             "tabled-root-asid-pool-assign",
             # A root carved, assigned into the pool the boot took empty (that
             # pool's first write) and deleted; that pool capability's delete
-            # beside pool 0's.
+            # after the lifecycle scenario.
             "untyped-retype-empty-pool-root", "empty-pool-root-asid-pool-assign",
             "empty-pool-root-delete", "delete-empty-asid-pool-capability",
             # WS-SX SX53.2 part 6: a pool made from the childless pool-sized
@@ -461,7 +464,8 @@ for driver in drivers:
             "asid-control-make-pool", "asid-control-make-pool-revoke-first",
             "made-asid-pool-delete", "untyped-retype-four-page-untyped",
             # WS-SX SX53.2 part 8: the pool made from a pool-sized untyped
-            # carved from the untyped the pools are made from, deleted after.
+            # carved from the root task's untyped, deleted after (SX53.4: the
+            # pool's delete retires it, so the untyped stays resettable).
             "untyped-retype-pool-untyped", "pool-untyped-delete",
             "asid-control-make-pool-four-page-untyped", "four-page-untyped-delete",
             "asid-control-make-pool-short",
