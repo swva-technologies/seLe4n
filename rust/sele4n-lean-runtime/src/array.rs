@@ -299,17 +299,6 @@ pub unsafe fn array_push(a: Obj, v: Obj) -> Obj {
     r
 }
 
-/// `lean_array_get_panic(def)`: the out-of-bounds report for `a[i]!`.
-///
-/// # Safety
-///
-/// `def` must be an owned object or scalar.
-pub unsafe fn array_get_panic(def: Obj) -> Obj {
-    let msg = super::string::from_bytes_unchecked(b"Error: index out of bounds", 26);
-    // SAFETY: `msg` is a fresh string.
-    unsafe { object::panic_fn(def, msg) }
-}
-
 /// `lean_copy_sarray(a, cap)`: a copy with capacity `cap`, carrying `a`'s
 /// linearity mark, consuming `a`.
 ///
@@ -363,18 +352,6 @@ pub unsafe fn sarray_eq_cold(a1: Obj, a2: Obj) -> bool {
     unsafe { sarray_bytes(a1) == sarray_bytes(a2) }
 }
 
-/// `lean_byte_array_compare(a1, a2)`: lexicographic on bytes, as the
-/// constructor index of `Ordering` (lt 0, eq 1, gt 2).
-///
-/// # Safety
-///
-/// Both must be live byte arrays.
-#[must_use]
-pub unsafe fn byte_array_compare(a1: Obj, a2: Obj) -> u8 {
-    // SAFETY: forwarded from the caller.
-    super::ordering_index(unsafe { sarray_bytes(a1).cmp(sarray_bytes(a2)) })
-}
-
 /// `lean_byte_array_push(a, b)`, consuming `a`: the growth policy of
 /// [`array_push`].
 ///
@@ -417,34 +394,6 @@ pub unsafe fn byte_array_data(a: Obj) -> Obj {
     for (i, &x) in b.iter().enumerate() {
         // SAFETY: `r` holds `b.len()` elements.
         unsafe { elements_ptr(r).add(i).write(boxed(usize::from(x))) };
-    }
-    // SAFETY: forwarded from the caller.
-    unsafe { dec(a) };
-    r
-}
-
-/// `lean_float_array_data(a)`: the doubles as an `Array Float`, each boxed as
-/// its bits, consuming `a`.  No floating-point arithmetic is performed.
-///
-/// # Safety
-///
-/// `a` must be a live float array; consumed.
-pub unsafe fn float_array_data(a: Obj) -> Obj {
-    // SAFETY: forwarded from the caller.
-    let b = unsafe { sarray_bytes(a) };
-    let n = b.len() / 8;
-    let r = alloc_array(n, n);
-    for (i, chunk) in b.chunks_exact(8).enumerate() {
-        let boxed_float = alloc_ctor(0, 0, 8);
-        // SAFETY: `boxed_float` holds eight scalar bytes; `r` holds `n` elements.
-        unsafe {
-            core::ptr::copy_nonoverlapping(
-                chunk.as_ptr(),
-                boxed_float.cast::<u8>().add(super::HEADER_BYTES),
-                8,
-            );
-            elements_ptr(r).add(i).write(boxed_float);
-        }
     }
     // SAFETY: forwarded from the caller.
     unsafe { dec(a) };
@@ -498,17 +447,6 @@ pub unsafe fn byte_array_copy_slice(
     }
 }
 
-/// `lean_byte_array_hash(a)`.
-///
-/// # Safety
-///
-/// `a` must be a live byte array, borrowed.
-#[must_use]
-pub unsafe fn byte_array_hash(a: Obj) -> u64 {
-    // SAFETY: forwarded from the caller.
-    object::hash_bytes(unsafe { sarray_bytes(a) }, 11)
-}
-
 #[cfg(feature = "exports")]
 mod exports {
     use super::*;
@@ -546,17 +484,6 @@ mod exports {
         unsafe { mk_array(n, v) }
     }
 
-    /// `lean_copy_expand_array`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes an owned array.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_copy_expand_array(a: Obj, expand: bool) -> Obj {
-        // SAFETY: an owned array.
-        unsafe { copy_expand_array(a, expand) }
-    }
-
     /// `lean_copy_expand_array_nonlinear`: the out-of-line spelling `lean.h`
     /// uses on a shared array.
     ///
@@ -578,17 +505,6 @@ mod exports {
     pub unsafe extern "C" fn lean_array_push(a: Obj, v: Obj) -> Obj {
         // SAFETY: an owned array and value.
         unsafe { array_push(a, v) }
-    }
-
-    /// `lean_array_get_panic`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes an owned default.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_array_get_panic(def: Obj) -> Obj {
-        // SAFETY: an owned default.
-        unsafe { array_get_panic(def) }
     }
 
     /// `lean_byte_array_data`.
@@ -624,28 +540,6 @@ mod exports {
         unsafe { sarray_eq_cold(a1, a2) }
     }
 
-    /// `lean_byte_array_lt`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes two borrowed byte arrays.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_byte_array_lt(a1: Obj, a2: Obj) -> bool {
-        // SAFETY: two borrowed byte arrays.
-        unsafe { byte_array_compare(a1, a2) == 0 }
-    }
-
-    /// `lean_byte_array_compare`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes two borrowed byte arrays.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_byte_array_compare(a1: Obj, a2: Obj) -> u8 {
-        // SAFETY: two borrowed byte arrays.
-        unsafe { byte_array_compare(a1, a2) }
-    }
-
     /// `lean_byte_array_push`.
     ///
     /// # Safety
@@ -655,17 +549,6 @@ mod exports {
     pub unsafe extern "C" fn lean_byte_array_push(a: Obj, b: u8) -> Obj {
         // SAFETY: an owned byte array.
         unsafe { byte_array_push(a, b) }
-    }
-
-    /// `lean_float_array_data`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes an owned float array.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_float_array_data(a: Obj) -> Obj {
-        // SAFETY: an owned float array.
-        unsafe { float_array_data(a) }
     }
 
     /// `lean_byte_array_copy_slice`.
@@ -687,16 +570,5 @@ mod exports {
         // validity a caller's byte of `2` would break.
         // SAFETY: the Lean calling convention for this primitive.
         unsafe { byte_array_copy_slice(src, src_off, dest, dest_off, len, exact != 0) }
-    }
-
-    /// `lean_byte_array_hash`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes a borrowed byte array.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_byte_array_hash(a: Obj) -> u64 {
-        // SAFETY: a borrowed byte array.
-        unsafe { byte_array_hash(a) }
     }
 }

@@ -1096,34 +1096,24 @@ rlib or `compiler_builtins`' (the builder prints how many).  The upstream
 functions the runtime omits are *unreachable* by that link, so the image link
 (BP5.2) uses `--gc-sections` over the same roots — read from the one file the
 builder writes.  (2) **Each symbol is
-faithful, environmental or fail-closed, and says which**: faithful ones are
-ported from `lean4` at the toolchain's commit; the environmental ones answer for
-a machine with no OS (platform queries, `Lean.githash` pinned to
-`lean --githash` by the lane, zero-byte entropy, temporary files failing with
-`unsupportedOperation`); `Float` formatting, `scaleB` and `pow`/`powf` halt, the
-last two overriding `compiler_builtins`' **weak** libm port by the linker's own
-rule (the lane refuses a strong one).  (3) **Upstream is the oracle**:
+ported from `lean4` at the toolchain's commit**; nothing environmental or
+fail-closed remains (see (4)).  (3) **Upstream is the oracle**:
 `tests/LeanRuntimeConformanceSuite.lean` runs on upstream's runtime and holds
 `tests/fixtures/lean_runtime_conformance.expected` (9 215 results over the
 representation edges, signs, zero divisors and every UTF-8 width) to what
-upstream computes; `lean_runtime::conformance` recomputes every line with the
-kernel's runtime, on both the exclusive and shared paths of each mutating
-string operation, checks each result canonical, and ends leak-free.  A
-primitive added to the runtime gets fixture lines, or a stated reason it cannot.
-(4) **What the environmental answers rest on is proved**:
-`SeLe4n/Testing/RuntimeEnvironmentCensus.lean` (Tier 1) walks everything every
-production `@[export]` reaches, through bodies **and `implemented_by`** — what
-compiled code actually calls — and fails if it meets `IO.stdGenRef` or a
-constant implemented by one of the nine unprovided symbols; its list and
-`io::UNPROVIDED_SEMANTICS` are held equal by a Rust test.  (5) **The runtime
+upstream computes; `lean_runtime::conformance` recomputes every line for an
+operation it provides with the kernel's runtime, checks each result canonical, and ends leak-free.  A
+primitive added to the runtime gets fixture lines, or a stated reason it cannot;
+lines for a primitive it no longer provides are listed in `RETIRED_KINDS`.
+(4) **Only what an image reaches** (since vRUNTIME): the archive lane refuses
+a runtime C entry point no image's reachable link needs, so nothing
+environmental or fail-closed is linked and the runtime-environment census that
+guarded those answers is retired with them.  (5) **The runtime
 never calls back into the program it serves**: `build.rs`'s readiness scanner
-refused the first draft's call to Lean's exported `IO.Error` builder, so the
-constructor is built directly and its tag pinned by the fixture.  (6) **No
+refuses such a call.  (6) **No
 object is ever multi-threaded, and no task or promise exists**: nothing marks
 one, the kernel's Lean code runs one core at a time under the kernel-entry lock,
-and every path that would meet one halts.  `panic!` returns `default` and
-reports — that is what the proofs describe, so halting there would make the
-kernel diverge from its model on the paths the model covers.  (7) **A function
+and every path that would meet one halts.  (7) **A function
 that dereferences an object pointer it was handed is an `unsafe fn`**, with a
 `# Safety` section saying what the pointer must be — private helpers included.
 The first cut had fifteen safe helpers (`array`, `string`, `ref_cell`,

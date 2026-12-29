@@ -253,16 +253,17 @@ providing every symbol the archive's reachable link needs (the lane's step
 (the allocator, a diagnostic line, the halt) is its `Platform` trait, which
 the program installs once with `lean_runtime_platform!`; the kernel's is
 `rust/sele4n-hal/src/lean_platform.rs`.  Its C entry points compile only under
-its `exports` feature, which the HAL's `hw_target` turns on.  A symbol added to it is
-faithful to upstream, environmental or fail-closed, and says which in its
-docstring.  A primitive that computes gets lines in
+its `exports` feature, which the HAL's `hw_target` turns on.  It defines only
+what an image reaches: the archive lane refuses a C entry point no image's
+reachable link needs, so a symbol is added the day Lean code starts to reach it
+(the lane's other direction refuses that build until it is), ported from
+upstream at the toolchain's commit.  A primitive that computes gets lines in
 `tests/LeanRuntimeConformanceSuite.lean`, whose fixture upstream's runtime
 produces (`lake exe lean_runtime_conformance_suite --emit >
 tests/fixtures/lean_runtime_conformance.expected` regenerates it; then refresh
 the `.sha256`) and `cargo test -p sele4n-lean-runtime`
-recomputes.  An environmental or fail-closed one joins
-`io::UNPROVIDED_SEMANTICS` and `RuntimeEnvironmentCensus`'s list together; a Rust
-test holds them equal.  A helper that dereferences an object pointer it was
+recomputes; a fixture kind for an operation the runtime does not provide is
+named in `conformance.rs`'s `RETIRED_KINDS`.  A helper that dereferences an object pointer it was
 handed is an `unsafe fn` with a `# Safety` section, private ones included.
 
 **Entering the Lean kernel** (WS-BP BP2.3/BP2.4) is
