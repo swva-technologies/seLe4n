@@ -251,7 +251,9 @@ def syscallReadsOverflow : SyscallId → Bool
   | .pageTableUnmap | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck
   | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
   | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
-  | .tcbSetTimeoutEndpoint => false
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => false
 
 /-- **The message clamped to its inline words**: seL4's `handleInvocation`
 truncates a message longer than the message registers to those registers when
@@ -1107,7 +1109,10 @@ def routedInvocation : SyscallId → Bool
   | .tcbBindNotification | .tcbUnbindNotification | .tcbSuspend | .tcbResume
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .asidPoolAssign
-  | .asidControlMakePool | .tcbSetTimeoutEndpoint => true
+  | .asidControlMakePool
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => true
   | _ => false
 
 /-- The routed invocation syscall number `n` names, if any. -/

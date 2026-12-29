@@ -306,13 +306,13 @@ theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n 
 /-- `CarveRequest.objectImpl` of the words: the object built with its cells, out of
 line, so the carve's new cells are built here alone. -/
 @[noinline] def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
-    (idx k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
+    (idx : UInt64) (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
   match k with
-  | 0 => .frame (untypedNextFrame ut idx)
-  | 1 => .untyped (untypedNextChild ut idx n)
-  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRoot ut idx)).unshareFresh
-  | 3 => .pageTable (untypedNextPageTable ut idx)
+  | 0 => .frame (untypedNextFrameW ut idx)
+  | 1 => .untyped (untypedNextChildW ut idx n)
+  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRootW ut idx)).unshareFresh
+  | 3 => .pageTable (untypedNextPageTableW ut idx)
   | 4 => (KernelObject.tcb (carvedTcb childId dom core)).unshareFresh
   | 5 => (KernelObject.endpoint (({} : Endpoint))).unshareFresh
   | 6 => (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
@@ -340,19 +340,158 @@ line, so the carve's new cells are built here alone. -/
           physicalWritesDrained := false }
   | _ => st
 
+-- ============================================================================
+-- The kernel heap a window takes
+-- ============================================================================
+
+/-- **What a window of `count` objects needs of the kernel heap**,
+over-approximated once for all of them: the reserve and `count` carved objects
+(WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so no carve inserts
+an ASID; WS-UC UC6: no carve grows the object store).  It is at least what each
+carve of the window asks (`CarveRequest.heapBytes`), so the heap admits every
+carve of an admitted window. -/
+noncomputable def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
+  retypeHeapReserveBytes + count * req.objectHeapBytes
+
+/-- `CarveRequest.objectHeapBytes` of the words. -/
+@[inline] def CarveRequest.objectHeapBytesW (k n : Nat) : Nat :=
+  match k with
+  | 2 => carvedVSpaceRootHeapBytes
+  -- `carvedPageTableHeapBytes` (`carvedPageTableHeapBytes_eq`), as a literal
+  | 3 => 13312
+  | 4 => carvedTcbHeapBytes
+  | 7 => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+  | 10 => carvedAsidPoolHeapBytes
+  | _ => carvedObjectHeapBytes
+
+/-- `CarveRequest.windowHeapBytes` of the words. -/
+@[inline] def CarveRequest.windowHeapBytesW (k n count : Nat) : Nat :=
+  retypeHeapReserveBytes + count * CarveRequest.objectHeapBytesW k n
+
+theorem CarveRequest.windowHeapBytesW_eq (k n count : Nat)
+    (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
+    CarveRequest.windowHeapBytesW k n count =
+      (CarveRequest.ofWords k n dom core).windowHeapBytes count := by
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
+  | _ + 11 => rfl
+
+/-- **`CarveRequest.objectHeapBytesW` as a word**, for every kind but a CNode
+of `56` radix bits or more, whose bytes (`256 * 2 ^ 56` and up) no word holds
+(`objectHeapWordW_toNat`). -/
+@[inline] def CarveRequest.objectHeapWordW (k n : Nat) : UInt64 :=
+  match k with
+  | 2 => 17408
+  | 3 => 13312
+  | 4 => 8192
+  | 7 => (1024 : UInt64) + ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64)
+  | 10 => 10240
+  | _ => 1024
+
+/-- The word is the kind's bytes wherever it holds them. -/
+theorem CarveRequest.objectHeapWordW_toNat (k n : Nat) (h : k = 7 → min n maxCSpaceDepth < 56) :
+    (CarveRequest.objectHeapWordW k n).toNat = CarveRequest.objectHeapBytesW k n := by
+  match k with
+  | 0 | 1 | 5 | 6 | 8 | 9 => rfl
+  | 2 | 3 | 4 | 10 => rfl
+  | _ + 11 => rfl
+  | 7 =>
+    have hm := h rfl
+    have hr : (min n maxCSpaceDepth).toUInt64.toNat = min n maxCSpaceDepth := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hp : 2 ^ min n maxCSpaceDepth ≤ 2 ^ 55 := Nat.pow_le_pow_right (by decide) (by omega)
+    have hs : ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64).toNat =
+        256 * 2 ^ min n maxCSpaceDepth := by
+      rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (a := min n maxCSpaceDepth) (by omega),
+        Nat.shiftLeft_eq]
+      show 256 * 2 ^ min n maxCSpaceDepth % 2 ^ 64 = _
+      exact Nat.mod_eq_of_lt (by omega)
+    show ((1024 : UInt64) + ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64)).toNat =
+      carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+    rw [UInt64.toNat_add, hs]
+    show (1024 + 256 * 2 ^ min n maxCSpaceDepth) % 2 ^ 64 = 1024 + 256 * 2 ^ min n maxCSpaceDepth
+    exact Nat.mod_eq_of_lt (by omega)
+
+/-- A CNode of `56` radix bits or more asks more bytes than a word holds. -/
+theorem CarveRequest.objectHeapBytesW_large (n : Nat) (h : ¬ min n maxCSpaceDepth < 56) :
+    2 ^ 64 ≤ CarveRequest.objectHeapBytesW 7 n := by
+  show 2 ^ 64 ≤ carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+  have hp : 2 ^ 56 ≤ 2 ^ min n maxCSpaceDepth := Nat.pow_le_pow_right (by decide) (by omega)
+  unfold carvedObjectHeapBytes cnodeSlotHeapBytes; omega
+
+/-- **Does the heap's free word hold a window of `count` objects?**
+(`CarveRequest.windowHeapBytesW` against `free`), answered in words so it makes
+no number: the reserve first, then the objects as a quotient of what is left,
+so no product is formed, and a CNode too large for a word's bytes refused
+(`windowHeapFitsW_eq`). -/
+@[inline] def CarveRequest.windowHeapFitsW (k n count : Nat) (free : UInt64) : Bool :=
+  decide (count < 2 ^ 64) && 65536 ≤ free &&
+    (count == 0 ||
+      ((k != 7 || decide (min n maxCSpaceDepth < 56)) &&
+        CarveRequest.objectHeapWordW k n ≤ (free - 65536) / UInt64.ofNat count))
+
+/-- Every kind asks at least one byte. -/
+theorem CarveRequest.objectHeapBytesW_pos (k n : Nat) : 1 ≤ CarveRequest.objectHeapBytesW k n := by
+  match k with
+  | 2 => show 1 ≤ carvedVSpaceRootHeapBytes; decide
+  | 3 => show 1 ≤ 13312; decide
+  | 4 => show 1 ≤ carvedTcbHeapBytes; decide
+  | 10 => show 1 ≤ carvedAsidPoolHeapBytes; decide
+  | 0 | 1 | 5 | 6 | 8 | 9 => show 1 ≤ carvedObjectHeapBytes; decide
+  | _ + 11 => show 1 ≤ carvedObjectHeapBytes; decide
+  | 7 => show 1 ≤ carvedObjectHeapBytes + _; unfold carvedObjectHeapBytes; omega
+
+/-- The word answer is the heap's comparison. -/
+theorem CarveRequest.windowHeapFitsW_eq (k n count : Nat) (free : UInt64) :
+    CarveRequest.windowHeapFitsW k n count free =
+      decide (CarveRequest.windowHeapBytesW k n count ≤ free.toNat) := by
+  have hF := free.toNat_lt
+  have hP := CarveRequest.objectHeapBytesW_pos k n
+  unfold CarveRequest.windowHeapFitsW CarveRequest.windowHeapBytesW
+  have hR : retypeHeapReserveBytes = 65536 := rfl
+  rw [hR]
+  by_cases hc : count < 2 ^ 64
+  · have hcN : (UInt64.ofNat count).toNat = count := by
+      rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt hc
+    simp only [hc, decide_true, Bool.true_and]
+    by_cases hr : (65536 : UInt64) ≤ free
+    · have hr' : 65536 ≤ free.toNat := UInt64.le_iff_toNat_le.mp hr
+      have hsub : (free - 65536).toNat = free.toNat - 65536 := UInt64.toNat_sub_of_le _ _ hr
+      simp only [hr, decide_true, Bool.true_and]
+      by_cases h0 : count = 0
+      · subst h0; simp; omega
+      · have h0' : (count == 0) = false := by simpa using h0
+        rw [h0', Bool.false_or]
+        by_cases hK : k = 7 → min n maxCSpaceDepth < 56
+        · have hO := CarveRequest.objectHeapWordW_toNat k n hK
+          have hk : (k != 7 || decide (min n maxCSpaceDepth < 56)) = true := by
+            by_cases h7 : k = 7
+            · simp [h7, hK h7]
+            · simp [h7]
+          rw [hk, Bool.true_and, decide_eq_decide, UInt64.le_iff_toNat_le, UInt64.toNat_div, hsub,
+            hcN, hO, Nat.le_div_iff_mul_le (by omega), Nat.mul_comm]
+          omega
+        · have h7 : k = 7 := Classical.byContradiction fun h => hK (fun h' => absurd h' h)
+          have hm : ¬ min n maxCSpaceDepth < 56 := fun h => hK (fun _ => h)
+          subst h7
+          simp only [bne_self_eq_false, hm, decide_false, Bool.or_false, Bool.false_and]
+          symm; rw [decide_eq_false_iff_not]
+          have hL := CarveRequest.objectHeapBytesW_large n hm
+          have : CarveRequest.objectHeapBytesW 7 n ≤ count * CarveRequest.objectHeapBytesW 7 n :=
+            Nat.le_mul_of_pos_left _ (by omega)
+          omega
+    · have hr' : ¬ 65536 ≤ free.toNat := fun h => hr (UInt64.le_iff_toNat_le.mpr h)
+      simp only [hr, decide_false, Bool.false_and]
+      symm; rw [decide_eq_false_iff_not]; omega
+  · simp only [hc, decide_false, Bool.false_and]
+    symm; rw [decide_eq_false_iff_not]
+    have : count ≤ count * CarveRequest.objectHeapBytesW k n := Nat.le_mul_of_pos_right _ hP
+    omega
+
 /-- `CarveRequest.heapAdmitted` of the words. -/
 @[inline] def CarveRequest.heapAdmittedW (st : SystemState) (childId : SeLe4n.ObjId) (k n : Nat) :
     Bool :=
-  decide (retypeHeapReserveBytes +
-      (match k with
-       | 2 => carvedVSpaceRootHeapBytes
-       -- `carvedPageTableHeapBytes` (`carvedPageTableHeapBytes_eq`), as a literal
-       | 3 => 13312
-       | 4 => carvedTcbHeapBytes
-       | 7 => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
-       | 10 => carvedAsidPoolHeapBytes
-       | _ => carvedObjectHeapBytes)
-      ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
+  CarveRequest.windowHeapFitsW k n 1 st.machine.kernelHeapFreeBytes && st.objects.fits childId
 
 section CarveWords
 variable (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
@@ -370,12 +509,16 @@ theorem CarveRequest.sizeW_eq :
   | _ + 11 => rfl
 
 theorem CarveRequest.objectW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject)
-    (idx : Nat) :
+    (idx : UInt64) :
     CarveRequest.objectW childId ut idx k n dom core =
-      (CarveRequest.ofWords k n dom core).object childId ut idx := by
+      (CarveRequest.ofWords k n dom core).object childId ut idx.toNat := by
   rw [CarveRequest.object_eq_impl]
   match k with
-  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
+  | 0 => show KernelObject.frame _ = _; rw [untypedNextFrameW_eq]; rfl
+  | 1 => show KernelObject.untyped _ = _; rw [untypedNextChildW_eq]; rfl
+  | 2 => show (KernelObject.vspaceRoot _).unshareFresh = _; rw [untypedNextVSpaceRootW_eq]; rfl
+  | 3 => show KernelObject.pageTable _ = _; rw [untypedNextPageTableW_eq]; rfl
+  | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
   | _ + 11 => rfl
 
 theorem CarveRequest.scrubAtW_eq (st : SystemState) (base : SeLe4n.PAddr) (isDevice : Bool) :
@@ -427,9 +570,10 @@ theorem CarveRequest.storeCapW_eq (st : SystemState) (cnode : SeLe4n.ObjId)
 theorem CarveRequest.heapAdmittedW_eq (st : SystemState) (childId : SeLe4n.ObjId) :
     CarveRequest.heapAdmittedW st childId k n =
       (CarveRequest.ofWords k n dom core).heapAdmitted st childId := by
-  match k with
-  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
-  | _ + 11 => rfl
+  unfold CarveRequest.heapAdmittedW CarveRequest.heapAdmitted
+  rw [CarveRequest.windowHeapFitsW_eq, CarveRequest.windowHeapBytesW_eq k n 1 dom core]
+  unfold CarveRequest.windowHeapBytes CarveRequest.heapBytes
+  rw [Nat.one_mul]
 
 end CarveWords
 
@@ -455,8 +599,8 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
         let idxW := alignedCarveIndexAt (CarveRequest.objectTypeW k) sizeW ut
           (retypeFreeIndexWord st ⟨srcCnode, srcSlot⟩ utCap)
         let idx := idxW.toNat
-        let newObj := CarveRequest.objectW childId ut idx k n dom core
-        let base := (untypedNextFrame ut idx).base
+        let newObj := CarveRequest.objectW childId ut idxW k n dom core
+        let base := (untypedNextFrameW ut idxW).base
         let isDevice := ut.isDevice
         let st2 := storedStateRoom childId newObj st hRoom
         let st3 := st2.storeCNodeWith srcCnode
@@ -567,7 +711,8 @@ theorem untypedRetypePerformCode_eq_words (srcCnode : SeLe4n.ObjId) (srcSlot : S
           rw [CNode.setFreeIndexCells_eq_word, UInt64.ofNat_add, ← hIdxW, UInt64.ofNat_toNat, hW]
         simp only [hT, hU, hIdxW, hSz, hF, CarveRequest.storeCapW_eq, CarveRequest.carveIndex,
           ← CarveRequest.objectTypeW_eq k n dom core,
-          ← CarveRequest.sizeW_eq k n dom core, ← CarveRequest.objectW_eq k n dom core,
+          ← CarveRequest.sizeW_eq k n dom core, CarveRequest.objectW_eq k n dom core,
+          untypedNextFrameW_eq,
           ← CarveRequest.scrubAtW_eq k n dom core, ← CarveRequest.insertCapW_eq k n dom core]
     | _ => simp only [hT]
 

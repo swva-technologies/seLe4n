@@ -43,6 +43,18 @@ theorem schedContextConsumedOnCore_bankAgree {e e' : CoreId} {c0 : SeLe4n.Thread
         (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) fun _ => rfl)
   · exact .refl _
 
+/-- WS-SX SX77.1: **`GetAddress` keeps the agreement**: covered at another
+core, it writes the frame's address into its caller's return window. -/
+theorem pageGetAddressOnCore_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId}
+    {f : SeLe4n.ObjId} {st st' : SystemState} (hne : e ≠ e')
+    (hInv : st.objects.invExt) (hCur : st.scheduler.currentOnCore e = some c0)
+    (hA : bankAgree e c0 st) (h : Architecture.pageGetAddressOnCore f e st = .ok st') :
+    bankAgree e c0 st' := by
+  have C := (pageGetAddressOnCore_stepCovers e' hInv h).1
+  obtain ⟨caller, w, hC, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  rw [hCur] at hC; cases hC
+  exact (bankFrame.of_maskKept hne C (regsMaskKept.updateTcb_caller _ hInv fun _ => rfl)).bankAgree hA
+
 /-- WS-ZA ZA6.29: a step keeping core `e`'s bank and slot and the saved context
 of each thread current on `e` after it. -/
 theorem bankFrame.of_savedRegs {e : CoreId} {c0 : SeLe4n.ThreadId} {pre post : SystemState}
@@ -280,14 +292,10 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
         ((vspaceMapOrRemapFromFrameCap_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e'))
     | exact hF (vspaceUnmapFrameCap_savedRegsKept hInv h)
         ((vspaceUnmapFrameCap_keyFrame _ _ _ _ hInv h).stepCoversInv (e := e'))
-    | exact hF (vspaceUnifyInstructionPage_savedRegsKept h)
-        ((capabilityKeyFrame_of_objects_scheduler_eq hInv
-          (Architecture.vspaceUnifyInstructionPage_frame h).1
-          (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv (e := e')
-          (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
-          (hBank := banksKeptOffCore_of_eq
-            (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
-            (hFp := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.vspaceFlush_step h))
+        (cacheFlushStep_stepCovers e' hInv (Architecture.vspaceFlush_step h))
+    | exact hF (cacheFlushStep_savedRegsKept (Architecture.pageFlush_step h))
+        (cacheFlushStep_stepCovers e' hInv (Architecture.pageFlush_step h))
     | exact hF (pageTableMap_savedRegsKept hInv h)
         ((pageTableMap_keyFrame _ _ _ _ _ hInv h).stepCoversInv (e := e'))
     | exact hF (pageTableUnmap_savedRegsKept hInv h)
@@ -327,6 +335,7 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
             (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ e' _ hInv hS)
         | exact schedContextConsumedOnCore_bankAgree hne hInv P.current hA hS
+        | exact pageGetAddressOnCore_bankAgree hne hInv P.current hA hS
         | exact schedContextYieldToOnCore_bankAgree hne hInv hYA hYN P.current hA hS
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
             ((unbindNotification_keyFrame _ _ _ hInv hS).stepCoversInv (e := e')

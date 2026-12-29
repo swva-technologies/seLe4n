@@ -770,8 +770,9 @@ def runInformationFlowChecks : IO Unit := do
   -- SM8.E.3 — the SM3 two-phase-locking bracket, capability-only, promoted here
   -- from the separate per-core list SM8.B introduced), declassifyObjectFromCore
   -- (WS-SM SM8.C — the live declassification entry point, policy-gated),
-  -- vspaceUnifyInstructionPage (WS-SM SM7.D — the user-facing code-publication
-  -- path, capability-only) and mintReplyCapWithCdt (WS-SM SM6.D / PR #822
+  -- the cache maintenance (WS-SM SM7.D's unify, made WS-SX SX77.1's
+  -- vspaceFlush, pageFlush and pageGetAddressOnCore, capability-only) and
+  -- mintReplyCapWithCdt (WS-SM SM6.D / PR #822
   -- Phase H, capability-only — derives a reply cap from an object cap to a
   -- retyped Reply).
   -- WS-RR RR8.16's `cspaceRevokeCdt` entry left at WS-ZA ZA5.3 part 8 with the
@@ -786,8 +787,8 @@ def runInformationFlowChecks : IO Unit := do
   -- v0.36.198: the read-only `lookupObject` entry left with the deleted
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
-  expect "enforcement boundary: total 54 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 54)
+  expect "enforcement boundary: total 56 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 56)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1320,13 +1321,13 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- (the bind now runs the two-way label gate before any write).
   -- WS-SX SX53.2 part 3: 36 → 37, `asidPoolAssignFromCap`.
   -- WS-SX SX53.2 part 6: 37 → 38, `asidControlMakePoolFromCap`.
-  -- WS-SX SX68.1: 38 → 39, `setTimeoutEndpoint`.
-  expect "enforcement boundary has 39 capability-only"
-    (coCount = 39)
+  -- WS-SX SX68.1: one more, `setTimeoutEndpoint`.
+  expect "enforcement boundary has 41 capability-only"
+    (coCount = 41)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 54"
-    (boundary.length = 54)
+  expect "enforcement boundary total is 56"
+    (boundary.length = 56)
 
   IO.println "enforcement boundary completeness verified"
 
@@ -1425,8 +1426,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 54 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 54)
+  expect "enforcementBoundaryExtended has 56 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 56)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 

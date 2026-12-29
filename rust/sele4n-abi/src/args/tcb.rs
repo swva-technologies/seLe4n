@@ -170,7 +170,7 @@ impl SetAffinityArgs {
     }
 }
 
-/// Arguments for `tcbSetTimeoutEndpoint` (syscall 51) — seL4-MCS's
+/// Arguments for `tcbSetTimeoutEndpoint` (syscall 59) — seL4-MCS's
 /// `TCB_SetTimeoutEndpoint` (label 9).  No message registers: the endpoint
 /// travels as extra capability 0, addressed in the **caller's** CSpace by the
 /// IPC buffer's `caps_or_badges` word, and is copied into the thread's

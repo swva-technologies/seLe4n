@@ -632,6 +632,28 @@ theorem schedContextConsumedOnCore_crossCoreNonInterference (ctx : LabelingConte
   crossCoreNonInterference_ofCores ctx observer (by simp)
     (schedContextConsumedOnCore_confinedToCores s executingCore st st' hStep) hShared
 
+/-- WS-SX SX77.1: **GetAddress writes no core**: its whole effect is the
+caller's return registers, a write of the object store alone. -/
+theorem pageGetAddressOnCore_confinedToCores (frameId : SeLe4n.ObjId)
+    (executingCore : CoreId) (st st' : SystemState)
+    (hStep : Architecture.pageGetAddressOnCore frameId executingCore st = .ok st') :
+    observableSlotsConfinedToCores st st' [] := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok hStep
+  exact observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+    (SystemState.updateTcb_scheduler _ _ _) (SystemState.updateTcb_machine _ _ _)
+
+/-- WS-SX SX77.1 (**the live `.pageGetAddress` arm, cross-core**): GetAddress
+is invisible to every core — it writes no per-core slot — with the shared half
+as the only premise. -/
+theorem pageGetAddressOnCore_crossCoreNonInterference (ctx : LabelingContext)
+    (observer : IfObserver) (frameId : SeLe4n.ObjId) (executingCore c : CoreId)
+    (st st' : SystemState)
+    (hStep : Architecture.pageGetAddressOnCore frameId executingCore st = .ok st')
+    (hShared : sharedViewUnchanged ctx observer st st') :
+    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
+  crossCoreNonInterference_ofCores ctx observer (by simp)
+    (pageGetAddressOnCore_confinedToCores frameId executingCore st st' hStep) hShared
+
 /-- WS-ZA ZA6.29 (**the live `.schedContextYieldTo` arm, cross-core**): the
 yieldTo invocation is invisible on every core outside its write set — the
 executing core and the bound thread's home core, where the resume places the
@@ -1610,6 +1632,10 @@ inductive CrossCoreTransition where
   /-- WS-ZA ZA6.32 — the **live** `.irqHandlerClear` arm: the node slot's zombie
   delete alone, with the same write set. -/
   | irqHandlerClearDispatch
+  /-- WS-SX SX77.1 — the **live** `.pageGetAddress` arm.  Takes the executing
+  core (its current thread is the caller) and writes no core: its whole effect
+  is the caller's return registers. -/
+  | pageGetAddressDispatch
   deriving DecidableEq
 
 noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
@@ -1628,7 +1654,7 @@ noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
    .declassifyDispatch, .declassifySignalDispatch,
    .auditReadDispatch, .auditDrainDispatch, .yieldDispatch, .schedContextConsumedDispatch,
    .schedContextYieldToDispatch, .irqHandlerSetNotificationDispatch, .irqHandlerClearDispatch,
-   .schedContextUnbindObjectDispatch]
+   .schedContextUnbindObjectDispatch, .pageGetAddressDispatch]
 
 /-- SM8.B.2: **`all` really is all of them.**
 
@@ -1715,6 +1741,8 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
   | .yieldDispatch => niName! yieldOnCore_crossCoreNonInterference
   | .schedContextConsumedDispatch =>
       niName! schedContextConsumedOnCore_crossCoreNonInterference
+  | .pageGetAddressDispatch =>
+      niName! pageGetAddressOnCore_crossCoreNonInterference
   | .schedContextYieldToDispatch =>
       niName! schedContextYieldToOnCore_crossCoreNonInterference
   | .schedContextUnbindObjectDispatch =>
@@ -1723,7 +1751,7 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
       niName! irqHandlerSetNotificationFromCap_crossCoreNonInterference
   | .irqHandlerClearDispatch => niName! irqHandlerClear_crossCoreNonInterference
 
-theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 42 := by rfl
+theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 43 := by rfl
 
 /-- SM8.B.2: **which entries are the arms the live syscall dispatch actually
 reaches**, as opposed to the below-API transitions they are built from.
@@ -1811,13 +1839,14 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .setTimeoutEndpointDispatch => true
   | .yieldDispatch => true
   | .schedContextConsumedDispatch => true
+  | .pageGetAddressDispatch => true
   | .schedContextYieldToDispatch => true
   | .irqHandlerSetNotificationDispatch => true
   | .irqHandlerClearDispatch => true
   | .schedContextUnbindObjectDispatch => true
 
 theorem crossCoreTransitionIsLiveArm_count :
-    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 33 := by decide
+    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 34 := by decide
 
 -- The check is quadratic in the inventory and linear in each theorem name, and
 -- round 35's three entries (one of them 76 characters) pushed it past the
@@ -1920,6 +1949,7 @@ noncomputable def crossCoreLiveArmSyscall : CrossCoreTransition → Option Sysca
   | .setTimeoutEndpointDispatch => some .tcbSetTimeoutEndpoint
   | .yieldDispatch => some .yield
   | .schedContextConsumedDispatch => some .schedContextConsumed
+  | .pageGetAddressDispatch => some .pageGetAddress
   | .schedContextYieldToDispatch => some .schedContextYieldTo
   | .schedContextUnbindObjectDispatch => some .schedContextUnbindObject
   | .irqHandlerSetNotificationDispatch => some .irqHandlerSetNotification
@@ -1982,6 +2012,8 @@ noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvid
   | .yieldDispatch => .delegationProof .yield syscallDelegates_yield
   | .schedContextConsumedDispatch =>
       .delegationProof .schedContextConsumed syscallDelegates_schedContextConsumed
+  | .pageGetAddressDispatch =>
+      .delegationProof .pageGetAddress syscallDelegates_pageGetAddress
   | .schedContextYieldToDispatch =>
       .delegationProof .schedContextYieldTo syscallDelegates_schedContextYieldTo
   | .schedContextUnbindObjectDispatch =>
@@ -2026,7 +2058,7 @@ noncomputable def crossCoreLiveArmDelegationBacked : List CrossCoreTransition :=
     crossCoreTransitionIsLiveArm t && (crossCoreLiveArmEvidence t).isDelegationBacked)
 
 theorem crossCoreLiveArmDelegationBacked_count :
-    crossCoreLiveArmDelegationBacked.length = 25 := by decide
+    crossCoreLiveArmDelegationBacked.length = 26 := by decide
 
 /-- SM8.B.2: and the residual — the live arms still resting on a human reading
 of `API.lean`, which is the state every one of the three drifts occurred in. -/
@@ -2102,6 +2134,8 @@ noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   | .yieldDispatch => false
   -- WS-ZA ZA6.9: the Consumed invocation writes no core at all
   | .schedContextConsumedDispatch => false
+  -- WS-SX SX77.1: and GetAddress writes no core either
+  | .pageGetAddressDispatch => false
   -- WS-ZA ZA6.29: the yieldTo invocation writes the bound thread's home core
   | .schedContextYieldToDispatch => true
   -- WS-SX SX8.3: the unbind-object's thread path requeues on the thread's home

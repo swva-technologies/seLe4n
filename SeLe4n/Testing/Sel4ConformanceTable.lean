@@ -382,19 +382,23 @@ def sel4LabelRowsArch : List LabelRow := [
     errors := [illegalOperation], blocks := false, status := .implemented .schedContextYieldTo },
   unitRow 39 "ARMVSpaceClean_Data"
     (src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1420) (obj .vspaceRoot)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation, failedLookup, rangeError]
-    (.absent "SX77.1"),
+    2 0 [truncatedMessage, invalidArgument, illegalOperation, invalidCapability, failedLookup,
+      rangeError]
+    (.implemented .vspaceCleanData),
   unitRow 40 "ARMVSpaceInvalidate_Data"
     (src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1421) (obj .vspaceRoot)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation, failedLookup, rangeError]
-    (.absent "SX77.1"),
+    2 0 [truncatedMessage, invalidArgument, illegalOperation, invalidCapability, failedLookup,
+      rangeError]
+    (.implemented .vspaceInvalidateData),
   unitRow 41 "ARMVSpaceCleanInvalidate_Data"
     (src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1422) (obj .vspaceRoot)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation, failedLookup, rangeError]
-    (.absent "SX77.1"),
+    2 0 [truncatedMessage, invalidArgument, illegalOperation, invalidCapability, failedLookup,
+      rangeError]
+    (.implemented .vspaceCleanInvalidateData),
   unitRow 42 "ARMVSpaceUnify_Instruction"
     (src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1423) (obj .vspaceRoot)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation, failedLookup, rangeError]
+    2 0 [truncatedMessage, invalidArgument, illegalOperation, invalidCapability, failedLookup,
+      rangeError]
     (.implemented .vspaceUnifyInstruction),
   { label := 43, name := "ARMSMCCall", decode := src "decodeARMSMCInvocation" "arch/arm/object/smc.c" 67,
     capType := none, minLength := 8, extraCaps := 0, returns := .message,
@@ -416,24 +420,28 @@ def sel4LabelRowsArch : List LabelRow := [
   unitRow 47 "ARMPageUnmap" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1721)
     (obj .frame) 0 0 [] (.implemented .vspaceUnmap),
   unitRow 48 "ARMPageClean_Data" (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1725)
-    (obj .frame) 2 0 [truncatedMessage, illegalOperation, failedLookup, invalidArgument]
-    (.absent "SX77.1"),
+    (obj .frame) 2 0
+    [truncatedMessage, illegalOperation, failedLookup, invalidArgument, invalidCapability]
+    (.implemented .pageCleanData),
   unitRow 49 "ARMPageInvalidate_Data"
     (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1726)
-    (obj .frame) 2 0 [truncatedMessage, illegalOperation, failedLookup, invalidArgument]
-    (.absent "SX77.1"),
+    (obj .frame) 2 0
+    [truncatedMessage, illegalOperation, failedLookup, invalidArgument, invalidCapability]
+    (.implemented .pageInvalidateData),
   unitRow 50 "ARMPageCleanInvalidate_Data"
     (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1727)
-    (obj .frame) 2 0 [truncatedMessage, illegalOperation, failedLookup, invalidArgument]
-    (.absent "SX77.1"),
+    (obj .frame) 2 0
+    [truncatedMessage, illegalOperation, failedLookup, invalidArgument, invalidCapability]
+    (.implemented .pageCleanInvalidateData),
   unitRow 51 "ARMPageUnify_Instruction"
     (src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1728)
-    (obj .frame) 2 0 [truncatedMessage, illegalOperation, failedLookup, invalidArgument]
-    (.absent "SX77.1"),
+    (obj .frame) 2 0
+    [truncatedMessage, illegalOperation, failedLookup, invalidArgument, invalidCapability]
+    (.implemented .pageUnifyInstruction),
   { label := 52, name := "ARMPageGetAddress",
     decode := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1813,
     capType := obj .frame, minLength := 0, extraCaps := 0, returns := .message, errors := [],
-    blocks := false, status := .absent "SX77.1" },
+    blocks := false, status := .implemented .pageGetAddress },
   unitRow 53 "ARMASIDControlMakePool"
     (src "decodeARMMMUInvocation" "arch/arm/64/kernel/vspace.c" 1851) (some .asidControl) 2 2
     [truncatedMessage, invalidCapability, failedLookup, deleteFirst, revokeFirst,
@@ -672,7 +680,7 @@ def sel4RightRows : List RightRow := [
   { op := .mintReplyCap, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
     status := .modelOnly (some .grant) },
   { op := .vspaceUnifyInstruction, source := src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1423, sel4 := none,
-    status := .hardening .write "hardening: publishing code asks the write right of the address space (least privilege)" },
+    status := .seL4 },
   { op := .declassify, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
     status := .modelOnly (some .write) },
   { op := .auditRead, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
@@ -711,6 +719,22 @@ def sel4RightRows : List RightRow := [
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
   { op := .asidControlMakePool, source := src "decodeARMMMUInvocation" "arch/arm/64/kernel/vspace.c" 1851, sel4 := none,
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .vspaceCleanData, source := src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1420, sel4 := none,
+    status := .seL4 },
+  { op := .vspaceInvalidateData, source := src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1421, sel4 := none,
+    status := .seL4 },
+  { op := .vspaceCleanInvalidateData, source := src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1422, sel4 := none,
+    status := .seL4 },
+  { op := .pageCleanData, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1725, sel4 := none,
+    status := .seL4 },
+  { op := .pageInvalidateData, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1726, sel4 := none,
+    status := .seL4 },
+  { op := .pageCleanInvalidateData, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1727, sel4 := none,
+    status := .seL4 },
+  { op := .pageUnifyInstruction, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1728, sel4 := none,
+    status := .seL4 },
+  { op := .pageGetAddress, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1813, sel4 := none,
+    status := .seL4 },
   { op := .tcbSetTimeoutEndpoint, source := src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306, sel4 := none,
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" } ]
 

@@ -1786,7 +1786,15 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         48 => 36,
         49 => 54,
         50 => 53,
-        51 => 9,
+        51 => 39,
+        52 => 40,
+        53 => 41,
+        54 => 48,
+        55 => 49,
+        56 => 50,
+        57 => 51,
+        58 => 52,
+        59 => 9,
         _ => return None,
     };
     Some((Syscall::Call, label))
@@ -1830,7 +1838,7 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
 /// `invalidSyscallNumber`).  Held to `sele4n_types::SyscallId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
-const NO_OPERATION: u64 = 52;
+const NO_OPERATION: u64 = 60;
 
 /// `trip`, trapping as `syscall` ([`RoundTrip::issued`]).
 #[cfg(feature = "hw_target")]
@@ -1905,15 +1913,32 @@ const TCB_BIND_NOTIFICATION: u64 = 26;
 const TCB_UNBIND_NOTIFICATION: u64 = 27;
 #[cfg(feature = "hw_target")]
 const VSPACE_UNIFY_INSTRUCTION: u64 = 29;
+/// WS-SX SX77.1's cache maintenance operations (`sele4n_types::SyscallId`).
+#[cfg(feature = "hw_target")]
+const VSPACE_CLEAN_DATA: u64 = 51;
+#[cfg(feature = "hw_target")]
+const VSPACE_INVALIDATE_DATA: u64 = 52;
+#[cfg(feature = "hw_target")]
+const VSPACE_CLEAN_INVALIDATE_DATA: u64 = 53;
+#[cfg(feature = "hw_target")]
+const PAGE_CLEAN_DATA: u64 = 54;
+#[cfg(feature = "hw_target")]
+const PAGE_INVALIDATE_DATA: u64 = 55;
+#[cfg(feature = "hw_target")]
+const PAGE_CLEAN_INVALIDATE_DATA: u64 = 56;
+#[cfg(feature = "hw_target")]
+const PAGE_UNIFY_INSTRUCTION: u64 = 57;
+#[cfg(feature = "hw_target")]
+const PAGE_GET_ADDRESS: u64 = 58;
 #[cfg(feature = "hw_target")]
 const CSPACE_REVOKE: u64 = 35;
 #[cfg(feature = "hw_target")]
 const UNTYPED_RETYPE: u64 = 36;
 #[cfg(feature = "hw_target")]
 const TCB_SET_SPACE: u64 = 38;
-/// `TCB_SetTimeoutEndpoint` (`SyscallId` 51, WS-SX SX68.1).
+/// `TCB_SetTimeoutEndpoint` (`SyscallId` 59, WS-SX SX68.1).
 #[cfg(feature = "hw_target")]
-const TCB_SET_TIMEOUT_ENDPOINT: u64 = 51;
+const TCB_SET_TIMEOUT_ENDPOINT: u64 = 59;
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_MAP: u64 = 39;
 #[cfg(feature = "hw_target")]
@@ -3599,11 +3624,9 @@ const FOUR_PAGE_UNTYPED_TYPE: u64 = 5 + (14 << 8);
 /// the carve the region refuses (`untyped-retype-region-exhausted`).
 #[cfg(feature = "hw_target")]
 const UNTYPED_REGION_EXHAUSTED_TYPE: u64 = 5 + (46 << 8);
-/// The root task's ASID and the user address the frame is mapped at: the
-/// first page of the user window (`VAddr.userWindowBase`, 2^39), whose walk
-/// the three page tables complete.
-#[cfg(feature = "hw_target")]
-const ROOT_ASID: u64 = 1;
+/// The user address the frame is mapped at: the first page of the user
+/// window (`VAddr.userWindowBase`, 2^39), whose walk the three page tables
+/// complete.
 #[cfg(feature = "hw_target")]
 const FRAME_VADDR: u64 = 1 << 39;
 /// The page after it, where the frame's copy is mapped before the revoke that
@@ -4772,21 +4795,66 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 ROOT_IPC_BUFFER,
             )
         },
+        // seL4's `ARMVSpaceUnify_Instruction` on the range `[start, stop)`
+        // of the mapped page: the page's unify recorded for the HAL.
         invocation(
             "vspace-unify-instruction",
             VSPACE_UNIFY_INSTRUCTION,
             VSPACE_CAP,
-            [ROOT_ASID, FRAME_VADDR, 0, 0],
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
         ),
-        RoundTrip {
-            returns: refused(TRANSLATION_FAULT),
-            ..invocation(
-                "vspace-unify-instruction-unmapped",
-                VSPACE_UNIFY_INSTRUCTION,
-                VSPACE_CAP,
-                [ROOT_ASID, FRAME_VADDR + (1 << 21), 0, 0],
-            )
-        },
+        // A range in a page the space does not map succeeds with nothing
+        // done, as seL4 answers it ("there can't be any stale cached data").
+        invocation(
+            "vspace-unify-instruction-unmapped",
+            VSPACE_UNIFY_INSTRUCTION,
+            VSPACE_CAP,
+            [FRAME_VADDR + (1 << 21), FRAME_VADDR + (1 << 21) + 64, 0, 0],
+        ),
+        // WS-SX SX77.1: seL4's three data maintenance operations of the
+        // VSpace root on the same range, the mapping writable, so the
+        // invalidates are admitted as well (seL4 refuses them only on a
+        // mapping without the write right).
+        invocation(
+            "vspace-clean-data",
+            VSPACE_CLEAN_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        invocation(
+            "vspace-invalidate-data",
+            VSPACE_INVALIDATE_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        invocation(
+            "vspace-clean-invalidate-data",
+            VSPACE_CLEAN_INVALIDATE_DATA,
+            VSPACE_CAP,
+            [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
+        ),
+        // The frame's own four, on offsets `[start, end)` into the mapped
+        // frame (seL4's `decodeARMFrameInvocation`), and its address.
+        invocation("page-clean-data", PAGE_CLEAN_DATA, FRAME_CAP, [0, 64, 0, 0]),
+        invocation(
+            "page-invalidate-data",
+            PAGE_INVALIDATE_DATA,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation(
+            "page-clean-invalidate-data",
+            PAGE_CLEAN_INVALIDATE_DATA,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation(
+            "page-unify-instruction",
+            PAGE_UNIFY_INSTRUCTION,
+            FRAME_CAP,
+            [0, 64, 0, 0],
+        ),
+        invocation("page-get-address", PAGE_GET_ADDRESS, FRAME_CAP, [0; 4]),
         // WS-SX SX44: Page_Map masks the mapping's rights by the frame
         // capability's, as seL4's `maskVMRights` does, and refuses none: a
         // read-only copy asked for a writable mapping maps the page read-only,
@@ -5218,13 +5286,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
                 FRAME_VADDR,
             )
         },
+        // A range ending past seL4's `USER_TOP` is `IllegalOperation`.
         RoundTrip {
-            returns: refused(ADDRESS_OUT_OF_BOUNDS),
+            returns: refused(ILLEGAL_STATE),
             ..invocation(
                 "vspace-unify-instruction-wide-vaddr",
                 VSPACE_UNIFY_INSTRUCTION,
                 VSPACE_CAP,
-                [ROOT_ASID, WIDE_WORD, 0, 0],
+                [FRAME_VADDR, WIDE_WORD, 0, 0],
             )
         },
         RoundTrip {
@@ -5255,6 +5324,38 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
             "vspace-unify-instruction-short",
             VSPACE_UNIFY_INSTRUCTION,
             VSPACE_CAP,
+            1,
+        ),
+        truncated("vspace-clean-data-short", VSPACE_CLEAN_DATA, VSPACE_CAP, 1),
+        truncated(
+            "vspace-invalidate-data-short",
+            VSPACE_INVALIDATE_DATA,
+            VSPACE_CAP,
+            1,
+        ),
+        truncated(
+            "vspace-clean-invalidate-data-short",
+            VSPACE_CLEAN_INVALIDATE_DATA,
+            VSPACE_CAP,
+            1,
+        ),
+        truncated("page-clean-data-short", PAGE_CLEAN_DATA, FRAME_CAP, 1),
+        truncated(
+            "page-invalidate-data-short",
+            PAGE_INVALIDATE_DATA,
+            FRAME_CAP,
+            1,
+        ),
+        truncated(
+            "page-clean-invalidate-data-short",
+            PAGE_CLEAN_INVALIDATE_DATA,
+            FRAME_CAP,
+            1,
+        ),
+        truncated(
+            "page-unify-instruction-short",
+            PAGE_UNIFY_INSTRUCTION,
+            FRAME_CAP,
             1,
         ),
         truncated(
@@ -18886,7 +18987,7 @@ static LIFECYCLE_SCENARIO: [RoundTrip; 127] = [
         "mapped-frame-unify",
         VSPACE_UNIFY_INSTRUCTION,
         VSPACE_CAP,
-        [ROOT_ASID, FRAME_VADDR, 0, 0],
+        [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
     ),
     page_unmap("mapped-frame-unmap-code", MOVE_CAP),
     // The capability's record was cleared by the unmap, so a second unmap
@@ -19403,9 +19504,6 @@ const WIDE_WORD: u64 = 1 << 63;
 const ADDRESS_OUT_OF_BOUNDS: u64 = 26;
 #[cfg(feature = "hw_target")]
 const INVALID_SYSCALL_ARGUMENT: u64 = 41;
-/// `KernelError.translationFault`'s discriminant (`sele4n-types`).
-#[cfg(feature = "hw_target")]
-const TRANSLATION_FAULT: u64 = 12;
 /// `KernelError.invalidSyscallNumber`'s discriminant (`sele4n-types`): seL4's
 /// `IllegalOperation`, a label the invoked capability's type does not take.
 #[cfg(feature = "hw_target")]
@@ -27934,7 +28032,7 @@ const MOVE_UNIFY: RoundTrip = invocation(
     "move-unify-instruction",
     VSPACE_UNIFY_INSTRUCTION,
     VSPACE_CAP,
-    [ROOT_ASID, FRAME_VADDR, 0, 0],
+    [FRAME_VADDR, FRAME_VADDR + 64, 0, 0],
 );
 /// The thread resumed (ready on core 0, below the root task); the root task's
 /// receive, which blocks and switches core 0 to the thread; the thread's send,

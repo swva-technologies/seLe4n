@@ -1378,6 +1378,30 @@ theorem schedContextConsumedOnCore_stepCovers (e : CoreId) {s : SeLe4n.SchedCont
       (SystemState.setConsumed_scheduler st s caller),
     SystemState.setConsumed_preserves_objects_invExt _ _ _ hInv⟩
 
+/-- WS-SX SX77.1: **`GetAddress` is covered at every core**: it writes the
+caller's three return registers alone, as `setConsumed` does. -/
+theorem pageGetAddressOnCore_stepCovers (e : CoreId) {f : SeLe4n.ObjId}
+    {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact ⟨stepCovers_of_keys_sched
+      (keyInputsEq_of_objectsAgreeOffYield
+        (SystemState.updateTcb_objectsAgreeOffYield st caller (TCB.withConsumedMsg · w true) hInv
+          (fun _ => rfl)))
+      (SystemState.updateTcb_scheduler _ _ _),
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
+
+/-- WS-SX SX77.1: **a cache flush is covered at every core**: it writes no
+object, no scheduler field and no machine state. -/
+theorem cacheFlushStep_stepCovers (e : CoreId) {st st' : SystemState}
+    (hInv : st.objects.invExt) (h : Architecture.CacheFlushStep st st') :
+    stepCovers e st st' ∧ st'.objects.invExt :=
+  (capabilityKeyFrame_of_objects_scheduler_eq hInv h.frame.1 h.frame.2.2.1).stepCoversInv
+    (e := e) (hRes := by rw [h.frame.2.2.2.1])
+    (hBank := banksKeptOffCore_of_eq (by rw [h.frame.2.2.2.1]))
+    (hFp := by rw [h.frame.2.2.2.1])
+
 /-! ### The yieldTo invocation (WS-ZA ZA6.29) -/
 
 /-- WS-ZA ZA6.29: **a step that keeps every core but `h`'s queue, current
@@ -1679,11 +1703,8 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
     | exact (vspaceUnmapFrameCap_keyFrame _ _ _ _ hInv h).stepCoversInv
     | exact asidPoolAssignFromCap_stepCovers hInv h
     | exact asidControlMakePoolFromCap_stepCovers ec hInv hBi hPlaced hReady h
-    | exact (capabilityKeyFrame_of_objects_scheduler_eq hInv
-        (Architecture.vspaceUnifyInstructionPage_frame h).1
-        (Architecture.vspaceUnifyInstructionPage_frame h).2.2.1).stepCoversInv
-        (hRes := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]) (hBank := banksKeptOffCore_of_eq (by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1]))
-        (hFp := by rw [(Architecture.vspaceUnifyInstructionPage_frame h).2.2.2.1])
+    | exact cacheFlushStep_stepCovers _ hInv (Architecture.vspaceFlush_step h)
+    | exact cacheFlushStep_stepCovers _ hInv (Architecture.pageFlush_step h)
     | exact (schedControlConfigure_stepCovers _ _ _ _ _ _ _ _ _ _ hInv hBi h)
     | exact (schedContextBind_stepCovers _ _ _ _ _ hInv hBi h)
     | exact (schedContextBindNotification_keyFrame hInv h).stepCoversInv
@@ -1699,6 +1720,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (schedContextUnbindAllOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextConsumedOnCore_stepCovers _ hInv hU)
+        | exact (pageGetAddressOnCore_stepCovers _ hInv hU)
         | exact (schedContextYieldToOnCore_stepCovers hInv hU)
         | exact (unbindNotification_keyFrame _ _ _ hInv hU).stepCoversInv
             (hRes := by rw [unbindNotification_machine_eq hU]) (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hU]))

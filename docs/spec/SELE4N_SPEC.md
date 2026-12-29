@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.10` (`lakefile.toml`) |
+| **Package version** | `0.38.13` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -911,7 +911,12 @@ the boot path because its extent is the link's rather than the model's.
   reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
   then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
   stores nothing and its maintenance is the unify, which the HAL performs in
-  ledger order with the commit's other writes.
+  ledger order with the commit's other writes.  Since WS-SX SX77.1 the data
+  cache invocations record `PhysicalWrite.cleanDataRange` (tag 8, `DC CVAC`)
+  and `PhysicalWrite.cleanInvalidateDataRange` (tag 9, `DC CIVAC`), a range
+  inside one page of RAM; they store nothing either.  `Invalidate_Data` is
+  performed as a clean and invalidate, for the reasons
+  `SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean` states.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
@@ -1620,8 +1625,17 @@ internal; nothing a thread writes names one.
   (`vspaceUnmapFrameCapAdmittedAt`), and the teardown and the clear then write
   the state in place (`vspaceUnmapFrameCapPerformAt`,
   `vspaceUnmapFrameCap_eq_performAt`). Page_Map onto an entry in use answers
-  `seL4_DeleteFirst`, and `mappingConflict` is retired. Unify takes the
-  `(asid, vaddr)` decode that Unmap used to take.
+  `seL4_DeleteFirst`, and `mappingConflict` is retired.
+- **Cache maintenance and GetAddress as seL4 (WS-SX SX77.1).** The VSpace
+  root's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+  `Unify_Instruction` (labels 39–42) take a range `[start, end)` inside one
+  page of the invoked space; the frame's four (labels 48–51) take a range of
+  offsets inside the frame; `GetAddress` (label 52) answers the frame's
+  physical base in x2. Each checks in seL4 17.0.0's order with seL4's error at
+  each check (`vspaceFlush`, `pageFlush`, `pageGetAddressOnCore`), asks no
+  right of the capability, as seL4 asks none, and refuses a mapping that is
+  not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
+  window. The old right-gated `(asid, vaddr)` unify is retired.
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
@@ -1691,7 +1705,16 @@ internal; nothing a thread writes names one.
     share with. Every closure built or kept over such a value at a
     destructive position counts too, however the application was decided. Each must be
     on the pinned list (`SeLe4n/Testing/StateHoldPins.lean`), which may only
-    shrink, and each pinned entry must still have its holds behind it. A
+    shrink, and each pinned entry must still have its holds behind it. The
+    list is empty and stays empty. The last library holds came from core's
+    list and array helpers growing an array accumulator or capturing a closure
+    per element; `SeLe4n/Builders.lean` replaces `List.finRange`,
+    `Array.ofFn`, `Vector.ofFn`, `List.take`, `List.zip`, `List.zipWith` and
+    `List.flatMap` by proved-equal `@[csimp]` forms that cons onto a list the
+    loop owns or push onto one array, specialised per call site. An
+    `@[inline]` body is compiled after its call site's `@[csimp]` pass, so an
+    inline definition names the builder itself (`WordVec.ofFn` takes
+    `finRangeR`). A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
     A value whose type cannot hold the state but that is a projection of one
@@ -5361,7 +5384,12 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
   (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
   the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.
+  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
+  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
+  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
+  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
+  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
+  and `CarveRequest.objectW_eq`, with no premise.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
@@ -9578,7 +9606,9 @@ a null `excaprefs[0]`.
 | `cspaceDelete`, `cspaceRevoke` | 1 | `decodeCNodeInvocation`, `length < 2` |
 | `untypedRetype` | 6 | `decodeUntypedInvocation`, `length < 6` |
 | `vspaceMap` | 3 | `decodeARMFrameInvocation`, Map `length < 3` or no extra capability |
-| `vspaceUnmap`, `vspaceUnifyInstruction` | 2 | `decodeARMFrameInvocation`, Unify `length < 2` |
+| `vspaceUnmap` | 2 | `decodeARMFrameInvocation`, `length < 2` |
+| `vspaceCleanData`, `vspaceInvalidateData`, `vspaceCleanInvalidateData`, `vspaceUnifyInstruction` | 2 | `decodeARMVSpaceRootInvocation`, `length < 2` |
+| `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`, `pageUnifyInstruction` | 2 | `decodeARMFrameInvocation`, `length < 2` |
 | `pageTableMap` | 2 | `decodeARMPageTableInvocation`, `length < 2` or no extra capability |
 | `tcbSetPriority`, `tcbSetMCPriority`, `tcbSetIPCBuffer`, `tcbSetAffinity` | 1 | `decodeSetPriority` / `decodeSetMCPriority` / `decodeSetIPCBuffer`, `length < 1` |
 | `tcbSetSpace` | 2 | MCS `decodeSetSpace`, `length < 2` or fewer than three extra capabilities |
@@ -9718,7 +9748,8 @@ seLe4n extension: it sits after the type and before the length.
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `lifecycleRetypeAuthority` asks only that the capability name the untyped) | none |
 | `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
-| `vspaceUnifyInstruction` | `decodeARMFrameInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
+| the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
+| the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `tcbSuspend`, `tcbResume`, `tcbSet*`, `tcbBindNotification`, `tcbUnbindNotification` | `decodeTCBInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `schedContextBind` | `decodeSchedContext_Bind` | lookup, type, length (no right, as seL4, of the context or of the thread or notification it binds) | none |

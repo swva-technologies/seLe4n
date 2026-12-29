@@ -1710,11 +1710,11 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   let low := roomy.withKernelHeapFreeBytes 4096
   expectCond "heap" "the default capacity is the whole arena"
-    (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes)
+    (roomy.machine.kernelHeapFreeBytes == kernelHeapArenaBytes.toUInt64)
   -- The untyped's whole region is left (no child, so the carve starts at 0).
   expectErr "carve the kernel heap cannot hold" (carve low) (.untypedRegionExhausted 0x4000)
   expectErr "carve one byte short of its need"
-    (carve (roomy.withKernelHeapFreeBytes (need - 1))) (.untypedRegionExhausted 0x4000)
+    (carve (roomy.withKernelHeapFreeBytes (need - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
   -- The heap is asked last, as seL4 checks the capability first: through an
   -- empty slot the refusal is the capability's, not the heap's.
   expectErr "the capability lookup precedes the heap refusal"
@@ -1732,7 +1732,7 @@ def runRetypeHeapCapacityChecks : IO Unit := do
       (SeLe4n.Kernel.CarveRequest.kindWord .notification)
       (SeLe4n.Kernel.CarveRequest.sizeWord .notification))
   expectCond "heap" "the carve at exactly its need succeeds"
-    (match carve (roomy.withKernelHeapFreeBytes need) with
+    (match carve (roomy.withKernelHeapFreeBytes need.toUInt64) with
      | .ok _ => true
      | .error _ => false)
   expectCond "heap" "the carve on the default capacity succeeds"
@@ -1757,9 +1757,9 @@ def runRetypeHeapCapacityChecks : IO Unit := do
   let carvePool (st : SystemState) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨155⟩ (slotAt 1) (.asidPool 0) st
   expectErr "a pool one byte short of its heap need"
-    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1))) (.untypedRegionExhausted 0x4000)
+    (carvePool (roomy.withKernelHeapFreeBytes (poolNeed - 1).toUInt64)) (.untypedRegionExhausted 0x4000)
   expectCond "heap" "a pool at exactly its heap need is carved"
-    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed) with
+    (match carvePool (roomy.withKernelHeapFreeBytes poolNeed.toUInt64) with
      | .ok _ => true
      | .error _ => false)
 
@@ -1789,25 +1789,25 @@ def runRetypeHeapPayloadChecks : IO Unit := do
   let freeIndex := ((SystemState.lookupSlotCap carved (slotAt 0)).map (·.freeIndex)).getD 0
   expectCond "heap payload" "the carve left a nonzero free index" (freeIndex > 0)
   let left : UInt64 := (0x4000 - freeIndex).toUInt64
-  let carveAt (free : Nat) :=
+  let carveAt (free : UInt64) :=
     SeLe4n.Kernel.untypedRetypeObject (slotAt 0) ⟨156⟩ (slotAt 2) .notification
       (carved.withKernelHeapFreeBytes free)
   let need := (SeLe4n.Kernel.CarveRequest.windowHeapBytesW (SeLe4n.Kernel.CarveRequest.kindWord .notification) (SeLe4n.Kernel.CarveRequest.sizeWord .notification) 1)
   expectErr "heap refusal at 4096 free bytes" (carveAt 4096) (.untypedRegionExhausted left)
-  expectErr "heap refusal one byte short" (carveAt (need - 1)) (.untypedRegionExhausted left)
+  expectErr "heap refusal one byte short" (carveAt (need - 1).toUInt64) (.untypedRegionExhausted left)
   expectErr "heap refusal with no free bytes" (carveAt 0) (.untypedRegionExhausted left)
   expectCond "heap payload" "two heap refusals differing only in the heap's free bytes agree"
-    (match carveAt 4096, carveAt (need - 1) with
+    (match carveAt 4096, carveAt (need - 1).toUInt64 with
      | .error e1, .error e2 => e1 == e2
      | _, _ => false)
-  let windowAt (free : Nat) :=
+  let windowAt (free : UInt64) :=
     SeLe4n.Kernel.untypedRetypeWindow (slotAt 0) (slotAt 2) .notification 1
       ((withNextObjId carved 156).withKernelHeapFreeBytes free)
   expectErr "window heap refusal at 4096 free bytes" (windowAt 4096) (.untypedRegionExhausted left)
   expectErr "window heap refusal with no free bytes" (windowAt 0) (.untypedRegionExhausted left)
   -- The refusals were the heap's: on the whole arena the same window succeeds.
   expectCond "heap payload" "the window on the default capacity succeeds"
-    (match windowAt kernelHeapArenaBytes with
+    (match windowAt kernelHeapArenaBytes.toUInt64 with
      | .ok _ => true
      | .error _ => false)
 
@@ -2214,10 +2214,14 @@ def runWSJ1DecodeChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 48)
   let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (49 = asidPoolAssign)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 49)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (51 = tcbSetTimeoutEndpoint)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 51)
-  expectErr "J1 decodeSyscallCode invalid (52)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 52)
+  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (50 = asidControlMakePool)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 50)
+  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (58 = pageGetAddress)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 58)
+  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (59 = tcbSetTimeoutEndpoint)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 59)
+  expectErr "J1 decodeSyscallCode invalid (60)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 60)
     .invalidSyscallNumber
 
   -- J1-NEG-05: decodeSyscallCode with large invalid number → invalidSyscallNumber
@@ -2558,10 +2562,10 @@ private def runWSKGDeterminismChecks : IO Unit := do
     let vm2 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs d1
     unless vm1 == vm2 do
       throw <| IO.userError "K-G-DET-01: decodePageMapArgs not deterministic"
-    let vu1 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs d1 65536
-    let vu2 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs d1 65536
+    let vu1 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs d1
+    let vu2 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs d1
     unless vu1 == vu2 do
-      throw <| IO.userError "K-G-DET-01: decodeVSpaceUnifyInstructionArgs not deterministic"
+      throw <| IO.userError "K-G-DET-01: decodeCacheFlushArgs not deterministic"
     IO.println "determinism check passed [K-G-DET-01 layer 1+2 decode deterministic]"
   | .error _ =>
     throw <| IO.userError "K-G-DET-01: decodeSyscallArgs failed unexpectedly"

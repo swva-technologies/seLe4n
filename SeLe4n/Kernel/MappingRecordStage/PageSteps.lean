@@ -11,6 +11,7 @@ import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.Capability.Invariant.Preservation.CopyMoveMutate
 import SeLe4n.Kernel.Capability.Invariant.Preservation.Delete
 import SeLe4n.Kernel.Lifecycle.Invariant
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 
 /-! # The page steps of the slot-writing primitives
 
@@ -905,25 +906,24 @@ theorem unmapLivePagesState {ec : Concurrency.CoreId} :
       exact (unmapPageState hInv).trans (unmapLivePagesState rest hI1)
     · exact unmapLivePagesState rest hInv
 
-/-- **The instruction-page unify: its page step**: it records a unify, which
-stores no byte. -/
-theorem vspaceUnifyInstructionPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    PageStep H st st' := by
-  unfold Architecture.vspaceUnifyInstructionPage at h
-  split at h
-  · cases h
-  · split at h
-    · cases h
-    · next paddr _ _ =>
-      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
-      subst h
-      refine of_objects_eq (st' := Architecture.icInvalidateBroadcast st _ _) rfl rfl |>.trans
-        (recordPhysicalWrites fun w hw a hs => ?_)
-      simp only [List.mem_singleton] at hw
-      subst hw
-      obtain ⟨q, v, hq, -⟩ := hs
-      simp [Architecture.PhysicalWrite.storedWord?] at hq
+/-- **WS-SX SX77.1: a cache flush: its page step**: it records maintenance,
+which stores no byte. -/
+theorem cacheFlushStep (h : Architecture.CacheFlushStep st st') : PageStep H st st' := by
+  rcases h with rfl | ⟨op, page, offset, bytes, rfl⟩
+  · exact refl _
+  · cases op <;> unfold Architecture.cacheFlushEffect
+    all_goals first
+      | (refine of_objects_eq (st' := Architecture.icInvalidateBroadcast st _ _) rfl rfl |>.trans
+          (recordPhysicalWrites fun w hw a hs => ?_)
+         simp only [List.mem_singleton] at hw
+         subst hw
+         obtain ⟨q, v, hq, -⟩ := hs
+         simp [Architecture.PhysicalWrite.storedWord?] at hq)
+      | (refine recordPhysicalWrites fun w hw a hs => ?_
+         simp only [List.mem_singleton] at hw
+         subst hw
+         obtain ⟨q, v, hq, -⟩ := hs
+         simp [Architecture.PhysicalWrite.storedWord?] at hq)
 
 /-- **A table install: its page step**: the table keeps its page, the
 descriptor store lands in the parent's table page, and the entry write keeps

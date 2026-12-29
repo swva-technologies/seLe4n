@@ -619,12 +619,12 @@ example :
 -- §7 — Inventory examples (decidable)
 -- ============================================================================
 
-example : lockSetTheorems.length = 103 := by decide
+example : lockSetTheorems.length = 113 := by decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 44 := by
+example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 46 := by
   decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 44 := by
+example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 52 := by
   decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6 := by
@@ -1480,10 +1480,17 @@ private def runFstInjChecks : IO Unit := do
   assertBool "p1.fst ≠ p2.fst"
     (decide (p1.fst ≠ p2.fst))
 
+/-- The eight cache-flush invocations (WS-SX SX77.1), which share two
+footprints. -/
+private def cacheFlushVariants : List SyscallId :=
+  [.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+   .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
+   .pageCleanInvalidateData, .pageUnifyInstruction]
+
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §8 Inventory aggregator ---"
-  assertBool "lockSetTheorems.length = 103"
-    (decide (lockSetTheorems.length = 103))
+  assertBool "lockSetTheorems.length = 113"
+    (decide (lockSetTheorems.length = 113))
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so
@@ -1491,9 +1498,13 @@ private def runInventoryChecks : IO Unit := do
   -- hand-kept 35 beside a moving `SyscallId.count` is the drift this project
   -- retires.  `declaresStaticLockFootprint` is total with no wildcard, so a
   -- new arm has to be classified before this reduces.
-  assertBool "lockSet category count = one per declaring SyscallId variant"
+  -- WS-SX SX77.1: the four VSpace-root flushes share one footprint
+  -- (`lockSet_vspaceFlush`) and the four frame flushes another
+  -- (`lockSet_pageFlush`), so they contribute one entry per object kind.
+  assertBool "lockSet category count = one per declaring SyscallId variant, one per flush kind"
     (decide ((lockSetTheorems.filter (fun t => t.category == .lockSet)).length
-      = (SyscallId.all.filter declaresStaticLockFootprint).length))
+      = (SyscallId.all.filter (fun s => declaresStaticLockFootprint s
+          && !(cacheFlushVariants.contains s))).length + 2))
   assertBool "consistency category count = one per declaring SyscallId variant"
     (decide ((lockSetTheorems.filter (fun t => t.category == .consistency)).length
       = (SyscallId.all.filter declaresStaticLockFootprint).length))
