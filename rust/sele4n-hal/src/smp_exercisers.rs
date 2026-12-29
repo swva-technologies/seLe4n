@@ -133,6 +133,12 @@ pub const COMMAND_EXIT_GATE: u32 = 7;
 /// The result is `1` when released, `0` on the timeout.
 pub const COMMAND_HOLD: u32 = 8;
 
+/// Run under ASID `arg` and hold as [`COMMAND_HOLD`] does, servicing every
+/// shootdown round through the round's own SGI handler meanwhile
+/// ([`hold_under_asid`]).  The result is the ASID `TTBR0_EL1` carries at the
+/// release, after which the core takes the kernel's translation back.
+pub const COMMAND_HOLD_UNDER_ASID: u32 = 9;
+
 /// Raised by a core entering [`COMMAND_HOLD`]'s wait.
 pub static HOLD_ENTERED: AtomicBool = AtomicBool::new(false);
 /// Raised by the boot core to end [`COMMAND_HOLD`]'s wait.
@@ -779,8 +785,40 @@ fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
                 core::hint::spin_loop();
             }
         }
+        COMMAND_HOLD_UNDER_ASID => hold_under_asid(core, arg),
         _ => u64::MAX,
     }
+}
+
+/// **A remote core running under a thread's ASID while another core's round
+/// retires it** ([`COMMAND_HOLD_UNDER_ASID`]).  `TTBR0_EL1` takes the boot
+/// tables tagged with ASID `asid`, which is what a core still holding a
+/// thread's root looks like to the round's handler: it decides from the ASID
+/// field alone.  The core then holds, its IRQs masked, and services each round
+/// it owes through `tlb_shootdown_req_handler`, the handler the round's SGI
+/// runs, so the round's acknowledgment and any restore it takes are the
+/// handler's own.  The result is the ASID `TTBR0_EL1` carries at the release.
+fn hold_under_asid(core: usize, asid: u64) -> u64 {
+    crate::registers::write_ttbr0_el1(crate::mmu::boot_ttbr0_value() | (asid << 48));
+    crate::barriers::isb();
+    HOLD_ENTERED.store(true, Ordering::Release);
+    let start = crate::timer::read_counter();
+    let timeout = command_timeout_ticks();
+    while !HOLD_RELEASED.load(Ordering::Acquire)
+        && crate::timer::read_counter().saturating_sub(start) < timeout
+    {
+        let owed = crate::shootdown::current_generation_in(&crate::shootdown::SHOOTDOWN_OPS);
+        if crate::shootdown::acked_gen_in_slice(&crate::shootdown::SHOOTDOWN_ACK, core) < owed {
+            crate::shootdown::tlb_shootdown_req_handler(
+                crate::shootdown::TLB_SHOOTDOWN_REQ_INTID,
+                0,
+            );
+        }
+        core::hint::spin_loop();
+    }
+    let running = crate::registers::read_ttbr0_el1() >> 48;
+    crate::user_translation::install_translation(crate::user_translation::Translation::Kernel);
+    running
 }
 
 /// The agent SGI's handler: service the executing core's slot.
@@ -1961,9 +1999,15 @@ const fn receive_path(name: &'static str, buffer: u64, words: [u64; 3]) -> Round
 /// at the release, once the core has entered the wait.
 #[cfg(feature = "hw_target")]
 fn hold_core(core: usize) -> Option<u64> {
+    hold_core_with(core, COMMAND_HOLD, 0)
+}
+
+/// [`hold_core`] with hold command `code` and its argument.
+#[cfg(feature = "hw_target")]
+fn hold_core_with(core: usize, code: u32, arg: u64) -> Option<u64> {
     HOLD_RELEASED.store(false, Ordering::Release);
     HOLD_ENTERED.store(false, Ordering::Release);
-    let sequence = agent_issue_in(&AGENTS, core, COMMAND_HOLD, 0);
+    let sequence = agent_issue_in(&AGENTS, core, code, arg);
     crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
     let start = crate::timer::read_counter();
     let timeout = command_timeout_ticks();
@@ -19831,6 +19875,114 @@ fn fill_empty_pool() -> bool {
     true
 }
 
+/// How many roots [`cnode_delete_evicts_remote_core`] retires in one call: more
+/// than a lane's four slots, so every remote core's lane collapses.
+#[cfg(feature = "hw_target")]
+const ZOMBIE_ROOTS: u64 = 6;
+
+/// The CNode [`cnode_delete_evicts_remote_core`] carves: radix 3, eight slots,
+/// so its delete visits few enough to finish in one call.
+#[cfg(feature = "hw_target")]
+const ZOMBIE_CNODE_TYPE: u64 = 3 + (3 << 8);
+
+/// **A CNode's delete retiring several running address spaces with a remote
+/// core still under one of them** (`v0.38.2`), the path main had before the
+/// pool delete: [`ZOMBIE_ROOTS`] roots carved, assigned from the pool the boot
+/// leaves empty (ASIDs `512` to `517`, the pool being fresh) and moved into a
+/// carved CNode, whose last capability's delete then finalises every slot in
+/// one call (a zombie delete), so one `.aside1` round per root reaches every
+/// remote core's lane and the fifth collapses it to a full flush.  Core 1 holds
+/// under the last root's ASID ([`COMMAND_HOLD_UNDER_ASID`]); the scenario fails
+/// if it still runs under it once the delete has returned.  The pool's entries
+/// are released, so [`fill_empty_pool`] starts again at ASID `512`.
+#[cfg(feature = "hw_target")]
+fn cnode_delete_evicts_remote_core() -> bool {
+    const NAME: &str = "cnode-delete-remote-core";
+    const LAST_ASID: u64 = 512 + ZOMBIE_ROOTS - 1;
+    if !unmeasured_success(
+        &retype(
+            "zombie-cnode",
+            UNTYPED_CAP,
+            [ZOMBIE_CNODE_TYPE, CNODE_CAP, EMPTY_POOL_FILL_CNODE_SLOT],
+            ROOT_IPC_BUFFER,
+        ),
+        "the CNode could not be carved",
+    ) || !unmeasured_success(
+        &retype_window(
+            "zombie-roots",
+            UNTYPED_CAP,
+            [VSPACE_ROOT_TYPE, CNODE_CAP, WINDOW_FIRST_SLOT],
+            ZOMBIE_ROOTS,
+            ROOT_IPC_BUFFER,
+        ),
+        "the roots could not be carved",
+    ) {
+        return false;
+    }
+    for k in 0..ZOMBIE_ROOTS {
+        let slot = WINDOW_FIRST_SLOT + k;
+        if !unmeasured_success(
+            &empty_asid_pool_assign("zombie-assign", cap_address(slot)),
+            "a root could not be assigned",
+        ) || !unmeasured_success(
+            &cnode_trip(
+                "zombie-move",
+                CSPACE_MOVE,
+                cap_address(EMPTY_POOL_FILL_CNODE_SLOT),
+                CNODE_CAP,
+                [k, ZOMBIE_CNODE_TYPE >> 8, cap_address(slot), ROOT_DEPTH],
+                ROOT_IPC_BUFFER,
+            ),
+            "a root could not be moved",
+        ) {
+            return false;
+        }
+    }
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, LAST_ASID) else {
+        crate::kprintln_fmt!("[smp-test] FAIL: {NAME}: core 1 did not enter its hold");
+        return false;
+    };
+    let deleted = unmeasured_success(
+        &invocation(
+            "zombie-cnode-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [EMPTY_POOL_FILL_CNODE_SLOT, 0, 0, 0],
+        ),
+        "the CNode could not be deleted",
+    );
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    deleted && remote_core_left(NAME, LAST_ASID, running)
+}
+
+/// Report whether core 1 left `asid` ([`COMMAND_HOLD_UNDER_ASID`]'s result).
+#[cfg(feature = "hw_target")]
+fn remote_core_left(name: &str, asid: u64, running: Option<u64>) -> bool {
+    match running {
+        Some(now) if now != asid => {
+            crate::kprintln_fmt!("[smp-test] PASS: {name}: core 1 left ASID {asid} (now {now})");
+            true
+        }
+        Some(now) => {
+            crate::kprintln_fmt!(
+                "[smp-test] FAIL: {name}: core 1 still runs under retired ASID {now}"
+            );
+            false
+        }
+        None => {
+            crate::kprintln_fmt!("[smp-test] FAIL: {name}: core 1 did not report");
+            false
+        }
+    }
+}
+
 /// The fill's roots deleted after the pool's delete, unmeasured: each is
 /// stale, so its retire releases no ASID; then the fill CNode itself.
 #[cfg(feature = "hw_target")]
@@ -19873,6 +20025,40 @@ const DELETE_EMPTY_ASID_POOL: RoundTrip = RoundTrip {
         [EMPTY_ASID_POOL_SLOT, 0, 0, 0],
     )
 };
+/// The ASID of the last root [`fill_empty_pool`] assigns: entry
+/// `EMPTY_POOL_FILL_ROOTS - 1` of the pool in ASID table slot `1`, the pool the
+/// boot leaves empty.  Its round is posted after more than four others to every
+/// remote core, so it reaches them inside a lane collapsed to a full flush.
+#[cfg(feature = "hw_target")]
+const EMPTY_POOL_LAST_ASID: u64 = 512 + EMPTY_POOL_FILL_ROOTS - 1;
+
+/// **The empty pool's delete with a remote core still running under one of its
+/// ASIDs** (`v0.38.2`): the first call of [`DELETE_EMPTY_ASID_POOL`], measured,
+/// while core 1 holds under [`EMPTY_POOL_LAST_ASID`]
+/// ([`COMMAND_HOLD_UNDER_ASID`]).  The pool binds 129 roots, so each remote
+/// core's lane collapses to one full flush and names none of their ASIDs; core
+/// 1 must leave the address space anyway, because the delete returns every
+/// root's page to its untyped.  It fails if core 1 still runs under the ASID
+/// when the delete has returned.
+#[cfg(feature = "hw_target")]
+fn empty_pool_delete_evicts_remote_core() -> bool {
+    const NAME: &str = "delete-empty-asid-pool-remote-core";
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, EMPTY_POOL_LAST_ASID) else {
+        crate::kprintln_fmt!("[smp-test] FAIL: {NAME}: core 1 did not enter its hold");
+        return false;
+    };
+    let deleted = heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, " (first call)");
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    deleted == Some(true) && remote_core_left(NAME, EMPTY_POOL_LAST_ASID, running)
+}
+
 /// **The ASID-control capability's delete**, measured, beside
 /// [`DELETE_EMPTY_ASID_POOL`] and for the same reason: the windows carve into
 /// its slot.  An ASID-control capability retires nothing.
@@ -21800,14 +21986,17 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         // capability stays: its delete retires pool 0 (SX53.4), so it runs
         // last ([`stale_root_after_pool_delete`]).
         if scenario.as_ptr() == LIFECYCLE_SCENARIO.as_ptr() {
+            if !cnode_delete_evicts_remote_core() {
+                return Some(false);
+            }
             if !fill_empty_pool() {
                 return Some(false);
             }
-            for first in [true, false] {
-                let which = if first { " (first call)" } else { "" };
-                if heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, which) != Some(true) {
-                    return Some(false);
-                }
+            if !empty_pool_delete_evicts_remote_core() {
+                return Some(false);
+            }
+            if heap_allocations_round_trip(&DELETE_EMPTY_ASID_POOL, "") != Some(true) {
+                return Some(false);
             }
             if !empty_pool_fill_cleanup() {
                 return Some(false);

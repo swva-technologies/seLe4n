@@ -1353,6 +1353,46 @@ reads are ghost, so the posting writes words in place and builds nothing.
 @[csimp] theorem postShootdownRoundCoalescing_eq_once :
     @postShootdownRoundCoalescing = @postShootdownRoundCoalescingOnce := rfl
 
+/-- **A coalescing posting fold keeps every retirement**: after posting `d` to
+each core of `targets`, the lane from `d`'s initiator to `t` owes an
+invalidation retiring ASID `a` when `t` is a target and `d` retires `a`, or
+when it owed one before (`ShootdownLanes.view_enqueue_retirement_covered`). -/
+theorem foldl_enqueueShootdownOrCoalesce_retirement (targets : List CoreId)
+    (d : TlbShootdownDescriptor) (a : UInt16) (hop : d.op.retiresTranslation a) (t : CoreId) :
+    ∀ s : TlbShootdownState,
+      (t ∈ targets ∨ ∃ o ∈ s.lanes.view t d.initiator, o.retiresTranslation a) →
+      ∃ o ∈ (targets.foldl (fun s c => enqueueShootdownOrCoalesce s c d) s).lanes.view t
+          d.initiator,
+        o.retiresTranslation a := by
+  induction targets with
+  | nil => intro s h; simpa using h
+  | cons c cs ih =>
+    intro s h
+    rw [List.foldl_cons]
+    have step : ∀ _ : (∃ o ∈ s.lanes.view t d.initiator, o.retiresTranslation a) ∨
+        (t = c ∧ d.op.retiresTranslation a),
+        ∃ o ∈ (enqueueShootdownOrCoalesce s c d).lanes.view t d.initiator,
+          o.retiresTranslation a :=
+      fun hc => ShootdownLanes.view_enqueue_retirement_covered s.lanes c d.initiator t d.op a hc
+    rcases h with h | h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact ih _ (Or.inr (step (Or.inr ⟨rfl, hop⟩)))
+      · exact ih _ (Or.inl h)
+    · exact ih _ (Or.inr (step (Or.inl h)))
+
+/-- **A round's posting retires its operand's ASID on every target**: once
+`initiator` posts `op` to `targets`, the lane from `initiator` to each target
+owes an invalidation retiring every ASID `op` retires, however many the lane
+already owed (more than `laneSlots` collapse it to a full flush, which retires
+every ASID). -/
+theorem postShootdownRoundCoalescing_retirement (sd : TlbShootdownState) (initiator : CoreId)
+    (targets : List CoreId) (op : TlbInvalidation) (a : UInt16)
+    (hop : op.retiresTranslation a) (t : CoreId) (ht : t ∈ targets) :
+    ∃ o ∈ (postShootdownRoundCoalescing sd initiator targets op).lanes.view t initiator,
+      o.retiresTranslation a :=
+  foldl_enqueueShootdownOrCoalesce_retirement targets (roundDescriptor sd initiator op) a hop t
+    _ (Or.inl ht)
+
 /-- **WS-SM SM7.B.9**: the total caller-facing broadcast — what the
 shootdown-aware kernel operations (`vspaceUnmapPageWithShootdown` and
 friends) commit.  The runtime seam recovers the emitted SGI set from
