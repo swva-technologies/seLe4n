@@ -447,9 +447,11 @@ either order; each consumes only UC8.1.
     when the first such carve needs it and held in the model, so
     `canAllocate` charges it. A device untyped's frame records come from the
     boot pool.
-- **Census.** Leaves: `untypedNextPageTable` (1), `untypedNextVSpaceRoot` (1),
-  `TableEntries.zeroBytes` (1), `TableEntries.zeroPageAt` (1) and the rest of
-  `CarveRequest.objectW`.
+- **Census.** Leaves: `untypedNextPageTableW` (1), `untypedNextVSpaceRootW` (1),
+  `TableEntries.zeroBytes` (1) and `CarveRequest.objectW`'s seven page-kind and
+  untyped sites (`KernelObject.frame`, `.pageTable`, `.vspaceRoot`,
+  `.asidPool`, `.untyped`, `FrameObject.mk`, `AsidPool.mk`; measured at
+  `v0.38.13`, UC9 takes the other eight).
 - **Boundary.** The carve that fills the metadata page's last slot succeeds;
   the next carves a new metadata page or, with no room for one, is refused with
   `untypedRegionExhausted`. The boot pool's last record succeeds and the next

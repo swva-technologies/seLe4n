@@ -731,15 +731,19 @@ noncomputable def zerosW (cap : Nat) (count : UInt64) (h : count.toNat < USize.s
       Array.size_replicate]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (by simp; rfl)) h⟩
 
 /-- The compiled zero words: the fill counts down a word, so it makes no
-number. -/
-@[inline] def zerosWImpl (cap : Nat) (count : UInt64) (h : count.toNat < USize.size) : WordArray :=
-  ⟨pushZeros (ByteArray.emptyWithCapacity cap) count, by
+number.  The array's capacity is only a hint (`ByteArray.emptyWithCapacity` is
+the empty array whatever it is asked), so it is read off the count's own word
+rather than the caller's number, which is then never made: a count below
+`2 ^ 32` as its 32-bit word, which converts without a number. -/
+@[inline] def zerosWImpl (_cap : Nat) (count : UInt64) (h : count.toNat < USize.size) : WordArray :=
+  ⟨pushZeros (ByteArray.emptyWithCapacity
+      (if count < 4294967296 then count.toUInt32.toNat else 0)) count, by
     rw [pushZeros_eq]; simp only [ByteArray.emptyWithCapacity, ByteArray.size, Array.size_append,
       Array.size_replicate]; exact Nat.lt_of_le_of_lt (Nat.le_of_eq (by simp; rfl)) h⟩
 
 @[csimp] theorem zerosW_eq_impl : @zerosW = @zerosWImpl := by
   funext cap count h
-  simp only [zerosW, zerosWImpl, pushZeros_eq, pushZerosN_eq]
+  simp only [zerosW, zerosWImpl, pushZeros_eq, pushZerosN_eq, ByteArray.emptyWithCapacity]
 
 theorem zerosW_eq {n : Nat} (cap : Nat) {count : UInt64} (hc : count.toNat < USize.size)
     (h : count.toNat = 8 * n) : zerosW cap count hc = zeros n (h ▸ hc) := by

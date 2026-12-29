@@ -1517,7 +1517,7 @@ def CovertChannelId.evidenceProp : CovertChannelId → Prop
             trail.toList.length < maxDeclassificationAuditEntries)
   | .heapAdmission =>
       ∀ (st : SystemState) (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (heapOk : Bool)
-        (ty : KernelObjectType) (size count free : Nat),
+        (ty : KernelObjectType) (size count : Nat) (free : UInt64),
         (covertChannelEntry .heapAdmission).modelVisible = true ∧
           untypedRetypeRefusalWith
               { st with machine := { st.machine with kernelHeapFreeBytes := free } }
@@ -1534,7 +1534,7 @@ for a given heap admission bit, do not read the heap's free bytes, so the count
 never reaches a caller and what transmits is the bit alone. -/
 theorem acceptedCovertChannel_heapAdmission_one_bit :
     ∀ (st : SystemState) (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (heapOk : Bool)
-      (ty : KernelObjectType) (size count free : Nat),
+      (ty : KernelObjectType) (size count : Nat) (free : UInt64),
       (covertChannelEntry .heapAdmission).modelVisible = true ∧
         untypedRetypeRefusalWith
             { st with machine := { st.machine with kernelHeapFreeBytes := free } }
