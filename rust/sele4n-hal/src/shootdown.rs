@@ -1312,15 +1312,18 @@ pub fn self_service_round_in(
     // before it returns to EL0.
     match snapshot_round_ops_in(mb) {
         Some((ops, len, body_gen)) if body_gen == gen => {
+            // The local full flush covers these operands; what it retires is
+            // what they retire, which the PE has just left.
             for op in ops.iter().take(len) {
                 let _ = evict_translation_for(op);
+                note_flush(op.op_tag, op.asid);
             }
         }
         _ => {
             let _ = evict_user_translation();
+            note_flush(FULL_FLUSH_OP_TAG, 0);
         }
     }
-    note_flush(FULL_FLUSH_OP_TAG, 0);
     crate::tlb::tlbi_vmalle1();
     ack_round_in_slice(slots, core_id, gen);
     crate::cpu::sev();
