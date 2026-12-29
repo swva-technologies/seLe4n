@@ -631,7 +631,7 @@ table B, "Uncached RAM for non-coherent DMA". No plan file yet; it is written
 when WS-UR is next. **Standing constraint until it lands:** the memory-type
 refusal stays the only answer for RAM (`frameMappingAdmissible`).
 
-### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-UR and before WS-VZ, the owner's placements, 2026-12-24 and 2026-12-27)
+### WS-ET A proved time bound on every kernel entry — PLANNED (registered v0.37.182; opens after WS-UR, the owner's placements, 2026-12-24 and 2026-12-27; covers WS-VZ's entries in its own pass, the owner's card, 2026-12-29)
 
 seL4's caveats name kernel operations that cannot be preempted and leave
 worst-case execution time to each deployment. WS-ET turns the loop census
@@ -647,7 +647,7 @@ entry goes into the census under a kernel constant, never `.owed`; a new long
 operation stops at a preemption point with its progress in the object it
 works on, as the delete loop does.
 
-### WS-VZ Hypervisor support, the kernel side of Odo — PLANNED (registered v0.37.77; opens after WS-ET, the last in the queue, the owner's placement, 2026-11-30, kept over opening right after WS-SX, 2026-12-01; WS-ET placed before it 2026-12-24)
+### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
 The kernel leaves EL2 at boot and has no guest address space, virtual CPU,
 world switch, virtual interrupt interface or guest exit. WS-VZ adds exactly
@@ -655,9 +655,9 @@ the surface the Odo virtual machine monitor needs from the kernel (Odo's
 WS-VM phases VM5–VM9 and rows VM19.2–VM19.4): VZ1 keeps the kernel at EL2 with
 the host extensions and changes no behaviour; VZ2 designs the seLe4n-native
 interface whole, as types; VZ3 adds guest address spaces (a new object kind,
-VMIDs from a fixed pool) and 2 MiB frames, without which all guests together
-stay under 256 MiB; VZ4 the VCPU and the world switch; VZ5 guest exits, the
-one-register reply, the doorbell and the guest step; VZ6 virtual
+VMIDs from a fixed pool); VZ4 the VCPU and the world switch; VZ5 guest exits,
+the one-register reply, the doorbell and the guest step, then 2 MiB frames,
+without which all guests together stay under 256 MiB, and reclaim-if-empty; VZ6 virtual
 interrupts and time, the interrupt line capability, hardware-linked
 interrupts, speculation hardening and the bundle's closure; VZ7 device
 memory access confined through the PCIe inbound windows, if Odo's VM4.9 shows

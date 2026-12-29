@@ -290,7 +290,7 @@ path's returned state), which the donation path's checks-first PR clears.
 
 ### UC8 — Clearing as seL4 does it: at the reset, preemptibly
 
-Taken from WS-VZ's VZ3.20, which the hypervisor plan marks done here. Three
+Taken from WS-VZ's VZ5.20, which the hypervisor plan marks done here. Three
 sub-tasks; UC8.2 takes two PRs, the others one each. UC8.2 and UC8.3 touch different code and may land in
 either order; each consumes only UC8.1.
 
