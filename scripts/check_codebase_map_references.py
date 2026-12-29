@@ -376,7 +376,8 @@ def self_test() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--build", default=str(ROOT / ".lake" / "build" / "lib" / "lean"))
-    ap.add_argument("--map", default=str(ROOT / "docs" / "codebase_map.json"))
+    ap.add_argument("--map", default=None,
+                    help="a map to check (default: one generated from the live tree)")
     ap.add_argument("--limit", type=int, default=40, help="disagreements to print")
     ap.add_argument("--no-build", action="store_true", help="read the tree as built")
     ap.add_argument("--self-test", action="store_true", help="check the gate on planted modules")
@@ -392,12 +393,15 @@ def main() -> int:
     by_module = gcm.build_declarations(sources, jobs=os.cpu_count() or 1, sites=True)
 
     # The map must be what these sites produce: the gate checks the reader, and
-    # the map is its output.  It is generated, never committed, so build it
-    # from the live tree when it is absent.
-    if not Path(args.map).is_file():
+    # the map is its output.  It is generated, never committed, so unless a map
+    # is named, generate one from the live tree now: an ignored copy left by an
+    # earlier run describes whatever tree was checked out then.
+    tmp = None
+    if args.map is None:
+        tmp = tempfile.TemporaryDirectory(prefix="codebase-map-")
+        args.map = str(Path(tmp.name) / "codebase_map.json")
         subprocess.run([sys.executable, str(ROOT / "scripts/generate_codebase_map.py"), "--pretty",
-                        "--output", str(Path(args.map).resolve().relative_to(ROOT))],
-                       cwd=ROOT, check=True)
+                        "--output", args.map], cwd=ROOT, check=True)
     committed = json.loads(Path(args.map).read_text(encoding="utf-8"))
     called = {(m["module"], d["full_name"], d["line"]): set(d["called"])
               for m in committed["modules"] for d in m["declarations"] if d.get("full_name")}
