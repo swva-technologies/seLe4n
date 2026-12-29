@@ -267,6 +267,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_preserves_ipcStateQueueConsistent,
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_tcb_forward,
   ``SeLe4n.Kernel.completeSignalArm_consumed_waitCompletionContext?_eq,
+  ``SeLe4n.Kernel.completeSignalAdmits_of_reciprocal,
   ``SeLe4n.Kernel.completeYieldFrom_ipcInvariantStage,
   ``SeLe4n.Kernel.completeYieldFrom_savedRegsKeptOffCore,
   ``SeLe4n.Kernel.consumeCallerReply_preserves_allPendingMessagesBounded,

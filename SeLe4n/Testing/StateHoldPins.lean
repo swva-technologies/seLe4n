@@ -32,7 +32,7 @@ built over it).
 namespace SeLe4n.Testing.StateHoldPins
 open SeLe4n.Testing.StateHoldAnalysis
 
-/-- 10 holds in 10 entries. -/
+/-- 8 holds in 8 entries. -/
 def pinnedHolds : Array PinnedHold := #[
   { kind := "alias", caller := "Array.ofFn.go._redArg",
       callee := "Array.push", count := 1 }
@@ -49,10 +49,6 @@ def pinnedHolds : Array PinnedHold := #[
   , { kind := "capture", caller := "Array.ofFn.go._redArg",
       callee := "«a closure»", count := 1 }
   , { kind := "capture", caller := "Fin.foldr.loop._at_.List.ofFn.spec_0._redArg",
-      callee := "«a closure»", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvLongRoutedArm",
-      callee := "SeLe4n.Kernel.replyArmLongWritten", count := 1 }
-  , { kind := "state", caller := "SeLe4n.Kernel.replyRecvRoutedArm",
-      callee := "SeLe4n.Kernel.replyArmWritten", count := 1 } ]
+      callee := "«a closure»", count := 1 } ]
 
 end SeLe4n.Testing.StateHoldPins
