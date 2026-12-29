@@ -32,7 +32,7 @@ those types sees them yet.  The change that adds the object kinds, after the
 type beside it, so the kernel's matches are edited once.  What this unit
 fixes now is the numbering, and the theorems hold it apart from what the
 kernel already uses: every label is past the last one `SyscallId.label?`
-answers (`syscallLabel_lt_label`), every object tag past the last
+answers (`HypervisorOp.syscallLabel_lt_label`), every object tag past the last
 `KernelObjectType.toNat`, every target tag past the last `CapTarget.tagWord`.
 
 Labels run from 67, one past `tcbSetAffinity`'s 66, the last label in use

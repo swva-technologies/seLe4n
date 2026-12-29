@@ -23,7 +23,7 @@ encoding of sample exits and replies.  The text must equal
 `tests/fixtures/hypervisor_interface.expected`, and
 `rust/sele4n-abi/tests/hypervisor_interface.rs` renders the Rust mirror the
 same way and asserts the same bytes, so the two encodings agree.  The
-round trips themselves are theorems (`exitMessage_roundTrip`,
+round trips themselves are theorems (`GuestExit.decode_encode`,
 `HypervisorCapTarget.ofTagWords_tagWord_word`, …); this suite checks the
 decoders once more on the samples.
 -/

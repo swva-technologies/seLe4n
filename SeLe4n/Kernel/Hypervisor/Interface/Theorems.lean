@@ -15,13 +15,13 @@ import SeLe4n.Kernel.Hypervisor.Interface.Spec
 What the interface fixes now is numbering, so these theorems hold it apart
 from what the kernel already uses, and each encoding to its decoding:
 
-- `syscallLabel_lt_label`: every label an operation takes is past every label
+- `HypervisorOp.syscallLabel_lt_label`: every label an operation takes is past every label
   `SyscallId.label?` answers, so when the operations join `SyscallId` its
   labels stay injective; `HypervisorOp.label_injective` is injectivity among
   the operations themselves.
-- `kernelObjectTag_ne_tag` and `KernelObjectType.ofNat?_tag`: the object tags
+- `HypervisorObjectType.kernelObjectTag_ne_tag` and `KernelObjectType.ofNat?_tag`: the object tags
   name no kernel object kind; `HypervisorObjectType.ofTag?_tag` reads them back.
-- `capTargetTag_ne_tagWord`: no target tag is a `CapTarget` constructor word;
+- `HypervisorCapTarget.capTargetTag_ne_tagWord`: no target tag is a `CapTarget` constructor word;
   `HypervisorCapTarget.ofTagWords_tagWord_word` reads every target back.
 - `GuestSpaceFlags.ofWord?_word`, `MapRights.ofWord?_word`: the flag and
   rights words round-trip, and a word the decoder accepts is the encoding of
@@ -66,7 +66,7 @@ theorem syscallLabel_le_last {sid : SyscallId} {l : Nat} (h : sid.label? = some 
 /-- **Every operation's label is past every kernel label**, so the two sets are
 disjoint and their union stays injective when the operations join
 `SyscallId`. -/
-theorem syscallLabel_lt_label {sid : SyscallId} {l : Nat} (h : sid.label? = some l)
+theorem HypervisorOp.syscallLabel_lt_label {sid : SyscallId} {l : Nat} (h : sid.label? = some l)
     (op : HypervisorOp) : l < op.label :=
   Nat.lt_of_le_of_lt (syscallLabel_le_last h) (Nat.lt_of_lt_of_le (by decide) (op.label_range.1))
 
@@ -90,7 +90,7 @@ theorem HypervisorObjectType.ofTag?_tag (t : HypervisorObjectType) :
   cases t <;> rfl
 
 /-- **No object tag is a kernel object kind's.** -/
-theorem kernelObjectTag_ne_tag (k : KernelObjectType) (t : HypervisorObjectType) :
+theorem HypervisorObjectType.kernelObjectTag_ne_tag (k : KernelObjectType) (t : HypervisorObjectType) :
     k.toNat ≠ t.tag := by
   cases k <;> cases t <;> decide
 
@@ -108,7 +108,7 @@ theorem HypervisorObjectType.tag_injective {a b : HypervisorObjectType} (h : a.t
 -- ============================================================================
 
 /-- **No target tag is a `CapTarget` constructor word.** -/
-theorem capTargetTag_ne_tagWord (c : CapTarget) (t : HypervisorCapTarget) :
+theorem HypervisorCapTarget.capTargetTag_ne_tagWord (c : CapTarget) (t : HypervisorCapTarget) :
     c.tagWord ≠ t.tagWord := by
   intro h
   have hc := CapTarget.tagWord_lt c
