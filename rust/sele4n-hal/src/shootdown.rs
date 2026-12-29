@@ -873,7 +873,10 @@ pub const FULL_FLUSH_OP_TAG: u32 = 0;
 /// that operand retires the ASID its `TTBR0_EL1` carries
 /// ([`op_retires_translation`]), it installs the kernel's boot tables, and
 /// the write is synchronised (`ISB`, in `install_translation`) before the
-/// caller's TLBI.  A PE still holding the retired root at the flush could
+/// caller's TLBI.  The rule reads only the flush's operands, so it cannot
+/// tell a retired ASID from a live one: the initiator's own `.aside1` also
+/// serves a live address space's table unmap, and leaving that one costs a
+/// TTBR0 write the restore undoes.  A PE still holding the retired root at the flush could
 /// refill, by a speculative walk at EL1 or by EL0 itself, entries of that
 /// ASID from the old root after the invalidation, and an ASID the pool hands
 /// out again is assigned without a flush.  The target's round handler, the
@@ -897,8 +900,9 @@ pub fn leave_retired_translation(op_tag: u32, op_asid: u16) -> bool {
     false
 }
 
-/// **How many flushes ran while the PE still held the address space they
-/// retire** (the in-image exercisers only): read off `TTBR0_EL1` right
+/// **How many flushes ran while the PE still held an address space they
+/// invalidate whole** (an `.aside1` of its ASID or a full flush; the in-image
+/// exercisers only): read off `TTBR0_EL1` right
 /// before each TLBI ([`note_flush`]), so the exercisers hold every flush path
 /// to [`leave_retired_translation`] on the machine.
 #[cfg(feature = "smp_exercisers")]

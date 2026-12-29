@@ -301,15 +301,41 @@ fn translation_on() -> bool {
 }
 
 /// The executing core's index, 0 before its per-core block exists.
+///
+/// A fatal error can come before the boot writes `TPIDR_EL1` (a failed
+/// per-core check, an early panic), so the register is never dereferenced
+/// here: it is compared with the address of each `PER_CPU_DATA` slot, and a
+/// value that is none of them reads as core 0.
 fn core_index() -> u64 {
     #[cfg(target_arch = "aarch64")]
     {
-        crate::per_cpu::current_core_id_from_tpidr()
+        let tpidr: u64;
+        // SAFETY: MRS TPIDR_EL1 reads a register at EL1, touches no memory
+        // and changes no flags; the value is only compared, never used as a
+        // pointer.
+        unsafe {
+            core::arch::asm!(
+                "mrs {}, tpidr_el1",
+                out(reg) tpidr,
+                options(nomem, nostack, preserves_flags)
+            );
+        }
+        core_index_of(tpidr)
     }
     #[cfg(not(target_arch = "aarch64"))]
     {
         0
     }
+}
+
+/// The index of the `PER_CPU_DATA` slot at address `tpidr`, or 0 when
+/// `tpidr` is no slot's address (the register before the boot sets it).
+#[cfg(any(target_arch = "aarch64", test))]
+fn core_index_of(tpidr: u64) -> u64 {
+    crate::per_cpu::PER_CPU_DATA
+        .iter()
+        .find(|slot| core::ptr::from_ref(*slot) as u64 == tpidr)
+        .map_or(0, |slot| slot.core_id)
 }
 
 /// Record a fatal error at `location`, unless a core already recorded one
@@ -389,6 +415,24 @@ mod tests {
     std::thread_local! {
         /// Whether this thread's halts write the record (`record_at`).
         pub(super) static RECORDING: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+    }
+
+    /// A slot's address names its core; anything else, the reset value
+    /// included, reads as core 0 and is never dereferenced.
+    #[test]
+    fn core_index_of_reads_only_slot_addresses() {
+        for slot in crate::per_cpu::PER_CPU_DATA.iter() {
+            assert_eq!(
+                core_index_of(core::ptr::from_ref(slot) as u64),
+                slot.core_id
+            );
+        }
+        assert_eq!(core_index_of(0), 0);
+        assert_eq!(core_index_of(0xdead_beef_0000_0001), 0);
+        let last = crate::per_cpu::PER_CPU_DATA
+            .last()
+            .expect("at least one slot");
+        assert_eq!(core_index_of(core::ptr::from_ref(last) as u64 + 8), 0);
     }
 
     /// Hold the lock and record on this thread.

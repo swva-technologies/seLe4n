@@ -2006,7 +2006,10 @@ round installs the kernel's boot tables in `TTBR0_EL1` if it still runs under
 that ASID (`shootdown::evict_translation_for`) before it acknowledges; since
 `v0.38.2` a full flush evicts any thread's address space (a lane of more than
 four owed invalidations collapses to one and drops the `.aside1` operands), and
-the PE then takes its own root back through the reschedule entry.  The
+the PE then takes its own root back through the reschedule entry.  Since
+`v0.38.7` the initiating PE leaves a retired root by the same rule, in the
+same function (`shootdown::leave_retired_translation`), before its own
+invalidation and its broadcast lane flushes.  The
 ledger's broadcast `TLBI ASIDE1IS` empties TLBs and leaves every `TTBR0_EL1`
 alone, so a PE lagging behind a remote deschedule kept the retired root's table
 page — which the next carve may hand out as a frame — as its walk base.  Every
