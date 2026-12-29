@@ -34,6 +34,7 @@ bounds above every variable and join point a witness names. -/
 def witnessInfo : IR.DeclInfo := { maxJp := 1024, maxVar := 1024 }
 
 private def pairCtor : CtorInfo := { name := ``Prod.mk, cidx := 0, size := 2, usize := 0, ssize := 0 }
+private def someCtor : CtorInfo := { name := ``Option.some, cidx := 1, size := 1, usize := 0, ssize := 0 }
 
 /-- `consume x₁` updates the state in place: its parameter is destructive. -/
 def consume : Decl :=
@@ -105,6 +106,79 @@ def storeInsertedWhileRead : Decl :=
      .vdecl (v 3) .object (.fap `stateHoldWitness.storeWriter #[.var (v 2)]) <|
      .vdecl (v 4) .object (.proj 0 (v 2)) <|
      .vdecl (v 5) .object (.ctor pairCtor #[.var (v 3), .var (v 4)]) <|
+     .ret (.var (v 5))) witnessInfo
+
+/-- `storeGetter x₁` returns the state's object store. -/
+def storeGetter : Decl :=
+  .fdecl `stateHoldWitness.storeGetter #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <| .ret (.var (v 2))) witnessInfo
+
+/-- A part returned by a helper: the store `storeGetter` returns, written while
+the state is live. -/
+def storeFromHelper : Decl :=
+  .fdecl `stateHoldWitness.storeFromHelper #[p 1] .object
+    (.inc (v 1) 1 true false <|
+     .vdecl (v 2) .object (.fap `stateHoldWitness.storeGetter #[.var (v 1)]) <|
+     .vdecl (v 3) .object (.fap `stateHoldWitness.storeWriter #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
+     .ret (.var (v 4))) witnessInfo
+
+/-- A part passed through a join point: the store, a join parameter, written
+while the state is live. -/
+def storeThroughJoin : Decl :=
+  .fdecl `stateHoldWitness.storeThroughJoin #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .jdecl ⟨9⟩ #[p 3]
+       (.vdecl (v 4) .object (.fap `stateHoldWitness.storeWriter #[.var (v 3)]) <|
+        .vdecl (v 5) .object (.ctor pairCtor #[.var (v 1), .var (v 4)]) <|
+        .ret (.var (v 5)))
+       (.jmp ⟨9⟩ #[.var (v 2)])) witnessInfo
+
+/-- A part through an `Option`: the store wrapped, unwrapped and written while
+the state is live. -/
+def storeThroughOption : Decl :=
+  .fdecl `stateHoldWitness.storeThroughOption #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.ctor someCtor #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.proj 0 (v 3)) <|
+     .vdecl (v 5) .object (.fap `stateHoldWitness.storeWriter #[.var (v 4)]) <|
+     .vdecl (v 6) .object (.ctor pairCtor #[.var (v 1), .var (v 5)]) <|
+     .ret (.var (v 6))) witnessInfo
+
+/-- `storeWriterAt x₁ x₂` writes its first argument, an object store, in place. -/
+def storeWriterAt : Decl :=
+  .fdecl `stateHoldWitness.storeWriterAt #[p 1, p 2] .object
+    (.vdecl (v 3) .object (.reset 2 (v 1)) <|
+     .vdecl (v 4) .object (.reuse (v 3) pairCtor false #[.var (v 2), .var (v 2)]) <|
+     .ret (.var (v 4))) witnessInfo
+
+/-- A part held in a closure: a closure over the store whose code writes it,
+built and run while the state is live. -/
+def storeInClosure : Decl :=
+  .fdecl `stateHoldWitness.storeInClosure #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.pap `stateHoldWitness.storeWriterAt #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.lit (.num 0)) <|
+     .vdecl (v 5) .object (.ap (v 3) #[.var (v 4)]) <|
+     .vdecl (v 6) .object (.ctor pairCtor #[.var (v 1), .var (v 5)]) <|
+     .ret (.var (v 6))) witnessInfo
+
+/-- `cellsWriter x₁` writes its argument, the store's cell array, in place. -/
+def cellsWriter : Decl :=
+  .fdecl `stateHoldWitness.cellsWriter #[p 1] .object
+    (.vdecl (v 2) .object (.reset 2 (v 1)) <|
+     .vdecl (v 3) .object (.reuse (v 2) pairCtor false #[.var (v 1), .var (v 1)]) <|
+     .ret (.var (v 3))) witnessInfo
+
+/-- A part of a part: the store's cell array written while the store, itself a
+part of the state, stays live. -/
+def cellsWhileStoreLive : Decl :=
+  .fdecl `stateHoldWitness.cellsWhileStoreLive #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.proj 0 (v 2)) <|
+     .inc (v 3) 1 true false <|
+     .vdecl (v 4) .object (.fap `stateHoldWitness.cellsWriter #[.var (v 3)]) <|
+     .vdecl (v 5) .object (.ctor pairCtor #[.var (v 2), .var (v 4)]) <|
      .ret (.var (v 5))) witnessInfo
 
 /-- `retainer x₁` counts the state up, passes it to `consume` and keeps it: it
@@ -690,6 +764,12 @@ def declareWitnessTypes : CoreM Bool := do
     [⟨pk ++ `mk, .forallE `α ty1 (.forallE `v (.bvar 0) (.const pk []) .default) .default⟩]⟩] false)
   return true
 
+open Lean.Compiler in
+/-- `typedMono` with the result's type given (`ret`). -/
+def typedMonoRet (n : Name) (tys : Array Lean.Expr) (ret : Lean.Expr) : (LCNF.Decl .pure) :=
+  let d := typedMono n tys
+  { d with type := tys.foldr (fun ty b => .forallE `x ty b .default) ret }
+
 def run (decls : Array Decl) (roots : List Name)
     (mono : List (Name × Lean.Compiler.LCNF.Decl .pure) := []) : CoreM Report :=
   analyseDecls decls (roots.foldl (·.insert ·) {}) fun n => pure ((mono.lookup n))
@@ -854,6 +934,30 @@ def runWitnesses : CoreM (Array String × Array String) := do
     [(si, typedMono si #[stateTy]), (sw, typedMono sw #[.const `SeLe4n.Model.ObjectStore []])]
   out := expect out "the state's object store written while it is read again after the write is a hold"
     (holdKeys r == [("part", toString si, toString sw, 1)])
+  -- a part that reaches the write indirectly
+  let storeTy : Lean.Expr := .const `SeLe4n.Model.ObjectStore []
+  let cellsTy : Lean.Expr := .app (.const ``Array [.zero]) (.app (.const ``Option [.zero]) (.const `SeLe4n.Model.KernelObject []))
+  let writes (r : Report) (g : Name) : Bool := (holdKeys r).any fun (_, _, callee, _) => callee == toString (w ++ g)
+  let sg := w ++ `storeGetter
+  let sh := w ++ `storeFromHelper
+  let r ← run #[storeWriter, storeGetter, storeFromHelper] [sh]
+    [(sh, typedMono sh #[stateTy]), (sg, typedMonoRet sg #[stateTy] storeTy), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part a helper returns, written while the state is live, is a hold" (writes r `storeWriter)
+  let sj := w ++ `storeThroughJoin
+  let r ← run #[storeWriter, storeThroughJoin] [sj] [(sj, typedMono sj #[stateTy]), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part passed through a join point, written while the state is live, is a hold" (writes r `storeWriter)
+  let so := w ++ `storeThroughOption
+  let r ← run #[storeWriter, storeThroughOption] [so] [(so, typedMono so #[stateTy]), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part passed through an option, written while the state is live, is a hold" (writes r `storeWriter)
+  let sc := w ++ `storeInClosure
+  let swa := w ++ `storeWriterAt
+  let r ← run #[storeWriterAt, storeInClosure] [sc] [(sc, typedMono sc #[stateTy]), (swa, typedMono swa #[storeTy, .const ``Nat []])]
+  out := expect out "a part held in a closure that writes it, run while the state is live, is a hold or fails closed"
+    (writes r `storeWriterAt || !r.unresolved.isEmpty)
+  let cw := w ++ `cellsWriter
+  let cl := w ++ `cellsWhileStoreLive
+  let r ← run #[cellsWriter, cellsWhileStoreLive] [cl] [(cl, typedMono cl #[stateTy]), (cw, typedMono cw #[cellsTy])]
+  out := expect out "a part of a part, written while the part it is in is live, is a hold" (writes r `cellsWriter)
   let ft := w ++ `fieldTaker
   let r ← run #[consume, retainer, fieldTaker] [ft] [(ft, typedMono ft #[statePairTy])]
   out := expect out "a field of the state taken by a callee that counts it up is a hold"

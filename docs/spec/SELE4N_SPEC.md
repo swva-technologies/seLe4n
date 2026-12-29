@@ -1665,7 +1665,10 @@ internal; nothing a thread writes names one.
     by flow, or at a worst callee that makes no hold; any other fails the gate.
     A value whose type cannot hold the state but that is a projection of one
     that may (the object store, a per-core table) counts too, where a callee
-    may write it while it or its parent stays live.
+    may write it while it or its parent stays live. Not covered: a part that
+    shares a closed constant or a value an extern keeps; boot copies such
+    tables before they enter the state (`withFresh…`), and the QEMU heap gate
+    measures each entry's first write.
   - **The compiled-reach gate.** Specifications never compile: Tier 2's
     `scripts/check_compiled_reach.py` walks the IR of every module the kernel
     archive compiles from its roots, the kernel image's `@[export]` and

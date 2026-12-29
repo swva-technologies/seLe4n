@@ -21,7 +21,10 @@ both ways; fails on any closure application it cannot decide; and fails unless
 every planted witness (`StateHoldWitnesses`) is reported.
 
 A value that cannot hold the state but is a part of one, such as the object
-store, counts too where it is written while it or its parent stays live.
+store, counts too where it is written while it or its parent stays live.  A
+part that shares a closed constant or a value an extern keeps is not covered:
+boot copies such tables before they enter the state, and the QEMU heap gate
+measures the first write.
 
 It links only Lean and the analysis: the kernel's environment is loaded at run
 time from the reachability census's `.olean` (built in Tier 1), whose own

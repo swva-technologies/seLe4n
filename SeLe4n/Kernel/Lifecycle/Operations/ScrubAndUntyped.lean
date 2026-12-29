@@ -570,7 +570,7 @@ states, so the store's result is never built. -/
   funext id obj st
   unfold storedState storedStateImpl
   rw [storeObject_eq_impl]
-  unfold storeObjectImpl
+  unfold storeObjectImpl storeObjectRekinded
   by_cases h1 : storeLeavesIndexAndTypes st id obj.objectType = true
   · simp only [h1, ↓reduceIte, withObjectWritten]
   · by_cases h2 : storeIsFresh st id = true

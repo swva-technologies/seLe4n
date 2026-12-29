@@ -709,6 +709,10 @@ is a row of `StateHoldWitnesses.constructRows`, with its witness. -/
 /-- The atom of storage from outside the declaration's own values. -/
 def atomGlobal : Nat := 1000000000
 
+/-- The part analysis's own atom of a projection `x` is `x + projAtomBase`:
+apart from every variable's and from the global one. -/
+def projAtomBase : Nat := 2000000000
+
 /-- A value's atoms, each with `true` when every way it reaches it crosses an
 alias step (a call's result, a join point's parameter, a closure's result):
 reporting only, `alias` rather than `field`. -/
@@ -729,8 +733,13 @@ abbrev Sums := Std.HashMap Name Summary
 may be a part of it, may hold it, and (unused here) outside a state's field. -/
 abbrev RA := Std.HashMap Name (Array (Bool × Bool × Bool))
 
+/-- A union-find over atoms.  Union by rank keeps every chain logarithmic:
+`find` takes no path compression (the structure is persistent), and linking
+roots in call order built chains as long as a class, which `find` walked at
+every lookup. -/
 structure UF where
   parent : Std.HashMap Nat Nat := {}
+  rank : Std.HashMap Nat Nat := {}
 
 partial def UF.find (u : UF) (x : Nat) : Nat :=
   match u.parent.get? x with
@@ -740,7 +749,12 @@ partial def UF.find (u : UF) (x : Nat) : Nat :=
 def UF.union (u : UF) (x y : Nat) : UF :=
   let a := u.find x
   let b := u.find y
-  if a == b then u else { parent := u.parent.insert a b }
+  if a == b then u else
+    let ra := u.rank.getD a 0
+    let rb := u.rank.getD b 0
+    if ra < rb then { u with parent := u.parent.insert a b }
+    else if rb < ra then { u with parent := u.parent.insert b a }
+    else { parent := u.parent.insert a b, rank := u.rank.insert b (rb + 1) }
 
 /-- Where a flow takes its atoms from: a variable's, or one atom. -/
 inductive Src where
@@ -1084,14 +1098,19 @@ structure BodyCtx where
   d : PD
   /-- the variables that read a cell used linearly (`refDiscipline`) -/
   linearVars : Std.HashSet Nat := {}
-  /-- what binds each variable: a part of a state value is found through its
-  projections (`partAncestors`) -/
-  defs : Std.HashMap Nat Def := {}
   /-- each declaration's destructive positions with its part positions: where a
   value that cannot hold the state, a part of one, may be written -/
   dPart : PD := {}
   /-- variables of a type the runtime never writes in place (`Nat`, `Int`) -/
   neverWritten : Std.HashSet Nat := {}
+  /-- the part analysis: the atoms each object value reaches and their classes,
+  over every object value rather than only those that may hold the state -/
+  partR : Std.HashMap Nat Atoms := {}
+  partSums : Sums := {}
+  /-- a projection reaches its parent's atoms by a part-of step (the part
+  analysis), rather than as an alias of the parent: two fields of one value
+  are then told apart -/
+  projPartOf : Bool := false
 
 /-- The arguments a callee may write in place: `f`'s destructive positions from
 its parameter `k`, for the arguments from `s`; a callee with no positions
@@ -1207,6 +1226,13 @@ def exprEqns (c : BodyCtx) (x : Nat) (e : IR.Expr) (q : Eqns) : Eqns :=
   let obj := !c.scalars.contains x
   let fl (q : Eqns) (s : Src) (al : Bool) : Eqns := if obj then q.flow x s al else q
   let args (q : Eqns) (ys : Array Arg) : Eqns := (argSrcs ys).foldl (fun q s => fl q s false) q
+  -- a projection: an alias of its parent, or (the part analysis) a part of
+  -- it with storage of its own, so a part of a part and two fields of one
+  -- value are told apart
+  let projFlow (q : Eqns) : Eqns := match e with
+    | .proj _ y => if c.projPartOf then fl (fl q (.var y.idx) true) (.atom (x + projAtomBase)) false
+      else fl q (.var y.idx) false
+    | _ => q
   match e with
   | .ctor _ ys => args (fl q (.atom x) false) ys
   -- a reset token is a scalar, or the cell of a value no other holds, its
@@ -1218,8 +1244,8 @@ def exprEqns (c : BodyCtx) (x : Nat) (e : IR.Expr) (q : Eqns) : Eqns :=
     | some ys => match ys[i]? with
       | some (.var z) => fl q (.var z.idx) false
       | some .erased => q
-      | none => fl (q.taken partialProjPastFields) (.var y.idx) false
-    | none => fl q (.var y.idx) false
+      | none => projFlow (q.taken partialProjPastFields)
+    | none => projFlow q
   | .uproj _ y => fl q (.var y.idx) false
   | .sproj _ _ y => fl q (.var y.idx) false
   | .fap f ys => callEqns c x obj f ys q
@@ -1557,14 +1583,6 @@ partial def withoutJoinBody (j : Nat) (b : FnBody) : FnBody :=
   | .ret _ | .jmp _ _ | .unreachable => b
   | b => b.setBody (withoutJoinBody j b.body)
 
-/-- The values `x` is a part of in its declaration: each projection's parent,
-transitively. -/
-partial def partAncestors (defs : Std.HashMap Nat Def) (x : Nat) (fuel : Nat := 64) : Array Nat :=
-  match fuel, defs.get? x with
-  | 0, _ => #[]
-  | n + 1, some (.expr (.proj _ y)) => #[y.idx] ++ partAncestors defs y.idx n
-  | _, _ => #[]
-
 /-- The holds at each call, after the fixpoint.  One liveness: a variable is
 live after the call when the rest of the body (or a join point it may jump
 to) uses it, or it is a borrowed parameter; the call's own result is not.
@@ -1574,18 +1592,26 @@ state, is counted once: `capture` where the call builds a closure over it;
 live value whose type may hold the state reaches an atom of one class with
 it (only a value that may hold the state has atoms, so every class may).
 
-A value that cannot hold the state but is a projection of one that may (the
-object store, a per-core table) is counted as `part` where a callee may write
-it (a part position, `dp`) while it, or a value it is a part of, stays live:
-the write copies it.  A `Nat` or an `Int` is never written in place. -/
+A value that cannot hold the state but is a part of one that may (the object
+store, a per-core table) is counted as `part` where a callee may write it (a
+part position, `dp`) while it, or a value it is a part of, stays live: the
+write copies it.  The part is followed through a helper's result, a join
+point, a constructor and its projection, a closure and a part of a part (each
+has a planted witness).  A `Nat` or an `Int` is never written in place.
+
+Not covered: a part that shares a closed term (a table Lean hoists to a
+constant) or a value an extern keeps.  Both sit in the global class, which
+every value may reach, so the rule leaves that class out rather than report
+every write.  Boot gives each such table its own copy before it enters the
+state (the `withFresh…` builders), and the QEMU heap gate measures the first
+write of every kernel entry. -/
 partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outside : Nat → UF)
+    (u2 : UF) (outside2 : Nat → UF)
     (free borrowed bound : Std.HashSet Nat) (jb : Std.HashMap Nat FnBody) (b : FnBody) (acc : Array Hit) : Array Hit :=
   match b with
   | .vdecl x _ e k =>
     let ds := destrArgs c.d c.apm c.fn x e true
-    let dsP := match e with
-      | .fap .. => (destrArgs c.dPart c.apm c.fn x e).filter fun (p : Name × VarId) => free.contains p.2.idx
-      | _ => #[]
+    let dsP := (destrArgs c.dPart c.apm c.fn x e).filter fun (p : Name × VarId) => free.contains p.2.idx
     let acc := if ds.isEmpty && dsP.isEmpty then acc else Id.run do
       let ls := liveSet jb k
       -- a value live after the call exists at it: bound before it (a later
@@ -1601,14 +1627,35 @@ partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outsid
         if doneP.contains (g, a.idx) then continue
         doneP := doneP.push (g, a.idx)
         if c.scalars.contains a.idx || c.neverWritten.contains a.idx then continue
-        let ancs := partAncestors c.defs a.idx
-        if !ancs.any (fun y => !free.contains y) then continue
+        -- the classes `a` reaches, each with whether only by part-of steps
+        let mineP : Std.HashMap Nat Bool := (c.partR.getD a.idx {}).fold (fun m am al =>
+          let k := u2.find am
+          m.insert k ((m.getD k true) && al)) {}
+        -- the global class (what externs may keep) relates every value handed
+        -- to an extern: a part is followed through the storage it is in, not
+        -- through that class (a part that shares a constant is not covered)
+        let mineP := mineP.erase (u2.find atomGlobal)
+        if mineP.isEmpty then continue
+        -- a part of the state: a value that may hold the state is (or shares)
+        -- the storage `a` is inside
+        let direct (w : Nat) : List Nat := (c.partR.getD w {}).toList.filterMap fun (am, al) =>
+          if al then none else some (u2.find am)
+        let ofState := bound.toList.any fun y => !free.contains y && !c.scalars.contains y &&
+          (direct y).any mineP.contains
+        if !ofState then continue
         let site : Hit := { f := c.fn, g, kind := "part", site := x.idx, arg := a.idx }
         if live a.idx then
           acc := acc.push { site with detail := "part (itself live)", rel := a.idx }
-        else match ancs.find? live with
-          | some w => acc := acc.push { site with detail := "part (parent live)", rel := w }
-          | none => pure ()
+          continue
+        -- a live value that is, or aliases, the storage `a` is inside or is
+        -- (a sibling inside the same parent reaches it only by part-of steps,
+        -- and shares nothing with `a`)
+        let holder := (ls.toList ++ borrowed.toList).find? fun w =>
+          w != a.idx && w != x.idx && live w && !c.scalars.contains w && !c.neverWritten.contains w &&
+            (direct w).any mineP.contains
+        match holder with
+        | some w => acc := acc.push { site with detail := "part (parent live)", rel := w }
+        | none => pure ()
       let mut done : Array (Name × Nat) := #[]
       for (g, a) in ds do
         if done.contains (g, a.idx) then continue
@@ -1651,21 +1698,25 @@ partial def siteHolds (c : BodyCtx) (r : Std.HashMap Nat Atoms) (u : UF) (outsid
       return acc
     -- the stores this call makes relate values only after it
     let u := storeClasses r free (exprEqns c x.idx e {}) u
-    siteHolds c r u outside free borrowed (bound.insert x.idx) jb k acc
+    let u2 := storeClasses c.partR c.scalars (exprEqns { c with sums := c.partSums, projPartOf := true } x.idx e {}) u2
+    siteHolds c r u outside u2 outside2 free borrowed (bound.insert x.idx) jb k acc
   | .jdecl j xs v k =>
     let jb := jb.insert j.idx v
     let inner := xs.foldl (fun s p => s.insert p.x.idx) bound
     -- a join point's body runs after some jump to it: every store outside the
     -- body may have come first (join points do not recur, so none of its own has)
-    siteHolds c r u outside free borrowed bound jb k (siteHolds c r (outside j.idx) outside free borrowed inner jb v acc)
+    siteHolds c r u outside u2 outside2 free borrowed bound jb k
+      (siteHolds c r (outside j.idx) outside (outside2 j.idx) outside2 free borrowed inner jb v acc)
   | .set x _ y k =>
-    let u := storeClasses r free ((({} : Eqns).merge (.var x.idx) (match y with | .var y => .var y.idx | .erased => .var x.idx))) u
-    siteHolds c r u outside free borrowed bound jb k acc
+    let st : Eqns := ({} : Eqns).merge (.var x.idx) (match y with | .var y => .var y.idx | .erased => .var x.idx)
+    let u := storeClasses r free st u
+    let u2 := storeClasses c.partR c.scalars st u2
+    siteHolds c r u outside u2 outside2 free borrowed bound jb k acc
   | .setTag _ _ k | .uset _ _ _ k | .sset _ _ _ _ _ k
-  | .inc _ _ _ _ k | .dec _ _ _ _ k | .del _ k => siteHolds c r u outside free borrowed bound jb k acc
+  | .inc _ _ _ _ k | .dec _ _ _ _ k | .del _ k => siteHolds c r u outside u2 outside2 free borrowed bound jb k acc
   | .case _ _ _ cs => cs.foldl (fun a alt => match alt with
-      | .ctor _ b => siteHolds c r u outside free borrowed bound jb b a
-      | .default b => siteHolds c r u outside free borrowed bound jb b a) acc
+      | .ctor _ b => siteHolds c r u outside u2 outside2 free borrowed bound jb b a
+      | .default b => siteHolds c r u outside u2 outside2 free borrowed bound jb b a) acc
   | .ret _ | .jmp _ _ | .unreachable => acc
 end SeLe4n.Testing.StateHoldAnalysis
 
@@ -2181,6 +2232,8 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
   -- any of its parameters, or global ones; the others, as their callers pass
   let mut pctx : Std.HashMap Name (Std.HashSet (Nat × Nat)) := {}
   let mut sums : Sums := {}
+  -- the part analysis's summaries, over every object value
+  let mut sums2 : Sums := {}
   for dcl in fdecls do
     if let .fdecl n ps _ _ _ := dcl then
       pctx := pctx.insert n (if (outsideFrom n).isSome then (allPairs ps.size).foldl (·.insert ·) {} else {})
@@ -2188,7 +2241,7 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       sums := sums.insert n { result := (List.range (ps.size + 1)).toArray.map fun _ => false }
   let ctxOf (sums : Sums) (d : PD) (n : Name) (info : DeclInfo) : BodyCtx :=
     { sig, sums, externRA, apm, fnResults, fn := n, scalars := info.scalars,
-      known := knownCtors.getD n {}, d, linearVars := linearVarsOf.getD n {}, defs := info.defs }
+      known := knownCtors.getD n {}, d, linearVars := linearVarsOf.getD n {} }
   let ctxClasses (pctx : Std.HashMap Name (Std.HashSet (Nat × Nat))) (n : Name) (ps : Array Param) (u0 : UF) : UF :=
     (pctx.getD n {}).fold (fun u (i, j) => u.union (paramAtom ps i) (paramAtom ps j)) u0
   -- the least fixpoint of the summaries, the destructive positions and the
@@ -2215,19 +2268,6 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
         -- through it holds no state
         let row := ps.map fun p =>
           !p.borrow && !free.contains p.x.idx && wc.contains (u1.find p.x.idx)
-        -- a parameter that cannot hold the state may still be a part of one
-        -- (the object store): a part position (`dp`) where the body may write
-        -- it, read over every object value (only scalars have no atoms) and
-        -- over the part positions of its callees.  Part positions decide only
-        -- the part rule (`siteHolds`), never another hold
-        if ps.any (fun p => !p.borrow && free.contains p.x.idx && !info.scalars.contains p.x.idx) then
-          let q2 := bodyEqns (ctxOf sums (mergePD d dp) n info) {} b {}
-          let r2 := solveReach ps info.scalars q2
-          let u2 := storeClasses r2 info.scalars q2 {}
-          let wc2 : Std.HashSet Nat := q2.writes.foldl (fun acc w => (classesOf r2 u2 w).fold (·.insert ·) acc) {}
-          let row2 := ps.map fun p =>
-            !p.borrow && free.contains p.x.idx && !info.scalars.contains p.x.idx && wc2.contains (u2.find p.x.idx)
-          if row2 != dp.getD n #[] then dp := dp.insert n row2; changed := true
         if row != d.getD n #[] then d := d.insert n row; changed := true
         for (g, ys) in q.calls do
           let gn := (sig.arity g).getD 0
@@ -2246,11 +2286,62 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
               if (cls j).toList.any ci.contains then cur := cur.insert (i, j); grew := true
           if grew then pctx := pctx.insert g cur; changed := true
     if !changed then break
+  -- a parameter that cannot hold the state may still be a part of one (the
+  -- object store): a part position (`dp`) where the body may write it, read
+  -- over every object value (only scalars have no atoms) and over the part
+  -- positions of its callees.  Part positions decide only the part rule
+  -- (`siteHolds`), never another hold.  They read the fixpoint above and never
+  -- feed it, so they have a fixpoint of their own: a worklist over the call
+  -- graph (a changed declaration requeues its callers, `calls`), closed by
+  -- full rounds until one changes nothing, so the worklist's answer is checked
+  -- rather than believed
+  let partStep (sums2 : Sums) (dp : PD) (n : Name) (ps : Array Param) (b : FnBody) : Summary × Array Bool :=
+    let info := infos.getD n {}
+    let free := stateFree.getD n {}
+    let q2 := bodyEqns { ctxOf sums2 (mergePD d dp) n info with projPartOf := true } {} b {}
+    let r2 := solveReach ps info.scalars q2
+    let u2 := storeClasses r2 info.scalars q2 {}
+    let s2 := summarize ps info.rets r2 u2
+    let wc2 : Std.HashSet Nat := q2.writes.foldl (fun acc w => (classesOf r2 u2 w).fold (·.insert ·) acc) {}
+    (s2, ps.map fun p =>
+      !p.borrow && free.contains p.x.idx && !info.scalars.contains p.x.idx && wc2.contains (u2.find p.x.idx))
+  let bodies : Std.HashMap Name (Array Param × FnBody) := fdecls.foldl (fun m dcl => match dcl with
+    | .fdecl n ps _ b _ => m.insert n (ps, b) | _ => m) {}
+  let mut work : Array Name := fdecls.filterMap fun | .fdecl n .. => some n | _ => none
+  let mut queued : Std.HashSet Name := work.foldl (·.insert ·) {}
+  while !work.isEmpty do
+    let n := work.back!
+    work := work.pop
+    queued := queued.erase n
+    if let some (ps, b) := bodies[n]? then
+      let (s2, row2) := partStep sums2 dp n ps b
+      if s2 != sums2.getD n {} || row2 != dp.getD n #[] then
+        sums2 := sums2.insert n s2
+        dp := dp.insert n row2
+        for (caller, _, _) in calls.getD n #[] do
+          unless queued.contains caller do
+            work := work.push caller
+            queued := queued.insert caller
+  repeat
+    let mut changed := false
+    for dcl in fdecls do
+      if let .fdecl n ps _ b _ := dcl then
+        let (s2, row2) := partStep sums2 dp n ps b
+        if s2 != sums2.getD n {} || row2 != dp.getD n #[] then
+          sums2 := sums2.insert n s2; dp := dp.insert n row2; changed := true
+    if !changed then break
   let mut all : Array Hit := #[]
   for dcl in fdecls do
     if let .fdecl n ps _ b _ := dcl then
       let info := infos.getD n {}
-      let c := { ctxOf sums d n info with dPart := mergePD d dp, neverWritten := neverWritten.getD n {} }
+      let c0 := { ctxOf sums2 (mergePD d dp) n info with neverWritten := neverWritten.getD n {}, projPartOf := true }
+      let q2 := bodyEqns c0 {} b {}
+      let r2 := solveReach ps info.scalars q2
+      let nw := neverWritten.getD n {}
+      let c : BodyCtx := { ctxOf sums d n info with dPart := mergePD d dp, neverWritten := nw, partR := r2, partSums := sums2 }
+      let outsideOf2 : Std.HashMap Nat UF := (joinPointIds b #[]).foldl (fun m j =>
+        m.insert j (storeClasses r2 info.scalars (bodyEqns c0 {} (withoutJoinBody j b) {}) {})) {}
+      let outside2 (j : Nat) : UF := outsideOf2.getD j (storeClasses r2 info.scalars q2 {})
       let q := bodyEqns c {} b {}
       for w in q.bad do unresolved := unresolved.push ⟨n, 0, w⟩
       for t in q.partials do partials := partials.push s!"{t}\t{n}"
@@ -2263,7 +2354,7 @@ def analyseDecls (decls : Array Decl) (roots : Std.HashSet Name)
       let outsideOf : Std.HashMap Nat UF := (joinPointIds b #[]).foldl (fun m j =>
         m.insert j (ctxClasses pctx n ps (storeClasses r free (bodyEqns c {} (withoutJoinBody j b) {}) {}))) {}
       let outside (j : Nat) : UF := outsideOf.getD j u1
-      all := siteHolds c r uEntry outside free borrowed (ps.foldl (fun s p => s.insert p.x.idx) {}) {} b all
+      all := siteHolds c r uEntry outside {} outside2 free borrowed (ps.foldl (fun s p => s.insert p.x.idx) {}) {} b all
   let worst := all.filter (·.g == anyCallee)
   let byLiveness := flowUnres.filter fun u => !worst.any fun h => h.f == u.decl && h.site == u.var
   for u in flowUnres do
