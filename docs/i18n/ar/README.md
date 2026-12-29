@@ -133,9 +133,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 |-------|--------|
 | **الإصدار** | `0.37.232` |
 | **سلسلة أدوات Lean** | `v4.37.1` |
-| **أسطر Lean الإنتاجية** | 694,731 عبر 828 ملفًا |
+| **أسطر Lean الإنتاجية** | 695,611 عبر 831 ملفًا |
 | **أسطر Lean للاختبارات** | 84,865 عبر 66 مجموعة اختبار |
-| **الإعلانات المُبرهَنة** | 28,207 إعلانات theorem/lemma (صفر sorry/axiom) |
+| **الإعلانات المُبرهَنة** | 28,261 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة) و`sele4n-lean-runtime` (بيئة تشغيل Lean التي تربطها النواة وبرامج المستخدم)، واختبار المضيف `sele4n-lean-boundary` |
 | **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |

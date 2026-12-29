@@ -5078,14 +5078,14 @@ run_check "INVARIANT" rg -n -U '^theorem cspaceRevokeRunR_preempted_lower [^\n]*
 run_check "INVARIANT" rg -n -U '^  if revoking && zc\.word == 0 then done s\n  else if \(s\.slotCapAt ⟨zc, zs⟩\)\.isNone then \(if revoking then illegal s else done s\)\n  else stopped s$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^noncomputable def deleteWorkUnitLimit : UInt64 := 100$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^  decidable_of_iff \(100 ≤ units\) \(by rw \[deleteWorkUnitLimit_eq\]\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
-run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq\]; omega\)$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n -U '^  decidable_of_iff \(512 < n\)\n    \(by rw \[Architecture\.ledgerCapacity_eq, deleteUnitLedgerMargin_eq, UInt64\.lt_iff_toNat_lt\]$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 # WS-SX SX53.3 part 3.7.1: the ledger provisioned at boot with one capacity, which the delete
 # loop's preemption check reads; the loop's own capacity constant is retired.
 run_check "INVARIANT" rg -n '^noncomputable def ledgerCapacity : Nat := 1024$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
 run_check "INVARIANT" rg -n '^noncomputable def ledgerCapacityBytes : Nat := ledgerEntryBytes \* ledgerCapacity$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def empty : PhysicalWriteLedger where\n  ghost := SeLe4n\.Erased\.mk \[\]\n  bytes := SeLe4n\.WordArray\.pushZeros \(ByteArray\.emptyWithCapacity 24576\) 24576$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
-run_check "INVARIANT" rg -n '^theorem empty_bytes_size : empty\.bytes\.size = ledgerCapacityBytes := by$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
-run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < st\.physicalWrites\.baseCount st\.physicalWritesDrained \+\n      deleteUnitLedgerMargin$' SeLe4n/Kernel/Capability/FrameFinalise.lean
+run_check "INVARIANT" rg -n '^theorem empty_bytes_size : empty\.bytes\.size = ledgerCapacityBytes := bytes_size _$' SeLe4n/Kernel/Architecture/PhysicalWrite.lean
+run_check "INVARIANT" rg -n -U '^    Architecture\.ledgerCapacity < \(st\.physicalWrites\.baseCount st\.physicalWritesDrained\)\.toNat \+\n      deleteUnitLedgerMargin$' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_negative_check "INVARIANT" rg -n '(deleteLedgerCapacity|ledgerInitialEntries)' SeLe4n
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem cspaceRevokeRunR_eq_reported : @cspaceRevokeRunR = @cspaceRevokeRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem zombieDeleteRunR_eq_reported : @zombieDeleteRunR = @zombieDeleteRunReported :=' SeLe4n/Kernel/Capability/FrameFinalise.lean
@@ -9599,7 +9599,7 @@ run_check "INVARIANT" rg -n -U 'let mut fuel = protocol\.acquire_fuel;[^\n]*(\n(
 run_check "INVARIANT" rg -n -U 'if outcome == RoundOutcome::TimedOut \{[^\n]*(\n([ \t][^\n]*)?)*crate::gic::halt_all\(\);' rust/sele4n-hal/src/smp_exercisers.rs
 # v0.36.38: the exerciser's round runs inside the kernel-entry bracket, as the
 # seam's does, so no target can sit in a Lean tick through the bounded wait.
-run_check "INVARIANT" rg -n -U 'let saved = crate::interrupts::disable_interrupts\(\);\n[ ]*let \(generation, outcome\) = crate::kernel_entry::with_kernel_entry\(initiator, \|\| \{\n[ ]*let \(generation, outcome\) = run_round_in\(' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U 'let saved = crate::interrupts::disable_interrupts\(\);\n[ ]*let \(generation, outcome\) = crate::kernel_entry::with_kernel_entry\(initiator, PROBE, \|\| \{\n[ ]*let \(generation, outcome\) = run_round_in\(' rust/sele4n-hal/src/smp_exercisers.rs
 run_negative_check "INVARIANT" rg -n 'tlbi_local|fatal_halt' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U 'pub fn production_protocol\(\) -> RoundProtocol<.static> \{[^\n]*(\n([ \t][^\n]*)?)*acquire_fuel: ROUND_LOCK_ACQUIRE_FUEL,' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^pub const ROUND_LOCK_ACQUIRE_FUEL: u64 = 1_000_000;$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -9705,7 +9705,7 @@ run_check "INVARIANT" rg -n -U '"src/smp_exercisers\.rs",\n        "lean_stats_c
 # v0.36.34 (Lean Action CI run 36499869963): the stats read runs with IRQs
 # masked, inside the kernel-entry bracket, restoring the mask it saved — and
 # build.rs derives that every Lean upcall is bracketed or registered.
-run_check "INVARIANT" rg -n -U '^        let saved_daif = crate::interrupts::disable_interrupts\(\);\n        let word = crate::kernel_entry::with_kernel_entry\(core_id as usize, \|\| \{' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^        let saved_daif = crate::interrupts::disable_interrupts\(\);\n        let word = crate::kernel_entry::with_kernel_entry\(core_id as usize, PROBE, \|\| \{' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^            unsafe \{ lean_per_core_stats_component\(core as u64, selector\) \}\n        \}\);\n        crate::interrupts::restore_interrupts\(saved_daif\);$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &\[\(&str, &str, &str, usize, &str\)\] = &\[$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n -U '^const LEAN_UPCALLS_IN_THREAD_CONTEXT: &\[\(&str, &str\)\] =\n    &\[\("src/smp_exercisers\.rs", "lean_stats_component"\)\];$' rust/sele4n-hal/build.rs
