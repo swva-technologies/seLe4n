@@ -468,10 +468,10 @@ names (`handleFault`, `sendFaultIPC`).  Empty on a thread with no handler. -/
 
 /-- The slot index of the capability to a thread's timeout-handler endpoint,
 seL4-MCS's `tcbTimeoutHandler`: `TCB_SetTimeoutEndpoint` copies the endpoint
-capability in (`decodeSetTimeoutEndpoint`, `installTCBCap`), and a budget
-overrun or a reply to a thread with no budget left sends a timeout fault to the
-endpoint it names (`endTimeslice`, `handleTimeout`).  Empty on a thread with no
-timeout handler. -/
+capability in (`decodeSetTimeoutEndpoint`, `installTCBCap`).  Empty on a
+thread with no timeout handler.  The kernel stores the handler and does not yet
+read it: no timeout fault is sent until WS-SX SX69.1 lands `endTimeslice` and
+`handleTimeout`, which read this slot. -/
 @[inline] def TCB.timeoutHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
 
 /-- The rights of the slot a fault-handler capability is copied into: every
@@ -2206,6 +2206,9 @@ inductive SyscallId where
   | asidControlMakePool    -- WS-SX SX53.2 part 6: make an ASID pool from a
                            -- 8 KiB untyped (seL4_ARM_ASIDControl_MakePool),
                            -- through `asidControlMakePool`
+  | tcbSetTimeoutEndpoint  -- WS-SX SX68.1: set a thread's timeout-fault endpoint,
+                           -- extra capability 0 (seL4_TCB_SetTimeoutEndpoint),
+                           -- through `setTimeoutEndpoint`
 deriving DecidableEq
 
 /- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
@@ -2270,13 +2273,14 @@ namespace SyscallId
   | .schedContextUnbindObject => 48
   | .asidPoolAssign        => 49
   | .asidControlMakePool   => 50
+  | .tcbSetTimeoutEndpoint => 51
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 45
+def count : Nat := 46
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 51
+def encodingBound : Nat := 52
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2336,6 +2340,7 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 48 => some .schedContextUnbindObject
   | 49 => some .asidPoolAssign
   | 50 => some .asidControlMakePool
+  | 51 => some .tcbSetTimeoutEndpoint
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
@@ -2357,7 +2362,7 @@ noncomputable def all : List SyscallId :=
   , .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed
   , .schedContextYieldTo, .irqHandlerAck, .irqControlGet
   , .irqHandlerSetNotification, .irqHandlerClear, .schedContextUnbindObject
-  , .asidPoolAssign, .asidControlMakePool ]
+  , .asidPoolAssign, .asidControlMakePool, .tcbSetTimeoutEndpoint ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2390,9 +2395,9 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 =>
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 51 => intro s h; simp [ofNat?] at h
+  | n + 52 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
@@ -2413,8 +2418,8 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 => rfl
-  | n + 51 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 => rfl
+  | n + 52 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2682,6 +2687,7 @@ noncomputable def label? : SyscallId → Option Nat
   | .untypedRetype => some 1
   | .tcbSetPriority => some 6
   | .tcbSetMCPriority => some 7
+  | .tcbSetTimeoutEndpoint => some 9
   | .tcbSetIPCBuffer => some 10
   | .tcbSetSpace => some 11
   | .tcbSuspend => some 12
@@ -2745,6 +2751,7 @@ def ofLabel? : Nat → Option SyscallId
   | 1 => some .untypedRetype
   | 6 => some .tcbSetPriority
   | 7 => some .tcbSetMCPriority
+  | 9 => some .tcbSetTimeoutEndpoint
   | 10 => some .tcbSetIPCBuffer
   | 11 => some .tcbSetSpace
   | 12 => some .tcbSuspend

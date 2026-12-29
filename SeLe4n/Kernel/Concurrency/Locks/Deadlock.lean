@@ -1640,6 +1640,12 @@ theorem lockSet_tcbSetIPCBuffer_size_le (a : ThreadId) (b : ObjId) (c : ThreadId
   unfold lockSet_tcbSetIPCBuffer maxLockSetSize
   exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
 
+theorem lockSet_tcbSetTimeoutEndpoint_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
+    (d : Option ObjId) (q : Option QueueOwner) :
+    (lockSet_tcbSetTimeoutEndpoint a b c d q).size ≤ maxLockSetSize := by
+  unfold lockSet_tcbSetTimeoutEndpoint maxLockSetSize
+  exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
+
 theorem lockSet_tcbSetSpace_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
     (d e f : Option ObjId) (q : Option QueueOwner) :
     (lockSet_tcbSetSpace a b c d e f q).size ≤ maxLockSetSize := by
@@ -1763,6 +1769,7 @@ theorem maxLockSetSize_bounds_ipcLockSets :
     (∀ a a' b c d q r r', (lockSet_tcbSetPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
     (∀ a a' b c d q r r', (lockSet_tcbSetMCPriority a a' b c d q r r').size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_tcbSetIPCBuffer a b c d q).size ≤ maxLockSetSize) ∧
+    (∀ a b c d q, (lockSet_tcbSetTimeoutEndpoint a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f q, (lockSet_tcbSetSpace a b c d e f q).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_pageTableMap a b c d).size ≤ maxLockSetSize) ∧
     (∀ a b c d, (lockSet_pageTableUnmap a b c d).size ≤ maxLockSetSize) ∧
@@ -1796,6 +1803,7 @@ theorem maxLockSetSize_bounds_ipcLockSets :
    lockSet_tcbResume_size_le,
    lockSet_tcbSetPriority_size_le, lockSet_tcbSetMCPriority_size_le,
    lockSet_tcbSetIPCBuffer_size_le,
+   lockSet_tcbSetTimeoutEndpoint_size_le,
    lockSet_tcbSetSpace_size_le,
    lockSet_pageTableMap_size_le, lockSet_pageTableUnmap_size_le,
    lockSet_mintReplyCap_size_le, lockSet_tcbBindNotification_size_le,

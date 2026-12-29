@@ -4000,6 +4000,28 @@ theorem setIPCBufferOp_preserves_projection (ctx : LabelingContext) (observer : 
       exact (retireFinalObject_frame ec _ _ _ (threadSlotCopied_tcb hObjInv hT _ _ _ _ _).2).1
     exact objects_insert_preserves_projection_high ctx observer st1 _ _ hHigh hI1
 
+/-- **WS-SX SX68.1: a hidden thread's timeout-endpoint change is invisible when
+what it retires is hidden** — the timeout-handler slot's set is
+(`threadSlotSet_preserves_projection`), given that the object the slot's old
+capability names is hidden, exactly as the space change's fault-handler slot
+is. -/
+theorem setTimeoutEndpoint_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
+    {ec : Concurrency.CoreId} {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {src : CSpaceAddr}
+    (hHigh : objectObservable ctx observer vtid.val.toObjId = false)
+    (hObjInv : st.objects.invExt)
+    (hHid : ∀ c o, st.slotCapAt ⟨vtid.val.toObjId, TCB.timeoutHandlerSlot⟩ = some c →
+      c.namedObject = some o →
+        objectObservable ctx observer o = false)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st')
+    (hLabelled : idPoolsLabelled ctx st)
+    (hBL : asidBindingsLabelled ctx st) :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet_preserves_projection ctx observer ec hHigh hObjInv hT
+    TCB.timeoutHandlerSlot hHid src.cnode src.slot TCB.faultHandlerRights 0 hLabelled
+    (threadSlotRootPoolHidden_of_bindings hBL hHid)
+
 /-- **What a thread's slot names is hidden in `st`**: the object the slot's
 capability names. -/
 def threadSlotHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)

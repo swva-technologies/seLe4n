@@ -174,6 +174,41 @@ theorem resolveSetSpaceK_eq {α : Type} (st : SystemState) (tid : SeLe4n.ThreadI
   cases callerExtraCapAddr? st tid xc 0 <;> cases callerExtraCapAddr? st tid xc 1 <;>
     cases callerExtraCapAddr? st tid xc 2 <;> simp only [resolveSetSpaceAtK_eq] <;> rfl
 
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- `resolveSetTimeoutEndpoint` in continuation form: the slot is resolved
+through `lookupSlotK` and handed on as its CNode's and slot's words, so no
+`Option`, slot reference or `Except` is built
+(`resolveSetTimeoutEndpointK_eq`). -/
+@[inline] def resolveSetTimeoutEndpointK {α : Type} (callerTid : SeLe4n.ThreadId) (xc : Nat)
+    (st : SystemState) (onErr : KernelError → α) (onOk : SeLe4n.ObjId → SeLe4n.Slot → α) : α :=
+  callerExtraCapAddrK st callerTid xc 0 (fun _ => onErr .truncatedMessage) fun thAddr =>
+    match st.getTcb? callerTid with
+    | none => onErr .objectNotFound
+    | some callerTcb =>
+      lookupSlotK callerTcb thAddr st (fun t a b c => onErr (.lookupRefused t a b c)) onOk
+
+theorem resolveSetTimeoutEndpointK_eq {α : Type} (callerTid : SeLe4n.ThreadId) (xc : Nat)
+    (st : SystemState) (onErr : KernelError → α) (onOk : SeLe4n.ObjId → SeLe4n.Slot → α) :
+    resolveSetTimeoutEndpointK callerTid xc st onErr onOk =
+      match resolveSetTimeoutEndpoint callerTid xc st with
+      | .error e => onErr e
+      | .ok thSrc => onOk thSrc.cnode thSrc.slot := by
+  unfold resolveSetTimeoutEndpointK resolveSetTimeoutEndpoint
+  rw [callerExtraCapAddrK_eq]
+  cases callerExtraCapAddr? st callerTid xc 0 with
+  | none => rfl
+  | some thAddr =>
+    simp only
+    cases st.getTcb? callerTid with
+    | none => rfl
+    | some callerTcb =>
+      simp only
+      rw [lookupSlotK_eq]
+      cases lookupSlot callerTcb thAddr st with
+      | error f => simp only [KernelError.lookupRefused_word]
+      | ok thSrc => rfl
+
 /-- `dispatchWithCapChecked`'s arm for a routed invocation, its arguments read
 from the register file `regs` through `layout` and its operand address given
 (`dispatchWithCapChecked_eq_invocationBy`).  Each decode reads the file at its
@@ -482,6 +517,19 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
                 match copyThreadSpacesZombie executingCore st vtid cnSrc vrSrc args.cspaceRootData fhSrc with
                 | .ok st' => .ok ((), st')
                 | .error e => .error e
+    | _ => .error (.invalidCapability 0)
+  | .tcbSetTimeoutEndpoint =>
+    match cap.target with
+    | .object objId =>
+      match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | .error e => .error e
+      | .ok vtid =>
+          match resolveSetTimeoutEndpoint tid xc st with
+          | .error e => .error e
+          | .ok thSrc =>
+              match setTimeoutEndpoint executingCore st vtid thSrc with
+              | .ok st' => .ok ((), st')
+              | .error e => .error e
     | _ => .error (.invalidCapability 0)
   | .pageTableMap =>
     match cap.target with
@@ -860,6 +908,21 @@ refusal is read where it is, never rebuilt. -/
                 args.cspaceRootData fhC fhS)
               (fun st => copyThreadSpacesRefusal st vtid { cnode := cnC, slot := cnS }
                 { cnode := vrC, slot := vrS } args.cspaceRootData) st)
+    | _ => .error (.invalidCapability 0, st)
+  | .tcbSetTimeoutEndpoint =>
+    match cap.target with
+    | .object objId =>
+      match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | .error e => .error (e, st)
+      | .ok vtid =>
+        -- WS-SX SX68.1: the timeout endpoint is extra capability 0, read in
+        -- continuation form; the handler check is exact, so a refused one
+        -- answers its refusal read in place and the state whole.
+        resolveSetTimeoutEndpointK tid xc st (fun e => .error (e, st)) (fun thC thS =>
+          RefusalCarrying.ofCheckedExact
+            (setTimeoutEndpointAdmitted st vtid { cnode := thC, slot := thS })
+            (fun st => setTimeoutEndpointPerform executingCore st vtid.val thC thS)
+            (fun st => setTimeoutEndpointRefusal st vtid) st)
     | _ => .error (.invalidCapability 0, st)
   | .schedContextBind =>
     match cap.target with
@@ -1592,6 +1655,26 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
           simp only [dispatchInvocationBy, hTgt, hT, restartThreadOnCore_of_refused _ _ executingCore hR]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbSetSpace => simp [invocationPreemptible] at hO
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target
+    case object objId =>
+      dsimp only
+      cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT]
+      | ok vT =>
+        dsimp only
+        rw [resolveSetTimeoutEndpointK_eq]
+        cases hR : resolveSetTimeoutEndpoint tid xc st with
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hT, hR]
+        | ok thSrc =>
+          rcases thSrc with ⟨thC, thS⟩
+          dsimp only
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [dispatchInvocationBy, hTgt, hT, hR, setTimeoutEndpoint_of_admitted hA]
+          · intro hRf
+            simp only [dispatchInvocationBy, hTgt, hT, hR, setTimeoutEndpoint_of_refused hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextBind =>
     cases hTgt : cap.target
     case object objId =>

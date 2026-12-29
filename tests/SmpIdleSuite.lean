@@ -1086,12 +1086,12 @@ private def runBootCapabilityLiveChecks : IO Unit := do
   let threadCfg (cells : Vector (Option Capability) 5) : SeLe4n.Platform.Boot.PlatformConfig :=
     { machineConfig := mc, initialObjects := [utEntry, cnEntry [], thEntry cells] }
   let rootOnly := threadCfg
-    #v[SeLe4n.Model.TCB.spaceCellOf cnId SeLe4n.Model.TCB.cspaceRootRights, none, none, none]
+    #v[SeLe4n.Model.TCB.spaceCellOf cnId SeLe4n.Model.TCB.cspaceRootRights, none, none, none, none]
   let untypedRoot := threadCfg
-    #v[SeLe4n.Model.TCB.spaceCellOf utId SeLe4n.Model.TCB.cspaceRootRights, none, none, none]
+    #v[SeLe4n.Model.TCB.spaceCellOf utId SeLe4n.Model.TCB.cspaceRootRights, none, none, none, none]
   let cnodeBuffer := threadCfg
     #v[SeLe4n.Model.TCB.spaceCellOf cnId SeLe4n.Model.TCB.cspaceRootRights, none,
-      some (Capability.of (.object cnId) rights), none]
+      some (Capability.of (.object cnId) rights), none, none]
   assertBool "CONTROL: a thread whose root slot names a configured CNode passes the slot check"
     (SeLe4n.Platform.Boot.bootThreadSlotsHoldTheirKinds rootOnly == true)
   assertBool "NEGATIVE: a thread root slot naming an untyped is refused by the slot check"

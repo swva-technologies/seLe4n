@@ -1950,6 +1950,16 @@ theorem setIPCBufferOp_preserves_ipcInvariantFull (ec : CoreId)
     TCB.ipcBufferSlot _ _ _ _
   exact updateTcb_ipcBuffer_preserves_ipcInvariantFull _ _ hI1 h1
 
+/-- **WS-SX SX68.1: a timeout-endpoint change preserves the IPC bundle** — it
+is one slot set (`threadSlotSet_preserves_ipcInvariantFull`). -/
+theorem setTimeoutEndpoint_preserves_ipcInvariantFull (ec : CoreId)
+    (st st' : SystemState) (vtid : SeLe4n.ValidThreadId) (src : CSpaceAddr)
+    (hObjInv : st.objects.invExt) (hInv : ipcInvariantFull st)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st') :
+    ipcInvariantFull st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact (threadSlotSet_preserves_ipcInvariantFull ec hObjInv hInv hT _ _ _ _ _).1
+
 /-- **WS-BP BP7.1 (`v0.36.11`)**: a space change preserves the IPC bundle — each
 of its three slot sets does (`threadSlotSet_preserves_ipcInvariantFull`). -/
 theorem copyThreadSpaces_preserves_ipcInvariantFull (ec : CoreId)

@@ -1495,6 +1495,13 @@ theorem copyThreadSpaces (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.Val
   exact ((threadSlotSet ec hInv hT _ _ _ _ _).andThen fun _ => threadSlotSet ec hI1 hT1 _ _ _ _ _).andThen
     fun _ => threadSlotSet ec hI2 hT2 _ _ _ _ _
 
+theorem setTimeoutEndpoint (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {src : CSpaceAddr} (hInv : st.objects.invExt)
+    (hStep : _root_.SeLe4n.Kernel.setTimeoutEndpoint ec st vtid src = .ok st') :
+    LendersFrame st st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet ec hInv hT _ _ _ _ _
+
 theorem setIPCBufferOp (ec : CoreId) {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {callerTid : SeLe4n.ThreadId} {bufferCap? : Option SeLe4n.CPtr} {addr : SeLe4n.VAddr}
     (hInv : st.objects.invExt)

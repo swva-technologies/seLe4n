@@ -190,6 +190,8 @@ noncomputable def contentFlowClass : SyscallId → ContentFlowClass
   | .tcbSetIPCBuffer => .inert
   | .tcbSetAffinity => .inert
   | .tcbSetSpace => .inert
+  -- WS-SX SX68.1: a timeout handler is a capability copy into the thread.
+  | .tcbSetTimeoutEndpoint => .inert
   | .pageTableMap => .inert
   | .pageTableUnmap => .inert
   -- WS-ZA ZA4.3: a yield moves no content; it charges the caller's budget
@@ -271,7 +273,7 @@ noncomputable def syscallRecordsDeclassification : SyscallId → Bool
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction => false
   | .untypedRetype => false
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority => false
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => false
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => false
   | .tcbBindNotification | .tcbUnbindNotification => false
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConfigure | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
@@ -859,7 +861,7 @@ noncomputable def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-    | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
+    | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .declassify | .auditRead | .auditDrain => []
 
@@ -1042,7 +1044,7 @@ noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.Thr
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
   | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
   | .auditRead | .auditDrain => []
 
@@ -1083,7 +1085,7 @@ noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-    | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
+    | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .declassify | .auditRead | .auditDrain => []
 
@@ -1161,7 +1163,7 @@ noncomputable def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
     | .asidPoolAssign | .asidControlMakePool
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
-    | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
+    | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
     | .declassify | .auditRead | .auditDrain => []
 

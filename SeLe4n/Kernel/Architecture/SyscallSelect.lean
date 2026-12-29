@@ -80,7 +80,8 @@ def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
       sid == .schedContextYieldTo
   | .tcb => sid == .tcbSuspend || sid == .tcbResume || sid == .tcbSetPriority ||
       sid == .tcbSetMCPriority || sid == .tcbSetIPCBuffer || sid == .tcbSetAffinity ||
-      sid == .tcbSetSpace || sid == .tcbBindNotification || sid == .tcbUnbindNotification
+      sid == .tcbSetSpace || sid == .tcbBindNotification || sid == .tcbUnbindNotification ||
+      sid == .tcbSetTimeoutEndpoint
   | .pageTable => sid == .pageTableMap || sid == .pageTableUnmap
   -- seL4's `seL4_ARM_Page_Map` and `seL4_ARM_Page_Unmap` are invoked on the
   -- frame capability (WS-SX SX6.3, `decodeARMFrameInvocation`).

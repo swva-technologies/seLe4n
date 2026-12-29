@@ -108,7 +108,7 @@ private def rd001_decodeSyscallCodeValid : IO Unit := do
 
 /-- RD-002: decodeSyscallCode — invalid values. -/
 private def rd002_decodeSyscallCodeInvalid : IO Unit := do
-  -- First invalid: 51 (WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
+  -- First invalid: 52 (WS-SX SX68.1 added tcbSetTimeoutEndpoint at 51, WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
   -- irqControlGet, irqHandlerSetNotification and irqHandlerClear at 45 to 47, ZA6.29
   -- schedContextYieldTo at 43, ZA6.9
   -- schedContextConsumed at 42, ZA4.3 yield at 41, WS-BP BP7.1 added
@@ -119,14 +119,14 @@ private def rd002_decodeSyscallCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r51 := decodeSyscallCode 51
-  expect "invalid=51" (isErrEq r51 .invalidSyscallNumber)
+  let r52 := decodeSyscallCode 52
+  expect "invalid=52" (isErrEq r52 .invalidSyscallNumber)
   -- Large value
   let rLarge := decodeSyscallCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
 
-/-- RD-003: decodeSyscallCode — boundary edge 50/51 (WS-SX SX53.2 part 6:
-asidControlMakePool=50 is the last valid). -/
+/-- RD-003: decodeSyscallCode — boundary edge 51/52 (WS-SX SX68.1:
+tcbSetTimeoutEndpoint=51 is the last valid). -/
 private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r38 := decodeSyscallCode 38
   let r39 := decodeSyscallCode 39
@@ -142,6 +142,7 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r49 := decodeSyscallCode 49
   let r50 := decodeSyscallCode 50
   let r51 := decodeSyscallCode 51
+  let r52 := decodeSyscallCode 52
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   expect "pageTableMap=39" (isOkEq r39 .pageTableMap)
   expect "pageTableUnmap=40" (isOkEq r40 .pageTableUnmap)
@@ -154,8 +155,9 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   expect "boundary=47 ok (irqHandlerClear)" (isOkEq r47 .irqHandlerClear)
   expect "boundary=48 ok (schedContextUnbindObject)" (isOkEq r48 .schedContextUnbindObject)
   expect "boundary=49 ok (asidPoolAssign)" (isOkEq r49 .asidPoolAssign)
-  expect "boundary=50 ok (asidControlMakePool)" (isOkEq r50 .asidControlMakePool)
-  expect "boundary=51 err" (!r51.isOk)
+  expect "asidControlMakePool=50" (isOkEq r50 .asidControlMakePool)
+  expect "boundary=51 ok (tcbSetTimeoutEndpoint)" (isOkEq r51 .tcbSetTimeoutEndpoint)
+  expect "boundary=52 err" (!r52.isOk)
 
 /-- RD-004: decodeMsgInfo — valid round-trip. -/
 private def rd004_decodeMsgInfoValid : IO Unit := do

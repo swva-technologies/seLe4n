@@ -2908,6 +2908,7 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .auditDrain             => some false
   | .declassifySignal       => none
   | .tcbSetSpace            => some false
+  | .tcbSetTimeoutEndpoint  => some false
   | .pageTableMap           => some false
   | .pageTableUnmap         => some false
   | .schedContextConsumed   => some false

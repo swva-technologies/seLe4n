@@ -134,6 +134,15 @@ theorem setIPCBufferOpArm {ec : Concurrency.CoreId} {st st' : SystemState} {vtid
     | (cases h; done)
     | exact (setIPCBufferFrom h).mono (by decide)
 
+/-- WS-SX SX68.1: the timeout-endpoint change sets one thread slot: one write,
+at the arm bound. -/
+theorem setTimeoutEndpointArm {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : Kernel.setTimeoutEndpoint ec st vtid src = .ok st') :
+    WritesStage anyWrite armWriteBound st st' := by
+  obtain ⟨t, -, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  exact (threadSlotSet ec (fun _ _ => trivial) _ _ _ _ _ _ _).mono (by decide)
+
 /-- Closes one leaf of a dispatch arm: a refusal, a step that keeps the ledger,
 or a counted writer. -/
 syntax "arm_leaf " ident : tactic
@@ -165,7 +174,8 @@ macro_rules
     | (exact untypedRetypeFromCapArm $h:ident)
     | (exact asidControlMakePoolFromCapArm $h:ident)
     | (exact irqHandlerSetNotificationFromCapArm (by assumption) $h:ident)
-    | (cases $h:ident; exact setIPCBufferOpArm (by assumption)))
+    | (cases $h:ident; exact setIPCBufferOpArm (by assumption))
+    | (cases $h:ident; exact setTimeoutEndpointArm (by assumption)))
 
 set_option maxHeartbeats 2000000 in
 theorem dispatchCapabilityOnly {decoded : SyscallDecodeResult} {cap : Capability}

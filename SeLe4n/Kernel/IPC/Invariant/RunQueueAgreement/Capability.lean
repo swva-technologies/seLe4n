@@ -518,6 +518,13 @@ theorem setIPCBufferOp_runQueueStage {ec : Concurrency.CoreId} {st st' : SystemS
   exact (threadSlotSet_runQueueStage ec hT _ _ _ _ _).trans
     (updateTcb_ipcBuffer_runQueueStage _ _ _)
 
+theorem setTimeoutEndpoint_runQueueStage {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') :
+    RunQueueStage st st' := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
+  exact threadSlotSet_runQueueStage ec hT _ _ _ _ _
+
 theorem copyThreadSpaces_runQueueStage {ec : Concurrency.CoreId} {st st' : SystemState}
     {vtid : SeLe4n.ValidThreadId}
     {cnSrc vrSrc : CSpaceAddr} {cnData : UInt64} {fhSrc : CSpaceAddr} (h : copyThreadSpaces ec st vtid cnSrc vrSrc cnData fhSrc = .ok st') :

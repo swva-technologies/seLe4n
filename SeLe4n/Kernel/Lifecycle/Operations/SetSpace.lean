@@ -468,6 +468,116 @@ theorem copyThreadSpaces_ok {ec : Concurrency.CoreId} {st st' : SystemState}
         · simp [h1]
       rw [this] at h; cases h
 
+/-- The timeout endpoint a `.tcbSetTimeoutEndpoint` names as extra capability
+0, numbered `1` as seL4-MCS's `decodeSetTimeoutEndpoint` numbers it
+(`invalidCapNumber = 1` when the capability is no valid handler). -/
+def setTimeoutEndpointCapNumber : UInt64 := 1
+
+/-- **The writes of a timeout-endpoint change**: the thread's timeout-handler
+slot set from the source slot's words (`threadSlotSet`), the capability it held
+deleted and, when that was the last capability to its endpoint, the endpoint
+retired, as seL4-MCS's `installTCBCap` deletes the slot (`cteDelete`) before it
+inserts the new capability.  An empty source leaves the slot empty: the thread
+then has no timeout handler. -/
+@[inline] def setTimeoutEndpointPerform (executingCore : Concurrency.CoreId) (st : SystemState)
+    (tid : SeLe4n.ThreadId) (thCNode : SeLe4n.ObjId) (thSlot : SeLe4n.Slot) : SystemState :=
+  threadSlotSet executingCore st tid TCB.timeoutHandlerSlot thCNode thSlot TCB.faultHandlerRights 0
+
+/-- **`setTimeoutEndpoint`'s checks**, read before anything is written: the
+thread is a TCB and the source is a valid handler (`faultHandlerSourceAdmitted`,
+seL4-MCS's `validFaultHandler`, which `decodeSetTimeoutEndpoint` asks of the
+capability).  No thread state is asked: seL4 installs a timeout handler on a
+running thread as on a suspended one. -/
+@[inline] def setTimeoutEndpointAdmitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (src : CSpaceAddr) : Bool :=
+  (st.getTcb? vtid.val).isSome && faultHandlerSourceAdmitted st src
+
+/-- **What a refused timeout-endpoint change answers**, read off the state:
+`.objectNotFound` when the thread is no TCB, otherwise `invalidCapability 1`
+(the source is no valid handler). -/
+@[inline] def setTimeoutEndpointRefusal (st : SystemState) (vtid : SeLe4n.ValidThreadId) :
+    KernelError :=
+  if (st.getTcb? vtid.val).isSome then .invalidCapability setTimeoutEndpointCapNumber
+  else .objectNotFound
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- **Set a thread's timeout-handler slot from a source slot** — seL4-MCS's
+`TCB_SetTimeoutEndpoint` (`decodeSetTimeoutEndpoint`, then
+`invokeTCB_ThreadControlCaps` with `thread_control_caps_update_timeout`).
+Refused, committing nothing, when the thread is not a stored TCB
+(`.objectNotFound`) or when the source is not a valid handler
+(`invalidCapability 1`).  A valid handler is an empty slot or an endpoint
+capability with send and a grant right.  Then the slot is set
+(`setTimeoutEndpointPerform`).  The handler is stored only: nothing reads it
+until WS-SX SX69.1 sends the timeout fault (`endTimeslice`). -/
+noncomputable def setTimeoutEndpoint (executingCore : Concurrency.CoreId) (st : SystemState)
+    (vtid : SeLe4n.ValidThreadId) (src : CSpaceAddr) : Except KernelError SystemState :=
+  match st.getTcb? vtid.val with
+  | none => .error .objectNotFound
+  | some _ =>
+    if !faultHandlerSourceAdmitted st src then
+      .error (.invalidCapability setTimeoutEndpointCapNumber)
+    else .ok (setTimeoutEndpointPerform executingCore st vtid.val src.cnode src.slot)
+
+/-- An admitted timeout-endpoint change is its writes. -/
+theorem setTimeoutEndpoint_of_admitted {ec : Concurrency.CoreId} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpointAdmitted st vtid src = true) :
+    setTimeoutEndpoint ec st vtid src =
+      .ok (setTimeoutEndpointPerform ec st vtid.val src.cnode src.slot) := by
+  unfold setTimeoutEndpointAdmitted at h
+  simp only [Bool.and_eq_true] at h
+  obtain ⟨hT, hF⟩ := h
+  unfold setTimeoutEndpoint
+  cases hT' : st.getTcb? vtid.val with
+  | none => rw [hT'] at hT; cases hT
+  | some _ => simp only [hF, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+
+/-- A refused timeout-endpoint change answers its refusal read in place and
+writes nothing. -/
+theorem setTimeoutEndpoint_of_refused {ec : Concurrency.CoreId} {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpointAdmitted st vtid src = false) :
+    setTimeoutEndpoint ec st vtid src = .error (setTimeoutEndpointRefusal st vtid) := by
+  unfold setTimeoutEndpointAdmitted at h
+  unfold setTimeoutEndpoint setTimeoutEndpointRefusal
+  cases hT : st.getTcb? vtid.val with
+  | none => rfl
+  | some _ =>
+    rw [hT] at h
+    simp only [Option.isSome_some, Bool.true_and] at h
+    simp only [h, Bool.not_false, ↓reduceIte, Option.isSome_some]
+
+/-- **What a successful timeout-endpoint change consists of**: the thread was a
+TCB, the source a valid handler, and the state the slot's set. -/
+theorem setTimeoutEndpoint_ok {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') :
+    setTimeoutEndpointAdmitted st vtid src = true ∧
+      st' = setTimeoutEndpointPerform ec st vtid.val src.cnode src.slot := by
+  cases hA : setTimeoutEndpointAdmitted st vtid src with
+  | false => rw [setTimeoutEndpoint_of_refused hA] at h; cases h
+  | true =>
+    rw [setTimeoutEndpoint_of_admitted hA] at h
+    exact ⟨rfl, (Except.ok.inj h).symm⟩
+
+/-- **A successful timeout-endpoint change is one thread-slot set** on a
+stored TCB: the shape every preservation proof of the change starts from. -/
+theorem setTimeoutEndpoint_ok_perform {ec : Concurrency.CoreId} {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr}
+    (h : setTimeoutEndpoint ec st vtid src = .ok st') :
+    ∃ t, st.getTcb? vtid.val = some t ∧ faultHandlerSourceAdmitted st src = true ∧
+      st' = threadSlotSet ec st vtid.val TCB.timeoutHandlerSlot src.cnode src.slot
+        TCB.faultHandlerRights 0 := by
+  obtain ⟨hA, rfl⟩ := setTimeoutEndpoint_ok h
+  unfold setTimeoutEndpointAdmitted at hA
+  simp only [Bool.and_eq_true] at hA
+  obtain ⟨hT, hF⟩ := hA
+  cases hT' : st.getTcb? vtid.val with
+  | none => rw [hT'] at hT; cases hT
+  | some t => exact ⟨t, rfl, hF, rfl⟩
+
 /-- A refused space change is refused for a stated reason: the thread must be
 suspended.  A thread the state places on a core, or blocks, is refused
 whatever its stored flag says — a running, ready or blocked thread's spaces are
@@ -748,6 +858,18 @@ theorem faultHandlerSourceAdmitted_spec {st : SystemState} {src : CSpaceAddr}
   split at h
   · next id hTg => exact ⟨id, hTg, h⟩
   · cases h
+
+/-- **An admitted fault or timeout handler's source names no untyped**: its
+capability, if any, names an endpoint. -/
+theorem faultHandlerSource_notUntyped {st : SystemState} {src : CSpaceAddr}
+    (h : faultHandlerSourceAdmitted st src = true) :
+    ∀ cap, SystemState.lookupSlotCap st src = some cap → ∀ u, cap.target = .object u →
+      st.getUntyped? u = none := by
+  intro cap hL u hu
+  obtain ⟨id, hTg, hEp⟩ := faultHandlerSourceAdmitted_spec h cap hL
+  rw [hTg] at hu; cases hu
+  unfold SystemState.getEndpoint? at hEp; unfold SystemState.getUntyped?
+  split at hEp <;> simp_all
 
 /-- **A thread slot's set keeps the store well formed.** -/
 theorem threadSlotSet_objects_invExt (ec : Concurrency.CoreId) {st : SystemState}
