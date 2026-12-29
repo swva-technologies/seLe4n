@@ -180,7 +180,10 @@ zone_done() {
             && grep -Eq "^  services: tftp$" <<< "${info}" || return 1
     done
 }
-zone_exists() { fw --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -qx "${ZONE}"; }
+# A query's output is read whole before it is searched: with pipefail, a
+# `grep -q` that exits at its first match can leave the writer to die of
+# SIGPIPE and fail the pipeline on a match.
+zone_exists() { local zones; zones=$(fw --permanent --get-zones 2>/dev/null) && grep -qx "${ZONE}" <<< "${zones// /$'\n'}"; }
 # Undo deletes the zone, so setup changes only a zone it created: one this
 # computer already had under that name is reported and left alone.  Its own
 # zone is brought back to the board's address and TFTP alone (the board's
@@ -220,7 +223,7 @@ dir_done() {
     # to list and enter the directory.
     [[ -n "$(find "${TFTP_DIR}" -maxdepth 0 -perm -o=rx)" ]] || return 1
     if selinux_enabled; then
-        stat -c %C "${TFTP_DIR}" | grep -q ':tftpdir_t:' || return 1
+        [[ "$(stat -c %C "${TFTP_DIR}")" == *:tftpdir_t:* ]] || return 1
     fi
 }
 # A directory apply created is the bench's, and undo removes the bench's files
@@ -255,7 +258,7 @@ dirmeta_undo() {
         && if [[ -n "${4:-}" ]]; then run_sudo chcon -- "$4" "${TFTP_DIR}"; fi
 }
 
-in_dialout() { id -nG "${USER_NAME}" | tr ' ' '\n' | grep -qx dialout; }
+in_dialout() { local groups; groups=$(id -nG "${USER_NAME}") && [[ " ${groups} " == *" dialout "* ]]; }
 dialout_done() { in_dialout; }
 dialout_apply() { record dialout && run_sudo usermod -aG dialout "${USER_NAME}"; }
 dialout_undo() { ! in_dialout || run_sudo gpasswd -d "${USER_NAME}" dialout; }
@@ -384,7 +387,7 @@ status() {
     for step in "${STEPS[@]}"; do
         if "${step}_done"; then say "  ok       $(describe "${step}")"; else say "  missing  $(describe "${step}")"; ok=0; fi
     done
-    if [[ -d "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] && curl -V | grep -q '^Protocols:.* tftp'; then
+    if [[ -d "${TFTP_DIR}" && -w "${TFTP_DIR}" ]] && grep -q '^Protocols:.* tftp' <<< "$(curl -V)"; then
         local token probe="${TFTP_DIR}/.probe"
         token="probe-$(date +%s)-$$"
         # World-readable whatever the umask: the server serves only o+r files.
