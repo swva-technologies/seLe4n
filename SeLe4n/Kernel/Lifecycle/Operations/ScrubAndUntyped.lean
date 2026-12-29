@@ -991,7 +991,7 @@ regionBase + idx + 2 ^ sizeBits)` — of the parent's memory kind.  The carve is
 the only way a live state acquires a child untyped, so this is the only child untyped a live
 state can hold.  One definition, read by the carve and by every statement
 about which memory the child owns. -/
-def untypedNextChild (ut : UntypedObject) (idx : Nat) (sizeBits : Nat) : UntypedObject :=
+noncomputable def untypedNextChild (ut : UntypedObject) (idx : Nat) (sizeBits : Nat) : UntypedObject :=
   { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice }
@@ -1200,7 +1200,7 @@ inductive CarveRequest where
 /-- **WS-BP BP7.1 (`v0.36.12`): the page table a carve makes** — installed
 nowhere, on the page at the free index, the same page
 `untypedNextFrame` names. -/
-def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
+noncomputable def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
   { base := (untypedNextFrame ut idx).base }
 
 /-- **WS-BP BP7.1 (`v0.36.12`): the capability a carve hands back for a page
@@ -1215,7 +1215,7 @@ untyped's free index**, the same page `untypedNextFrame` names, so the root owns
 exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
-def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
+noncomputable def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
 
 /-- `untypedNextFrame` at the index's word, so the carve makes no number of it. -/
@@ -1239,16 +1239,13 @@ per-kind builders stay one declaration each. -/
 @[noinline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut idx).base.word, tableBased := true }
 
-private theorem toNat_toUInt64_word (idx : UInt64) : idx.toNat.toUInt64 = idx := by
-  rw [Nat.toUInt64_eq]; exact UInt64.ofNat_toNat
-
 theorem untypedNextFrameW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextFrameW ut idx = untypedNextFrame ut idx.toNat := by
-  simp only [untypedNextFrameW, untypedNextFrame, toNat_toUInt64_word]
+  simp only [untypedNextFrameW, untypedNextFrame, SeLe4n.WordVec.toNat_toUInt64_self]
 
 theorem untypedNextChildW_eq (ut : UntypedObject) (idx : UInt64) (sizeBits : Nat) :
     untypedNextChildW ut idx sizeBits = untypedNextChild ut idx.toNat sizeBits := by
-  simp only [untypedNextChildW, untypedNextChild, toNat_toUInt64_word]
+  simp only [untypedNextChildW, untypedNextChild, SeLe4n.WordVec.toNat_toUInt64_self]
 
 theorem untypedNextPageTableW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextPageTableW ut idx = untypedNextPageTable ut idx.toNat := by
