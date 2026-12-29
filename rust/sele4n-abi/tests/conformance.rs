@@ -1581,18 +1581,19 @@ fn declassify_roundtrip() {
 /// 48; WS-SX SX8.3 added SchedContextUnbindObject, moving it to 49; WS-SX
 /// SX53.2 part 3 added AsidPoolAssign, moving it to 50, and part 6
 /// AsidControlMakePool, moving it to 51; WS-SX SX68.1 added
-/// TcbSetTimeoutEndpoint, moving it to 52).
+/// TcbSetTimeoutEndpoint, moving it to 52; WS-SX SX74.1 added the three
+/// register operations, numbered 60-62).
 #[test]
 fn syscall_boundary() {
-    assert!(SyscallId::from_u64(59).is_some()); // Last valid
-    assert!(SyscallId::from_u64(60).is_none()); // First invalid
+    assert!(SyscallId::from_u64(62).is_some()); // Last valid
+    assert!(SyscallId::from_u64(63).is_none()); // First invalid
     assert!(SyscallId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
     assert!(SyscallId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
     assert!(SyscallId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
     for n in 11..=13 {
         assert!(SyscallId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(SyscallId::COUNT, 54);
+    assert_eq!(SyscallId::COUNT, 57);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
