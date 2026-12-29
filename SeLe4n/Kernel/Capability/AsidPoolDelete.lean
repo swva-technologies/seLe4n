@@ -212,10 +212,6 @@ variable (ec : Concurrency.CoreId) (id : SeLe4n.ObjId) (slot : Nat) (st : System
     (deleteAsidPoolAt ec id slot st).cdt = st.cdt := by
   obtain ⟨_, _, _, _, _, h⟩ := deleteAsidPoolAt_eq_with ec id slot st; rw [h]; rfl
 
-@[simp] theorem deleteAsidPoolAt_globalVSpaceRoot :
-    (deleteAsidPoolAt ec id slot st).globalVSpaceRoot = st.globalVSpaceRoot := by
-  obtain ⟨_, _, _, _, _, h⟩ := deleteAsidPoolAt_eq_with ec id slot st; rw [h]; rfl
-
 theorem deleteAsidPoolAt_asidPools :
     (deleteAsidPoolAt ec id slot st).asidPools =
       if st.asidPools.poolWord slot == asidEntryWord id then st.asidPools.clearSlot slot

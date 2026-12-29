@@ -4953,7 +4953,7 @@ run_negative_check "INVARIANT" rg -n 'unrecordChild|untypedWithoutChild' SeLe4n
 # A capability's target is a tag and one word, whatever its constructor.
 run_check "INVARIANT" rg -n '^  \| asidPool \(pool : SeLe4n\.ObjId\)$' SeLe4n/Model/Object/Capability.lean
 run_negative_check "INVARIANT" rg -n 'replyCapOver|schedControlOver|auditTrailOver|irqControlOver|cnodeSlotWordOver|cnodeSlotOver|CapTarget\.ofCnodeSlot |\| cnodeSlot|pairWords' SeLe4n
-run_check "INVARIANT" rg -n -U 'def retireMemoryObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st x root\) \(retireCarvedObject st x\)\n  \| none => retireCarvedObject st x' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U 'def retireMemoryObject[^\n]*(\n([ \t][^\n]*)?){0,3}\n  match st\.getVSpaceRoot\? x with\n  \| some root => asidReleaseRound executingCore \(releasedAsid st x root\) \(retireCarvedObject st x\)\n  \| none =>$' SeLe4n/Kernel/Capability/FinalRetire.lean
 # v0.36.139: the retire forgets the freed id's declassification provenance.
 # WS-ZA ZA5.12: the provenance is the target's own taint words, which the
 # passive erase takes out, so the separate table clear is gone.
@@ -6802,10 +6802,13 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidPoolSlot, Capability
 run_check "INVARIANT" rg -n '^const ASID_POOL_SLOT: u64 = 36;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^const DELETE_ASID_POOL: RoundTrip = RoundTrip \{\n    returns: Some\(\(0, \[None; 4\]\)\),\n    \.\.invocation\(\n        "delete-asid-pool-capability",\n        CSPACE_DELETE,\n        CNODE_CAP,\n        \[ASID_POOL_SLOT, 0, 0, 0\],$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 4: the pool capability lives through the lifecycle
-# scenario, which assigns its carved roots, and is deleted right after it,
-# before the windows; each carved root a later step maps or sets as a thread's
-# space is assigned right after its carve, measured as a success.
-run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+# scenario, which assigns its carved roots; each carved root a later step maps
+# or sets as a thread's space is assigned right after its carve, measured as a
+# success.  SX53.4: after the lifecycle scenario the empty boot pool is filled
+# with 129 roots and deleted; pool 0's capability is deleted last.
+run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            if !fill_empty_pool\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n '^const EMPTY_POOL_FILL_ROOTS: u64 = 129;$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^    if !stale_root_after_pool_delete\(\) \{\n        return Some\(false\);\n    \}\n    Some\(true\)\n\}$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^    &LIFECYCLE_SCENARIO,\n    &WINDOW_THREE_SCENARIO,$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        \[VSPACE_ROOT_TYPE, CNODE_CAP, MOVE_SLOT\],\n        ROOT_IPC_BUFFER,\n    \),\n    asid_pool_assign\("space-root-asid-pool-assign", MOVE_CAP\),$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        \[VSPACE_ROOT_TYPE, CNODE_CAP, MOVE_SLOT\],\n        ROOT_IPC_BUFFER,\n    \),\n    asid_pool_assign\("thread-root-asid-pool-assign", MOVE_CAP\),$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -6821,7 +6824,7 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat emptyAsidPoolSlot, Capab
 run_check "INVARIANT" rg -n '^  withBootAsidPools \(configuredObjects tablePage extensions\) bootAsidPools$' SeLe4n/Platform/Exerciser/Deployment.lean
 run_check "INVARIANT" rg -n '^const EMPTY_ASID_POOL_SLOT: u64 = 56;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^            "untyped-retype-empty-pool-root",\n            UNTYPED_CAP,\n            \[VSPACE_ROOT_TYPE, CNODE_CAP, FRAME_SLOT\],\n            ROOT_IPC_BUFFER,\n        \),\n        empty_asid_pool_assign\("empty-pool-root-asid-pool-assign", FRAME_CAP\),\n        invocation\(\n            "empty-pool-root-delete",$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^fn stale_root_after_pool_delete\(\) -> bool \{\n    for first in \[true, false\] \{\n[^\n]*\n        if heap_allocations_round_trip\(&DELETE_ASID_POOL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^@\[noinline, never_extract\]\ndef freshPool \(size : Nat\) \(h : 8 \* size < USize\.size\) : SeLe4n\.WordVec size := SeLe4n\.WordVec\.zero size h$' SeLe4n/Model/AsidPoolTable.lean
 run_check "INVARIANT" rg -n -U '^def bootPoolEntries \(objs : List ObjectEntry\) \(k : Nat\) : AsidPoolEntries :=\n  objs\.foldl \(bootEntryBind k\) \(AsidPoolTable\.freshPool asidPoolSize \(SeLe4n\.WordVec\.fits_of_le \(by decide\)\)\)$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n -U '^const fn asid_pool_assign\(name: &.static str, root: u64\) -> RoundTrip \{\n    RoundTrip \{\n        returns: Some\(\(0, \[None; 4\]\)\),\n        \.\.cap_argument\(name, ASID_POOL_ASSIGN, ASID_POOL_CAP, root, ROOT_IPC_BUFFER\)$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -6927,7 +6930,7 @@ run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidControlSlot, Capabil
 run_check "INVARIANT" rg -n '^          \| \.asidPool p => p\.word$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^const ASID_CONTROL_SLOT: u64 = 57;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        RoundTrip \{\n            returns: refused\(REVOCATION_REQUIRED\),\n            \.\.asid_control_make_pool\("asid-control-make-pool-revoke-first", FRAME_CAP, MOVE_SLOT\)\n        \},$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
+run_check "INVARIANT" rg -n -U '^                if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, which\) != Some\(true\) \{\n                    return Some\(false\);\n                \}\n            \}\n            if !empty_pool_fill_cleanup\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-SX SX53.2 part 2, part 8: a slot of the ASID pool table carries the label
 # of the pool object it names (l4v's `pasASIDAbs` read at the pool is
 # `pasObjectAbs` of the pool), and the projection shows a slot only to an

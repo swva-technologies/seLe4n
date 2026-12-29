@@ -209,14 +209,6 @@ theorem poolAt?_clearSlot (t : AsidPoolTable) (k j : Nat) :
   · rw [dite_eq_right hj, dite_eq_right hj]
     by_cases h : k = j <;> simp [h, asidEntryRoot?]
 
-/-- A slot the freed table names a pool in named it before. -/
-theorem poolAt?_of_clearSlot {t : AsidPoolTable} {k j : Nat} {o : SeLe4n.ObjId}
-    (h : (t.clearSlot k).poolAt? j = some o) : t.poolAt? j = some o := by
-  rw [poolAt?_clearSlot] at h
-  split at h
-  · cases h
-  · exact h
-
 end AsidPoolTable
 
 /-- **The root ASID `a`'s entry names in array `e`**, `none` for an empty
