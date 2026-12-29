@@ -8712,6 +8712,28 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core 1 runs under its address space: the revoke must not return before core
   1 acknowledges its round, and an endpoint carved from the frame's untyped
   after the reset must sit at the frame's page.
+- **Tables and ASID pools are built in their range** (`vUC10`, WS-UC UC10).
+  A page table, a VSpace root and an ASID pool join `carvesIntoRange`.  A
+  table or root takes a 16 KiB range aligned to its size
+  (`requiresSizeAlignment`, as seL4 aligns every object to its size): its
+  cells are built below the range's top page, and the top page
+  (`tablePageOffset`, 12288) is the page the MMU walks: the record's
+  `base` / `tableBaseWord` names it (`carvedPageTableAt`,
+  `carvedVSpaceRootAt`) and the carve's scrub zeroes it
+  (`CarveRequest.scrub`, `tablePageAt`).  The extern passes that page
+  (`regionPageW`) and the HAL records it in the range header: no cell may be
+  built on it, and the range map admits, inside a live range, only that one
+  zero of exactly that page, once (`admit_page_zero`); every other write into
+  a live range still halts.  The zero belongs to this carve, not to a live
+  table: its address and the builder's base come from the same index in the
+  same carve step, and no live object owns a page of the range handed out
+  (`retypeHandOutOwnsNoPage`, R1); the HAL's one-shot flag refuses a second
+  zero.  The region-carve theorems now allow exactly that write: an entry
+  that builds in its range records only its declared page's zero
+  (`CarveRequest.regionWrite`, `untypedRetypeInvoke_region` up through
+  `syscallDispatchCrossCoreStep_retype_region`).  The make-pool builds its
+  pool through the same window.  A frame's and a child untyped's record
+  still come from the kernel heap (UC10's metadata page).
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
