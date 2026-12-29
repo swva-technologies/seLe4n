@@ -168,12 +168,17 @@ socket_undo() {
 # it, and it admits only TFTP (whose firewalld service brings the conntrack
 # helper TFTP's data transfers need).  Replies to connections this computer
 # opens, such as SSH to the board running Linux, are allowed in any zone.
+# In place means in force: the permanent configuration holds the zone, and so
+# does the running firewall, which takes it only at a reload.  A setup that
+# stopped before its reload is therefore not in place, and apply reloads.
 zone_done() {
     firewalld_running || return 0
-    local info
-    info=$(fw --permanent --info-zone="${ZONE}" 2>/dev/null) || return 1
-    grep -Eq "^  sources: ${PI_ADDRESS//./\\.}(/32)?$" <<< "${info}" \
-        && grep -Eq "^  services: tftp$" <<< "${info}"
+    local scope info
+    for scope in --permanent ""; do
+        info=$(fw ${scope:+"${scope}"} --info-zone="${ZONE}" 2>/dev/null) || return 1
+        grep -Eq "^  sources: ${PI_ADDRESS//./\\.}(/32)?$" <<< "${info}" \
+            && grep -Eq "^  services: tftp$" <<< "${info}" || return 1
+    done
 }
 zone_exists() { fw --permanent --get-zones 2>/dev/null | tr ' ' '\n' | grep -qx "${ZONE}"; }
 # Undo deletes the zone, so setup changes only a zone it created: one this
