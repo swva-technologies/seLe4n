@@ -1339,6 +1339,119 @@ kernel entry would build it. -/
       routedLongTail capAddr msgInfo.length layout.msgRegs.size
         opCode
 
+/-- The message length a message-info word encodes, clamped to the 120
+message registers, as a word: `decodeMsgInfoWord`'s length before its
+conversion. -/
+@[inline] def msgLengthWord (w : UInt64) : UInt64 :=
+  if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120
+
+theorem msgLengthWord_le (w : UInt64) : (msgLengthWord w).toNat ≤ 120 := by
+  unfold msgLengthWord
+  split
+  · rename_i h; exact UInt64.le_iff_toNat_le.mp h
+  · decide
+
+/-- A non-zero length word less one is its number less one, below `2 ^ 62`. -/
+theorem msgLengthWord_pred_toNat (lw : UInt64) (h0 : lw ≠ 0) : (lw - 1).toNat = lw.toNat - 1 := by
+  have h0' : lw.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
+  rw [UInt64.toNat_sub_of_le lw 1 (UInt64.le_iff_toNat_le.mpr (by simp; omega))]
+  simp
+
+theorem msgLengthWord_pred_lt (lw : UInt64) (hlw : lw.toNat ≤ 120) (h0 : lw ≠ 0) :
+    (lw - 1).toNat < 2 ^ 62 := by
+  rw [msgLengthWord_pred_toNat lw h0]; omega
+
+/-- `routedLongTail` with its five-word test read off the length word: one
+word past the inline registers is the word less one, converted
+(`wordToNatBounded`), equal to their count, so nothing is added to a number
+whose size nothing bounds (`routedLongTailW_eq`). -/
+@[inline] def routedLongTailW (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 120)
+    (len size n : Nat) : RegisterRoutedSyscall :=
+  match SyscallId.ofNat? n with
+  | some sid =>
+    if routedOverflowOne sid then
+      if h0 : lw = 0 then .overflowed sid capAddr len
+      else if wordToNatBounded (lw - 1) (msgLengthWord_pred_lt lw hlw h0) = size then
+        .overflowOne sid capAddr
+      else .overflowed sid capAddr len
+    else .viaDecode
+  | none => .refused .invalidSyscallNumber
+
+theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 120)
+    (size n : Nat) :
+    routedLongTailW capAddr lw hlw lw.toNat size n = routedLongTail capAddr lw.toNat size n := by
+  unfold routedLongTailW routedLongTail
+  cases SyscallId.ofNat? n with
+  | none => rfl
+  | some sid =>
+    simp only
+    split
+    · by_cases h0 : lw = 0
+      · subst h0
+        simp
+      · simp only [h0, dite_false, wordToNatBounded_eq, msgLengthWord_pred_toNat lw h0]
+        have h0' : lw.toNat ≠ 0 := fun h => h0 (UInt64.toNat_inj.mp (by simpa using h))
+        have e : (lw.toNat - 1 = size) ↔ (lw.toNat = size + 1) := by omega
+        simp only [e]
+    · rfl
+
+@[inline] def registerRoutedSyscallOfImpl (opCode : Nat) (layout : SyscallRegisterLayout)
+    (regs : RegisterFile) : RegisterRoutedSyscall :=
+  let capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg)
+  match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
+  | .error e => .refused e
+  | .ok msgInfo =>
+    haveI := routesShortDecidable msgInfo.length layout.msgRegs.size
+      opCode
+    if msgInfo.length ≤ layout.msgRegs.size ∨
+        syscallNumberReadsOverflow opCode = false then
+      if opCode = SyscallId.notificationSignal.toNat then
+        .signal capAddr
+      else if opCode = SyscallId.notificationWait.toNat then
+        .wait capAddr
+      else if opCode = SyscallId.yield.toNat then
+        .yield
+      else if opCode = SyscallId.send.toNat then
+        if msgInfo.extraCaps = 0 then .send capAddr msgInfo
+        else .transferring .send capAddr msgInfo
+      else if opCode = SyscallId.call.toNat then
+        if msgInfo.extraCaps = 0 then .call capAddr msgInfo
+        else .transferring .call capAddr msgInfo
+      else if opCode = SyscallId.reply.toNat then
+        .reply capAddr msgInfo
+      else if opCode = SyscallId.receive.toNat then
+        .receive capAddr (Syscall.wordCanReply (readRegWord regs layout.syscallNumReg))
+          (CPtr.ofWord (readRegWord regs layout.replyReg))
+      else if opCode = SyscallId.replyRecv.toNat then
+        .replyRecv capAddr msgInfo
+      else
+        routedShortTail capAddr msgInfo.length opCode
+    else if opCode = SyscallId.send.toNat then
+      if msgInfo.extraCaps = 0 then .sendLong capAddr msgInfo
+      else .transferring .send capAddr msgInfo
+    else if opCode = SyscallId.call.toNat then
+      if msgInfo.extraCaps = 0 then .callLong capAddr msgInfo
+      else .transferring .call capAddr msgInfo
+    else if opCode = SyscallId.reply.toNat then
+      .replyLong capAddr msgInfo
+    else if opCode = SyscallId.replyRecv.toNat then
+      .replyRecvLong capAddr msgInfo
+    else
+      routedLongTailW capAddr (msgLengthWord (readRegWord regs layout.msgInfoReg))
+        (msgLengthWord_le _) msgInfo.length layout.msgRegs.size opCode
+
+
+@[csimp] theorem registerRoutedSyscallOf_eq_impl :
+    @registerRoutedSyscallOf = @registerRoutedSyscallOfImpl := by
+  funext opCode layout regs
+  unfold registerRoutedSyscallOf registerRoutedSyscallOfImpl
+  simp only [decodeMsgInfoWord]
+  have h := routedLongTailW_eq (CPtr.ofWord (readRegWord regs layout.capPtrReg))
+    (msgLengthWord (readRegWord regs layout.msgInfoReg)) (msgLengthWord_le _)
+    layout.msgRegs.size opCode
+  simp only [msgLengthWord] at h ⊢
+  simp only [h]
+
 /-- Two numbers that name no syscall, nor any number below `SyscallId.encodingBound`,
 route alike. -/
 theorem registerRoutedSyscallOf_unnumbered (layout : SyscallRegisterLayout) (regs : RegisterFile)
