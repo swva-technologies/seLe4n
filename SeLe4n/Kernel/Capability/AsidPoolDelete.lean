@@ -129,14 +129,6 @@ def deleteAsidPoolAt (executingCore : Concurrency.CoreId) (id : SeLe4n.ObjId)
       withAsidPoolCleared (asidPoolRelease executingCore id slot st) slot
     else st) id
 
-/-- WS-SX SX53.4: **the final delete of the ASID pool at `id`**, the identity at
-a key holding no pool. -/
-noncomputable def deleteAsidPool (executingCore : Concurrency.CoreId) (id : SeLe4n.ObjId)
-    (st : SystemState) : SystemState :=
-  match st.asidPoolAt? id with
-  | some p => deleteAsidPoolAt executingCore id p.slot st
-  | none => st
-
 -- ============================================================================
 -- What the pool's delete writes
 -- ============================================================================
