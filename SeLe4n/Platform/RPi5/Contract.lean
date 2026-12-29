@@ -187,12 +187,19 @@ def rpi5RootServerFirstObjId : SeLe4n.ObjId := ⟨8⟩
     and the interrupt control (11). -/
 def rpi5RootServerFrameSlot : Nat := 7
 
+/-- The first of the root task's scheduling-control slots, core `c`'s at
+    `12 + c`, above the interrupt control: the root-server stage puts one
+    scheduling-control capability per core there, as seL4-MCS's
+    `create_sched_control_caps` fills boot info's `schedcontrol` range. -/
+def rpi5SchedControlSlotBase : Nat := 12
+
 /-- **WS-SX SX5.1 (D13, D14)**: the root server's reservation on a board
     bound to `v`: four pages cut from the last extension the boot maps,
     directly below its region map (`rootServerReservationOf`). -/
 def rpi5RootServerAt (v : BCM2712Config) : Option SeLe4n.Platform.RootServerReservation :=
   SeLe4n.Platform.rootServerReservationOf (rpi5BootRamExtensions v) (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex)
     rpi5RootTaskIpcBufferVAddr rpi5RootServerFirstObjId (SeLe4n.Slot.ofNat rpi5RootServerFrameSlot)
+    (SeLe4n.Slot.ofNat rpi5SchedControlSlotBase)
 
 /-- The Raspberry Pi 5 platform binding instance.
 

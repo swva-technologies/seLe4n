@@ -277,8 +277,8 @@ def bootCapabilitySlots (objs : List ObjectEntry) (extra : List SlotRef := []) :
     | _ => [])
 
 /-- **WS-SX SX5.3: the slots the root-server stage fills** (`installRootServer`):
-the root CNode's four reservation slots, the mapped frame's first, and the root
-task's buffer slot — read off the state the stage leaves, whose root task names
+the root CNode's four reservation slots, the mapped frame's first, every core's
+scheduling control slot, and the root task's buffer slot — read off the state the stage leaves, whose root task names
 the CNode. -/
 def rootServerSlotRefs (config : PlatformConfig) (st : SystemState) : List SlotRef :=
   match config.rootServer with
@@ -287,6 +287,7 @@ def rootServerSlotRefs (config : PlatformConfig) (st : SystemState) : List SlotR
     match st.getTcb? r.thread with
     | some t =>
       (List.range rootServerPages).map (fun i => ⟨t.cspaceRoot, r.cnodeSlot i⟩) ++
+        SeLe4n.Kernel.Concurrency.allCores.map (fun c => ⟨t.cspaceRoot, r.schedSlotAt c.val⟩) ++
         [⟨r.thread.toObjId, TCB.ipcBufferSlot⟩]
     | none => []
 

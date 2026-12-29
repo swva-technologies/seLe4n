@@ -104,8 +104,7 @@ namespace SeLe4n.Platform.Exerciser
 open SeLe4n.Model
 open SeLe4n.Platform.Boot
 open SeLe4n.Platform.FFI
-open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped
-  schedControlBootSlots)
+open SeLe4n.Platform.RPi5 (rpi5InitialThread rpi5InitialCap rpi5InitialCNode rpi5InitialUntyped)
 
 -- ============================================================================
 -- The labeling
@@ -248,7 +247,8 @@ def rootTaskCNodeGuard : UInt64 := 2 ^ 57
 def rootTaskCNodeGuardSize : UInt8 := 58
 
 /-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
-    `c`'s at `16 + c`. -/
+    `c`'s at `16 + c`, which the root-server stage fills, one capability per
+    core (seL4-MCS's `create_sched_control_caps`). -/
 def schedControlSlotBase : Nat := 16
 
 /-- **WS-ZA ZA6.32**: the root task's interrupt-control slot, above the
@@ -388,9 +388,8 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat poolUntypedSlot,
       rpi5InitialCap poolUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
-      rpi5InitialCap upperUntypedId [.read, .write, .retype]) ] ++
-  schedControlBootSlots schedControlSlotBase ++
-  [ (auditSlot, Capability.auditTrailManage) ] ++
+      rpi5InitialCap upperUntypedId [.read, .write, .retype]),
+    (auditSlot, Capability.auditTrailManage) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
@@ -463,7 +462,7 @@ def extraUntypeds (extensions : List (Nat × Nat)) : List (SeLe4n.ObjId × Untyp
     binding returns as its `rootServerFor`. -/
 def rootServer (extensions : List (Nat × Nat)) : Option RootServerReservation :=
   rootServerReservationOf extensions (.ofNat lowerWitnessIndex) (SeLe4n.VAddr.ofNat rootIpcBufferVAddr)
-    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot)
+    rootServerFirstObjId (SeLe4n.Slot.ofNat rootServerFrameSlot) (SeLe4n.Slot.ofNat schedControlSlotBase)
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id, obj := .tcb tcb

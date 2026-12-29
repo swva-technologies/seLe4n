@@ -178,6 +178,11 @@ def qemuVirtRootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
     slots after it. -/
 def qemuVirtRootServerFrameSlot : Nat := 10
 
+/-- **WS-ZA ZA6.4**: the first of the root task's scheduling-control slots, core
+    `c`'s at `16 + c`: the root-server stage puts one scheduling-control
+    capability per core there, as seL4-MCS's `create_sched_control_caps`. -/
+def qemuVirtSchedControlSlotBase : Nat := 16
+
 /-- **WS-SX SX5.1 (D13, D14)**: the root server's reservation with its frame
     capability at root CNode slot `frameSlot`: the root task's four pages cut
     from the one extension the boot maps, directly below its region map
@@ -186,7 +191,7 @@ def qemuVirtRootServerFrameSlot : Nat := 10
 def qemuVirtRootServerAt (frameSlot : Nat) : Option SeLe4n.Platform.RootServerReservation :=
   SeLe4n.Platform.rootServerReservationOf qemuVirtBootRamExtensions
     (SeLe4n.ThreadId.ofNat qemuVirtLowerWitnessIndex) qemuVirtRootTaskIpcBufferVAddr qemuVirtRootServerFirstObjId
-    (SeLe4n.Slot.ofNat frameSlot)
+    (SeLe4n.Slot.ofNat frameSlot) (SeLe4n.Slot.ofNat qemuVirtSchedControlSlotBase)
 
 /-- The QEMU `virt` platform binding. -/
 instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatform where
