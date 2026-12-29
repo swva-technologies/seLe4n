@@ -1852,6 +1852,14 @@ def concurrencyGuarantees : List Name := [
 
 /-- Architecture: register decode, exceptions, interrupts, VSpace and TLB. -/
 def architectureGuarantees : List Name := [
+  -- the boot translation tables Lean computes (BootTranslation)
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_safe,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWordExport_eq,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.kindOf_text,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_wx,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_privExecuteNever,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_bootLeafSafe,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.pageDescriptor_bootLeafSafe,
   -- Odo's need X21: the release kernel window leaves the console's page out.
   ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
