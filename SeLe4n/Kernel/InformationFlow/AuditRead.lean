@@ -1294,7 +1294,9 @@ reason: "how many attempts" and "how many were dropped" are only meaningful
 together, and both are bracketed by the version. -/
 
 /-- WS-SM SM9.B.10: the slot width of each bounded tag in a ring record's
-packed word — one byte each, which every tag fits with room to spare. -/
+packed word — sixteen bits each, so a core id fits for every count up to
+`maxCoreCount` and the syscall and reason tags with room to spare.  User space
+decodes with the same width (`REFUSAL_TAG_SLOTS` in `sele4n-sys`). -/
 @[inline] def refusalTagSlots : Nat := 65536
 
 /-- WS-SM SM9.B.10: a core id fits a tag slot. -/
