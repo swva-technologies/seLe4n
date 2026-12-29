@@ -96,11 +96,8 @@ open SeLe4n.Testing
 
 -- SM5.B.7 FFI seam (Platform.FFI extern + Concurrency typed wrappers):
 #check @Platform.FFI.ffiSwitchToThread
-#check @Platform.FFI.ffiPerCoreCurrentThread
 #check @switchToThreadHw
-#check @perCoreCurrentThreadHw
 #check @switchToThreadHw_returns_baseio_uint64_marker
-#check @perCoreCurrentThreadHw_returns_baseio_uint64_marker
 -- PR #805 review P2-2: fail-closed ThreadId encodability guard on the FFI seam.
 #check @switchToThreadHwTidBound
 #check @switchToThreadHwRejected

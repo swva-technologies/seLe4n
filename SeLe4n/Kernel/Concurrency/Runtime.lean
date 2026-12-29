@@ -120,33 +120,6 @@ theorem currentCoreId_in_range_marker (c : CoreId) : c.val < numCores :=
   c.isLt
 
 -- ============================================================================
--- WS-SM SM1.I.3 — Idle-wait typed wrappers
--- ============================================================================
-
-/-- **WS-SM SM1.I.3**: typed wrapper for `Platform.FFI.ffiIdleWait`.
-
-    Pure pass-through that surfaces the idle-wait primitive under the
-    `Kernel.Concurrency` namespace.  At SM1.I.3 the Lean kernel has no
-    per-core idle TCB to call this from; SM5 will wire it as the body
-    of the verified idle-thread transition.
-
-    **Behaviour**: on hardware parks the calling core on `wfe` until
-    an event or interrupt arrives.  On host the stub returns
-    immediately. -/
-noncomputable def idleWait : BaseIO Unit :=
-  Platform.FFI.ffiIdleWait
-
-/-- **WS-SM SM1.I.3**: typed wrapper for
-    `Platform.FFI.ffiIdleWaitBounded`.
-
-    `maxTicks` — counter-tick budget.  Returns elapsed ticks since the
-    call began (≥ 0; 0 on host).  The Lean caller compares
-    `elapsed >= maxTicks` to detect "did we time out without seeing an
-    event". -/
-noncomputable def idleWaitBounded (maxTicks : UInt64) : BaseIO UInt64 :=
-  Platform.FFI.ffiIdleWaitBounded maxTicks
-
--- ============================================================================
 -- WS-SM SM1.I.4 — Per-core stats typed wrappers
 -- ============================================================================
 
@@ -354,21 +327,6 @@ theorem perCoreSyscallCount_returns_baseio_uint64_marker (core : CoreId) :
       Platform.FFI.ffiPerCoreSyscallCount (UInt64.ofNat core.val) := by
   rfl
 
-/-- **WS-SM SM1.I.3** structural marker: `idleWait` is a direct FFI
-pass-through.  Audit-pass-1: documenting the rfl pass-through that
-the smoke test in `SmpFoundationsSuite.lean` exercises informally
-deserves a proper theorem for Tier-3 surface scanning. -/
-theorem idleWait_returns_baseio_unit_marker :
-    (idleWait : BaseIO Unit) = Platform.FFI.ffiIdleWait := by
-  rfl
-
-/-- **WS-SM SM1.I.3** structural marker: `idleWaitBounded` is a
-direct FFI pass-through. -/
-theorem idleWaitBounded_returns_baseio_uint64_marker (maxTicks : UInt64) :
-    (idleWaitBounded maxTicks : BaseIO UInt64) =
-      Platform.FFI.ffiIdleWaitBounded maxTicks := by
-  rfl
-
 -- ============================================================================
 -- WS-SM SM5.B.7 — Per-core context-switch typed wrappers
 -- ============================================================================
@@ -419,14 +377,6 @@ theorem word_lt_switchToThreadHwTidBound (tid : SeLe4n.ThreadId) :
     tid.word < 0xFFFFFFFFFFFFFFFF ↔ tid.toNat < switchToThreadHwTidBound :=
   UInt64.lt_iff_toNat_lt
 
-/-- **WS-SM SM5.B.7**: typed wrapper for `Platform.FFI.ffiPerCoreCurrentThread`.
-
-    Reads the per-core current-thread id the HAL recorded for core `c` (the
-    value of the most recent `switchToThreadHw` for that core).  Returns the
-    HAL sentinel (`u64::MAX`) for a core with no switch recorded yet. -/
-noncomputable def perCoreCurrentThreadHw (c : CoreId) : BaseIO UInt64 :=
-  Platform.FFI.ffiPerCoreCurrentThread (UInt64.ofNat c.val)
-
 /-- **WS-SM SM5.B.7** structural marker: on an FFI-encodable `tid`
 (`tid.toNat < switchToThreadHwTidBound`), `switchToThreadHw` is a direct FFI
 pass-through (Tier-3 surface anchor; symmetry with the SM1.I marker family).
@@ -453,14 +403,6 @@ theorem switchToThreadHw_rejects_unencodable
     (switchToThreadHw tid c : BaseIO UInt64) = pure switchToThreadHwRejected := by
   unfold switchToThreadHw
   rw [ite_eq_right (fun h' => h ((word_lt_switchToThreadHwTidBound tid).mp h'))]
-
-/-- **WS-SM SM5.B.7** structural marker: `perCoreCurrentThreadHw` is a direct
-FFI pass-through. -/
-theorem perCoreCurrentThreadHw_returns_baseio_uint64_marker (c : CoreId) :
-    (perCoreCurrentThreadHw c : BaseIO UInt64) =
-      Platform.FFI.ffiPerCoreCurrentThread (UInt64.ofNat c.val) := by
-  rfl
-
 
 -- ============================================================================
 -- WS-RR RR7.26 — recording the verified per-core thread choice on the HAL
@@ -1078,13 +1020,6 @@ theorem stallsOn_of_unchanged (decided : SeLe4n.WordVec numCores) (e c : CoreId)
 -- TLBIs retire; the initiator acquire-polls through `shootdownWaitAllAcked`
 -- (SM7.B.5's bounded wait).
 
-/-- **WS-SM SM7.F.3**: acknowledge round generation `gen` for core `c` —
-    the runtime effect of the pure `Architecture.acknowledgeShootdown` at
-    core `c` (plan §3.2 step 4c; the SM7.B.4 release edge).  Monotone on
-    the Rust side, so an acknowledgment names the round it discharged. -/
-noncomputable def shootdownAckRound (c : CoreId) (gen : Nat) : BaseIO Unit :=
-  Platform.FFI.ffiShootdownAckRound (UInt64.ofNat c.val) (UInt64.ofNat gen)
-
 /-- **WS-SM SM7.B.7 + SM7.F.3**: the cooperative round-lock acquire's
     self-service arm — if core `c` has not yet acknowledged the
     currently published round, flush its own TLB (the LOCAL
@@ -1216,14 +1151,6 @@ def shootdownPublishSlot (index : UInt64) (opTag : UInt32) (asid : UInt16)
     conservative local `vmalle1`). -/
 def shootdownPublishCommit (len : UInt64) (gen : UInt64) : BaseIO Unit :=
   Platform.FFI.ffiShootdownPublishCommit len gen
-
-/-- **WS-SM SM7.F.3**: `shootdownAckRound` is the raw FFI export applied
-    to the widened core id and generation — nothing else happens on the
-    Lean side. -/
-theorem shootdownAckRound_eq_ffi (c : CoreId) (gen : Nat) :
-    shootdownAckRound c gen =
-      Platform.FFI.ffiShootdownAckRound (UInt64.ofNat c.val)
-        (UInt64.ofNat gen) := rfl
 
 /-- **WS-SM SM7.F.3**: `shootdownSelfServiceRound` is the raw FFI export
     applied to the widened core id, tested against zero. -/

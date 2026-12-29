@@ -5613,7 +5613,7 @@ run_negative_check "INVARIANT" rg -n '^RETURN_TYPE_OVERRIDES' scripts/check_kern
 # calls returns what the compiler declared -- a `BaseIO Unit` binding returns
 # `lean_box(0)` -- and the gate checks the HAL-PROVIDED direction too.
 run_check "INVARIANT" rg -n '^pub fn base_io_unit\(\) -> Obj \{$' rust/sele4n-lean-runtime/src/lib.rs
-run_check "INVARIANT" rg -U -n '^pub extern "C" fn cache_ic_iallu\(\) -> crate::lean_runtime::Obj \{\n    crate::cache::ic_iallu\(\);\n    crate::lean_runtime::base_io_unit\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
+run_check "INVARIANT" rg -U -n '^pub extern "C" fn ffi_timer_advance_tick_count\(\) -> crate::lean_runtime::Obj \{\n    let _ = crate::timer::increment_tick_count\(\);\n    crate::lean_runtime::base_io_unit\(\)\n\}$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^    provided_mismatches = provided_signature_violations\(hal_definitions, extern_prototypes\)$' scripts/check_kernel_entry_exports.py
 run_check "INVARIANT" rg -n '^def exportResultViolation \(n : Name\) \(ty : Expr\) : MetaM \(Option String\) :=$' SeLe4n/Testing/ExportCommitDisciplineCensus.lean
 run_check "INVARIANT" rg -n 'for n in \[..exportResultWitnessBoxed, ..exportResultWitnessPureBoxed, ..exportResultWitnessIO\] do' SeLe4n/Testing/ExportCommitDisciplineCensus.lean
@@ -6468,10 +6468,7 @@ run_check "INVARIANT" bash -c "test -x scripts/test_qemu_smp_shootdown.sh"
 run_check "INVARIANT" rg -n 'test_qemu_smp_shootdown\.sh' scripts/test_tier4_smp_bootcheck.sh
 run_check "INVARIANT" rg -n '^theorem shootdownRoundFor_restores_quiescent($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TlbShootdown.lean
 run_check "INVARIANT" rg -n '^private def runLaneChecks($|[ ({:\[\]])' tests/SmpTlbShootdownSuite.lean
-run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_ack_round' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^pub extern "C" fn ffi_shootdown_self_service_round' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n 'extern "ffi_shootdown_ack_round"' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n '^(noncomputable )?def shootdownAckRound($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem shootdownAck_ffi_core_in_range($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 # WS-SM SM7.B debt-closure cut — per-descriptor handler operand mailbox
 # (debt (1)): the Rust seqlock mailbox + publish/snapshot/retire primitives,
@@ -7106,13 +7103,11 @@ run_check "INVARIANT" rg -n '^theorem vspaceUnmapPageWithShootdownAndIcacheBroad
 run_check "INVARIANT" rg -n 'vspaceUnmapPageWithShootdownAndIcacheBroadcast' SeLe4n/Kernel/API.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def completeIcacheMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 # SM7.D FFI + Rust HAL realisation (broadcast primitives + fail-closed decode).
-run_check "INVARIANT" rg -n '^opaque ffiIcIalluIs($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^noncomputable def icMaintenanceBroadcast($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^pub fn ic_ivau' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub fn ic_invalidate_all_inner_shareable' rust/sele4n-hal/src/cache.rs
 run_check "INVARIANT" rg -n '^pub const fn decode_icache_invalidation' rust/sele4n-hal/src/cache.rs
-run_check "INVARIANT" rg -n '^pub extern "C" fn cache_ic_ialluis' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -U -n '^pub extern "C" fn cache_ic_maintenance\(\n    op_tag: u32,\n    addr: u64,\n    size: u64,\n\) -> crate::lean_runtime::Obj \{$' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n '^opaque ffiIcMaintenance : UInt32 → UInt64 → UInt64 → BaseIO Unit' SeLe4n/Platform/FFI.lean
 # SM7.D suite registration (Tier-2 runner + lakefile executable).
@@ -13776,14 +13771,6 @@ run_check "INVARIANT" rg -n '^def currentThreadUniqueAcrossCores($|[ ({:\[\]])' 
 # WS-SM SM2.C-defer — the RwLock specification's execution, FIFO and
 # liveness surface.
 # Its Lean surface is the section `RwLockExecution` of tests/InvariantSurfaceChecks.lean,
-# which this tier builds at its start.
-
-# WS-SM SM2.D — LockBridge typed FFI wrapper + RAII combinator surface
-# anchors.  Covers every public symbol exported by
-# `Kernel.Concurrency.LockBridge` so a regression on the typed handle
-# carriers, FFI pass-through wrappers, RAII combinators, or marker
-# theorems fails the surface check.
-# Its Lean surface is the section `LockBridge` of tests/InvariantSurfaceChecks.lean,
 # which this tier builds at its start.
 
 # WS-SM SM2.D.7 — Lock-primitive theorem aggregator surface anchors.

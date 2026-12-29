@@ -57,7 +57,7 @@ CAS-retry lock took its refinement entry with it (30).
   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` are what say that lock satisfies
   the specification, FIFO admission included.
 
-The inventory serves three purposes:
+The inventory serves two purposes:
 
 1. **Documentation closure**: a single point of truth for "what does
    SM2 prove?" — referenceable from `docs/spec/SELE4N_SPEC.md §10`
@@ -66,11 +66,6 @@ The inventory serves three purposes:
    every theorem in the inventory has its `Lean.Name` recorded; a
    regression that renames or removes a theorem fails the surface
    check.
-3. **Cross-language symmetry** (`scripts/check_lock_ffi_symmetry.sh`):
-   the Rust-side `LOCK_THEOREM_COUNT = 30` constant in
-   `lock_bridge.rs` is cross-checked against `lockPrimitives.length`
-   in this module.  A regression on either side without updating the
-   other fails the symmetry script.
 
 ## Structure
 
@@ -87,13 +82,9 @@ must:
 1. Add the new theorem in its source module (e.g., `RwLock.lean`).
 2. Add an entry to `lockPrimitives` below.
 3. Update `lockPrimitives_count` to the new length.
-4. Update the Rust-side `LOCK_THEOREM_COUNT` constant in
-   `rust/sele4n-hal/src/lock_bridge.rs`.
-5. Update the `scripts/check_lock_ffi_symmetry.sh` cross-check.
 
-All four steps must happen in the same PR.  The build-script scanner
-`scan_lock_bridge_rs_intact` (in `rust/sele4n-hal/build.rs`) and the
-Tier-1 cross-language script catch partial updates.
+All three steps must happen in the same PR; `lockPrimitives_count` fails
+to build on a partial update.
 -/
 
 namespace SeLe4n.Kernel.Concurrency
@@ -244,12 +235,7 @@ def lockPrimitives : List LockPrimitiveTheorem := [
 ]
 
 /-- **WS-SM SM2.D.7**: size witness — the inventory contains exactly
-    30 substantive lock-primitive theorems.
-
-    The Rust-side `LOCK_THEOREM_COUNT = 30` constant in
-    `rust/sele4n-hal/src/lock_bridge.rs` mirrors this value; the
-    cross-language symmetry script (`scripts/check_lock_ffi_symmetry.sh`)
-    verifies both sides agree. -/
+    30 substantive lock-primitive theorems. -/
 theorem lockPrimitives_count : lockPrimitives.length = 30 := by
   unfold lockPrimitives; decide
 

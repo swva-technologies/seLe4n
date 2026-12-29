@@ -182,7 +182,6 @@ fn main() {
     // contract earlier (at elaboration) than the link-time failure
     // would surface it.
     scan_lock_bridge_rs_intact();
-    scan_ffi_rs_exposes_lock_ffi_exports();
     scan_ffi_rs_exposes_switch_to_thread_exports();
 
     // WS-SM SM5.I (commit-coupled shadow-clock contract): verify `ffi.rs`
@@ -900,7 +899,7 @@ fn scan_boot_rs_calls_cmdline_smp_startup() {
 /// silent SMP correctness bug.
 ///
 /// This scanner pins the textual presence of `dsb_ish()` and
-/// `mmio_write32` calls in the three send_sgi* function bodies.  A
+/// `mmio_write32` calls in the two send_sgi* function bodies.  A
 /// regression that removed the DSB would fail the build before any
 /// SMP race could manifest.
 ///
@@ -926,17 +925,12 @@ fn scan_gic_rs_send_sgi_emits_dsb_ish() {
     // Locate each public function body and verify the ordering
     // contract.  We require:
     //   1. `pub fn send_sgi(`           — the explicit-mask variant
-    //   2. `pub fn send_sgi_to_self(`   — self-only variant
-    //   3. `pub fn send_sgi_to_all_but_self(`  — all-but-self variant
+    //   2. `pub fn send_sgi_to_all_but_self(`  — all-but-self variant
     //
     // For each body, we verify `crate::barriers::dsb_ish()` appears
     // BEFORE `mmio_write32(GICD_BASE + gicd::SGIR`.  We use simple
     // substring search within the function body slice.
-    let required_fns: &[&str] = &[
-        "pub fn send_sgi(",
-        "pub fn send_sgi_to_self(",
-        "pub fn send_sgi_to_all_but_self(",
-    ];
+    let required_fns: &[&str] = &["pub fn send_sgi(", "pub fn send_sgi_to_all_but_self("];
 
     for fn_sig in required_fns {
         let Some(fn_start) = stripped.find(fn_sig) else {
@@ -7262,70 +7256,8 @@ fn scan_lock_bridge_rs_intact() {
     }
 }
 
-/// WS-SM SM2.D.5: Verify `ffi.rs` exposes every required SM2.D FFI
-/// `#[no_mangle] pub extern "C" fn` export.
-///
-/// Symmetric to `scan_lock_bridge_rs_intact`: catches a regression
-/// where the helper exists in `lock_bridge.rs` but the FFI export
-/// got dropped from `ffi.rs`.
-fn scan_ffi_rs_exposes_lock_ffi_exports() {
-    let path = "src/ffi.rs";
-    println!("cargo:rerun-if-changed={path}");
-    let contents = match std::fs::read_to_string(path) {
-        Ok(s) => s,
-        Err(e) => panic!("WS-SM SM2.D.5 scanner: failed to read {path}: {e}"),
-    };
-
-    // Strip line comments.
-    // Identifier questions read the STRING-BLANKED view: a name inside
-    // a literal is a mention, not a call. See `rust_code_views`.
-    let (_, stripped) = rust_code_views(&contents);
-
-    // Every SM2.D FFI export.  Lean's `@[extern "<symbol>"]` declarations
-    // in `SeLe4n/Platform/FFI.lean` resolve against these exports at the
-    // verified kernel hardware build's link step.
-    let required_ffi_symbols = [
-        "pub extern \"C\" fn ffi_ticket_lock_static_handle(",
-        "pub extern \"C\" fn ffi_ticket_lock_acquire(",
-        "pub extern \"C\" fn ffi_ticket_lock_release(",
-        "pub extern \"C\" fn ffi_ticket_lock_peek_holder(",
-        "pub extern \"C\" fn ffi_ticket_lock_acquire_count(",
-        "pub extern \"C\" fn ffi_ticket_lock_release_count(",
-        "pub extern \"C\" fn ffi_rw_lock_static_handle(",
-        "pub extern \"C\" fn ffi_rw_lock_acquire_read(",
-        "pub extern \"C\" fn ffi_rw_lock_release_read(",
-        "pub extern \"C\" fn ffi_rw_lock_acquire_write(",
-        "pub extern \"C\" fn ffi_rw_lock_release_write(",
-        "pub extern \"C\" fn ffi_rw_lock_snapshot(",
-        "pub extern \"C\" fn ffi_rw_lock_acquire_read_count(",
-        "pub extern \"C\" fn ffi_rw_lock_release_read_count(",
-        "pub extern \"C\" fn ffi_rw_lock_acquire_write_count(",
-        "pub extern \"C\" fn ffi_rw_lock_release_write_count(",
-        // WS-LC LC3.7 — the cancellable acquisition.
-        "pub extern \"C\" fn ffi_rw_lock_enqueue(",
-        "pub extern \"C\" fn ffi_rw_lock_is_served(",
-        "pub extern \"C\" fn ffi_rw_lock_complete_read(",
-        "pub extern \"C\" fn ffi_rw_lock_complete_write(",
-        "pub extern \"C\" fn ffi_rw_lock_cancel(",
-        "pub extern \"C\" fn ffi_rw_lock_cancel_count(",
-    ];
-    for needle in required_ffi_symbols {
-        if !stripped.contains(needle) {
-            panic!(
-                "WS-SM SM2.D.5 regression: `{path}` no longer declares `{needle}`.  \
-                 The verified-kernel hardware build expects every SM2.D FFI \
-                 export to remain reachable via `#[no_mangle] pub extern \"C\"`.  \
-                 If you removed the export deliberately, also remove the \
-                 corresponding `@[extern]` declaration in \
-                 `SeLe4n/Platform/FFI.lean`, the helper in \
-                 `src/lock_bridge.rs`, and the scanner entry above (in lockstep)."
-            );
-        }
-    }
-}
-
 /// **WS-SM SM5.B.7**: verify `src/ffi.rs` still declares the per-core
-/// context-switch FFI seam (`ffi_switch_to_thread` + `ffi_per_core_current_thread`).
+/// context-switch FFI seam (`ffi_switch_to_thread`).
 /// The Lean `@[extern]` declarations in `SeLe4n/Platform/FFI.lean` resolve
 /// against these exports at the verified-kernel hardware build's link step;
 /// pinning them at elaboration time forces the contract earlier than the
@@ -7343,10 +7275,7 @@ fn scan_ffi_rs_exposes_switch_to_thread_exports() {
     // a literal is a mention, not a call. See `rust_code_views`.
     let (_, stripped) = rust_code_views(&contents);
 
-    let required_ffi_symbols = [
-        "pub extern \"C\" fn ffi_switch_to_thread(",
-        "pub extern \"C\" fn ffi_per_core_current_thread(",
-    ];
+    let required_ffi_symbols = ["pub extern \"C\" fn ffi_switch_to_thread("];
     for needle in required_ffi_symbols {
         if !stripped.contains(needle) {
             panic!(

@@ -421,14 +421,6 @@ run_check "HYGIENE" python3 "${SCRIPT_DIR}/check_dtb_corpus_consumers.py"
 # defaults = 52; no `:= 48` VA/PA confusion anywhere).
 run_check "HYGIENE" "${SCRIPT_DIR}/check_physical_address_width.sh"
 
-# WS-SM SM2.D.5 (verified-lock FFI symmetry): verify the Lean side
-# (`SeLe4n/Platform/FFI.lean`) and the Rust side (`ffi.rs` +
-# `lock_bridge.rs`) agree on the SM2.D FFI symbol list, and that
-# the SM2 theorem count constant agrees between the Lean
-# `lockPrimitives.length` and Rust `LOCK_THEOREM_COUNT`.  A drift
-# on either side without updating the other fails the gate.
-run_check "HYGIENE" "${SCRIPT_DIR}/check_lock_ffi_symmetry.sh"
-
 # WS-RR RR1.8: the aarch64 cross-compile coverage must stay configured.
 # Until RR1 no aarch64 target was compiled anywhere in the tree or in CI, so
 # 67 cfg-gated blocks, 57 `asm!` sites and all three `.S` files had zero

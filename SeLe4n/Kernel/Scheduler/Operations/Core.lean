@@ -233,8 +233,8 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 -- `machine.timer` would over-count it `numCores`× per real tick.  Each per-core
 -- tick therefore *reads* `now := machine.timer` (the current global time, the
 -- same value every core sees in a round) for CBS replenishment scheduling but
--- never mutates it; the boot core's global tick (or the FFI `ffi_timer_reprogram`)
--- owns the advance.
+-- never mutates it; the boot core's global tick (the HAL shadow follows it through
+-- `ffi_timer_advance_tick_count`) owns the advance.
 
 /-- WS-SM SM5.D.6 (plan §3.4 / §3.7): per-core domain-time decrement + rotation.
 

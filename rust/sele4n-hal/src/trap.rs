@@ -1551,7 +1551,7 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 // for).  Its contracts survive in the per-core handler: the AG5-C
 // acknowledge → EOI → dispatch sequence (via `dispatch_irq_with_iar`),
 // the AI1-C/M-26 tick-count ownership rule (the global `TICK_COUNT` is
-// advanced exclusively by the Lean kernel via `ffi_timer_reprogram`;
+// advanced exclusively by the Lean kernel via `ffi_timer_advance_tick_count`;
 // the ISR only re-arms the comparator and records the per-core
 // diagnostic counter), and the AN8-C.3 panic-lint discipline.
 
@@ -1572,7 +1572,7 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 ///     Lean per-core scheduler timer tick (`lean_per_core_timer_tick`)
 ///     inside `kernel_entry::with_kernel_entry`.  The global
 ///     `TICK_COUNT` is untouched — it is advanced exclusively by the
-///     Lean kernel via `ffi_timer_reprogram` (the AI1-C/M-26
+///     Lean kernel via `ffi_timer_advance_tick_count` (the AI1-C/M-26
 ///     single-owner rule).
 ///   * `INTID < MAX_SGI_INTID (16)` → record the per-core SGI counter,
 ///     then route through [`crate::gic::dispatch_sgi`] with genuine
@@ -1648,7 +1648,7 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
             // for *this* core's scheduler slots.  The per-core tick counter is
             // an SMP-localised diagnostic, independent of the primary-owned
             // global `TICK_COUNT` (advanced once per global tick by
-            // `ffi_timer_reprogram`) — mirroring the Lean model where
+            // `ffi_timer_advance_tick_count`) — mirroring the Lean model where
             // `timerTickOnCore` reads but never advances `machine.timer`.
             //
             // The same AN8-C.4 re-entrancy guarantee applies: the IRQ

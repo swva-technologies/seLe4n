@@ -27086,7 +27086,7 @@ fn dispatch_round_trip_once(
     let trapped = trapped_upper(trip);
     frame.gprs[6..31].copy_from_slice(&trapped);
     // The thread that issues the trip: the one this core runs now.
-    let caller = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let caller = crate::ffi::per_core_current_thread(core as u64);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
@@ -27173,7 +27173,7 @@ fn dispatch_round_trip_once(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
-    let resumed_thread = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let resumed_thread = crate::ffi::per_core_current_thread(core as u64);
     for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
         slot.store(*word, Ordering::Relaxed);
     }

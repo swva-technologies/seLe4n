@@ -120,16 +120,9 @@ import SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement
 -- aggregator.
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
 import SeLe4n.Kernel.Concurrency.Locks.Refinement
--- WS-SM SM2.D: typed lock FFI wrappers + RAII combinators.  Wraps the
--- raw `Platform.FFI.ffi*` lock declarations into typed Lean APIs
--- (`TicketLockHandle`, `RwLockHandle`, `withTicketLock`, `withReadLock`,
--- `withWriteLock`).  Reachability: staged at SM2.D; SM3+ per-object
--- locks are the first runtime exercisers.
-import SeLe4n.Kernel.Concurrency.LockBridge
 -- WS-SM SM2.D.7: lock-primitive theorem inventory.  Aggregates the
 -- substantive SM2 theorems, with a `lockPrimitives_count` size
--- witness.  Used by the cross-language symmetry script
--- `scripts/check_lock_ffi_symmetry.sh`.
+-- witness.
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 -- WS-RR RR0.6: the SMP completion-phase theorem manifest.  One entry per
 -- WS-SM SM0..SM10, each phase naming the theorem inventories that phase
