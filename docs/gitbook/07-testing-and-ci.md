@@ -53,8 +53,8 @@ What each version changed is in [`CHANGELOG.md`](../../CHANGELOG.md).
   - `./scripts/test_nightly.sh` uses mode-aware status messaging (default extension-point guidance vs explicit executed signal when `NIGHTLY_ENABLE_EXPERIMENTAL=1`),
   - includes seeded `trace_sequence_probe` sequence-diversity checks in experimental mode,
   - default remains explicit extension-point behavior unless `NIGHTLY_ENABLE_EXPERIMENTAL=1` is set.
-- **Ticket-lock oracle** (Tier 2, since v0.38.6) — `scripts/test_ticket_lock_oracle.sh` drives the deployed kernel-entry `TicketLock` and a Lean fold of `TicketLockState` over the same traces and requires the same counters, holder and queue after every op, across the counter wraparound, with a planted wrong trace that must diverge.  See `docs/DEVELOPMENT.md`.
-- **Concurrency model checking** — `scripts/test_loom_remote_stall.sh` explores the remote stall's interleavings under `loom`, run in CI as the `test-loom-concurrency-model` job.  (The queued reader-writer lock's Tier 5 oracle, loom models and miri lane went with that unlinked lock at v0.38.6.)
+- **Ticket-lock oracle** (Tier 2, since v0.38.7) — `scripts/test_ticket_lock_oracle.sh` drives the deployed kernel-entry `TicketLock` and a Lean fold of `TicketLockState` over the same traces and requires the same counters, holder and queue after every op, across the counter wraparound, with a planted wrong trace that must diverge.  See `docs/DEVELOPMENT.md`.
+- **Concurrency model checking** — `scripts/test_loom_remote_stall.sh` explores the remote stall's interleavings under `loom`, run in CI as the `test-loom-concurrency-model` job.  (The queued reader-writer lock's Tier 5 oracle, loom models and miri lane went with that unlinked lock at v0.38.7.)
 
 ### The two Rust lanes
 

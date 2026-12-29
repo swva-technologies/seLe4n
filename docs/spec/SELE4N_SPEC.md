@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.6` (`lakefile.toml`) |
+| **Package version** | `0.38.7` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -240,7 +240,7 @@ The device-tree pair was written as **interim**.  BP2.6 (§6.2.7) removed the
 Rust `/memory` walk from the boot path, so the Lean parser is the only reader of
 the blob's memory; it kept the Rust bootargs reader, whose structure walk still
 answers "is this block readable" beside the Lean parser, so the corpus and its
-gate were **retargeted** onto that question rather than retired.  Since v0.38.6
+gate were **retargeted** onto that question rather than retired.  Since v0.38.7
 the Lean-linked image reads no command line and links neither the bootargs
 reader nor its structure walk; the walk and its corpus gate remain for the
 HAL-only image and the Lean initialization refusal probe, which still read one.  The ABI and
@@ -1885,7 +1885,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    dispatches `bring_up_secondaries_with_limit` (SM1.D.6 limit-aware
    variant).  **Default from v0.32.142 is `smp_enabled=true
    smp_max_cores=4`; operators opt OUT via the kernel command line.**
-   **Since v0.38.6 the Lean-linked image takes `CmdlineConfig::default()`
+   **Since v0.38.7 the Lean-linked image takes `CmdlineConfig::default()`
    and reads no command line**: both options could only halt its boot at
    the Phase-7 topology refusal, so they remain on the HAL-only image.
    Maintainer decision #7 puts SMP on by default at v1.0.0 "once SM5
@@ -1935,7 +1935,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    sites clean.
    SM1.F adds the GICD_SGIR-based SGI primitive surface
    (`gic::send_sgi`, `send_sgi_to_all_but_self`; a self-only variant
-   went at v0.38.6 with nothing calling it)
+   went at v0.38.7 with nothing calling it)
    plus the `register_sgi_handler` / `dispatch_sgi` handler-table
    infrastructure; each send-SGI variant emits `dsb ish` BEFORE
    the GICD_SGIR write per ARM ARM B2.7.5, pinned by the
@@ -1958,7 +1958,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    entry vector to this function); per-core IRQ priority masking
    documentation (GICC_PMR per-core banking + DAIF.I per-PE
    scoping); per-core idle-wait primitives at three layers
-   (removed at v0.38.6: the idle path never called them);
+   (removed at v0.38.7: the idle path never called them);
    new `per_cpu_stats.rs` module with cache-line aligned
    `PerCpuStats` cohabiting six AtomicU64 counters
    (`irq_count`, `timer_tick_count`, `sgi_count`,
@@ -2227,7 +2227,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      trace, and the store happens before the load.  It replaced
      the event-level `rwLock_release_acquire_pairing_read`.
      The location-disjointness theorems for the lock FFI handles
-     (SX55.4) went with those handles at v0.38.6.
+     (SX55.4) went with those handles at v0.38.7.
    * `rwLock_wf_invariant` — wf preserved by every kernel-facing
      transition (`tryAcquireRead`, `releaseRead`,
      `tryAcquireWrite`, `releaseWrite`, `cancel`).  Aggregates
@@ -2288,7 +2288,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    kernel runs a reader-writer lock: every entry runs under the one
    kernel-entry ticket lock.  The Rust ticket-FIFO `QueuedRwLock` that
    the refinement below was written against sat in a lock pool that
-   no kernel image linked, and was deleted at v0.38.6 with the pool,
+   no kernel image linked, and was deleted at v0.38.7 with the pool,
    its oracle and its model-checking lanes; the Lean model and its
    proofs are kept as the design of per-object locking, which is
    undecided.  Everything below about the lock's words describes the
@@ -2354,8 +2354,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    of SM2 with all 8 sub-tasks landed.  See
    `docs/dev_history/planning/SMP_VERIFIED_LOCK_PRIMITIVES_PLAN.md` §5.4 for
    the full plan.  The FFI layer and the Rust bridge described here
-   were removed at v0.38.6, with nothing in any kernel image using
-   them (see **Removed at v0.38.6** at the end of this item); the
+   were removed at v0.38.7, with nothing in any kernel image using
+   them (see **Removed at v0.38.7** at the end of this item); the
    refinement bridges and the aggregator stay.
 
    **Lean FFI layer** (`SeLe4n/Platform/FFI.lean` + new
@@ -2482,7 +2482,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    live entry, which is what FIFO is about.
 
    **WS-LC LC3 — the withdrawal in the lock design** (v0.34.53;
-   the Rust lock was deleted at v0.38.6 and this describes the
+   the Rust lock was deleted at v0.38.7 and this describes the
    modelled lock): the ticket-FIFO lock carries the withdrawal the
    refinement above describes.  `acquire_read` and
    `acquire_write` remain the *fused* spellings — one call takes a
@@ -2681,7 +2681,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    reader's three cycle-denominated admission bounds, with the two
    ordering theorems in the pairing lemmas' places.  Deleting the
    undeployed CAS-retry lock took its refinement entry with it (30).
-   **Removed at v0.38.6.**  The Lean lock FFI layer (`LockBridge.lean`,
+   **Removed at v0.38.7.**  The Lean lock FFI layer (`LockBridge.lean`,
    its 16 externs, typed handles, RAII combinators and the handles'
    location-disjointness theorems), the Rust bridge (`lock_bridge.rs`,
    both static pools and their exports), the cross-language symmetry

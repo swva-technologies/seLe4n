@@ -157,7 +157,7 @@ and a boot core that never dispatched.
 RR6 re-registered rather than absorbed — complete at v0.34.55. A queued core
 may take its request back in the abstract lock, in the ticket-FIFO refinement
 and in the queued lock design (a model with no implementation since its
-unlinked Rust lock was deleted at v0.38.6); all five reader-writer invariants are
+unlinked Rust lock was deleted at v0.38.7); all five reader-writer invariants are
 preserved and the liveness results that conclude "becomes the holder" are
 restated under an explicit no-withdrawal window; both two-phase-locking unwinds
 withdraw before they release; and the lock-delay bounds are denominated — in

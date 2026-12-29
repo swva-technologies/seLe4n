@@ -6911,7 +6911,7 @@ code may assume:
   and that one *is* the contract: `halt_if_kernel_origin` (an EL1-origin
   frame) and the `KERNEL_ABORT` arm (a current-EL abort syndrome) are
   fail-closed by design, not SM10.1 placeholders.
-- **Since v0.38.6 no kernel has a reader-writer lock; this item and the WS-LC
+- **Since v0.38.7 no kernel has a reader-writer lock; this item and the WS-LC
   items after it describe a design model.**  The Rust `QueuedRwLock`, its pool
   (`lock_bridge.rs`), the lock FFI, the Tier 5 oracle, its loom models and the
   miri lane were deleted: no kernel image linked them.  The kernel's one lock
