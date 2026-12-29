@@ -61,8 +61,9 @@ for board in rpi5 qemu_virt; do
     features="host_tools"
     [ "$board" = qemu_virt ] && features="host_tools,board_qemu_virt"
     target_dir="$REPO_ROOT/rust/target/boot-table-oracle-$board"
-    cargo build --manifest-path rust/Cargo.toml -p sele4n-hal --bin boot_table_oracle \
-        --features "$features" --release --target-dir "$target_dir" 2>&1 | tail -1
+    # From rust/, so rustup applies rust/rust-toolchain.toml.
+    (cd "$REPO_ROOT/rust" && cargo build -p sele4n-hal --bin boot_table_oracle \
+        --features "$features" --release --target-dir "$target_dir" 2>&1 | tail -1)
     RUST_ORACLE[$board]="$target_dir/release/boot_table_oracle"
     [ -x "${RUST_ORACLE[$board]}" ] || { echo "boot-table oracle: FAIL — no $board oracle"; exit 1; }
 done

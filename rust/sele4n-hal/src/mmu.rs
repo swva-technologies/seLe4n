@@ -1145,6 +1145,15 @@ impl BootPageTables {
     #[cfg(feature = "hw_target")]
     fn fill_from_lean(&mut self, base_pa: u64, layout: &ImageLayout) {
         extern "C" {
+            /// The boot translation table word at (`table`, `entry`), from the
+            /// Lean export `bootTableWordExport`.
+            ///
+            /// # Safety
+            ///
+            /// None beyond linking the Lean archive: the export takes and
+            /// returns words only, allocates nothing and reads no constant a
+            /// Lean initializer sets, so it may be called before translation
+            /// is enabled and before Lean's initialization.
             #[allow(clippy::too_many_arguments)]
             fn lean_boot_table_word(
                 ram_base: u64,

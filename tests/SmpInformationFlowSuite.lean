@@ -8668,6 +8668,12 @@ private def runRefusalReaderChecks : IO Unit := do
          decide (w / refusalTagSlots % refusalTagSlots = SyscallId.declassify.toNat) &&
          decide (KernelError.ofDiscriminant? (w / refusalTagSlots / refusalTagSlots)
            = some KernelError.declassificationDenied))
+  -- The same word as a literal: `sele4n-sys`'s `refusal_word_decoders_roundtrip`
+  -- decodes exactly this word, so the two sides cannot drift apart on the stride.
+  assertBool "a ring slot's tags word is the word user space decodes"
+    (match monitorRead refusalStateOne (.refusalSlotTags 0) with
+     | .error _ => false
+     | .ok w => decide (w = 60131508225))
   -- The chunk protocol, computed: folding recovers the field exactly.
   assertBool "folding a record field's chunks recovers the value exactly"
     (RefusalReadField.all.all (fun f =>

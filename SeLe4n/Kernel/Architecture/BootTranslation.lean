@@ -121,8 +121,8 @@ def inSecondaryGuardFrom (secondaryBottom secondaryStride secondaryCount addr j 
     if g ≤ addr && addr - g < guardSize then true
     else inSecondaryGuardFrom secondaryBottom secondaryStride secondaryCount addr (j + 1)
   else false
-termination_by secondaryCount.toNat - j.toNat
-decreasing_by rw [succ_toNat_of_lt h]; rw [UInt64.lt_iff_toNat_lt] at h; omega
+  termination_by secondaryCount.toNat - j.toNat
+  decreasing_by rw [succ_toNat_of_lt h]; rw [UInt64.lt_iff_toNat_lt] at h; omega
 
 /-- Whether `addr` lies in a kernel stack's guard page: the boot stack's at
 `bootGuard`, or a secondary's. -/
@@ -206,9 +206,9 @@ def slotWalk (imageOrigin textStart textEnd rodataEnd bootGuard secondaryBottom 
       slotWalk imageOrigin textStart textEnd rodataEnd bootGuard secondaryBottom secondaryStride
         secondaryCount byBlock target (i + 1) slot previous
   else 0xFFFFFFFFFFFFFFFF
-termination_by (boundaryCount secondaryCount).toNat - i.toNat
-decreasing_by
-  all_goals (rw [succ_toNat_of_lt h]; rw [UInt64.lt_iff_toNat_lt] at h; omega)
+  termination_by (boundaryCount secondaryCount).toNat - i.toNat
+  decreasing_by
+    all_goals (rw [succ_toNat_of_lt h]; rw [UInt64.lt_iff_toNat_lt] at h; omega)
 
 /-! ## The tables -/
 
