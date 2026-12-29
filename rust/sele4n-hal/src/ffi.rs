@@ -239,6 +239,11 @@ pub extern "C" fn ffi_tlbi_for_sharing(
             op_tag
         ),
     };
+    // The initiator leaves an address space the flush retires first, by the
+    // rule every flush follows (`shootdown::leave_retired_translation`): a
+    // collapsed lane's full flush retires every ASID.
+    crate::shootdown::leave_retired_translation(op_tag, asid);
+    crate::shootdown::note_flush(op_tag, asid);
     crate::tlb::tlbi_for_sharing(domain, op);
     crate::lean_runtime::base_io_unit()
 }
