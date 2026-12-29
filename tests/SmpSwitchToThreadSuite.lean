@@ -445,7 +445,10 @@ private def runTrapFrameSaveChecks : IO Unit := do
   -- v0.36.30: word 34 is the thread pointer `TPIDR_EL0`, which EL0 writes with
   -- no trap.
   assertBool "word 34 is the thread pointer TPIDR_EL0"
-    (savedFrame.tpidr == ⟨0x1022⟩ && Architecture.trapFrameWordCount == 35)
+    (savedFrame.tpidr == ⟨0x1022⟩ && Architecture.contextWordCount == 37)
+  -- WS-SX SX74.1: words 35 and 36 are seL4's `FaultIP` and `TPIDRRO_EL0`.
+  assertBool "words 35 and 36 are FaultIP and TPIDRRO_EL0"
+    (savedFrame.faultIp == ⟨0x1023⟩ && savedFrame.tpidrro == ⟨0x1024⟩)
   assertBool "a frame taken from EL0 is a thread's; one taken at EL1h is the kernel's"
     (Architecture.trapFromEl0 savedFrame &&
      !Architecture.trapFromEl0 { savedFrame with pstate := ⟨0x3C5⟩ })
@@ -556,7 +559,7 @@ private def runContextRestoreChecks : IO Unit := do
   -- coincidence: the register file the HAL hands over holds each word at its
   -- layout index and under its field name.
   assertBool "the register file holds each layout word at its index"
-    ((List.range Architecture.trapFrameWordCount).all fun i => savedFrame.word i == trapWords i)
+    ((List.range Architecture.contextWordCount).all fun i => savedFrame.word i == trapWords i)
   assertBool "the register file's named fields are the layout's positions"
     (savedFrame.x0 == 0x1000 && savedFrame.x7 == 0x1007 && savedFrame.x30 == 0x101E &&
      savedFrame.sp == 0x101F && savedFrame.pc == 0x1020 && savedFrame.pstate == 0x2000_0000 &&

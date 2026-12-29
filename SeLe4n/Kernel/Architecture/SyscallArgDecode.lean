@@ -91,8 +91,23 @@ counterparts, and their checks:
   the rights word and the attributes word; the frame is the invoked capability
   and the address space is extra capability 0, a missing one refused
   `.truncatedMessage` in the same check),
-  `vspaceUnifyInstruction` 2 (Unify `length < 2`); `vspaceUnmap` reads no
-  word (`ARMPageUnmap`: the mapping is the frame capability's own record);
+  `vspaceUnmap` reads no word (`ARMPageUnmap`: the mapping is the frame
+  capability's own record);
+* the cache maintenance invocations 2 (WS-SX SX77.1,
+  `decodeARMVSpaceRootInvocation` and `decodeARMFrameInvocation`,
+  `length < 2`: the range's start and end): `vspaceUnifyInstruction`,
+  `vspaceCleanData`, `vspaceInvalidateData`, `vspaceCleanInvalidateData` on
+  the root, `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`,
+  `pageUnifyInstruction` on the frame (`decodeCacheFlushArgs`);
+  `pageGetAddress` reads no word;
+* the register operations (WS-SX SX74.1, `decodeTCBInvocation`):
+  `tcbReadRegisters` 2 (`decodeReadRegisters`, `length < 2`: the flags and the
+  count, the count refused `.rangeError 1 36` outside `[1, 36]`),
+  `tcbWriteRegisters` 2 (`decodeWriteRegisters`, `length < 2`: the flags and
+  the count, refused `.truncatedMessage` when fewer than the count follow),
+  `tcbCopyRegisters` 1 (`decodeCopyRegisters`, `length < 1`: the flags; the
+  source thread is extra capability 0, a missing one refused
+  `.truncatedMessage` in the same check);
 * `pageTableMap` 2 (`decodeARMPageTableInvocation`, `length < 2`: the address
   and the attributes word; the address space is extra capability 0, a missing
   one refused `.truncatedMessage` in the same check);
@@ -111,9 +126,10 @@ counterparts, and their checks:
   and the destination root are extra capabilities 0 and 1, a missing one
   refused `.truncatedMessage` in the same check);
 * `schedContextBind` `tcbBindNotification` `irqHandlerSetNotification`
-  read no word: seL4's `decodeSchedContext_Bind`, `decodeBindNotification` and
-  `decodeIRQHandlerInvocation` check only for an extra capability, and its
-  absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4);
+  `tcbSetTimeoutEndpoint` read no word: seL4's `decodeSchedContext_Bind`,
+  `decodeBindNotification`, `decodeIRQHandlerInvocation` and
+  `decodeSetTimeoutEndpoint` check only for an extra capability, and its
+  absence is `.truncatedMessage` where the arm reads it (WS-SX SX6.4, SX68.1);
 * `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1:
   model calls with no seL4 counterpart, held to their decodes' word counts as
   every invocation is.
@@ -131,7 +147,11 @@ def truncationMinimum : SyscallId → Nat
   | .vspaceMap | .irqControlGet | .auditRead => 3
   | .mintReplyCap | .vspaceUnifyInstruction
   | .pageTableMap | .tcbSetSpace | .asidControlMakePool => 2
-  | .cspaceDelete | .cspaceRevoke
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction => 2
+  | .tcbReadRegisters | .tcbWriteRegisters => 2
+  | .cspaceDelete | .cspaceRevoke | .tcbCopyRegisters
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .auditDrain => 1
   | .schedContextConfigure | .cspaceCopy => 5
@@ -461,11 +481,39 @@ theorem maskedPageMapRights_write (rights : UInt64) (capRead capWrite : Bool)
     (try exact absurd rfl h) <;> (try (split at h <;> exact absurd (by decide) h)) <;>
     simp
 
-/-- **WS-SM SM7.D**: arguments of `.vspaceUnifyInstruction` — an address space
-and a virtual page.  Register mapping: x2=asid, x3=vaddr. -/
-structure VSpaceUnifyInstructionArgs where
-  asid  : ASID
-  vaddr : VAddr
+/-- **WS-SX SX77.1**: arguments of a cache maintenance invocation — seL4's
+`ARMVSpace*` and `ARMPage*` flushes: the range's start and end words, x2 and x3
+(`getSyscallArg(0)`, `getSyscallArg(1)`).  A VSpace flush reads them as
+virtual addresses, a page flush as offsets into the frame. -/
+structure CacheFlushArgs where
+  start : UInt64
+  stop  : UInt64
+
+/-- WS-SX SX74.1: `seL4_TCB_ReadRegisters`'s arguments — MR0 the flags (bit 0
+    suspends the source first), MR1 the number of registers read. -/
+structure ReadRegistersArgs where
+  suspendSource : Bool
+  count : UInt8
+
+/-- WS-SX SX74.1: `seL4_TCB_WriteRegisters`'s arguments — MR0 the flags (bit 0
+    resumes the target after), MR1 the number of registers written, clamped
+    to the 36 there are; the values are the message words after them, read by
+    the arm. -/
+structure WriteRegistersArgs where
+  resumeTarget : Bool
+  count : UInt8
+
+/-- WS-SX SX74.1: `seL4_TCB_CopyRegisters`'s flags (MR0): bit 0 suspends the
+    source, bit 1 resumes the target, bit 2 copies the frame registers, bit 3
+    the general-purpose ones.  The source is extra capability 0. -/
+structure CopyRegistersArgs where
+  suspendSource : Bool
+  resumeTarget : Bool
+  transferFrame : Bool
+  transferInteger : Bool
+
+/-- The flag bit `b` of a word. -/
+@[inline] def flagBit (w : UInt64) (b : UInt64) : Bool := (w >>> b) &&& 1 == 1
 
 -- ============================================================================
 -- CSpace decode functions
@@ -589,26 +637,55 @@ noncomputable def decodePageMapArgs (decoded : SyscallDecodeResult)
   let r2 ← requireMsgReg decoded.msgRegs 2
   pure { vaddr := r0.word, rights := r1.word, attr := r2.word }
 
-/-- **WS-SM SM7.D**: decode `.vspaceUnifyInstruction` arguments from message
-    registers.  Requires 2 message registers (asid, vaddr). -/
-noncomputable def decodeVSpaceUnifyInstructionArgs (decoded : SyscallDecodeResult) (maxASID : Nat)
-    : Except KernelError VSpaceUnifyInstructionArgs := do
+/-- **WS-SX SX77.1**: decode a cache maintenance invocation's arguments from
+    message registers: two words, read as they are (seL4 checks the range
+    against the address space or the frame, not here). -/
+noncomputable def decodeCacheFlushArgs (decoded : SyscallDecodeResult)
+    : Except KernelError CacheFlushArgs := do
   requireMessageLength decoded (truncationMinimum .vspaceUnifyInstruction)
   let r0 ← requireMsgReg decoded.msgRegs 0
   let r1 ← requireMsgReg decoded.msgRegs 1
-  -- U2-G/U-H08: Validate ASID within platform-configured range
-  -- AH3-C (L-14): Parameterized — callers pass `st.machine.maxASID`
-  if !ASID.numberValid r0.val maxASID then .error .asidNotBound
-  else
-  let asid := ASID.ofNat r0.val
-  -- AE4-B (U-26/ARCH-03): Validate VAddr canonical for consistency with
-  -- decodeVSpaceMapArgs. Non-canonical addresses fault on ARM64 hardware;
-  -- rejecting at decode provides defense-in-depth.
-  let vaddr := VAddr.ofWord r1.word
-  if !vaddr.isCanonical then .error .addressOutOfBounds
-  else
-  pure { asid  := asid
-         vaddr := vaddr }
+  pure { start := r0.word, stop := r1.word }
+
+/-- **WS-SX SX74.1**: decode `ReadRegisters`'s flags and count
+    (`decodeReadRegisters`): a count outside `[1, n_frameRegisters +
+    n_gpRegisters]` is `.rangeError 1 36`. -/
+noncomputable def decodeReadRegistersArgs (decoded : SyscallDecodeResult)
+    : Except KernelError ReadRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbReadRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  let r1 ← requireMsgReg decoded.msgRegs 1
+  if r1.word < 1 || 36 < r1.word then .error (.rangeError 1 36)
+  else pure { suspendSource := flagBit r0.word 0, count := r1.word.toUInt8 }
+
+/-- WS-SX SX74.1: a `WriteRegisters` count clamped to the 36 user registers,
+    as a byte. -/
+@[inline] def writeCountOf (w : UInt64) : UInt8 := if w ≤ 36 then w.toUInt8 else 36
+
+/-- **WS-SX SX74.1**: decode `WriteRegisters`'s flags and count
+    (`decodeWriteRegisters`): fewer message words after the two than the count
+    is `.truncatedMessage`, compared on words as seL4 does (`length - 2 < w`;
+    the length is at least the two words, which the message-length check
+    asks).  `msgLen` is the message's length as seL4's
+    `handleInvocation` reads it: clamped to the inline registers when the
+    caller has no IPC buffer (`Lifecycle.TcbRegisters.messageLengthOf`).  The
+    count is checked whole, then clamped to the registers there are, as seL4's
+    `invokeTCB_WriteRegisters` clamps it. -/
+noncomputable def decodeWriteRegistersArgs (decoded : SyscallDecodeResult) (msgLen : Nat)
+    : Except KernelError WriteRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbWriteRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  let r1 ← requireMsgReg decoded.msgRegs 1
+  if msgLen.toUInt64 - 2 < r1.word then .error .truncatedMessage
+  else pure { resumeTarget := flagBit r0.word 0, count := writeCountOf r1.word }
+
+/-- **WS-SX SX74.1**: decode `CopyRegisters`'s flags (`decodeCopyRegisters`). -/
+noncomputable def decodeCopyRegistersArgs (decoded : SyscallDecodeResult)
+    : Except KernelError CopyRegistersArgs := do
+  requireMessageLength decoded (truncationMinimum .tcbCopyRegisters)
+  let r0 ← requireMsgReg decoded.msgRegs 0
+  pure { suspendSource := flagBit r0.word 0, resumeTarget := flagBit r0.word 1,
+         transferFrame := flagBit r0.word 2, transferInteger := flagBit r0.word 3 }
 
 -- ============================================================================
 -- V4-F/M-HW-5: MemoryKind cross-check for VSpace permissions
@@ -736,10 +813,10 @@ theorem validateVSpaceMapPermsForMemoryKind_ok_eq
   #[⟨args.vaddr⟩, ⟨args.rights⟩, ⟨args.attr⟩]
 
 
-/-- Encode `.vspaceUnifyInstruction` arguments into message registers.
-    Inverse of `decodeVSpaceUnifyInstructionArgs`. -/
-@[inline] def encodeVSpaceUnifyInstructionArgs (args : VSpaceUnifyInstructionArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.asid.toNat), ⟨args.vaddr.word⟩]
+/-- Encode a cache maintenance invocation's arguments into message registers.
+    Inverse of `decodeCacheFlushArgs`. -/
+@[inline] def encodeCacheFlushArgs (args : CacheFlushArgs) : Array RegValue :=
+  #[⟨args.start⟩, ⟨args.stop⟩]
 
 -- ============================================================================
 -- Error-exclusivity theorems
@@ -830,76 +907,27 @@ theorem decodeUntypedRetypeArgs_error_of_insufficient_regs (d : SyscallDecodeRes
     · rw [key 1 (by omega) h1]
   · rw [key 0 (by omega) h0]
 
-/-- AE4-B: VSpace unmap decode fails iff fewer than 2 message registers,
-    ASID invalid, or VAddr non-canonical. -/
-theorem decodeVSpaceUnifyInstructionArgs_error_iff (d : SyscallDecodeResult) (maxASID : Nat) (hLen : truncationMinimum .vspaceUnifyInstruction ≤ d.msgInfo.length) :
-    (∃ e, decodeVSpaceUnifyInstructionArgs d maxASID = .error e) ↔
-    (d.msgRegs.size < 2 ∨
-     (∃ (h : 1 < d.msgRegs.size), ASID.numberValid (d.msgRegs[0]'(by omega)).val maxASID = false) ∨
-     (∃ (h : 1 < d.msgRegs.size),
-       ASID.numberValid (d.msgRegs[0]'(by omega)).val maxASID = true ∧
-       (VAddr.ofWord (d.msgRegs[1]'(by omega)).word).isCanonical = false)) := by
+/-- WS-SX SX77.1: a cache maintenance decode fails iff fewer than 2 message
+    registers. -/
+theorem decodeCacheFlushArgs_error_iff (d : SyscallDecodeResult)
+    (hLen : truncationMinimum .vspaceUnifyInstruction ≤ d.msgInfo.length) :
+    (∃ e, decodeCacheFlushArgs d = .error e) ↔ d.msgRegs.size < 2 := by
   have hL := requireMessageLength_of_le hLen
   constructor
   · intro ⟨e, he⟩
     by_cases hlt : d.msgRegs.size < 2
-    · exact .inl hlt
-    · have h1 : 1 < d.msgRegs.size := by omega
-      simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
+    · exact hlt
+    · simp only [decodeCacheFlushArgs, hL, bind, Except.bind,
         requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
         dite_eq_left (show 1 < d.msgRegs.size by omega)] at he
-      -- Branch on ASID validity
-      by_cases hAsid : ASID.numberValid d.msgRegs[0].val maxASID = true
-      · -- ASID valid
-        have hAsidBool : (!ASID.numberValid d.msgRegs[0].val maxASID) = false := by
-          rw [hAsid]; rfl
-        simp only [hAsidBool, Bool.false_eq_true, ↓reduceIte] at he
-        -- Branch on VAddr canonicity
-        by_cases hVAddr : (VAddr.ofWord d.msgRegs[1].word).isCanonical = true
-        · -- VAddr canonical → pure succeeds → contradiction
-          have hVBool : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = false := by
-            rw [hVAddr]; rfl
-          simp only [hVBool, Bool.false_eq_true, ↓reduceIte] at he
-          nomatch he
-        · -- VAddr non-canonical
-          right; right
-          refine ⟨h1, hAsid, ?_⟩
-          cases hc : (VAddr.ofWord d.msgRegs[1].word).isCanonical
-          · rfl
-          · exact absurd hc hVAddr
-      · -- ASID invalid
-        right; left
-        exact ⟨h1, by
-          cases hc : ASID.numberValid d.msgRegs[0].val maxASID
-          · rfl
-          · exact absurd hc hAsid⟩
-  · intro h
-    match h with
-    | .inl hLt =>
-      refine ⟨.invalidMessageInfo, ?_⟩
-      simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind]
-      by_cases h0 : 0 < d.msgRegs.size
-      · rw [requireMsgReg_unfold_ok _ _ h0]; simp
-        rw [requireMsgReg_unfold_err _ _ (by omega)]
-      · rw [requireMsgReg_unfold_err _ _ h0]
-    | .inr (.inl ⟨h1, hAsid⟩) =>
-      exact ⟨.asidNotBound, by
-        simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
-          requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
-          dite_eq_left (show 1 < d.msgRegs.size by omega)]
-        have : (!ASID.numberValid d.msgRegs[0].val maxASID) = true := by
-          rw [hAsid]; rfl
-        simp [this]⟩
-    | .inr (.inr ⟨h1, hAsidOk, hVAddr⟩) =>
-      exact ⟨.addressOutOfBounds, by
-        simp only [decodeVSpaceUnifyInstructionArgs, hL, bind, Except.bind,
-          requireMsgReg, dite_eq_left (show 0 < d.msgRegs.size by omega),
-          dite_eq_left (show 1 < d.msgRegs.size by omega)]
-        have hAsidTrue : (!ASID.numberValid d.msgRegs[0].val maxASID) = false := by
-          rw [hAsidOk]; rfl
-        have hVAddrFalse : (!(VAddr.ofWord d.msgRegs[1].word).isCanonical) = true := by
-          rw [hVAddr]; rfl
-        simp [hAsidTrue, hVAddrFalse]⟩
+      nomatch he
+  · intro hLt
+    refine ⟨.invalidMessageInfo, ?_⟩
+    simp only [decodeCacheFlushArgs, hL, bind, Except.bind]
+    by_cases h0 : 0 < d.msgRegs.size
+    · rw [requireMsgReg_unfold_ok _ _ h0]; simp
+      rw [requireMsgReg_unfold_err _ _ (by omega)]
+    · rw [requireMsgReg_unfold_err _ _ h0]
 
 -- ============================================================================
 -- Round-trip proofs: encode then decode recovers the original
@@ -1059,22 +1087,13 @@ theorem decodePageMapArgs_roundtrip (args : PageMapArgs) :
   simp [requireMessageLength, truncationMinimum, decodePageMapArgs, encodePageMapArgs,
     stubDecoded, requireMsgReg, bind, Except.bind, pure, Except.pure]
 
-/-- Round-trip: encoding then decoding VSpaceUnifyInstructionArgs recovers the original.
-    U2-G: Requires ASID is valid for the platform-configured maxASID.
-    AE4-B: Requires VAddr is canonical. -/
-theorem decodeVSpaceUnifyInstructionArgs_roundtrip (args : VSpaceUnifyInstructionArgs) (maxASID : Nat)
-    (hAsid : args.asid.toNat < maxASID)
-    (hVAddr : args.vaddr.isCanonical = true) :
-    decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args := by
-  rcases args with ⟨a, v⟩
-  have hAsidWord : a.toNat < 2 ^ 64 := Nat.lt_trans a.val_lt (by decide)
-  have hValid : ASID.numberValid a.toNat maxASID = true := by
-    simp only [ASID.numberValid, Bool.and_eq_true, decide_eq_true_eq]
-    exact ⟨hAsid, a.val_lt⟩
-  simp only at hAsid
-  simp [RegValue.val_ofNat_of_lt hAsidWord, requireMessageLength, truncationMinimum, decodeVSpaceUnifyInstructionArgs, encodeVSpaceUnifyInstructionArgs, stubDecoded,
-    bind, Except.bind, requireMsgReg, ASID.ofNat_toNat,
-    pure, Except.pure, hValid, hVAddr]
+/-- WS-SX SX77.1: round-trip: encoding then decoding a cache maintenance
+    invocation's arguments recovers them. -/
+theorem decodeCacheFlushArgs_roundtrip (args : CacheFlushArgs) :
+    decodeCacheFlushArgs (stubDecoded (encodeCacheFlushArgs args)) = .ok args := by
+  rcases args with ⟨a, b⟩
+  simp [requireMessageLength, truncationMinimum, decodeCacheFlushArgs, encodeCacheFlushArgs,
+    stubDecoded, bind, Except.bind, requireMsgReg, pure, Except.pure]
 
 -- ============================================================================
 -- V2-I: Notification argument structures
@@ -1326,7 +1345,7 @@ theorem decodeNotificationWaitArgs_roundtrip (args : NotificationWaitArgs) :
     and it reads no message register). A rights
     set is its five bits by construction, so it needs no condition. Parallel to `decode_components_roundtrip`
     in `RegisterDecode.lean`. -/
-theorem decode_layer2_roundtrip_all (maxASID : Nat) :
+theorem decode_layer2_roundtrip_all :
     (∀ args : CSpaceMintArgs, args.destDepth ≤ 64 → args.srcDepth ≤ 64 →
       decodeCSpaceMintArgs (stubDecoded (encodeCSpaceMintArgs args)) = .ok args) ∧
     (∀ args : CSpaceCopyArgs, args.destDepth ≤ 64 → args.srcDepth ≤ 64 →
@@ -1340,8 +1359,7 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
       args.nodeOffset < windowWordBound → args.numObjects < windowWordBound →
       decodeUntypedRetypeArgs (stubDecoded (encodeUntypedRetypeArgs args)) = .ok args) ∧
     (∀ args, decodePageMapArgs (stubDecoded (encodePageMapArgs args)) = .ok args) ∧
-    (∀ args, args.asid.toNat < maxASID → args.vaddr.isCanonical = true →
-      decodeVSpaceUnifyInstructionArgs (stubDecoded (encodeVSpaceUnifyInstructionArgs args)) maxASID = .ok args) ∧
+    (∀ args, decodeCacheFlushArgs (stubDecoded (encodeCacheFlushArgs args)) = .ok args) ∧
     (∀ args, decodeNotificationWaitArgs (stubDecoded (encodeNotificationWaitArgs args)) = .ok args) ∧
     (∀ args : SchedContextConfigureArgs,
       decodeSchedContextConfigureArgs (stubDecoded (encodeSchedContextConfigureArgs args)) = .ok args) ∧
@@ -1352,7 +1370,7 @@ theorem decode_layer2_roundtrip_all (maxASID : Nat) :
    decodeCSpaceDeleteArgs_roundtrip,
    decodeUntypedRetypeArgs_roundtrip,
    decodePageMapArgs_roundtrip,
-   fun args hA hV => decodeVSpaceUnifyInstructionArgs_roundtrip args maxASID hA hV,
+   decodeCacheFlushArgs_roundtrip,
    decodeNotificationWaitArgs_roundtrip,
    decodeSchedContextConfigureArgs_roundtrip,
    decodeSchedContextUnbindArgs_roundtrip⟩
@@ -1878,16 +1896,6 @@ theorem decodeCSpaceDeleteArgs_eq_by (layout : SyscallRegisterLayout) (regs : Re
   cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure]
 
-/-- The VSpace decodes' range tests, read on the word (`wordLtNat`): an ASID
-below the configured bound, an address below the canonical bound. -/
-theorem asid_numberValid_ofWord (w : UInt64) (maxASID : Nat) :
-    ASID.numberValid w.toNat maxASID = (wordLtNat w maxASID && wordLtNat w 65536) := by
-  rw [wordLtNat_eq_decide, wordLtNat_eq_decide]; rfl
-
-theorem vaddr_isCanonical_ofWord (w : UInt64) :
-    (VAddr.ofWord w).isCanonical = wordLtNat w VAddr.canonicalBound := by
-  rw [wordLtNat_eq_decide, VAddr.isCanonical_eq]; rfl
-
 @[inline] def decodePageMapArgsBy (get : MsgRegReader)
     : Except KernelError PageMapArgs := do
   let r0 ← get 0
@@ -1909,37 +1917,92 @@ theorem decodePageMapArgs_eq_by (layout : SyscallRegisterLayout) (regs : Registe
   cases g 0 <;> cases g 1 <;> cases g 2 <;>
     simp [Except.map, bind, Except.bind, pure, Except.pure]
 
-@[inline] def decodeVSpaceUnifyInstructionArgsBy (get : MsgRegReader) (maxASID : Nat)
-    : Except KernelError VSpaceUnifyInstructionArgs := do
+@[inline] def decodeCacheFlushArgsBy (get : MsgRegReader)
+    : Except KernelError CacheFlushArgs := do
   let r0 ← get 0
   let r1 ← get 1
-  if !(wordLtNat r0 maxASID && wordLtNat r0 65536) then .error .asidNotBound
-  else
-  let asid : ASID := ⟨r0.toUInt16⟩
-  if !wordLtNat r1 VAddr.canonicalBound then .error .addressOutOfBounds
-  else
-  let vaddr := VAddr.ofWord r1
-  pure { asid  := asid
-         vaddr := vaddr }
+  pure { start := r0, stop := r1 }
 
-/-- An ASID read off a register word is the word's low sixteen bits. -/
-theorem asid_ofNat_toNat_eq_word (w : UInt64) : ASID.ofNat w.toNat = ⟨w.toUInt16⟩ := rfl
+/-- WS-SX SX74.1: `decodeReadRegistersArgs` from a register reader. -/
+@[inline] def decodeReadRegistersArgsBy (get : MsgRegReader)
+    : Except KernelError ReadRegistersArgs := do
+  let r0 ← get 0
+  let r1 ← get 1
+  if r1 < 1 || 36 < r1 then .error (.rangeError 1 36)
+  else pure { suspendSource := flagBit r0 0, count := r1.toUInt8 }
 
-theorem decodeVSpaceUnifyInstructionArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
-    (decoded : SyscallDecodeResult) (maxASID : Nat)
+/-- WS-SX SX74.1: `decodeWriteRegistersArgs` from a register reader, the
+message's length `msgLen` given. -/
+@[inline] def decodeWriteRegistersArgsBy (get : MsgRegReader) (msgLen : Nat)
+    : Except KernelError WriteRegistersArgs := do
+  let r0 ← get 0
+  let r1 ← get 1
+  if msgLen.toUInt64 - 2 < r1 then .error .truncatedMessage
+  else pure { resumeTarget := flagBit r0 0, count := writeCountOf r1 }
+
+/-- WS-SX SX74.1: `decodeCopyRegistersArgs` from a register reader. -/
+@[inline] def decodeCopyRegistersArgsBy (get : MsgRegReader)
+    : Except KernelError CopyRegistersArgs := do
+  let r0 ← get 0
+  pure { suspendSource := flagBit r0 0, resumeTarget := flagBit r0 1,
+         transferFrame := flagBit r0 2, transferInteger := flagBit r0 3 }
+
+theorem decodeCacheFlushArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult)
     (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
     (hLen : truncationMinimum .vspaceUnifyInstruction ≤ decoded.msgInfo.length) :
-    decodeVSpaceUnifyInstructionArgs decoded maxASID = decodeVSpaceUnifyInstructionArgsBy (msgRegOfFile layout regs) maxASID := by
-  unfold decodeVSpaceUnifyInstructionArgs decodeVSpaceUnifyInstructionArgsBy
+    decodeCacheFlushArgs decoded = decodeCacheFlushArgsBy (msgRegOfFile layout regs) := by
+  unfold decodeCacheFlushArgs decodeCacheFlushArgsBy
   rw [requireMessageLength_of_le hLen]
   unfold MsgRegsAgreeBelow at h
   simp (disch := decide) only [h]
   simp only [requireMsgReg_map_readReg]
   generalize msgRegOfFile layout regs = g
-  cases g 0 <;> cases g 1 <;> cases g 2 <;> cases g 3 <;>
-    simp [Except.map, bind, Except.bind, pure, Except.pure, 
-      
-      asid_numberValid_ofWord, vaddr_isCanonical_ofWord, asid_ofNat_toNat_eq_word]
+  cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeReadRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbReadRegisters ≤ decoded.msgInfo.length) :
+    decodeReadRegistersArgs decoded = decodeReadRegistersArgsBy (msgRegOfFile layout regs) := by
+  unfold decodeReadRegistersArgs decodeReadRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeWriteRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult) (msgLen : Nat)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbWriteRegisters ≤ decoded.msgInfo.length) :
+    decodeWriteRegistersArgs decoded msgLen =
+      decodeWriteRegistersArgsBy (msgRegOfFile layout regs) msgLen := by
+  unfold decodeWriteRegistersArgs decodeWriteRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;> cases g 1 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
+
+theorem decodeCopyRegistersArgs_eq_by (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (decoded : SyscallDecodeResult)
+    (h : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
+    (hLen : truncationMinimum .tcbCopyRegisters ≤ decoded.msgInfo.length) :
+    decodeCopyRegistersArgs decoded = decodeCopyRegistersArgsBy (msgRegOfFile layout regs) := by
+  unfold decodeCopyRegistersArgs decodeCopyRegistersArgsBy
+  rw [requireMessageLength_of_le hLen]
+  unfold MsgRegsAgreeBelow at h
+  simp (disch := decide) only [h]
+  simp only [requireMsgReg_map_readReg]
+  generalize msgRegOfFile layout regs = g
+  cases g 0 <;>
+    simp [Except.map, bind, Except.bind, pure, Except.pure]
 
 /-- WS-ZA ZA5.2: message register `i`'s word for a call whose one overflow word
 `w` follows the layout's registers: the file's registers, then `w`, refusing any

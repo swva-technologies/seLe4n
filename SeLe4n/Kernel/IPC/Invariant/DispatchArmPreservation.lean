@@ -31,6 +31,8 @@ import SeLe4n.Kernel.Lifecycle.Operations.SetSpace
 import SeLe4n.Kernel.Architecture.PageTableInstall
 import SeLe4n.Kernel.Architecture.AsidPoolAssign
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
 
 /-!
 # `ipcInvariantFull` bundles for the non-IPC dispatch arms
@@ -112,15 +114,12 @@ theorem parkUnfundedHeadOnCore_preserves_ipcInvariantFull (st : SystemState)
 -- §2  Cache-maintenance arm (`.vspaceUnifyInstruction`)
 -- ============================================================================
 
-/-- `.vspaceUnifyInstruction`: pure cache maintenance — no page table, no
+/-- WS-SX SX77.1: a cache flush is pure cache maintenance — no page table, no
 object, no scheduler state moves, so the whole bundle transports. -/
-theorem vspaceUnifyInstructionPage_preserves_ipcInvariantFull
-    {st st' : SystemState} {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    (hInv : ipcInvariantFull st)
-    (hStep : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    ipcInvariantFull st' := by
-  obtain ⟨hObjs, _, hSched, _⟩ := Architecture.vspaceUnifyInstructionPage_frame hStep
-  exact ipcInvariantFull_of_objects_eq hObjs hInv
+theorem cacheFlushStep_preserves_ipcInvariantFull {st st' : SystemState}
+    (hInv : ipcInvariantFull st) (hStep : Architecture.CacheFlushStep st st') :
+    ipcInvariantFull st' :=
+  ipcInvariantFull_of_objects_eq hStep.frame.1 hInv
 
 -- ============================================================================
 -- §3  Return-frame staging (every arm that stages a result register)
@@ -4256,7 +4255,7 @@ theorem threadSlotCopied_preserves_ipcInvariantFull {st : SystemState} {tid : Se
 holds a capability, so the retire after the copy cannot take the thread. -/
 theorem threadSlotSet_getTcb? (ec : Concurrency.CoreId) {st : SystemState}
     {tid : SeLe4n.ThreadId} {t : TCB} (hObjInv : st.objects.invExt)
-    (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot} (hs : slot.toNat < 4)
+    (hT : st.getTcb? tid = some t) {slot : SeLe4n.Slot} (hs : slot.toNat < 5)
     (srcCNode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot) (rights : AccessRightSet) (data : UInt64) {cap : Capability}
     (hL : SystemState.lookupSlotCap st { cnode := srcCNode, slot := srcSlot } = some cap) :
     ((threadSlotSet ec st tid slot srcCNode srcSlot rights data).getTcb? tid).isSome := by
@@ -4428,13 +4427,13 @@ theorem cancelBoundDonationOnCore_preserves_ipcInvariantFull
 (pointwise inert on a quiescent victim) then the `threadState := .Inactive`
 store (a bundle-unread field). -/
 private theorem suspendClearStore_preserves_ipcInvariantFull
-    (stR2 : SystemState) (tid : SeLe4n.ThreadId)
+    (stR2 : SystemState) (tid : SeLe4n.ThreadId) (held : Bool)
     (hObjInvR : stR2.objects.invExt)
     (hShapeR : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
       tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none)
     (hInvR : ipcInvariantFull stR2) :
-    ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }) ∧
-    ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }).objects.invExt := by
+    ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid (TCB.suspended held)) ∧
+    ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid (TCB.suspended held)).objects.invExt := by
   have hFields : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
       tcbX.pendingMessage = none :=
     fun tcbX hX => (hShapeR tcbX hX).2
@@ -4451,7 +4450,7 @@ private theorem suspendClearStore_preserves_ipcInvariantFull
       constructor
       · exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
           (Lifecycle.Suspend.clearPendingState stR2 tid) tid tcb2
-          { tcb2 with threadState := .Inactive } hObjInvC hInvC
+          (tcb2.suspended held) hObjInvC hInvC
           ((SystemState.getTcb?_eq_some_iff _ tid tcb2).mp hLkC)
           rfl rfl rfl rfl rfl rfl
       · exact ObjectStore.invExt_insert _ _ _ hObjInvC
@@ -4571,6 +4570,15 @@ theorem schedContextConsumedOnCore_preserves_ipcInvariantFull {s : SeLe4n.SchedC
     ipcInvariantFull st' := by
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed_preserves_ipcInvariantFull st s caller hObjInv hInv
+
+/-- WS-SX SX77.1: `GetAddress` keeps the bundle: it writes the caller's reply
+registers, a field no conjunct reads. -/
+theorem pageGetAddressOnCore_preserves_ipcInvariantFull {f : SeLe4n.ObjId}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hInv : ipcInvariantFull st) (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    ipcInvariantFull st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_yieldWrite_preserves_ipcInvariantFull _ caller _ hObjInv hInv (by intro; rfl)
 
 /-- WS-ZA ZA6.29: the link's set keeps the bundle: two yield codes. -/
 theorem setYieldLink_preserves_ipcInvariantFull (st : SystemState) (s : SeLe4n.SchedContextId)
@@ -4711,7 +4719,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
           exact ⟨hReady, hQ.noPendingMsg tcb hLk⟩
         obtain ⟨hInv2, hObjInv2, hShape2⟩ := suspendDescheduleTail_shape st vtid.val
           (placedCoreOf? st vtid.val) hObjInv hShapeD hInv
-        obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val
+        obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val _
           hObjInv2 hShape2 hInv2
         have hInvR := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
           (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree _ vtid.val)) hInvI

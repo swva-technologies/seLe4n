@@ -18,10 +18,10 @@ The operations of the seven dispatch arms that had no projection theorem
 ASID control's MakePool (SX53.2 part 6), each stated over the operation's
 step:
 
-* `.irqHandlerAck` (`Architecture.irqHandlerAck`) and `.vspaceUnifyInstruction`
-  (`Architecture.vspaceUnifyInstructionPage`) write only the controller's mask
+* `.irqHandlerAck` (`Architecture.irqHandlerAck`) and the cache maintenance
+  arms (`Architecture.CacheFlushStep`, SX77.1) write only the controller's mask
   and the cache-maintenance ledgers, which no view shows, so neither takes a
-  hiddenness premise;
+  hiddenness premise; `.pageGetAddress` writes its caller's return registers;
 * `.pageTableMap` and `.pageTableUnmap` write the table and the address space
   it is installed in;
 * `.mintReplyCap` (`mintReplyCapWithCdt`) writes the destination CNode and the
@@ -64,19 +64,28 @@ theorem irqHandlerAck_preserves_projection {st st' : SystemState} {line : Nat}
   · cases hStep; rfl
   · cases hStep
 
-/-- **`.vspaceUnifyInstruction` is invisible to every observer**: it writes
-only the per-core instruction-cache views and the maintenance ledger, which
-no view shows. -/
-theorem vspaceUnifyInstructionPage_preserves_projection {st st' : SystemState}
-    {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    (hStep : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
+/-- **WS-SX SX77.1: the cache maintenance arms are invisible to every
+observer**: a flush writes only the per-core instruction-cache views and the
+maintenance ledger, which no view shows. -/
+theorem cacheFlushStep_preserves_projection {st st' : SystemState}
+    (hStep : Architecture.CacheFlushStep st st') :
     projectState ctx observer st' = projectState ctx observer st := by
-  unfold Architecture.vspaceUnifyInstructionPage at hStep
-  split at hStep
-  · cases hStep
-  · split at hStep
-    · cases hStep
-    · cases hStep; rfl
+  rcases hStep with rfl | ⟨op, page, offset, bytes, rfl⟩
+  · rfl
+  · cases op <;> rfl
+
+/-- **WS-SX SX77.1: `.pageGetAddress` is invisible** at a hidden caller (the
+executing core's current thread): it writes the frame's address into the
+caller's return registers alone. -/
+theorem pageGetAddressOnCore_preserves_projection {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState}
+    (hCallerHigh : ∀ t, st.scheduler.currentOnCore c = some t →
+      objectObservable ctx observer t.toObjId = false)
+    (hObjInv : st.objects.invExt)
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨caller, w, hC, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_high_preserves_projection ctx observer _ _ _ (hCallerHigh caller hC) hObjInv
 
 /-- **A step whose roots and page tables only fall keeps every table labelled
 as its root**: each walk after it finds the table it found before, or none. -/

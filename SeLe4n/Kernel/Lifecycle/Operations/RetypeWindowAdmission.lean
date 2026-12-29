@@ -606,7 +606,7 @@ structure RetypeWindowChecks (st : SystemState) (childIds : Nat → SeLe4n.ObjId
   sizePos : 0 < req.size
   fits : a0 + count * req.size ≤ ut0.regionSize
   aligned : (ut0.regionBase.toNat + a0) % carveAlignment req.objectType req.size = 0
-  heap : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes
+  heap : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat
   room : ∀ m, m < count → (childIds m).toNat < st.objects.capacity
   idBound : ∀ m, m < count → (childIds m).toNat < windowIdBound st.idPools U
   nonNull : ∀ m, m < count → (childIds m).word ≠ 0
@@ -878,7 +878,7 @@ theorem untypedRetypeWindowRefusal_none_frame {st : SystemState} {src dst : CSpa
             next hHeap =>
             have hR' : retypeResetAdmitted st src U = true := by simpa using hR
             have hWU : windowUntypedId st src = U := by simp [windowUntypedId, hL, hT]
-            have hHeap' : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes := by
+            have hHeap' : req.windowHeapBytes count ≤ st.machine.kernelHeapFreeBytes.toNat := by
               simpa using hHeap
             have hDev' := Bool.eq_false_iff.mpr hDev
             have hCan' : ut.canAllocate (alignedCarveIndex req.objectType req.size ut

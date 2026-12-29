@@ -76,6 +76,7 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.schedContextConfigure_preserves_projection,
   ``SeLe4n.Kernel.schedContextUnbind_preserves_projection,
   ``SeLe4n.Kernel.setIPCBufferOp_preserves_projection,
+  ``SeLe4n.Kernel.setTimeoutEndpoint_preserves_projection,
   ``SeLe4n.Kernel.storeTcbPendingMessage_preserves_projection,
   ``SeLe4n.Kernel.vspaceLookup_preserves_lowEquivalent,
   ``SeLe4n.Kernel.vspaceMapPage_preserves_lowEquivalent,
@@ -259,7 +260,8 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.replyRecvCompletesSignalArm_preserves_projection,
   ``SeLe4n.Kernel.dispatchWithCapChecked_replyRecv_preserves_projection,
   ``SeLe4n.Kernel.irqHandlerAck_preserves_projection,
-  ``SeLe4n.Kernel.vspaceUnifyInstructionPage_preserves_projection,
+  ``SeLe4n.Kernel.cacheFlushStep_preserves_projection,
+  ``SeLe4n.Kernel.pageGetAddressOnCore_preserves_projection,
   ``SeLe4n.Kernel.pageTableMap_preserves_projection,
   ``SeLe4n.Kernel.pageTableUnmap_preserves_projection,
   ``SeLe4n.Kernel.pageTableMap_preserves_tableLabelsFollowRoots,
@@ -546,7 +548,7 @@ def addressSpaceTheorems : List Name := [
   ``SeLe4n.Kernel.Architecture.hwDescriptor_wxCompliant_bridge,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.tlbConsistent_of_objects_eq,
-  ``SeLe4n.Kernel.Architecture.vspaceUnifyInstructionPage_declassificationTaint]
+  ``SeLe4n.Kernel.Architecture.CacheFlushStep.declassificationTaint]
 
 /-- Observational atomicity: a cross-core operation under its declared lock footprint is invisible to an observer until it commits. -/
 def atomicityTheorems : List Name := [

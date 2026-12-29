@@ -79,23 +79,6 @@ theorem withMachine (st : SystemState) (m : MachineState) (hInv : st.objects.inv
       first | rfl | assumption) :
     RecordsFrame st { st with machine := m } := of_objects_eq hInv rfl rfl hW
 
-/-- WS-WQ WQ3.3: **the thread core `c` runs, if any, is ready** — what a
-preemption reads before it puts that thread back on `c`'s run queue, through the
-link pair a wait ring would otherwise hold. -/
-def _root_.SeLe4n.Kernel.currentReadyOn (st : SystemState) (c : CoreId) : Prop :=
-  ∀ t x, st.scheduler.currentOnCore c = some t → st.objects[t.toObjId]? = some (.tcb x) →
-    x.ipcState = .ready
-
-theorem _root_.SeLe4n.Kernel.currentReadyOn_of_none {st : SystemState} {c : CoreId}
-    (h : st.scheduler.currentOnCore c = none) : currentReadyOn st c :=
-  fun _ _ ht => by rw [h] at ht; cases ht
-
-/-- Between scheduling points every current thread is runnable. -/
-theorem _root_.SeLe4n.Kernel.currentReadyOn_of_dequeued {st : SystemState}
-    (h : st.currentDequeuedUnique) (c : CoreId) : currentReadyOn st c := fun _ x ht hx => by
-  obtain ⟨y, hy, hr⟩ := h.runnable ht
-  rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hy] at hx; cases hx; exact hr.1
-
 /-- The preemption keeps the queues agreeing with the links. -/
 theorem _root_.SeLe4n.Kernel.preemptCurrentOnCore_runQueueRefined (st : SystemState) (c : CoreId)
     (incoming : SeLe4n.ThreadId) (hInv : st.objects.invExt) (hR : st.runQueueRefined) :

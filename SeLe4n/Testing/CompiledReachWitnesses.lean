@@ -45,6 +45,29 @@ must still leave it out: its body is foreign, none of it Lean. -/
 @[extern "lean_uint8_to_nat"]
 opaque foreignWitness : UInt8 → Nat
 
+/-- A pure foreign function the closed list of pure externs names, with
+`@[never_extract]`: the gate accepts it, and reads its call sites
+(`PureExternSites`).  It names a function of Lean's own runtime. -/
+@[extern "lean_nat_add", never_extract]
+opaque siteWitness : Nat → Nat → Nat
+
+/-- A pure foreign function the witness list names without `@[never_extract]`:
+refused. -/
+@[extern "lean_nat_sub"]
+opaque listedNoAttrWitness : Nat → Nat → Nat
+
+/-- A call site the gate accepts: both arguments computed at run time. -/
+def goodSiteWitness (a b : Nat) : Nat := siteWitness (a + 1) b
+
+/-- A call site in a closed declaration: refused. -/
+def closedSiteWitness : Nat := siteWitness 3 4
+
+/-- A call site whose first argument is a literal: refused. -/
+def literalSiteWitness (a : Nat) : Nat := siteWitness 5 a
+
+/-- Two calls for one child id: refused. -/
+def twiceSiteWitness (a b : Nat) : Nat := siteWitness a b + siteWitness (a + 1) b
+
 /-- The class-(1) root. -/
 @[export sele4n_compiled_reach_witness_root]
 def witnessRoot (n : Nat) : Nat :=

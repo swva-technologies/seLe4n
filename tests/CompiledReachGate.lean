@@ -5,11 +5,14 @@ This program comes with ABSOLUTELY NO WARRANTY.
 This is free software, and you are welcome to redistribute it
 under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
+import SeLe4n.Testing.CarveRegionHost
 import Lean
 import SeLe4n.Testing.CompiledReachAnalysis
 import SeLe4n.Testing.CompiledReachWitnesses
 import SeLe4n.Testing.CompiledSourceListing
+import SeLe4n.Testing.PureExternSites
 open Lean SeLe4n.Testing.CompiledReachAnalysis SeLe4n.Testing.CompiledSourceListing
+open SeLe4n.Testing.PureExternSites (pureExternSites pureExternAllowed)
 
 /-!
 # The compiled-reach gate
@@ -92,15 +95,213 @@ partial def resultIsBaseIO : Expr → Bool
 
 /-- The `@[extern]` constants of the modules `inModule` accepts: how many there
 are, and those whose type is not a `BaseIO` action, read from the environment's
-own extern attribute rather than from the source text. -/
-def externEffects (env : Environment) (inModule : Name → Bool) : Nat × Array Name :=
+own extern attribute rather than from the source text.  A pure extern stands
+only when `allowed` names it and it carries `@[never_extract]`
+(`pureExternAllowed`); its call sites are then read one by one. -/
+def externEffects (env : Environment) (inModule : Name → Bool) (allowed : Array Name) :
+    Nat × Array Name :=
   env.constants.fold (init := (0, #[])) fun (k, bad) n ci =>
     match env.getModuleIdxFor? n with
     | some i =>
       if isExtern env n && inModule env.header.moduleNames[i.toNat]! then
-        (k + 1, if resultIsBaseIO ci.type then bad else bad.push n)
+        (k + 1, if resultIsBaseIO ci.type || pureExternAllowed env allowed n then bad else bad.push n)
       else (k, bad)
     | none => (k, bad)
+
+/-- WS-UC UC9: **the closed list of pure kernel externs**, each with the
+argument positions that must come from run-time values and its child id's:
+the region builder, whose base (0) and child id (2) do.  Each must carry
+`@[never_extract]`, and every call site is read (`PureExternSites`). -/
+def pureKernelExterns : Array (Name × Array Nat × Nat) :=
+  #[(`SeLe4n.Kernel.buildCarvedObject, #[0, 2], 2)]
+
+/-- The IR declarations of the modules `inModule` accepts. -/
+def irDeclsIn (env : Environment) (inModule : Name → Bool) : Array IR.Decl := Id.run do
+  let mut out := #[]
+  for i in [0:env.header.moduleNames.size] do
+    if inModule env.header.moduleNames[i]! then
+      out := out ++ IR.declMapExt.getModuleEntries env i
+  return out
+
+/-! ## TLB maintenance routing, read from the compiled code
+
+Which compiled code may issue a TLBI is decided here, over the IR, rather than
+over the source text: a source scanner always has one more way around it (a
+helper beside the primitives, a second binding to the same C function, barriers
+written before the instruction).  The kinds of the primitives header's
+functions come from `scripts/check_tlbi_broadcast_discipline.py`, which reads
+the header (`--tlbi-header-kinds FILE`, one `function kind` per line).  An
+extern is a TLBI when its C text calls a header function that emits one; one
+whose text calls a `sele4n_prim_` function the header does not define is
+refused, since it cannot be classified.  Then only the dispatcher's compiled
+code may name a TLBI extern (or its boxed adapter), and every path through the
+dispatcher leaves a retired address space before each TLBI and follows it at
+once with the DSB over its domain and an ISB. -/
+
+section TlbiRouting
+open Lean.IR
+
+/-- What a header function's body emits. -/
+inductive PrimKind | tlbiInner | tlbiOuter | dsbInner | dsbOuter | isb | other
+  deriving BEq, Repr
+
+def PrimKind.ofString? : String → Option PrimKind
+  | "tlbi-is" => some .tlbiInner | "tlbi-os" => some .tlbiOuter
+  | "dsb-ish" => some .dsbInner | "dsb-osh" => some .dsbOuter
+  | "isb" => some .isb | "other" => some .other | _ => none
+
+/-- The C text an `@[extern]` constant's call compiles to. -/
+def externCText (env : Environment) (n : Name) : Option String :=
+  (getExternAttrData? env n).bind fun d => d.entries.findSome? fun
+    | .inline _ s => some s | .standard _ s => some s | _ => none
+
+/-- Every `sele4n_prim_` identifier a C text names. -/
+def primNames (s : String) : Array String := Id.run do
+  let mut out := #[]
+  for part in (s.splitOn "sele4n_prim_").drop 1 do
+    let ident := part.takeWhile (fun c => c.isAlphanum || c == '_')
+    out := out.push ("sele4n_prim_" ++ ident.toString)
+  return out
+
+/-- The routing facts the rule reads: each classified extern's kind, and the
+externs that could not be classified. -/
+structure TlbiExterns where
+  kinds : Std.HashMap Name PrimKind := {}
+  unknown : Array (Name × String) := #[]
+
+/-- The kind of an extern's C text by the header functions it calls, or the
+reason it cannot be classified.  A mnemonic written into the text itself is
+`scripts/check_tlbi_broadcast_discipline.py`'s to refuse: only the primitives
+header may emit one. -/
+def classifyText (header : Std.HashMap String PrimKind) (s : String) : Except String PrimKind := do
+  let mut kinds : Array PrimKind := #[]
+  for f in primNames s do
+    match header.get? f with
+    | some k => kinds := kinds.push k
+    | none => throw s!"calls `{f}`, which the primitives header does not define"
+  let maint := kinds.filter (· != .other)
+  if maint.size > 1 then throw "calls more than one maintenance function"
+  return maint[0]?.getD .other
+
+/-- Classify every extern of the environment (`classifyText`). -/
+def classifyTlbiExterns (env : Environment) (header : Std.HashMap String PrimKind) :
+    TlbiExterns := Id.run do
+  let mut t : TlbiExterns := {}
+  for (n, _) in env.constants.toList do
+    let some s := externCText env n | continue
+    match classifyText header s with
+    | .ok k => t := { t with kinds := t.kinds.insert n k }
+    | .error e => t := { t with unknown := t.unknown.push (n, e) }
+  return t
+
+def PrimKind.isTlbi : PrimKind → Bool | .tlbiInner | .tlbiOuter => true | _ => false
+
+/-- The extern a callee name reaches: itself, or the extern its boxed adapter
+wraps. -/
+def unboxed (n : Name) : Name :=
+  match n with | .str p "_boxed" => p | _ => n
+
+/-- Every IR declaration other than `dispatcher` (and an extern's own boxed
+adapter) that names a TLBI extern, with the extern. -/
+def tlbiCallersOutside (decls : Std.HashMap Name Decl) (kinds : Std.HashMap Name PrimKind)
+    (dispatcher : Name) : Array (Name × Name) := Id.run do
+  let mut out := #[]
+  for (n, d) in decls.toList do
+    let .fdecl _ _ _ b _ := d | continue
+    if n == dispatcher then continue
+    for c in SeLe4n.Testing.StateHoldAnalysis.callees b #[] do
+      let e := unboxed c
+      if (kinds.get? e).any PrimKind.isTlbi && !(unboxed n == e && c == e) then
+        out := out.push (n, e)
+  return out
+
+/-- Each straight-line call sequence through a body, or `none` when the body
+has a join point (its paths are then no sequences, so the rule refuses it). -/
+partial def callPaths (b : FnBody) (acc : Array Name) : Option (Array (Array Name)) :=
+  match b with
+  | .vdecl _ _ e k =>
+    callPaths k (match e with | .fap c _ | .pap c _ => acc.push c | _ => acc)
+  | .jdecl .. | .jmp .. => none
+  | .case _ _ _ cs => cs.foldlM (fun a alt => (a ++ ·) <$> callPaths alt.body acc) #[]
+  | .ret _ | .unreachable => some #[acc]
+  | k => callPaths k.body acc
+
+/-- What is wrong with each path of the dispatcher's body. -/
+def dispatcherPathProblems (decls : Std.HashMap Name Decl) (kinds : Std.HashMap Name PrimKind)
+    (dispatcher leave : Name) : Array String := Id.run do
+  let some (.fdecl _ _ _ b _) := decls.get? dispatcher
+    | return #[s!"`{dispatcher}` has no compiled body"]
+  let some paths := callPaths b #[]
+    | return #[s!"`{dispatcher}` has a join point: its paths cannot be read as call sequences"]
+  let kindOf (c : Name) : PrimKind := (kinds.get? (unboxed c)).getD .other
+  let mut out := #[]
+  let mut issued := 0
+  for p in paths do
+    let mut left := false
+    for i in [0:p.size] do
+      let c := p[i]!
+      if c == leave then left := true
+      let k := kindOf c
+      unless k.isTlbi do continue
+      issued := issued + 1
+      unless left do out := out.push s!"`{dispatcher}` issues `{c}` without `{leave}` before it"
+      left := false
+      let dsb := if k == .tlbiOuter then PrimKind.dsbOuter else .dsbInner
+      unless (p[i+1]?.map kindOf) == some dsb && (p[i+2]?.map kindOf) == some .isb do
+        out := out.push s!"`{dispatcher}` issues `{c}` not followed at once by its DSB and an ISB \
+          (then {p[i+1]?} {p[i+2]?})"
+  -- a failed derivation is not an empty one
+  if issued == 0 then out := out.push s!"`{dispatcher}` never issues a TLBI"
+  return out
+
+/-- The routing rule's witnesses, on IR built here: the clean dispatcher passes,
+and each way around the rule fails. -/
+def tlbiRoutingWitnesses : Array String × Nat := Id.run do
+  let leave := `w.leave
+  let call (cs : List Name) : FnBody :=
+    cs.foldr (fun c k => .vdecl ⟨1⟩ .object (.fap c #[]) k) (.ret (.var ⟨1⟩))
+  let fn (n : Name) (b : FnBody) : Decl := .fdecl n #[] .object b { maxJp := 0, maxVar := 1 }
+  let kinds : Std.HashMap Name PrimKind := Std.HashMap.ofList
+    [(`w.tlbi, .tlbiInner), (`w.tlbiOs, .tlbiOuter), (`w.dsb, .dsbInner), (`w.dsbOs, .dsbOuter), (`w.isb, .isb)]
+  let one (b : FnBody) : Std.HashMap Name Decl := ({} : Std.HashMap Name Decl).insert `w.disp (fn `w.disp b)
+  let probs (b : FnBody) := dispatcherPathProblems (one b) kinds `w.disp leave
+  let mut out := #[]
+  let mut ran := 0
+  ran := ran + 1
+  unless (probs (call [leave, `w.tlbi, `w.dsb, `w.isb])).isEmpty do
+    out := out.push s!"witness TLB maintenance routing: the clean dispatcher was refused: {probs (call [leave, `w.tlbi, `w.dsb, `w.isb])}"
+  for (what, b) in [("barriers before the TLBI", call [leave, `w.dsb, `w.isb, `w.tlbi]),
+      ("the ISB before the DSB", call [leave, `w.tlbi, `w.isb, `w.dsb]),
+      ("no leave before the TLBI", call [`w.tlbi, `w.dsb, `w.isb]),
+      ("an inner DSB after an outer TLBI", call [leave, `w.tlbiOs, `w.dsb, `w.isb]),
+      ("a join point", .jdecl ⟨0⟩ #[] (call [leave, `w.tlbi, `w.dsb, `w.isb]) (.jmp ⟨0⟩ #[])),
+      ("a dispatcher that issues no TLBI", call [leave])] do
+    ran := ran + 1
+    if (probs b).isEmpty then out := out.push s!"witness TLB maintenance routing: {what} passed"
+  -- only the dispatcher names a TLBI extern; an extern's own adapter may
+  let decls : Std.HashMap Name Decl := Std.HashMap.ofList
+    [(`w.disp, fn `w.disp (call [leave, `w.tlbi, `w.dsb, `w.isb])),
+     (`w.tlbi._boxed, fn `w.tlbi._boxed (call [`w.tlbi])),
+     (`w.helper, fn `w.helper (call [`w.tlbiOs])),
+     (`w.closure, fn `w.closure (.vdecl ⟨1⟩ .object (.pap `w.tlbi._boxed #[]) (.ret (.var ⟨1⟩)))),
+     (`w.plain, fn `w.plain (call [`w.dsb, `w.isb]))]
+  let outside := tlbiCallersOutside decls kinds `w.disp
+  ran := ran + 1
+  unless outside.size == 2 && outside.contains (`w.helper, `w.tlbiOs) && outside.contains (`w.closure, `w.tlbi) do
+    out := out.push s!"witness TLB maintenance routing: callers outside the dispatcher {outside}, expected the helper and the closure"
+  -- an extern text is classified by the header, and refused when it cannot be
+  let header : Std.HashMap String PrimKind := Std.HashMap.ofList
+    [("sele4n_prim_tlbi_vae1is", .tlbiInner), ("sele4n_prim_isb", .isb)]
+  ran := ran + 1
+  unless (classifyText header "sele4n_prim_tlbi_vae1is(#1)" matches .ok .tlbiInner) &&
+      (classifyText header "sele4n_prim_isb()" matches .ok .isb) &&
+      (classifyText header "lean_uint8_to_nat(#1)" matches .ok .other) &&
+      (classifyText header "sele4n_prim_tlbi_vae1os(#1)" matches .error _) &&
+      (classifyText header "(sele4n_prim_isb(), sele4n_prim_tlbi_vae1is(#1))" matches .error _) do
+    out := out.push "witness TLB maintenance routing: an extern text was misclassified"
+  return (out, ran)
+
+end TlbiRouting
 
 /-- The witnesses (`CompiledReachWitnesses`): the module's compiled IR classified
 with its `@[export]` as class (1) and `classTwoRoot` as class (2), each
@@ -163,9 +364,20 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   -- an extern that is no `BaseIO` action is refused: the witness module's
   -- one pure foreign function is found, and nothing else is
   ran := ran + 1
-  let (kw, badW) := externEffects env (· == W)
-  unless kw == 1 && badW == #[W ++ `foreignWitness] do
-    out := out.push s!"witness extern effect: {kw} externs, refused {badW}, expected [foreignWitness]"
+  let (kw, badW) := externEffects env (· == W) #[W ++ `siteWitness, W ++ `listedNoAttrWitness]
+  unless kw == 3 && badW.size == 2 && badW.contains (W ++ `foreignWitness) &&
+      badW.contains (W ++ `listedNoAttrWitness) do
+    out := out.push s!"witness extern effect: {kw} externs, refused {badW}, expected \
+      [foreignWitness, listedNoAttrWitness]"
+  -- the call sites of a listed pure extern: the run-time site is accepted,
+  -- the closed, literal and doubled ones refused, and nothing else is found
+  ran := ran + 1
+  let sites := pureExternSites (irDeclsIn env (· == W)) (W ++ `siteWitness) #[0, 1] 1
+  let refused := sites.filter (!·.problems.isEmpty) |>.map (·.decl)
+  let wantRefused := #[`closedSiteWitness, `literalSiteWitness, `twiceSiteWitness].map (W ++ ·)
+  unless sites.any (fun s => s.decl == W ++ `goodSiteWitness && s.problems.isEmpty) &&
+      wantRefused.all refused.contains && refused.all wantRefused.contains do
+    out := out.push s!"witness pure extern sites: refused {refused}, expected {wantRefused}"
   -- the pins both ways: a found constant not pinned, a pin no longer found
   let r := reconcile "w" #[`a, `b] #["b", "c"]
   ran := ran + 1
@@ -181,6 +393,12 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
 
 def argsAfter (args : List String) (flag : String) : List String :=
   ((args.dropWhile (· != flag)).drop 1).takeWhile (!·.startsWith "--")
+
+/-- The one compiled function that may issue a TLBI, and the call that leaves
+an address space the flush retires before each. -/
+def tlbiDispatcher : Name := `SeLe4n.Platform.FFI.ffiTlbiForSharing
+/-- See `tlbiDispatcher`. -/
+def tlbiLeave : Name := `SeLe4n.Platform.FFI.ffiLeaveRetiredTranslation
 
 /-- The boot-state types: what boot builds and reads, and nothing after boot.
 A compiled declaration whose type names one is a boot builder (`bootBuildersIn`),
@@ -260,13 +478,58 @@ unsafe def main (args : List String) : IO UInt32 := do
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
   IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.externAdapters.size} foreign-function adapters, {c.enumDecoders.size} enumeration decoders, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
   -- every kernel extern is a `BaseIO` action, so the compiler keeps each call
-  let (kExt, pureExt) := externEffects env image.contains
+  let (kExt, pureExt) := externEffects env image.contains (pureKernelExterns.map (·.1))
   -- a failed derivation is not an empty one
   if kExt == 0 then failures := failures.push "no kernel-image extern read"
   IO.println s!"kernel externs: {kExt}, {pureExt.size} not a BaseIO action"
   for n in pureExt do
     failures := failures.push s!"kernel extern is no BaseIO action: {n} (the compiler may hoist or \
       delete a pure call; give it a BaseIO result)"
+  -- each listed pure extern: present, and every call site in the package's
+  -- compiled IR, inlined copies included, of the shape the list requires
+  let pkgDecls := irDeclsIn env (fun m => m.getRoot == `SeLe4n && m != witnessModule)
+  for (ext, checked, child) in pureKernelExterns do
+    unless env.contains ext && hasNeverExtractAttribute env ext do
+      failures := failures.push s!"listed pure extern {ext} is missing or has no @[never_extract]"
+    let sites := pureExternSites pkgDecls ext checked child
+    -- a failed derivation is not an empty one
+    if sites.isEmpty then failures := failures.push s!"no call site of {ext} read"
+    IO.println s!"pure extern {ext}: {sites.size} call sites"
+    for s in sites do
+      for p in s.problems do
+        failures := failures.push s!"call site of {ext} in {s.decl}: {p}"
+  -- TLB maintenance: only the dispatcher's compiled code issues a TLBI, and
+  -- every path through it leaves, issues, then completes with DSB and ISB
+  let wt := tlbiRoutingWitnesses
+  failures := failures ++ wt.1
+  IO.println s!"TLB maintenance routing witnesses: {wt.2} run, {wt.1.size} failed"
+  match (argsAfter args "--tlbi-header-kinds").head? with
+  | none => failures := failures.push "no primitives-header kinds given (--tlbi-header-kinds)"
+  | some f =>
+    let mut header : Std.HashMap String PrimKind := {}
+    for l in (← IO.FS.lines f) do
+      match l.splitOn " " with
+      | [fn, k] =>
+        match PrimKind.ofString? k with
+        | some pk => header := header.insert fn pk
+        | none => failures := failures.push s!"{f}: unknown kind `{k}` for `{fn}`"
+      | [""] => pure ()
+      | _ => failures := failures.push s!"{f}: unreadable line `{l}`"
+    -- a failed derivation is not an empty one
+    if header.isEmpty then failures := failures.push s!"{f}: no header function read"
+    let t := classifyTlbiExterns env header
+    for (n, why) in t.unknown do
+      failures := failures.push s!"extern `{n}` cannot be classified: its C text {why}"
+    let tlbis := t.kinds.fold (fun (a : Array Name) n k => if k.isTlbi then a.push n else a) #[]
+    if tlbis.isEmpty then failures := failures.push "read no extern from the environment that issues a TLBI"
+    let mut decls := allIRDecls env
+    for (ds, _) in others do
+      for (n, d) in ds.toList do decls := decls.insert n d
+    for (n, e) in tlbiCallersOutside decls t.kinds tlbiDispatcher do
+      failures := failures.push s!"`{n}` names `{e}`, which issues a TLBI: only `{tlbiDispatcher}` is to issue a TLBI: it chooses \
+        the domain and completes the instruction with a DSB over that domain and an ISB"
+    failures := failures ++ dispatcherPathProblems decls t.kinds tlbiDispatcher tlbiLeave
+    IO.println s!"TLB maintenance routing: {tlbis.size} externs issue a TLBI, {t.unknown.size} unclassified"
   -- no boot builder reachable after boot
   if postBootRoots.isEmpty then failures := failures.push "no post-boot root derived"
   for t in bootStateTypes do

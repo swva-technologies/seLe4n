@@ -11,6 +11,8 @@ import SeLe4n.Kernel.KernelRecords.Delete
 import SeLe4n.Kernel.MappingRecordStage.Capability
 import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
 
 /-!
 # The VSpace and page-table arms keep the records
@@ -473,12 +475,18 @@ theorem vspaceMapOrRemapFromFrameCap {tid : SeLe4n.ThreadId} {ec : Concurrency.C
 
 end RecordsStage
 
-/-- **The instruction-page unify**: a cache operation, writing no object. -/
-theorem RecordsFrame.vspaceUnifyInstructionPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    RecordsFrame st st' :=
-  have F := Architecture.vspaceUnifyInstructionPage_frame h
+/-- **WS-SX SX77.1: a cache flush**: a cache operation, writing no object. -/
+theorem RecordsFrame.cacheFlushStep {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.CacheFlushStep st st') : RecordsFrame st st' :=
+  have F := h.frame
   RecordsFrame.of_objects_eq hInv F.1 F.2.1 (by rw [F.2.2.2.1])
+
+/-- **WS-SX SX77.1: `GetAddress`**: the caller's reply registers, a field no
+record view reads. -/
+theorem RecordsFrame.pageGetAddressOnCore {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') : RecordsFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact RecordsFrame.updateTcb _ caller hInv fun _ => rfl
 
 end SeLe4n.Kernel

@@ -836,7 +836,7 @@ another closure that the committed state kept, so every syscall carrying
 overflow registers grew the kernel heap for good.  Now `memory` is left as it
 was (`syncUserWords_memory`) and the committed state holds no words
 (`clearUserWords`). -/
-def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState :=
+noncomputable def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState :=
   if n = 0 then
     { st with machine := { st.machine with entryWordBytes := ByteArray.empty, entryWordCount := 0 } }
   else
@@ -845,7 +845,7 @@ def syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat) : SystemState
 /-- **WS-ZA ZA5.2: the committed state holds no entry words** — what the syscall
 entry applies to the step's result, so the core's buffer, which the next entry
 on that core rewrites, is never read after the entry that filled it. -/
-@[inline] def clearUserWords (st : SystemState) : SystemState :=
+noncomputable def clearUserWords (st : SystemState) : SystemState :=
   syncUserWords st ByteArray.empty 0
 
 /-- **The kernel heap's free bytes handed to the step** — the syscall entry's
@@ -856,26 +856,26 @@ the machine's field (`MachineState.kernelHeapFreeBytes`), which a retype reads
 to refuse a carve the heap could not hold (`CarveRequest.heapAdmitted`).  A
 write of one scalar field, as `writeResidentCode` writes its slot, so it finds
 the state exclusive and boxes nothing. -/
-def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (free : Nat) :
+def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (free : UInt64) :
     SystemState :=
   { st with machine := { st.machine with kernelHeapFreeBytes := free } }
 
-@[simp] theorem withKernelHeapFreeBytes_kernelHeapFreeBytes (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_kernelHeapFreeBytes (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.kernelHeapFreeBytes = free := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_objects (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_objects (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).objects = st.objects := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_scheduler (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_scheduler (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).scheduler = st.scheduler := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_memory (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_memory (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.memory = st.machine.memory := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.residentCode = st.machine.residentCode := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.fpOwnerCode = st.machine.fpOwnerCode := rfl
 
 /-- The refresh and the words' sync write disjoint fields, so either order
@@ -883,7 +883,7 @@ commits the same state: an entry-state theorem stated over
 `syncUserWords st bytes n` covers the entry's refreshed state at
 `st.withKernelHeapFreeBytes free`. -/
 theorem withKernelHeapFreeBytes_syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat)
-    (free : Nat) :
+    (free : UInt64) :
     (syncUserWords st bytes n).withKernelHeapFreeBytes free =
       syncUserWords (st.withKernelHeapFreeBytes free) bytes n := by
   unfold syncUserWords SystemState.withKernelHeapFreeBytes
@@ -900,15 +900,11 @@ theorem byteArray_eq_empty_of_size {b : ByteArray} (h : b.size = 0) : b = ByteAr
 clearing the words builds no buffer. -/
 @[noinline] def noEntryWords : ByteArray := ByteArray.empty
 
-/-- `clearUserWords` handing over `noEntryWords`. -/
-@[inline] def clearUserWordsImpl (st : SystemState) : SystemState :=
-  syncUserWords st noEntryWords 0
-
-@[csimp] theorem clearUserWords_eq_impl : @clearUserWords = @clearUserWordsImpl := rfl
-
 /-- The compiled `syncUserWords`: an entry with no words over a state holding
-none writes nothing, so the common syscall rebuilds no record. -/
-@[inline] def syncUserWordsImpl (st : SystemState) (bytes : ByteArray) (n : Nat) :
+none writes nothing, so the common syscall rebuilds no record.  Out of line, so
+the record it rewrites is the one it owns and is reused in place, rather than
+rebuilt from fields a join point carries. -/
+@[noinline] def syncUserWordsImpl (st : SystemState) (bytes : ByteArray) (n : Nat) :
     SystemState :=
   if n = 0 ∧ st.machine.entryWordCount = 0 ∧ st.machine.entryWordBytes.size = 0 then st
   else if n = 0 then
@@ -931,6 +927,19 @@ none writes nothing, so the common syscall rebuilds no record. -/
         simp_all
     · simp only [hS, and_false, ite_false, ite_true]; rfl
   · simp only [hN, false_and, ite_false]
+
+/-- `clearUserWords` handing over `noEntryWords`, through the compiled
+`syncUserWordsImpl` itself: a csimp is applied before inlining, so a body
+naming `syncUserWords` would reach the specification once inlined. -/
+@[inline] def clearUserWordsImpl (st : SystemState) : SystemState :=
+  syncUserWordsImpl st noEntryWords 0
+
+@[csimp] theorem clearUserWords_eq_impl : @clearUserWords = @clearUserWordsImpl := by
+  funext st
+  unfold clearUserWords clearUserWordsImpl
+  rw [syncUserWords_eq_impl]
+  unfold syncUserWordsImpl
+  simp
 
 @[simp] theorem syncUserWords_objects (st : SystemState) (bytes : ByteArray) (n : Nat) :
     (syncUserWords st bytes n).objects = st.objects := by

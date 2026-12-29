@@ -223,6 +223,80 @@ theorem pending_eq_of_false {k : Nat} {st st' : SystemState}
   | nil => rw [e, List.append_nil]
   | cons w _ => exact (p w (List.mem_cons_self ..)).elim
 
+/-- WS-UC UC9: **a reset that clears no bytes records nothing**. -/
+theorem untypedRetypeReset_of_not_clearing {src : CSpaceAddr} {st : SystemState}
+    (h : untypedResetClearsRegion src st = false) :
+    WritesStage (fun _ => False) 0 st (Kernel.untypedRetypeReset src st) := by
+  unfold untypedResetClearsRegion at h
+  unfold Kernel.untypedRetypeReset
+  cases hL : SystemState.lookupSlotCap st src with
+  | none => exact refl _ _ st
+  | some cap =>
+    simp only [hL] at h ⊢
+    cases hT : cap.target with
+    | object untypedId =>
+      simp only [hT] at h ⊢
+      cases hU : st.getUntyped? untypedId with
+      | none => exact refl _ _ st
+      | some ut =>
+        simp only [hU, Bool.and_eq_false_iff, Bool.not_eq_false', bne_eq_false_iff_eq] at h ⊢
+        by_cases hC : hasCdtChildren st src = true
+        · simp only [hC, ↓reduceIte]; exact refl _ _ st
+        simp only [hC, Bool.false_eq_true, ↓reduceIte]
+        by_cases hZ : cap.freeIndexWord = 0
+        · simp only [hZ, ↓reduceIte]; exact refl _ _ st
+        simp only [hZ, ↓reduceIte]
+        have hDv : ut.isDevice = true := by
+          rcases h with (h | h) | h
+          · exact absurd h hC
+          · exact absurd h hZ
+          · simpa using h
+        simp only [hDv, ↓reduceIte]
+        exact of_ledger_eq (by simp) (by simp)
+    | _ => exact refl _ _ st
+
+/-- A carve of a kind built in its range scrubs nothing. -/
+theorem CarveRequest.scrubStores_of_carvesIntoRange {req : CarveRequest}
+    (h : carvesIntoRange req.kindWord = true) (ut : UntypedObject) (idx : Nat) :
+    req.scrubStores ut idx = [] := by
+  cases req <;> simp_all [CarveRequest.kindWord, CarveRequest.scrubStores, carvesIntoRange]
+
+/-- WS-UC UC9: **a retype that builds an object in its range records no
+physical write**: such a call either stops after its reset and builds nothing
+(`untypedRetypeStops`), or owes no clearing reset (`untypedRetypeResetK`) and
+carves a kind that scrubs nothing.  So no write the commit applies touches the
+range of an object the call built. -/
+theorem untypedRetypeInvoke_region {src dst : CSpaceAddr} {req : CarveRequest} {count : Nat}
+    {st st' : SystemState} (h : Kernel.untypedRetypeInvoke src dst req count st = .ok ((), st'))
+    (hK : carvesIntoRange req.kindWord = true) :
+    (untypedRetypeStops src req st = true ∧ st' = Kernel.untypedRetypeReset src st) ∨
+      st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+  unfold Kernel.untypedRetypeInvoke at h
+  cases hR : untypedRetypeWindowRefusal st src dst req count with
+  | some e => rw [hR] at h; cases h
+  | none =>
+  rw [hR] at h
+  dsimp only at h
+  cases hS : untypedRetypeStops src req st with
+  | true =>
+    rw [hS] at h
+    simp only [↓reduceIte, Except.ok.injEq, Prod.mk.injEq, true_and] at h
+    exact .inl ⟨rfl, h.symm⟩
+  | false =>
+    rw [hS] at h
+    simp only [Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq, true_and] at h
+    subst h
+    right
+    have hC : untypedResetClearsRegion src st = false := by
+      unfold untypedRetypeStops at hS
+      rw [hK] at hS
+      simp only [Bool.true_and, Bool.or_eq_false_iff] at hS
+      exact hS.1
+    exact pending_eq_of_false ((untypedRetypeReset_of_not_clearing hC).trans
+      (untypedRetypeWindowResult src dst req count
+        (fun ut idx w hw => by rw [CarveRequest.scrubStores_of_carvesIntoRange hK] at hw; cases hw)
+        _))
+
 end WritesStage
 
 open Architecture in

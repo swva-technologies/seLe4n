@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.MappingRecordStage.SchedulingPoint
 import SeLe4n.Kernel.SchedContext.SchedControl
 import SeLe4n.Kernel.WritesStage.SchedulingKept
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
 
 /-! # The thread-lifecycle and scheduling arms keep the mappings recorded
 
@@ -250,6 +251,14 @@ theorem schedContextConsumedOnCore_mappingStage {s : SeLe4n.SchedContextId} {c :
     MappingStage H st st' := by
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact setConsumed_mappingStage st s caller
+
+/-- WS-SX SX77.1: `GetAddress` keeps every mapping record: it writes the
+caller's reply registers alone. -/
+theorem pageGetAddressOnCore_mappingStage {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
+    MappingStage H st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_mappingStage _ _ _
 
 /-- WS-ZA ZA6.29: a head enqueue writes run-queue links alone. -/
 theorem runEnqueueHeadOnCore_mappingStage (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)

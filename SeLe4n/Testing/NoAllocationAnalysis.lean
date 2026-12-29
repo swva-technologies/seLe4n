@@ -48,19 +48,20 @@ namespace SeLe4n.Testing.NoAllocationAnalysis
 /-- The kinds of allocation site. -/
 inductive SiteClass where
   | fresh | closure | boxedWord | arrayGrowth | bignum | indirect | copyIfShared
+  | regionCell
   deriving DecidableEq, Repr, Hashable, Inhabited
 
 def SiteClass.label : SiteClass → String
   | .fresh => "fresh" | .closure => "closure" | .boxedWord => "boxedWord"
   | .arrayGrowth => "arrayGrowth" | .bignum => "bignum" | .indirect => "indirect"
-  | .copyIfShared => "copyIfShared"
+  | .copyIfShared => "copyIfShared" | .regionCell => "regionCell"
 
 def SiteClass.all : List SiteClass :=
-  [.fresh, .closure, .boxedWord, .arrayGrowth, .bignum, .indirect, .copyIfShared]
+  [.fresh, .closure, .boxedWord, .arrayGrowth, .bignum, .indirect, .copyIfShared, .regionCell]
 
 /-- Whether a site of this class fails the check (or is only reported). -/
 def SiteClass.fails : SiteClass → Bool
-  | .copyIfShared => false
+  | .copyIfShared | .regionCell => false
   | _ => true
 
 /-- One allocation site: the class, the IR declaration it sits in, and what it
@@ -75,8 +76,8 @@ structure Site where
 its Rust definition does (for an `AArch64` primitive, its body in
 `aarch64_primitives.h`, one instruction): a binding returning a word or unit
 allocates nothing;
-`ffiEntryWordBuffer` and `ffiTrapContext` hand back the core's persistent
-objects;
+`ffiEntryWordBuffer`, `ffiTrapContext` and `ffiStalledContext` hand back
+persistent objects;
 `ffiFpCaptureInto` rewrites the context it is handed in place and builds a
 fresh one only when that context is shared (`scalar_words_into_lean`).  A
 binding not listed is not classified, so a new one cannot inherit a contract
@@ -99,6 +100,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiShootdownRoundLockRelease
   | `SeLe4n.Platform.FFI.ffiShootdownRoundLockTryAcquire
   | `SeLe4n.Platform.FFI.ffiShootdownSelfServiceRound | `SeLe4n.Platform.FFI.ffiShootdownWaitAllAcked
+  | `SeLe4n.Platform.FFI.ffiStallAndCapture | `SeLe4n.Platform.FFI.ffiStalledContext
   | `SeLe4n.Platform.FFI.ffiStallIfChanged | `SeLe4n.Platform.FFI.ffiSwitchToThread
   | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
   | `SeLe4n.Kernel.Architecture.AArch64.currentCoreIndex
@@ -115,6 +117,13 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Kernel.Architecture.AArch64.tlbiVale1os => some []
   | _ => none
 
+/-- **The region externs** (WS-UC UC9, D8): pure bindings the HAL implements by
+sending this core's allocations to an object's untyped range around one
+`@[export]`ed builder, which builds the object's cells there.  A call to one is
+a `regionCell` site.  The builder each one runs is read off its Lean body
+(`regionBuilderOf`), never listed. -/
+def regionExterns : List Name := [`SeLe4n.Kernel.buildCarvedObject]
+
 /-- The callees whose code the IR does not carry, classified by the classes of
 site a call can make: `some []` allocates nothing, `none` is not classified
 (and fails).  Every Nat operation that can return a big number is a `bignum`
@@ -128,6 +137,7 @@ known here. -/
 def leafClass (n : Name) : Option (List SiteClass) :=
   if n.getPrefix == `SeLe4n.Platform.FFI || n.getPrefix == `SeLe4n.Kernel.Architecture.AArch64 then
     ffiClass n
+  else if regionExterns.contains n then some [.regionCell]
   else match n with
   -- comparisons and fixed-width word arithmetic and conversions
   | `Nat.decEq | `Nat.decLt | `Nat.decLe
@@ -468,8 +478,30 @@ def reconcile (found pins : Array (String × String × Nat)) : Array String := I
     unless foundAt.contains (key r) do out := out.push s!"pinned, no longer found: {r.1} {r.2.1}"
   return out
 
+/-- An expression under its leading lambdas. -/
+def stripLambdas : Lean.Expr → Lean.Expr
+  | .lam _ _ b _ => stripLambdas b
+  | e => e
+
+/-- The builder a region extern runs: its Lean body, under its binders, must be
+an application of a constant that carries `@[export]`, and the extern must
+carry `@[extern]`.  Anything else answers `none`, which the census refuses. -/
+def regionBuilderOf (env : Environment) (ext : Name) : Option Name := do
+  guard (isExtern env ext)
+  let ci ← env.find? ext
+  let v ← ci.value?
+  let f := (stripLambdas v).getAppFn
+  let b ← f.constName?
+  guard (exportAttr.getParam? env b).isSome
+  return b
+
+/-- The builders the region externs run (`regionBuilderOf`), each found. -/
+def regionBuilders (env : Environment) : Array Name :=
+  (regionExterns.filterMap (regionBuilderOf env)).toArray
+
 /-- The kernel entries: each `@[export]` of the kernel image's modules, less the
-boot entries. -/
+boot entries and the region externs' builders (which the census walks on their
+own, `regionBuilders`). -/
 def kernelEntries (env : Environment) : Array Name := Id.run do
   let image := (CompiledReachAnalysis.moduleClosure env #[`SeLe4n, `SeLe4n.Platform.Staged]).filter
     fun m => m.getRoot == `SeLe4n && !(`SeLe4n.Testing).isPrefixOf m
@@ -479,7 +511,7 @@ def kernelEntries (env : Environment) : Array Name := Id.run do
   for i in [0:names.size] do
     if image.contains names[i]! then
       for (n, sym) in exportAttr.ext.getModuleEntries env i do
-        unless boot.contains sym do roots := roots.push n
+        unless boot.contains sym || (regionBuilders env).contains n do roots := roots.push n
   return roots
 
 end SeLe4n.Testing.NoAllocationAnalysis

@@ -17,6 +17,7 @@ import SeLe4n.Kernel.SchedContext.ReplenishAffinity
 import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
 import SeLe4n.Kernel.SchedContext.YieldLink
 import SeLe4n.Kernel.IPC.Operations.ReplyFrameInPlace
+import SeLe4n.Kernel.IPC.Operations.DonationPopAdmission
 
 /-! # D1: Thread Suspension & Resumption
 
@@ -943,6 +944,22 @@ this step writes `objects` and nothing else. -/
     | .error _ => st
   | _, _ => st
 
+/-- `returnDonationToCancelledCaller` as compiled: the held-head pop's admission
+read before its first write (`popHeldReplyHeadOrSelf`), so the pop runs with no
+refusal arm and nothing keeps the state it writes. -/
+@[inline] def returnDonationToCancelledCallerImpl (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) : SystemState :=
+  match cancelledCallerDonation? st tid tcb, st.getTcb? tid with
+  | some (scId, holder), some _ => popHeldReplyHeadOrSelf st holder scId tid
+  | _, _ => st
+
+theorem returnDonationToCancelledCallerImpl_eq (st : SystemState) (tid : SeLe4n.ThreadId)
+    (tcb : TCB) :
+    returnDonationToCancelledCallerImpl st tid tcb = returnDonationToCancelledCaller st tid tcb := by
+  unfold returnDonationToCancelledCallerImpl returnDonationToCancelledCaller
+  rcases cancelledCallerDonation? st tid tcb with _ | ⟨scId, holder⟩ <;>
+    rcases st.getTcb? tid with _ | t <;> first | rfl | exact popHeldReplyHeadOrSelf_eq _ _ _ _
+
 /-- **A property of the state and of every successful held-head pop the
 cancelled caller's loan could run is a property of the reclaim.** -/
 theorem returnDonationToCancelledCaller_elim {P : SystemState → Prop} {st : SystemState}
@@ -1071,7 +1088,7 @@ words, so a caller keeps no thread record across it. -/
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep =>
     restoreToReadyCancelled (removeFromBlockingEndpoint st tid ep) tid
   | .blockedOnReply _ =>
-    cancelReplyArmInPlace (returnDonationToCancelledCaller st tid
+    cancelReplyArmInPlace (returnDonationToCancelledCallerImpl st tid
       (waitWords state object reply)) tid reply
   | .blockedOnNotification _ =>
     restoreToReadyCancelled (removeFromNotificationWaitQueue st tid) tid
@@ -1093,7 +1110,7 @@ words, so a caller keeps no thread record across it. -/
   · rfl
   · rfl
   · rfl
-  · exact (cancelReplyArmInPlace_eq _ _ _).symm
+  · rw [returnDonationToCancelledCallerImpl_eq]; exact (cancelReplyArmInPlace_eq _ _ _).symm
   · rfl
 
 -- ============================================================================
@@ -1757,19 +1774,28 @@ noncomputable def cancelIpcBlockingMigrated (victim : SeLe4n.ThreadId) (tcb : TC
       else torn
   | none => cancelIpcBlocking st victim tcb
 
+/-- The teardown, then the settle of the context it returned, on the victim's
+three words.  Out of line and handed the core the holder ran on, so every
+pre-state read is made before the teardown's first write and nothing keeps the
+state it writes. -/
+@[noinline] def settleTornReturn (st : SystemState) (victim : SeLe4n.ThreadId)
+    (state object reply : UInt64) (scId : SeLe4n.SchedContextId) (fromCore : CoreId) :
+    SystemState :=
+  let torn := cancelIpcBlocking st victim (waitWords state object reply)
+  SchedContextOps.settleReturnedContext torn
+    (replenishHomeOfSchedContext torn scId fromCore) scId
+
 /-- `cancelIpcBlockingMigrated` on the victim's three words (`waitWords`), out of
-line, so a caller keeps no thread record across it. -/
-@[noinline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
+line, so a caller keeps no thread record across it.  The settle's test and the
+holder's core are read before the teardown (`settleTornReturn`). -/
+@[inline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
     (state object reply : UInt64) (st : SystemState) : SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim
       (waitWords state object reply) with
   | some (scId, holder) =>
-      let torn := cancelIpcBlocking st victim (waitWords state object reply)
       if donationRecipientAcceptable st victim then
-        let fromCore := determineTargetCore st holder
-        SchedContextOps.settleReturnedContext torn
-          (replenishHomeOfSchedContext torn scId fromCore) scId
-      else torn
+        settleTornReturn st victim state object reply scId (determineTargetCore st holder)
+      else cancelIpcBlocking st victim (waitWords state object reply)
   | none => cancelIpcBlocking st victim (waitWords state object reply)
 
 /-- `cancelIpcBlockingMigrated` as compiled. -/
@@ -1782,6 +1808,7 @@ line, so a caller keeps no thread record across it. -/
     @cancelIpcBlockingMigrated = @cancelIpcBlockingMigratedImpl := by
   funext victim tcb st
   unfold cancelIpcBlockingMigrated cancelIpcBlockingMigratedImpl cancelIpcBlockingMigratedWords
+    settleTornReturn
   rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **`v0.35.170`: the cores the reclaim's teardown writes a replenish queue
@@ -2006,6 +2033,18 @@ compiler runs it in `cancelUnboundHolder?`'s place
   funext stPre stPost victim tcb
   unfold cancelUnboundHolder? cancelUnboundHolderImpl
   simp only [TCB.schedContextBinding, ne_eq, SchedContextBinding.ofCodes_eq_unbound_iff]
+
+/-- `descheduleUnboundHolder` once the donation's holder is resolved: the
+holder descheduled where the teardown unbound it and left the victim bound,
+read by each thread's context word.  Handed the holder, so it reads no
+pre-state. -/
+@[inline] def descheduleIfUnbound (holder victim : SeLe4n.ThreadId) (stPost : SystemState) :
+    SystemState :=
+  match stPost.getTcb? holder, stPost.getTcb? victim with
+  | some h, some v =>
+    if h.scBindingScCode = 0 ∧ v.scBindingScCode ≠ 0 then descheduleAtPlacement stPost holder
+    else stPost
+  | _, _ => stPost
 
 /-- **`v0.35.158`**: the reclaim's deschedule step — the holder the pop unbound,
 taken off the scheduler slot the post-teardown state places it on.
@@ -2315,8 +2354,31 @@ noncomputable def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : T
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingReclaimedWords (victim : SeLe4n.ThreadId)
     (state object reply : UInt64) (st : SystemState) : SystemState :=
-  descheduleUnboundHolder st (cancelIpcBlockingMigrated victim
-    (waitWords state object reply) st) victim (waitWords state object reply)
+  match Lifecycle.Suspend.cancelledCallerDonation? st victim
+      (waitWords state object reply) with
+  | some (scId, holder) =>
+      descheduleIfUnbound holder victim
+        (if donationRecipientAcceptable st victim then
+          settleTornReturn st victim state object reply scId (determineTargetCore st holder)
+        else cancelIpcBlocking st victim (waitWords state object reply))
+  | none => cancelIpcBlocking st victim (waitWords state object reply)
+
+/-- The reclaim on the words is the reclaim on the record they spell. -/
+theorem cancelIpcBlockingReclaimedWords_eq (victim : SeLe4n.ThreadId)
+    (state object reply : UInt64) (st : SystemState) :
+    cancelIpcBlockingReclaimedWords victim state object reply st =
+      cancelIpcBlockingReclaimed victim (waitWords state object reply) st := by
+  unfold cancelIpcBlockingReclaimedWords cancelIpcBlockingReclaimed cancelIpcBlockingMigrated
+    descheduleUnboundHolder settleTornReturn
+  rw [cancelUnboundHolder?_eq_impl]
+  unfold cancelUnboundHolderImpl descheduleIfUnbound
+  rcases Lifecycle.Suspend.cancelledCallerDonation? st victim (waitWords state object reply)
+    with _ | ⟨scId, holder⟩
+  · rfl
+  · dsimp only
+    generalize (if donationRecipientAcceptable st victim = true then _ else _) = post
+    rcases post.getTcb? holder with _ | h <;> rcases post.getTcb? victim with _ | v <;>
+      first | rfl | (dsimp only; split <;> rfl)
 
 /-- `cancelIpcBlockingReclaimed` as compiled. -/
 @[inline] def cancelIpcBlockingReclaimedImpl (victim : SeLe4n.ThreadId) (tcb : TCB)
@@ -2327,8 +2389,9 @@ line, so a caller keeps no thread record across it. -/
 @[csimp] theorem cancelIpcBlockingReclaimed_eq_impl :
     @cancelIpcBlockingReclaimed = @cancelIpcBlockingReclaimedImpl := by
   funext victim tcb st
-  unfold cancelIpcBlockingReclaimed cancelIpcBlockingReclaimedImpl cancelIpcBlockingReclaimedWords
-    cancelIpcBlockingMigrated
+  unfold cancelIpcBlockingReclaimedImpl
+  rw [cancelIpcBlockingReclaimedWords_eq]
+  unfold cancelIpcBlockingReclaimed cancelIpcBlockingMigrated
   rw [cancelIpcBlocking_waitWords]; rfl
 
 /-- **WS-RR RR8.12**: with nothing donated the reclaim-complete teardown is the
@@ -2476,3 +2539,40 @@ open SeLe4n.Kernel
 export SeLe4n.Kernel (runningCoreOf?)
 
 end SeLe4n.Kernel.Lifecycle.Suspend
+
+-- ============================================================================
+-- WS-SX SX74.1: whether another core holds a thread's registers
+-- ============================================================================
+
+namespace SeLe4n.Kernel.Lifecycle.TcbRegisters
+
+open SeLe4n.Model
+open SeLe4n.Kernel.Concurrency (CoreId)
+
+/-- Whether a core of `cores` other than `c` holds thread `tid`: it is current
+there, or that core's bank still holds it.  Read off the cores' thread codes,
+so nothing is built. -/
+def heldElsewhereOver (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+    List CoreId → Bool
+  | [] => false
+  | d :: ds =>
+    (d != c && (SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) tid ||
+      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) tid)) ||
+    heldElsewhereOver st c tid ds
+
+/-- **Whether a core other than `c` holds `tid`'s registers**: the thread is
+current on it, or its bank still holds the thread. -/
+@[inline] def heldElsewhere (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) : Bool :=
+  heldElsewhereOver st c tid Concurrency.allCores
+
+/-- **Whether the suspend leaves a victim's restart PC alone** (WS-SX SX74.1):
+another core held its registers at the suspend's start (`held`, that core's
+save writes them), or the executing core still has it current once it is
+descheduled.  Read on the state the `Inactive` write applies to; a victim the
+executing core ran is off its slot there, and its saved registers, written at
+its entry, are the ones seL4's `updateRestartPC` edits. -/
+@[inline] def suspendKeepsRestartPc (held : Bool) (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) : Bool :=
+  held || SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid
+
+end SeLe4n.Kernel.Lifecycle.TcbRegisters

@@ -56,7 +56,7 @@ returned `MessageInfo` where seL4 puts it. -/
 inductive ReturnShape where
   /-- `x0 = 0` and the empty `MessageInfo` in `x1`, `x2`-`x5` untouched
   (seL4's `replyFromKernel_success_empty`, written only for a `Call`) — 37 of
-  the 45 syscalls. -/
+  the 46 syscalls. -/
   | unit
   /-- `x0` = full-width badge, `x1`-`x5` untouched (`.notificationWait`;
   seL4's `receiveSignal` writes `badgeRegister` alone). -/
@@ -120,6 +120,7 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .tcbSetIPCBuffer       => .unit
   | .tcbSetAffinity        => .unit
   | .tcbSetSpace           => .unit
+  | .tcbSetTimeoutEndpoint => .unit
   | .pageTableMap          => .unit
   | .pageTableUnmap        => .unit
   | .yield                 => .unit
@@ -135,6 +136,19 @@ def syscallReturnShape : SyscallId → ReturnShape
   | .tcbUnbindNotification => .unit
   | .mintReplyCap          => .unit
   | .vspaceUnifyInstruction => .unit
+  -- WS-SX SX77.1: the flushes return only an error code.
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .unit
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction => .unit
+  -- WS-SX SX77.1: `GetAddress` returns the frame's physical address in the
+  -- first message register (seL4's `performPageGetAddress`, message length 1),
+  -- staged in the caller's registers as `.schedContextConsumed` stages its time.
+  | .pageGetAddress => .message
+  -- WS-SX SX74.1: `ReadRegisters` returns the registers as a message (seL4's
+  -- `invokeTCB_ReadRegisters`, written only for a `Call`); the two writes
+  -- return only an error code.
+  | .tcbReadRegisters => .message
+  | .tcbWriteRegisters | .tcbCopyRegisters => .unit
   | .declassify            => .unit
   -- WS-SM SM9.A.10: the audit reads are the `.word` syscalls.
   -- `.word` rather than `.badge` for the reason the shape exists: the Rust
@@ -163,13 +177,14 @@ theorem syscallReturnShape_total (sid : SyscallId) :
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`SyscallId.all` (plan §1.3): eight syscalls return a value — the four WS-RA
-classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation
-and WS-ZA ZA6.29's yieldTo invocation. -/
+`SyscallId.all` (plan §1.3): nine syscalls return a value — the four WS-RA
+classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation,
+WS-ZA ZA6.29's yieldTo invocation and WS-SX SX77.1's GetAddress. -/
 theorem syscallReturnShape_value_returning :
     SyscallId.all.filter (fun sid => syscallReturnShape sid != .unit) =
       [.receive, .call, .notificationWait, .replyRecv,
-       .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo] := by
+       .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo,
+       .pageGetAddress, .tcbReadRegisters] := by
   decide
 
 /-- The refuted design, kept refuted (plan §3.4): a hand-maintained list of
@@ -410,7 +425,7 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_word
       if i = 0 then f.x0 else if i = 1 then f.x1 else if i = 2 then f.x2
       else if i = 3 then f.x3 else if i = 4 then f.x4 else if i = 5 then f.x5
       else rf.word i := by
-  by_cases hi : i < SeLe4n.Kernel.Architecture.trapFrameWordCount
+  by_cases hi : i < SeLe4n.Kernel.Architecture.contextWordCount
   · match i, hi with
     | 0, _ => rfl
     | 1, _ => rfl
@@ -447,8 +462,10 @@ theorem _root_.SeLe4n.RegisterFile.stageReturnFrame_word
     | 32, _ => rfl
     | 33, _ => rfl
     | 34, _ => rfl
-    | n + 35, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount; omega)
-  · have h5 : 5 < i := by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount at hi; omega
+    | 35, _ => rfl
+    | 36, _ => rfl
+    | n + 37, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.contextWordCount; omega)
+  · have h5 : 5 < i := by unfold SeLe4n.Kernel.Architecture.contextWordCount at hi; omega
     simp only [show i ≠ 0 by omega, show i ≠ 1 by omega, show i ≠ 2 by omega,
       show i ≠ 3 by omega, show i ≠ 4 by omega, show i ≠ 5 by omega, ite_false]
     rw [SeLe4n.RegisterFile.word_of_ge _ i hi, SeLe4n.RegisterFile.word_of_ge _ i hi]
@@ -1867,11 +1884,17 @@ end FaultRestartFrame
 is written by the syscall-return stager and this adds only what a restart
 reaches beyond it (`x6`, `x7`, `x30`, `pc`, `sp`).  One mechanism, so a
 change to how a frame lands in a register file cannot apply to syscall
-returns and miss fault restarts. -/
+returns and miss fault restarts.
+
+WS-SX SX74.1: the restart PC is written to `FaultIP` as well as to the program
+counter: seL4's `copyMRsFaultReply` writes the reply's `FaultIP` register and
+the `Restart` state's `activateThread` then sets `NextIP` from it
+(`setNextPC(getRestartPC)`), so the thread resumes there and a later
+`ReadRegisters` reports it. -/
 @[inline] def _root_.SeLe4n.RegisterFile.stageRestartFrame
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) : SeLe4n.RegisterFile :=
   { rf.stageReturnFrame f.returnWindow with
-    x6 := f.x6, x7 := f.x7, x30 := f.lr, pc := f.pc, sp := f.sp }
+    x6 := f.x6, x7 := f.x7, x30 := f.lr, pc := f.pc, sp := f.sp, faultIp := f.pc }
 
 /-- WS-RR RR4.16: the restart PC lands in the register file's `pc` — the
 word that decides where the thread resumes, and therefore the whole point of
@@ -1879,6 +1902,11 @@ a restart (`faultRestart_moves_pc` lifts this to the state). -/
 @[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_pc
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :
     (rf.stageRestartFrame f).pc = f.pc := rfl
+
+/-- ...and in its restart PC (`faultIp`), seL4's `FaultIP`. -/
+@[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_faultIp
+    (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :
+    (rf.stageRestartFrame f).faultIp = f.pc := rfl
 
 @[simp] theorem _root_.SeLe4n.RegisterFile.stageRestartFrame_sp
     (rf : SeLe4n.RegisterFile) (f : FaultRestartFrame) :

@@ -267,6 +267,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_preserves_ipcStateQueueConsistent,
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_tcb_forward,
   ``SeLe4n.Kernel.completeSignalArm_consumed_waitCompletionContext?_eq,
+  ``SeLe4n.Kernel.completeSignalAdmits_of_reciprocal,
   ``SeLe4n.Kernel.completeYieldFrom_ipcInvariantStage,
   ``SeLe4n.Kernel.completeYieldFrom_savedRegsKeptOffCore,
   ``SeLe4n.Kernel.consumeCallerReply_preserves_allPendingMessagesBounded,
@@ -1974,6 +1975,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.fpAccessEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_of_reset_done,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_retireUnnamed,
@@ -2040,7 +2042,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.withKernelHeapFreeBytes_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance_isSome_iff,
-  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_seven,
+  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_nine,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_push,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAll,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAllAfter_cons,
@@ -2100,8 +2102,8 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSuspendArgs_roundtrip,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs_error_of_insufficient_regs,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs_roundtrip,
-  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs_error_iff,
-  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs_roundtrip,
+  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs_error_iff,
+  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs_roundtrip,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decode_layer2_roundtrip_all,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.maskedPageMapRights_write,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.requireMsgReg_error_iff,
@@ -2748,6 +2750,7 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.waitFindsNothing_blocking,
   ``SeLe4n.Kernel.waitFrame.refl,
   ``SeLe4n.Kernel.WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger,
+  ``SeLe4n.Kernel.syscallDispatchCrossCoreStep_retype_region,
   ``SeLe4n.Kernel.WritesStage.timerTickBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.rescheduleBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.interruptBracket_ledger,
@@ -2810,7 +2813,7 @@ def recordsGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryState_preserves_bookkeepingAgrees,
   ``SeLe4n.Kernel.unknownSyscallEntryState_preserves_kernelRecordsSound,
   ``SeLe4n.Kernel.unknownSyscallEntryState_recordsStage,
-  ``SeLe4n.Kernel.vspaceUnifyInstructionPage_preserves_liveMappingsRecorded,
+  ``SeLe4n.Kernel.cacheFlushStep_preserves_liveMappingsRecorded,
   ``SeLe4n.MachineState.setRegsOnCore_physicalAddressWidth,
   ``SeLe4n.Model.SystemState.MappingStage.invExt,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_kernelRecordsSound,
@@ -3625,7 +3628,9 @@ def refusalGuarantees : List Name := [
   ``SeLe4n.Kernel.schedContextUnbindNotificationObject_of_refused,
   ``SeLe4n.Kernel.unbindNotification_of_refusalAt,
   ``SeLe4n.Kernel.vspaceMapFromFrameCap_of_freshRefusalAt,
-  ``SeLe4n.Kernel.vspaceUnifyInstructionPage_of_refused]
+  ``SeLe4n.Kernel.Architecture.vspaceFlush_of_refused,
+  ``SeLe4n.Kernel.Architecture.pageFlush_of_refused,
+  ``SeLe4n.Kernel.Architecture.pageGetAddressOnCore_of_refused]
 
 /-- Every entry, with the subsystem it is listed under. -/
 def guaranteeTheorems : List (String × Name) :=

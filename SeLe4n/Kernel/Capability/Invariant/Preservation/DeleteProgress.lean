@@ -49,11 +49,11 @@ open SeLe4n.Model
 noncomputable def objectSlotCount (st : SystemState) (x : SeLe4n.ObjId) : Nat :=
   match st.getObject? x with
   | some (.cnode cn) => cn.slotCount
-  | some (.tcb _) => 4
+  | some (.tcb _) => 5
   | _ => 0
 
 /-- **Every slot holding a capability lies below the object's slot count**
-(`objectSlotCount`): a CNode's cells, a thread's four slots. -/
+(`objectSlotCount`): a CNode's cells, a thread's five slots. -/
 theorem objectSlotCount_bound (st : SystemState) (x : SeLe4n.ObjId) :
     ∀ i : SeLe4n.Slot, st.slotCapAt ⟨x, i⟩ ≠ none → i.toNat < objectSlotCount st x := by
   intro i hi
@@ -72,7 +72,7 @@ theorem objectSlotCount_bound (st : SystemState) (x : SeLe4n.ObjId) :
     | tcb t =>
       dsimp only
       simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hi
-      by_cases h2 : i.toNat < 4
+      by_cases h2 : i.toNat < 5
       · exact h2
       · rw [dite_eq_right h2] at hi; exact absurd rfl hi
     | _ => exact absurd rfl hi

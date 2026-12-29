@@ -45,6 +45,13 @@ The tag/operand encoding **must** stay in lockstep with
           0–2 table page (PR #904, `v0.36.41`)
   tag 5 = mask interrupt line `addr` at the interrupt controller when `value`
           is `1`, unmask it when `value` is `0` (WS-ZA ZA6.32)
+  tag 6 = make the instruction side coherent with the data side for the page
+          at `addr` (`value` ignored)
+  tag 7 = zero the `value` bytes at `addr`, inside one page
+  tag 8 = clean the `value` bytes at `addr`, inside one page, to the Point of
+          Coherency (`DC CVAC`; WS-SX SX77.1)
+  tag 9 = clean and invalidate the `value` bytes at `addr`, inside one page,
+          to the Point of Coherency (`DC CIVAC`; WS-SX SX77.1)
 
 The two descriptor tags are distinct because the walker reads a descriptor by
 the **level** of the table it sits in, and bits `[1:0] = 0b11` mean a page at
@@ -117,6 +124,19 @@ inductive PhysicalWrite where
       itself (`unifyPage`).  The model performs the same write on
       `MachineState.memory` (`zeroMemoryRange`). -/
   | zeroRange (base : SeLe4n.PAddr) (bytes : UInt64)
+  /-- **WS-SX SX77.1**: clean the `bytes` bytes at `base`, all inside one page,
+      to the Point of Coherency — `seL4_ARM_Page_Clean_Data` and
+      `seL4_ARM_VSpace_Clean_Data` (seL4's `cleanCacheRange_RAM`).  It **stores
+      nothing**: a clean writes a dirty line's bytes back to memory, which
+      already reads as those bytes, so no byte any reader sees changes and the
+      model performs no memory write for it. -/
+  | cleanDataRange (base : SeLe4n.PAddr) (bytes : UInt64)
+  /-- **WS-SX SX77.1**: clean and invalidate the `bytes` bytes at `base`, all
+      inside one page, to the Point of Coherency — `CleanInvalidate_Data`, and
+      `Invalidate_Data` too (`CacheFlushOp.dataWrite`).  It stores nothing, for
+      the clean's reason: the clean writes every dirty byte back before the
+      line is dropped, so the next read sees the same bytes from memory. -/
+  | cleanInvalidateDataRange (base : SeLe4n.PAddr) (bytes : UInt64)
 
 namespace PhysicalWrite
 
@@ -130,6 +150,8 @@ namespace PhysicalWrite
   | .setInterruptMask _ _ => 5
   | .unifyPage _ => 6
   | .zeroRange _ _ => 7
+  | .cleanDataRange _ _ => 8
+  | .cleanInvalidateDataRange _ _ => 9
 
 /-- The FFI address operand. -/
 @[inline] def addr : PhysicalWrite → UInt64
@@ -141,6 +163,8 @@ namespace PhysicalWrite
   | .setInterruptMask line _ => line.toUInt64
   | .unifyPage page => page.word
   | .zeroRange base _ => base.word
+  | .cleanDataRange base _ => base.word
+  | .cleanInvalidateDataRange base _ => base.word
 
 /-- The FFI value operand. -/
 @[inline] def value : PhysicalWrite → UInt64
@@ -152,9 +176,11 @@ namespace PhysicalWrite
   | .setInterruptMask _ masked => if masked then 1 else 0
   | .unifyPage _ => 0
   | .zeroRange _ bytes => bytes
+  | .cleanDataRange _ bytes => bytes
+  | .cleanInvalidateDataRange _ bytes => bytes
 
-/-- Every tag is one of the eight the HAL decodes. -/
-theorem tag_le_seven (w : PhysicalWrite) : w.tag ≤ 7 := by
+/-- Every tag is one of the ten the HAL decodes. -/
+theorem tag_le_nine (w : PhysicalWrite) : w.tag ≤ 9 := by
   cases w <;> simp [tag]
 
 /-- **WS-BP post-landing audit (`v0.36.32`): the instruction-cache maintenance a
@@ -190,6 +216,8 @@ noncomputable def icacheMaintenance : PhysicalWrite → Option ICacheInvalidatio
   | .setInterruptMask _ _ => none
   | .unifyPage page => some (.unifyPage page)
   | .zeroRange _ _ => none
+  | .cleanDataRange _ _ => none
+  | .cleanInvalidateDataRange _ _ => none
 
 /-- **WS-BP post-landing audit (`v0.36.32`)**: a zeroing owes the clean of exactly
 the page it zeroes, then the domain-wide invalidate. -/

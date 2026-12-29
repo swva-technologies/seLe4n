@@ -306,7 +306,10 @@ private def twoThreadState : SystemState :=
         { tid := peerTid, priority := ⟨40⟩, domain := ⟨0⟩,
           spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
           ipcBuffer := SeLe4n.VAddr.ofNat 8192,
-          threadState := .Running })
+          threadState := .Running,
+          -- the restart PC the HAL records at the peer's `SVC` entry (`ELR - 4`,
+          -- seL4's `traps.S`), its saved program counter being `ELR` (0)
+          registerContext := { faultIp := 0 - 4 } })
     |>.withRunnable [callerTid]
     |>.withCurrent (some callerTid)
     |>.build
@@ -1216,7 +1219,8 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
           postFrame != preFrame)
       -- WS-SX SX45: seL4-MCS's `sendIPC` leaves the caller `Inactive` without
       -- `updateRestartPC`, so its restart PC stays the `SVC`: a resume
-      -- re-issues the call
+      -- re-issues the call.  WS-SX SX74.1: the restart PC is the one the HAL
+      -- recorded at entry (`faultIp`, `ELR - 4`), set in the fixture.
       assertBool "9g': the unanswered caller's program counter is its restart PC (its SVC)"
         ((st'.getTcb? peerTid).map (·.registerContext.pc) ==
           (twoThreadState.getTcb? peerTid).map (fun t => t.registerContext.pc - 4))

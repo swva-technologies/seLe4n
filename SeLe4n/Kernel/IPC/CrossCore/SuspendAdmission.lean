@@ -116,10 +116,12 @@ def suspendPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId) (executingCo
   if threadIsInactive st tid then st else
   let placed := placedCoreOf? st tid
   let runningCore? := runningCoreOf? st tid
+  let held := Lifecycle.TcbRegisters.heldElsewhere st executingCore tid
   let st0 := suspendTeardownState st tid
   let st1 := descheduleAt st0 tid placed
   let st2 := clearPendingStateValid st1 vtid
-  let st3 := st2.updateTcb tid fun t => { t with threadState := .Inactive }
+  let st3 := st2.updateTcb tid
+    (TCB.suspended (Lifecycle.TcbRegisters.suspendKeepsRestartPc held st2 executingCore tid))
   let st3a := releaseRemoveThread st3 tid
   let st4 := cancelYieldTo st3a tid
   suspendRescheduleState st4 (runningCore?.getD executingCore) executingCore
