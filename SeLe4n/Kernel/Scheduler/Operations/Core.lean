@@ -3232,20 +3232,28 @@ never built.  The cores are four, so the entry is picked by its index's value
 rather than by walking the list, and no index is decremented. -/
 def nthCoreSome : Nat → List (Option CoreId) → Option CoreId
   | 0, o :: _ => o
-  | 1, _ :: o :: _ => o
-  | 2, _ :: _ :: o :: _ => o
-  | 3, _ :: _ :: _ :: o :: _ => o
-  | _, _ => none
+  | k + 1, _ :: os => nthCoreSome k os
+  | _, [] => none
 
 theorem nthCoreSome_allCoresSome (v : Nat) (h : v < SeLe4n.Kernel.Concurrency.numCores) :
     nthCoreSome v allCoresSome = some ⟨v, h⟩ := by
-  have h4 : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
-  rcases v with _ | _ | _ | _ | v
-  · rfl
-  · rfl
-  · rfl
-  · rfl
-  · exact absurd h (by rw [h4]; omega)
+  have key : ∀ (L : List CoreId) (v : Nat) (hv : v < L.length),
+      nthCoreSome v (L.map some) = some L[v] := by
+    intro L
+    induction L with
+    | nil => intro v hv; simp at hv
+    | cons a L ih =>
+      intro v hv
+      cases v with
+      | zero => rfl
+      | succ k => exact ih k (by simp at hv; omega)
+  have hl : v < SeLe4n.Kernel.Concurrency.allCores.length := by
+    rw [SeLe4n.Kernel.Concurrency.allCores_length]; exact h
+  unfold allCoresSome
+  rw [key _ v hl]
+  congr 1
+  apply Fin.ext
+  simp [SeLe4n.Kernel.Concurrency.allCores]
 
 /-- WS-ZA ZA5.2: `decodeAffinity` in continuation form: the decoded affinity is
 handed to `k` (the bound core drawn from `allCoresSome`), a refusal to `err`, so
@@ -3266,7 +3274,7 @@ theorem decodeAffinityK_eq {α : Type} (v : UInt64) (k : Option CoreId → α)
   by_cases h : wordLtNat v SeLe4n.Kernel.Concurrency.numCores = true
   · have hv := (wordLtNat_iff v _).mp h
     have hs : wordToNatSmall v = v.toNat := wordToNatSmall_eq (by
-      have : SeLe4n.Kernel.Concurrency.numCores = 4 := rfl
+      have := SeLe4n.Kernel.Concurrency.numCores_lt_word32
       omega)
     simp only [h, dite_eq_left, ite_eq_left, hs, nthCoreSome_allCoresSome v.toNat hv]
   · simp only [h, Bool.false_eq_true, ↓reduceIte, ↓reduceDIte]

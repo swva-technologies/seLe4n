@@ -6843,7 +6843,7 @@ private def runReaderMultiplicityChecks : IO Unit := do
   -- The SM2.C reachable witness: a wf state with at least two readers exists,
   -- so the multiplicities above are not lock words the protocol cannot produce.
   assertBool "the SM2.C reachable multi-reader witness has ≥ 2 readers and is wf"
-    (have _h := SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity
+    (have _h := SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity (by decide)
      true)
   assertBool "…and the fixture's own 3-reader word is wf (so it is reachable-shaped)"
     (decide sharedLock.wf)

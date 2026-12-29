@@ -2729,8 +2729,8 @@ theorem refusalFieldChunkWord_toNat (s : RefusalSlot) (f : RefusalReadField) (ch
 set_option compiler.extract_closed false in
 /-- A refusal slot's three tags, packed in words, as a code. -/
 @[inline] def refusalTagsWordCode (s : RefusalSlot) : UInt64 :=
-  UInt64.ofNat s.originatingCore.val + 256 * (UInt64.ofNat s.syscall.toNat +
-    256 * UInt64.ofNat (KernelError.discriminantOfCode s.reasonCode)) + 1
+  UInt64.ofNat s.originatingCore.val + 65536 * (UInt64.ofNat s.syscall.toNat +
+    65536 * UInt64.ofNat (KernelError.discriminantOfCode s.reasonCode)) + 1
 
 theorem refusalTagsWordCode_toNat (s : RefusalSlot) :
     (refusalTagsWordCode s).toNat = refusalTagsWord (s.toRefusalWith none) + 1 := by

@@ -119,13 +119,18 @@ def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
     this one is the hardware deployment's choice (WS-SX SX53.3 part 3.7.4.12:
     the start of the upper label's dense id range, so every id stays below
     `maxObjects`) and moves only with the deployment. -/
-def rpi5UpperDomainBase : Nat := 0x7200
+def rpi5UpperDomainBase : Nat := 0x8200
 
 /-- **WS-RR RR5.1**: the per-core idle threads sit below the RPi5 domain
     boundary, so they carry the boot domain's label. -/
 theorem rpi5UpperDomainBase_clears_idle_range :
     SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores ≤
       rpi5UpperDomainBase := by
+  unfold SeLe4n.Kernel.idleThreadIdBase rpi5UpperDomainBase
+  cores_omega
+
+theorem rpi5UpperDomainBase_clear :
+    SeLe4n.Kernel.idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ rpi5UpperDomainBase := by
   decide
 
 /-- **WS-RR RR5.1**: the boot VSpace root sits below the RPi5 domain boundary. -/
@@ -210,14 +215,14 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   -- proceeds on the PE whose affinity is zero; the Cortex-A76 sets
   -- `MPIDR_EL1.MT`, so the secondaries are Aff1 = 1, 2, 3, MPIDR 0x100,
   -- 0x200, 0x300 (`rust/sele4n-hal/src/board.rs`'s `RPI5.secondary_mpidrs`).
-  coreCount := 4
-  coreCountPos := by decide
+  coreCount := SeLe4n.Kernel.Concurrency.numCores
+  coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
   -- PR #889 review round 5: the model is exactly this wide
   -- (`numCores_eq_rpi5_coreCount`), so the bound is an equality here.
-  coreCountLe := by decide
+  coreCountLe := Nat.le_refl _
   -- PR #889 review round 20: the machine the boot installs has exactly the
   -- PEs this binding declares (`rpi5MachineConfig.declaredCoreCount = 4`).
-  declaredCoreCountAgrees := by decide
+  declaredCoreCountAgrees := rfl
   -- PR #892 review round 2: the board's account selects the RAM variant — the
   -- largest of `rpi5Variants` it covers, the smallest when it covers none —
   -- and every member is the canonical configuration with its own map, so the
@@ -233,7 +238,7 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   memoryPartitionsFor := fun board =>
     SeLe4n.Platform.confinedMemoryPartitions
       (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions (rpi5VariantFor board)))
-  bootCoreId := ⟨0, by decide⟩
+  bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   -- WS-RR RR5.1: the production labeling — two mutually isolated domains
   -- split at `rpi5UpperDomainBase`, witnessed below by `rpi5LowerWitnessIndex`.
@@ -248,7 +253,9 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
     (b := rpi5UpperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
   -- PR #889 review round 5: neither witness is the canonical boot root's id
   -- (`rpi5BootVSpaceRootObjId`, `ObjId.ofNat 1`) — decided by evaluation.
-  witnessesOffBootVSpaceRoot := by decide
+  witnessesOffBootVSpaceRoot := by
+    rw [SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper rpi5UpperDomainBase_clear (by decide)]
+    decide
 
 /-- **PR #892 review round 2**: what the hardware boot installs for a board
     account, pinned — the RPi5 binding's bound configuration *is* the variant
@@ -279,7 +286,11 @@ theorem rpi5_deploymentLabeling :
 theorem rpi5_deploymentLabeling_separatedThreads :
     (SeLe4n.Platform.PlatformBinding.labeling (platform := RPi5Platform)).separatedThreads =
       some (SeLe4n.ThreadId.ofNat rpi5LowerWitnessIndex, SeLe4n.ThreadId.ofNat rpi5UpperDomainBase) := by
-  decide
+  rw [rpi5_deploymentLabeling]
+  simp [SeLe4n.Kernel.confinedLabelingContext_eq_deploymentLabelingContext,
+    SeLe4n.Kernel.deploymentLabelingContext,
+    SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper rpi5UpperDomainBase_clear (by decide)]
+  rfl
 
 /-- **WS-RR RR5.1**: every entity the boot image creates is in the boot
     domain — an index below `idleThreadIdBase` (where the canonical configs keep
@@ -302,9 +313,11 @@ theorem rpi5_deploymentLabeling_idle_lowTrusted (c : SeLe4n.Kernel.Concurrency.C
   rw [rpi5_deploymentLabeling, SeLe4n.Kernel.confinedLabelingContext]
   apply SeLe4n.Kernel.indexPartitionedLabelingContext_threadLabel_below
   have hc := c.isLt
+  have hm := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hm
   simp only [SeLe4n.Kernel.separationBoundary, rpi5UpperDomainBase, SeLe4n.Kernel.idleThreadId,
     SeLe4n.Kernel.idleThreadIdBase, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.ofNat,
-    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.val_mk] at hc ⊢
+    SeLe4n.ThreadId.val_mk] at hc ⊢
   rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
   omega
 

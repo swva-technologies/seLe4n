@@ -140,6 +140,13 @@ theorem schedCoreSegment_length_le (f : CoreId → LockKey) (cs : List CoreId) :
   rw [List.length_map]
   exact Concurrency.canonicalCores_length_le cs
 
+/-- A segment is no longer than the list of cores it was built from. -/
+theorem schedCoreSegment_length_le_list (f : CoreId → LockKey) (cs : List CoreId) :
+    (schedCoreSegment f cs).length ≤ cs.length := by
+  unfold schedCoreSegment
+  rw [List.length_map]
+  exact Concurrency.canonicalCores_length_le_list cs
+
 /-- **WS-RR RR8.12**: no cores, no segment. -/
 @[simp] theorem schedCoreSegment_nil (f : CoreId → LockKey) :
     schedCoreSegment f [] = [] := by
@@ -493,7 +500,7 @@ by coincidence.  Raising the constant is what surfaced it. -/
 theorem migrateSchedContextReplenishmentLockSet_size_le_maxLockSetSize (fromCore toCore : CoreId) :
     (migrateSchedContextReplenishmentLockSet fromCore toCore).length
       ≤ Concurrency.maxLockSetSize := by
-  rw [migrateSchedContextReplenishmentLockSet_length]; decide
+  rw [migrateSchedContextReplenishmentLockSet_length]; cores_omega
 
 -- WS-RR RR8.12 Cut C3b-i (`v0.35.167`): the two SM5.H.4 parametric footprints below
 -- arrived from the staged `Scheduler/Operations/PerCoreCbs.lean`, for the reason the
@@ -616,6 +623,6 @@ theorem setThreadCpuAffinityWithMigrationLockSet_pairwise_le_of_core_le (oldCore
 theorem setThreadCpuAffinityWithMigrationLockSet_size_le_maxLockSetSize (oldCore newCore : CoreId) :
     (setThreadCpuAffinityWithMigrationLockSet oldCore newCore).length
       ≤ Concurrency.maxLockSetSize := by
-  rw [setThreadCpuAffinityWithMigrationLockSet_length]; decide
+  rw [setThreadCpuAffinityWithMigrationLockSet_length]; cores_omega
 
 end SeLe4n.Kernel

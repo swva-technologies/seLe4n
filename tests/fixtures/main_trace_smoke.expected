@@ -169,7 +169,7 @@
 [SCB-004] budget after 4 ticks: remaining=1 preempted=false
 [SCB-005] budget exhausted: remaining=0 preempted=true
 [SCB-006] after replenishment: remaining=5 restored=true
-[IDLE-001] boot-core idle thread installed (id): 28674
+[IDLE-001] boot-core idle thread installed (id): 28998
 [IDLE-002] pre-dispatch current: none
 [IDLE-003] idle dispatchable on boot core: true
 [IDLE-004] live schedule current (folded idle dispatch): some 28674

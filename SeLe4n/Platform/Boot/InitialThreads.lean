@@ -1011,6 +1011,7 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
     cases config.bootVSpaceRoot <;> simp
   have hSplit := length_filter_add_not
     (fun x => (config.objIdRanges.map (bootIdPool S.state)).any (·.holds x)) S.state.objectIndex
+  have hNM := SeLe4n.Kernel.Concurrency.numCores_le_max
   omega
 
 /-- **WS-SX SX53.3 part 3.7.4.13: every object of the started boot has an id
@@ -1045,9 +1046,12 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
   · exact hLab _ hl
   · have hc := c.isLt
     have hv : (idleThreadId c).toObjId.toNat = idleThreadIdBase + c.val := idleThreadId_val c
+    have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
+    unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
     rw [hv]
-    unfold idleThreadIdBase maxObjects
-    unfold SeLe4n.Kernel.Concurrency.numCores at hc
+    unfold idleThreadIdBase maxObjects at *
+    have hk : c.val < 4096 := Nat.lt_of_lt_of_le hc hN
+    generalize c.val = k at hk ⊢
     omega
   · simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq
     have := hq.2
