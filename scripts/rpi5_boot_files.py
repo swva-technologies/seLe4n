@@ -271,6 +271,9 @@ def card(out: Path, firmware: Path, path: Path, tf_a: bool) -> None:
     names no armstub, so that line is the card's, not the boot files'."""
     config = (out / CONFIG_NAME).read_text()
     parse_config(config)
+    # A line appended below must not run into a last line with no newline.
+    if config and not config.endswith("\n"):
+        config += "\n"
     if tf_a:
         config += f"armstub={TF_A_ARMSTUB}\n"
     mbr = bytearray(CARD_SECTOR)
