@@ -593,8 +593,31 @@ def header_function_kinds(root: str) -> tuple[dict[str, str], list[str]]:
     problems: list[str] = []
     header = strip_asm(read(root, PRIMITIVES_HEADER))
     kinds: dict[str, str] = {}
+    # Outside the function bodies the header may emit nothing: a macro or a
+    # constant carrying a mnemonic would let a body that names no mnemonic
+    # issue one and read as `other`.
+    outside = list(header)
+    for m in _C_FUNCTION_RE.finditer(header):
+        for i in [*range(m.start("body"), m.end("body")), *range(m.start(1), m.end(1))]:
+            outside[i] = " "
+    outside_text = "".join(outside)
+    # ... and names no primitive except where it defines one: a macro naming
+    # one would carry a call into a body that names none.
+    for hit in re.finditer(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+", outside_text):
+        lineno = outside_text.count("\n", 0, hit.start()) + 1
+        problems.append(f"{PRIMITIVES_HEADER}:{lineno}: names `{hit.group(0)}` outside its definition")
+    for regex in (TLBI_MNEMONIC_RE, _DSB_RE, _ISB_RE):
+        for hit in regex.finditer(outside_text):
+            lineno = outside_text.count("\n", 0, hit.start()) + 1
+            problems.append(f"{PRIMITIVES_HEADER}:{lineno}: emits a maintenance instruction outside a primitive's body")
     for m in _C_FUNCTION_RE.finditer(header):
         body = m.group("body")
+        # A body calls no other primitive: a helper that calls a TLBI
+        # function names no mnemonic itself and would read as `other`.
+        for other in re.finditer(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+", body):
+            problems.append(
+                f"{PRIMITIVES_HEADER}: `{m.group(1)}` calls `{other.group(0)}`; a primitive "
+                f"emits its own instruction and calls no other primitive")
         found = []
         for op in TLBI_OPERATION_RE.finditer(body):
             o = op.group(1).lower()
@@ -1139,6 +1162,32 @@ def _lean_binding_name(export: str) -> str:
     return head + "".join(part.capitalize() for part in rest)
 
 
+def check_primitive_confinement(root: str) -> list[str]:
+    """No C, Rust or assembly source but the primitives header names a
+    `sele4n_prim_` function.
+
+    The compiled-code routing rule classifies a Lean extern by the header
+    functions its C text calls; a C helper elsewhere that called a TLBI
+    primitive would give a Lean extern a TLBI under a name the rule reads as
+    `other`.  Lean's own bindings are the rule's to judge, so Lean sources are
+    not scanned here."""
+    problems: list[str] = []
+    name = re.compile(r"(?<![A-Za-z0-9_])sele4n_prim_[a-z0-9_]+")
+    sources: list[tuple[str, str]] = []
+    for rel in walk(root, RUST_SRC, (".rs", ".S")):
+        text = read(root, rel)
+        sources.append((rel, strip_rust(text) if rel.endswith(".rs") else strip_asm(text)))
+    for base in C_SOURCE_ROOTS:
+        for rel in walk(root, base, (".h", ".c", ".S", ".s")):
+            if rel != PRIMITIVES_HEADER:
+                sources.append((rel, strip_asm(read(root, rel))))
+    for rel, code in sources:
+        for hit in name.finditer(code):
+            lineno = code.count("\n", 0, hit.start()) + 1
+            problems.append(f"{rel}:{lineno}: names `{hit.group(0)}`; only {PRIMITIVES_HEADER} may")
+    return problems
+
+
 def check_lean_binding_inventory(root: str) -> list[str]:
     """Every local `ffi_tlbi_*` export has its Lean binding registered."""
     expected = {_lean_binding_name(e) for e in local_ffi_exports(root)}
@@ -1282,6 +1331,7 @@ def run_checks(root: str) -> list[str]:
     problems += check_emitter_naming(root)
     problems += check_sharing_dispatcher_routing(root)
     problems += check_lean_binding_inventory(root)
+    problems += check_primitive_confinement(root)
     rust_problems, rust_used = check_rust_allowlist(root, allowed)
     problems += rust_problems
     lean_problems, lean_used = check_lean_allowlist(root, allowed)
@@ -1455,6 +1505,7 @@ CHECKS = (
     "lean_allowlist",
     "stale_entries",
     "header_kinds",
+    "primitive_confinement",
 )
 
 
@@ -2321,6 +2372,28 @@ def self_test_cases() -> int:
     two_kinds[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
         '"tlbi vae1is, %0"', '"tlbi vae1is, %0\\n\\tdsb ish"')
     cases.append(Case("a header function emits two maintenance instructions", two_kinds, True, check="header_kinds", mutation="preserving"))
+
+    header_helper = fixture()
+    header_helper[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#else", "static inline void sele4n_prim_unchecked(uint64_t op) { sele4n_prim_tlbi_vae1is(op); }\n#else")
+    cases.append(Case("a header helper calls a TLBI primitive", header_helper, True, check="header_kinds", mutation="preserving"))
+
+    header_macro = fixture()
+    header_macro[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#if defined(__aarch64__)", '#define SELE4N_FLUSH "tlbi vae1is, %0"\n#if defined(__aarch64__)')
+    cases.append(Case("a header macro carries a TLBI mnemonic", header_macro, True, check="header_kinds", mutation="preserving"))
+
+    header_alias = fixture()
+    header_alias[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace(
+        "#if defined(__aarch64__)", "#define SELE4N_FLUSH_FN sele4n_prim_tlbi_vae1is\n#if defined(__aarch64__)")
+    cases.append(Case("a header macro names a TLBI primitive", header_alias, True, check="header_kinds", mutation="preserving"))
+
+    c_helper = fixture()
+    c_helper["SeLe4n/Kernel/stray_flush.h"] = (
+        '#include "Architecture/aarch64_primitives.h"\n'
+        "static inline void stray_flush(unsigned long v) { sele4n_prim_tlbi_vae1is(v); }\n"
+    )
+    cases.append(Case("a C helper outside the header calls a TLBI primitive", c_helper, True, check="primitive_confinement", mutation="preserving"))
 
     header_local = fixture()
     header_local[PRIMITIVES_HEADER] = PRIMITIVES_HEADER_TEXT.replace("tlbi vae1is, %0", "tlbi vae1, %0")
