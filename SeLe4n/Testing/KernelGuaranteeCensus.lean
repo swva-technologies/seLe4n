@@ -2033,7 +2033,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAllAfter_cons,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.empty_bytes_size,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.size_fresh,
-  ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.size_pushWords_of_room,
+  ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.bytes_size,
   ``SeLe4n.Kernel.Architecture.ledgerCapacity_eq,
   ``SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfoWord_ok,
   ``SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfo_error_iff,
@@ -2741,7 +2741,15 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.WritesStage.unknownSyscallEntryStepState_ledger,
   ``SeLe4n.Kernel.Architecture.fpAccessStateOnCore_pending,
   ``SeLe4n.Kernel.Architecture.fpReleaseOnCore_pending,
-  ``SeLe4n.Kernel.Architecture.clearPhysicalWrites_drains]
+  ``SeLe4n.Kernel.Architecture.clearPhysicalWrites_drains,
+  ``SeLe4n.Platform.LedgerCommit.drained,
+  ``SeLe4n.Platform.LedgerCommit.handed_le,
+  ``SeLe4n.Platform.LedgerRun.drained,
+  ``SeLe4n.Platform.LedgerRun.complete,
+  ``SeLe4n.Platform.bootFromPlatformCheckedStartedFor_complete,
+  ``SeLe4n.Platform.drainedPhysicalWrites_complete,
+  ``SeLe4n.Platform.qemuVirtDeploymentBootState_complete,
+  ``SeLe4n.Platform.rpi5DeploymentBootStateAt_complete]
 
 /-- Kernel records: mapping, lender and binding records. -/
 def recordsGuarantees : List Name := [

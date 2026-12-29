@@ -419,6 +419,7 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
             return Err(DispatchError::InvalidSyscallId);
         }
 
+        let entry = crate::kernel_entry::LedgerEntry::Syscall;
         // AN9-F.2: forward to the Lean-emitted dispatcher.
         //
         // WS-SM SM5.I: serialise kernel entry.  The Lean side commits its
@@ -438,7 +439,7 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
         //
         // WS-RA: the mailbox read happens INSIDE the critical section, so the
         // frame this call returns is the frame this call's commit published.
-        crate::kernel_entry::with_kernel_entry(core, || {
+        crate::kernel_entry::with_kernel_entry(core, entry, || {
             // SAFETY: this core's own entry, inside its critical section, so
             // nothing else touches its entry-word buffer.  The entry's
             // captures then count from pair 0.
