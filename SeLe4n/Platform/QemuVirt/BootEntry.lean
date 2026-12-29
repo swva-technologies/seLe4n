@@ -68,7 +68,7 @@ theorem bootAndInitialiseQemuVirt_eq (config : PlatformConfig) :
 def bootAndInitialiseQemuVirtOrHalt (config : PlatformConfig) : BaseIO Unit := do
   match ← bootAndInitialiseQemuVirt config with
   | .ok _ => pure ()
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
     its commit (`Platform.FFI.bootAndInitialiseRPi5OrHalt_of_ok`). -/
@@ -79,42 +79,87 @@ theorem bootAndInitialiseQemuVirtOrHalt_of_ok {config : PlatformConfig} {a b c :
   rw [h]
   rfl
 
-/-- **The `virt` hardware boot's only correct call** — what
-    `lean_kernel_main_qemu_virt` (`QemuVirt.kernelMain`) is, and what
-    `SeLe4n/Testing/BootEntryContract.lean` holds that entry to.  An accepted
-    board's RAM outside the kernel's extent is mapped first, while every
-    secondary is still parked, then the deployment is installed; a refused
-    blob halts every PE. -/
-def bootAndInitialiseQemuVirtFromDtbOrHalt (blob : ByteArray) (initialObjects : List ObjectEntry) (bootVSpaceRoot : Option BootVSpaceRootEntry) :
+/-- The debug build's `virt` boot: the checked boot at the binding that keeps
+    the console (`ConsoleKept QemuVirtPlatform`), its failure handled. -/
+def bootAndInitialiseQemuVirtConsoleKeptOrHalt (config : PlatformConfig) : BaseIO Unit := do
+  match ← bootAndInitialisePlatform (ConsoleKept QemuVirtPlatform) (some completePhysicalWrites)
+      config with
+  | .ok _ => pure ()
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
+
+/-- The shipped `virt` device-tree boot: an accepted board's RAM outside the
+    kernel's extent is mapped first, while every secondary is still parked,
+    then the deployment is installed; a refused blob halts every PE. -/
+def bootAndInitialiseQemuVirtHandedOverFromDtbOrHalt (blob : ByteArray)
+    (initialObjects : List ObjectEntry) (bootVSpaceRoot : Option BootVSpaceRootEntry) :
     BaseIO Unit :=
   match qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot with
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
   | .ok config => do
       extendBootRamMap qemuVirtBootRamExtensions
       bootAndInitialiseQemuVirtOrHalt config
 
-/-- A refused blob boots nothing — every PE halts. -/
-theorem bootAndInitialiseQemuVirtFromDtbOrHalt_refused (blob : ByteArray)
-    (initialObjects : List ObjectEntry)
-    (bootVSpaceRoot : Option BootVSpaceRootEntry) (e : DeviceTreeBootRefusal)
-    (h : qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot = .error e) :
-    bootAndInitialiseQemuVirtFromDtbOrHalt blob initialObjects bootVSpaceRoot =
-      ffiFatalHaltAll := by
+/-- The debug build's `virt` device-tree boot: the same board check, at the
+    binding that keeps the console. -/
+def bootAndInitialiseQemuVirtConsoleKeptFromDtbOrHalt (blob : ByteArray)
+    (initialObjects : List ObjectEntry) (bootVSpaceRoot : Option BootVSpaceRootEntry) :
+    BaseIO Unit :=
+  match qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot with
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
+  | .ok config => do
+      extendBootRamMap qemuVirtBootRamExtensions
+      bootAndInitialiseQemuVirtConsoleKeptOrHalt config
+
+/-- **The `virt` hardware boot's only correct call** — what
+    `lean_kernel_main_qemu_virt` (`QemuVirt.kernelMain`) is, and what
+    `SeLe4n/Testing/BootEntryContract.lean` holds that entry to.  The console
+    word selects the shipped boot or the debug one, as on the Raspberry Pi 5
+    (`Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt`); any other word halts
+    every PE. -/
+def bootAndInitialiseQemuVirtFromDtbOrHalt (blob : ByteArray) (console : UInt8)
+    (initialObjects : Bool → List ObjectEntry) (bootVSpaceRoot : Option BootVSpaceRootEntry) :
+    BaseIO Unit :=
+  if console = consoleWordHandedOver then
+    bootAndInitialiseQemuVirtHandedOverFromDtbOrHalt blob (initialObjects false) bootVSpaceRoot
+  else if console = consoleWordKept then
+    bootAndInitialiseQemuVirtConsoleKeptFromDtbOrHalt blob (initialObjects true) bootVSpaceRoot
+  else
+    ffiFatalHaltAll FatalCode.consoleModeRefused
+
+/-- A console word the HAL never writes boots nothing. -/
+theorem bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused (blob : ByteArray)
+    (console : UInt8) (initialObjects : Bool → List ObjectEntry)
+    (bootVSpaceRoot : Option BootVSpaceRootEntry)
+    (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
+    bootAndInitialiseQemuVirtFromDtbOrHalt blob console initialObjects bootVSpaceRoot =
+      ffiFatalHaltAll FatalCode.consoleModeRefused := by
   unfold bootAndInitialiseQemuVirtFromDtbOrHalt
-  rw [h]
+  rw [ite_eq_right h₀, ite_eq_right h₁]
+
+/-- A refused blob boots nothing — every PE halts (the shipped word's path). -/
+theorem bootAndInitialiseQemuVirtFromDtbOrHalt_refused (blob : ByteArray)
+    (initialObjects : Bool → List ObjectEntry)
+    (bootVSpaceRoot : Option BootVSpaceRootEntry) (e : DeviceTreeBootRefusal)
+    (h : qemuVirtPlatformConfigFromDtb blob (initialObjects false) bootVSpaceRoot = .error e) :
+    bootAndInitialiseQemuVirtFromDtbOrHalt blob consoleWordHandedOver initialObjects
+        bootVSpaceRoot =
+      ffiFatalHaltAll FatalCode.deviceTreeRefused := by
+  unfold bootAndInitialiseQemuVirtFromDtbOrHalt bootAndInitialiseQemuVirtHandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- An accepted board maps its RAM and boots through the checked entry, and
-    nothing else. -/
+    nothing else (the shipped word's path). -/
 theorem bootAndInitialiseQemuVirtFromDtbOrHalt_accepted (blob : ByteArray)
-    (initialObjects : List ObjectEntry)
+    (initialObjects : Bool → List ObjectEntry)
     (bootVSpaceRoot : Option BootVSpaceRootEntry) (config : PlatformConfig)
-    (h : qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot = .ok config) :
-    bootAndInitialiseQemuVirtFromDtbOrHalt blob initialObjects bootVSpaceRoot =
+    (h : qemuVirtPlatformConfigFromDtb blob (initialObjects false) bootVSpaceRoot = .ok config) :
+    bootAndInitialiseQemuVirtFromDtbOrHalt blob consoleWordHandedOver initialObjects
+        bootVSpaceRoot =
       (do
         extendBootRamMap qemuVirtBootRamExtensions
         bootAndInitialiseQemuVirtOrHalt config) := by
-  unfold bootAndInitialiseQemuVirtFromDtbOrHalt
-  rw [h]
+  unfold bootAndInitialiseQemuVirtFromDtbOrHalt bootAndInitialiseQemuVirtHandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- An accepted configuration is the device tree's account around the caller's
     half — and the account covered this binding's RAM and devices. -/

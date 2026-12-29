@@ -83,7 +83,7 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
       decodeCSpaceMintArgs, decodeCSpaceCopyArgs, decodeCSpaceMoveArgs, decodeMintReplyCapArgs,
       decodeCSpaceDeleteArgs,
       decodeUntypedRetypeArgs, decodePageMapArgs,
-      decodeVSpaceUnifyInstructionArgs,
+      decodeCacheFlushArgs,
       decodeIrqControlGetArgs, decodeAsidControlMakePoolArgs, decodeSetPriorityArgs, decodeSetMCPriorityArgs,
       decodeSetIPCBufferArgs, decodeSetAffinityArgs,
       decodeSetSpaceArgs, decodePageTableMapArgs, truncationMinimum.eq_def, hL _ hT, bind,

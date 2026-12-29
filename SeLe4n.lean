@@ -62,6 +62,7 @@ import SeLe4n.Kernel.Architecture.TrapFrameSaveInvariant
 -- holds, so the timeout and cancellation frames RR7.14 stages are delivered.
 import SeLe4n.Kernel.Scheduler.Operations.ResumeDelivery
 import SeLe4n.Platform.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Platform.Boot
 import SeLe4n.Platform.Boot.RootServerCoverage
 import SeLe4n.Platform.Boot.BootTableCoverage
@@ -224,6 +225,7 @@ import SeLe4n.Kernel.Architecture.TlbShootdownLockSet
 -- conjunct) — mounted on `SystemState.perCoreTlb`.
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 import SeLe4n.Kernel.Architecture.TableWalk
+import SeLe4n.Kernel.Architecture.BootTranslation
 import SeLe4n.Kernel.Architecture.TableReferences
 -- WS-SM SM7.D: the per-core **instruction-cache** model — the cache-side
 -- companion of `PerCoreTlbModel`.  `IC IALLU` reaches only the executing PE,

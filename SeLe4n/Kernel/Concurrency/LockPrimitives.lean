@@ -49,15 +49,18 @@ CAS-retry lock took its refinement entry with it (30).
   proves it, and keeps the safety theorem registered under its own
   accurate description.
 * The undeployed CAS-retry lock's refinement entry went with that lock
-  (the Rust slimming PR): no kernel image linked it, and the deployed
+  (the Rust slimming PR): no kernel image linked it, and the
   lock's entries below never depended on it.
-* RR6.9 registers the **deployed** lock's refinement: `lock_bridge.rs`'s
-  pool holds `QueuedRwLock` since RR6.10, and
+* RR6.9 registered the queued reader-writer lock's refinement:
   `RwLockState.refined_by_queuedRwLock` plus
-  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` are what say that lock satisfies
-  the specification, FIFO admission included.
+  `RwLockState.waiters_hold_queuedRwLock_tickets_in_order` say that the
+  queued lock design satisfies the specification, FIFO admission included.
+  The design has no implementation: its Rust lock, which no kernel image
+  linked, was deleted (v0.38.8), and the kernel's one lock is the ticket
+  lock.  The two entries are kept as the design model's results while
+  per-object locking is undecided.
 
-The inventory serves three purposes:
+The inventory serves two purposes:
 
 1. **Documentation closure**: a single point of truth for "what does
    SM2 prove?" — referenceable from `docs/spec/SELE4N_SPEC.md §10`
@@ -66,11 +69,6 @@ The inventory serves three purposes:
    every theorem in the inventory has its `Lean.Name` recorded; a
    regression that renames or removes a theorem fails the surface
    check.
-3. **Cross-language symmetry** (`scripts/check_lock_ffi_symmetry.sh`):
-   the Rust-side `LOCK_THEOREM_COUNT = 30` constant in
-   `lock_bridge.rs` is cross-checked against `lockPrimitives.length`
-   in this module.  A regression on either side without updating the
-   other fails the symmetry script.
 
 ## Structure
 
@@ -87,13 +85,9 @@ must:
 1. Add the new theorem in its source module (e.g., `RwLock.lean`).
 2. Add an entry to `lockPrimitives` below.
 3. Update `lockPrimitives_count` to the new length.
-4. Update the Rust-side `LOCK_THEOREM_COUNT` constant in
-   `rust/sele4n-hal/src/lock_bridge.rs`.
-5. Update the `scripts/check_lock_ffi_symmetry.sh` cross-check.
 
-All four steps must happen in the same PR.  The build-script scanner
-`scan_lock_bridge_rs_intact` (in `rust/sele4n-hal/build.rs`) and the
-Tier-1 cross-language script catch partial updates.
+All three steps must happen in the same PR; `lockPrimitives_count` fails
+to build on a partial update.
 -/
 
 namespace SeLe4n.Kernel.Concurrency
@@ -229,27 +223,22 @@ def lockPrimitives : List LockPrimitiveTheorem := [
   { description := "RwLock withdrawal fairness: a cancel never increases another core's wait depth",
     identifier  := `SeLe4n.Kernel.Concurrency.rwLock_cancel_does_not_increase_wait_depth,
     category    := .rwLock },
-  -- Refinement (3) — one per deployed lock kind, plus the queued lock's
-  -- FIFO payoff.  See `Locks.TicketLockRefinement` and
+  -- Refinement (3) — the deployed ticket lock's, and the queued lock
+  -- design model's with its FIFO payoff (a model with no implementation).  See `Locks.TicketLockRefinement` and
   -- `Locks.QueuedRwLockRefinement`.
   { description := "TicketLock Rust impl refines Lean spec over traces (WS-RR RR6.14)",
     identifier  := `SeLe4n.Kernel.Concurrency.TicketLockState.refined_by_rust_ticketLock,
     category    := .refinement },
-  { description := "Deployed QueuedRwLock refines the Lean spec end to end, queue included (WS-RR RR6.9)",
+  { description := "Queued RwLock design model (no implementation) refines the Lean spec end to end, queue included (WS-RR RR6.9)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.refined_by_queuedRwLock,
     category    := .refinement },
-  { description := "Deployed QueuedRwLock admits waiters in the spec's queue order (WS-RR RR6.9)",
+  { description := "Queued RwLock design model (no implementation) admits waiters in the spec's queue order (WS-RR RR6.9)",
     identifier  := `SeLe4n.Kernel.Concurrency.RwLockState.waiters_hold_queuedRwLock_tickets_in_order,
     category    := .refinement }
 ]
 
 /-- **WS-SM SM2.D.7**: size witness — the inventory contains exactly
-    30 substantive lock-primitive theorems.
-
-    The Rust-side `LOCK_THEOREM_COUNT = 30` constant in
-    `rust/sele4n-hal/src/lock_bridge.rs` mirrors this value; the
-    cross-language symmetry script (`scripts/check_lock_ffi_symmetry.sh`)
-    verifies both sides agree. -/
+    30 substantive lock-primitive theorems. -/
 theorem lockPrimitives_count : lockPrimitives.length = 30 := by
   unfold lockPrimitives; decide
 
@@ -282,9 +271,9 @@ theorem lockPrimitives_rwLock_count :
   unfold lockPrimitives; decide
 
 /-- **WS-SM SM2.D.7**: count of refinement theorems.  Pins the
-    Lean ↔ Rust refinement bridge at 3: one per deployed lock kind
-    (TicketLock, QueuedRwLock) plus the queued lock's FIFO-admission
-    payoff (WS-RR RR6.9). -/
+    refinement entries at 3: the deployed ticket lock's, and the queued
+    reader-writer lock design model's (no implementation) with its
+    FIFO-admission payoff (WS-RR RR6.9). -/
 theorem lockPrimitives_refinement_count :
     (lockPrimitives.filter (·.category = .refinement)).length = 3 := by
   unfold lockPrimitives; decide

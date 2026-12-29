@@ -2689,9 +2689,7 @@ that the register-decode → CSpace-resolution → rights-gate → capability-bi
 → transition pipeline works, and it must fail loudly if any stage regresses.
 
 Note the capability `buildSyscallState` installs targets `⟨700⟩` — the root
-bound to ASID 2 — so the PR #845 capability binding
-(`vspaceCapAuthorizesAsid`) is satisfied.  Naming any other ASID here would now
-be rejected with `.illegalAuthority`, which is the point. -/
+bound to ASID 2 — the address space the frame capability's mapping names. -/
 private def chain28SyscallVSpaceOps : IO Unit := do
   let vsId : SeLe4n.ObjId := ⟨700⟩
   -- Distinct from the `⟨502⟩` root `buildSyscallState` always installs at ASID 1.

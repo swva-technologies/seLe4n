@@ -1786,6 +1786,14 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         48 => 36,
         49 => 54,
         50 => 53,
+        51 => 39,
+        52 => 40,
+        53 => 41,
+        54 => 48,
+        55 => 49,
+        56 => 50,
+        57 => 51,
+        58 => 52,
         _ => return None,
     };
     Some((Syscall::Call, label))
@@ -1829,7 +1837,7 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
 /// `invalidSyscallNumber`).  Held to `sele4n_types::SyscallId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
-const NO_OPERATION: u64 = 51;
+const NO_OPERATION: u64 = 59;
 
 /// `trip`, trapping as `syscall` ([`RoundTrip::issued`]).
 #[cfg(feature = "hw_target")]
@@ -27488,7 +27496,7 @@ fn dispatch_round_trip_once(
     let trapped = trapped_upper(trip);
     frame.gprs[6..31].copy_from_slice(&trapped);
     // The thread that issues the trip: the one this core runs now.
-    let caller = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let caller = crate::ffi::per_core_current_thread(core as u64);
     if let Some((buffer, words)) = trip.caps_or_badges.map(|(b, w, _)| (b, w)) {
         // The extra capabilities' addresses: written here, before every
         // dispatch of the round trip, so a setup step's CNode operation names
@@ -27600,7 +27608,7 @@ fn dispatch_round_trip_once(
         pc: frame.elr_el1,
     };
     resumed.regs.copy_from_slice(&frame.gprs[..6]);
-    let resumed_thread = crate::ffi::ffi_per_core_current_thread(core as u64);
+    let resumed_thread = crate::ffi::per_core_current_thread(core as u64);
     for (slot, word) in LAST_RESUMED_UPPER.iter().zip(frame.gprs[6..31].iter()) {
         slot.store(*word, Ordering::Relaxed);
     }

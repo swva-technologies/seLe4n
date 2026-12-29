@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.7` (`lakefile.toml`) |
+| **Package version** | `0.38.12` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -240,7 +240,10 @@ The device-tree pair was written as **interim**.  BP2.6 (§6.2.7) removed the
 Rust `/memory` walk from the boot path, so the Lean parser is the only reader of
 the blob's memory; it kept the Rust bootargs reader, whose structure walk still
 answers "is this block readable" beside the Lean parser, so the corpus and its
-gate were **retargeted** onto that question rather than retired.  The ABI and
+gate were **retargeted** onto that question rather than retired.  Since v0.38.8
+the Lean-linked image reads no command line and links neither the bootargs
+reader nor its structure walk; the walk and its corpus gate remain for the
+HAL-only image and the Lean initialization refusal probe, which still read one.  The ABI and
 boot-map pairs are permanent.
 
 ### 6.2.3 The kernel's Lean object code for the target (WS-BP BP1, v0.36.2)
@@ -462,6 +465,24 @@ no size.
   `[IMAGE_ORIGIN, BOOT_TABLE_POOL_BASE)` (since BP3.2, §6.2.8, and from the
   image origin since v0.36.36; before BP3.2, anywhere in the first gigabyte)
   and outside `[_start, __lean_heap_end)`; otherwise the boot is refused.
+- **The words are Lean's (since v0.38.8).**  The Lean-linked image
+  fills every entry of every boot table from
+  `SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord`, called through
+  the `lean_boot_table_word` export once per entry in boot Phase 2.  That is
+  before translation is enabled and before Lean's initializers run, so the
+  function takes and returns machine words only.  Building
+  `tests/BootTranslationAudit.lean` fails unless the compiled code the export
+  reaches is word arithmetic alone, with no allocation, closure, boxed value,
+  reference count or initializer-set constant; planted cases of each must be
+  refused first.  Every board fact and the image's layout are arguments, the
+  secondary stacks a base, a stride and a count, so the function holds no
+  board and no core count.  `bootTableWord_safe` proves that every word is a
+  table descriptor or a leaf that EL0 cannot execute and that is never both
+  writable and executable at EL1; `blockDescriptor_privExecuteNever` and
+  `kindOf_text` prove that only the text is executable at EL1.  The Rust
+  builder remains for the HAL-only image, which links no Lean, and as the
+  boot-table oracle's other half (`scripts/test_boot_table_oracle.sh`), which
+  holds the two equal word for word on both boards.
 - **Cache maintenance.**  `is_boot_cacheable_range` is `[IMAGE_ORIGIN, KERNEL_RESERVED_END)`
   together with the RAM BP4.6 maps after the verified parse (§6.2.12).  An
   operand outside that union fails closed.
@@ -708,13 +729,16 @@ Three boot rules changed to admit it:
   `PlatformConfig.wellFormed`'s seventh conjunct, requires every untyped inside
   a declared region of its own kind, clear of `MachineConfig.kernelReserved`,
   clear of every device the kernel itself drives (`untypedClearOfKernelDevices`
-  over `MachineConfig.kernelDevices`, since `v0.36.150`: the RPi5 binds its
-  MMIO windows `mmioRegions` — the console UART and the GIC distributor and
-  CPU interface — and the `virt` binding `qemuVirtMmioRegions`, so, as seL4's
-  boot, no device untyped is handed out over the kernel's own devices), and
-  disjoint from every other.  The deployment's RAM untypeds lie below every
-  such device (`rpi5MemoryMapForConfig_ram_below_devices`), so the clause
-  costs them nothing.  It decides the proof bridge's
+  over `MachineConfig.kernelDevices`, since `v0.36.150`, so, as seL4's boot,
+  no device untyped is handed out over the kernel's own devices), and
+  disjoint from every other.  Since v0.38.9 the shipped bindings' kernel
+  devices are the interrupt controller alone (`rpi5KernelDevices`,
+  `qemuVirtKernelDevices`): the console is handed out (§6.2.22), and only the
+  debug build's binding adds its whole page back.  The deployment's RAM
+  untypeds lie below every such device
+  (`rpi5MemoryMapForConfig_ram_below_kernelDevices`,
+  `rpi5MemoryMapForConfig_ram_below_console`), so the clause costs them
+  nothing.  It decides the proof bridge's
   `untypedRegionsDisjoint` (`PlatformConfig.wellFormed_untypedRegionsDisjoint`).
 - **The kernel's reserved extent is `[0, 0x1000_0000)` on the RPi5**, stated
   as `rpi5KernelReservedEnd`, `link.ld`'s `KERNEL_RESERVED_END` and
@@ -887,7 +911,12 @@ the boot path because its extent is the link's rather than the model's.
   reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
   then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
   stores nothing and its maintenance is the unify, which the HAL performs in
-  ledger order with the commit's other writes.
+  ledger order with the commit's other writes.  Since WS-SX SX77.1 the data
+  cache invocations record `PhysicalWrite.cleanDataRange` (tag 8, `DC CVAC`)
+  and `PhysicalWrite.cleanInvalidateDataRange` (tag 9, `DC CIVAC`), a range
+  inside one page of RAM; they store nothing either.  `Invalidate_Data` is
+  performed as a clean and invalidate, for the reasons
+  `SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean` states.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
@@ -983,11 +1012,12 @@ The kernel is one bare-metal binary, `sele4n-kernel`
   ELF entry.  The image is not position-independent, so `_start` compares its
   PC-relative address with its link-time address before writing anything and
   parks the PE (`.L_load_address_mismatch`) if a loader placed it elsewhere.
-- **A panic reports where it failed and halts the system.**  The binary's
-  `#[panic_handler]` prints the panic's `file:line:column`
-  (`uart::report_panic`) through the console's unlocked writer, since the
-  panicking core may hold the console lock, and then calls `gic::halt_all`,
-  the barrier every boot-fatal refusal in the HAL uses.  It prints no message:
+- **A panic records where it failed and halts the system.**  The binary's
+  `#[panic_handler]` writes the panic's `file:line:column` into the fatal
+  record (§6.2.22), prints it (`uart::report_panic`, through the console's
+  unlocked writer, since the panicking core may hold the console lock) only in
+  the debug build that keeps the console, and then calls `gic::halt_all`, the
+  barrier every boot-fatal refusal in the HAL uses.  It prints no message:
   rendering one is `core::fmt`'s work, which the console does not use (below).
 - **Checked as an image.**  `scripts/check_kernel_image.py`, the cross lane's
   step [7/7], checks five things of the release image.  It is an AArch64
@@ -1595,8 +1625,17 @@ internal; nothing a thread writes names one.
   (`vspaceUnmapFrameCapAdmittedAt`), and the teardown and the clear then write
   the state in place (`vspaceUnmapFrameCapPerformAt`,
   `vspaceUnmapFrameCap_eq_performAt`). Page_Map onto an entry in use answers
-  `seL4_DeleteFirst`, and `mappingConflict` is retired. Unify takes the
-  `(asid, vaddr)` decode that Unmap used to take.
+  `seL4_DeleteFirst`, and `mappingConflict` is retired.
+- **Cache maintenance and GetAddress as seL4 (WS-SX SX77.1).** The VSpace
+  root's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+  `Unify_Instruction` (labels 39–42) take a range `[start, end)` inside one
+  page of the invoked space; the frame's four (labels 48–51) take a range of
+  offsets inside the frame; `GetAddress` (label 52) answers the frame's
+  physical base in x2. Each checks in seL4 17.0.0's order with seL4's error at
+  each check (`vspaceFlush`, `pageFlush`, `pageGetAddressOnCore`), asks no
+  right of the capability, as seL4 asks none, and refuses a mapping that is
+  not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
+  window. The old right-gated `(asid, vaddr)` unify is retired.
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
@@ -1666,7 +1705,16 @@ internal; nothing a thread writes names one.
     share with. Every closure built or kept over such a value at a
     destructive position counts too, however the application was decided. Each must be
     on the pinned list (`SeLe4n/Testing/StateHoldPins.lean`), which may only
-    shrink, and each pinned entry must still have its holds behind it. A
+    shrink, and each pinned entry must still have its holds behind it. The
+    list is empty and stays empty. The last library holds came from core's
+    list and array helpers growing an array accumulator or capturing a closure
+    per element; `SeLe4n/Builders.lean` replaces `List.finRange`,
+    `Array.ofFn`, `Vector.ofFn`, `List.take`, `List.zip`, `List.zipWith` and
+    `List.flatMap` by proved-equal `@[csimp]` forms that cons onto a list the
+    loop owns or push onto one array, specialised per call site. An
+    `@[inline]` body is compiled after its call site's `@[csimp]` pass, so an
+    inline definition names the builder itself (`WordVec.ofFn` takes
+    `finRangeR`). A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
     A value whose type cannot hold the state but that is a projection of one
@@ -1754,6 +1802,70 @@ internal; nothing a thread writes names one.
     pop site). The destroy of a thread holding a lent context unbinds it, as
     `schedContext_unbindTCB` does, and never refuses
     (`cancelDonationArmOnCore_ok`).
+
+### 6.2.22 The console is a program's (Odo's need X21, decision D35; v0.38.9)
+
+A shipped kernel gives the board's console to a user program, as seL4 does
+with printing configured out (`CONFIG_PRINTING`): Odo's console drives the
+Raspberry Pi 5's debug UART.  A debug build keeps the console in the kernel,
+as before.
+
+- **One setting.**  The HAL's Cargo feature `kernel_console` is the debug
+  build.  Without it the image carries no console code at all, boot included:
+  every console macro has a release form that type-checks its arguments and
+  emits nothing.  The HAL hands the same decision to the Lean boot entry as one
+  word, `lean_entry::CONSOLE_KEPT` (`Platform.consoleWordKept` = 1,
+  `consoleWordHandedOver` = 0), and the entry boots the shipped binding on the
+  handed-over word, `ConsoleKept` of it on the kept word, and halts every PE
+  on any other (`FatalCode.consoleModeRefused`;
+  `bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused`,
+  `kernelMain_consoleRefused` on both boards).  The printing, the kernel
+  devices, the boot root, the deployment and the boot tables therefore follow
+  one value.  The Tier-4 exercisers and the refusal probe imply the feature.
+- **Generic over the board** (`Platform/Console.lean`).  A shipped binding
+  leaves the console out of `kernelDevices` and out of its boot root, and its
+  deployment gives the root task a device untyped over the console's whole
+  4 KiB page; the console's interrupt is issued through the interrupt control
+  capability like any other line.  A board names what its debug build adds
+  back through `ConsoleBinding` (the console's page, whole pages; its
+  interrupt; the boot root that maps it), and `ConsoleKept` is that debug
+  binding for any board (`keepConsole`, `keepConsole_wellFormed`).  The
+  Raspberry Pi 5 names UART10's page `0x10_7D00_1000` and INTID 153; `virt`
+  names its PL011 and INTID 33.  The device tree still declares a `0x200`
+  window, which the bridge requires as before.
+- **The untyped.**  On the Raspberry Pi 5 it is object `12` in root CNode slot
+  19 (`rpi5ConsoleUntyped`); on `virt` object `15` in slot 25.  The debug
+  deployment leaves both out, and its boot refuses any untyped over the page
+  (`rpi5ConsoleKeptInitialObjectsFor_clear_of_console`).
+- **The kernel cannot reach it.**  The kernel window is the boot tables'
+  level-1 table, shared into every thread's root, and in a release image the
+  2 MiB block holding the console is a level-3 table whose console entry is 0
+  (`BootTranslation.bootTableWord` with its `hole` argument,
+  `bootTableWord_hole`; `mmu::CONSOLE_HOLE`).  The boot-table oracle compares
+  the two builders on both settings.  A write to the page after boot faults.
+- **Fatal errors go to a record.**  `rust/sele4n-hal/src/fatal.rs` keeps two
+  records, this boot's and the previous boot's, in the `NOLOAD`
+  `.fatal_record` page of the kernel's reserved extent (symbol
+  `sele4n_fatal_record`).  Every halt writes one before it parks: the reason,
+  the core, the source location and the reason's own words (an exception's
+  `ESR`/`ELR`/`FAR`/`SPSR`, the Lean kernel's `FatalCode`, a panic's
+  location).  The first core to record wins; a later one, or a core the
+  halt SGI parks, changes nothing and prints nothing.  The boot moves a whole record to the previous
+  slot before anything can fail.  The Lean kernel stops through
+  `ffiFatalHaltAll code` and holds no text (`ffiUartPuts` is deleted).  A debug
+  build also prints the diagnostic and the previous boot's record.
+- **Checked.**  `scripts/check_kernel_image.py --console handed-over` refuses
+  a release image carrying any symbol of the HAL's console module or its
+  writer, so a print added to any path, after the hand-over or before it,
+  fails the cross lane, the archive lane and the QEMU release lane; `--console
+  kept` refuses a debug image without the writer.
+  `scripts/check_aarch64_cross_target.py` holds the lanes to both runs and
+  refuses a released image built with `kernel_console`.
+  `scripts/test_qemu_release_console.sh` boots the release image on `raspi5b`
+  and `virt` on four PEs and reads it through QEMU's monitor: the serial log
+  is empty, the fatal record holds nothing, and every PE has taken interrupts.
+  Every other QEMU lane, and the Raspberry Pi 5 bench (CI artifact
+  `rpi5-kernel-image-debug`), boots the debug image.
 
 ### 6.3 Cache Coherency & Memory Ordering Assumptions
 The seLe4n model makes the following cache coherency and memory ordering
@@ -1882,6 +1994,9 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    dispatches `bring_up_secondaries_with_limit` (SM1.D.6 limit-aware
    variant).  **Default from v0.32.142 is `smp_enabled=true
    smp_max_cores=4`; operators opt OUT via the kernel command line.**
+   **Since v0.38.8 the Lean-linked image takes `CmdlineConfig::default()`
+   and reads no command line**: both options could only halt its boot at
+   the Phase-7 topology refusal, so they remain on the HAL-only image.
    Maintainer decision #7 puts SMP on by default at v1.0.0 "once SM5
    lands", and SM5.I — serialising kernel entry — landed at v0.32.142,
    so the precondition is met.  It was `false` from v0.32.136 to
@@ -1928,7 +2043,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `cargo check` stops before code generation and reported all four
    sites clean.
    SM1.F adds the GICD_SGIR-based SGI primitive surface
-   (`gic::send_sgi`, `send_sgi_to_self`, `send_sgi_to_all_but_self`)
+   (`gic::send_sgi`, `send_sgi_to_all_but_self`; a self-only variant
+   went at v0.38.8 with nothing calling it)
    plus the `register_sgi_handler` / `dispatch_sgi` handler-table
    infrastructure; each send-SGI variant emits `dsb ish` BEFORE
    the GICD_SGIR write per ARM ARM B2.7.5, pinned by the
@@ -1951,7 +2067,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    entry vector to this function); per-core IRQ priority masking
    documentation (GICC_PMR per-core banking + DAIF.I per-PE
    scoping); per-core idle-wait primitives at three layers
-   (`cpu::idle_wait` / `ffi_idle_wait` / `Concurrency.idleWait`);
+   (removed at v0.38.8: the idle path never called them);
    new `per_cpu_stats.rs` module with cache-line aligned
    `PerCpuStats` cohabiting six AtomicU64 counters
    (`irq_count`, `timer_tick_count`, `sgi_count`,
@@ -2219,12 +2335,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      load on `rwLockStateOf base` in the execution's derived
      trace, and the store happens before the load.  It replaced
      the event-level `rwLock_release_acquire_pairing_read`.
-     `LockBridge.lean` §2b places every ticket lock and RwLock
-     handle at its own memory locations
-     (`ticketLock_locations_disjoint`,
-     `rwLock_location_injective`,
-     `ticketLock_rwLock_locations_disjoint`, SX55.4), so the
-     ordering of one instance says nothing about another's.
+     The location-disjointness theorems for the lock FFI handles
+     (SX55.4) went with those handles at v0.38.8.
    * `rwLock_wf_invariant` — wf preserved by every kernel-facing
      transition (`tryAcquireRead`, `releaseRead`,
      `tryAcquireWrite`, `releaseWrite`, `cancel`).  Aggregates
@@ -2281,19 +2393,22 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    it from the deployed pool, and it was deleted, bridge included,
    once no kernel image linked it.
 
-   *The deployed lock has its own bridge, and it is a FIFO one.*
-   `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]` as of v0.34.50, so
-   the lock the kernel runs is the ticket-FIFO implementation.
-   `SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement` relates
-   it to the spec with `queuedSim`, which adds what the FIFO spec
+   *The queued lock is a design model with no implementation.*  No
+   kernel runs a reader-writer lock: every entry runs under the one
+   kernel-entry ticket lock.  The Rust ticket-FIFO `QueuedRwLock` that
+   the refinement below was written against sat in a lock pool that
+   no kernel image linked, and was deleted at v0.38.8 with the pool,
+   its oracle and its model-checking lanes; the Lean model and its
+   proofs are kept as the design of per-object locking, which is
+   undecided.  Everything below about the lock's words describes the
+   model.  `SeLe4n.Kernel.Concurrency.Locks.QueuedRwLockRefinement`
+   relates it to the spec with `queuedSim`, which adds what the FIFO spec
    is *about*: the abstract `waiters : List (CoreId × AccessMode)`
    against the half-open ticket interval
    `[now_serving, next_ticket)`, in order, under a ghost ledger
    pinned to the machine words by `QueuedTicketWf`.  The capstones
    are `RwLockState.refined_by_queuedRwLock` and
-   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`; they were proved **before**
-   the pool was repointed, so no released version carried an
-   unrefined core lock.
+   `RwLockState.waiters_hold_queuedRwLock_tickets_in_order`.
 
    *The relation represents the holders, and the no-ops are derived.*
    `QueuedRwLock` keeps one held word per core (PR #890 review
@@ -2338,11 +2453,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    hypothesis and consulted the relation nowhere.  The queued
    core's re-acquisition is the `acquireRead_queued` /
    `acquireWrite_queued` block; `cancel` has three shapes decided
-   by the words.  `per_core_state_matrix` pins every per-core entry
-   point in every state, and `build.rs` holds that matrix's list to
-   the lock's `pub fn`s taking `core_id` and pins, for all twelve,
-   that the words are loaded before the first shared write within
-   the entry point's own brace-matched body.
+   by the words.
 
    **Axiom budget for SM2.C**: 0 Lean axioms, 0 sorries.
    `RwLock.lean` ~2300 LoC at SM2.C.
@@ -2351,7 +2462,10 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    FFI bridge and integration layer.  Closes the fourth sub-phase
    of SM2 with all 8 sub-tasks landed.  See
    `docs/dev_history/planning/SMP_VERIFIED_LOCK_PRIMITIVES_PLAN.md` §5.4 for
-   the full plan.
+   the full plan.  The FFI layer and the Rust bridge described here
+   were removed at v0.38.8, with nothing in any kernel image using
+   them (see **Removed at v0.38.8** at the end of this item); the
+   refinement bridges and the aggregator stay.
 
    **Lean FFI layer** (`SeLe4n/Platform/FFI.lean` + new
    `SeLe4n/Kernel/Concurrency/LockBridge.lean`):
@@ -2387,8 +2501,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
      4]`, `STATIC_RW_LOCK_POOL: [QueuedRwLock; 4]`) sized to match
      `PlatformBinding.coreCount = 4` so cross-core tests can
      exercise one lock per core.  The reader-writer pool is the
-     **ticket-FIFO** `QueuedRwLock` as of v0.34.50 (WS-RR RR6.10),
-     so the deployed lock is the one the Lean FIFO spec describes;
+     **ticket-FIFO** `QueuedRwLock` as of v0.34.50 (WS-RR RR6.10);
      `build.rs` pins the element type.  The four `rw_lock_*`
      helpers pass the executing PE's id
      (`per_cpu::current_core_id_from_tpidr()`), which the ticket
@@ -2448,8 +2561,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `TicketLockState.callerContract` states the operations the
    bridge covers, `ticketBlock_respects_contract` proves every
    shape is inside it, and `ListTicketBlocks_contractTrace` every
-   admitted trace.  The deployed `QueuedRwLock` alone implements
-   the spec's no-ops as branches, because the two-phase-locking
+   admitted trace.  The queued lock design alone models the spec's
+   no-ops as branches, because the two-phase-locking
    unwind relies on them there.
 
    **WS-LC LC2 — the ticket lock's withdrawal** (MODULE
@@ -2477,10 +2590,10 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    is restated over live entries: the `i`-th waiter is the `i`-th
    live entry, which is what FIFO is about.
 
-   **WS-LC LC3 — the deployed withdrawal** (MODULE
-   `rust/sele4n-hal/src/queued_rw_lock.rs`, v0.34.53): the
-   ticket-FIFO lock the kernel actually instantiates carries the
-   withdrawal the refinement above describes.  `acquire_read` and
+   **WS-LC LC3 — the withdrawal in the lock design** (v0.34.53;
+   the Rust lock was deleted at v0.38.8 and this describes the
+   modelled lock): the ticket-FIFO lock carries the withdrawal the
+   refinement above describes.  `acquire_read` and
    `acquire_write` remain the *fused* spellings — one call takes a
    ticket and spins to completion, so there is no instant at which
    a caller holds an abandonable ticket.  A caller that may have to
@@ -2582,7 +2695,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    arms promote *from* the wait queue, so under release-first a
    core still queued when its own release runs can be promoted
    into a holder slot the withdrawal has already passed.  The
-   first identity is the deployed lock's and not only the spec's
+   first identity is the modelled lock's and not only the spec's
    since PR #890 review round 2: `QueuedRwLock`'s held word makes a
    non-holder's `release_*` return before it touches the state
    word, and since the class closure behind rounds 2 and 3 its
@@ -2648,8 +2761,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    typed `LockPrimitiveTheorem` list aggregating **30** SM2
    theorems (1 memory-model + 9 TicketLock + 17 RwLock + 3
    refinement) with size + per-category count + NoDup witnesses.
-   The three refinement entries are one per deployed lock kind —
-   TicketLock, `QueuedRwLock` — plus the queued lock's
+   The three refinement entries are the deployed ticket lock's and
+   the queued lock design model's (no implementation) with its
    FIFO-admission payoff.  WS-RR RR6.24 also
    repointed the R-10 aggregator entry at the theorem that proves
    writer *liveness* (`rwLock_writer_liveness`: admission under
@@ -2677,64 +2790,17 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    reader's three cycle-denominated admission bounds, with the two
    ordering theorems in the pairing lemmas' places.  Deleting the
    undeployed CAS-retry lock took its refinement entry with it (30).
-   Cross-language symmetry: the
-   Rust-side `LOCK_THEOREM_COUNT = 30` constant in
-   `lock_bridge.rs` is enforced equal via
-   `scripts/check_lock_ffi_symmetry.sh` (wired into Tier 0
-   hygiene).
-
-   **SM2.D.5 cross-language symmetry**:
-   `scripts/check_lock_ffi_symmetry.sh` verifies:
-   1. Every expected FFI symbol is declared on the Lean side
-      (`@[extern "ffi_*"]`).
-   2. Every expected FFI symbol is exported on the Rust side
-      (`#[no_mangle] pub extern "C"`).
-   3. Every expected FFI symbol has a corresponding helper in
-      `lock_bridge.rs`.
-   4. The Lean `lockPrimitives_count` value matches the Rust
-      `LOCK_THEOREM_COUNT` constant.
-   5/6. Bidirectional orphan detection (no Rust export without
-      a matching Lean declaration; no Lean declaration without
-      a matching Rust export).
-   Plus two `build.rs` scanners
-   (`scan_lock_bridge_rs_intact`,
-   `scan_ffi_rs_exposes_lock_ffi_exports`) catch the
-   single-file case at elaboration time.
-
-   **Test coverage**: 36 SM2.D Rust tests (24 handle/layout
-   decoder + 9 FFI export pass-through + 3 cross-thread
-   serialization tests on slot 3); 80+ Lean surface anchors
-   in `tests/SmpSurfaceAnchors.lean`; 25+ decidable examples
-   plus ~35 runtime structural assertions across
-   `tests/LockBridgeSuite.lean` and `tests/SmpSurfaceAnchors.lean`.
-   Zero clippy warnings.  Stress-tested 10/10 runs of
-   `cargo test sm2d8` without flakiness; 10/10 runs of
-   `cargo test sm2d` (full SM2.D set) without flakiness.
-
-   **Audit-pass-1 refinements** (HIGH/MEDIUM/LOW):
-   - **HIGH (encapsulation)**: replaced raw-pointer `repr(C)`
-     cast with public `TicketLock::peek_*` accessors.
-   - **MEDIUM (32-bit truncation defense)**: bound checks in
-     `u64` space before `as usize` cast.
-   - **MEDIUM (test concurrency)**: unified
-     `LOCK_TRACE_TEST_MUTEX` across `lock_bridge::runtime_tests`
-     and `crate::ffi::tests` (was: distinct mutex instances
-     racing on shared pool slots).
-   - **HIGH (refinement-theorem aliasing)**: implemented
-     the missing F-01 `TicketLockState.refined_by_rust_ticketLock` theorem
-     in NEW MODULE `Locks/TicketLockRefinement.lean` (per
-     the implement-the-improvement rule); removed the
-     LockPrimitives alias.
-   - **LOW (cross-language symmetry)**: bidirectional orphan
-     checks added to `check_lock_ffi_symmetry.sh`.
-
-   **Audit-pass-2 refinements**: added 6 missing
-   `*Count_eq_ffi` marker theorems for SM2.D.4 trace-counter
-   accessors (symmetry with SM2.D.1/2 pass-through markers).
-
-   **Axiom budget for SM2.D**: 0 Lean axioms, 0 sorries.
-   `LockBridge.lean` ~552 LoC; `LockPrimitives.lean` ~252 LoC;
-   `TicketLockRefinement.lean` ~257 LoC.
+   **Removed at v0.38.8.**  The Lean lock FFI layer (`LockBridge.lean`,
+   its 16 externs, typed handles, RAII combinators and the handles'
+   location-disjointness theorems), the Rust bridge (`lock_bridge.rs`,
+   both static pools and their exports), the cross-language symmetry
+   script and its `build.rs` scanners are gone: no kernel image linked
+   any of them, and the kernel's one lock, `KERNEL_ENTRY_LOCK`, is a
+   `TicketLock` the Rust entry path takes directly.  That lock is held
+   to its Lean model by `scripts/test_ticket_lock_oracle.sh`, which
+   drives the real `TicketLock` and a fold of `TicketLockState` over
+   the same traces (contended shapes, the counter wraparound, a
+   planted wrong trace that must diverge), in Tier 2 and CI.
 
    **Items deferred past v1.0.0 with correctness impact**: NONE.
 
@@ -8161,10 +8227,10 @@ Every kernel object has a decidable well-formedness predicate:
   only child ids the array holds a slot for (`ObjectStore.fits`), every other
   store rewrites an id the table already holds (`storeObjectPresent`, whose
   compiled form has no new-id arm, and `rewriteObject`, compiled to
-  `insertNoResize`), and the store's object count is a ghost
-  (`ObjectStore.countGhost`).
-  `invExt` keeps its name as the store's well-formedness (its count is the
-  number of stored objects).  The Robin Hood table remained only as the per-root
+  `insertNoResize`), and the store keeps no object count: `ObjectStore.count`
+  is the number of stored objects, a noncomputable view over the slots.
+  `invExt` keeps its name as the store's well-formedness, and every store
+  satisfies it by definition (`ObjectStore.invExt_holds`).  The Robin Hood table remained only as the per-root
   mapping maps, which 3.8 retired; the library itself (`SeLe4n/Kernel/RobinHood/`,
   its list bridge and its suite) is deleted at `v0.37.198`, no kernel state
   holding one.
@@ -9005,11 +9071,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `v0.36.148` the reset posted these rounds for the roots it retired.  A PE servicing a round, on the precise path and on the
   self-service path, installs the kernel's boot tables in `TTBR0_EL1` before it
   acknowledges whenever an operand retires the ASID that register carries
-  (`shootdown::op_retires_translation`, `evict_translation_for`); since
-  `v0.38.7` the initiating PE follows the same rule, through the same function
-  (`leave_retired_translation`), before its own `TLBI ASIDE1IS` and its
-  broadcast lane flushes, because its own `TTBR0_EL1` still names the root its
-  syscall retired until the final restore; and the
+  (`shootdown::op_retires_translation`, `evict_translation_for`), and the
   initiator's wait completes inside the kernel-entry bracket, so no later carve
   can hand the retired root's table page out while a PE still walks it.  Since
   `v0.38.2` a full flush retires every ASID, as do the fallbacks for an
@@ -9536,7 +9598,9 @@ a null `excaprefs[0]`.
 | `cspaceDelete`, `cspaceRevoke` | 1 | `decodeCNodeInvocation`, `length < 2` |
 | `untypedRetype` | 6 | `decodeUntypedInvocation`, `length < 6` |
 | `vspaceMap` | 3 | `decodeARMFrameInvocation`, Map `length < 3` or no extra capability |
-| `vspaceUnmap`, `vspaceUnifyInstruction` | 2 | `decodeARMFrameInvocation`, Unify `length < 2` |
+| `vspaceUnmap` | 2 | `decodeARMFrameInvocation`, `length < 2` |
+| `vspaceCleanData`, `vspaceInvalidateData`, `vspaceCleanInvalidateData`, `vspaceUnifyInstruction` | 2 | `decodeARMVSpaceRootInvocation`, `length < 2` |
+| `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`, `pageUnifyInstruction` | 2 | `decodeARMFrameInvocation`, `length < 2` |
 | `pageTableMap` | 2 | `decodeARMPageTableInvocation`, `length < 2` or no extra capability |
 | `tcbSetPriority`, `tcbSetMCPriority`, `tcbSetIPCBuffer`, `tcbSetAffinity` | 1 | `decodeSetPriority` / `decodeSetMCPriority` / `decodeSetIPCBuffer`, `length < 1` |
 | `tcbSetSpace` | 2 | MCS `decodeSetSpace`, `length < 2` or fewer than three extra capabilities |
@@ -9676,7 +9740,8 @@ seLe4n extension: it sits after the type and before the length.
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `lifecycleRetypeAuthority` asks only that the capability name the untyped) | none |
 | `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
-| `vspaceUnifyInstruction` | `decodeARMFrameInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
+| the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
+| the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `tcbSuspend`, `tcbResume`, `tcbSet*`, `tcbBindNotification`, `tcbUnbindNotification` | `decodeTCBInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `schedContextBind` | `decodeSchedContext_Bind` | lookup, type, length (no right, as seL4, of the context or of the thread or notification it binds) | none |

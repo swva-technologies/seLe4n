@@ -110,25 +110,24 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Platform.Boot.bootFromPlatform_pendingIcacheMaintenance_eq
 #check @SeLe4n.Kernel.pendingIcacheMaintenance_write_preserves_projection
 
--- SM7.D the user-facing code-publication path (`.vspaceUnifyInstruction`):
-#check @unifyTargetPaddr
-#check @unifyTargetPaddr_of_mapped
-#check @vspaceUnifyInstructionPage
-#check @vspaceUnifyInstructionPage_asid_unbound
-#check @vspaceUnifyInstructionPage_unmapped
-#check @vspaceUnifyInstructionPage_ok
-#check @vspaceUnifyInstructionPage_frame
-#check @vspaceUnifyInstructionPage_records_unify
-#check @vspaceUnifyInstructionPage_invalidates_all_cores
-#check @vspaceUnifyInstructionPage_preserves_icacheCoherent_perCore
-#check @vspaceUnifyInstructionPage_preserves_tlbInvalidationConsistent_perCore
+-- SX77.1 seL4's cache maintenance (`vspaceFlush`, `pageFlush`) and GetAddress:
+#check @vspaceFlush
+#check @pageFlush
+#check @pageGetAddressOnCore
+#check @CacheFlushStep.frame
+#check @CacheFlushStep.pending
+#check @CacheFlushStep.icacheCoherent_perCore
+#check @CacheFlushStep.tlbInvalidationConsistent_perCore
+#check @vspaceFlush_step
+#check @pageFlush_step
 #check @ICacheInvalidation.unifyPage_opTag
 #check @ICacheInvalidation.unifyPage_toPaddr
 #check @ICacheInvalidation.unifyPage_covers_ivauPage
 #check @icacheLineMatches_unifyPage
-#check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceUnifyInstruction_delegates
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs
-#check @SeLe4n.Kernel.Concurrency.lockSet_vspaceUnifyInstruction
+#check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceFlush_delegates
+#check @SeLe4n.Kernel.dispatchWithCapChecked_pageFlush_delegates
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
+#check @SeLe4n.Kernel.Concurrency.lockSet_vspaceFlush
 #check @SeLe4n.Kernel.Concurrency.lockSet_consistent_vspaceUnifyInstruction
 
 -- SM7.D.2 the data-side dual: the clean-to-PoU obligation + its tripwire:
@@ -284,7 +283,6 @@ open SeLe4n.Kernel.Concurrency
 #check @SeLe4n.Kernel.OffSchedulerAgrees.perCoreICache
 #check @SeLe4n.Platform.Boot.bootFromPlatform_perCoreICache_eq
 #check @SeLe4n.Kernel.perCoreICache_write_preserves_projection
-#check @SeLe4n.Platform.FFI.ffiIcIalluIs
 #check @SeLe4n.Platform.FFI.ffiIcMaintenance
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast
 #check @SeLe4n.Platform.FFI.icMaintenanceBroadcast_iallu_encoding
@@ -803,67 +801,105 @@ private def runCodeWriteObligationChecks : IO Unit := do
      (bootImageIcacheOp imageBase imageSize).toSize == UInt64.ofNat imageSize)
 
 -- ----------------------------------------------------------------------------
--- §3.12  SM7.D — the user-facing code-publication path
---         (`.vspaceUnifyInstruction`, seLe4n's Page_Unify_Instruction).
+-- §3.12  WS-SX SX77.1 — seL4's cache maintenance on the VSpace root
+--         (`Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data`,
+--         `Unify_Instruction`) and on a frame, and `GetAddress`.
 -- ----------------------------------------------------------------------------
 
-private def unifyDecoded : SyscallDecodeResult :=
+/-- The page's first word, as the range's start. -/
+private def flushStart : UInt64 := vaddrPage.toNat.toUInt64
+
+private def flushDecoded (sid : SyscallId) (start stop : UInt64) : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 2, extraCaps := 0, label := 0 },
-    syscallId := .vspaceUnifyInstruction,
-    msgRegs := #[SeLe4n.RegValue.ofNat 5, SeLe4n.RegValue.ofNat vaddrPage.toNat] }
+    syscallId := sid,
+    msgRegs := #[⟨start⟩, ⟨stop⟩] }
+
+/-- The compiled address-space flush, as the dispatch runs it
+(`vspaceFlush_of_admitted`, `vspaceFlush_of_refused`). -/
+private def vspaceFlushRun (op : CacheFlushOp) (r : SeLe4n.ObjId) (s e : UInt64)
+    (st : SystemState) : Except KernelError (Unit × SystemState) :=
+  if vspaceFlushAdmittedAt op r s e st then .ok ((), vspaceFlushPerformAt op r s e st)
+  else .error (vspaceFlushRefusalAt op r s e st)
+
+/-- The compiled frame flush (`pageFlush_of_admitted`, `pageFlush_of_refused`). -/
+private def pageFlushRun (op : CacheFlushOp) (f : SeLe4n.ObjId) (m : Capability)
+    (s e : UInt64) (st : SystemState) : Except KernelError (Unit × SystemState) :=
+  if pageFlushAdmittedAt op f m s e st then .ok ((), pageFlushPerformAt op f s e st)
+  else .error (pageFlushRefusalAt op f m s e st)
+
+/-- The compiled GetAddress (`pageGetAddressOnCore_of_admitted`, `_of_refused`). -/
+private def getAddressRun (f : SeLe4n.ObjId) (c : CoreId) (st : SystemState) :
+    Except KernelError SystemState :=
+  if pageGetAddressAdmitted st f c then .ok (pageGetAddressPerform st f c)
+  else .error (pageGetAddressRefusal st c)
 
 private def runUnifyInstructionChecks : IO Unit := do
-  IO.println "-- §3.12 SM7.D `.vspaceUnifyInstruction` (code publication)"
-  -- ABI: the syscall is in the modeled set at discriminant 29, with the
-  -- write-right authority the dispatch gate enforces.
-  assertBool "the syscall encodes to 29 and round-trips"
+  IO.println "-- §3.12 SX77.1 seL4's cache maintenance and GetAddress"
+  assertBool "the unify keeps discriminant 29, at seL4's label 42"
     (SyscallId.vspaceUnifyInstruction.toNat == 29 &&
-      SyscallId.ofNat? 29 == some .vspaceUnifyInstruction)
-  -- Stated as a RELATION rather than a literal: the count moves whenever a
-  -- syscall is added (SM8.C took it to 31, SM9.A to 33), and what this group
-  -- needs is that 29 is inside the modeled set — which a literal cannot say and
-  -- which is why the label above it had already drifted to "30".
-  assertBool "…and 29 is inside the modeled set, so the discriminant is in range"
-    (SyscallId.vspaceUnifyInstruction.toNat < SyscallId.encodingBound)
-  assertBool "unify requires the write right"
-    (syscallRequiredRight .vspaceUnifyInstruction == some .write)
-  -- The operand encodes to FFI tag 2 (the full D→I sequence), distinct from a
-  -- bare page invalidate: dropping to `ivauPage` would silently lose the clean.
+      SyscallId.ofNat? 29 == some .vspaceUnifyInstruction &&
+      SyscallId.vspaceUnifyInstruction.label? == some 42)
+  assertBool "no cache operation and no GetAddress asks a capability right, as in seL4"
+    ([SyscallId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+      .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
+      .pageCleanInvalidateData, .pageUnifyInstruction, .pageGetAddress].all
+      fun sid => syscallRequiredRight sid == none)
   assertBool "the unify operand encodes to op tag 2 carrying the page base"
     ((ICacheInvalidation.unifyPage paddrPage).toOpTag == 2 &&
      (ICacheInvalidation.unifyPage paddrPage).toPaddr == 0x2000)
-  -- Fail-closed paths: an unbound ASID and an unmapped address are rejected,
-  -- so the operation cannot be used to maintain memory the caller has no
-  -- mapping for.
   let st0 := cacheState []
-  assertBool "an unbound ASID is rejected (asidNotBound)"
-    (match vspaceUnifyInstructionPage (SeLe4n.ASID.ofNat 99) vaddrPage st0 with
-      | .error .asidNotBound => true | _ => false)
-  assertBool "an unmapped address is rejected (translationFault)"
-    (match vspaceUnifyInstructionPage asid5 vaddrPage st0 with
-      | .error .translationFault => true | _ => false)
-  -- The success path.  Note the mapping is deliberately **not** executable —
-  -- the operation exists for the writer publishing code through a data
-  -- mapping, so gating it on execute would make it useless.
+  -- seL4's refusals, in its order.
+  assertBool "an empty range is InvalidArgument 1"
+    (match vspaceFlushRun .clean udVsp flushStart flushStart st0 with
+      | .error (.invalidArgument 1) => true | _ => false)
+  assertBool "a range past the user window is IllegalOperation"
+    (match vspaceFlushRun .clean udVsp 0 (cacheFlushUserTop + 1) st0 with
+      | .error .illegalState => true | _ => false)
+  assertBool "an object that is no VSpace root is InvalidCapability 0"
+    (match vspaceFlushRun .clean udCn flushStart (flushStart + 64) st0 with
+      | .error (.invalidCapability 0) => true | _ => false)
+  -- seL4: "there can't be any stale cached data" for an unmapped page.
+  assertBool "an unmapped page succeeds with nothing done"
+    (match vspaceFlushRun .cleanInvalidate udVsp flushStart (flushStart + 64) st0 with
+      | .ok ((), st') => SeLe4n.Testing.pendingWrites st' == SeLe4n.Testing.pendingWrites st0
+      | _ => false)
+  -- The success paths, on a writable, cacheable, non-executable page: the
+  -- writer publishing code holds the data mapping.
   match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
       { read := true, write := true, execute := false, user := true,
         cacheable := true } st0 with
   | .error _ => assertBool "the scenario maps a writable (non-executable) page" false
   | .ok ((), stMapped) => do
+    assertBool "a range crossing the page's end is RangeError to its last byte"
+      (match vspaceFlushRun .clean udVsp (flushStart + 0xFC0) (flushStart + 0x1040) stMapped with
+        | .error (.rangeError s e) => s == flushStart + 0xFC0 && e == flushStart + 0xFFF
+        | _ => false)
+    assertBool "a clean records the range's clean, at the page plus the offset"
+      (match vspaceFlushRun .clean udVsp (flushStart + 0x40) (flushStart + 0x80) stMapped with
+        | .ok ((), st') => SeLe4n.Testing.pendingWrites st' ==
+            SeLe4n.Testing.pendingWrites stMapped ++
+              [.cleanDataRange (SeLe4n.PAddr.ofNat 0x2040) 0x40]
+        | _ => false)
+    assertBool "an invalidate records a clean and invalidate (no store is lost)"
+      (match vspaceFlushRun .invalidate udVsp flushStart (flushStart + 0x40) stMapped with
+        | .ok ((), st') => SeLe4n.Testing.pendingWrites st' ==
+            SeLe4n.Testing.pendingWrites stMapped ++
+              [.cleanInvalidateDataRange (SeLe4n.PAddr.ofNat 0x2000) 0x40]
+        | _ => false)
     -- Every core holds a stale line from a previous incarnation of the frame.
     let staleLine : ICacheLine :=
       { asid := asid5, vaddr := vaddrPage, paddr := paddrPage, perms := permsExec }
     let stAll := (Board.cold stMapped).fetchAll staleLine
     assertBool "the pre-state holds a stale line on all four cores"
       (allCores.all fun c => (stAll.linesOn c).contains staleLine)
-    match vspaceUnifyInstructionPage asid5 vaddrPage stAll.st with
+    match vspaceFlushRun .unify udVsp flushStart (flushStart + 0x40) stAll.st with
     | .error _ => assertBool "unify commits on a writable mapping" false
     | .ok ((), post) => do
       let stPost := (stAll.fill core1 asid5 vaddrPage).maintainedBy post
       assertBool "after unify NO core retains a line for the page"
         (allCores.all fun c => !((stPost.linesOn c).contains staleLine))
-      assertBool "unify records the page's unify on the physical-write ledger (not a bare invalidate)"
+      assertBool "unify records the page's unify on the physical-write ledger"
         (SeLe4n.Testing.pendingWrites post ==
           SeLe4n.Testing.pendingWrites stAll.st ++ [.unifyPage paddrPage])
       assertBool "and leaves the instruction-cache ledger as it was"
@@ -875,35 +911,53 @@ private def runUnifyInstructionChecks : IO Unit := do
         (Board.coherent stPost)
       assertBool "the post-state satisfies the 13th conjunct"
         (Board.sound stPost)
-    -- The live dispatch: CSpace cap resolution + authority gate.
-    let vspCap : Capability :=
-      (Capability.of (.object udVsp) (AccessRightSet.ofList [.read, .write]))
-    let roCap : Capability :=
-      (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
-    match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
-        { read := true, write := true, execute := false, user := true,
-          cacheable := true } (cacheState [(SeLe4n.Slot.ofNat 0, vspCap)]) with
-    | .error _ => assertBool "the live scenario maps the page" false
-    | .ok ((), stLive) =>
-      assertBool "the live `.vspaceUnifyInstruction` dispatch succeeds with a write cap"
-        (match dispatchSyscallAsCurrent unifyDecoded udCaller bootCoreId stLive with
+  match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
+      { read := true, write := false, execute := false, user := true,
+        cacheable := true } st0 with
+  | .error _ => assertBool "the scenario maps a read-only page" false
+  | .ok ((), stRO) => do
+    assertBool "Invalidate_Data on a mapping without write is IllegalOperation"
+      (match vspaceFlushRun .invalidate udVsp flushStart (flushStart + 0x40) stRO with
+        | .error .illegalState => true | _ => false)
+    assertBool "a clean of the same mapping commits"
+      (match vspaceFlushRun .clean udVsp flushStart (flushStart + 0x40) stRO with
+        | .ok _ => true | _ => false)
+  -- The frame's form: a capability that records no mapping is refused first.
+  assertBool "a frame flush through an unmapped capability is IllegalOperation"
+    (match pageFlushRun .clean udVsp (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
+        0 64 st0 with
+      | .error .illegalState => true | _ => false)
+  assertBool "GetAddress on a core with no current thread has no caller (IllegalState)"
+    (match getAddressRun udCn bootCoreId st0 with
+      | .error .illegalState => true | _ => false)
+  assertBool "GetAddress of an object that is no frame is InvalidCapability 0"
+    (match getAddressRun udCn bootCoreId
+        (SeLe4n.Testing.withCurrentOnCore st0 bootCoreId udCaller) with
+      | .error (.invalidCapability 0) => true | _ => false)
+  -- The live dispatch: any capability to the root will do; none is refused.
+  let vspCap : Capability :=
+    (Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))
+  match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
+      { read := true, write := true, execute := false, user := true,
+        cacheable := true } (cacheState [(SeLe4n.Slot.ofNat 0, vspCap)]) with
+  | .error _ => assertBool "the live scenario maps the page" false
+  | .ok ((), stLive) =>
+    for sid in [SyscallId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+        .vspaceCleanInvalidateData] do
+      assertBool s!"the live {repr sid} dispatch succeeds with a read-only capability"
+        (match dispatchSyscallAsCurrent (flushDecoded sid flushStart (flushStart + 0x40))
+            udCaller bootCoreId stLive with
           | .ok _ => true | .error _ => false)
-    match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
-        { read := true, write := true, execute := false, user := true,
-          cacheable := true } (cacheState [(SeLe4n.Slot.ofNat 0, roCap)]) with
-    | .error _ => assertBool "the read-only scenario maps the page" false
-    | .ok ((), stRO) =>
-      assertBool "a read-only capability is refused (illegalAuthority)"
-        (match dispatchSyscallAsCurrent unifyDecoded udCaller bootCoreId stRO with
-          | .error .illegalAuthority => true | _ => false)
-    match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
-        { read := true, write := true, execute := false, user := true,
-          cacheable := true } (cacheState []) with
-    | .error _ => assertBool "the no-cap scenario maps the page" false
-    | .ok ((), stNoCap) =>
-      assertBool "no capability at the slot is refused (invalidCapability)"
-        (match dispatchSyscallAsCurrent unifyDecoded udCaller bootCoreId stNoCap with
-          | .error (.invalidCapability _) => true | _ => false)
+  match vspaceMapPageWithFlush asid5 vaddrPage paddrPage
+      { read := true, write := true, execute := false, user := true,
+        cacheable := true } (cacheState []) with
+  | .error _ => assertBool "the no-cap scenario maps the page" false
+  | .ok ((), stNoCap) =>
+    assertBool "no capability at the slot is refused (invalidCapability)"
+      (match dispatchSyscallAsCurrent
+          (flushDecoded .vspaceCleanData flushStart (flushStart + 0x40))
+          udCaller bootCoreId stNoCap with
+        | .error (.invalidCapability _) => true | _ => false)
 
 -- ----------------------------------------------------------------------------
 -- §3.13  SM7.D — the re-type's clean to the Point of Unification.

@@ -115,8 +115,8 @@ run_cargo_step() {
 }
 
 # `--features host_tools` is load-bearing in both steps below.  WS-RR
-# RR1.3 gave `src/bin/rw_lock_oracle.rs` — the Tier-5 correspondence
-# oracle, a `std` host tool — a `required-features` gate, so that the
+# RR1.3 gave the HAL's `std` host tools (today `src/bin/ticket_lock_oracle.rs`,
+# the ticket-lock correspondence oracle) a `required-features` gate, so that the
 # bare-metal `aarch64-unknown-none-softfloat` build does not try to compile it.
 # A `required-features` target is not merely skipped from the build:
 # `cargo test` does not run its `#[cfg(test)]` module either, so

@@ -81,6 +81,12 @@ const BLOCK_DEVICE: u64 = DESC_VALID | AF | ATTR_IDX_DEVICE | AP_RW_EL1 | PXN | 
 
 /// **WS-BP BP0.4**: a level-3 descriptor is a *page* with `bits[1:0] = 0b11`
 /// (ARM ARM D8.3); the attribute fields are the block descriptor's.
+#[cfg(any(
+    not(feature = "hw_target"),
+    test,
+    feature = "host_tools",
+    feature = "smp_exercisers"
+))]
 const DESC_PAGE: u64 = 0b10;
 
 /// Bytes one L3 page descriptor maps (4 KiB).
@@ -829,6 +835,7 @@ impl ImageLayout {
     /// layout's three, and both edges of each stack guard page (PR #904).  A boundary that falls strictly inside a 2 MiB block
     /// is what forces that block to page granularity.  In order because a
     /// well-formed layout's text starts at or above [`IMAGE_ORIGIN`].
+    #[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
     const fn boundaries(&self) -> [u64; IMAGE_BOUNDARY_COUNT] {
         let g = &self.stack_guards;
         [
@@ -1036,10 +1043,22 @@ const DEVICE_GIB: usize = (DEVICE_WINDOW_BASE / L1_BLOCK_SIZE) as usize;
 /// level-0 descriptor with a 4 KiB granule may only be a Table descriptor
 /// (level-0 blocks require FEAT_LPA2 with `TCR.DS = 1`, which the ARMv8.2-A
 /// Cortex-A76 does not implement).
+#[cfg(any(
+    not(feature = "hw_target"),
+    test,
+    feature = "host_tools",
+    feature = "smp_exercisers"
+))]
 const DESC_TABLE: u64 = 0b11;
 
 /// Address mask for a next-level table pointer or a block output address
 /// (bits [47:12]).
+#[cfg(any(
+    not(feature = "hw_target"),
+    test,
+    feature = "host_tools",
+    feature = "smp_exercisers"
+))]
 const DESC_ADDR_MASK: u64 = 0x0000_FFFF_FFFF_F000;
 
 /// Boot translation tables.
@@ -1067,6 +1086,11 @@ pub struct BootPageTables {
     l2_ram: [u64; TABLE_ENTRIES],
     l2_device: [u64; TABLE_ENTRIES],
     l3_image: [[u64; TABLE_ENTRIES]; IMAGE_BOUNDARY_COUNT],
+    /// The pages of the 2 MiB device block holding the console, when the
+    /// release build hands the console out ([`CONSOLE_HOLE`]): every page
+    /// Device but the console's, which has no descriptor.  All zero, and
+    /// reached by nothing, when the kernel keeps its console.
+    l3_hole: [u64; TABLE_ENTRIES],
 }
 
 impl BootPageTables {
@@ -1077,17 +1101,161 @@ impl BootPageTables {
             l2_ram: [0; TABLE_ENTRIES],
             l2_device: [0; TABLE_ENTRIES],
             l3_image: [[0; TABLE_ENTRIES]; IMAGE_BOUNDARY_COUNT],
+            l3_hole: [0; TABLE_ENTRIES],
+        }
+    }
+
+    /// Table `table`, numbered as `SeLe4n.Kernel.Architecture.BootTranslation`
+    /// numbers them: `0` level 0, `1` level 1, `2` the reserved extent's level
+    /// 2, `3` the device window's, `4 + s` the `s`-th page table.
+    #[cfg(feature = "hw_target")]
+    fn table_mut(&mut self, table: usize) -> &mut [u64; TABLE_ENTRIES] {
+        match table {
+            0 => &mut self.l0,
+            1 => &mut self.l1,
+            2 => &mut self.l2_ram,
+            3 => &mut self.l2_device,
+            t if t == L3_HOLE_TABLE as usize => &mut self.l3_hole,
+            t => &mut self.l3_image[t - 4],
+        }
+    }
+
+    /// The word entry `entry` of table `table` holds (numbered as
+    /// `table_mut` numbers them).  The boot-table oracle's reading.
+    #[cfg(any(test, feature = "host_tools"))]
+    #[must_use]
+    pub fn word(&self, table: usize, entry: usize) -> u64 {
+        match table {
+            0 => self.l0[entry],
+            1 => self.l1[entry],
+            2 => self.l2_ram[entry],
+            3 => self.l2_device[entry],
+            t if t == L3_HOLE_TABLE as usize => self.l3_hole[entry],
+            t => self.l3_image[t - 4][entry],
+        }
+    }
+
+    /// Fill every table from the Lean specification, one word per call:
+    /// `lean_boot_table_word` is `BootTranslation.bootTableWordExport`, which
+    /// takes and returns machine words and reaches nothing an initializer sets
+    /// or a heap serves (`tests/BootTranslationAudit.lean`), so it runs before
+    /// translation is enabled and before Lean is initialized.  The board's
+    /// facts and the image's layout are its arguments; the tables decide
+    /// nothing here.
+    #[cfg(feature = "hw_target")]
+    fn fill_from_lean(&mut self, base_pa: u64, layout: &ImageLayout) {
+        extern "C" {
+            /// The boot translation table word at (`table`, `entry`), from the
+            /// Lean export `bootTableWordExport`.
+            ///
+            /// # Safety
+            ///
+            /// None beyond linking the Lean archive: the export takes and
+            /// returns words only, allocates nothing and reads no constant a
+            /// Lean initializer sets, so it may be called before translation
+            /// is enabled and before Lean's initialization.
+            #[allow(clippy::too_many_arguments)]
+            fn lean_boot_table_word(
+                ram_base: u64,
+                reserved_end: u64,
+                image_origin: u64,
+                device_base: u64,
+                device_top: u64,
+                text_start: u64,
+                text_end: u64,
+                rodata_end: u64,
+                boot_guard: u64,
+                secondary_bottom: u64,
+                secondary_stride: u64,
+                secondary_count: u64,
+                hole: u64,
+                tables_base: u64,
+                table: u64,
+                entry: u64,
+            ) -> u64;
+        }
+        for table in 0..BOOT_TABLE_COUNT {
+            for (entry, word) in self.table_mut(table).iter_mut().enumerate() {
+                // SAFETY: `lean_boot_table_word` is the Lean export
+                // `bootTableWordExport`: sixteen `u64` in, a `u64` out, no
+                // object, no allocation, no constant an initializer sets
+                // (`tests/BootTranslationAudit.lean` refuses any), so calling
+                // it before translation and before Lean's initialization is a
+                // plain call into arithmetic.
+                *word = unsafe {
+                    lean_boot_table_word(
+                        KERNEL_RESERVED_BASE,
+                        KERNEL_RESERVED_END,
+                        IMAGE_ORIGIN,
+                        DEVICE_WINDOW_BASE,
+                        DEVICE_WINDOW_TOP,
+                        layout.text_start,
+                        layout.text_end,
+                        layout.rodata_end,
+                        layout.stack_guards[0],
+                        layout.stack_guards[1],
+                        SECONDARY_STACK_STRIDE,
+                        (STACK_GUARD_COUNT - 1) as u64,
+                        CONSOLE_HOLE,
+                        base_pa,
+                        table as u64,
+                        entry as u64,
+                    )
+                };
+            }
         }
     }
 }
 
-/// How many 4 KiB tables [`BootPageTables`] holds.
-const BOOT_TABLE_COUNT: usize = 4 + IMAGE_BOUNDARY_COUNT;
+/// The boot tables the Rust builder makes for `layout` with its tables at
+/// `base_pa`: the boot-table oracle's half (`src/bin/boot_table_oracle.rs`),
+/// which `tests/BootTableOracle.lean` compares word for word with the Lean
+/// specification the Lean-linked image builds from.
+#[cfg(any(test, feature = "host_tools"))]
+#[must_use]
+pub fn rust_boot_tables_for(layout: &ImageLayout, base_pa: u64, hole: u64) -> BootPageTables {
+    let mut tables = BootPageTables::new();
+    populate_boot_tables(&mut tables, base_pa, layout, hole);
+    tables
+}
+
+/// How many 4 KiB tables [`BootPageTables`] holds: the four upper tables, a
+/// page table per image boundary, and the console hole's page table.
+pub const BOOT_TABLE_COUNT: usize = 4 + IMAGE_BOUNDARY_COUNT + 1;
+
+/// The console hole's page table: after the image's
+/// (`BootTranslation.holeTable`).
+const L3_HOLE_TABLE: u64 = 4 + IMAGE_BOUNDARY_COUNT as u64;
+
+/// **The console's page, when the boot hands it out**, else 0.
+///
+/// The release build (no Cargo feature `kernel_console`) gives the board's
+/// console to a user program as a device untyped, so the kernel window, which
+/// every thread's root shares, must not reach it: the boot tables describe the
+/// device block holding it page by page and leave this page without a
+/// descriptor, so a kernel access to the console takes a translation fault.
+/// The debug build keeps the console and maps the whole device window.  The
+/// same `cfg` decides [`crate::lean_entry::CONSOLE_KEPT`], so the Lean boot's
+/// `kernelDevices` and this hole cannot disagree.
+pub const CONSOLE_HOLE: u64 = if cfg!(feature = "kernel_console") {
+    0
+} else {
+    (crate::board::BOARD.uart_base as u64) & !(L3_PAGE_SIZE - 1)
+};
+
+// The console the release build hands out lies in the device window, so the
+// hole is a page of the window and the window's table reaches it.
+#[cfg(not(feature = "kernel_console"))]
+const _: () = assert!(DEVICE_WINDOW_BASE <= CONSOLE_HOLE && CONSOLE_HOLE < DEVICE_WINDOW_TOP);
 
 /// Index of each table within [`BootPageTables`], in 4 KiB pages from its base.
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 const L1_TABLE: u64 = 1;
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 const L2_RAM_TABLE: u64 = 2;
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 const L2_DEVICE_TABLE: u64 = 3;
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 const L3_IMAGE_TABLE_BASE: u64 = 4;
 
 /// AK5-E (R-HAL-H01, R-HAL-M03): Interior-mutable wrapper around the boot
@@ -1437,12 +1605,14 @@ pub fn extend_boot_ram_map(base: u64, size: u64) -> Result<(), RamExtensionRefus
 }
 
 /// Physical address of the table at index `table` of the struct at `base_pa`.
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 #[inline]
 const fn table_pa(base_pa: u64, table: u64) -> u64 {
     base_pa + table * 4096
 }
 
 /// A Table descriptor pointing at the table at index `table`.
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 #[inline]
 const fn table_descriptor(base_pa: u64, table: u64) -> u64 {
     (table_pa(base_pa, table) & DESC_ADDR_MASK) | DESC_TABLE
@@ -1462,6 +1632,12 @@ const fn block_descriptor(base: u64, kind: BootMapping) -> u64 {
 
 /// The page descriptor (L3, 4 KiB) mapping `page` as `kind`, or 0.  The
 /// attributes are the block descriptor's; only the type bits differ.
+#[cfg(any(
+    not(feature = "hw_target"),
+    test,
+    feature = "host_tools",
+    feature = "smp_exercisers"
+))]
 #[inline]
 const fn page_descriptor(page: u64, kind: BootMapping) -> u64 {
     match kind {
@@ -1476,6 +1652,7 @@ const fn page_descriptor(page: u64, kind: BootMapping) -> u64 {
 /// A block needs page granularity exactly when an image boundary falls strictly
 /// inside it; the tables are assigned in boundary order, one per distinct such
 /// block, so at most [`IMAGE_BOUNDARY_COUNT`] are ever needed.
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
 const fn image_l3_slot(layout: &ImageLayout, base: u64) -> Option<usize> {
     let boundaries = layout.boundaries();
     let mut slot = 0;
@@ -1509,7 +1686,13 @@ const fn image_l3_slot(layout: &ImageLayout, base: u64) -> Option<usize> {
 /// block descriptor is used only where the whole block has one kind, which
 /// holds everywhere except the blocks [`image_l3_slot`] names, each described
 /// page by page.
-fn populate_boot_tables(tables: &mut BootPageTables, base_pa: u64, layout: &ImageLayout) {
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
+fn populate_boot_tables(
+    tables: &mut BootPageTables,
+    base_pa: u64,
+    layout: &ImageLayout,
+    hole: u64,
+) {
     // Level 0: one Table descriptor covering VA [0, 512 GiB).
     tables.l0 = [0; TABLE_ENTRIES];
     tables.l0[0] = table_descriptor(base_pa, L1_TABLE);
@@ -1537,13 +1720,36 @@ fn populate_boot_tables(tables: &mut BootPageTables, base_pa: u64, layout: &Imag
     }
 
     let device_gib_base = (DEVICE_GIB as u64) * L1_BLOCK_SIZE;
+    let hole_block = hole & !(L2_BLOCK_SIZE - 1);
+    let hole_in_window = hole != 0 && (DEVICE_WINDOW_BASE..DEVICE_WINDOW_TOP).contains(&hole);
     for (i, entry) in tables.l2_device.iter_mut().enumerate() {
         let base = device_gib_base + (i as u64) * L2_BLOCK_SIZE;
-        *entry = block_descriptor(base, boot_mapping_for(base, layout));
+        *entry = if hole_in_window && base == hole_block {
+            table_descriptor(base_pa, L3_HOLE_TABLE)
+        } else {
+            block_descriptor(base, boot_mapping_for(base, layout))
+        };
+    }
+    tables.l3_hole = [0; TABLE_ENTRIES];
+    if hole_in_window {
+        let hole_entry = ((hole % L2_BLOCK_SIZE) / L3_PAGE_SIZE) as usize;
+        for (k, page_entry) in tables.l3_hole.iter_mut().enumerate() {
+            let page = hole_block + (k as u64) * L3_PAGE_SIZE;
+            *page_entry = if k == hole_entry {
+                0
+            } else {
+                page_descriptor(page, boot_mapping_for(page, layout))
+            };
+        }
     }
 }
 
 /// Build identity-mapped boot translation tables for `layout`.
+///
+/// On the Lean-linked image every word comes from the Lean specification
+/// (`BootTranslation.bootTableWord`, through `BootPageTables::fill_from_lean`);
+/// the HAL-only image, which links no Lean, runs `populate_boot_tables`, and
+/// the boot-table oracle holds the two equal word for word.
 ///
 /// The map is [`boot_mapping_for`]'s:
 ///
@@ -1567,7 +1773,13 @@ fn build_identity_tables(layout: &ImageLayout) {
     // reset state. No concurrent access to BOOT_TABLES is possible.
     unsafe {
         BOOT_TABLES.with_inner_mut(|tables| {
-            populate_boot_tables(tables, base_pa, layout);
+            // The Lean-linked image takes every word from the Lean
+            // specification; the HAL-only image, which links no Lean, keeps
+            // the Rust builder the boot-table oracle holds equal to it.
+            #[cfg(feature = "hw_target")]
+            tables.fill_from_lean(base_pa, layout);
+            #[cfg(not(feature = "hw_target"))]
+            populate_boot_tables(tables, base_pa, layout, CONSOLE_HOLE);
         });
     }
 }
@@ -2576,8 +2788,8 @@ mod tests {
         assert_eq!(PageTableCell::size(), BOOT_TABLE_COUNT * 4096);
         // PR #904: four fixed tables and twelve page-granular image tables
         // (the origin, the layout's three boundaries, both edges of four
-        // stack guard pages).
-        assert_eq!(PageTableCell::size(), 65536);
+        // stack guard pages); Odo's need X21: and the console's hole table.
+        assert_eq!(PageTableCell::size(), 69632);
     }
 
     #[test]
@@ -2931,6 +3143,7 @@ mod boot_table_walk {
             {
                 Some(&tables.l3_image[(i - L3_IMAGE_TABLE_BASE) as usize])
             }
+            L3_HOLE_TABLE => Some(&tables.l3_hole),
             _ => None,
         }
     }
@@ -2963,7 +3176,7 @@ mod boot_table_walk {
     pub(super) fn build(layout: &ImageLayout) -> (BootPageTables, u64) {
         let base_pa: u64 = KERNEL_RESERVED_BASE + 0x10_0000;
         let mut tables = BootPageTables::new();
-        populate_boot_tables(&mut tables, base_pa, layout);
+        populate_boot_tables(&mut tables, base_pa, layout, 0);
         (tables, base_pa)
     }
 
@@ -3515,6 +3728,31 @@ mod boot_map_tests {
                 "[{base:#x}, +{size:#x}): a refusal wrote a descriptor"
             );
         }
+    }
+
+    /// The release build's hole: the console's page has no descriptor, and
+    /// every other page of its 2 MiB device block is still Device, as is the
+    /// rest of the window.  Without a hole the console page is Device.
+    #[test]
+    fn the_console_hole_unmaps_exactly_the_console_page() {
+        let console = (crate::board::BOARD.uart_base as u64) & !(L3_PAGE_SIZE - 1);
+        let base_pa: u64 = KERNEL_RESERVED_BASE + 0x10_0000;
+        let holed = rust_boot_tables_for(&LAYOUT, base_pa, console);
+        assert!(walk(&holed, base_pa, console).is_none());
+        assert!(walk(&holed, base_pa, console + 0xFE0).is_none());
+        let block = console & !(L2_BLOCK_SIZE - 1);
+        let mut page = block;
+        while page < block + L2_BLOCK_SIZE {
+            if page != console {
+                let (pa, attrs) = walk(&holed, base_pa, page).expect("a neighbour maps");
+                assert_eq!(pa, page);
+                assert_eq!(attrs & ATTR_IDX_DEVICE, ATTR_IDX_DEVICE);
+            }
+            page += L3_PAGE_SIZE;
+        }
+        assert!(walk(&holed, base_pa, DEVICE_WINDOW_BASE).is_some());
+        let (full, _) = build(&LAYOUT);
+        assert!(walk(&full, base_pa, console).is_some());
     }
 
     /// **WS-BP BP4.6**: an extension never rewrites a valid descriptor — a

@@ -409,12 +409,10 @@ theorem vspaceMapOrRemapFromFrameCap_mappingStage {tid : SeLe4n.ThreadId}
       (hPA.of_eq (by rw [e, unmapPageState_machine])) (hL0 hL)
       ((vspaceUnmapPageWithShootdownAndIcacheBroadcast_ok_ready hI hL.2.2.1 hU _).trans hReady) hM
 
-theorem vspaceUnifyInstructionPage_mappingStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState} (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st')) :
-    MappingStage H st st' :=
-  MappingStage.of_objects_eq_page (Architecture.vspaceUnifyInstructionPage_frame h).1
-    (Architecture.vspaceUnifyInstructionPage_ghostsKept h)
-    (SystemState.PageStep.vspaceUnifyInstructionPage h)
+/-- WS-SX SX77.1: a cache flush keeps every mapping record. -/
+theorem cacheFlushStep_mappingStage {st st' : SystemState}
+    (h : Architecture.CacheFlushStep st st') : MappingStage H st st' :=
+  MappingStage.of_objects_eq_page h.frame.1 h.ghostsKept (SystemState.PageStep.cacheFlushStep h)
 
 /-- The page-table install stores the table, then writes its one entry. -/
 theorem pageTableMap_objects_invExt {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}

@@ -60,10 +60,11 @@ import SeLe4n.Kernel.Architecture.Assumptions
 import SeLe4n.Kernel.Architecture.TlbiForSharing
 import SeLe4n.Platform.FFI
 import SeLe4n.Platform.RPi5.Contract
+import SeLe4n.Platform.RPi5.KernelMain
+import SeLe4n.Platform.QemuVirt.KernelMain
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
-import SeLe4n.Kernel.Concurrency.LockBridge
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.PhaseTheoremManifest
 import SeLe4n.Kernel.Concurrency.Locks.TicketLockRefinement
@@ -528,13 +529,13 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.CacheFlushArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceCopyArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs_eq_by
 
 -- WS-K-D: Lifecycle and VSpace dispatch helpers
@@ -554,7 +555,7 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCSpaceMoveArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCSpaceDeleteArgs
 #check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodePageMapArgs
-#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeVSpaceUnifyInstructionArgs
+#check @SeLe4n.Kernel.Architecture.SyscallArgDecode.encodeCacheFlushArgs
 -- WS-K-F2: Layer 2 round-trip proofs
 -- WS-K-F3: Layer 1 extraction round-trip
 -- WS-K-F4: Dispatch decode purity
@@ -850,13 +851,7 @@ section ConcurrencyFoundation
 #check @SeLe4n.Platform.FFI.ffiTlbiForSharing
 -- SM1.F.6 — SGI primitive FFI bindings
 #check @SeLe4n.Platform.FFI.ffiSendSgi
-#check @SeLe4n.Platform.FFI.ffiSendSgiToSelf
-#check @SeLe4n.Platform.FFI.ffiSendSgiToAllButSelf
 -- SM1.I.3 — Per-core IDLE thread FFI bindings + typed wrappers
-#check @SeLe4n.Platform.FFI.ffiIdleWait
-#check @SeLe4n.Platform.FFI.ffiIdleWaitBounded
-#check @SeLe4n.Kernel.Concurrency.idleWait
-#check @SeLe4n.Kernel.Concurrency.idleWaitBounded
 -- SM1.I.4 — Per-core stats FFI bindings + typed wrappers
 #check @SeLe4n.Platform.FFI.ffiPerCoreIrqCount
 #check @SeLe4n.Platform.FFI.ffiPerCoreTimerTickCount
@@ -870,8 +865,6 @@ section ConcurrencyFoundation
 #check @SeLe4n.Kernel.Concurrency.perCoreTimerTickCount_returns_baseio_uint64_marker
 #check @SeLe4n.Kernel.Concurrency.perCoreSgiCount_returns_baseio_uint64_marker
 #check @SeLe4n.Kernel.Concurrency.perCoreSyscallCount_returns_baseio_uint64_marker
-#check @SeLe4n.Kernel.Concurrency.idleWait_returns_baseio_unit_marker
-#check @SeLe4n.Kernel.Concurrency.idleWaitBounded_returns_baseio_uint64_marker
 end ConcurrencyFoundation
 
 /-! ## `MemoryModel` -/
@@ -1221,72 +1214,6 @@ section RwLockExecution
 #check @SeLe4n.Kernel.Concurrency.promoteIfReadersEmpty_eq_onWriterRelease
 end RwLockExecution
 
-/-! ## `LockBridge` -/
-section LockBridge
--- SM2.D pool dimensions
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize_pos
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize_pos
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize_eq_numCores
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize_eq_numCores
--- SM2.D.1 — TicketLock typed handle + smart constructor
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.raw
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.isValid
-#check @SeLe4n.Kernel.Concurrency.mkTicketLockHandle
-#check @SeLe4n.Kernel.Concurrency.mkTicketLockHandle_raw_toNat
--- SM2.D.2 — RwLock typed handle + smart constructor
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle.raw
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle.isValid
-#check @SeLe4n.Kernel.Concurrency.mkRwLockHandle
-#check @SeLe4n.Kernel.Concurrency.mkRwLockHandle_raw_toNat
--- SM2.D.1 — TicketLock typed FFI wrappers
-#check @SeLe4n.Kernel.Concurrency.acquireTicketLock
-#check @SeLe4n.Kernel.Concurrency.releaseTicketLock
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockHolder
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockServing
-#check @SeLe4n.Kernel.Concurrency.ticketLockAcquireCount
-#check @SeLe4n.Kernel.Concurrency.ticketLockReleaseCount
--- SM2.D.2 — RwLock typed FFI wrappers
-#check @SeLe4n.Kernel.Concurrency.acquireReadLock
-#check @SeLe4n.Kernel.Concurrency.releaseReadLock
-#check @SeLe4n.Kernel.Concurrency.acquireWriteLock
-#check @SeLe4n.Kernel.Concurrency.releaseWriteLock
-#check @SeLe4n.Kernel.Concurrency.snapshotRwLock
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireReadCount
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseReadCount
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireWriteCount
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseWriteCount
--- SM2.D.3 — RAII combinators
-#check @SeLe4n.Kernel.Concurrency.withTicketLock
-#check @SeLe4n.Kernel.Concurrency.withReadLock
-#check @SeLe4n.Kernel.Concurrency.withWriteLock
--- Marker theorems
-#check @SeLe4n.Kernel.Concurrency.acquireTicketLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseTicketLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockHolder_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.acquireReadLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseReadLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.acquireWriteLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseWriteLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.snapshotRwLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.ticketLockAcquireCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.ticketLockReleaseCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireReadCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseReadCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireWriteCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseWriteCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.withTicketLock_unfold
-#check @SeLe4n.Kernel.Concurrency.withReadLock_unfold
-#check @SeLe4n.Kernel.Concurrency.withWriteLock_unfold
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockEncoding_roundtrip_u32_masked
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket_is_high32
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockServing_is_low32
-end LockBridge
-
 /-! ## `LockPrimitives` -/
 section LockPrimitives
 #check @SeLe4n.Kernel.Concurrency.LockPrimitiveCategory
@@ -1439,8 +1366,8 @@ section QueuedRwLockRefinement
 -- conclusion as a hypothesis (the defect the D-4 rows exist to remove).
 #check @SeLe4n.Kernel.Concurrency.ListQueuedBlocks
 #check @SeLe4n.Kernel.Concurrency.queuedTrace_preserves_queuedSim
--- The payoff: the deployed lock refines the Lean FIFO spec end to
--- end, and admits in the spec order.
+-- The payoff: the modelled lock (a design with no implementation)
+-- refines the Lean FIFO spec end to end, and admits in the spec order.
 -- The queued bridge carries the withdrawal: the tombstoned ledger, the live
 -- projection, the skip loop, and the withdrawal blocks.
 #check @SeLe4n.Kernel.Concurrency.QueuedRwLockConcrete.liveLedger
@@ -1638,28 +1565,6 @@ end QueuedRwLockRefinement
 
 /-! ## `FfiDeclarations` -/
 section FfiDeclarations
-#check @SeLe4n.Platform.FFI.ffiTicketLockStaticHandle
-#check @SeLe4n.Platform.FFI.ffiTicketLockAcquire
-#check @SeLe4n.Platform.FFI.ffiTicketLockRelease
-#check @SeLe4n.Platform.FFI.ffiTicketLockPeekHolder
-#check @SeLe4n.Platform.FFI.ffiTicketLockAcquireCount
-#check @SeLe4n.Platform.FFI.ffiTicketLockReleaseCount
-#check @SeLe4n.Platform.FFI.ffiRwLockStaticHandle
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireRead
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseRead
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockSnapshot
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireReadCount
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseReadCount
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireWriteCount
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseWriteCount
-#check @SeLe4n.Platform.FFI.ffiRwLockEnqueue
-#check @SeLe4n.Platform.FFI.ffiRwLockIsServed
-#check @SeLe4n.Platform.FFI.ffiRwLockCompleteRead
-#check @SeLe4n.Platform.FFI.ffiRwLockCompleteWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockCancel
-#check @SeLe4n.Platform.FFI.ffiRwLockCancelCount
 end FfiDeclarations
 
 
@@ -2555,11 +2460,8 @@ open SeLe4n.Kernel.Concurrency
 
 -- SM5.B.7 FFI seam: extern decls + typed wrappers + markers.
 #check @SeLe4n.Platform.FFI.ffiSwitchToThread
-#check @SeLe4n.Platform.FFI.ffiPerCoreCurrentThread
 #check @switchToThreadHw
-#check @perCoreCurrentThreadHw
 #check @switchToThreadHw_returns_baseio_uint64_marker
-#check @perCoreCurrentThreadHw_returns_baseio_uint64_marker
 -- WS-SM SM5.B (PR #805 review P2-2): fail-closed ThreadId encodability guard.
 #check @switchToThreadHwTidBound
 #check @switchToThreadHwRejected
@@ -3452,3 +3354,29 @@ open SeLe4n.Kernel
 #check @dispatchSyscallChecked_queueLabelsStage
 #check @dispatchCapabilityOnly_queueLabelsFrame
 end QueueLabelsEntry
+
+/-! ## `ConsoleHandover` (Odo's need X21): the console setting, its bindings and
+its boot entry -/
+section ConsoleHandover
+#check @SeLe4n.Platform.keepConsole_wellFormed
+#check @SeLe4n.Platform.keepConsole_interruptLineCount
+#check @SeLe4n.Platform.keepConsole_declaredCoreCount
+#check @SeLe4n.Platform.console_mem_keepConsole
+#check @SeLe4n.Platform.consoleKept_console_mem
+#check @SeLe4n.Platform.consoleKeptBinding
+#check @SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole
+#check @SeLe4n.Kernel.Architecture.BootTranslation.holeTable_toNat
+#check @SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused
+#check @SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept
+#check @SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused
+#check @SeLe4n.Platform.RPi5.kernelMain_consoleRefused
+#check @SeLe4n.Platform.RPi5.kernelMain_kept
+#check @SeLe4n.Platform.QemuVirt.kernelMain_consoleRefused
+#check @SeLe4n.Platform.RPi5.rpi5KernelDevices_sub_mmioRegions
+#check @SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig_ram_below_kernelDevices
+#check @SeLe4n.Platform.RPi5.rpi5MemoryMapForConfig_ram_below_console
+#check @SeLe4n.Platform.RPi5.rpi5ConsoleKeptInitialObjectsFor_clear_of_console
+#check @SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_bootSafeCheck
+#check @SeLe4n.Platform.QemuVirt.qemuVirtConsoleKeptBootVSpaceRoot_bootSafeCheck
+#check @SeLe4n.Platform.QemuVirt.qemuVirtMmioRegions_eq
+end ConsoleHandover

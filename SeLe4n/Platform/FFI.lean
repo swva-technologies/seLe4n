@@ -15,6 +15,7 @@ import SeLe4n.Platform.Boot
 import SeLe4n.Platform.Boot.InitialThreads
 import SeLe4n.Platform.Boot.RegionMapReservation
 import SeLe4n.Platform.RPi5.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Kernel.Architecture.TrapFrameSave
 import SeLe4n.Kernel.Architecture.ContextRestore
 import SeLe4n.Kernel.IPC.CrossCore.FaultInPlace
@@ -82,12 +83,22 @@ simulation build because no Rust HAL is linked to make the upcall.
 
 ## Function groups
 
-- **Timer**: Counter read, tick count, reprogram
-- **GIC**: IRQ acknowledge, end-of-interrupt, spurious check
-- **TLB**: Full flush, per-ASID flush, per-VAddr flush
-- **MMIO**: 32/64-bit volatile read/write
-- **UART**: Debug character output
-- **Interrupts**: Enable/disable interrupt delivery
+Every declaration below is an `@[extern]` that some kernel image links;
+each is typed `BaseIO`, so the compiler keeps its effects in program order.
+
+- **Entry and exit**: the trap context, the syscall return frame, the
+  register restore, the thread switch, the entry word buffer and the
+  user-word capture
+- **Physical writes**: the ledger's write primitive and the instruction-cache
+  maintenance it issues
+- **TLB shootdown**: round lock, generation, publish, wait, online mask,
+  self-service, and the broadcast TLBI
+- **Inter-processor interrupts**, the timer tick and the per-core counters
+- **FP context**: capture, stage and load
+- **Memory**: the kernel heap's free bytes, RAM-map extension and
+  region-map reservation, and the remote-core stall check
+- **Halting every core**
+- **UART**: debug string output
 - **Suspend reference path** (AN9-D / WS-RC R2.B): the boot-pinned
   `suspendThreadInner`, exported to no C symbol; the live suspend is the
   syscall `.tcbSuspend` arm.
@@ -145,27 +156,6 @@ instance : Nonempty LabelingContext := ⟨Kernel.defaultLabelingContext⟩
 -- AG7-A-iii: Timer FFI declarations
 -- ============================================================================
 
-/-- Read the ARM Generic Timer physical counter (CNTPCT_EL0).
-    Returns the current 64-bit counter value (54 MHz on RPi5).
-    Rust: `ffi_timer_read_counter` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_timer_read_counter"]
-opaque ffiTimerReadCounter : BaseIO UInt64
-
-/-- Reprogram the timer comparator for the next tick interval — re-arm
-    only.  Global tick accounting is single-path and its one site is
-    `ffiTimerAdvanceTickCount` (below), driven by the committed run-loop
-    step; this seam deliberately cannot increment, so a second
-    incrementer cannot reappear (AI1-C / M-26).
-    Rust: `ffi_timer_reprogram` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_timer_reprogram"]
-opaque ffiTimerReprogram : BaseIO Unit
-
-/-- Get the current tick count (committed model-clock advances since
-    boot — see `ffiTimerAdvanceTickCount`).
-    Rust: `ffi_timer_get_tick_count` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_timer_get_tick_count"]
-opaque ffiTimerGetTickCount : BaseIO UInt64
-
 /-- WS-SM SM5.I (commit-coupled shadow clock — PR #880 follow-up): advance
     the HAL's global tick counter (`TICK_COUNT`) by one.  Called by
     `perCoreTimerTickEntry` **iff** the just-committed run-loop step
@@ -176,46 +166,12 @@ opaque ffiTimerGetTickCount : BaseIO UInt64
     ticks, non-boot cores and fail-closed entries advance neither clock.
     The sole live-path incrementer of `TICK_COUNT` (AI1-C / M-26 single
     path, owner relocated from the boot-core ISR invocation, which counted
-    invocations rather than commits); `ffiTimerReprogram` stays
-    re-arm-only.  Lock-free on the Rust side (one atomic fetch-add), so
+    invocations rather than commits); the HAL's timer re-arm
+    stays re-arm-only.  Lock-free on the Rust side (one atomic fetch-add), so
     calling it under the kernel-entry lock violates no ordering rule.
     Rust: `ffi_timer_advance_tick_count` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_timer_advance_tick_count"]
 opaque ffiTimerAdvanceTickCount : BaseIO Unit
-
--- ============================================================================
--- AG7-A-iii: GIC FFI declarations
--- ============================================================================
-
-/-- Acknowledge a pending GIC interrupt (read GICC_IAR).
-    Returns the INTID (bits [9:0]).
-    Rust: `ffi_gic_acknowledge` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_gic_acknowledge"]
-opaque ffiGicAcknowledge : BaseIO UInt32
-
-/-- Signal end-of-interrupt to the GIC (write GICC_EOIR).
-    Rust: `ffi_gic_eoi` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_gic_eoi"]
-opaque ffiGicEoi : UInt32 → BaseIO Unit
-
-/-- Check if an interrupt ID is spurious (INTID >= 1020).
-    Rust: `ffi_gic_is_spurious` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_gic_is_spurious"]
-opaque ffiGicIsSpurious : UInt32 → BaseIO Bool
-
--- ============================================================================
--- AG7-A-iii: TLB FFI declarations
--- ============================================================================
-
-/-- Flush TLB entries by ASID at EL1 (TLBI ASIDE1 + DSB ISH + ISB).
-    Rust: `ffi_tlbi_by_asid` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_tlbi_by_asid"]
-opaque ffiTlbiByAsid : UInt16 → BaseIO Unit
-
-/-- Flush TLB entries by virtual address + ASID (TLBI VAE1 + DSB ISH + ISB).
-    Rust: `ffi_tlbi_by_vaddr` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_tlbi_by_vaddr"]
-opaque ffiTlbiByVaddr : UInt16 → UInt64 → BaseIO Unit
 
 -- ============================================================================
 -- WS-SM SM1.E.4 — Sharing-domain-routed TLBI dispatcher FFI binding
@@ -286,26 +242,6 @@ opaque ffiTlbiForSharing :
 @[extern "ffi_send_sgi"]
 opaque ffiSendSgi : (targetMask : UInt8) → (intid : UInt8) → BaseIO Unit
 
-/-- **WS-SM SM1.F.6**: Send an SGI to the calling core only.
-
-    `intid` — SGI INTID (`0..15`).  Useful for deferring work via an
-    SGI without disturbing other cores.
-
-    Rust: `ffi_send_sgi_to_self` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_send_sgi_to_self"]
-opaque ffiSendSgiToSelf : (intid : UInt8) → BaseIO Unit
-
-/-- **WS-SM SM1.F.6**: Send an SGI to all cores except the caller.
-
-    `intid` — SGI INTID (`0..15`).  Most common SMP-coordination
-    pattern: the caller has performed an action whose result every
-    other core must observe (TLB shootdown, kernel-state quiesce,
-    reschedule trigger).
-
-    Rust: `ffi_send_sgi_to_all_but_self` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_send_sgi_to_all_but_self"]
-opaque ffiSendSgiToAllButSelf : (intid : UInt8) → BaseIO Unit
-
 /-- **The remote-core stall's check of one core** (seL4's `remoteTCBStall`).
 `committedCode` is the thread code (`0` none, `tid + 1`) the committed state
 runs on `core`.  When that is not what `core` last decided to run, the commit
@@ -334,22 +270,12 @@ opaque ffiStallIfChanged : (core : UInt64) → (committedCode : UInt64) → Base
 -- `g` corresponds to the runtime `acked_gen[c] >= g`; an acknowledgment
 -- therefore names the round it discharged and a stale one can never
 -- satisfy a later round.  Lean callers use the typed `CoreId` wrappers
--- in `SeLe4n/Kernel/Concurrency/Runtime.lean` (`shootdownAckRound` /
--- `shootdownSelfServiceRound`), whose `Fin numCores` typing makes the
+-- in `SeLe4n/Kernel/Concurrency/Runtime.lean` (`shootdownSelfServiceRound`;
+-- a target acknowledges from the Rust interrupt handler), whose `Fin numCores` typing makes the
 -- Rust fail-closed panic arms structurally unreachable
 -- (`shootdownAck_ffi_core_in_range`).
 -- Release/acquire ordering rationale: shootdown.rs module docs; the
 -- SM2.A-level formalisation is SM7.B.4 (`shootdownAck_release_acquire`).
-
-/-- **WS-SM SM7.F.3**: acknowledge round generation `gen` for the given
-    core (the target handler's plan §3.2 step 4c, AFTER the round's
-    TLBIs retired locally).  Monotone (`fetch_max`) on the Rust side, so
-    a stale handler can never lower a core's recorded generation.
-    Panics on the Rust side if `coreId ≥ 4`.
-
-    Rust: `ffi_shootdown_ack_round` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_shootdown_ack_round"]
-opaque ffiShootdownAckRound : (coreId : UInt64) → (gen : UInt64) → BaseIO Unit
 
 /-- **WS-SM SM7.B.7 + SM7.F.3**: the cooperative round-lock acquire's
     self-service arm — if this core has not yet acknowledged the
@@ -400,6 +326,28 @@ opaque ffiShootdownAllocateRoundGeneration : BaseIO UInt64
 @[extern "ffi_shootdown_round_lock_release"]
 opaque ffiShootdownRoundLockRelease : BaseIO Unit
 
+/-! ### Why the kernel stopped
+
+The word `ffiFatalHaltAll` records.  One per way the Lean kernel can stop, so
+the fatal record names the cause without any text: the console is not the
+kernel's to write in a release build. -/
+namespace FatalCode
+/-- The firmware's device tree did not parse, or described another board. -/
+@[inline] def deviceTreeRefused : UInt64 := 1
+/-- The checked boot refused the deployment. -/
+@[inline] def bootRefused : UInt64 := 2
+/-- The TLB shootdown round lock could not be taken within its bound. -/
+@[inline] def shootdownRoundLockWedged : UInt64 := 3
+/-- A TLB shootdown round was not acknowledged within its bound. -/
+@[inline] def shootdownRoundTimedOut : UInt64 := 4
+/-- The executing core's id is outside the model's cores. -/
+@[inline] def coreIdOutOfRange : UInt64 := 5
+/-- The boot entry was handed a console word that is neither
+`Platform.consoleWordHandedOver` nor `Platform.consoleWordKept`, or a setting
+this image does not boot (an exerciser image boots only the debug one). -/
+@[inline] def consoleModeRefused : UInt64 := 6
+end FatalCode
+
 /-- **WS-SM SM0.H + SM7.B.6/B.7 (PR #854 review)**: broadcast the
     `haltAll` SGI (INTID 4) to every other PE, then park this one.
     **Never returns.**
@@ -412,9 +360,16 @@ opaque ffiShootdownRoundLockRelease : BaseIO Unit
     and documented as "halt all cores" with no handler behind it; the
     Rust side now registers one at boot.
 
+    **The reason is a word, never text.**  The HAL writes it into the fatal
+    record (`sele4n-hal/src/fatal.rs`), which the next boot reads, and prints
+    it only in the debug build that keeps the console: a release build has
+    given the console to a user program and writes nothing there, so a stop
+    must be told by a record and not by a message.  The words are
+    `FatalCode`'s.
+
     Rust: `ffi_fatal_halt_all` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_fatal_halt_all"]
-opaque ffiFatalHaltAll : BaseIO Unit
+opaque ffiFatalHaltAll : (code : UInt64) → BaseIO Unit
 
 /-- **WS-BP BP4.6**: extend the boot identity map over `[base, base + size)` as
     Normal RAM — writable, never executable — and widen the HAL's cacheable
@@ -520,65 +475,6 @@ opaque ffiSyscallReturnFrame :
     (x0 x1 x2 x3 x4 x5 : UInt64) → BaseIO Unit := fun _ _ _ _ _ _ => pure ()
 
 -- ============================================================================
--- AG7-A-iii: MMIO FFI declarations
--- ============================================================================
-
-/-- Read a 32-bit value from an MMIO address (volatile).
-    Rust: `ffi_mmio_read32` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_mmio_read32"]
-opaque ffiMmioRead32 : UInt64 → BaseIO UInt32
-
-/-- Write a 32-bit value to an MMIO address (volatile).
-    Rust: `ffi_mmio_write32` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_mmio_write32"]
-opaque ffiMmioWrite32 : UInt64 → UInt32 → BaseIO Unit
-
-/-- Read a 64-bit value from an MMIO address (volatile).
-    Rust: `ffi_mmio_read64` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_mmio_read64"]
-opaque ffiMmioRead64 : UInt64 → BaseIO UInt64
-
-/-- Write a 64-bit value to an MMIO address (volatile).
-    Rust: `ffi_mmio_write64` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_mmio_write64"]
-opaque ffiMmioWrite64 : UInt64 → UInt64 → BaseIO Unit
-
--- ============================================================================
--- AG7-A-iii: UART FFI declarations
--- ============================================================================
-
-/-- Transmit a single character on the debug UART (PL011).
-    Rust: `ffi_uart_putc` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_uart_putc"]
-opaque ffiUartPutc : UInt8 → BaseIO Unit
-
-/-- Write the bytes of `s` to the debug UART: the fail-closed halt's message.
-`panic!` reached the runtime's message path through the `Inhabited` default
-of `BaseIO Unit`, a closure applied indirectly.
-    Rust: `ffi_uart_puts` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_uart_puts"]
-opaque ffiUartPuts : @& String → BaseIO Unit
-
--- ============================================================================
--- AG7-A-iii: Interrupt FFI declarations
--- ============================================================================
-
-/-- Disable all maskable interrupts. Returns saved DAIF for restoration.
-    Rust: `ffi_disable_interrupts` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_disable_interrupts"]
-opaque ffiDisableInterrupts : BaseIO UInt64
-
-/-- Restore interrupt state from a previously saved DAIF value.
-    Rust: `ffi_restore_interrupts` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_restore_interrupts"]
-opaque ffiRestoreInterrupts : UInt64 → BaseIO Unit
-
-/-- Enable IRQ delivery (clear PSTATE.I).
-    Rust: `ffi_enable_interrupts` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_enable_interrupts"]
-opaque ffiEnableInterrupts : BaseIO Unit
-
--- ============================================================================
 -- WS-SM SM1.B.5 (closes SMP-M4): per-CPU core-id FFI declaration
 -- ============================================================================
 
@@ -623,41 +519,6 @@ the object, so the type keeps it out of the state: the save copies its words
 Rust: `ffi_trap_context` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_trap_context"]
 opaque ffiTrapContext : BaseIO (Option Kernel.Architecture.InFlightContext)
-
--- ============================================================================
--- WS-SM SM1.I.3 — Per-core IDLE thread FFI declarations
--- ============================================================================
-
-/-- **WS-SM SM1.I.3**: park the calling core on `wfe` waiting for an
-    event or interrupt.
-
-    On hardware the Rust side issues `wfe` (ARM ARM C6.2.353), which
-    places the PE in a low-power state until any of: another core
-    issues `sev`, an IRQ arrives, a debug exception fires, or a
-    power-management event wakes the PE.  On host the stub returns
-    immediately.
-
-    **Production reachability**: at SM1.I.3 the Lean kernel does not
-    yet emit calls to this primitive (per-core idle TCB state is SM5+
-    work).  SM5 will wire the idle TCB body to this FFI symbol.
-
-    Rust: `ffi_idle_wait` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_idle_wait"]
-opaque ffiIdleWait : BaseIO Unit
-
-/-- **WS-SM SM1.I.3**: bounded variant of `ffiIdleWait`.
-
-    `maxTicks` — informational budget in `CNTPCT_EL0` counter ticks
-    (54 MHz on RPi5, so 540 000 ticks = 10 ms; see
-    `crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS`).  Returns elapsed ticks
-    since the call began so the caller can detect "did we time out
-    without seeing an event" via `elapsed >= maxTicks`.
-
-    On host the stub returns 0 deterministically.
-
-    Rust: `ffi_idle_wait_bounded` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_idle_wait_bounded"]
-opaque ffiIdleWaitBounded : UInt64 → BaseIO UInt64
 
 -- ============================================================================
 -- WS-SM SM1.I.4 — Per-core stats FFI declarations
@@ -718,16 +579,6 @@ opaque ffiPerCoreSyscallCount : UInt64 → BaseIO UInt64
 @[extern "ffi_switch_to_thread"]
 opaque ffiSwitchToThread : (tid : UInt64) → (coreId : UInt64) → BaseIO UInt64
 
-/-- **WS-SM SM5.B.7**: read the per-core current-thread id recorded for
-    `coreId` by the most recent `ffiSwitchToThread`.
-
-    Returns the HAL sentinel (`u64::MAX`) for an out-of-range `coreId` or a
-    core that has not had a switch recorded yet.
-
-    Rust: `ffi_per_core_current_thread` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_per_core_current_thread"]
-opaque ffiPerCoreCurrentThread : UInt64 → BaseIO UInt64
-
 -- ============================================================================
 -- WS-SM SM2.D — Verified-lock FFI declarations
 -- ============================================================================
@@ -751,205 +602,6 @@ opaque ffiPerCoreCurrentThread : UInt64 → BaseIO UInt64
 -- `Kernel.Concurrency.LockBridge` wrappers cannot construct an invalid
 -- handle because the smart constructors verify the bound at
 -- elaboration time.
-
-/-- **WS-SM SM2.D.1**: get a handle to a static TicketLock by pool
-    index.  Panics on out-of-range index.
-
-    Rust: `ffi_ticket_lock_static_handle` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_static_handle"]
-opaque ffiTicketLockStaticHandle : (idx : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.1**: acquire the TicketLock identified by `handle`.
-
-    Returns the captured ticket as `UInt64`.  Panics on malformed
-    `handle`.
-
-    The captured ticket is informational (for diagnostics / logging);
-    the matching `ffiTicketLockRelease` does not require it.
-
-    Rust: `ffi_ticket_lock_acquire` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_acquire"]
-opaque ffiTicketLockAcquire : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.1**: release the TicketLock identified by `handle`.
-
-    The caller MUST be the current holder.  Misuse (release without
-    prior acquire, or double-release) triggers a `debug_assert!` in
-    the underlying `TicketLock::release` on debug builds and is
-    undefined behavior at the abstract level.
-
-    Rust: `ffi_ticket_lock_release` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_release"]
-opaque ffiTicketLockRelease : (handle : UInt64) → BaseIO Unit
-
-/-- **WS-SM SM2.D.1**: peek at the TicketLock's holder state.
-
-    Returns a packed `UInt64`:
-    - bits 63..32 = `next_ticket` (truncated to u32)
-    - bits 31..0  = `serving`     (truncated to u32)
-
-    Under the abstract wf invariant, `serving ≤ next_ticket` always.
-    If the lock is unheld, `serving = next_ticket`.
-
-    **NOT atomic with respect to other ops**: the snapshot may not
-    correspond to any single point in time under concurrent acquires
-    / releases.  Acceptable for diagnostic use; callers that need
-    atomic state observation must hold the lock around the read.
-
-    Rust: `ffi_ticket_lock_peek_holder` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_peek_holder"]
-opaque ffiTicketLockPeekHolder : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot TicketLock acquire counter.
-
-    Returns a Relaxed snapshot of the total number of FFI
-    `ffi_ticket_lock_acquire` calls for the slot identified by
-    `handle`.  Used by the cross-core test (SM2.D.8) to verify FFI
-    calls actually serialise.
-
-    Rust: `ffi_ticket_lock_acquire_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_acquire_count"]
-opaque ffiTicketLockAcquireCount : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot TicketLock release counter.
-
-    Rust: `ffi_ticket_lock_release_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_ticket_lock_release_count"]
-opaque ffiTicketLockReleaseCount : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.2**: get a handle to a static RwLock by pool index.
-    Panics on out-of-range index.
-
-    Rust: `ffi_rw_lock_static_handle` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_static_handle"]
-opaque ffiRwLockStaticHandle : (idx : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.2**: acquire a read lock on the RwLock identified by
-    `handle`.  Panics on malformed `handle`.
-
-    Rust: `ffi_rw_lock_acquire_read` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_acquire_read"]
-opaque ffiRwLockAcquireRead : (handle : UInt64) → BaseIO Unit
-
-/-- **WS-SM SM2.D.2**: release a read lock on the RwLock identified by
-    `handle`.
-
-    Rust: `ffi_rw_lock_release_read` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_release_read"]
-opaque ffiRwLockReleaseRead : (handle : UInt64) → BaseIO Unit
-
-/-- **WS-LC LC3.7**: begin a *cancellable* acquisition on `handle` —
-    take a ticket without waiting for it — in `mode` (`0` a read request,
-    `1` a write request; PR #890 review round 5).  The lock records the
-    mode at the issue, because whether the spec has already admitted the
-    request — which `ffiRwLockCancel` decides — depends on it.
-
-    The caller must follow with exactly one of `ffiRwLockCompleteRead`,
-    `ffiRwLockCompleteWrite` or `ffiRwLockCancel` for the ticket
-    returned: the ticket protocol owes one advance of `now_serving` per
-    issue, and those three are what deliver it.  A completion in the
-    other mode is refused on the lock's record.
-
-    Rust: `ffi_rw_lock_enqueue` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_enqueue"]
-opaque ffiRwLockEnqueue : (handle : UInt64) → (mode : UInt64) → BaseIO UInt64
-
-/-- **WS-LC LC3.7**: whether `ticket` is the one `handle` is serving, so
-    a caller polling rather than parking can tell when to complete.
-
-    Rust: `ffi_rw_lock_is_served` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_is_served"]
-opaque ffiRwLockIsServed : (handle : UInt64) → (ticket : UInt64) → BaseIO UInt64
-
-/-- **WS-LC LC3.7**: complete a read acquisition begun with
-    `ffiRwLockEnqueue`.
-
-    Rust: `ffi_rw_lock_complete_read` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_complete_read"]
-opaque ffiRwLockCompleteRead : (handle : UInt64) → (ticket : UInt64) → BaseIO Unit
-
-/-- **WS-LC LC3.7**: complete a write acquisition begun with
-    `ffiRwLockEnqueue`.
-
-    Rust: `ffi_rw_lock_complete_write` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_complete_write"]
-opaque ffiRwLockCompleteWrite : (handle : UInt64) → (ticket : UInt64) → BaseIO Unit
-
-/-- **WS-LC LC3.7**: withdraw a request begun with `ffiRwLockEnqueue` —
-    or, when the spec has already admitted it, realise that admission
-    (PR #890 review round 5).
-
-    The deployed counterpart of `RwLockOp.cancel`: it releases nothing
-    and never installs a writer; it admits only the reader run behind a
-    withdrawn head, exactly as the spec's `cancel` does
-    (`rwLock_cancel_not_effective_release`,
-    `rwLock_cancel_admits_only_the_head_reader_run`).  Returns `0` when
-    the request was withdrawn and `1` when the core holds and owes a
-    release — the deployed `CancelOutcome`.
-
-    Rust: `ffi_rw_lock_cancel` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_cancel"]
-opaque ffiRwLockCancel : (handle : UInt64) → (ticket : UInt64) → BaseIO UInt64
-
-/-- **WS-LC LC3.7**: how many withdrawals `handle` has seen.
-
-    Rust: `ffi_rw_lock_cancel_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_cancel_count"]
-opaque ffiRwLockCancelCount : (handle : UInt64) → BaseIO UInt64
-
-
-/-- **WS-SM SM2.D.2**: acquire a write lock on the RwLock identified
-    by `handle`.
-
-    Rust: `ffi_rw_lock_acquire_write` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_acquire_write"]
-opaque ffiRwLockAcquireWrite : (handle : UInt64) → BaseIO Unit
-
-/-- **WS-SM SM2.D.2**: release a write lock on the RwLock identified
-    by `handle`.
-
-    Rust: `ffi_rw_lock_release_write` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_release_write"]
-opaque ffiRwLockReleaseWrite : (handle : UInt64) → BaseIO Unit
-
-/-- **WS-SM SM2.D.2**: snapshot of the RwLock state.
-
-    Returns a packed `UInt64` matching the abstract spec's
-    `encodeRwLock` / `RwLockEncoded` shape:
-    - bit 63 = writer-held flag
-    - bits 0..62 = reader count
-
-    See `SeLe4n.Kernel.Concurrency.RwLockEncoded` (SM2.C.16) for the
-    abstract refinement target.  **NOT atomic with respect to other
-    ops**; same caveat as `ffiTicketLockPeekHolder`.
-
-    Rust: `ffi_rw_lock_snapshot` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_snapshot"]
-opaque ffiRwLockSnapshot : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot RwLock acquire-read counter.
-
-    Rust: `ffi_rw_lock_acquire_read_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_acquire_read_count"]
-opaque ffiRwLockAcquireReadCount : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot RwLock release-read counter.
-
-    Rust: `ffi_rw_lock_release_read_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_release_read_count"]
-opaque ffiRwLockReleaseReadCount : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot RwLock acquire-write counter.
-
-    Rust: `ffi_rw_lock_acquire_write_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_acquire_write_count"]
-opaque ffiRwLockAcquireWriteCount : (handle : UInt64) → BaseIO UInt64
-
-/-- **WS-SM SM2.D.4**: read the per-slot RwLock release-write counter.
-
-    Rust: `ffi_rw_lock_release_write_count` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_rw_lock_release_write_count"]
-opaque ffiRwLockReleaseWriteCount : (handle : UInt64) → BaseIO UInt64
 
 -- ============================================================================
 -- WS-RC R2 — Hardware-mode kernel state + SVC bridge infrastructure
@@ -1716,7 +1368,7 @@ expressions failed to answer. -/
 def bootAndInitialiseRPi5OrHalt (config : PlatformConfig) : BaseIO Unit := do
   match ← bootAndInitialiseRPi5 config with
   | .ok _ => pure ()
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
     its commit.  Stated over the commit's three steps as variables, so a
@@ -1727,6 +1379,24 @@ theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a b c : Bas
   unfold bootAndInitialiseRPi5OrHalt
   rw [h]
   rfl
+
+/-- **The debug build's hardware boot entry**: `bootAndInitialisePlatform` at
+the binding that keeps the console (`ConsoleKept RPi5Platform`), whose
+`kernelDevices` hold the console's page and whose boot root maps it.  A debug
+image reaches it, and only a debug image: the boot entry selects it by the
+word the HAL's `kernel_console` feature passes
+(`bootAndInitialiseRPi5FromDtbOrHalt`). -/
+@[inline] def bootAndInitialiseRPi5ConsoleKept (config : PlatformConfig) :
+    BaseIO (Except String SystemState) :=
+  bootAndInitialisePlatform (ConsoleKept SeLe4n.Platform.RPi5.RPi5Platform)
+    (some completePhysicalWrites) config
+
+/-- The debug build's hardware boot entry with its failure handled, as
+`bootAndInitialiseRPi5OrHalt` is the shipped one's. -/
+def bootAndInitialiseRPi5ConsoleKeptOrHalt (config : PlatformConfig) : BaseIO Unit := do
+  match ← bootAndInitialiseRPi5ConsoleKept config with
+  | .ok _ => pure ()
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 -- ============================================================================
 -- WS-RR RR7.27 — the DTB-driven hardware boot
@@ -1858,45 +1528,114 @@ same variant.
 **WS-BP BP4.7**: and the objects it boots are that variant's
 (`rpi5PlatformConfigFromDtb`'s `initialObjectsFor`), so the RAM the HAL maps
 and the untypeds that describe it are read off one configuration. -/
-def bootAndInitialiseRPi5FromDtbOrHalt (blob : ByteArray)
+def bootAndInitialiseRPi5HandedOverFromDtbOrHalt (blob : ByteArray)
     (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
   match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
   | .ok config => do
       extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
       bootAndInitialiseRPi5OrHalt config
 
-/-- **WS-RR RR7.27**: an unparseable blob boots nothing — it parks the PE
-rather than falling through to a boot on a default configuration. -/
-theorem bootAndInitialiseRPi5FromDtbOrHalt_unparseable (blob : ByteArray)
+/-- **The debug build's device-tree boot**: the shipped one
+(`bootAndInitialiseRPi5HandedOverFromDtbOrHalt`) at the binding that keeps the
+console.  The board check is the same — a debug image is for the same board —
+and the boot installs the debug binding's machine configuration and boot root. -/
+def bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt (blob : ByteArray)
     (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
+  match rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot with
+  | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
+  | .ok config => do
+      extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
+      bootAndInitialiseRPi5ConsoleKeptOrHalt config
+
+/-- **The hardware boot entry's only correct call, with the console setting.**
+
+The HAL passes one word beside the blob: `consoleWordHandedOver` from a shipped
+image, `consoleWordKept` from an image built with `kernel_console`
+(`lean_entry::CONSOLE_KEPT`).  The same feature decides whether the image
+carries any console code, so this word is the other half of one setting: the
+shipped word boots the shipped binding, whose `kernelDevices` leave the console
+out and whose deployment hands its page to the root task
+(`handedOverObjectsFor`); the debug word boots `ConsoleKept RPi5Platform`,
+which keeps it (`keptObjectsFor`, with no untyped over it).  Two object lists
+rather than one indexed by the setting: a list applied to the setting here
+would be a closure the boot holds.  Any other
+word halts every PE before anything is parsed (`FatalCode.consoleModeRefused`):
+a word the HAL never writes says the two halves disagree about the image, and
+neither reading is safe to guess. -/
+def bootAndInitialiseRPi5FromDtbOrHalt (blob : ByteArray) (console : UInt8)
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) : BaseIO Unit :=
+  if console = consoleWordHandedOver then
+    bootAndInitialiseRPi5HandedOverFromDtbOrHalt blob handedOverObjectsFor bootVSpaceRoot
+  else if console = consoleWordKept then
+    bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob keptObjectsFor bootVSpaceRoot
+  else
+    ffiFatalHaltAll FatalCode.consoleModeRefused
+
+/-- **A word the HAL never writes boots nothing.** -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused (blob : ByteArray) (console : UInt8)
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
+    (h₀ : console ≠ consoleWordHandedOver) (h₁ : console ≠ consoleWordKept) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob console handedOverObjectsFor keptObjectsFor
+      bootVSpaceRoot
+      = ffiFatalHaltAll FatalCode.consoleModeRefused := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt
+  rw [ite_eq_right h₀, ite_eq_right h₁]
+
+/-- **The debug word boots the binding that keeps the console**, on the debug
+deployment's objects. -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_kept (blob : ByteArray)
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+      List SeLe4n.Platform.Boot.ObjectEntry)
+    (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordKept handedOverObjectsFor keptObjectsFor
+      bootVSpaceRoot
+      = bootAndInitialiseRPi5ConsoleKeptFromDtbOrHalt blob keptObjectsFor
+          bootVSpaceRoot := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt
+  rw [ite_eq_right (by decide), ite_eq_left rfl]
+
+/-- **WS-RR RR7.27**: an unparseable blob boots nothing — it parks the PE
+rather than falling through to a boot on a default configuration (the shipped
+word's path). -/
+theorem bootAndInitialiseRPi5FromDtbOrHalt_unparseable (blob : ByteArray)
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (e : DeviceTreeBootRefusal)
-    (h : rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot = .error e) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob initialObjectsFor bootVSpaceRoot
-      = ffiFatalHaltAll := by
-  unfold bootAndInitialiseRPi5FromDtbOrHalt
-  rw [h]
+    (h : rpi5PlatformConfigFromDtb blob handedOverObjectsFor bootVSpaceRoot = .error e) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver handedOverObjectsFor
+      keptObjectsFor bootVSpaceRoot
+      = ffiFatalHaltAll FatalCode.deviceTreeRefused := by
+  unfold bootAndInitialiseRPi5FromDtbOrHalt bootAndInitialiseRPi5HandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- **WS-RR RR7.27**: an accepted board boots through the checked entry and
 nothing else — the property that makes this wrapper safe to name from the boot
 entry contract.  **WS-BP BP4.6**: preceded by mapping that board's RAM outside
-the kernel's reserved extent (WS-BP BP7.10), and by nothing else. -/
+the kernel's reserved extent (WS-BP BP7.10), and by nothing else.  Stated for
+the shipped word, whose binding is `RPi5Platform`. -/
 theorem bootAndInitialiseRPi5FromDtbOrHalt_accepted (blob : ByteArray)
-    (initialObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
+    (handedOverObjectsFor keptObjectsFor : SeLe4n.Platform.RPi5.BCM2712Config →
       List SeLe4n.Platform.Boot.ObjectEntry)
     (bootVSpaceRoot : Option SeLe4n.Platform.Boot.BootVSpaceRootEntry)
     (config : SeLe4n.Platform.Boot.PlatformConfig)
-    (h : rpi5PlatformConfigFromDtb blob initialObjectsFor bootVSpaceRoot = .ok config) :
-    bootAndInitialiseRPi5FromDtbOrHalt blob initialObjectsFor bootVSpaceRoot
+    (h : rpi5PlatformConfigFromDtb blob handedOverObjectsFor bootVSpaceRoot = .ok config) :
+    bootAndInitialiseRPi5FromDtbOrHalt blob consoleWordHandedOver handedOverObjectsFor
+      keptObjectsFor bootVSpaceRoot
       = (do
           extendBootRamMap (SeLe4n.Platform.RPi5.rpi5BootRamExtensionsFor config.machineConfig)
           bootAndInitialiseRPi5OrHalt config) := by
-  unfold bootAndInitialiseRPi5FromDtbOrHalt
-  rw [h]
+  unfold bootAndInitialiseRPi5FromDtbOrHalt bootAndInitialiseRPi5HandedOverFromDtbOrHalt
+  rw [ite_eq_left rfl, h]
 
 /-- **WS-RR RR7.27**: a board the device tree does not describe as covering the
 binding's declared RAM and MMIO is refused, whatever else the blob says. -/
@@ -3164,6 +2903,14 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .tcbUnbindNotification  => some false
   | .mintReplyCap           => some false
   | .vspaceUnifyInstruction => some false
+  | .vspaceCleanData        => some false
+  | .vspaceInvalidateData   => some false
+  | .vspaceCleanInvalidateData => some false
+  | .pageCleanData          => some false
+  | .pageInvalidateData     => some false
+  | .pageCleanInvalidateData => some false
+  | .pageUnifyInstruction   => some false
+  | .pageGetAddress         => some false
   | .declassify             => none
   | .auditRead              => some false
   | .auditDrain             => some false
@@ -5196,18 +4943,6 @@ noncomputable def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
 -- WS-SM SM7.D.1 — Instruction-cache maintenance broadcast
 -- ============================================================================
 
-/-- **WS-SM SM7.D.1**: broadcast I-cache invalidate-all witness —
-    `IC IALLUIS` + `DSB ISH` + `ISB`, dropping every instruction-cache line on
-    **every** PE of the Inner Shareable domain.
-
-    The broadcast counterpart of `ffiIcIallu`.  The Lean model's
-    `icInvalidateBroadcast … .iallu` is what this emits.
-
-    Rust: `cache::ic_invalidate_all_inner_shareable` in
-    `sele4n-hal/src/cache.rs`. -/
-@[extern "cache_ic_ialluis"]
-opaque ffiIcIalluIs : BaseIO Unit
-
 /-- **WS-SM SM7.D.1**: typed instruction-cache maintenance dispatcher.
 
     Takes the `(opTag, addr, size)` encoding of an
@@ -5298,7 +5033,6 @@ opaque ffiIcMaintenance : UInt32 → UInt64 → UInt64 → BaseIO Unit
 noncomputable def icMaintenanceBroadcast
     (op : SeLe4n.Kernel.Architecture.ICacheInvalidation) : BaseIO Unit :=
   ffiIcMaintenance op.toOpTag op.toPaddr op.toSize
-
 
 /-- **WS-ZA ZA5.2: the executing core's entry-word buffer** — a persistent
     `ByteArray` outside the heap that this core's syscall entry reads the
@@ -5658,7 +5392,6 @@ theorem icMaintenanceBroadcast_cleanRangeIallu_encoding
       UInt64.ofNat s :=
   ⟨rfl, rfl, rfl⟩
 
-
 -- ============================================================================
 -- WS-RA: the vestigial `syscall_dispatch_inner` export is REMOVED
 -- ============================================================================
@@ -5677,27 +5410,6 @@ theorem icMaintenanceBroadcast_cleanRangeIallu_encoding
 -- ============================================================================
 -- AN9-A (DEF-A-M04): TLB+Cache composition witnesses
 -- ============================================================================
-
-/-- AN9-A.1: TLB+Cache composition witness — clean a page-table page
-    range followed by `dsb ish` so the writeback completes before any
-    subsequent operation observes the page-table state.
-
-    Rust: `cache::clean_pagetable_range` in `sele4n-hal/src/cache.rs`. -/
-@[extern "cache_clean_pagetable_range"]
-opaque ffiCacheCleanPagetableRange : UInt64 → UInt64 → BaseIO Unit
-
-/-- AN9-A.1: I-cache invalidation witness — drop every I-cache line so
-    subsequent instruction fetches re-read from coherent memory.
-
-    **Local (non-broadcast) variant** — it reaches only the executing PE.
-    WS-SM SM7.D.1: production kernel code under SMP must use
-    `icMaintenanceBroadcast` below, which routes to the Inner Shareable
-    broadcast variants; this binding is kept for the single-PE boot path,
-    symmetric with `ffiTlbiByAsid`.
-
-    Rust: `cache::ic_iallu` in `sele4n-hal/src/cache.rs`. -/
-@[extern "cache_ic_iallu"]
-opaque ffiIcIallu : BaseIO Unit
 
 -- ============================================================================
 -- WS-RC R2.B.5 — Correctness theorems for the syscall-dispatch bridge
@@ -5773,7 +5485,6 @@ theorem syscallDispatchFromAbi_success_of_syscallEntryChecked_ok
   rw [syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok ctx executingCore syscallId
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid st' hCur hNI hSyscall, hRan]
   rfl
-
 
 /-- **WS-RA RA.B.5a at the live seam (`blockingArm_returns_no_frame`, plan
 §10)**: when the checked entry leaves the caller not runnable — blocked in IPC,

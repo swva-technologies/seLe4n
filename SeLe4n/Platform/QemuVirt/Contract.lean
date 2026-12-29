@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Platform.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Platform.QemuVirt.Board
 import SeLe4n.Platform.RPi5.RuntimeContract
 import SeLe4n.Platform.RPi5.VSpaceBoot
@@ -49,10 +50,21 @@ structure QemuVirtPlatform where
 /-- The kernel stack base in the model boot root. -/
 @[inline] def qemuVirtKernelStackBase : SeLe4n.PAddr := SeLe4n.PAddr.ofNat (qemuVirtRamBase + 0x20_0000)
 
-/-- The `virt` kernel boot root: ASID 0, six identity mappings — kernel text
-    RX, data RW, stack RW, and the PL011, the GIC distributor and the GIC CPU
-    interface as device memory — built with the RPi5 root's own builder. -/
+/-- The `virt` kernel boot root: ASID 0, five identity mappings — kernel text
+    RX, data RW, stack RW, and the GIC distributor and the GIC CPU interface as
+    device memory — built with the RPi5 root's own builder.  **Not the
+    console**, which the shipped boot hands out; the debug build's root,
+    `qemuVirtConsoleKeptBootVSpaceRoot`, maps it too. -/
 def qemuVirtBootVSpaceRoot : SeLe4n.Model.VSpaceRoot :=
+  emptyBootRoot
+    |> (insertIdentity · qemuVirtKernelTextBase permsTextRX)
+    |> (insertIdentity · qemuVirtKernelDataBase permsDataRW)
+    |> (insertIdentity · qemuVirtKernelStackBase permsDataRW)
+    |> (insertIdentity · qemuVirtGicDistributorBase permsMmioRW)
+    |> (insertIdentity · qemuVirtGicCpuInterfaceBase permsMmioRW)
+
+/-- The debug build's `virt` boot root: the shipped one and the PL011. -/
+def qemuVirtConsoleKeptBootVSpaceRoot : SeLe4n.Model.VSpaceRoot :=
   emptyBootRoot
     |> (insertIdentity · qemuVirtKernelTextBase permsTextRX)
     |> (insertIdentity · qemuVirtKernelDataBase permsDataRW)
@@ -62,8 +74,8 @@ def qemuVirtBootVSpaceRoot : SeLe4n.Model.VSpaceRoot :=
     |> (insertIdentity · qemuVirtGicCpuInterfaceBase permsMmioRW)
 
 /-- The boot root's translations are a boot root's
-    (`Platform.bootRootTranslationsSafe`): each of the six inserts maps a
-    base below `2^40` to itself with a W^X-compliant permission constant. -/
+    (`Platform.bootRootTranslationsSafe`): each insert maps a base below `2^40`
+    to itself with a W^X-compliant permission constant. -/
 theorem qemuVirtBootVSpaceRoot_translationsSafe :
     SeLe4n.Platform.bootRootTranslationsSafe qemuVirtBootVSpaceRoot := by
   refine ⟨⟨VAddr.ofNat qemuVirtGicCpuInterfaceBase.toNat, ?_⟩, ?_⟩
@@ -77,10 +89,30 @@ theorem qemuVirtBootVSpaceRoot_translationsSafe :
          exact ⟨by decide, by decide, by decide, by decide⟩)
       | (cases h)
 
+/-- The debug root's translations are a boot root's too. -/
+theorem qemuVirtConsoleKeptBootVSpaceRoot_translationsSafe :
+    SeLe4n.Platform.bootRootTranslationsSafe qemuVirtConsoleKeptBootVSpaceRoot := by
+  refine ⟨⟨VAddr.ofNat qemuVirtGicCpuInterfaceBase.toNat, ?_⟩, ?_⟩
+  · simp [qemuVirtConsoleKeptBootVSpaceRoot, insertIdentity]
+  · intro v p perms h
+    simp only [qemuVirtConsoleKeptBootVSpaceRoot, insertIdentity,
+      SeLe4n.Model.VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert,
+      emptyBootRoot_mappingsVacant v] at h
+    repeat' split at h
+    all_goals first
+      | (rename_i hv; simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, rfl⟩ := h; subst hv
+         exact ⟨by decide, by decide, by decide, by decide⟩)
+      | (cases h)
+
 /-- **WS-UC UC8: the pages the `virt` boot root maps** — the kernel's text,
-    data and stack pages and the console's and interrupt controller's register
-    pages, which the boot refuses an untyped over. -/
+    data and stack pages and the interrupt controller's register pages, which
+    the boot refuses an untyped over. -/
 def qemuVirtBootRootPages : List PAddr :=
+  [qemuVirtKernelTextBase, qemuVirtKernelDataBase, qemuVirtKernelStackBase,
+    qemuVirtGicDistributorBase, qemuVirtGicCpuInterfaceBase]
+
+/-- The pages the debug root maps: the shipped root's and the console's. -/
+def qemuVirtConsoleKeptBootRootPages : List PAddr :=
   [qemuVirtKernelTextBase, qemuVirtKernelDataBase, qemuVirtKernelStackBase, qemuVirtUartBase,
     qemuVirtGicDistributorBase, qemuVirtGicCpuInterfaceBase]
 
@@ -95,9 +127,29 @@ theorem qemuVirtBootVSpaceRoot_window (v : VAddr) (p : PAddr) (perms : SeLe4n.Mo
        simp [qemuVirtBootRootPages])
     | (cases h)
 
+/-- Every page the debug root maps is listed. -/
+theorem qemuVirtConsoleKeptBootVSpaceRoot_window (v : VAddr) (p : PAddr)
+    (perms : SeLe4n.Model.PagePermissions)
+    (h : qemuVirtConsoleKeptBootVSpaceRoot.mappings.get? v = some (p, perms)) :
+    p ∈ qemuVirtConsoleKeptBootRootPages := by
+  simp only [qemuVirtConsoleKeptBootVSpaceRoot, insertIdentity,
+    SeLe4n.Model.VSpaceRoot.mappings_withMappings, SeLe4n.GhostMap.get?_insert,
+    emptyBootRoot_mappingsVacant v] at h
+  repeat' split at h
+  all_goals first
+    | (simp only [Option.some.injEq, Prod.mk.injEq] at h; obtain ⟨rfl, -⟩ := h
+       simp [qemuVirtConsoleKeptBootRootPages])
+    | (cases h)
+
 /-- The boot root passes the kernel boot root's safety check. -/
 theorem qemuVirtBootVSpaceRoot_bootSafeCheck :
     bootSafeVSpaceRootCheck qemuVirtBootVSpaceRoot = true :=
+  (bootSafeVSpaceRootCheck_iff _).mpr
+    ⟨by decide, rfl, SeLe4n.Model.TableEntries.fresh_entryIs ()⟩
+
+/-- The debug root passes it too. -/
+theorem qemuVirtConsoleKeptBootVSpaceRoot_bootSafeCheck :
+    bootSafeVSpaceRootCheck qemuVirtConsoleKeptBootVSpaceRoot = true :=
   (bootSafeVSpaceRootCheck_iff _).mpr
     ⟨by decide, rfl, SeLe4n.Model.TableEntries.fresh_entryIs ()⟩
 
@@ -114,6 +166,15 @@ def qemuVirtBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   hTranslations := qemuVirtBootVSpaceRoot_translationsSafe
   window := qemuVirtBootRootPages
   hWindow := qemuVirtBootVSpaceRoot_window
+
+/-- The debug build's boot root entry, at the same reserved id. -/
+def qemuVirtConsoleKeptBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
+  id := qemuVirtBootVSpaceRootObjId
+  root := qemuVirtConsoleKeptBootVSpaceRoot
+  hEpochs := emptyBootRoot_epochsVacant
+  hTranslations := qemuVirtConsoleKeptBootVSpaceRoot_translationsSafe
+  window := qemuVirtConsoleKeptBootRootPages
+  hWindow := qemuVirtConsoleKeptBootVSpaceRoot_window
 
 /-- The index the untrusted domain begins at — the deployment's labeling
     boundary. -/
@@ -203,8 +264,9 @@ instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatf
   rootServerFor := fun _ => qemuVirtRootServerAt qemuVirtRootServerFrameSlot
   objIdRanges := confinedObjIdRanges qemuVirtLowerWitnessIndex qemuVirtUpperDomainBase
   memoryPartitionsFor := fun _ =>
-    SeLe4n.Platform.confinedMemoryPartitions
-      (SeLe4n.Platform.untypedExtentsOf qemuVirtBootRamExtensions)
+    SeLe4n.Platform.withConsolePartition qemuVirtConsolePage
+      (SeLe4n.Platform.confinedMemoryPartitions
+        (SeLe4n.Platform.untypedExtentsOf qemuVirtBootRamExtensions))
   coreCount := SeLe4n.Kernel.Concurrency.numCores
   coreCountPos := SeLe4n.Kernel.Concurrency.numCores_pos
   coreCountLe := Nat.le_refl _
@@ -220,6 +282,16 @@ instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatf
   witnessesOffBootVSpaceRoot := by
     rw [SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper qemuVirtUpperDomainBase_clear (by decide)]
     decide
+
+/-- **The `virt` console**, for the debug build's binding
+    (`ConsoleKept QemuVirtPlatform`): the PL011's page, its interrupt, and the
+    boot root that maps it. -/
+instance qemuVirtConsoleBinding : SeLe4n.Platform.ConsoleBinding QemuVirtPlatform where
+  console := qemuVirtConsolePage
+  consoleWholePages := by decide
+  consoleInterrupt := qemuVirtConsoleInterrupt
+  keptBootVSpaceRoot := some qemuVirtConsoleKeptBootVSpaceRootEntry
+  keptWitnessesOff := by decide
 
 /-- The binding installs its own machine configuration for every account — a
     fixed configuration, so the account selects nothing. -/

@@ -267,6 +267,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_preserves_ipcStateQueueConsistent,
   ``SeLe4n.Kernel.cleanupPreReceiveDonation_tcb_forward,
   ``SeLe4n.Kernel.completeSignalArm_consumed_waitCompletionContext?_eq,
+  ``SeLe4n.Kernel.completeSignalAdmits_of_reciprocal,
   ``SeLe4n.Kernel.completeYieldFrom_ipcInvariantStage,
   ``SeLe4n.Kernel.completeYieldFrom_savedRegsKeptOffCore,
   ``SeLe4n.Kernel.consumeCallerReply_preserves_allPendingMessagesBounded,
@@ -1852,6 +1853,16 @@ def concurrencyGuarantees : List Name := [
 
 /-- Architecture: register decode, exceptions, interrupts, VSpace and TLB. -/
 def architectureGuarantees : List Name := [
+  -- the boot translation tables Lean computes (BootTranslation)
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_safe,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWordExport_eq,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.kindOf_text,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_wx,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_privExecuteNever,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_bootLeafSafe,
+  ``SeLe4n.Kernel.Architecture.BootTranslation.pageDescriptor_bootLeafSafe,
+  -- Odo's need X21: the release kernel window leaves the console's page out.
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
   ``SeLe4n.Kernel.Architecture.pageTableMap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tableRefsRecorded,
@@ -2028,7 +2039,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.IpcBufferRead.withKernelHeapFreeBytes_syncUserWords,
   ``SeLe4n.Kernel.Architecture.IpcBufferValidation.ipcBuffer_within_page,
   ``SeLe4n.Kernel.Architecture.PhysicalWrite.icacheMaintenance_isSome_iff,
-  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_seven,
+  ``SeLe4n.Kernel.Architecture.PhysicalWrite.tag_le_nine,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_push,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAll,
   ``SeLe4n.Kernel.Architecture.PhysicalWriteLedger.toList_pushAllAfter_cons,
@@ -2088,8 +2099,8 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSuspendArgs_roundtrip,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs_error_of_insufficient_regs,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs_roundtrip,
-  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs_error_iff,
-  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeVSpaceUnifyInstructionArgs_roundtrip,
+  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs_error_iff,
+  ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs_roundtrip,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.decode_layer2_roundtrip_all,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.maskedPageMapRights_write,
   ``SeLe4n.Kernel.Architecture.SyscallArgDecode.requireMsgReg_error_iff,
@@ -2798,7 +2809,7 @@ def recordsGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryState_preserves_bookkeepingAgrees,
   ``SeLe4n.Kernel.unknownSyscallEntryState_preserves_kernelRecordsSound,
   ``SeLe4n.Kernel.unknownSyscallEntryState_recordsStage,
-  ``SeLe4n.Kernel.vspaceUnifyInstructionPage_preserves_liveMappingsRecorded,
+  ``SeLe4n.Kernel.cacheFlushStep_preserves_liveMappingsRecorded,
   ``SeLe4n.MachineState.setRegsOnCore_physicalAddressWidth,
   ``SeLe4n.Model.SystemState.MappingStage.invExt,
   ``SeLe4n.Platform.Boot.bootFromPlatformCheckedStartedFor_kernelRecordsSound,
@@ -2806,6 +2817,20 @@ def recordsGuarantees : List Name := [
 
 /-- Platform: boot, device tree and MMIO. -/
 def platformGuarantees : List Name := [
+  -- Odo's need X21: the console setting decides the binding and the
+  -- deployment, a word the HAL never writes halts, and the debug build keeps
+  -- every untyped off the console.
+  ``SeLe4n.Platform.keepConsole_wellFormed,
+  ``SeLe4n.Platform.keepConsole_declaredCoreCount,
+  ``SeLe4n.Platform.keepConsole_interruptLineCount,
+  ``SeLe4n.Platform.consoleKept_console_mem,
+  ``SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused,
+  ``SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept,
+  ``SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused,
+  ``SeLe4n.Platform.QemuVirt.kernelMain_consoleRefused,
+  ``SeLe4n.Platform.RPi5.kernelMain_consoleRefused,
+  ``SeLe4n.Platform.RPi5.kernelMain_kept,
+  ``SeLe4n.Platform.RPi5.rpi5ConsoleKeptInitialObjectsFor_clear_of_console,
   ``SeLe4n.Platform.FFI.errorRefusalWords_frame_abi,
   ``SeLe4n.Platform.Boot.installRootServer_preserves_tableRefsRecorded,
   ``SeLe4n.Platform.Boot.rootServerVSpace_walk,
@@ -3599,7 +3624,9 @@ def refusalGuarantees : List Name := [
   ``SeLe4n.Kernel.schedContextUnbindNotificationObject_of_refused,
   ``SeLe4n.Kernel.unbindNotification_of_refusalAt,
   ``SeLe4n.Kernel.vspaceMapFromFrameCap_of_freshRefusalAt,
-  ``SeLe4n.Kernel.vspaceUnifyInstructionPage_of_refused]
+  ``SeLe4n.Kernel.Architecture.vspaceFlush_of_refused,
+  ``SeLe4n.Kernel.Architecture.pageFlush_of_refused,
+  ``SeLe4n.Kernel.Architecture.pageGetAddressOnCore_of_refused]
 
 /-- Every entry, with the subsystem it is listed under. -/
 def guaranteeTheorems : List (String × Name) :=

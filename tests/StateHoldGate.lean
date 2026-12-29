@@ -104,8 +104,10 @@ unsafe def main (args : List String) : IO UInt32 := do
   let byKind := (details.toList.toArray.qsort (fun a b => a.1 < b.1)).toList.map fun (k, n) => k ++ " " ++ toString n
   IO.println s!"holds by kind: {byKind}"
   IO.println s!"holds: {r.holds.size} in {found.size} (kind, caller, callee) entries; pinned: {SeLe4n.Testing.StateHoldPins.pinnedHolds.size} entries"
-  -- `--explain NAME`: the positions the analysis derived for one IR declaration
-  if let some n := (args.dropWhile (· != "--explain")).drop 1 |>.head? then
+  -- `--explain NAME` (repeatable): the positions the analysis derived for one
+  -- IR declaration
+  let explained := (args.zip (args.drop 1)).filterMap fun (a, n) => if a == "--explain" then some n else none
+  for n in explained do
     let nm := n.toName
     IO.println s!"EXPLAIN {n}: destructive {r.d.getD nm #[]} result shares {(r.sums.getD nm {}).result} merges {(r.sums.getD nm {}).merges}"
     if let some d := decls.find? (·.name == nm) then IO.println (toString (format d))

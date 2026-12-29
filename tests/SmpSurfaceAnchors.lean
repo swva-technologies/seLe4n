@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Testing.ObjectRepr
-import SeLe4n.Kernel.Concurrency.LockBridge
 import SeLe4n.Kernel.Concurrency.LockPrimitives
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Locks.TicketLock
@@ -29,8 +28,8 @@ import SeLe4n.Testing.SpecCopies
 /-!
 # WS-SM SM2.D.6 / SM8.E.1 — Verified-lock-primitive and information-flow anchors
 
-Tier-3 surface anchors covering every public symbol exported by the
-SM2.D FFI bridge and the SM2.D.7 theorem aggregator, plus (§8) the
+Tier-3 surface anchors covering the SM2.D.7 lock-primitive theorem
+aggregator, plus (§8) the
 headline theorem surface of WS-SM SM8 — the plan's §6.1 "what SM8
 proves" enumeration, across SM8.A per-core observable state, SM8.B
 per-core non-interference, SM8.C the declassification audit, SM8.D
@@ -42,143 +41,12 @@ is renamed, removed, or has its signature changed, the surface anchor
 fails to elaborate and the suite no longer compiles.
 
 The suite is a runnable executable (`lake exe smp_surface_anchors`).
-Per the project's FFI link discipline (Lean test executables do NOT
-link against `libsele4n_hal.a`), the runtime portion exercises only
-**structural** properties — typed-wrapper signatures, marker
-theorems, decidable handle properties, and the lock-primitive
-aggregator size.  Behavioral runtime tests for the FFI helpers live
-in the Rust side's `lock_bridge::tests` and `ffi::tests` modules.
+Lean test executables link no HAL, so the runtime portion calls no
+`Platform.FFI` symbol: it checks the lock inventory's size and
+categories and reaches the headline theorems.
 -/
 
 namespace SeLe4n.Testing.SmpSurfaceAnchors
-
--- ============================================================================
--- §1 — SM2.D.1 / SM2.D.2 — Raw FFI declarations
--- ============================================================================
-
-/-! ## SM2.D.1 — TicketLock FFI declarations -/
-#check @SeLe4n.Platform.FFI.ffiTicketLockStaticHandle
-#check @SeLe4n.Platform.FFI.ffiTicketLockAcquire
-#check @SeLe4n.Platform.FFI.ffiTicketLockRelease
-#check @SeLe4n.Platform.FFI.ffiTicketLockPeekHolder
-#check @SeLe4n.Platform.FFI.ffiTicketLockAcquireCount
-#check @SeLe4n.Platform.FFI.ffiTicketLockReleaseCount
-
-/-! ## SM2.D.2 — RwLock FFI declarations -/
-#check @SeLe4n.Platform.FFI.ffiRwLockStaticHandle
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireRead
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseRead
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockSnapshot
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireReadCount
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseReadCount
-#check @SeLe4n.Platform.FFI.ffiRwLockAcquireWriteCount
-#check @SeLe4n.Platform.FFI.ffiRwLockReleaseWriteCount
-
-/-! ## WS-LC LC3.7 — the cancellable acquisition's FFI declarations.
-
-The fused `ffiRwLockAcquireRead` / `ffiRwLockAcquireWrite` above cannot be
-withdrawn: they take a ticket and spin to completion inside one call.  A
-caller that may have to abandon its request — the two-phase-locking unwind —
-splits the acquisition into `ffiRwLockEnqueue`, a `ffiRwLockIsServed` spin,
-and then exactly one of `ffiRwLockCompleteRead`, `ffiRwLockCompleteWrite` or
-`ffiRwLockCancel`. -/
-#check @SeLe4n.Platform.FFI.ffiRwLockEnqueue
-#check @SeLe4n.Platform.FFI.ffiRwLockIsServed
-#check @SeLe4n.Platform.FFI.ffiRwLockCompleteRead
-#check @SeLe4n.Platform.FFI.ffiRwLockCompleteWrite
-#check @SeLe4n.Platform.FFI.ffiRwLockCancel
-#check @SeLe4n.Platform.FFI.ffiRwLockCancelCount
-
--- ============================================================================
--- §2 — SM2.D.1 / SM2.D.2 — Typed handles + pool constants
--- ============================================================================
-
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize_pos
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize_pos
-#check @SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize_eq_numCores
-#check @SeLe4n.Kernel.Concurrency.staticRwLockPoolSize_eq_numCores
-
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.raw
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.isValid
-#check @SeLe4n.Kernel.Concurrency.mkTicketLockHandle
-#check @SeLe4n.Kernel.Concurrency.mkTicketLockHandle_raw_toNat
-
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle.raw
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle.isValid
-#check @SeLe4n.Kernel.Concurrency.mkRwLockHandle
-#check @SeLe4n.Kernel.Concurrency.mkRwLockHandle_raw_toNat
-#check @SeLe4n.Kernel.Concurrency.TicketLockHandle.locations
-#check @SeLe4n.Kernel.Concurrency.RwLockHandle.location
-#check @SeLe4n.Kernel.Concurrency.ticketLock_locations_disjoint
-#check @SeLe4n.Kernel.Concurrency.rwLock_location_injective
-#check @SeLe4n.Kernel.Concurrency.ticketLock_rwLock_locations_disjoint
-
--- Inhabited instances (audit-pass-5).
-#check (default : SeLe4n.Kernel.Concurrency.TicketLockHandle)
-#check (default : SeLe4n.Kernel.Concurrency.RwLockHandle)
-
--- ============================================================================
--- §3 — SM2.D.1 / SM2.D.2 — Typed FFI wrappers
--- ============================================================================
-
-#check @SeLe4n.Kernel.Concurrency.acquireTicketLock
-#check @SeLe4n.Kernel.Concurrency.releaseTicketLock
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockHolder
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockServing
-#check @SeLe4n.Kernel.Concurrency.ticketLockAcquireCount
-#check @SeLe4n.Kernel.Concurrency.ticketLockReleaseCount
-
-#check @SeLe4n.Kernel.Concurrency.acquireReadLock
-#check @SeLe4n.Kernel.Concurrency.releaseReadLock
-#check @SeLe4n.Kernel.Concurrency.acquireWriteLock
-#check @SeLe4n.Kernel.Concurrency.releaseWriteLock
-#check @SeLe4n.Kernel.Concurrency.snapshotRwLock
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireReadCount
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseReadCount
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireWriteCount
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseWriteCount
-
--- ============================================================================
--- §4 — SM2.D.3 — RAII combinators
--- ============================================================================
-
-#check @SeLe4n.Kernel.Concurrency.withTicketLock
-#check @SeLe4n.Kernel.Concurrency.withReadLock
-#check @SeLe4n.Kernel.Concurrency.withWriteLock
-
--- ============================================================================
--- §5 — Marker theorems (typed wrapper signatures)
--- ============================================================================
-
-#check @SeLe4n.Kernel.Concurrency.acquireTicketLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseTicketLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockHolder_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.acquireReadLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseReadLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.acquireWriteLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.releaseWriteLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.snapshotRwLock_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.ticketLockAcquireCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.ticketLockReleaseCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireReadCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseReadCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockAcquireWriteCount_eq_ffi
-#check @SeLe4n.Kernel.Concurrency.rwLockReleaseWriteCount_eq_ffi
-
-#check @SeLe4n.Kernel.Concurrency.withTicketLock_unfold
-#check @SeLe4n.Kernel.Concurrency.withReadLock_unfold
-#check @SeLe4n.Kernel.Concurrency.withWriteLock_unfold
-
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockEncoding_roundtrip_u32_masked
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket_is_high32
-#check @SeLe4n.Kernel.Concurrency.peekTicketLockServing_is_low32
 
 -- ============================================================================
 -- §6 — SM2.D.7 — Lock-primitive theorem aggregator
@@ -254,11 +122,11 @@ example (abs : SeLe4n.Kernel.Concurrency.TicketLockState) (c : SeLe4n.Kernel.Con
 #check @SeLe4n.Kernel.Concurrency.ticketLockSim_not_universal
 
 -- ============================================================================
--- §6a-i — WS-RR RR6.4-RR6.9 — the DEPLOYED queued lock's refinement bridge
+-- §6a-i — WS-RR RR6.4-RR6.9 — the queued lock design model's refinement
 -- ============================================================================
 --
--- `STATIC_RW_LOCK_POOL` is `[QueuedRwLock; 4]`, so this is the refinement that
--- covers the lock the kernel actually runs.  `queuedSim` relates the holder
+-- A design model with no implementation (the kernel's one lock is the ticket
+-- lock).  `queuedSim` relates the modelled holder
 -- words and what the FIFO spec is *about* — the abstract `waiters` list against
 -- the half-open ticket interval `[now_serving, next_ticket)`, in order.
 
@@ -285,7 +153,7 @@ example (abs : SeLe4n.Kernel.Concurrency.TicketLockState) (c : SeLe4n.Kernel.Con
 #check @SeLe4n.Kernel.Concurrency.ListQueuedBlocks
 #check @SeLe4n.Kernel.Concurrency.queuedTrace_preserves_queuedSim
 
--- The payoff: the deployed lock refines the Lean FIFO spec end to end, and
+-- The payoff: the modelled lock refines the Lean FIFO spec end to end, and
 -- admits in the spec's order.
 -- The queued bridge carries the withdrawal: the tombstoned ledger, the live
 -- projection, the skip loop, and the withdrawal blocks.
@@ -614,13 +482,6 @@ unit cost, so the denomination is a refinement and not a weakening. -/
 -- §7 — Decidable structural examples
 -- ============================================================================
 
-/-! ## Pool dimensions (SM2.D) -/
-
-example : SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize = 4 := by decide
-example : SeLe4n.Kernel.Concurrency.staticRwLockPoolSize = 4 := by decide
-example : 0 < SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize := by decide
-example : 0 < SeLe4n.Kernel.Concurrency.staticRwLockPoolSize := by decide
-
 /-! ## Aggregator structure (SM2.D.7) -/
 
 example : SeLe4n.Kernel.Concurrency.lockPrimitives.length = 30 := by decide
@@ -645,33 +506,6 @@ example :
       (·.category = SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 3 := by
   decide
 
-/-! ## Bit-layout extractors (SM2.D.1) -/
-
--- Sample value: packed = (0x12_3456_78ABCDEF << 32) | 0x9ABC_DEF0 — but
--- we constrain inputs to u32 range via the masking helper so we can
--- compute concrete values.
-example :
-    SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket
-      (((42 : UInt64) <<< 32) ||| (7 : UInt64)) = (42 : UInt64) := by decide
-
-example :
-    SeLe4n.Kernel.Concurrency.peekTicketLockServing
-      (((42 : UInt64) <<< 32) ||| (7 : UInt64)) = (7 : UInt64) := by decide
-
-example :
-    SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket (0 : UInt64) = (0 : UInt64) := by decide
-
-example :
-    SeLe4n.Kernel.Concurrency.peekTicketLockServing (0 : UInt64) = (0 : UInt64) := by decide
-
--- The masked round-trip witness applied at a concrete pair of values.
-example :
-    let packed : UInt64 :=
-      (((42 : UInt64) &&& (0xFFFFFFFF : UInt64)) <<< 32) ||| ((7 : UInt64) &&& (0xFFFFFFFF : UInt64))
-    SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket packed = (42 : UInt64) ∧
-    SeLe4n.Kernel.Concurrency.peekTicketLockServing packed = (7 : UInt64) := by
-  decide
-
 -- ============================================================================
 -- §8 — Runtime structural assertions
 -- ============================================================================
@@ -679,65 +513,12 @@ example :
 private def assertBool (msg : String) (b : Bool) : IO Unit :=
   if b then pure () else throw (IO.userError s!"FAIL: {msg}")
 
-/-- Run all SM2.D structural checks at runtime.
-
-    Per the FFI link discipline, we do NOT invoke any
-    `Platform.FFI.ffi*` symbol here — those would fail at link
-    time on the host test executable.  Instead we exercise:
-
-    1. Pool dimension constants and their relationships.
-    2. Smart constructor round-trips (`mkTicketLockHandle` /
-       `mkRwLockHandle` produce handles with the expected
-       `raw.toNat`).
-    3. Aggregator size + per-category counts.
-    4. Bit-layout extractor algebra on concrete values.
-    5. Marker theorem typechecking (reachable via `#check`-style
-       proof binding). -/
+/-- Run the lock-inventory, serializability and information-flow checks at
+    runtime.  The test executable links no HAL, so nothing here calls a
+    `Platform.FFI` symbol. -/
 def runSmpSurfaceAnchorChecks : IO Unit := do
   IO.println "WS-SM SM2.D.6 — Verified-lock-primitive surface anchor suite"
   IO.println "============================================================"
-
-  IO.println "--- §1 Pool dimensions ---"
-  assertBool "staticTicketLockPoolSize = 4"
-    (decide (SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize = 4))
-  assertBool "staticRwLockPoolSize = 4"
-    (decide (SeLe4n.Kernel.Concurrency.staticRwLockPoolSize = 4))
-  assertBool "staticTicketLockPoolSize > 0"
-    (decide (0 < SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize))
-  assertBool "staticRwLockPoolSize > 0"
-    (decide (0 < SeLe4n.Kernel.Concurrency.staticRwLockPoolSize))
-  assertBool "staticTicketLockPoolSize = numCores"
-    (decide (SeLe4n.Kernel.Concurrency.staticTicketLockPoolSize =
-              SeLe4n.Kernel.Concurrency.numCores))
-  assertBool "staticRwLockPoolSize = numCores"
-    (decide (SeLe4n.Kernel.Concurrency.staticRwLockPoolSize =
-              SeLe4n.Kernel.Concurrency.numCores))
-
-  IO.println "--- §2 Handle smart-constructor round-trips ---"
-  -- mkTicketLockHandle(⟨0, _⟩).raw.toNat = 0, etc.
-  -- Use concrete `Fin` values so the `Fin.mk` bound is dischargeable
-  -- by `decide` against the known pool size.
-  let tH0 := SeLe4n.Kernel.Concurrency.mkTicketLockHandle ⟨0, by decide⟩
-  let tH1 := SeLe4n.Kernel.Concurrency.mkTicketLockHandle ⟨1, by decide⟩
-  let tH2 := SeLe4n.Kernel.Concurrency.mkTicketLockHandle ⟨2, by decide⟩
-  let tH3 := SeLe4n.Kernel.Concurrency.mkTicketLockHandle ⟨3, by decide⟩
-  assertBool "mkTicketLockHandle(0).raw.toNat = 0" (decide (tH0.raw.toNat = 0))
-  assertBool "mkTicketLockHandle(1).raw.toNat = 1" (decide (tH1.raw.toNat = 1))
-  assertBool "mkTicketLockHandle(2).raw.toNat = 2" (decide (tH2.raw.toNat = 2))
-  assertBool "mkTicketLockHandle(3).raw.toNat = 3" (decide (tH3.raw.toNat = 3))
-  let rH0 := SeLe4n.Kernel.Concurrency.mkRwLockHandle ⟨0, by decide⟩
-  let rH1 := SeLe4n.Kernel.Concurrency.mkRwLockHandle ⟨1, by decide⟩
-  let rH2 := SeLe4n.Kernel.Concurrency.mkRwLockHandle ⟨2, by decide⟩
-  let rH3 := SeLe4n.Kernel.Concurrency.mkRwLockHandle ⟨3, by decide⟩
-  assertBool "mkRwLockHandle(0).raw.toNat = 0" (decide (rH0.raw.toNat = 0))
-  assertBool "mkRwLockHandle(1).raw.toNat = 1" (decide (rH1.raw.toNat = 1))
-  assertBool "mkRwLockHandle(2).raw.toNat = 2" (decide (rH2.raw.toNat = 2))
-  assertBool "mkRwLockHandle(3).raw.toNat = 3" (decide (rH3.raw.toNat = 3))
-  -- All eight handles are within the bound.
-  assertBool "tH0.isValid: raw.toNat < poolSize" (decide (tH0.raw.toNat < 4))
-  assertBool "tH3.isValid: raw.toNat < poolSize" (decide (tH3.raw.toNat < 4))
-  assertBool "rH0.isValid: raw.toNat < poolSize" (decide (rH0.raw.toNat < 4))
-  assertBool "rH3.isValid: raw.toNat < poolSize" (decide (rH3.raw.toNat < 4))
 
   IO.println "--- §3 Aggregator size + per-category counts ---"
   assertBool "the lock inventory has its full entry count"
@@ -762,73 +543,6 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
       ((SeLe4n.Kernel.Concurrency.lockPrimitives.filter
         (·.category =
           SeLe4n.Kernel.Concurrency.LockPrimitiveCategory.refinement)).length = 3))
-
-  IO.println "--- §4 Bit-layout extractor algebra ---"
-  -- Standard cases.
-  assertBool "peekNextTicket(0) = 0"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket 0 = 0))
-  assertBool "peekServing(0) = 0"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockServing 0 = 0))
-  -- Packed encoding cases.  Use explicit UInt64 typing on every
-  -- numeric literal to avoid Nat inference for the bitwise ops.
-  let nextU64 : UInt64 := 42
-  let srvU64 : UInt64 := 7
-  let packed_42_7 : UInt64 := (nextU64 <<< 32) ||| srvU64
-  assertBool "peekNextTicket(pack 42 7) = 42"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket packed_42_7 = (42 : UInt64)))
-  assertBool "peekServing(pack 42 7) = 7"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockServing packed_42_7 = (7 : UInt64)))
-  -- u32 boundary case.
-  let max32 : UInt64 := 0xFFFFFFFF
-  let packed_max_max : UInt64 := (max32 <<< 32) ||| max32
-  assertBool "peekNextTicket(pack max32 max32) = max32"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket packed_max_max = max32))
-  assertBool "peekServing(pack max32 max32) = max32"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockServing packed_max_max = max32))
-
-  IO.println "--- §5 Marker theorem reachability (elaboration-time) ---"
-  -- Each marker theorem is structurally reachable; we exercise via
-  -- a binding that requires the theorem name to be in scope.  The
-  -- elaboration of these `let` bindings IS the test — a missing
-  -- theorem fails at elaboration, before runtime.  The runtime
-  -- assertBool below records the elaboration success in the
-  -- per-test log.
-  let _m1 := @SeLe4n.Kernel.Concurrency.acquireTicketLock_eq_ffi
-  let _m2 := @SeLe4n.Kernel.Concurrency.releaseTicketLock_eq_ffi
-  let _m3 := @SeLe4n.Kernel.Concurrency.peekTicketLockHolder_eq_ffi
-  let _m4 := @SeLe4n.Kernel.Concurrency.acquireReadLock_eq_ffi
-  let _m5 := @SeLe4n.Kernel.Concurrency.releaseReadLock_eq_ffi
-  let _m6 := @SeLe4n.Kernel.Concurrency.acquireWriteLock_eq_ffi
-  let _m7 := @SeLe4n.Kernel.Concurrency.releaseWriteLock_eq_ffi
-  let _m8 := @SeLe4n.Kernel.Concurrency.snapshotRwLock_eq_ffi
-  let _m9 := @SeLe4n.Kernel.Concurrency.withTicketLock_unfold
-  let _m10 := @SeLe4n.Kernel.Concurrency.withReadLock_unfold
-  let _m11 := @SeLe4n.Kernel.Concurrency.withWriteLock_unfold
-  let _m12 := @SeLe4n.Kernel.Concurrency.peekTicketLockEncoding_roundtrip_u32_masked
-  let _m13 := @SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket_is_high32
-  let _m14 := @SeLe4n.Kernel.Concurrency.peekTicketLockServing_is_low32
-  -- Decidable post-condition that the marker-theorem bindings
-  -- aren't optimised away.  Each `_m*` is a Pi-type universe-level
-  -- value (so non-trivially typed; the compiler can't constant-fold).
-  -- The decidable check here is the SAME truth (i.e., "the previous
-  -- bindings elaborated") and verifies the runtime path reached this
-  -- point in the test body.
-  assertBool "elaboration reached SM2.D marker-theorem reachability checkpoint"
-    (decide ((14 : Nat) = 14))
-
-  IO.println "--- §6 Negative-side bit-extractor cases (LOW-8) ---"
-  -- High bits should NOT bleed into the serving extraction.
-  let high_only : UInt64 := (0xFFFFFFFF : UInt64) <<< 32  -- all top bits set, no low bits
-  assertBool "peekServing(high_only) = 0 (high bits don't bleed into serving)"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockServing high_only = 0))
-  assertBool "peekNextTicket(high_only) = max32 (high bits preserved by shift)"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket high_only = (0xFFFFFFFF : UInt64)))
-  -- Low bits should NOT bleed into the next-ticket extraction.
-  let low_only : UInt64 := 0xFFFFFFFF
-  assertBool "peekNextTicket(low_only) = 0 (low bits don't bleed into next-ticket)"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockNextTicket low_only = 0))
-  assertBool "peekServing(low_only) = max32 (low bits preserved)"
-    (decide (SeLe4n.Kernel.Concurrency.peekTicketLockServing low_only = (0xFFFFFFFF : UInt64)))
 
   IO.println "--- §7 WS-SM SM3.E.8 — serializability major-theorem reachability ---"
   -- The SM3.E inventory size witness reached and evaluates (the 8 major-theorem
@@ -876,7 +590,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
   assertBool "lock-set non-interference + the covert-channel inventory resolve"
     (have _w := @SeLe4n.Kernel.withLockSet_preserves_projection
      have _u := @SeLe4n.Kernel.nonInterference_perCore_underLockSet
-     have _e : SeLe4n.Kernel.enforcementBoundaryPerCore.length = 67 :=
+     have _e : SeLe4n.Kernel.enforcementBoundaryPerCore.length = 69 :=
        SeLe4n.Kernel.enforcementBoundaryPerCore_count
      -- PR #861 review round 4: the boundary now also classifies the live
      -- cross-core wrappers, and the SMP completeness half audits them.  Rounds
@@ -1012,7 +726,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
   -- that silently reverted — or a second entry added without reconciling the
   -- per-core list — fails the anchor file too, not only the dedicated suite.
   assertBool "the canonical enforcement boundary carries the two-phase-locking bracket"
-    (have _e : SeLe4n.Kernel.enforcementBoundaryExtended.length = 53 :=
+    (have _e : SeLe4n.Kernel.enforcementBoundaryExtended.length = 55 :=
        SeLe4n.Kernel.enforcementBoundaryExtended_count
      have _c := SeLe4n.Kernel.enforcementBoundary_classifies_withLockSet
      have _o := SeLe4n.Kernel.enforcementBoundaryPerCore_classifies_withLockSet_once
@@ -1180,7 +894,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- Both syscalls are in the ABI and value-returning.
      decide (SeLe4n.Model.SyscallId.auditRead.toNat = 31
        ∧ SeLe4n.Model.SyscallId.auditDrain.toNat = 32
-       ∧ SeLe4n.Model.SyscallId.count = 45
+       ∧ SeLe4n.Model.SyscallId.count = 53
        ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .auditRead = .word
        ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .auditDrain = .word))
 
@@ -1363,7 +1077,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- file's import set; `SmpInformationFlowSuite` §11.6 checks it.)
      decide (SeLe4n.Kernel.refusalSeamClass .declassifySignal = .records
        ∧ SeLe4n.Model.SyscallId.declassifySignal.toNat = 33
-       ∧ SeLe4n.Model.SyscallId.count = 45
+       ∧ SeLe4n.Model.SyscallId.count = 53
        ∧ SeLe4n.Kernel.syscallRequiredRight .declassifySignal = some .write
        ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .declassifySignal = .unit))
 

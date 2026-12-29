@@ -82,24 +82,6 @@ pub fn verify_cache_line_stride_or_halt(halt: fn() -> !) {
     }
 }
 
-/// Invalidate all instruction caches to Point of Unification (IC IALLU).
-///
-/// Invalidates all instruction cache entries. Required after code
-/// modification to ensure the I-cache refetches from the D-cache/memory.
-///
-/// ARM ARM C6.2.88: IC IALLU
-#[inline(always)]
-pub fn ic_iallu() {
-    #[cfg(target_arch = "aarch64")]
-    {
-        // SAFETY: IC IALLU invalidates instruction caches. No data loss —
-        // I-cache is read-only. (ARM ARM C6.2.88)
-        unsafe {
-            core::arch::asm!("ic iallu", options(nostack, preserves_flags));
-        }
-    }
-}
-
 /// Invalidate all instruction caches to PoU, Inner Shareable (IC IALLUIS).
 ///
 /// Like IC IALLU but broadcasts to all cores in the Inner Shareable domain.
@@ -248,6 +230,67 @@ pub fn dc_cvau(addr: u64) {
         }
     }
     let _ = addr;
+}
+
+/// The data-cache operation [`data_range_poc`] walks a range with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DataRangeOp {
+    /// `DC CVAC`: write dirty lines back to the Point of Coherency.
+    Clean,
+    /// `DC CIVAC`: write dirty lines back, then drop them.
+    CleanInvalidate,
+}
+
+/// `[base, base + bytes)` walked one data line at a time by `op`, from the
+/// line holding `base`, then `DSB ISH`: every clean has reached the Point of
+/// Coherency before the caller returns to the thread.
+fn data_range_poc(op: DataRangeOp, base: u64, bytes: u64) {
+    let end = base.saturating_add(bytes);
+    let mut line = base & !(CACHE_LINE_SIZE - 1);
+    while line < end {
+        #[cfg(target_arch = "aarch64")]
+        {
+            // SAFETY: the address is one of a thread page's lines, which the
+            // physical-write decode admitted (`thread_page_admissible`): RAM
+            // mapped Normal write-back by the kernel's identity map.  Both
+            // instructions write dirty data back before (for CIVAC) dropping
+            // the line, so no byte any reader sees changes.  (ARM ARM C6.2.70,
+            // C6.2.66.)
+            unsafe {
+                match op {
+                    DataRangeOp::Clean => core::arch::asm!(
+                        "dc cvac, {0}",
+                        in(reg) line,
+                        options(nostack, preserves_flags)
+                    ),
+                    DataRangeOp::CleanInvalidate => core::arch::asm!(
+                        "dc civac, {0}",
+                        in(reg) line,
+                        options(nostack, preserves_flags)
+                    ),
+                }
+            }
+        }
+        #[cfg(not(target_arch = "aarch64"))]
+        let _ = op;
+        line = line.saturating_add(CACHE_LINE_SIZE);
+    }
+    barriers::dsb_ish();
+}
+
+/// **WS-SX SX77.1**: seL4's `cleanCacheRange_RAM` — clean `[base, base +
+/// bytes)` to the Point of Coherency (`Clean_Data`).  The caller passes a range
+/// inside one thread page (`PhysicalWrite::CleanDataRange`).
+pub fn clean_data_range_poc(base: u64, bytes: u64) {
+    data_range_poc(DataRangeOp::Clean, base, bytes);
+}
+
+/// **WS-SX SX77.1**: seL4's `cleanInvalidateCacheRange_RAM` — clean and
+/// invalidate `[base, base + bytes)` to the Point of Coherency
+/// (`CleanInvalidate_Data`, and `Invalidate_Data`, which seLe4n performs as it:
+/// the clean first means a dirty line's stores are never thrown away).
+pub fn clean_invalidate_data_range_poc(base: u64, bytes: u64) {
+    data_range_poc(DataRangeOp::CleanInvalidate, base, bytes);
 }
 
 /// **WS-SM SM7.D**: Unify the instruction and data views of one page, across the
@@ -740,11 +783,6 @@ mod tests {
     fn test_cache_line_size() {
         // Cortex-A76 cache line is 64 bytes
         assert_eq!(CACHE_LINE_SIZE, 64);
-    }
-
-    #[test]
-    fn test_ic_iallu_compiles() {
-        ic_iallu();
     }
 
     #[test]

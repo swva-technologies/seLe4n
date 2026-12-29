@@ -216,8 +216,18 @@ qemu_gate_boards() {
 #   + the refusal probe ...,lean_init_refusal_probe
 # `qemu_require_tools` has verified cargo and the cross target, so a build
 # that fails here is a failure of the tree, not of the environment.
+#
+# Odo's need X21: every test image is a debug image (`kernel_console`), whose
+# boot keeps the board's console and prints what the lanes read.  With
+# QEMU_CONSOLE=handed-over the Lean-linked image is built as it ships instead:
+# no console code, the console's page handed to the root task, checked by
+# `scripts/check_kernel_image.py --console handed-over`, into a target
+# directory of its own (`-release`).  Only `scripts/test_qemu_release_console.sh`
+# asks for it; it prints nothing, so no other lane could read it.
 EXERCISER_FEATURE="smp_exercisers"
 PROBE_FEATURE="lean_init_refusal_probe"
+CONSOLE_FEATURE="kernel_console"
+QEMU_CONSOLE="${QEMU_CONSOLE:-kept}"
 qemu_build_image() {
     local lean="$1" exercisers="${2:-0}" probe="${3:-0}" build_log features target_dir label
     qemu_temp_file build_log qemu_build
@@ -229,6 +239,23 @@ qemu_build_image() {
         target_dir="${LEAN_TARGET_DIR}"
         label="Lean-linked"
     fi
+    case "${QEMU_CONSOLE}" in
+        kept)
+            features="${features},${CONSOLE_FEATURE}"
+            ;;
+        handed-over)
+            if [[ "${lean}" -ne 1 || "${exercisers}" -eq 1 || "${probe}" -eq 1 ]]; then
+                record_failure "BUILD" "QEMU_CONSOLE=handed-over builds the shipped Lean-linked image alone: the HAL-only, exerciser and probe images are debug images"
+                finalize_report
+            fi
+            target_dir="${target_dir}-release"
+            label="release ${label}"
+            ;;
+        *)
+            echo "qemu_boot_lib.sh: unknown QEMU_CONSOLE: ${QEMU_CONSOLE} (kept or handed-over)" >&2
+            exit 2
+            ;;
+    esac
     if [[ "${exercisers}" -eq 1 ]]; then
         features="${features},${EXERCISER_FEATURE}"
         target_dir="${target_dir}-exercisers"
@@ -290,6 +317,15 @@ qemu_build_image() {
             && ! python3 "${REPO_ROOT}/scripts/check_kernel_image_survivors.py" \
                 --platform "${QEMU_BOARD}" "${KERNEL_BIN}"; then
             record_failure "BUILD" "the ${label} ${QEMU_BOARD} image carries Lean code outside the kernel's roots' call graph, or it leaves a reference undefined"
+            finalize_report
+        fi
+        # Odo's need X21: the shipped image carries no console code at all.
+        # `--console-only`: `virt`'s image is linked at another RAM base, so
+        # `link.ld`'s layout checks are the cross lane's, over the Pi 5 image.
+        if [[ "${QEMU_CONSOLE}" == "handed-over" ]] \
+            && ! python3 "${REPO_ROOT}/scripts/check_kernel_image.py" --console-only handed-over \
+                "${KERNEL_BIN}"; then
+            record_failure "BUILD" "the ${label} ${QEMU_BOARD} image hands the console over and still carries console code"
             finalize_report
         fi
     elif [[ "${KERNEL_BIN}" == "${KERNEL_BIN_DEFAULT}" ]]; then

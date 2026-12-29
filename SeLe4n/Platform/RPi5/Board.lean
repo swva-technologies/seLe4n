@@ -258,6 +258,27 @@ def rpi5MemoryMap : List SeLe4n.MemoryRegion :=
 -- ARM64 architectural constants
 -- ============================================================================
 
+/-- **The board's console**: the PL011 UART10 the debug header reaches, as the
+    whole 4 KiB page that holds it (`uart0Base`).  A mapping is a page, so the
+    page is the unit the boot hands out and the kernel window leaves out: the
+    device tree's `reg` is `0x200` bytes, and the driver also reads the
+    peripheral's identity registers at `0xFE0`–`0xFEC`.  Its interrupt is
+    INTID 153 (SPI 121, `bcm2712.dtsi`'s `serial@7d001000`). -/
+def rpi5ConsolePage : SeLe4n.MemoryRegion :=
+  { base := uart0Base, size := 0x1000, kind := .device }
+
+/-- The console's interrupt line, INTID 153. -/
+def rpi5ConsoleInterrupt : Nat := 153
+
+/-- **The devices the kernel drives in the shipped build**: the interrupt
+    controller's two register blocks.  The console is not among them: the
+    shipped boot hands it to a user program as a device untyped, and the
+    kernel never writes it after boot (the debug build keeps it,
+    `Platform.ConsoleKept`). -/
+def rpi5KernelDevices : List SeLe4n.MemoryRegion :=
+  [ { base := gicDistributorBase,   size := 0x1000, kind := .device }
+  , { base := gicCpuInterfaceBase,  size := 0x2000, kind := .device } ]
+
 /-- **WS-BP BP3.2**: the kernel's reserved extent as a region list — what the
     boot refuses a boot untyped over (`Boot.untypedClearOfKernel`). -/
 def rpi5KernelReserved : List SeLe4n.MemoryRegion :=
@@ -301,6 +322,13 @@ def mmioRegions : List SeLe4n.MemoryRegion :=
   , { base := gicDistributorBase,   size := 0x1000, kind := .device }  -- GIC-400 distributor
   , { base := gicCpuInterfaceBase,  size := 0x2000, kind := .device }  -- GIC-400 CPU interface
   ]
+
+/-- The kernel's devices are among the board's MMIO windows. -/
+theorem rpi5KernelDevices_sub_mmioRegions :
+    ∀ d : SeLe4n.MemoryRegion, d ∈ rpi5KernelDevices → d ∈ mmioRegions := by
+  intro d hd
+  simp only [rpi5KernelDevices, List.mem_cons, List.not_mem_nil, or_false] at hd
+  rcases hd with rfl | rfl <;> simp [mmioRegions]
 
 /-- Number of shared peripheral interrupts (SPIs) on BCM2712 GIC-400.
 
@@ -354,8 +382,11 @@ def rpi5MachineConfig : SeLe4n.MachineConfig :=
     -- (`rpi5MachineConfigForVariant` keeps it), since it is the image's.
     kernelReserved := rpi5KernelReserved
     -- The devices the kernel drives, identical on every variant: the windows
-    -- it programs, which the boot keeps every untyped clear of.
-    kernelDevices := mmioRegions
+    -- it programs, which the boot keeps every untyped clear of.  Not the
+    -- console: the shipped boot hands it to a user program
+    -- (`rpi5KernelDevices`); the debug build adds it back
+    -- (`Platform.ConsoleKept`).
+    kernelDevices := rpi5KernelDevices
     -- WS-BP BP7.1: the table-page pool, identical on every variant.
     bootTablePool := rpi5BootTablePool
     -- WS-ZA ZA6.32: the GIC-400's lines, the 32 private ones and the SPIs
@@ -695,6 +726,20 @@ theorem rpi5MemoryMapForConfig_ram_below_devices (v : BCM2712Config) (hv : v.Adm
       omega
     · simp at hr
   · simp at hk
+
+/-- **And below every device the shipped kernel drives** — a subset of the
+    board's windows (`rpi5KernelDevices_sub_mmioRegions`). -/
+theorem rpi5MemoryMapForConfig_ram_below_kernelDevices (v : BCM2712Config) (hv : v.Admissible) :
+    ∀ r ∈ rpi5MemoryMapForConfig v, r.kind = .ram →
+      ∀ d ∈ rpi5KernelDevices, r.endAddr ≤ d.base.toNat := fun r hr hk d hd =>
+  rpi5MemoryMapForConfig_ram_below_devices v hv r hr hk d (rpi5KernelDevices_sub_mmioRegions d hd)
+
+/-- **And below the console's page**, the first of the board's windows. -/
+theorem rpi5MemoryMapForConfig_ram_below_console (v : BCM2712Config) (hv : v.Admissible) :
+    ∀ r ∈ rpi5MemoryMapForConfig v, r.kind = .ram → r.endAddr ≤ rpi5ConsolePage.base.toNat :=
+  fun r hr hk =>
+    rpi5MemoryMapForConfig_ram_below_devices v hv r hr hk
+      { base := uart0Base, size := 0x200, kind := .device } (by simp [mmioRegions])
 
 /-- The 4 GiB member is the canonical configuration itself. -/
 theorem rpi5MachineConfigForVariant_default :

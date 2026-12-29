@@ -7,17 +7,29 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
--- STATUS: staged for WS-RR RR6 (QueuedRwLock refinement bridge; the
--- deployed FIFO lock's correspondence to the Lean spec).
+-- STATUS: staged. A design model with no implementation: the queued FIFO
+-- reader-writer lock's correspondence to the Lean spec (WS-RR RR6).
 
 import SeLe4n.Kernel.Concurrency.Locks.RwLock
 
 /-!
-# WS-RR RR6.4 … RR6.9 — QueuedRwLock refinement bridge
+# WS-RR RR6.4 … RR6.9 — QueuedRwLock refinement (design model)
 
 The refinement between the Lean abstract `RwLockState` (in
-`Locks/RwLock.lean`) and the **ticket** lock the kernel deploys
-(`rust/sele4n-hal/src/queued_rw_lock.rs`).
+`Locks/RwLock.lean`) and a **ticket-FIFO** reader-writer lock, modelled
+word by word.
+
+## Status: a design model with no implementation
+
+No kernel runs this lock.  It was written against a Rust lock in the HAL
+(`queued_rw_lock.rs`) that no kernel image ever linked, and that Rust lock
+was deleted in v0.38.8; the kernel's one lock is the ticket lock
+(`Locks/TicketLockRefinement.lean`), which the ticket-lock oracle drives
+against its Lean model.  The model and its proofs are kept as the design
+of a per-object lock, which is undecided; nothing here is a claim about
+code the kernel executes, and "the implementation" below means the
+modelled lock.  An implementation that adopts this design must be held
+to the model again (an oracle in the manner of the ticket lock's).
 
 ## Why the queue is the point
 
@@ -27,7 +39,7 @@ the first three.  The spec constrains a reader-writer lock chiefly through
 its `waiters` queue, and the ticket lock represents that queue — as the
 half-open interval `[now_serving, next_ticket)` — so `queuedSim` below
 relates `waiters` to it, in order, and FIFO admission is a theorem.  (A
-CAS-retry lock over one word, which WS-RR RR6.10 retired from the deployed
+CAS-retry lock over one word, which WS-RR RR6.10 retired from the lock
 pool, had no queue to relate; it and its bridge have since been deleted.)
 
 ## The machine words, and the one ghost field
@@ -65,7 +77,7 @@ ledger, and `queuedSim`'s queue conjunct relates the *cores* and their
 review round 5 the mode lived in the waiting core's own control flow, in
 no word at all, and a model that recorded it would have been claiming the
 lock knows something it did not.  It is a word now — `request_mode`, one
-per core, owner-written at the issue — because the deployed withdrawal
+per core, owner-written at the issue — because the modelled withdrawal
 decides on it: a read request with no live *write* request ahead of it is
 in the run the spec has promoted, and the scan that finds one reads the
 other cores' mode words.  So the mode is modelled where the lock has it
@@ -121,7 +133,7 @@ namespace SeLe4n.Kernel.Concurrency
 -- §1 (RR6.4) — Concrete state and operation alphabet
 -- ============================================================================
 
-/-- **WS-RR RR6.4**: the concrete state of a deployed `QueuedRwLock`.
+/-- **WS-RR RR6.4**: the concrete state of a modelled `QueuedRwLock`.
 
 The machine words plus the ghost ledger; see the module docstring for
 what each abstracts and why the ledger is sound. -/
@@ -171,7 +183,7 @@ structure QueuedRwLockConcrete where
   and `release_write` consult the caller's word before they write the
   state word, and `acquire_read` / `acquire_write` consult it before they
   take a ticket.  Before the words existed the refinement's `_noop`
-  blocks described a stutter no code path performed — the deployed
+  blocks described a stutter no code path performed — the modelled
   `release_read` was an unconditional `fetch_sub` — while the
   two-phase-locking unwind releases every member of a footprint,
   holding or not, relying on exactly that identity.  `queuedHeldSim`
@@ -207,7 +219,7 @@ structure QueuedRwLockConcrete where
   written at the issue (`take_ticket` stores it *before* the request
   word) and meaningful while the core's request word is live.
 
-  This is the record the deployed withdrawal decides a read request's
+  This is the record the modelled withdrawal decides a read request's
   admission on: a reader with no live **write** request ahead of it is
   in the run the spec has promoted, and `write_request_ahead` reads the
   other cores' request words and mode words to find one.  What makes
@@ -310,7 +322,7 @@ noncomputable instance QueuedRwLockConcrete.decidableWithdrawalPending
 
 /-- **WS-RR RR6.4**: one atomic access the implementation performs.
 
-The alphabet is derived from `queued_rw_lock.rs`, not enumerated by
+The alphabet is derived from the modelled lock's code, not enumerated by
 theme: every `AtomicU64` / `AtomicU8` method call in that file appears
 here exactly once.  `take_ticket` is three ops (the `fetch_add`, the
 request-word `store` and the observability `store`), `await_turn` is a
@@ -478,7 +490,7 @@ theorem QueuedRwLockConcrete.applyOp_observation
 control flow establishes at each call site.
 
 This is not a claim that the hardware refuses a disabled access — it is
-the statement of what `queued_rw_lock.rs` guarantees before performing
+the statement of what the modelled lock's code guarantees before performing
 it.  The ticket-carrying ops require the executing core to hold the
 ticket `now_serving` names, which `await_turn` is what enforces; the
 issue requires ticket headroom and a core holding **no** outstanding
@@ -588,7 +600,7 @@ theorem queuedFoldBlock_stutter (conc : QueuedRwLockConcrete)
 -- spec, because it is the argument that the *implementation* is correct as
 -- a mutual-exclusion protocol — which is what the simulation in §3 then
 -- gets to assume rather than re-derive, and what makes both spin loops in
--- `queued_rw_lock.rs` terminate.
+-- the modelled lock's code terminate.
 
 /-- **WS-RR RR6.5**: the half-open interval of ticket numbers
 `[start, start + count)`, oldest first.
@@ -698,7 +710,7 @@ structure QueuedTicketWf (s : QueuedRwLockConcrete) : Prop where
   enabled publication finds its slot empty (`publish_slot_empty`).  The
   first cut of this invariant did not carry it, and the model then
   admitted the sequence — enqueue, withdraw, enqueue, withdraw — on
-  which the deployed lock lost a withdrawal and stalled. -/
+  which the modelled lock lost a withdrawal and stalled. -/
   ledgerCoresNodup : (s.ledger.map Prod.snd).Nodup
 
 /-- The initial state satisfies the invariant. -/
@@ -819,7 +831,7 @@ theorem QueuedTicketWf.publish_slot_empty {s : QueuedRwLockConcrete}
 /-- **WS-RR RR6.5**: a ticket in the ledger lies in the interval, so the
 number of pass-turns ahead of it is `t - now_serving`.
 
-This is `await_turn`'s bound: the spin at `queued_rw_lock.rs`'s
+This is `await_turn`'s bound: the spin in the modelled lock's
 `await_turn` waits for exactly that many advances of `now_serving`, and
 that many is strictly less than the number of outstanding tickets. -/
 theorem QueuedTicketWf.await_turn_depth {s : QueuedRwLockConcrete}
@@ -1320,7 +1332,7 @@ theorem mem_filter_ne_core_mode {l : List (CoreId × AccessMode)} {x : CoreId ×
 
 /-- **PR #890 review round 5**: the mode the spec has for a core with a
 live request — `write` for the held writer, the queued mode for a waiter.
-This is the fact the deployed `write_request_ahead` scan reads off the mode
+This is the fact the modelled `write_request_ahead` scan reads off the mode
 words, so the scan's "a live write request ahead" is the spec's "a writer
 ahead in the queue, or holding". -/
 def specModeOf (abs : RwLockState) (c : CoreId) (m : AccessMode) : Prop :=
@@ -1458,7 +1470,7 @@ theorem mode_of_head_of_cores_nodup {c : CoreId} {hm : AccessMode}
   · exact absurd (List.mem_map.mpr ⟨(c, m), hTail, rfl⟩) hNodup.1
 
 /-- **WS-RR RR6.6**: the simulation relation between the abstract
-`RwLockState` and the deployed ticket lock.
+`RwLockState` and the modelled ticket-FIFO lock.
 
 Six conjuncts:
 1. The packed word encodes the holder state (`encodeRwLock`).
@@ -1935,7 +1947,7 @@ theorem queuedSim_waiter_ticket {abs : RwLockState} {conc : QueuedRwLockConcrete
 mode asked for (PR #890 review round 5, stored before the request word so
 a request read live is read with its mode), the request word recording the
 issued ticket (the class closure behind PR #890 review rounds 2 and 3),
-and the observability store, in the order `queued_rw_lock.rs` performs
+and the observability store, in the order the modelled lock's code performs
 them.  `t` is the ticket the issue hands out, which the block constructors
 pin to `conc.nextTicket.toNat`; `m` is the mode the entry point asks for. -/
 noncomputable def takeTicketOps (c : CoreId) (t : Nat) (m : AccessMode) : List QueuedRwLockOp :=
@@ -3072,7 +3084,7 @@ inductive queuedBlock :
   "publish and return", with somebody ahead skipping the ticket when they
   pass their turn.  If it *was* the head, its own ticket is now a
   tombstone and the loop retires it — and any that follow.  So the head
-  check in `queued_rw_lock.rs` is the loop's first iteration rather than a
+  check in the modelled lock's code is the loop's first iteration rather than a
   separate path, which is also why the publish may not be moved after it.
 
   The ticket withdrawn is the one the core's **request word** records
@@ -4183,10 +4195,9 @@ relates to the spec's.  With `queuedSim`'s third conjunct that includes
 the **queue**: the cores holding issued tickets are the spec's waiters,
 in the spec's order.
 
-This is the statement the deployed lock is claimed to satisfy, and it
-is proved before the lock is deployed (WS-RR RR6.10) rather than after,
-so no version ships a core concurrency primitive whose refinement to
-its own specification is open. -/
+This is the statement an implementation of this design must satisfy;
+it was proved before the Rust lock it modelled was written into the lock
+pool (WS-RR RR6.10) rather than after. -/
 theorem RwLockState.refined_by_queuedRwLock
     (ops : List RwLockOp) (blocks : List (List QueuedRwLockOp))
     (hChain : ListQueuedBlocks RwLockState.unheld QueuedRwLockConcrete.unheld
@@ -4200,7 +4211,7 @@ trace, the `i`-th waiter the spec has queued holds the `i`-th **live**
 outstanding ticket.
 
 Admission order in the implementation is ticket order, so this says the
-deployed lock admits waiters in exactly the order the spec's
+modelled lock admits waiters in exactly the order the spec's
 `rwLock_fifo_admission` prescribes.
 
 **Live**, because the trace may contain withdrawals: `RwLockOp.cancel`

@@ -182,6 +182,11 @@ noncomputable def contentFlowClass : SyscallId → ContentFlowClass
   | .vspaceMap => .inert
   | .vspaceUnmap => .inert
   | .vspaceUnifyInstruction => .inert
+  -- WS-SX SX77.1: seL4's data-cache maintenance moves no object content, and
+  -- GetAddress answers the frame's address in its caller's registers.
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .inert
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData => .inert
+  | .pageUnifyInstruction | .pageGetAddress => .inert
   -- Scheduling attributes and thread lifecycle.
   | .tcbSuspend => .inert
   | .tcbResume => .inert
@@ -268,7 +273,10 @@ noncomputable def syscallRecordsDeclassification : SyscallId → Bool
   | .notificationSignal | .notificationWait => false
   | .cspaceCopy | .cspaceMove | .cspaceMint | .cspaceDelete | .mintReplyCap => false
   | .cspaceRevoke => false
-  | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction => false
+  | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress => false
   | .untypedRetype => false
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority => false
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => false
@@ -861,6 +869,9 @@ noncomputable def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
     | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
+    | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+    | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+    | .pageGetAddress
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.10: **the notification a signal empties**, if any.
@@ -1044,6 +1055,9 @@ noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.Thr
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
   | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+  | .pageGetAddress
   | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.13a (PR #873 round 7): every arm but `.declassify` bypasses
@@ -1085,6 +1099,9 @@ noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
     | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
+    | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+    | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+    | .pageGetAddress
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.8 (**content-derived transport**): the transport objects a
@@ -1163,6 +1180,9 @@ noncomputable def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
     | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
     | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield | .tcbBindNotification
     | .tcbUnbindNotification | .mintReplyCap | .vspaceUnifyInstruction
+    | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+    | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
+    | .pageGetAddress
     | .declassify | .auditRead | .auditDrain => []
 
 /-- WS-SM SM9.D.7: **the plan a syscall runs**, from its classification. -/

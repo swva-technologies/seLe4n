@@ -233,8 +233,8 @@ def refillSchedContext (st : SystemState) (scId : SeLe4n.SchedContextId)
 -- `machine.timer` would over-count it `numCores`× per real tick.  Each per-core
 -- tick therefore *reads* `now := machine.timer` (the current global time, the
 -- same value every core sees in a round) for CBS replenishment scheduling but
--- never mutates it; the boot core's global tick (or the FFI `ffi_timer_reprogram`)
--- owns the advance.
+-- never mutates it; the boot core's global tick (the HAL shadow follows it through
+-- `ffi_timer_advance_tick_count`) owns the advance.
 
 /-- WS-SM SM5.D.6 (plan §3.4 / §3.7): per-core domain-time decrement + rotation.
 
@@ -1642,7 +1642,7 @@ current has its registers saved and goes back on core `c`'s queue through its
 TCB run-queue links.  Admission (`runEnqueueAdmits`) is read before the save,
 which writes only the register file and so cannot change it; a current thread
 queued on another core is left where it is, as `runEnqueueOnCore` leaves it. -/
-def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
+noncomputable def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
   let stSaved := saveOutgoingContextOnCore st c
   match st.scheduler.currentOnCore c with
   | none => stSaved
@@ -1653,6 +1653,31 @@ def requeueOutgoingOnCore (st : SystemState) (c : CoreId) : SystemState :=
             stSaved.runEnqueueAdmitted c tid tcb.priority
           else stSaved
       | none => stSaved
+
+/-- The re-enqueue's writes, with the outgoing thread and its priority read
+before them: the save, then the enqueue.  Out of line, so the pre-state is
+handed to the save as its last use and is not held across the writes. -/
+@[noinline] def requeueOutgoingAdmitted (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
+    (p : SeLe4n.Priority) : SystemState :=
+  (saveOutgoingContextOnCore st c).runEnqueueAdmitted c tid p
+
+/-- **`requeueOutgoingOnCore` as compiled**: every read of the pre-state (the
+outgoing thread, its admission and its priority) before the first write. -/
+def requeueOutgoingOnCoreImpl (st : SystemState) (c : CoreId) : SystemState :=
+  match st.scheduler.currentOnCore c with
+  | none => saveOutgoingContextOnCore st c
+  | some tid =>
+      match st.getTcb? tid with
+      | some tcb =>
+          if st.runEnqueueAdmits c tid then requeueOutgoingAdmitted st c tid tcb.priority
+          else saveOutgoingContextOnCore st c
+      | none => saveOutgoingContextOnCore st c
+
+@[csimp] theorem requeueOutgoingOnCore_eq_impl :
+    @requeueOutgoingOnCore = @requeueOutgoingOnCoreImpl := by
+  funext st c
+  unfold requeueOutgoingOnCore requeueOutgoingOnCoreImpl requeueOutgoingAdmitted
+  rfl
 
 /-- The re-enqueue touches the object store only in run-queue links past the
 context save. -/

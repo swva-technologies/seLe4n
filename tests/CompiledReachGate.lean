@@ -79,6 +79,29 @@ def coreCtx : Core.Context := { fileName := "<compiled-reach gate>", fileMap := 
 
 def witnessModule : Name := `SeLe4n.Testing.CompiledReachWitnesses
 
+/-- Whether a declared type, past its binders, is a `BaseIO` action.
+
+Lean treats an extern of any other type as a pure function: it may hoist a call
+that takes no argument to a constant read once, and delete a call whose result
+nothing uses.  A kernel extern reads or writes the machine, so each call must
+stay where it is written, which only the `BaseIO` world token guarantees. -/
+partial def resultIsBaseIO : Expr → Bool
+  | .forallE _ _ b _ => resultIsBaseIO b
+  | .mdata _ b => resultIsBaseIO b
+  | t => t.getAppFn.isConstOf ``BaseIO
+
+/-- The `@[extern]` constants of the modules `inModule` accepts: how many there
+are, and those whose type is not a `BaseIO` action, read from the environment's
+own extern attribute rather than from the source text. -/
+def externEffects (env : Environment) (inModule : Name → Bool) : Nat × Array Name :=
+  env.constants.fold (init := (0, #[])) fun (k, bad) n ci =>
+    match env.getModuleIdxFor? n with
+    | some i =>
+      if isExtern env n && inModule env.header.moduleNames[i.toNat]! then
+        (k + 1, if resultIsBaseIO ci.type then bad else bad.push n)
+      else (k, bad)
+    | none => (k, bad)
+
 /-- The witnesses (`CompiledReachWitnesses`): the module's compiled IR classified
 with its `@[export]` as class (1) and `classTwoRoot` as class (2), each
 declaration's class compared with the one its name states, and `reconcile` and
@@ -137,6 +160,12 @@ def runWitnesses (env : Environment) : CoreM (Array String × Nat) := do
   unless !post.contains (W ++ `bootEntryWitness) && post.contains (W ++ `postBootWitness) &&
       !hits.isEmpty && hits.all (·.2 == W ++ `buildBootWitness) && untyped.isEmpty do
     out := out.push s!"witness boot builder: post-boot roots {post}, builders {hits}, untyped {untyped}"
+  -- an extern that is no `BaseIO` action is refused: the witness module's
+  -- one pure foreign function is found, and nothing else is
+  ran := ran + 1
+  let (kw, badW) := externEffects env (· == W)
+  unless kw == 1 && badW == #[W ++ `foreignWitness] do
+    out := out.push s!"witness extern effect: {kw} externs, refused {badW}, expected [foreignWitness]"
   -- the pins both ways: a found constant not pinned, a pin no longer found
   let r := reconcile "w" #[`a, `b] #["b", "c"]
   ran := ran + 1
@@ -230,6 +259,14 @@ unsafe def main (args : List String) : IO UInt32 := do
   failures := failures ++ wf
   IO.println s!"witnesses: {ran} run, {wf.size} failed"
   IO.println s!"kernel image: {image.size} modules, {c.total} compiled IR declarations, {imageRoots.size} roots; {c.live} reached from them; outside: {c.inlineCopies.size} inline copies, {c.derived.size} compiler-derived, {c.compileTime.size} compile-time, {c.eliminators.size} generated eliminators, {c.externAdapters.size} foreign-function adapters, {c.enumDecoders.size} enumeration decoders, {c.classTwoOnly.size} reached only from class (2), {c.unreached.size} reached by nothing"
+  -- every kernel extern is a `BaseIO` action, so the compiler keeps each call
+  let (kExt, pureExt) := externEffects env image.contains
+  -- a failed derivation is not an empty one
+  if kExt == 0 then failures := failures.push "no kernel-image extern read"
+  IO.println s!"kernel externs: {kExt}, {pureExt.size} not a BaseIO action"
+  for n in pureExt do
+    failures := failures.push s!"kernel extern is no BaseIO action: {n} (the compiler may hoist or \
+      delete a pure call; give it a BaseIO result)"
   -- no boot builder reachable after boot
   if postBootRoots.isEmpty then failures := failures.push "no post-boot root derived"
   for t in bootStateTypes do
