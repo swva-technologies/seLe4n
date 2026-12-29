@@ -2003,12 +2003,15 @@ deleted, releases nothing, `releasedAsid`).  **And every PE leaves a
 retired root before that delete returns** (`v0.36.37`): the retire posts one
 acknowledged `.aside1` round (`asidReleaseRound`), and a PE servicing an `.aside1`
 round installs the kernel's boot tables in `TTBR0_EL1` if it still runs under
-that ASID (`shootdown::evict_retired_translation`) before it acknowledges.  The
+that ASID (`shootdown::evict_translation_for`) before it acknowledges; since
+`v0.38.2` a full flush evicts any thread's address space (a lane of more than
+four owed invalidations collapses to one and drops the `.aside1` operands), and
+the PE then takes its own root back through the reschedule entry.  The
 ledger's broadcast `TLBI ASIDE1IS` empties TLBs and leaves every `TTBR0_EL1`
 alone, so a PE lagging behind a remote deschedule kept the retired root's table
 page — which the next carve may hand out as a frame — as its walk base.  Every
-`.aside1` round in the tree names an ASID no thread may run under, so the
-eviction never takes a live thread out of its address space.  (4) **The
+`.aside1` round in the tree names an ASID no thread may run under, and a live
+thread a full flush evicts gets its root back before it returns to EL0.  (4) **The
 carve lock is keyed on the carved kind** (`carvedObjectLock`), so a kind the
 carve gains names its own lock.  (5) **A root's ASID is used only while the table binds it
 back** (since `v0.37.111`): seL4's `deleteASIDPool` leaves the roots of a
