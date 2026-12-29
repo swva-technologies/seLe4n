@@ -332,8 +332,8 @@ def userException : Nat := 3
 delivers no debug exceptions.  Named so the gap at 4 is a documented tag and
 not an unexplained hole. -/
 @[inline] def debugException : Nat := 4
-/-- seL4 `seL4_Fault_Timeout` (MCS) — reserved, never carried: a CBS budget's
-exhaustion is a scheduling event here, not a delivered fault. -/
+/-- seL4 `seL4_Fault_Timeout` (MCS): a budget overrun on a context that is not
+round robin, sent to the thread's timeout handler (`Fault.timeout`). -/
 @[inline] def timeout : Nat := 5
 /-- seL4 `seL4_Fault_VMFault` — **6**, the MCS layout's arch tag.
 
@@ -344,16 +344,18 @@ option); without MCS the arch tags start at `VMFault 5`.  This kernel is the
 MCS shape — scheduling contexts and CBS budgets — so its
 handlers decode the MCS layout, and `6` is the tag a `seL4_Fault_VMFault`
 arrives under.  The review of PR #887 read the non-MCS layout and reported
-`6` as a timeout; `faultLabel_ne_timeout` below is the pin that keeps the two
-layouts from being confused again. -/
+`6` as a timeout; `faultLabel_eq_timeout_iff` below is the pin that keeps the
+two layouts from being confused again: only a timeout fault carries `5`. -/
 def vmFault : Nat := 6
 
 end FaultLabel
 
 /-- WS-RR RR4.4: the message-register count each fault kind occupies.
 
-All four are seL4's lengths (`seL4_VMFault_Length` = 4,
-`seL4_UnknownSyscall_Length` = 13, `seL4_UserException_Length` = 5).  A
+All are seL4's lengths (`seL4_VMFault_Length` = 4,
+`seL4_UnknownSyscall_Length` = 13, `seL4_UserException_Length` = 5,
+`seL4_Timeout_Length` = 2 on a 64-bit word: the badge, then the consumed time
+in one word, `mode_setTimeArg`).  A
 capability fault is IP, address and receive-phase flag, then the lookup
 failure as `setMRs_lookup_failure` writes it (`LookupFault.wordCount` words:
 the type, then `BitsLeft`, then `BitsFound` or `GuardFound` and `BitsFound`),
@@ -364,6 +366,7 @@ noncomputable def faultMessageLength : Fault → Nat
   | .capFault _ _ lf      => 3 + lf.wordCount
   | .unknownSyscall _     => 13
   | .userException _ _    => 5
+  | .timeout _ _          => 2
 
 /-- WS-RR RR4.4: the `seL4_Fault_tag` a fault is delivered under. -/
 noncomputable def faultLabel : Fault → Nat
@@ -371,6 +374,7 @@ noncomputable def faultLabel : Fault → Nat
   | .capFault _ _ _       => FaultLabel.capFault
   | .unknownSyscall _     => FaultLabel.unknownSyscall
   | .userException _ _    => FaultLabel.userException
+  | .timeout _ _          => FaultLabel.timeout
 
 /-- WS-RR RR4 (audit round, ABI v3): **every fault tag is a delivery label**
 — far below `errorLabelBase`, the first kernel-status label — so a handler's
@@ -381,13 +385,14 @@ tag `6` decoded as discriminant `5` and a `capFault`'s tag `1` as
 theorem faultLabel_lt_errorLabelBase (f : Fault) : faultLabel f < errorLabelBase := by
   rw [errorLabelBase_eq]
   cases f <;> simp [faultLabel, FaultLabel.vmFault, FaultLabel.capFault,
-    FaultLabel.unknownSyscall, FaultLabel.userException]
+    FaultLabel.unknownSyscall, FaultLabel.userException, FaultLabel.timeout]
 
-/-- PR #887 review round 2: no delivered fault carries the MCS `Timeout` tag.
-The layout is the MCS one, in which `5` is the timeout and `6` the VM fault,
-and this model delivers no timeout faults — so a handler that decodes `5` as
-`seL4_Fault_Timeout` never sees a VM fault under that tag. -/
-theorem faultLabel_ne_timeout (f : Fault) : faultLabel f ≠ FaultLabel.timeout := by
+/-- **Only a timeout fault carries the MCS `Timeout` tag** (PR #887 review
+round 2 pinned the layout: in the MCS one `5` is the timeout and `6` the VM
+fault), so a handler that decodes `5` as `seL4_Fault_Timeout` never sees a VM
+fault under it. -/
+theorem faultLabel_eq_timeout_iff (f : Fault) :
+    faultLabel f = FaultLabel.timeout ↔ ∃ b c, f = .timeout b c := by
   cases f <;> simp [faultLabel, FaultLabel.timeout, FaultLabel.vmFault, FaultLabel.capFault,
     FaultLabel.unknownSyscall, FaultLabel.userException]
 
@@ -395,7 +400,8 @@ theorem faultLabel_ne_timeout (f : Fault) : faultLabel f ≠ FaultLabel.timeout 
 theorem faultLabel_ne_debugException (f : Fault) :
     faultLabel f ≠ FaultLabel.debugException := by
   cases f <;> simp [faultLabel, FaultLabel.debugException, FaultLabel.vmFault,
-    FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException]
+    FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException,
+    FaultLabel.timeout]
 
 /-- WS-RR RR4.4: a fault's label is never the success/null label, so a fault
 message can never be mistaken for a `seL4_Fault_NullFault` marker — nor, on
@@ -403,7 +409,8 @@ the WS-RA return convention where label `0` means success, for a completed
 syscall. -/
 theorem faultLabel_ne_null (f : Fault) : faultLabel f ≠ FaultLabel.nullFault := by
   cases f <;> simp [faultLabel, FaultLabel.nullFault, FaultLabel.vmFault,
-    FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException]
+    FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException,
+    FaultLabel.timeout]
 
 /-- WS-RR RR4.4: distinct fault kinds carry distinct labels — the property a
 label-keyed decoder relies on. -/
@@ -412,9 +419,10 @@ theorem faultLabel_injective_on_kinds (f g : Fault)
     (∃ a s p a' s' p', f = .vmFault a s p ∧ g = .vmFault a' s' p') ∨
     (∃ a r e a' r' e', f = .capFault a r e ∧ g = .capFault a' r' e') ∨
     (∃ n n', f = .unknownSyscall n ∧ g = .unknownSyscall n') ∨
-    (∃ n c n' c', f = .userException n c ∧ g = .userException n' c') := by
+    (∃ n c n' c', f = .userException n c ∧ g = .userException n' c') ∨
+    (∃ b c b' c', f = .timeout b c ∧ g = .timeout b' c') := by
   cases f <;> cases g <;> simp_all [faultLabel, FaultLabel.vmFault, FaultLabel.capFault,
-    FaultLabel.unknownSyscall, FaultLabel.userException]
+    FaultLabel.unknownSyscall, FaultLabel.userException, FaultLabel.timeout]
 
 /-- WS-RR RR4.4: `Bool` → wire word, seL4's flag convention. -/
 @[inline] def encodeFlag (b : Bool) : UInt64 := if b then 1 else 0
@@ -453,6 +461,7 @@ Word for word this is seL4's `setMRs_fault` on AArch64:
 | `capFault` | IP | Addr | InRecvPhase | LookupFailureType | BitsLeft | BitsFound / GuardFound | BitsFound (guard) |
 | `unknownSyscall` | x0 | x1 | x2 … | | x7 (MR7), IP (MR8), SP (MR9), LR (MR10), SPSR (MR11) | | Syscall |
 | `userException` | IP | SP | SPSR | Number | Code | | |
+| `timeout` | Badge | Consumed | | | | | |
 
 `extraCaps` is `0` for every fault: a fault message carries diagnostic words,
 never authority.  That is not a simplification of seL4 — seL4's fault messages
@@ -494,7 +503,8 @@ noncomputable def encodeFault (f : Fault) (ctx : FaultContext) :
          regOf ctx.faultIP, regOf ctx.sp, regOf ctx.lr, regOf ctx.spsr,
          regOf syscallNumber]
    | .userException number code =>
-       #[regOf ctx.faultIP, regOf ctx.sp, regOf ctx.spsr, regOf number, regOf code])
+       #[regOf ctx.faultIP, regOf ctx.sp, regOf ctx.spsr, regOf number, regOf code]
+   | .timeout badge consumed => #[regOf badge, regOf consumed])
 
 -- ============================================================================
 -- §6  RR4.5 — the inverse, and the round trip
@@ -522,6 +532,8 @@ noncomputable def decodeFault (mi : MessageInfo) (regs : Array SeLe4n.RegValue) 
     some (.unknownSyscall (wordAt regs 12))
   else if mi.label = FaultLabel.userException ∧ mi.length = 5 then
     some (.userException (wordAt regs 3) (wordAt regs 4))
+  else if mi.label = FaultLabel.timeout ∧ mi.length = 2 then
+    some (.timeout (wordAt regs 0) (wordAt regs 1))
   else none
 
 /-- WS-RR RR4.5 (**the round trip**): encoding a fault and decoding the result
@@ -549,6 +561,10 @@ theorem decodeFault_encodeFault (f : Fault) (ctx : FaultContext) :
       simp [encodeFault, decodeFault, faultMessageLength, faultLabel, wordAt,
         FaultLabel.vmFault, FaultLabel.capFault, FaultLabel.unknownSyscall,
         FaultLabel.userException]
+  | timeout badge consumed =>
+      simp [encodeFault, decodeFault, faultMessageLength, faultLabel, wordAt,
+        FaultLabel.vmFault, FaultLabel.capFault, FaultLabel.unknownSyscall,
+        FaultLabel.userException, FaultLabel.timeout]
 
 /-- WS-RR RR4.5 (corollary): the encoding is injective — two faults that
 encode to the same message under the same context are the same fault. -/
@@ -559,10 +575,14 @@ theorem encodeFault_injective (f g : Fault) (ctx : FaultContext)
   rw [h] at hf
   exact Option.some.inj (hf.symm.trans hg)
 
-/-- WS-RR RR4.5: the restart PC reaches the handler on every fault kind — the
-word a handler needs to decide between resume and restart.  `unknownSyscall`
-carries it at MR8 (after the `x0`-`x7` window), every other kind at MR0. -/
-theorem encodeFault_carries_faultIP (f : Fault) (ctx : FaultContext) :
+/-- WS-RR RR4.5: the restart PC reaches the handler on every fault kind that
+reports where the thread stopped — the word a handler needs to decide between
+resume and restart.  `unknownSyscall` carries it at MR8 (after the `x0`-`x7`
+window), the VM, capability and user-exception faults at MR0.  A timeout
+reports the context's badge and time instead, as seL4's `setMRs_fault` does:
+the thread stopped where its budget ran out, not at a faulting instruction. -/
+theorem encodeFault_carries_faultIP (f : Fault) (ctx : FaultContext)
+    (hNotTimeout : ∀ b c, f ≠ .timeout b c) :
     ∃ i, i < (encodeFault f ctx).2.size ∧
       wordAt (encodeFault f ctx).2 i = ctx.faultIP := by
   cases f with
@@ -571,6 +591,7 @@ theorem encodeFault_carries_faultIP (f : Fault) (ctx : FaultContext) :
     exact ⟨0, by cases e <;> simp [encodeFault], by cases e <;> simp [encodeFault, wordAt]⟩
   | unknownSyscall n => exact ⟨8, by simp [encodeFault], by simp [encodeFault, wordAt]⟩
   | userException n c => exact ⟨0, by simp [encodeFault], by simp [encodeFault, wordAt]⟩
+  | timeout b c => exact absurd rfl (hNotTimeout b c)
 
 -- ============================================================================
 -- §7  RR4.6 — the message-register budget
@@ -609,7 +630,7 @@ theorem encodeFault_messageInfo_wellFormed (f : Fault) (ctx : FaultContext) :
   refine ⟨?_, ?_, ?_⟩ <;> cases f <;> (try rename_i lf; try cases lf) <;>
     simp [encodeFault, faultMessageLength, faultLabel, maxMessageRegisters, LookupFault.wordCount,
       Model.maxExtraCaps, MessageInfo.maxLabel, FaultLabel.vmFault, FaultLabel.capFault,
-      FaultLabel.unknownSyscall, FaultLabel.userException]
+      FaultLabel.unknownSyscall, FaultLabel.userException, FaultLabel.timeout]
 
 -- ============================================================================
 -- §8  RR4.14/RR4.15 — what a fault reply does
@@ -699,6 +720,10 @@ Exactly seL4's `handleFaultReply`, arm for arm:
 * **User exception** — `label = 0` restarts, installing
   `MIN(length, n_exceptionMessage)` words over the restart PC and SP; any
   other label abandons.
+* **Timeout** — `label = 0` restarts, installing
+  `MIN(length, n_timeoutMessage)` words in the `TimeoutReply` order
+  (`fault_messages[MessageID_TimeoutReply]`: the restart PC, SP, SPSR, then
+  `x0`…): the PC, the SP and `x0`-`x7` here; any other label abandons.
 
 The `SPSR_EL1` slot each of those two lists ends with is deliberately not
 installed — see `Model.FaultContext.spsr`: this model keeps PSTATE out of a
@@ -740,6 +765,20 @@ noncomputable def decodeFaultReply (f : Fault) (ctx : FaultContext) (mi : Messag
         { base with
           pc := replyWordOr mi regs 0 base.pc
           sp := replyWordOr mi regs 1 base.sp }
+  | .timeout _ _ =>
+      if mi.label ≠ 0 then .abandon
+      else .restart
+        { base with
+          pc := replyWordOr mi regs 0 base.pc
+          sp := replyWordOr mi regs 1 base.sp
+          x0 := replyWordOr mi regs 3 base.x0
+          x1 := replyWordOr mi regs 4 base.x1
+          x2 := replyWordOr mi regs 5 base.x2
+          x3 := replyWordOr mi regs 6 base.x3
+          x4 := replyWordOr mi regs 7 base.x4
+          x5 := replyWordOr mi regs 8 base.x5
+          x6 := replyWordOr mi regs 9 base.x6
+          x7 := replyWordOr mi regs 10 base.x7 }
 
 /-- WS-RR RR4.14: a VM fault's reply resumes the thread at the faulting
 instruction with its registers intact — whatever the reply said.  seL4's
@@ -764,9 +803,10 @@ it. -/
 theorem decodeFaultReply_abandon_of_label (f : Fault) (ctx : FaultContext)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (hLabel : mi.label ≠ 0)
-    (hArm : (∃ n, f = .unknownSyscall n) ∨ (∃ n c, f = .userException n c)) :
+    (hArm : (∃ n, f = .unknownSyscall n) ∨ (∃ n c, f = .userException n c) ∨
+      (∃ b c, f = .timeout b c)) :
     decodeFaultReply f ctx mi regs = .abandon := by
-  rcases hArm with ⟨n, rfl⟩ | ⟨n, c, rfl⟩ <;> simp [decodeFaultReply, hLabel]
+  rcases hArm with ⟨n, rfl⟩ | ⟨n, c, rfl⟩ | ⟨b, c, rfl⟩ <;> simp [decodeFaultReply, hLabel]
 
 /-- WS-RR RR4.15 (**the restart**): an unknown-syscall reply carrying a
 restart PC moves the thread there.  This is the sub-task's content — the
@@ -819,6 +859,10 @@ theorem decodeFaultReply_congr (f : Fault) (ctx : FaultContext) (mi₁ mi₂ : M
       hw 7 _ (by decide), hw 8 _ (by decide), hw 9 _ (by decide), hw 10 _ (by decide)]
   | userException _ _ =>
     simp only [decodeFaultReply, hl, hw 0 _ (by decide), hw 1 _ (by decide)]
+  | timeout _ _ =>
+    simp only [decodeFaultReply, hl, hw 0 _ (by decide), hw 1 _ (by decide), hw 3 _ (by decide),
+      hw 4 _ (by decide), hw 5 _ (by decide), hw 6 _ (by decide), hw 7 _ (by decide),
+      hw 8 _ (by decide), hw 9 _ (by decide), hw 10 _ (by decide)]
 
 /-- WS-RR RR4.15: the outcome is total and binary — a fault reply either
 restarts the thread or abandons it.  There is no third disposition, and in

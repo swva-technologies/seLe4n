@@ -155,7 +155,7 @@ open SeLe4n.Testing
 #check @faultContextOfThread_writeFaultRegistersToTcb
 #check @errorLabelBase
 #check @faultLabel_lt_errorLabelBase
-#check @faultLabel_ne_timeout
+#check @faultLabel_eq_timeout_iff
 #check @faultLabel_ne_debugException
 -- PR #887 review round: kernel-origin exceptions, the unknown-syscall producer,
 -- the woken handler's staged frame, resume retiring a fault, and (WS-SX
@@ -502,7 +502,8 @@ private def allFaultKinds : List Fault :=
   , .capFault 0x2C false (.depthMismatch 60 4)
   , .capFault 0x2D false (.guardMismatch 64 0xFFFF_FFFF_FFFF_FFFF 58)
   , .unknownSyscall 0xFFFF
-  , .userException 0x22 0x0100_0000 ]
+  , .userException 0x22 0x0100_0000
+  , .timeout 0x5EED 1234 ]
 
 private def runEncodingChecks : IO Unit := do
   IO.println "--- §4 fault wire format (RR4.4-RR4.6) ---"
@@ -515,8 +516,10 @@ private def runEncodingChecks : IO Unit := do
     assertBool s!"carries no capabilities: {repr f}" (mi.extraCaps == 0)
     assertBool s!"label is never the null/success tag: {repr f}"
       (mi.label != FaultLabel.nullFault)
-    assertBool s!"label is neither reserved MCS tag (timeout 5, debug 4): {repr f}"
-      (mi.label != FaultLabel.timeout && mi.label != FaultLabel.debugException)
+    assertBool s!"label is never the reserved debug tag (4): {repr f}"
+      (mi.label != FaultLabel.debugException)
+    assertBool s!"only a timeout carries the timeout tag (5): {repr f}"
+      ((mi.label == FaultLabel.timeout) == (match f with | .timeout _ _ => true | _ => false))
   -- PR #887 review round 2: the tags are seL4's MCS layout — `Timeout` is 5,
   -- `VMFault` 6 — not the non-MCS layout in which the VM fault is 5.
   assertBool "MCS layout: DebugException = 4, Timeout = 5, VMFault = 6"
@@ -528,6 +531,11 @@ private def runEncodingChecks : IO Unit := do
   let (_, vmRegs) := encodeFault (.vmFault 0xDEAD_0000 0x9600_0007 true) sampleCtx
   assertBool "vmFault MR0 is the restart PC" (wordAt vmRegs 0 == sampleCtx.faultIP)
   assertBool "vmFault MR1 is the fault address" (wordAt vmRegs 1 == 0xDEAD_0000)
+  -- seL4-MCS's timeout message: the context's badge, then its consumed time.
+  let (toInfo, toRegs) := encodeFault (.timeout 0x5EED 1234) sampleCtx
+  assertBool "timeout: label 5, two words, MR0 the badge, MR1 the consumed time"
+    (toInfo.label == 5 && toInfo.length == 2 && wordAt toRegs 0 == 0x5EED &&
+      wordAt toRegs 1 == 1234)
   assertBool "vmFault MR2 is the prefetch flag" (wordAt vmRegs 2 == 1)
   assertBool "vmFault MR3 is the syndrome" (wordAt vmRegs 3 == 0x9600_0007)
   -- A capability fault carries its lookup failure at seL4's `seL4_CapFault_*`

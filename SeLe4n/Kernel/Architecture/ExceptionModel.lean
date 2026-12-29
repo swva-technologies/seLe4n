@@ -212,6 +212,7 @@ noncomputable def unhandledFaultError : Fault → KernelError
   | .capFault _ _ _    => (.invalidCapability 0)
   | .unknownSyscall _  => .invalidSyscallNumber
   | .userException _ _ => .userException
+  | .timeout _ _       => .ipcTimeout
 
 /-- AG3-C, rewired by **WS-RR RR4.21**: dispatch a synchronous exception.
 
