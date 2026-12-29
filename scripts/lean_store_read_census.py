@@ -102,6 +102,10 @@ _TABLE_OPS = {
     "insert": "write",
     "insertNoResize": "write",
     "insertNoResizeImpl": "write",
+    # WS-UC UC9: the cell-taking write a carve stores its region cell with.
+    "insertCellNoResize": "write",
+    "insertCellNoResizeImpl": "write",
+    "insertCellNoResizeCold": "write",
     "modify": "write",
     # `mapValueAt`'s compiled form (`@[csimp]`).
     "mapValueAtImpl": "write",
@@ -1712,6 +1716,8 @@ WRITE_PRIMITIVE_BODIES = {
         "the object-table insert of `storeFresh` and the compiled `storedState`, out of line so the table is written in place",
     ("SeLe4n/Model/State.lean", "withObjectWritten"):
         "the object-table write over an id with a slot (`insertNoResize`), out of line: the compiled `storeObjectPresent` and the carve's `storedState`",
+    ("SeLe4n/Model/State.lean", "withCellWritten"):
+        "the object-table write of a cell over an id with a slot (`insertCellNoResize`), out of line: the carve's region cell, stored as it is",
     ("SeLe4n/Model/State.lean", "rewriteObjectImpl"):
         "`rewriteObject`'s compiled form (`@[csimp]`): the rewrite written in place (`insertNoResize`)",
     ("SeLe4n/Model/Builder.lean", "createObject"):
