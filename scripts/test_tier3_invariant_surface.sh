@@ -15119,7 +15119,8 @@ run_check "INVARIANT" rg -n '^@\[inline\] def donationSeverSchedContext ' SeLe4n
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def popUnheldReplyHead \(st[^\n]*(\n([ \t][^\n]*)?)*    if donationRecipientAcceptable st target then\n(([ \t][^\n]*)?\n)*    else severUnheldSchedContextResolved st scId" SeLe4n/Kernel/IPC/Operations/UnheldContextPop.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def popUnheldReplyHeadImpl[^\n]*(\n([ \t][^\n]*)?)*    else severUnheldSchedContextResolved st scId" SeLe4n/Kernel/IPC/Operations/UnheldContextPopInPlace.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def finaliseReplyUnheldPop \(st[^\n]*(\n([ \t][^\n]*)?)*      match severUnheldSchedContextResolved st s with" SeLe4n/Kernel/IPC/Operations/CancelAll.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def finaliseReplyUnheldPopImpl[^\n]*(\n([ \t][^\n]*)?)*      match severUnheldSchedContextResolved st s with" SeLe4n/Kernel/IPC/Operations/CancelAll.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def finaliseReplyUnheldPopImpl[^\n]*(\n([ \t][^\n]*)?)*    else severUnheldOrSelf st s$" SeLe4n/Kernel/IPC/Operations/CancelAll.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def severUnheldOrSelf [^\n]*(\n([ \t][^\n]*)?)*    match hp : severUnheldSchedContextResolved st scId with" SeLe4n/Kernel/IPC/Operations/DonationPopAdmission.lean'
 run_check "INVARIANT" rg -n '^theorem finaliseReplyUnheldPop_cases($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Operations/CancelAll.lean
 # The sever keeps the IPC invariant, the chain, the lent-context heads and the
 # projection, with no hypothesis beyond the store's own.

@@ -147,11 +147,7 @@ theorem s0_objects (k : SeLe4n.ObjId) :
     SystemState.default_objects_getElem?]
 
 /-- The starting state's object table is well formed. -/
-theorem s0_invExt : s0.objects.invExt :=
-  SystemState.withObjectStored_preserves_objects_invExt _ _ _
-    (SystemState.withObjectStored_preserves_objects_invExt _ _ _
-      (SystemState.withObjectStored_preserves_objects_invExt _ _ _
-        (SystemState.withObjectStored_preserves_objects_invExt _ _ _ default_allTablesInvExtK.1)))
+theorem s0_invExt : s0.objects.invExt := ObjectStore.invExt_holds _
 
 /-- **The shape every state of the run has**: the root `R` at `rootId`, the
 pool, the untyped, and the CNode whose one capability names the untyped with

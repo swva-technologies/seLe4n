@@ -1638,9 +1638,7 @@ private def witnessSt3 : SystemState :=
           exact witnessSt2_getSchedContext)
       witnessScBound)
 
-private theorem witnessObjInv3 : witnessSt3.objects.invExt :=
-  ObjectStore.invExt_insert _ _ _
-    (ObjectStore.invExt_insert _ _ _ witnessObjInv2)
+private theorem witnessObjInv3 : witnessSt3.objects.invExt := ObjectStore.invExt_holds _
 
 private theorem witnessSt3_lookup (oid : SeLe4n.ObjId) :
     witnessSt3.objects[oid]?

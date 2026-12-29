@@ -1115,6 +1115,57 @@ theorem vspaceUnmapFrameCap_eq_performAt (ec : Concurrency.CoreId) (cnode : SeLe
     simp only [hG, hL]
   · cases hA
 
+/-- **`Page_Unmap`'s refusal, read on the pre-state**: the slot's object is no
+CNode, or the slot is empty.  Where the admission refuses
+(`vspaceUnmapFrameCapAdmittedAt`) this is what the record clear answers after
+the teardown (`vspaceUnmapFrameCap_eq_refusedAt`), so the arm refuses before any
+write and keeps no copy of the state. -/
+@[inline] def vspaceUnmapFrameCapRefusalAt (cnode : SeLe4n.ObjId) (st : SystemState) :
+    KernelError :=
+  match st.getCNode? cnode with
+  | some _ => .invalidCapability 0
+  | none => .objectNotFound
+
+/-- **`Page_Unmap` refused is refused on the pre-state**: an empty slot or a
+slot in no object holds no record, so the teardown writes nothing; a thread's
+space slot may hold one, but the teardown rewrites only roots and leaf tables,
+so the thread is still no CNode when the clear looks. -/
+theorem vspaceUnmapFrameCap_eq_refusedAt (ec : Concurrency.CoreId) (cnode : SeLe4n.ObjId)
+    (slot : SeLe4n.Slot) (st : SystemState)
+    (hA : vspaceUnmapFrameCapAdmittedAt cnode slot st = false) :
+    cspaceClearFrameMappingImpl ⟨cnode, slot⟩ (vspaceUnmapFrameCapTeardownAt ec cnode slot st) =
+      .error (vspaceUnmapFrameCapRefusalAt cnode st) := by
+  unfold vspaceUnmapFrameCapAdmittedAt at hA
+  unfold vspaceUnmapFrameCapRefusalAt
+  have hTorn : ∀ hS : st.slotCapAt ⟨cnode, slot⟩ = none,
+      vspaceUnmapFrameCapTeardownAt ec cnode slot st = st := fun hS => by
+    unfold vspaceUnmapFrameCapTeardownAt; rw [hS]
+  cases hO : st.objects[cnode]? with
+  | none =>
+    have hG : st.getCNode? cnode = none := by unfold SystemState.getCNode?; rw [hO]
+    rw [hTorn (by unfold SystemState.slotCapAt SystemState.getObject?; rw [hO])]
+    unfold cspaceClearFrameMappingImpl; simp only [hG]
+  | some o =>
+    cases o with
+    | cnode cn =>
+      have hG : st.getCNode? cnode = some cn := (SystemState.getCNode?_eq_some_iff _ _ _).2 hO
+      rw [hG] at hA
+      have hL : cn.lookup slot = none := Option.not_isSome_iff_eq_none.1 (by simpa using hA)
+      rw [hTorn (by rw [SystemState.slotCapAt_of_object hO]; exact hL)]
+      unfold cspaceClearFrameMappingImpl; simp only [hG, hL]
+    | tcb t =>
+      have hT := vspaceUnmapFrameCapTeardownAt_objects_ne ec cnode slot st cnode
+        (fun r h => by rw [hO] at h; cases h) (fun t' h => by rw [hO] at h; cases h)
+      rw [hO] at hT
+      have hG : st.getCNode? cnode = none := by unfold SystemState.getCNode?; rw [hO]
+      have hG' : (vspaceUnmapFrameCapTeardownAt ec cnode slot st).getCNode? cnode = none := by
+        unfold SystemState.getCNode?; rw [hT]
+      unfold cspaceClearFrameMappingImpl; simp only [hG, hG']
+    | _ =>
+      have hG : st.getCNode? cnode = none := by unfold SystemState.getCNode?; rw [hO]
+      rw [hTorn (by rw [SystemState.slotCapAt_of_object hO]; rfl)]
+      unfold cspaceClearFrameMappingImpl; simp only [hG]
+
 /-- **A property the teardown and the record clear both keep, and that
 composes, holds across a `Page_Unmap`.** -/
 theorem vspaceUnmapFrameCap_closed {ec : Concurrency.CoreId} {addr : CSpaceAddr}
