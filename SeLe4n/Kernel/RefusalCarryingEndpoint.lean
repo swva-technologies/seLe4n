@@ -4263,7 +4263,7 @@ theorem dispatchTransferringCheckedR_eq (ctx : LabelingContext)
 
 /-- The words a long reply's general arm reads: the inline words in `rf`, then
 the replier's overflow slots in `st` (`longMessageDecode`'s). -/
-@[inline] def longReplyRegs (st : SystemState) (tid : SeLe4n.ThreadId)
+@[inline] noncomputable def longReplyRegs (st : SystemState) (tid : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (len : Nat) : Array SeLe4n.RegValue :=
   Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
     (overflowRegsFrom st tid 0 (len - 4)).toArray

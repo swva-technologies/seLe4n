@@ -1017,22 +1017,24 @@ refusal is read where it is, never rebuilt. -/
   -- notification and send right, the line's node and the node slot's delete
   -- (a plain one, or the final delete of a notification capability) before any
   -- write, then empties the node slot and copies the capability into it in
-  -- place (`irqHandlerSetNotificationBindAt`).
+  -- place (`irqHandlerSetNotificationBindAtOfNode`).
   | .irqHandlerSetNotification =>
     match cap.target with
     | .irqHandler lineW =>
-        let line := lineW.toNat
+        -- The line's node, by word: no number is made of the line
+        -- (`irqHandlerSetNotificationAdmitted_eq_ofNode`, `irqNodeIdW_eq`).
+        let node := irqNodeIdW lineW
       -- WS-SX SX6.4: the notification is extra capability 0, read in
       -- continuation form, so no `Option` is built.
       callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun ntfnCPtr =>
         resolveCallerCapSlotK tid ntfnCPtr (some .write) st
           (KernelError.argumentCapRefusal irqHandlerNotificationCapNumber (fun e => .error (e, st)))
           (fun srcCnode srcSlot ncap _ =>
-            RefusalCarrying.ofCheckedRefusing (irqHandlerSetNotificationAdmitted st line srcCnode ncap)
-              (fun st => irqHandlerSetNotificationBindAt executingCore line srcCnode srcSlot ncap.isNotNull st)
+            RefusalCarrying.ofCheckedRefusing (irqHandlerSetNotificationAdmittedOfNode st node srcCnode ncap)
+              (fun st => irqHandlerSetNotificationBindAtOfNode executingCore node srcCnode srcSlot ncap.isNotNull st)
               -- A state neither admitted nor refused is never reached: the
               -- checks are exact (`irqHandlerSetNotificationAdmitted_of_refusalAt_none`).
-              (fun st => irqHandlerSetNotificationRefusalAt st line srcCnode ncap) st)
+              (fun st => irqHandlerSetNotificationRefusalAtOfNode st node srcCnode ncap) st)
     | _ => .error (.invalidCapability 0, st)
   -- WS-ZA ZA6.32: the clear reads the line's node, then empties its slot by
   -- the zombie delete every slot delete is (`zombieDeleteRun`).
@@ -1870,6 +1872,8 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     cases hTgt : cap.target
     case irqHandler line =>
       dsimp only
+      simp only [irqNodeIdW_eq, ← irqHandlerSetNotificationAdmitted_eq_ofNode,
+        ← irqHandlerSetNotificationBindAt_eq_ofNode, ← irqHandlerSetNotificationRefusalAt_eq_ofNode]
       rw [callerExtraCapAddrK_eq]
       cases hX : callerExtraCapAddr? st tid xc 0 with
       | none =>
@@ -2565,7 +2569,11 @@ core among them; a refused configure answers the refusal read in place
   fun st =>
   match cap.target with
   | .schedControl coreW =>
-    let core := coreW.toNat
+    -- The control's core, by word: a word past the core count reads as the
+    -- count, which every check below refuses as it refuses the word, so no
+    -- number is made of a full-width word (`dispatchConfigureByR_eq`).
+    let core := if wordLtNat coreW SeLe4n.Kernel.Concurrency.numCores then wordToNatSmall coreW
+      else SeLe4n.Kernel.Concurrency.numCores
     callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun scCPtr =>
     resolveSchedControlConfigureTargetK tid core scCPtr len st
       (fun e => .error (e, st))
@@ -2593,29 +2601,55 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
   cases cap.target with
   | schedControl coreW =>
     dsimp only
-    generalize coreW.toNat = core
-    rw [callerExtraCapAddrK_eq]
-    cases callerExtraCapAddr? st tid xc 0 with
-    | none => rfl
-    | some scCPtr =>
-    dsimp only
-    rw [resolveSchedControlConfigureTargetK_eq]
-    cases resolveSchedControlConfigureTarget tid core scCPtr len st with
-    | error e => rfl
-    | ok vScId =>
+    by_cases hw : coreW.toNat < SeLe4n.Kernel.Concurrency.numCores
+    · rw [ite_eq_left ((wordLtNat_iff _ _).mpr hw),
+        wordToNatSmall_eq (by unfold SeLe4n.Kernel.Concurrency.numCores at hw; omega)]
+      generalize coreW.toNat = core
+      rw [callerExtraCapAddrK_eq]
+      cases callerExtraCapAddr? st tid xc 0 with
+      | none => rfl
+      | some scCPtr =>
       dsimp only
-      cases decodeSchedContextConfigureArgsCheckedBy (msgRegOfFileThen layout regs w) with
+      rw [resolveSchedControlConfigureTargetK_eq]
+      cases resolveSchedControlConfigureTarget tid core scCPtr len st with
       | error e => rfl
-      | ok args =>
+      | ok vScId =>
         dsimp only
-        by_cases hCore : core < SeLe4n.Kernel.Concurrency.numCores
-        · simp only [dite_eq_left hCore]
-          rw [RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ (fun hA =>
-            SchedContextOps.schedControlConfigure_of_admitted _ _ _ _ _ _ _ _ hA) (fun hA =>
-            SchedContextOps.schedControlConfigure_of_refused _ _ _ _ _ _ _ _ hA)]
-          rfl
-        · simp only [dite_eq_right hCore]
+        cases decodeSchedContextConfigureArgsCheckedBy (msgRegOfFileThen layout regs w) with
+        | error e => rfl
+        | ok args =>
+          dsimp only
+          by_cases hCore : core < SeLe4n.Kernel.Concurrency.numCores
+          · simp only [dite_eq_left hCore]
+            rw [RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ (fun hA =>
+              SchedContextOps.schedControlConfigure_of_admitted _ _ _ _ _ _ _ _ hA) (fun hA =>
+              SchedContextOps.schedControlConfigure_of_refused _ _ _ _ _ _ _ _ hA)]
+            rfl
+          · simp only [dite_eq_right hCore]
+    · -- Both cores are past the count: every check refuses them alike.
+      have hwL : wordLtNat coreW SeLe4n.Kernel.Concurrency.numCores = false := by
+        cases h : wordLtNat coreW SeLe4n.Kernel.Concurrency.numCores
+        · rfl
+        · exact absurd ((wordLtNat_iff _ _).mp h) hw
+      rw [ite_eq_right (by simp [hwL])]
+      rw [callerExtraCapAddrK_eq]
+      cases callerExtraCapAddr? st tid xc 0 with
+      | none => rfl
+      | some scCPtr =>
+      dsimp only
+      rw [resolveSchedControlConfigureTargetK_eq,
+        resolveSchedControlConfigureTarget_core_past (Nat.lt_irrefl _) hw]
+      cases resolveSchedControlConfigureTarget tid coreW.toNat scCPtr len st with
+      | error e => rfl
+      | ok vScId =>
+        dsimp only
+        cases decodeSchedContextConfigureArgsCheckedBy (msgRegOfFileThen layout regs w) with
+        | error e => rfl
+        | ok args =>
+          dsimp only
+          simp only [dite_eq_right (Nat.lt_irrefl _), dite_eq_right hw]
   | _ => rfl
+
 
 /-- A configure's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_configure (st : SystemState) (tid : SeLe4n.ThreadId)

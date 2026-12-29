@@ -2954,6 +2954,16 @@ noncomputable def resolveSchedControlConfigureTarget (callerTid : SeLe4n.ThreadI
             else .error (.invalidCapability 0)
         | _ => .error (.invalidCapability configureContextCapNumber)
 
+/-- The resolver reads its core only against the core count: two cores past
+it resolve alike. -/
+theorem resolveSchedControlConfigureTarget_core_past {c c' : Nat} {callerTid : SeLe4n.ThreadId}
+    {scCPtr : SeLe4n.CPtr} {len : Nat} {st : SystemState}
+    (h : ¬ c < SeLe4n.Kernel.Concurrency.numCores) (h' : ¬ c' < SeLe4n.Kernel.Concurrency.numCores) :
+    resolveSchedControlConfigureTarget callerTid c scCPtr len st =
+      resolveSchedControlConfigureTarget callerTid c' scCPtr len st := by
+  unfold resolveSchedControlConfigureTarget
+  simp only [h, h', ↓reduceIte]
+
 /-- **WS-ZA ZA6.4 (the authority fact)**: a context the resolver answers is one the
 caller holds a capability to, found at `scCPtr` in the caller's own CSpace, of
 the scheduling-context kind (no right is asked of it, as seL4 asks none); the

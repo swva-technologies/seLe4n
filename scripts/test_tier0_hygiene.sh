@@ -166,6 +166,11 @@ run_check "HYGIENE" "${SCRIPT_DIR}/check_website_links.sh"
 # AH4-F: Version sync — validate all version-bearing files match lakefile.toml.
 run_check "HYGIENE" "${SCRIPT_DIR}/check_version_sync.sh"
 
+# v0.37.233: one changelog entry file per version, at most ten lines, none
+# left in a closed series, and the root index the archive generates.
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/changelog_entries.py" --self-test
+run_check "HYGIENE" python3 "${SCRIPT_DIR}/changelog_entries.py" --check
+
 # `v0.35.147`: the SHARED git derivation, run before the gates that read it.
 # The Tier 0 gates that derive their whole domain from the index each answered
 # a FAILED run with an EMPTY one -- `[]` / `{}`, which is also what a clean scan

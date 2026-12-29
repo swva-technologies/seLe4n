@@ -6,9 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="सुरक्षा" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.231-blue" alt="संस्करण" />
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="सुरक्षा" /></a>
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="लाइसेंस" /></a>
 </p>
@@ -131,17 +130,9 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 
 ## वर्तमान स्थिति
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | विशेषता | मान |
 |---------|-----|
-| **संस्करण** | `0.37.231` |
 | **Lean टूलचेन** | `v4.37.1` |
-| **उत्पादन Lean LoC** | 828 फ़ाइलों में 694,574 |
-| **परीक्षण Lean LoC** | 66 परीक्षण सुइट्स में 84,865 |
-| **प्रमाणित घोषणाएँ** | 28,199 प्रमेय/लेम्मा घोषणाएँ (शून्य sorry/axiom) |
 | **Rust क्रेट** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (उपयोगकर्ता-स्थान रैपर), `sele4n-hal` (कर्नेल की हार्डवेयर परत), `sele4n-lean-runtime` (Lean रनटाइम जिसे कर्नेल और उपयोगकर्ता प्रोग्राम लिंक करते हैं), और होस्ट परीक्षण `sele4n-lean-boundary` |
 | **लक्ष्य हार्डवेयर** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **बूट लेन** | हर QEMU लेन पहले [rpi5_machine](https://github.com/hatter6822/rpi5_machine) की `raspi5b` मशीन पर Raspberry Pi 5 इमेज बूट करती है, फिर QEMU की `virt` पर `virt` इमेज |
@@ -149,10 +140,7 @@ seLe4n Lean 4 में शुरू से बनाया गया एक म
 | **ऑडिट** | [`docs/audits/`](../../../docs/audits/README.md) — सक्रिय ऑडिट की सामग्री; पिछले ऑडिट संग्रहीत हैं |
 | **कोडबेस मानचित्र** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — मशीन-पठनीय घोषणा सूची |
 
-मेट्रिक्स `./scripts/generate_codebase_map.py` कोड से निकालता है और
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) में `readme_sync` कुंजी के अंतर्गत
-रखता है। सारे दस्तावेज़ एक साथ `./scripts/sync_documentation_metrics.sh` (केवल जाँच:
-`--check`) से अद्यतन करें।
+वर्तमान संस्करण और कोड के आँकड़े [अंग्रेज़ी README](../../../README.md#current-state) में हैं।
 
 ## त्वरित आरंभ
 

@@ -365,6 +365,44 @@ theorem unlinkedFrom_eq (a : Reply) (rid : SeLe4n.ReplyId) :
   · rw [unlinkedFrom_of_next_eq h, ite_eq_left h, ite_eq_left h]
   · rw [unlinkedFrom_of_next_ne h, ite_eq_right h, ite_eq_right h]
 
+/-- `unlinkedFrom` as it runs: whether `next` is the frame link to `rid` read off
+the two words, and both `next` words masked by that answer, so every path
+rewrites the record in its own cell rather than building one
+(`unlinkedFrom_eq_word`). -/
+@[inline] def unlinkedFromWord (a : Reply) (rid : SeLe4n.ReplyId) : Reply :=
+  let keep := (a.headOfCode == 0 && a.nextFrameCode != 0 && a.nextFrameCode == rid.word).toUInt64 - 1
+  { a with prevCode := 0, nextFrameCode := a.nextFrameCode &&& keep,
+           headOfCode := a.headOfCode &&& keep }
+
+private theorem and_keepMask_false (x : UInt64) : x &&& ((false).toUInt64 - 1) = x := by
+  apply UInt64.toBitVec_inj.mp; simp [Bool.toUInt64]
+
+private theorem and_keepMask_true (x : UInt64) : x &&& ((true).toUInt64 - 1) = 0 := by
+  apply UInt64.toBitVec_inj.mp; simp [Bool.toUInt64]
+
+theorem next_eq_frame_iff_words (a : Reply) (rid : SeLe4n.ReplyId) :
+    a.next = some (.frame rid) ↔
+      (a.headOfCode == 0 && a.nextFrameCode != 0 && a.nextFrameCode == rid.word) = true := by
+  obtain ⟨w⟩ := rid
+  simp only [Reply.next, ReplyStackLink.ofCodes]
+  by_cases hh : a.headOfCode = 0
+  · by_cases hf : a.nextFrameCode = 0
+    · simp [hh, hf]
+    · have hb : (a.nextFrameCode != 0) = true := by simpa [bne] using hf
+      simp only [hh, hf, hb, ↓reduceIte, Option.some.injEq, ReplyStackLink.frame.injEq,
+        SeLe4n.ReplyId.mk.injEq, beq_self_eq_true, Bool.true_and, beq_iff_eq]
+  · simp [hh]
+
+@[csimp] theorem unlinkedFrom_eq_word : @unlinkedFrom = @unlinkedFromWord := by
+  funext a rid
+  rw [unlinkedFrom_eq]
+  unfold unlinkedFromWord
+  cases hb : (a.headOfCode == 0 && a.nextFrameCode != 0 && a.nextFrameCode == rid.word)
+  · have hn : ¬ a.next = some (.frame rid) := fun h => by
+      rw [(next_eq_frame_iff_words a rid).mp h] at hb; cases hb
+    simp only [hn, ↓reduceIte, and_keepMask_false]
+  · simp only [(next_eq_frame_iff_words a rid).mpr hb, ↓reduceIte, and_keepMask_true]
+
 @[simp] theorem unlinkedFrom_caller (a : Reply) (rid : SeLe4n.ReplyId) :
     (a.unlinkedFrom rid).caller = a.caller := by
   rw [unlinkedFrom_eq]

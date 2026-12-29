@@ -924,6 +924,7 @@ pub fn is_boot_cacheable_range(base: u64, size: u64) -> bool {
 /// meeting no stack guard page of `layout`.  A layout the tables cannot
 /// describe (the host's empty one) has no guards to avoid.
 #[must_use]
+#[inline]
 pub const fn boot_cacheable_range_for(
     base: u64,
     size: u64,
@@ -933,7 +934,10 @@ pub const fn boot_cacheable_range_for(
     if !ram_range_covered(base, size, extensions) {
         return false;
     }
-    if size == 0 || !layout.is_well_formed() {
+    // A range at or above the reserved extent's end meets no guard page of a
+    // well-formed layout (each guard ends at or below it), so the walk below
+    // would find none.
+    if size == 0 || base >= KERNEL_RESERVED_END || !layout.is_well_formed() {
         return true;
     }
     let end = base + size; // no overflow: `ram_range_covered` refused one

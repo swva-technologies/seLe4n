@@ -6,9 +6,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml/badge.svg?branch=main" alt="CI" /></a>
-  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml/badge.svg" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.37.231-blue" alt="Version" />
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
+  <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="Security" /></a>
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="../../../LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -125,17 +124,9 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 
 ## الحالة الراهنة
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
-
 | السمة | القيمة |
 |-------|--------|
-| **الإصدار** | `0.37.231` |
 | **سلسلة أدوات Lean** | `v4.37.1` |
-| **أسطر Lean الإنتاجية** | 694,574 عبر 828 ملفًا |
-| **أسطر Lean للاختبارات** | 84,865 عبر 66 مجموعة اختبار |
-| **الإعلانات المُبرهَنة** | 28,199 إعلانًا theorem/lemma (صفر sorry/axiom) |
 | **حزم Rust** | `sele4n-types` و`sele4n-abi` و`sele4n-sys` (أغلفة فضاء المستخدم) و`sele4n-hal` (طبقة عتاد النواة) و`sele4n-lean-runtime` (بيئة تشغيل Lean التي تربطها النواة وبرامج المستخدم)، واختبار المضيف `sele4n-lean-boundary` |
 | **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **مسارات الإقلاع** | كل مسار QEMU يُقلع أولًا صورة Raspberry Pi 5 على الآلة `raspi5b` من [rpi5_machine](https://github.com/hatter6822/rpi5_machine)، ثم صورة `virt` على آلة `virt` في QEMU |
@@ -143,10 +134,7 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 | **التدقيقات** | [`docs/audits/`](../../../docs/audits/README.md) — مخرجات التدقيق النشط؛ التدقيقات السابقة مؤرشفة |
 | **خريطة الشيفرة** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — جرد للتصريحات قابل للقراءة آليًا |
 
-تُستخرج المقاييس من الشيفرة بواسطة `./scripts/generate_codebase_map.py` وتُحفظ في
-[`docs/codebase_map.json`](../../../docs/codebase_map.json) تحت المفتاح `readme_sync`.
-حدّث الوثائق كلها معًا عبر `./scripts/sync_documentation_metrics.sh` (للتحقق فقط:
-`--check`).
+الإصدار الحالي وأرقام الشيفرة في [README الإنجليزي](../../../README.md#current-state).
 
 ## البدء السريع
 

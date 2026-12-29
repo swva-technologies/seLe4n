@@ -90,6 +90,16 @@ if [ -n "${PRE_COMMIT_REPO_ROOT}" ] \
             exit 1
         fi
     fi
+    # The changelog entry belongs to the version: check it whenever the
+    # version or a changelog file is staged.
+    staged_paths_into STAGED_CHANGELOG -- CHANGELOG.md docs/changelog
+    if [ "${VERSION_FILE_STAGED}" -eq 1 ] || [ "${#STAGED_CHANGELOG[@]}" -gt 0 ]; then
+        if ! python3 "${PRE_COMMIT_REPO_ROOT}/scripts/changelog_entries.py" --check; then
+            echo ""
+            echo "COMMIT BLOCKED: the changelog entry is missing or malformed (see above)."
+            exit 1
+        fi
+    fi
 fi
 
 # --- Identifier-naming gate (CLAUDE.md "Internal-first naming") ---
