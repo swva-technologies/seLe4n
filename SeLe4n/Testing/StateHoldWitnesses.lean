@@ -17,8 +17,10 @@ closure application nothing decides, one with no mono body, and one its types
 decide; a callee's returned alias written while the original stays live (the
 argument itself, and a projection of it); a field written while its parent
 stays live, of a type other than the state; and a field its unique parent gave
-up to be written back, which is no hold.  The gate fails unless every witness
-is reported as planted.
+up to be written back, which is no hold; and, over the kernel's state cell,
+each way a body breaks the reference-cell discipline, a store of a value still
+live or of global storage, and a clean take and put that is no hold.  The gate
+fails unless every witness is reported as planted.
 -/
 
 namespace SeLe4n.Testing.StateHoldWitnesses
@@ -32,6 +34,7 @@ bounds above every variable and join point a witness names. -/
 def witnessInfo : IR.DeclInfo := { maxJp := 1024, maxVar := 1024 }
 
 private def pairCtor : CtorInfo := { name := ``Prod.mk, cidx := 0, size := 2, usize := 0, ssize := 0 }
+private def someCtor : CtorInfo := { name := ``Option.some, cidx := 1, size := 1, usize := 0, ssize := 0 }
 
 /-- `consume x₁` updates the state in place: its parameter is destructive. -/
 def consume : Decl :=
@@ -85,6 +88,98 @@ def fieldHolder : Decl :=
      .vdecl (v 3) .object (.fap `stateHoldWitness.consumeCell #[.var (v 2)]) <|
      .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
      .ret (.var (v 4))) witnessInfo
+
+/-- `storeWriter x₁` writes its argument, an object store, in place. -/
+def storeWriter : Decl :=
+  .fdecl `stateHoldWitness.storeWriter #[p 1] .object
+    (.vdecl (v 2) .object (.reset 2 (v 1)) <|
+     .vdecl (v 3) .object (.reuse (v 2) pairCtor false #[.var (v 1), .var (v 1)]) <|
+     .ret (.var (v 3))) witnessInfo
+
+/-- `storeInsertedWhileRead x₁`, boot's old `Builder.createObject`: it passes
+the state's object store to a writer and reads the store again after the
+write, so the store is live across it and the write copies it. -/
+def storeInsertedWhileRead : Decl :=
+  .fdecl `stateHoldWitness.storeInsertedWhileRead #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .inc (v 2) 2 true false <|
+     .vdecl (v 3) .object (.fap `stateHoldWitness.storeWriter #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.proj 0 (v 2)) <|
+     .vdecl (v 5) .object (.ctor pairCtor #[.var (v 3), .var (v 4)]) <|
+     .ret (.var (v 5))) witnessInfo
+
+/-- `storeGetter x₁` returns the state's object store. -/
+def storeGetter : Decl :=
+  .fdecl `stateHoldWitness.storeGetter #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <| .ret (.var (v 2))) witnessInfo
+
+/-- A part returned by a helper: the store `storeGetter` returns, written while
+the state is live. -/
+def storeFromHelper : Decl :=
+  .fdecl `stateHoldWitness.storeFromHelper #[p 1] .object
+    (.inc (v 1) 1 true false <|
+     .vdecl (v 2) .object (.fap `stateHoldWitness.storeGetter #[.var (v 1)]) <|
+     .vdecl (v 3) .object (.fap `stateHoldWitness.storeWriter #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.ctor pairCtor #[.var (v 1), .var (v 3)]) <|
+     .ret (.var (v 4))) witnessInfo
+
+/-- A part passed through a join point: the store, a join parameter, written
+while the state is live. -/
+def storeThroughJoin : Decl :=
+  .fdecl `stateHoldWitness.storeThroughJoin #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .jdecl ⟨9⟩ #[p 3]
+       (.vdecl (v 4) .object (.fap `stateHoldWitness.storeWriter #[.var (v 3)]) <|
+        .vdecl (v 5) .object (.ctor pairCtor #[.var (v 1), .var (v 4)]) <|
+        .ret (.var (v 5)))
+       (.jmp ⟨9⟩ #[.var (v 2)])) witnessInfo
+
+/-- A part through an `Option`: the store wrapped, unwrapped and written while
+the state is live. -/
+def storeThroughOption : Decl :=
+  .fdecl `stateHoldWitness.storeThroughOption #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.ctor someCtor #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.proj 0 (v 3)) <|
+     .vdecl (v 5) .object (.fap `stateHoldWitness.storeWriter #[.var (v 4)]) <|
+     .vdecl (v 6) .object (.ctor pairCtor #[.var (v 1), .var (v 5)]) <|
+     .ret (.var (v 6))) witnessInfo
+
+/-- `storeWriterAt x₁ x₂` writes its first argument, an object store, in place. -/
+def storeWriterAt : Decl :=
+  .fdecl `stateHoldWitness.storeWriterAt #[p 1, p 2] .object
+    (.vdecl (v 3) .object (.reset 2 (v 1)) <|
+     .vdecl (v 4) .object (.reuse (v 3) pairCtor false #[.var (v 2), .var (v 2)]) <|
+     .ret (.var (v 4))) witnessInfo
+
+/-- A part held in a closure: a closure over the store whose code writes it,
+built and run while the state is live. -/
+def storeInClosure : Decl :=
+  .fdecl `stateHoldWitness.storeInClosure #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.pap `stateHoldWitness.storeWriterAt #[.var (v 2)]) <|
+     .vdecl (v 4) .object (.lit (.num 0)) <|
+     .vdecl (v 5) .object (.ap (v 3) #[.var (v 4)]) <|
+     .vdecl (v 6) .object (.ctor pairCtor #[.var (v 1), .var (v 5)]) <|
+     .ret (.var (v 6))) witnessInfo
+
+/-- `cellsWriter x₁` writes its argument, the store's cell array, in place. -/
+def cellsWriter : Decl :=
+  .fdecl `stateHoldWitness.cellsWriter #[p 1] .object
+    (.vdecl (v 2) .object (.reset 2 (v 1)) <|
+     .vdecl (v 3) .object (.reuse (v 2) pairCtor false #[.var (v 1), .var (v 1)]) <|
+     .ret (.var (v 3))) witnessInfo
+
+/-- A part of a part: the store's cell array written while the store, itself a
+part of the state, stays live. -/
+def cellsWhileStoreLive : Decl :=
+  .fdecl `stateHoldWitness.cellsWhileStoreLive #[p 1] .object
+    (.vdecl (v 2) .object (.proj 1 (v 1)) <|
+     .vdecl (v 3) .object (.proj 0 (v 2)) <|
+     .inc (v 3) 1 true false <|
+     .vdecl (v 4) .object (.fap `stateHoldWitness.cellsWriter #[.var (v 3)]) <|
+     .vdecl (v 5) .object (.ctor pairCtor #[.var (v 2), .var (v 4)]) <|
+     .ret (.var (v 5))) witnessInfo
 
 /-- `retainer x₁` counts the state up, passes it to `consume` and keeps it: it
 takes its own reference. -/
@@ -669,6 +764,12 @@ def declareWitnessTypes : CoreM Bool := do
     [⟨pk ++ `mk, .forallE `α ty1 (.forallE `v (.bvar 0) (.const pk []) .default) .default⟩]⟩] false)
   return true
 
+open Lean.Compiler in
+/-- `typedMono` with the result's type given (`ret`). -/
+def typedMonoRet (n : Name) (tys : Array Lean.Expr) (ret : Lean.Expr) : (LCNF.Decl .pure) :=
+  let d := typedMono n tys
+  { d with type := tys.foldr (fun ty b => .forallE `x ty b .default) ret }
+
 def run (decls : Array Decl) (roots : List Name)
     (mono : List (Name × Lean.Compiler.LCNF.Decl .pure) := []) : CoreM Report :=
   analyseDecls decls (roots.foldl (·.insert ·) {}) fun n => pure ((mono.lookup n))
@@ -679,6 +780,123 @@ def expect (out : Array String × Array String) (what : String) (ok : Bool) : Ar
 
 def holdKeys (r : Report) : List (String × String × String × Nat) :=
   (tally r.holds).toList.map fun h => (h.kind, h.caller, h.callee, h.count)
+
+/-! ## The reference-cell discipline's witnesses
+
+Each plants one way a body breaks the discipline `refDiscipline` enforces on a
+cell that holds the state, or one store `siteHolds` must report, over the
+kernel's own state cell (`kernelStateRef`), so the cell is classified exactly as
+the gate classifies it over the kernel.  A cell read is `x := kernelStateRef`,
+the primitives take `σ` and `α` erased, the cell, then (for a store) the
+value, and the world last. -/
+
+/-- The kernel's state cell, by name: the cell the gate holds to the discipline. -/
+def stateCell : Name := `SeLe4n.Platform.FFI.kernelStateRef
+
+/-- `ref x := kernelStateRef; k`. -/
+private def cellRead (x : Nat) (k : FnBody) : FnBody := .vdecl (v x) .object (.fap stateCell #[]) k
+/-- A reference primitive on cell variable `r`, with the world `w` last. -/
+private def refPrim (x : Nat) (c : Name) (r : Nat) (args : Array Nat) (w : Nat) (k : FnBody) : FnBody :=
+  .vdecl (v x) .object
+    (.fap c (#[.erased, .erased, .var (v r)] ++ args.map (fun i => .var (v i)) ++ #[.var (v w)])) k
+/-- A witness over the state cell: parameter 1 is the world. -/
+private def cellWitness (n : Name) (b : FnBody) : Decl := fd n #[p 1] b
+
+/-- `get`: reads the state cell without taking it. -/
+def cellGetter : Decl := cellWitness `cellGetter <|
+  cellRead 2 <| refPrim 3 refGet 2 #[] 1 <| .ret (.var (v 3))
+
+/-- Takes the state cell twice on one path. -/
+def cellTwiceTaken : Decl := cellWitness `cellTwiceTaken <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| refPrim 4 refTake 2 #[] 1 <|
+  refPrim 5 refPut 2 #[3] 1 <| .ret (.var (v 5))
+
+/-- Puts into the state cell on a path that did not take it. -/
+def cellPutUntaken : Decl := cellWitness `cellPutUntaken <|
+  .vdecl (v 3) .object (.ctor stateCtor #[.erased]) <|
+  cellRead 2 <| refPrim 4 refPut 2 #[3] 1 <| .ret (.var (v 4))
+
+/-- Takes the state cell and returns without putting it back. -/
+def cellNeverPut : Decl := cellWitness `cellNeverPut <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| .ret (.var (v 3))
+
+/-- Takes the state cell, updates the value in place and puts it back: the
+discipline holds, and the store is the cell's only reference. -/
+def cellRoundTrip : Decl := cellWitness `cellRoundTrip <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `consume #[3]) <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Calls `cellRoundTrip`, which uses the state cell, while it holds it taken. -/
+def cellTakenAcrossUse : Decl := cellWitness `cellTakenAcrossUse <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `cellRoundTrip #[1]) <|
+  refPrim 5 refPut 2 #[3] 1 <| .ret (.var (v 5))
+
+/-- Swaps into the state cell while it is taken. -/
+def cellSwappedTaken : Decl := cellWitness `cellSwappedTaken <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| refPrim 4 refSwap 2 #[3] 1 <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Puts the taken value back while keeping it live: the cell is not its only
+reference, so the next take's in-place write would copy it. -/
+def cellPutStillLive : Decl := cellWitness `cellPutStillLive <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <| .inc (v 3) 1 true false <|
+  refPrim 4 refPut 2 #[3] 1 <|
+  .vdecl (v 5) .object (.ctor pairCtor #[.var (v 3), .var (v 4)]) <| .ret (.var (v 5))
+
+/-- A closed state, the image's static data: global storage. -/
+def cellGlobal : Decl := fd `cellGlobal #[] (.vdecl (v 2) .object (.ctor stateCtor #[.erased]) (.ret (.var (v 2))))
+
+/-- Takes the state cell and puts back a closed state: global storage shares it. -/
+def cellPutGlobal : Decl := cellWitness `cellPutGlobal <|
+  cellRead 2 <| refPrim 3 refTake 2 #[] 1 <|
+  .vdecl (v 4) .object (fap `cellGlobal #[]) <|
+  refPrim 5 refPut 2 #[4] 1 <| .ret (.var (v 5))
+
+/-- Whether the discipline over `decls` fails, and with a message containing `m`. -/
+def disciplineFails (decls : Array Decl) (m : String) : CoreM Bool := do
+  let (_, fails) ← refDiscipline decls
+  return fails.any fun f => (f.splitOn m).length > 1
+
+/-- The reference-cell witnesses: each rule broken once, its relation kept
+otherwise, and the clean round trip passing. -/
+def runCellWitnesses (out0 : Array String × Array String) : CoreM (Array String × Array String) := do
+  let mut out := out0
+  -- the primitives' own declarations, as the gate's closure over the kernel
+  -- carries them: their positions are the runtime's (`refPrimRow`)
+  let env ← getEnv
+  let prims : Array Decl := #[refTake, refPut, refSwap, refGet].filterMap (IR.findEnvDecl env ·)
+  out := expect out "the reference primitives' declarations are found" (prims.size == 4)
+  let (linear, fails) ← refDiscipline #[consume, cellRoundTrip]
+  out := expect out "a take, an in-place update and a put keep the discipline, over the state cell"
+    (fails.isEmpty && linear.contains stateCell)
+  let r ← analyseDecls (prims ++ #[consume, cellRoundTrip]) {W ++ `cellRoundTrip} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a value taken from a linear cell and put back after an update is no hold" r.holds.isEmpty
+  out := expect out "a get on the state cell fails the discipline"
+    (← disciplineFails #[cellGetter] "read it by taking it")
+  out := expect out "a second take on one path fails the discipline"
+    (← disciplineFails #[cellTwiceTaken] "a second time")
+  out := expect out "a put on a path that did not take fails the discipline"
+    (← disciplineFails #[cellPutUntaken] "did not take it")
+  out := expect out "a path that returns with the cell taken fails the discipline"
+    (← disciplineFails #[cellNeverPut] "no put on this path")
+  out := expect out "a call that uses the cell while it is taken fails the discipline"
+    (← disciplineFails #[consume, cellRoundTrip, cellTakenAcrossUse] "while it is taken")
+  out := expect out "a swap while the cell is taken fails the discipline"
+    (← disciplineFails #[cellSwappedTaken] "while it is taken")
+  let (linear, fails) ← refDiscipline #[cellPutStillLive]
+  let r ← analyseDecls (prims ++ #[cellPutStillLive]) {W ++ `cellPutStillLive} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a put of a value still live is a hold"
+    (fails.isEmpty && !r.holds.isEmpty && r.holds.all (·.g == refPut))
+  let (linear, fails) ← refDiscipline #[cellGlobal, cellPutGlobal]
+  let r ← analyseDecls (prims ++ #[cellGlobal, cellPutGlobal]) {W ++ `cellPutGlobal} (fun _ => pure none)
+    (linearRefs := linear)
+  out := expect out "a put of global storage is a hold"
+    (fails.isEmpty && r.holds.any (·.detail == "alias (shares global storage)"))
+  return out
 
 /-- Every planted witness, run through the gate's own analysis: the failures,
 and the witnesses run. -/
@@ -708,8 +926,38 @@ def runWitnesses : CoreM (Array String × Array String) := do
   let fh := w ++ `fieldHolder
   let natPair : Lean.Expr := mkApp2 (.const ``Prod [.succ .zero, .succ .zero]) (.const ``Nat []) (.const ``Nat [])
   let r ← run #[consumeCell, fieldHolder] [fh] [(fh, typedMono fh #[mkApp2 (.const ``Prod [.succ .zero, .succ .zero]) natPair stateTy])]
-  out := expect out "a field that cannot hold the state, written while its state-carrying parent is live, is no hold"
-    r.holds.isEmpty
+  out := expect out "a field that cannot hold the state, written while its state-carrying parent is live, is a hold"
+    (holdKeys r == [("part", toString fh, toString (w ++ `consumeCell), 1)])
+  let si := w ++ `storeInsertedWhileRead
+  let sw := w ++ `storeWriter
+  let r ← run #[storeWriter, storeInsertedWhileRead] [si]
+    [(si, typedMono si #[stateTy]), (sw, typedMono sw #[.const `SeLe4n.Model.ObjectStore []])]
+  out := expect out "the state's object store written while it is read again after the write is a hold"
+    (holdKeys r == [("part", toString si, toString sw, 1)])
+  -- a part that reaches the write indirectly
+  let storeTy : Lean.Expr := .const `SeLe4n.Model.ObjectStore []
+  let cellsTy : Lean.Expr := .app (.const ``Array [.zero]) (.app (.const ``Option [.zero]) (.const `SeLe4n.Model.KernelObject []))
+  let writes (r : Report) (g : Name) : Bool := (holdKeys r).any fun (_, _, callee, _) => callee == toString (w ++ g)
+  let sg := w ++ `storeGetter
+  let sh := w ++ `storeFromHelper
+  let r ← run #[storeWriter, storeGetter, storeFromHelper] [sh]
+    [(sh, typedMono sh #[stateTy]), (sg, typedMonoRet sg #[stateTy] storeTy), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part a helper returns, written while the state is live, is a hold" (writes r `storeWriter)
+  let sj := w ++ `storeThroughJoin
+  let r ← run #[storeWriter, storeThroughJoin] [sj] [(sj, typedMono sj #[stateTy]), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part passed through a join point, written while the state is live, is a hold" (writes r `storeWriter)
+  let so := w ++ `storeThroughOption
+  let r ← run #[storeWriter, storeThroughOption] [so] [(so, typedMono so #[stateTy]), (sw, typedMono sw #[storeTy])]
+  out := expect out "a part passed through an option, written while the state is live, is a hold" (writes r `storeWriter)
+  let sc := w ++ `storeInClosure
+  let swa := w ++ `storeWriterAt
+  let r ← run #[storeWriterAt, storeInClosure] [sc] [(sc, typedMono sc #[stateTy]), (swa, typedMono swa #[storeTy, .const ``Nat []])]
+  out := expect out "a part held in a closure that writes it, run while the state is live, is a hold or fails closed"
+    (writes r `storeWriterAt || !r.unresolved.isEmpty)
+  let cw := w ++ `cellsWriter
+  let cl := w ++ `cellsWhileStoreLive
+  let r ← run #[cellsWriter, cellsWhileStoreLive] [cl] [(cl, typedMono cl #[stateTy]), (cw, typedMono cw #[cellsTy])]
+  out := expect out "a part of a part, written while the part it is in is live, is a hold" (writes r `cellsWriter)
   let ft := w ++ `fieldTaker
   let r ← run #[consume, retainer, fieldTaker] [ft] [(ft, typedMono ft #[statePairTy])]
   out := expect out "a field of the state taken by a callee that counts it up is a hold"
@@ -945,7 +1193,7 @@ def runWitnesses : CoreM (Array String × Array String) := do
   let sp := Name.mkStr (W ++ `holder ++ `_at_ ++ W ++ `caller) "spec_0"
   let r ← run #[consume, .fdecl sp #[p 1] .object (.vdecl (v 2) .object (fap `consume #[1]) (keep 1 2)) witnessInfo] [sp]
   out := expect out "a specialisation is read like any declaration" (holdKeys r == [("state", toString sp, k `consume, 1)])
-  return out
+  runCellWitnesses out
 
 /-- The type analysis's witnesses, run in an environment without the kernel
 (the gate passes one that imports only `Init`): one answer per question,
@@ -1052,7 +1300,8 @@ def constructRows : Array ConstructRow := #[
   ⟨"Rule.outsideEntry", "a root, an export, an initializer and a closure's target are called by code the gate does not see: their parameters from the first such a caller supplies are resolved by no known caller, and may share any storage", "an export's closure parameter is not decided by its known callers"⟩,
   ⟨"Rule.sharedParamWrite", "a write through a parameter writes each parameter its callers, seen or not, may pass sharing it: each is a destructive position", "a write through a parameter writes every parameter it may share"⟩,
   ⟨"Rule.closureBuilt", "an application builds or keeps a closure by its targets' arity, or, its target unknown, by its declaration's mono closure results being functions, asked before its callee is decided: the capture rule runs on every path", "an application its types decide that builds a closure keeps what the closure captured"⟩,
-  ⟨"Rule.typeScope", "a value whose type cannot hold the state has no atoms (the scope: storage that may contain the state)", "a field that cannot hold the state, written while its state-carrying parent is live, is no hold"⟩,
+  ⟨"Rule.typeScope", "a value whose type cannot hold the state has no atoms; one that is a part of a value that may hold it is checked by the part rule", "a field that cannot hold the state, written while its state-carrying parent is live, is a hold"⟩,
+  ⟨"Rule.statePart", "a value that cannot hold the state, a projection of one that may, written while it or a value it is a part of stays live", "the state's object store written while it is read again after the write is a hold"⟩,
   ⟨"Rule.externWorld", "an extern's signature is read past its action's binder (`ST`, `BaseIO`, `EIO` unfold to a function of the world token its IR takes last)", "a world-taking extern's signature lines up past its action's binder"⟩,
   ⟨"Rule.pin", "the holds found against the pinned list, both ways", "an unpinned hold fails"⟩]
 

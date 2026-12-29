@@ -1575,8 +1575,11 @@ theorem separationBoundary_le (upperDomainBase : Nat) :
   simp only [separationBoundary]; omega
 
 /-- WS-RR RR5.1: the index of the upper-domain witness — the boundary itself,
-    lifted past the kernel's reserved ids (the idle threads and, above them,
-    the interrupt nodes) when the boundary falls inside them.
+    lifted past the kernel's reserved ids (the interrupt nodes and, above them,
+    the idle threads' window at its largest, `maxCoreCount` cores) when the
+    boundary falls inside them.  The window, not today's count, because the
+    boot's configuration checks refuse any object in the window whatever the
+    count (`isIdleWindowThreadId`).
 
     Any index at or above the boundary is in the upper domain
     (`separationBoundary_le_upperWitnessIndex`), so the witness stays separated
@@ -1587,7 +1590,7 @@ theorem separationBoundary_le (upperDomainBase : Nat) :
     the guard refuses. -/
 def upperWitnessIndex (upperDomainBase : Nat) : Nat :=
   max (separationBoundary upperDomainBase)
-    (irqNodeIdBase + SeLe4n.InterruptLineSet.capacity)
+    (idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount)
 
 theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
     separationBoundary upperDomainBase ≤ upperWitnessIndex upperDomainBase :=
@@ -1597,7 +1600,7 @@ theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
 theorem upperWitnessIndex_lt (upperDomainBase : Nat) :
     upperWitnessIndex upperDomainBase < 2 ^ 64 := by
   have := separationBoundary_le upperDomainBase
-  simp only [upperWitnessIndex, irqNodeIdBase, SeLe4n.InterruptLineSet.capacity]
+  simp only [upperWitnessIndex, idleThreadIdBase, SeLe4n.Kernel.Concurrency.maxCoreCount]
   omega
 
 /-- WS-RR RR5.1: the upper witness is admissible for every boundary. -/
@@ -1605,8 +1608,8 @@ theorem separationWitnessAdmissible_upperWitnessIndex (upperDomainBase : Nat) :
     separationWitnessAdmissible (SeLe4n.ThreadId.ofNat (upperWitnessIndex upperDomainBase)) = true := by
   rw [separationWitnessAdmissible_iff, SeLe4n.ThreadId.toNat,
     SeLe4n.ThreadId.val_ofNat (upperWitnessIndex_lt upperDomainBase)]
-  simp only [upperWitnessIndex, separationBoundary, idleThreadIdBase,
-    SeLe4n.Kernel.Concurrency.numCores, irqNodeIdBase, SeLe4n.InterruptLineSet.capacity]
+  have := SeLe4n.Kernel.Concurrency.numCores_le_max
+  simp only [upperWitnessIndex, separationBoundary, idleThreadIdBase]
   omega
 
 /-- WS-RR RR5.1: the two-domain index partition — entities whose index is below
@@ -1803,6 +1806,23 @@ def confinedDeploymentLabeling (upperDomainBase lowerWitness : Nat)
     SecurityLabel.lowTrusted SecurityLabel.highUntrusted (by decide)
     hLowerAdmissible hLowerBelow
 
+/-- A deployment boundary above every reserved id (the idle range at its
+largest, `maxCoreCount` cores) is its own upper witness. -/
+theorem upperWitnessIndex_eq_of_clear {b : Nat}
+    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 63) :
+    upperWitnessIndex b = b := by
+  have := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold upperWitnessIndex separationBoundary
+  unfold idleThreadIdBase SeLe4n.Kernel.Concurrency.maxCoreCount at *
+  omega
+
+/-- The confined labeling's upper witness, at a boundary above every reserved id. -/
+theorem confinedDeploymentLabeling_separatedUpper {b w : Nat} {hA hB}
+    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 63) :
+    (confinedDeploymentLabeling b w hA hB).separatedUpper = SeLe4n.ThreadId.ofNat b := by
+  simp [confinedDeploymentLabeling, indexPartitionedDeploymentLabeling,
+    upperWitnessIndex_eq_of_clear h h2]
+
 /-- WS-RR RR5.1: the production context is exactly the constructor's output on
     its source — definitional, so a binding storing the source yields the same
     context the theorems below are stated about. -/
@@ -1925,13 +1945,27 @@ noncomputable def simDeploymentLabeling : DeploymentLabeling :=
     SecurityLabel.publicLabel SecurityLabel.kernelTrusted (by decide)
     harnessLowerWitnessIndex_admissible (by decide)
 
+/-- The simulation labeling's upper witness is its boundary. -/
+theorem simDeploymentLabeling_separatedUpper :
+    simDeploymentLabeling.separatedUpper = SeLe4n.ThreadId.ofNat simSeparationBoundary := by
+  have hu : upperWitnessIndex simSeparationBoundary = simSeparationBoundary := by
+    unfold upperWitnessIndex separationBoundary simSeparationBoundary idleThreadIdBase
+      SeLe4n.Kernel.Concurrency.maxCoreCount
+    omega
+  simp [simDeploymentLabeling, indexPartitionedDeploymentLabeling, hu]
+
 /-- PR #889 review round 5: the harness labeling's witnesses, pinned — the
     declared lower witness and the harness boundary (which lies past the idle
     range, so the lift is the identity).  What the witnessed fixtures install. -/
 theorem harnessLabelingContext_separatedThreads :
     harnessLabelingContext.separatedThreads =
       some ((SeLe4n.ThreadId.ofNat harnessLowerWitnessIndex), (SeLe4n.ThreadId.ofNat harnessSeparationBoundary)) := by
-  decide
+  have hu : upperWitnessIndex harnessSeparationBoundary = harnessSeparationBoundary := by
+    unfold upperWitnessIndex separationBoundary harnessSeparationBoundary idleThreadIdBase
+      SeLe4n.Kernel.Concurrency.maxCoreCount
+    omega
+  simp [harnessLabelingContext, indexPartitionedLabelingContext,
+    indexPartitionedDeploymentLabeling, deploymentLabelingContext, hu]
 
 /-- WS-RR RR5.4: the *uniform* fixture labeling — every index a fixture uses
     carries `insideLabel`, and the declared separation lives above

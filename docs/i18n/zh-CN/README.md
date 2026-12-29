@@ -135,7 +135,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
 | **启动通道** | 每条 QEMU 通道先在 [rpi5_machine](https://github.com/hatter6822/rpi5_machine) 的 `raspi5b` 机器上启动 Raspberry Pi 5 镜像，再在 QEMU 的 `virt` 上启动 `virt` 镜像 |
 | **工作流** | 每个未关闭工作流的状态：[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)；索引与债务登记：[`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **审计** | [`docs/audits/`](../../../docs/audits/README.md) — 当前审计的产物；更早的审计已归档 |
-| **代码库地图** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 机器可读的声明清单 |
+| **代码库地图** | `docs/codebase_map.json` (generated) — 机器可读的声明清单 |
 
 当前版本和代码数据见[英文 README](../../../README.md#current-state)。
 
@@ -160,7 +160,7 @@ lake exe sele4n                # run the trace harness
 |------------|------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — 流程、验证、PR 清单 | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — 规范与里程碑 |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — 完整手册 | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — seL4 参考语义 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — 机器可读清单 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 每个延后事项及其负责人 |
+| `docs/codebase_map.json` (generated) — 机器可读清单 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 每个延后事项及其负责人 |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 贡献流程 | [`CHANGELOG.md`](../../../CHANGELOG.md) — 版本历史 |
 
 ## 验证命令
@@ -255,7 +255,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 每个子系统遵循 **Operations/Invariant 分离**：转换在 `Operations.lean`，证明在
 `Invariant.lean`。统一的 `apiInvariantBundle` 把所有子系统不变量汇集为一个证明义
 务。子系统地图见 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5；按文件的完整
-清单见 [`docs/codebase_map.json`](../../../docs/codebase_map.json)。
+清单见 `docs/codebase_map.json` (generated)。
 
 ## 与 seL4 的比较
 

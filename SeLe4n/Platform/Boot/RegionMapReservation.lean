@@ -172,6 +172,12 @@ structure RootServerReservation where
   /-- The first of the four root CNode slots: the frame's, then the three
       tables'. -/
   frameSlot : SeLe4n.Slot
+  /-- The first of the root CNode slots the boot fills with one scheduling
+      control capability per core, core `c`'s at this slot plus `c` (seL4's
+      `create_sched_control_caps`, whose region the boot info names).  The boot
+      makes these capabilities rather than the configuration listing them, so
+      the configuration does not depend on the number of cores. -/
+  schedControlSlot : SeLe4n.Slot
   /-- The RAM extensions the boot maps, whose region maps the reservation lies
       clear of. -/
   ramExtensions : List (Nat × Nat)
@@ -190,6 +196,10 @@ def objId (r : RootServerReservation) (i : Nat) : SeLe4n.ObjId :=
 /-- The root CNode slot of object `i`'s capability. -/
 def cnodeSlot (r : RootServerReservation) (i : Nat) : SeLe4n.Slot :=
   r.frameSlot.offset i
+
+/-- The root CNode slot of core `i`'s scheduling control capability. -/
+def schedSlotAt (r : RootServerReservation) (i : Nat) : SeLe4n.Slot :=
+  r.schedControlSlot.offset i
 
 /-- The reservation's four pages are distinct, while they lie below `2^64`
 (an address is a 64-bit word). -/
@@ -225,22 +235,22 @@ end RootServerReservation
     platform binding's `rootServerFor` returns, so the reservation's memory and
     the untypeds (`untypedExtentsOf`) are cut from one list. -/
 def rootServerReservationOf (extensions : List (Nat × Nat)) (thread : SeLe4n.ThreadId)
-    (bufferVAddr : SeLe4n.VAddr) (firstObjId : SeLe4n.ObjId) (frameSlot : SeLe4n.Slot) :
-    Option RootServerReservation :=
+    (bufferVAddr : SeLe4n.VAddr) (firstObjId : SeLe4n.ObjId) (frameSlot : SeLe4n.Slot)
+    (schedControlSlot : SeLe4n.Slot) : Option RootServerReservation :=
   extensions.getLast?.map fun e =>
     { thread := thread, base := SeLe4n.PAddr.ofNat (rootServerBaseOf e),
       bufferVAddr := bufferVAddr, firstObjId := firstObjId, frameSlot := frameSlot,
-      ramExtensions := extensions }
+      schedControlSlot := schedControlSlot, ramExtensions := extensions }
 
 /-- The reservation cut from either of two extension lists of one length has
     the same thread, buffer address, ids and slots: with its memory forgotten
     the two are one. -/
 theorem rootServerReservationOf_withoutMemory (l l' : List (Nat × Nat))
     (h : l.length = l'.length) (thread : SeLe4n.ThreadId) (bufferVAddr : SeLe4n.VAddr)
-    (firstObjId : SeLe4n.ObjId) (frameSlot : SeLe4n.Slot) :
-    (rootServerReservationOf l thread bufferVAddr firstObjId frameSlot).map
+    (firstObjId : SeLe4n.ObjId) (frameSlot schedControlSlot : SeLe4n.Slot) :
+    (rootServerReservationOf l thread bufferVAddr firstObjId frameSlot schedControlSlot).map
         RootServerReservation.withoutMemory =
-      (rootServerReservationOf l' thread bufferVAddr firstObjId frameSlot).map
+      (rootServerReservationOf l' thread bufferVAddr firstObjId frameSlot schedControlSlot).map
         RootServerReservation.withoutMemory := by
   unfold rootServerReservationOf
   cases l with

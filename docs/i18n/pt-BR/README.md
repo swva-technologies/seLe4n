@@ -160,7 +160,7 @@ apontam para ela.
 | **Trilhas de boot** | Cada trilha QEMU inicializa primeiro a imagem do Raspberry Pi 5 na máquina `raspi5b` do [rpi5_machine](https://github.com/hatter6822/rpi5_machine) e depois a imagem `virt` na máquina `virt` do QEMU |
 | **Fluxos de trabalho** | Estado de cada fluxo de trabalho aberto: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); índice e registro de dívidas: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Auditorias** | [`docs/audits/`](../../../docs/audits/README.md) — os artefatos da auditoria ativa; as anteriores estão arquivadas |
-| **Mapa do código** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventário de declarações legível por máquina |
+| **Mapa do código** | `docs/codebase_map.json` (generated) — inventário de declarações legível por máquina |
 
 A versão atual e os números do código estão no [README em inglês](../../../README.md#current-state).
 
@@ -186,7 +186,7 @@ colaborador segue estão em [`CLAUDE.md`](../../../CLAUDE.md).
 |-------------|--------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — fluxo de trabalho, validação, checklist de PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — especificação e marcos |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — manual completo | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — semântica de referência do seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — inventário legível por máquina | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada item adiado, com um responsável |
+| `docs/codebase_map.json` (generated) — inventário legível por máquina | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada item adiado, com um responsável |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — mecânica de contribuição | [`CHANGELOG.md`](../../../CHANGELOG.md) — histórico de versões |
 
 ## Comandos de validação
@@ -289,7 +289,7 @@ Cada subsistema segue a **separação Operations/Invariant**: transições em
 unificado agrega todos os invariantes dos subsistemas numa única obrigação de
 prova. O mapa de subsistemas é [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
 §5; para o inventário completo por arquivo, veja
-[`docs/codebase_map.json`](../../../docs/codebase_map.json).
+`docs/codebase_map.json` (generated).
 
 ## Comparação com o seL4
 

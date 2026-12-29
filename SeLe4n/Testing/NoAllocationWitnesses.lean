@@ -6,6 +6,8 @@ This is free software, and you are welcome to redistribute it
 under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
+import SeLe4n.Prelude
+
 /-!
 # Witnesses for the no-allocation census
 
@@ -94,5 +96,34 @@ leave to a tactic that the type does not make it supply: growth. -/
 @[noinline] def optionalBoundOverwriteWitness (src dst : ByteArray) (off : Nat)
     (_hfit : off + src.size ≤ dst.size := by omega) : ByteArray :=
   src.copySlice 0 dst off src.size
+
+/-- The bounded conversion's shape: a word its caller proves below `2 ^ 62`,
+as a number, which is then a scalar: no site. -/
+@[noinline] def boundedConversionWitness (w : UInt64) (_hlt : w.toNat < 2 ^ 62) : Nat :=
+  w.toNat
+
+/-- A caller of the bounded conversion, the bound proved from a shift: no site. -/
+@[noinline] def boundedConversionCallerWitness (w : UInt64) : Nat :=
+  boundedConversionWitness (w >>> 12) (SeLe4n.shiftRight_toNat_lt_bounded w 12 (by decide) (by decide))
+
+/-- The same conversion outside the wrapper's shape, with the same bound in
+scope: a `bignum` site, since the census reads the declaration it sits in, not
+the proof beside it. -/
+@[noinline] def unwrappedConversionWitness (w v : UInt64) (_hlt : w.toNat < 2 ^ 62) : Nat :=
+  if v = 0 then w.toNat else 1
+
+/-- The conversion's body under a bound past the small-number limit: `bignum`. -/
+@[noinline] def largeBoundConversionWitness (w : UInt64) (_hlt : w.toNat < 2 ^ 64) : Nat :=
+  w.toNat
+
+/-- The conversion's body with no bound at all: `bignum`. -/
+@[noinline] def unboundedConversionWitness (w : UInt64) : Nat :=
+  w.toNat
+
+/-- The conversion's body with the bound an `autoParam`, which a caller can
+leave to a tactic the type does not make it supply: `bignum`. -/
+@[noinline] def optionalBoundConversionWitness (w : UInt64)
+    (_hlt : w.toNat < 2 ^ 62 := by omega) : Nat :=
+  w.toNat
 
 end SeLe4n.Testing.NoAllocationWitnesses

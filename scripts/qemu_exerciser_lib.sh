@@ -34,7 +34,7 @@
 # serialising them means.
 
 EXERCISER_SUMMARY="[smp-test] exercisers: "
-EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall ledger-high-water remote-stall)
+EXERCISER_DRIVERS=(sgi-round-trip kprintln-stress tlb-shootdown tlb-shootdown-stress per-core-stats heap-allocations-per-syscall ledger-high-water remote-stall state-exclusive)
 
 # exerciser_parse_args "$@": `--lean-kernel` selects the Lean-linked image
 # (LEAN_KERNEL=1); any other argument is an error.
@@ -89,7 +89,9 @@ exerciser_boot() {
 # only, since the reader and the verdict are the kernel's),
 # `heap-allocations-per-syscall` (WS-CV CV0.1; Lean-linked only, it measures a
 # syscall through the Lean kernel), `remote-stall` (the remote-core stall's
-# protocol between the boot core and each secondary), or `all` for every
+# protocol between the boot core and each secondary), `state-exclusive` (the
+# kernel state's cell is the state's only holder at every kernel entry, on
+# every core; Lean-linked only), or `all` for every
 # driver the image runs and the summary tally.  Records a failure per finding;
 # returns 1 on any.
 exerciser_check() {
@@ -146,6 +148,8 @@ if lean:
     every.append("heap-allocations-per-syscall")
     every.append("ledger-high-water")
 every.append("remote-stall")
+if lean:
+    every.append("state-exclusive")
 if "all" in drivers:
     drivers = every
     require(f"[smp-test] exercisers: {len(every)} passed, 0 failed")
@@ -224,6 +228,24 @@ for driver in drivers:
             sgis_by_core[core] = sgis
         if len(set(sgis_by_core.values())) != len(sgis_by_core):
             failures.append(f"per-core-stats: two cores report one SGI count ({sgis_by_core}), so a wrong slot could not be told from the right one")
+    elif driver == "state-exclusive":
+        # The state-hold gate reads a take from the kernel state's cell as the
+        # state's only reference (StateHoldAnalysis, reference cells), and
+        # every in-place write depends on it.  Each kernel entry reads the cell
+        # before it takes the state and after it puts it back: the boot core
+        # and at least one secondary must be read, and no reading may find the
+        # value shared.
+        readings = matches(r"\[smp-test\] state-exclusive: core (\d+): checked=(\d+) shared=(\d+)")
+        cores = {int(m.group(1)): (int(m.group(2)), int(m.group(3))) for m in readings}
+        if len(cores) != len(readings):
+            failures.append("state-exclusive: a core was reported twice")
+        if cores.get(0, (0, 0))[0] == 0:
+            failures.append("state-exclusive: no kernel entry on the boot core was read")
+        if not any(checked for core, (checked, _) in cores.items() if core != 0):
+            failures.append("state-exclusive: no kernel entry on a secondary core was read")
+        for core, (checked, shared) in sorted(cores.items()):
+            if shared:
+                failures.append(f"state-exclusive: core {core}: {shared} of {checked} readings found the state shared")
     elif driver == "remote-stall":
         # The remote-core stall (seL4's remoteTCBStall): per secondary, the
         # poke ended a wait on a core at user, and a core in the kernel was
@@ -246,7 +268,7 @@ for driver in drivers:
             if m.group(1) in kinds:
                 failures.append(f"ledger-high-water: {m.group(1)} reported twice")
             kinds[m.group(1)] = (int(m.group(2)), int(m.group(3)))
-        expected = {"syscall": 512, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
+        expected = {"syscall": 1024, "fault": 119, "unknown-syscall": 119, "interrupt": 1,
                     "timer-tick": 0, "reschedule": 0, "fp-access": 0, "probe": 0}
         if set(kinds) != set(expected):
             failures.append(f"ledger-high-water: kinds {sorted(kinds)}, expected {sorted(expected)}")
@@ -441,16 +463,19 @@ for driver in drivers:
             "contextless-top-waits", "contextless-top-wakes-root", "cross-core-home-root",
             "cross-core-home-root-back", "cross-core-partner-calls", "cspace-copy",
             "cspace-delete", "cspace-mint", "cspace-move", "cspace-revoke",
-            # WS-SX SX53.2 part 3: the pool assign's two refusals, and the
-            # pool capability's delete before the retype windows; part 4:
-            # the assign of each carved root the lifecycle scenario uses.
+            # WS-SX SX53.2 part 3: the pool assign's two refusals; part 4:
+            # the assign of each carved root the lifecycle scenario uses;
+            # SX53.4: pool 0's delete, last, which retires it, then a table
+            # map into the stale root refused, the table deleted and a frame
+            # unmapped through the stale root.
             "asid-pool-assign-truncated", "asid-pool-assign-named-root",
-            "delete-asid-pool-capability",
+            "delete-asid-pool-capability", "stale-root-page-table-map",
+            "stale-root-page-table-delete", "stale-root-frame-unmap",
             "space-root-asid-pool-assign", "thread-root-asid-pool-assign",
             "tabled-root-asid-pool-assign",
             # A root carved, assigned into the pool the boot took empty (that
             # pool's first write) and deleted; that pool capability's delete
-            # beside pool 0's.
+            # after the lifecycle scenario.
             "untyped-retype-empty-pool-root", "empty-pool-root-asid-pool-assign",
             "empty-pool-root-delete", "delete-empty-asid-pool-capability",
             # WS-SX SX53.2 part 6: a pool made from the childless pool-sized
@@ -461,7 +486,8 @@ for driver in drivers:
             "asid-control-make-pool", "asid-control-make-pool-revoke-first",
             "made-asid-pool-delete", "untyped-retype-four-page-untyped",
             # WS-SX SX53.2 part 8: the pool made from a pool-sized untyped
-            # carved from the untyped the pools are made from, deleted after.
+            # carved from the root task's untyped, deleted after (SX53.4: the
+            # pool's delete retires it, so the untyped stays resettable).
             "untyped-retype-pool-untyped", "pool-untyped-delete",
             "asid-control-make-pool-four-page-untyped", "four-page-untyped-delete",
             "asid-control-make-pool-short",

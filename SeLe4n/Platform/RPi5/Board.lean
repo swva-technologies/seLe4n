@@ -349,7 +349,7 @@ def rpi5MachineConfig : SeLe4n.MachineConfig :=
     -- `coreCount` says the same thing to the boot; `declaredCoreCountAgrees`
     -- holds the two together, and this is the copy the *live* affinity
     -- transitions read out of `SystemState.machine`.
-    declaredCoreCount := 4
+    declaredCoreCount := SeLe4n.Kernel.Concurrency.numCores
     -- WS-BP BP3.2: the kernel's reserved extent, identical on every variant
     -- (`rpi5MachineConfigForVariant` keeps it), since it is the image's.
     kernelReserved := rpi5KernelReserved
@@ -703,7 +703,7 @@ theorem rpi5MachineConfigForVariant_default :
 /-- Every member declares the BCM2712's four PEs — the fact the binding's
 `bindMachineConfig_declaredCoreCount` obligation is discharged by. -/
 theorem rpi5MachineConfigForVariant_declaredCoreCount (v : BCM2712Config) :
-    (rpi5MachineConfigForVariant v).declaredCoreCount = 4 := rfl
+    (rpi5MachineConfigForVariant v).declaredCoreCount = SeLe4n.Kernel.Concurrency.numCores := rfl
 
 /-- **WS-BP BP3.2**: every member reserves the kernel's extent — it is the
 image's, not the board's. -/
@@ -894,7 +894,7 @@ theorem rpi5BoundMachineConfig_mem_family (board : SeLe4n.MachineConfig) :
 /-- The bound configuration declares the BCM2712's four PEs, whatever the
 account. -/
 theorem rpi5BoundMachineConfig_declaredCoreCount (board : SeLe4n.MachineConfig) :
-    (rpi5BoundMachineConfig board).declaredCoreCount = 4 := rfl
+    (rpi5BoundMachineConfig board).declaredCoreCount = SeLe4n.Kernel.Concurrency.numCores := rfl
 
 theorem rpi5VariantFor_covers_of_getLast? (board : SeLe4n.MachineConfig) (v : BCM2712Config)
     (h : (rpi5VariantsCoveredBy board).getLast? = some v) :

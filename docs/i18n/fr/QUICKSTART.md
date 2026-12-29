@@ -163,7 +163,7 @@ Chaque sous-système suit la séparation **Operations/Invariant** :
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) | Manuel d'architecture approfondi |
 | [`CONTRIBUTING.md`](CONTRIBUTING.md) | Guide de contribution (en français) |
 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) | Historique et feuille de route |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) | Inventaire lisible par machine |
+| `docs/codebase_map.json` (generated) | Inventaire lisible par machine |
 
 ## Résolution de problèmes courants
 

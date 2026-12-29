@@ -1043,21 +1043,25 @@ This witnesses that the RwLock's "shared read" semantics is operationally
 non-trivial — it's not equivalent to a mutex.  Useful as a
 sanity-check anchor for downstream consumers that the reader-batching
 and reader-multiplicity properties are realised. -/
-theorem rwLock_reader_multiplicity :
+theorem rwLock_reader_multiplicity (hTwo : 1 < numCores) :
     ∃ s : RwLockState, s.wf ∧ s.readers.length ≥ 2 := by
   -- Construct the state: unheld → tryAcquireRead boot → tryAcquireRead c1.
   let c0 : CoreId := bootCoreId
-  let c1 : CoreId := ⟨1, by decide⟩
+  let c1 : CoreId := ⟨1, hTwo⟩
   let s0 := RwLockState.unheld
   let s1 := s0.applyOp (.tryAcquireRead c0)
   let s2 := s1.applyOp (.tryAcquireRead c1)
   refine ⟨s2, ?_, ?_⟩
   · -- s2.wf: discharged by decide.
     show s2.wf
-    decide
-  · -- s2.readers.length ≥ 2: discharged by decide.
+    simp [s2, s1, s0, c0, c1, RwLockState.applyOp, RwLockState.unheld, RwLockState.coreInvolved,
+      RwLockState.wf, RwLockState.writerReadersExclusion, RwLockState.waitersDisjointFromHolders,
+      RwLockState.fifoAdmissionDiscipline, bootCoreId, Fin.ext_iff]
+  · -- s2.readers.length ≥ 2.
     show s2.readers.length ≥ 2
-    decide
+    simp [s2, s1, s0, c0, c1, RwLockState.applyOp, RwLockState.unheld, RwLockState.coreInvolved,
+      
+      bootCoreId, Fin.ext_iff]
 
 -- ============================================================================
 -- SM2.C.12 — rwLock_wf_invariant (per-op + aggregate)
@@ -2655,9 +2659,10 @@ would require a different layout (e.g., split state across two atomics).
 This theorem is the formal documentation of the overflow boundary. -/
 theorem rwLock_reader_count_no_overflow_under_numCores :
     numCores < writerBit := by
-  -- numCores = 4 (SM0.E literal); writerBit = 2^63.
-  unfold numCores writerBit writerBitPos
-  decide
+  have h := numCores_le_max
+  unfold maxCoreCount at h
+  unfold writerBit writerBitPos
+  omega
 
 -- ============================================================================
 -- SM2.C-defer §4.1 — RwLockExecution primitives (RwLockKernelStep + RwLockReachable)
@@ -2726,13 +2731,17 @@ state" is a machine-checked property rather than a reading of the construction.
 
 Stated here rather than at `rwLock_reader_multiplicity` because
 `RwLockReachable` is not in scope at that point in the file. -/
-theorem rwLock_reader_multiplicity_reachable :
+theorem rwLock_reader_multiplicity_reachable (hTwo : 1 < numCores) :
     ∃ s : RwLockState, RwLockReachable s ∧ s.wf ∧ s.readers.length ≥ 2 := by
   refine ⟨(RwLockState.unheld.applyOp (.tryAcquireRead bootCoreId)).applyOp
-            (.tryAcquireRead ⟨1, by decide⟩), ?_, ?_, ?_⟩
+            (.tryAcquireRead ⟨1, hTwo⟩), ?_, ?_, ?_⟩
   · exact .step (.step .base (.tryAcquireRead _ _)) (.tryAcquireRead _ _)
-  · decide
-  · decide
+  · simp [RwLockState.applyOp, RwLockState.unheld, RwLockState.coreInvolved,
+      RwLockState.wf, RwLockState.writerReadersExclusion, RwLockState.waitersDisjointFromHolders,
+      RwLockState.fifoAdmissionDiscipline, bootCoreId, Fin.ext_iff]
+  · simp [RwLockState.applyOp, RwLockState.unheld, RwLockState.coreInvolved,
+      
+      bootCoreId, Fin.ext_iff]
 
 /-- **WS-SM SM2.C-defer D-1.2**: reachability implies wf.
 

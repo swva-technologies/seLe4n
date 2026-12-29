@@ -146,7 +146,8 @@ theorem minRefillsWord_toNat : minRefillsWord.toNat = configureMinRefills := rfl
 @[inline] def coreWord (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 := UInt64.ofNat c.val
 
 theorem coreWord_toNat (c : SeLe4n.Kernel.Concurrency.CoreId) : (coreWord c).toNat = c.val := by
-  have h : c.val < 4 := c.isLt
+  have h : c.val < 2 ^ 64 :=
+    Nat.lt_trans c.isLt (Nat.lt_trans SeLe4n.Kernel.Concurrency.numCores_lt_word32 (by decide))
   unfold coreWord
   rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
 
@@ -162,7 +163,10 @@ past the last core. -/
 @[inline] def noReleaseCoreWord (_ : Unit := ()) : UInt64 := UInt64.ofNat SeLe4n.Kernel.Concurrency.numCores
 
 theorem noReleaseCoreWord_toNat :
-    noReleaseCoreWord.toNat = SeLe4n.Kernel.Concurrency.numCores := rfl
+    noReleaseCoreWord.toNat = SeLe4n.Kernel.Concurrency.numCores := by
+  unfold noReleaseCoreWord
+  rw [UInt64.toNat_ofNat', Nat.mod_eq_of_lt
+    (Nat.lt_trans SeLe4n.Kernel.Concurrency.numCores_lt_word32 (by decide))]
 
 /-- A core's word is below the no-core word. -/
 theorem coreWord_lt_none (c : SeLe4n.Kernel.Concurrency.CoreId) :

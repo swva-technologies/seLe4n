@@ -38,7 +38,7 @@ seLe4n uses a layered architecture so semantic changes can be reviewed and prove
 
 > **Freshness note**: the per-file inventory below records the pre-SMP tree
 > in detail and stays accurate for those files; the filesystem and
-> [`docs/codebase_map.json`](../../docs/codebase_map.json) are the
+> `docs/codebase_map.json` (generated) are the
 > authoritative, machine-generated file list (the tree changes faster than
 > this chapter can track). The WS-SM/WS-RA-era surface is summarized in the
 > "SMP-era subsystems" section directly below and detailed in chapter 12.

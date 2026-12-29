@@ -258,7 +258,17 @@ the enumeration order the target set (and hence the queue-lock
 sequence) inherits. -/
 theorem allCores_pairwise_lt :
     List.Pairwise (fun a b : CoreId => a.val < b.val) allCores := by
-  decide
+  have key : ∀ n : Nat, List.Pairwise (fun a b : Fin n => a.val < b.val) (List.finRange n) := by
+    intro n
+    induction n with
+    | zero => simp [List.finRange]
+    | succ m ih =>
+      rw [List.finRange_succ]
+      refine List.Pairwise.cons (fun x hx => ?_) ?_
+      · obtain ⟨y, _, rfl⟩ := List.mem_map.mp hx
+        simp [Fin.succ]
+      · exact List.Pairwise.map _ (fun a b h => by simpa [Fin.succ] using h) ih
+  exact key numCores
 
 /-- **WS-SM SM7.B.7**: the target set is strictly ascending by core id
 (filtering preserves the `allCores` order). -/

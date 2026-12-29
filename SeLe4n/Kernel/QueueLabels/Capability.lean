@@ -824,7 +824,8 @@ theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : System
       hO (by rcases hK with ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> intro U e <;> cases e))
     (retireFinalObject_frame ec target finalWord st hInv).1
     (fun a r hL => ⟨retireFinalObject_asidLookup_sub ec target finalWord st hInv a r hL,
-      by rw [retireFinalObject_asidPools]⟩)
+      (retireFinalObject_poolAt?_cases ec target finalWord st a.poolSlot).resolve_right
+        (fun hN => by simp [SystemState.asidLookup, SystemState.asidPoolView, hN] at hL)⟩)
 
 end QueueLabelsFrame
 

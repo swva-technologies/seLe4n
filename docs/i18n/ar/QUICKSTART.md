@@ -214,16 +214,13 @@ cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
 
 <div dir="rtl">
 
-الملف [`docs/codebase_map.json`](../../../docs/codebase_map.json) هو الجرد القابل للقراءة آليًا لكل وحدة وتصريح في المشروع. يُغذّي موقع [seLe4n.org](https://github.com/hatter6822/hatter6822.github.io) ويُعدّ مصدر الحقيقة الموحد لمقاييس المشروع.
+الملف `docs/codebase_map.json` (generated) هو الجرد القابل للقراءة آليًا لكل وحدة وتصريح في المشروع. يُغذّي موقع [seLe4n.org](https://github.com/hatter6822/hatter6822.github.io) ويُعدّ مصدر الحقيقة الموحد لمقاييس المشروع.
 
 </div>
 
 ```bash
 # إعادة توليد خريطة قاعدة الشفرة
 ./scripts/generate_codebase_map.py --pretty
-
-# التحقق من صحتها دون كتابة
-./scripts/generate_codebase_map.py --pretty --check
 ```
 
 ## المقاييس الحالية

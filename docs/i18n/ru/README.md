@@ -158,7 +158,7 @@ seLe4n — микроядро, построенное с нуля на Lean 4. �
 | **Линии загрузки** | Каждая линия QEMU сначала загружает образ Raspberry Pi 5 на машине `raspi5b` из [rpi5_machine](https://github.com/hatter6822/rpi5_machine), затем образ `virt` на машине `virt` QEMU |
 | **Потоки работ** | Состояние каждого открытого потока: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); индекс и реестр долга: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Аудиты** | [`docs/audits/`](../../../docs/audits/README.md) — артефакты активного аудита; предыдущие аудиты в архиве |
-| **Карта кодовой базы** | [`docs/codebase_map.json`](../../../docs/codebase_map.json) — машиночитаемый перечень деклараций |
+| **Карта кодовой базы** | `docs/codebase_map.json` (generated) — машиночитаемый перечень деклараций |
 
 Текущая версия и показатели кода приведены в [английском README](../../../README.md#current-state).
 
@@ -184,7 +184,7 @@ lake exe sele4n                # run the trace harness
 |---------------|-------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — процесс, проверка, чек-лист PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — спецификация и вехи |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — полное руководство | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — эталонная семантика seL4 |
-| [`docs/codebase_map.json`](../../../docs/codebase_map.json) — машиночитаемый перечень | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — каждый отложенный пункт с ответственным |
+| `docs/codebase_map.json` (generated) — машиночитаемый перечень | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — каждый отложенный пункт с ответственным |
 | [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — порядок участия | [`CHANGELOG.md`](../../../CHANGELOG.md) — история версий |
 
 ## Команды проверки
@@ -287,7 +287,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 `apiInvariantBundle` собирает все инварианты подсистем в одно обязательство
 доказательства. Карта подсистем — [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
 §5; полный перечень по файлам — в
-[`docs/codebase_map.json`](../../../docs/codebase_map.json).
+`docs/codebase_map.json` (generated).
 
 ## Сравнение с seL4
 

@@ -64,7 +64,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
     `idleSlotsFreshAt_of_initialObjects_below_base` discharges freshness for any
     config whose objects live below `idleThreadIdBase` (the canonical case).
     The bound is **not** assumed for arbitrary configs. -/
-def idleThreadIdBase : Nat := 0x7002
+def idleThreadIdBase : Nat := 0x7146
 
 /-- **WS-SM SM4.G** (plan §3.7): the per-core idle thread's `ThreadId`.  Idle
     threads are injective in the core (`idleThreadId_injective`), so the
@@ -74,21 +74,21 @@ noncomputable def idleThreadId (c : CoreId) : SeLe4n.ThreadId :=
 
 /-- `idleThreadId` as it runs: the core's index added to the base word, with
 no `Nat` addition. -/
-@[inline] def idleThreadIdImpl (c : CoreId) : SeLe4n.ThreadId := ⟨0x7002 + UInt64.ofNat c.val⟩
+@[inline] def idleThreadIdImpl (c : CoreId) : SeLe4n.ThreadId := ⟨0x7146 + UInt64.ofNat c.val⟩
 
 @[csimp] theorem idleThreadId_eq_impl : @idleThreadId = @idleThreadIdImpl := by
   funext c
   unfold idleThreadId idleThreadIdImpl SeLe4n.ThreadId.ofNat idleThreadIdBase
   congr 1
   apply UInt64.toNat_inj.mp
-  have h0 : (0x7002 : UInt64).toNat = 0x7002 := rfl
+  have h0 : (0x7146 : UInt64).toNat = 0x7146 := rfl
   simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
   omega
 
 /-- An idle thread's id fits a word: the base and the core count are small. -/
 theorem idleThreadIdNat_lt (c : CoreId) : idleThreadIdBase + c.val < 2 ^ 64 := by
   have := c.isLt
-  have h : SeLe4n.Kernel.Concurrency.numCores < 2 ^ 32 := by decide
+  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
   unfold idleThreadIdBase; omega
 
 /-- An idle thread's id, as a number. -/
@@ -172,25 +172,83 @@ theorem isIdleObjId_idleThreadId_toObjId (c : CoreId) :
   unfold isIdleObjId
   exact isIdleThreadId_idleThreadId c
 
-/-- `isIdleThreadId` over the id's word (two comparisons against literals; no
-number is built). -/
-def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool := 0x7002 ≤ tid.word && tid.word < 0x7006
+/-- The word one past the last idle thread's id. -/
+@[inline] def idleThreadIdEndWord (_ : Unit := ()) : UInt64 :=
+  0x7146 + SeLe4n.Kernel.Concurrency.numCores.toUInt64
+
+theorem idleThreadIdEndWord_toNat :
+    (idleThreadIdEndWord ()).toNat = idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores := by
+  have h := SeLe4n.Kernel.Concurrency.numCores_lt_word32
+  have e : SeLe4n.Kernel.Concurrency.numCores.toUInt64.toNat = SeLe4n.Kernel.Concurrency.numCores :=
+    UInt64.toNat_ofNat_of_lt' (by unfold UInt64.size; omega)
+  unfold idleThreadIdEndWord idleThreadIdBase
+  rw [UInt64.toNat_add, e]
+  show (0x7146 + _) % 2 ^ 64 = _
+  omega
+
+/-- **The idle window**: the ids reserved for idle threads whatever the core
+count, `[idleThreadIdBase, idleThreadIdBase + maxCoreCount)`.  A platform
+configuration is checked against the window rather than against the booted
+core count, so the check does not depend on the count the boot reads. -/
+def isIdleWindowThreadId (tid : SeLe4n.ThreadId) : Bool :=
+  0x7146 ≤ tid.word && tid.word < 0x8146
+
+/-- The idle window over an object id (`isIdleWindowThreadId`). -/
+def isIdleWindowObjId (oid : SeLe4n.ObjId) : Bool :=
+  isIdleWindowThreadId (⟨oid.word⟩ : SeLe4n.ThreadId)
+
+/-- Every idle thread's id lies in the idle window. -/
+theorem isIdleWindowThreadId_of_isIdleThreadId {tid : SeLe4n.ThreadId}
+    (h : isIdleThreadId tid = true) : isIdleWindowThreadId tid = true := by
+  have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
+  unfold isIdleThreadId SeLe4n.ThreadId.toNat idleThreadIdBase at h
+  unfold isIdleWindowThreadId
+  simp only [Bool.and_eq_true, decide_eq_true_eq, UInt64.le_iff_toNat_le,
+    UInt64.lt_iff_toNat_lt, UInt64.reduceToNat] at h ⊢
+  have hv : tid.val = tid.word.toNat := rfl
+  rw [hv] at h
+  generalize SeLe4n.Kernel.Concurrency.numCores = n at h hN
+  omega
+
+/-- An id outside the idle window names no idle thread. -/
+theorem isIdleThreadId_false_of_window {tid : SeLe4n.ThreadId}
+    (h : isIdleWindowThreadId tid = false) : isIdleThreadId tid = false := by
+  cases hI : isIdleThreadId tid
+  · rfl
+  · rw [isIdleWindowThreadId_of_isIdleThreadId hI] at h; exact absurd h (by decide)
+
+/-- An object id outside the idle window is no idle slot. -/
+theorem isIdleObjId_false_of_window {oid : SeLe4n.ObjId}
+    (h : isIdleWindowObjId oid = false) : isIdleObjId oid = false :=
+  isIdleThreadId_false_of_window h
+
+/-- Every idle slot lies in the idle window. -/
+theorem isIdleWindowObjId_of_isIdleObjId {oid : SeLe4n.ObjId}
+    (h : isIdleObjId oid = true) : isIdleWindowObjId oid = true :=
+  isIdleWindowThreadId_of_isIdleThreadId h
+
+/-- `isIdleThreadId` over the id's word (two word comparisons; no number is
+built). -/
+def isIdleThreadIdImpl (tid : SeLe4n.ThreadId) : Bool :=
+  0x7146 ≤ tid.word && tid.word < idleThreadIdEndWord ()
 
 @[csimp] theorem isIdleThreadId_eq_impl : @isIdleThreadId = @isIdleThreadIdImpl := by
   funext tid
-  simp only [isIdleThreadId, isIdleThreadIdImpl, idleThreadIdBase,
-    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
-    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  have he := idleThreadIdEndWord_toNat
+  simp only [isIdleThreadId, isIdleThreadIdImpl, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
+    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
   rfl
 
 /-- `isIdleObjId` over the id's word. -/
-def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool := 0x7002 ≤ oid.word && oid.word < 0x7006
+def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
+  0x7146 ≤ oid.word && oid.word < idleThreadIdEndWord ()
 
 @[csimp] theorem isIdleObjId_eq_impl : @isIdleObjId = @isIdleObjIdImpl := by
   funext oid
-  simp only [isIdleObjId, isIdleThreadId, isIdleObjIdImpl, idleThreadIdBase,
-    SeLe4n.Kernel.Concurrency.numCores, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.val,
-    UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
+  have he := idleThreadIdEndWord_toNat
+  simp only [isIdleObjId, isIdleThreadId, isIdleObjIdImpl, SeLe4n.ThreadId.toNat,
+    SeLe4n.ThreadId.val, UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
   rfl
 
 /-- WS-ZA ZA6.32: **an object the kernel keeps for itself** — a per-core idle
@@ -200,23 +258,26 @@ def isIdleObjIdImpl (oid : SeLe4n.ObjId) : Bool := 0x7002 ≤ oid.word && oid.wo
 @[inline] def isReservedKernelObjId (oid : SeLe4n.ObjId) : Bool :=
   isIdleObjId oid || SeLe4n.Model.isIrqNodeObjId SeLe4n.InterruptLineSet.capacity oid
 
-/-- `isReservedKernelObjId` over the id's word: the idle range
-`[0x7002, 0x7006)` and the interrupt-node range `[0x7006, 0x7006 + 320)` are
+/-- `isReservedKernelObjId` over the id's word: the interrupt-node range
+`[0x7006, 0x7006 + 320)` and the idle range `[0x7146, 0x7146 + numCores)` are
 one contiguous run, tested by two word comparisons (no number is built). -/
 def isReservedKernelObjIdImpl (oid : SeLe4n.ObjId) : Bool :=
-  0x7002 ≤ oid.word && oid.word < 0x7146
+  0x7006 ≤ oid.word && oid.word < idleThreadIdEndWord ()
 
 @[csimp] theorem isReservedKernelObjId_eq_impl :
     @isReservedKernelObjId = @isReservedKernelObjIdImpl := by
   funext oid
   have h := oid.word.toNat_lt
+  have he := idleThreadIdEndWord_toNat
   unfold isReservedKernelObjId isReservedKernelObjIdImpl isIdleObjId isIdleThreadId
-    SeLe4n.Model.isIrqNodeObjId SeLe4n.Model.irqNodeIdBase idleThreadIdBase
-    SeLe4n.InterruptLineSet.capacity SeLe4n.Kernel.Concurrency.numCores SeLe4n.ThreadId.toNat
+    SeLe4n.Model.isIrqNodeObjId SeLe4n.Model.irqNodeIdBase
+    SeLe4n.InterruptLineSet.capacity SeLe4n.ThreadId.toNat
     SeLe4n.ObjId.toNat SeLe4n.ThreadId.val SeLe4n.ObjId.val
-  simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt]
-  by_cases h1 : 0x7002 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7006 <;>
-    by_cases h3 : oid.word.toNat < 0x7146 <;> simp_all <;> omega
+  simp only [UInt64.le_iff_toNat_le, UInt64.lt_iff_toNat_lt, he]
+  unfold idleThreadIdBase
+  by_cases h1 : 0x7006 ≤ oid.word.toNat <;> by_cases h2 : oid.word.toNat < 0x7146 <;>
+    by_cases h3 : oid.word.toNat < 0x7146 + SeLe4n.Kernel.Concurrency.numCores <;>
+    simp_all <;> omega
 
 /-- PR #889 review round 2: does `cap` name a **kernel-reserved object** —
     a per-core idle TCB or (WS-ZA ZA6.32) an interrupt node

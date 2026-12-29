@@ -481,7 +481,16 @@ theorem retireMemoryObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
   · obtain ⟨_, _, _, hR⟩ := asidReleaseRound_eq_with ec _ (retireCarvedObject _ x)
     rw [hR]
     exact hB2.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
-  · exact hB2
+  · split
+    · next p hPx =>
+      obtain ⟨_, _, _, _, _, hD⟩ := deleteAsidPoolAt_eq_with ec x (asidPoolSlotOf p) st
+      rw [hD]
+      refine withObjectErased_preserves_bookkeepingAgrees _ x
+        (hB.of_kept (.of_objects_eq rfl rfl rfl rfl ⟨rfl, rfl⟩)) hInv ?_
+      show st.objects[x]? ≠ none
+      unfold SystemState.asidPoolAt? at hPx
+      intro hN; rw [hN] at hPx; cases hPx
+    · exact hB2
 
 /-- **The object a delete left without a capability is accounted for by the
 retire**: it leaves the carve records with the store, or its range is marked
@@ -497,23 +506,12 @@ theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
     · subst hz
       rw [strandFinalObject_zero]
       exact hB.excused (poolIndexOf?_none_of_placed hB.poolsPlaced (.inl rfl))
-    by_cases hP : leavesAsidPool st named = true
-    · have e2 : strandFinalObject named st = st.retireCarve ⟨named⟩ := by
-        unfold strandFinalObject; rw [hP]; rfl
-      rw [e2]
-      exact hB.of_carves (.inl rfl) (by
-        show carvesPooled (st.cdt.withCarves (·.retire _)).carves _ _
-        rw [CapDerivationTree.withCarves_carves]
-        exact hB.carvesPooled.retire)
-    · have e2 : strandFinalObject named st =
-          { st with idPools := strandObjId st.idPools ⟨named⟩ } := by
-        unfold strandFinalObject
-        rw [Bool.not_eq_true] at hP
-        rw [hP]
-        show { st with cdt := st.cdt.withCarves id, idPools := strandFinalPools named st.idPools } = _
-        rw [CapDerivationTree.withCarves_id, strandFinalPools, ite_eq_right hz]
-      rw [e2]
-      exact hB.of_carves (cdt := st.cdt) (.inr ⟨_, rfl⟩) hB.carvesPooled.strand
+    have e2 : strandFinalObject named st =
+        { st with idPools := strandObjId st.idPools ⟨named⟩ } := by
+      show { st with idPools := strandFinalPools named st.idPools } = _
+      rw [strandFinalPools, ite_eq_right hz]
+    rw [e2]
+    exact hB.of_carves (cdt := st.cdt) (.inr ⟨_, rfl⟩) hB.carvesPooled.strand
   · obtain rfl := hT.resolve_left h0
     rw [e]
     have hR : (st.retireCarve ⟨target⟩).bookkeepingAgrees :=

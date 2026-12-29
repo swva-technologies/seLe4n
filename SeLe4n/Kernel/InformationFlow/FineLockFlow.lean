@@ -263,13 +263,14 @@ discharge this with a lock word the protocol never reaches — and the claim bei
 made here is precisely that the invisible multiplicity is one the protocol *does*
 reach.  `rwLock_reader_multiplicity_reachable` supplies the derivation. -/
 theorem readerMultiplicity_not_observable_at_reachable_witness (ctx : LabelingContext)
-    (c : CoreId) (L : SecurityLabel) (s : LockedSystemState) (k : LockKey) :
+    (c : CoreId) (L : SecurityLabel) (s : LockedSystemState) (k : LockKey)
+    (hTwo : 1 < SeLe4n.Kernel.Concurrency.numCores) :
     ∃ shared : RwLockState, SeLe4n.Kernel.Concurrency.RwLockReachable shared ∧
       shared.wf ∧ 2 ≤ shared.readers.length ∧
       ObservableState.onCore ctx c L (setLockAt s k shared).kernel
         = ObservableState.onCore ctx c L (setLockAt s k RwLockState.unheld).kernel := by
   obtain ⟨shared, hReach, hWf, hLen⟩ :=
-    SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity_reachable
+    SeLe4n.Kernel.Concurrency.rwLock_reader_multiplicity_reachable hTwo
   exact ⟨shared, hReach, hWf, hLen, onCore_lock_indistinguishable ctx c L s k _ _⟩
 
 /-- SM8.D.2 (the CC-5 restatement, which is the only open form): reader

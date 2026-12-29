@@ -349,18 +349,6 @@ noncomputable def unmapLivePages (executingCore : Concurrency.CoreId) :
 theorem storeObject_eq_storeObjectState (id : SeLe4n.ObjId) (obj : KernelObject)
     (st : SystemState) : storeObject id obj st = .ok ((), storeObjectState id obj st) := rfl
 
-/-- WS-UC UC6: `storeObjectState` over an id the table holds (`h`), so its
-compiled form writes in place (`storeObjectPresent`). -/
-@[inline] def storeObjectStatePresent (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
-    (h : (st.objects[id]?).isSome = true) : SystemState :=
-  match storeObjectPresent id obj st h with
-  | .ok ((), st') => st'
-  | .error _ => st
-
-theorem storeObjectStatePresent_eq {id : SeLe4n.ObjId} {obj : KernelObject} {st : SystemState}
-    (h : (st.objects[id]?).isSome = true) :
-    storeObjectStatePresent id obj st h = storeObjectState id obj st := rfl
-
 /-- WS-ZA ZA5.3: **one page's unmap, as a step that cannot fail.**  The ASID's
 root and the root without the page are read before any write; when either is
 missing the page is not mapped and the state is left as it is.  Otherwise it is
@@ -413,43 +401,34 @@ theorem vspaceUnmap_eq_unmapPageState (ec : Concurrency.CoreId) (asid : SeLe4n.A
   · simp only [h, ite_true, Option.map_none]
   · simp only [h, ite_false, Bool.false_eq_true, Option.map_some]
 
-/-- `unmapPageState` as the compiled fallback runs it: an executable mapping's
-broadcast over the ledger's spare cells (`recordUnmapIvauAt`), so no operand is
-built (`unmapPageStateCells_eq`). -/
-def unmapPageStateCells (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (st : SystemState) : SystemState :=
-  match hR : Architecture.resolveAsidRoot st asid with
-  | none => st
-  | some (rootId, root) =>
-    if vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0 then st
-    else
-      let root' := root.unmapPage vaddr
-      let w := Architecture.unmapExecutablePaddr st asid vaddr
-      let st1 := storeObjectStatePresent rootId (.vspaceRoot root')
-        (Architecture.recordPhysicalWrites st (Architecture.descriptorStore? st rootId vaddr 0).toList)
-        (by rw [Architecture.recordPhysicalWrites_objects,
-              (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR).2.1]; rfl)
-      let st1 := Architecture.writeLeafEntryState rootId vaddr 0 0 st1
-      let inv := Architecture.encodePageInvalidation asid vaddr
-      let st2 := Architecture.drainInitiatorPerCoreView
-        (Architecture.tlbShootdownBroadcastCoalescing
-          { st1 with tlb := adapterFlushTlbByVAddr st1.tlb asid vaddr } executingCore
-          (Architecture.shootdownTargets executingCore) inv) executingCore [inv]
-      if w == 1 then st2 else recordUnmapIvauAt (SeLe4n.PAddr.ofWord w) st2
-
-theorem unmapPageStateCells_eq (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
-    (vaddr : SeLe4n.VAddr) (st : SystemState) :
-    unmapPageStateCells ec asid vaddr st = unmapPageState ec asid vaddr st := by
-  unfold unmapPageStateCells unmapPageState
-  split
-  · next hR => simp only [hR]
-  · next rootId root hR => simp only [hR, storeObjectStatePresent_eq, recordUnmapIvauAt_eq]
+/-- **A resolved unmap of a mapped page is admitted.**  The ASID resolves only
+to the root its entry names (`resolveAsidRoot_some_implies_obj`), so the
+admission's binding check (`asidHolds`) holds wherever the unmap has a leaf to
+clear: no state, stale roots included, reaches an unadmitted write.  A stale
+root is never resolved, so its leftover translation is left alone, as seL4's
+unmap leaves it. -/
+theorem vspaceUnmapAdmittedAt_of_resolved {st : SystemState} {asid : SeLe4n.ASID}
+    {vaddr : SeLe4n.VAddr} {rootId : SeLe4n.ObjId} {root : VSpaceRoot}
+    (hR : Architecture.resolveAsidRoot st asid = some (rootId, root))
+    (hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0) = false) :
+    vspaceUnmapAdmittedAt st asid vaddr rootId = true := by
+  obtain ⟨hL, hObj, hA⟩ := Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hR
+  have hV := Architecture.resolveAsidRoot_some_ne_invalid hR
+  have hGR : st.getVSpaceRoot? rootId = some root := by
+    simp only [SystemState.getVSpaceRoot?, hObj]
+  have hH := SystemState.asidHolds_of_asidLookup hL
+  unfold vspaceUnmapAdmittedAt
+  simp only [Bool.or_eq_false_iff, bne_eq_false_iff_eq, beq_eq_false_iff_ne, ne_eq] at hT
+  simp only [hGR, hA, hH, hT.1, hV, beq_self_eq_true, decide_true, Bool.true_and, Bool.and_true,
+    bne_iff_ne, ne_eq, hT.2, not_false_eq_true]
 
 /-- WS-ZA ZA5.4: **the teardown's unmap, in place where it is admitted** — the
 unmap's checks (`vspaceUnmapAdmittedAt`) on the root the ASID resolves to, then
-its writes in the root's slot (`vspaceUnmapPerformAt`); any other state runs
-`unmapPageState` (as `unmapPageStateCells`).  `unmapPageState_eq_inPlace` is the equality, so a revoke or
-delete that destroys a mapped frame no longer copies the root to erase it. -/
+its writes in the root's slot (`vspaceUnmapPerformAt`); a refused check leaves
+the state as it is, because the specification writes only where the checks
+admit (`vspaceUnmapAdmittedAt_of_resolved`).  `unmapPageState_eq_inPlace` is the
+equality, so a revoke or delete that destroys a mapped frame no longer copies
+the root, or the object table, to erase it. -/
 def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.ASID)
     (vaddr : SeLe4n.VAddr) (st : SystemState) : SystemState :=
   match Architecture.resolveAsidRoot st asid with
@@ -457,7 +436,7 @@ def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.AS
   | some (rootId, _) =>
     if vspaceUnmapAdmittedAt st asid vaddr rootId then
       vspaceUnmapPerformAt executingCore asid vaddr rootId st
-    else unmapPageStateCells executingCore asid vaddr st
+    else st
 
 @[csimp] theorem unmapPageState_eq_inPlace : @unmapPageState = @unmapPageStateInPlace := by
   funext ec asid vaddr st
@@ -482,7 +461,13 @@ def unmapPageStateInPlace (executingCore : Concurrency.CoreId) (asid : SeLe4n.AS
       rw [vspaceUnmapPageWithShootdownAndIcacheBroadcast_of_admitted ec asid vaddr rootId st hA] at h1
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h1
       exact h1.symm
-    · exact (unmapPageStateCells_eq ec asid vaddr st).symm
+    · next hA =>
+      unfold unmapPageState
+      rw [hR]
+      dsimp only
+      cases hT : (vaddr.pageOffset != 0 || Architecture.leafDescriptorAt st rootId vaddr == 0)
+      · exact absurd (vspaceUnmapAdmittedAt_of_resolved hR hT) hA
+      · rfl
 
 /-- **Is the page mapped?**  A live page's ASID resolves and its leaf entry is
 valid, so its unmap succeeds. -/
