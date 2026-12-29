@@ -1852,6 +1852,8 @@ def concurrencyGuarantees : List Name := [
 
 /-- Architecture: register decode, exceptions, interrupts, VSpace and TLB. -/
 def architectureGuarantees : List Name := [
+  -- Odo's need X21: the release kernel window leaves the console's page out.
+  ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
   ``SeLe4n.Kernel.Architecture.pageTableMap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tableRefsRecorded,
@@ -2806,6 +2808,20 @@ def recordsGuarantees : List Name := [
 
 /-- Platform: boot, device tree and MMIO. -/
 def platformGuarantees : List Name := [
+  -- Odo's need X21: the console setting decides the binding and the
+  -- deployment, a word the HAL never writes halts, and the debug build keeps
+  -- every untyped off the console.
+  ``SeLe4n.Platform.keepConsole_wellFormed,
+  ``SeLe4n.Platform.keepConsole_declaredCoreCount,
+  ``SeLe4n.Platform.keepConsole_interruptLineCount,
+  ``SeLe4n.Platform.consoleKept_console_mem,
+  ``SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_consoleRefused,
+  ``SeLe4n.Platform.FFI.bootAndInitialiseRPi5FromDtbOrHalt_kept,
+  ``SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused,
+  ``SeLe4n.Platform.QemuVirt.kernelMain_consoleRefused,
+  ``SeLe4n.Platform.RPi5.kernelMain_consoleRefused,
+  ``SeLe4n.Platform.RPi5.kernelMain_kept,
+  ``SeLe4n.Platform.RPi5.rpi5ConsoleKeptInitialObjectsFor_clear_of_console,
   ``SeLe4n.Platform.FFI.errorRefusalWords_frame_abi,
   ``SeLe4n.Platform.Boot.installRootServer_preserves_tableRefsRecorded,
   ``SeLe4n.Platform.Boot.rootServerVSpace_walk,

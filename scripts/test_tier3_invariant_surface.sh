@@ -6972,7 +6972,7 @@ run_negative_check "INVARIANT" rg -n '\brpi5InitialObjects\b|\brpi5RootTaskCNode
 # handler records the panic's location in the fatal record first, and prints
 # it only in a debug build (`kernel_console`).
 run_check "INVARIANT" rg -U -n '^\[\[bin\]\]\nname = "sele4n-kernel"\npath = "src/bin/sele4n_kernel\.rs"\nrequired-features = \["kernel_image"\]$' rust/sele4n-hal/Cargo.toml
-run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    let _ = sele4n_hal::fatal::record_at\(sele4n_hal::fatal::FatalReason::Panic, info\.location\(\), \[0; 4\]\);\n    #\[cfg\(feature = "kernel_console"\)\]\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
+run_check "INVARIANT" rg -U -n '^#\[panic_handler\]\nfn panic\(info: &core::panic::PanicInfo<._>\) -> ! \{\n    let _ = sele4n_hal::fatal::record_at\(\n        sele4n_hal::fatal::FatalReason::Panic,\n        info\.location\(\),\n        \[0; 4\],\n    \);\n    #\[cfg\(feature = "kernel_console"\)\]\n    sele4n_hal::uart::report_panic\(info\.location\(\)\);\n    sele4n_hal::gic::halt_all\(\)\n\}$' rust/sele4n-hal/src/bin/sele4n_kernel.rs
 run_check "INVARIANT" rg -U -n '^    if std::env::var\("CARGO_CFG_TARGET_OS"\)\.as_deref\(\) == Ok\("none"\) \{[^\n]*(\n([ \t][^\n]*)?)*?        println!\("cargo:rustc-link-arg-bin=sele4n-kernel=-T\{board_script\}"\);$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n '^    let board_script = board_link_script\(&manifest_dir\);$' rust/sele4n-hal/build.rs
 # WS-BP BP5.2: with `hw_target` the image links the Lean archive AND the roots
@@ -9833,8 +9833,10 @@ run_check "INVARIANT" rg -n '^TEST_IMAGE_FEATURES = \(EXERCISER_FEATURE, PROBE_F
 # release lane, which boots it silent), and the debug image keeps it.
 run_check "INVARIANT" rg -n '^kernel_console = \[\]$' rust/sele4n-hal/Cargo.toml
 run_check "INVARIANT" rg -n '^REQUIRE_QEMU=1 "\$\{PROJECT_ROOT\}/scripts/test_qemu_release_console\.sh"$' scripts/test_lean_aarch64_archive.sh
+# shellcheck disable=SC2016
 run_check "INVARIANT" rg -n -F -- 'qemu_run "${label}" "${log}" "${machine}" "${CORES}" "$((WINDOW + 30))" "" 0' scripts/test_qemu_release_console.sh
 run_check "INVARIANT" rg -n '^QEMU_CONSOLE="handed-over"$' scripts/test_qemu_release_console.sh
+# shellcheck disable=SC2016,SC1003
 run_check "INVARIANT" rg -n -F -- 'python3 "${PROJECT_ROOT}/scripts/check_kernel_image.py" --console handed-over \' scripts/test_aarch64_cross_build.sh
 run_check "INVARIANT" rg -n '^REQUIRE_QEMU=1 "\$\{PROJECT_ROOT\}/scripts/test_qemu_lean_init_refusal\.sh"$' scripts/test_lean_aarch64_archive.sh
 run_check "INVARIANT" rg -n -F -- 'if lines[-1] != refusal:' scripts/test_qemu_lean_init_refusal.sh
