@@ -1218,6 +1218,44 @@ VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
 def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
 
+/-- `untypedNextFrame` at the index's word, so the carve makes no number of it. -/
+@[inline] def untypedNextFrameW (ut : UntypedObject) (idx : UInt64) : FrameObject :=
+  { base := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx)
+    isDevice := ut.isDevice }
+
+/-- `untypedNextChild` at the index's word. -/
+@[inline] def untypedNextChildW (ut : UntypedObject) (idx : UInt64) (sizeBits : Nat) : UntypedObject :=
+  { regionBase := SeLe4n.PAddr.ofWord (ut.regionBase.word + idx)
+    regionSizeWord := 1 <<< sizeBits.toUInt64
+    isDevice := ut.isDevice }
+
+/-- `untypedNextPageTable` at the index's word. -/
+@[inline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
+  { base := (untypedNextFrameW ut idx).base }
+
+/-- `untypedNextVSpaceRoot` at the index's word. -/
+@[inline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
+  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut idx).base.word, tableBased := true }
+
+private theorem toNat_toUInt64_word (idx : UInt64) : idx.toNat.toUInt64 = idx := by
+  rw [Nat.toUInt64_eq]; exact UInt64.ofNat_toNat
+
+theorem untypedNextFrameW_eq (ut : UntypedObject) (idx : UInt64) :
+    untypedNextFrameW ut idx = untypedNextFrame ut idx.toNat := by
+  simp only [untypedNextFrameW, untypedNextFrame, toNat_toUInt64_word]
+
+theorem untypedNextChildW_eq (ut : UntypedObject) (idx : UInt64) (sizeBits : Nat) :
+    untypedNextChildW ut idx sizeBits = untypedNextChild ut idx.toNat sizeBits := by
+  simp only [untypedNextChildW, untypedNextChild, toNat_toUInt64_word]
+
+theorem untypedNextPageTableW_eq (ut : UntypedObject) (idx : UInt64) :
+    untypedNextPageTableW ut idx = untypedNextPageTable ut idx.toNat := by
+  simp only [untypedNextPageTableW, untypedNextPageTable, untypedNextFrameW_eq]
+
+theorem untypedNextVSpaceRootW_eq (ut : UntypedObject) (idx : UInt64) :
+    untypedNextVSpaceRootW ut idx = untypedNextVSpaceRoot ut idx.toNat := by
+  simp only [untypedNextVSpaceRootW, untypedNextVSpaceRoot, untypedNextFrameW_eq]
+
 /-- **WS-BP BP7.1 slice 4b: the capability a carve hands back for a VSpace
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
 address-space capability.  `.retype` is absent: a root's page returns to its
@@ -1554,7 +1592,7 @@ lets the carve write the store without growing it
 (`SystemState.tablesPresized`, `idPoolsPlaced.windowObjId_lt`). -/
 noncomputable def CarveRequest.heapAdmitted (st : SystemState) (req : CarveRequest) (childId : SeLe4n.ObjId) :
     Bool :=
-  decide (req.heapBytes ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
+  decide (req.heapBytes ≤ st.machine.kernelHeapFreeBytes.toNat) && st.objects.fits childId
 
 /-- WS-ZA ZA5.4: **every refusal of `untypedRetypeObject`**, read from the state
 it is handed: the kernel heap's capacity for what the carve makes
@@ -2025,7 +2063,7 @@ answer the same refusal for the same bit, so the count itself never reaches the
 caller.  What remains is the one bit, refused by the heap or not (CC-9,
 `acceptedCovertChannel_heapAdmission`). -/
 theorem untypedRetypeRefusalWith_heapFree (st : SystemState) (src dst : CSpaceAddr)
-    (childId : SeLe4n.ObjId) (heapOk : Bool) (ty : KernelObjectType) (size free : Nat) :
+    (childId : SeLe4n.ObjId) (heapOk : Bool) (ty : KernelObjectType) (size : Nat) (free : UInt64) :
     untypedRetypeRefusalWith
         { st with machine := { st.machine with kernelHeapFreeBytes := free } }
         src dst childId heapOk ty size =
@@ -2088,7 +2126,7 @@ agrees — whatever else the states hold, so no check before the heap's reads
 the count either. -/
 theorem untypedRetypeObject_heapRefused_heapFree
     (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (req : CarveRequest)
-    (st : SystemState) (free : Nat) (hHeap : req.heapAdmitted st childId = false)
+    (st : SystemState) (free : UInt64) (hHeap : req.heapAdmitted st childId = false)
     (hHeap' : req.heapAdmitted
       { st with machine := { st.machine with kernelHeapFreeBytes := free } } childId = false) :
     untypedRetypeObject src childId dst req

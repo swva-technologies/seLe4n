@@ -1169,7 +1169,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
           (Architecture.IpcBufferRead.syncUserWords
             (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes
             (wordToNatSmall wordCount))
-          heapFree.toNat)
+          heapFree)
       let post := Architecture.IpcBufferRead.clearUserWords r.2
       ((r.1, Architecture.restoreCommitKindOnCore post execCore,
           Architecture.restoreContextOnCore post execCore,
@@ -1262,7 +1262,7 @@ theorem syscallDispatchCrossCoreEntry_def :
                 (Architecture.IpcBufferRead.syncUserWords
                   (Architecture.saveCapturedSyscallFrame st execCore frame) wordBytes
                   (wordToNatSmall wordCount))
-                heapFree.toNat)
+                heapFree)
             let post := Architecture.IpcBufferRead.clearUserWords r.2
             ((r.1, Architecture.restoreCommitKindOnCore post execCore,
                 Architecture.restoreContextOnCore post execCore,

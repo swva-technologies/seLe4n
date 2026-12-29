@@ -856,26 +856,26 @@ the machine's field (`MachineState.kernelHeapFreeBytes`), which a retype reads
 to refuse a carve the heap could not hold (`CarveRequest.heapAdmitted`).  A
 write of one scalar field, as `writeResidentCode` writes its slot, so it finds
 the state exclusive and boxes nothing. -/
-def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (free : Nat) :
+def _root_.SeLe4n.Model.SystemState.withKernelHeapFreeBytes (st : SystemState) (free : UInt64) :
     SystemState :=
   { st with machine := { st.machine with kernelHeapFreeBytes := free } }
 
-@[simp] theorem withKernelHeapFreeBytes_kernelHeapFreeBytes (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_kernelHeapFreeBytes (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.kernelHeapFreeBytes = free := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_objects (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_objects (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).objects = st.objects := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_scheduler (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_scheduler (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).scheduler = st.scheduler := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_memory (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_memory (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.memory = st.machine.memory := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_residentCode (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.residentCode = st.machine.residentCode := rfl
 
-@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : Nat) :
+@[simp] theorem withKernelHeapFreeBytes_fpOwnerCode (st : SystemState) (free : UInt64) :
     (st.withKernelHeapFreeBytes free).machine.fpOwnerCode = st.machine.fpOwnerCode := rfl
 
 /-- The refresh and the words' sync write disjoint fields, so either order
@@ -883,7 +883,7 @@ commits the same state: an entry-state theorem stated over
 `syncUserWords st bytes n` covers the entry's refreshed state at
 `st.withKernelHeapFreeBytes free`. -/
 theorem withKernelHeapFreeBytes_syncUserWords (st : SystemState) (bytes : ByteArray) (n : Nat)
-    (free : Nat) :
+    (free : UInt64) :
     (syncUserWords st bytes n).withKernelHeapFreeBytes free =
       syncUserWords (st.withKernelHeapFreeBytes free) bytes n := by
   unfold syncUserWords SystemState.withKernelHeapFreeBytes
