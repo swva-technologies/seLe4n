@@ -418,7 +418,7 @@ theorem untypedRetypeWindowRefusal_setCapFreeIndex {st : SystemState} {src dst :
   have hPools : (setCapFreeIndex st src idx).idPools = st.idPools := storeCNodeWith_idPools _ _ _
   have hM := setCapFreeIndex_machine st src idx
   unfold untypedRetypeWindowRefusal untypedRetypeWindowRefusalWith
-  rw [hL', hL0, hM]
+  rw [hL', hL0]
   simp only [Capability.withFreeIndex_target]
   cases hT : cap.target with
   | object u =>

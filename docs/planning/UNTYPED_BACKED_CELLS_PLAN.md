@@ -518,6 +518,15 @@ either order; each consumes only UC8.1.
 
 ### UC11 — Retire the heap capacity (D6)
 
+- **Landed at `vUC11`.** The free-bytes field, its entry read, the FFI
+  extern and the HAL export are gone; every heap size, the window's heap words
+  and the heap theorems with them. The admission keeps the other half of
+  `heapAdmitted`, the object store's slot for the child (`ObjectStore.fits`),
+  as the first conjunct of `untypedRetypeAdmittedAt` and the carve refusal's
+  `slotOk`; its theorems are `untypedRetypeObject_storeFull` and
+  `untypedRetypeObject_ok_childSlot`. CC-9 left the inventory (eight
+  channels), both heap debt rows closed, and the exerciser's heap refusal
+  retired; `untyped-retype-region-exhausted` measures the bound.
 - **Work.** Delete the heap check, its theorems, its readings and the covert
   channel entry in one cut. The set is **derived**: every declaration whose
   code view names `heapAdmitted`, `heapBytes`, `HeapBytes`,
