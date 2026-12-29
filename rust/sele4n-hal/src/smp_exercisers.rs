@@ -27506,8 +27506,15 @@ fn dispatch_round_trip_at(
         resumed = restored;
         calls += 1;
     }
+    LAST_ROUND_TRIP_CALLS.store(calls, Ordering::Relaxed);
     (outcome, before, after, resumed)
 }
+
+/// How many calls the last [`dispatch_round_trip_at`] issued: one, plus one per
+/// restart it re-issued (WS-UC UC9: a retype of a kind built in its range whose
+/// reset cleared bytes stops once after the reset, so its re-issued call carves).
+#[cfg(feature = "hw_target")]
+static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// The most calls [`dispatch_round_trip_at`] issues one retype for: a reset
 /// clears up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers
@@ -29217,20 +29224,14 @@ fn heap_allocations_round_trip_at(
     // WS-UC UC9: the objects the syscall builds in their range, and their
     // cells, counted apart from the heap (`carve::built_totals`).
     let (built_before, cells_before) = crate::carve::built_totals();
-    let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_at(trip, pc);
-    // WS-UC UC9: a retype of a kind built in its range whose reset cleared
-    // bytes stops after the reset and is re-issued, as its thread re-issues
-    // it (`untypedRetypeResetK`); the re-issued call owes no reset and carves.
-    // One user syscall, so one reading across both calls.
-    let mut restarts = 0u32;
-    while trip.syscall == UNTYPED_RETYPE && matches!(outcome, Dispatched::Restarted) && restarts < 2
-    {
-        restarts += 1;
-        let (o, _, a, r) = dispatch_round_trip_at(trip, pc);
-        outcome = o;
-        after = a;
-        resumed = r;
-    }
+    // WS-UC UC9: a retype whose reset stopped is re-issued inside
+    // `dispatch_round_trip_at`, as its thread re-issues it; one user syscall,
+    // so one reading across every call.  The restarts are printed, and the
+    // gate holds a range carve whose one-chunk reset cleared bytes to one.
+    let (outcome, before, after, resumed) = dispatch_round_trip_at(trip, pc);
+    let restarts = LAST_ROUND_TRIP_CALLS
+        .load(Ordering::Relaxed)
+        .saturating_sub(1);
     if restarts > 0 {
         crate::kprintln_fmt!(
             "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: restarted after its reset {restarts}"

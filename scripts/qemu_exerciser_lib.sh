@@ -1943,27 +1943,15 @@ for driver in drivers:
         for key in built:
             if key not in carved:
                 failures.append(f"heap-allocations-per-syscall: {key[0]}: a range reading with no carve")
-        # WS-UC UC9: a retype of a kind built in its range whose reset clears
-        # bytes stops after the reset, and its re-issued call carves: exactly
-        # one restart, and only for such a kind.  At least one run must show
-        # it (a reset and a range carve from one user syscall, its object read
-        # back above).
+        # WS-UC UC9: a retype's restarts are each a reset chunk that stopped
+        # (UC8) or, for a kind built in its range, the reset that cleared bytes
+        # and stopped before the build.  Only retypes restart; the revoked
+        # frame's carve below, a one-chunk reset, pins the second to one.
         restart_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: restarted after its reset (\d+)$")
-        restarted = 0
         for line in lines:
             m = restart_re.fullmatch(line)
-            if not m:
-                continue
-            key = (m.group(1), m.group(2) is not None)
-            kind = carved.get(key, (None, 0))[0]
-            if kind not in region_kinds:
-                failures.append(f"heap-allocations-per-syscall: {m.group(1)}: restarted after its reset, but carved {kind}, no kind built in its range")
-            elif m.group(3) != "1":
-                failures.append(f"heap-allocations-per-syscall: {m.group(1)}: restarted {m.group(3)} times after its reset, not once")
-            else:
-                restarted += 1
-        if restarted == 0:
-            failures.append("heap-allocations-per-syscall: no run reset an untyped and carved a kind built in its range from one user syscall")
+            if m and (m.group(1), m.group(2) is not None) not in carved:
+                failures.append(f"heap-allocations-per-syscall: {m.group(1)}: restarted after its reset, but carved nothing")
         # WS-UC UC9 and WS-PK B2: the frame revoked while core 1 ran under its
         # address space was acknowledged by core 1 before the revoke returned,
         # and the endpoint carved after the reset was built at its page, once
