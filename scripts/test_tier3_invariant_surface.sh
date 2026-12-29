@@ -10168,7 +10168,7 @@ run_check "INVARIANT" rg -n 'RefusalStatus = 12' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'RefusalRequestedTarget = 20' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'REFUSAL_RING_SIZE: u64 = 32' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'MAX_REFUSAL_COUNT: u64 = 65535' rust/sele4n-sys/src/audit.rs
-run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 256' rust/sele4n-sys/src/audit.rs
+run_check "INVARIANT" rg -n 'REFUSAL_TAG_SLOTS: u64 = 65536' rust/sele4n-sys/src/audit.rs
 run_check "INVARIANT" rg -n 'fn refusal_word_decoders_roundtrip' rust/sele4n-sys/src/audit.rs
 
 # SM9.B.10: the retirement.  `refusalIsUnrecorded`'s statement is now FALSE, so

@@ -7154,8 +7154,10 @@ Every kernel object has a decidable well-formedness predicate:
     context cannot run is taken off its queue.  A configure through a scheduling-context
     capability is refused (`.invalidCapability`).  Bind and unbind stay on the
     context's capability.  Boot installs core `c`'s control in the root task's
-    CNode at slot `base + c` (`schedControlBootSlots`; RPi5 slots 12–15, QEMU
-    `virt` slots 16–19).  ABI: the context is the
+    CNode at slot `base + c`, one per core the boot brings up, in the
+    root-server stage as seL4-MCS's `create_sched_control_caps`
+    (`insertSchedControlCaps`, the reservation's `schedControlSlot`; RPi5
+    base 12, QEMU `virt` base 16).  ABI: the context is the
     message's extra capability 0, MR0 the budget, MR1 the period, MR2 the extra
     refills, MR3 the badge and MR4 the flags; the kernel range-checks the first
     three (`decodeSchedContextConfigureArgsChecked`, `.rangeError`) and stores
@@ -8136,8 +8138,9 @@ Every kernel object has a decidable well-formedness predicate:
 - **Object ids are dense** (`v0.37.144`, SX53.3 part 3.7.4.12).  Every
   reserved id and every label range of a shipped deployment lies below
   `maxObjects`: sentinel `0`, boot VSpace root `1`, lower range
-  `[2, 0x7002)`, idle threads `[0x7002, 0x7006)`, interrupt nodes
-  `[0x7006, 0x7146)`, upper range `[0x7200, 0xE200)` (57,856 ids).  The boot
+  `[2, 0x7002)`, interrupt nodes `[0x7006, 0x7146)`, idle threads
+  `[0x7146, 0x8146)` (one id per core, room for `maxCoreCount` = 4,096
+  cores whatever the board has), upper range `[0x8200, 0xF200)`.  The boot
   refuses a range that ends past `maxObjects` (`objIdRangesPlaced`), and the
   pools keep the bound (`idPoolsPlaced.dense`).
 - **The object store is an array indexed by id** (`v0.37.145`, SX53.3 part
