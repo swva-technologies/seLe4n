@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.8` (`lakefile.toml`) |
+| **Package version** | `0.38.9` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -731,7 +731,7 @@ Three boot rules changed to admit it:
   clear of every device the kernel itself drives (`untypedClearOfKernelDevices`
   over `MachineConfig.kernelDevices`, since `v0.36.150`, so, as seL4's boot,
   no device untyped is handed out over the kernel's own devices), and
-  disjoint from every other.  Since vCONSOLE the shipped bindings' kernel
+  disjoint from every other.  Since v0.38.9 the shipped bindings' kernel
   devices are the interrupt controller alone (`rpi5KernelDevices`,
   `qemuVirtKernelDevices`): the console is handed out (§6.2.22), and only the
   debug build's binding adds its whole page back.  The deployment's RAM
@@ -1780,7 +1780,7 @@ internal; nothing a thread writes names one.
     `schedContext_unbindTCB` does, and never refuses
     (`cancelDonationArmOnCore_ok`).
 
-### 6.2.22 The console is a program's (Odo's need X21, decision D35; vCONSOLE)
+### 6.2.22 The console is a program's (Odo's need X21, decision D35; v0.38.9)
 
 A shipped kernel gives the board's console to a user program, as seL4 does
 with printing configured out (`CONFIG_PRINTING`): Odo's console drives the
