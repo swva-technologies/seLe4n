@@ -322,7 +322,7 @@ theorem maxPendingPerCore_pos : 0 < maxPendingPerCore := by
   operands still live in every remote TLB.  What
   `rust/sele4n-hal/src/shootdown.rs` publishes into
   `ShootdownOpMailbox::generation`, and what each target's handler
-  acknowledges (`ack_round`), is therefore the **runtime** generation,
+  acknowledges (`ack_round_in_slice`), is therefore the **runtime** generation,
   never this field.
 
 All three fields default to the quiescent boot values: empty queues,

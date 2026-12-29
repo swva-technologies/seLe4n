@@ -611,14 +611,14 @@ trace (PK4, Odo X9). It owns the two
 trace of kernel entries" and "The dispatch payoff's per-arm inhabitation stops
 at the `.reply` arm's caller premise". Plan:
 [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md).
-WS-CK's other rows (CK2–CK4) close when the state-hold pin reaches 0, and
+WS-CK's other rows (CK2–CK4) closed when the state-hold pin reached 0, and
 FZ3 (no builder operation reachable after boot) moved to WS-KI.
 **Standing constraints for new code until it lands:** a per-entry theorem that
 needs a chain fact takes it as a premise read off the state the step runs from
 (at a compound arm's mid state, a field of the dispatch pack, as
 `replyRecvStage` does) and cites the first of those rows; a new refusal on a
 committing entry is checked before the first write, and the state-hold gate
-refuses a new hold; no frozen operation and no second representation, so a
+refuses any hold (its pin is empty); no frozen operation and no second representation, so a
 kernel transition is written once, over `SystemState`.
 
 ### WS-UR Uncached RAM for devices that do not snoop the caches — PLANNED (registered v0.37.213; after WS-CB, before WS-ET and v1.0.0, the owner's placement, 2026-12-27)
@@ -6917,7 +6917,17 @@ code may assume:
   and that one *is* the contract: `halt_if_kernel_origin` (an EL1-origin
   frame) and the `KERNEL_ABORT` arm (a current-EL abort syndrome) are
   fail-closed by design, not SM10.1 placeholders.
-- **The deployed reader-writer lock is the ticket-FIFO one, and each lock has
+- **Since v0.38.8 no kernel has a reader-writer lock; this item and the WS-LC
+  items after it describe a design model.**  The Rust `QueuedRwLock`, its pool
+  (`lock_bridge.rs`), the lock FFI, the Tier 5 oracle, its loom models and the
+  miri lane were deleted: no kernel image linked them.  The kernel's one lock
+  is `KERNEL_ENTRY_LOCK`, a `TicketLock`, held to `TicketLockState` by
+  `scripts/test_ticket_lock_oracle.sh` (Tier 2, CI smoke lane).  The Lean
+  queued-lock model (`QueuedRwLockRefinement`) and `FineLockFlow` stay while
+  per-object locking is undecided; read every "deployed" below as "modelled",
+  and every Rust name, script and `build.rs` scanner below as gone.  New code
+  must not cite the queued lock as something the kernel runs.
+- **(Historical) The deployed reader-writer lock is the ticket-FIFO one, and each lock has
   its own refinement bridge** (WS-RR RR6, v0.34.50).  `STATIC_RW_LOCK_POOL` is
   `[QueuedRwLock; 4]` — `build.rs` pins the element type — and the four
   `rw_lock_*` helpers pass the executing PE's id, which the ticket protocol

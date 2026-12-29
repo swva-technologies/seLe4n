@@ -602,6 +602,6 @@ def bootAndInitialiseOrHalt (P : Type) [PlatformBinding P] (config : PlatformCon
     BaseIO Unit := do
   match ← bootAndInitialisePlatform P (some completePhysicalWrites) config with
   | .ok _ => pure ()
-  | .error _ => ffiFatalHaltAll
+  | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 end SeLe4n.Platform.Exerciser

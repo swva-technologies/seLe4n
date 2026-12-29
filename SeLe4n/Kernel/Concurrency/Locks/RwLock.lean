@@ -15,8 +15,8 @@
 -- rule — every kernel object now carries a per-object lock state and
 -- consuming code (SM3.B `LockId.lookup`, SM3.C `withLockSet`) is built
 -- on top.  The abstract operational specification here is refined by
--- `rust/sele4n-hal/src/queued_rw_lock.rs` through the bridge
--- `Locks/QueuedRwLockRefinement.lean`.
+-- the queued lock design `Locks/QueuedRwLockRefinement.lean` (a model with
+-- no implementation; the kernel takes no reader-writer lock).
 
 import SeLe4n.Kernel.Concurrency.MemoryModel
 import SeLe4n.Kernel.Concurrency.Types
@@ -29,8 +29,9 @@ import SeLe4n.Kernel.Concurrency.Locks.RwLockState
 # WS-SM SM2.C — RwLock operational specification
 
 This module contains the abstract operational specification of the
-reader-writer lock primitive that the Rust HAL's
-`rust/sele4n-hal/src/queued_rw_lock.rs` refines.  The spec is **pure**
+reader-writer lock primitive that the queued lock design
+(`Locks/QueuedRwLockRefinement.lean`, a model with no implementation)
+refines.  The spec is **pure**
 (no `IO`, no `Unsafe`, zero added axioms, zero proof gaps): every
 transition is a total function on the abstract `RwLockState`, and
 every theorem is mechanically discharged.
@@ -566,7 +567,7 @@ noncomputable def RwLockState.headIsReader (s : RwLockState) : Bool :=
 
 /-- **PR #890 review round 5**: a withdrawal hands the head's turn on.
 
-The deployed lock's withdrawal of a served head passes the turn, and the
+The modelled lock's withdrawal of a served head passes the turn, and the
 readers behind it then enter while readers still hold — so the abstract
 withdrawal must promote them too, or the two disagree on who holds.  A
 withdrawal promotes exactly when the withdrawer was queued and, once its
@@ -574,13 +575,13 @@ request is gone, no writer holds and the head of the queue is a read
 request: the contiguous reader run at the head joins the readers.  A
 writer at the head keeps waiting for the readers, as after a release, and
 a withdrawal by a core that is not queued — a holder's or an uninvolved
-core's — is the identity, which is what the deployed lock's held-word and
+core's — is the identity, which is what the modelled lock's held-word and
 request-word returns implement.
 
 Until this round the arm was a bare `filter` and admitted nobody, a choice
 made so that its frame was `rfl`.  Whether a queued reader is a holder was
 then *path-dependent* — a run promoted by a release and a run uncovered by
-a withdrawal were the same machine words — so no decision the deployed
+a withdrawal were the same machine words — so no decision the modelled
 lock could take on its own record was correct against the spec. -/
 noncomputable def RwLockState.cancelPromotes (s : RwLockState) (core : CoreId) : Bool :=
   decide (core ∈ s.waiters.map Prod.fst) && s.writerHeld.isNone
@@ -675,7 +676,7 @@ noncomputable def RwLockState.applyOp (s : RwLockState) (op : RwLockOp) :
         s'.promoteWaitersOnWriterRelease
   | .cancel core =>
       -- Withdraw `core`'s queued request, then hand the head's turn on
-      -- exactly as the deployed lock does (PR #890 review round 5): the
+      -- exactly as the modelled lock does (PR #890 review round 5): the
       -- reader run now at the head joins the readers.  `writerHeld` is never
       -- touched — the guard admits only the reader-head arm of the promotion
       -- — so a withdrawal cannot release a lock and cannot install a writer.
@@ -688,7 +689,7 @@ noncomputable def RwLockState.applyOp (s : RwLockState) (op : RwLockOp) :
 
 /-! **PR #890 review round 5.**  Until this round the cancel arm was a bare
 `filter`, its frame was `rfl`, and "a withdrawal admits nobody" was a theorem
-— of a specification the deployed lock did not implement.  `QueuedRwLock::cancel`
+— of a specification the modelled lock did not implement.  `QueuedRwLock::cancel`
 by a served head passes the turn on, and the readers it uncovers enter while
 readers still hold; the abstract withdrawal kept them waiting for the last
 reader's release, so the two disagreed on who holds, and whether a queued
@@ -8695,7 +8696,7 @@ say what it *achieves*, in the form a two-phase-locking unwind cites:
 Together these are the contract that makes a cancel a *safe* unwind: it
 releases nothing, so it cannot break exclusion, and it costs the waiters
 behind it nothing — since PR #890 review round 5 it hands the head's turn on
-to them, as the deployed lock always did. -/
+to them, as the modelled lock always did. -/
 
 /-- **A withdrawal does not reorder the queue**: two requests that both survive
 keep the order they had, so the FIFO discipline is untouched. -/

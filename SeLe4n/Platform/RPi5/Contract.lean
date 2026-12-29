@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Platform.Contract
+import SeLe4n.Platform.Console
 import SeLe4n.Platform.RPi5.RuntimeContract
 import SeLe4n.Platform.RPi5.BootContract
 import SeLe4n.Platform.RPi5.ProofHooks
@@ -100,6 +101,16 @@ def rpi5BootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
   hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_translationsSafe
   window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootRootPages
   hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5BootVSpaceRoot_window
+
+/-- **The debug build's boot root entry**: the shipped root's id, and the root
+    that maps the console too (`rpi5ConsoleKeptBootVSpaceRoot`). -/
+def rpi5ConsoleKeptBootVSpaceRootEntry : SeLe4n.Platform.BootVSpaceRootEntry where
+  id := rpi5BootVSpaceRootObjId
+  root := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot
+  hEpochs := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_epochsVacant
+  hTranslations := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_translationsSafe
+  window := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootRootPages
+  hWindow := SeLe4n.Platform.RPi5.VSpaceBoot.rpi5ConsoleKeptBootVSpaceRoot_window
 
 /-- **WS-RR RR5.1**: the entity index at which the RPi5 deployment's untrusted
     domain begins — the one number `confinedLabelingContext` asks a deployment
@@ -241,10 +252,12 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   rootServerFor := fun board => rpi5RootServerAt (rpi5VariantFor board)
   objIdRanges := confinedObjIdRanges rpi5LowerWitnessIndex rpi5UpperDomainBase
   -- WS-SX SX53.1 (D87): each label's memory, cut from the RAM the boot maps
-  -- for the variant the account selects (`confinedMemoryPartitions`).
+  -- for the variant the account selects (`confinedMemoryPartitions`), and
+  -- the console's page in the boot label's, where the boot hands it over.
   memoryPartitionsFor := fun board =>
-    SeLe4n.Platform.confinedMemoryPartitions
-      (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions (rpi5VariantFor board)))
+    SeLe4n.Platform.withConsolePartition rpi5ConsolePage
+      (SeLe4n.Platform.confinedMemoryPartitions
+        (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions (rpi5VariantFor board))))
   bootCoreId := ⟨0, SeLe4n.Kernel.Concurrency.numCores_pos⟩
   sharingDomain := .inner
   -- WS-RR RR5.1: the production labeling — two mutually isolated domains
@@ -263,6 +276,17 @@ instance rpi5PlatformBinding : SeLe4n.Platform.PlatformBinding RPi5Platform wher
   witnessesOffBootVSpaceRoot := by
     rw [SeLe4n.Kernel.confinedDeploymentLabeling_separatedUpper rpi5UpperDomainBase_clear (by decide)]
     decide
+
+/-- **The Raspberry Pi 5's console**: the debug header's PL011, its whole page
+    (`rpi5ConsolePage`) and INTID 153.  The shipped binding hands it out; the
+    debug build's binding, `ConsoleKept RPi5Platform`, keeps it as a kernel
+    device and maps it in the kernel's boot root. -/
+instance rpi5ConsoleBinding : SeLe4n.Platform.ConsoleBinding RPi5Platform where
+  console := rpi5ConsolePage
+  consoleWholePages := by decide
+  consoleInterrupt := rpi5ConsoleInterrupt
+  keptBootVSpaceRoot := some rpi5ConsoleKeptBootVSpaceRootEntry
+  keptWitnessesOff := by decide
 
 /-- **PR #892 review round 2**: what the hardware boot installs for a board
     account, pinned — the RPi5 binding's bound configuration *is* the variant

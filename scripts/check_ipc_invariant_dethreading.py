@@ -262,6 +262,15 @@ MACHINERY_PINS = {
     # `cores_omega`, a tactic macro (linear arithmetic over the core count's
     # range facts); a tactic mints no declaration.
     ("SeLe4n/Kernel/Concurrency/Types.lean", "macro"): 1,
+    # `or_sets_bit`, a tactic (`syntax … : tactic` + `macro_rules`, one row
+    # each) that closes a descriptor bit test over an `|||` chain; a tactic
+    # mints no declaration.
+    ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "macro_rules"): 1,
+    ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "syntax"): 1,
+    # The boot-table audit's two `run_cmd` blocks read the environment (the
+    # planted cases, then the export's compiled closure) and fail the build on
+    # a finding; neither declares anything.
+    ("tests/BootTranslationAudit.lean", "run_cmd"): 2,
     # The compiled-reach gate's planted tactic syntax, a witness that Lean marks
     # compile-time code; it declares a parser and no command.
     ("SeLe4n/Testing/CompiledReachWitnesses.lean", "syntax"): 1,

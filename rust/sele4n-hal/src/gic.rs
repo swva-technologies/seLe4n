@@ -286,18 +286,6 @@ pub fn init_cpu_interface(base: usize) {
 // AG5-C: GIC-400 IRQ Acknowledge / Dispatch / EOI
 // ============================================================================
 
-/// Acknowledge a pending interrupt by reading GICC_IAR.
-///
-/// Returns the raw INTID. The caller must check `is_spurious()` before
-/// dispatching. Reading GICC_IAR also marks the interrupt as active in
-/// the GIC (transition from pending → active).
-///
-/// ARM GIC-400 TRM §4.4.4: GICC_IAR bits [9:0] contain the INTID.
-#[inline(always)]
-pub fn acknowledge_irq(base: usize) -> u32 {
-    mmio_read32(base + gicc::IAR) & 0x3FF // Extract INTID (bits [9:0])
-}
-
 /// **WS-SM SM7.B.3**: Acknowledge a pending interrupt, preserving the
 /// FULL `GICC_IAR` value.
 ///
@@ -336,15 +324,6 @@ pub const fn iar_intid(iar: u32) -> u32 {
 #[inline(always)]
 pub fn end_of_interrupt(base: usize, intid: u32) {
     mmio_write32(base + gicc::EOIR, intid);
-}
-
-/// Check if an interrupt ID is spurious.
-///
-/// INTIDs >= 1020 are returned by GICC_IAR when no pending interrupt
-/// exists. Spurious interrupts require no dispatch or EOI.
-#[inline(always)]
-pub const fn is_spurious(intid: u32) -> bool {
-    intid >= SPURIOUS_THRESHOLD
 }
 
 /// Initialize both the GIC-400 distributor and CPU interface.
@@ -756,14 +735,6 @@ const SGI_TLF_CPU_TARGET_LIST: u32 = 0b00;
 /// [`send_sgi_to_all_but_self`].
 const SGI_TLF_ALL_BUT_SELF: u32 = 0b01;
 
-/// **WS-SM SM1.F.1 / SM1.F.8**: TargetListFilter encoding for
-/// "self only".
-///
-/// `GICD_SGIR.TargetListFilter == 10` delivers the SGI only to the
-/// calling PE.  Used by [`send_sgi_to_self`].  Often used for
-/// re-scheduling notifications scoped to a single core.
-const SGI_TLF_SELF_ONLY: u32 = 0b10;
-
 /// **WS-SM SM1.F.1**: Encode a `GICD_SGIR` write.
 ///
 /// Pure encoding helper used by every send-SGI variant — factored
@@ -829,27 +800,6 @@ pub fn send_sgi(target_mask: u8, intid: u8) {
     mmio_write32(GICD_BASE + gicd::SGIR, encoding);
 }
 
-/// **WS-SM SM1.F.3 / SM1.F.8**: Send an SGI to the calling CPU only.
-///
-/// Equivalent to [`send_sgi`] with `TargetListFilter = 0b10` (to-self
-/// — overrides any `CPUTargetList` value, which is RES0 in this mode).
-/// Useful when a kernel transition needs to defer work via an SGI
-/// without disturbing other cores.
-///
-/// # Panics
-///
-/// Panics if `intid >= 16` for the same reason as [`send_sgi`].
-pub fn send_sgi_to_self(intid: u8) {
-    assert!(
-        intid < MAX_SGI_INTID,
-        "WS-SM SM1.F.3: SGI INTID must be 0..15, got {}",
-        intid
-    );
-    let encoding = encode_sgir(SGI_TLF_SELF_ONLY, 0, intid);
-    crate::barriers::dsb_ish();
-    mmio_write32(GICD_BASE + gicd::SGIR, encoding);
-}
-
 /// **WS-SM SM1.F.4 / SM1.F.8**: Send an SGI to all CPUs except the
 /// caller.
 ///
@@ -898,7 +848,7 @@ pub const HALT_ALL_INTID: u8 = 4;
 /// system unsafe for. It does not return; [`crate::cpu::fatal_halt`]
 /// masks interrupts and parks in a WFE loop.
 fn halt_all_handler(_intid: u8, _source_cpu: u8) {
-    crate::cpu::fatal_halt()
+    crate::cpu::park()
 }
 
 /// **WS-SM SM0.H**: register the `haltAll` handler.
@@ -927,9 +877,16 @@ pub unsafe fn register_halt_all_handler() {
 /// replaces, and the shootdown caller pairs it with *not* releasing the
 /// round lock, so a core that reaches the round before servicing the SGI
 /// blocks instead of proceeding.
+///
+/// **The fatal record**: it records the caller's source location first
+/// (`fatal::FatalReason::Halt`, unless a more specific record or another
+/// core's holds this boot's record), and the cores it stops park through
+/// [`crate::cpu::park`], which neither records nor prints.
+#[track_caller]
 pub fn halt_all() -> ! {
+    let _ = crate::fatal::record(crate::fatal::FatalReason::Halt, [0; 4]);
     send_sgi_to_all_but_self(HALT_ALL_INTID);
-    crate::cpu::fatal_halt()
+    crate::cpu::park()
 }
 
 // ============================================================================
@@ -1406,16 +1363,6 @@ mod tests {
     }
 
     #[test]
-    fn spurious_detection() {
-        assert!(!is_spurious(0));
-        assert!(!is_spurious(30)); // timer PPI
-        assert!(!is_spurious(319)); // last valid SPI
-        assert!(!is_spurious(1019)); // just below threshold
-        assert!(is_spurious(1020)); // spurious threshold
-        assert!(is_spurious(1023)); // standard spurious ID
-    }
-
-    #[test]
     fn gicd_register_offsets() {
         assert_eq!(gicd::CTLR, 0x000);
         assert_eq!(gicd::IGROUPR_BASE, 0x080);
@@ -1447,15 +1394,6 @@ mod tests {
     fn num_priority_regs() {
         // 320 INTIDs / 4 per register = 80 registers on the BCM2712.
         assert_eq!(crate::board::RPI5.gic_intid_count.div_ceil(4), 80);
-    }
-
-    #[test]
-    fn dispatch_irq_spurious() {
-        // On non-aarch64, mmio_read32 returns 0, but acknowledge_irq masks
-        // to bits [9:0], which gives INTID 0 — not spurious.
-        // Test the spurious path explicitly:
-        assert!(is_spurious(1023));
-        assert!(!is_spurious(0));
     }
 
     #[test]
@@ -1936,7 +1874,6 @@ mod tests {
         // The constants must exactly match these values.
         assert_eq!(SGI_TLF_CPU_TARGET_LIST, 0b00);
         assert_eq!(SGI_TLF_ALL_BUT_SELF, 0b01);
-        assert_eq!(SGI_TLF_SELF_ONLY, 0b10);
     }
 
     // ---------------------------------------------------------------------
@@ -1949,14 +1886,6 @@ mod tests {
         // (TargetListFilter=00, CPUTargetList=0b1110, INTID=1)
         let enc = encode_sgir(SGI_TLF_CPU_TARGET_LIST, 0b1110, 1);
         assert_eq!(enc, 0x000E_0001);
-    }
-
-    #[test]
-    fn encode_sgir_self_only_path() {
-        // SM1.F.3 acceptance: send_sgi_to_self(3) → 0x0200_0003.
-        // (TargetListFilter=10, CPUTargetList=0, INTID=3)
-        let enc = encode_sgir(SGI_TLF_SELF_ONLY, 0, 3);
-        assert_eq!(enc, 0x0200_0003);
     }
 
     #[test]
@@ -2004,11 +1933,7 @@ mod tests {
     fn encode_sgir_isolates_target_list_filter() {
         // TargetListFilter is bits [25:24]; verify every TLF value
         // populates that field cleanly.
-        for tlf in [
-            SGI_TLF_CPU_TARGET_LIST,
-            SGI_TLF_ALL_BUT_SELF,
-            SGI_TLF_SELF_ONLY,
-        ] {
+        for tlf in [SGI_TLF_CPU_TARGET_LIST, SGI_TLF_ALL_BUT_SELF] {
             let enc = encode_sgir(tlf, 0, 0);
             assert_eq!(
                 (enc >> 24) & 0x3,
@@ -2060,19 +1985,6 @@ mod tests {
     }
 
     #[test]
-    fn send_sgi_to_self_callable_for_every_valid_intid() {
-        for intid in 0..MAX_SGI_INTID {
-            send_sgi_to_self(intid);
-        }
-    }
-
-    #[test]
-    #[should_panic(expected = "SGI INTID must be 0..15")]
-    fn send_sgi_to_self_panics_on_intid_16() {
-        send_sgi_to_self(16);
-    }
-
-    #[test]
     fn send_sgi_to_all_but_self_callable_for_every_valid_intid() {
         for intid in 0..MAX_SGI_INTID {
             send_sgi_to_all_but_self(intid);
@@ -2091,7 +2003,6 @@ mod tests {
         // that changed the argument types or return type would
         // fail to compile here.
         let _: fn(u8, u8) = send_sgi;
-        let _: fn(u8) = send_sgi_to_self;
         let _: fn(u8) = send_sgi_to_all_but_self;
     }
 
@@ -2368,7 +2279,6 @@ mod tests {
         // Regression check: a future cfg gate that forgot to no-op
         // on host would cause this test to abort.
         send_sgi(0x0F, 0);
-        send_sgi_to_self(1);
         send_sgi_to_all_but_self(2);
     }
 

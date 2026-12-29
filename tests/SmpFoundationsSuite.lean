@@ -199,14 +199,8 @@ open SeLe4n.Platform.RPi5
 
 /-! ## SM1.F.6 — SGI primitive FFI bindings -/
 #check @SeLe4n.Platform.FFI.ffiSendSgi
-#check @SeLe4n.Platform.FFI.ffiSendSgiToSelf
-#check @SeLe4n.Platform.FFI.ffiSendSgiToAllButSelf
 
 /-! ## SM1.I.3 — Idle-wait FFI bindings + typed wrappers -/
-#check @SeLe4n.Platform.FFI.ffiIdleWait
-#check @SeLe4n.Platform.FFI.ffiIdleWaitBounded
-#check @SeLe4n.Kernel.Concurrency.idleWait
-#check @SeLe4n.Kernel.Concurrency.idleWaitBounded
 
 /-! ## SM1.I.4 — Per-core stats FFI bindings + typed wrappers -/
 #check @SeLe4n.Platform.FFI.ffiPerCoreIrqCount
@@ -229,8 +223,6 @@ open SeLe4n.Platform.RPi5
 #check @SeLe4n.Kernel.Concurrency.perCoreTimerTickCount_returns_baseio_uint64_marker
 #check @SeLe4n.Kernel.Concurrency.perCoreSgiCount_returns_baseio_uint64_marker
 #check @SeLe4n.Kernel.Concurrency.perCoreSyscallCount_returns_baseio_uint64_marker
-#check @SeLe4n.Kernel.Concurrency.idleWait_returns_baseio_unit_marker
-#check @SeLe4n.Kernel.Concurrency.idleWaitBounded_returns_baseio_uint64_marker
 
 -- ============================================================================
 -- §2 — Decidable examples: ground-truth checks at the RPi5 default
@@ -1188,33 +1180,10 @@ private def runTlbiForSharingChecks : IO Unit := do
     (decide (SeLe4n.Kernel.Concurrency.SharingDomain.outer.toTag.toNat < 2 ∧
               (SeLe4n.Kernel.Architecture.TlbInvalidation.vale1 42 0x1000).toOpTag.toNat < 4))
 
-private def runIdleWaitChecks : IO Unit := do
-  -- WS-SM SM1.I.3: idle-wait typed wrappers.
-  --
-  -- Per the FFI link discipline (no Rust HAL linked into Lean test
-  -- executables), we cannot invoke `ffiIdleWait` / `ffiIdleWaitBounded`
-  -- at host runtime — the link would fail.  We exercise structural
-  -- properties:
-  --
-  --   1. The typed wrappers `idleWait` and `idleWaitBounded` exist
-  --      with the expected `BaseIO` signatures.
-  --   2. The pass-through equalities hold by `rfl`.
-  IO.println "--- §2.20 SM1.I.3 idle-wait typed wrappers ---"
-  -- Pass-through: `idleWait` is definitionally `ffiIdleWait`.
-  let _eq1 : (SeLe4n.Kernel.Concurrency.idleWait : BaseIO Unit) =
-              SeLe4n.Platform.FFI.ffiIdleWait := rfl
-  assertBool "idleWait = ffiIdleWait (rfl pass-through)" true
-  -- Pass-through: `idleWaitBounded` is definitionally `ffiIdleWaitBounded`.
-  let _eq2 : ∀ t : UInt64,
-      (SeLe4n.Kernel.Concurrency.idleWaitBounded t : BaseIO UInt64) =
-        SeLe4n.Platform.FFI.ffiIdleWaitBounded t :=
-    fun _ => rfl
-  assertBool "idleWaitBounded = ffiIdleWaitBounded (rfl pass-through)" true
-
 private def runPerCoreStatsChecks : IO Unit := do
   -- WS-SM SM1.I.4: per-core stats typed wrappers.
   --
-  -- Same FFI link discipline as runIdleWaitChecks: we exercise the
+  -- No HAL is linked into a Lean test executable, so we exercise the
   -- structural marker theorem and the typed-wrapper signatures, not
   -- the runtime FFI calls.
   IO.println "--- §2.21 SM1.I.4 per-core stats typed wrappers ---"
@@ -1246,16 +1215,6 @@ private def runPerCoreStatsChecks : IO Unit := do
     (SeLe4n.Kernel.Concurrency.allCores.all (fun c =>
       let _proof := SeLe4n.Kernel.Concurrency.perCoreSyscallCount_returns_baseio_uint64_marker c
       true))
-  -- Audit-pass-1: idle-wait marker theorems verified the same way.
-  let _proof_idle := SeLe4n.Kernel.Concurrency.idleWait_returns_baseio_unit_marker
-  assertBool "idleWait_returns_baseio_unit_marker reachable"
-    true
-  let _proof_idle_bounded := SeLe4n.Kernel.Concurrency.idleWaitBounded_returns_baseio_uint64_marker 0
-  assertBool "idleWaitBounded_returns_baseio_uint64_marker reachable on max_ticks=0"
-    true
-  let _proof_idle_bounded_default := SeLe4n.Kernel.Concurrency.idleWaitBounded_returns_baseio_uint64_marker 540_000
-  assertBool "idleWaitBounded_returns_baseio_uint64_marker reachable on default tick budget"
-    true
   -- **WS-RR RR7.33 (register finding 98)**: the four accessors above were
   -- "declared, wrapped and proven but read by nothing".  `perCoreStats` reads
   -- all four together, and `perCoreStatsPlausible` is the containment
@@ -1346,7 +1305,6 @@ def runFoundationsChecks : IO Unit := do
   runCSpaceWalkFootprintChecks
   runTlbiForSharingChecks
   runSgiFfiBindingChecks
-  runIdleWaitChecks
   runPerCoreStatsChecks
   IO.println "===================================="
   IO.println "All SM0 + SM1.B + SM1.C + SM1.E + SM1.F + SM1.I foundation checks PASS."

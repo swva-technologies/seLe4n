@@ -19,7 +19,8 @@
  * itself running anywhere else (the image is not position-independent).
  *
  * Section order: .text.boot → .text.vectors → .text.sele4n_fp_context → .text → .rodata → .data → .bss
- *   → .stack → .smp_stacks → .lean_heap → .dtb_window → .boot_table_pool
+ *   → .stack → .smp_stacks → .fault_stacks → .fatal_record → .lean_heap → .dtb_window
+ *   → .boot_table_pool
  *   (all NOLOAD from .bss)
  */
 
@@ -222,6 +223,20 @@ SECTIONS
         __fault_stacks_top = .;
     } > RAM
 
+    /* The fatal record (`fatal.rs`): one page the kernel writes when it
+     * stops, and the boot reads before it writes anything.  `NOLOAD` and
+     * outside `.bss`, so neither the firmware's load nor `boot.S`'s `.bss`
+     * zeroing touches it: a warm reset leaves the last boot's record in place
+     * for the next boot to keep (`fatal::rotate_at_boot`).  Inside the
+     * kernel's reserved extent, so no boot untyped can describe it, and inside
+     * the memory the image owns, which the boot map holds writable. */
+    .fatal_record (NOLOAD) : ALIGN(4096) {
+        __fatal_record_start = .;
+        KEEP(*(.fatal_record))
+        . = __fatal_record_start + 4096;
+        __fatal_record_end = .;
+    } > RAM
+
     /* WS-BP BP2.1: the Lean heap arena.  `NOLOAD`, so it costs the image
      * file nothing and the firmware copies nothing into it; `boot.S` does not
      * zero it either — `lean_heap::Heap::from_arena` initialises every
@@ -310,6 +325,11 @@ ASSERT(__dtb_window_end <= KERNEL_RESERVED_END, "the device tree's window must e
 ASSERT(__boot_table_pool_end == KERNEL_RESERVED_END, "the boot table-page pool must end exactly at the kernel's reserved extent")
 ASSERT(__boot_table_pool_start % 4096 == 0 && BOOT_TABLE_POOL_PAGES > 0, "the boot table-page pool must be whole 4 KiB pages")
 ASSERT(__boot_table_pool_start >= __dtb_window_end, "the boot table-page pool must lie after the device tree's window")
+
+/* The fatal record is one page of its own: a record larger than a page makes
+ * the section's end move backwards, which the link refuses. */
+ASSERT(__fatal_record_end - __fatal_record_start == 4096, "the fatal record must be one 4 KiB page")
+ASSERT(__fatal_record_start % 4096 == 0, "the fatal record must start on a 4 KiB page")
 
 /* WS-BP BP2.6: the permission boundaries `mmu::ImageLayout::is_well_formed`
  * requires — each on a page, the text non-empty and ahead of the read-only

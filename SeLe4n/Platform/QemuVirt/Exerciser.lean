@@ -38,9 +38,10 @@ structure QemuVirtExerciserPlatform where
 
 /-- The exerciser's binding: the `virt` binding with the exerciser's labeling
     and its root server (`Exerciser.rootServer`, WS-SX SX5.1) over the one
-    extension the boot maps. -/
+    extension the boot maps.  The exerciser image is a debug image, so its
+    binding is the one that keeps the console (`ConsoleKept QemuVirtPlatform`). -/
 instance qemuVirtExerciserPlatformBinding : PlatformBinding QemuVirtExerciserPlatform :=
-  { (qemuVirtPlatformBinding : PlatformBinding QemuVirtPlatform) with
+  { (consoleKeptBinding QemuVirtPlatform : PlatformBinding (ConsoleKept QemuVirtPlatform)) with
     name := "QEMU virt allocation exerciser (GICv2 / Cortex-A76 / ARM64)"
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun _ => Exerciser.rootServer qemuVirtBootRamExtensions
@@ -62,12 +63,12 @@ def qemuVirtExerciserInitialObjects : List ObjectEntry :=
 /-- The configuration the exerciser's boot checks, whatever the account. -/
 def qemuVirtExerciserBoundPlatformConfig : PlatformConfig :=
   { initialObjects := qemuVirtExerciserInitialObjects
-    machineConfig := qemuVirtMachineConfig
+    machineConfig := keepConsole qemuVirtConsolePage qemuVirtMachineConfig
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := QemuVirtExerciserPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := QemuVirtExerciserPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := QemuVirtExerciserPlatform)
     memoryPartitions := PlatformBinding.memoryPartitionsFor (platform := QemuVirtExerciserPlatform)
-      qemuVirtMachineConfig
+      (keepConsole qemuVirtConsolePage qemuVirtMachineConfig)
     rootServer := Exerciser.rootServer qemuVirtBootRamExtensions }
 
 -- ============================================================================
@@ -80,21 +81,27 @@ def qemuVirtExerciserBoundPlatformConfig : PlatformConfig :=
     (`Exerciser.bootAndInitialiseOrHalt`).  What
     `lean_kernel_main_qemu_virt_exerciser` is, and what
     `SeLe4n/Testing/BootEntryContract.lean` holds that entry to. -/
-def bootAndInitialiseQemuVirtExerciserFromDtbOrHalt (blob : ByteArray)
+def bootAndInitialiseQemuVirtExerciserFromDtbOrHalt (blob : ByteArray) (console : UInt8)
     (initialObjects : List ObjectEntry)
     (bootVSpaceRoot : Option BootVSpaceRootEntry) : BaseIO Unit :=
-  match qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot with
-  | .error _ => ffiFatalHaltAll
-  | .ok config => do
-      extendBootRamMap qemuVirtBootRamExtensions
-      Exerciser.bootAndInitialiseOrHalt QemuVirtExerciserPlatform config
+  if console = consoleWordKept then
+    match qemuVirtPlatformConfigFromDtb blob initialObjects bootVSpaceRoot with
+    | .error _ => ffiFatalHaltAll FatalCode.deviceTreeRefused
+    | .ok config => do
+        extendBootRamMap qemuVirtBootRamExtensions
+        Exerciser.bootAndInitialiseOrHalt QemuVirtExerciserPlatform config
+  else
+    -- The exerciser's binding keeps the console, so an image built without
+    -- `kernel_console` disagrees with it.
+    ffiFatalHaltAll FatalCode.consoleModeRefused
 
 /-- The exerciser image's boot entry: `lean_kernel_main_qemu_virt_exerciser`,
     which `rust/sele4n-hal/src/lean_entry.rs` calls in place of
-    `lean_kernel_main_qemu_virt` on an image built with `smp_exercisers`. -/
+    `lean_kernel_main_qemu_virt` on an image built with `smp_exercisers`
+    (which implies `kernel_console`). -/
 @[export lean_kernel_main_qemu_virt_exerciser]
-def exerciserKernelMain (dtb : ByteArray) : BaseIO Unit :=
-  bootAndInitialiseQemuVirtExerciserFromDtbOrHalt dtb qemuVirtExerciserInitialObjects none
+def exerciserKernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
+  bootAndInitialiseQemuVirtExerciserFromDtbOrHalt dtb console qemuVirtExerciserInitialObjects none
 
 -- ============================================================================
 -- What differs, and what does not
@@ -126,10 +133,10 @@ theorem qemuVirtExerciser_initialThreads :
     PlatformBinding.initialThreads (platform := QemuVirtExerciserPlatform) =
       PlatformBinding.initialThreads (platform := QemuVirtPlatform) := rfl
 
-/-- The exerciser's boot binds the shipped machine and boot root. -/
+/-- The exerciser's boot binds the shipped machine with the console kept. -/
 theorem qemuVirtExerciser_bindMachineConfig (board : SeLe4n.MachineConfig) :
     PlatformBinding.bindMachineConfig (platform := QemuVirtExerciserPlatform) board =
-      qemuVirtMachineConfig := rfl
+      keepConsole qemuVirtConsolePage qemuVirtMachineConfig := rfl
 
 /-- WS-ZA ZA6.32: the exerciser's bound configuration serves `virt`'s lines,
     `qemuVirtGicSpiCount + 32`, the count the interrupt entry and the
@@ -205,7 +212,7 @@ theorem qemuVirtExerciserBoundPlatformConfig_rootNonSentinel :
 
 theorem qemuVirtExerciserBoundPlatformConfig_rootSafe :
     bootVSpaceRootSafe qemuVirtExerciserBoundPlatformConfig = true :=
-  qemuVirtBootVSpaceRoot_bootSafeCheck
+  qemuVirtConsoleKeptBootVSpaceRoot_bootSafeCheck
 
 /-- The exerciser's checked boot takes its success arm — none of its refusals
     is reachable. -/
@@ -213,7 +220,8 @@ theorem qemuVirtExerciserBoundPlatformConfig_checked :
     bootFromPlatformChecked qemuVirtExerciserBoundPlatformConfig =
       .ok (bootEnableInterruptsOp
         (installBootVSpaceRoot (bootFromPlatform qemuVirtExerciserBoundPlatformConfig)
-          qemuVirtBootVSpaceRootEntry.id qemuVirtBootVSpaceRootEntry.root)) :=
+          qemuVirtConsoleKeptBootVSpaceRootEntry.id
+          qemuVirtConsoleKeptBootVSpaceRootEntry.root)) :=
   bootFromPlatformChecked_admits_bootVSpace _ qemuVirtExerciserBoundPlatformConfig_wellFormed
     qemuVirtExerciserBoundPlatformConfig_bootSafe
     qemuVirtExerciserBoundPlatformConfig_asidsDistinct
@@ -221,6 +229,6 @@ theorem qemuVirtExerciserBoundPlatformConfig_checked :
     (by decide)
     qemuVirtExerciserBoundPlatformConfig_rootDistinct
     qemuVirtExerciserBoundPlatformConfig_rootNonSentinel
-    qemuVirtExerciserBoundPlatformConfig_rootSafe qemuVirtBootVSpaceRootEntry rfl
+    qemuVirtExerciserBoundPlatformConfig_rootSafe qemuVirtConsoleKeptBootVSpaceRootEntry rfl
 
 end SeLe4n.Platform.QemuVirt

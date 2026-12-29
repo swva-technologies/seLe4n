@@ -319,6 +319,7 @@ pub(crate) fn increment_tick_count() -> u64 {
 }
 
 /// Get the current tick count.
+#[cfg(test)]
 pub fn get_tick_count() -> u64 {
     TICK_COUNT.load(Ordering::Relaxed)
 }
@@ -368,8 +369,8 @@ pub fn get_tick_count() -> u64 {
 /// the SM10.1 handoff), a non-boot core's entry reports no advance, and a
 /// fail-closed entry commits nothing and advances nothing (the divergence an
 /// invocation-time increment carried; PR #880 follow-up).  History: the
-/// increment sat in the uncalled `ffi_timer_reprogram` (now re-arm-only, so
-/// a second incrementer cannot reappear — AI1-C/M-26 single path), then
+/// increment sat in an uncalled re-arm export (since deleted, so a second
+/// incrementer cannot reappear — AI1-C/M-26 single path), then
 /// briefly at this ISR's boot-core invocation; commit-coupling is the owner's
 /// final home.
 ///
