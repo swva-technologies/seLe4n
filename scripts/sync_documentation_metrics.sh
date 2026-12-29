@@ -14,12 +14,10 @@
 #      from the live tree so `readme_sync` reflects reality.
 #   2. `sync_readme_from_codebase_map.sh` — push the freshly-computed
 #      metrics into README.md and docs/spec/SELE4N_SPEC.md.
-#   3. `sync_translated_metrics.py` — push the same figures into the
-#      eleven translated READMEs and the four GitBook surfaces that quote
-#      them, then regenerate the navigation the manifest feeds.  These
-#      were hand-copied until WS-RR RR7.35 and sat two stale generations
-#      behind; see that script's header for how it handles the languages
-#      whose counted nouns inflect.
+#   3. `sync_gitbook_metrics.py` — push the same figures into the four
+#      GitBook surfaces that quote them, then regenerate the navigation
+#      the manifest feeds.  The translated READMEs quote no figures; they
+#      point at the root README.
 #
 # Use --check to run in verify-only mode: no file is rewritten; the
 # exit status reflects whether anything is out of sync.
@@ -84,19 +82,19 @@ else
 fi
 
 # ──────────────────────────────────────────────────────────────────
-# Step 3 — Push the same figures into the translated READMEs and the
-# GitBook surfaces that quote them.  Writing the navigation manifest
+# Step 3 — Push the same figures into the GitBook surfaces that quote
+# them.  Writing the navigation manifest
 # requires regenerating the navigation it feeds, so that runs here too.
 # ──────────────────────────────────────────────────────────────────
-section "3/3  translated READMEs / GitBook chapters"
+section "3/3  GitBook chapters"
 if (( CHECK_MODE )); then
-  if python3 "${SCRIPT_DIR}/sync_translated_metrics.py" --check; then
+  if python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py" --check; then
     :
   else
     overall_exit=1
   fi
 else
-  python3 "${SCRIPT_DIR}/sync_translated_metrics.py"
+  python3 "${SCRIPT_DIR}/sync_gitbook_metrics.py"
   python3 "${SCRIPT_DIR}/generate_doc_navigation.py" >/dev/null
   echo "  OK — navigation regenerated from the manifest"
 fi

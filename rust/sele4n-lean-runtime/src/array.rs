@@ -32,7 +32,7 @@ unsafe fn sarray<'a>(o: Obj) -> &'a mut SArrayObject {
     unsafe { &mut *o.cast::<SArrayObject>() }
 }
 
-fn elements_ptr(o: Obj) -> *mut Obj {
+pub(crate) fn elements_ptr(o: Obj) -> *mut Obj {
     o.cast::<u8>().wrapping_add(ARRAY_BYTES).cast()
 }
 

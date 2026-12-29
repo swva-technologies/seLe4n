@@ -2252,8 +2252,8 @@ The ledger itself (`PhysicalWriteLedger.fresh_eq`). -/
     SeLe4n.Kernel.Architecture.PhysicalWriteLedger :=
   { l with
     bytes := ByteArray.empty ++ l.bytes
-    encodes := by rw [ByteArray.empty_append]; exact l.encodes
-    room := by rw [ByteArray.empty_append]; exact l.room }
+    size_eq := by rw [ByteArray.empty_append]; exact l.size_eq
+    encodes := by rw [ByteArray.empty_append]; exact l.encodes }
 
 theorem _root_.SeLe4n.Kernel.Architecture.PhysicalWriteLedger.fresh_eq
     (l : SeLe4n.Kernel.Architecture.PhysicalWriteLedger) : l.fresh = l := by

@@ -947,6 +947,7 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
             let before = crate::lean_heap::kernel_allocations_on(core_idx).ok();
             #[cfg(feature = "smp_exercisers")]
             let sites_before = crate::kernel_entry::entered_sites::snapshot(core_idx);
+            let entry = crate::kernel_entry::LedgerEntry::Reschedule;
             // SAFETY: `lean_secondary_kernel_main` is the Lean-emitted
             // C-callable wrapper for `SeLe4n.Kernel.secondaryKernelMain`.
             // The function takes one u64 argument (the PSCI context_id)
@@ -956,7 +957,7 @@ pub(crate) fn first_reschedule(core_idx: usize, halt: fn() -> !) {
             // fail-closed, so even an out-of-range context_id commits
             // nothing.  This core's Lean runtime is initialized (the
             // `lean_ready` gate just checked).
-            let res = crate::kernel_entry::with_kernel_entry(core_idx, || unsafe {
+            let res = crate::kernel_entry::with_kernel_entry(core_idx, entry, || unsafe {
                 lean_secondary_kernel_main(core_id)
             });
             #[cfg(feature = "smp_exercisers")]
