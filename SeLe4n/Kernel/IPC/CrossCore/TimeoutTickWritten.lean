@@ -192,20 +192,40 @@ theorem timeoutTickDelivered?_eq_words (st : SystemState) (c : CoreId)
       if timeoutCallRefused st tid tgt.endpoint tgt.cap.canLinkReply then none
       else some (timeoutTickDeliveredWords st c tid scId tgt.endpoint tgt.cap) := by
   obtain ⟨sc, hSc⟩ := Option.isSome_iff_exists.mp hS
+  have hCharge : st.updateSchedContext scId (fun s =>
+      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) =
+      st.modifyObject scId.toObjId (tickChargedObject st.machine.timer) := by
+    rw [SystemState.updateSchedContext_eq_impl]
+    unfold SystemState.updateSchedContextImpl
+    rw [hSc]; rfl
+  have hSc1 : (st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)).getSchedContext?
+      scId = some (sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer) := by
+    rw [show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject fun s =>
+      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
+      getSchedContext?_modifyObject_mapSc_self, hSc]
+    rfl
+  have hCons : timeoutChargeState st scId =
+      (st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)).modifyObject
+        scId.toObjId (SystemState.mapSchedContextObject SchedContext.updateConsumed) := by
+    unfold timeoutChargeState
+    rw [hCharge, SystemState.updateSchedContext_eq_impl]
+    unfold SystemState.updateSchedContextImpl
+    rw [hSc1]
   unfold timeoutTickDelivered? timeoutTickDeliveredWords
   dsimp only
-  rw [show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject fun s =>
-      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl]
-  rw [getSchedContext?_modifyObject_mapSc_self, hSc]
-  simp only [Option.map_some]
-  generalize hX : (st.modifyObject scId.toObjId (SystemState.mapSchedContextObject fun s =>
-      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer)).modifyObject scId.toObjId
-      (SystemState.mapSchedContextObject SchedContext.updateConsumed) = X
+  rw [hSc, hSc1]
+  dsimp only
+  rw [← hCons]
+  generalize hX : timeoutChargeState st scId = X
   have hR' : resolveTimeoutHandler X tid = .ok tgt := by
-    rw [← hX, resolveTimeoutHandler_modifyObject_mapSc, resolveTimeoutHandler_modifyObject_mapSc, hR]
+    rw [← hX, hCons, show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
+      fun s => s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
+      resolveTimeoutHandler_modifyObject_mapSc, resolveTimeoutHandler_modifyObject_mapSc, hR]
   have hRef : timeoutCallRefused X tid tgt.endpoint tgt.cap.canLinkReply =
       timeoutCallRefused st tid tgt.endpoint tgt.cap.canLinkReply := by
-    rw [← hX, timeoutCallRefused_modifyObject_mapSc, timeoutCallRefused_modifyObject_mapSc]
+    rw [← hX, hCons, show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
+      fun s => s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
+      timeoutCallRefused_modifyObject_mapSc, timeoutCallRefused_modifyObject_mapSc]
   rw [← hRef]
   cases hF : timeoutCallRefused X tid tgt.endpoint tgt.cap.canLinkReply with
   | true =>

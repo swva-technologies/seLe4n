@@ -56,6 +56,15 @@ noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemStat
                     some (tid, scId)
                   else none
 
+/-- WS-SX SX69.1: **the fault arm's writes to the context**: the tick charged
+(`SchedContext.chargeBudget`, the unit just run, as the tick's other arms
+charge it) and the consumed time restarted after the message reads it
+(`SchedContext.updateConsumed`). -/
+noncomputable def timeoutChargeState (st : SystemState) (scId : SchedContextId) : SystemState :=
+  (st.updateSchedContext scId fun s =>
+      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer).updateSchedContext scId
+    SchedContext.updateConsumed
+
 /-- WS-SX SX69.1: **the fault arm's state**, before the core's successor is
 chosen: the tick charged to the context, the consumed time read into the
 message and restarted, and the fault sent to the timeout handler without
@@ -65,17 +74,16 @@ Call is refused: seL4's `sendFaultIPC` to a valid handler always sends, and
 here a refused send counts as no handler (`timerTickTimeoutOnCore`). -/
 noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (scId : SchedContextId) : Option SystemState :=
-  let st1 := st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)
-  match st1.getSchedContext? scId with
+  match st.getSchedContext? scId with
   | none => none
   | some sc =>
-      let st2 := st1.modifyObject scId.toObjId
-        (SystemState.mapSchedContextObject SchedContext.updateConsumed)
+      let sc' := sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer
+      let st2 := timeoutChargeState st scId
       let pc := match st2.getTcb? tid with
         | some t => t.registerContext.pc
         | none => 0
       let fctx := Architecture.faultContextOfThread st2 tid pc 0
-      let r := timeoutFaultDeliverOnCore st2 tid (.timeout sc.badge sc.consumed) fctx c
+      let r := timeoutFaultDeliverOnCore st2 tid (.timeout sc'.badge sc'.consumed) fctx c
       match r.2.disposition with
       | .delivered _ => some r.1
       | .suspended => none

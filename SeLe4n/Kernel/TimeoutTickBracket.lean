@@ -35,7 +35,9 @@ theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : C
   · cases h
   · split at h
     · cases h
-      exact timeoutFaultDeliverOnCore_replenishQueueOnCore _ _ _ _ _ d
+      rw [timeoutFaultDeliverOnCore_replenishQueueOnCore]
+      unfold timeoutChargeState
+      rw [SystemState.updateSchedContext_scheduler, SystemState.updateSchedContext_scheduler]
     · cases h
 
 /-- The core's successor writes no release queue. -/

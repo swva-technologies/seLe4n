@@ -17,6 +17,7 @@ import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.ActivateThread
 import SeLe4n.Kernel.SchedLockBracket
+import SeLe4n.Kernel.TimeoutTickBracket
 
 /-!
 # WS-SM SM5.D.1 / SM5.I — Per-core timer-tick kernel entry
@@ -159,10 +160,11 @@ def perCoreTimerTickEntry (coreId : UInt64) : BaseIO Unit :=
   match Concurrency.coreIdOfUInt64? coreId with
   | none => pure ()
   | some c => do
+    let lctx ← Platform.FFI.getKernelLabelingContext
     let frame ← Platform.FFI.ffiTrapContext
     let (raised, advanced, kind, context, tableBase, asid, code, writes, icache) ←
       Platform.FFI.modifyGetKernelState (fun st =>
-        let (raisedAndFlag, post) := (timerTickBracket coreId).run
+        let (raisedAndFlag, post) := (timerTickTimeoutBracket lctx coreId).run
           (Architecture.saveCapturedTrapFrame st c frame)
         let pending := post.scheduler.reschedulePending
         let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore post c) c
@@ -206,10 +208,11 @@ theorem perCoreTimerTickEntry_def (coreId : UInt64) :
       (match Concurrency.coreIdOfUInt64? coreId with
       | none => pure ()
       | some c => do
+        let lctx ← Platform.FFI.getKernelLabelingContext
         let frame ← Platform.FFI.ffiTrapContext
         let (raised, advanced, kind, context, tableBase, asid, code, writes, icache) ←
           Platform.FFI.modifyGetKernelState (fun st =>
-            let (raisedAndFlag, post) := (timerTickBracket coreId).run
+            let (raisedAndFlag, post) := (timerTickTimeoutBracket lctx coreId).run
               (Architecture.saveCapturedTrapFrame st c frame)
             let pending := post.scheduler.reschedulePending
             let post := activateThreadOnCore (CoreDispatch.settleResidencyOnCore post c) c
