@@ -152,7 +152,7 @@ WS-AN Phase AN9 closes every hardware-binding deferred item from
   aarch64; `check_per_cpu_invariants()` boot gate verifies the
   array's slot-id consistency before the first TPIDR_EL1 write.
   Lean kernel exposure through the AArch64 primitive
-  `currentCoreIndex` (an FFI export until vPRIMITIVES) and typed wrapper `Concurrency.currentCoreId : BaseIO CoreId`
+  `currentCoreIndex` (an FFI export until v0.38.15) and typed wrapper `Concurrency.currentCoreId : BaseIO CoreId`
   in `SeLe4n/Kernel/Concurrency/Runtime.lean`.  21 new unit tests
   in `per_cpu::tests` + 3 in `ffi::tests` + 4 back-compat tests
   in `smp::tests`.

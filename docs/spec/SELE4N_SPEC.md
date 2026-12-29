@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.14` (`lakefile.toml`) |
+| **Package version** | `0.38.15` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -1957,7 +1957,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `rust/sele4n-hal/src/per_cpu.rs`) and exposes
    `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
    same word in place through the AArch64 primitive
-   `Architecture.AArch64.currentCoreIndex` (since vPRIMITIVES), and wraps it as
+   `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as
    `Concurrency.currentCoreId : BaseIO CoreId` in
    `SeLe4n/Kernel/Concurrency/Runtime.lean`, where the typed `CoreId
    = Fin numCores` return value is range-checked against `numCores`.
@@ -2023,7 +2023,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `SharingDomain` and `TlbInvalidation` enums; the dispatcher is
    surfaced to Lean via the typed wrapper
    `SeLe4n.Kernel.Architecture.tlbiForSharing` (in
-   `TlbiForSharing.lean`).  Since vPRIMITIVES the kernel's dispatcher is
+   `TlbiForSharing.lean`).  Since v0.38.15 the kernel's dispatcher is
    Lean's own: `Platform.FFI.ffiTlbiForSharing` decodes the tags, reads
    `ID_AA64ISAR0_EL1` before an outer-shareable form, and issues the
    instruction, its `DSB` and the `ISB` as AArch64 primitives
