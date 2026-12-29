@@ -8515,6 +8515,16 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   the buffer's frame.  A page table's clear overwrites its words in place
   through a bounded copy (`WordArray.overwriteWithin`), which the allocation
   census accepts by its shape.
+- **Message decode and time slice on words** (`v0.38.5`).  The message
+  label is read through `wordToNatBounded`, a conversion whose type takes a
+  proof that the word is below `2 ^ 62`, derived from the 12-bit shift
+  (`shiftRight_toNat_lt_bounded`); the allocation census accepts that one
+  declaration, in exactly that shape and type, and planted witnesses show a
+  wider bound, a missing proof or extra code are still counted.  The routed
+  long tail's one-past-the-registers test reads the clamped length word less
+  one (`routedLongTailW_eq`), and a thread's time slice and the default slice
+  are `UInt64`, as seL4's `tcbTimeSlice`.  Fault, reply and capability-word
+  index arithmetic runs on machine words.
 - **No owned page above a free index, across every entry** (`v0.37.227`,
   WS-UC UC8.2, second part).  `pagesBelowFreeIndex st` says no byte of a page
   an object owns (a frame's page, a root's table page and every page it maps,
