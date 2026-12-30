@@ -40,7 +40,7 @@ theorem of_view {x y : TCB} (h : y.recordView = x.recordView) : TcbStaysParked x
   intro hF H
   simp only [TCB.recordView, TcbRecordView.mk.injEq] at h
   obtain ⟨hi, hs, hf, -⟩ := h
-  have := H (hf ▸ hF)
+  have := H (by rw [TCB.pendingFault_isSome] at hF ⊢; exact hf ▸ hF)
   unfold TCB.faultParked at this ⊢
   rw [hi, hs]; exact this
 
