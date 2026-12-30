@@ -4547,7 +4547,7 @@ run_check "INVARIANT" rg -n -U 'let _ticket = acquire_kernel_entry\(core_id\);\n
 run_check "INVARIANT" rg -n -U '    let out = f\(\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::note_locked_entry\(core_id\);\n    release_kernel_entry\(\);\n    out\n\}' rust/sele4n-hal/src/kernel_entry.rs
 run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in\(epochs: &CoreEpochs, core: usize\) \{\n    if let Some\(epoch\) = epochs\.get\(core\) \{\n        epoch\.fetch_add\(1, Ordering::Release\);' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::StallOutcome::Left\n        \) \{\n            crate::remote_stall::record_pending_save\(executing as usize, core_id as usize\);' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_RESTORED\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::settle_frame_kind_for_exit\(\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '    loop \{\n([ \t]*(//[^\n]*)?\n)*        if requested\n            \.get\(core\)\n            \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n        \{\n            serve_request\(core\);\n        \}\n        if saves_met\(epochs, row\) \{' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_remote_stall.sh
 run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
@@ -5519,7 +5519,7 @@ run_check "INVARIANT" rg -n '^          \(Architecture\.saveCapturedTrapFrame st
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_contextMatchesCurrentOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Architecture\.TrapFrameSaveInvariant$' SeLe4n.lean
-run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    let esr = frame\.esr_el1;\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(if \(esr >> 26\) & 0x3f == ESR_EC_SVC64 \{\n        crate::remote_stall::FRAME_KIND_SYSCALL\n    \} else \{\n        crate::remote_stall::FRAME_KIND_EXCEPTION\n    \}\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    let esr = frame\.esr_el1;\n    let from_svc = \(esr >> 26\) & 0x3f == ESR_EC_SVC64;\n([ \t]*\n)*    if from_svc \{\n        frame\.fault_ip = frame\.elr_el1\.wrapping_sub\(4\);\n    \}\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(if from_svc \{\n        crate::remote_stall::FRAME_KIND_SYSCALL\n    \} else \{\n        crate::remote_stall::FRAME_KIND_EXCEPTION\n    \}\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_irq_per_core\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_EXCEPTION\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n 'switching away then saves every register the thread trapped with' tests/SmpSwitchToThreadSuite.lean
 # WS-BP BP7.4 (v0.36.17): the caller's result is staged where a switch saves
@@ -9810,7 +9810,8 @@ run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(T
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[35] = frame.fault_ip;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[36] = frame.tpidrro_el0;' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n -F -- 'frame.fault_ip = frame.elr_el1.wrapping_sub(4);' rust/sele4n-hal/src/trap.rs
+# The rewind itself is held in place, ahead of the frame's publication, by the
+# synchronous handler's entry-sequence anchor (PR #1318 review).
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[34] = frame.tpidr_el0;' rust/sele4n-hal/src/trap.rs
@@ -11037,7 +11038,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def ReplyRe
 # dequeues, read at the leg's own state, have equal labels.
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem endpointReceiveDualWithCapsOnCore_dequeued_labelEq [^\n]*( *\n +[^\n]*)*\(hQ : queueHeadBlockedConsistent s\) \(hW : blockedSenderLabelsEqual ctx s\)\n +\(hG : ctx\.threadLabelOf tid = ctx\.endpointLabelOf epId\)\n +\(h : endpointReceiveDualWithCapsOnCore epId tid r ec s = \(st1, \.ok \(dequeued, summ, sgi\)\)\) :\n +ctx\.threadLabelOf tid = ctx\.threadLabelOf dequeued :=" SeLe4n/Kernel/ContextLenders/Dispatch.lean'
 # SchedContext_Bind: the checked arm is a labelled step from its own success alone.
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem dispatchCapabilityOnlyChecked_lendersStep [^\n]*( *\n +[^\n]*)*\(hInv : st\.objects\.invExt\) \(hReady : st\.retypeReady\)\n +\(h : dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap k st\n += \.ok \(\(\), st'"'"'\)\) :\n +LendersStep ctx st st'"'"' :=" SeLe4n/Kernel/ContextLenders/CapabilityDispatch.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem dispatchCapabilityOnlyChecked_lendersStep [^\n]*( *\n +[^\n]*)*\(hInv : st\.objects\.invExt\) \(hReady : st\.retypeReady\)\n +\(h : dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap\n +\(tcbRegistersArgsOk decoded tid\) k st\n += \.ok \(\(\), st'"'"'\)\) :\n +LendersStep ctx st st'"'"' :=" SeLe4n/Kernel/ContextLenders/CapabilityDispatch.lean'
 # The declassified signal's lend is seL4's under the context the dispatch lifts: its
 # label equation is the notification labels' agreement at the dispatch's state.
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem LendersStep\.notificationSignalDeclassifiedCrossCoreDispatch [^\n]*( *\n +[^\n]*)*\(st : SystemState\) \(hInv : st\.objects\.invExt\)\n +\(hA : notificationLabelsAgree lctx st\) :\n +LendersStep lctx st\n +\(_root_\.SeLe4n\.Kernel\.notificationSignalDeclassifiedCrossCoreDispatch \(liftLegacyContext lctx\)" SeLe4n/Kernel/ContextLenders/Notification.lean'
@@ -12016,7 +12017,7 @@ run_check "INVARIANT" rg -n '^theorem decodePageMapArgs_eq_by($|[ ({:\[\]])' SeL
 
 # The capability-only dispatch's checked form, routed for every capability kind.
 run_check "INVARIANT" rg -n '^noncomputable def dispatchCapabilityOnlyChecked($|[ ({:\[\]])' SeLe4n/Kernel/API.lean
-run_check "INVARIANT" rg -n '^  \| some k => dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap k$' SeLe4n/Kernel/API.lean
+run_check "INVARIANT" bash -lc 'rg -U -n "^  \| some k => dispatchCapabilityOnlyChecked ctx decoded\.syscallId decoded\.msgInfo\.extraCaps tid cap\n      \(tcbRegistersArgsOk decoded tid\) k$" SeLe4n/Kernel/API.lean'
 
 # WS-K-E/Q1: IPC message population anchors (ServiceConfig and serviceStart/Stop dispatch removed in Q1).
 run_check "INVARIANT" rg -n 'def extractMessageRegisters($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/RegisterDecode.lean
@@ -14673,6 +14674,14 @@ run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok vThreadId =>\s+if !schedContex
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchInvocationBy \([^\n]*(\n([ \t][^\n]*)?)*\| \.object scId =>\s+schedContextBindLabelGate ctx xc tid scId \(fun st =>" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.schedContextBind =>\n    match cap\.target with\n    \| \.object scId => schedContextBindLabelGate ctx xc tid scId k" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" rg -n '^theorem schedContextBindLabelGate_admits ' SeLe4n/Kernel/API.lean
+# WS-SX SX74.1 (PR #1318 review): the TCB register operations keep the label
+# rule, one direction each, checked in the checked dispatch and in the compiled
+# dispatch after the decode.
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] noncomputable def tcbRegistersLabelGate \([^\n]*(\n([ \t][^\n]*)?)*    \| \.tcbReadRegisters =>\n      if tcbRegistersLabelAdmits ctx ⟨objId\.word⟩ tid then k st else \.error \.flowDenied\n    \| \.tcbWriteRegisters =>\n      if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.tcbReadRegisters \| \.tcbWriteRegisters \| \.tcbCopyRegisters =>\n    match cap\.target with\n    \| \.object objId => tcbRegistersLabelGate ctx sid xc tid objId argsOk k" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx ⟨objId\.word⟩ tid then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "if tcbRegistersLabelAdmits ctx ⟨srcId0\.word⟩ ⟨objId\.word⟩ then\s*copyRegistersArmR xc layout regs tid executingCore objId st\s*else \.error \(\.flowDenied, st\)" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 # WS-SX SX22.1 (D30 retired): the notification lends are seL4-MCS's, unchecked.
 # The woken thread has its notification's label (`notificationLabelsAgree`) and
 # the notification its context's (`bindingLabelsEqual`), so the lend's two-way

@@ -1706,7 +1706,13 @@ internal; nothing a thread writes names one.
   bank (`readRegistersWriteSet`, `writeRegistersWriteSet`,
   `copyRegistersWriteSet`), so it is invisible on every other core
   (`readRegistersOnCore_crossCoreNonInterference` and its two siblings; the
-  restart's own bound is `restartThreadOnCore_confinedToCores`).
+  restart's own bound is `restartThreadOnCore_confinedToCores`). seLe4n
+  keeps its flow gates over seL4's ABI: once the arguments decode, and before
+  any check of the threads, any write or any remote stall, a read is refused
+  `flowDenied` unless the target's label flows to the caller's, a write unless
+  the caller's flows to the target's, and a copy unless the source's flows to
+  the destination's (`tcbRegistersLabelGate`; compiled in
+  `dispatchInvocationByR`).
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
