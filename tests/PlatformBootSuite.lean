@@ -1895,8 +1895,9 @@ def realFirmwareAccountBindsTheReportedRam : IO Unit := do
           | _ => none
       -- Each region's top pages hold its region map (`regionMapBaseOf`), so
       -- each untyped part stops where its map begins — and the last region's
-      -- stops four pages lower still, below the root server's reservation
-      -- (`untypedExtentsOf`, `rootServerBaseOf`).  WS-SX SX53.1: the first
+      -- stops lower still, below the root server's four pages and the record
+      -- table beneath them (`untypedExtentsOf`, `rootServerBaseOf`,
+      -- `recordTableBaseOf`).  WS-SX SX53.1: the first
       -- part is split between the two domains at a 2 MiB boundary, the boot
       -- domain's untyped below the untrusted domain's (`labelledExtentsOf`).
       let reported : List (Nat × Nat) :=
@@ -1905,11 +1906,12 @@ def realFirmwareAccountBindsTheReportedRam : IO Unit := do
         (decide (untypeds = SeLe4n.Platform.labelledExtentsOf
             (SeLe4n.Platform.untypedExtentsOf reported)) &&
           decide (SeLe4n.Platform.untypedExtentsOf reported =
-            [(0x10000000, 0x2fa82000), (0x40000000, 0x1bf202000)]) &&
+            [(0x10000000, 0x2fa82000), (0x40000000, 0x1bede2000)]) &&
           decide (untypeds =
-            [(0x10000000, 0x17c00000), (0x40000000, 0x1bf202000), (0x27c00000, 0x17e82000)]) &&
+            [(0x10000000, 0x17c00000), (0x40000000, 0x1bede2000), (0x27c00000, 0x17e82000)]) &&
           decide (reported.map SeLe4n.Platform.regionMapBaseOf = [0x3fa82000, 0x1ff206000]) &&
-          decide ((reported.getLast?.map SeLe4n.Platform.rootServerBaseOf) = some 0x1ff202000))
+          decide ((reported.getLast?.map SeLe4n.Platform.rootServerBaseOf) = some 0x1ff202000) &&
+          decide ((reported.getLast?.map SeLe4n.Platform.recordTableBaseOf) = some 0x1fede2000))
 
 /-- The number of RAM regions outside the kernel's reserved extent each fixture
 variant has, written by hand from `rpi5MemoryMapForConfig` rather than
@@ -1944,8 +1946,9 @@ def kernelEntry_boots_the_deployment_on_every_variant : IO Unit := do
         -- extent is the RAM the root task owns — one installed boot-domain
         -- untyped per extension of the bound variant, from that extension's
         -- base and inside its part below its region map (`untypedExtentsOf`:
-        -- ending at `regionMapBaseOf`, or, on the last extension, at the root
-        -- server's reservation `rootServerBaseOf` directly below it), named by
+        -- ending at `regionMapBaseOf`, or, on the last extension, at the
+        -- record table `recordTableBaseOf`, directly below the root server's
+        -- reservation), named by
         -- the root CNode at slot `5 + i`, and no untyped id past the last;
         -- WS-SX SX53.1: the first extension's part split with the untrusted
         -- domain's untyped, which covers the rest of it.
@@ -1958,7 +1961,7 @@ def kernelEntry_boots_the_deployment_on_every_variant : IO Unit := do
           | _ => []
         let us := SeLe4n.Platform.untypedExtentsOf exts
         for ((e, l), i) in (exts.zip (SeLe4n.Platform.lowerLabelExtentsOf us)).zipIdx do
-          let top := if i + 1 = exts.length then SeLe4n.Platform.rootServerBaseOf e
+          let top := if i + 1 = exts.length then SeLe4n.Platform.recordTableBaseOf e
             else SeLe4n.Platform.regionMapBaseOf e
           let installed := match ist.state.objects[rpi5RootTaskUntypedId i]? with
             | some (.untyped ut) =>
@@ -1978,7 +1981,7 @@ def kernelEntry_boots_the_deployment_on_every_variant : IO Unit := do
         expect s!"BP4.7 the {name} board installs no RAM untyped past the last extension"
           (ist.state.objects[rpi5RootTaskUntypedId exts.length]?).isNone
         let firstTop := match exts with
-          | [e] => SeLe4n.Platform.rootServerBaseOf e
+          | [e] => SeLe4n.Platform.recordTableBaseOf e
           | e :: _ => SeLe4n.Platform.regionMapBaseOf e
           | [] => 0
         let upperInstalled :=
@@ -2561,13 +2564,20 @@ private def bootMapTableLines : List String :=
         -- WS-SX SX5.1: what the root task's untypeds cover of each extension
         -- (`untypedExtentsOf`) and where its region map begins, then the
         -- root server's four pages — the HAL's test requires the untypeds,
-        -- the root server and the region maps to tile each extension, and
+        -- the record table, the root server and the region maps to tile each
+        -- extension, and
         -- `region::thread_ram_admitted` to admit the root server's pages.
         ++ ((rpi5BootRamExtensions v).zip
               (SeLe4n.Platform.untypedExtentsOf (rpi5BootRamExtensions v))).map (fun (e, u) =>
             s!"untyped {bootMapHex u.1} {bootMapHex u.2} regionMap {bootMapHex (SeLe4n.Platform.regionMapBaseOf e)}")
         ++ (rpi5RootServerAt v).toList.map (fun rs =>
             s!"rootServer {bootMapHex rs.base.toNat} {bootMapHex SeLe4n.Platform.rootServerReserveBytes}")
+        -- WS-UC UC10.3: the record table directly below the root server, as
+        -- its base and its place count; the HAL's test sizes it with its own
+        -- `record_table::table_bytes` and requires it to end at the root
+        -- server and the last untyped to end at it.
+        ++ (rpi5BootRamExtensions v).getLast?.toList.map (fun e =>
+            s!"recordTable {bootMapHex (SeLe4n.Platform.recordTableBaseOf e)} {bootMapHex SeLe4n.Platform.recordTablePlaces}")
         ++ (bootMapProbes map).map fun a =>
             s!"probe {bootMapHex a} {bootMapKindName (classifyAddress (SeLe4n.PAddr.ofNat a) map)}"
 
@@ -2711,6 +2721,8 @@ private def qemuVirtBootMapTableLines : List String :=
         s!"untyped {bootMapHex u.1} {bootMapHex u.2} regionMap {bootMapHex (SeLe4n.Platform.regionMapBaseOf e)}")
     ++ (qemuVirtRootServerAt qemuVirtRootServerFrameSlot).toList.map (fun rs =>
         s!"rootServer {bootMapHex rs.base.toNat} {bootMapHex SeLe4n.Platform.rootServerReserveBytes}")
+    ++ qemuVirtBootRamExtensions.getLast?.toList.map (fun e =>
+        s!"recordTable {bootMapHex (SeLe4n.Platform.recordTableBaseOf e)} {bootMapHex SeLe4n.Platform.recordTablePlaces}")
     ++ (bootMapProbes map).map fun a =>
         s!"probe {bootMapHex a} {bootMapKindName (classifyAddress (SeLe4n.PAddr.ofNat a) map)}"
 
@@ -2851,15 +2863,17 @@ def qemuVirt_deployment_boots : IO Unit := do
         == qemuVirtUpperUntyped.regionBase.toNat do
     throw <| IO.userError "the root task's untypeds are not the RAM the boot maps below the root server"
   IO.println "  PASS: the root task's two untypeds are the RAM the boot maps below the root server"
-  -- WS-UC UC5, WS-SX SX5.1: the root server's four pages and then the region
-  -- map's reservation are the rest of the extension, and the untypeds meet
-  -- neither.
+  -- WS-UC UC5, WS-SX SX5.1, UC10.3: the record table, the root server's four
+  -- pages and then the region map's reservation are the rest of the
+  -- extension, and the untypeds meet none of them.
   for e in qemuVirtBootRamExtensions do
     let mapBase := SeLe4n.Platform.regionMapBaseOf e
     let rsBase := SeLe4n.Platform.rootServerBaseOf e
     let untypedEnd := qemuVirtUpperUntyped.regionBase.toNat + qemuVirtUpperUntyped.regionSize
     unless SeLe4n.Platform.regionMapFits e && SeLe4n.Platform.rootServerFits e &&
-        untypedEnd == rsBase && rsBase + SeLe4n.Platform.rootServerReserveBytes == mapBase &&
+        untypedEnd == SeLe4n.Platform.recordTableBaseOf e &&
+        SeLe4n.Platform.recordTableBaseOf e + SeLe4n.Platform.recordTableReserveBytes == rsBase &&
+        rsBase + SeLe4n.Platform.rootServerReserveBytes == mapBase &&
         mapBase + SeLe4n.Platform.regionMapReserveBytes e.2 == e.1 + e.2 do
       throw <| IO.userError s!"the root server at {rsBase} and the region map at {mapBase} do not tile the extension"
     unless (qemuVirtBoundPlatformConfig.rootServer.map (·.base.toNat)) == some rsBase do

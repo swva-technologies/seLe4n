@@ -507,6 +507,11 @@ MACHINERY_PINS = {
     # production `@[export]` through bodies and `implemented_by`; it mints no
     # declaration.
     ("SeLe4n/Testing/RuntimeEnvironmentCensus.lean", "run_cmd"): 1,
+    # WS-UC UC10.3: the carve fit check, decided over the compiled IR.  One
+    # `run_cmd` -- it runs the record and range builders' IR, sizes their
+    # cells against each place and range, and runs the planted witnesses; it
+    # mints no declaration.
+    ("SeLe4n/Testing/CarveFit.lean", "run_cmd"): 1,
     # WS-RR RR7.18: the lock-footprint bound census, decided over the elaborated
     # environment.  One `run_cmd` -- it derives the `LockSet` footprint set and
     # compares each bound's TYPE against the definition's own telescope; it
