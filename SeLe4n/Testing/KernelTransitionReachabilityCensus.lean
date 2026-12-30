@@ -1263,6 +1263,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- equal to under `liftReport` (`replyRecvAfterReplyRunK_eq`); the compiled
   -- route runs the continuation form, so no lookup refusal is built.
   , `SeLe4n.Kernel.replyRecvAfterReplyRunW
+  -- WS-UC UC10.3: the carve's store of a built object as the specification
+  -- runs it; every compiled carve stores the cell its builder made
+  -- (`storedCellStateRoom`), proven equal to it (`storedCellStateRoom_some`).
+  , `SeLe4n.Kernel.storedStateRoom
   -- WS-SX SX53.3: the send, call and capability-carrying arms' general forms,
   -- which the compiled arms, written in place for every shape, are proven
   -- equal to (`endpointSendCheckedArmR_eq_general`,
