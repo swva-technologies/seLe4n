@@ -416,9 +416,12 @@ for driver in drivers:
         # WS-SX SX68.1: the timeout-handler slot is a fifth capability slot,
         # one 64-byte entry more in the slot array and in its link array:
         # 1960 bytes (was 1832).
+        # WS-SX SX74.1: the register file gains FaultIP and TPIDRRO_EL0, and
+        # the fault record stops copying the restart PC, SP and LR, which it
+        # reads from the registers as seL4 does: 1952 bytes (was 1960).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1960), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1952), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
