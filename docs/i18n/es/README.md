@@ -52,8 +52,9 @@ seLe4n es un micronúcleo construido desde cero en Lean 4. Cada transición del
 núcleo es una función pura ejecutable, y cada invariante lo comprueba el núcleo
 de Lean: la superficie de pruebas de producción tiene cero `sorry` y cero
 `axiom`. El mismo código Lean se compila a código nativo y se enlaza, junto con
-una pequeña capa de hardware en Rust, en la imagen del núcleo que arranca en el
-objetivo.
+una pequeña capa de hardware, en la imagen del núcleo que arranca en el
+objetivo. Esa capa está hoy escrita en Rust y se está trasladando a Lean (véase
+«Trabajo en curso», más abajo).
 
 El proyecto conserva el modelo de seguridad basado en capacidades de seL4 y,
 cada vez más, la ABI de seL4 visible para el usuario, a la vez que usa Lean para
@@ -67,14 +68,27 @@ los puntos siguientes remiten a ella.
   `Yield`), numeradas en `x7` como las numera seL4; la operación se elige a
   partir de la llamada, el tipo de la capacidad invocada y la etiqueta del
   mensaje (`Syscall.selectOperation`), como en seL4
-- **Las cargas de error y de fallo de seL4** — `LookupFault`, la trama de error
-  en el orden de registros de mensaje de seL4, los fallos de capacidad en el
-  lado receptor, el estado `Restart`, los argumentos de capacidad pasados como
-  capacidades adicionales, y la guarda contenida en la capacidad con un único
-  `resolveAddressBits`
-- El resto del trabajo sobre la ABI de seL4 (las invocaciones restantes, los
-  fallos de tiempo de espera, los derechos por invocación, el estado Running
-  por núcleo) es el flujo de trabajo activo WS-SX; sus filas están en
+- **Las cargas de error y de fallo de seL4** — `LookupFault`, las palabras de
+  carga de la trama de error en el orden de registros de mensaje de seL4, los
+  fallos de capacidad del lado receptor, el estado `Restart`, los argumentos de
+  capacidad pasados como capacidades adicionales, y la guarda guardada en la
+  capacidad con un único `resolveAddressBits`
+- **Las invocaciones de seL4** — CNode, retype y reinicio de untyped, marco y
+  tabla de páginas, control y pool de ASID (incluido el borrado del pool),
+  mantenimiento de caché y `GetAddress`, IRQ, las invocaciones de contexto de
+  planificación y las invocaciones de TCB de prioridad, espacio de
+  direcciones, búfer IPC, suspensión, reanudación, notificación y endpoint de
+  timeout, con las etiquetas de seL4, cada una comprobando el derecho que
+  comprueba seL4 (o ninguno, donde seL4 no comprueba ninguno). Una fila por
+  llamada al sistema y etiqueta de invocación de seL4, con el estado en
+  seLe4n, forma la tabla de conformidad
+  [`SeLe4n/Testing/Sel4ConformanceTable.lean`](../../../SeLe4n/Testing/Sel4ConformanceTable.lean),
+  que `sel4LabelRows_agree` comprueba contra el núcleo
+- El resto del trabajo sobre la ABI de seL4 es el flujo de trabajo activo
+  WS-SX: los estados de hilo de seL4, la entrega de fallos de timeout (la
+  ranura del manejador de timeout y `TCB_SetTimeoutEndpoint` ya están), la
+  etiqueta de error como código de seL4, y las invocaciones de TCB y de
+  dominio que faltan. Sus filas están en
   [`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`](../../../docs/planning/SEL4_ABI_FIDELITY_PLAN.md)
 
 ### Planificación y tiempo real
@@ -106,22 +120,36 @@ los puntos siguientes remiten a ella.
 ### Objetos del núcleo y memoria
 
 - **Objetos tallados en memoria untyped** — el retype talla un objeto en la
-  región de una capacidad untyped, y el reinicio de un untyped es el de seL4.
-  Llevar las celdas de cada objeto tallado a la propia memoria de su untyped es
-  el flujo de trabajo activo WS-UC
-- **Una entrada del núcleo no asigna nada** — las entradas compiladas de
+  región de una capacidad untyped, y el reinicio de un untyped es el de seL4
+  (borra la región de forma interrumpible antes del siguiente retype de una
+  capacidad sin hijos). Los hilos, endpoints, notificaciones, replies,
+  contextos de planificación y CNodes se construyen dentro del propio rango de
+  su untyped (`carvesIntoRange`), así que su tallado no usa el heap del
+  núcleo; llevar allí las demás clases y retirar la comprobación de heap del
+  núcleo (`CarveRequest.heapAdmitted`) es el resto del flujo de trabajo activo
+  WS-UC
+- **Una entrada al núcleo no asigna nada** — las entradas compiladas de
   llamada al sistema, fallo e interrupción no hacen ninguna asignación en el
-  heap; el tallado de un retype solo asigna las celdas del nuevo objeto. La
-  puerta de heap de QEMU (`scripts/test_qemu_heap_allocations_per_syscall.sh`)
-  mide cada entrada en la imagen arrancada y falla ante cualquier otro recuento
+  heap; el tallado de un retype asigna como mucho las celdas del nuevo objeto,
+  y ninguna para una clase construida en el rango de su untyped. La puerta de
+  heap de QEMU (`scripts/test_qemu_heap_allocations_per_syscall.sh`) mide cada
+  entrada en la imagen arrancada y falla ante cualquier otro recuento
 - **Estructuras de datos** — el almacén de objetos es un arreglo indexado por
-  identificador de objeto (`ObjectStore`), así que una búsqueda o una escritura
-  toca una sola celda; los mapeos de cada espacio de direcciones viven en
-  sus tablas de traducción, que el núcleo recorre y escribe en su sitio; un CNode es un arreglo plano de
-  `2^radix` ranuras, como en seL4; las colas de ejecución, las colas de
-  endpoint y de notificación y las esperas de respuesta se enlazan a través de
-  los TCB, cada una con una cola abstracta fantasma cuyo acuerdo con los
-  enlaces está demostrado
+  identificador de objeto (`ObjectStore`), así que una lectura o escritura toca
+  una sola celda; los mapeos de cada espacio de direcciones viven en sus tablas
+  de traducción, que el núcleo recorre y escribe en su sitio; un CNode es un
+  arreglo plano de `2^radix` ranuras, como en seL4; las colas de ejecución, las
+  colas de endpoint y de notificación y las esperas de respuesta son anillos
+  enlazados a través de los TCB, cada uno con una cola abstracta fantasma cuyo
+  acuerdo con los enlaces está demostrado. Un endpoint es un anillo de espera
+  con el bit de estado de seL4 (esperan emisores o receptores), y los que
+  esperan se ordenan por prioridad, como en seL4-MCS
+  (`WaitRing.insertByPriority`)
+- **Comprobar antes de escribir** — una operación del núcleo decide todo
+  rechazo antes de su primera escritura, así que una llamada rechazada no
+  cambia nada y el núcleo compilado nunca retiene el estado anterior a través
+  de una escritura; la puerta de retención de estado
+  (`tests/StateHoldGate.lean`) rechaza cualquier retención así
 - **Árbol de derivación de capacidades enlazado por las ranuras** — cada ranura
   guarda sus enlaces de padre, primer hijo y hermano (la base de datos de mapeo
   de seL4), cuyo acuerdo con el árbol está demostrado; el borrado, la
@@ -133,11 +161,14 @@ los puntos siguientes remiten a ella.
 ### Seguridad y verificación
 
 - **Flujo de información de N dominios** — políticas de flujo parametrizadas
-  que generalizan la partición de dos dominios de seL4; una frontera de
-  aplicación cuya longitud fija `enforcementBoundaryExtended_count` (y
+  sobre cualquier número de dominios de seguridad; una frontera de aplicación
+  cuya longitud fija `enforcementBoundaryExtended_count` (y
   `enforcementBoundaryPerCore_count` para la frontera por núcleo); un teorema
-  de no interferencia para cada constructor de `NonInterferenceStep`; y una
-  pista de auditoría de desclasificación acotada y fail-closed, leída mediante
+  de no interferencia para cada constructor de `NonInterferenceStep` (los
+  flujos a través de las escrituras del núcleo en los búferes IPC aún no están
+  cubiertos: véase
+  [`docs/CLAIM_EVIDENCE_INDEX.md`](../../../docs/CLAIM_EVIDENCE_INDEX.md) §4); y una
+  traza de auditoría de desclasificación acotada y fail-closed, leída mediante
   una capacidad `auditTrail`
 - **Capa de pruebas compuesta** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) une el conjunto de invariantes
@@ -147,25 +178,70 @@ los puntos siguientes remiten a ella.
   registro de auditoría de desclasificación, y el acuerdo de cada estructura
   enlazada con su fantasma) en una única obligación que se mantiene desde el
   arranque a través de cada operación
-- **Multinúcleo** — cuatro núcleos con planificación por núcleo, IPC y
-  despertar entre núcleos, y shootdown de TLB; el flujo de trabajo de
-  finalización de SMP (WS-SM) está en curso
-- **Estado en tres fases** — una fase de construcción con testigos de
-  invariantes se congela en una representación inmutable con equivalencia de
-  búsqueda demostrada; las operaciones congeladas cubren las llamadas que
-  enumera `frozenOpCoverage`, fijadas por `frozenOpCoverage_count`
+- **Multinúcleo** — planificación por núcleo, IPC y despertar entre núcleos,
+  y shootdown de TLB en carriles por iniciador; cada entrada al núcleo corre
+  bajo un único ticket lock, como el núcleo SMP de seL4 corre bajo su gran
+  cerrojo. Las pruebas valen para cualquier número de núcleos hasta
+  `maxCoreCount` (`numCores_pos`, `numCores_le_max`), y ambos despliegues usan
+  cuatro núcleos; el flujo de trabajo de finalización SMP (WS-SM) está en
+  curso
+- **Arranque desde un constructor comprobado** — el arranque construye el
+  estado inicial mediante operaciones `Builder` sobre un `IntermediateState`,
+  cada una con los testigos de invariantes del estado, y luego instala el
+  estado construido; las comprobaciones de arranque rechazan una configuración
+  de plataforma que los rompería
+
+## Trabajo en curso
+
+Cada punto siguiente cambiará algo de lo que dice este README. El estado está
+en [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)
+y [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md).
+
+- **La capa de hardware pasa a Lean** — las instrucciones de sistema del
+  núcleo se convierten en primitivas en línea del C que genera Lean
+  (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`; por ahora el
+  mantenimiento de TLB y el índice de núcleo), y el arranque calcula sus tablas
+  de traducción en Lean (`BootTranslation.lean`). El objetivo es una imagen del
+  núcleo sin Rust, detrás de interfaces de arquitectura, controlador de
+  interrupciones, temporizador y placa, para que el núcleo pueda pasar a otro
+  hardware; Rust queda en las crates de envoltorios en espacio de usuario. Las
+  interfaces se describen en
+  [`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](../../../docs/planning/HYPERVISOR_SUPPORT_PLAN.md) §4
+- **Todo objeto en memoria untyped** (WS-UC) — las demás clases pasan al rango
+  de su untyped, los identificadores de objeto pasan a palabras de 32 bits y
+  se retira la comprobación de heap del núcleo
+  ([`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`](../../../docs/planning/UNTYPED_BACKED_CELLS_PLAN.md))
+- **El resto de la ABI de seL4** (WS-SX) — la entrega de fallos de timeout, los
+  estados de hilo de seL4, la etiqueta de error como código de seL4, las
+  invocaciones de TCB de registros y configuración y las de dominio, y luego el
+  cierre del flujo de trabajo
+- **Virtualización para Odo** (WS-VZ) — el núcleo en EL2 (dentro del trabajo
+  sobre la capa de hardware), espacios de direcciones de invitado bajo
+  traducción de etapa 2 (el descriptor está modelado en
+  `SeLe4n/Kernel/Architecture/Stage2Descriptor/`), CPU virtuales, salidas del
+  invitado, interrupciones y tiempo virtuales, y dispositivos detrás de un
+  SMMUv3 de Arm propiedad del núcleo
+  ([`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](../../../docs/planning/HYPERVISOR_SUPPORT_PLAN.md))
+- **El número de núcleos leído en el arranque** — las pruebas ya valen para
+  cualquier número; los despliegues aún fijan cuatro
+- **Después, en este orden** — el invariante llevado entre entradas (WS-PK,
+  [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../../../docs/planning/INVARIANT_ACROSS_ENTRIES_PLAN.md)),
+  servidores jerárquicos de ancho de banda constante (WS-CB), RAM sin caché
+  para dispositivos que no fisgan las cachés (WS-UR) y una cota de tiempo
+  demostrada para cada entrada al núcleo (WS-ET,
+  [`ENTRY_TIME_BOUND_PLAN.md`](../../../docs/planning/ENTRY_TIME_BOUND_PLAN.md))
 
 ## Estado actual
 
 | Atributo | Valor |
 |----------|-------|
 | **Toolchain de Lean** | `v4.37.1` |
-| **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware del núcleo), `sele4n-lean-runtime` (el entorno de ejecución de Lean que enlazan el núcleo y los programas de usuario) y la prueba de host `sele4n-lean-boundary` |
+| **Crates de Rust** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (envoltorios en espacio de usuario), `sele4n-hal` (la capa de hardware y la imagen del núcleo), `sele4n-lean-runtime` (el runtime autónomo con el que se enlaza el código que compila Lean) y la prueba de host `sele4n-lean-boundary` |
 | **Hardware objetivo** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
-| **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/hatter6822/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU |
+| **Carriles de arranque** | Cada carril de QEMU arranca primero la imagen de Raspberry Pi 5 en la máquina `raspi5b` de [rpi5_machine](https://github.com/swva-technologies/rpi5_machine) y después la imagen `virt` en la máquina `virt` de QEMU; `scripts/rpi5_bench.sh` arranca la imagen de la CI en una placa real |
 | **Flujos de trabajo** | Estado de cada flujo de trabajo abierto: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md); índice y registro de deuda: [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **Auditorías** | [`docs/audits/`](../../../docs/audits/README.md) — los artefactos de la auditoría activa; las anteriores están archivadas |
-| **Mapa del código** | `docs/codebase_map.json` (generated) — inventario de declaraciones legible por máquina |
+| **Mapa del código** | `codebase_map.json`, el inventario de declaraciones legible por máquina: nunca se confirma en git; la CI lo publica en cada push a `main` como el artefacto `codebase-map` |
 
 La versión actual y las cifras del código están en el [README en inglés](../../../README.md#current-state).
 
@@ -191,8 +267,8 @@ colaborador están en [`CLAUDE.md`](../../../CLAUDE.md).
 |--------------|---------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — flujo de trabajo, validación, lista de PR | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — especificación e hitos |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — manual completo | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — semántica de referencia de seL4 |
-| `docs/codebase_map.json` (generated) — inventario legible por máquina | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada elemento diferido, con un responsable |
-| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — mecánica de contribución | [`CHANGELOG.md`](../../../CHANGELOG.md) — historial de versiones |
+| [`docs/CLAIM_EVIDENCE_INDEX.md`](../../../docs/CLAIM_EVIDENCE_INDEX.md) — cada afirmación pública, con la comprobación que la sostiene | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — cada elemento aplazado, con un responsable |
+| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — mecánica de contribución | [`CHANGELOG.md`](../../../CHANGELOG.md) — índice de las entradas por versión en [`docs/changelog/`](../../../docs/changelog/) |
 
 ## Comandos de validación
 
@@ -207,6 +283,9 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4: nightly det
 
 ./scripts/test_qemu.sh                 # boot the image on raspi5b, then on virt
 ./scripts/test_qemu.sh --lean-kernel   # the Lean-linked images, on four cores
+./scripts/test_qemu_release_console.sh # the silent release image hands its console over
+
+./scripts/rpi5_bench.sh boot           # a real Raspberry Pi 5, from the computer beside it
 ```
 
 Ejecute al menos `test_smoke.sh` antes de cualquier PR, y `test_full.sh` al
@@ -227,6 +306,16 @@ FP/SIMD. Los carriles de QEMU construyen rpi5_machine en el commit fijado en
 requisito se informa como NOT RUN en lugar de aprobarse. La lista completa está
 en [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md).
 
+El banco de pruebas maneja una placa real que arranca por red desde el
+ordenador de al lado, imprime por su UART de depuración y recibe corriente a
+través de un enchufe inteligente, así que una ejecución no necesita a nadie
+junto a la placa. `scripts/rpi5_bench_host_setup.sh` prepara ese ordenador una
+vez y `scripts/rpi5_bench_eeprom.sh` el cargador de arranque de la placa; el
+uso está al principio de `scripts/rpi5_bench.sh`. Una compilación de release
+(sin la característica `kernel_console` del HAL) no imprime nada y entrega el
+puerto de depuración de la placa a un programa de usuario; toda imagen de
+prueba es la compilación de depuración, que lo conserva.
+
 ## Arquitectura
 
 seLe4n se organiza en contratos por capas, cada uno con transiciones
@@ -243,7 +332,7 @@ ejecutables y pruebas de preservación de invariantes verificadas por máquina:
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
-│  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
+│ Architecture (VSpace, tables, TLB/cache, decode, AArch64 primitives) │
 ├──────────────────────────────────────────────────────────────────────┤
 │         Concurrency  (locks, memory model, per-core state)           │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -251,9 +340,9 @@ ejecutables y pruebas de preservación de invariantes verificadas por máquina:
 ├──────────────────────────────────────────────────────────────────────┤
 │             Foundations  (Prelude, Machine, MachineConfig)           │
 ├──────────────────────────────────────────────────────────────────────┤
-│    Platform  (Contract, Boot, Sim, RPi5, QemuVirt)  ← bindings       │
+│ Platform (Contract, Boot, Console, Sim, RPi5, QemuVirt)  ← bindings  │
 ├──────────────────────────────────────────────────────────────────────┤
-│        Rust HAL  (rust/sele4n-hal: boot, traps, GIC, MMU, SMP)       │
+│  Hardware layer (rust/sele4n-hal: boot, traps, GIC, MMU, SMP, image) │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -263,16 +352,16 @@ ejecutables y pruebas de preservación de invariantes verificadas por máquina:
 SeLe4n/
 ├── Prelude.lean                 Typed identifiers, KernelM monad
 ├── Machine.lean                 Register file, memory, timer
-├── Model/                       Object types, SystemState, slot links, builder/freeze phases
+├── Model/                       Object types, SystemState, object store, slot links, boot builder
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
 │   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
-│   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
-│   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
+│   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
+│   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
+│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -280,6 +369,8 @@ SeLe4n/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts
 │   ├── Boot.lean, Boot/         Boot sequence: root server, initial threads, IRQ nodes
 │   ├── FFI.lean                 The Lean side of the HAL boundary
+│   ├── Console.lean             Console binding: kept (debug build) or handed over (release)
+│   ├── Exerciser.lean, Exerciser/  The allocation exerciser's deployment (QEMU heap gate)
 │   ├── Sim/                     Simulation platform (permissive contracts for testing)
 │   ├── RPi5/                    Raspberry Pi 5 (BCM2712, GIC-400, MMIO, boot VSpace)
 │   └── QemuVirt/                QEMU `virt` binding and boot entry
@@ -294,22 +385,22 @@ en `Operations.lean`, las pruebas en `Invariant.lean`. El `apiInvariantBundle`
 unificado agrega todos los invariantes de los subsistemas en una única
 obligación de prueba. El mapa de subsistemas es
 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5; para el inventario completo
-por archivo, véase `docs/codebase_map.json` (generated).
+por archivo, véase el mapa del código.
 
 ## Comparación con seL4
 
 | Característica | seL4 | seLe4n |
 |----------------|------|--------|
-| **ABI de llamadas al sistema** | Llamadas MCS, etiquetas de invocación, cargas de error y de fallo | Las mismas: las once llamadas de seL4-MCS con su numeración, invocaciones elegidas por etiqueta y las cargas de error de seL4; las invocaciones restantes son filas de WS-SX |
+| **ABI de llamadas al sistema** | Llamadas MCS, etiquetas de invocación, cargas de error y de fallo | Las mismas llamadas, numeración e invocaciones elegidas por etiqueta, sujetas fila a fila a seL4 17.0.0 por la tabla de conformidad, y las palabras de carga de error de seL4; la etiqueta de error como código de seL4 y las invocaciones que faltan son filas de WS-SX |
 | **Planificación** | Contextos de planificación MCS con recargas de servidor esporádico | El mismo motor de recargas, con su invariante de conservación y la cota de un presupuesto por ventana (`refill_window_bound`) demostrados; se prevé un CBS jerárquico con raíz EDF (WS-CB) |
 | **Servidores pasivos** | Donación de SchedContext | Donación verificada con el invariante `donationChainAcyclic` |
-| **IPC** | Una cola por endpoint, enlazada a través de los TCB | Una cola de envío y una de recepción por endpoint, ambas enlazadas a través de los TCB con extracción en O(1) desde cualquier posición; tiempos de espera guiados por presupuesto |
-| **Flujo de información** | Partición binaria alto/bajo | Política configurable de N dominios, una frontera de aplicación fijada por `enforcementBoundaryExtended_count`, un teorema de no interferencia por paso, y una pista de auditoría controlada por capacidad para cada desclasificación autorizada |
+| **IPC** | Una cola por endpoint, enlazada a través de los TCB | La misma forma: un anillo de espera por endpoint con el bit de estado de seL4, enlazado a través de los TCB y ordenado por prioridad como en seL4-MCS, con eliminación en O(1) desde cualquier posición y el acuerdo de los enlaces con una cola fantasma demostrado |
+| **Flujo de información** | No interferencia intransitiva entre las particiones de un sistema configurado | Política configurable de N dominios, una frontera de aplicación fijada por `enforcementBoundaryExtended_count`, un teorema de no interferencia por paso y una traza de auditoría controlada por capacidad para cada desclasificación autorizada |
 | **Latencia acotada** | Sin cota WCRT formal | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, demostrada sobre los módulos de vivacidad |
-| **Almacén de objetos** | Objetos en direcciones físicas | Un arreglo indexado por identificador de objeto: una búsqueda o escritura es una celda; los CNodes son arreglos planos de ranuras como en seL4 |
+| **Almacén de objetos** | Objetos en direcciones físicas, en la memoria de su untyped | Un arreglo indexado por identificador de objeto: una búsqueda o escritura es una celda; los CNodes son arreglos planos de ranuras como en seL4; hilos, endpoints, notificaciones, replies, contextos de planificación y CNodes se construyen en el rango de su untyped, y las demás clases siguen en WS-UC |
 | **Mapeo de memoria** | W^X no impuesto por el núcleo | W^X impuesto por marco como invariante; las comprobaciones del tipo de memoria rechazan un alias sin caché de la RAM |
 | **Pruebas** | Isabelle/HOL, sobre el C por refinamiento | Lean 4, junto a las transiciones ejecutables; cero sorry/axiom (recuento en la tabla anterior) |
-| **Plataforma** | HAL a nivel de C | Clase de tipos `PlatformBinding` con contratos de frontera tipados y un HAL en Rust |
+| **Plataforma** | HAL a nivel de C | Clase de tipos `PlatformBinding` con contratos de frontera tipados; una capa de hardware en Rust cuyas instrucciones pasan a Lean (`AArch64Primitives`) |
 
 ## Licencia y atribuciones de terceros
 
