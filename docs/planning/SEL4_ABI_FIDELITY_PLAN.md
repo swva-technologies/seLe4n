@@ -588,7 +588,7 @@ A different answer changes only the rows that cite it.
     shrink and refusing every closure call it cannot resolve. Classes (a),
     (c), (d), (e) and (f) away from the reply-receive chain become a new
     workstream, WS-CK, opening after WS-SX closes
-    ([`REFUSAL_CHECKS_FIRST_PLAN.md`](REFUSAL_CHECKS_FIRST_PLAN.md)).
+    ([`REFUSAL_CHECKS_FIRST_PLAN.md`](../dev_history/planning/REFUSAL_CHECKS_FIRST_PLAN.md)).
     Class (g) is out of scope: the boot runs once. The rows after SX29 are
     renumbered (SX30–SX40 became SX31–SX41).
   - *seL4's order, both ways.* seL4 has no `handleReplyRecv`: ReplyRecv is
@@ -889,7 +889,7 @@ A different answer changes only the rows that cite it.
   guards make the same reads without `invExt`, so their equalities stay
   unconditional. *The owner's ruling (2026-11-26):* `objects.invExt` goes
   into the object table's type, as WS-CK's first row, CK1
-  ([`REFUSAL_CHECKS_FIRST_PLAN.md`](REFUSAL_CHECKS_FIRST_PLAN.md)), on which
+  ([`REFUSAL_CHECKS_FIRST_PLAN.md`](../dev_history/planning/REFUSAL_CHECKS_FIRST_PLAN.md)), on which
   the checks-first rows build. There every checks-first form gets its
   unconditional equality without an in-place guard, and the two arms above
   (the composite's post-leg pop `.error` arm and its reply-leg `.error` arm),
@@ -926,7 +926,7 @@ A different answer changes only the rows that cite it.
   coordinator's ruling (2026-11-26) they are not SX33's work and are listed,
   with the admission design (the two sentinels read on the entry state, the
   pop's commit test read before `endpointReplyOnCore`), in WS-CK's CK2 row
-  (class (d)) in [`REFUSAL_CHECKS_FIRST_PLAN.md`](REFUSAL_CHECKS_FIRST_PLAN.md).
+  (class (d)) in [`REFUSAL_CHECKS_FIRST_PLAN.md`](../dev_history/planning/REFUSAL_CHECKS_FIRST_PLAN.md).
 
 - **D61. SX33 wrapped at its validated pieces; the refusal-carrying
   composite is SX34.** *SX33's measurement and the coordinator's ruling

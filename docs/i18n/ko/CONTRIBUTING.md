@@ -1,6 +1,6 @@
-# seLe4n 기여 가이드
+# seLe4n에 기여하기
 
-seLe4n에 기여해 주셔서 감사합니다. seLe4n은 Lean 4로 작성된 기계 검증 증명(machine-checked proofs)을 갖춘 프로덕션 지향 마이크로커널(microkernel)입니다.
+seLe4n에 기여해 주셔서 감사합니다. seLe4n은 Lean 4로 작성되고 기계로 검증된 증명을 갖춘, 실제 운용을 목표로 하는 마이크로커널입니다.
 
 ---
 
@@ -8,146 +8,86 @@ seLe4n에 기여해 주셔서 감사합니다. seLe4n은 Lean 4로 작성된 기
 
 ---
 
+이 문서는 [CONTRIBUTING.md](../../../CONTRIBUTING.md)의 번역입니다. 내용이 다르면 영어판이 우선합니다.
+
 ## 라이선스
 
-seLe4n은 [GNU General Public License v3.0 이상](../../../LICENSE)에 따라 라이선스가 부여됩니다. 풀 리퀘스트(pull request)를 제출하거나 이 프로젝트에 코드를 기여함으로써, 귀하의 기여물이 동일한 GPL-3.0 이상 라이선스에 따라 라이선스된다는 데 동의하게 됩니다. 또한 귀하가 이 라이선스 하에서 기여물을 제출할 권리가 있음을 인증합니다.
+seLe4n은 [GNU General Public License v3.0 이상](../../../LICENSE)으로 라이선스됩니다. 이 프로젝트에 풀 리퀘스트나 코드를 제출하면, 기여물이 같은 GPL-3.0-or-later 라이선스로 라이선스되는 데 동의하는 것입니다. 또한 이 라이선스로 기여물을 제출할 권리가 있음을 보증하는 것입니다.
 
-예외로 `rust/` 아래의 사용자 공간 크레이트 `sele4n-types`, `sele4n-abi`, `sele4n-sys`와 이에 대한 기여물에는 MIT 라이선스가 적용됩니다.
+예외는 `rust/` 아래의 사용자 공간 크레이트 `sele4n-types`, `sele4n-abi`, `sele4n-sys`입니다. 이들은 MIT 라이선스이며, 이들에 대한 기여는 각 크레이트의 `LICENSE` 파일에 있는 MIT 라이선스로 라이선스됩니다.
 
-## 5분 기여자 경로
+빌드할 때만 쓰는 Rust 의존성은 MIT/Apache-2.0이며, 저작자 표시는 [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md)에 있습니다. 실행 시의 커널 바이너리에는 서드파티 크레이트가 전혀 들어 있지 않습니다.
 
-1. **작업 흐름 + 표준:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-2. **테스트 단계(Testing tiers):** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
+## 5분 기여자 안내
+
+1. **워크플로와 표준:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
+2. **테스트 단계:** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
 3. **CI 정책:** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
-4. **프로젝트 범위 + 작업 스트림:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
-5. **활성 감사 결과:** [`docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md`](../../../docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md)
-6. **작업 스트림 이력:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
+4. **프로젝트 범위와 워크스트림:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
+5. **최신 감사:** [`docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md`](../../../docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md)
+6. **등록된 부채:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
 
 전체 핸드북: [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
 
-## 개발 환경 설정
+## 브랜치 정책
 
-### 필수 조건
+- **`main`에 직접 푸시하지 마세요.** 기능 브랜치를 만들어 푸시하고, 메인테이너가 PR로 병합하게 하세요.
+- 브랜치 하나에는 일관된 작업 하나만 담습니다. 예상보다 커지면 리뷰를 요청하기 전에 나누세요.
+- 워크스트림 ID는 커밋 메시지와 PR 설명에 쓰고, 식별자 이름에는 넣지 않습니다([`CLAUDE.md`](../../../CLAUDE.md)의 "Internal-first naming" 참고).
 
-- **Lean 4 툴체인** (v4.37.1) — `elan`을 통해 관리됩니다
-- **Lake 빌드 시스템** (Lean 툴체인에 포함)
-- **Git** (버전 관리)
-- **ShellCheck** (셸 스크립트 린트용, 선택 사항)
+## pre-commit 훅(필수)
 
-### 설정 단계
-
-```bash
-# 1. 저장소 클론
-git clone https://github.com/swva-technologies/seLe4n.git
-cd seLe4n
-
-# 2. Lean 툴체인 설치 (elan이 없는 경우)
-./scripts/setup_lean_env.sh
-
-# 3. 프로젝트 빌드
-source ~/.elan/env && lake build
-
-# 4. 트레이스 하니스 실행
-lake exe sele4n
-
-# 5. 스모크 테스트 실행
-./scripts/test_smoke.sh
-```
-
-## PR 제출 전 필수 검증
+첫 커밋 전에 pre-commit 훅을 설치하세요:
 
 ```bash
-./scripts/test_smoke.sh     # 최소 게이트 (Tier 0-2)
-./scripts/test_full.sh      # 정리/불변량 변경 시 필수 (Tier 0-3)
+./scripts/install_git_hooks.sh
 ```
 
-### 모듈 빌드 검증 (필수)
+이 훅은 변경된 각 `.lean` 모듈을 `lake build <Module>`로 빌드하고, `sorry`를 들여오는 커밋을 거부합니다. **`--no-verify`로 우회하지 마세요.** 커밋이 막히면 원인을 고치세요.
 
-**`.lean` 파일을 커밋하기 전에**, 해당 모듈이 컴파일되는지 반드시 확인해야 합니다:
+`scripts/setup_lean_env.sh`가 설치 프로그램을 자동으로 실행합니다. CI는 자체 체크아웃에서 `./scripts/install_git_hooks.sh --check`를 실행해 설치 프로그램이 끝까지 실행되었는지 확인하므로, 자동 설치 경로가 망가지면 모든 PR이 실패합니다.
+
+## PR을 열기 전에 필요한 검증
 
 ```bash
-source ~/.elan/env && lake build <Module.Path>
+./scripts/test_smoke.sh     # minimum gate (Tier 0-2)
+./scripts/test_full.sh      # required for theorem/invariant changes (Tier 0-3)
 ```
 
-예를 들어, `SeLe4n/Model/ObjectStore.lean`을 수정한 경우:
+Rust 쪽 변경이라면 Rust 전체 검증도 실행하세요(CI와 `test_smoke.sh`가 실제로 실행하는 것으로, 단순한 워크스페이스 테스트에 더해 `--features std` 테스트, ABI 적합성 테스트 모음, `cargo fmt --check`, 모든 타깃에 대한 clippy를 실행합니다):
 
 ```bash
-lake build SeLe4n.Model.ObjectStore
+./scripts/test_rust.sh
 ```
 
-**`lake build`(기본 대상)만으로는 충분하지 않습니다.** 기본 대상은 `Main.lean`과 테스트 실행 파일에서 도달 가능한 모듈만 빌드합니다. 아직 메인 커널에서 임포트하지 않는 모듈은 증명이 깨져 있어도 `lake build`를 통과합니다.
+ABI나 디코드 계층을 바꿨다면 다음도 실행하세요:
 
-## PR 요구사항
+```bash
+./scripts/test_abi_roundtrip.sh
+./scripts/test_rust_conformance.sh
+```
 
-### 체크리스트
+## 파일 크기 규약(2000줄 상한)
 
-- [ ] 작업 스트림 ID 식별 완료
-- [ ] 범위가 하나의 일관된 슬라이스(coherent slice)로 제한됨
-- [ ] 전이(transitions)가 결정론적(deterministic) — 명시적 성공/실패
-- [ ] 불변량/정리(invariant/theorem) 업데이트가 구현 변경과 쌍을 이룸
-- [ ] `test_smoke.sh` 통과 (최소); 정리 변경 시 `test_full.sh`
-- [ ] 문서가 동일 PR에서 동기화됨
-- [ ] 웹사이트 연결 경로가 이름 변경 또는 삭제되지 않음 (`scripts/website_link_manifest.txt` 참조)
+프로덕션 `.lean` 모듈은 **2000줄** 미만을 유지해야 합니다. 이는 지침이지 검사가 아닙니다. 증명이 많은 여러 모듈이 이를 넘습니다(관리되는 목록은 `docs/agent_guide/LARGE_FILES.md`의 "Known large files"에 있습니다). 분할이 적절할 때는 재내보내기 허브와 하위 모듈로 나눕니다(예: `SeLe4n/Kernel/IPC/Invariant/Structural.lean`, `SeLe4n/Kernel/Capability/Invariant/Preservation.lean`, `SeLe4n/Kernel/Lifecycle/Operations.lean`). 허브 파일은 가져오기와 재내보내기만 하므로, 분할 뒤에도 기존 `import` 문이 그대로 동작합니다.
 
-### 코딩 규칙
+변경으로 파일이 상한을 넘으면 같은 PR에서 분할을 계획하세요. [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)의 WS-AN AN3-C / AN4-F / AN4-G 분할이 절차를 보여 줍니다.
 
-#### sorry/axiom 금지
+`CHANGELOG.md`와 그 밖의 문서·이력 내용은 상한에서 제외됩니다.
 
-프로덕션 증명 표면(proof surface)에서 `sorry`와 `axiom`은 금지됩니다. 추적 대상인 예외는 반드시 `TPI-D*` 어노테이션(annotation)을 포함해야 합니다.
+## PR 요건
 
-#### 결정론적 의미론(Deterministic semantics)
+- 진행하는 워크스트림을 밝히고, 계기가 된 감사나 하위 작업은 커밋 본문에 적습니다. 식별자 이름에는 **넣지 않습니다**.
+- 범위를 일관된 작업 하나로 제한합니다.
+- 상태 전이는 결정적이어야 합니다(성공 또는 실패를 명시).
+- 불변식과 정리의 갱신은 구현 변경과 함께 합니다.
+- 같은 PR에서 문서를 동기화합니다. README, SPEC, GitBook, 변경 기록 항목 파일, 그리고 Lean 소스가 바뀌었다면 지표(`./scripts/sync_documentation_metrics.sh`)입니다.
+- 웹사이트가 링크하는 경로는 `scripts/website_link_manifest.txt`를 갱신하지 않고 이름을 바꾸거나 지우지 마세요(Tier 0이 검사합니다).
+- `SeLe4n/`이나 `Main.lean`에 `sorry` / `axiom` / `native_decide`를 들여오지 마세요.
+- 전체 체크리스트는 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)에 있습니다.
 
-모든 전이(transition)는 명시적인 성공/실패를 반환해야 합니다. 비결정론적 분기(non-deterministic branch)를 절대 도입하지 마십시오.
+## CI 보안 참고(DOC-M08)
 
-#### 타입이 지정된 식별자(Typed identifiers)
+`.github/workflows/`의 CI 워크플로는 `pull_request` 트리거만 사용합니다(`pull_request_target`은 쓰지 않습니다). 이는 의도된 것입니다. `pull_request`는 저장소 비밀에 접근하지 못하는 상태로 PR의 HEAD 커밋에서 워크플로를 실행하므로, 악의적인 PR이 토큰을 빼낼 수 없습니다. 쓰기 권한이 필요한 워크플로(예: 릴리스 태그 지정)는 별도의 보호된 파일에 있으며, 보호된 브랜치로의 `push`에서만 실행되고 사람이 검토합니다.
 
-`ThreadId`, `ObjId`, `CPtr`, `Slot`, `DomainId` 등은 래퍼 구조체(wrapper structure)이며 `Nat` 별칭이 아닙니다. 명시적인 `.toNat`/`.ofNat`를 사용하십시오.
-
-#### Operations/Invariant 분리
-
-각 커널 서브시스템은 전이를 위한 `Operations.lean`과 증명을 위한 `Invariant.lean`으로 분리됩니다. 이 분리를 유지하십시오.
-
-#### 내부 우선 명명(Internal-first naming)
-
-정리/함수/정의 이름은 의미론(semantics)을 기술해야 합니다 (상태 업데이트 형태, 보존된 불변량, 전이 경로). 작업 스트림 ID(`WS-*`, `wsH*` 등)를 식별자 이름에 인코딩하지 마십시오.
-
-## 문서 업데이트
-
-동작, 정리, 또는 작업 스트림 상태를 변경할 때는 동일한 PR에서 다음을 업데이트하십시오:
-
-1. `README.md` — `docs/codebase_map.json`의 메트릭 동기화 (`readme_sync` 키)
-2. `docs/spec/SELE4N_SPEC.md`
-3. `docs/DEVELOPMENT.md`
-4. 영향을 받는 GitBook 챕터 — 정규 루트 문서가 GitBook보다 우선
-5. `docs/CLAIM_EVIDENCE_INDEX.md` (주장이 변경된 경우)
-6. `docs/REGISTERED_DEBT.md` (작업 스트림 상태가 변경된 경우)
-7. `docs/codebase_map.json` 재생성 (Lean 소스가 변경된 경우)
-
-## 테스트 단계
-
-seLe4n은 4단계 검증 시스템을 사용합니다:
-
-| 단계 | 명령어 | 내용 |
-|------|--------|------|
-| **Tier 0+1** | `./scripts/test_fast.sh` | 위생 검사(hygiene) + 빌드 |
-| **Tier 0-2** | `./scripts/test_smoke.sh` | + 트레이스 + 음성 상태 |
-| **Tier 0-3** | `./scripts/test_full.sh` | + 불변량 표면 앵커 + Lean #check |
-| **Tier 0-4** | `./scripts/test_nightly.sh` | + 야간 결정론 |
-
-## 이슈 보고
-
-버그를 보고하거나 기능을 제안할 때는 다음 정보를 포함해 주십시오:
-
-- **seLe4n 버전** (`git describe --tags`)
-- **Lean 툴체인 버전** (`lean --version`)
-- **재현 단계** (해당하는 경우)
-- **예상 동작과 실제 동작**
-
-## 보안 취약점
-
-보안 취약점을 발견한 경우, 공개 이슈 대신 관리자에게 직접 보고해 주십시오. 자세한 내용은 영문 [CONTRIBUTING.md](../../../CONTRIBUTING.md)를 참고하십시오.
-
----
-
-> 이 문서는 [English CONTRIBUTING.md](../../../CONTRIBUTING.md)의 번역입니다.
-> 원문과 번역본 사이에 차이가 있는 경우, 영문 원본이 우선합니다.
+새 워크플로를 추가할 때는 기본으로 `pull_request`를 쓰세요. `pull_request_target`으로 바꾸려면 PR 설명에 기록된 보안 검토가 필요합니다.
