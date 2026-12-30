@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.20` (`lakefile.toml`) |
+| **Package version** | `0.38.21` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -989,7 +989,7 @@ configuration.
   `rpi5RootTaskUntypeds_regions` states its regions **are**
   `rpi5BootRamExtensions v` below their region maps, the last one below the
   record table and the root server's pages too (`untypedExtentsOf`; since
-  `v0.37.18` and `v0.37.31`, the record table since `vUC103`).  `rpi5BootRamExtensions_fit` shows every extension holds its
+  `v0.37.18` and `v0.37.31`, the record table since `v0.38.21`).  `rpi5BootRamExtensions_fit` shows every extension holds its
   map and an untyped beside it, and
   `rpi5RootTaskUntypeds_clear_of_regionMaps` shows no untyped meets a map.
   Every gate holds over every admissible
@@ -8816,7 +8816,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `syscallDispatchCrossCoreStep_retype_region`).  The make-pool builds its
   pool through the same window.
 - **Frame and child-untyped records live in the boot record table**
-  (`vUC103`, WS-UC UC10.3, decision D1 as amended by the owner on 2026-12-29).
+  (`v0.38.21`, WS-UC UC10.3, decision D1 as amended by the owner on 2026-12-29).
   A frame's or a child untyped's bytes are handed out as memory, so its record
   cannot live in them.  The boot reserves one record table directly below the
   root server, one place of `recordPlaceBytes` (64 B) for every object id below
