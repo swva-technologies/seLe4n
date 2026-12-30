@@ -422,12 +422,19 @@ pub const fn sanitise_user_spsr(value: u64) -> u64 {
     value & 0xF000_0000
 }
 
-/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — EL1h (`M = 0b0101`),
-/// DAIF clear, so the idle loop takes the interrupt that ends it.
-pub const IDLE_SPSR: u64 = 0x5;
+/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — the kernel's own level
+/// with its own stack pointer (EL1h, `M = 0b0101`, or EL2h, `M = 0b1001`,
+/// when the kernel runs at EL2 as the host — WS-VZ VZ1.4), DAIF clear, so
+/// the idle loop takes the interrupt that ends it.
+#[inline(always)]
+#[must_use]
+pub fn idle_spsr() -> u64 {
+    crate::registers::kernel_handler_mode()
+}
 
 /// **WS-BP BP7.4: the core's wait when no thread is runnable.**  Entered by
-/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at EL1h with IRQs
+/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at the kernel's level
+/// ([`idle_spsr`]) with IRQs
 /// unmasked, and by a core's own bring-up through [`enter_idle_wait`]; it keeps
 /// no state, so a later restore may replace its frame outright.
 pub extern "C" fn kernel_idle_loop() -> ! {
@@ -620,12 +627,13 @@ pub fn restore_commit_in(
         frame.tpidrro_el0 = word(36);
     } else {
         frame.gprs = [0; 31];
-        // PR #904 (`v0.36.41`): the idle loop runs at EL1, where every PE
+        // PR #904 (`v0.36.41`): the idle loop runs at the kernel's level (EL1h,
+        // or EL2h with the host extensions: `idle_spsr`), where every PE
         // holds SP_EL0 at its fault stack's top (`vectors.S` 0x200 switches to
         // it), so the idle frame carries that value rather than a thread's.
         frame.sp_el0 = idle.sp_el0;
         frame.elr_el1 = idle.pc;
-        frame.spsr_el1 = IDLE_SPSR;
+        frame.spsr_el1 = idle_spsr();
         // The idle loop reads no thread pointer; clearing it leaves no thread's
         // value in the core while it waits.
         frame.tpidr_el0 = 0;
@@ -638,8 +646,8 @@ pub fn restore_commit_in(
 
 /// **PR #904 (`v0.36.41`)**: the top of `core`'s fault stack,
 /// `__fault_stacks_bottom + (core + 1) * FAULT_STACK_SIZE` — the value SP_EL0
-/// holds while the PE runs at EL1 (`boot.S`, `trap.S`'s `set_fault_stack`),
-/// so an idle frame, which resumes at EL1, carries it.  The host has no link
+/// holds while the PE runs at the kernel's level (`boot.S`, `trap.S`'s
+/// `set_fault_stack`), so an idle frame, which resumes there, carries it.  The host has no link
 /// script and answers `0`.
 #[must_use]
 pub fn fault_stack_top(core: usize) -> u64 {
@@ -1659,7 +1667,8 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 /// the full IAR, and preserves the source-CPU bits — the AG5-C sequence).
 /// The dispatch closure routes by INTID:
 ///
-///   * `INTID == TIMER_PPI_ID (30)` →
+///   * `INTID == crate::gic::timer_interrupt_line()` (30 at EL1, 26 at
+///     EL2, WS-VZ VZ1.6) →
 ///     [`crate::timer::per_core_timer_tick_isr`]: records the per-core
 ///     tick, re-arms the per-core comparator, and drives the verified
 ///     Lean per-core scheduler timer tick (`lean_per_core_timer_tick`)
@@ -1723,6 +1732,9 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
     // `build.rs::scan_trap_rs_handle_irq_per_core_intact`.)
     let core_id = crate::per_cpu::current_core_id_from_tpidr();
 
+    // WS-VZ VZ1.6: the timer's line at the level this core runs at (30 at
+    // EL1, 26 at EL2), read once per interrupt, before the acknowledge.
+    let timer_line = crate::gic::timer_interrupt_line();
     crate::gic::dispatch_irq_with_iar(|intid, source_cpu| {
         // WS-SM SM1.I.4 audit-pass-1: record the IRQ dispatch only
         // on the non-spurious / non-out-of-range path (inside the
@@ -1736,7 +1748,7 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
         // misleading for SM5+ scheduler observability that wants to
         // count actual dispatched IRQs.
         let _ = crate::per_cpu_stats::record_irq_dispatch();
-        if intid == crate::gic::TIMER_PPI_ID {
+        if intid == timer_line {
             // WS-SM SM5.D.1: the per-core CNTP timer ISR.  Records the
             // per-core tick, re-arms the per-core comparator, and drives the
             // verified Lean per-core scheduler timer tick
@@ -2319,10 +2331,11 @@ mod tests {
             );
         }
         assert_eq!(frame.gprs, [0; 31]);
-        // PR #904: the idle loop runs at EL1 with SP_EL0 at the fault stack.
+        // PR #904: the idle loop runs at the kernel's level with SP_EL0 at the
+        // fault stack.
         assert_eq!(frame.sp_el0, FAULT_STACK_TOP);
         assert_eq!(frame.elr_el1, 0x8_1234);
-        assert_eq!(frame.spsr_el1, IDLE_SPSR);
+        assert_eq!(frame.spsr_el1, 0x5, "EL1h on the host");
         assert_eq!(frame.tpidr_el0, 0, "an idle core keeps no thread's pointer");
         assert!(take_restored_in(&restored, 0));
     }

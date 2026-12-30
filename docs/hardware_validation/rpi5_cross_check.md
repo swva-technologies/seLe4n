@@ -26,7 +26,7 @@ Constants are verified using one of:
 | 5 | `rpi5MemoryMapForConfig` RAM | `[0, ramSize)` per variant (contiguous from 0 on the BCM2712; the `ramStart`/`ramEnd` pair with `ramEnd = 0xFC000000` was the BCM2711 map until v0.36.2) | *pending* | PENDING | Memory read/write test at both ends; compare the firmware's `/memory@0` account (see plan row BP7.10 — the account withholds the top of the first gigabyte) |
 | 6 | `socPeripheralBase` / `socPeripheralSize` | `[0x10_7C00_0000, +64 MiB)` — the one device region (`peripheralStart`/`peripheralEnd` at `0xFE000000`/`0xFF850000` were the BCM2711's until v0.36.2) | *pending* | PENDING | MMIO access test at both ends of the window |
 | 7 | `gicSpiCount` | `288` | *pending* | PENDING | Read GICD_TYPER ITLinesNumber (the kernel's `init_gic` halts the boot if it reports fewer than 320 lines) |
-| 8 | `timerPpiId` | `30` | *pending* | PENDING | Timer interrupt fires on INTID 30 |
+| 8 | `timerInterruptLineOfField` | `26` at EL2, `30` at EL1 | *pending* | PENDING | The EL2 physical timer (CNTHP) fires on INTID 26 when the kernel stays at EL2 with VHE; the EL1 physical timer on INTID 30 otherwise |
 | 9 | `registerWidth` | `64` | 64 | VERIFIED | ARM64 architecture invariant |
 | 10 | `virtualAddressWidth` | `48` | *pending* | PENDING | Read ID_AA64MMFR0_EL1.PARange |
 | 11 | `physicalAddressWidth` | `40` (the Cortex-A76 TRM r4p1 §B2.58 documents `ID_AA64MMFR0_EL1.PARange = 0b0010`; the `44` this row carried was corrected by the v0.36.2 audit, which also made the HAL derive `TCR_EL1.IPS` from the register) | *pending* | PENDING | Read ID_AA64MMFR0_EL1.PARange (bits [3:0]); expect `0b0010` |

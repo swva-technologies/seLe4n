@@ -470,9 +470,14 @@ Phases run in order, rows in order within a phase.
 
 **Placement beside the other work (the owner's card, 2026-12-29).** VZ2 and
 VZ3.1 are types and a model with no kernel-wide edit, and start at once.
-VZ1.3, VZ1.6 and VZ1.8 land in the hardware layer's interface step, VZ1.7 in
-its primitive step, VZ1.4 just before its entry-and-exit step, and VZ1.5 and
-VZ1.9 in that step, so the one entry is written and tested at EL2 once;
+VZ1.3's model half, VZ1.4, VZ1.6 and VZ1.8 landed together at `v0.38.18`, after
+the hardware layer's primitive step; VZ1.3's second half (the hardware's level
+and host-extension bit recorded in the installed boot state, with the
+deployment install theorems restated) lands next, before the entry-and-exit
+step, so that the entry is written against a state that records the level it
+runs at; VZ1.7 lands with the primitive and shootdown rows it re-reads, and
+VZ1.5 and VZ1.9 in the entry-and-exit step, so the one entry is written and
+tested at EL2 once;
 VZ1.10 follows it (Odo M1). Under the host extensions every native register
 name the kernel uses reaches the EL2 register unchanged, so the layer has no
 build-time level: the level is VZ1.3's boot fact, read by the boot sequence,

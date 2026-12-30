@@ -9,9 +9,11 @@
 //   x1-x3 = reserved (zero)
 //
 // Boot sequence:
-//   0. Trap FP/SIMD at EL0 and EL1 (CPACR_EL1 := 0)
-//   0.5 Reach EL1: the firmware enters at EL2 on the RPi5, so drop to
-//       EL1h (`.L_enter_el1`); an entry at EL3 or any other level halts
+//   0. Reach the kernel's level (`.L_enter_el1`): an EL1 entry stays at
+//       EL1; an EL2 entry (the RPi5 firmware's) stays at EL2 as the host
+//       when the core has the Virtualization Host Extensions and drops to
+//       EL1h when it has not; an entry at EL3 or any other level halts
+//   0.5 Trap FP/SIMD at EL0 and the kernel's level (CPACR_EL1 := 0)
 //   1. Read MPIDR_EL1 — park all cores except core 0
 //   2. Save DTB pointer in callee-saved register (x19)
 //   3. Zero the BSS section
@@ -50,11 +52,14 @@ _start:
     .word   0                       // res5
 .L_image_body:
     // =====================================================================
-    // Step 0: reach EL1 before anything else runs.  The Raspberry Pi 5
-    // firmware enters a 64-bit kernel at EL2; QEMU's `virt` machine enters
-    // at EL1.  `.L_enter_el1` returns at EL1 either way, with x0 (the DTB
-    // pointer) intact and the entry level in x9, or halts this PE if it
-    // was entered at EL3 or an unrecognised level.
+    // Step 0: reach the kernel's level before anything else runs.  The
+    // Raspberry Pi 5 firmware enters a 64-bit kernel at EL2; QEMU's `virt`
+    // machine enters at EL1, or at EL2 with `virtualization=on`.
+    // `.L_enter_el1` returns at EL2 (an EL2 entry on a core with the
+    // Virtualization Host Extensions, HCR_EL2.{E2H,TGE} = {1,1}) or at EL1
+    // (every other entry), with x0 (the DTB pointer) intact and the entry
+    // level in x9, or halts this PE if it was entered at EL3 or an
+    // unrecognised level.
     //
     // It runs FIRST because the FP trap below is written to a register
     // whose NAME depends on the level: at EL2 with HCR_EL2.E2H = 1 an
@@ -63,18 +68,23 @@ _start:
     // architecturally UNKNOWN value — so a write made before the drop
     // could land in the very register `.L_enter_el1` then overwrites,
     // leaving CPACR_EL1 at its UNKNOWN reset value and FP untrapped at
-    // EL1 (the v0.36.2 audit).  `build.rs` (`scan_el1_entry`) requires
+    // EL1 (the v0.36.2 audit).  After the routine E2H is known: 0 at EL1,
+    // 1 at EL2.  `build.rs` (`scan_el1_entry`) requires
     // this call to be the first item of both entries and pins the
     // routine's body.
     // =====================================================================
     bl      .L_enter_el1
 
     // =====================================================================
-    // Step 0.5: trap FP/SIMD at EL0 and EL1 — now at EL1, where
-    // `cpacr_el1` names CPACR_EL1 unconditionally.
+    // Step 0.5: trap FP/SIMD at EL0 and the kernel's level.  At EL1
+    // `cpacr_el1` names CPACR_EL1; at EL2 the routine has set E2H, so it
+    // names CPTR_EL2, whose FPEN field has CPACR_EL1's layout and meaning
+    // for EL0 and EL2 (ARM ARM D19.2.30, D19.2.32) — the same write traps
+    // the same accesses at either level.
     //
     // CPACR_EL1 := 0 sets FPEN (and ZEN / SMEN) to 0b00: every FP, SIMD,
-    // SVE and SME access at EL0 or EL1 traps (ARM ARM D19.2.30).  The
+    // SVE and SME access at EL0 or the kernel's level traps (ARM ARM
+    // D19.2.30; CPTR_EL2.FPEN under E2H, D19.2.32).  The
     // kernel is built FP-free (aarch64-unknown-none-softfloat), so the
     // trap costs it nothing, and a stray FP instruction becomes a halt
     // (`halt_if_kernel_origin`) instead of a silent clobber of the
@@ -220,10 +230,10 @@ _start:
     mov     sp, x0                  // SP = top of kernel stack
 
     // PR #904 (`v0.36.41`): SP_EL0 = this PE's fault stack top (core 0's is
-    // the first slot's top), held there for as long as the PE runs at EL1, so
-    // an EL1-origin synchronous exception or SError — the kernel's own fault,
-    // a stack overflow into the guard page below included — has a stack to
-    // halt on (`vectors.S` switches to it with `msr spsel, #0`).
+    // the first slot's top), held there for as long as the PE runs in the
+    // kernel, so a kernel-origin synchronous exception or SError — the
+    // kernel's own fault, a stack overflow into the guard page below
+    // included — has a stack to halt on (`vectors.S` switches to it with `msr spsel, #0`).
     adrp    x10, __fault_stacks_bottom
     add     x10, x10, :lo12:__fault_stacks_bottom
     add     x10, x10, #0x4000       // + (core 0 + 1) * FAULT_STACK_SIZE
@@ -300,17 +310,19 @@ _start:
 // PSCI HVC path on aarch64 firmware.
 // =========================================================================
 secondary_entry:
-    // Step 0: reach EL1 before anything else runs on this PE.  PSCI
-    // CPU_ON enters the target at the level of the CPU_ON caller
-    // (DEN0022D), which is EL1 once the boot core has dropped, and an EL1
-    // entry leaves this PE's EL2 state to the firmware as it does on the
-    // boot core.  A firmware that enters a secondary at EL2 regardless is
-    // not excluded, so every PE takes the same routine as the boot core —
-    // and takes it first, for the reason `_start`'s Step 0 gives.
+    // Step 0: reach the kernel's level before anything else runs on this
+    // PE.  PSCI CPU_ON enters the target at the level of the CPU_ON
+    // caller (DEN0022D): EL2 when the boot core stayed at EL2, EL1 when it
+    // runs at EL1, and an EL1 entry leaves this PE's EL2 state to the
+    // firmware as it does on the boot core.  Every PE takes the same
+    // routine as the boot core, so a secondary entered at EL2 configures
+    // its own EL2 exactly as the boot core did — and takes it first, for
+    // the reason `_start`'s Step 0 gives.
     // x0 (the PSCI context_id) survives it.
     bl      .L_enter_el1
 
-    // Step 0.5: trap FP/SIMD at EL0 and EL1.  CPACR_EL1 is per-PE and
+    // Step 0.5: trap FP/SIMD at EL0 and the kernel's level.  The
+    // register is per-PE and
     // PSCI CPU_ON gives no guarantee about its value; see `_start`'s
     // Step 0.5.
     msr     cpacr_el1, xzr
@@ -456,28 +468,50 @@ secondary_entry:
     b       .L_secondary_invalid
 
 // =========================================================================
-// WS-BP BP5.5: enter EL1 from whichever level the firmware chose.
+// WS-BP BP5.5 / WS-VZ VZ1.4: reach the kernel's level from whichever
+// level the firmware chose.
 //
 // Called by `bl` as each entry's first action, ahead of the FP prologue (a
 // `cpacr_el1` write at EL2 may denote CPTR_EL2 — see `_start`'s Step 0), with
-// no stack (SP_EL1 is UNKNOWN on an EL2 entry until the caller sets it).
-// Clobbers x9, x10 and x30; preserves every other general register, so
-// x0 — the DTB pointer on `_start`, the PSCI context_id on
-// `secondary_entry` — reaches the caller unchanged.  `eret` writes no
-// general register.  Returns in x9 the CurrentEL value it was entered at
-// (#0x4 or #0x8): once EL2 is vacated nothing can service an `hvc`, so
-// the PSCI conduit depends on it (`psci::select_conduit`).
+// no stack (the stack pointer of the level it returns at is UNKNOWN until
+// the caller sets it).  Clobbers x9, x10 and x30; preserves every other
+// general register, so x0 — the DTB pointer on `_start`, the PSCI
+// context_id on `secondary_entry` — reaches the caller unchanged.  `eret`
+// writes no general register.  Returns in x9 the CurrentEL value it was
+// entered at (#0x4 or #0x8): the PSCI conduit depends on it
+// (`psci::select_conduit`) — an EL1 entry calls the EL2 firmware by `hvc`,
+// an EL2 entry calls EL3 by `smc` whichever level it then runs at.
 //
 // CurrentEL[3:2] is the level (ARM ARM D19.2.29):
-//   0b01 (#0x4) EL1 — return;
-//   0b10 (#0x8) EL2 — configure EL2 for a non-virtualised EL1 and `eret`
-//                     to the caller at EL1h;
+//   0b01 (#0x4) EL1 — return, at EL1;
+//   0b10 (#0x8) EL2 — the registers every EL2 path writes, then:
+//       ID_AA64MMFR1_EL1.VH (bits 11:8) not 0 — the core has the
+//           Virtualization Host Extensions: stay at EL2 as the host
+//           (HCR_EL2.{E2H,TGE} = {1,1}) and return there;
+//       otherwise — configure EL2 for a non-virtualised EL1 and `eret` to
+//           the caller at EL1h;
 //   otherwise       — EL3 (or a value no architecture defines): halt.
-// Interrupts are masked first, at every level: nothing below installs an
-// EL2 vector table, so an exception taken at EL2 here would have nowhere
-// to go.
+// Interrupts are masked first, at every level: nothing below installs a
+// vector table, so an exception taken here would have nowhere to go.
 //
-// What the EL2 path writes, and why each one:
+// Written on every EL2 entry (their layouts do not depend on E2H):
+//   CNTVOFF_EL2 := 0: the virtual counter equals the physical one.  Under
+//                  E2H/TGE the offset is not applied to EL2&0 reads at all
+//                  (ARM ARM D11.1.2); it is zeroed for the EL1 a later
+//                  guest runs at.
+//   VPIDR_EL2 / VMPIDR_EL2 := MIDR_EL1 / MPIDR_EL1: an EL1 read of MIDR or
+//                  MPIDR returns these when EL2 exists, and their reset
+//                  values are UNKNOWN — the core-id check in `_start` and
+//                  every `current_core_id` read depend on the real MPIDR
+//                  when the kernel runs at EL1.  At EL2 the reads return
+//                  the real registers.
+//   MDCR_EL2    := HPMN = PMCR_EL0.N when a PMU is implemented
+//                  (ID_AA64DFR0_EL1.PMUVer not 0 or 0xF), else 0; every
+//                  trap bit 0, so the kernel's PMU (`profiling.rs`) and
+//                  debug accesses are not trapped, and every counter is
+//                  the kernel's at either level.
+//
+// The EL1 path (no host extensions), each register in its non-VHE layout:
 //   HCR_EL2     := RW (bit 31) alone.  EL1 is AArch64; TSC = 0, so an
 //                  EL1 `smc` reaches the EL3 firmware; E2H = 0 (the
 //                  non-VHE layout every register below is written in, made
@@ -493,16 +527,6 @@ secondary_entry:
 //                  are RES1 with the rest.
 //   CNTHCTL_EL2 := EL1PCTEN | EL1PCEN (0x3): EL1 reads the physical counter
 //                  and owns the physical timer (`timer.rs`), untrapped.
-//   CNTVOFF_EL2 := 0: the virtual counter equals the physical one.
-//   VPIDR_EL2 / VMPIDR_EL2 := MIDR_EL1 / MPIDR_EL1: an EL1 read of MIDR or
-//                  MPIDR returns these when EL2 exists, and their reset
-//                  values are UNKNOWN — the core-id check in `_start` and
-//                  every `current_core_id` read depend on the real MPIDR.
-//   MDCR_EL2    := HPMN = PMCR_EL0.N when a PMU is implemented
-//                  (ID_AA64DFR0_EL1.PMUVer not 0 or 0xF), else 0; every
-//                  trap bit 0, so EL1's PMU (`profiling.rs`) and debug
-//                  accesses are not trapped to EL2, and every counter is
-//                  EL1's.
 //   SCTLR_EL1   := 0x30D00800: its RES1 bits, MMU and caches off,
 //                  little-endian (EE = E0E = 0).  Its reset value is
 //                  UNKNOWN on an EL2 entry and the kernel runs with
@@ -512,7 +536,32 @@ secondary_entry:
 //   ELR_EL2     := x30: the `eret` returns to the instruction after the
 //                  caller's `bl`, now at EL1.
 //
-// `build.rs` (`scan_el1_entry`) pins this sequence item for item and
+// The EL2 path (host extensions present), each register in its E2H layout:
+//   HCR_EL2     := E2H (bit 34) | RW (bit 31) | TGE (bit 27).  E2H puts the
+//                  EL2&0 translation regime (two ranges, ASIDs) in place of
+//                  EL2's own and redirects the EL1 register names the
+//                  kernel uses to their EL2 registers (ARM ARM D8.2.30:
+//                  SCTLR, TCR, TTBR0/1, MAIR, VBAR, ESR, ELR, SPSR, FAR,
+//                  CPACR -> CPTR_EL2, CNTKCTL -> CNTHCTL_EL2, the
+//                  physical timer -> CNTHP, INTID 26); TGE routes every
+//                  EL0 exception and every interrupt to EL2 and makes the
+//                  EL1 TLB operations act on the EL2&0 regime.  VM = 0 (no
+//                  stage 2).  The `isb` makes E2H effective before the
+//                  writes below, which are in its layouts.
+//   CPTR_EL2    := 0: FPEN (bits 21:20) = 0b00 traps FP/SIMD at EL0 and
+//                  EL2, as CPACR_EL1 := 0 does at EL1 (the prologue's
+//                  `cpacr_el1` write reaches this register again); ZEN,
+//                  SMEN, TTA, TAM and TCPAC are 0.
+//   CNTHCTL_EL2 := 0: EL0 reads no counter and owns no timer, as
+//                  CNTKCTL_EL1 := 0 says at EL1 (`cpu.rs` writes it again
+//                  through `cntkctl_el1`); the EL2 kernel's own accesses
+//                  are never trapped.
+//   SCTLR_EL2   := 0x30D00800: its E2H-layout RES1 bits, MMU and caches
+//                  off, little-endian, as SCTLR_EL1 above.
+//   No `eret`: the routine returns at EL2 by `ret`.  The kernel sets
+//   VBAR_EL2 through the `vbar_el1` name when it installs its vectors.
+//
+// `build.rs` (`scan_el1_entry`) pins both sequences item for item and
 // refuses a write to any EL2 register anywhere else.
 // =========================================================================
 .L_enter_el1:
@@ -524,13 +573,6 @@ secondary_entry:
 .L_enter_el1_from_el2:
     cmp     x9, #0x8
     b.ne    .L_unsupported_el
-    mov     x9, #0x80000000
-    msr     hcr_el2, x9
-    isb
-    mov     x9, #0x33ff
-    msr     cptr_el2, x9
-    mov     x9, #0x3
-    msr     cnthctl_el2, x9
     msr     cntvoff_el2, xzr
     mrs     x9, midr_el1
     msr     vpidr_el2, x9
@@ -546,6 +588,16 @@ secondary_entry:
     ubfx    x10, x10, #11, #5
 .L_enter_el1_mdcr:
     msr     mdcr_el2, x10
+    mrs     x9, s3_0_c0_c7_1         // ID_AA64MMFR1_EL1 (op0 3, op1 0, CRn 0, CRm 7, op2 1)
+    ubfx    x9, x9, #8, #4
+    cbnz    x9, .L_enter_el1_stay_el2
+    mov     x9, #0x80000000
+    msr     hcr_el2, x9
+    isb
+    mov     x9, #0x33ff
+    msr     cptr_el2, x9
+    mov     x9, #0x3
+    msr     cnthctl_el2, x9
     mov     x9, #0x0800
     movk    x9, #0x30d0, lsl #16
     msr     sctlr_el1, x9
@@ -554,6 +606,19 @@ secondary_entry:
     msr     elr_el2, x30
     mov     x9, #0x8
     eret
+.L_enter_el1_stay_el2:
+    mov     x9, #0x88000000
+    movk    x9, #0x4, lsl #32
+    msr     hcr_el2, x9
+    isb
+    msr     cptr_el2, xzr
+    msr     cnthctl_el2, xzr
+    mov     x9, #0x0800
+    movk    x9, #0x30d0, lsl #16
+    msr     sctlr_el2, x9
+    isb
+    mov     x9, #0x8
+    ret
 
 // Entered at EL3 or an unrecognised level: this kernel neither runs at EL3
 // nor knows how to leave it, so the PE halts here with interrupts masked.

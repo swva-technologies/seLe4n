@@ -142,6 +142,11 @@ for line in lines:
         failures.append(f"the drivers did not run: {line!r}")
 if not any(line.startswith("[smp-test] exercisers: window installed at ") for line in lines):
     failures.append("the exercisers' window was not installed")
+# WS-VZ VZ1.4: both boards enter at EL2 on a core with the host extensions
+# (the Cortex-A76 both boards run here, `QEMU_CPU`), so every driver runs
+# with the kernel at EL2 in the EL2&0 regime: the TLB, shootdown and
+# retired-translation scenarios included.
+require("[boot] Entered at EL2, running at EL2")
 every = ["sgi-round-trip", "kprintln-stress", "tlb-shootdown", "tlb-shootdown-stress"]
 if lean:
     every.append("per-core-stats")

@@ -400,10 +400,6 @@ def rpi5MachineConfig : SeLe4n.MachineConfig :=
 -- ============================================================================
 
 
-/-- ARM Generic Timer PPI (Private Peripheral Interrupt) ID.
-    Non-secure physical timer: INTID 30. -/
-noncomputable def timerPpiId : SeLe4n.Irq := ⟨30⟩
-
 -- ============================================================================
 -- WS-H15b/A-41: MMIO region definitions and disjointness
 -- ============================================================================
@@ -505,7 +501,7 @@ tracks validation status.
 | `timerFrequencyHz` | 54 MHz | RPi5 crystal; CNTFRQ_EL0 | Carried over |
 | `rpi5MachineConfig.physicalAddressWidth` | 40-bit | Cortex-A76 TRM r4p1 §B2.58: `ID_AA64MMFR0_EL1.PARange = 0b0010` (the `44` carried over from AJ3-B was corrected by the v0.36.2 audit; the HAL derives `TCR_EL1.IPS` from the register, BP8.1 reads it back) | Cross-checked |
 | `gicSpiCount` | 288 | `bcm2712.dtsi`: highest wired SPI is `GIC_SPI 276` (UARTA), rounded up to whole 32-line banks; `rpi5_machine` model `num-irq = 320`; checked at boot against `GICD_TYPER.ITLinesNumber` | Cross-checked |
-| `timerPpiId` | 30 | ARM GIC architecture; RPi kernel DTS | Carried over |
+| timer interrupt line | 30 at EL1, 26 at EL2 | Arm Base System Architecture PPI assignment; owned by `Architecture.timerInterruptLineOfField` (WS-VZ VZ1.6), not a board constant | Cross-checked |
 
 **The BCM2712 address-map correction (v0.36.2).**  Until that version this
 table marked `peripheralBaseLow` (`0xFE00_0000`), a UART at `0xFE20_1000`, a
@@ -550,8 +546,7 @@ noncomputable def rpi5DeviceTree : SeLe4n.Platform.DeviceTree :=
     ]
     { distributorBase := gicDistributorBase
       cpuInterfaceBase := gicCpuInterfaceBase
-      spiCount := gicSpiCount
-      timerPpiId := timerPpiId }
+      spiCount := gicSpiCount }
     timerFrequencyHz
     (some uart0Base)
 

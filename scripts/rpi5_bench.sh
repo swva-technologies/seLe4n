@@ -320,7 +320,7 @@ fetch() {
 # SMC conduit the Pi 5's firmware gives it -- what the emulated `raspi5b` boot
 # requires of the same image (`scripts/test_qemu.sh`) -- and every core's
 # readiness and first idle dispatch.
-BOARD_FRAGMENTS=("booting on Raspberry Pi 5 (BCM2712)" "Entered at EL2, running at EL1" "PSCI conduit: Smc")
+BOARD_FRAGMENTS=("booting on Raspberry Pi 5 (BCM2712)" "Entered at EL2, running at EL2" "PSCI conduit: Smc")
 
 # serial_flush: discard whatever the line holds now.  Called with the board
 # off, so nothing a previous powered-on session printed can enter a run's log
@@ -469,7 +469,7 @@ sample_log() {
         fragment=$(echo "${fragment}" | xargs)
         case "${fragment}" in
             "booting on") echo "seLe4n booting on Raspberry Pi 5 (BCM2712)" ;;
-            "[boot] Entered at EL") echo "[boot] Entered at EL2, running at EL1" ;;
+            "[boot] Entered at EL") echo "[boot] Entered at EL2, running at EL2" ;;
             "[boot] PSCI conduit:") echo "[boot] PSCI conduit: Smc" ;;
             "[boot] Lean heap after the library initializer:")
                 echo "${fragment} 12 live allocation(s), 3 of 64 page(s) in use, invariants hold" ;;

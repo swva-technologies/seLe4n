@@ -8,6 +8,7 @@
 -/
 import Std.Data.HashSet
 import SeLe4n.Kernel.Architecture.BootTranslation
+import SeLe4n.Kernel.Architecture.ExceptionLevel
 
 /-!
 # Lean half of the boot-table oracle
@@ -17,7 +18,9 @@ Reads the Rust boot-table oracle's output on stdin
 and holds every entry of every table, for every layout, to
 `BootTranslation.bootTableWord` at the board the output names: each word the
 Rust builder wrote must be the specification's, and every entry it left zero
-must be zero in the specification too.  Prints one line per layout and a
+must be zero in the specification too.  It also holds the HAL's copy of the
+timer's interrupt line, at every level field, to
+`timerInterruptLineOfField` (WS-VZ VZ1.6).  Prints one line per layout and a
 verdict, and exits nonzero on any difference or on any line it cannot read.
 -/
 
@@ -86,6 +89,20 @@ def run (input : String) : IO UInt32 := do
   let some (board, rest) := (match lines with
     | l :: ls => (fields "board" l).map (·, ls)
     | [] => none) | do IO.println "boot-table oracle: FAIL, no board line"; return 1
+  -- WS-VZ VZ1.6: the HAL's timer line at every level field, held to the export.
+  let timers := rest.filterMap fun l => match l.splitOn " " with
+    | ["timer", f, n] => (f.toNat?).bind fun f => (n.toNat?).map (f, ·)
+    | _ => none
+  let rest := rest.filter fun l => !l.startsWith "timer "
+  if (timers.map (·.1)) ≠ [0, 1, 2, 3] then
+    IO.println "boot-table oracle: FAIL, the timer lines do not cover the level fields 0 to 3"
+    return 1
+  for (f, n) in timers do
+    let lean := (SeLe4n.Kernel.Architecture.timerInterruptLineOfField f.toUInt64).toNat
+    if lean ≠ n then
+      IO.println s!"boot-table oracle: FAIL, timer line at level field {f}: Rust {n}, Lean {lean}"
+      return 1
+  IO.println "agree  timer lines at level fields 0 to 3"
   let mut layouts := 0
   let mut failed := 0
   let mut current : Option (String × List UInt64) := none

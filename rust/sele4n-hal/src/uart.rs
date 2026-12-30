@@ -968,7 +968,7 @@ macro_rules! kprint {
 }
 
 /// Print values and a newline to the boot UART, as one line:
-/// `kprintln!("[boot] Entered at EL", el, ", running at EL1")`.
+/// `kprintln!("[boot] Entered at EL", el, ", running at EL", running)`.
 ///
 /// WS-BP BP8.2: the body and its newline under ONE lock acquisition
 /// ([`print_values`]), so on four PEs another core's line cannot land between

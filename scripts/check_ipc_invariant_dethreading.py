@@ -267,10 +267,11 @@ MACHINERY_PINS = {
     # mints no declaration.
     ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "macro_rules"): 1,
     ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "syntax"): 1,
-    # The boot-table audit's two `run_cmd` blocks read the environment (the
-    # planted cases, then the export's compiled closure) and fail the build on
-    # a finding; neither declares anything.
-    ("tests/BootTranslationAudit.lean", "run_cmd"): 2,
+    # The boot-table audit's three `run_cmd` blocks read the environment (the
+    # planted cases, then the boot-table export's compiled closure, then the
+    # timer-line export's) and fail the build on a finding; none declares
+    # anything.
+    ("tests/BootTranslationAudit.lean", "run_cmd"): 3,
     # The compiled-reach gate's planted tactic syntax, a witness that Lean marks
     # compile-time code; it declares a parser and no command.
     ("SeLe4n/Testing/CompiledReachWitnesses.lean", "syntax"): 1,
