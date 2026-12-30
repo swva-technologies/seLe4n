@@ -18,6 +18,7 @@ import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.SpecCopies
 import SeLe4n.Testing.InvariantChecks
+import SeLe4n.Kernel.IPC.CrossCore.Restart
 
 /-!
 # WS-RR RR4.26 — the fault-handling suite
@@ -3018,6 +3019,19 @@ private def runTimeoutConfigureChecks : IO Unit := do
       assertBool "the reply queues the client on core 1 at once"
         (ok && dispatchableOn st2 toClient c1 && !dispatchableOn st2 toClient c0)
 
+/-- The reply object is gone, or names no caller. -/
+private def toReplyUnlinked (st : SystemState) : Bool :=
+  match st.getObject? toReply.toObjId with
+  | some (.reply r) => r.callerCode == 0
+  | some _ => false
+  | none => true
+
+/-- No thread waits on the endpoint. -/
+private def toEpWaitersEmpty (st : SystemState) : Bool :=
+  match st.getObject? toEp with
+  | some (.endpoint ep) => ep.waitHeadCode == 0
+  | _ => false
+
 private def runTimeoutQueuedContextChecks : IO Unit := do
   IO.println "--- §10 timeout faults: the queued context's other operations ---"
   let st := toAfterFault
@@ -3061,8 +3075,58 @@ private def runTimeoutQueuedContextChecks : IO Unit := do
   match del 3 with
   | .error e => assertBool s!"delete the reply object: {repr e}" false
   | .ok s =>
-      assertBool "deleting the reply object leaves the client stopped"
-        (sane s)
+      -- seL4's `reply_remove` then `reply_unlink`: the caller `Inactive`.
+      assertBool "deleting the reply object leaves the client Inactive, its fault cleared"
+        (sane s && threadStateOf s toClient == some .Inactive &&
+          pendingFaultOf s toClient == none && ipcStateOf s toClient == some .ready &&
+          (s.getTcb? toClient).any (·.replyObject.isNone))
+      assertBool "…and no reply link or queue names it"
+        (toReplyUnlinked s && !(s.getTcb? toServer).any (·.pendingReceiveReply.isSome) &&
+          toEpWaitersEmpty s)
+      -- seL4's `restart`: the client resumes, and runs once its refill lands.
+      match SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore s ⟨toClient, by decide⟩ c0 with
+      | .error e => assertBool s!"resume after the reply's deletion: {repr e}" false
+      | .ok (sR, _) =>
+          assertBool "resuming the stopped client restarts it, waiting on its queued refill"
+            (threadStateOf sR toClient == some .Restart && toStrandFree sR &&
+              sR.releaseQueuedAnywhere toSc && !dispatchableOn sR toClient c0)
+          let (sR2, _) := toTickUntilReleased 30 sR
+          assertBool "…and its refill makes it runnable"
+            (dispatchableOn sR2 toClient c0 ||
+              dispatchableOn (perCoreTimerTickTimeoutStep harnessLabelingContext sR2 0).1
+                toClient c0)
+
+/-- The client's Call on the endpoint the server waits on: it lends the server
+its context (seL4-MCS donation on Call). -/
+private def toCallDecoded : SyscallDecodeResult :=
+  { capAddr := SeLe4n.CPtr.ofNat 0,
+    msgInfo := { length := 0, extraCaps := 0, label := 0 },
+    syscallId := .call, msgRegs := #[] }
+
+private def runReplyDeletionLentChecks : IO Unit := do
+  IO.println "--- §10 reply deletion: the lent context back first, then the caller Inactive ---"
+  match dispatchSyscallAsCurrent toCallDecoded toClient c0 (toRunning true) with
+  | .error e => assertBool s!"the client's Call: {repr e}" false
+  | .ok ((), st) =>
+      assertBool "setup: the Call lends the client's context to the server"
+        ((toScOf st).any (·.boundThread == some toServer) &&
+          ipcStateOf st toClient == some (.blockedOnReply toEp))
+      match cspaceDeleteSlotFinalising c0 { cnode := toCn, slot := SeLe4n.Slot.ofNat 3 } st with
+      | .error e => assertBool s!"delete the reply object: {repr e}" false
+      | .ok ((), s) =>
+          assertBool "deleting the reply object returns the lent context to the client"
+            ((toScOf s).any (·.boundThread == some toClient) &&
+              (s.getTcb? toClient).any (·.schedContextBinding == .bound toSc) &&
+              (s.getTcb? toServer).any (·.schedContextBinding == .unbound))
+          assertBool "…and leaves the client Inactive, linked to nothing"
+            (threadStateOf s toClient == some .Inactive && ipcStateOf s toClient == some .ready &&
+              (s.getTcb? toClient).any (·.replyObject.isNone) && toReplyUnlinked s &&
+              !dispatchableOn s toClient c0 && toStrandFree s)
+          match SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore s ⟨toClient, by decide⟩ c0 with
+          | .error e => assertBool s!"resume after the reply's deletion: {repr e}" false
+          | .ok (sR, _) =>
+              assertBool "resuming it queues it at once on its own context"
+                (threadStateOf sR toClient == some .Restart && dispatchableOn sR toClient c0)
 
 def runFaultHandlingChecks : IO Unit := do
   IO.println "WS-RR RR4.26 — Fault handling suite (fault IPC, resume, restart, progress)"
@@ -3098,6 +3162,7 @@ def runFaultHandlingChecks : IO Unit := do
   runTimeoutRefillChecks
   runTimeoutConfigureChecks
   runTimeoutQueuedContextChecks
+  runReplyDeletionLentChecks
   runTraceFixtureCheck
   IO.println "===================================="
 
