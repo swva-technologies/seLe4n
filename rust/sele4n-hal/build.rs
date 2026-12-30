@@ -573,6 +573,10 @@ fn secondary_entry_block_check_status(code: &str) -> Result<(), String> {
 /// (a literal, a register offset), and any call but `.L_enter_el1`; and it
 /// requires the `SCTLR` write before the stack, TPIDR_EL1 or Rust are used.
 /// A new read before translation therefore cannot land without its clean.
+/// `.L_enter_el1` is read from its label to the end of the file, not to its
+/// `ret`: a routine placed after it in `boot.S` that touches memory is
+/// refused here too.  That fails closed; put such a routine before
+/// `.L_enter_el1` rather than widen the window's end.
 fn scan_boot_s_secondary_reads_only_cleaned_words() {
     let path = "src/boot.S";
     let contents = std::fs::read_to_string(path)
