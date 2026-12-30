@@ -5519,7 +5519,7 @@ run_check "INVARIANT" rg -n '^          \(Architecture\.saveCapturedTrapFrame st
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_preserves_ipcInvariantFull($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^theorem saveTrapFrameOnCore_contextMatchesCurrentOnCore($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TrapFrameSaveInvariant.lean
 run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Architecture\.TrapFrameSaveInvariant$' SeLe4n.lean
-run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    let esr = frame\.esr_el1;\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(if \(esr >> 26\) & 0x3f == ESR_EC_SVC64 \{\n        crate::remote_stall::FRAME_KIND_SYSCALL\n    \} else \{\n        crate::remote_stall::FRAME_KIND_EXCEPTION\n    \}\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    let esr = frame\.esr_el1;\n    let from_svc = \(esr >> 26\) & 0x3f == ESR_EC_SVC64;\n([ \t]*\n)*    if from_svc \{\n        frame\.fault_ip = frame\.elr_el1\.wrapping_sub\(4\);\n    \}\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(if from_svc \{\n        crate::remote_stall::FRAME_KIND_SYSCALL\n    \} else \{\n        crate::remote_stall::FRAME_KIND_EXCEPTION\n    \}\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '^pub extern "C" fn handle_irq_per_core\(frame: &mut TrapFrame\) \{\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_EXCEPTION\);\n([ \t]*\n)*    let _in_flight = InFlightFrame::publish\(frame\);\n([ \t]*\n)*    crate::remote_stall::note_kernel_entry\(\);$' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n 'switching away then saves every register the thread trapped with' tests/SmpSwitchToThreadSuite.lean
 # WS-BP BP7.4 (v0.36.17): the caller's result is staged where a switch saves
@@ -9810,9 +9810,8 @@ run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(T
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[35] = frame.fault_ip;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[36] = frame.tpidrro_el0;' rust/sele4n-hal/src/trap.rs
-# The rewind precedes the frame's publication in the synchronous handler, so a
-# core that stalls this one never reads the unrewound FaultIP (PR #1318 review).
-run_check "INVARIANT" rg -n -U -P 'fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{(?:(?!\bfn\b|InFlightFrame::publish)[\s\S])*?frame\.fault_ip = frame\.elr_el1\.wrapping_sub\(4\);(?:(?!\bfn\b)[\s\S])*?InFlightFrame::publish\(frame\)' rust/sele4n-hal/src/trap.rs
+# The rewind itself is held in place, ahead of the frame's publication, by the
+# synchronous handler's entry-sequence anchor (PR #1318 review).
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[34] = frame.tpidr_el0;' rust/sele4n-hal/src/trap.rs
