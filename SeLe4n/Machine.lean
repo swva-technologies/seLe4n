@@ -1185,7 +1185,9 @@ structure MachineState where
       Host Extensions, EL1 otherwise (`Architecture.kernelLevelOf`, the choice
       `boot.S` makes), carried in machine state so the model's interrupt
       dispatch knows which line is the timer's
-      (`Architecture.timerInterruptIdAt`).  Defaults to EL1, the level of every
+      (`Architecture.timerInterruptIdAt`).  The hardware boot records the
+      level it reads off `CurrentEL` when it installs the state
+      (`SystemState.withKernelLevel`).  Defaults to EL1, the level of every
       simulated platform. -/
   kernelLevel : SeLe4n.Kernel.Architecture.ExceptionLevel := .el1
   /-- AG3-G: ARM64 system registers (exception, MMU configuration). -/

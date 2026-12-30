@@ -1870,6 +1870,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.kernelLevelOf_el2,
   ``SeLe4n.Kernel.Architecture.timerInterruptLine_el1,
   ``SeLe4n.Kernel.Architecture.timerInterruptLine_el2,
+  ``SeLe4n.Kernel.Architecture.timerInterruptLine_ofRunningLevelWord,
   -- Odo's need X21: the release kernel window leaves the console's page out.
   ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,

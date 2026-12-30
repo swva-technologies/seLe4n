@@ -1,6 +1,6 @@
-# seLe4n त्वरित प्रारंभ मार्गदर्शिका (Quick Start Guide)
+# त्वरित आरंभ मार्गदर्शिका
 
-यह मार्गदर्शिका आपको seLe4n को शीघ्रता से स्थापित करने, निर्माण करने और चलाने में सहायता करती है। seLe4n एक उत्पादन-उन्मुख सूक्ष्म नाभिक (production-oriented microkernel) है जो Lean 4 में मशीन-जाँचित प्रमाणों (machine-checked proofs) के साथ लिखा गया है।
+यह मार्गदर्शिका एक खाली कंप्यूटर से seLe4n को बनाने, चलाने और परखने तक ले जाती है। seLe4n Lean 4 में लिखा, मशीन-जाँचे प्रमाणों वाला एक माइक्रोकर्नेल है।
 
 ---
 
@@ -8,215 +8,219 @@
 
 ---
 
-## पूर्वापेक्षाएँ (Prerequisites)
+## पूर्वापेक्षाएँ
 
-- **ऑपरेटिंग सिस्टम (Operating System):** Linux (अनुशंसित), macOS, या WSL2
-- **Git:** संस्करण 2.x या नवीनतर
-- **इंटरनेट कनेक्शन:** Lean टूलचेन डाउनलोड के लिए
+- **ऑपरेटिंग सिस्टम:** Linux (अनुशंसित), macOS या Windows पर WSL2
+- **Git** और **Bash**-संगत शेल
+- Lean टूलचेन डाउनलोड करने के लिए **इंटरनेट कनेक्शन**
+- टूलचेन और `.lake/` के अंतर्गत बिल्ड आउटपुट के लिए **खाली डिस्क स्थान**
+- **वैकल्पिक: rustup**, केवल Rust क्रेटों और कर्नेल के लक्ष्य (`aarch64-unknown-none-softfloat`) के लिए
 
-Lean 4 टूलचेन (`elan` और `lake`) स्वचालित रूप से सेटअप स्क्रिप्ट द्वारा स्थापित होते हैं — किसी पूर्व-स्थापना (pre-installation) की आवश्यकता नहीं है।
+> **नोट:** Lean पहले से स्थापित करने की ज़रूरत नहीं। सेटअप स्क्रिप्ट elan स्थापित करती है, और elan वह Lean संस्करण लाता है जो `lean-toolchain` बताता है।
 
-## चरण 1: रिपॉजिटरी क्लोन करें (Clone the Repository)
+## चरण 1: रिपॉज़िटरी क्लोन करें
 
 ```bash
 git clone https://github.com/swva-technologies/seLe4n.git
 cd seLe4n
 ```
 
-## चरण 2: परिवेश स्थापना (Environment Setup)
-
-सेटअप स्क्रिप्ट Lean टूलचेन (`elan`), Lake बिल्ड सिस्टम, और आवश्यक निर्भरताएँ (dependencies) स्थापित करती है:
+## चरण 2: परिवेश सेट करें
 
 ```bash
-# मूल स्थापना (परीक्षण निर्भरताओं के बिना)
-./scripts/setup_lean_env.sh --skip-test-deps
-
-# पूर्ण स्थापना (shellcheck, ripgrep सहित)
 ./scripts/setup_lean_env.sh
 ```
 
-स्थापना के बाद, Lean परिवेश को सक्रिय करें:
+यह स्क्रिप्ट:
+
+- Lean का संस्करण प्रबंधक elan और `lean-toolchain` वाला Lean संस्करण (Lake सहित) स्थापित करती है
+- git का pre-commit हुक (`scripts/install_git_hooks.sh`) स्थापित करती है
+- परीक्षण उपकरण shellcheck और ripgrep स्थापित करती है
+- यदि `PATH` में `rustup` है, तो `rust/rust-toolchain.toml` में तय Rust टूलचेन स्थापित करती है
+
+परीक्षण उपकरणों के बिना:
+
+```bash
+./scripts/setup_lean_env.sh --skip-test-deps
+```
+
+`lake` चलाने वाले हर शेल को पहले यह चाहिए:
 
 ```bash
 source ~/.elan/env
 ```
 
-## चरण 3: परियोजना का निर्माण करें (Build the Project)
+## चरण 3: प्रोजेक्ट बनाएँ
 
 ```bash
-lake build
+source ~/.elan/env && lake build
 ```
 
-यह सभी कर्नेल मॉड्यूल (kernel modules), परीक्षण सुइट्स (test suites), और निष्पादनयोग्य (executables) संकलित करता है। प्रथम निर्माण में कुछ मिनट लग सकते हैं क्योंकि Lean निर्भरताएँ (Lean dependencies) डाउनलोड और संकलित होती हैं।
+`lake build` डिफ़ॉल्ट लक्ष्य बनाता है, यानी वह सब जहाँ तक `Main.lean` और परीक्षण निष्पादन-योग्य पहुँचते हैं। Lean बनाते समय हर प्रमाण जाँचता है; प्रमाण-सतह में कोई `sorry` और कोई `axiom` नहीं है। पहला बिल्ड बाद के वृद्धिशील बिल्डों से काफ़ी अधिक समय लेता है।
 
-### विशिष्ट मॉड्यूल का निर्माण (Building Specific Modules)
-
-यदि आप किसी विशिष्ट मॉड्यूल पर कार्य कर रहे हैं, तो आप केवल उसे निर्मित कर सकते हैं:
+जिस मॉड्यूल तक डिफ़ॉल्ट लक्ष्य नहीं पहुँचते, उसे `lake build` नहीं बनाता। इसलिए किसी `.lean` फ़ाइल को कमिट करने से पहले उसका मॉड्यूल नाम से बनाएँ:
 
 ```bash
 lake build SeLe4n.Kernel.Scheduler.Operations
-lake build SeLe4n.Kernel.IPC.Operations
-lake build SeLe4n.Kernel.Capability.Invariant
 ```
 
-**महत्वपूर्ण:** कमिट करने से पहले सदैव विशिष्ट मॉड्यूल निर्माण सत्यापित करें। डिफ़ॉल्ट `lake build` केवल `Main.lean` से पहुँच योग्य मॉड्यूल बनाता है।
-
-## चरण 4: ट्रेस हार्नेस चलाएँ (Run the Trace Harness)
+## चरण 4: ट्रेस हार्नेस चलाएँ
 
 ```bash
 lake exe sele4n
 ```
 
-यह निष्पादनयोग्य ट्रेस हार्नेस (executable trace harness) चलाता है, जो कर्नेल संक्रमणों (kernel transitions) का प्रदर्शन करता है और प्रमाणित करता है कि सभी अपेक्षित व्यवहार (expected behaviors) सही हैं। आउटपुट `tests/fixtures/main_trace_smoke.expected` से मेल खाना चाहिए।
+हार्नेस शेड्यूलिंग, capability, IPC, जीवनचक्र और सूचना प्रवाह के परिदृश्य कर्नेल से होकर चलाता है। उसका आउटपुट `tests/fixtures/main_trace_smoke.expected` से पंक्ति-दर-पंक्ति मेल खाना चाहिए; टियर 2 यह जाँचता है।
 
-## चरण 5: परीक्षण चलाएँ (Run Tests)
+## चरण 5: परीक्षण चलाएँ
 
-seLe4n एक स्तरित परीक्षण प्रणाली (tiered testing system) का उपयोग करता है:
+परीक्षण टियरों में बँटे हैं; हर टियर पिछले टियरों को शामिल करता है और पहली विफलता पर रुकता है (`--continue` सभी विफलताएँ इकट्ठी करता है)।
 
-### स्तरित परीक्षण (Tiered Tests)
+### टियर 0–1: स्वच्छता और बिल्ड
 
 ```bash
-# टियर 0 + 1: स्वच्छता जाँच + निर्माण
 ./scripts/test_fast.sh
+```
 
-# टियर 0-2: + ट्रेस + नकारात्मक-स्थिति परीक्षण (अनुशंसित न्यूनतम)
+स्वच्छता गेट (नामकरण, संस्करण, वेबसाइट लिंक, स्वयंसिद्ध आदि) और सभी लाइब्रेरियों, सुइटों और गेटों का पूरा बिल्ड।
+
+### टियर 0–2: स्मोक परीक्षण (किसी भी PR से पहले न्यूनतम)
+
+```bash
 ./scripts/test_smoke.sh
+```
 
-# टियर 0-3: + अपरिवर्तनीय सतह एंकर + Lean #check शुद्धता
+इसमें ट्रेस, नियतत्व, नकारात्मक-अवस्था सुइट, होस्ट पर Rust परीक्षण और टिकट लॉक व बूट तालिकाओं के ओरेकल जुड़ते हैं।
+
+### टियर 0–3: पूर्ण परीक्षण
+
+```bash
 ./scripts/test_full.sh
+```
 
-# टियर 0-4: रात्रिकालीन नियतिवाद परीक्षण
+इसमें अपरिवर्तनीय एंकर जुड़ते हैं। प्रमेय, अपरिवर्तनीय या टियर 3 एंकर बदलने पर ज़रूरी।
+
+### टियर 0–4: रात्रिकालीन परीक्षण
+
+```bash
 NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh
 ```
 
-### कब कौन सा परीक्षण चलाएँ (When to Run Which Test)
+इसमें QEMU के अंतर्गत SMP स्वीकृति और रात्रिकालीन उम्मीदवार जुड़ते हैं।
 
-| परिस्थिति | न्यूनतम परीक्षण |
-|-----------|----------------|
-| कोई भी PR प्रस्तुत करने से पहले | `test_smoke.sh` |
-| प्रमेय (theorem) या अपरिवर्तनीय (invariant) बदलने पर | `test_full.sh` |
-| दस्तावेज़ीकरण एंकर बदलने पर | `test_full.sh` |
-| नियमित विकास (regular development) | `test_fast.sh` |
-
-## चरण 6: प्री-कमिट हुक स्थापित करें (Install Pre-commit Hook)
+### Rust और कर्नेल का लक्ष्य
 
 ```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
+./scripts/test_rust.sh
+./scripts/test_aarch64_cross_build.sh
 ```
 
-यह हुक (hook) प्रत्येक कमिट से पहले स्वचालित रूप से:
-- संशोधित `.lean` फ़ाइलों के मॉड्यूल निर्माण का सत्यापन करता है
-- स्टेज की गई सामग्री में `sorry` की जाँच करता है
-- विफलता पर कमिट को अवरोधित करता है
+`test_rust.sh` होस्ट पर क्रेट बनाता और परखता है (fmt और clippy सहित); `test_aarch64_cross_build.sh` कर्नेल के असली लक्ष्य के लिए बनाता है। `rust/` के अंतर्गत किसी भी बदलाव के बाद दोनों चलाएँ: होस्ट बिल्ड हर `#[cfg(target_arch = "aarch64")]` ब्लॉक को छोड़ देता है।
 
-## परियोजना संरचना अवलोकन (Project Structure Overview)
+## प्रोजेक्ट संरचना
 
-```
-seLe4n/
-├── SeLe4n/                    # मुख्य कर्नेल स्रोत कोड (main kernel source)
-│   ├── Prelude.lean           # प्रकारित पहचानकर्ता (typed identifiers), मोनैड आधार
-│   ├── Machine.lean           # मशीन स्थिति आदिम (machine state primitives)
-│   ├── Model/                 # कर्नेल ऑब्जेक्ट और स्थिति प्रतिनिधित्व (state representation)
-│   ├── Kernel/                # कर्नेल उपप्रणालियाँ (subsystems)
-│   │   ├── Scheduler/         # शेड्यूलर (EDF + प्राथमिकता)
-│   │   ├── Capability/        # क्षमता स्थान (CSpace) संचालन
-│   │   ├── IPC/               # अंतर-प्रक्रिया संचार (inter-process communication)
-│   │   ├── Lifecycle/         # ऑब्जेक्ट जीवनचक्र (object lifecycle)
-│   │   ├── Service/           # सेवा समन्वय (service orchestration)
-│   │   ├── InformationFlow/   # सूचना प्रवाह नियंत्रण (information flow control)
-│   │   ├── Architecture/      # VSpace, रजिस्टर डिकोड
-│   │   ├── CrossSubsystem.lean # क्रॉस-उपप्रणाली अपरिवर्तनीय
-│   │   └── API.lean           # एकीकृत सार्वजनिक API
-│   ├── Platform/              # प्लेटफ़ॉर्म बाइंडिंग (Sim, RPi5)
-│   └── Testing/               # परीक्षण हार्नेस (test harness)
-├── tests/                     # परीक्षण सुइट्स और फिक्सचर
-├── Main.lean                  # निष्पादनयोग्य प्रवेश बिंदु (executable entry point)
-├── docs/                      # दस्तावेज़ीकरण
-└── scripts/                   # निर्माण और सत्यापन स्क्रिप्ट
-```
+| पथ | सामग्री |
+|---|---|
+| `SeLe4n/Prelude.lean` | टाइप किए पहचानकर्ता, कर्नेल मोनाड |
+| `SeLe4n/Machine.lean` | मशीन-अवस्था के मूल तत्व |
+| `SeLe4n/Model/` | ऑब्जेक्ट प्रकार, सिस्टम अवस्था, ऑब्जेक्ट स्टोर, बूट बिल्डर |
+| `SeLe4n/Kernel/Scheduler/` | शेड्यूलर संक्रमण, प्रति-प्राथमिकता रन कतारें, जीवंतता |
+| `SeLe4n/Kernel/SchedContext/` | शेड्यूलिंग संदर्भ: बजट, रीफ़िल, रिलीज़ कतारें |
+| `SeLe4n/Kernel/Capability/` | CSpace: खोज, mint, प्रतिलिपि, स्थानांतरण, विलोपन, निरसन |
+| `SeLe4n/Kernel/IPC/` | एंडपॉइंट और सूचना IPC, प्रतीक्षा वलय, capability स्थानांतरण |
+| `SeLe4n/Kernel/Lifecycle/` | थ्रेड निलंबन और पुनरारंभ, retype, सफ़ाई |
+| `SeLe4n/Kernel/Architecture/` | ARM64 पेज टेबल, अपवाद, इंटरप्ट, TLB और कैश, रजिस्टर व सिस्टम कॉल डिकोड |
+| `SeLe4n/Kernel/InformationFlow/` | सुरक्षा लेबल, प्रक्षेपण, अहस्तक्षेप |
+| `SeLe4n/Kernel/Concurrency/` | लॉक, मेमोरी मॉडल, SMP मान्यताएँ |
+| `SeLe4n/Kernel/API.lean` | कर्नेल का सार्वजनिक इंटरफ़ेस और सिस्टम कॉल प्रेषण |
+| `SeLe4n/Platform/` | प्लेटफ़ॉर्म अनुबंध, बूट, Raspberry Pi 5 और QEMU `virt` बाइंडिंग, Lean↔Rust सेतु |
+| `SeLe4n/Testing/` | परीक्षण हार्नेस और अवस्था बिल्डर |
+| `tests/` | निष्पादन-योग्य परीक्षण सुइट और फ़िक्स्चर |
+| `rust/` | कर्नेल की हार्डवेयर परत, Lean रनटाइम, उपयोगकर्ता-स्थान क्रेट |
 
-## सामान्य कार्यप्रवाह (Common Workflows)
+फ़ाइल सिस्टम ही प्रामाणिक सूची है; पूरा मानचित्र [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5 में है।
 
-### नई सुविधा विकसित करना (Developing a New Feature)
+### Operations/Invariant विभाजन
+
+हर कर्नेल उपप्रणाली निष्पादन-योग्य संक्रमणों (`Operations.lean`) को उनके मशीन-जाँचे संरक्षण प्रमाणों (`Invariant.lean`) से अलग रखती है। दोनों में से कोई भी फ़ाइल ऐसा नोड हो सकती है जो केवल उसी नाम की निर्देशिका के उप-मॉड्यूल आयात करे।
+
+## संपादक सेटअप
+
+### VS Code
+
+1. [Lean 4 एक्सटेंशन](https://marketplace.visualstudio.com/items?itemName=leanprover.lean4) स्थापित करें
+2. VS Code में प्रोजेक्ट निर्देशिका खोलें
+3. एक्सटेंशन `lean-toolchain` से टूलचेन पढ़ता है और InfoView में प्रमाण-अवस्थाएँ दिखाता है
+
+### Neovim
+
+Neovim के लिए मिलती-जुलती सुविधाओं वाला [lean.nvim](https://github.com/Julian/lean.nvim) है।
+
+## pre-commit हुक
+
+सेटअप स्क्रिप्ट हुक स्थापित करती है। हाथ से, और जाँचने के लिए:
 
 ```bash
-# 1. नई शाखा बनाएँ
-git checkout -b feature/my-feature
-
-# 2. परिवर्तन करें
-# ... अपनी .lean फ़ाइलें संपादित करें ...
-
-# 3. विशिष्ट मॉड्यूल का निर्माण सत्यापित करें
-source ~/.elan/env && lake build SeLe4n.Kernel.MyModule
-
-# 4. परीक्षण चलाएँ
-./scripts/test_smoke.sh
-
-# 5. कमिट और PR प्रस्तुत करें
-git add <modified-files>
-git commit -m "विवरणात्मक कमिट संदेश"
+./scripts/install_git_hooks.sh
+./scripts/install_git_hooks.sh --check
 ```
 
-### प्रमाण डिबगिंग (Debugging Proofs)
+हुक:
 
-यदि कोई प्रमाण (proof) विफल हो रहा है:
+1. हर स्टेज की गई `.lean` मॉड्यूल को `lake build <Module.Path>` से बनाता है
+2. स्टेज की गई सामग्री में `sorry` अस्वीकार करता है
+3. **git इंडेक्स** पर नामकरण गेट चलाता है (पहले स्टेज करें, फिर टियर 0 चलाएँ)
+4. संस्करण वाली फ़ाइल स्टेज होने पर संस्करण-मेल जाँचता है
 
-```bash
-# विशिष्ट मॉड्यूल बनाएँ और त्रुटियाँ देखें
-lake build SeLe4n.Kernel.Capability.Invariant 2>&1 | head -50
+इसे कभी `--no-verify` से न टालें।
 
-# पूर्ण निर्माण लॉग के लिए
-lake build 2>&1 > /tmp/build.log
-```
+## अगले कदम
 
-### कोडबेस मानचित्र पुनः उत्पन्न करना (Regenerating the Codebase Map)
+1. **अवलोकन** — [README](README.md): आर्किटेक्चर, वर्तमान स्थिति और seL4 से तुलना
+2. **कार्यप्रवाह** — [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md): आदेश, नियम और PR जाँच-सूची
+3. **पुस्तिका** — [`docs/gitbook/README.md`](../../../docs/gitbook/README.md): आर्किटेक्चर, प्रमाण और हार्डवेयर तक का रास्ता
+4. **योगदान** — [योगदान मार्गदर्शिका](CONTRIBUTING.md)
 
-```bash
-./scripts/generate_codebase_map.py --pretty           # पुनः उत्पन्न करें
-```
+## सामान्य समस्याएँ
 
-## सहायता और संसाधन (Help and Resources)
-
-| संसाधन | विवरण |
-|--------|-------|
-| [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) | विस्तृत विकास मार्गदर्शिका |
-| [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) | पूर्ण परियोजना पुस्तिका (handbook) |
-| [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) | परियोजना विशिष्टता (specification) |
-| [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md) | परीक्षण ढाँचा (testing framework) योजना |
-| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) | योगदान दिशानिर्देश (contribution guidelines) |
-
-## समस्या निवारण (Troubleshooting)
-
-### Lean टूलचेन स्थापित नहीं हो रहा (Lean Toolchain Not Installing)
+### `elan` या `lake` नहीं मिलता
 
 ```bash
-# elan को मैन्युअली स्थापित करें
-curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh
 source ~/.elan/env
-
-# सही संस्करण सत्यापित करें
-lean --version   # v4.37.1 दिखना चाहिए
-lake --version
 ```
 
-### निर्माण विफलताएँ (Build Failures)
+यह पंक्ति `~/.bashrc` या `~/.zshrc` में जोड़ें, ताकि हर नए शेल में रहे।
+
+### गलत Lean संस्करण
 
 ```bash
-# निर्भरताएँ ताज़ा करें
-lake update
-
-# स्वच्छ निर्माण
-lake clean && lake build
+elan show
 ```
 
-### परीक्षण विफलताएँ (Test Failures)
+सक्रिय टूलचेन वही होनी चाहिए जो `lean-toolchain` बताता है। यदि नहीं:
 
 ```bash
-# ट्रेस आउटपुट सत्यापित करें
-lake exe sele4n > /tmp/actual_output.txt
-diff tests/fixtures/main_trace_smoke.expected /tmp/actual_output.txt
+elan override set "$(cat lean-toolchain)"
 ```
+
+### ब्रांच बदलने के बाद बिल्ड विफल होता है
+
+```bash
+lake clean
+lake build
+```
+
+यह `.lake/build` के अंतर्गत बिल्ड आउटपुट हटाकर फिर से बनाता है।
+
+### Rust लक्ष्य नहीं है
+
+```bash
+cd rust
+rustup target add aarch64-unknown-none-softfloat
+```
+
+`rust/rust-toolchain.toml` केवल `rust/` के भीतर लागू होता है; cargo वहीं से चलाएँ, कभी मूल निर्देशिका से `--manifest-path` के साथ नहीं।
 
 ---
 
-> यह दस्तावेज़ [English README](../../../README.md) के त्वरित प्रारंभ अनुभाग का विस्तारित हिन्दी अनुवाद है।
+> यह दस्तावेज़ [अंग्रेज़ी README](../../../README.md#quick-start) के त्वरित आरंभ और [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) के अंशों का अनुवाद है। अंतर होने पर अंग्रेज़ी संस्करण मान्य है।

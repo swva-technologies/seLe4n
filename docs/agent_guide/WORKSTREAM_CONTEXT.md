@@ -651,9 +651,8 @@ works on, as the delete loop does.
 
 Since `v0.38.18` the kernel stays at EL2 with the host extensions on a core that
 has them (VZ1.4, VZ1.6, VZ1.8; an EL1 entry or a core without them keeps the
-drop to EL1), and its timer line has one owner in Lean; the installed boot
-state still records EL1, which VZ1.3's second half corrects before the entry
-and exit are rewritten.  It has no guest address space, virtual CPU,
+drop to EL1), and its timer line has one owner in Lean; since `v0.38.19` the
+installed boot state records the level the kernel runs at (VZ1.3).  It has no guest address space, virtual CPU,
 world switch, virtual interrupt interface or guest exit. WS-VZ adds exactly
 the surface the Odo virtual machine monitor needs from the kernel (Odo's
 WS-VM phases VM5–VM9 and rows VM19.2–VM19.4): VZ1 keeps the kernel at EL2 with

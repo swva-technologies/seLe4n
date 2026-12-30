@@ -1,6 +1,6 @@
-# seLe4n 빠른 시작 가이드
+# 빠른 시작 안내서
 
-이 가이드는 seLe4n 개발 환경을 설정하고, 프로젝트를 빌드하며, 검증 스위트를 실행하는 방법을 안내합니다.
+이 안내서는 빈 컴퓨터에서 시작해 seLe4n을 빌드하고 실행하고 테스트하기까지를 안내합니다. seLe4n은 Lean 4로 작성되고 기계로 검사된 증명을 갖춘 마이크로커널입니다.
 
 ---
 
@@ -8,210 +8,219 @@
 
 ---
 
-## 필수 조건
+## 사전 요구 사항
 
-### 시스템 요구사항
+- **운영 체제:** Linux(권장), macOS 또는 Windows의 WSL2
+- **Git**과 **Bash** 호환 셸
+- Lean 툴체인을 내려받기 위한 **인터넷 연결**
+- 툴체인과 `.lake/` 아래 빌드 출력을 위한 **여유 디스크 공간**
+- **선택: rustup**, Rust 크레이트와 커널의 대상(`aarch64-unknown-none-softfloat`)에만 필요
 
-- **운영체제**: Linux (권장), macOS
-- **메모리**: 최소 8GB RAM (Lean 빌드에 필요)
-- **디스크**: 최소 5GB 여유 공간
-- **Git**: 버전 관리를 위해 필요
+> **참고:** Lean을 미리 설치할 필요는 없습니다. 설정 스크립트가 elan을 설치하고, elan이 `lean-toolchain`에 적힌 Lean 버전을 가져옵니다.
 
-### 소프트웨어 의존성
-
-| 소프트웨어 | 버전 | 용도 |
-|-----------|------|------|
-| **Lean 4** | v4.37.1 | 핵심 언어 및 증명 검사기(proof checker) |
-| **Lake** | 0.18.6 | 빌드 시스템 |
-| **elan** | 최신 | Lean 툴체인 관리자 |
-| **ShellCheck** | 최신 (선택) | 셸 스크립트 린트(lint) |
-| **ripgrep** | 최신 (선택) | 테스트 하니스에서 사용 |
-
-## 설치 및 설정
-
-### 1단계: 저장소 클론
+## 1단계: 저장소 복제
 
 ```bash
 git clone https://github.com/swva-technologies/seLe4n.git
 cd seLe4n
 ```
 
-### 2단계: Lean 툴체인 설치
-
-seLe4n은 환경 설정을 자동화하는 설정 스크립트를 제공합니다:
+## 2단계: 환경 설정
 
 ```bash
-# 기본 설치 (빌드 의존성만)
-./scripts/setup_lean_env.sh --skip-test-deps
-
-# 전체 설치 (테스트 의존성 포함: shellcheck, ripgrep)
 ./scripts/setup_lean_env.sh
 ```
 
-이 스크립트는 다음을 수행합니다:
-- `elan`이 설치되어 있지 않으면 설치합니다
-- 프로젝트에 필요한 Lean 툴체인(v4.37.1)을 설치합니다
-- 필요한 환경 변수를 설정합니다
+이 스크립트는:
 
-### 3단계: 프로젝트 빌드
+- Lean 버전 관리자 elan과 `lean-toolchain`의 Lean 버전(Lake 포함)을 설치합니다
+- git의 pre-commit 훅(`scripts/install_git_hooks.sh`)을 설치합니다
+- 테스트 도구 shellcheck와 ripgrep을 설치합니다
+- `PATH`에 `rustup`이 있으면 `rust/rust-toolchain.toml`이 고정한 Rust 툴체인을 설치합니다
+
+테스트 도구 없이:
+
+```bash
+./scripts/setup_lean_env.sh --skip-test-deps
+```
+
+`lake`를 실행하는 모든 셸에서 먼저 다음이 필요합니다:
+
+```bash
+source ~/.elan/env
+```
+
+## 3단계: 프로젝트 빌드
 
 ```bash
 source ~/.elan/env && lake build
 ```
 
-첫 빌드는 의존성을 다운로드하고 전체 프로젝트를 컴파일하므로 몇 분이 소요될 수 있습니다. 이후 빌드는 증분(incremental) 빌드로 훨씬 빠릅니다.
+`lake build`는 기본 대상, 즉 `Main.lean`과 테스트 실행 파일이 닿는 모든 것을 빌드합니다. Lean은 빌드하면서 모든 증명을 검사하며, 증명 영역에는 `sorry`도 `axiom`도 없습니다. 첫 빌드는 이후의 증분 빌드보다 훨씬 오래 걸립니다.
 
-### 4단계: 트레이스 하니스 실행
+기본 대상이 닿지 않는 모듈은 `lake build`가 빌드하지 않습니다. 그러니 `.lean` 파일을 커밋하기 전에 그 모듈을 이름으로 빌드하세요:
+
+```bash
+lake build SeLe4n.Kernel.Scheduler.Operations
+```
+
+## 4단계: 트레이스 하니스 실행
 
 ```bash
 lake exe sele4n
 ```
 
-이 명령은 커널 전이(kernel transitions)의 실행 가능한 트레이스를 실행합니다. 출력은 `tests/fixtures/main_trace_smoke.expected`의 예상 결과와 일치해야 합니다.
+하니스는 스케줄링, capability, IPC, 생명 주기, 정보 흐름 시나리오를 커널에 통과시킵니다. 출력은 `tests/fixtures/main_trace_smoke.expected`와 한 줄씩 같아야 하며, Tier 2가 이를 검사합니다.
 
-### 5단계: 검증 스위트 실행
+## 5단계: 테스트 실행
 
-```bash
-./scripts/test_smoke.sh
-```
+테스트는 단계(Tier)로 나뉩니다. 각 단계는 앞의 단계를 포함하며 첫 실패에서 멈춥니다(`--continue`는 모든 실패를 모읍니다).
 
-이것은 PR 제출 전 필수 최소 검증입니다. 위생 검사, 빌드, 트레이스 검증, 음성 상태 테스트를 포함합니다.
-
-## 검증 명령어 상세
-
-seLe4n은 단계별(tiered) 검증 시스템을 사용합니다. 각 단계는 이전 단계를 포함합니다:
-
-### Tier 0+1: 빠른 검증
+### Tier 0–1: 위생 검사와 빌드
 
 ```bash
 ./scripts/test_fast.sh
 ```
 
-- 위생 검사(hygiene checks): 코드 스타일, `sorry`/`axiom` 부재 확인
-- 전체 빌드: 모든 모듈이 컴파일되는지 확인
-- 의미론적 증명 깊이(semantic proof depth) L-08 검증
+위생 게이트(이름, 버전, 웹사이트 링크, 공리 등)와 모든 라이브러리, 스위트, 게이트의 전체 빌드.
 
-### Tier 0-2: 스모크 테스트
+### Tier 0–2: 스모크 테스트(PR 전 최소 요건)
 
 ```bash
 ./scripts/test_smoke.sh
 ```
 
-- Tier 0+1의 모든 검증 포함
-- 트레이스 하니스(trace harness) 출력 비교
-- 음성 상태 테스트(negative-state tests): 잘못된 입력이 올바르게 거부되는지 확인
+트레이스, 결정성, 부정 상태 스위트, 호스트의 Rust 테스트, 티켓 락과 부트 테이블 오라클이 더해집니다.
 
-### Tier 0-3: 전체 테스트
+### Tier 0–3: 전체 테스트
 
 ```bash
 ./scripts/test_full.sh
 ```
 
-- Tier 0-2의 모든 검증 포함
-- 불변량 표면 앵커(invariant surface anchors) 검증
-- Lean `#check` 정확성 검증
-- **정리(theorem), 불변량(invariant), 또는 문서 앵커를 변경할 때 필수**
+불변식 앵커가 더해집니다. 정리, 불변식, Tier 3 앵커를 바꿀 때 필요합니다.
 
-### Tier 0-4: 야간 테스트
+### Tier 0–4: 야간 테스트
 
 ```bash
 NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh
 ```
 
-- Tier 0-3의 모든 검증 포함
-- 결정론(determinism) 검증
-- 실험적 테스트 포함
+QEMU에서의 SMP 수용 검사와 야간 후보가 더해집니다.
 
-## 개별 모듈 빌드
-
-특정 모듈만 빌드하려면 모듈 경로를 지정합니다:
+### Rust와 커널의 대상
 
 ```bash
-source ~/.elan/env && lake build <Module.Path>
+./scripts/test_rust.sh
+./scripts/test_aarch64_cross_build.sh
 ```
 
-예시:
+`test_rust.sh`는 호스트에서 크레이트를 빌드하고 테스트하며(fmt와 clippy 포함), `test_aarch64_cross_build.sh`는 커널의 실제 대상용으로 빌드합니다. `rust/` 아래를 바꾼 뒤에는 둘 다 실행하세요. 호스트 빌드는 모든 `#[cfg(target_arch = "aarch64")]` 블록을 빼 버립니다.
+
+## 프로젝트 구조
+
+| 경로 | 내용 |
+|---|---|
+| `SeLe4n/Prelude.lean` | 타입이 있는 식별자, 커널 모나드 |
+| `SeLe4n/Machine.lean` | 기계 상태 프리미티브 |
+| `SeLe4n/Model/` | 객체 타입, 시스템 상태, 객체 저장소, 부트 빌더 |
+| `SeLe4n/Kernel/Scheduler/` | 스케줄러 전이, 우선순위별 실행 큐, 활성 |
+| `SeLe4n/Kernel/SchedContext/` | 스케줄링 컨텍스트: 예산, 리필, 해제 큐 |
+| `SeLe4n/Kernel/Capability/` | CSpace: 조회, mint, 복사, 이동, 삭제, 취소 |
+| `SeLe4n/Kernel/IPC/` | 엔드포인트와 알림 IPC, 대기 링, capability 전달 |
+| `SeLe4n/Kernel/Lifecycle/` | 스레드 일시 중지와 재개, retype, 정리 |
+| `SeLe4n/Kernel/Architecture/` | ARM64 페이지 테이블, 예외, 인터럽트, TLB와 캐시, 레지스터와 시스템 콜 해독 |
+| `SeLe4n/Kernel/InformationFlow/` | 보안 레이블, 투영, 비간섭 |
+| `SeLe4n/Kernel/Concurrency/` | 락, 메모리 모델, SMP 가정 |
+| `SeLe4n/Kernel/API.lean` | 커널 공개 인터페이스와 시스템 콜 분배 |
+| `SeLe4n/Platform/` | 플랫폼 계약, 부팅, Raspberry Pi 5와 QEMU `virt` 바인딩, Lean↔Rust 브리지 |
+| `SeLe4n/Testing/` | 테스트 하니스와 상태 빌더 |
+| `tests/` | 실행 가능한 테스트 스위트와 픽스처 |
+| `rust/` | 커널의 하드웨어 계층, Lean 런타임, 사용자 공간 크레이트 |
+
+파일 시스템이 공식 목록입니다. 전체 지도는 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5에 있습니다.
+
+### Operations/Invariant 분리
+
+각 커널 서브시스템은 실행 가능한 전이(`Operations.lean`)와 기계로 검사된 보존 증명(`Invariant.lean`)을 나눕니다. 두 파일 모두 같은 이름의 디렉터리에 있는 하위 모듈을 가져오기만 하는 노드일 수 있습니다.
+
+## 편집기 설정
+
+### VS Code
+
+1. [Lean 4 확장](https://marketplace.visualstudio.com/items?itemName=leanprover.lean4)을 설치합니다
+2. VS Code에서 프로젝트 디렉터리를 엽니다
+3. 확장은 `lean-toolchain`에서 툴체인을 읽고 InfoView에 증명 상태를 보여 줍니다
+
+### Neovim
+
+Neovim에는 비슷한 기능을 가진 [lean.nvim](https://github.com/Julian/lean.nvim)이 있습니다.
+
+## pre-commit 훅
+
+설정 스크립트가 훅을 설치합니다. 직접 설치하고 확인하려면:
 
 ```bash
-# 스케줄러 모듈 빌드
-lake build SeLe4n.Kernel.Scheduler.Operations
-
-# IPC 모듈 빌드
-lake build SeLe4n.Kernel.IPC.Operations
-
-# 객체 저장소 빌드
-lake build SeLe4n.Model.ObjectStore
-
-# 능력(Capability) 불변량 빌드
-lake build SeLe4n.Kernel.Capability.Invariant
+./scripts/install_git_hooks.sh
+./scripts/install_git_hooks.sh --check
 ```
 
-**중요:** `lake build`(기본 대상)은 `Main.lean`에서 도달 가능한 모듈만 빌드합니다. 새로운 모듈이나 아직 메인 커널에 통합되지 않은 모듈은 반드시 명시적 모듈 경로로 빌드해야 합니다.
+훅은:
 
-## Pre-commit 훅 설치
+1. 스테이징된 모든 `.lean` 모듈을 `lake build <Module.Path>`로 빌드합니다
+2. 스테이징된 내용의 `sorry`를 거부합니다
+3. **git 인덱스**를 대상으로 이름 게이트를 실행합니다(먼저 스테이징하고 Tier 0을 실행하세요)
+4. 버전을 담은 파일이 스테이징되면 버전 일치를 확인합니다
 
-커밋 전에 자동으로 모듈 빌드 검증과 `sorry` 검사를 수행하는 pre-commit 훅을 설치할 수 있습니다:
-
-```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
-```
-
-이 훅은 다음을 수행합니다:
-1. 스테이징된 `.lean` 파일을 감지합니다
-2. 각 수정된 모듈을 `lake build <Module.Path>`로 빌드합니다
-3. 스테이징된 내용에서 `sorry`를 검사합니다
-4. 빌드 실패 또는 `sorry`가 발견되면 **커밋을 차단합니다**
-
-## 코드베이스 맵
-
-프로젝트의 기계 판독 가능한 인벤토리를 생성하거나 검증할 수 있습니다:
-
-```bash
-# 코드베이스 맵 재생성
-./scripts/generate_codebase_map.py --pretty
-```
-
-## 문제 해결
-
-### 빌드 실패 시
-
-1. Lean 툴체인 버전을 확인합니다:
-   ```bash
-   lean --version
-   # 예상 출력: leanprover/lean4:v4.37.1
-   ```
-
-2. Lake 캐시를 정리하고 재빌드합니다:
-   ```bash
-   lake clean && lake build
-   ```
-
-3. elan 환경이 로드되었는지 확인합니다:
-   ```bash
-   source ~/.elan/env
-   ```
-
-### 테스트 실패 시
-
-1. 실패한 테스트의 출력을 확인합니다 — 각 테스트 스크립트는 실패 원인에 대한 상세한 진단 메시지를 제공합니다.
-
-2. 트레이스 출력이 예상 결과와 다른 경우, `tests/fixtures/main_trace_smoke.expected`와 실제 출력을 비교합니다.
-
-3. 모듈 빌드 실패의 경우, 해당 모듈을 개별적으로 빌드하여 정확한 오류 메시지를 확인합니다:
-   ```bash
-   lake build SeLe4n.Kernel.<Subsystem>.<Module>
-   ```
+`--no-verify`로 우회하지 마세요.
 
 ## 다음 단계
 
-환경 설정이 완료되었다면, 다음 문서를 참고하십시오:
+1. **개요** — [README](README.md): 아키텍처, 현재 상태, seL4와의 비교
+2. **작업 흐름** — [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md): 명령, 규칙, PR 점검 목록
+3. **핸드북** — [`docs/gitbook/README.md`](../../../docs/gitbook/README.md): 아키텍처, 증명, 하드웨어로 가는 길
+4. **기여** — [기여 안내](CONTRIBUTING.md)
 
-- **일상적인 개발 작업 흐름**: [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-- **기여 가이드**: [CONTRIBUTING.md](CONTRIBUTING.md)
-- **전체 핸드북**: [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
-- **프로젝트 사양**: [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
+## 자주 겪는 문제
+
+### `elan`이나 `lake`를 찾을 수 없음
+
+```bash
+source ~/.elan/env
+```
+
+이 줄을 `~/.bashrc`나 `~/.zshrc`에 추가하면 새 셸마다 적용됩니다.
+
+### Lean 버전이 다름
+
+```bash
+elan show
+```
+
+활성 툴체인은 `lean-toolchain`이 지정한 것이어야 합니다. 아니라면:
+
+```bash
+elan override set "$(cat lean-toolchain)"
+```
+
+### 브랜치를 바꾼 뒤 빌드가 실패함
+
+```bash
+lake clean
+lake build
+```
+
+`.lake/build` 아래의 빌드 출력을 버리고 다시 빌드합니다.
+
+### Rust 대상이 없음
+
+```bash
+cd rust
+rustup target add aarch64-unknown-none-softfloat
+```
+
+`rust/rust-toolchain.toml`은 `rust/` 안에서만 적용됩니다. cargo는 그곳에서 실행하고, 루트에서 `--manifest-path`로 실행하지 마세요.
 
 ---
 
-> 이 문서는 [English README — Quick Start](../../../README.md#quick-start)의 번역 및 확장입니다.
-> 원문과 번역본 사이에 차이가 있는 경우, 영문 원본이 우선합니다.
+> 이 문서는 [영어 README](../../../README.md#quick-start)의 빠른 시작과 [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)의 일부를 번역한 것입니다. 차이가 있으면 영어판이 우선합니다.

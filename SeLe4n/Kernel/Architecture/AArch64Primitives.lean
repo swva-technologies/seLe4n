@@ -47,6 +47,13 @@ namespace SeLe4n.Kernel.Architecture.AArch64
 @[extern c inline "sele4n_prim_current_core_index()"]
 opaque currentCoreIndex : BaseIO UInt64
 
+/-- `MRS Xt, CurrentEL`: the level the core runs at now, in bits [3:2] (WS-VZ
+    VZ1.3).  Read after `boot.S` has chosen the kernel's level, it is that
+    level: EL2 after an EL2 entry on a core with the host extensions, EL1 after
+    the drop or an EL1 entry. -/
+@[extern c inline "sele4n_prim_read_current_level()"]
+opaque readCurrentLevel : BaseIO UInt64
+
 /-- `MRS Xt, ID_AA64ISAR0_EL1`: the instruction-set attribute register, whose
     bits [59:56] say whether the outer-shareable TLB maintenance instructions
     (FEAT_TLBIOS) exist. -/
