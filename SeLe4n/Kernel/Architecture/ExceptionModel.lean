@@ -183,16 +183,10 @@ theorem trapFrameLayout_extended_by_16 :
 theorem trapFrameLayout_size_16_aligned :
     trapFrameLayout.size % 16 = 0 := by decide
 
--- ============================================================================
--- AG3-F (H3-ARCH-05): Exception Level Model
--- ============================================================================
-
-/-- AG3-F: ARM64 exception level. EL2 (hypervisor) and EL3 (secure monitor)
-    are out of scope for the H3 hardware binding — seL4 runs at EL1. -/
-inductive ExceptionLevel where
-  | el0   -- User mode
-  | el1   -- Kernel mode
-  deriving DecidableEq
+-- AG3-F / WS-VZ VZ1.3: the exception levels (EL0, EL1, EL2), the level field
+-- they are written as, and the level the kernel runs at live in
+-- `SeLe4n.Kernel.Architecture.ExceptionLevel` (imported through `Machine`),
+-- where `MachineState.kernelLevel` can name them.
 
 -- ============================================================================
 -- AG3-C-iii/iv: Exception dispatch functions
@@ -633,7 +627,7 @@ theorem timerTickOnCore_machine_interruptsEnabled (st : SystemState) (c : CoreId
     (`timerTickOnCore_machine_interruptsEnabled`). -/
 theorem handleInterrupt_timer_preserves_interruptsEnabled
     (st : SystemState) (c : CoreId) :
-    (handleInterrupt st c timerInterruptId).machine.interruptsEnabled =
+    (handleInterrupt st c (timerInterruptIdAt st.machine.kernelLevel)).machine.interruptsEnabled =
       st.machine.interruptsEnabled := by
   rw [handleInterrupt_timer]
   exact timerTickOnCore_machine_interruptsEnabled st c
@@ -685,7 +679,7 @@ structure InterruptsEnabledPreservationBundle (st : SystemState) : Prop where
   timerTick : ∀ (c : CoreId),
     (timerTickOnCore st c).machine.interruptsEnabled = st.machine.interruptsEnabled
   handleInterruptTimer : ∀ (c : CoreId),
-    (handleInterrupt st c timerInterruptId).machine.interruptsEnabled =
+    (handleInterrupt st c (timerInterruptIdAt st.machine.kernelLevel)).machine.interruptsEnabled =
       st.machine.interruptsEnabled
 
 /-- AN6-F (CX-M04): Composition witness — every `SystemState` inhabits the

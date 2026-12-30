@@ -11,6 +11,7 @@ import SeLe4n.Prelude
 import SeLe4n.TimeWord
 import SeLe4n.Model.WordArray
 import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Kernel.Architecture.ExceptionLevel
 
 namespace SeLe4n
 
@@ -1179,6 +1180,16 @@ structure MachineState where
       whose owner is the board's line count; defaults to the model's 320
       lines. -/
   interruptLineCount : Nat := 320
+  /-- **WS-VZ VZ1.3: the exception level the kernel runs at** — EL2 as the
+      host when the firmware entered at EL2 on a core with the Virtualization
+      Host Extensions, EL1 otherwise (`Architecture.kernelLevelOf`, the choice
+      `boot.S` makes), carried in machine state so the model's interrupt
+      dispatch knows which line is the timer's
+      (`Architecture.timerInterruptIdAt`).  The hardware boot records the
+      level it reads off `CurrentEL` when it installs the state
+      (`SystemState.withKernelLevel`).  Defaults to EL1, the level of every
+      simulated platform. -/
+  kernelLevel : SeLe4n.Kernel.Architecture.ExceptionLevel := .el1
   /-- AG3-G: ARM64 system registers (exception, MMU configuration). -/
   systemRegisters : SystemRegisterFile := default
   /-- AG5-G/AJ3-E (L-04): Interrupt state — models PSTATE.I (IRQ mask bit).

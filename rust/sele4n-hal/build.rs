@@ -1064,7 +1064,7 @@ fn scan_trap_rs_handle_irq_per_core_intact() {
              branch no longer calls `crate::timer::per_core_timer_tick_isr(core_id)`. \
              This is the seam that drives the verified Lean per-core scheduler \
              timer tick (`Kernel.timerTickOnCore`).  Restore the call in the \
-             `intid == TIMER_PPI_ID` branch."
+             branch whose INTID is `crate::gic::timer_interrupt_line()`."
         );
     }
 }
@@ -2408,6 +2408,19 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
          allocation and no kernel state, which `tests/BootTranslationAudit.lean` \
          reads off its compiled code and refuses otherwise",
     ),
+    // WS-VZ VZ1.6: the timer's interrupt line, asked on every IRQ and from
+    // the exercisers on any PE, ready or not, from a function of words alone.
+    (
+        "src/gic.rs",
+        "timer_interrupt_line",
+        "lean_timer_interrupt_line",
+        1,
+        "the timer's interrupt line is asked on every IRQ, on a PE that may not \
+         be ready yet (a secondary's first tick); the export is a word in and a \
+         word out and reaches no initializer-set constant, no allocation and no \
+         kernel state, which `tests/BootTranslationAudit.lean` reads off its \
+         compiled code and refuses otherwise",
+    ),
     (
         "src/lean_entry.rs",
         "enter_lean_kernel",
@@ -2532,6 +2545,14 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
         "the boot table seam: boot Phase 2 on the boot core alone, before any \
          secondary exists and with IRQs masked, and the export touches no Lean \
          runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/gic.rs",
+        "timer_interrupt_line",
+        "lean_timer_interrupt_line",
+        1,
+        "the timer's interrupt line: the export touches no Lean runtime state at \
+         all (no heap, no reference count, no kernel state), so it needs no lock",
     ),
     (
         "src/lean_entry.rs",
@@ -9495,8 +9516,12 @@ const FP_TRAPPING_ENTRIES: [&str; 2] = ["_start", "secondary_entry"];
 /// register redirection), and E2H resets to an UNKNOWN value; a write made
 /// before the drop can therefore land in the register `.L_enter_el1` then
 /// overwrites, leaving CPACR_EL1 at its UNKNOWN reset value with FP untrapped
-/// at EL1.  At EL1 the name is unconditional, so the prologue follows the
-/// drop, and both this scanner and `el1_entry_status` pin that order.
+/// at EL1.  After the routine E2H is decided — 0 when it returns at EL1, 1
+/// when it stays at EL2 (WS-VZ VZ1.4) — and the name denotes the register
+/// that traps the level the kernel runs at: CPACR_EL1 at EL1, CPTR_EL2
+/// (whose E2H-layout FPEN has CPACR_EL1's meaning for EL0 and EL2) at EL2.
+/// So the prologue follows the routine, and both this scanner and
+/// `el1_entry_status` pin that order.
 ///
 /// `CPACR_EL1 := 0` sets `FPEN = 0b00` — trap every FP/SIMD access at EL0
 /// **and** EL1 (ARM ARM D19.2.30) — and `ZEN = SMEN = 0b00` besides, so SVE
@@ -10192,16 +10217,28 @@ const START_PASSES_ENTRY_EL: [&str; 2] = ["mov x1, x20", "bl rust_boot_main"];
 /// required exactly and any deviation is refused rather than reasoned
 /// about.  The per-register reasons are in `boot.S` beside the routine.
 ///
-/// The load-bearing values: `HCR_EL2 = RW` (EL1 is AArch64, no stage 2,
-/// interrupts and `smc` not routed to EL2); `CPTR_EL2 = 0x33FF` (TFP = 0:
-/// FP/SIMD is not trapped to EL2, so `CPACR_EL1`'s EL1 trap is the one
-/// that fires); `CNTHCTL_EL2 = 0x3` (EL1 owns the physical counter and
-/// timer); `CNTVOFF_EL2 = 0`; `VPIDR_EL2` / `VMPIDR_EL2` = the real
-/// `MIDR_EL1` / `MPIDR_EL1` (an EL1 read returns these, and every core-id
-/// computation reads MPIDR); `MDCR_EL2` traps nothing; `SCTLR_EL1` a known
-/// MMU-off, little-endian value; `SPSR_EL2 = 0x3C5` (EL1h, DAIF masked);
-/// `ELR_EL2 = x30`; and any level but EL1 or EL2 halts.
-const EL1_ENTRY_ROUTINE: [&str; 43] = [
+/// Two paths leave an EL2 entry, chosen by `ID_AA64MMFR1_EL1.VH` (WS-VZ
+/// VZ1.4); both write `CNTVOFF_EL2 = 0`, `VPIDR_EL2` / `VMPIDR_EL2` = the
+/// real `MIDR_EL1` / `MPIDR_EL1` (an EL1 read returns these, and every
+/// core-id computation reads MPIDR) and an `MDCR_EL2` that traps nothing.
+///
+/// Without the host extensions, the drop to EL1: `HCR_EL2 = RW` (EL1 is
+/// AArch64, no stage 2, interrupts and `smc` not routed to EL2);
+/// `CPTR_EL2 = 0x33FF` (TFP = 0: FP/SIMD is not trapped to EL2, so
+/// `CPACR_EL1`'s EL1 trap is the one that fires); `CNTHCTL_EL2 = 0x3` (EL1
+/// owns the physical counter and timer); `SCTLR_EL1` a known MMU-off,
+/// little-endian value; `SPSR_EL2 = 0x3C5` (EL1h, DAIF masked);
+/// `ELR_EL2 = x30`.
+///
+/// With them, the stay at EL2: `HCR_EL2 = E2H | RW | TGE` (bits 34, 31,
+/// 27: the EL2&0 regime, the EL1 names redirected to EL2's registers,
+/// every EL0 exception and interrupt taken at EL2) written **first** and
+/// followed by `isb`, because the three writes after it are in its
+/// layouts; `CPTR_EL2 = 0` (E2H layout: FPEN = 0b00, FP/SIMD trapped at
+/// EL0 and EL2, as `CPACR_EL1 = 0` at EL1); `CNTHCTL_EL2 = 0` (EL0 owns no
+/// counter or timer); `SCTLR_EL2` the same MMU-off, little-endian value;
+/// then `ret` at EL2, never `eret`.  Any level but EL1 or EL2 halts.
+const EL1_ENTRY_ROUTINE: [&str; 59] = [
     ".l_enter_el1:",
     "msr daifset, #0xf",
     "mrs x9, currentel",
@@ -10211,13 +10248,6 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     ".l_enter_el1_from_el2:",
     "cmp x9, #0x8",
     "b.ne .l_unsupported_el",
-    "mov x9, #0x80000000",
-    "msr hcr_el2, x9",
-    "isb",
-    "mov x9, #0x33ff",
-    "msr cptr_el2, x9",
-    "mov x9, #0x3",
-    "msr cnthctl_el2, x9",
     "msr cntvoff_el2, xzr",
     "mrs x9, midr_el1",
     "msr vpidr_el2, x9",
@@ -10235,6 +10265,18 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     "ubfx x10, x10, #11, #5",
     ".l_enter_el1_mdcr:",
     "msr mdcr_el2, x10",
+    // ID_AA64MMFR1_EL1, by its encoding (as above): VH is bits 11:8.
+    "mrs x9, s3_0_c0_c7_1",
+    "ubfx x9, x9, #8, #4",
+    "cbnz x9, .l_enter_el1_stay_el2",
+    // No host extensions: today's drop to EL1h.
+    "mov x9, #0x80000000",
+    "msr hcr_el2, x9",
+    "isb",
+    "mov x9, #0x33ff",
+    "msr cptr_el2, x9",
+    "mov x9, #0x3",
+    "msr cnthctl_el2, x9",
     "mov x9, #0x0800",
     "movk x9, #0x30d0, lsl #16",
     "msr sctlr_el1, x9",
@@ -10243,6 +10285,20 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     "msr elr_el2, x30",
     "mov x9, #0x8",
     "eret",
+    // Host extensions: stay at EL2 with HCR_EL2 = E2H | RW | TGE.
+    ".l_enter_el1_stay_el2:",
+    "mov x9, #0x88000000",
+    "movk x9, #0x4, lsl #32",
+    "msr hcr_el2, x9",
+    "isb",
+    "msr cptr_el2, xzr",
+    "msr cnthctl_el2, xzr",
+    "mov x9, #0x0800",
+    "movk x9, #0x30d0, lsl #16",
+    "msr sctlr_el2, x9",
+    "isb",
+    "mov x9, #0x8",
+    "ret",
     ".l_unsupported_el:",
     "wfe",
     "b .l_unsupported_el",
@@ -10257,8 +10313,9 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
 /// spelling with `op1 = 4` (`S3_4_C…`) is EL2's system-register space and
 /// is refused too, so a register the list does not name cannot be written
 /// through its encoding.
-const EL2_REGISTERS: [&str; 9] = [
+const EL2_REGISTERS: [&str; 10] = [
     "hcr_el2",
+    "sctlr_el2",
     "cptr_el2",
     "cnthctl_el2",
     "cntvoff_el2",
@@ -10672,7 +10729,74 @@ fn verify_el1_entry_scanner() {
     );
     refuse(
         "no isb after HCR_EL2",
-        &mutate("    msr hcr_el2, x9\n    isb\n", "    msr hcr_el2, x9\n"),
+        &mutate(
+            "    mov x9, #0x80000000\n    msr hcr_el2, x9\n    isb\n",
+            "    mov x9, #0x80000000\n    msr hcr_el2, x9\n",
+        ),
+        &[],
+        &[],
+    );
+    // WS-VZ VZ1.4: the stay-at-EL2 path, relation by relation.
+    refuse(
+        "the host-extension check reads another field",
+        &mutate(
+            "    mrs x9, s3_0_c0_c7_1\n    ubfx x9, x9, #8, #4\n",
+            "    mrs x9, s3_0_c0_c7_1\n    ubfx x9, x9, #4, #4\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the host-extension branch inverted",
+        &mutate(
+            "    cbnz x9, .L_enter_el1_stay_el2\n",
+            "    cbz x9, .L_enter_el1_stay_el2\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path sets HCR_EL2 without TGE",
+        &mutate("    mov x9, #0x88000000\n", "    mov x9, #0x80000000\n"),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path sets HCR_EL2 without E2H",
+        &mutate("    movk x9, #0x4, lsl #32\n", "    movk x9, #0x0, lsl #32\n"),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path writes CPTR_EL2 before E2H takes effect",
+        &mutate(
+            "    msr hcr_el2, x9\n    isb\n    msr cptr_el2, xzr\n",
+            "    msr cptr_el2, xzr\n    msr hcr_el2, x9\n    isb\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path leaves FP untrapped",
+        &mutate("    msr cptr_el2, xzr\n", "    msr cptr_el2, x9\n"),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path drops to EL1 after all",
+        &mutate(
+            "    msr sctlr_el2, x9\n    isb\n    mov x9, #0x8\n    ret\n",
+            "    msr sctlr_el2, x9\n    isb\n    mov x9, #0x8\n    eret\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path leaves SCTLR_EL2 at its reset value",
+        &mutate(
+            "    movk x9, #0x30d0, lsl #16\n    msr sctlr_el2, x9\n",
+            "    movk x9, #0x30d0, lsl #16\n",
+        ),
         &[],
         &[],
     );

@@ -1069,7 +1069,11 @@ task's first instruction finds its buffer mapped and the first syscall's
 commit starts from an empty ledger.  A fifth refusal: a boot that owes writes
 on a machine that performs none (`machine = none`, the host and simulation
 entries) is refused (`unperformedBootPhysicalWritesBootError`), never
-installed with its writes dropped.  Inlined, with `bootAndInitialisePlatform`,
+installed with its writes dropped.  WS-VZ VZ1.3: a hardware entry installs
+the state with the level the kernel runs at recorded
+(`SystemState.withKernelLevel`), read off `CurrentEL` after the writes
+(`Architecture.AArch64.readCurrentLevel`): EL2 with the host extensions, EL1
+after the drop or an EL1 entry.  Inlined, with `bootAndInitialisePlatform`,
 so each caller's `machine` is a constructor the match reduces at compile time:
 a hardware entry calls the HAL's performer directly, and a host or simulation
 entry links no HAL symbol. -/
@@ -1090,7 +1094,11 @@ entry links no HAL symbol. -/
           match machine with
           | some perform =>
             perform ist.state.drainedPhysicalWrites
-            let st := (drainBootPhysicalWrites ist).state
+            -- WS-VZ VZ1.3: the level the kernel runs at, read once `boot.S`
+            -- has chosen it, recorded in the state the hardware boot installs.
+            let level ← Architecture.AArch64.readCurrentLevel
+            let st := (drainBootPhysicalWrites ist).state.withKernelLevel
+              (Architecture.ExceptionLevel.ofRunningLevelWord level)
             initialiseKernelState st
             initialiseKernelLabelingContext ctx
             pure (Except.ok st)
@@ -1454,11 +1462,14 @@ def bootAndInitialiseRPi5OrHalt (config : PlatformConfig) : BaseIO Unit := do
   | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
-    its commit.  Stated over the commit's three steps as variables, so a
-    deployment instantiates it without the kernel evaluating its boot state. -/
-theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a b c : BaseIO Unit}
-    {z : SystemState} (h : bootAndInitialiseRPi5 config = (do a; b; c; pure (Except.ok z))) :
-    bootAndInitialiseRPi5OrHalt config = (do a; b; c) := by
+    its commit.  Stated over the commit's steps as variables — the writes, the
+    level read, the two installs at that level (WS-VZ VZ1.3) — so a deployment
+    instantiates it without the kernel evaluating its boot state. -/
+theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a c : BaseIO Unit}
+    {r : BaseIO UInt64} {b : UInt64 → BaseIO Unit} {z : UInt64 → SystemState}
+    (h : bootAndInitialiseRPi5 config =
+      (do a; let w ← r; b w; c; pure (Except.ok (z w)))) :
+    bootAndInitialiseRPi5OrHalt config = (do a; let w ← r; b w; c) := by
   unfold bootAndInitialiseRPi5OrHalt
   rw [h]
   rfl
@@ -1898,9 +1909,12 @@ theorem bootAndInitialisePlatform_eq_checked_boot (platform : Type) [PlatformBin
             if declaredWitnessesInstalled ist.state (PlatformBinding.labeling (platform := platform)) then
               if notificationLabelsCoherent ist.state (PlatformBinding.labeling (platform := platform)) then do
                 perform ist.state.drainedPhysicalWrites
-                initialiseKernelState (drainBootPhysicalWrites ist).state
+                let level ← Architecture.AArch64.readCurrentLevel
+                initialiseKernelState ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level))
                 initialiseKernelLabelingContext (PlatformBinding.labeling (platform := platform))
-                pure (Except.ok (drainBootPhysicalWrites ist).state)
+                pure (Except.ok ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level)))
               else
                 pure (Except.error incoherentNotificationLabelsBootError)
             else

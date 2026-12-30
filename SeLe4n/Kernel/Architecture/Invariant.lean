@@ -235,6 +235,43 @@ def proofLayerInvariantBundle (st : SystemState) : Prop :=
     st.bookkeepingAgrees ∧
     notificationLinksAgree st
 
+/-- WS-VZ VZ1.3: a ring read off a state is the ring read off it with the
+kernel's level recorded: the ring reads the object table alone. -/
+theorem waitRing_withKernelLevel {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+    {q : List WaitRing.Word} (l : ExceptionLevel) (hR : waitRing st oid h q) :
+    waitRing (st.withKernelLevel l) oid h q :=
+  ⟨hR.inv, hR.mem, hR.fits⟩
+
+/-- WS-VZ VZ1.3: the wait rings agree with the kernel's level recorded. -/
+theorem waitRingsConsistent_withKernelLevel {st : SystemState} (l : ExceptionLevel)
+    (h : waitRingsConsistent st) : waitRingsConsistent (st.withKernelLevel l) := by
+  obtain ⟨h1, h2, h3, h4, h5⟩ := h
+  refine ⟨fun oid ntfn hO => ?_, h2, h3, fun oid ep hO => ?_, h5⟩
+  · obtain ⟨q, hq⟩ := h1 oid ntfn hO; exact ⟨q, waitRing_withKernelLevel l hq⟩
+  · obtain ⟨q, hq⟩ := h4 oid ep hO; exact ⟨q, waitRing_withKernelLevel l hq⟩
+
+/-- WS-VZ VZ1.3: the bookkeeping agrees with the kernel's level recorded. -/
+theorem bookkeepingAgrees_withKernelLevel {st : SystemState} (l : ExceptionLevel)
+    (h : st.bookkeepingAgrees) : (st.withKernelLevel l).bookkeepingAgrees :=
+  { toUnbounded :=
+      { index := h.index, nodup := h.nodup, indexSet := h.indexSet, types := h.types,
+        presized := ⟨h.presized.objectsBootSized⟩ }
+    poolsFresh := h.poolsFresh, poolsPlaced := h.poolsPlaced,
+    poolsCounted := h.poolsCounted, indexBounded := h.indexBounded,
+    carvesPooled := h.carvesPooled }
+
+/-- WS-VZ VZ1.3: **recording the kernel's level keeps the proof-layer
+invariant bundle**: no invariant reads the level, so the state the hardware
+boot installs, the deployment's state with the level it runs at, satisfies
+every invariant the deployment's state does. -/
+theorem proofLayerInvariantBundle_withKernelLevel {st : SystemState} (l : ExceptionLevel)
+    (h : proofLayerInvariantBundle st) : proofLayerInvariantBundle (st.withKernelLevel l) := by
+  obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, hI, hJ, hK, hL, hM, hN, hO, hP, hQ, hR,
+    hS, hT, hU, hV⟩ := h
+  exact ⟨hA, hB, hC, hD, hE, hF, hG, hH, hI, waitRingsConsistent_withKernelLevel l hJ,
+    hK, hL, hM, hN, hO, hP, hQ, hR, hS, hT, bookkeepingAgrees_withKernelLevel l hU,
+    hV⟩
+
 /-- Proof-carrying local preservation hooks required to compose adapter paths with invariant bundles. -/
 structure AdapterProofHooks (contract : RuntimeBoundaryContract) where
   preserveAdvanceTimer :

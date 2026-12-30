@@ -266,9 +266,11 @@ pub fn per_cpu_slot_addr(context_id: usize) -> usize {
 /// # Safety invariants enforced
 ///
 /// - **EL1 reachability**: `TPIDR_EL1` is only readable at EL1 or
-///   higher.  The kernel runs at EL1 throughout normal operation
-///   (EL0 user-mode never reaches this function — every kernel-mode
-///   entry traps to EL1 first via the exception vectors), so this
+///   higher.  The kernel runs at EL1, or at EL2 with the host
+///   extensions (where `TPIDR_EL1` is not redirected and stays
+///   readable), throughout normal operation (EL0 user-mode never
+///   reaches this function — every kernel-mode entry traps to the
+///   kernel's level first via the exception vectors), so this
 ///   precondition is structurally satisfied.
 /// - **TPIDR_EL1 set**: every core's `TPIDR_EL1` is written before
 ///   it executes any Rust code (boot core in

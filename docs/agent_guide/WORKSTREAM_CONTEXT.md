@@ -649,7 +649,10 @@ works on, as the delete loop does.
 
 ### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
-The kernel leaves EL2 at boot and has no guest address space, virtual CPU,
+Since `v0.38.18` the kernel stays at EL2 with the host extensions on a core that
+has them (VZ1.4, VZ1.6, VZ1.8; an EL1 entry or a core without them keeps the
+drop to EL1), and its timer line has one owner in Lean; since `v0.38.19` the
+installed boot state records the level the kernel runs at (VZ1.3).  It has no guest address space, virtual CPU,
 world switch, virtual interrupt interface or guest exit. WS-VZ adds exactly
 the surface the Odo virtual machine monitor needs from the kernel (Odo's
 WS-VM phases VM5–VM9 and rows VM19.2–VM19.4): VZ1 keeps the kernel at EL2 with
@@ -674,8 +677,10 @@ completeness gate. Each phase joins its invariants to
 `proofLayerInvariantBundle` before it dispatches. Plan:
 [`HYPERVISOR_SUPPORT_PLAN.md`](../planning/HYPERVISOR_SUPPORT_PLAN.md).
 **Standing constraints for new code until it lands:** a new HAL system
-register access uses the EL1 name, which the host extensions redirect at EL2,
-and adds no EL2 register write outside `boot.S`'s pinned entry sequence; a new
+register access uses the EL1 name, which the host extensions redirect at EL2
+(check the register is redirected: `TPIDR_EL1`, `SP_EL1` and `MDSCR_EL1` are
+not), and adds no EL2 register write outside `boot.S`'s pinned entry sequence;
+code that depends on the kernel's level reads `CurrentEL`, never assumes EL1; a new
 invocation label goes after the last one, so the hypervisor labels follow
 without moving any; and the Lean runtime is the crate `sele4n-lean-runtime`
 (VZ1.1, landed ahead of the workstream at `v0.37.195`), which user programs

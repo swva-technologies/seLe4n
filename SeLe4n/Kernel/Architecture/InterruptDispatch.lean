@@ -56,8 +56,14 @@ open SeLe4n.Kernel
     parameterize this bound. -/
 abbrev InterruptId := Fin 320
 
-/-- AG3-D: Non-secure physical timer PPI (INTID 30). -/
-noncomputable def timerInterruptId : InterruptId := ⟨30, by omega⟩
+/-- AG3-D / WS-VZ VZ1.6: **the timer's interrupt line at level `l`** — the
+line the kernel's `cntp_*` timer raises there: INTID 30 (the EL1 physical
+timer) at EL1, INTID 26 (the EL2 physical timer the names reach under
+`HCR_EL2.E2H`) at EL2.  The number's one owner is
+`timerInterruptLineOfField`, the export the HAL calls; this is the same
+function as an `InterruptId`. -/
+noncomputable def timerInterruptIdAt (l : ExceptionLevel) : InterruptId :=
+  ⟨(timerInterruptLine l).toNat, by have := (timerInterruptLine_ppi l).2; omega⟩
 
 /-- AG3-D: Spurious interrupt threshold. INTIDs ≥ 1020 are spurious
     (returned by GICC_IAR when no pending interrupt exists). -/
@@ -153,8 +159,9 @@ theorem ack_eoi_round_trip_empty (st : SystemState) (intId : InterruptId)
 
 /-- AG3-D: Handle a single interrupt by ID on the executing core `c`, as the
 kernel's live entries do (WS-ZA ZA6.37):
-    - Timer interrupt (PPI 30): the per-core tick (`timerTickOnCore`), the one
-      the live timer entry runs.
+    - The timer's interrupt (PPI 30 at EL1, 26 at EL2: `timerInterruptIdAt`
+      at `MachineState.kernelLevel`): the per-core tick (`timerTickOnCore`),
+      the one the live timer entry runs.
     - Any other line: seL4's `handleInterrupt` on core `c`
       (`handleInterruptOnCore`): a line at IRQSignal whose interrupt node slot
       holds a notification capability has that notification signalled with the
@@ -172,7 +179,7 @@ kernel's live entries do (WS-ZA ZA6.37):
       of handler errors (AI2-A, H-03) has nothing left to absorb. -/
 noncomputable def handleInterrupt (st : SystemState) (c : Concurrency.CoreId) (intId : InterruptId) :
     SystemState :=
-  if intId = timerInterruptId then timerTickOnCore st c
+  if intId = timerInterruptIdAt st.machine.kernelLevel then timerTickOnCore st c
   else handleInterruptOnCore st c intId.val
 
 -- ============================================================================
@@ -286,7 +293,7 @@ reference dispatch refused it with `.invalidIrq` until the dispatch ran the
 live entry's handler). -/
 theorem handleInterrupt_unmapped (st : SystemState) (c : Concurrency.CoreId)
     (intId : InterruptId)
-    (hNotTimer : intId ≠ timerInterruptId)
+    (hNotTimer : intId ≠ timerInterruptIdAt st.machine.kernelLevel)
     (hNoHandler : irqBinding? st intId.val = none) :
     handleInterrupt st c intId = setInterruptLineMask st intId.val true := by
   simp [handleInterrupt, handleInterruptOnCore, hNotTimer, hNoHandler]
@@ -295,7 +302,7 @@ theorem handleInterrupt_unmapped (st : SystemState) (c : Concurrency.CoreId)
 and is masked until acknowledged. -/
 theorem handleInterrupt_bound (st : SystemState) (c : Concurrency.CoreId)
     (intId : InterruptId) (ntfn : SeLe4n.ObjId) (badge : SeLe4n.Badge)
-    (hNotTimer : intId ≠ timerInterruptId)
+    (hNotTimer : intId ≠ timerInterruptIdAt st.machine.kernelLevel)
     (hHandler : irqBinding? st intId.val = some (ntfn, badge)) :
     handleInterrupt st c intId =
       setInterruptLineMask (interruptSignal ntfn badge c st) intId.val true := by
@@ -423,9 +430,10 @@ theorem timerInterruptHandler_eq_timerTickOnCore (c : Concurrency.CoreId) (st : 
     timerInterruptHandler c st = .ok ((), timerTickOnCore st c) := rfl
 
 /-- AG5-E: Timer interrupt handler dispatched via handleInterrupt
-    when INTID = timerInterruptId (30). -/
+    when INTID is the timer's line at the level the kernel runs at
+    (`timerInterruptIdAt`: 30 at EL1, 26 at EL2). -/
 theorem handleInterrupt_timer (st : SystemState) (c : Concurrency.CoreId) :
-    handleInterrupt st c timerInterruptId = timerTickOnCore st c := by
+    handleInterrupt st c (timerInterruptIdAt st.machine.kernelLevel) = timerTickOnCore st c := by
   simp [handleInterrupt]
 
 -- ============================================================================
@@ -439,10 +447,16 @@ The v0.29.0 audit identified nine LOW-tier architecture findings that are
 documented here rather than code-remediated per the plan's §6.AK3-M
 disposition:
 
-- **A-L1** `exceptionLevelFromSpsr` collapses EL2/EL3 → EL1. RPi5 has EL2
-  present in hardware but the kernel never enters it; the collapse is
-  accurate for the model and will be revisited if a hypervisor pathway is
-  ever added. See `ExceptionModel.lean`.
+- **A-L1** (rewritten for WS-VZ VZ1.3): the model's exception levels are
+  EL0, EL1 and EL2 (`ExceptionLevel`), read off a level field by
+  `ExceptionLevel.ofField?`, which names no level for EL3 rather than
+  collapsing it into another.  The kernel runs at EL2 as the host on a core
+  with the Virtualization Host Extensions and at EL1 otherwise
+  (`kernelLevelOf`, recorded at boot as `MachineState.kernelLevel`), and the
+  timer's line follows the level (`timerInterruptIdAt`).  The kernel-origin
+  gate asks only whether an exception came from EL0
+  (`ExceptionContext.takenFromEl0`), which is the same question at either
+  level. See `ExceptionLevel.lean`.
 
 - **A-L2** `memoryMap.find?` returns first match. The memory map is already
   invariant-constrained to `noOverlappingRegions` in boot; find-first
