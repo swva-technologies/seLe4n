@@ -1665,6 +1665,161 @@ theorem restartThreadOnCore_stepCovers {st st' : SystemState} {vtid : SeLe4n.Val
       (retirePendingFaultForResume_keyFrame _ vtid.val h1.2).2.2⟩
   · exact ⟨stepCovers_refl e _, hInv⟩
 
+/-! ### The register operations -/
+
+/-- The optional suspend of a register operation covers. -/
+theorem suspendIf_stepCovers (b : Bool) {st : SystemState} (vtid : SeLe4n.ValidThreadId)
+    (e : CoreId) (hInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.TcbRegisters.suspendIf b st vtid e) ∧
+      (Lifecycle.TcbRegisters.suspendIf b st vtid e).objects.invExt := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid e with
+    | error _ => exact ⟨stepCovers_refl e _, hInv⟩
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_stepCovers _ _ _ _ _ hInv hSus
+  · exact ⟨stepCovers_refl e _, hInv⟩
+
+/-- The optional restart of a register operation covers. -/
+theorem restartIf_stepCovers (b : Bool) {st : SystemState} (vtid : SeLe4n.ValidThreadId)
+    (e : CoreId) (hInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.TcbRegisters.restartIf b st vtid e) ∧
+      (Lifecycle.TcbRegisters.restartIf b st vtid e).objects.invExt := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid e with
+    | error _ => exact ⟨stepCovers_refl e _, hInv⟩
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact restartThreadOnCore_stepCovers hInv hRes
+  · exact ⟨stepCovers_refl e _, hInv⟩
+
+/-- A thread's saved registers rewritten keep every key input. -/
+theorem writeContext_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (hObjInv : st.objects.invExt) :
+    capabilityKeyFrame st (Lifecycle.TcbRegisters.writeContext st tid f) :=
+  ⟨keyInputsEq_updateTcb hObjInv (fun _ => rfl), SystemState.updateTcb_scheduler _ _ _,
+   SystemState.updateTcb_preserves_objects_invExt _ _ _ hObjInv⟩
+
+/-- A thread's saved registers rewritten cover. -/
+theorem writeContext_stepCovers {e : CoreId} (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (hObjInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.TcbRegisters.writeContext st tid f) ∧
+      (Lifecycle.TcbRegisters.writeContext st tid f).objects.invExt :=
+  (writeContext_keyFrame st tid f hObjInv).stepCoversInv
+    (hRes := by rw [Lifecycle.TcbRegisters.writeContext_machine])
+    (hBank := banksKeptOffCore_of_eq (by rw [Lifecycle.TcbRegisters.writeContext_machine]))
+    (hFp := by rw [Lifecycle.TcbRegisters.writeContext_machine])
+
+/-- `ReadRegisters`'s reply keeps every key input: it records the overflow
+words and rewrites the caller's saved registers. -/
+theorem readRegistersReply_keyFrame (st : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) (hObjInv : st.objects.invExt) :
+    capabilityKeyFrame st (Lifecycle.TcbRegisters.readRegistersReply st caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes st caller src n with
+    h | ⟨t, g, -, h⟩
+  · rw [h]; exact capabilityKeyFrame_of_objects_scheduler_eq hObjInv rfl rfl
+  · rw [h]
+    have k1 := recordPhysicalWrites_keyFrame hObjInv
+      (Architecture.overflowDeliveryWrites st t (Lifecycle.TcbRegisters.readOverflowValues src 0 (n - 4)) 0)
+    exact k1.trans ⟨keyInputsEq_updateTcb k1.2.2 (fun _ => rfl),
+      SystemState.updateTcb_scheduler _ _ _,
+      SystemState.updateTcb_preserves_objects_invExt _ _ _ k1.2.2⟩
+
+/-- A core's reschedule flag raised, when `p` holds, covers. -/
+theorem markRescheduleIf_stepCovers (p : Prop) [Decidable p] (e : CoreId) (W : SystemState)
+    (d : CoreId) (hInv : W.objects.invExt) :
+    stepCovers e W (if p then W.markReschedulePendingOnCore d else W) ∧
+      (if p then W.markReschedulePendingOnCore d else W).objects.invExt := by
+  split
+  · refine ⟨stepCovers_of_frame (fun _ => rfl) (fun _ => rfl) (fun _ _ _ ht => ht)
+      (fun c _ => SchedulerState.markReschedulePendingOnCore_currentOnCore _ _ _)
+      (fun c _ hF => ?_), hInv⟩
+    by_cases hd : d = c
+    · subst hd
+      show (W.scheduler.markReschedulePendingOnCore d).reschedulePendingOnCore d = true
+      exact SchedulerState.markReschedulePendingOnCore_reschedulePendingOnCore_self _ _
+    · show (W.scheduler.markReschedulePendingOnCore d).reschedulePendingOnCore c = true
+      rw [SchedulerState.markReschedulePendingOnCore_reschedulePendingOnCore_ne _ _ _ hd]
+      exact hF
+  · exact ⟨stepCovers_refl e _, hInv⟩
+
+/-- **`ReadRegisters` covers**: the optional suspend, then the reply. -/
+theorem readRegistersOnCore_stepCovers {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.ReadRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args e st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  have h1 := suspendIf_stepCovers args.suspendSource vtid e hInv
+  exact stepCoversInv_trans h1.1 ((readRegistersReply_keyFrame _ _ _ _ h1.2).stepCoversInv
+    (hRes := by rw [Lifecycle.TcbRegisters.readRegistersReply_machine])
+    (hBank := banksKeptOffCore_of_eq (by rw [Lifecycle.TcbRegisters.readRegistersReply_machine]))
+    (hFp := by rw [Lifecycle.TcbRegisters.readRegistersReply_machine]))
+
+/-- **`WriteRegisters` covers**: the context written, then the optional restart. -/
+theorem writeRegistersOnCore_stepCovers {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.WriteRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args e st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  refine stepCoversInv_trans ?_ (restartIf_stepCovers args.resumeTarget vtid e ?_)
+  · exact (writeContext_stepCovers st vtid.val _ hInv).1
+  · exact (writeContext_stepCovers (e := e) st vtid.val _ hInv).2
+
+/-- The running target's bank written covers on its own core: it writes that
+core's bank alone. -/
+theorem writeRunningBank_stepCovers {e : CoreId} (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (hObjInv : st.objects.invExt) :
+    stepCovers e st (Lifecycle.TcbRegisters.writeRunningBank st e tid f) ∧
+      (Lifecycle.TcbRegisters.writeRunningBank st e tid f).objects.invExt := by
+  rcases Lifecycle.TcbRegisters.writeRunningBank_cases st e tid f with h | ⟨-, h⟩ <;> rw [h]
+  · exact ⟨stepCovers_refl e st, hObjInv⟩
+  · exact ⟨stepCovers_of_scheduler_eq (keyInputsEq_of_objects_eq rfl) rfl rfl
+      (banksKeptOffCore_of_setRegsOnCore (v := f (st.machine.regsOnCore e))
+        (by rw [MachineState.modifyRegsOnCore_eq])) rfl, hObjInv⟩
+
+/-- **`CopyRegisters` covers**: the optional suspend and restart, the copy
+(into the core's bank too while the target runs there), and the caller's core
+marked when the target is the caller. -/
+theorem copyRegistersOnCore_stepCovers {dest src : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.CopyRegistersArgs} {e : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args e st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have h1 := suspendIf_stepCovers args.suspendSource src e hInv
+  have h2 := restartIf_stepCovers args.resumeTarget dest e h1.2
+  have hB := writeRunningBank_stepCovers (e := e) _ dest.val (fun rf =>
+    Architecture.UserContext.copyUserRegisters (Lifecycle.TcbRegisters.contextOf
+      (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+        (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src e) dest e) src.val)
+      rf args.transferFrame args.transferInteger) h2.2
+  have h3 := writeContext_stepCovers (e := e) _ dest.val (fun rf =>
+    Architecture.UserContext.copyUserRegisters (Lifecycle.TcbRegisters.contextOf
+      (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+        (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src e) dest e) src.val)
+      rf args.transferFrame args.transferInteger) hB.2
+  try dsimp only
+  exact stepCoversInv_trans h1.1 (stepCoversInv_trans h2.1 (stepCoversInv_trans hB.1
+    (stepCoversInv_trans h3.1 (markRescheduleIf_stepCovers _ e _ e h3.2))))
+
 /-- **Every arm `dispatchCapabilityOnly` routes covers**, on the executing core,
 under the bundle the finalising delete carries (`finalisingDeleteBundle`, from
 which the binding reciprocity follows) and the placement facts — pre-state facts
@@ -1732,7 +1887,10 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (setThreadCpuAffinityOnCore_stepCovers _ _ _ _ _ _ hInv hU)
         | exact setIPCBufferOp_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
         | exact setTimeoutEndpoint_stepCovers _ _ hB.1.2.1 hB.1.1 hB.2 hU
-        | exact copyThreadSpacesZombie_stepCovers _ _ _ _ _ _ _ _ _ hB hU)
+        | exact copyThreadSpacesZombie_stepCovers _ _ _ _ _ _ _ _ _ hB hU
+        | exact readRegistersOnCore_stepCovers hInv hU
+        | exact writeRegistersOnCore_stepCovers hInv hU
+        | exact copyRegistersOnCore_stepCovers hInv hU)
   all_goals
     exact untypedRetypeFromCap_stepCovers ec hInv hBi hPlaced hReady h
 

@@ -4427,13 +4427,13 @@ theorem cancelBoundDonationOnCore_preserves_ipcInvariantFull
 (pointwise inert on a quiescent victim) then the `threadState := .Inactive`
 store (a bundle-unread field). -/
 private theorem suspendClearStore_preserves_ipcInvariantFull
-    (stR2 : SystemState) (tid : SeLe4n.ThreadId)
+    (stR2 : SystemState) (tid : SeLe4n.ThreadId) (held : Bool)
     (hObjInvR : stR2.objects.invExt)
     (hShapeR : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
       tcbX.ipcState = .ready ∧ tcbX.pendingMessage = none)
     (hInvR : ipcInvariantFull stR2) :
-    ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }) ∧
-    ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid fun t => { t with threadState := .Inactive }).objects.invExt := by
+    ipcInvariantFull ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid (TCB.suspended held)) ∧
+    ((Lifecycle.Suspend.clearPendingState stR2 tid).updateTcb tid (TCB.suspended held)).objects.invExt := by
   have hFields : ∀ tcbX : TCB, stR2.getTcb? tid = some tcbX →
       tcbX.pendingMessage = none :=
     fun tcbX hX => (hShapeR tcbX hX).2
@@ -4450,7 +4450,7 @@ private theorem suspendClearStore_preserves_ipcInvariantFull
       constructor
       · exact insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull
           (Lifecycle.Suspend.clearPendingState stR2 tid) tid tcb2
-          { tcb2 with threadState := .Inactive } hObjInvC hInvC
+          (tcb2.suspended held) hObjInvC hInvC
           ((SystemState.getTcb?_eq_some_iff _ tid tcb2).mp hLkC)
           rfl rfl rfl rfl rfl rfl
       · exact ObjectStore.invExt_insert _ _ _ hObjInvC
@@ -4719,7 +4719,7 @@ theorem suspendThreadOnCore_preserves_ipcInvariantFull
           exact ⟨hReady, hQ.noPendingMsg tcb hLk⟩
         obtain ⟨hInv2, hObjInv2, hShape2⟩ := suspendDescheduleTail_shape st vtid.val
           (placedCoreOf? st vtid.val) hObjInv hShapeD hInv
-        obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val
+        obtain ⟨hInvI, hObjInvI⟩ := suspendClearStore_preserves_ipcInvariantFull _ vtid.val _
           hObjInv2 hShape2 hInv2
         have hInvR := ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
           (.of_releaseLinks (Lifecycle.Suspend.releaseRemoveThread_agree _ vtid.val)) hInvI

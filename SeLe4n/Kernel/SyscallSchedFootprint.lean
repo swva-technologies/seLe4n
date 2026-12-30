@@ -238,7 +238,7 @@ noncomputable def schedLockSetForSyscall (sid : SyscallId) (ops : SyscallLockOpe
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal
@@ -300,7 +300,7 @@ noncomputable def declaredSchedFootprintSyscall : SyscallId → Bool
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal

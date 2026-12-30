@@ -350,7 +350,7 @@ theorem spill_word (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile) (i : Nat
       else if i = 30 then w.lr
       else if i = SeLe4n.Kernel.Architecture.trapFrameSpWord then w.sp
       else rf.word i := by
-  by_cases hi : i < SeLe4n.Kernel.Architecture.trapFrameWordCount
+  by_cases hi : i < SeLe4n.Kernel.Architecture.contextWordCount
   · match i, hi with
     | 0, _ => rfl
     | 1, _ => rfl
@@ -387,12 +387,14 @@ theorem spill_word (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile) (i : Nat
     | 32, _ => rfl
     | 33, _ => rfl
     | 34, _ => rfl
-    | n + 35, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount; omega)
+    | 35, _ => rfl
+    | 36, _ => rfl
+    | n + 37, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.contextWordCount; omega)
   · have hMid : ¬ i < FaultContext.gprWindow := by
-      unfold FaultContext.gprWindow SeLe4n.Kernel.Architecture.trapFrameWordCount at *; omega
-    have hNe30 : i ≠ 30 := by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount at hi; omega
+      unfold FaultContext.gprWindow SeLe4n.Kernel.Architecture.contextWordCount at *; omega
+    have hNe30 : i ≠ 30 := by unfold SeLe4n.Kernel.Architecture.contextWordCount at hi; omega
     have hLt31 : i ≠ SeLe4n.Kernel.Architecture.trapFrameSpWord := by
-      unfold SeLe4n.Kernel.Architecture.trapFrameWordCount SeLe4n.Kernel.Architecture.trapFrameSpWord at *
+      unfold SeLe4n.Kernel.Architecture.contextWordCount SeLe4n.Kernel.Architecture.trapFrameSpWord at *
       omega
     rw [ite_eq_right hMid, ite_eq_right hNe30, ite_eq_right hLt31, SeLe4n.RegisterFile.word_of_ge _ i hi,
       SeLe4n.RegisterFile.word_of_ge _ i hi]

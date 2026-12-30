@@ -96,6 +96,34 @@ theorem routedExtraCapCount_eq {st : SystemState} {tid : SeLe4n.ThreadId}
   rw [hSid, hX, decodeMsgInfoWord_extraCaps hM]
   rfl
 
+/-- WS-SX SX74.1: **a syscall that reads no overflow word keeps the length
+its message-info word carries**: only the overflow merge clamps it. -/
+theorem decodeSyscallArgsFromState_length_of_noOverflow {opCode : Nat} {st : SystemState}
+    {tid : SeLe4n.ThreadId} {layout : SeLe4n.SyscallRegisterLayout} {regs : SeLe4n.RegisterFile}
+    {n : Nat} {d : SyscallDecodeResult}
+    (h : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState opCode st tid
+      layout regs n = .ok d)
+    (hO : SeLe4n.Kernel.Architecture.RegisterDecode.syscallReadsOverflow d.syscallId = false) :
+    d.msgInfo.length = SeLe4n.Kernel.Architecture.RegisterDecode.msgInfoWordLength
+      (SeLe4n.readRegWord regs layout.msgInfoReg) := by
+  unfold SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState at h
+  cases hB : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs opCode layout regs n with
+  | error e => simp only [hB, bind, Except.bind] at h; cases h
+  | ok base =>
+    have hb := decodeSyscallArgs_msgInfo hB
+    rw [← SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfoWord_readReg] at hb
+    have hL := SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfoWord_length hb
+    simp only [hB, bind, Except.bind, pure, Except.pure] at h
+    split at h
+    · cases h; exact hL
+    · split at h
+      · rename_i hR
+        split at h
+        · cases h; simp at hO; rw [hO] at hR; cases hR
+        · cases h; simp [SeLe4n.Kernel.Architecture.RegisterDecode.clampToInline] at hO
+          rw [hO] at hR; cases hR
+      · cases h; exact hL
+
 /-- A route that carries a message info counts its extra capabilities as the
 routed frame does: the arm reads the count off the route's message info, the
 entry's specification off the register word. -/
@@ -2208,7 +2236,8 @@ theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Con
       simp only [syscallEntryChecked, hCtx, hCur, hRegs, hDec, Bool.false_eq_true, ↓reduceIte]
     rw [hE, hK, routedExtraCapCount_eq hDec rfl]
     exact dispatchInvocationCheckedR_agrees ctx decoded tcb.registerContext tid executingCore
-      hRouted (.of_eq hRegs' 4) hLenT st
+      hRouted (.of_eq hRegs' 4) hLenT (fun hW => decodeSyscallArgsFromState_length_of_noOverflow hDec
+        (by rw [hW]; rfl)) st
   · by_cases hO : syscallEntryRoutesOverflowed ctx executingCore st
     · obtain ⟨tid, tcb, sid, capAddr, len, hCtx, hCur, hObj, hOvRegs⟩ := hO
       exact syscallEntryCheckedR_agrees_of_overflowed ctx executingCore st tid tcb sid capAddr len

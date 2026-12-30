@@ -1164,13 +1164,15 @@ that, so single-sourcing the clear costs no existing proof. -/
               pendingReceiveReplyCode := 0 } none) .ready := rfl
 
 /-- WS-SX SX4: **the restart PC of a thread blocked in the kernel** — seL4's
-`getRestartPC`, the `FaultIP` register.  seL4's `lel_syscall` stores `ELR - 4`
-there on every `SVC`, so a thread blocked in a system call restarts at the `SVC`
-itself, four bytes before the program counter its saved context resumes at; a
-thread blocked on its fault handler restarts at the fault's own restart PC, the
-`FaultIP` the fault delivery recorded (`faultIp`). -/
+`getRestartPC`, the `FaultIP` register, which is word 35 of the saved context
+(WS-SX SX74.1).  The HAL writes it at every entry as seL4's `traps.S` does:
+`ELR - 4` on an `SVC`, so a thread blocked in a system call restarts at the
+`SVC` itself, and `ELR` on an exception, so a thread blocked on its fault
+handler restarts at the faulting instruction.  `suspend` (`updateRestartPC`)
+and `WriteRegisters` set it, as seL4's do; it was derived from the program
+counter and the fault record until SX74.1 made it the register seL4 keeps. -/
 @[inline] def TCB.restartPc (t : TCB) : UInt64 :=
-  if t.faultWords.isFault then t.faultIp else t.registerContext.pc - 4
+  t.registerContext.faultIp
 
 /-- WS-SX SX4: **the state a cancel leaves a thread in** — `.Restart`, unless the
 thread is already `.Inactive`, which it stays (seL4 queues no `Inactive` thread,
@@ -1248,6 +1250,48 @@ past its `SVC`, and the suspend leaves its program counter alone. -/
 /-- Unrewound, it is the plain `Inactive` write: the saved context is kept. -/
 theorem TCB.inactiveAfterCall_false (t : TCB) :
     t.inactiveAfterCall false = { t with threadState := .Inactive } := rfl
+
+/-- WS-SX SX74.1: **seL4's `updateRestartPC` on a context of a thread in state
+`s`** — on a `Running` thread (seL4's `ThreadState_Running`, which this model
+splits into `.Running` and `.Ready`) the restart PC (`faultIp`) becomes the
+program counter, so a later restart resumes the thread where it was rather than
+re-issuing the system call it last made; any other context is kept, and so is
+a context another core holds (`held`): that core's live frame is the thread's
+registers, and its next entry saves it (`Architecture.saveVacatedFrameOnCore`)
+with `faultIp` the program counter of the interrupt that took it, or rewound
+to the `SVC` it was waiting to run, which seL4's stall makes `Restart`.  Out
+of line, so the record it updates is its own and is written in place. -/
+@[noinline] def RegisterFile.restartPcAtSuspend (held : Bool) (s : ThreadState)
+    (rf : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
+  if held then rf else
+  match s with
+  | .Running | .Ready => { rf with faultIp := rf.pc }
+  | _ => rf
+
+/-- WS-SX SX74.1: **the record `suspend` leaves** — seL4's `suspend` after its
+`cancelIPC`: `updateRestartPC` when the thread is running
+(`RegisterFile.restartPcAtSuspend`), then `setThreadState(Inactive)`.  The
+cancel before it leaves a blocked thread blocked or `.Restart`, never running,
+so the state read here is the one seL4's `suspend` tests.  `held` says another
+core holds the thread's registers, whose save then writes them. -/
+@[inline] def TCB.suspended (held : Bool) (t : TCB) : TCB :=
+  { t with registerContext := RegisterFile.restartPcAtSuspend held t.threadState t.registerContext,
+           threadState := .Inactive }
+
+/-- A suspended thread is `Inactive`. -/
+@[simp] theorem TCB.suspended_threadState (held : Bool) (t : TCB) :
+    (t.suspended held).threadState = .Inactive := rfl
+
+/-- Suspending a thread that is not running keeps its saved context. -/
+theorem TCB.suspended_of_not_running (held : Bool) (t : TCB) (hR : t.threadState ≠ .Running)
+    (hD : t.threadState ≠ .Ready) :
+    t.suspended held = { t with threadState := .Inactive } := by
+  unfold TCB.suspended RegisterFile.restartPcAtSuspend
+  cases held <;> cases h : t.threadState <;> simp_all
+
+/-- Suspending a thread another core holds keeps its saved context. -/
+theorem TCB.suspended_held (t : TCB) :
+    t.suspended true = { t with threadState := .Inactive } := rfl
 
 /-- AK7-G (F-M05 / MEDIUM): Sanctioned extensionality lemma for `TCB`.
 
@@ -2230,6 +2274,12 @@ inductive SyscallId where
   | tcbSetTimeoutEndpoint  -- WS-SX SX68.1: set a thread's timeout-fault endpoint,
                            -- extra capability 0 (seL4_TCB_SetTimeoutEndpoint),
                            -- through `setTimeoutEndpoint`
+  | tcbReadRegisters       -- WS-SX SX74.1: a thread's registers in seL4's
+                           -- order (seL4_TCB_ReadRegisters)
+  | tcbWriteRegisters      -- WS-SX SX74.1: set a thread's registers
+                           -- (seL4_TCB_WriteRegisters)
+  | tcbCopyRegisters       -- WS-SX SX74.1: copy one thread's registers to
+                           -- another (seL4_TCB_CopyRegisters)
 deriving DecidableEq
 
 /- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
@@ -2303,13 +2353,16 @@ namespace SyscallId
   | .pageUnifyInstruction => 57
   | .pageGetAddress => 58
   | .tcbSetTimeoutEndpoint => 59
+  | .tcbReadRegisters => 60
+  | .tcbWriteRegisters => 61
+  | .tcbCopyRegisters => 62
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 54
+def count : Nat := 57
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 60
+def encodingBound : Nat := 63
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2378,6 +2431,9 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 57 => some .pageUnifyInstruction
   | 58 => some .pageGetAddress
   | 59 => some .tcbSetTimeoutEndpoint
+  | 60 => some .tcbReadRegisters
+  | 61 => some .tcbWriteRegisters
+  | 62 => some .tcbCopyRegisters
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
@@ -2402,7 +2458,8 @@ noncomputable def all : List SyscallId :=
   , .asidPoolAssign, .asidControlMakePool
   , .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData
   , .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData, .pageUnifyInstruction
-  , .pageGetAddress, .tcbSetTimeoutEndpoint ]
+  , .pageGetAddress, .tcbSetTimeoutEndpoint
+  , .tcbReadRegisters, .tcbWriteRegisters, .tcbCopyRegisters ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2435,9 +2492,10 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 =>
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
+  | 59 | 60 | 61 | 62 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 60 => intro s h; simp [ofNat?] at h
+  | n + 63 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
@@ -2458,8 +2516,9 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 => rfl
-  | n + 60 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
+  | 59 | 60 | 61 | 62 => rfl
+  | n + 63 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2725,6 +2784,9 @@ capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
 noncomputable def label? : SyscallId → Option Nat
   | .untypedRetype => some 1
+  | .tcbReadRegisters => some 2
+  | .tcbWriteRegisters => some 3
+  | .tcbCopyRegisters => some 4
   | .tcbSetPriority => some 6
   | .tcbSetMCPriority => some 7
   | .tcbSetTimeoutEndpoint => some 9
@@ -2797,6 +2859,9 @@ noncomputable def msgInfoWithLabel (sid : SyscallId) (msgInfo : UInt64) : UInt64
 /-- The operation an invocation label names, `label?`'s inverse. -/
 def ofLabel? : Nat → Option SyscallId
   | 1 => some .untypedRetype
+  | 2 => some .tcbReadRegisters
+  | 3 => some .tcbWriteRegisters
+  | 4 => some .tcbCopyRegisters
   | 6 => some .tcbSetPriority
   | 7 => some .tcbSetMCPriority
   | 9 => some .tcbSetTimeoutEndpoint

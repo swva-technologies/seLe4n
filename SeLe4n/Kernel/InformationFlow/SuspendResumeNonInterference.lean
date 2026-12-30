@@ -219,7 +219,7 @@ projection strips) and the executing core's scheduling point, which reads
 only what it read at the entry, less what the teardown took off. -/
 theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
     {vtid : SeLe4n.ValidThreadId} {p : Option CoreId} {rc ec : CoreId} {wc : Bool}
-    {sgi : Option (CoreId × SgiKind)}
+    {sgi : Option (CoreId × SgiKind)} {keep : Bool}
     (hValid : LabelingContextValid ctx)
     (hVictimHigh : threadObservable ctx observer vtid.val = false)
     (hBind : bindingLabelsEqual ctx st) (hSched : schedulingPointHidden ctx observer st ec)
@@ -229,7 +229,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
     (hStep : Lifecycle.Suspend.suspendRescheduleOnCore
       (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread
         ((Lifecycle.Suspend.clearPendingStateValid (descheduleAt S2 vtid.val p) vtid).updateTcb
-          vtid.val (fun t => { t with threadState := .Inactive })) vtid.val) vtid.val)
+          vtid.val (TCB.suspended keep)) vtid.val) vtid.val)
       rc ec wc = .ok (st', sgi)) :
     projectState ctx observer st' = projectState ctx observer st ∧
       schedulingPointHidden ctx observer st' ec ∧ st'.runQueueRefined := by
@@ -257,23 +257,23 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
   have hK4 : schedulingPointShrink ec S2 S4 := hS4 ▸ hK3.trans (schedulingPointShrink.updateTcb ec S3 _ _)
   clear hS4 hP3 hL3 hF3 hK3
   have hI5 := SystemState.updateTcb_preserves_objects_invExt S4 vtid.val
-    (fun t => { t with threadState := .Inactive }) hI4
+    (TCB.suspended keep) hI4
   have hP5 := (updateTcb_high_preserves_projection ctx observer S4 vtid.val
-    (fun t => { t with threadState := .Inactive }) hObjHigh hI4).trans hP4
+    (TCB.suspended keep) hObjHigh hI4).trans hP4
   have hL5 := (SystemState.RunQueueLinkStage.updateTcb S4 vtid.val
-    (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)).links hL4.1 hL4.2
+    (f := (TCB.suspended keep)) (fun _ _ => rfl)).links hL4.1 hL4.2
   have hF5 := hF4.andThen fun h =>
-    LendersFrame.updateTcb S4 vtid.val (fun t => { t with threadState := .Inactive }) h
+    LendersFrame.updateTcb S4 vtid.val (TCB.suspended keep) h
   have hK5 := hK4.trans (schedulingPointShrink.updateTcb ec S4 vtid.val
-    (fun t => { t with threadState := .Inactive }))
+    (TCB.suspended keep))
   have hInact : ∀ t, (S4.updateTcb vtid.val
-      (fun t => { t with threadState := .Inactive })).getTcb? vtid.val = some t →
+      (TCB.suspended keep)).getTcb? vtid.val = some t →
       t.threadState = .Inactive := by
     intro t ht
     rw [SystemState.updateTcb_getTcb?_self _ _ _ hI4] at ht
     obtain ⟨_, _, rfl⟩ := Option.map_eq_some_iff.mp ht
     rfl
-  generalize S4.updateTcb vtid.val (fun t => { t with threadState := .Inactive }) = S5
+  generalize S4.updateTcb vtid.val (TCB.suspended keep) = S5
     at hStep hI5 hP5 hL5 hF5 hK5 hInact
   -- the release removal: the context whose thread word names the victim
   have hP6 : projectState ctx observer (Lifecycle.Suspend.releaseRemoveThread S5 vtid.val) =

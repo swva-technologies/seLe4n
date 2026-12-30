@@ -86,7 +86,8 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
       decodeCacheFlushArgs,
       decodeIrqControlGetArgs, decodeAsidControlMakePoolArgs, decodeSetPriorityArgs, decodeSetMCPriorityArgs,
       decodeSetIPCBufferArgs, decodeSetAffinityArgs,
-      decodeSetSpaceArgs, decodePageTableMapArgs, truncationMinimum.eq_def, hL _ hT, bind,
+      decodeSetSpaceArgs, decodePageTableMapArgs, decodeReadRegistersArgs, decodeWriteRegistersArgs,
+      decodeCopyRegistersArgs, truncationMinimum.eq_def, hL _ hT, bind,
       Except.bind, dispatchCapabilityOnlyChecked, untypedRetypeFromCap_truncated,
       resolveSchedControlConfigureTarget_short, hT]
   all_goals first | rfl | (split <;> rfl) | skip

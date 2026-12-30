@@ -257,6 +257,7 @@ for driver in drivers:
             require(f"[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user")
             if lean:
                 require(f"[smp-test] remote-stall: core {core}: its next kernel entry met the request")
+            require(f"[smp-test] remote-stall: core {core}: waiting on the kernel lock, its syscall frame captured without a poke; it took the lock after the release")
     elif driver == "ledger-high-water":
         # Every commit hands the HAL at most the physical writes the kernel
         # proves for its entry (Platform.LedgerRun).  The driver prints each
@@ -733,6 +734,10 @@ for driver in drivers:
             "set-space-fault-handler-not-endpoint", "tcb-set-timeout-endpoint",
             "tcb-set-timeout-endpoint-not-endpoint", "tcb-set-timeout-endpoint-no-cap",
             "tcb-set-timeout-endpoint-cleared", "tcb-set-ipc-buffer",
+            "tcb-read-registers", "tcb-read-registers-range", "tcb-read-registers-no-count",
+            "tcb-write-registers", "tcb-write-registers-short", "tcb-write-registers-no-count",
+            "tcb-copy-registers", "tcb-copy-registers-into-caller",
+            "tcb-copy-registers-no-source",
             "tcb-set-mc-priority", "tcb-set-priority", "tcb-set-space", "tcb-suspend",
             "tcb-suspend-bound", "tcb-suspend-receive-blocked", "tcb-suspend-release-queued",
             "tcb-suspend-reply-blocked", "tcb-suspend-reply-donated",

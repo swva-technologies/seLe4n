@@ -27,6 +27,99 @@ open Architecture.RegisterDecode
 open Architecture.SyscallArgDecode
 open SeLe4n.Kernel.Concurrency (CoreId)
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+theorem LendersStep.suspendIf {ctx : LabelingContext} (b : Bool) {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {c : CoreId} (hInv : st.objects.invExt) :
+    LendersStep ctx st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error _ => exact .refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact LendersStep.suspendThreadOnCore hInv hSus
+  · exact .refl hInv
+
+theorem LendersStep.restartIf {ctx : LabelingContext} (b : Bool) {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {c : CoreId} (hInv : st.objects.invExt) :
+    LendersStep ctx st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error _ => exact .refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact LendersStep.restartThreadOnCore hInv hRes
+  · exact .refl hInv
+
+/-- `ReadRegisters`'s reply: the overflow words, then the caller's registers. -/
+theorem LendersFrame.readRegistersReply (st : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) (hInv : st.objects.invExt) :
+    LendersFrame st (Lifecycle.TcbRegisters.readRegistersReply st caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes st caller src n with
+    r | ⟨t, g, -, r⟩
+  · rw [r]; exact ⟨(chainObjectsKept.of_objects_eq (st := st) (st' := st) rfl).linksShrink, hInv⟩
+  · rw [r]
+    have F : LendersFrame st (Architecture.recordPhysicalWrites st
+        (Architecture.overflowDeliveryWrites st t
+          (Lifecycle.TcbRegisters.readOverflowValues src 0 (n - 4)) 0)) :=
+      ⟨(chainObjectsKept.of_objects_eq (st := st) (st' := Architecture.recordPhysicalWrites st _)
+        rfl).linksShrink, by rw [Architecture.recordPhysicalWrites_objects]; exact hInv⟩
+    exact F.andThen fun hI => LendersFrame.updateTcb _ caller _ hI
+
+/-- **The three register operations are labelled steps.** -/
+theorem LendersStep.readRegistersOnCore {ctx : LabelingContext} {vtid : SeLe4n.ValidThreadId}
+    {args : ReadRegistersArgs} {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    LendersStep ctx st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (LendersStep.suspendIf _ hInv).andThen fun hI =>
+    .of_frame (LendersFrame.readRegistersReply _ _ _ _ hI)
+
+theorem LendersStep.writeRegistersOnCore {ctx : LabelingContext} {vtid : SeLe4n.ValidThreadId}
+    {args : WriteRegistersArgs} {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    LendersStep ctx st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (LendersStep.of_frame (LendersFrame.updateTcb _ _ _ hInv)).andThen fun hI =>
+    LendersStep.restartIf _ hI
+
+theorem LendersStep.copyRegistersOnCore {ctx : LabelingContext} {dest src : SeLe4n.ValidThreadId}
+    {args : CopyRegistersArgs} {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    LendersStep ctx st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have F12 := (LendersStep.suspendIf (ctx := ctx) args.suspendSource (vtid := src) (c := c)
+    hInv).andThen fun hI => LendersStep.restartIf args.resumeTarget (vtid := dest) (c := c) hI
+  generalize Lifecycle.TcbRegisters.restartIf args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c = s2 at F12 ⊢
+  have F12 := F12.andThen fun hI => .of_frame
+    (Lifecycle.TcbRegisters.writeRunningBank_induct (LendersFrame s2) (c := c) (tid := dest.val)
+      (f := fun rf => Architecture.UserContext.copyUserRegisters
+        (Lifecycle.TcbRegisters.contextOf s2 src.val) rf args.transferFrame args.transferInteger)
+      (.refl hI) (.of_kept (chainObjectsKept.withMachine _ _) ⟨fun _ => rfl, rfl, hI, rfl⟩))
+  generalize Lifecycle.TcbRegisters.writeRunningBank s2 c dest.val _ = s3 at F12 ⊢
+  unfold Lifecycle.TcbRegisters.writeContext
+  split
+  · exact (F12.andThen fun hI => .of_frame (LendersFrame.updateTcb _ _ _ hI)).andThen fun hI =>
+      .of_frame (LendersFrame.markReschedulePendingOnCore _ c hI)
+  · exact F12.andThen fun hI => .of_frame (LendersFrame.updateTcb _ _ _ hI)
+
 /-- **Every capability-only arm is a labelled step**: a lenders' frame, a
 removal whose pops discharge their owners at their own pre-states (the delete
 chain's finalisation, the suspend's cancel), or a creating bind whose label
@@ -377,6 +470,43 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
               simp only [hRes] at hStep
               cases hStep
               exact LendersStep.restartThreadOnCore hInv hRes
+    all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact LendersStep.readRegistersOnCore hInv hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact LendersStep.writeRegistersOnCore hInv hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · split at hStep
+        · rename_i hOp; cases hStep
+          exact LendersStep.copyRegistersOnCore hInv hOp
+        · cases hStep
     all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

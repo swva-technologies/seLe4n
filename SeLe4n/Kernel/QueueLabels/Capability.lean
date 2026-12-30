@@ -1202,6 +1202,110 @@ theorem restartThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     exact F1.andThen fun h' => retirePendingFaultForResume _ vtid.val h'
   · exact refl hInv
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- The optional suspend of a register operation blocks no thread on an endpoint. -/
+theorem suspendIf (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : CoreId}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hNI : isIdleThreadId vtid.val = false) :
+    QueueLabelsFrame st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore hInv hRings hRQ hD hNI hSus
+  · exact refl hInv
+
+/-- ...nor does the optional restart. -/
+theorem restartIf (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId} {c : CoreId}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hHd : holdersNameTheirContexts st)
+    (hNI : isIdleThreadId vtid.val = false) :
+    QueueLabelsFrame st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact restartThreadOnCore hInv hRings hRQ hD hHd hNI hRes
+  · exact refl hInv
+
+/-- **The three register operations block no thread on an endpoint.** -/
+theorem readRegistersOnCore {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.ReadRegistersArgs} {c : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hNI : isIdleThreadId vtid.val = false)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    QueueLabelsFrame st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (suspendIf args.suspendSource hInv hRings hRQ hD hNI).andThen fun hI =>
+    of_frame (RecordsFrame.readRegistersReply _ _ _ _ hI)
+
+theorem writeRegistersOnCore {vtid : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.WriteRegistersArgs} {c : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hHd : holdersNameTheirContexts st)
+    (hNI : isIdleThreadId vtid.val = false)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    QueueLabelsFrame st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  refine (of_frame (RecordsFrame.writeContext _ _ _ hInv)).trans
+    (restartIf _ (RecordsFrame.writeContext _ _ _ hInv).invExt ?_ ?_ ?_ ?_ hNI)
+  · exact waitRingsConsistent_updateTcb_keeping hInv hRings
+      fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩
+  · exact ((writeContext_runQueueStage _ _ _).1.links hInv hRQ).2
+  · have hR := writeContext_runQueueStage st vtid.val ?f
+    exact hR.2.1 none hInv hRQ (hR.1.links hInv hRQ).2 hD
+  · exact hHd.updateTcb _ _ hInv fun _ => rfl
+
+theorem copyRegistersOnCore {dest src : SeLe4n.ValidThreadId}
+    {args : Architecture.SyscallArgDecode.CopyRegistersArgs} {c : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hHd : holdersNameTheirContexts st)
+    (hNId : isIdleThreadId dest.val = false) (hNIs : isIdleThreadId src.val = false)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    QueueLabelsFrame st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have S1 := suspendIf_runQueueEntryStage args.suspendSource (vtid := src) (c := c) hNIs hRings
+  have hR1 := (S1.1.links hInv hRQ).2
+  have hD1 := S1.2 hInv hRQ hR1 hD
+  obtain ⟨hI1, hH1, hRg1⟩ :=
+    suspendIf_restartFacts args.suspendSource (c := c) hInv hRQ hD hNIs hHd hRings
+  have F2 := (suspendIf args.suspendSource (vtid := src) (c := c) hInv hRings hRQ hD hNIs).trans
+    (restartIf args.resumeTarget (vtid := dest) (c := c) hI1 hRg1 hR1 hD1 hH1 hNId)
+  have FB := F2.trans (of_frame (RecordsFrame.writeRunningBank _ c dest.val
+    (fun rf => Architecture.UserContext.copyUserRegisters
+      (Lifecycle.TcbRegisters.contextOf
+        (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+          (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c) src.val)
+      rf args.transferFrame args.transferInteger) F2.invExt))
+  have F3 := FB.trans (of_frame (RecordsFrame.writeContext _ dest.val
+    (fun rf => Architecture.UserContext.copyUserRegisters
+      (Lifecycle.TcbRegisters.contextOf
+        (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+          (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c) src.val)
+      rf args.transferFrame args.transferInteger) FB.invExt))
+  split
+  · exact F3.trans (of_frame (RecordsFrame.markReschedulePendingOnCore _ c F3.invExt))
+  · exact F3
+
 end QueueLabelsFrame
 
 open Architecture.RegisterDecode
@@ -1544,6 +1648,49 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
               cases hStep
               exact QueueLabelsFrame.restartThreadOnCore hInv hRings hRq hD hHd
                 (validateThreadIdArg_ok_val_not_idle hVal) hRes
+    all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact QueueLabelsFrame.readRegistersOnCore hInv hRings hRq hD
+          (validateThreadIdArg_ok_val_not_idle hVal) hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact QueueLabelsFrame.writeRegistersOnCore hInv hRings hRq hD hHd
+          (validateThreadIdArg_ok_val_not_idle hVal) hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · rename_i dest src hVd hVs
+        split at hStep
+        · rename_i hOp; cases hStep
+          exact QueueLabelsFrame.copyRegistersOnCore hInv hRings hRq hD hHd
+            (validateThreadIdArg_ok_val_not_idle hVd) (validateThreadIdArg_ok_val_not_idle hVs) hOp
+        · cases hStep
     all_goals try cases hStep
   case tcbSetPriority => exact absurd hSy hNP
   case tcbSetMCPriority => exact absurd hSy hNM
