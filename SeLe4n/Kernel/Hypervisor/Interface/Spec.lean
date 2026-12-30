@@ -18,7 +18,9 @@ capability it is invoked on, the right that capability must carry, the
 message words it reads and the extra capabilities it names; the object kinds
 it adds (`guestSpace`, `vcpu`, `deviceSpace`) and their type tags; the
 capability targets that name no object (a virtual interrupt line, a
-translation unit's control, a group of requesters); the guest space's
+translation unit's control, a group of requesters, a shared region); the
+words an operation decodes (a doorbell's match, an injection's flags, the
+state an interrupt query answers); the guest space's
 creation flags; the VCPU registers a monitor reads and writes; and the fixed
 capacities of P6.  The exit and reply messages are the unit
 `Hypervisor/ExitMessage`.
@@ -31,12 +33,14 @@ those types sees them yet.  The change that adds the object kinds, after the
 32-bit object id window (`HYPERVISOR_SUPPORT_PLAN.md` §4), joins each to the
 type beside it, so the kernel's matches are edited once.  What this unit
 fixes now is the numbering, and the theorems hold it apart from what the
-kernel already uses: every label is past the last one `SyscallId.label?`
-answers (`HypervisorOp.syscallLabel_lt_label`), every object tag past the last
+kernel already uses: no label is one `SyscallId.label?` answers
+(`HypervisorOp.label_ne_syscallLabel`), every object tag past the last
 `KernelObjectType.toNat`, every target tag past the last `CapTarget.tagWord`.
 
 Labels run from 67, one past `tcbSetAffinity`'s 66, the last label in use
-(SX74.1's register operations take seL4's own TCB labels 2, 3 and 4).  The
+(SX74.1's register operations take seL4's own TCB labels 2, 3 and 4), to 97,
+skipping 91 and 92, which WS-SX SX77.2's untyped description and slot query
+take.  The
 VCPU registers are numbered as seL4's `seL4_VCPUReg` for aarch64 (indices 0
 to 23), so a monitor ported from seL4 names them by the same numbers; two
 that seL4 does not switch follow.
@@ -150,20 +154,27 @@ inductive HypervisorCapTarget where
   /-- **A group of requesters** (VZ2.4, P11): group `group` of translation
   unit `unit`, the requesters the unit cannot tell apart, issued whole. -/
   | deviceGroup (unit : UInt16) (group : UInt32)
+  /-- **A shared region** (D4, P4): the authority to map the guest-memory
+  frame with the 32-bit object code `frame` into one more guest space.  The
+  frame's holder issues it with the grant right (`guestFrameShare`); it owns
+  the one mapping made through it, and deleting it removes that mapping. -/
+  | sharedRegion (frame : UInt32)
 
 /-- **A target's constructor word**, after `CapTarget.tagWord`'s last (7, the
-ASID pool): 8, 9, 10. -/
+ASID pool): 8, 9, 10, 11. -/
 noncomputable def HypervisorCapTarget.tagWord : HypervisorCapTarget → UInt64
   | .interruptLine _ _ => 8
   | .deviceControl _ => 9
   | .deviceGroup _ _ => 10
+  | .sharedRegion _ => 11
 
-/-- **A target's one word**: the low 32 bits the space code or the group, the
-16 bits above them the interrupt or the unit. -/
+/-- **A target's one word**: the low 32 bits the space code, the group or the
+frame code, the 16 bits above them the interrupt or the unit. -/
 noncomputable def HypervisorCapTarget.word : HypervisorCapTarget → UInt64
   | .interruptLine space intid => UInt64.ofNat (space.toNat + intid.toNat * 2 ^ 32)
   | .deviceControl unit => UInt64.ofNat unit.toNat
   | .deviceGroup unit group => UInt64.ofNat (group.toNat + unit.toNat * 2 ^ 32)
+  | .sharedRegion frame => UInt64.ofNat frame.toNat
 
 /-- The low 32 bits of a target word. -/
 noncomputable def lowHalf (w : UInt64) : UInt32 := UInt32.ofNat (w.toNat % 2 ^ 32)
@@ -181,12 +192,14 @@ noncomputable def HypervisorCapTarget.ofTagWords (k w : UInt64) : Option Hypervi
     if w.toNat < 2 ^ 16 then some (.deviceControl (UInt16.ofNat w.toNat)) else none
   else if k = 10 then
     if w.toNat < 2 ^ 48 then some (.deviceGroup (highField w) (lowHalf w)) else none
+  else if k = 11 then
+    if w.toNat < 2 ^ 32 then some (.sharedRegion (lowHalf w)) else none
   else none
 
 /-- **A well-formed target**: a line names a shared virtual interrupt. -/
 def HypervisorCapTarget.wellFormed : HypervisorCapTarget → Prop
   | .interruptLine _ intid => virtualIntIdShared intid.toNat
-  | .deviceControl _ | .deviceGroup _ _ => True
+  | .deviceControl _ | .deviceGroup _ _ | .sharedRegion _ => True
 
 -- ============================================================================
 -- §4  VCPU registers
@@ -325,26 +338,134 @@ def MapRights.deviceAdmissible (r : MapRights) : Prop :=
   r.read = true ∧ r.execute = false
 
 -- ============================================================================
--- §6  The operations
+-- §6  The words operations decode
 -- ============================================================================
 
-/-- **Every operation of the hypervisor interface** (VZ2.1, refining the plan's
-§6.1; and VZ2.4's device-space operations).  Each is selected, once
-dispatched, by its label on the capability type it is invoked on, as every
-labelled `SyscallId` is (`Syscall.selectOperation`). -/
+/-- **How a doorbell matches a guest store** (D8 as refined, 2026-12-30): an
+access width of `2 ^ widthLog2` bytes (1, 2, 4 or 8), and optionally the value
+written.  The queues of one virtio-mmio device share one notify address and
+are told apart by the value written (the queue index), so each queue's entry
+names its value, as Linux's `ioeventfd` with `KVM_IOEVENTFD_FLAG_DATAMATCH`
+does.  The match value is its own message word. -/
+structure DoorbellMatch where
+  /-- The access width's base-2 logarithm, below 4. -/
+  widthLog2 : Fin 4
+  /-- Whether the entry matches only stores of its match value. -/
+  matchValue : Bool
+
+/-- The match as a word: bits 0 and 1 the width's logarithm, bit 8 whether a
+value is matched; every other bit 0. -/
+noncomputable def DoorbellMatch.word (m : DoorbellMatch) : UInt64 :=
+  UInt64.ofNat (m.widthLog2.val + (if m.matchValue then 256 else 0))
+
+/-- The match a word names: `none` for a word with a bit set outside bits 0, 1
+and 8, which the registration refuses (`invalidArgument`). -/
+noncomputable def DoorbellMatch.ofWord? (w : UInt64) : Option DoorbellMatch :=
+  if w.toNat % 256 < 4 ∧ w.toNat < 512 then
+    some ⟨⟨w.toNat % 4, Nat.mod_lt _ (by decide)⟩, w.toNat / 256 = 1⟩
+  else none
+
+/-- The access width in bytes. -/
+noncomputable def DoorbellMatch.width (m : DoorbellMatch) : Nat := 2 ^ m.widthLog2.val
+
+/-- **A registered doorbell entry**, as the conflict rule reads it: its guest
+address, its match and, when the match names one, the value. -/
+structure DoorbellEntry where
+  /-- The guest physical address, aligned to the width. -/
+  address : Nat
+  /-- The width and whether a value is matched. -/
+  «match» : DoorbellMatch
+  /-- The value matched; read only when the match names one. -/
+  value : UInt64
+
+/-- An entry's address is aligned to its width, which the registration
+checks. -/
+def DoorbellEntry.aligned (e : DoorbellEntry) : Prop := e.address % e.match.width = 0
+
+/-- **Two entries conflict**, so the second registration is refused: their
+byte ranges overlap, unless both name the same address and width and each
+matches a value and the values differ.  Entries that do not conflict are
+never both matched by one store (`DoorbellEntry.matches_unique`). -/
+def DoorbellEntry.conflict (a b : DoorbellEntry) : Prop :=
+  (a.address < b.address + b.match.width ∧ b.address < a.address + a.match.width) ∧
+    ¬ (a.address = b.address ∧ a.match.widthLog2 = b.match.widthLog2 ∧
+      a.match.matchValue = true ∧ b.match.matchValue = true ∧ a.value ≠ b.value)
+
+/-- **A guest store matches an entry**: it writes the entry's address with the
+entry's width and, if the entry matches a value, writes that value. -/
+def DoorbellEntry.matches (e : DoorbellEntry) (address width : Nat) (value : UInt64) : Prop :=
+  address = e.address ∧ width = e.match.width ∧ (e.match.matchValue = true → value = e.value)
+
+/-- **An injection's flags** (VZ6.3, VZ6.4): whether the monitor is told, by a
+maintenance exit, when the guest ends the interrupt, and the source VCPU of a
+software-generated interrupt (identifiers 0 to 15), which a GICv2 list
+register carries in its CPU field and the guest reads from `GICC_IAR`. -/
+structure InjectFlags where
+  /-- Ask for a maintenance exit when the guest ends the interrupt. -/
+  notifyOnEnd : Bool
+  /-- A software-generated interrupt's source VCPU, 0 to 7; 0 for any other. -/
+  source : Fin 8
+
+/-- The flags as a word: bit 0 `notifyOnEnd`, bits 8 to 10 `source`; every
+other bit 0. -/
+noncomputable def InjectFlags.word (f : InjectFlags) : UInt64 :=
+  UInt64.ofNat ((if f.notifyOnEnd then 1 else 0) + f.source.val * 256)
+
+/-- The flags a word names: `none` for a word with a bit set outside bits 0
+and 8 to 10, which the injection refuses. -/
+noncomputable def InjectFlags.ofWord? (w : UInt64) : Option InjectFlags :=
+  if w.toNat % 256 < 2 ∧ w.toNat < 2048 then
+    some ⟨w.toNat % 2 = 1, ⟨w.toNat / 256 % 8, Nat.mod_lt _ (by decide)⟩⟩
+  else none
+
+/-- **A virtual interrupt's state**, as the query answers it (VZ6.3): from the
+list registers and the overflow set, where an identifier is never present
+twice.  The GIC's own encoding of a list register's state field. -/
+inductive InterruptState where
+  /-- In neither the list registers nor the overflow set. -/
+  | absent
+  /-- Pending, not yet acknowledged by the guest. -/
+  | pending
+  /-- Acknowledged, not yet ended. -/
+  | active
+  /-- Active, and pending again. -/
+  | activePending
+
+/-- The state as the one word the query answers: 0, 1, 2, 3. -/
+noncomputable def InterruptState.word : InterruptState → UInt64
+  | .absent => 0 | .pending => 1 | .active => 2 | .activePending => 3
+
+/-- The state a word names, `word`'s inverse. -/
+noncomputable def InterruptState.ofWord? (w : UInt64) : Option InterruptState :=
+  if w = 0 then some .absent else if w = 1 then some .pending
+  else if w = 2 then some .active else if w = 3 then some .activePending else none
+
+-- ============================================================================
+-- §7  The operations
+-- ============================================================================
+
+/-- **Every operation of the hypervisor interface** (VZ2.1 and VZ2.4; the
+plan's §6.1).  Each is selected, once dispatched, by its label on the
+capability type it is invoked on, as every labelled `SyscallId` is
+(`Syscall.selectOperation`). -/
 inductive HypervisorOp where
   /-- Install a page table as a stage-2 intermediate table at a guest address
   (on the table, with the guest space). -/
   | guestTableMap
   /-- Take a stage-2 intermediate table out (on the table). -/
   | guestTableUnmap
-  /-- Map a frame at a guest address with stage-2 rights (on the frame, with
-  the guest space; D4, P4). -/
+  /-- Map a frame at a guest address with stage-2 rights (on the frame or a
+  shared region, with the guest space; D4, P4). -/
   | guestFrameMap
-  /-- Remove the mapping at a guest address (on the guest space). -/
-  | guestUnmap
-  /-- Bind doorbell `index` to a guest address range and the notification
-  extra capability 0 names, with that capability's badge (D8). -/
+  /-- Remove the guest mapping the invoked frame or shared region owns, as
+  `Page_Unmap` and the native unmap are invoked on the frame. -/
+  | guestFrameUnmap
+  /-- Issue a shared region for the invoked guest-memory frame into an empty
+  slot (D4, P4): the authority to map it into one more guest space. -/
+  | guestFrameShare
+  /-- Bind doorbell `index` to a guest address, a width and optionally a value
+  (`DoorbellMatch`), and to the notification extra capability 0 names, with
+  that capability's badge (D8). -/
   | doorbellRegister
   /-- Free doorbell `index`. -/
   | doorbellUnregister
@@ -362,9 +483,14 @@ inductive HypervisorOp where
   | vcpuReadRegisters
   /-- Write the VCPU registers a mask names, from the words after it. -/
   | vcpuWriteRegisters
-  /-- Place a virtual interrupt (identifier, priority, group) in a list
-  register or the overflow set (D6, D9). -/
+  /-- Place a virtual interrupt (identifier, priority, group, `InjectFlags`)
+  in a list register or the overflow set (D6, D9). -/
   | vcpuInject
+  /-- Answer a virtual interrupt's `InterruptState` (VZ6.3). -/
+  | vcpuQueryInterrupt
+  /-- Take back a virtual interrupt still pending (VZ6.3); refused once the
+  guest has acknowledged it. -/
+  | vcpuWithdrawInterrupt
   /-- Inject the physical line of the interrupt handler extra capability 0
   names hardware-linked, as a virtual interrupt (D9). -/
   | vcpuLinkInterrupt
@@ -372,6 +498,9 @@ inductive HypervisorOp where
   | vcpuUnlinkInterrupt
   /-- Set the VCPU's one deadline (D6), 0 for none. -/
   | vcpuSetDeadline
+  /-- Ask (1) or stop asking (0) to see a private virtual interrupt as an
+  event exit (VZ6.6); one not asked for stays in the kernel. -/
+  | vcpuWatchPrivate
   /-- Re-arm a private virtual interrupt the monitor asked to see (VZ6.6). -/
   | vcpuAcknowledgeEvent
   /-- Mint a line capability for one shared virtual interrupt of the VCPU's
@@ -382,7 +511,7 @@ inductive HypervisorOp where
   /-- Issue group `index` of a translation unit into an empty slot (VZ2.4). -/
   | deviceGroupIssue
   /-- Bind the group extra capability 0 names to a device space or a guest
-  space (VZ2.4, D17). -/
+  space (VZ2.4, D17); a group bound elsewhere is moved, cut off first. -/
   | deviceGroupBind
   /-- Unbind the group extra capability 0 names. -/
   | deviceGroupUnbind
@@ -392,40 +521,51 @@ inductive HypervisorOp where
   /-- Remove the frame's device mapping (on the frame, whose capability
   records it, D14.2). -/
   | deviceFrameUnmap
+  /-- Merge an untyped's children back into it when none holds an object
+  (VZ5.22); numbered here so the workstream's labels are assigned in one
+  place. -/
+  | untypedReclaim
 
-/-- **The invocation label of each operation**: 67 to 90, after the last label
-`SyscallId.label?` answers (66). -/
+/-- **The invocation label of each operation**: 67 to 90 and 93 to 97, after
+the last label in use (66); 91 and 92 are WS-SX SX77.2's untyped description
+and slot query. -/
 noncomputable def HypervisorOp.label : HypervisorOp → Nat
   | .guestTableMap => 67 | .guestTableUnmap => 68 | .guestFrameMap => 69
-  | .guestUnmap => 70 | .doorbellRegister => 71 | .doorbellUnregister => 72
-  | .interruptRouteSet => 73 | .interruptRouteClear => 74 | .vcpuBind => 75
-  | .vcpuUnbind => 76 | .vcpuReadRegisters => 77 | .vcpuWriteRegisters => 78
-  | .vcpuInject => 79 | .vcpuLinkInterrupt => 80 | .vcpuUnlinkInterrupt => 81
-  | .vcpuSetDeadline => 82 | .vcpuAcknowledgeEvent => 83 | .interruptLineMint => 84
-  | .interruptLineSet => 85 | .deviceGroupIssue => 86 | .deviceGroupBind => 87
-  | .deviceGroupUnbind => 88 | .deviceFrameMap => 89 | .deviceFrameUnmap => 90
+  | .guestFrameUnmap => 70 | .guestFrameShare => 71 | .doorbellRegister => 72
+  | .doorbellUnregister => 73 | .interruptRouteSet => 74 | .interruptRouteClear => 75
+  | .vcpuBind => 76 | .vcpuUnbind => 77 | .vcpuReadRegisters => 78
+  | .vcpuWriteRegisters => 79 | .vcpuInject => 80 | .vcpuQueryInterrupt => 81
+  | .vcpuWithdrawInterrupt => 82 | .vcpuLinkInterrupt => 83 | .vcpuUnlinkInterrupt => 84
+  | .vcpuSetDeadline => 85 | .vcpuWatchPrivate => 86 | .vcpuAcknowledgeEvent => 87
+  | .interruptLineMint => 88 | .interruptLineSet => 89 | .deviceGroupIssue => 90
+  | .deviceGroupBind => 93 | .deviceGroupUnbind => 94 | .deviceFrameMap => 95
+  | .deviceFrameUnmap => 96 | .untypedReclaim => 97
 
 /-- The operation a label names, `label`'s inverse. -/
 noncomputable def HypervisorOp.ofLabel? : Nat → Option HypervisorOp
   | 67 => some .guestTableMap | 68 => some .guestTableUnmap | 69 => some .guestFrameMap
-  | 70 => some .guestUnmap | 71 => some .doorbellRegister | 72 => some .doorbellUnregister
-  | 73 => some .interruptRouteSet | 74 => some .interruptRouteClear | 75 => some .vcpuBind
-  | 76 => some .vcpuUnbind | 77 => some .vcpuReadRegisters | 78 => some .vcpuWriteRegisters
-  | 79 => some .vcpuInject | 80 => some .vcpuLinkInterrupt | 81 => some .vcpuUnlinkInterrupt
-  | 82 => some .vcpuSetDeadline | 83 => some .vcpuAcknowledgeEvent
-  | 84 => some .interruptLineMint | 85 => some .interruptLineSet
-  | 86 => some .deviceGroupIssue | 87 => some .deviceGroupBind
-  | 88 => some .deviceGroupUnbind | 89 => some .deviceFrameMap | 90 => some .deviceFrameUnmap
+  | 70 => some .guestFrameUnmap | 71 => some .guestFrameShare | 72 => some .doorbellRegister
+  | 73 => some .doorbellUnregister | 74 => some .interruptRouteSet
+  | 75 => some .interruptRouteClear | 76 => some .vcpuBind | 77 => some .vcpuUnbind
+  | 78 => some .vcpuReadRegisters | 79 => some .vcpuWriteRegisters | 80 => some .vcpuInject
+  | 81 => some .vcpuQueryInterrupt | 82 => some .vcpuWithdrawInterrupt
+  | 83 => some .vcpuLinkInterrupt | 84 => some .vcpuUnlinkInterrupt
+  | 85 => some .vcpuSetDeadline | 86 => some .vcpuWatchPrivate
+  | 87 => some .vcpuAcknowledgeEvent | 88 => some .interruptLineMint
+  | 89 => some .interruptLineSet | 90 => some .deviceGroupIssue
+  | 93 => some .deviceGroupBind | 94 => some .deviceGroupUnbind | 95 => some .deviceFrameMap
+  | 96 => some .deviceFrameUnmap | 97 => some .untypedReclaim
   | _ => none
 
 /-- Every operation, in label order. -/
 noncomputable def HypervisorOp.all : List HypervisorOp :=
-  [.guestTableMap, .guestTableUnmap, .guestFrameMap, .guestUnmap, .doorbellRegister,
-    .doorbellUnregister, .interruptRouteSet, .interruptRouteClear, .vcpuBind, .vcpuUnbind,
-    .vcpuReadRegisters, .vcpuWriteRegisters, .vcpuInject, .vcpuLinkInterrupt,
-    .vcpuUnlinkInterrupt, .vcpuSetDeadline, .vcpuAcknowledgeEvent, .interruptLineMint,
+  [.guestTableMap, .guestTableUnmap, .guestFrameMap, .guestFrameUnmap, .guestFrameShare,
+    .doorbellRegister, .doorbellUnregister, .interruptRouteSet, .interruptRouteClear,
+    .vcpuBind, .vcpuUnbind, .vcpuReadRegisters, .vcpuWriteRegisters, .vcpuInject,
+    .vcpuQueryInterrupt, .vcpuWithdrawInterrupt, .vcpuLinkInterrupt, .vcpuUnlinkInterrupt,
+    .vcpuSetDeadline, .vcpuWatchPrivate, .vcpuAcknowledgeEvent, .interruptLineMint,
     .interruptLineSet, .deviceGroupIssue, .deviceGroupBind, .deviceGroupUnbind,
-    .deviceFrameMap, .deviceFrameUnmap]
+    .deviceFrameMap, .deviceFrameUnmap, .untypedReclaim]
 
 /-- **The type of a capability an operation is invoked on or names**: one the
 kernel has today (`CapType`), an object capability to a kind of §1, or a
@@ -441,6 +581,8 @@ inductive InterfaceCapType where
   | deviceControl
   /-- A group of requesters. -/
   | deviceGroup
+  /-- A shared region. -/
+  | sharedRegion
 
 /-- **One message word an operation reads**, by what it means.  Words are read
 in the order an operation lists them, from `x2` and then the IPC buffer, as
@@ -458,8 +600,10 @@ inductive ArgWord where
   /-- A doorbell's index, below `maxDoorbells`: the caller names the entry, so
   no operation searches the table. -/
   | doorbellIndex
-  /-- A doorbell range's size in bytes. -/
-  | rangeSize
+  /-- A `DoorbellMatch` word. -/
+  | doorbellMatch
+  /-- The value a doorbell matches, read only when its match names one. -/
+  | matchValue
   /-- An interrupt route's index, below `maxInterruptRoutes`. -/
   | routeIndex
   /-- A virtual interrupt identifier. -/
@@ -468,10 +612,14 @@ inductive ArgWord where
   | priority
   /-- A virtual interrupt's group (0 or 1). -/
   | group
+  /-- An `InjectFlags` word. -/
+  | injectFlags
   /-- A VCPU register mask. -/
   | registerMask
   /-- A counter value, 0 for none. -/
   | deadline
+  /-- 1 to ask for a private interrupt's events, 0 to stop. -/
+  | enable
   /-- A line's level: 0 lowers it, 1 raises it. -/
   | level
   /-- A translation unit's group index. -/
@@ -486,30 +634,37 @@ inductive ArgWord where
 noncomputable def kernelObject (k : KernelObjectType) : InterfaceCapType :=
   .kernel (.object (some k))
 
-/-- **The capability types an operation is invoked on.**  Every operation but
-the group bind and unbind takes one; those two take a device space or a guest
-space (D17). -/
+/-- **The capability types an operation is invoked on.**  The guest frame map
+and unmap take a frame or a shared region; the group bind and unbind take a
+device space or a guest space (D17); every other operation takes one. -/
 noncomputable def HypervisorOp.invokedOn : HypervisorOp → List InterfaceCapType
   | .guestTableMap | .guestTableUnmap => [kernelObject .pageTable]
-  | .guestFrameMap => [kernelObject .frame]
-  | .guestUnmap | .doorbellRegister | .doorbellUnregister | .interruptRouteSet
+  | .guestFrameMap | .guestFrameUnmap => [kernelObject .frame, .sharedRegion]
+  | .guestFrameShare => [kernelObject .frame]
+  | .doorbellRegister | .doorbellUnregister | .interruptRouteSet
   | .interruptRouteClear => [.object .guestSpace]
   | .vcpuBind | .vcpuUnbind | .vcpuReadRegisters | .vcpuWriteRegisters | .vcpuInject
-  | .vcpuLinkInterrupt | .vcpuUnlinkInterrupt | .vcpuSetDeadline | .vcpuAcknowledgeEvent
+  | .vcpuQueryInterrupt | .vcpuWithdrawInterrupt | .vcpuLinkInterrupt
+  | .vcpuUnlinkInterrupt | .vcpuSetDeadline | .vcpuWatchPrivate | .vcpuAcknowledgeEvent
   | .interruptLineMint => [.object .vcpu]
   | .interruptLineSet => [.interruptLine]
   | .deviceGroupIssue => [.deviceControl]
   | .deviceGroupBind | .deviceGroupUnbind => [.object .deviceSpace, .object .guestSpace]
   | .deviceFrameMap | .deviceFrameUnmap => [kernelObject .frame]
+  | .untypedReclaim => [kernelObject .untyped]
 
 /-- **The right the invoked capability must carry**, by the kernel's rule
 (`syscallRequiredRight`): an operation that writes kernel state carries the
 write right, and a read the read right.  The frame maps and unmaps take none,
 as `Page_Map` and `Page_Unmap` take none: the frame capability's rights mask
-the mapping's instead (`MapRights`). -/
+the mapping's instead (`MapRights`).  The share takes the grant right, since
+it hands authority over the frame to another holder.  The reclaim takes none,
+as `Untyped_Retype` takes none. -/
 noncomputable def HypervisorOp.requiredRight : HypervisorOp → Option AccessRight
-  | .guestFrameMap | .guestUnmap | .deviceFrameMap | .deviceFrameUnmap => none
-  | .vcpuReadRegisters => some .read
+  | .guestFrameMap | .guestFrameUnmap | .deviceFrameMap | .deviceFrameUnmap
+  | .untypedReclaim => none
+  | .guestFrameShare => some .grant
+  | .vcpuReadRegisters | .vcpuQueryInterrupt => some .read
   | _ => some .write
 
 /-- **The message words an operation reads**, in order.  `vcpuWriteRegisters`
@@ -517,26 +672,28 @@ reads one value after its mask for each register the mask names
 (`trailingValues`), and those are not listed here. -/
 noncomputable def HypervisorOp.args : HypervisorOp → List ArgWord
   | .guestTableMap => [.guestAddress]
-  | .guestTableUnmap => []
+  | .guestTableUnmap | .guestFrameUnmap => []
   | .guestFrameMap => [.guestAddress, .mapRights, .attributes]
-  | .guestUnmap => [.guestAddress]
-  | .doorbellRegister => [.doorbellIndex, .guestAddress, .rangeSize]
+  | .guestFrameShare => [.destIndex, .destDepth]
+  | .doorbellRegister => [.doorbellIndex, .guestAddress, .doorbellMatch, .matchValue]
   | .doorbellUnregister => [.doorbellIndex]
   | .interruptRouteSet => [.routeIndex, .virtualInterrupt]
   | .interruptRouteClear => [.routeIndex]
   | .vcpuBind | .vcpuUnbind => []
   | .vcpuReadRegisters | .vcpuWriteRegisters => [.registerMask]
-  | .vcpuInject => [.virtualInterrupt, .priority, .group]
+  | .vcpuInject => [.virtualInterrupt, .priority, .group, .injectFlags]
+  | .vcpuQueryInterrupt | .vcpuWithdrawInterrupt => [.virtualInterrupt]
   | .vcpuLinkInterrupt => [.virtualInterrupt, .priority]
   | .vcpuUnlinkInterrupt => []
   | .vcpuSetDeadline => [.deadline]
+  | .vcpuWatchPrivate => [.virtualInterrupt, .enable]
   | .vcpuAcknowledgeEvent => [.virtualInterrupt]
   | .interruptLineMint => [.virtualInterrupt, .destIndex, .destDepth]
   | .interruptLineSet => [.level]
   | .deviceGroupIssue => [.groupIndex, .destIndex, .destDepth]
   | .deviceGroupBind | .deviceGroupUnbind => []
-  | .deviceFrameMap => [.deviceAddress, .mapRights]
-  | .deviceFrameUnmap => []
+  | .deviceFrameMap => [.deviceAddress, .mapRights, .attributes]
+  | .deviceFrameUnmap | .untypedReclaim => []
 
 /-- Whether the words after the listed ones are register values, one for each
 register the mask names. -/
@@ -547,19 +704,34 @@ noncomputable def HypervisorOp.trailingValues : HypervisorOp → Bool
 /-- **The extra capabilities an operation names**, in order. -/
 noncomputable def HypervisorOp.extraCaps : HypervisorOp → List InterfaceCapType
   | .guestTableMap | .guestFrameMap => [.object .guestSpace]
+  | .guestFrameShare | .interruptLineMint | .deviceGroupIssue => [kernelObject .cnode]
   | .doorbellRegister => [kernelObject .notification]
   | .interruptRouteSet => [.object .vcpu]
   | .vcpuBind => [kernelObject .tcb, .object .guestSpace]
   | .vcpuLinkInterrupt | .vcpuUnlinkInterrupt => [.kernel .irqHandler]
-  | .interruptLineMint | .deviceGroupIssue => [kernelObject .cnode]
   | .deviceGroupBind | .deviceGroupUnbind => [.deviceGroup]
   | .deviceFrameMap => [.object .deviceSpace]
   | _ => []
 
-/-- Whether a successful call answers message words (the register read's
-values); every other operation answers none. -/
+/-- **The right each extra capability must carry**, in `extraCaps`' order:
+the write right for an object the operation changes or binds (a guest space,
+a VCPU, a thread, a group, a device space) and for a notification it will
+signal (seL4's send right); none for a destination CNode, which seL4's
+`lookupTargetSlot` reads with no right, and none for an IRQ handler, which
+seL4 checks for none. -/
+noncomputable def HypervisorOp.extraCapRights : HypervisorOp → List (Option AccessRight)
+  | .guestTableMap | .guestFrameMap | .doorbellRegister | .interruptRouteSet
+  | .deviceGroupBind | .deviceGroupUnbind | .deviceFrameMap => [some .write]
+  | .vcpuBind => [some .write, some .write]
+  | .guestFrameShare | .interruptLineMint | .deviceGroupIssue | .vcpuLinkInterrupt
+  | .vcpuUnlinkInterrupt => [none]
+  | _ => []
+
+/-- Whether a successful call answers message words: the register read one
+per register the mask names, the query one (`InterruptState.word`); every
+other operation answers none. -/
 noncomputable def HypervisorOp.returnsMessage : HypervisorOp → Bool
-  | .vcpuReadRegisters => true
+  | .vcpuReadRegisters | .vcpuQueryInterrupt => true
   | _ => false
 
 /-- **The most message words an operation reads**: its listed words, and for a

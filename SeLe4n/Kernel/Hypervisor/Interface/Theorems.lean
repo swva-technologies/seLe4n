@@ -15,7 +15,7 @@ import SeLe4n.Kernel.Hypervisor.Interface.Spec
 What the interface fixes now is numbering, so these theorems hold it apart
 from what the kernel already uses, and each encoding to its decoding:
 
-- `HypervisorOp.syscallLabel_lt_label`: every label an operation takes is past every label
+- `HypervisorOp.label_ne_syscallLabel`: no label an operation takes is one
   `SyscallId.label?` answers, so when the operations join `SyscallId` its
   labels stay injective; `HypervisorOp.label_injective` is injectivity among
   the operations themselves.
@@ -23,9 +23,14 @@ from what the kernel already uses, and each encoding to its decoding:
   name no kernel object kind; `HypervisorObjectType.ofTag?_tag` reads them back.
 - `HypervisorCapTarget.capTargetTag_ne_tagWord`: no target tag is a `CapTarget` constructor word;
   `HypervisorCapTarget.ofTagWords_tagWord_word` reads every target back.
-- `GuestSpaceFlags.ofWord?_word`, `MapRights.ofWord?_word`: the flag and
-  rights words round-trip, and a word the decoder accepts is the encoding of
-  what it answers.
+- `GuestSpaceFlags.ofWord?_word`, `MapRights.ofWord?_word`,
+  `DoorbellMatch.ofWord?_word`, `InjectFlags.ofWord?_word`,
+  `InterruptState.ofWord?_word`: every word an operation decodes
+  round-trips, and a word the decoder accepts is the encoding of what it
+  answers.
+- `DoorbellEntry.matches_unique`: no store matches two entries that do not
+  conflict, so the doorbell table never has to choose.
+- `HypervisorOp.extraCapRights_length`: every extra capability has its right.
 - `VcpuRegister.index_injective`, `VcpuRegister.index_lt`: register masks name
   registers one to one; `maxMessageWords_le`: every operation's message fits
   seL4's message registers.
@@ -55,27 +60,27 @@ theorem HypervisorOp.label_ofLabel? {l : Nat} {op : HypervisorOp}
   unfold HypervisorOp.ofLabel? at h
   split at h <;> (try simp at h) <;> (subst h; rfl)
 
-/-- Every label is between 67 and 90. -/
-theorem HypervisorOp.label_range (op : HypervisorOp) : 67 ≤ op.label ∧ op.label ≤ 90 := by
+/-- Every label is between 67 and 97, and neither 91 nor 92. -/
+theorem HypervisorOp.label_range (op : HypervisorOp) :
+    67 ≤ op.label ∧ op.label ≤ 97 ∧ op.label ≠ 91 ∧ op.label ≠ 92 := by
   cases op <;> decide
-
-/-- Every label `SyscallId.label?` answers is at most 66. -/
-theorem syscallLabel_le_last {sid : SyscallId} {l : Nat} (h : sid.label? = some l) : l ≤ 66 := by
-  cases sid <;> simp [SyscallId.label?] at h <;> omega
-
-/-- **Every operation's label is past every kernel label**, so the two sets are
-disjoint and their union stays injective when the operations join
-`SyscallId`. -/
-theorem HypervisorOp.syscallLabel_lt_label {sid : SyscallId} {l : Nat} (h : sid.label? = some l)
-    (op : HypervisorOp) : l < op.label :=
-  Nat.lt_of_le_of_lt (syscallLabel_le_last h) (Nat.lt_of_lt_of_le (by decide) (op.label_range.1))
 
 /-- No kernel operation takes an operation's label. -/
 theorem SyscallId.ofLabel?_label (op : HypervisorOp) : SyscallId.ofLabel? op.label = none := by
   cases op <;> rfl
 
+/-- **No operation's label is a kernel label**, so the two sets are disjoint
+and their union stays injective when the operations join `SyscallId`. -/
+theorem HypervisorOp.label_ne_syscallLabel (sid : SyscallId) (op : HypervisorOp) :
+    sid.label? ≠ some op.label := by
+  intro h
+  have h' := SyscallId.ofLabel?_label? h
+  rw [SyscallId.ofLabel?_label op] at h'
+  cases h'
+
 /-- `all` lists every operation once, in label order. -/
-theorem HypervisorOp.all_labels : HypervisorOp.all.map HypervisorOp.label = (List.range 24).map (· + 67) := by
+theorem HypervisorOp.all_labels : HypervisorOp.all.map HypervisorOp.label =
+    (List.range 24).map (· + 67) ++ (List.range 5).map (· + 93) := by
   decide
 
 theorem HypervisorOp.mem_all (op : HypervisorOp) : op ∈ HypervisorOp.all := by
@@ -160,6 +165,15 @@ theorem HypervisorCapTarget.ofTagWords_tagWord_word (t : HypervisorCapTarget) :
     unfold ofTagWords tagWord word
     rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_left_of_eq_true _ _ (eq_true rfl), ite_eq_left_of_eq_true _ _ (eq_true hw), lowHalf_pack group unit.toNat hb,
       highField_pack group unit]
+  | sharedRegion frame =>
+    have ha := frame.toNat_lt
+    have he : (UInt64.ofNat frame.toNat).toNat = frame.toNat := by
+      rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hw : (UInt64.ofNat frame.toNat).toNat < 2 ^ 32 := by rw [he]; exact ha
+    unfold ofTagWords tagWord word lowHalf
+    rw [ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_right_of_eq_false _ _ (eq_false (by simp)),
+      ite_eq_right_of_eq_false _ _ (eq_false (by simp)), ite_eq_left_of_eq_true _ _ (eq_true rfl),
+      ite_eq_left_of_eq_true _ _ (eq_true hw), he, Nat.mod_eq_of_lt ha, UInt32.ofNat_toNat]
 
 -- ============================================================================
 -- Flag and rights words
@@ -202,6 +216,92 @@ theorem MapRights.word_of_ofWord? {w : UInt64} {r : MapRights}
     rcases this with h | h | h | h | h | h | h | h <;> simp [h]
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hw)] at h; cases h
 
+/-- **The doorbell match word round-trips.** -/
+theorem DoorbellMatch.ofWord?_word (m : DoorbellMatch) : DoorbellMatch.ofWord? m.word = some m := by
+  cases m with
+  | mk w v =>
+    obtain ⟨n, hn⟩ := w
+    have : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 := by omega
+    rcases this with rfl | rfl | rfl | rfl <;> cases v <;>
+      simp [DoorbellMatch.ofWord?, DoorbellMatch.word]
+
+/-- A word the decoder accepts is the encoding of the match it answers. -/
+theorem DoorbellMatch.word_of_ofWord? {w : UInt64} {m : DoorbellMatch}
+    (h : DoorbellMatch.ofWord? w = some m) : m.word = w := by
+  unfold DoorbellMatch.ofWord? at h
+  by_cases hw : w.toNat % 256 < 4 ∧ w.toNat < 512
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hw)] at h
+    cases h
+    apply UInt64.toNat_inj.mp
+    unfold DoorbellMatch.word
+    rw [UInt64.toNat_ofNat']
+    by_cases hv : w.toNat / 256 = 1
+    · simp [hv]; omega
+    · simp [hv]; omega
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hw)] at h; cases h
+
+/-- **The injection flags round-trip.** -/
+theorem InjectFlags.ofWord?_word (f : InjectFlags) : InjectFlags.ofWord? f.word = some f := by
+  cases f with
+  | mk e s =>
+    obtain ⟨n, hn⟩ := s
+    have : n = 0 ∨ n = 1 ∨ n = 2 ∨ n = 3 ∨ n = 4 ∨ n = 5 ∨ n = 6 ∨ n = 7 := by omega
+    rcases this with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl <;> cases e <;>
+      simp [InjectFlags.ofWord?, InjectFlags.word]
+
+/-- A word the decoder accepts is the encoding of the flags it answers. -/
+theorem InjectFlags.word_of_ofWord? {w : UInt64} {f : InjectFlags}
+    (h : InjectFlags.ofWord? w = some f) : f.word = w := by
+  unfold InjectFlags.ofWord? at h
+  by_cases hw : w.toNat % 256 < 2 ∧ w.toNat < 2048
+  · rw [ite_eq_left_of_eq_true _ _ (eq_true hw)] at h
+    cases h
+    apply UInt64.toNat_inj.mp
+    unfold InjectFlags.word
+    rw [UInt64.toNat_ofNat']
+    by_cases hn : w.toNat % 2 = 1
+    · simp [hn]; omega
+    · simp [hn]; omega
+  · rw [ite_eq_right_of_eq_false _ _ (eq_false hw)] at h; cases h
+
+/-- **The interrupt state round-trips.** -/
+theorem InterruptState.ofWord?_word (s : InterruptState) :
+    InterruptState.ofWord? s.word = some s := by
+  cases s <;> rfl
+
+/-- A word the decoder accepts is the encoding of the state it answers. -/
+theorem InterruptState.word_of_ofWord? {w : UInt64} {s : InterruptState}
+    (h : InterruptState.ofWord? w = some s) : s.word = w := by
+  unfold InterruptState.ofWord? at h
+  by_cases h0 : w = 0
+  · subst h0; cases h; rfl
+  by_cases h1 : w = 1
+  · subst h1; cases h; rfl
+  by_cases h2 : w = 2
+  · subst h2; cases h; rfl
+  by_cases h3 : w = 3
+  · subst h3; cases h; rfl
+  simp [h0, h1, h2, h3] at h
+
+-- ============================================================================
+-- Doorbells
+-- ============================================================================
+
+/-- **No store matches two entries that do not conflict**, so delivery never
+has to choose between doorbells (D8). -/
+theorem DoorbellEntry.matches_unique {a b : DoorbellEntry} {address width : Nat} {value : UInt64}
+    (h : ¬ a.conflict b) (ha : a.matches address width value) (hb : b.matches address width value) :
+    False := by
+  obtain ⟨haa, haw, hav⟩ := ha
+  obtain ⟨hba, hbw, hbv⟩ := hb
+  have hpa : 0 < a.match.width := Nat.two_pow_pos _
+  have hpow : ∀ x y : Fin 4, 2 ^ x.val = 2 ^ y.val → x = y := by decide
+  have hlog : a.match.widthLog2 = b.match.widthLog2 := hpow _ _ (haw.symm.trans hbw)
+  apply h
+  refine ⟨⟨by omega, by omega⟩, ?_⟩
+  rintro ⟨-, -, hma, hmb, hne⟩
+  exact hne ((hav hma).symm.trans (hbv hmb))
+
 -- ============================================================================
 -- VCPU registers
 -- ============================================================================
@@ -235,6 +335,11 @@ theorem HypervisorOp.maxMessageWords_le (op : HypervisorOp) :
 `seL4_MsgMaxExtraCaps`. -/
 theorem HypervisorOp.extraCaps_length_le (op : HypervisorOp) : op.extraCaps.length ≤ 3 := by
   cases op <;> decide
+
+/-- **Every extra capability has its right**, in order. -/
+theorem HypervisorOp.extraCapRights_length (op : HypervisorOp) :
+    op.extraCapRights.length = op.extraCaps.length := by
+  cases op <;> rfl
 
 /-- Every operation is invoked on at least one capability type. -/
 theorem HypervisorOp.invokedOn_ne_nil (op : HypervisorOp) : op.invokedOn ≠ [] := by

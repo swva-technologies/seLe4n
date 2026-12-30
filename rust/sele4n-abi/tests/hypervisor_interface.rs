@@ -8,11 +8,11 @@
 //! way and asserts the same bytes.  A label, tag, word layout or argument
 //! list changed on one side alone fails one of the two.
 
-use sele4n_abi::exit::{ExitReply, GuestExit};
+use sele4n_abi::exit::{CallKind, ExitReply, GuestExit};
 use sele4n_types::hypervisor::{
-    ArgWord, GuestSpaceFlags, HypervisorCapTarget, HypervisorObjectType, HypervisorOp,
-    InterfaceCapType, MapRights, VcpuRegister, MAX_DOORBELLS, MAX_INTERRUPT_ROUTES,
-    MAX_OVERFLOW_INTERRUPTS,
+    ArgWord, DoorbellMatch, GuestSpaceFlags, HypervisorCapTarget, HypervisorObjectType,
+    HypervisorOp, InjectFlags, InterfaceCapType, InterruptState, MapRights, VcpuRegister,
+    MAX_DOORBELLS, MAX_INTERRUPT_ROUTES, MAX_OVERFLOW_INTERRUPTS,
 };
 use sele4n_types::AccessRight;
 
@@ -49,11 +49,13 @@ fn cap_name(c: &InterfaceCapType) -> String {
         InterfaceCapType::Notification => "notification",
         InterfaceCapType::Tcb => "tcb",
         InterfaceCapType::CNode => "cnode",
+        InterfaceCapType::Untyped => "untyped",
         InterfaceCapType::IrqHandler => "irqHandler",
         InterfaceCapType::Object(t) => object_name(*t),
         InterfaceCapType::InterruptLine => "interruptLine",
         InterfaceCapType::DeviceControl => "deviceControl",
         InterfaceCapType::DeviceGroup => "deviceGroup",
+        InterfaceCapType::SharedRegion => "sharedRegion",
     }
     .to_string()
 }
@@ -82,6 +84,13 @@ fn words(ws: &[u64]) -> String {
     joined(ws.iter().map(|w| format!("{w:#x}")).collect())
 }
 
+fn opt_word(o: Option<u64>) -> String {
+    match o {
+        Some(v) => format!("{v:#x}"),
+        None => "-".to_string(),
+    }
+}
+
 fn lines() -> Vec<String> {
     let mut out = vec![
         "# The hypervisor interface: written by tests/HypervisorInterfaceSuite.lean,".to_string(),
@@ -89,7 +98,7 @@ fn lines() -> Vec<String> {
     ];
     for op in HypervisorOp::ALL {
         out.push(format!(
-            "op {} label={} on={} right={} args={} trailing={} extras={} returns={}",
+            "op {} label={} on={} right={} args={} trailing={} extras={} extraRights={} returns={}",
             lower_first(format!("{op:?}")),
             op.label(),
             joined(op.invoked_on().iter().map(cap_name).collect()),
@@ -97,6 +106,12 @@ fn lines() -> Vec<String> {
             joined(op.args().iter().map(arg_name).collect()),
             yes_no(op.trailing_values()),
             joined(op.extra_caps().iter().map(cap_name).collect()),
+            joined(
+                op.extra_cap_rights()
+                    .iter()
+                    .map(|r| right_name(*r).to_string())
+                    .collect()
+            ),
             if op.returns_message() {
                 "message"
             } else {
@@ -125,6 +140,10 @@ fn lines() -> Vec<String> {
                 unit: 2,
                 group: 0x1234_5678,
             },
+        ),
+        (
+            "sharedRegion",
+            HypervisorCapTarget::SharedRegion { frame: 0x89ab_cdef },
         ),
     ] {
         out.push(format!(
@@ -164,7 +183,6 @@ fn lines() -> Vec<String> {
         rights(true, true, true)
     ));
     let hvc = 0x16u64 << 26;
-    let smc = 0x17u64 << 26;
     let dabt = (0x24u64 << 26) | 0x100_0000;
     for (n, e) in [
         (
@@ -183,16 +201,23 @@ fn lines() -> Vec<String> {
             },
         ),
         (
+            "callExitInstruction",
+            GuestExit::Instruction {
+                syndrome: hvc + 1,
+                value: 0,
+            },
+        ),
+        (
             "hvc",
             GuestExit::Call {
-                syndrome: hvc,
+                kind: CallKind::Hypervisor,
                 args: [0x8400_0000, 1, 2, 3],
             },
         ),
         (
             "smc",
             GuestExit::Call {
-                syndrome: smc,
+                kind: CallKind::Secure,
                 args: [u64::MAX, 0, 0, 0],
             },
         ),
@@ -206,33 +231,64 @@ fn lines() -> Vec<String> {
         assert_eq!(GuestExit::decode(m.tag, m.words()), Some(e));
         out.push(format!("exit {n} tag={} words={}", m.tag, words(m.words())));
     }
-    for r in [
-        ExitReply {
-            advance: false,
-            write: None,
-        },
-        ExitReply {
-            advance: true,
-            write: None,
-        },
-        ExitReply {
-            advance: false,
-            write: Some(0),
-        },
-        ExitReply {
-            advance: true,
-            write: Some(u64::MAX),
-        },
-    ] {
-        assert_eq!(ExitReply::decode(&r.encode()), Some(r));
+    for x in [
+        [None, None, None, None],
+        [None, None, None, None],
+        [Some(0), None, None, None],
+        [Some(u64::MAX), None, None, None],
+        [None, Some(1), None, Some(3)],
+        [Some(4), Some(5), Some(6), Some(7)],
+    ]
+    .iter()
+    .zip([false, true, false, true, true, false])
+    {
+        let r = ExitReply {
+            advance: x.1,
+            x: *x.0,
+        };
+        let w = r.encode();
+        assert_eq!(ExitReply::decode(w.words()), Some(r));
         out.push(format!(
-            "reply advance={} write={} words={}",
+            "reply advance={} x0={} x1={} x2={} x3={} words={}",
             yes_no(r.advance),
-            match r.write {
-                Some(v) => format!("{v:#x}"),
-                None => "none".to_string(),
-            },
-            words(&r.encode())
+            opt_word(r.x[0]),
+            opt_word(r.x[1]),
+            opt_word(r.x[2]),
+            opt_word(r.x[3]),
+            words(w.words())
+        ));
+    }
+    for (width_log2, match_value) in [(0, false), (2, true), (3, true)] {
+        let m = DoorbellMatch {
+            width_log2,
+            match_value,
+        };
+        assert_eq!(DoorbellMatch::from_word(m.word()), Some(m));
+        out.push(format!(
+            "doorbellMatch width={} value={} word={:#x}",
+            m.width(),
+            yes_no(m.match_value),
+            m.word()
+        ));
+    }
+    for (notify_on_end, source) in [(false, 0), (true, 0), (true, 5), (false, 7)] {
+        let f = InjectFlags {
+            notify_on_end,
+            source,
+        };
+        assert_eq!(InjectFlags::from_word(f.word()), Some(f));
+        out.push(format!(
+            "injectFlags notify={} source={} word={:#x}",
+            yes_no(f.notify_on_end),
+            f.source,
+            f.word()
+        ));
+    }
+    for st in InterruptState::ALL {
+        out.push(format!(
+            "interruptState {} word={:#x}",
+            lower_first(format!("{st:?}")),
+            st.word()
         ));
     }
     out

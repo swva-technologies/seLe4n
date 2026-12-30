@@ -106,15 +106,20 @@ pub enum HypervisorCapTarget {
     DeviceControl { unit: u16 },
     /// A group of requesters of a translation unit.
     DeviceGroup { unit: u16, group: u32 },
+    /// The authority to map the guest-memory frame with the 32-bit object
+    /// code `frame` into one more guest space; it owns that one mapping.
+    SharedRegion { frame: u32 },
 }
 
 impl HypervisorCapTarget {
-    /// The constructor word: 8, 9, 10.  Lean: `HypervisorCapTarget.tagWord`.
+    /// The constructor word: 8, 9, 10, 11.  Lean:
+    /// `HypervisorCapTarget.tagWord`.
     pub const fn tag_word(self) -> u64 {
         match self {
             Self::InterruptLine { .. } => 8,
             Self::DeviceControl { .. } => 9,
             Self::DeviceGroup { .. } => 10,
+            Self::SharedRegion { .. } => 11,
         }
     }
 
@@ -124,6 +129,7 @@ impl HypervisorCapTarget {
             Self::InterruptLine { space, intid } => (space as u64) | ((intid as u64) << 32),
             Self::DeviceControl { unit } => unit as u64,
             Self::DeviceGroup { unit, group } => (group as u64) | ((unit as u64) << 32),
+            Self::SharedRegion { frame } => frame as u64,
         }
     }
 
@@ -139,6 +145,7 @@ impl HypervisorCapTarget {
                 unit: (w >> 32) as u16,
                 group: w as u32,
             }),
+            11 if w < (1 << 32) => Some(Self::SharedRegion { frame: w as u32 }),
             _ => None,
         }
     }
@@ -178,6 +185,114 @@ impl MapRights {
     /// executable.
     pub const fn device_admissible(self) -> bool {
         self.read && !self.execute
+    }
+}
+
+/// How a doorbell matches a guest store: an access width of
+/// `1 << width_log2` bytes, and optionally the value written (the queue
+/// index of a virtio-mmio notify write).  Lean: `DoorbellMatch`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DoorbellMatch {
+    /// The access width's base-2 logarithm, below 4.
+    pub width_log2: u8,
+    /// Whether the entry matches only stores of its match value.
+    pub match_value: bool,
+}
+
+impl DoorbellMatch {
+    /// The match as a word: bits 0 and 1 the width's logarithm, bit 8
+    /// whether a value is matched.  Lean: `DoorbellMatch.word`.
+    pub const fn word(self) -> u64 {
+        ((self.width_log2 & 3) as u64) | ((self.match_value as u64) << 8)
+    }
+
+    /// The match a word names; `None` for a bit outside 0, 1 and 8.  Lean:
+    /// `DoorbellMatch.ofWord?`.
+    pub const fn from_word(w: u64) -> Option<Self> {
+        if w & !0x103 == 0 {
+            Some(Self {
+                width_log2: (w & 3) as u8,
+                match_value: w & 0x100 != 0,
+            })
+        } else {
+            None
+        }
+    }
+
+    /// The access width in bytes.  Lean: `DoorbellMatch.width`.
+    pub const fn width(self) -> u64 {
+        1 << (self.width_log2 & 3)
+    }
+}
+
+/// An injection's flags: a maintenance exit when the guest ends the
+/// interrupt, and a software-generated interrupt's source VCPU.  Lean:
+/// `InjectFlags`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct InjectFlags {
+    /// Ask for a maintenance exit when the guest ends the interrupt.
+    pub notify_on_end: bool,
+    /// A software-generated interrupt's source VCPU, 0 to 7.
+    pub source: u8,
+}
+
+impl InjectFlags {
+    /// The flags as a word: bit 0 `notify_on_end`, bits 8 to 10 `source`.
+    /// Lean: `InjectFlags.word`.
+    pub const fn word(self) -> u64 {
+        (self.notify_on_end as u64) | (((self.source & 7) as u64) << 8)
+    }
+
+    /// The flags a word names; `None` for a bit outside 0 and 8 to 10.
+    /// Lean: `InjectFlags.ofWord?`.
+    pub const fn from_word(w: u64) -> Option<Self> {
+        if w & !0x701 == 0 {
+            Some(Self {
+                notify_on_end: w & 1 != 0,
+                source: ((w >> 8) & 7) as u8,
+            })
+        } else {
+            None
+        }
+    }
+}
+
+/// A virtual interrupt's state, as the query answers it.  Lean:
+/// `InterruptState`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[repr(u64)]
+pub enum InterruptState {
+    /// In neither the list registers nor the overflow set.
+    Absent = 0,
+    /// Pending.
+    Pending = 1,
+    /// Active.
+    Active = 2,
+    /// Active and pending.
+    ActivePending = 3,
+}
+
+impl InterruptState {
+    /// Every state, in word order.
+    pub const ALL: [Self; 4] = [
+        Self::Absent,
+        Self::Pending,
+        Self::Active,
+        Self::ActivePending,
+    ];
+
+    /// The state's word.  Lean: `InterruptState.word`.
+    pub const fn word(self) -> u64 {
+        self as u64
+    }
+
+    /// The state a word names.  Lean: `InterruptState.ofWord?`.
+    pub const fn from_word(w: u64) -> Option<Self> {
+        if w < 4 {
+            Some(Self::ALL[w as usize])
+        } else {
+            None
+        }
     }
 }
 
@@ -314,6 +429,8 @@ pub enum InterfaceCapType {
     Tcb,
     /// A CNode object capability.
     CNode,
+    /// An untyped object capability.
+    Untyped,
     /// An interrupt handler capability.
     IrqHandler,
     /// A hypervisor object capability.
@@ -324,6 +441,8 @@ pub enum InterfaceCapType {
     DeviceControl,
     /// A group of requesters.
     DeviceGroup,
+    /// A shared region.
+    SharedRegion,
 }
 
 /// One message word an operation reads.  Lean: `ArgWord`.
@@ -339,8 +458,10 @@ pub enum ArgWord {
     Attributes,
     /// A doorbell's index.
     DoorbellIndex,
-    /// A doorbell range's size in bytes.
-    RangeSize,
+    /// A [`DoorbellMatch`] word.
+    DoorbellMatch,
+    /// The value a doorbell matches.
+    MatchValue,
     /// An interrupt route's index.
     RouteIndex,
     /// A virtual interrupt identifier.
@@ -349,10 +470,14 @@ pub enum ArgWord {
     Priority,
     /// A virtual interrupt's group.
     Group,
+    /// An [`InjectFlags`] word.
+    InjectFlags,
     /// A VCPU register mask.
     RegisterMask,
     /// A counter value, 0 for none.
     Deadline,
+    /// 1 to ask for a private interrupt's events, 0 to stop.
+    Enable,
     /// A line's level.
     Level,
     /// A translation unit's group index.
@@ -364,7 +489,8 @@ pub enum ArgWord {
 }
 
 /// Every operation of the hypervisor interface, its discriminant its
-/// invocation label (67 to 90).  Lean: `HypervisorOp`.
+/// invocation label (67 to 90 and 93 to 97; 91 and 92 are the untyped
+/// description and the slot query).  Lean: `HypervisorOp`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u64)]
 pub enum HypervisorOp {
@@ -372,59 +498,70 @@ pub enum HypervisorOp {
     GuestTableMap = 67,
     /// Take a stage-2 intermediate table out.
     GuestTableUnmap = 68,
-    /// Map a frame at a guest address.
+    /// Map a frame or shared region at a guest address.
     GuestFrameMap = 69,
-    /// Remove the mapping at a guest address.
-    GuestUnmap = 70,
+    /// Remove the guest mapping the frame or shared region owns.
+    GuestFrameUnmap = 70,
+    /// Issue a shared region for a guest-memory frame.
+    GuestFrameShare = 71,
     /// Bind a doorbell.
-    DoorbellRegister = 71,
+    DoorbellRegister = 72,
     /// Free a doorbell.
-    DoorbellUnregister = 72,
+    DoorbellUnregister = 73,
     /// Route a shared virtual interrupt to a VCPU.
-    InterruptRouteSet = 73,
+    InterruptRouteSet = 74,
     /// Clear a route.
-    InterruptRouteClear = 74,
+    InterruptRouteClear = 75,
     /// Bind a VCPU, a thread and a guest space.
-    VcpuBind = 75,
+    VcpuBind = 76,
     /// Undo a VCPU's binding.
-    VcpuUnbind = 76,
+    VcpuUnbind = 77,
     /// Read the VCPU registers a mask names.
-    VcpuReadRegisters = 77,
+    VcpuReadRegisters = 78,
     /// Write the VCPU registers a mask names.
-    VcpuWriteRegisters = 78,
+    VcpuWriteRegisters = 79,
     /// Place a virtual interrupt.
-    VcpuInject = 79,
+    VcpuInject = 80,
+    /// Answer a virtual interrupt's state.
+    VcpuQueryInterrupt = 81,
+    /// Take back a pending virtual interrupt.
+    VcpuWithdrawInterrupt = 82,
     /// Inject a physical line hardware-linked.
-    VcpuLinkInterrupt = 80,
+    VcpuLinkInterrupt = 83,
     /// Undo a hardware link.
-    VcpuUnlinkInterrupt = 81,
+    VcpuUnlinkInterrupt = 84,
     /// Set the VCPU's deadline.
-    VcpuSetDeadline = 82,
+    VcpuSetDeadline = 85,
+    /// Ask or stop asking to see a private virtual interrupt.
+    VcpuWatchPrivate = 86,
     /// Re-arm a private virtual interrupt.
-    VcpuAcknowledgeEvent = 83,
+    VcpuAcknowledgeEvent = 87,
     /// Mint a line capability.
-    InterruptLineMint = 84,
+    InterruptLineMint = 88,
     /// Raise or lower a line's interrupt.
-    InterruptLineSet = 85,
+    InterruptLineSet = 89,
     /// Issue a group of a translation unit.
-    DeviceGroupIssue = 86,
-    /// Bind a group to a device space or a guest space.
-    DeviceGroupBind = 87,
+    DeviceGroupIssue = 90,
+    /// Bind (or move) a group to a device space or a guest space.
+    DeviceGroupBind = 93,
     /// Unbind a group.
-    DeviceGroupUnbind = 88,
+    DeviceGroupUnbind = 94,
     /// Map a frame in a device space.
-    DeviceFrameMap = 89,
+    DeviceFrameMap = 95,
     /// Remove a frame's device mapping.
-    DeviceFrameUnmap = 90,
+    DeviceFrameUnmap = 96,
+    /// Merge an untyped's empty children back into it.
+    UntypedReclaim = 97,
 }
 
 impl HypervisorOp {
     /// Every operation, in label order.  Lean: `HypervisorOp.all`.
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 29] = [
         Self::GuestTableMap,
         Self::GuestTableUnmap,
         Self::GuestFrameMap,
-        Self::GuestUnmap,
+        Self::GuestFrameUnmap,
+        Self::GuestFrameShare,
         Self::DoorbellRegister,
         Self::DoorbellUnregister,
         Self::InterruptRouteSet,
@@ -434,9 +571,12 @@ impl HypervisorOp {
         Self::VcpuReadRegisters,
         Self::VcpuWriteRegisters,
         Self::VcpuInject,
+        Self::VcpuQueryInterrupt,
+        Self::VcpuWithdrawInterrupt,
         Self::VcpuLinkInterrupt,
         Self::VcpuUnlinkInterrupt,
         Self::VcpuSetDeadline,
+        Self::VcpuWatchPrivate,
         Self::VcpuAcknowledgeEvent,
         Self::InterruptLineMint,
         Self::InterruptLineSet,
@@ -445,6 +585,7 @@ impl HypervisorOp {
         Self::DeviceGroupUnbind,
         Self::DeviceFrameMap,
         Self::DeviceFrameUnmap,
+        Self::UntypedReclaim,
     ];
 
     /// The invocation label.  Lean: `HypervisorOp.label`.
@@ -454,10 +595,10 @@ impl HypervisorOp {
 
     /// The operation a label names.  Lean: `HypervisorOp.ofLabel?`.
     pub const fn from_label(label: u64) -> Option<Self> {
-        if label >= 67 && label <= 90 {
-            Some(Self::ALL[(label - 67) as usize])
-        } else {
-            None
+        match label {
+            67..=90 => Some(Self::ALL[(label - 67) as usize]),
+            93..=97 => Some(Self::ALL[(label - 69) as usize]),
+            _ => None,
         }
     }
 
@@ -467,9 +608,9 @@ impl HypervisorOp {
         use InterfaceCapType as C;
         match self {
             Self::GuestTableMap | Self::GuestTableUnmap => &[C::PageTable],
-            Self::GuestFrameMap | Self::DeviceFrameMap | Self::DeviceFrameUnmap => &[C::Frame],
-            Self::GuestUnmap
-            | Self::DoorbellRegister
+            Self::GuestFrameMap | Self::GuestFrameUnmap => &[C::Frame, C::SharedRegion],
+            Self::GuestFrameShare | Self::DeviceFrameMap | Self::DeviceFrameUnmap => &[C::Frame],
+            Self::DoorbellRegister
             | Self::DoorbellUnregister
             | Self::InterruptRouteSet
             | Self::InterruptRouteClear => &[C::Object(K::GuestSpace)],
@@ -478,9 +619,12 @@ impl HypervisorOp {
             | Self::VcpuReadRegisters
             | Self::VcpuWriteRegisters
             | Self::VcpuInject
+            | Self::VcpuQueryInterrupt
+            | Self::VcpuWithdrawInterrupt
             | Self::VcpuLinkInterrupt
             | Self::VcpuUnlinkInterrupt
             | Self::VcpuSetDeadline
+            | Self::VcpuWatchPrivate
             | Self::VcpuAcknowledgeEvent
             | Self::InterruptLineMint => &[C::Object(K::Vcpu)],
             Self::InterruptLineSet => &[C::InterruptLine],
@@ -488,6 +632,7 @@ impl HypervisorOp {
             Self::DeviceGroupBind | Self::DeviceGroupUnbind => {
                 &[C::Object(K::DeviceSpace), C::Object(K::GuestSpace)]
             }
+            Self::UntypedReclaim => &[C::Untyped],
         }
     }
 
@@ -496,10 +641,12 @@ impl HypervisorOp {
     pub const fn required_right(self) -> Option<AccessRight> {
         match self {
             Self::GuestFrameMap
-            | Self::GuestUnmap
+            | Self::GuestFrameUnmap
             | Self::DeviceFrameMap
-            | Self::DeviceFrameUnmap => None,
-            Self::VcpuReadRegisters => Some(AccessRight::Read),
+            | Self::DeviceFrameUnmap
+            | Self::UntypedReclaim => None,
+            Self::GuestFrameShare => Some(AccessRight::Grant),
+            Self::VcpuReadRegisters | Self::VcpuQueryInterrupt => Some(AccessRight::Read),
             _ => Some(AccessRight::Write),
         }
     }
@@ -508,28 +655,39 @@ impl HypervisorOp {
     pub const fn args(self) -> &'static [ArgWord] {
         use ArgWord as A;
         match self {
-            Self::GuestTableMap | Self::GuestUnmap => &[A::GuestAddress],
+            Self::GuestTableMap => &[A::GuestAddress],
             Self::GuestFrameMap => &[A::GuestAddress, A::MapRights, A::Attributes],
-            Self::DoorbellRegister => &[A::DoorbellIndex, A::GuestAddress, A::RangeSize],
+            Self::GuestFrameShare => &[A::DestIndex, A::DestDepth],
+            Self::DoorbellRegister => &[
+                A::DoorbellIndex,
+                A::GuestAddress,
+                A::DoorbellMatch,
+                A::MatchValue,
+            ],
             Self::DoorbellUnregister => &[A::DoorbellIndex],
             Self::InterruptRouteSet => &[A::RouteIndex, A::VirtualInterrupt],
             Self::InterruptRouteClear => &[A::RouteIndex],
             Self::VcpuReadRegisters | Self::VcpuWriteRegisters => &[A::RegisterMask],
-            Self::VcpuInject => &[A::VirtualInterrupt, A::Priority, A::Group],
+            Self::VcpuInject => &[A::VirtualInterrupt, A::Priority, A::Group, A::InjectFlags],
+            Self::VcpuQueryInterrupt | Self::VcpuWithdrawInterrupt | Self::VcpuAcknowledgeEvent => {
+                &[A::VirtualInterrupt]
+            }
             Self::VcpuLinkInterrupt => &[A::VirtualInterrupt, A::Priority],
             Self::VcpuSetDeadline => &[A::Deadline],
-            Self::VcpuAcknowledgeEvent => &[A::VirtualInterrupt],
+            Self::VcpuWatchPrivate => &[A::VirtualInterrupt, A::Enable],
             Self::InterruptLineMint => &[A::VirtualInterrupt, A::DestIndex, A::DestDepth],
             Self::InterruptLineSet => &[A::Level],
             Self::DeviceGroupIssue => &[A::GroupIndex, A::DestIndex, A::DestDepth],
-            Self::DeviceFrameMap => &[A::DeviceAddress, A::MapRights],
+            Self::DeviceFrameMap => &[A::DeviceAddress, A::MapRights, A::Attributes],
             Self::GuestTableUnmap
+            | Self::GuestFrameUnmap
             | Self::VcpuBind
             | Self::VcpuUnbind
             | Self::VcpuUnlinkInterrupt
             | Self::DeviceGroupBind
             | Self::DeviceGroupUnbind
-            | Self::DeviceFrameUnmap => &[],
+            | Self::DeviceFrameUnmap
+            | Self::UntypedReclaim => &[],
         }
     }
 
@@ -546,13 +704,35 @@ impl HypervisorOp {
         use InterfaceCapType as C;
         match self {
             Self::GuestTableMap | Self::GuestFrameMap => &[C::Object(K::GuestSpace)],
+            Self::GuestFrameShare | Self::InterruptLineMint | Self::DeviceGroupIssue => &[C::CNode],
             Self::DoorbellRegister => &[C::Notification],
             Self::InterruptRouteSet => &[C::Object(K::Vcpu)],
             Self::VcpuBind => &[C::Tcb, C::Object(K::GuestSpace)],
             Self::VcpuLinkInterrupt | Self::VcpuUnlinkInterrupt => &[C::IrqHandler],
-            Self::InterruptLineMint | Self::DeviceGroupIssue => &[C::CNode],
             Self::DeviceGroupBind | Self::DeviceGroupUnbind => &[C::DeviceGroup],
             Self::DeviceFrameMap => &[C::Object(K::DeviceSpace)],
+            _ => &[],
+        }
+    }
+
+    /// The right each extra capability must carry, in order.  Lean:
+    /// `HypervisorOp.extraCapRights`.
+    pub const fn extra_cap_rights(self) -> &'static [Option<AccessRight>] {
+        const W: Option<AccessRight> = Some(AccessRight::Write);
+        match self {
+            Self::GuestTableMap
+            | Self::GuestFrameMap
+            | Self::DoorbellRegister
+            | Self::InterruptRouteSet
+            | Self::DeviceGroupBind
+            | Self::DeviceGroupUnbind
+            | Self::DeviceFrameMap => &[W],
+            Self::VcpuBind => &[W, W],
+            Self::GuestFrameShare
+            | Self::InterruptLineMint
+            | Self::DeviceGroupIssue
+            | Self::VcpuLinkInterrupt
+            | Self::VcpuUnlinkInterrupt => &[None],
             _ => &[],
         }
     }
@@ -560,7 +740,7 @@ impl HypervisorOp {
     /// Whether a success answers message words.  Lean:
     /// `HypervisorOp.returnsMessage`.
     pub const fn returns_message(self) -> bool {
-        matches!(self, Self::VcpuReadRegisters)
+        matches!(self, Self::VcpuReadRegisters | Self::VcpuQueryInterrupt)
     }
 }
 
@@ -575,7 +755,7 @@ mod tests {
             if let Some(sid) = SyscallId::from_u64(raw) {
                 if let Some(l) = sid.label() {
                     for op in HypervisorOp::ALL {
-                        assert!(l < op.label(), "{sid:?} label {l} reaches {op:?}");
+                        assert_ne!(l, op.label(), "{sid:?} takes {op:?}'s label");
                     }
                 }
             }
@@ -585,11 +765,13 @@ mod tests {
     #[test]
     fn label_round_trip() {
         for (i, op) in HypervisorOp::ALL.iter().enumerate() {
-            assert_eq!(op.label(), 67 + i as u64);
+            let i = i as u64;
+            assert_eq!(op.label(), if i < 24 { 67 + i } else { 69 + i });
             assert_eq!(HypervisorOp::from_label(op.label()), Some(*op));
         }
-        assert_eq!(HypervisorOp::from_label(66), None);
-        assert_eq!(HypervisorOp::from_label(91), None);
+        for l in [66, 91, 92, 98] {
+            assert_eq!(HypervisorOp::from_label(l), None);
+        }
     }
 
     #[test]
@@ -608,6 +790,7 @@ mod tests {
                 unit: 3,
                 group: u32::MAX,
             },
+            HypervisorCapTarget::SharedRegion { frame: u32::MAX },
         ] {
             assert!(t.tag_word() >= 8);
             assert_eq!(
@@ -617,6 +800,7 @@ mod tests {
         }
         assert_eq!(HypervisorCapTarget::from_tag_words(8, 1 << 48), None);
         assert_eq!(HypervisorCapTarget::from_tag_words(9, 1 << 16), None);
+        assert_eq!(HypervisorCapTarget::from_tag_words(11, 1 << 32), None);
         assert_eq!(HypervisorCapTarget::from_tag_words(7, 0), None);
     }
 
@@ -632,6 +816,20 @@ mod tests {
             assert_eq!(r.word(), w);
         }
         assert_eq!(MapRights::from_word(8), None);
+        for w in 0..0x1000 {
+            if let Some(m) = DoorbellMatch::from_word(w) {
+                assert_eq!(m.word(), w);
+            }
+            if let Some(f) = InjectFlags::from_word(w) {
+                assert_eq!(f.word(), w);
+            }
+            if let Some(s) = InterruptState::from_word(w) {
+                assert_eq!(s.word(), w);
+            }
+        }
+        assert_eq!(DoorbellMatch::from_word(4), None);
+        assert_eq!(InjectFlags::from_word(2), None);
+        assert_eq!(InterruptState::from_word(4), None);
     }
 
     #[test]
@@ -657,6 +855,7 @@ mod tests {
                 };
             assert!(words <= 120);
             assert!(op.extra_caps().len() <= 3);
+            assert_eq!(op.extra_cap_rights().len(), op.extra_caps().len());
             assert!(!op.invoked_on().is_empty());
         }
     }

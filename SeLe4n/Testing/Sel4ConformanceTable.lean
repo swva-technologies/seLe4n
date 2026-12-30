@@ -760,7 +760,7 @@ def sel4HypervisorLabelNames : List String :=
     "ARMSIDControlGetSID", "ARMSIDBindCB", "ARMSIDUnbindCB", "ARMCBControlGetCB",
     "ARMCBAssignVspace", "ARMCBUnassignVspace"]
 
-/-- **One hypervisor label**: seLe4n's own, past seL4's last, with the seL4
+/-- **One hypervisor label**: seLe4n's own, none of seL4's, with the seL4
 invocation nearest to it (`none` where seL4 has none), as the comparison table
 of `docs/planning/HYPERVISOR_SUPPORT_PLAN.md` §6.1 lists it. -/
 structure HypervisorLabelRow where
@@ -778,27 +778,32 @@ def hypervisorLabelRows : List HypervisorLabelRow := [
   hvRow .guestTableMap 67 "GuestTableMap" (some "ARMPageTableMap"),
   hvRow .guestTableUnmap 68 "GuestTableUnmap" (some "ARMPageTableUnmap"),
   hvRow .guestFrameMap 69 "GuestFrameMap" (some "ARMPageMap"),
-  hvRow .guestUnmap 70 "GuestUnmap" (some "ARMPageUnmap"),
-  hvRow .doorbellRegister 71 "DoorbellRegister" none,
-  hvRow .doorbellUnregister 72 "DoorbellUnregister" none,
-  hvRow .interruptRouteSet 73 "InterruptRouteSet" none,
-  hvRow .interruptRouteClear 74 "InterruptRouteClear" none,
-  hvRow .vcpuBind 75 "VCPUBind" (some "ARMVCPUSetTCB"),
-  hvRow .vcpuUnbind 76 "VCPUUnbind" none,
-  hvRow .vcpuReadRegisters 77 "VCPUReadRegisters" (some "ARMVCPUReadReg"),
-  hvRow .vcpuWriteRegisters 78 "VCPUWriteRegisters" (some "ARMVCPUWriteReg"),
-  hvRow .vcpuInject 79 "VCPUInject" (some "ARMVCPUInjectIRQ"),
-  hvRow .vcpuLinkInterrupt 80 "VCPULinkInterrupt" none,
-  hvRow .vcpuUnlinkInterrupt 81 "VCPUUnlinkInterrupt" none,
-  hvRow .vcpuSetDeadline 82 "VCPUSetDeadline" none,
-  hvRow .vcpuAcknowledgeEvent 83 "VCPUAcknowledgeEvent" (some "ARMVCPUAckVPPI"),
-  hvRow .interruptLineMint 84 "InterruptLineMint" none,
-  hvRow .interruptLineSet 85 "InterruptLineSet" none,
-  hvRow .deviceGroupIssue 86 "DeviceGroupIssue" (some "ARMSIDControlGetSID"),
-  hvRow .deviceGroupBind 87 "DeviceGroupBind" (some "ARMSIDBindCB"),
-  hvRow .deviceGroupUnbind 88 "DeviceGroupUnbind" (some "ARMSIDUnbindCB"),
-  hvRow .deviceFrameMap 89 "DeviceFrameMap" (some "ARMPageMap"),
-  hvRow .deviceFrameUnmap 90 "DeviceFrameUnmap" (some "ARMPageUnmap") ]
+  hvRow .guestFrameUnmap 70 "GuestFrameUnmap" (some "ARMPageUnmap"),
+  hvRow .guestFrameShare 71 "GuestFrameShare" none,
+  hvRow .doorbellRegister 72 "DoorbellRegister" none,
+  hvRow .doorbellUnregister 73 "DoorbellUnregister" none,
+  hvRow .interruptRouteSet 74 "InterruptRouteSet" none,
+  hvRow .interruptRouteClear 75 "InterruptRouteClear" none,
+  hvRow .vcpuBind 76 "VCPUBind" (some "ARMVCPUSetTCB"),
+  hvRow .vcpuUnbind 77 "VCPUUnbind" none,
+  hvRow .vcpuReadRegisters 78 "VCPUReadRegisters" (some "ARMVCPUReadReg"),
+  hvRow .vcpuWriteRegisters 79 "VCPUWriteRegisters" (some "ARMVCPUWriteReg"),
+  hvRow .vcpuInject 80 "VCPUInject" (some "ARMVCPUInjectIRQ"),
+  hvRow .vcpuQueryInterrupt 81 "VCPUQueryInterrupt" none,
+  hvRow .vcpuWithdrawInterrupt 82 "VCPUWithdrawInterrupt" none,
+  hvRow .vcpuLinkInterrupt 83 "VCPULinkInterrupt" none,
+  hvRow .vcpuUnlinkInterrupt 84 "VCPUUnlinkInterrupt" none,
+  hvRow .vcpuSetDeadline 85 "VCPUSetDeadline" none,
+  hvRow .vcpuWatchPrivate 86 "VCPUWatchPrivate" none,
+  hvRow .vcpuAcknowledgeEvent 87 "VCPUAcknowledgeEvent" (some "ARMVCPUAckVPPI"),
+  hvRow .interruptLineMint 88 "InterruptLineMint" none,
+  hvRow .interruptLineSet 89 "InterruptLineSet" none,
+  hvRow .deviceGroupIssue 90 "DeviceGroupIssue" (some "ARMSIDControlGetSID"),
+  hvRow .deviceGroupBind 93 "DeviceGroupBind" (some "ARMSIDBindCB"),
+  hvRow .deviceGroupUnbind 94 "DeviceGroupUnbind" (some "ARMSIDUnbindCB"),
+  hvRow .deviceFrameMap 95 "DeviceFrameMap" (some "ARMPageMap"),
+  hvRow .deviceFrameUnmap 96 "DeviceFrameUnmap" (some "ARMPageUnmap"),
+  hvRow .untypedReclaim 97 "UntypedReclaim" none ]
 
 /-- Every capability type the kernel selects on today. -/
 def capTypesAll : List CapType :=
@@ -809,8 +814,8 @@ def capTypesAll : List CapType :=
     .schedControl, .irqControl, .irqHandler, .asidControl, .asidPool]
 
 /-- **A hypervisor row agrees with the interface and with the kernel**: its
-label is its operation's and reads back to it; it is past every row of seL4's
-and the model's; no kernel operation takes it; and, nothing being dispatched, it selects
+label is its operation's and reads back to it; it is no row's of seL4's or
+the model's; no kernel operation takes it; and, nothing being dispatched, it selects
 nothing on any capability type, so the entry refuses it as an unknown label
 until its phase goes live. On an endpoint, a notification or a reply
 capability the label is message data, as in seL4: there the label selects
@@ -820,7 +825,7 @@ def hypervisorLabelRowAgrees (r : HypervisorLabelRow) : Bool :=
     (match SeLe4n.Kernel.Hypervisor.HypervisorOp.ofLabel? r.label with
       | some o => o.label == r.label
       | none => false) &&
-    sel4LabelRows.all (fun s => s.label < r.label) && SyscallId.ofLabel? r.label == none &&
+    sel4LabelRows.all (fun s => s.label != r.label) && SyscallId.ofLabel? r.label == none &&
     capTypesAll.all (fun t =>
       [Syscall.call, Syscall.send].all (fun s =>
         s.selectOperation (some t) r.label == none ||
