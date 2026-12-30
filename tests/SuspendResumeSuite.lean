@@ -376,7 +376,7 @@ private def compiledRestartFromEachState : IO Unit := do
     let t := mkTcb 1 .Ready
     TCB.setIpcState { t with
       threadState := ts
-      registerContext := { t.registerContext with pc := 0x1004 } } ipc
+      registerContext := { t.registerContext with pc := 0x1004, faultIp := 0x1000 } } ipc
   let cases : List (String × TCB × List (ObjId × KernelObject) × ThreadState) :=
     [ ("send", blocked .BlockedSend (.blockedOnSend ⟨10⟩), [], .Restart)
     , ("receive", blocked .BlockedRecv (.blockedOnReceive ⟨10⟩), [], .Restart)
