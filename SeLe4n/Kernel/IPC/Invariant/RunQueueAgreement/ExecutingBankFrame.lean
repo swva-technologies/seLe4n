@@ -506,17 +506,14 @@ theorem contextMatchesCurrentOnCore_stageCallerReturnFor_of_bankAgree {e : CoreI
   | restarts => exact contextMatchesCurrentOnCore_stageRestarts hInv hA
 
 /-- WS-ZA ZA6.28: **a scheduling arm keeps the agreement**: its prefix writes no
-thread current on the core (each thread it writes was free of every core at
-`base`, where the core's current thread already was), the core's bank or its
-slot, and its scheduling point keeps the agreement. -/
+thread current on the core at its end, nor the core's bank or its slot, and its
+scheduling point keeps the agreement. -/
 theorem SchedPointPrefix.bankAgree {e : CoreId} {c0 : SeLe4n.ThreadId}
     {base st s st' : SystemState} (P : SchedPointPrefix e base st s st')
-    (hBase : currentKeptOnCore e base st) (hA : SeLe4n.Kernel.bankAgree e c0 st) :
+    (hA : SeLe4n.Kernel.bankAgree e c0 st) :
     SeLe4n.Kernel.bankAgree e c0 st' := by
   have F : bankFrame e c0 st s := ⟨P.bank, P.current, fun t ht => by
-    rcases P.writes (otherCore e) t with k | hF
-    · rw [k]
-    · exact absurd (hBase t (P.current t ht)) ((hF e (ne_otherCore e)).1)⟩
+    rw [P.keptCurrent t ht]⟩
   exact bankAgree_schedPoint P.inv (F.bankAgree hA) P.point
 
 end SeLe4n.Kernel

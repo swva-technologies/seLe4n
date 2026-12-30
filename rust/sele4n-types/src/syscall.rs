@@ -232,15 +232,29 @@ pub enum SyscallId {
     /// empty slot removes the handler) and no message registers.  Returns no
     /// value.
     TcbSetTimeoutEndpoint = 59,
+    /// WS-SX SX74.1: read a thread's registers in seL4's order (its frame
+    /// registers, then its integer registers) — seL4's
+    /// `seL4_TCB_ReadRegisters`.  `x2` holds the flags (bit 0: suspend the
+    /// thread first) and `x3` the count, 1 to 36.
+    TcbReadRegisters = 60,
+    /// WS-SX SX74.1: set a thread's registers — seL4's
+    /// `seL4_TCB_WriteRegisters`.  `x2` holds the flags (bit 0: resume the
+    /// thread after), `x3` the count, and the values follow in seL4's order.
+    TcbWriteRegisters = 61,
+    /// WS-SX SX74.1: copy one thread's registers to another — seL4's
+    /// `seL4_TCB_CopyRegisters`.  The source is extra capability 0; `x2` holds
+    /// the flags (bit 0 suspend the source, 1 resume the target, 2 the frame
+    /// registers, 3 the integer registers).
+    TcbCopyRegisters = 62,
 }
 
 impl SyscallId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 54;
+    pub const COUNT: usize = 57;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 60;
+    pub const ENCODING_BOUND: u64 = 63;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -311,6 +325,9 @@ impl SyscallId {
             57 => Some(Self::PageUnifyInstruction),
             58 => Some(Self::PageGetAddress),
             59 => Some(Self::TcbSetTimeoutEndpoint),
+            60 => Some(Self::TcbReadRegisters),
+            61 => Some(Self::TcbWriteRegisters),
+            62 => Some(Self::TcbCopyRegisters),
             _ => None,
         }
     }
@@ -329,6 +346,9 @@ impl SyscallId {
     pub const fn label(self) -> Option<u64> {
         match self {
             Self::UntypedRetype => Some(1),
+            Self::TcbReadRegisters => Some(2),
+            Self::TcbWriteRegisters => Some(3),
+            Self::TcbCopyRegisters => Some(4),
             Self::TcbSetPriority => Some(6),
             Self::TcbSetMCPriority => Some(7),
             Self::TcbSetTimeoutEndpoint => Some(9),
@@ -449,6 +469,11 @@ impl SyscallId {
             | Self::TcbSetTimeoutEndpoint
             | Self::TcbBindNotification
             | Self::TcbUnbindNotification => Some(AccessRight::Write),
+            // WS-SX SX74.1: reading a thread's registers takes the read right
+            // on its TCB capability, setting them (or copying into it) the
+            // write right, as every thread-configuration arm takes it.
+            Self::TcbReadRegisters => Some(AccessRight::Read),
+            Self::TcbWriteRegisters | Self::TcbCopyRegisters => Some(AccessRight::Write),
             Self::PageTableMap | Self::PageTableUnmap => Some(AccessRight::Write),
             Self::MintReplyCap => Some(AccessRight::Grant),
             // The yield invokes no capability.
@@ -690,6 +715,21 @@ mod tests {
     }
 
     #[test]
+    fn register_operations_discriminants_labels_and_rights() {
+        // WS-SX SX74.1: appended at 60-62, at seL4's labels 2-4.
+        for (sid, n, label, right) in [
+            (SyscallId::TcbReadRegisters, 60, 2, AccessRight::Read),
+            (SyscallId::TcbWriteRegisters, 61, 3, AccessRight::Write),
+            (SyscallId::TcbCopyRegisters, 62, 4, AccessRight::Write),
+        ] {
+            assert_eq!(sid.to_u64(), n);
+            assert_eq!(SyscallId::from_u64(n), Some(sid));
+            assert_eq!(sid.label(), Some(label));
+            assert_eq!(sid.required_right(), Some(right));
+        }
+    }
+
+    #[test]
     fn required_right_notification() {
         assert_eq!(
             SyscallId::NotificationSignal.required_right(),
@@ -859,9 +899,9 @@ mod tests {
             Some(AccessRight::Write)
         );
         assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
-        assert_eq!(SyscallId::from_u64(60), None);
-        assert_eq!(SyscallId::COUNT, 54);
-        assert_eq!(SyscallId::ENCODING_BOUND, 60);
+        assert_eq!(SyscallId::from_u64(63), None);
+        assert_eq!(SyscallId::COUNT, 57);
+        assert_eq!(SyscallId::ENCODING_BOUND, 63);
     }
 
     #[test]

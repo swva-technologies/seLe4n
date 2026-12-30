@@ -493,6 +493,34 @@ def exportResultViolation (n : Name) (ty : Expr) : MetaM (Option String) :=
         every `@[export]` of this kernel returns `Unit` or a C scalar, inside `BaseIO` or \
         bare")
 
+/-- WS-UC UC9: **the exports whose result is a boxed object**, and the type each
+must have.  `carvedRegionObject` is the region builder (`sele4n_carved_region_object`):
+the HAL calls it only from `sele4n_build_carved_object`, with its allocator
+confined to the object's range, and hands the object it returns straight back to
+the Lean code as `buildCarvedObject`'s result, so the HAL never discharges it.
+WS-UC UC10: `carvedObjectRecord` (`sele4n_carved_object_record`) is the same for a
+frame's or a child untyped's record, called from `sele4n_build_object_record`
+with its allocator confined to the child id's record place.  A closed list: any
+other boxed result, and these at any other type, is refused. -/
+def boxedResultExports : List (Name × Expr) :=
+  [(``SeLe4n.Kernel.carvedRegionObject,
+    .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject [])),
+   (``SeLe4n.Kernel.carvedObjectRecord,
+    .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject []))]
+
+/-- `exportResultViolation`, admitting the listed boxed export at its listed
+result type alone. -/
+def exportResultViolationListed (n : Name) (ty : Expr) : MetaM (Option String) := do
+  match boxedResultExports.lookup n with
+  | some expected =>
+      Meta.forallTelescope ty fun _ body => do
+        let body ← instantiateMVars body
+        if body == expected then pure none
+        else pure (some s!"`{n}` is listed as returning `{expected}` and returns `{body}`")
+  | none => exportResultViolation n ty
+
+private def exportResultWitnessBoxedObject (_x : UInt64) : Option SeLe4n.Model.KernelObject := none
+
 private def exportResultWitnessUnit (_x : UInt64) : BaseIO Unit := pure ()
 private def exportResultWitnessScalar (x : UInt64) : BaseIO UInt64 := pure x
 private def exportResultWitnessBoxed (_x : UInt64) : BaseIO Nat := pure 0
@@ -500,6 +528,11 @@ private def exportResultWitnessPure (x : UInt64) : UInt64 := x
 private def exportResultWitnessPureBoxed (_x : UInt64) : Nat := 0
 private def exportResultWitnessIO (_x : UInt64) : IO Unit := pure ()
 
+-- Lean counts heartbeats by allocation, and the commit walk follows every
+-- constant a definition's value names, its proofs' included: since WS-UC UC9
+-- the region builder's export (`carvedRegionObject`) adds the object model's
+-- proof closure to the walk, which takes this command past the default budget.
+set_option maxHeartbeats 400000 in
 run_cmd Command.liftTermElabM do
   let env ← getEnv
   -- The environment is the production one; a seam defined in a module only
@@ -608,11 +641,22 @@ run_cmd Command.liftTermElabM do
     if (← exportResultViolation n (← typeOf n)).isNone then
       throwError "export-result census: `{n}` was accepted — the check does not refuse the \
         shape it exists for"
+  -- WS-UC UC9: an unlisted export returning a boxed object is still refused,
+  -- and the listed one is admitted at its listed type and no other.
+  if (← exportResultViolationListed ``exportResultWitnessBoxedObject
+      (← typeOf ``exportResultWitnessBoxedObject)).isNone then
+    throwError "export-result census: an unlisted boxed-object result was accepted"
+  if (← exportResultViolationListed ``SeLe4n.Kernel.carvedRegionObject
+      (← typeOf ``exportResultWitnessBoxed)).isNone then
+    throwError "export-result census: the listed boxed export was accepted at another type"
+  for (n, _) in boxedResultExports do
+    unless (getExportNameFor? env n).isSome do
+      throwError "export-result census: `{n}` is listed as a boxed-result export and is not one"
   let mut checked : Nat := 0
   for (n, info) in env.constants.toList do
     if isProjectConstant n && (getExportNameFor? env n).isSome then
       checked := checked + 1
-      if let some why ← exportResultViolation n info.type then
+      if let some why ← exportResultViolationListed n info.type then
         throwError "export-result census: {why}"
   if checked == 0 then
     throwError "export-result census: no project `@[export]` was found, so the check \

@@ -331,6 +331,9 @@ TAINT_WORD_CONSTRUCTIONS = {
         ("builds", "the compiled form of `CarveRequest.object`"),
     "SeLe4n.Kernel.CarveRequest.objectW":
         ("builds", "`CarveRequest.object` read off the request's words"),
+    "SeLe4n.Kernel.carvedRegionObject":
+        ("builds", "WS-UC UC9: the region builder, `CarveRequest.object` of a kind "
+                   "built in its range"),
     "SeLe4n.Kernel.createIdleThread": ("builds", "the boot idle thread"),
     "SeLe4n.Platform.RPi5.rpi5InitialThread": ("builds", "the RPi5 boot thread"),
     "private@SeLe4n.Platform.QemuVirt.notificationEntry":

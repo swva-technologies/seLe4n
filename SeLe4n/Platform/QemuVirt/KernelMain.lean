@@ -49,7 +49,8 @@ theorem kernelMain_refuses (dtb : ByteArray) (e : Platform.FFI.DeviceTreeBootRef
   bootAndInitialiseQemuVirtFromDtbOrHalt_refused dtb qemuVirtInitialObjectsForConsole none e h
 
 /-- A device tree the bridge accepts maps the board's RAM outside the kernel's
-    extent, then installs the deployment's boot state and the binding's
+    extent, then installs the deployment's boot state, with the level the kernel
+    runs at read off `CurrentEL` and recorded (WS-VZ VZ1.3), and the binding's
     labeling, and nothing else (the boot's owed physical writes are performed
     first and the installed state is the drained one, design D15) — the halt arm is never taken on it. -/
 theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformConfig)
@@ -60,8 +61,10 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
         Platform.FFI.extendBootRamMap qemuVirtBootRamExtensions
         Platform.FFI.completePhysicalWrites
           qemuVirtDeploymentBootState.state.drainedPhysicalWrites
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
         Platform.FFI.initialiseKernelState
-          (Platform.Boot.drainBootPhysicalWrites qemuVirtDeploymentBootState).state
+          ((Platform.Boot.drainBootPhysicalWrites qemuVirtDeploymentBootState).state.withKernelLevel
+            (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         Platform.FFI.initialiseKernelLabelingContext
           (PlatformBinding.labeling (platform := QemuVirtPlatform))) := by
   unfold kernelMain

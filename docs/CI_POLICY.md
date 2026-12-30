@@ -43,6 +43,8 @@ Determinism checks run in the `Nightly Determinism` workflow (`.github/workflows
 
 This includes staged Tier 4 repeat-run replay/diff checks and uploads nightly artifacts from `tests/artifacts/nightly/`.
 
+A nightly on `main` that fails opens one issue, "Nightly Determinism is failing on main", assigned to the maintainer; the next nightly that passes comments with its run and closes it. While the issue is open, further failures add nothing to it, so a broken nightly notifies once. A cancelled run neither opens nor closes it. The job that does this (`nightly-failure-issue`) is the workflow's only holder of `issues: write`: it checks nothing out and runs no repository code.
+
 ## 3. Caching and reproducibility policy
 
 CI jobs restore shared caches for:

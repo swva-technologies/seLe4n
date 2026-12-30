@@ -1069,6 +1069,9 @@ pub enum KernelHeapError {
     /// The address, or this core's allocation context, is the region
     /// allocator's, and it refused ([`crate::region`]).
     Region(crate::region::RegionFault),
+    /// The address, or this core's place, is the record table's, and it
+    /// refused ([`crate::record_table`]).
+    Record(crate::record_table::RecordFault),
 }
 
 impl crate::uart::ConsoleWrite for KernelHeapError {
@@ -1078,6 +1081,7 @@ impl crate::uart::ConsoleWrite for KernelHeapError {
             Self::Fault(why) => crate::kwrite!(uart, "Fault(", why, ")"),
             Self::Exhausted => uart.puts(b"Exhausted"),
             Self::Region(why) => crate::kwrite!(uart, "Region(", why, ")"),
+            Self::Record(why) => crate::kwrite!(uart, "Record(", why, ")"),
         }
     }
 }
@@ -1220,6 +1224,9 @@ fn in_arena(addr: usize) -> bool {
 /// `Region` when this core's context range refuses the cell.
 pub fn kernel_alloc_small(size: u32) -> Result<usize, KernelHeapError> {
     let slot = small_slot(size).ok_or(KernelHeapError::Fault(HeapFault::SlotMismatch))?;
+    if let Some(cell) = crate::record_table::context_alloc(size as usize, OBJECT_SIZE_DELTA) {
+        return cell.map_err(KernelHeapError::Record);
+    }
     if let Some(cell) = crate::region::context_alloc(size as usize, OBJECT_SIZE_DELTA) {
         return cell.map_err(KernelHeapError::Region);
     }
@@ -1248,6 +1255,9 @@ fn small_slot(size: u32) -> Option<usize> {
 /// `Region` when this core's context range refuses the cell, or the
 /// alignment is beyond [`crate::region::CELL_ALIGN`].
 pub fn kernel_alloc(size: usize, align: usize) -> Result<usize, KernelHeapError> {
+    if let Some(cell) = crate::record_table::context_alloc(size, align) {
+        return cell.map_err(KernelHeapError::Record);
+    }
     if let Some(cell) = crate::region::context_alloc(size, align) {
         return cell.map_err(KernelHeapError::Region);
     }
@@ -1264,6 +1274,11 @@ pub fn kernel_alloc(size: usize, align: usize) -> Result<usize, KernelHeapError>
 /// cell.
 pub fn kernel_free(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
+        #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+        crate::carve::note_region_free();
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_free(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free(addr))?.map_err(KernelHeapError::Fault)
@@ -1279,6 +1294,9 @@ pub fn kernel_free(addr: usize) -> Result<(), KernelHeapError> {
 /// cell.
 pub fn kernel_usable_size(addr: usize) -> Result<usize, KernelHeapError> {
     if !in_arena(addr) {
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_cell_size(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_cell_size(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.usable_size(addr))?.map_err(KernelHeapError::Fault)
@@ -1294,6 +1312,11 @@ pub fn kernel_usable_size(addr: usize) -> Result<usize, KernelHeapError> {
 /// cell.
 pub fn kernel_free_small(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
+        #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+        crate::carve::note_region_free();
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_free(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free_small(addr))?.map_err(KernelHeapError::Fault)

@@ -417,8 +417,8 @@ example (st : SeLe4n.Model.SystemState) :
 -- §2.18 — SM1.E.4 TLBI dispatcher tag encoding witnesses
 -- Every variant of TlbInvalidation maps to a distinct op tag in [0, 4),
 -- and every SharingDomain maps to a distinct domain tag in [0, 2).  These
--- are the structural invariants the Rust `ffi_tlbi_for_sharing` dispatcher
--- relies on for its `match` arms to be exhaustive.
+-- are the structural invariants `Platform.FFI.ffiTlbiForSharing` relies on for
+-- its arms to cover every tag the typed wrapper emits.
 example : SeLe4n.Kernel.Concurrency.SharingDomain.inner.toTag = 0 := rfl
 example : SeLe4n.Kernel.Concurrency.SharingDomain.outer.toTag = 1 := rfl
 example : SeLe4n.Kernel.Architecture.TlbInvalidation.vmalle1.toOpTag = 0 := rfl
@@ -759,14 +759,10 @@ private def runBklStateAdditionalChecks : IO Unit := do
 private def runCurrentCoreIdChecks : IO Unit := do
   -- WS-SM SM1.B.5: typed FFI wrapper structural checks.
   --
-  -- Per the project's fail-closed FFI convention (`SeLe4n/Platform/FFI.lean`
-  -- header docstring), `@[extern] opaque` declarations like
-  -- `ffiCurrentCoreId` are not linkable in test executables — invoking
-  -- them at host runtime would produce a link error rather than a
-  -- silent stub call.  The host-side runtime behaviour of
-  -- `ffi_current_core_id` is covered by `rust/sele4n-hal/src/ffi.rs`'s
-  -- unit tests (`ffi_current_core_id_*`), which exercise the host
-  -- stub returning 0 (boot core) deterministically.
+  -- `ffiCurrentCoreId` is the AArch64 primitive `currentCoreIndex`, one
+  -- `MRS TPIDR_EL1` and the load of the per-core block's first word; on a
+  -- host build its body stops the program (`aarch64_primitives.h`), so a host
+  -- suite never calls it.  The QEMU boot lanes execute it on every core.
   --
   -- This suite covers the Lean-side structural properties:
   --   1. `Inhabited CoreId` instance discharges to `bootCoreId`.

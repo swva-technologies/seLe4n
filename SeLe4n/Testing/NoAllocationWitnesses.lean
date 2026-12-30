@@ -7,6 +7,7 @@ under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.Kernel.Lifecycle.Operations.CarveRegion
 
 /-!
 # Witnesses for the no-allocation census
@@ -125,5 +126,23 @@ leave to a tactic the type does not make it supply: `bignum`. -/
 @[noinline] def optionalBoundConversionWitness (w : UInt64)
     (_hlt : w.toNat < 2 ^ 62 := by omega) : Nat :=
   w.toNat
+
+/-- The region builder called directly, not through its extern: its cells are
+built in the kernel heap, so its sites are `fresh`. -/
+@[noinline] def regionBuilderCalledWitness (c : SeLe4n.ObjId) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) : Option SeLe4n.Model.KernelObject :=
+  SeLe4n.Kernel.carvedRegionObject c 0 8 0 dom core
+
+/-- The region builder through its extern: a `regionCell` site, which does not
+fail. -/
+@[noinline] def regionExternCalledWitness (c : SeLe4n.ObjId) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) : Option SeLe4n.Model.KernelObject :=
+  SeLe4n.Kernel.buildCarvedObject 0 9 c 8 0 dom core 0
+
+/-- A plain definition whose body is the region builder: no extern, so no
+region extern is read off it. -/
+noncomputable def regionNotExternWitness (c : SeLe4n.ObjId) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) : Option SeLe4n.Model.KernelObject :=
+  SeLe4n.Kernel.carvedRegionObject c 0 8 0 dom core
 
 end SeLe4n.Testing.NoAllocationWitnesses

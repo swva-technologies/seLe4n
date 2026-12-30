@@ -346,8 +346,8 @@ point. IRQs route to the interrupt dispatch model (AG3-D). FIQs return
 Key types: `ExceptionType`, `ExceptionSource`, `SynchronousExceptionClass`,
 `ExceptionContext`. The `dispatchException` function is total and deterministic.
 
-AG3-F extends the model with ARM64 privilege levels EL0 (user) and EL1 (kernel),
-setting the appropriate level on exception entry/exit. Eight preservation
+AG3-F extends the model with ARM64 privilege levels (now EL0, EL1 and EL2;
+see below). Eight preservation
 theorems prove kernel state consistency across exception and interrupt
 boundaries (context save/restore, thread selection, dispatch, scheduling,
 timer tick, and interrupt handling).
@@ -357,7 +357,10 @@ timer tick, and interrupt handling).
 Models the GIC-400 interrupt controller dispatch path: acknowledge (GICC_IAR
 read) → dispatch (route by INTID) → end-of-interrupt (GICC_EOIR write). The
 GIC-400 INTID space is partitioned into SGIs (0–15), PPIs (16–31), and SPIs
-(32–319). The non-secure physical timer PPI (INTID 30) routes to `timerTick`.
+(32–319). The kernel's own physical timer PPI routes to `timerTick`: INTID 26
+(the EL2 physical timer) when the kernel runs at EL2 with the host extensions,
+INTID 30 (the EL1 physical timer) at EL1 (`timerInterruptIdAt`, from
+`ExceptionLevel.lean`'s `timerInterruptLine`, WS-VZ VZ1.6).
 Mapped SPIs route to `notificationSignal` for the registered handler endpoint.
 Spurious interrupts (INTID ≥ 1020) are silently dropped.
 
@@ -378,12 +381,15 @@ The `TimerInterruptBinding` structure captures the bidirectional relationship
 between hardware timer events and model timer ticks, enabling proofs that
 abstract timer semantics correctly represent hardware behavior.
 
-### AG3-F: Exception Level Model (in `ExceptionModel.lean`)
+### AG3-F: Exception Level Model (`ExceptionLevel.lean`)
 
-Models ARM64 privilege levels EL0 (user) and EL1 (kernel). The `ExceptionLevel`
-type captures the current privilege state. `exceptionEntry_setsEL1` and
-`exceptionReturn_restoresEL0` prove that exception boundaries correctly
-transition between privilege levels.
+Models the ARM64 privilege levels EL0 (user), EL1 and EL2. `kernelLevelOf`
+states `boot.S`'s choice of the kernel's level: EL2 when the firmware entered
+at EL2 on a core with the host extensions, EL1 otherwise (WS-VZ VZ1.4), and
+`MachineState.kernelLevel` records it. `timerInterruptLine` names the timer
+interrupt the kernel's level owns, and its export `timerInterruptLineOfField`
+is the one copy the HAL calls. The hardware boot records the level it reads off
+`CurrentEL` in the state it installs (`SystemState.withKernelLevel`).
 
 ### AG6-A/B: ARMv8 Page Table Model (`PageTable.lean`)
 

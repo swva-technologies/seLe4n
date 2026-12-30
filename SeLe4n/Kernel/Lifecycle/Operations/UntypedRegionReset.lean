@@ -613,13 +613,70 @@ before the region was clear, and the retype restarts. -/
   | some cap => !hasCdtChildren st src && cap.freeIndexWord != 0
   | none => false
 
+/-- WS-UC UC9: **whether a retype through `src` clears bytes before it
+carves**: the capability names a non-device untyped, has no derivation child
+and a free index other than `0`, so `untypedRetypeReset` writes zeroes into the
+region.  Read from the state the call was handed. -/
+@[inline] def untypedResetClearsRegion (src : CSpaceAddr) (st : SystemState) : Bool :=
+  match SystemState.lookupSlotCap st src with
+  | some cap =>
+    match cap.target with
+    | .object untypedId =>
+      match st.getUntyped? untypedId with
+      | some ut => !hasCdtChildren st src && cap.freeIndexWord != 0 && !ut.isDevice
+      | none => false
+    | _ => false
+  | none => false
+
 /-- **The retype's reset, run**: the reset, then `done` from the state it
 leaves if the region is clear, or `stopped` from it if the reset stopped at a
 preemption point.  The preemption exit is the stopped continuation, as the
-delete loop's is (`deleteLoopK`). -/
+delete loop's is (`deleteLoopK`).  WS-UC UC9: a carve built in its range
+(`intoRange`) never follows a reset that cleared bytes in the same call, because
+the reset's zeroes reach memory at the entry's commit, after the build; such a
+call stops after its reset, cleared or not, and the restarted call, which owes
+no reset (`untypedResetClearsRegion_of_not_pending`), carves. -/
 @[inline] def untypedRetypeResetK {α : Type} (done stopped : SystemState → α) (src : CSpaceAddr)
-    (st : SystemState) : α :=
-  let st1 := untypedRetypeReset src st
-  if untypedResetPending src st1 then stopped st1 else done st1
+    (intoRange : Bool) (st : SystemState) : α :=
+  if intoRange && untypedResetClearsRegion src st then stopped (untypedRetypeReset src st)
+  else
+    let st1 := untypedRetypeReset src st
+    if untypedResetPending src st1 then stopped st1 else done st1
+
+/-- **A retype whose reset is done owes no reset**: with nothing pending, the
+reset is the identity. -/
+theorem untypedRetypeReset_of_not_pending {src : CSpaceAddr} {st : SystemState}
+    (h : untypedResetPending src st = false) : untypedRetypeReset src st = st := by
+  unfold untypedResetPending at h
+  unfold untypedRetypeReset
+  split
+  · rename_i cap hL
+    rw [hL] at h
+    simp only [Bool.and_eq_false_iff, Bool.not_eq_false', bne_eq_false_iff_eq] at h
+    split
+    · split
+      · rcases h with hC | hZ
+        · simp [hC]
+        · simp [hZ]
+      · rfl
+    · rfl
+  · rfl
+
+/-- **A retype whose reset is done clears no bytes**: so the restarted call of
+a carve built in its range (`untypedRetypeResetK`) goes on to carve. -/
+theorem untypedResetClearsRegion_of_not_pending {src : CSpaceAddr} {st : SystemState}
+    (h : untypedResetPending src st = false) : untypedResetClearsRegion src st = false := by
+  unfold untypedResetPending at h
+  unfold untypedResetClearsRegion
+  split
+  · rename_i cap hL
+    rw [hL] at h
+    simp only [Bool.and_eq_false_iff, Bool.not_eq_false', bne_eq_false_iff_eq] at h
+    split
+    · split
+      · rcases h with h | h <;> simp [h]
+      · rfl
+    · rfl
+  · rfl
 
 end SeLe4n.Kernel

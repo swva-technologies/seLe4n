@@ -968,6 +968,7 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
     split at hStep
     case isTrue => cases hStep; exact .refl hInv
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have S1 := LendersStep.cancelIpcKeepingContexts (ctx := ctx) st vtid.val tcb hInv
       have S2 : LendersStep ctx st
           (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
@@ -979,7 +980,7 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
           unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
           exact LendersFrame.updateTcb _ _ _ h)
       have S5 := S4.andThen fun h => LendersStep.of_frame
-        (LendersFrame.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h)
+        (LendersFrame.updateTcb _ vtid.val (TCB.suspended keep) h)
       have S6 := S5.andThen fun h => LendersStep.of_frame (LendersFrame.releaseRemoveThread _ vtid.val h)
       have S7 := S6.andThen fun h => LendersStep.of_frame (LendersFrame.cancelYieldTo _ vtid.val h)
       exact S7.andThen fun h => LendersStep.of_frame (LendersFrame.suspendRescheduleOnCore h hStep)

@@ -99,16 +99,17 @@
 //!
 //! ## The rule this binds
 //!
-//! No invocation reads or writes another thread's saved registers today
-//! except the yield's `setConsumed`, which `SystemState.yieldLinkedNotResident`
-//! covers.  **Any future invocation that reads or writes another thread's
-//! registers (a `TCB_ReadRegisters`, `WriteRegisters` or `CopyRegisters`)
-//! must first wait on the target's save epoch** — refuse with a restart while
-//! the target is current or resident on another core, stall it, and retry
-//! after the epoch has moved — as seL4's `remoteTCBStall` heads
-//! `decodeTCBInvocation`.  An invocation that touches no registers needs no
-//! stall: every remote deschedule already goes through the vacate, the
-//! residency record and this stall.
+//! An invocation that reads or writes another thread's registers stalls the
+//! core holding it **before** its step, under the same hold of the lock
+//! ([`stall_and_capture_in`], WS-SX SX74.1), and the step's first stage runs
+//! that core's save on the captured frame
+//! (`Architecture.StalledFrameSave`): the thread leaves the core and its
+//! registers are in its TCB before the operation reads them, as seL4's
+//! `remoteTCBStall` heads `decodeTCBInvocation`.  The core's save epoch is
+//! still waited on after the commit, as for any core a commit vacated.  An
+//! invocation that touches no registers needs no stall: every remote
+//! deschedule already goes through the vacate, the residency record and this
+//! stall.
 
 #[cfg(not(loom))]
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -145,6 +146,27 @@ pub static SAVE_EPOCH: CoreEpochs = [const { AtomicU64::new(0) }; STALL_CORES];
 pub static PENDING_SAVES: PendingSaves =
     [const { [const { AtomicU64::new(0) }; STALL_CORES] }; STALL_CORES];
 
+/// Per core: what the frame it has published holds (WS-SX SX74.1): one of
+/// the `FRAME_KIND_*` constants.  Written only by the core itself, before it
+/// publishes the frame and before it leaves user mode, and read by an
+/// initiator that has seen it leave ([`stall_and_capture_in`]).
+pub type FrameKinds = [AtomicU64; STALL_CORES];
+
+/// No frame published, or none captured.
+pub const FRAME_KIND_NONE: u64 = 0;
+/// A frame taken by an exception other than a syscall.
+pub const FRAME_KIND_EXCEPTION: u64 = 1;
+/// A frame taken by a syscall: the thread re-issues it if the frame is saved
+/// by another core's stall (`Architecture.StalledFrameSave.stalledContext`).
+pub const FRAME_KIND_SYSCALL: u64 = 2;
+/// The frame the core's last restore installed and it has not yet resumed:
+/// the thread's saved context, word for word.
+pub const FRAME_KIND_RESTORED: u64 = 3;
+
+/// Per core: what its published frame holds.
+#[cfg(not(loom))]
+pub static FRAME_KIND: FrameKinds = [const { AtomicU64::new(FRAME_KIND_NONE) }; STALL_CORES];
+
 // The loom build's globals: loom's atomics are not `const`-constructible, so
 // the statics above do not compile under `--cfg loom`.  The loom models use their own arrays; these only keep the
 // crate's other users of the globals compiling.
@@ -155,6 +177,7 @@ loom::lazy_static! {
     pub static ref SAVE_EPOCH: CoreEpochs = core::array::from_fn(|_| AtomicU64::new(0));
     pub static ref PENDING_SAVES: PendingSaves =
         core::array::from_fn(|_| core::array::from_fn(|_| AtomicU64::new(0)));
+    pub static ref FRAME_KIND: FrameKinds = core::array::from_fn(|_| AtomicU64::new(0));
 }
 
 /// One poll of a wait: a spin hint, or a yield to loom's scheduler.
@@ -409,6 +432,109 @@ pub fn await_remote_saves_in(
     }
 }
 
+/// Record what core `core`'s frame holds (testable form).  The core calls it
+/// before it publishes the frame, so an initiator that sees the frame
+/// published reads the kind that goes with it.
+#[inline]
+pub fn note_frame_kind_in(kinds: &FrameKinds, core: usize, kind: u64) {
+    if let Some(k) = kinds.get(core) {
+        k.store(kind, Ordering::Relaxed);
+    }
+}
+
+/// **What an exit gate's frame holds** (PR #1318 review): the kind the entry
+/// recorded, unless a restore replaced the frame (which recorded
+/// [`FRAME_KIND_RESTORED`] itself) — save a syscall's, which has completed by
+/// the gate, so a stall that captures it saves the registers it resumes with
+/// rather than re-issuing the call.  An exception's frame stays one: an
+/// interrupt a handler answered without entering the Lean kernel (a spurious
+/// line, a shootdown that evicts nothing) left the thread's saved context
+/// untouched, so the frame is the only copy of its registers and a capture
+/// must save it.  Marking every gate's frame restored skipped that save.
+pub fn settle_frame_kind_for_exit_in(kinds: &FrameKinds, core: usize) {
+    if let Some(k) = kinds.get(core) {
+        if k.load(Ordering::Relaxed) == FRAME_KIND_SYSCALL {
+            k.store(FRAME_KIND_EXCEPTION, Ordering::Relaxed);
+        }
+    }
+}
+
+/// [`settle_frame_kind_for_exit_in`] for the executing core.
+#[inline]
+pub fn settle_frame_kind_for_exit() {
+    settle_frame_kind_for_exit_in(
+        &FRAME_KIND,
+        crate::per_cpu::current_core_id_from_tpidr() as usize,
+    );
+}
+
+/// [`note_frame_kind_in`] for the executing core.
+#[inline]
+pub fn note_frame_kind(kind: u64) {
+    note_frame_kind_in(
+        &FRAME_KIND,
+        crate::per_cpu::current_core_id_from_tpidr() as usize,
+        kind,
+    );
+}
+
+/// What [`stall_and_capture_in`] found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Capture {
+    /// The target's frame is published and stays put while the initiator
+    /// holds the kernel-entry lock; the word is its `FRAME_KIND_*`.
+    Frame(u64),
+    /// No frame was published within the poll budget, or the target is out
+    /// of range: nothing is captured and the operation refuses fail-closed.
+    Nothing,
+    /// The target did not leave user mode within the poll budget.
+    TimedOut,
+}
+
+/// **WS-SX SX74.1: stall `target` and capture its frame** (seL4's
+/// `remoteTCBStall` at the head of `decodeTCBInvocation`), under the
+/// kernel-entry lock and before the syscall step, the testable form.
+///
+/// The leave is [`stall_if_changed_in`]'s: the request is stored and a target
+/// at user is poked and waited on.  Every exception entry records its frame's
+/// kind and publishes the frame before it leaves user mode
+/// ([`note_kernel_entry_in`] comes last), and the exit gate publishes the frame
+/// it is about to resume, its kind settled ([`settle_frame_kind_for_exit_in`]),
+/// before it marks the core at user; so once the target is out of user mode its frame is published
+/// (`published(target)`), or about to be by a gate the request turns back,
+/// which this polls for.  The target then waits on the lock this core holds,
+/// so its frame stays put until the release.
+///
+/// A target spinning on the lock is not at user and is not waited on; no IPI
+/// needs answering, so the two cores cannot deadlock.
+pub fn stall_and_capture_in(
+    at_user: &CoreFlags,
+    requested: &CoreFlags,
+    kinds: &FrameKinds,
+    target: usize,
+    fuel: u64,
+    poke: impl FnMut(usize),
+    published: impl Fn(usize) -> bool,
+) -> Capture {
+    let Some(kind) = kinds.get(target) else {
+        return Capture::Nothing;
+    };
+    match stall_if_changed_in(at_user, requested, target, true, fuel, poke) {
+        StallOutcome::TimedOut => return Capture::TimedOut,
+        StallOutcome::Unchanged => return Capture::Nothing,
+        StallOutcome::NotAtUser | StallOutcome::Left => {}
+    }
+    let mut remaining = fuel;
+    while !published(target) {
+        if remaining == 0 {
+            return Capture::Nothing;
+        }
+        remaining -= 1;
+        relax();
+    }
+    Capture::Frame(kind.load(Ordering::Relaxed))
+}
+
 #[cfg(all(test, not(loom)))]
 mod tests {
     extern crate std;
@@ -417,6 +543,67 @@ mod tests {
 
     fn flags() -> CoreFlags {
         [const { AtomicBool::new(false) }; STALL_CORES]
+    }
+
+    fn kinds() -> FrameKinds {
+        [const { AtomicU64::new(FRAME_KIND_NONE) }; STALL_CORES]
+    }
+
+    #[test]
+    fn capture_reads_the_kind_of_a_target_spinning_on_the_lock() {
+        // The target took a syscall, published its frame and left user mode,
+        // and waits on the lock: no poke, the kind is read.
+        let (user, req, k) = (flags(), flags(), kinds());
+        note_frame_kind_in(&k, 1, FRAME_KIND_SYSCALL);
+        let mut poked = 0;
+        let c = stall_and_capture_in(&user, &req, &k, 1, 10, |_| poked += 1, |_| true);
+        assert_eq!(c, Capture::Frame(FRAME_KIND_SYSCALL));
+        assert_eq!(poked, 0);
+        assert!(req[1].load(Ordering::SeqCst), "the request is stored");
+    }
+
+    #[test]
+    fn exit_settles_a_completed_syscall_and_keeps_every_other_kind() {
+        // A syscall's frame at its exit gate is the completed call's: saved
+        // as it is, never re-issued.  An exception's stays one (an interrupt
+        // answered without the Lean kernel leaves the frame the only copy of
+        // the registers), and a restore's stays restored.
+        let k = kinds();
+        for (entry, exit) in [
+            (FRAME_KIND_SYSCALL, FRAME_KIND_EXCEPTION),
+            (FRAME_KIND_EXCEPTION, FRAME_KIND_EXCEPTION),
+            (FRAME_KIND_RESTORED, FRAME_KIND_RESTORED),
+            (FRAME_KIND_NONE, FRAME_KIND_NONE),
+        ] {
+            note_frame_kind_in(&k, 2, entry);
+            settle_frame_kind_for_exit_in(&k, 2);
+            assert_eq!(k[2].load(Ordering::SeqCst), exit);
+        }
+        settle_frame_kind_for_exit_in(&k, STALL_CORES);
+    }
+
+    #[test]
+    fn capture_waits_for_a_gate_to_publish() {
+        // Out of user mode with nothing published yet (between a handler's
+        // return and its exit gate): polled until the budget runs out.
+        let (user, req, k) = (flags(), flags(), kinds());
+        let c = stall_and_capture_in(&user, &req, &k, 1, 3, |_| {}, |_| false);
+        assert_eq!(c, Capture::Nothing);
+    }
+
+    #[test]
+    fn capture_times_out_on_a_wedged_target() {
+        let (user, req, k) = (flags(), flags(), kinds());
+        user[2].store(true, Ordering::SeqCst);
+        let c = stall_and_capture_in(&user, &req, &k, 2, 3, |_| {}, |_| true);
+        assert_eq!(c, Capture::TimedOut);
+    }
+
+    #[test]
+    fn capture_refuses_a_core_past_the_last() {
+        let (user, req, k) = (flags(), flags(), kinds());
+        let c = stall_and_capture_in(&user, &req, &k, STALL_CORES, 3, |_| {}, |_| true);
+        assert_eq!(c, Capture::Nothing);
     }
 
     #[test]

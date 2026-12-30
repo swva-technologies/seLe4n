@@ -361,15 +361,26 @@ theorem pageOffset_bounds {a p : SeLe4n.PAddr} (hN : p.toNat + SeLe4n.pageBytes 
     rw [UInt64.toNat_sub, hp, ha, Nat.mod_eq_of_lt (by omega)] at h
     omega
 
-/-- **The pages a carved object owns start at the carve's index**: a frame, a
-root and a table own the page there, and their sizes cover it; every other kind
-owns none. -/
+/-- **The pages a carved object owns lie in its carve**: a frame owns the page
+at the carve's index, a root and a table the page at `tablePageOffset` past it
+(WS-UC UC10, the top page of their range), and each such page ends inside the
+carve's size; every other kind owns none. -/
 theorem CarveRequest.object_ownsPage {childId : SeLe4n.ObjId} {ut : UntypedObject} {idx : Nat}
     {req : CarveRequest} {p : SeLe4n.PAddr} (h : (req.object childId ut idx).ownsPage p) :
-    p = SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64) ∧ SeLe4n.pageBytes ≤ req.size := by
-  cases req <;> simp [CarveRequest.object, KernelObject.ownsPage, untypedNextFrame,
-    untypedNextVSpaceRoot, untypedNextPageTable, VSpaceRoot.tableBase, VSpaceRoot.lookup,
-    CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes] at h ⊢ <;> first | exact h | exact h.symm
+    ∃ off, off + SeLe4n.pageBytes ≤ req.size ∧
+      p = SeLe4n.PAddr.ofWord (ut.regionBase.word + (idx + off).toUInt64) := by
+  have hO := tablePageOffset_eq
+  cases req <;> simp [CarveRequest.object, KernelObject.ownsPage,
+    untypedNextVSpaceRoot, untypedNextPageTable, VSpaceRoot.tableBase, VSpaceRoot.lookup] at h
+  all_goals first
+    | exact ⟨0, by simp [CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes],
+        by rw [h]; rfl⟩
+    | exact ⟨0, by simp [CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes],
+        by rw [← h]; rfl⟩
+    | exact ⟨tablePageOffset, by rw [hO]; simp [CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes],
+        by rw [h]; rfl⟩
+    | exact ⟨tablePageOffset, by rw [hO]; simp [CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes],
+        by rw [← h]; rfl⟩
 
 /-! ## The two facts the retype rests on
 
@@ -512,13 +523,13 @@ theorem untypedRetypeObject_pageStep_of {src dst : CSpaceAddr} {childId : SeLe4n
       subst oid
       rcases hMode with ⟨hNP, -⟩ | ⟨-, hR2⟩
       · exact hNP p ut idx hp
-      obtain ⟨rfl, hPgSz⟩ := CarveRequest.object_ownsPage hp
-      have hPN : (SeLe4n.PAddr.ofWord (ut.regionBase.word + idx.toUInt64)).toNat =
-          ut.regionBase.toNat + idx := by
-        show (ut.regionBase.word + idx.toUInt64).toNat = _
-        rw [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : idx < 2 ^ 64)]
+      obtain ⟨off, hPgSz, rfl⟩ := CarveRequest.object_ownsPage hp
+      have hPN : (SeLe4n.PAddr.ofWord (ut.regionBase.word + (idx + off).toUInt64)).toNat =
+          ut.regionBase.toNat + (idx + off) := by
+        show (ut.regionBase.word + (idx + off).toUInt64).toNat = _
+        rw [UInt64.toNat_add, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega : idx + off < 2 ^ 64)]
         exact Nat.mod_eq_of_lt (by
-          show ut.regionBase.word.toNat + idx < 2 ^ 64
+          show ut.regionBase.word.toNat + (idx + off) < 2 ^ 64
           have : ut.regionBase.word.toNat = ut.regionBase.toNat := rfl
           have := ut.regionSize_lt; omega)
       obtain ⟨hlo, hhi⟩ := pageOffset_bounds (by rw [hPN]; omega) hw

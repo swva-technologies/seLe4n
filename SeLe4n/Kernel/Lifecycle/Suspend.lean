@@ -2539,3 +2539,40 @@ open SeLe4n.Kernel
 export SeLe4n.Kernel (runningCoreOf?)
 
 end SeLe4n.Kernel.Lifecycle.Suspend
+
+-- ============================================================================
+-- WS-SX SX74.1: whether another core holds a thread's registers
+-- ============================================================================
+
+namespace SeLe4n.Kernel.Lifecycle.TcbRegisters
+
+open SeLe4n.Model
+open SeLe4n.Kernel.Concurrency (CoreId)
+
+/-- Whether a core of `cores` other than `c` holds thread `tid`: it is current
+there, or that core's bank still holds it.  Read off the cores' thread codes,
+so nothing is built. -/
+def heldElsewhereOver (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
+    List CoreId → Bool
+  | [] => false
+  | d :: ds =>
+    (d != c && (SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get d) tid ||
+      SeLe4n.ThreadId.linkIs (st.machine.residentCode.get d) tid)) ||
+    heldElsewhereOver st c tid ds
+
+/-- **Whether a core other than `c` holds `tid`'s registers**: the thread is
+current on it, or its bank still holds the thread. -/
+@[inline] def heldElsewhere (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) : Bool :=
+  heldElsewhereOver st c tid Concurrency.allCores
+
+/-- **Whether the suspend leaves a victim's restart PC alone** (WS-SX SX74.1):
+another core held its registers at the suspend's start (`held`, that core's
+save writes them), or the executing core still has it current once it is
+descheduled.  Read on the state the `Inactive` write applies to; a victim the
+executing core ran is off its slot there, and its saved registers, written at
+its entry, are the ones seL4's `updateRestartPC` edits. -/
+@[inline] def suspendKeepsRestartPc (held : Bool) (st : SystemState) (c : CoreId)
+    (tid : SeLe4n.ThreadId) : Bool :=
+  held || SeLe4n.ThreadId.linkIs (st.scheduler.currentCode.get c) tid
+
+end SeLe4n.Kernel.Lifecycle.TcbRegisters

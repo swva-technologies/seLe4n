@@ -53,7 +53,7 @@ page zeroed; nothing for any other kind or for a device frame. -/
 def CarveRequest.scrubStores (ut : UntypedObject) (idx : Nat) : CarveRequest → List PhysicalWrite
   | .frame => if (untypedNextFrame ut idx).isDevice then []
       else [.zeroPage (untypedNextFrame ut idx).base]
-  | .vspaceRoot | .pageTable => [.zeroPage (untypedNextFrame ut idx).base]
+  | .vspaceRoot | .pageTable => [.zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base]
   | _ => []
 
 theorem CarveRequest.scrubStores_length_le (ut : UntypedObject) (idx : Nat) (req : CarveRequest) :
@@ -222,6 +222,94 @@ theorem pending_eq_of_false {k : Nat} {st st' : SystemState}
   cases ws with
   | nil => rw [e, List.append_nil]
   | cons w _ => exact (p w (List.mem_cons_self ..)).elim
+
+/-- WS-UC UC9: **a reset that clears no bytes records nothing**. -/
+theorem untypedRetypeReset_of_not_clearing {src : CSpaceAddr} {st : SystemState}
+    (h : untypedResetClearsRegion src st = false) :
+    WritesStage (fun _ => False) 0 st (Kernel.untypedRetypeReset src st) := by
+  unfold untypedResetClearsRegion at h
+  unfold Kernel.untypedRetypeReset
+  cases hL : SystemState.lookupSlotCap st src with
+  | none => exact refl _ _ st
+  | some cap =>
+    simp only [hL] at h ⊢
+    cases hT : cap.target with
+    | object untypedId =>
+      simp only [hT] at h ⊢
+      cases hU : st.getUntyped? untypedId with
+      | none => exact refl _ _ st
+      | some ut =>
+        simp only [hU, Bool.and_eq_false_iff, Bool.not_eq_false', bne_eq_false_iff_eq] at h ⊢
+        by_cases hC : hasCdtChildren st src = true
+        · simp only [hC, ↓reduceIte]; exact refl _ _ st
+        simp only [hC, Bool.false_eq_true, ↓reduceIte]
+        by_cases hZ : cap.freeIndexWord = 0
+        · simp only [hZ, ↓reduceIte]; exact refl _ _ st
+        simp only [hZ, ↓reduceIte]
+        have hDv : ut.isDevice = true := by
+          rcases h with (h | h) | h
+          · exact absurd h hC
+          · exact absurd h hZ
+          · simpa using h
+        simp only [hDv, ↓reduceIte]
+        exact of_ledger_eq (by simp) (by simp)
+    | _ => exact refl _ _ st
+
+/-- WS-UC UC10: **a write a carve built in its range hands the commit**: the
+zero of a table page, and only for a kind whose range declares that page
+(`regionPageW`).  The HAL keeps every cell of the range off its declared page
+and admits a zero of exactly that page (`region::admit_page_zero`),
+so the zero clears the table the carve made and no cell of any object.  A kind
+whose range declares no page (`regionPageW` 0) hands the commit nothing. -/
+def _root_.SeLe4n.Kernel.CarveRequest.regionWrite (req : CarveRequest) (w : PhysicalWrite) : Prop :=
+  regionPageW req.kindWord = tablePageOffsetWord ∧
+    ∃ ut idx, w = .zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base
+
+/-- **A carve of a kind built in its range scrubs only its declared page.** -/
+theorem CarveRequest.scrubStores_regionWrite {req : CarveRequest}
+    (h : carvesIntoRange req.kindWord = true) (ut : UntypedObject) (idx : Nat) :
+    ∀ w ∈ req.scrubStores ut idx, req.regionWrite w := by
+  intro w hw
+  cases req <;> simp_all [CarveRequest.kindWord, CarveRequest.scrubStores, carvesIntoRange,
+    CarveRequest.regionWrite, regionPageW] <;> exact ⟨ut, idx, rfl⟩
+
+/-- WS-UC UC9, UC10: **a retype that builds an object in its range hands the
+commit only its declared pages' zeroes**: such a call either stops after its
+reset and builds nothing (`untypedRetypeStops`), or owes no clearing reset
+(`untypedRetypeResetK`) and carves a kind whose only scrub is the zero of its
+range's table page (`CarveRequest.regionWrite`).  So no write the commit applies
+touches a cell of an object the call built. -/
+theorem untypedRetypeInvoke_region {src dst : CSpaceAddr} {req : CarveRequest} {count : Nat}
+    {st st' : SystemState} (h : Kernel.untypedRetypeInvoke src dst req count st = .ok ((), st'))
+    (hK : carvesIntoRange req.kindWord = true) :
+    (untypedRetypeStops src req st = true ∧ st' = Kernel.untypedRetypeReset src st) ∨
+      WritesStage req.regionWrite count st st' := by
+  unfold Kernel.untypedRetypeInvoke at h
+  cases hR : untypedRetypeWindowRefusal st src dst req count with
+  | some e => rw [hR] at h; cases h
+  | none =>
+  rw [hR] at h
+  dsimp only at h
+  cases hS : untypedRetypeStops src req st with
+  | true =>
+    rw [hS] at h
+    simp only [↓reduceIte, Except.ok.injEq, Prod.mk.injEq, true_and] at h
+    exact .inl ⟨rfl, h.symm⟩
+  | false =>
+    rw [hS] at h
+    simp only [Bool.false_eq_true, ↓reduceIte, Except.ok.injEq, Prod.mk.injEq, true_and] at h
+    subst h
+    right
+    have hC : untypedResetClearsRegion src st = false := by
+      unfold untypedRetypeStops at hS
+      rw [hK] at hS
+      simp only [Bool.true_and, Bool.or_eq_false_iff] at hS
+      exact hS.1
+    have h0 := ((untypedRetypeReset_of_not_clearing hC).weaken (Q := req.regionWrite)
+      (fun _ hF => hF.elim)).trans
+      (untypedRetypeWindowResult src dst req count
+        (fun ut idx w hw => CarveRequest.scrubStores_regionWrite hK ut idx w hw) _)
+    exact h0.mono (by omega)
 
 end WritesStage
 

@@ -1923,7 +1923,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
 
 private theorem witnessCapOnly :
     capabilityDispatchQuiescence witnessDecoded witnessCap witnessSt3 := by
-  refine ⟨witnessSt3_links, ?_,
+  refine ⟨witnessSt3_links, ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))),
     replyStackOuterCallerValid_of_no_stacks witnessSt3 witnessSt3_noStacks,
     .of_no_loans witnessSt3_noLoans⟩
   · intro objId _ hTgt
@@ -2054,7 +2054,7 @@ private theorem witnessCapOnlySignal :
     capabilityDispatchQuiescence witnessDecodedSignal witnessCapTcbObject
       witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt vtid hVal
     injection hTgt with hObj
@@ -2191,12 +2191,14 @@ private theorem witnessSt3_getTcb_seven :
     witnessSt3_lookup_seven]
 
 /-- The capability-only pack against any register-free decode other than a
-SchedContext bind and the absent endpoint capability: the bind field is about
+SchedContext bind or a `CopyRegisters`, and the absent endpoint capability: the bind field is about
 another syscall, and the object-target fields discharge on the empty slot. -/
-private theorem witnessCapOnlyEndpointOf (decoded : SyscallDecodeResult) :
+private theorem witnessCapOnlyEndpointOf (decoded : SyscallDecodeResult)
+    (hCopy : decoded.syscallId ≠ .tcbCopyRegisters) :
     capabilityDispatchQuiescence decoded witnessCapEndpoint witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, fun _ _ _ _ _ _ _ _ _ hSy => absurd hSy hCopy,
+    witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt vtid hVal
     injection hTgt with hObj
@@ -2216,7 +2218,7 @@ the state whose invariant is already proven. -/
 theorem syscallDispatchQuiescence_inhabited_send :
     syscallDispatchQuiescence witnessDecoded witnessTid Concurrency.bootCoreId witnessGate
       witnessCapEndpoint witnessSt3 := by
-  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecoded,
+  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecoded (by decide),
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     fun _ h => by rw [witnessSt3_getTcb] at h; cases h; exact Nat.le_refl _,
     witnessSt3_blockedCurrentNowhere,
@@ -2268,7 +2270,7 @@ state. -/
 theorem syscallDispatchQuiescence_inhabited_receive :
     syscallDispatchQuiescence witnessDecodedRecv witnessTid Concurrency.bootCoreId witnessGateRecv
       witnessCapEndpoint witnessSt3 := by
-  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedRecv,
+  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedRecv (by decide),
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     fun _ h => by rw [witnessSt3_getTcb] at h; cases h; exact Nat.le_refl _,
     witnessSt3_blockedCurrentNowhere,
@@ -2342,7 +2344,7 @@ the rendezvous field on the computed absent-endpoint lookup. -/
 theorem syscallDispatchQuiescence_inhabited_call :
     syscallDispatchQuiescence witnessDecodedCall witnessTid Concurrency.bootCoreId witnessGateCall
       witnessCapEndpoint witnessSt3 := by
-  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedCall,
+  refine ⟨witnessReachable3, witnessCapOnlyEndpointOf witnessDecodedCall (by decide),
     ⟨witnessTcbBound, witnessSt3_getTcb, rfl, by simp [witnessTcbBound, witnessTcbFresh, witnessScId_bound]⟩,
     fun _ h => by rw [witnessSt3_getTcb] at h; cases h; exact Nat.le_refl _,
     witnessSt3_blockedCurrentNowhere,
@@ -2396,7 +2398,7 @@ private def witnessGateMint : SyscallGate :=
 private theorem witnessCapOnlyMint :
     capabilityDispatchQuiescence witnessDecodedMint witnessCap witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt
     simp [witnessCap] at hTgt
@@ -2617,7 +2619,7 @@ private theorem witnessSt4_links : schedContextLinkInvariant witnessSt4 := by
 private theorem witnessCapOnlyReply :
     capabilityDispatchQuiescence witnessDecodedReply witnessCapReply
       witnessSt4 := by
-  refine ⟨witnessSt4_links, ?_,
+  refine ⟨witnessSt4_links, ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))),
     replyStackOuterCallerValid_of_no_stacks witnessSt4 witnessSt4_noStacks,
     .of_no_loans fun tid tcb scId owner hLk => by
       rw [witnessSt4_lookup] at hLk
@@ -2689,7 +2691,7 @@ private def witnessGateBind : SyscallGate :=
 private theorem witnessCapOnlyBind :
     capabilityDispatchQuiescence witnessDecodedBind witnessCap witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt
     simp [witnessCap] at hTgt
@@ -2745,7 +2747,7 @@ private theorem witnessCapOnlySuspend :
     capabilityDispatchQuiescence witnessDecodedSuspend witnessCapTcbObject
       witnessSt3 := by
   refine ⟨witnessCapOnly.schedContextLinks,
-    ?_, witnessCapOnly.replyStacksSettleOnWaitingDonors,
+    ?_, (by intro _ _ _ _ _ _ _ _ _ hSy hTgt; first | (simp [witnessCap] at hTgt) | (exact absurd hSy (by decide))), witnessCapOnly.replyStacksSettleOnWaitingDonors,
     witnessCapOnly.lentContextsHeadedByLender⟩
   · intro objId _ hTgt vtid hVal
     injection hTgt with hObj

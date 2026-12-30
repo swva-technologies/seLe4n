@@ -86,8 +86,9 @@ theorem kernelMain_refuses (dtb : ByteArray) (e : Platform.FFI.DeviceTreeBootRef
 /-- **WS-BP BP4.4**: a device tree the bridge accepts installs the deployment's
 boot state on the variant the board's account selects, and the binding's
 labeling context, and nothing else — the physical writes the boot owes performed
-first and the state installed with its ledger drained (WS-SX SX5.3, D15) — the
-halting boot's halt arm is never taken
+first and the state installed with its ledger drained (WS-SX SX5.3, D15) and
+with the level the kernel runs at, read off `CurrentEL`, recorded (WS-VZ
+VZ1.3) — the halting boot's halt arm is never taken
 on it (`bootAndInitialiseRPi5OrHalt_rpi5PlatformConfigFor`, over every
 account).  **WS-BP BP4.6**: first it maps that configuration's RAM outside the
 kernel's reserved extent (since BP7.10, the first gigabyte's part the firmware
@@ -105,9 +106,11 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
           (rpi5BootRamExtensions (rpi5VariantFor config.machineConfig))
         Platform.FFI.completePhysicalWrites
           (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig)).state.drainedPhysicalWrites
+        let level ← SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
         Platform.FFI.initialiseKernelState
-          (Platform.Boot.drainBootPhysicalWrites
-            (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig))).state
+          ((Platform.Boot.drainBootPhysicalWrites
+            (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig))).state.withKernelLevel
+              (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level))
         Platform.FFI.initialiseKernelLabelingContext
           (PlatformBinding.labeling (platform := RPi5Platform))) := by
   unfold kernelMain
@@ -120,11 +123,16 @@ theorem kernelMain_installs (dtb : ByteArray) (config : Platform.Boot.PlatformCo
   rfl
 
 /-- **WS-BP BP4.4**: ...and the state it installs satisfies the proof-layer
-invariant bundle, whichever variant the device tree selected. -/
-theorem kernelMain_installs_invariantBundle (config : Platform.Boot.PlatformConfig) :
+invariant bundle, whichever variant the device tree selected and whatever level
+the kernel runs at (WS-VZ VZ1.3: `level` is the `CurrentEL` word the install
+reads). -/
+theorem kernelMain_installs_invariantBundle (config : Platform.Boot.PlatformConfig)
+    (level : UInt64) :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (Platform.Boot.drainBootPhysicalWrites
-        (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig))).state :=
-  rpi5DeploymentBootStateAt_invariantBridge _ (rpi5VariantFor_admissible _)
+      ((Platform.Boot.drainBootPhysicalWrites
+        (rpi5DeploymentBootStateAt (rpi5VariantFor config.machineConfig))).state.withKernelLevel
+          (SeLe4n.Kernel.Architecture.ExceptionLevel.ofRunningLevelWord level)) :=
+  SeLe4n.Kernel.Architecture.proofLayerInvariantBundle_withKernelLevel _
+    (rpi5DeploymentBootStateAt_invariantBridge _ (rpi5VariantFor_admissible _))
 
 end SeLe4n.Platform.RPi5

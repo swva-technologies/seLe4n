@@ -64,6 +64,8 @@ import SeLe4n.Kernel.SecondaryEntry
 -- The per-entry bounds on the physical-write ledger (`WritesStage`), listed
 -- in the kernel-guarantee census.
 import SeLe4n.Kernel.WritesStage.EntryWrites
+-- WS-UC UC9: a retype that builds objects in their range records no write.
+import SeLe4n.Kernel.WritesStage.RetypeRegion
 import SeLe4n.Platform.LedgerRun
 -- WS-SM SM1.E.4: typed `tlbiForSharing` FFI wrapper.
 -- PRODUCTION since SM7.B: `SyscallDispatchEntry.completeShootdownRounds`

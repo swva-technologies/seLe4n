@@ -8,12 +8,14 @@
 -/
 import Lean
 import SeLe4n.Kernel.Architecture.BootTranslation
+import SeLe4n.Kernel.Architecture.ExceptionLevel
 
 /-!
 # Audit of the boot table seam's compiled code
 
 The HAL calls `lean_boot_table_word` before translation is enabled and before
-Lean's library initialization runs.  So the code it reaches may only be
+Lean's library initialization runs, and `lean_timer_interrupt_line` on every
+interrupt, on a core that may not have initialized Lean yet (WS-VZ VZ1.6).  So the code it reaches may only be
 machine-word arithmetic and calls to more such code: a constant would read the
 0 an initializer has not yet replaced, and an allocation, a boxed value, a
 closure or a reference count would reach a runtime that does not exist yet.
@@ -146,6 +148,19 @@ run_cmd do
   unless why.isEmpty do
     throwError m!"boot table seam audit failed:\n{"\n".intercalate why.toList}"
   logInfo m!"boot table seam audit: {n} functions, words only"
+
+-- WS-VZ VZ1.6: the timer-line seam, which the HAL calls on every interrupt, on
+-- a core that may not have initialized Lean yet, under the same rule.
+run_cmd do
+  let env ← getEnv
+  let home := `SeLe4n.Kernel.Architecture.ExceptionLevel
+  let root := ``SeLe4n.Kernel.Architecture.timerInterruptLineOfField
+  unless isExport env root do throwError m!"{root} is not exported"
+  let (n, why) := audit env home root
+  if n = 0 then throwError m!"the audit read nothing from {root}"
+  unless why.isEmpty do
+    throwError m!"timer line seam audit failed:\n{"\n".intercalate why.toList}"
+  logInfo m!"timer line seam audit: {n} functions, words only"
 
 end SeLe4n.Testing.BootTranslationAudit
 

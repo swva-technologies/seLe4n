@@ -1274,11 +1274,12 @@ theorem cancelDonatedDonationOnCore_confinedToCores (st st' : SystemState)
 -- SM8.B write sets a production footprint needed and this module held.  Same
 -- name, same namespace; the confinement theorems below stay here.
 
-/-- SM8.B.2: marking the victim `.Inactive` is per-core silent — one object
-store write. -/
-theorem suspendInactiveStore_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId) :
+/-- SM8.B.2: marking the victim `.Inactive` (the suspend's `TCB.suspended`, the
+restart's cancel's plain write) is per-core silent — one object store write. -/
+theorem suspendInactiveStore_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId)
+    (f : TCB → TCB) :
     observableSlotsConfinedToCores s
-      (s.updateTcb tid fun t => { t with threadState := .Inactive }) [] :=
+      (s.updateTcb tid f) [] :=
   observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
     (SystemState.updateTcb_scheduler _ _ _) (SystemState.updateTcb_machine _ _ _)
 
@@ -1335,12 +1336,13 @@ theorem releaseRemoveThread_confinedToCores (s : SystemState) (tid : SeLe4n.Thre
 
 /-- WS-ZA ZA6.33: the suspend's tail — the `.Inactive` store, the release-queue
 removal and the yield-link cancel — is per-core silent. -/
-theorem suspendInactiveTail_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId) :
+theorem suspendInactiveTail_confinedToCores (s : SystemState) (tid : SeLe4n.ThreadId)
+    (held : Bool) :
     observableSlotsConfinedToCores s
       (cancelYieldTo (Lifecycle.Suspend.releaseRemoveThread
-        (s.updateTcb tid fun t => { t with threadState := .Inactive }) tid) tid) [] := by
+        (s.updateTcb tid (TCB.suspended held)) tid) tid) [] := by
   simpa only [List.nil_append] using observableSlotsConfinedToCores.append
-    (observableSlotsConfinedToCores.append (suspendInactiveStore_confinedToCores s tid)
+    (observableSlotsConfinedToCores.append (suspendInactiveStore_confinedToCores s tid _)
       (releaseRemoveThread_confinedToCores _ tid)) (cancelYieldTo_confinedToCores _ tid)
 
 /-- SM8.B.2: whichever donation-cancellation arm the victim's binding selects,
@@ -1426,7 +1428,7 @@ theorem suspendThreadOnCore_confinedToCores (st st' : SystemState)
             (observableSlotsConfinedToCores.append
               (observableSlotsConfinedToCores.append hCancel hD)
               (clearPendingState_confinedToCores _ vtid.val))
-            (suspendInactiveTail_confinedToCores _ vtid.val))
+            (suspendInactiveTail_confinedToCores _ vtid.val _))
           (suspendRescheduleOnCore_confinedToCores _ st' _ executingCore _ sgi hStep)
       refine observableSlotsConfinedToCores_mono (fun c hc => ?_) hAll
       simpa only [List.append_nil, List.mem_append, or_assoc, List.not_mem_nil, false_or]
@@ -1440,7 +1442,7 @@ theorem restartCancel_confinedToCores (s : SystemState) (vtid : SeLe4n.ValidThre
   simpa only [List.nil_append] using observableSlotsConfinedToCores.append
     (observableSlotsConfinedToCores.append (cancelIpcKeepingContexts_confinedToCores s vtid.val tcb)
       (clearPendingState_confinedToCores _ vtid.val))
-    (suspendInactiveStore_confinedToCores _ vtid.val)
+    (suspendInactiveStore_confinedToCores _ vtid.val (fun t => { t with threadState := .Inactive }))
 
 /-- The restart's cancel writes no replenish queue. -/
 theorem restartCancel_replenishQueueOnCore (s : SystemState) (vtid : SeLe4n.ValidThreadId)

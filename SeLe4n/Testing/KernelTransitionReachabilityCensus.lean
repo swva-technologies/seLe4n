@@ -1146,6 +1146,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- runs `dispatchCopyByR` (`dispatchCopyByR_eq`), whose refusals are read in
   -- place (`SpecificationDispatchUnreached` checks no entry reaches this).
   , `SeLe4n.Kernel.dispatchCopyBy
+  -- WS-SX SX74.1: the routed copy-registers' specification arm, inside
+  -- `dispatchInvocationBy` behind its label gate; the entry runs
+  -- `copyRegistersArmR` (`copyRegistersArmR_eq`).
+  , `SeLe4n.Kernel.copyRegistersArm
   -- WS-SX SX53.3 part 3.7.2: the routed invocations' specification
   -- dispatcher; the entry runs `dispatchInvocationByR`
   -- (`dispatchInvocationByR_eq_of_ordinary`), whose refusals are read in
@@ -1259,6 +1263,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- equal to under `liftReport` (`replyRecvAfterReplyRunK_eq`); the compiled
   -- route runs the continuation form, so no lookup refusal is built.
   , `SeLe4n.Kernel.replyRecvAfterReplyRunW
+  -- WS-UC UC10.3: the carve's store of a built object as the specification
+  -- runs it; every compiled carve stores the cell its builder made
+  -- (`storedCellStateRoom`), proven equal to it (`storedCellStateRoom_some`).
+  , `SeLe4n.Kernel.storedStateRoom
   -- WS-SX SX53.3: the send, call and capability-carrying arms' general forms,
   -- which the compiled arms, written in place for every shape, are proven
   -- equal to (`endpointSendCheckedArmR_eq_general`,

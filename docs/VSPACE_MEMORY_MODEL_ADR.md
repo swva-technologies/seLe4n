@@ -71,8 +71,8 @@ these hardware-facing concerns.
 Of these, only the frame-allocator coupling remains tracked as a post-WS-B1
 expansion. WS-C7 removed the bounded discovery-window hack in favor of
 explicit object indexing, and full finite-map ASID indexing has since been
-delivered (WS-G3's O(1) `asidTable`, `RHTable`-backed since WS-Q2 — see the
-evolution table above).
+delivered (WS-G3's O(1) `asidTable`, `RHTable`-backed from WS-Q2 and a
+fixed-size vector since `v0.37.108` — see the evolution table above).
 
 ## Verification evidence
 

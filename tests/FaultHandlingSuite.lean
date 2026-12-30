@@ -323,6 +323,19 @@ private def withReadOnlyBuffer (st : SystemState) (tid : SeLe4n.ThreadId) : Syst
     | .ok ((), st') => st'
     | .error _ => st
 
+/-- The thread's `FaultIP` and `SPSR_EL1` registers as the HAL's exception
+entry writes them (`ELR`, `SPSR`), which the fault record reads (WS-SX SX74.1). -/
+private def enteredAt (st : SystemState) (tid : SeLe4n.ThreadId) (elr : UInt64)
+    (spsr : UInt64 := 0x3C0) : SystemState :=
+  match st.getTcb? tid with
+  | none => st
+  | some t =>
+    match storeObject tid.toObjId
+        (.tcb { t with registerContext :=
+          { t.registerContext with faultIp := elr, pstate := spsr } }) st with
+    | .ok ((), st') => st'
+    | .error _ => st
+
 /-- The 4-core fault workload's pre-state. -/
 private def stFault : SystemState :=
   let base :=
@@ -676,7 +689,7 @@ private def runResolutionChecks : IO Unit := do
   match handlerRecvOnCore1 stRunning with
   | (stRecv, .ok _) =>
       let fctxG := faultContextOfThread stRecv grantReplyFaulter 0x4_0100 0x3C0
-      let (stG, resG) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRecv grantReplyFaulter theFault fctxG c0
+      let (stG, resG) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRecv grantReplyFaulter 0x4_0100) grantReplyFaulter theFault fctxG c0
       assertBool "a fault delivered through a send + grant-reply capability reaches the handler"
         (resG.disposition == .delivered epHandler)
       assertBool "…and the reply object links the faulting thread as its caller"
@@ -700,8 +713,9 @@ private structure Delivery where
   afterSgi : SystemState
 
 private def deliveryE : Except String Delivery := do
-  let (afterRecv, _) ← stepPair "step1: handler recv on core 1"
+  let (afterRecv0, _) ← stepPair "step1: handler recv on core 1"
     (handlerRecvOnCore1 stRunning)
+  let afterRecv := enteredAt afterRecv0 faulter dataAbortCtx.elr
   let fctx := faultContextOfThread afterRecv faulter dataAbortCtx.elr dataAbortCtx.spsr
   let (afterFault, result) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext afterRecv faulter theFault fctx c0
   let afterSgi ←
@@ -776,7 +790,7 @@ private def runDeliveryChecks : IO Unit := do
 private def runNoHandlerChecks : IO Unit := do
   IO.println "--- §6b the fail-closed no-handler policy (RR4.9/RR4.10) ---"
   let fctxO := faultContextOfThread stRunning orphan 0x5_0000 0x3C0
-  let (stO, resO) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning orphan theFault fctxO c2
+  let (stO, resO) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRunning orphan 0x5_0000) orphan theFault fctxO c2
   assertBool "a thread with no fault handler is suspended, not delivered"
     (resO.disposition == .suspended)
   assertBool "the fail-closed path fires no SGI" (resO.sgi == none)
@@ -789,7 +803,7 @@ private def runNoHandlerChecks : IO Unit := do
   -- A resolvable-but-unusable handler takes the same path, which is what
   -- distinguishes "no handler" from "one that could never reply".
   let fctxW := faultContextOfThread stRunning weak 0x6_0000 0x3C0
-  let (stW, resW) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning weak theFault fctxW c3
+  let (stW, resW) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRunning weak 0x6_0000) weak theFault fctxW c3
   assertBool "a read-only handler capability also suspends, fail-closed"
     (resW.disposition == .suspended)
   assertBool "the rights-refused thread is marked .Inactive"
@@ -859,13 +873,13 @@ private def runFlowGateChecks : IO Unit := do
   let fctx := faultContextOfThread stRunning faulter 0x4_0000 0x3C0
   -- A permitted flow delivers: the gate is a precondition, not a second
   -- transition (`faultDeliverOnCoreChecked_flow_allowed`).
-  let (stP, resP) := SeLe4n.Testing.faultDeliverCompiled permissiveCtx stRunning faulter theFault fctx c0
+  let (stP, resP) := SeLe4n.Testing.faultDeliverCompiled permissiveCtx (enteredAt stRunning faulter 0x4_0000) faulter theFault fctx c0
   assertBool "a permitted flow delivers to the handler endpoint"
     (resP.disposition == .delivered epHandler)
   assertBool "and the permitted delivery takes the faulter off the core it faulted on"
     (!dispatchableOn stP faulter c0)
   -- A flow the global lattice denies takes the fail-closed suspend.
-  let (stL, resL) := SeLe4n.Testing.faultDeliverCompiled latticeDenyingCtx stRunning faulter theFault fctx c0
+  let (stL, resL) := SeLe4n.Testing.faultDeliverCompiled latticeDenyingCtx (enteredAt stRunning faulter 0x4_0000) faulter theFault fctx c0
   assertBool "a lattice-denied flow does not deliver" (resL.disposition == .suspended)
   assertBool "the lattice-denied fault fires no SGI" (resL.sgi == none)
   assertBool "the lattice-denied faulting thread is .Inactive, not resumed"
@@ -881,7 +895,7 @@ private def runFlowGateChecks : IO Unit := do
   -- `endpointLabelOf`, so a delivery here would mean the fault path is
   -- consulting a label no other endpoint gate uses.
   let (stE, resE) :=
-    SeLe4n.Testing.faultDeliverCompiled endpointLabelDenyingCtx stRunning faulter theFault fctx c0
+    SeLe4n.Testing.faultDeliverCompiled endpointLabelDenyingCtx (enteredAt stRunning faulter 0x4_0000) faulter theFault fctx c0
   assertBool "the gate reads endpointLabelOf: an endpoint-label denial suspends"
     (resE.disposition == .suspended)
   assertBool "…even though objectLabelOf would have admitted that same flow"
@@ -889,13 +903,13 @@ private def runFlowGateChecks : IO Unit := do
        (endpointLabelDenyingCtx.objectLabelOf epHandler) &&
      !dispatchableOn stE faulter c0 && threadStateOf stE faulter == some .Inactive)
   let (_, resB) :=
-    SeLe4n.Testing.faultDeliverCompiled objectLabelDenyingCtx stRunning faulter theFault fctx c0
+    SeLe4n.Testing.faultDeliverCompiled objectLabelDenyingCtx (enteredAt stRunning faulter 0x4_0000) faulter theFault fctx c0
   assertBool "and the mirror: an objectLabelOf denial the endpoint label admits still delivers"
     (!securityFlowsTo (objectLabelDenyingCtx.threadLabelOf faulter)
         (objectLabelDenyingCtx.objectLabelOf epHandler) &&
      resB.disposition == .delivered epHandler)
   -- …and so does one only the endpoint's own override denies.
-  let (stO, resO) := SeLe4n.Testing.faultDeliverCompiled overrideDenyingCtx stRunning faulter theFault fctx c0
+  let (stO, resO) := SeLe4n.Testing.faultDeliverCompiled overrideDenyingCtx (enteredAt stRunning faulter 0x4_0000) faulter theFault fctx c0
   assertBool "an endpoint-override-denied flow does not deliver either"
     (resO.disposition == .suspended)
   assertBool "the override-denied faulting thread is not dispatchable"
@@ -963,8 +977,9 @@ private structure QueuedDelivery where
   outcome : FaultReplyOutcome
 
 private def queuedDeliveryE : Except String QueuedDelivery := do
-  let fctx := faultContextOfThread stRunning faulter dataAbortCtx.elr dataAbortCtx.spsr
-  let (afterFault, result) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning faulter theFault fctx c0
+  let st0 := enteredAt stRunning faulter dataAbortCtx.elr
+  let fctx := faultContextOfThread st0 faulter dataAbortCtx.elr dataAbortCtx.spsr
+  let (afterFault, result) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext st0 faulter theFault fctx c0
   let (afterRecv, _) ← stepPair "step2: handler recv on core 1 (dequeues the fault)"
     (handlerRecvOnCore1 afterFault)
   let (afterReply, outcome) ←
@@ -1039,8 +1054,11 @@ private def runEntryWindowChecks : IO Unit := do
       -- this bare transition does not run, so the flag is cleared here as that
       -- point would.  (Left up, it is an outstanding poke: the entry below does
       -- not re-fire it — checked after the main assertions.)
-      let stRecv : SystemState :=
+      -- The HAL's entry saves the trap frame first, its `FaultIP` the `ELR`
+      -- (`saveCapturedTrapFrame`), which the fault record reads.
+      let stRecv : SystemState := enteredAt
         { stRecv0 with scheduler := stRecv0.scheduler.clearReschedulePendingOnCore c1 }
+        faulter pcAlignCtx.elr
       -- The control: what the mirror holds is NOT what the trap frame carries,
       -- so a context read off the mirror is distinguishable at every word.
       let stale := faultContextOfThread stRecv faulter pcAlignCtx.elr pcAlignCtx.spsr
@@ -1178,7 +1196,9 @@ private def runEntryFrameDecodeChecks : IO Unit := do
       -- drove: the step on it delivers, and the recorded context is the window.
       match handlerRecvOnCore1 stRunning with
       | (_, .error e) => assertBool s!"handler recv must succeed (got {repr e})" false
-      | (stRecv, .ok _) =>
+      | (stRecv0, .ok _) =>
+          -- The entry saves the frame first, its `FaultIP` the `ELR`.
+          let stRecv := enteredAt stRecv0 faulter ectx.elr
           let (_, stE) := SeLe4n.Testing.faultEntryStepCompiled permissiveCtx stRecv ectx w 0
           assertBool "the step on the decoded window delivers the alignment fault"
             (ipcStateOf stE faulter == some (.blockedOnReply epHandler))
@@ -1202,7 +1222,9 @@ private def runUnknownSyscallChecks : IO Unit := do
   IO.println "--- §6f the unknown-syscall fault has a live producer ---"
   match handlerRecvOnCore1 stRunning with
   | (_, .error e) => assertBool s!"handler recv must succeed (got {repr e})" false
-  | (stRecv, .ok _) =>
+  | (stRecv0, .ok _) =>
+      -- The entry saves the frame first, its `FaultIP` the `SVC` (`ELR - 4`).
+      let stRecv := enteredAt stRecv0 faulter (SeLe4n.Platform.FFI.svcFaultIP svcCtx.elr)
       -- The generic entry is inert on an SVC: that class is the syscall path.
       let (sgisG, stG) := SeLe4n.Testing.faultEntryStepCompiled permissiveCtx stRecv svcCtx trapWindow 0
       assertBool "the syndrome-classified entry is inert on an SVC"
@@ -1373,7 +1395,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
   assertBool "pre: the orphan has no fault handler"
     (resolveErr stRunning orphan == some (.failedLookup false (.missingCapability 0)))
   let fctxS := faultContextOfThread stRunning orphan 0x5_0000 0x3C0
-  let (stSusp0, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning orphan theFault fctxS c2
+  let (stSusp0, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRunning orphan 0x5_0000) orphan theFault fctxS c2
   let setSpace (st : SystemState) :=
     SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext setSpaceDecoded handler c1 orphanTcbCap st
   match setSpace (setSpaceState stSusp0 (some grantReplyEpCap) 0) with
@@ -1429,8 +1451,9 @@ private def runConfigureAndResumeChecks : IO Unit := do
   -- is suspended, keeping its fault as a diagnostic.  Resuming it must retire
   -- that fault — restart at the faulting instruction — or its next ordinary
   -- Call would be answered through the reply seam's fault branch.
-  let fctxO := faultContextOfThread stRunning orphan 0x5_0000 0x3C0
-  let (stSusp, resO) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning orphan theFault fctxO c2
+  let stO := enteredAt stRunning orphan 0x5_0000
+  let fctxO := faultContextOfThread stO orphan 0x5_0000 0x3C0
+  let (stSusp, resO) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stO orphan 0x5_0000) orphan theFault fctxO c2
   assertBool "pre: the orphan is suspended with its fault recorded"
     (resO.disposition == .suspended && (pendingFaultOf stSusp orphan).isSome &&
       threadStateOf stSusp orphan == some .Inactive)
@@ -1457,7 +1480,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
               match handlerRecvOnCore1 stRes2 with
               | (stRecv2, .ok _) =>
                   let fctx2 := faultContextOfThread stRecv2 orphan 0x5_0000 0x3C0
-                  let (stD, resD) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRecv2 orphan theFault fctx2 c2
+                  let (stD, resD) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRecv2 orphan 0x5_0000) orphan theFault fctx2 c2
                   assertBool "after repair + resume, the re-executed fault is delivered"
                     (resD.disposition == .delivered epHandler)
                   assertBool "…to a handler that receives the fresh fault, not the retired one"
@@ -1513,13 +1536,15 @@ CPtr and an empty message, through the typed ABI entry the hardware calls. -/
 private def seamDispatch (ctx : LabelingContext) (sid : SyscallId) (cptr : UInt64) :
     Except KernelError (SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi ctx c0 sid cptr 0 0 0 0 0 0
-    svcElr svcSpsr svcSpEl0 svcX30 stRunning
+    svcElr svcSpsr svcSpEl0 svcX30
+    (enteredAt stRunning faulter (SeLe4n.Platform.FFI.svcFaultIP svcElr))
 
 /-- The seam at seL4 syscall `sys` itself, the message-info word unlabelled. -/
 private def seamDispatchSyscall (ctx : LabelingContext) (sys : Syscall) (cptr : UInt64) :
     Except KernelError (SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchFromAbi ctx c0 sys.number.toUInt32 cptr 0 0 0 0 0 0
-    svcElr svcSpsr svcSpEl0 svcX30 stRunning
+    svcElr svcSpsr svcSpEl0 svcX30
+    (enteredAt stRunning faulter (SeLe4n.Platform.FFI.svcFaultIP svcElr))
 
 /-- An address that misses the root CNode's guard (its 62 guard bits are 0, and
 bit 2 is set above the root's two radix bits), so the lookup fails at the root
@@ -1781,7 +1806,7 @@ private def runRestartChecks : IO Unit := do
         assertBool s!"handler recv must succeed (got {repr e})" false
         throw (IO.userError "handler recv failed")
   let fctx := faultContextOfThread afterRecv faulter 0x4_0000 0x3C0
-  let (afterFault, resD) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext afterRecv faulter (.unknownSyscall 0x2A) fctx c0
+  let (afterFault, resD) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt afterRecv faulter 0x4_0000) faulter (.unknownSyscall 0x2A) fctx c0
   assertBool "the unknown-syscall fault is delivered" (resD.disposition == .delivered epHandler)
   let (stR, res) := faultReplyArm handler faulter restartInfo restartRegs c1 afterFault
   match res with
@@ -1857,7 +1882,7 @@ private def runReplySeamChecks : IO Unit := do
   | (afterRecv, .ok _) =>
       let fctx := faultContextOfThread afterRecv faulter 0x4_0000 0x3C0
       let (afterFault, resD) :=
-        SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext afterRecv faulter (.unknownSyscall 0x2A) fctx c0
+        SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt afterRecv faulter 0x4_0000) faulter (.unknownSyscall 0x2A) fctx c0
       assertBool "pre: the fault is delivered and the faulter carries it"
         (resD.disposition == .delivered epHandler && (pendingFaultOf afterFault faulter).isSome)
       assertBool "pre: the reply object the handler holds names the faulted thread"
@@ -2014,7 +2039,7 @@ private def runReplyRecvFaultAnswerChecks : IO Unit := do
   | (_, .error e) => assertBool s!"handler recv failed ({repr e})" false
   | (afterRecv, .ok _) =>
     let fctx := faultContextOfThread afterRecv faulter 0x4_0000 0x3C0
-    let (afterFault, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext afterRecv faulter (.unknownSyscall 0x2A) fctx c0
+    let (afterFault, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt afterRecv faulter 0x4_0000) faulter (.unknownSyscall 0x2A) fctx c0
     match handleRescheduleSgiOnCore afterFault c1 >>= handlerReplyRecvOnCore1 1 with
     | .error e => assertBool s!"the abandoning ReplyRecv must succeed (got {repr e})" false
     | .ok (_, stAb) =>
@@ -2156,7 +2181,7 @@ private def runFaultDonationChecks : IO Unit := do
       -- whose run-queue entry stage reads its state, which is the obligation
       -- `endpointReplyCrossCoreDispatch_ok_target_ready` discharges.
       let (afterFault, resD) :=
-        SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext afterRecv faulter (.unknownSyscall 0x2A) fctx c0
+        SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt afterRecv faulter 0x4_0000) faulter (.unknownSyscall 0x2A) fctx c0
       assertBool "the fault is delivered to the waiting handler"
         (resD.disposition == .delivered epHandler)
       -- The measurement.  This is the state the handler replies from, and the
@@ -2214,7 +2239,7 @@ private def runFaultDonationChecks : IO Unit := do
       | (recvU, .ok _) =>
           let ctxU := faultContextOfThread recvU faulter 0x4_0000 0x3C0
           let (faultU, _) :=
-            SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext recvU faulter (.unknownSyscall 0x2A) ctxU c0
+            SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt recvU faulter 0x4_0000) faulter (.unknownSyscall 0x2A) ctxU c0
           assertBool "control: with no reservation to lend, the handler's binding stays `.unbound`"
             (bindingOf faultU handler == some .unbound)
       | (_, .error e) =>
@@ -2244,7 +2269,7 @@ private def runProgressChecks : IO Unit := do
         (savedPcOf d.afterFault faulter == some 0)
   -- The same, on the fail-closed arm: a thread with no handler is contained too.
   let fctxO := faultContextOfThread stRunning orphan 0x5_0000 0x3C0
-  let (stO, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning orphan theFault fctxO c2
+  let (stO, _) := SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRunning orphan 0x5_0000) orphan theFault fctxO c2
   assertBool "a suspended faulter is not dispatchable on any core"
     (!(dispatchableOn stO orphan c0 || dispatchableOn stO orphan c1 ||
        dispatchableOn stO orphan c2 || dispatchableOn stO orphan c3))
@@ -2294,7 +2319,7 @@ where
         let (sgis, stU) := SeLe4n.Testing.unknownSyscallEntryStepCompiled permissiveCtx stRecv svcCtx trapWindow 0
         let fr := SeLe4n.Kernel.Architecture.readReturnFrame stU handler
         let (stSusp, _) :=
-          SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext stRunning orphan theFault (faultContextOfThread stRunning orphan 0x5_0000 0x3C0) c2
+          SeLe4n.Testing.faultDeliverCompiled harnessLabelingContext (enteredAt stRunning orphan 0x5_0000) orphan theFault (faultContextOfThread stRunning orphan 0x5_0000 0x3C0) c2
         let resumed :=
           match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 orphanTcbCap stSusp with
           | .ok (_, stRes) =>
@@ -2754,6 +2779,74 @@ private def runAbandonPlacementChecks : IO Unit := do
     (!(st'.queuedOn c2 orphan) && !(st'.queuedOn c3 orphan) &&
       !((st'.runQueueWalk c2).contains orphan))
 
+/-- The labelling under which `secret` is kernel-trusted and every other thread
+public, so `secret`'s data may not flow to them. -/
+private def secretThreadCtx (secret : SeLe4n.ThreadId) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
+        if t = secret then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
+
+/-- A TCB register operation by the handler on core 1, on a TCB capability to
+`target` (`msgRegs` its message words, `extraCaps` its extra capability count). -/
+private def registersOp (ctx : LabelingContext) (op : SyscallId) (target : SeLe4n.ThreadId)
+    (msgRegs : Array SeLe4n.RegValue) (extraCaps : Nat) (st : SystemState) :
+    SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Testing.invokeWithCapAsCurrentRefusing ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := msgRegs.size, extraCaps := extraCaps, label := 0 },
+      syscallId := op, msgRegs := msgRegs }
+    handler c1 (Capability.of (.object target.toObjId) (AccessRightSet.ofList [.read, .write])) st
+
+/-- Refused with `flowDenied`, in the state the operation was issued in: no
+register, thread state or core changed. -/
+private def flowDeniedUnchanged
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, s) =>
+      [faulter, handler, orphan].all fun t =>
+        (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
+          (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))
+  | _ => false
+
+/-- WS-SX SX74.1 (PR #1318 review): the TCB register operations keep
+seLe4n's label rule.  Read moves the target's registers to the caller, Write the
+caller's words to the target, Copy the source's registers to the destination;
+each is refused with `flowDenied` once its arguments decode, before any write
+or stall, when its direction may not flow (a message short of its arguments is
+refused `truncatedMessage` at the entry first, `dispatchWithCapChecked_eq_truncated`).  The same Read under a labelling that admits it
+completes. -/
+private def runRegisterFlowChecks : IO Unit := do
+  IO.println "--- the TCB register operations are label gated (SX74.1) ---"
+  let readArgs := #[SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 4]
+  assertBool "ReadRegisters of a kernel-trusted thread by a public caller is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx orphan) .tcbReadRegisters orphan
+      readArgs 0 stFault))
+  assertBool "ReadRegisters of a remote running kernel-trusted thread is flowDenied before the stall"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx orphan) .tcbReadRegisters orphan
+      readArgs 0 stRunning))
+  assertBool "WriteRegisters by a kernel-trusted caller to a public thread is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx handler) .tcbWriteRegisters orphan
+      #[SeLe4n.RegValue.ofNat 1, SeLe4n.RegValue.ofNat 0] 0 stFault))
+  -- Copy: the destination is the operand (`orphan`), the source the extra
+  -- capability in the handler's slot 2 (`faulter`).
+  let faulterCap : Capability :=
+    Capability.of (.object faulter.toObjId) (AccessRightSet.ofList [.read, .write])
+  let copySt := SeLe4n.Testing.withSenderCapAddrs (setSpaceState stFault (some faulterCap) 0)
+    handler #[SeLe4n.CPtr.ofNat 2]
+  assertBool "CopyRegisters from a kernel-trusted source to a public destination is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx faulter) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
+  assertBool "the same CopyRegisters with a kernel-trusted destination is not flowDenied"
+    (match (registersOp (secretThreadCtx orphan) .tcbCopyRegisters orphan
+        #[SeLe4n.RegValue.ofNat 0x5] 1 copySt).2 with
+      | .error (.flowDenied, _) => false
+      | _ => true)
+  assertBool "ReadRegisters under a labelling that admits the flow completes"
+    (match (registersOp entryLabeling .tcbReadRegisters orphan readArgs 0 stFault).2 with
+      | .ok _ => true
+      | .error _ => false)
+
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary
 Call through the ordinary branch (`threadHasPendingFault`); before the clear it
@@ -2786,6 +2879,22 @@ private def runCancelledFaultChecks : IO Unit := do
         (savedPcOf stRet faulter == savedPcOf stR faulter &&
           ((stRet.getTcb? faulter).map (·.registerContext) ==
             (stR.getTcb? faulter).map (·.registerContext)))
+      -- PR #1318 review: the fault record reads the thread's registers, as
+      -- seL4's does, so a register written while the fault is pending
+      -- (`WriteRegisters`) is the one the record, its handler's message and a
+      -- resume see; a copy taken at the fault replayed the old `x0`-`x7`.
+      let written : UInt64 := 0xABCD_0123
+      let stW := d.afterFault.updateTcb faulter fun t =>
+        { t with registerContext := { t.registerContext with x0 := written, x7 := written + 7 } }
+      assertBool "a register written while the fault is pending is the record's"
+        ((pendingFaultOf stW faulter).map (fun tf => (tf.context.x0, tf.context.x7)) ==
+          some (written, written + 7))
+      let stWR := retirePendingFaultForResume stW faulter
+      assertBool "a resume keeps the written registers and restarts at FaultIP"
+        (pendingFaultOf stWR faulter == none &&
+          (stWR.getTcb? faulter).map (fun t => (t.registerContext.x0, t.registerContext.x7,
+            t.registerContext.pc == t.registerContext.faultIp)) ==
+            some (written, written + 7, true))
 
 /-- seL4's `cancelAllIPC` restarts a waiter only if it carries no fault
 (`restart_thread_if_no_fault`): a thread blocked sending its fault message is
@@ -3152,6 +3261,7 @@ def runFaultHandlingChecks : IO Unit := do
   runRestartChecks
   runAbandonPlacementChecks
   runCancelledFaultChecks
+  runRegisterFlowChecks
   runCancelAllFaultedWaiterChecks
   runReplySeamChecks
   runReplyRecvFaultAnswerChecks

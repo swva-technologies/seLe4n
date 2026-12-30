@@ -36,6 +36,15 @@ open SeLe4n.Platform.FFI
 /-- The allocation exerciser's `virt` deployment. -/
 structure QemuVirtExerciserPlatform where
 
+/-- **WS-UC UC10: the exerciser's unoccupied device window on `virt`**, four
+    pages at `0x0980_0000`, inside the declared device window
+    (`qemuVirtMemoryMap`, `[0x0800_0000, 0x0A00_0000)`).  QEMU's `virt` places
+    its devices by the table `base_memmap` in `hw/arm/virt.c`: nothing in
+    `[0x0900_0000, 0x0A00_0000)` lies past the ACPI PCI hot-plug block at
+    `0x090C_0000` (`VIRT_ACPI_PCIHP`, a few bytes) until `VIRT_MMIO` at
+    `0x0A00_0000`, in any configuration of the machine. -/
+def qemuVirtExerciserDeviceWindow : Nat := 0x0980_0000
+
 /-- The exerciser's binding: the `virt` binding with the exerciser's labeling
     and its root server (`Exerciser.rootServer`, WS-SX SX5.1) over the one
     extension the boot maps.  The exerciser image is a debug image, so its
@@ -45,6 +54,8 @@ instance qemuVirtExerciserPlatformBinding : PlatformBinding QemuVirtExerciserPla
     name := "QEMU virt allocation exerciser (GICv2 / Cortex-A76 / ARM64)"
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun _ => Exerciser.rootServer qemuVirtBootRamExtensions
+    memoryPartitionsFor := fun mc => withConsolePartition (Exerciser.deviceRegion qemuVirtExerciserDeviceWindow)
+      ((consoleKeptBinding QemuVirtPlatform : PlatformBinding (ConsoleKept QemuVirtPlatform)).memoryPartitionsFor mc)
     labelingConstant := confinedObjIdRanges_labelingConstant
       (b := Exerciser.upperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
     witnessesOffBootVSpaceRoot := by decide }
@@ -59,6 +70,7 @@ theorem qemuVirtExerciser_boundary :
 /-- The exerciser's initial objects on `virt`'s memory. -/
 def qemuVirtExerciserInitialObjects : List ObjectEntry :=
   Exerciser.initialObjects qemuVirtBootTablePage qemuVirtBootRamExtensions
+    qemuVirtExerciserDeviceWindow
 
 /-- The configuration the exerciser's boot checks, whatever the account. -/
 def qemuVirtExerciserBoundPlatformConfig : PlatformConfig :=
@@ -147,8 +159,9 @@ theorem qemuVirtExerciser_bound_interruptLineCount (board : SeLe4n.MachineConfig
 
 /-- **WS-SX SX5.1**: on `virt` the root task's untypeds — the boot domain's
     over the shipped deployment's, then (WS-SX SX53.1) the untrusted domain's —
-    run from the kernel's extent's end to the root server's four
-    pages, which end at the region map's base (`qemuVirtRegionMap_layout`); the
+    run from the kernel's extent's end to the record table (WS-UC UC10), which
+    ends at the root server's four pages, which end at the region map's base
+    (`qemuVirtRegionMap_layout`); the
     frame's capability is at slot 32, the objects from id 11, the buffer at
     `2 <<< 39`. -/
 theorem qemuVirtExerciserRootServer_layout :
@@ -163,7 +176,7 @@ theorem qemuVirtExerciserRootServer_layout :
     (Exerciser.upperUntyped qemuVirtBootRamExtensions).regionBase.toNat =
       qemuVirtUpperUntyped.regionBase.toNat ∧
     (Exerciser.upperUntyped qemuVirtBootRamExtensions).regionBase.toNat +
-        (Exerciser.upperUntyped qemuVirtBootRamExtensions).regionSize = 0x7FE7_C000 := by
+        (Exerciser.upperUntyped qemuVirtBootRamExtensions).regionSize = 0x7FA5_C000 := by
   decide
 
 -- ============================================================================

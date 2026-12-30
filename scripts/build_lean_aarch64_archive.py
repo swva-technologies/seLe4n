@@ -118,6 +118,7 @@ EXERCISER_ROOTS_SCRIPT = OUT_DIR / "libsele4n_exerciser.roots.ld"
 PROVENANCE = OUT_DIR / "libsele4n.provenance"
 HAL_BUILD_SCRIPT = REPO / "rust/sele4n-hal/build.rs"
 SHIM_INCLUDE = REPO / "rust/sele4n-hal/lean_include"
+PRIMITIVES_HEADER = REPO / "SeLe4n/Kernel/Architecture/aarch64_primitives.h"
 STAGED_ALLOWLIST = SCRIPTS / "staged_module_allowlist.txt"
 INITIALIZER = re.compile(r"^initialize_\w+$")
 
@@ -336,6 +337,10 @@ def compile_flags(tc: dict[str, str]) -> list[str]:
         "-isystem", str(prefix / "include/clang"),
         "-I", str(SHIM_INCLUDE),
         "-isystem", str(prefix / "include"),
+        # The bodies of the kernel's AArch64 primitives, which the generated C
+        # names in `@[extern c inline]` expressions; `lakefile.toml` forces
+        # the same header into host builds.
+        "-include", str(PRIMITIVES_HEADER),
         "-O3", "-DNDEBUG", "-fwrapv", "-fvisibility=hidden",
         "-ffunction-sections", "-fdata-sections",
         # Each global in a section of its own (WS-KI KI1).  AArch64's global
@@ -1864,10 +1869,11 @@ def file_digest(path: Path) -> str | None:
 
 def header_digests() -> dict[str, str | None]:
     """The digest of every header the compile reads besides the toolchain's
-    (`SHIM_INCLUDE`): with the toolchain, the compiler and the flags, what an
-    object depends on besides its own C (`object_cache_stamp`)."""
-    return {str(h.relative_to(REPO)): file_digest(h)
-            for h in sorted(SHIM_INCLUDE.rglob("*")) if h.is_file()}
+    (`SHIM_INCLUDE`, and the forced `PRIMITIVES_HEADER`): with the toolchain,
+    the compiler and the flags, what an object depends on besides its own C
+    (`object_cache_stamp`)."""
+    headers = [h for h in sorted(SHIM_INCLUDE.rglob("*")) if h.is_file()] + [PRIMITIVES_HEADER]
+    return {str(h.relative_to(REPO)): file_digest(h) for h in headers}
 
 
 def tree_digest() -> str | None:
@@ -2659,6 +2665,8 @@ def self_test() -> int:
     expect("every shim header keys the object cache",
            all(str(h.relative_to(REPO)) in header_digests()
                for h in SHIM_INCLUDE.rglob("*") if h.is_file()))
+    expect("the forced primitives header keys the object cache",
+           str(PRIMITIVES_HEADER.relative_to(REPO)) in header_digests())
     live_tree = tree_digest()
     expect("git names this working tree", isinstance(live_tree, str) and len(live_tree) >= 40)
     expect("the tree's name is stable", tree_digest() == live_tree)

@@ -191,7 +191,8 @@ def test_t10_dispatch_out_of_range : IO Unit := do
     branch. -/
 def test_t11_eoi_before_handler : IO Unit := do
   let st : SeLe4n.Model.SystemState := default
-  -- INTID 30 = `timerInterruptId`; `handleInterrupt` routes to the
+  -- INTID 30 = `timerInterruptIdAt .el1`, the default state's level;
+  -- `handleInterrupt` routes it to the
   -- per-core tick, which is total.
   match interruptDispatchSequence st bootCoreId 30 with
   | .ok ((), st') =>

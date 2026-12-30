@@ -15,9 +15,18 @@
 /// - ESR_EL1 at offset 272 (AK5-F — read-only snapshot at exception entry)
 /// - FAR_EL1 at offset 280 (AK5-F — read-only snapshot at exception entry)
 /// - TPIDR_EL0 at offset 288 (v0.36.30 — the thread pointer)
-/// - one padding word at offset 296
+/// - seL4's `FaultIP` at offset 296 (WS-SX SX74.1 — the restart PC)
+/// - TPIDRRO_EL0 at offset 304 (WS-SX SX74.1)
+/// - one padding word at offset 312
 ///
-/// Total size: 38 × 8 = 304 bytes, 16-byte aligned.
+/// Total size: 40 × 8 = 320 bytes, 16-byte aligned.
+///
+/// **`FaultIP` is the kernel's word, as seL4's is** (`traps.S`): `save_context`
+/// writes `ELR_EL1` there, the restart PC of an interrupt or an exception, and
+/// [`handle_synchronous_exception`] rewinds it to the `SVC` itself for a
+/// syscall (seL4's `lel_syscall`, `ELR - 4`).  It is never written to a
+/// register.  `TPIDRRO_EL0`, which EL0 can read but not write, is saved and
+/// restored with the rest of the thread's context.
 ///
 /// **`TPIDR_EL0` is thread context.**  EL0 writes it with no trap, so until
 /// v0.36.30, when nothing saved or restored it, a thread could read the value
@@ -63,16 +72,25 @@ pub struct TrapFrame {
     /// v0.36.30: the thread pointer `TPIDR_EL0`, saved at entry and restored
     /// at exit by `trap.S`; word 34 of a thread's context.
     pub tpidr_el0: u64,
+    /// WS-SX SX74.1: seL4's `FaultIP`, the restart PC — `ELR_EL1` written by
+    /// `trap.S:save_context`, rewound to the `SVC` by the synchronous handler
+    /// for a syscall; word 35 of a thread's context.  Never restored to a
+    /// register.
+    pub fault_ip: u64,
+    /// WS-SX SX74.1: the thread pointer `TPIDRRO_EL0`, saved at entry and
+    /// restored at exit by `trap.S`; word 36 of a thread's context.
+    pub tpidrro_el0: u64,
     /// Padding that keeps the frame a multiple of 16 bytes.  Never read.
     pub reserved: u64,
 }
 
 /// Size of TrapFrame in bytes (for assembly offset calculations).
-/// 304 bytes: AK5-F grew it 272 -> 288, v0.36.30 to 304 for `TPIDR_EL0`.
+/// 320 bytes: AK5-F grew it 272 -> 288, v0.36.30 to 304 for `TPIDR_EL0`,
+/// WS-SX SX74.1 to 320 for `FaultIP` and `TPIDRRO_EL0`.
 pub const TRAP_FRAME_SIZE: usize = core::mem::size_of::<TrapFrame>();
 
 // Compile-time layout assertions (AK5-F).
-const _: () = assert!(TRAP_FRAME_SIZE == 304);
+const _: () = assert!(TRAP_FRAME_SIZE == 320);
 const _: () = assert!(core::mem::align_of::<TrapFrame>() == 16);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, gprs) == 0);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, sp_el0) == 248);
@@ -81,22 +99,26 @@ const _: () = assert!(core::mem::offset_of!(TrapFrame, spsr_el1) == 264);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, esr_el1) == 272);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, far_el1) == 280);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);
+const _: () = assert!(core::mem::offset_of!(TrapFrame, fault_ip) == 296);
+const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);
 
 /// **WS-BP BP7.3: the number of words a thread's context occupies in a trap
-/// frame** — `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`.  The
-/// Lean kernel receives all of them in one call ([`in_flight_context`],
-/// `SeLe4n.RegisterFile`, `trapFrameWordCount`).
-pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 35;
+/// frame** — `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, then
+/// seL4's `FaultIP` and `TPIDRRO_EL0` (WS-SX SX74.1).  The Lean kernel
+/// receives all of them in one call ([`in_flight_context`],
+/// `SeLe4n.RegisterFile`, `contextWordCount`).
+pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;
 // The Lean `SeLe4n.RegisterFile` has exactly this many `UInt64` fields
-// (`trapFrameWordCount`); the compiler checks the pin, no scanner does.
-const _: () = assert!(TRAP_FRAME_CONTEXT_WORDS == 35);
+// (`contextWordCount`); the compiler checks the pin, no scanner does.
+const _: () = assert!(TRAP_FRAME_CONTEXT_WORDS == 37);
 
 /// A thread's context as it crosses the Lean boundary: the
 /// [`TRAP_FRAME_CONTEXT_WORDS`] words in layout order.
 pub type TrapContextWords = [u64; TRAP_FRAME_CONTEXT_WORDS as usize];
 
 /// **WS-BP BP7.3**: a thread's context in `frame`, in layout order — word `i`
-/// is `x<i>` for `i < 31`, then `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`.
+/// is `x<i>` for `i < 31`, then `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`,
+/// `FaultIP` and `TPIDRRO_EL0`.
 /// `ESR_EL1` and `FAR_EL1` are the trap's, not the thread's, and are not part
 /// of it.
 #[must_use]
@@ -107,6 +129,8 @@ pub fn trap_frame_context(frame: &TrapFrame) -> TrapContextWords {
     words[32] = frame.elr_el1;
     words[33] = frame.spsr_el1;
     words[34] = frame.tpidr_el0;
+    words[35] = frame.fault_ip;
+    words[36] = frame.tpidrro_el0;
     words
 }
 
@@ -152,7 +176,10 @@ impl<'s> InFlightFrame<'s> {
             core < slots.len(),
             "InFlightFrame::publish: core {core} out of range"
         );
-        let previous = slots[core].swap(frame as *mut TrapFrame, Ordering::Relaxed);
+        // `Release`: a core that stalls this one reads the slot from another
+        // core (`in_flight_published_in`), and must see the frame and its
+        // kind (`remote_stall::note_frame_kind`) stored before it.
+        let previous = slots[core].swap(frame as *mut TrapFrame, Ordering::Release);
         InFlightFrame {
             slots,
             core,
@@ -167,20 +194,32 @@ impl Drop for InFlightFrame<'_> {
     }
 }
 
+/// **WS-SX SX74.1**: whether core `core` has a frame published in `slots`,
+/// read by a core that stalled it (`remote_stall::stall_and_capture_in`);
+/// `Acquire` pairs with the publication's `Release`.
+#[must_use]
+pub fn in_flight_published_in(slots: &InFlightSlots, core: usize) -> bool {
+    slots
+        .get(core)
+        .is_some_and(|slot| !slot.load(Ordering::Acquire).is_null())
+}
+
 /// **WS-BP BP7.3**: the context of the frame published in `slots[core]`, or
 /// `None` when none is (the testable form).
 #[must_use]
 pub fn in_flight_context_in(slots: &InFlightSlots, core: usize) -> Option<TrapContextWords> {
-    let ptr = slots.get(core)?.load(Ordering::Relaxed);
+    let ptr = slots.get(core)?.load(Ordering::Acquire);
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a non-null slot holds the frame a handler on this PE published
-    // through `InFlightFrame::publish_in` and has not yet withdrawn: the guard
-    // lives in that handler's frame, below this call on the same stack, so the
-    // `TrapFrame` it names is live, and the handler is suspended in the call
-    // that reached here, so nothing writes it across this read.  Only core
-    // `core` writes slot `core`.
+    // SAFETY: a non-null slot holds the frame a handler on core `core`
+    // published through `InFlightFrame::publish_in` and has not yet withdrawn:
+    // the guard lives in that handler's frame, so the `TrapFrame` it names is
+    // live.  Either this is core `core` itself, whose handler is suspended in
+    // the call that reached here, or (WS-SX SX74.1) a core that stalled
+    // `core` and holds the kernel-entry lock, on which `core` waits with the
+    // guard alive; either way nothing writes the frame across this read.  Only
+    // core `core` writes slot `core`.
     let frame = unsafe { &*ptr };
     Some(trap_frame_context(frame))
 }
@@ -209,7 +248,7 @@ struct InFlightSomeCell {
 /// (`lean.h` 4.28): `m_rc = 0`, so `lean_inc` and `lean_dec` leave them alone
 /// and `lean_is_exclusive` is false, so compiled Lean never frees them or
 /// writes into them in place; and `m_cs_sz` the object's byte size, which a
-/// non-heap object carries there because no allocator page records it — 288
+/// non-heap object carries there because no allocator page records it — 304
 /// for the context, 16 for the `some`.
 ///
 /// Core `c`'s objects are written only by core `c`, in `publish`, which its
@@ -231,7 +270,7 @@ unsafe impl Sync for InFlightContextObjects {}
 
 /// The byte size of a core's context object.
 pub const IN_FLIGHT_CONTEXT_OBJECT_BYTES: usize = core::mem::size_of::<InFlightContextCell>();
-const _: () = assert!(IN_FLIGHT_CONTEXT_OBJECT_BYTES == 288);
+const _: () = assert!(IN_FLIGHT_CONTEXT_OBJECT_BYTES == 304);
 /// The byte size of a core's `some` object.
 pub const IN_FLIGHT_SOME_OBJECT_BYTES: usize = core::mem::size_of::<InFlightSomeCell>();
 const _: () = assert!(IN_FLIGHT_SOME_OBJECT_BYTES == 16);
@@ -311,6 +350,18 @@ impl Default for InFlightContextObjects {
 /// Every core's in-flight context objects.
 static IN_FLIGHT_CONTEXT_OBJECTS: InFlightContextObjects = InFlightContextObjects::new();
 
+/// **WS-SX SX74.1**: a context object per stalled core, for
+/// `ffi::ffi_stalled_context`.  Core `d`'s cells are written only by the core
+/// that stalled `d` and holds the kernel-entry lock, inside that hold, so no
+/// two cores touch one cell at once; `d`'s own objects are left to `d`.
+static STALLED_CONTEXT_OBJECTS: InFlightContextObjects = InFlightContextObjects::new();
+
+/// The stalled cores' context objects, for `ffi::ffi_stalled_context`.
+#[must_use]
+pub fn stalled_context_objects() -> &'static InFlightContextObjects {
+    &STALLED_CONTEXT_OBJECTS
+}
+
 /// The per-core in-flight context objects, for `ffi::ffi_trap_context`.
 #[must_use]
 pub fn in_flight_context_objects() -> &'static InFlightContextObjects {
@@ -343,6 +394,10 @@ static RESTORE_STAGING: RestoreStaging =
 static RESTORED: RestoredFlags =
     [const { AtomicBool::new(false) }; crate::svc_dispatch::RETURN_FRAME_CORES];
 
+/// The `ESR_EL1.EC` of an `SVC` from AArch64 (Arm ARM D24.2.40), which
+/// marks a frame taken by a syscall (`remote_stall::FRAME_KIND_SYSCALL`).
+pub const ESR_EC_SVC64: u64 = 0x15;
+
 /// **WS-BP BP7.4**: restore kind `0` — resume a user thread from the staged
 /// context.
 pub const RESTORE_KIND_USER: u32 = 0;
@@ -367,12 +422,19 @@ pub const fn sanitise_user_spsr(value: u64) -> u64 {
     value & 0xF000_0000
 }
 
-/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — EL1h (`M = 0b0101`),
-/// DAIF clear, so the idle loop takes the interrupt that ends it.
-pub const IDLE_SPSR: u64 = 0x5;
+/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — the kernel's own level
+/// with its own stack pointer (EL1h, `M = 0b0101`, or EL2h, `M = 0b1001`,
+/// when the kernel runs at EL2 as the host — WS-VZ VZ1.4), DAIF clear, so
+/// the idle loop takes the interrupt that ends it.
+#[inline(always)]
+#[must_use]
+pub fn idle_spsr() -> u64 {
+    crate::registers::kernel_handler_mode()
+}
 
 /// **WS-BP BP7.4: the core's wait when no thread is runnable.**  Entered by
-/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at EL1h with IRQs
+/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at the kernel's level
+/// ([`idle_spsr`]) with IRQs
 /// unmasked, and by a core's own bring-up through [`enter_idle_wait`]; it keeps
 /// no state, so a later restore may replace its frame outright.
 pub extern "C" fn kernel_idle_loop() -> ! {
@@ -558,17 +620,25 @@ pub fn restore_commit_in(
         frame.elr_el1 = word(32);
         frame.spsr_el1 = sanitise_user_spsr(word(33));
         frame.tpidr_el0 = word(34);
+        // WS-SX SX74.1: the restored thread's restart PC, so an entry that
+        // runs on this frame before it returns (the exit gate's refusal)
+        // saves the thread's own, and its `TPIDRRO_EL0`.
+        frame.fault_ip = word(35);
+        frame.tpidrro_el0 = word(36);
     } else {
         frame.gprs = [0; 31];
-        // PR #904 (`v0.36.41`): the idle loop runs at EL1, where every PE
+        // PR #904 (`v0.36.41`): the idle loop runs at the kernel's level (EL1h,
+        // or EL2h with the host extensions: `idle_spsr`), where every PE
         // holds SP_EL0 at its fault stack's top (`vectors.S` 0x200 switches to
         // it), so the idle frame carries that value rather than a thread's.
         frame.sp_el0 = idle.sp_el0;
         frame.elr_el1 = idle.pc;
-        frame.spsr_el1 = IDLE_SPSR;
+        frame.spsr_el1 = idle_spsr();
         // The idle loop reads no thread pointer; clearing it leaves no thread's
         // value in the core while it waits.
         frame.tpidr_el0 = 0;
+        frame.fault_ip = idle.pc;
+        frame.tpidrro_el0 = 0;
     }
     flag.store(true, Ordering::Relaxed);
     Ok(true)
@@ -576,8 +646,8 @@ pub fn restore_commit_in(
 
 /// **PR #904 (`v0.36.41`)**: the top of `core`'s fault stack,
 /// `__fault_stacks_bottom + (core + 1) * FAULT_STACK_SIZE` — the value SP_EL0
-/// holds while the PE runs at EL1 (`boot.S`, `trap.S`'s `set_fault_stack`),
-/// so an idle frame, which resumes at EL1, carries it.  The host has no link
+/// holds while the PE runs at the kernel's level (`boot.S`, `trap.S`'s
+/// `set_fault_stack`), so an idle frame, which resumes there, carries it.  The host has no link
 /// script and answers `0`.
 #[must_use]
 pub fn fault_stack_top(core: usize) -> u64 {
@@ -646,6 +716,9 @@ pub fn restore_commit(
         },
     )?;
     if replaced {
+        // WS-SX SX74.1: the frame now holds the resumed thread's saved context
+        // (`remote_stall::FRAME_KIND_RESTORED`).
+        crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_RESTORED);
         crate::user_translation::install_translation(translation);
         crate::fp_context::set_trap_for_resume(kind == RESTORE_KIND_USER_FP_LIVE);
         if kind == RESTORE_KIND_IDLE {
@@ -1356,13 +1429,32 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
 /// would otherwise mutate the live ESR/FAR before we inspected them.
 #[no_mangle]
 pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
-    // The remote-core stall: this core is no longer at user, before anything
-    // here can block (`remote_stall`).
-    crate::remote_stall::note_kernel_entry();
     let esr = frame.esr_el1;
+    let from_svc = (esr >> 26) & 0x3f == ESR_EC_SVC64;
+    // WS-SX SX74.1: seL4's `FaultIP` for a syscall is the `SVC` itself
+    // (`traps.S`'s `lel_syscall`, `ELR - 4`); `save_context` wrote `ELR`, the
+    // restart PC of every other entry.  Rewound before the frame is published
+    // and before this core leaves user: from then on a core that stalls this
+    // one may read the frame (`remote_stall::stall_and_capture_in`) and save
+    // its `fault_ip` as the thread's restart PC, which must reissue the call.
+    if from_svc {
+        frame.fault_ip = frame.elr_el1.wrapping_sub(4);
+    }
+    // WS-SX SX74.1: what the frame holds, recorded before it is published, so
+    // a core that stalls this one under the lock reads the kind with the frame:
+    // a syscall's frame is restarted at its `SVC` if that core saves it.
+    crate::remote_stall::note_frame_kind(if from_svc {
+        crate::remote_stall::FRAME_KIND_SYSCALL
+    } else {
+        crate::remote_stall::FRAME_KIND_EXCEPTION
+    });
     // WS-BP BP7.3: the frame is the Lean kernel's to read for the handler's
     // duration, so the whole outgoing context reaches the thread's TCB.
     let _in_flight = InFlightFrame::publish(frame);
+    // The remote-core stall: this core is no longer at user, before anything
+    // here can block (`remote_stall`), and after its frame is published, so a
+    // stalling core that sees it leave finds the frame.
+    crate::remote_stall::note_kernel_entry();
     // PR #887 review: **an exception taken from EL1 is the kernel's own
     // fault**, whatever its syndrome — halt before routing anything.  The
     // `build.rs` scanner pins that this call precedes the classification.
@@ -1575,7 +1667,8 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 /// the full IAR, and preserves the source-CPU bits — the AG5-C sequence).
 /// The dispatch closure routes by INTID:
 ///
-///   * `INTID == TIMER_PPI_ID (30)` →
+///   * `INTID == crate::gic::timer_interrupt_line()` (30 at EL1, 26 at
+///     EL2, WS-VZ VZ1.6) →
 ///     [`crate::timer::per_core_timer_tick_isr`]: records the per-core
 ///     tick, re-arms the per-core comparator, and drives the verified
 ///     Lean per-core scheduler timer tick (`lean_per_core_timer_tick`)
@@ -1618,12 +1711,15 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 #[no_mangle]
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
 pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
-    // The remote-core stall: this core is no longer at user, before anything
-    // here can block (`remote_stall`).
-    crate::remote_stall::note_kernel_entry();
+    // WS-SX SX74.1: the frame's kind, then the frame, then the leave from
+    // user mode, in that order (`remote_stall::stall_and_capture_in`).
+    crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_EXCEPTION);
     // WS-BP BP7.3: a preempted thread's whole context is the Lean kernel's to
     // save for the handler's duration.
     let _in_flight = InFlightFrame::publish(frame);
+    // The remote-core stall: this core is no longer at user, before anything
+    // here can block (`remote_stall`).
+    crate::remote_stall::note_kernel_entry();
     // Read the calling core's id from TPIDR_EL1.  On hardware this is
     // pre-set by `boot.rs::rust_boot_main` (boot core) or
     // `boot.S::secondary_entry` (secondaries) before any kernel-mode
@@ -1636,6 +1732,9 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
     // `build.rs::scan_trap_rs_handle_irq_per_core_intact`.)
     let core_id = crate::per_cpu::current_core_id_from_tpidr();
 
+    // WS-VZ VZ1.6: the timer's line at the level this core runs at (30 at
+    // EL1, 26 at EL2), read once per interrupt, before the acknowledge.
+    let timer_line = crate::gic::timer_interrupt_line();
     crate::gic::dispatch_irq_with_iar(|intid, source_cpu| {
         // WS-SM SM1.I.4 audit-pass-1: record the IRQ dispatch only
         // on the non-spurious / non-out-of-range path (inside the
@@ -1649,7 +1748,7 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
         // misleading for SM5+ scheduler observability that wants to
         // count actual dispatched IRQs.
         let _ = crate::per_cpu_stats::record_irq_dispatch();
-        if intid == crate::gic::TIMER_PPI_ID {
+        if intid == timer_line {
             // WS-SM SM5.D.1: the per-core CNTP timer ISR.  Records the
             // per-core tick, re-arms the per-core comparator, and drives the
             // verified Lean per-core scheduler timer tick
@@ -1932,6 +2031,15 @@ const SPSR_MODE_MASK: u64 = 0x1F;
 #[no_mangle]
 pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
     let core = crate::per_cpu::current_core_id_from_tpidr();
+    // WS-SX SX74.1: the frame this core is about to resume is published for
+    // the whole gate before the gate marks the core at user: a core that
+    // stalls this one and sees it leave (or be turned back here) captures it
+    // (`remote_stall::stall_and_capture_in`).  Its kind is the entry's, a
+    // completed syscall's saved as it is, or restored where a restore
+    // replaced it (PR #1318 review: marking every gate's frame restored
+    // skipped the save of an interrupt no Lean entry answered).
+    crate::remote_stall::settle_frame_kind_for_exit();
+    let _gate_frame = InFlightFrame::publish_in(in_flight_frames(), core as usize, frame);
     let waited = crate::remote_stall::await_remote_saves_in(
         &crate::remote_stall::SAVE_EPOCH,
         &crate::remote_stall::PENDING_SAVES,
@@ -2223,10 +2331,11 @@ mod tests {
             );
         }
         assert_eq!(frame.gprs, [0; 31]);
-        // PR #904: the idle loop runs at EL1 with SP_EL0 at the fault stack.
+        // PR #904: the idle loop runs at the kernel's level with SP_EL0 at the
+        // fault stack.
         assert_eq!(frame.sp_el0, FAULT_STACK_TOP);
         assert_eq!(frame.elr_el1, 0x8_1234);
-        assert_eq!(frame.spsr_el1, IDLE_SPSR);
+        assert_eq!(frame.spsr_el1, 0x5, "EL1h on the host");
         assert_eq!(frame.tpidr_el0, 0, "an idle core keeps no thread's pointer");
         assert!(take_restored_in(&restored, 0));
     }
@@ -2428,6 +2537,8 @@ mod tests {
             esr_el1: 0,
             far_el1: 0,
             tpidr_el0: 0,
+            fault_ip: 0,
+            tpidrro_el0: 0,
             reserved: 0,
         }
     }
@@ -2485,11 +2596,12 @@ mod tests {
     }
 
     #[test]
-    fn trap_frame_size_is_304_bytes() {
+    fn trap_frame_size_is_320_bytes() {
         // AK5-F grew TrapFrame 272 -> 288 (ESR_EL1 + FAR_EL1); v0.36.30 to 304
-        // (TPIDR_EL0 + one padding word).
-        assert_eq!(TRAP_FRAME_SIZE, 304);
-        assert_eq!(core::mem::size_of::<TrapFrame>(), 304);
+        // (TPIDR_EL0 + one padding word); WS-SX SX74.1 to 320 (FaultIP in the
+        // old padding word, TPIDRRO_EL0, one padding word).
+        assert_eq!(TRAP_FRAME_SIZE, 320);
+        assert_eq!(core::mem::size_of::<TrapFrame>(), 320);
     }
 
     #[test]
@@ -2509,6 +2621,8 @@ mod tests {
         assert_eq!(core::mem::offset_of!(TrapFrame, esr_el1), 272);
         assert_eq!(core::mem::offset_of!(TrapFrame, far_el1), 280);
         assert_eq!(core::mem::offset_of!(TrapFrame, tpidr_el0), 288);
+        assert_eq!(core::mem::offset_of!(TrapFrame, fault_ip), 296);
+        assert_eq!(core::mem::offset_of!(TrapFrame, tpidrro_el0), 304);
     }
 
     #[test]

@@ -139,6 +139,17 @@ pub const COMMAND_HOLD: u32 = 8;
 /// release, after which the core takes the kernel's translation back.
 pub const COMMAND_HOLD_UNDER_ASID: u32 = 9;
 
+/// **WS-SX SX74.1**: publish a syscall frame whose `x0` is `arg`, leave user
+/// mode as an `SVC` entry does, and wait on the kernel-entry lock, which the
+/// boot core holds ([`lock_waiter`]).  The result is the frame's `x0` read
+/// once the lock is taken: the boot core's stall captured the frame while this
+/// core waited, and the frame stayed as it was published.
+pub const COMMAND_LOCK_WAIT: u32 = 10;
+
+/// Raised by a core in [`COMMAND_LOCK_WAIT`] once its frame is published and
+/// it is about to take its ticket.
+static LOCK_WAITER_READY: [AtomicBool; CORE_COUNT] = [const { AtomicBool::new(false) }; CORE_COUNT];
+
 /// Raised by a core entering [`COMMAND_HOLD`]'s wait.
 pub static HOLD_ENTERED: AtomicBool = AtomicBool::new(false);
 /// Raised by the boot core to end [`COMMAND_HOLD`]'s wait.
@@ -786,8 +797,106 @@ fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
             }
         }
         COMMAND_HOLD_UNDER_ASID => hold_under_asid(core, arg),
+        COMMAND_LOCK_WAIT => lock_waiter(core, arg),
         _ => u64::MAX,
     }
+}
+
+/// **A core in the kernel waiting on the kernel-entry lock**
+/// ([`COMMAND_LOCK_WAIT`]): the frame an `SVC` from user mode leaves, published
+/// with its kind as the trap vector publishes it, the core marked out of user
+/// mode, then the lock taken, which waits for the boot core's release.
+fn lock_waiter(core: usize, marker: u64) -> u64 {
+    let mut frame = crate::trap::TrapFrame {
+        gprs: [0; 31],
+        sp_el0: 0,
+        elr_el1: 0,
+        spsr_el1: 0,
+        esr_el1: 0,
+        far_el1: 0,
+        tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
+        reserved: 0,
+    };
+    frame.gprs[0] = marker;
+    let previous_kind = crate::remote_stall::FRAME_KIND
+        .get(core)
+        .map_or(crate::remote_stall::FRAME_KIND_NONE, |kind| {
+            kind.load(Ordering::Relaxed)
+        });
+    crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_SYSCALL);
+    let published = crate::trap::InFlightFrame::publish(&mut frame);
+    crate::remote_stall::note_kernel_entry();
+    LOCK_WAITER_READY[core].store(true, Ordering::Release);
+    crate::kernel_entry::KERNEL_ENTRY_LOCK.acquire();
+    let seen = crate::trap::in_flight_context_in(crate::trap::in_flight_frames(), core)
+        .map_or(u64::MAX, |words| words[0]);
+    crate::kernel_entry::KERNEL_ENTRY_LOCK.release();
+    drop(published);
+    crate::remote_stall::note_frame_kind(previous_kind);
+    seen
+}
+
+/// **WS-SX SX74.1: the stall of a core that is itself waiting on the
+/// kernel-entry lock.**  The boot core takes the lock, core `core` publishes a
+/// syscall frame and waits on it ([`COMMAND_LOCK_WAIT`]), and the boot core's
+/// stall (`remote_stall::stall_and_capture_in`, as a register operation runs it
+/// under the lock) must capture the frame without poking the core, since it is
+/// not at user; the frame it reads is the one published.  The boot core then
+/// releases the lock and the core must take it and find its frame unchanged:
+/// neither core waits on the other while holding what the other needs.
+fn lock_waiter_stall(core: usize) -> bool {
+    let marker = 0x5E1E_4000 | core as u64;
+    LOCK_WAITER_READY[core].store(false, Ordering::Release);
+    crate::kernel_entry::KERNEL_ENTRY_LOCK.acquire();
+    let sequence = agent_issue_in(&AGENTS, core, COMMAND_LOCK_WAIT, marker);
+    crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
+    let deadline = crate::timer::read_counter().saturating_add(command_timeout_ticks());
+    while !LOCK_WAITER_READY[core].load(Ordering::Acquire)
+        && crate::timer::read_counter() < deadline
+    {
+        core::hint::spin_loop();
+    }
+    let ready = LOCK_WAITER_READY[core].load(Ordering::Acquire);
+    let mut pokes = 0u32;
+    let capture = if ready {
+        crate::remote_stall::stall_and_capture_in(
+            &crate::remote_stall::AT_USER,
+            &crate::remote_stall::STALL_REQUESTED,
+            &crate::remote_stall::FRAME_KIND,
+            core,
+            crate::remote_stall::STALL_WAIT_FUEL,
+            |_| pokes += 1,
+            |target| crate::trap::in_flight_published_in(crate::trap::in_flight_frames(), target),
+        )
+    } else {
+        crate::remote_stall::Capture::Nothing
+    };
+    let read = crate::trap::in_flight_context_in(crate::trap::in_flight_frames(), core)
+        .map(|words| words[0]);
+    crate::remote_stall::clear_stall_request(core);
+    crate::kernel_entry::KERNEL_ENTRY_LOCK.release();
+    let seen = agent_await_in(
+        &AGENTS,
+        core,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    let captured =
+        capture == crate::remote_stall::Capture::Frame(crate::remote_stall::FRAME_KIND_SYSCALL);
+    let ok = ready && captured && pokes == 0 && read == Some(marker) && seen == Some(marker);
+    if ok {
+        crate::kprintln_fmt!(
+            "[smp-test] remote-stall: core {core}: waiting on the kernel lock, its syscall frame captured without a poke; it took the lock after the release"
+        );
+    } else {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: remote-stall: core {core}: lock waiter: ready {ready}, captured {captured}, pokes {pokes}, read {read:?}, seen {seen:?}"
+        );
+    }
+    ok
 }
 
 /// **A remote core running under a thread's ASID while another core's round
@@ -1015,6 +1124,11 @@ fn remote_stall() -> bool {
         if !(left && refused && met) {
             pass = false;
             crate::kprintln_fmt!("[smp-test] FAIL: remote-stall: core {core}: left {left}, refused {refused}, met {met}");
+        }
+        // 4. WS-SX SX74.1: a register operation's stall of a core that is
+        // itself waiting on the kernel-entry lock.
+        if !lock_waiter_stall(core) {
+            pass = false;
         }
     }
     if pass {
@@ -1524,6 +1638,41 @@ fn lean_retyped_object_id_word(untyped: u64, root: u64, offset: u64) -> u64 {
     }
 }
 
+/// WS-UC UC9: the kind of the object at `id`, read through its store slot's
+/// cell on the booted machine (`objectKindExport`, the retype's type word
+/// numbering), or [`RETYPED_OBJECT_ID_REFUSED`].  Behind the readiness gate
+/// and the kernel-entry bracket as [`lean_retyped_object_id_word`] is.
+#[cfg(feature = "hw_target")]
+fn lean_object_kind_word(id: u64) -> u64 {
+    let core_id = crate::per_cpu::current_core_id_from_tpidr();
+    if crate::lean_ready::lean_ready(core_id as usize) {
+        extern "C" {
+            /// # Safety
+            ///
+            /// Sound only on a core whose Lean runtime is initialised —
+            /// `lean_ready(current_core_id_from_tpidr())` must have returned
+            /// `true` on *this* PE, which the enclosing branch has just
+            /// checked.  It reads the kernel state through the Lean state
+            /// holder and commits nothing.
+            fn lean_object_kind(id: u64) -> u64;
+        }
+        let saved_daif = crate::interrupts::disable_interrupts();
+        let word = crate::kernel_entry::with_kernel_entry(core_id as usize, PROBE, || {
+            // SAFETY: `lean_object_kind` is the C-callable wrapper the Lean
+            // compiler emits for `FFI.objectKindExport`: a `u64` in, a `u64`
+            // out, reading the kernel state and writing none of it; this
+            // core's Lean runtime is initialised — the `lean_ready` gate just
+            // checked — and no other core runs Lean while this one holds the
+            // kernel-entry lock.
+            unsafe { lean_object_kind(id) }
+        });
+        crate::interrupts::restore_interrupts(saved_daif);
+        word
+    } else {
+        RETYPED_OBJECT_ID_REFUSED
+    }
+}
+
 /// WS-BP BP8.5: read every core's counters through the Lean seam on the booted
 /// machine and hold them to what the counters were declared for.  `Some(pass)`
 /// on an image that links the kernel.
@@ -1795,6 +1944,9 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         57 => 51,
         58 => 52,
         59 => 9,
+        60 => 2,
+        61 => 3,
+        62 => 4,
         _ => return None,
     };
     Some((Syscall::Call, label))
@@ -1838,7 +1990,7 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
 /// `invalidSyscallNumber`).  Held to `sele4n_types::SyscallId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
-const NO_OPERATION: u64 = 60;
+const NO_OPERATION: u64 = 63;
 
 /// `trip`, trapping as `syscall` ([`RoundTrip::issued`]).
 #[cfg(feature = "hw_target")]
@@ -1939,6 +2091,15 @@ const TCB_SET_SPACE: u64 = 38;
 /// `TCB_SetTimeoutEndpoint` (`SyscallId` 59, WS-SX SX68.1).
 #[cfg(feature = "hw_target")]
 const TCB_SET_TIMEOUT_ENDPOINT: u64 = 59;
+/// `TCB_ReadRegisters` (`SyscallId` 60, WS-SX SX74.1).
+#[cfg(feature = "hw_target")]
+const TCB_READ_REGISTERS: u64 = 60;
+/// `TCB_WriteRegisters` (`SyscallId` 61, WS-SX SX74.1).
+#[cfg(feature = "hw_target")]
+const TCB_WRITE_REGISTERS: u64 = 61;
+/// `TCB_CopyRegisters` (`SyscallId` 62, WS-SX SX74.1).
+#[cfg(feature = "hw_target")]
+const TCB_COPY_REGISTERS: u64 = 62;
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_MAP: u64 = 39;
 #[cfg(feature = "hw_target")]
@@ -2224,6 +2385,26 @@ const fn set_priority(
         msg_len: ONE_EXTRA_CAP | 4,
         caps_or_badges: Some((buffer, [ROOT_TCB_CAP, 0, 0], None)),
         ..invocation(name, syscall, tcb, [value, 0, 0, 0])
+    }
+}
+
+/// `seL4_TCB_CopyRegisters`' flag copying the frame registers (bit 2).
+#[cfg(feature = "hw_target")]
+const COPY_FRAME: u64 = 1 << 2;
+/// ...and the general-purpose registers (bit 3).
+#[cfg(feature = "hw_target")]
+const COPY_INTEGER: u64 = 1 << 3;
+
+/// **`seL4_TCB_CopyRegisters`** into thread `dest` from thread `source`,
+/// named as extra capability 0, with the flags in MR0; a success with an empty
+/// reply.
+#[cfg(feature = "hw_target")]
+const fn copy_registers(name: &'static str, dest: u64, source: u64, flags: u64) -> RoundTrip {
+    RoundTrip {
+        msg_len: ONE_EXTRA_CAP | 1,
+        caps_or_badges: Some((ROOT_IPC_BUFFER, [source, 0, 0], None)),
+        returns: Some((0, [None; 4])),
+        ..invocation(name, TCB_COPY_REGISTERS, dest, [flags, 0, 0, 0])
     }
 }
 
@@ -3739,7 +3920,11 @@ const RETYPE_FAN_OUT_LIMIT: u64 = 26;
 /// resets it (seL4's `resetUntypedCap` inside `Untyped_Retype`) and carves
 /// where this one did.
 #[cfg(feature = "hw_target")]
-const WINDOW_THREE_SCENARIO: [RoundTrip; 5] = [
+const WINDOW_THREE_SCENARIO: [RoundTrip; 6] = [
+    // WS-UC UC10: the device untyped's capability, its fills done, deleted
+    // (which retires it) to free the full window's last slot; the steady
+    // run's delete finds the slot empty and succeeds.
+    fill_delete("device-untyped-delete", DEVICE_UNTYPED_SLOT),
     RoundTrip {
         returns: refused_with(
             RANGE_ERROR,
@@ -3780,6 +3965,229 @@ const WINDOW_THREE_SCENARIO: [RoundTrip; 5] = [
         [WINDOW_FIRST_SLOT + 2, 0, 0, 0],
     ),
 ];
+
+/// **WS-UC UC10: the root slot of the exerciser's device untyped**
+/// (`Exerciser.deviceUntypedSlot`): four pages of device memory over a window
+/// of the board's device region no device occupies.  The full retype window's
+/// last slot, so [`WINDOW_THREE_SCENARIO`] deletes it before any window runs.
+#[cfg(feature = "hw_target")]
+const DEVICE_UNTYPED_SLOT: u64 = 62;
+#[cfg(feature = "hw_target")]
+const DEVICE_UNTYPED_CAP: u64 = cap_address(DEVICE_UNTYPED_SLOT);
+
+/// The record-table fills' slots, window slots the windows' own scenarios
+/// fill only after these scenarios end: the four-page parent untyped (the RAM
+/// scenario's own), its four frames or two halves, a half's two one-page
+/// quarters, and the frame a quarter is carved into whole.
+#[cfg(feature = "hw_target")]
+const FILL_PARENT_SLOT: u64 = WINDOW_FIRST_SLOT;
+#[cfg(feature = "hw_target")]
+const FILL_FIRST_SLOT: u64 = WINDOW_FIRST_SLOT + 1;
+#[cfg(feature = "hw_target")]
+const FILL_QUARTER_SLOT: u64 = WINDOW_FIRST_SLOT + 5;
+#[cfg(feature = "hw_target")]
+const FILL_ONE_FRAME_SLOT: u64 = WINDOW_FIRST_SLOT + 7;
+
+/// **WS-UC UC10: a four-page untyped filled exactly, seL4's way, with every
+/// record in the record table** (decision D1, amended): the untyped `parent`
+/// carved into four frames in one window, which use its whole region, so a
+/// fifth frame is refused `NotEnoughMemory`; each frame deleted, which leaves
+/// it childless, and the four carved again after its reset; then two halves,
+/// a half's two one-page quarters, a quarter carved into one frame whole, that
+/// frame deleted and carved again after the quarter's reset, everything
+/// deleted, and the two halves carved again after the parent's reset.  No
+/// record takes a byte of its untyped: a record held in the region would
+/// leave a fill short of its last object.  `names` are the steps' names, and
+/// the 26 steps fill an `N`-step scenario from step `head`.
+#[cfg(feature = "hw_target")]
+const fn record_fill_steps<const N: usize>(
+    parent: u64,
+    names: &'static [&'static str; 26],
+    head: usize,
+) -> [RoundTrip; N] {
+    let mut s = [const { fill_delete("record-fill-placeholder", FILL_FIRST_SLOT) }; N];
+    s[head] = fill_frames(names[0], parent);
+    s[head + 1] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[1],
+            parent,
+            [FRAME_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 2] = fill_delete(names[2], FILL_FIRST_SLOT);
+    s[head + 3] = fill_delete(names[3], FILL_FIRST_SLOT + 1);
+    s[head + 4] = fill_delete(names[4], FILL_FIRST_SLOT + 2);
+    s[head + 5] = fill_delete(names[5], FILL_FIRST_SLOT + 3);
+    s[head + 6] = fill_frames(names[6], parent);
+    s[head + 7] = fill_delete(names[7], FILL_FIRST_SLOT);
+    s[head + 8] = fill_delete(names[8], FILL_FIRST_SLOT + 1);
+    s[head + 9] = fill_delete(names[9], FILL_FIRST_SLOT + 2);
+    s[head + 10] = fill_delete(names[10], FILL_FIRST_SLOT + 3);
+    s[head + 11] = retype_window(
+        names[11],
+        parent,
+        [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 12] = retype_window(
+        names[12],
+        cap_address(FILL_FIRST_SLOT),
+        [UNTYPED_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 13] = retype(
+        names[13],
+        cap_address(FILL_QUARTER_SLOT),
+        [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 14] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[14],
+            cap_address(FILL_QUARTER_SLOT),
+            [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT + 1],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 15] = fill_delete(names[15], FILL_ONE_FRAME_SLOT);
+    s[head + 16] = retype(
+        names[16],
+        cap_address(FILL_QUARTER_SLOT),
+        [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 17] = fill_delete(names[17], FILL_ONE_FRAME_SLOT);
+    s[head + 18] = fill_delete(names[18], FILL_QUARTER_SLOT);
+    s[head + 19] = fill_delete(names[19], FILL_QUARTER_SLOT + 1);
+    s[head + 20] = fill_delete(names[20], FILL_FIRST_SLOT);
+    s[head + 21] = fill_delete(names[21], FILL_FIRST_SLOT + 1);
+    s[head + 22] = retype_window(
+        names[22],
+        parent,
+        [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 23] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[23],
+            parent,
+            [UNTYPED_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 24] = fill_delete(names[24], FILL_FIRST_SLOT);
+    s[head + 25] = fill_delete(names[25], FILL_FIRST_SLOT + 1);
+    s
+}
+
+/// Four frames carved from `parent` in one window, into the fill's slots.
+#[cfg(feature = "hw_target")]
+const fn fill_frames(name: &'static str, parent: u64) -> RoundTrip {
+    retype_window(
+        name,
+        parent,
+        [FRAME_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        4,
+        ROOT_IPC_BUFFER,
+    )
+}
+
+/// The capability in root slot `slot` deleted.
+#[cfg(feature = "hw_target")]
+const fn fill_delete(name: &'static str, slot: u64) -> RoundTrip {
+    invocation(name, CSPACE_DELETE, CNODE_CAP, [slot, 0, 0, 0])
+}
+
+/// The step names of [`record_fill_steps`]: the RAM fill's, then the device
+/// fill's.
+#[cfg(feature = "hw_target")]
+const RECORD_FILL_NAMES: [&str; 26] = [
+    "record-fill-four-frames",
+    "record-fill-fifth-frame-refused",
+    "record-fill-frame-delete-0",
+    "record-fill-frame-delete-1",
+    "record-fill-frame-delete-2",
+    "record-fill-frame-delete-3",
+    "record-fill-four-frames-after-reset",
+    "record-fill-frame-again-delete-0",
+    "record-fill-frame-again-delete-1",
+    "record-fill-frame-again-delete-2",
+    "record-fill-frame-again-delete-3",
+    "record-fill-halves",
+    "record-fill-quarters",
+    "record-fill-quarter-one-frame",
+    "record-fill-quarter-second-frame-refused",
+    "record-fill-quarter-frame-delete",
+    "record-fill-quarter-one-frame-after-reset",
+    "record-fill-quarter-frame-again-delete",
+    "record-fill-quarter-delete-0",
+    "record-fill-quarter-delete-1",
+    "record-fill-half-delete-0",
+    "record-fill-half-delete-1",
+    "record-fill-halves-after-reset",
+    "record-fill-third-half-refused",
+    "record-fill-half-again-delete-0",
+    "record-fill-half-again-delete-1",
+];
+#[cfg(feature = "hw_target")]
+const DEVICE_FILL_NAMES: [&str; 26] = [
+    "device-fill-four-frames",
+    "device-fill-fifth-frame-refused",
+    "device-fill-frame-delete-0",
+    "device-fill-frame-delete-1",
+    "device-fill-frame-delete-2",
+    "device-fill-frame-delete-3",
+    "device-fill-four-frames-after-reset",
+    "device-fill-frame-again-delete-0",
+    "device-fill-frame-again-delete-1",
+    "device-fill-frame-again-delete-2",
+    "device-fill-frame-again-delete-3",
+    "device-fill-halves",
+    "device-fill-quarters",
+    "device-fill-quarter-one-frame",
+    "device-fill-quarter-second-frame-refused",
+    "device-fill-quarter-frame-delete",
+    "device-fill-quarter-one-frame-after-reset",
+    "device-fill-quarter-frame-again-delete",
+    "device-fill-quarter-delete-0",
+    "device-fill-quarter-delete-1",
+    "device-fill-half-delete-0",
+    "device-fill-half-delete-1",
+    "device-fill-halves-after-reset",
+    "device-fill-third-half-refused",
+    "device-fill-half-again-delete-0",
+    "device-fill-half-again-delete-1",
+];
+
+/// **WS-UC UC10: the RAM fill**: a four-page untyped carved from the root
+/// task's untyped into the fill's parent slot, filled ([`record_fill_steps`])
+/// and deleted.
+#[cfg(feature = "hw_target")]
+static RECORD_FILL_SCENARIO: [RoundTrip; 28] = {
+    let mut steps = record_fill_steps::<28>(cap_address(FILL_PARENT_SLOT), &RECORD_FILL_NAMES, 1);
+    steps[0] = retype(
+        "record-fill-untyped",
+        UNTYPED_CAP,
+        [FOUR_PAGE_UNTYPED_TYPE, CNODE_CAP, FILL_PARENT_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    steps[27] = fill_delete("record-fill-untyped-delete", FILL_PARENT_SLOT);
+    steps
+};
+/// **WS-UC UC10: the device fill**: the exerciser's device untyped filled the
+/// same way ([`record_fill_steps`]).  Nothing maps its memory, and the board
+/// has no device there: a device carve or reset that cleared the memory or
+/// cleaned it from the caches would fault or hang here.
+#[cfg(feature = "hw_target")]
+static DEVICE_FILL_SCENARIO: [RoundTrip; 26] =
+    record_fill_steps::<26>(DEVICE_UNTYPED_CAP, &DEVICE_FILL_NAMES, 0);
 
 /// The names of the full window's deletes, one per carved slot.
 #[cfg(feature = "hw_target")]
@@ -3982,7 +4390,7 @@ const WIDE_WORD_SCENARIO: [RoundTrip; 9] = [
 /// - argument words at or above `2 ^ 63`, each refused as seL4 refuses it
 ///   ([`WIDE_WORD_SCENARIO`]).
 #[cfg(feature = "hw_target")]
-const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
+const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
     &[
         root_copy("cspace-copy", NOTIFICATION_SLOT, COPY_SLOT, ROOT_IPC_BUFFER),
         root_move("cspace-move", COPY_SLOT, MOVE_SLOT, ROOT_IPC_BUFFER),
@@ -4369,6 +4777,84 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         },
         invocation("tcb-suspend", TCB_SUSPEND, PARTNER_TCB_CAP, [0; 4]),
         kernel_step("set-space-running-unmask-ticks", UNMASK_TICKS_STEP),
+        // WS-SX SX74.1: seL4's register operations on the suspended partner.
+        // A read of four registers answers a four-word message; a count of
+        // none, or past the 36 there are, is `RangeError` 1 to 36; a message
+        // without the count is `TruncatedMessage`.  A write of no register
+        // with two words succeeds and leaves the partner at its restart PC
+        // (`setNextPC(getRestartPC)`); a count the words after the two do not
+        // cover is `TruncatedMessage`.  A copy of the partner's frame and
+        // general-purpose registers onto itself, and of the caller's own
+        // general-purpose registers into the caller, which runs on this core,
+        // so the copy reaches its bank (`writeRunningBank`), both succeed and
+        // leave every register as it was; a copy with no flags word is
+        // `TruncatedMessage`.
+        RoundTrip {
+            returns: Some((4, [None; 4])),
+            ..invocation(
+                "tcb-read-registers",
+                TCB_READ_REGISTERS,
+                PARTNER_TCB_CAP,
+                [0, 4, 0, 0],
+            )
+        },
+        RoundTrip {
+            returns: refused_with(RANGE_ERROR, 2, [Some(1), Some(36), None, None]),
+            ..invocation(
+                "tcb-read-registers-range",
+                TCB_READ_REGISTERS,
+                PARTNER_TCB_CAP,
+                [0, 37, 0, 0],
+            )
+        },
+        truncated(
+            "tcb-read-registers-no-count",
+            TCB_READ_REGISTERS,
+            PARTNER_TCB_CAP,
+            1,
+        ),
+        RoundTrip {
+            returns: Some((0, [None; 4])),
+            ..invocation(
+                "tcb-write-registers",
+                TCB_WRITE_REGISTERS,
+                PARTNER_TCB_CAP,
+                [0; 4],
+            )
+        },
+        RoundTrip {
+            returns: refused(TRUNCATED_MESSAGE),
+            ..invocation(
+                "tcb-write-registers-short",
+                TCB_WRITE_REGISTERS,
+                PARTNER_TCB_CAP,
+                [0, 3, 0, 0],
+            )
+        },
+        truncated(
+            "tcb-write-registers-no-count",
+            TCB_WRITE_REGISTERS,
+            PARTNER_TCB_CAP,
+            1,
+        ),
+        copy_registers(
+            "tcb-copy-registers",
+            PARTNER_TCB_CAP,
+            PARTNER_TCB_CAP,
+            COPY_FRAME | COPY_INTEGER,
+        ),
+        copy_registers(
+            "tcb-copy-registers-into-caller",
+            ROOT_TCB_CAP,
+            ROOT_TCB_CAP,
+            COPY_INTEGER,
+        ),
+        truncated(
+            "tcb-copy-registers-no-source",
+            TCB_COPY_REGISTERS,
+            PARTNER_TCB_CAP,
+            0,
+        ),
     ],
     // WS-ZA ZA5.4 part 24: a carved thread's last capability deleted while it
     // is inactive, and while it is bound to the boot notification; a carved
@@ -18205,6 +18691,8 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         ),
     ],
     &LIFECYCLE_SCENARIO,
+    &RECORD_FILL_SCENARIO,
+    &DEVICE_FILL_SCENARIO,
     &WINDOW_THREE_SCENARIO,
     &WINDOW_FULL_SCENARIO,
     &WIDE_WORD_SCENARIO,
@@ -18303,8 +18791,9 @@ const CARVED_CNODE_WINDOW: usize = 5;
 /// frees, read under one mask so no tick's cells are
 /// charged to it.  The carve's id read ([`lean_retyped_object_id_word`]) runs
 /// inside the window and is held to allocating nothing by the same reading.
-/// Printed as `owned-cnode-retire: … allocated A freed F`;
-/// the host-side gate holds `A` and `F` each to the CNode's carve pin.
+/// Printed as `owned-cnode-retire: … allocated A freed F region cells C freed
+/// R`; the host-side gate holds `A` and `F` to the CNode's heap pin (none: it
+/// is built in its range, WS-UC UC9) and `C` and `R` each to its cells.
 #[cfg(feature = "hw_target")]
 fn carved_cnode_retire(which: &str) -> Option<bool> {
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
@@ -18314,12 +18803,21 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         Some((allocated, freed))
     };
     let saved = crate::interrupts::disable_interrupts();
+    // WS-UC UC9: a CNode is built in its range, so its cells are counted
+    // there: the cells its build left and the region cells freed across the
+    // window, which the retire must return.
+    let region_freed_before = crate::carve::region_frees();
+    let (_, region_cells_before) = crate::carve::built_totals();
     let before = read();
     let (window, rest) = CARVED_CNODE_RETIRE.split_at(CARVED_CNODE_WINDOW);
     let mut ok = window
         .iter()
         .all(|step| heap_allocations_round_trip(step, which) == Some(true));
     let after = read();
+    let region_cells = crate::carve::built_totals()
+        .1
+        .wrapping_sub(region_cells_before);
+    let region_freed = crate::carve::region_frees().wrapping_sub(region_freed_before);
     if ok {
         ok = rest
             .iter()
@@ -18342,7 +18840,7 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         return Some(false);
     }
     crate::kprintln_fmt!(
-        "[smp-test] heap-allocations-per-syscall: owned-cnode-retire: core {core}{which}: allocated {} freed {}",
+        "[smp-test] heap-allocations-per-syscall: owned-cnode-retire: core {core}{which}: allocated {} freed {} region cells {region_cells} freed {region_freed}",
         a1 - a0,
         f1 - f0
     );
@@ -22676,6 +23174,18 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     if !ok {
         return Some(false);
     }
+    // WS-UC UC9: a frame revoked while core 1 runs under its address space,
+    // then an endpoint carved over it once the reset has cleared it; the timer
+    // masked across each run.
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        let saved = crate::interrupts::disable_interrupts();
+        let ok = revoke_mapped_then_carve(which);
+        crate::interrupts::restore_interrupts(saved);
+        if !ok {
+            return Some(false);
+        }
+    }
     // The entries a remote core's work reaches: a shootdown with a remote
     // target, a syscall on a core another core vacated, an FP/SIMD access
     // whose values another core holds; each run set up afresh, the timer
@@ -22975,7 +23485,7 @@ fn raise_and_take(core: u64, line: u32) {
         if intid == line {
             IRQ_LINE_TAKEN.store(true, Ordering::SeqCst);
             crate::trap::device_interrupt(intid);
-        } else if intid == crate::gic::TIMER_PPI_ID {
+        } else if intid == crate::gic::timer_interrupt_line() {
             crate::timer::per_core_timer_tick_isr(core);
         } else if intid < u32::from(crate::gic::MAX_SGI_INTID) {
             #[allow(clippy::cast_possible_truncation)]
@@ -23364,6 +23874,8 @@ fn heap_allocations_kernel_entry(entry: &KernelEntry, which: &str) -> Option<boo
         esr_el1: 0,
         far_el1: 0,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let saved_daif = crate::interrupts::disable_interrupts();
@@ -24306,6 +24818,9 @@ fn heap_allocations_trap(trip: &TrapTrip, which: &str) -> Option<bool> {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
+        // `save_context` writes `ELR` as the restart PC (seL4's `FaultIP`).
+        fault_ip: trip.elr,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (x7, x1) = trap_trip_words(trip);
@@ -24373,6 +24888,9 @@ fn unmeasured_trap(trip: &TrapTrip) {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
+        // `save_context` writes `ELR` as the restart PC (seL4's `FaultIP`).
+        fault_ip: trip.elr,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (x7, x1) = trap_trip_words(trip);
@@ -27843,7 +28361,7 @@ const FP_UPPER_MARKER: u64 = 0x5a5a_0000_0000_00b2;
 /// would at EL0.  The kernel and this crate are built without FP/SIMD code, so
 /// `d0` holds what the last load left there and no kernel code reads it; the
 /// instruction is encoded by hand for the same reason (`fmov d0, x9`).  The
-/// driver runs at EL1 with the trap armed after every entry, so the trap is
+/// driver runs at the kernel's level with the trap armed after every entry, so the trap is
 /// lifted around the instruction and armed again after it.
 #[cfg(feature = "hw_target")]
 fn fp_write_d0(value: u64) {
@@ -28029,8 +28547,15 @@ fn dispatch_round_trip_at(
         resumed = restored;
         calls += 1;
     }
+    LAST_ROUND_TRIP_CALLS.store(calls, Ordering::Relaxed);
     (outcome, before, after, resumed)
 }
+
+/// How many calls the last [`dispatch_round_trip_at`] issued: one, plus one per
+/// restart it re-issued (WS-UC UC9: a retype of a kind built in its range whose
+/// reset cleared bytes stops once after the reset, so its re-issued call carves).
+#[cfg(feature = "hw_target")]
+static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// The most calls [`dispatch_round_trip_at`] issues one retype for: a reset
 /// clears up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers
@@ -28054,6 +28579,10 @@ fn dispatch_round_trip_once(
         esr_el1: ROUND_TRIP_ESR,
         far_el1: 0,
         tpidr_el0: 0,
+        // The `SVC` itself, as the trap layer's syscall arm writes seL4's
+        // `FaultIP` (`ELR - 4`): a cancelled call restarts there.
+        fault_ip: pc.wrapping_sub(4),
+        tpidrro_el0: 0,
         reserved: 0,
     };
     let (syscall_word, msg_info) = frame_words(trip);
@@ -28907,6 +29436,194 @@ fn deleted_thread_teardown() -> bool {
     )
 }
 
+/// The root slot [`revoke_mapped_then_carve`]'s one-page untyped takes, and
+/// the slot its carved endpoint takes: the windows' first two slots, empty
+/// outside a window.
+#[cfg(feature = "hw_target")]
+const REVOKED_UNTYPED_SLOT: u64 = WINDOW_FIRST_SLOT;
+#[cfg(feature = "hw_target")]
+const REVOKED_UNTYPED_CAP: u64 = cap_address(REVOKED_UNTYPED_SLOT);
+#[cfg(feature = "hw_target")]
+const REVOKED_ENDPOINT_SLOT: u64 = WINDOW_FIRST_SLOT + 1;
+
+/// The setup [`revoke_mapped_then_carve`] runs unmeasured: a one-page untyped
+/// carved from the root task's, a frame carved from it (so the frame is the
+/// untyped's whole range), the three tables of the user window's first page
+/// carved and mapped, a copy of the frame mapped there.
+#[cfg(feature = "hw_target")]
+const REVOKED_SETUP: [RoundTrip; 3] = [
+    retype(
+        "revoke-mapped-untyped",
+        UNTYPED_CAP,
+        [UNTYPED_TYPE, CNODE_CAP, REVOKED_UNTYPED_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    retype(
+        "revoke-mapped-frame",
+        REVOKED_UNTYPED_CAP,
+        [FRAME_TYPE, CNODE_CAP, FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    root_copy("revoke-mapped-copy", FRAME_SLOT, MOVE_SLOT, ROOT_IPC_BUFFER),
+];
+/// The copy mapped read-write at the user window's first page.
+#[cfg(feature = "hw_target")]
+const REVOKED_MAP: RoundTrip = page_map(
+    "revoke-mapped-map-copy",
+    MOVE_CAP,
+    VSPACE_CAP,
+    FRAME_VADDR,
+    FRAME_PERMS,
+    ROOT_IPC_BUFFER,
+);
+/// The frame's revoke, which destroys the mapped copy and so unmaps it.
+#[cfg(feature = "hw_target")]
+const REVOKED_REVOKE: RoundTrip = invocation(
+    "revoke-mapped-frame-revoke",
+    CSPACE_REVOKE,
+    CNODE_CAP,
+    [FRAME_SLOT, 0, 0, 0],
+);
+/// The frame's own capability deleted, which retires it and leaves the
+/// one-page untyped childless with its whole range used.
+#[cfg(feature = "hw_target")]
+const REVOKED_FRAME_DELETE: RoundTrip = invocation(
+    "revoke-mapped-frame-delete",
+    CSPACE_DELETE,
+    CNODE_CAP,
+    [FRAME_SLOT, 0, 0, 0],
+);
+/// The endpoint carved from the childless untyped, measured: its reset clears
+/// the frame's bytes and stops the call, and the re-issued call builds the
+/// endpoint where the frame was (WS-UC UC9).
+#[cfg(feature = "hw_target")]
+const REVOKED_CARVE: RoundTrip = retype(
+    "revoke-mapped-carve-endpoint",
+    REVOKED_UNTYPED_CAP,
+    [ENDPOINT_TYPE, CNODE_CAP, REVOKED_ENDPOINT_SLOT],
+    ROOT_IPC_BUFFER,
+);
+/// The endpoint's and the untyped's capabilities deleted after.
+#[cfg(feature = "hw_target")]
+const REVOKED_TEARDOWN: [RoundTrip; 2] = [
+    invocation(
+        "revoke-mapped-endpoint-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [REVOKED_ENDPOINT_SLOT, 0, 0, 0],
+    ),
+    invocation(
+        "revoke-mapped-untyped-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [REVOKED_UNTYPED_SLOT, 0, 0, 0],
+    ),
+];
+
+/// Report `why` for the revoke-while-mapped scenario and fail.
+#[cfg(feature = "hw_target")]
+fn revoke_mapped_failed(why: &str) -> bool {
+    crate::kprintln!(
+        "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: ",
+        why
+    );
+    false
+}
+
+/// **A frame revoked while another core runs under its address space, then a
+/// kernel object carved over it** (WS-UC UC9; WS-PK B2, `shootdownQuiescent`):
+/// the frame is a one-page untyped's whole range and a copy of it is mapped in
+/// the root task's space.  Core 1 holds under the root task's ASID
+/// ([`COMMAND_HOLD_UNDER_ASID`]) and services each round it owes; the frame's
+/// revoke destroys the copy and unmaps it, and it must not return before core
+/// 1 has acknowledged the round it posted.  The frame's delete leaves the
+/// untyped childless, and an endpoint carved from it then resets it (clearing
+/// the frame's bytes), stops, and on the re-issued call is built at the
+/// frame's page, which no core may still translate.  The endpoint is read back
+/// through its cell after the commit (the measured carve's own readout).
+#[cfg(feature = "hw_target")]
+fn revoke_mapped_then_carve(which: &str) -> bool {
+    use crate::shootdown::{
+        acked_gen_in_slice, current_generation_in, SHOOTDOWN_ACK, SHOOTDOWN_OPS,
+    };
+    if !REVOKED_SETUP
+        .iter()
+        .all(|step| unmeasured_success(step, "the untyped, frame or copy was not set up"))
+        || !unmeasured_all(
+            &MOVE_SETUP_PAGE[..6],
+            "the user window's tables were not set up",
+        )
+        || !unmeasured(&REVOKED_MAP, "the frame's copy was not mapped")
+    {
+        return false;
+    }
+    let Some(page) = root_user_page(FRAME_VADDR) else {
+        return revoke_mapped_failed("the copy has no translation");
+    };
+    /// The root task's ASID, the one boot assigns its address space.
+    const ROOT_TASK_ASID: u64 = 1;
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, ROOT_TASK_ASID) else {
+        return revoke_mapped_failed("core 1 did not enter its hold");
+    };
+    let posted_before = current_generation_in(&SHOOTDOWN_OPS);
+    let revoked = unmeasured_success(&REVOKED_REVOKE, "the frame was not revoked");
+    let posted = current_generation_in(&SHOOTDOWN_OPS);
+    let acked = acked_gen_in_slice(&SHOOTDOWN_ACK, 1);
+    let unmapped = root_user_page(FRAME_VADDR).is_none();
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    if !revoked {
+        return false;
+    }
+    if running.is_none() {
+        return revoke_mapped_failed("core 1 did not report its release");
+    }
+    if posted == posted_before {
+        return revoke_mapped_failed("the revoke posted no shootdown round");
+    }
+    if acked < posted {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: the revoke returned \
+             before core 1 acknowledged round {posted} (acknowledged {acked})"
+        );
+        return false;
+    }
+    if !unmapped {
+        return revoke_mapped_failed("the revoke left the copy's translation");
+    }
+    if !unmeasured_success(&REVOKED_FRAME_DELETE, "the frame was not deleted") {
+        return false;
+    }
+    if heap_allocations_round_trip(&REVOKED_CARVE, which) != Some(true) {
+        return false;
+    }
+    let built_at = crate::carve::last_built_base();
+    if built_at != page {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: the endpoint was \
+             built at {built_at:#x}, not at the revoked frame's page {page:#x}"
+        );
+        return false;
+    }
+    crate::kprintln_fmt!(
+        "[smp-test] heap-allocations-per-syscall: revoke-mapped: core 0{which}: core 1 acknowledged \
+         the revoke's round before it returned; the endpoint was built at the frame's page"
+    );
+    REVOKED_TEARDOWN
+        .iter()
+        .all(|step| unmeasured_success(step, "the endpoint or the untyped was not deleted"))
+        && unmeasured_all(
+            &MOVE_TEARDOWN[6..],
+            "the user window's tables were not taken down",
+        )
+}
+
 /// The value the first remote thread leaves in `d0` before core 0 deletes it.
 #[cfg(feature = "hw_target")]
 const FP_DELETED_MARKER: u64 = 0xa5a5_0000_0000_5eed;
@@ -29551,7 +30268,25 @@ fn heap_allocations_round_trip_at(
             return Some(false);
         }
     }
+    // WS-UC UC9: the objects the syscall builds in their range, and their
+    // cells, counted apart from the heap (`carve::built_totals`).
+    let (built_before, cells_before) = crate::carve::built_totals();
+    // WS-UC UC9: a retype whose reset stopped is re-issued inside
+    // `dispatch_round_trip_at`, as its thread re-issues it; one user syscall,
+    // so one reading across every call.  The restarts are printed, and the
+    // gate holds a range carve whose one-chunk reset cleared bytes to one.
     let (outcome, before, after, resumed) = dispatch_round_trip_at(trip, pc);
+    let restarts = LAST_ROUND_TRIP_CALLS
+        .load(Ordering::Relaxed)
+        .saturating_sub(1);
+    if restarts > 0 {
+        crate::kprintln_fmt!(
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: restarted after its reset {restarts}"
+        );
+    }
+    let (built_after, cells_after) = crate::carve::built_totals();
+    let built = built_after.wrapping_sub(built_before);
+    let built_cells = cells_after.wrapping_sub(cells_before);
     if let (Dispatched::Blocked, Some(expected)) = (&outcome, resumes) {
         if !restarted_as(name, &resumed, expected) {
             return Some(false);
@@ -29619,6 +30354,14 @@ fn heap_allocations_round_trip_at(
                         offset,
                         charged_bytes(trip.msg[0], trip.msg[1])
                     );
+                    // WS-UC UC9: a kind built in its range takes no heap cell;
+                    // the gate holds these to the objects' own cells, and the
+                    // object read back through its cell after the commit to
+                    // the carved kind.
+                    crate::kprintln_fmt!(
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells} read back {}",
+                        carved_kind(lean_object_kind_word(child))
+                    );
                 }
             }
             // WS-SX SX53.2 part 6: a make-pool that succeeded carved one ASID
@@ -29645,6 +30388,12 @@ fn heap_allocations_round_trip_at(
                         root,
                         offset,
                         ASID_POOL_BYTES
+                    );
+                    // WS-UC UC10: the pool is built in its range, read back
+                    // through its cell after the commit as a retype's object is.
+                    crate::kprintln_fmt!(
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells} read back {}",
+                        carved_kind(lean_object_kind_word(pool))
                     );
                 }
             }
@@ -29716,6 +30465,7 @@ const fn carved_kind(tag: u64) -> &'static str {
         7 => "reply",
         8 => "frame",
         9 => "page-table",
+        10 => "asid-pool",
         _ => "unknown",
     }
 }

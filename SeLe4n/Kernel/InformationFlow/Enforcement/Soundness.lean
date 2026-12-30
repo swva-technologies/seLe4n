@@ -339,11 +339,15 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     unify with seL4's cache maintenance: `vspaceFlush`, `pageFlush` and
     `pageGetAddressOnCore`, all capability-only.  WS-SX SX68.1 added
     `setTimeoutEndpoint`, the timeout-endpoint change, capability-only.
+    WS-SX SX74.1 added the TCB register access, `readRegistersOnCore`,
+    `writeRegistersOnCore` and `copyRegistersOnCore`, all capability-only,
+    their direction label-gated in the checked dispatch
+    (`tcbRegistersLabelGate`) as the context bind's and the pool assign's are.
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 56 := by rfl
+    enforcementBoundaryExtended.length = 59 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding

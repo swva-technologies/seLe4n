@@ -3121,6 +3121,10 @@ noncomputable def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThr
       -- read because G7 asks a different question of it (which core must
       -- choose a successor) than G4 does (where the thread is).
       let runningCore? := runningCoreOf? st tid
+      -- G6-precapture (WS-SX SX74.1): whether another core holds the victim's
+      -- registers, read on the pre-state: that core's save writes them, so
+      -- the `Inactive` write leaves its restart PC to it (`TCB.suspended`).
+      let held := Lifecycle.TcbRegisters.heldElsewhere st executingCore tid
       -- G2 (WS-ZA ZA6.33): seL4-MCS's `cancelIPC` (`cancelIpcKeepingContexts`):
       -- the endpoint and notification waits dequeued from the one object the
       -- thread state names, a reply wait ended by `reply_remove_tcb` -- the
@@ -3133,8 +3137,10 @@ noncomputable def suspendThreadOnCore (st : SystemState) (vtid : SeLe4n.ValidThr
       let st := descheduleAt st tid placed
       let st := clearPendingStateValid st vtid
       -- G6 (`v0.35.72`): the typed in-place rewrite, the identity on an
-      -- absent thread.
-      let st := st.updateTcb tid fun t => { t with threadState := .Inactive }
+      -- absent thread; WS-SX SX74.1: seL4's `updateRestartPC` of a running
+      -- victim first (`TCB.suspended`).
+      let st := st.updateTcb tid
+        (TCB.suspended (Lifecycle.TcbRegisters.suspendKeepsRestartPc held st executingCore tid))
       -- G6a (WS-ZA ZA6.33): seL4-MCS's `tcbReleaseRemove`: the context the
       -- victim runs on leaves the release queue that holds it.  The victim
       -- keeps its binding, as seL4's `suspend` keeps `tcbSchedContext`.

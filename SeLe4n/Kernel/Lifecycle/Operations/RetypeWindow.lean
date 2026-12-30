@@ -645,7 +645,8 @@ noncomputable def untypedRetypeWindowCodeNat (srcCnode : SeLe4n.ObjId) (srcSlot 
       untypedRetypeWindowCodeNat srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
         count (i + 1) c
         (untypedRetypePerformCode srcCnode srcSlot dstCnode (dstSlot.offset i)
-          (windowObjId st.idPools untypedId i) k n dom core st
+          (windowObjId st.idPools untypedId i) k n dom core
+          (untypedRetypeIndexW st ⟨srcCnode, srcSlot⟩ k n) st
           (untypedRetypeAdmittedCode_room h))
     else { st with idPools := drawObjIds st.idPools untypedId count }
 
@@ -699,13 +700,15 @@ def untypedRetypeWindowCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (count : Nat) (i c : UInt64) (st : SystemState) : SystemState :=
   if _hc : c = 0 then st.withWindowIdsDrawn untypedId count
-  else if h : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩
-      ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ (windowObjIdW st.idPools untypedId i) k n = true then
+  else
+    let idxW := untypedRetypeAdmittedIndexW st ⟨srcCnode, srcSlot⟩
+      ⟨dstCnode, ⟨dstSlot.word + i⟩⟩ (windowObjIdW st.idPools untypedId i) k n
+    if h : idxW ≠ carveRefusedIndex then
     untypedRetypeWindowCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom core
       count (i + 1) (c - 1)
       (untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + i⟩
-        (windowObjIdW st.idPools untypedId i) k n dom core st
-        (untypedRetypeAdmittedCode_room h))
+        (windowObjIdW st.idPools untypedId i) k n dom core idxW st
+        (untypedRetypeAdmittedCode_room ((untypedRetypeAdmittedIndexW_ne_iff _ _ _ _ _ _).mp h)))
   else st.withWindowIdsDrawn untypedId count
   termination_by c.toNat
   decreasing_by
@@ -733,23 +736,29 @@ theorem untypedRetypeWindowCode_eq_natCode (srcCnode : SeLe4n.ObjId) (srcSlot : 
         windowObjId st.idPools untypedId i := by
       rw [windowObjIdW_eq, UInt64.toNat_ofNat', Nat.mod_eq_of_lt (by omega)]
     rw [untypedRetypeWindowCode, dite_eq_right hne, hs, hi, untypedRetypeWindowCodeNat]
-    have hP : ∀ (a b : SeLe4n.ObjId) (hab : a = b) p q,
+    have hP : ∀ (a b : SeLe4n.ObjId) (hab : a = b) (x y : UInt64) (hxy : x = y) p q,
         untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + UInt64.ofNat i⟩ a k n
-            dom core st p =
+            dom core x st p =
           untypedRetypePerformCode srcCnode srcSlot dstCnode ⟨dstSlot.word + UInt64.ofNat i⟩ b k n
-            dom core st q :=
-      by intro a b hab p q; subst hab; rfl
+            dom core y st q :=
+      by intro a b hab x y hxy p q; subst hab; subst hxy; rfl
+    have hI := untypedRetypeAdmittedIndexW_ne_iff st ⟨srcCnode, srcSlot⟩
+      ⟨dstCnode, ⟨dstSlot.word + UInt64.ofNat i⟩⟩ (windowObjIdW st.idPools untypedId (UInt64.ofNat i))
+      k n
+    dsimp only
     split
     · next hAW =>
+      have hAW' := hI.mp hAW
       split
       · next hA =>
-        rw [hP _ _ hw _ (untypedRetypeAdmittedCode_room hA)]
+        rw [hP _ _ hw _ _ (untypedRetypeAdmittedIndexW_of_admitted hAW') _
+          (untypedRetypeAdmittedCode_room hA)]
         exact untypedRetypeWindowCode_eq_natCode srcCnode srcSlot dstCnode dstSlot untypedId k n dom
           core count c (i + 1) _ (by omega)
-      · next hA => exact absurd (hw ▸ hAW) hA
+      · next hA => exact absurd (hw ▸ hAW') hA
     · next hAW =>
       split
-      · next hA => exact absurd (hw ▸ hA) hAW
+      · next hA => exact absurd (hI.mpr (hw ▸ hA)) hAW
       · rfl
 
 /-- **An admitted window as compiled**: the compiled window

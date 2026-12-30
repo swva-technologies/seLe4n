@@ -464,6 +464,15 @@ C_TO_RUST_TYPE: dict[str, str | None] = {
 }
 
 
+#: WS-UC UC9: the exports whose value is a boxed object, not `Unit`: the
+#: region builder, whose object the HAL hands straight back to Lean as
+#: `buildCarvedObject`'s result, and (WS-UC UC10) the record table's builder,
+#: handed back as `buildObjectRecord`'s.  `ExportCommitDisciplineCensus`'s
+#: `boxedResultExports` admits them, by name and at one result type, and nothing
+#: else; a closed list here too, spelled `Obj`.
+BOXED_OBJECT_EXPORTS = frozenset({"sele4n_carved_region_object", "sele4n_carved_object_record"})
+
+
 def export_return_spelling(symbol: str, c_ret: str) -> str | None:
     """The Rust spelling a HAL declaration of the Lean-generated `symbol` must
     return at, given its generated C return type.
@@ -475,6 +484,8 @@ def export_return_spelling(symbol: str, c_ret: str) -> str | None:
     `initialize_*` functions return a constructor.
     """
     if c_ret == "lean_object*":
+        if symbol in BOXED_OBJECT_EXPORTS:
+            return "Obj"
         return "LeanIoResult" if symbol.startswith("initialize_") else "LeanBaseIoUnit"
     return C_TO_RUST_TYPE.get(c_ret)
 
@@ -1367,6 +1378,12 @@ def self_test() -> int:
     )
     if signature_violations([(*f, "<agreeing>") for f in agreeing], proto, {"lean_tick", "lean_classify"}):
         failures.append("an agreeing declaration (with a path-qualified `LeanBaseIoUnit`) was refused")
+    # WS-UC UC9: only the listed region builder returns a boxed object; any
+    # other export returning `lean_object*` is still `Unit`.
+    if export_return_spelling("sele4n_carved_region_object", "lean_object*") != "Obj":
+        failures.append("the listed boxed-object export was not spelled `Obj`")
+    if export_return_spelling("sele4n_other_object", "lean_object*") != "LeanBaseIoUnit":
+        failures.append("an unlisted export returning `lean_object*` was spelled other than `LeanBaseIoUnit`")
     # A function-pointer parameter carries `->`, whose `>` closes no bracket:
     # read as one, it ended the parameter list inside the pointer's type.
     pointer = extern_functions_in(

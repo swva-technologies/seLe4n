@@ -1869,6 +1869,16 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_privExecuteNever,
   ``SeLe4n.Kernel.Architecture.BootTranslation.blockDescriptor_bootLeafSafe,
   ``SeLe4n.Kernel.Architecture.BootTranslation.pageDescriptor_bootLeafSafe,
+  -- the TLB maintenance operand names the ASID it invalidates (AArch64 primitives)
+  ``SeLe4n.Kernel.Architecture.AArch64.vaAsidOperand_asid,
+  -- the level the kernel runs at, and the timer line it owns (ExceptionLevel)
+  ``SeLe4n.Kernel.Architecture.ExceptionLevel.ofField?_field,
+  ``SeLe4n.Kernel.Architecture.kernelLevelOf_ne_el0,
+  ``SeLe4n.Kernel.Architecture.kernelLevelOf_el1,
+  ``SeLe4n.Kernel.Architecture.kernelLevelOf_el2,
+  ``SeLe4n.Kernel.Architecture.timerInterruptLine_el1,
+  ``SeLe4n.Kernel.Architecture.timerInterruptLine_el2,
+  ``SeLe4n.Kernel.Architecture.timerInterruptLine_ofRunningLevelWord,
   -- Odo's need X21: the release kernel window leaves the console's page out.
   ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
@@ -1981,6 +1991,7 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.unknownSyscallEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.fpAccessEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.untypedRetypeInvoke_of_not_pending,
+  ``SeLe4n.Kernel.untypedRetypeInvoke_of_reset_done,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.retireFinalisedObject_preserves_tableEntriesAgree,
   ``SeLe4n.Kernel.finaliseDestroyedCapabilities_retireUnnamed,
@@ -2642,6 +2653,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedRetypePerformCode_eq,
   ``SeLe4n.Kernel.untypedRetypeRefusalCode_eq,
   ``SeLe4n.Kernel.untypedRetypeWindow_admitsEveryCarve,
+  ``SeLe4n.Kernel.windowObjId_recordPlace_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_notIrqNode,
   ``SeLe4n.Kernel.untypedStage_ok_aligned,
@@ -2756,6 +2768,7 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.waitFrame.refl,
   ``SeLe4n.Kernel.WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger,
   ``SeLe4n.Kernel.WritesStage.timerTickTimeoutBracket_ledger,
+  ``SeLe4n.Kernel.syscallDispatchCrossCoreStep_retype_region,
   ``SeLe4n.Kernel.WritesStage.rescheduleBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.interruptBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.faultEntryStepState_ledger,
@@ -3108,6 +3121,7 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.readCStringChecked_rejects_oob,
   ``SeLe4n.Platform.regionMap_clear_of_untyped,
   ``SeLe4n.Platform.regionMap_fits_reserve,
+  ``SeLe4n.Platform.recordTable_fits_reserve,
   ``SeLe4n.Platform.untypedSizeOf_tiles]
 
 /-- Model and machine: the object store, its tables and the machine state. -/

@@ -142,6 +142,11 @@ for line in lines:
         failures.append(f"the drivers did not run: {line!r}")
 if not any(line.startswith("[smp-test] exercisers: window installed at ") for line in lines):
     failures.append("the exercisers' window was not installed")
+# WS-VZ VZ1.4: both boards enter at EL2 on a core with the host extensions
+# (the Cortex-A76 both boards run here, `QEMU_CPU`), so every driver runs
+# with the kernel at EL2 in the EL2&0 regime: the TLB, shootdown and
+# retired-translation scenarios included.
+require("[boot] Entered at EL2, running at EL2")
 every = ["sgi-round-trip", "kprintln-stress", "tlb-shootdown", "tlb-shootdown-stress"]
 if lean:
     every.append("per-core-stats")
@@ -257,6 +262,7 @@ for driver in drivers:
             require(f"[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user")
             if lean:
                 require(f"[smp-test] remote-stall: core {core}: its next kernel entry met the request")
+            require(f"[smp-test] remote-stall: core {core}: waiting on the kernel lock, its syscall frame captured without a poke; it took the lock after the release")
     elif driver == "ledger-high-water":
         # Every commit hands the HAL at most the physical writes the kernel
         # proves for its entry (Platform.LedgerRun).  The driver prints each
@@ -410,14 +416,38 @@ for driver in drivers:
         # WS-SX SX68.1: the timeout-handler slot is a fifth capability slot,
         # one 64-byte entry more in the slot array and in its link array:
         # 1960 bytes (was 1832).
+        # WS-SX SX74.1: the register file gains FaultIP and TPIDRRO_EL0, and
+        # the fault record stops copying the restart PC, SP and LR, which it
+        # reads from the registers as seL4 does: 1952 bytes (was 1960).  Its
+        # SPSR and x0-x7 copies go the same way, so a register written after
+        # the fault is the one a resume restarts with: 1880 bytes (was 1952).
+        # WS-UC UC10: a page table, a VSpace root and an ASID pool are built in
+        # their range, where a cell takes its own bytes and is not rounded to
+        # a page as the heap rounds a large one: a table's 8192-byte entry
+        # array is a 8216-byte cell (was 12288), so a table holds 8304 bytes
+        # (was 12376) and a root 8280 (was 12352); a pool's 512-word entry
+        # array is its 4120 bytes (was 8192), so a pool holds 4176 (was 8248),
+        # inside the 8 KiB it is charged.
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1960), "sched-context/9": (3, 312), "cnode/2": (6, 728),
-            "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
+            "tcb/0": (8, 1880), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "frame/0": (3, 64), "page-table/0": (4, 8304), "vspace-root/0": (4, 8280),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
-            "asid-pool/0": (4, 8248),
+            "asid-pool/0": (4, 4176),
         }
+        # WS-UC UC9: a thread, an endpoint, a notification, a reply, a
+        # scheduling context and a CNode are built in their own range of the
+        # untyped (`carvesIntoRange`), so a carve of one takes no heap cell:
+        # its pins above are the cells its range holds once built, read apart
+        # from the heap (`built in range`), and its heap pin is zero.  WS-UC
+        # UC10: so are a page table, a VSpace root and an ASID pool; and a
+        # frame's and a child untyped's record, built in the place the boot
+        # record table keeps for its id (decision D1, amended), so a carve of
+        # one takes no heap cell and no byte of its untyped either.
+        region_kinds = {"endpoint/0", "notification/0", "reply/0", "tcb/0", "sched-context/9", "cnode/2",
+                        "page-table/0", "vspace-root/0", "asid-pool/0", "frame/0",
+                        "untyped/12", "untyped/13", "untyped/14", "untyped/17"}
         # The scenario set is pinned: a round trip renamed or dropped from
         # the exerciser (smp_exercisers.rs) must change this set too, so the
         # evidence cannot disappear while the gate stays green.
@@ -561,6 +591,9 @@ for driver in drivers:
             "fp-domains-upper-access", "fp-domains-upper-yields",
             "fp-domains-root-access-again", "fp-domains-root-yields-again",
             "fp-domains-upper-access-again", "fp-domains-upper-yields-again",
+            # WS-UC UC9: an endpoint carved over a frame revoked while core 1
+            # ran under its address space, after the reset cleared it.
+            "revoke-mapped-carve-endpoint",
             "fp-owner-wakes-root", "frame-copy-delete", "frame-copy-for-revoke",
             "frame-copy-mapped", "frame-delete", "frame-revoke", "frame-multi-revoke-copy-1",
             "frame-multi-revoke-map-1", "frame-multi-revoke-copy-2", "frame-multi-revoke-map-2",
@@ -738,6 +771,10 @@ for driver in drivers:
             "set-space-fault-handler-not-endpoint", "tcb-set-timeout-endpoint",
             "tcb-set-timeout-endpoint-not-endpoint", "tcb-set-timeout-endpoint-no-cap",
             "tcb-set-timeout-endpoint-cleared", "tcb-set-ipc-buffer",
+            "tcb-read-registers", "tcb-read-registers-range", "tcb-read-registers-no-count",
+            "tcb-write-registers", "tcb-write-registers-short", "tcb-write-registers-no-count",
+            "tcb-copy-registers", "tcb-copy-registers-into-caller",
+            "tcb-copy-registers-no-source",
             "tcb-set-mc-priority", "tcb-set-priority", "tcb-set-space", "tcb-suspend",
             "tcb-suspend-bound", "tcb-suspend-receive-blocked", "tcb-suspend-release-queued",
             "tcb-suspend-reply-blocked", "tcb-suspend-reply-donated",
@@ -1268,6 +1305,28 @@ for driver in drivers:
             # refused RangeError(1, 26), three endpoints in one retype read as
             # three endpoints' cells, and a full window of 26; each carved
             # slot's capability deleted, leaving the untyped childless.
+            # WS-UC UC10: the record table's fills, from a four-page RAM untyped and
+            # from the exerciser's device untyped (smp_exercisers.rs
+            # `record_fill_steps`), then the device untyped's delete.
+            "record-fill-untyped", "record-fill-untyped-delete", "device-untyped-delete",
+            "record-fill-four-frames", "record-fill-fifth-frame-refused", "record-fill-frame-delete-0",
+            "record-fill-frame-delete-1", "record-fill-frame-delete-2", "record-fill-frame-delete-3",
+            "record-fill-four-frames-after-reset", "record-fill-frame-again-delete-0", "record-fill-frame-again-delete-1",
+            "record-fill-frame-again-delete-2", "record-fill-frame-again-delete-3", "record-fill-halves",
+            "record-fill-quarters", "record-fill-quarter-one-frame", "record-fill-quarter-second-frame-refused",
+            "record-fill-quarter-frame-delete", "record-fill-quarter-one-frame-after-reset", "record-fill-quarter-frame-again-delete",
+            "record-fill-quarter-delete-0", "record-fill-quarter-delete-1", "record-fill-half-delete-0",
+            "record-fill-half-delete-1", "record-fill-halves-after-reset", "record-fill-third-half-refused",
+            "record-fill-half-again-delete-0", "record-fill-half-again-delete-1",
+            "device-fill-four-frames", "device-fill-fifth-frame-refused", "device-fill-frame-delete-0",
+            "device-fill-frame-delete-1", "device-fill-frame-delete-2", "device-fill-frame-delete-3",
+            "device-fill-four-frames-after-reset", "device-fill-frame-again-delete-0", "device-fill-frame-again-delete-1",
+            "device-fill-frame-again-delete-2", "device-fill-frame-again-delete-3", "device-fill-halves",
+            "device-fill-quarters", "device-fill-quarter-one-frame", "device-fill-quarter-second-frame-refused",
+            "device-fill-quarter-frame-delete", "device-fill-quarter-one-frame-after-reset", "device-fill-quarter-frame-again-delete",
+            "device-fill-quarter-delete-0", "device-fill-quarter-delete-1", "device-fill-half-delete-0",
+            "device-fill-half-delete-1", "device-fill-halves-after-reset", "device-fill-third-half-refused",
+            "device-fill-half-again-delete-0", "device-fill-half-again-delete-1",
             "untyped-retype-window-over-limit", "untyped-retype-window-three",
             "window-three-delete-0", "window-three-delete-1", "window-three-delete-2",
             "untyped-retype-window-full",
@@ -1923,19 +1982,57 @@ for driver in drivers:
             # the untyped (the exerciser prints the kernel's charged size, its
             # table held to sele4n-abi's `object_size` and that to the compiled
             # Lean): an honest size is never below what the carve builds.
-            # The ASID pool alone is held to it from UC10, which carves the
-            # pool's cells into its own range; until then its 4120-byte word
-            # array is a page-rounded heap cell (docs/REGISTERED_DEBT.md, the
-            # WS-UC UC10 pool row), and the retype's heap check still asks the
-            # heap for all of it.  The exemption fails once the pool fits, so
-            # it cannot outlive its reason, and names no other kind.
+            # WS-UC UC10 carves the ASID pool's cells into its own range, so the
+            # pool is held to it like every other kind.
             if m.group(3) not in carve_cells:
                 pass
-            elif m.group(3) == "asid-pool/0":
-                if carve_cells[m.group(3)][1] <= int(m.group(7)):
-                    failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)} within the {m.group(7)} bytes it was charged: the pool's UC10 exemption is retired, remove it: {m.group(0)!r}")
             elif carve_cells[m.group(3)][1] > int(m.group(7)):
                 failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)}, whose {carve_cells[m.group(3)][1]} bytes exceed the {m.group(7)} its carve charged: {m.group(0)!r}")
+        built_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: built in range (\d+) cells (\d+)(?: read back ([a-z-]+))?$")
+        built = {}
+        for line in lines:
+            m = built_re.fullmatch(line)
+            if m:
+                key = (m.group(1), m.group(2) is not None)
+                if key in built:
+                    failures.append(f"heap-allocations-per-syscall: {m.group(1)}: two range readings in one run")
+                built[key] = (int(m.group(3)), int(m.group(4)), m.group(5))
+        for key, (kind, count) in carved.items():
+            if key not in built:
+                failures.append(f"heap-allocations-per-syscall: {key[0]}: carved {kind} with no range reading")
+                continue
+            objects, cells, back = built[key]
+            want = (count, carve_cells.get(kind, (0, 0))[0] * count) if kind in region_kinds else (0, 0)
+            if (objects, cells) != want:
+                failures.append(f"heap-allocations-per-syscall: {key[0]}: carved {kind} x{count} built {objects} objects holding {cells} cells in range, expected {want[0]} holding {want[1]}")
+            # WS-UC UC9: the first object, read back through its cell after
+            # the carve's commit, is of the carved kind: a commit write that
+            # landed on an object built in its range would show here, the
+            # make-pool's pool included (WS-UC UC10).
+            if back != kind.split("/")[0]:
+                failures.append(f"heap-allocations-per-syscall: {key[0]}: carved {kind}, read back {back}")
+        for key in built:
+            if key not in carved:
+                failures.append(f"heap-allocations-per-syscall: {key[0]}: a range reading with no carve")
+        # WS-UC UC9: a retype's restarts are each a reset chunk that stopped
+        # (UC8) or, for a kind built in its range, the reset that cleared bytes
+        # and stopped before the build.  Only retypes restart; the revoked
+        # frame's carve below, a one-chunk reset, pins the second to one.
+        restart_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: restarted after its reset (\d+)$")
+        for line in lines:
+            m = restart_re.fullmatch(line)
+            if m and (m.group(1), m.group(2) is not None) not in carved:
+                failures.append(f"heap-allocations-per-syscall: {m.group(1)}: restarted after its reset, but carved nothing")
+        # WS-UC UC9 and WS-PK B2: the frame revoked while core 1 ran under its
+        # address space was acknowledged by core 1 before the revoke returned,
+        # and the endpoint carved after the reset was built at its page, once
+        # in each run; the carve itself restarted once after its reset.
+        for first in (True, False):
+            suffix = " (first call)" if first else ""
+            if lines.count(f"[smp-test] heap-allocations-per-syscall: revoke-mapped: core 0{suffix}: core 1 acknowledged the revoke's round before it returned; the endpoint was built at the frame's page") != 1:
+                failures.append(f"heap-allocations-per-syscall: revoke-mapped{suffix}: no run showed the revoke acknowledged by core 1 and the endpoint built at the frame's page")
+            if lines.count(f"[smp-test] heap-allocations-per-syscall: revoke-mapped-carve-endpoint: core 0{suffix}: restarted after its reset 1") != 1:
+                failures.append(f"heap-allocations-per-syscall: revoke-mapped-carve-endpoint{suffix}: the carve over the revoked frame did not restart once after its reset")
         for name in sorted(observed | expected):
             for first in (True, False):
                 which = "first call" if first else "steady state"
@@ -2027,7 +2124,7 @@ for driver in drivers:
                 continue
             # A window of `count` objects carves each with its own cells: the
             # pin is the object's, times the count.
-            pin, byte_pin = (carve_cells[kind][0] * count, carve_cells[kind][1] * count) if kind is not None else (0, 0)
+            pin, byte_pin = (carve_cells[kind][0] * count, carve_cells[kind][1] * count) if kind is not None and kind not in region_kinds else (0, 0)
             if after < before or delta != after - before:
                 failures.append(f"heap-allocations-per-syscall: the reading is not a delta: {m.group(0)!r}")
                 continue
@@ -2119,7 +2216,7 @@ for driver in drivers:
         # CNode's carve pin.  A cell the carve shares with another object, one
         # the escaped copy keeps, or one the retire leaves behind or takes
         # from another object, moves the frees off it.
-        owned_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: owned-cnode-retire: core 0( \(first call\))?: allocated (\d+) freed (\d+)$")
+        owned_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: owned-cnode-retire: core 0( \(first call\))?: allocated (\d+) freed (\d+) region cells (\d+) freed (\d+)$")
         owned = [m for m in (owned_re.fullmatch(line) for line in lines) if m]
         owned_carves = [carved.get(("untyped-retype-owned-cnode", first)) for first in (True, False)]
         owned_cnode = [c[0] if c is not None and c[1] == 1 else None for c in owned_carves]
@@ -2136,8 +2233,15 @@ for driver in drivers:
                     failures.append(f"heap-allocations-per-syscall: owned-cnode-retire ({which}): expected one window, found {len(window)}")
                     continue
                 allocated, freed = int(window[0].group(2)), int(window[0].group(3))
-                if allocated != owned_pin or freed != owned_pin:
-                    failures.append(f"heap-allocations-per-syscall: owned-cnode-retire ({which}): allocated {allocated} and freed {freed}, the CNode's carve pin is {owned_pin}: {window[0].group(0)!r}")
+                region_cells, region_freed = int(window[0].group(4)), int(window[0].group(5))
+                # WS-UC UC9: the CNode is built in its range: no heap cell
+                # moves, and its range's cells are the ones the retire returns.
+                heap_pin = 0 if owned_cnode[0] in region_kinds else owned_pin
+                range_pin = owned_pin if owned_cnode[0] in region_kinds else 0
+                if allocated != heap_pin or freed != heap_pin:
+                    failures.append(f"heap-allocations-per-syscall: owned-cnode-retire ({which}): allocated {allocated} and freed {freed}, the CNode's heap pin is {heap_pin}: {window[0].group(0)!r}")
+                if region_cells != range_pin or region_freed != range_pin:
+                    failures.append(f"heap-allocations-per-syscall: owned-cnode-retire ({which}): built {region_cells} and freed {region_freed} cells in range, the CNode's cells are {range_pin}: {window[0].group(0)!r}")
 
         # WS-ZA ZA6.1: each core's first entry, its bring-up reschedule, read
         # once per core (the boot core's after boot, each secondary's as it

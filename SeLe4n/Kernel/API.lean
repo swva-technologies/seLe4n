@@ -90,6 +90,7 @@ import SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkIpc
 import SeLe4n.Kernel.Architecture.CacheFlush.Refinement
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
 /-!
 # L-01/WS-E6: Unified Public Kernel API
@@ -1505,6 +1506,12 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   | .vspaceCleanInvalidateData => none
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => none
+  -- WS-SX SX74.1: seL4 checks no right of the thread capability; this kernel
+  -- asks the read right to read a thread's registers and the write right to
+  -- change them (seLe4n hardening, as every thread-configuration arm asks
+  -- write).
+  | .tcbReadRegisters => some .read
+  | .tcbWriteRegisters | .tcbCopyRegisters => some .write
   -- WS-SX SX6.7: the declassifications are invocations of the audit-trail
   -- capability, and recording a downgrade appends to the trail, so each takes
   -- the trail's **write** right, the drain's.  The object released into is
@@ -1609,6 +1616,7 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
   | .vspaceCleanInvalidateData => some .vspaceRoot
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => some .frame
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some .tcb
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo => some .schedContext
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
@@ -1701,6 +1709,7 @@ def syscallMissingRightError : SyscallId → KernelError
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => .illegalAuthority
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => .illegalAuthority
 
 /-- **The refusal of a resolution that found no capability to invoke, when an
 extra capability's lookup fails with `f`**, in seL4's order: an address that
@@ -1763,6 +1772,7 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
 
 /-- **How many extra capabilities a syscall looks up before its arm** (seL4's
 `handleInvocation` runs `lookupExtraCaps` on the message info's count): the
@@ -2072,6 +2082,7 @@ noncomputable def syscallNamesReply : SyscallId → Bool
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
 
 /-- A syscall that names no reply capability raises no reply capability's
 fault. -/
@@ -5901,6 +5912,60 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         | .ok st' => .ok ((), st')
         | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX74.1**: seL4's `ReadRegisters`, `WriteRegisters` and
+  -- `CopyRegisters` (`decodeTCBInvocation`, labels 2–4) on the thread the
+  -- invoked capability names; the copy's source is extra capability 0,
+  -- resolved through the caller's CSpace with the read right, and refused
+  -- `.invalidCapability 1` when it names no thread
+  -- (`Lifecycle.TcbRegisters`).
+  | .tcbReadRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeReadRegistersArgs decoded with
+      | .error e => .error e
+      | .ok args =>
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error e
+        | .ok vtid =>
+          match Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .tcbWriteRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+      | .error e => .error e
+      | .ok args =>
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error e
+        | .ok vtid =>
+          match Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .tcbCopyRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeCopyRegistersArgs decoded with
+      | .error e => .error e
+      | .ok args =>
+        match callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with
+        | none => .error .truncatedMessage
+        | some srcCPtr =>
+          match resolveCallerCapObject tid srcCPtr (some .read) st with
+          | .error e => .error (e.forArgumentCap 1)
+          | .ok (_, srcId) =>
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId),
+                validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+            | .error e, _ => .error e
+            | .ok _, .error _ => .error (.invalidCapability 1)
+            | .ok dest, .ok src =>
+              match Lifecycle.TcbRegisters.copyRegistersOnCore dest src args executingCore st with
+              | .ok st' => .ok ((), st')
+              | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
   -- Z5-J: SchedContext configure — decode args, validate, configure
   -- AK3-J (A-M07 / MEDIUM): `decodeSchedContextConfigureArgsChecked` enforces
   -- seL4-MCS's budget and period ranges at decode time.  WS-SX SX6.4: the words
@@ -6380,10 +6445,30 @@ structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
   bundle's loan record (`schedContextBindingBidirectional_of_consistent`). -/
   schedContextLinks : schedContextLinkInvariant st
   targetThreadQuiescent : ∀ (objId : SeLe4n.ObjId),
-    decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume →
+    decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume ∨
+      decoded.syscallId = .tcbReadRegisters ∨ decoded.syscallId = .tcbWriteRegisters ∨
+      decoded.syscallId = .tcbCopyRegisters →
     cap.target = .object objId →
     ∀ vtid, validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
     threadIpcFieldsQuiescent st vtid.val
+  /-- **WS-SX SX74.1**: `CopyRegisters`'s source, named by the caller's first
+  extra capability, is quiescent in IPC, as the suspend reads of its victim;
+  and its target is quiescent in the state the source's optional suspend
+  leaves, as the restart reads of its own. -/
+  copyThreadsQuiescent : ∀ (tid : SeLe4n.ThreadId) (objId srcId : SeLe4n.ObjId)
+    (srcCPtr : SeLe4n.CPtr) (srcCap : Capability)
+    (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId),
+    decoded.syscallId = .tcbCopyRegisters →
+    cap.target = .object objId →
+    decodeCopyRegistersArgs decoded = .ok args →
+    callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
+    resolveCallerCapObject tid srcCPtr (some .read) st = .ok (srcCap, srcId) →
+    validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok dest →
+    validateThreadIdArg (⟨srcId.word⟩ : ThreadId) = .ok src →
+    threadIpcFieldsQuiescent st src.val ∧
+      threadIpcFieldsQuiescent
+        (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest.val
   /-- **WS-OD OD4.4**: the outer caller every donation pop the dispatch can reach
   would settle a scheduling context on is a proper waiting donor nobody else
   owns.
@@ -6791,6 +6876,85 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                     hObjInv (hPack.targetThreadQuiescent objId (Or.inl hSy) hTgt vtid hVal)
                     hInv hSus
     all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeReadRegistersArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | error e => simp only [hVal] at hStep; cases hStep
+          | ok vtid =>
+              simp only [hVal] at hStep
+              cases hOp : Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+              | error e => simp only [hOp] at hStep; cases hStep
+              | ok stO =>
+                  simp only [hOp] at hStep
+                  cases hStep
+                  exact Lifecycle.TcbRegisters.readRegistersOnCore_preserves_ipcInvariantFull hObjInv
+                    (hPack.targetThreadQuiescent objId (Or.inr (Or.inr (Or.inl hSy))) hTgt vtid hVal)
+                    hInv hOp
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | error e => simp only [hVal] at hStep; cases hStep
+          | ok vtid =>
+              simp only [hVal] at hStep
+              cases hOp : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+              | error e => simp only [hOp] at hStep; cases hStep
+              | ok stO =>
+                  simp only [hOp] at hStep
+                  cases hStep
+                  exact Lifecycle.TcbRegisters.writeRegistersOnCore_preserves_ipcInvariantFull hObjInv
+                    (hPack.targetThreadQuiescent objId (Or.inr (Or.inr (Or.inr (Or.inl hSy))))
+                      hTgt vtid hVal)
+                    hInv hOp
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeCopyRegistersArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hX : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with
+          | none => simp only [hX] at hStep; cases hStep
+          | some srcCPtr =>
+              simp only [hX] at hStep
+              cases hR : resolveCallerCapObject tid srcCPtr (some .read) st with
+              | error e => simp only [hR] at hStep; cases hStep
+              | ok pr =>
+                  obtain ⟨srcCap, srcId⟩ := pr
+                  simp only [hR] at hStep
+                  cases hD : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+                  | error e => simp only [hD] at hStep; cases hStep
+                  | ok dest =>
+                      cases hS : validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+                      | error e => simp only [hD, hS] at hStep; cases hStep
+                      | ok src =>
+                          simp only [hD, hS] at hStep
+                          cases hOp : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args
+                              executingCore st with
+                          | error e => simp only [hOp] at hStep; cases hStep
+                          | ok stO =>
+                              simp only [hOp] at hStep
+                              cases hStep
+                              obtain ⟨hQs, hQd⟩ := hPack.copyThreadsQuiescent tid objId srcId srcCPtr
+                                srcCap args dest src executingCore hSy hTgt hDec hX hR hD hS
+                              exact Lifecycle.TcbRegisters.copyRegistersOnCore_preserves_ipcInvariantFull
+                                hObjInv hQs hQd hInv hOp
+    all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -6809,7 +6973,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
               obtain ⟨stU, sgiU⟩ := pair
               simp only [hRes] at hStep
               cases hStep
-              have hQ := hPack.targetThreadQuiescent objId (Or.inr hSy) hTgt vtid hVal
+              have hQ := hPack.targetThreadQuiescent objId (Or.inr (Or.inl hSy)) hTgt vtid hVal
               rcases Lifecycle.Suspend.restartThreadOnCore_cases_of_ready hQ.ready hRes with
                 hRes | ⟨rfl, _⟩
               · exact resumeThreadOnCore_preserves_ipcInvariantFull
@@ -7226,6 +7390,99 @@ theorem asidPoolAssignLabelGate_preserves_asidBindingsLabelled {ctx : LabelingCo
       (Architecture.asidPoolAssignChecks_ok hC).2.2.1
       (Architecture.asidPoolAssignChecks_ok hC).2.2.2.2) hA
 
+/-- **WS-SX SX74.1 (PR #1318 review): the register operations' label rule.**
+seL4 authorises `ReadRegisters`, `WriteRegisters` and `CopyRegisters` by the
+TCB capability alone; seLe4n keeps its flow gates over seL4's ABI, so a
+capability does not admit a flow its holder's label does not.  Each operation
+moves a thread's registers one way, and the way is gated: a read from the
+target to the caller (`securityFlowsTo target caller`), a write from the caller
+to the target, a copy from the source to the destination.  The suspend and
+resume flags change the thread they name, as the TCB's suspend and resume
+invocations do, which are capability-only; they add no flow of their own.  It
+compares two static labels and reads no state. -/
+def tcbRegistersLabelAdmits (ctx : LabelingContext) (src dst : SeLe4n.ThreadId) : Bool :=
+  securityFlowsTo (ctx.threadLabelOf src) (ctx.threadLabelOf dst)
+
+/-- **The register operations under their label rule**, checked after the
+operation's arguments decode and ahead of every check of the threads, so a
+refusal precedes every write and every remote stall, and a message short of its
+arguments is still refused `truncatedMessage` first, as seL4's decode reads the
+length before any word.  `argsOk` is the arm's decode answer: where it refuses,
+the capability-only arm `k` runs as it is and answers that refusal.  The read
+and the write compare the caller's label with the thread the capability names;
+the copy resolves its source as the arm does (`resolveCallerCapObject`, the read
+right), and every refusal of that resolution runs `k` as it is, so it answers
+that refusal; where the source resolves, the copy runs only when the source's
+label flows to the destination's.  A refused flow answers `flowDenied`.  It
+writes nothing. -/
+@[inline] noncomputable def tcbRegistersLabelGate (ctx : LabelingContext) (sid : SyscallId)
+    (xc : Nat) (tid : SeLe4n.ThreadId) (objId : SeLe4n.ObjId) (argsOk : SystemState → Bool)
+    (k : Kernel Unit) : Kernel Unit :=
+  fun st =>
+    if !argsOk st then k st else
+    match sid with
+    | .tcbReadRegisters =>
+      if tcbRegistersLabelAdmits ctx ⟨objId.word⟩ tid then k st else .error .flowDenied
+    | .tcbWriteRegisters =>
+      if tcbRegistersLabelAdmits ctx tid ⟨objId.word⟩ then k st else .error .flowDenied
+    | .tcbCopyRegisters =>
+      match callerExtraCapAddr? st tid xc 0 with
+      | none => k st
+      | some srcCPtr =>
+        match resolveCallerCapObject tid srcCPtr (some .read) st with
+        | .error _ => k st
+        | .ok (_, srcId) =>
+          if tcbRegistersLabelAdmits ctx ⟨srcId.word⟩ ⟨objId.word⟩ then k st
+          else .error .flowDenied
+    | _ => k st
+
+/-- A success through the register operations' label gate is a success of the
+arm. -/
+theorem tcbRegistersLabelGate_ok {ctx : LabelingContext} {sid : SyscallId} {xc : Nat}
+    {tid : SeLe4n.ThreadId} {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState}
+    {argsOk : SystemState → Bool}
+    (h : tcbRegistersLabelGate ctx sid xc tid objId argsOk k st = .ok r) : k st = .ok r := by
+  unfold tcbRegistersLabelGate at h
+  repeat' split at h
+  all_goals first | exact h | cases h
+
+/-- **A read that runs read a target whose label flows to the caller's.** -/
+theorem tcbRegistersLabelGate_read_admits {ctx : LabelingContext} {xc : Nat}
+    {tid : SeLe4n.ThreadId} {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState}
+    {argsOk : SystemState → Bool} (hArgs : argsOk st = true)
+    (h : tcbRegistersLabelGate ctx .tcbReadRegisters xc tid objId argsOk k st = .ok r) :
+    securityFlowsTo (ctx.threadLabelOf ⟨objId.word⟩) (ctx.threadLabelOf tid) = true := by
+  cases hA : securityFlowsTo (ctx.threadLabelOf ⟨objId.word⟩) (ctx.threadLabelOf tid) with
+  | true => rfl
+  | false => simp [tcbRegistersLabelGate, tcbRegistersLabelAdmits, hArgs, hA] at h
+
+/-- **A write that runs wrote a target the caller's label flows to.** -/
+theorem tcbRegistersLabelGate_write_admits {ctx : LabelingContext} {xc : Nat}
+    {tid : SeLe4n.ThreadId} {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState}
+    {argsOk : SystemState → Bool} (hArgs : argsOk st = true)
+    (h : tcbRegistersLabelGate ctx .tcbWriteRegisters xc tid objId argsOk k st = .ok r) :
+    securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨objId.word⟩) = true := by
+  cases hA : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨objId.word⟩) with
+  | true => rfl
+  | false => simp [tcbRegistersLabelGate, tcbRegistersLabelAdmits, hArgs, hA] at h
+
+/-- **A copy that runs past its source's resolution copied from a source whose
+label flows to the destination's.** -/
+theorem tcbRegistersLabelGate_copy_admits {ctx : LabelingContext} {xc : Nat}
+    {tid : SeLe4n.ThreadId} {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState} {srcCPtr : SeLe4n.CPtr} {cap : Capability} {srcId : SeLe4n.ObjId}
+    {argsOk : SystemState → Bool} (hArgs : argsOk st = true)
+    (h : tcbRegistersLabelGate ctx .tcbCopyRegisters xc tid objId argsOk k st = .ok r)
+    (hX : callerExtraCapAddr? st tid xc 0 = some srcCPtr)
+    (hR : resolveCallerCapObject tid srcCPtr (some .read) st = .ok (cap, srcId)) :
+    securityFlowsTo (ctx.threadLabelOf ⟨srcId.word⟩) (ctx.threadLabelOf ⟨objId.word⟩) = true := by
+  cases hA : securityFlowsTo (ctx.threadLabelOf ⟨srcId.word⟩) (ctx.threadLabelOf ⟨objId.word⟩) with
+  | true => rfl
+  | false => simp [tcbRegistersLabelGate, tcbRegistersLabelAdmits, hArgs, hX, hR, hA] at h
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The flow gates of the capability-only arms.**  A capability alone does
@@ -7238,9 +7495,11 @@ capability-only arm `k` as it is; `dispatchCapabilityOnlyChecked_ok` is the brid
 back to `k` for a success.  The bind's thread path is gated the same way by its
 label rule (`schedContextBindLabelGate`), which reads only the context's head
 and two static labels.  The ASID pool's assign is gated by its label rule
-after seL4's own checks (`asidPoolAssignLabelGate`, D89). -/
+after seL4's own checks (`asidPoolAssignLabelGate`, D89), and the register
+operations by the way each moves registers (`tcbRegistersLabelGate`). -/
 noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
-    (tid : SeLe4n.ThreadId) (cap : Capability) (k : Kernel Unit) : Kernel Unit :=
+    (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool) (k : Kernel Unit) :
+    Kernel Unit :=
   match sid with
   | .tcbBindNotification =>
     match cap.target with
@@ -7253,6 +7512,10 @@ noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : S
   | .asidPoolAssign =>
     match cap.target with
     | .asidPool pool => asidPoolAssignLabelGate ctx xc tid pool k
+    | _ => k
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters =>
+    match cap.target with
+    | .object objId => tcbRegistersLabelGate ctx sid xc tid objId argsOk k
     | _ => k
   | _ => k
 
@@ -7292,10 +7555,10 @@ stands for: each gated arm is the unchecked arm once its gate admits, and a
 refusal is no success. -/
 theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {e : Concurrency.CoreId} {cap : Capability} {k : Kernel Unit}
-    {st : SystemState} {r : Unit × SystemState}
+    {st : SystemState} {r : Unit × SystemState} {argsOk : SystemState → Bool}
     (hC : dispatchCapabilityOnly decoded cap tid e = some k)
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
-      = .ok r) : k st = .ok r := by
+    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap argsOk
+      k st = .ok r) : k st = .ok r := by
   unfold dispatchCapabilityOnlyChecked at h
   cases hS : decoded.syscallId <;> rw [hS] at h <;> try exact h
   all_goals
@@ -7303,20 +7566,26 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
     rw [hS] at hC
     cases hT : cap.target <;> rw [hT] at h hC <;> simp only [Option.some.injEq] at hC <;>
       subst hC <;> first | exact h | exact schedContextBindLabelGate_ok h |
-        exact asidPoolAssignLabelGate_ok h | skip
+        exact asidPoolAssignLabelGate_ok h | exact tcbRegistersLabelGate_ok h | skip
   · exact tcbBindNotificationArm_ok_of_bind_ok (fun _ _ _ _ hB => bindNotificationChecked_ok hB) h
 
-/-- Every arm but the two binds and the assign is ungated. -/
+/-- Every arm but the two binds, the assign and the register operations is
+ungated. -/
 @[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : SyscallId}
-    (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (k : Kernel Unit)
-    (hB : sid ≠ .schedContextBind)
-    (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign) :
-    dispatchCapabilityOnlyChecked ctx sid xc tid cap k = k := by
+    (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool)
+    (k : Kernel Unit) (hB : sid ≠ .schedContextBind)
+    (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign)
+    (hR : sid ≠ .tcbReadRegisters) (hW : sid ≠ .tcbWriteRegisters)
+    (hC : sid ≠ .tcbCopyRegisters) :
+    dispatchCapabilityOnlyChecked ctx sid xc tid cap argsOk k = k := by
   unfold dispatchCapabilityOnlyChecked
   split
   · exact absurd rfl hN
   · exact absurd rfl hB
   · exact absurd rfl hA
+  · exact absurd rfl hR
+  · exact absurd rfl hW
+  · exact absurd rfl hC
   · rfl
 
 /-! ### The non-blocking syscalls (WS-SX SX7.2)
@@ -7993,6 +8262,49 @@ theorem replyRecvCompletesSignalArm_cases {ctx : LabelingContext}
   · obtain ⟨st2, badge, hW, hS, hP⟩ := completeSignalArm_consumes hSig hC
     exact .inr ⟨st2, badge, hSig, hRdy, hW, hS, hP⟩
 
+/-- **Whether a register operation's arguments decode** (WS-SX SX74.1), the
+answer `tcbRegistersLabelGate` reads so that it checks labels only where the
+arm's decode admits, after it as seL4 orders the decode first.  Every other
+operation answers `true`. -/
+noncomputable def tcbRegistersArgsOk (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) :
+    SystemState → Bool := fun st =>
+  match decoded.syscallId with
+  | .tcbReadRegisters =>
+    match decodeReadRegistersArgs decoded with
+    | .ok _ => true
+    | .error _ => false
+  | .tcbWriteRegisters =>
+    match decodeWriteRegistersArgs decoded
+        (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+    | .ok _ => true
+    | .error _ => false
+  | .tcbCopyRegisters =>
+    match decodeCopyRegistersArgs decoded with
+    | .ok _ => true
+    | .error _ => false
+  | _ => true
+
+/-- `tcbRegistersArgsOk` unapplied, as the checked dispatch hands it to the
+gate (its equation lemmas take the state). -/
+theorem tcbRegistersArgsOk_eq (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) :
+    tcbRegistersArgsOk decoded tid = fun st =>
+    match decoded.syscallId with
+    | .tcbReadRegisters =>
+      match decodeReadRegistersArgs decoded with
+      | .ok _ => true
+      | .error _ => false
+    | .tcbWriteRegisters =>
+      match decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+      | .ok _ => true
+      | .error _ => false
+    | .tcbCopyRegisters =>
+      match decodeCopyRegistersArgs decoded with
+      | .ok _ => true
+      | .error _ => false
+    | _ => true := by
+  funext st; rfl
+
 /-- T6-I/M-IF-1/U5-A: Policy-checked dispatch — replaces unchecked operations
 with their information-flow-checked equivalents. All cross-domain operations
 (IPC send/receive/call/reply, CSpace mint/copy/move, service register) are
@@ -8027,7 +8339,8 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability) : Kernel Unit :=
   match dispatchCapabilityOnly decoded cap tid executingCore with
-  | some k => dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k
+  | some k => dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+      (tcbRegistersArgsOk decoded tid) k
   | none =>
   match decoded.syscallId with
   -- T6-I: IPC send — checked for sender→endpoint flow
@@ -10733,7 +11046,8 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
             .schedContextUnbindObject, .asidPoolAssign, .asidControlMakePool,
             .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData,
             .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData,
-            .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint] : List SyscallId) := by
+            .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint, .tcbReadRegisters,
+            .tcbWriteRegisters, .tcbCopyRegisters] : List SyscallId) := by
   cases sid <;> simp [List.mem_cons]
 
 -- ============================================================================
@@ -13335,6 +13649,54 @@ def syscallDelegates : SyscallId → Prop
           (match Architecture.pageGetAddressOnCore frameId executingCore st with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
+  -- WS-SX SX74.1: the register arms ARE seL4's ReadRegisters, WriteRegisters
+  -- and CopyRegisters of the thread the capability names, on the executing
+  -- core.
+  | .tcbReadRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
+        (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
+        decoded.syscallId = .tcbReadRegisters →
+        cap.target = .object objId →
+        tcbRegistersLabelAdmits ctx ⟨objId.word⟩ tid = true →
+        decodeReadRegistersArgs decoded = .ok args →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  | .tcbWriteRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
+        (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
+        decoded.syscallId = .tcbWriteRegisters →
+        cap.target = .object objId →
+        tcbRegistersLabelAdmits ctx tid ⟨objId.word⟩ = true →
+        decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) = .ok args →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  | .tcbCopyRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId srcId : SeLe4n.ObjId) (srcCPtr : SeLe4n.CPtr)
+        (srcCap : Capability)
+        (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
+        (st : SystemState),
+        decoded.syscallId = .tcbCopyRegisters →
+        cap.target = .object objId →
+        decodeCopyRegistersArgs decoded = .ok args →
+        callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
+        resolveCallerCapObject tid srcCPtr (some .read) st = .ok (srcCap, srcId) →
+        tcbRegistersLabelAdmits ctx ⟨srcId.word⟩ ⟨objId.word⟩ = true →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok dest →
+        validateThreadIdArg (⟨srcId.word⟩ : ThreadId) = .ok src →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.copyRegistersOnCore dest src args executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
   -- WS-ZA ZA6.29: the yieldTo arm IS the yieldTo invocation of the context the
   -- capability names, on the executing core.
   | .schedContextYieldTo =>
@@ -13428,6 +13790,25 @@ theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextCo
 theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
   intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
+
+/-- WS-SX SX74.1: the `.tcbReadRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbReadRegisters : syscallDelegates .tcbReadRegisters := by
+  intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hL hArgs hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hL, hArgs, hValid]
+
+/-- WS-SX SX74.1: the `.tcbWriteRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbWriteRegisters : syscallDelegates .tcbWriteRegisters := by
+  intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hL hArgs hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hL, hArgs, hValid]
+
+/-- WS-SX SX74.1: the `.tcbCopyRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbCopyRegisters : syscallDelegates .tcbCopyRegisters := by
+  intro ctx decoded tid executingCore gate cap objId srcId srcCPtr srcCap args dest src st hSyscall
+    hTarget hArgs hX hR hL hD hS
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hArgs, hX, hR, hL, hD, hS]
 
 /-- WS-ZA ZA6.29: the `.schedContextYieldTo` obligation, discharged. -/
 theorem syscallDelegates_schedContextYieldTo : syscallDelegates .schedContextYieldTo := by

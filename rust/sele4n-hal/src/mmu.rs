@@ -3015,8 +3015,9 @@ mod boot_table_walk {
     /// line tile each extension the way the boot hands them to the HAL: each
     /// untyped starts at its extension, `region::reservation_layout` accepts
     /// it with its map inside the extension, every untyped but the last ends
-    /// at its map, the last ends at the root server's four pages, and those
-    /// end at the last map.  The root server's pages are admitted by
+    /// at its map, the last ends at the record table, the record table (sized
+    /// by [`crate::record_table::table_bytes`] from the places the line names)
+    /// ends at the root server's four pages, and those end at the last map.  The root server's pages are admitted by
     /// `region::thread_ram_admitted` — the predicate every thread-memory decode
     /// is given — over the registered maps, and every map's first and last
     /// page is refused by it.
@@ -3025,6 +3026,7 @@ mod boot_table_walk {
         extensions: &[(u64, u64)],
         untypeds: &[(u64, u64, u64)],
         root_server: Option<(u64, u64)>,
+        record_table: Option<(u64, u64)>,
     ) {
         let page = crate::lean_heap::PAGE_SIZE as u64;
         let ranges: Vec<(u64, u64)> = extensions.iter().map(|&(b, s)| (b, b + s)).collect();
@@ -3036,6 +3038,14 @@ mod boot_table_walk {
         );
         let (rs_base, rs_len) = root_server.expect("the boot map names the root server's pages");
         assert_eq!(rs_len, 4 * page, "{what}: the root server is four pages");
+        let (rt_base, rt_places) = record_table.expect("the boot map names the record table");
+        let rt_len = crate::record_table::table_bytes(rt_places as usize)
+            .expect("the record table's size fits a word") as u64;
+        assert_eq!(
+            rt_base + rt_len,
+            rs_base,
+            "{what}: the record table ends at the root server's pages"
+        );
         let mut maps: Vec<(usize, usize)> = Vec::new();
         for (i, (&(e_base, e_size), &(u_base, u_len, map_base))) in
             extensions.iter().zip(untypeds).enumerate()
@@ -3061,7 +3071,7 @@ mod boot_table_walk {
                     map_base,
                     "{what}: the root server's pages end at the last region map"
                 );
-                rs_base
+                rt_base
             } else {
                 map_base
             };
@@ -3220,6 +3230,7 @@ mod qemu_virt_boot_map_tests {
         let mut reserved: Vec<(u64, u64)> = Vec::new();
         let mut untypeds: Vec<(u64, u64, u64)> = Vec::new();
         let mut root_server: Option<(u64, u64)> = None;
+        let mut record_table: Option<(u64, u64)> = None;
         for line in LEAN_BOOT_MAP.lines().filter(|l| !l.starts_with('#')) {
             match line.split_whitespace().collect::<Vec<_>>().as_slice() {
                 ["region", base, size, kind] => regions.push((hex(base), hex(size), kind)),
@@ -3231,6 +3242,10 @@ mod qemu_virt_boot_map_tests {
                 ["rootServer", base, size] => {
                     assert!(root_server.is_none(), "one root server");
                     root_server = Some((hex(base), hex(size)));
+                }
+                ["recordTable", base, places] => {
+                    assert!(record_table.is_none(), "one record table");
+                    record_table = Some((hex(base), hex(places)));
                 }
                 ["kernelReserved", base, end] => reserved.push((hex(base), hex(end))),
                 ["mmio", _, _, _]
@@ -3268,7 +3283,7 @@ mod qemu_virt_boot_map_tests {
             [(KERNEL_RESERVED_END, ram_end - KERNEL_RESERVED_END)],
             "the one extension is the RAM past the kernel's extent"
         );
-        assert_root_server_tiles("virt", &extensions, &untypeds, root_server);
+        assert_root_server_tiles("virt", &extensions, &untypeds, root_server, record_table);
         let lean_kind = |a: u64| -> &str {
             regions
                 .iter()
@@ -3417,6 +3432,7 @@ mod boot_map_tests {
             extensions: Vec<(u64, u64)>,
             untypeds: Vec<(u64, u64, u64)>,
             root_server: Option<(u64, u64)>,
+            record_table: Option<(u64, u64)>,
         }
         let mut variants: Vec<Variant> = Vec::new();
         let mut reserved: Vec<(u64, u64)> = Vec::new();
@@ -3431,6 +3447,7 @@ mod boot_map_tests {
                     extensions: Vec::new(),
                     untypeds: Vec::new(),
                     root_server: None,
+                    record_table: None,
                 }),
                 ["region", base, size, kind] => variants
                     .last_mut()
@@ -3462,6 +3479,14 @@ mod boot_map_tests {
                         .expect("a root server belongs to a variant");
                     assert!(v.root_server.is_none(), "one root server per variant");
                     v.root_server = Some((hex(base), hex(size)));
+                }
+                // WS-UC UC10.3: the record table below the root server.
+                ["recordTable", base, places] => {
+                    let v = variants
+                        .last_mut()
+                        .expect("a record table belongs to a variant");
+                    assert!(v.record_table.is_none(), "one record table per variant");
+                    v.record_table = Some((hex(base), hex(places)));
                 }
                 // WS-BP BP3.2: the reserved extent, which
                 // `the_kernel_reserved_extent_is_the_lean_and_linker_one` reads.
@@ -3527,6 +3552,7 @@ mod boot_map_tests {
                 &v.extensions,
                 &v.untypeds,
                 v.root_server,
+                v.record_table,
             );
         }
         assert!(

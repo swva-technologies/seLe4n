@@ -17,6 +17,7 @@ import SeLe4n.Platform.Boot.RegionMapReservation
 import SeLe4n.Platform.RPi5.Contract
 import SeLe4n.Platform.Console
 import SeLe4n.Kernel.Architecture.TrapFrameSave
+import SeLe4n.Kernel.Architecture.AArch64Primitives
 import SeLe4n.Kernel.Architecture.ContextRestore
 import SeLe4n.Kernel.IPC.CrossCore.FaultInPlace
 import SeLe4n.Kernel.IPC.CrossCore.FaultWritten
@@ -174,42 +175,6 @@ instance : Nonempty LabelingContext := ⟨Kernel.defaultLabelingContext⟩
 opaque ffiTimerAdvanceTickCount : BaseIO Unit
 
 -- ============================================================================
--- WS-SM SM1.E.4 — Sharing-domain-routed TLBI dispatcher FFI binding
--- ============================================================================
---
--- The Lean-side typed `Architecture.tlbiForSharing` wrapper encodes
--- a `(SharingDomain, TlbInvalidation)` pair into the (domainTag,
--- opTag, asid, vaddr) tuple expected by the Rust-side
--- `ffi_tlbi_for_sharing` dispatcher.
---
--- **Discriminant encoding** (mirrors `rust/sele4n-hal/src/ffi.rs`):
---
---   domainTag : UInt32   0 = Inner, 1 = Outer
---   opTag     : UInt32   0 = Vmalle1, 1 = Vae1, 2 = Aside1, 3 = Vale1
---   asid      : UInt16   16-bit ASID (RES0 for Vmalle1)
---   vaddr     : UInt64   page-aligned VA (RES0 for Vmalle1, Aside1)
---
--- The encoding is fixed: a future change requires the Rust dispatcher
--- and this declaration to be updated in lockstep, plus the
--- corresponding FFI ABI test in `tests/SmpFoundationsSuite.lean`.
-
-/-- **WS-SM SM1.E.4**: Sharing-domain-routed TLBI dispatcher.
-    Routes the (domainTag, opTag, asid, vaddr) tuple to one of the
-    eight underlying IS/OS TLBI variants.
-
-    Production callers should use the typed Lean-side wrapper in
-    `SeLe4n.Kernel.Architecture` rather than calling this raw FFI
-    directly — the typed wrapper exhaustively covers the
-    `(SharingDomain, TlbInvalidation)` enumeration and prevents
-    encoding errors at the call site.
-
-    Rust: `ffi_tlbi_for_sharing` in `sele4n-hal/src/ffi.rs` -/
-@[extern "ffi_tlbi_for_sharing"]
-opaque ffiTlbiForSharing :
-    (domainTag : UInt32) → (opTag : UInt32) →
-    (asid : UInt16) → (vaddr : UInt64) → BaseIO Unit
-
--- ============================================================================
 -- WS-SM SM1.F.6 — SGI primitive FFI bindings
 -- ============================================================================
 --
@@ -346,6 +311,14 @@ namespace FatalCode
 `Platform.consoleWordHandedOver` nor `Platform.consoleWordKept`, or a setting
 this image does not boot (an exerciser image boots only the debug one). -/
 @[inline] def consoleModeRefused : UInt64 := 6
+/-- A TLB maintenance request carried a sharing-domain or operation tag outside
+its encoding (`ffiTlbiForSharing`; unreachable from `Architecture.tlbiForSharing`,
+whose tags are in range by `SharingDomain.toTag_in_range` and
+`TlbInvalidation.toOpTag_in_range`). -/
+@[inline] def tlbiTagOutOfRange : UInt64 := 7
+/-- An Outer-shareable TLB maintenance request reached a core whose
+`ID_AA64ISAR0_EL1.TLB` field reports no TLBIOS (`ffiTlbiForSharing`). -/
+@[inline] def tlbiosUnimplemented : UInt64 := 8
 end FatalCode
 
 /-- **WS-SM SM0.H + SM7.B.6/B.7 (PR #854 review)**: broadcast the
@@ -370,6 +343,64 @@ end FatalCode
     Rust: `ffi_fatal_halt_all` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_fatal_halt_all"]
 opaque ffiFatalHaltAll : (code : UInt64) → BaseIO Unit
+
+/-- **Leave an address space a flush retires, before the flush.**  The
+    initiating core's half of the rule every flush follows: when the operand
+    retires the address space `TTBR0_EL1` still names (an `.aside1` of its ASID,
+    or a full flush), the core installs the kernel translation first, and the
+    in-image exercisers count a flush issued while the core still held it.  One
+    HAL function, `shootdown::leave_retired_translation`, serves this path and
+    the remote cores' acknowledgement, so the rule is stated once.
+
+    Rust: `ffi_leave_retired_translation` in `sele4n-hal/src/ffi.rs` -/
+@[extern "ffi_leave_retired_translation"]
+opaque ffiLeaveRetiredTranslation : (opTag : UInt32) → (asid : UInt16) → BaseIO Unit
+
+open Architecture.AArch64 in
+/-- **The sharing-domain-routed TLBI** (seL4's `invalidateTranslation*` family,
+    with seLe4n's choice of domain).  Issues one of eight TLB maintenance
+    instructions, then completes it with a `DSB` over the same domain and an
+    `ISB`; every instruction is an `AArch64` primitive issued in place.  Before
+    each, the core leaves an address space the flush retires
+    (`ffiLeaveRetiredTranslation`).
+
+    - `domainTag`: `0` inner-shareable, `1` outer-shareable.
+    - `opTag`: `0` every translation (`VMALLE1`), `1` one page of one address
+      space (`VAE1`), `2` one address space (`ASIDE1`), `3` the last-level
+      entry of one page (`VALE1`).  `asid` is ignored for `0`, `vaddr` for `0`
+      and `2`.
+
+    The outer-shareable forms need FEAT_TLBIOS, which the Cortex-A76 (and so
+    the Raspberry Pi 5) lacks: the core's `ID_AA64ISAR0_EL1` is read first and
+    a core without it halts every core rather than skip the maintenance.  A tag
+    outside its range halts every core too.  The typed caller,
+    `Architecture.tlbiForSharing`, encodes a `(SharingDomain, TlbInvalidation)`
+    pair and so never passes one. -/
+def ffiTlbiForSharing (domainTag opTag : UInt32) (asid : UInt16) (vaddr : UInt64) :
+    BaseIO Unit :=
+  if domainTag = 0 then
+    if opTag = 0 then do
+      ffiLeaveRetiredTranslation opTag asid; perform tlbiVmalle1is; perform dsbIsh; perform isb
+    else if opTag = 1 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiVae1is (vaAsidOperand asid vaddr)); perform dsbIsh; perform isb
+    else if opTag = 2 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiAside1is (asidOperand asid)); perform dsbIsh; perform isb
+    else if opTag = 3 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiVale1is (vaAsidOperand asid vaddr)); perform dsbIsh; perform isb
+    else ffiFatalHaltAll FatalCode.tlbiTagOutOfRange
+  else if domainTag = 1 then do
+    let isar0 ← readInstructionSetAttributes0
+    if !tlbiosImplemented isar0 then ffiFatalHaltAll FatalCode.tlbiosUnimplemented
+    else if opTag = 0 then do
+      ffiLeaveRetiredTranslation opTag asid; perform tlbiVmalle1os; perform dsbOsh; perform isb
+    else if opTag = 1 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiVae1os (vaAsidOperand asid vaddr)); perform dsbOsh; perform isb
+    else if opTag = 2 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiAside1os (asidOperand asid)); perform dsbOsh; perform isb
+    else if opTag = 3 then do
+      ffiLeaveRetiredTranslation opTag asid; perform (tlbiVale1os (vaAsidOperand asid vaddr)); perform dsbOsh; perform isb
+    else ffiFatalHaltAll FatalCode.tlbiTagOutOfRange
+  else ffiFatalHaltAll FatalCode.tlbiTagOutOfRange
 
 /-- **WS-BP BP4.6**: extend the boot identity map over `[base, base + size)` as
     Normal RAM — writable, never executable — and widen the HAL's cacheable
@@ -397,6 +428,22 @@ opaque ffiExtendBootRamMap (base size : UInt64) : BaseIO Unit
     Rust: `ffi_reserve_region_map` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_reserve_region_map"]
 opaque ffiReserveRegionMap (coveredBase coveredSize mapBase : UInt64) : BaseIO Unit
+
+/-- **WS-UC UC10 (decision D1)**: reserve the kernel's record table at `base`:
+    `places` places of `recordPlaceBytes` bytes, one per object id below
+    `SeLe4n.Model.maxObjects`, then their state words
+    (`Platform.recordTableBaseOf`, `Platform.recordTableReserveBytes`).  Every
+    frame's and child untyped's record is built in its id's place.  The HAL
+    checks the reservation: page aligned, inside the mapped RAM, clear of every
+    region map and of the RAM they cover.  A table it refuses **halts the
+    system**.  Called only by `extendBootRamMap`, once, after every extension's
+    region map.  It also hands over the place and state-word sizes the boot
+    laid the table out with, and the HAL refuses sizes other than its own, so
+    the two sides cannot disagree on where a place starts.
+
+    Rust: `ffi_reserve_record_table` in `sele4n-hal/src/ffi.rs` -/
+@[extern "ffi_reserve_record_table"]
+opaque ffiReserveRecordTable (base places placeBytes stateBytes : UInt64) : BaseIO Unit
 
 /-- **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded acquire-poll for round
     generation `gen` acknowledged — spins up to `timeoutTicks`
@@ -478,32 +525,26 @@ opaque ffiSyscallReturnFrame :
 -- WS-SM SM1.B.5 (closes SMP-M4): per-CPU core-id FFI declaration
 -- ============================================================================
 
-/-- **WS-SM SM1.B.5**: return the calling core's id, read from
-    `TPIDR_EL1` on aarch64.
+/-- **WS-SM SM1.B.5**: the calling core's dense index, the first word of the
+    per-core block `TPIDR_EL1` points at (`Architecture.AArch64.currentCoreIndex`, issued in
+    place).  The boot writes each core's index there (`boot.rs` for the boot
+    core, `boot.S::secondary_entry` for the others) before the core runs any
+    kernel code.
 
-    On hardware the Rust side reads
-    `per_cpu::current_core_id_from_tpidr()`, which dereferences the
-    pointer stored in TPIDR_EL1 (set by `boot.rs::rust_boot_main` for
-    the boot core and `boot.S::secondary_entry` for secondaries) and
-    returns the `core_id` field of the resulting `PerCpuData` slot.
-
-    **Range contract** (mirrors the Rust comment):
-    `result.toNat < PlatformBinding.coreCount`.  The Lean-side
-    `Concurrency.currentCoreId` wrapper re-checks this to recover a
-    typed `Fin numCores`.
-
-    Rust: `ffi_current_core_id` in `sele4n-hal/src/ffi.rs`. -/
-@[extern "ffi_current_core_id"]
-opaque ffiCurrentCoreId : BaseIO UInt64
+    **Range contract**: `result.toNat < PlatformBinding.coreCount`.  The
+    `Concurrency.currentCoreId` wrapper re-checks it to recover a typed core. -/
+@[inline] def ffiCurrentCoreId : BaseIO UInt64 :=
+  Architecture.AArch64.currentCoreIndex
 
 -- ============================================================================
 -- WS-BP BP7.3 — the in-flight trap frame
 -- ============================================================================
 
 /-- **WS-BP BP7.3: the whole context the executing PE trapped with**, handed
-over in one call — `some` the in-flight trap frame's thirty-five context words
+over in one call — `some` the in-flight trap frame's thirty-seven context words
 (`Kernel.Architecture.InFlightContext`, whose fields are the `TrapFrame`
-layout: `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`) when a trap
+layout: `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, seL4's
+`FaultIP` and `TPIDRRO_EL0`) when a trap
 handler published its frame (`trap::InFlightFrame`), `none` otherwise (an
 entry called outside a trap handler).  Read once, before the atomic step, so
 the save and the transition see one frame.
@@ -519,6 +560,33 @@ the object, so the type keeps it out of the state: the save copies its words
 Rust: `ffi_trap_context` in `sele4n-hal/src/ffi.rs`. -/
 @[extern "ffi_trap_context"]
 opaque ffiTrapContext : BaseIO (Option Kernel.Architecture.InFlightContext)
+
+/-- **WS-SX SX74.1: stall core `code - 1` and say what its frame is** (seL4's
+`remoteTCBStall`, run before the syscall step under the kernel-entry lock).
+`code` is a core code (`0` none, `core + 1`); the executing core and a code
+past the cores answer `0`.  Otherwise the core is asked to reschedule and, if
+it is at EL0, poked and waited on until it has entered the kernel, as
+`ffiStallIfChanged` does; every exception entry publishes its frame before it
+leaves user mode, so the core's in-flight frame then stays put until this core
+releases the lock.  The answer is what that frame is
+(`Architecture.StalledFrameSave.CaptureKind`): `1` taken by an exception other
+than a syscall, `2` taken by a syscall, `3` installed by the core's last
+restore and not yet resumed, `0` none published.  A core that never leaves user
+mode halts the system fail-closed.
+
+Rust: `ffi_stall_and_capture` in `sele4n-hal/src/ffi.rs`. -/
+@[extern "ffi_stall_and_capture"]
+opaque ffiStallAndCapture : (code : UInt64) → BaseIO UInt64
+
+/-- **WS-SX SX74.1: the frame of core `code - 1`, stalled by
+`ffiStallAndCapture`** — `some` its in-flight context, in that core's
+persistent objects (nothing is allocated, as `ffiTrapContext`), `none` for
+code `0`, the executing core, a code past the cores, or a core with no frame
+published.
+
+Rust: `ffi_stalled_context` in `sele4n-hal/src/ffi.rs`. -/
+@[extern "ffi_stalled_context"]
+opaque ffiStalledContext : (code : UInt64) → BaseIO (Option Kernel.Architecture.InFlightContext)
 
 -- ============================================================================
 -- WS-SM SM1.I.4 — Per-core stats FFI declarations
@@ -810,6 +878,37 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
       (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset), st)
   else pure retypedObjectIdRefused
 
+/-- WS-UC UC9: **the kind of the object at `id`**, read through its store
+slot's cell, as the retype's type word numbers it (a thread 0 to an ASID pool
+10), or `retypedObjectIdRefused` where the slot holds nothing.  For an object
+built in its untyped's range the read is of that range, after the entry that
+built it committed: the heap exerciser holds it to the carved kind, so a commit
+write that landed on the object would show here.  A plain word: it builds
+nothing. -/
+def objectKindWord (st : SystemState) (id : UInt64) : UInt64 :=
+  match st.getObject? ⟨id⟩ with
+  | some (.tcb _) => 0
+  | some (.endpoint _) => 1
+  | some (.notification _) => 2
+  | some (.cnode _) => 3
+  | some (.vspaceRoot _) => 4
+  | some (.untyped _) => 5
+  | some (.schedContext _) => 6
+  | some (.reply _) => 7
+  | some (.frame _) => 8
+  | some (.pageTable _) => 9
+  | some (.asidPool _) => 10
+  | none => retypedObjectIdRefused
+
+/-- WS-UC UC9: **the kind of the object at `id`, on the booted machine**
+(`objectKindWord`).  Read, never written; the HAL calls it behind the
+readiness gate and inside the kernel-entry bracket
+(`smp_exercisers::lean_object_kind_word`, a `LEAN_READY_GATED_SEAMS` entry in
+`build.rs`). -/
+@[export lean_object_kind]
+def objectKindExport (id : UInt64) : BaseIO UInt64 :=
+  kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
+
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
     by-product computed alongside the new state.  `f st = (a, st')` installs `st'`
     and returns `a` in one call, so no *further* read of the ref is needed to
@@ -986,7 +1085,11 @@ task's first instruction finds its buffer mapped and the first syscall's
 commit starts from an empty ledger.  A fifth refusal: a boot that owes writes
 on a machine that performs none (`machine = none`, the host and simulation
 entries) is refused (`unperformedBootPhysicalWritesBootError`), never
-installed with its writes dropped.  Inlined, with `bootAndInitialisePlatform`,
+installed with its writes dropped.  WS-VZ VZ1.3: a hardware entry installs
+the state with the level the kernel runs at recorded
+(`SystemState.withKernelLevel`), read off `CurrentEL` after the writes
+(`Architecture.AArch64.readCurrentLevel`): EL2 with the host extensions, EL1
+after the drop or an EL1 entry.  Inlined, with `bootAndInitialisePlatform`,
 so each caller's `machine` is a constructor the match reduces at compile time:
 a hardware entry calls the HAL's performer directly, and a host or simulation
 entry links no HAL symbol. -/
@@ -1007,7 +1110,11 @@ entry links no HAL symbol. -/
           match machine with
           | some perform =>
             perform ist.state.drainedPhysicalWrites
-            let st := (drainBootPhysicalWrites ist).state
+            -- WS-VZ VZ1.3: the level the kernel runs at, read once `boot.S`
+            -- has chosen it, recorded in the state the hardware boot installs.
+            let level ← Architecture.AArch64.readCurrentLevel
+            let st := (drainBootPhysicalWrites ist).state.withKernelLevel
+              (Architecture.ExceptionLevel.ofRunningLevelWord level)
             initialiseKernelState st
             initialiseKernelLabelingContext ctx
             pure (Except.ok st)
@@ -1371,11 +1478,14 @@ def bootAndInitialiseRPi5OrHalt (config : PlatformConfig) : BaseIO Unit := do
   | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
-    its commit.  Stated over the commit's three steps as variables, so a
-    deployment instantiates it without the kernel evaluating its boot state. -/
-theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a b c : BaseIO Unit}
-    {z : SystemState} (h : bootAndInitialiseRPi5 config = (do a; b; c; pure (Except.ok z))) :
-    bootAndInitialiseRPi5OrHalt config = (do a; b; c) := by
+    its commit.  Stated over the commit's steps as variables — the writes, the
+    level read, the two installs at that level (WS-VZ VZ1.3) — so a deployment
+    instantiates it without the kernel evaluating its boot state. -/
+theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a c : BaseIO Unit}
+    {r : BaseIO UInt64} {b : UInt64 → BaseIO Unit} {z : UInt64 → SystemState}
+    (h : bootAndInitialiseRPi5 config =
+      (do a; let w ← r; b w; c; pure (Except.ok (z w)))) :
+    bootAndInitialiseRPi5OrHalt config = (do a; let w ← r; b w; c) := by
   unfold bootAndInitialiseRPi5OrHalt
   rw [h]
   rfl
@@ -1495,12 +1605,22 @@ that every RAM address of it outside the kernel's extent is in some extension;
 (`ffiReserveRegionMap`).  Its untyped covers the rest (`untypedExtentsOf`: the
 last extension's untyped stops below the root server's reservation too, WS-SX
 SX5.1), so the map lies in mapped RAM that no capability names, and the map
-describes exactly the RAM the untypeds cover. -/
-def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit :=
+describes exactly the RAM the untypeds cover.
+
+**WS-UC UC10 (decision D1)**: the record table is then reserved from the last
+extension, below the root server's reservation (`recordTableBaseOf`), where its
+untyped stops (`untypedExtentsOf`), sized for every object id the kernel can
+hold (`recordTablePlaces`). -/
+def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit := do
   (extensions.zip (untypedExtentsOf extensions)).forM fun (e, u) => do
     ffiExtendBootRamMap (UInt64.ofNat e.1) (UInt64.ofNat e.2)
     ffiReserveRegionMap (UInt64.ofNat u.1) (UInt64.ofNat u.2)
       (UInt64.ofNat (regionMapBaseOf e))
+  match extensions.getLast? with
+  | some e =>
+    ffiReserveRecordTable (UInt64.ofNat (recordTableBaseOf e)) (UInt64.ofNat recordTablePlaces)
+      (UInt64.ofNat recordPlaceBytes) (UInt64.ofNat recordStateBytes)
+  | none => pure ()
 
 /-- **WS-RR RR7.27**: the DTB-driven hardware boot, with its failure handled.
 
@@ -1815,9 +1935,12 @@ theorem bootAndInitialisePlatform_eq_checked_boot (platform : Type) [PlatformBin
             if declaredWitnessesInstalled ist.state (PlatformBinding.labeling (platform := platform)) then
               if notificationLabelsCoherent ist.state (PlatformBinding.labeling (platform := platform)) then do
                 perform ist.state.drainedPhysicalWrites
-                initialiseKernelState (drainBootPhysicalWrites ist).state
+                let level ← Architecture.AArch64.readCurrentLevel
+                initialiseKernelState ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level))
                 initialiseKernelLabelingContext (PlatformBinding.labeling (platform := platform))
-                pure (Except.ok (drainBootPhysicalWrites ist).state)
+                pure (Except.ok ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level)))
               else
                 pure (Except.error incoherentNotificationLabelsBootError)
             else
@@ -2911,6 +3034,7 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .pageCleanInvalidateData => some false
   | .pageUnifyInstruction   => some false
   | .pageGetAddress         => some false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some false
   | .declassify             => none
   | .auditRead              => some false
   | .auditDrain             => some false
@@ -4433,12 +4557,12 @@ theorem returnOutcomeWords_eq (syscallNum syscallId : UInt32) (st : SystemState)
         cases shape <;>
           simp [Architecture.frameForShape, Architecture.emptyReplyFrame,
             SeLe4n.RegisterFile.gpr, SeLe4n.RegisterFile.word, SeLe4n.RegisterFile.wordOfByte,
-            Architecture.trapFrameWordCount]
+            Architecture.contextWordCount]
       · cases shape <;>
           simp [hR, hT, Architecture.SyscallOutcome.words, Architecture.SyscallOutcome.tagWord,
             Architecture.SyscallOutcome.mailboxFrame, Architecture.readReturnFrame,
             SeLe4n.RegisterFile.gpr, SeLe4n.RegisterFile.word, SeLe4n.RegisterFile.wordOfByte,
-            Architecture.trapFrameWordCount]
+            Architecture.contextWordCount]
 
 /-- **A refusal's boundary words, as scalars**: tag `0` and the error frame's
 six words (`errorFrame`'s `x1` label and length, the payload's first four words
