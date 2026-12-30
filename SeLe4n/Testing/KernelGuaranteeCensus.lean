@@ -3113,6 +3113,7 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.readCStringChecked_rejects_oob,
   ``SeLe4n.Platform.regionMap_clear_of_untyped,
   ``SeLe4n.Platform.regionMap_fits_reserve,
+  ``SeLe4n.Platform.recordTable_fits_reserve,
   ``SeLe4n.Platform.untypedSizeOf_tiles]
 
 /-- Model and machine: the object store, its tables and the machine state. -/

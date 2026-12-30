@@ -304,11 +304,6 @@ theorem recordTable_fits_reserve :
   unfold recordTableReserveBytes SeLe4n.pageBytes
   omega
 
-/-- The reservation is whole pages. -/
-theorem recordTableReserveBytes_pages : recordTableReserveBytes % SeLe4n.pageBytes = 0 := by
-  unfold recordTableReserveBytes
-  exact Nat.mul_mod_right _ _
-
 /-- The first byte of the record table cut from extension `e`: directly below
     the root server's reservation. -/
 def recordTableBaseOf (e : Nat × Nat) : Nat :=
