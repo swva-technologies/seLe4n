@@ -241,7 +241,8 @@ def NoFaultAt (st : SystemState) (t : SeLe4n.ThreadId) : Prop :=
 theorem NoFaultAt.frame {st st' : SystemState} (F : RecordsFrame st st') {t : SeLe4n.ThreadId}
     (h : NoFaultAt st t) : NoFaultAt st' t := fun x hx => by
   obtain ⟨y, hy, hv⟩ := F.getTcb?_view hx
-  have hf : y.pendingFault.isSome = x.pendingFault.isSome := congrArg TcbRecordView.faulted hv
+  have hf : y.pendingFault.isSome = x.pendingFault.isSome := by
+    rw [TCB.pendingFault_isSome, TCB.pendingFault_isSome]; exact congrArg TcbRecordView.faulted hv
   rw [h y hy] at hf
   cases hx' : x.pendingFault with
   | none => rfl
