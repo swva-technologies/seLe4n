@@ -46,11 +46,12 @@ theorem of_view {x y : TCB} (h : y.recordView = x.recordView) : TcbStaysParked x
 
 /-- An IPC-state write keeping the fault record and the thread state, out of an
 unparked state or into a parked one. -/
-theorem of_ipc {x y : TCB} (hpf : y.pendingFault = x.pendingFault)
+theorem of_ipc {x y : TCB} (hpf : y.faultWords.isFault = x.faultWords.isFault)
     (hts : y.threadState = x.threadState) (h : ¬ ipcParked x.ipcState ∨ ipcParked y.ipcState) :
     TcbStaysParked x y := by
   intro hF H
-  rcases H (hpf ▸ hF) with hI | hP
+  rw [TCB.pendingFault_isSome] at hF
+  rcases H (by rw [TCB.pendingFault_isSome]; exact hpf ▸ hF) with hI | hP
   · exact .inl (hts.trans hI)
   · rcases h with hN | hP'
     · exact absurd hP hN
