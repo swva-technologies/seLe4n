@@ -353,10 +353,10 @@ theorem modifyTcb_getTcb?_ne {st st' : SystemState} {t u : SeLe4n.ThreadId} {f :
   unfold SystemState.getTcb?
   rw [storeObject_objects_ne st st' _ _ _ (Ne.symm hne) hInv hS]
 
-theorem TcbStaysParked.of_fields {x y : TCB} (hpf : y.pendingFault = x.pendingFault)
+theorem TcbStaysParked.of_fields {x y : TCB} (hpf : y.faultWords.isFault = x.faultWords.isFault)
     (hts : y.threadState = x.threadState) (hi : y.ipcState = x.ipcState) : TcbStaysParked x y := by
   intro hF H
-  have := H (hpf ▸ hF)
+  have := H (by rw [TCB.pendingFault_isSome] at hF ⊢; exact hpf ▸ hF)
   unfold TCB.faultParked at this ⊢
   rw [hts, hi]; exact this
 
