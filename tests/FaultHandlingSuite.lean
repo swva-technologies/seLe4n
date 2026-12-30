@@ -17,6 +17,7 @@ import SeLe4n.Kernel.Architecture.ExceptionModel
 import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.SpecCopies
+import SeLe4n.Testing.InvariantChecks
 
 /-!
 # WS-RR RR4.26 — the fault-handling suite
@@ -2813,6 +2814,256 @@ private def runCancelAllFaultedWaiterChecks : IO Unit := do
         (ipcStateOf stNC faulter == some .ready && threadStateOf stNC faulter == some .Restart &&
           anyCore stNC)
 
+-- ============================================================================
+-- §10  Timeout faults (WS-SX SX69.1)
+-- ============================================================================
+
+/-! The tick that uses up a bound context's budget raises a timeout fault to the
+thread's timeout handler (seL4-MCS `endTimeslice` → `handleTimeout`).  One
+core: `toClient` (priority 40) is bound to `toSc` (budget 5 in period 10,
+badge 0x55) and names `toEp` as its timeout handler; `toServer` (priority 30,
+unbound) waits on `toEp` with reply object `toReply`.  The handler's CNode
+`toCn` holds the endpoint, the client's TCB, the context and the reply object,
+so a final delete of each can be driven. -/
+
+private def toCn : SeLe4n.ObjId := ⟨1102⟩
+private def toEp : SeLe4n.ObjId := ⟨1112⟩
+private def toClient : SeLe4n.ThreadId := ⟨1126⟩
+private def toServer : SeLe4n.ThreadId := ⟨1127⟩
+private def toReply : SeLe4n.ReplyId := ⟨1133⟩
+private def toScObj : SeLe4n.ObjId := ⟨1135⟩
+private def toSc : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofObjId toScObj
+private def toBadge : UInt64 := 0x55
+
+private def toCnode : CNode :=
+  SeLe4n.Model.CNode.ofSlots 3 [
+    (SeLe4n.Slot.ofNat 0,
+      Capability.of (.object toEp) (AccessRightSet.ofList [.read, .write, .grant])),
+    (SeLe4n.Slot.ofNat 1, Capability.of (.object toClient.toObjId) (AccessRightSet.ofList [.write])),
+    (SeLe4n.Slot.ofNat 2, Capability.of (.object toScObj) (AccessRightSet.ofList [.write])),
+    (SeLe4n.Slot.ofNat 3, Capability.of (.replyCap toReply) (AccessRightSet.ofList [.write]))]
+
+/-- A thread on core 0 whose root is `toCn`, with slot 0's endpoint as its
+timeout handler when `timeoutHandler` is set. -/
+private def toTcb (tid prio : Nat) (timeoutHandler : Bool) : TCB :=
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
+    ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+    spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf toCn vsRoot).set 4
+      (if timeoutHandler then toCnode.lookupCells (SeLe4n.Slot.ofNat 0) else none)),
+    threadState := .Ready, cpuAffinity := some c0,
+    registerContext := SeLe4n.RegisterFile.withGprs 0 0x7000 (fun r => (r * 10).toUInt64) }
+
+/-- The fixture before the server receives: both threads queued on core 0, the
+server current, the client bound to its fresh context. -/
+private def toBase (timeoutHandler : Bool) : SystemState :=
+  let sc := SchedContextOps.configuredSchedContext 5 10 0 toBadge 0 0 false
+    { SeLe4n.Kernel.SchedContext.empty toSc with
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some toClient) }
+  let client : TCB := { toTcb 1126 40 timeoutHandler with
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound toSc),
+    scBindingOwnerCode := 0 }
+  let base :=
+    (BootstrapBuilder.empty
+      |>.withObject toCn (.cnode toCnode)
+      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩ })
+      |>.withObject toEp (.endpoint {})
+      |>.withObject toClient.toObjId (.tcb client)
+      |>.withObject toServer.toObjId (.tcb (toTcb 1127 30 false))
+      |>.withObject toReply.toObjId (.reply { replyId := toReply })
+      |>.withObject toScObj (.schedContext sc)
+      |>.build)
+  enqueueAllOnCore base c0 [(toClient, ⟨40⟩), (toServer, ⟨30⟩)]
+
+/-- The server waits on the endpoint with its reply object, and the client runs. -/
+private def toRunning (timeoutHandler : Bool) : SystemState :=
+  let st := SeLe4n.Testing.withCurrentOnCore (toBase timeoutHandler) c0 toServer
+  match SeLe4n.Testing.receiveOnCore toEp toServer (some toReply) c0 st with
+  | (s, _) => SeLe4n.Testing.withCurrentOnCore
+      { s with scheduler := s.scheduler.clearReschedulePendingOnCore c0 } c0 toClient
+
+/-- The timer step on core 0, `n` times. -/
+private def toTicks : Nat → SystemState → SystemState
+  | 0, st => st
+  | n + 1, st => toTicks n (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+
+/-- Ticks until the client stops being core 0's current thread (at most 10). -/
+private def toTickUntilOff : Nat → SystemState → SystemState
+  | 0, st => st
+  | n + 1, st =>
+      if st.scheduler.currentOnCore c0 == some toClient then
+        toTickUntilOff n (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+      else st
+
+private def toScOf (st : SystemState) : Option SchedContext := st.getSchedContext? toSc
+
+private def toFaulted (st : SystemState) : Bool :=
+  (st.getTcb? toClient).any (·.faultKind == 5)
+
+private def toStrandFree (st : SystemState) : Bool :=
+  (SeLe4n.Testing.releaseNoRefillStrandedChecks [toScObj] st).all (·.2)
+
+/-- The state the tick's timeout fault leaves, which the checks below start from. -/
+private def toAfterFault : SystemState := toTickUntilOff 10 (toRunning true)
+
+private def runTimeoutDeliveryChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: delivery, no donation, release queue ---"
+  let st0 := toRunning true
+  assertBool "setup: the client runs on core 0, the server waits on the endpoint"
+    (st0.scheduler.currentOnCore c0 == some toClient &&
+      ipcStateOf st0 toServer == some (.blockedOnReceive toEp))
+  let st := toAfterFault
+  assertBool "the tick that uses up the budget blocks the client on its timeout handler"
+    (toFaulted st && !dispatchableOn st toClient c0)
+  assertBool "the server is woken with the fault and runs"
+    (st.scheduler.currentOnCore c0 == some toServer)
+  match deliveredMessageOf st toServer with
+  | none => assertBool "the server holds the timeout fault message" false
+  | some m =>
+      assertBool "the message is seL4's Timeout fault: label 5, two words, the context's badge"
+        (m.label == FaultLabel.timeout && m.registers.size == 2 &&
+          m.registers[0]?.map (·.word) == some toBadge)
+      assertBool "…and the consumed time, which the delivery resets"
+        (m.registers[1]?.any (·.word > 0) && (toScOf st).any (·.consumed == 0))
+  -- (4) seL4's handleTimeout sends with canDonate = false.
+  assertBool "no donation: the context stays bound to the client, the server holds none"
+    ((toScOf st).any (·.boundThread == some toClient) &&
+      (st.getTcb? toServer).any (·.schedContextBinding == .unbound))
+  assertBool "the used-up context waits on core 0's release queue"
+    (st.releaseQueuedOn c0 toSc && toStrandFree st)
+  -- (5) No timeout handler: no fault is ever due, and the used-up context is
+  -- postponed on the release queue exactly as before.
+  let stN := toRunning false
+  let stNO := toTickUntilOff 10 stN
+  assertBool "no timeout handler: no tick finds a fault due"
+    ((List.range 10).all fun k =>
+      timeoutFaultDueOnCore harnessLabelingContext (toTicks k stN) c0 == none)
+  assertBool "no timeout handler: the client is postponed, not faulted"
+    (!toFaulted stNO && (stNO.getTcb? toClient).any (·.ipcState == .ready) &&
+      stNO.releaseQueuedOn c0 toSc)
+
+/-- Ticks from `st` until the client's context has left every release queue (at
+most `n`), answering the state and whether the client stayed off core 0 the
+whole time. -/
+private def toTickUntilReleased : Nat → SystemState → SystemState × Bool
+  | 0, st => (st, true)
+  | n + 1, st =>
+      if st.releaseQueuedAnywhere toSc then
+        let st' := (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+        let (s, ok) := toTickUntilReleased n st'
+        (s, ok && !dispatchableOn st' toClient c0)
+      else (st, true)
+
+/-- The server answers the timeout fault through its reply object, label 0
+and no words: seL4's `TimeoutReply` that restarts the thread. -/
+private def toReplyRestart (st : SystemState) : SystemState × Bool :=
+  match faultReplyArm toServer toClient { length := 0, extraCaps := 0, label := 0 } #[] c0 st with
+  | (s, .ok _) => (s, true)
+  | (s, .error _) => (s, false)
+
+private def toBudgetLeft (st : SystemState) : Bool :=
+  (toScOf st).any (·.budgetRemaining.word > 0)
+
+private def toVSc : SeLe4n.ValidObjId := ⟨toScObj, by decide⟩
+
+private def runTimeoutRefillChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: the refill while the handler holds the thread ---"
+  -- (3) The refill comes due while the server holds the client: release
+  -- processing takes the context off the queue and neither wakes nor queues
+  -- the blocked client; the later reply runs it at once.
+  let (stR, never) := toTickUntilReleased 30 toAfterFault
+  assertBool "the drain refills the context and takes it off the release queue"
+    (!stR.releaseQueuedAnywhere toSc && toBudgetLeft stR)
+  assertBool "…without waking or queueing the blocked client"
+    (never && toFaulted stR && !dispatchableOn stR toClient c0)
+  let (stA, okA) := toReplyRestart stR
+  assertBool "the reply restarts the client at once: queued, budget ready, core 0 flagged"
+    (okA && dispatchableOn stA toClient c0 && !toFaulted stA && toBudgetLeft stA &&
+      stA.scheduler.reschedulePendingOnCore c0)
+  -- The reply before the refill: the client waits for the refill, which no
+  -- program can tell from seL4's postpone at the reply, and runs the moment it
+  -- lands.
+  let (stE, okE) := toReplyRestart toAfterFault
+  assertBool "a reply before the refill leaves the client unable to run"
+    (okE && !toFaulted stE && stE.scheduler.currentOnCore c0 != some toClient &&
+      stE.releaseQueuedAnywhere toSc)
+  let (stE2, _) := toTickUntilReleased 30 stE
+  let stE3 := (perCoreTimerTickTimeoutStep harnessLabelingContext stE2 0).1
+  assertBool "…and the tick that drains its refill runs it"
+    (stE2.scheduler.currentOnCore c0 == some toClient ||
+      stE3.scheduler.currentOnCore c0 == some toClient)
+
+private def runTimeoutConfigureChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: configure while the context waits ---"
+  -- (1) SchedControl_Configure on the used-up context while it is on the
+  -- release queue: it leaves the queue with fresh refills, and the reply runs
+  -- the client at once.
+  match SchedContextOps.schedControlConfigure c0 toVSc 4 8 0 toBadge 0 toAfterFault with
+  | .error e => assertBool s!"configure through core 0: {repr e}" false
+  | .ok ((), st1) =>
+      assertBool "configure takes the context off the release queue with a ready refill"
+        (!st1.releaseQueuedAnywhere toSc && toBudgetLeft st1 && toFaulted st1 &&
+          !dispatchableOn st1 toClient c0)
+      let (st2, ok) := toReplyRestart st1
+      assertBool "the reply then runs the client at once"
+        (ok && dispatchableOn st2 toClient c0 && st2.scheduler.reschedulePendingOnCore c0)
+  -- …with the context moved to another core: core 1's control moves the client
+  -- there, and the reply queues it on core 1.
+  match SchedContextOps.schedControlConfigure c1 toVSc 4 8 0 toBadge 0 toAfterFault with
+  | .error e => assertBool s!"configure through core 1: {repr e}" false
+  | .ok ((), st1) =>
+      assertBool "configure through core 1 moves the client and frees the context"
+        (!st1.releaseQueuedAnywhere toSc && toBudgetLeft st1 && toFaulted st1 &&
+          determineTargetCore st1 toClient == c1)
+      let (st2, ok) := toReplyRestart st1
+      assertBool "the reply queues the client on core 1 at once"
+        (ok && dispatchableOn st2 toClient c1 && !dispatchableOn st2 toClient c0)
+
+private def runTimeoutQueuedContextChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: the queued context's other operations ---"
+  let st := toAfterFault
+  let sane (s : SystemState) : Bool := toStrandFree s && !dispatchableOn s toClient c0
+  -- (2) Unbind, Consumed and YieldTo on the queued context.
+  match SchedContextOps.schedContextUnbindOnCore toVSc c0 st with
+  | .error e => assertBool s!"unbind: {repr e}" false
+  | .ok (s, _) =>
+      assertBool "unbind frees the queued context and leaves the client stopped"
+        (sane s && (toScOf s).any (·.boundThread == none) &&
+          (s.getTcb? toClient).any (·.schedContextBinding == .unbound))
+  match schedContextConsumedOnCore toSc c0 st with
+  | .error e => assertBool s!"consumed: {repr e}" false
+  | .ok s =>
+      assertBool "consumed reads the context and leaves it queued"
+        (sane s && s.releaseQueuedOn c0 toSc)
+  let sY := match SchedContextOps.schedContextYieldToOnCore toSc c0 st with
+    | .ok s => s
+    | .error _ => st
+  assertBool "yieldTo to the stopped client runs nothing and leaves the context queued"
+    (sane sY && sY.releaseQueuedOn c0 toSc && sY.scheduler.currentOnCore c0 == some toServer)
+  -- Deleting the thread, the context or the reply object.
+  let del (slot : Nat) : Except KernelError SystemState :=
+    match cspaceDeleteSlotFinalising c0 { cnode := toCn, slot := SeLe4n.Slot.ofNat slot } st with
+    | .ok ((), s) => .ok s
+    | .error e => .error e
+  match del 1 with
+  | .error e => assertBool s!"delete the client: {repr e}" false
+  | .ok s =>
+      -- The fixture's objects come from no untyped, so the final delete
+      -- finalises the thread without retiring its cells.
+      assertBool "deleting the client finalises it and unbinds its queued context"
+        (toStrandFree s && (toScOf s).any (·.boundThread == none) &&
+          !s.releaseQueuedAnywhere toSc && !dispatchableOn s toClient c0)
+  match del 2 with
+  | .error e => assertBool s!"delete the context: {repr e}" false
+  | .ok s =>
+      assertBool "deleting the queued context takes it off the release queue"
+        ((toScOf s).isNone && s.scheduler.releaseHeadOnCore c0 != toScObj.word &&
+          !dispatchableOn s toClient c0)
+  match del 3 with
+  | .error e => assertBool s!"delete the reply object: {repr e}" false
+  | .ok s =>
+      assertBool "deleting the reply object leaves the client stopped"
+        (sane s)
+
 def runFaultHandlingChecks : IO Unit := do
   IO.println "WS-RR RR4.26 — Fault handling suite (fault IPC, resume, restart, progress)"
   IO.println "===================================="
@@ -2843,6 +3094,10 @@ def runFaultHandlingChecks : IO Unit := do
   runReplyRecvBoundSignalChecks
   runFaultDonationChecks
   runProgressChecks
+  runTimeoutDeliveryChecks
+  runTimeoutRefillChecks
+  runTimeoutConfigureChecks
+  runTimeoutQueuedContextChecks
   runTraceFixtureCheck
   IO.println "===================================="
 
