@@ -1116,21 +1116,6 @@ theorem resumeThreadOnCore_savedRegsWrittenFree {e : CoreId} {base st st' : Syst
   obtain ⟨_, P⟩ := resumeThreadOnCore_schedPointPrefix (base := base) hInv h
   exact P.writtenFree hFree
 
-/-- A resume that succeeds found its target suspended. -/
-theorem resumeThreadOnCore_inactive {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
-    {e : CoreId} {sgi? : Option (CoreId × Concurrency.SgiKind)}
-    (h : Lifecycle.Suspend.resumeThreadOnCore st vtid e = .ok (st', sgi?)) :
-    ∃ tcb, st.getTcb? vtid.val = some tcb ∧ tcb.threadState = .Inactive := by
-  unfold Lifecycle.Suspend.resumeThreadOnCore at h
-  dsimp only [] at h
-  split at h
-  · rename_i tcb hT
-    split at h
-    · cases h
-    · rename_i hS
-      exact ⟨tcb, hT, by simpa [bne_iff_ne, ne_eq] using hS⟩
-  · cases h
-
 /-- WS-ZA ZA6.25: **the resume writes the saved registers of no thread another
 core holds.**  Its fault retire writes the restart frame of a suspended thread,
 which no core runs (a current thread is active, `currentActive`), and only when
@@ -1147,7 +1132,7 @@ theorem tcbResume_savedRegsKeptOffCore {e : CoreId} {st st' : SystemState}
   have hInv1 := retirePendingFaultForResume_preserves_objects_invExt st vtid.val hInv
   have hStage := retirePendingFaultForResume_runQueueStage st vtid.val
   have hD1 := hStage.2.1 none hInv hR (hStage.1 hInv hR).2 hD
-  obtain ⟨tcb, hT, hIn⟩ := resumeThreadOnCore_inactive h
+  obtain ⟨tcb, hT, hIn⟩ := Lifecycle.TcbRegisters.resumeThreadOnCore_target_inactive h
   have hCur : ∀ d, d ≠ e → st.scheduler.currentOnCore d ≠ some vtid.val := fun d _ hd => by
     obtain ⟨x, hx, hA⟩ := hD1.currentActive d vtid.val (by rw [hSch]; exact hd)
     rw [hT] at hx; cases hx; exact hA hIn

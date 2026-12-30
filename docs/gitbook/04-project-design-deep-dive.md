@@ -130,7 +130,7 @@ seLe4n uses `Std.HashMap` and `Std.HashSet` for all kernel hot paths. This is a 
 
 HashMap key uniqueness is structural (guaranteed by the data structure), so properties like `slotsUnique` become trivially true. This eliminated entire classes of proof obligations during the WS-G migration.
 
-CNode slots were further migrated from `Std.HashMap` to a formally verified `RHTable` (Robin Hood hash table) in WS-N (v0.17.0–v0.17.5). The `RHTable` uses single-representation architecture (one `Array (Option (RHEntry α β))`), fuel-bounded recursion (no `partial` functions), bounds-checked array access, and machine-checked proofs for all invariants. The `slotsUnique` predicate was repurposed from trivial `True` to a substantive `invExt ∧ size < capacity ∧ 4 ≤ capacity` invariant.
+CNode slots were further migrated from `Std.HashMap` to a formally verified `RHTable` (Robin Hood hash table) in WS-N (v0.17.0–v0.17.5), until the flat slot array replaced it. The `RHTable` used single-representation architecture (one `Array (Option (RHEntry α β))`), fuel-bounded recursion (no `partial` functions), bounds-checked array access, and machine-checked proofs for all invariants. The `slotsUnique` predicate was repurposed from trivial `True` to a substantive `invExt ∧ size < capacity ∧ 4 ≤ capacity` invariant.
 
 ## 3. IPC design: one priority ring per queue
 

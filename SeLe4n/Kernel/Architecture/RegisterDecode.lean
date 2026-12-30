@@ -96,7 +96,7 @@ open SeLe4n.Kernel.Architecture.SyscallArgDecode (truncationMinimum)
 
 /-- WS-SX SX74.1: **the length field of a message-info word**, as
 `decodeMsgInfoWord` reads it (clamped to 120). -/
-def msgInfoWordLength (w : UInt64) : Nat :=
+noncomputable def msgInfoWordLength (w : UInt64) : Nat :=
   (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat
 
 /-- `msgInfoWordLength` read through `wordToNatSmall`: seven bits never build a

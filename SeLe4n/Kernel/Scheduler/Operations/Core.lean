@@ -174,18 +174,9 @@ AK2-L (S-L13..S-L18) — Scheduler LOW-tier documentation batch.
 -- M-04/WS-E6: Time-slice preemption
 -- ============================================================================
 
--- `defaultTimeSlice : Nat := 5` stood here and is **deleted** at `v0.35.103`.
--- It was superseded by the per-instance `SchedulerState.configDefaultTimeSlice`
--- (AC2-C) and retained on a justification that named a consumer which does not
--- exist: *"for use in contexts where no `SchedulerState` is available (e.g.,
--- frozen operations)"*.  A `FrozenSystemState` carries a `FrozenSchedulerState`,
--- so `frozenTimerTick` reads `st.scheduler.configDefaultTimeSlice` like the live
--- tick below, and measurement put the constant's whole-tree reference count at
--- zero.  `frozenDefaultTimeSlice`, which carried the mirror-image false claim
--- (*"retained for backward compatibility in tests that reference this
--- constant"*, referenced by no test), went in the same cut.  A quantum is read
--- from `st.scheduler.configDefaultTimeSlice`; a Tier 3 negative refuses either
--- name coming back.
+-- There is no constant default quantum: a time slice is read from the
+-- per-instance `st.scheduler.configDefaultTimeSlice`, and a Tier 3 negative
+-- refuses a `defaultTimeSlice` constant coming back.
 
 -- ============================================================================
 -- Z4-G: System-level replenishment processing

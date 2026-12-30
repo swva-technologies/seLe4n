@@ -89,28 +89,6 @@ theorem readOverflowLoop_eq (r : SeLe4n.ThreadId) (src : SeLe4n.RegisterFile) :
       dsimp only
       rw [readOverflowLoop_eq r src m _ (i + 1) (fuel - 1) hf1 (by omega), hi1, hi4]
 
-/-- `readOverflowStore` as compiled (`readOverflowStore_eq_loop`): past the
-last slot nothing is written, and below it the store runs on bytes. -/
-def readOverflowStoreImpl (S : SystemState) (r : SeLe4n.ThreadId) (src : SeLe4n.RegisterFile)
-    (i n : Nat) : SystemState :=
-  if 116 ≤ i then S else readOverflowLoop S r src (UInt8.ofNat i) (UInt8.ofNat (min n 116))
-
-@[csimp] theorem readOverflowStore_eq_loop : @readOverflowStore = @readOverflowStoreImpl := by
-  funext S r src i n
-  unfold readOverflowStoreImpl
-  split
-  · rename_i hi
-    rw [readOverflowStore_clamp, show 116 - i = 0 by omega, Nat.min_zero]
-    rfl
-  · rename_i hi
-    have hI : (UInt8.ofNat i).toNat = i := by simp only [UInt8.toNat_ofNat']; omega
-    have hN : (UInt8.ofNat (min n 116)).toNat = min n 116 := by
-      simp only [UInt8.toNat_ofNat']; omega
-    rw [readOverflowLoop_eq r src (min n 116) S _ _ hN (by omega), hI,
-      readOverflowStore_clamp r src n i, readOverflowStore_clamp r src (min n 116) i]
-    congr 1
-    omega
-
 /-- The reply's overflow store, from slot `0`, as the loop on bytes: the count
 narrowed to a byte before the four inline registers are taken off, so no
 number is subtracted. -/

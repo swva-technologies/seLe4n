@@ -641,7 +641,7 @@ set_option maxRecDepth 8192
 #check @resumeThreadOnCoreWriteSet
 #check @resumeReadyMidState_confinedToCores
 #check @resumeThreadOnCore_confinedToCores
-#check @resumeThreadOnCore_crossCoreNonInterference
+#check @restartThreadOnCore_crossCoreNonInterference
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbResume_delegates
 #check @SeLe4n.Kernel.syscallDelegates_tcbResume
 #check @crossCoreLiveArmEvidence_syscall_matches
@@ -4698,11 +4698,11 @@ private def runRunQueueComparisonChecks : IO Unit := do
 /-- §5.3  The set-of-cores algebra and its coverage record. -/
 private def runCoreSetAlgebraChecks : IO Unit := do
   IO.println "--- §5.3 the set-of-cores confinement algebra ---"
-  assertBool "forty-three cross-core transitions are covered"
-    (decide (SeLe4n.Kernel.CrossCoreTransition.all.length = 43))
-  assertBool "thirty-one of the forty-three can name a core other than the executing one"
+  assertBool "forty-six cross-core transitions are covered"
+    (decide (SeLe4n.Kernel.CrossCoreTransition.all.length = 46))
+  assertBool "thirty-four of the forty-six can name a core other than the executing one"
     (decide ((SeLe4n.Kernel.CrossCoreTransition.all.filter
-      SeLe4n.Kernel.crossCoreTransitionWritesRemote).length = 31))
+      SeLe4n.Kernel.crossCoreTransitionWritesRemote).length = 34))
   assertBool "…and the wait, the two VSpace arms, the carve, the declassification, the two audit readers, the yield, the Consumed invocation, GetAddress, the buffer change and the timeout-endpoint change are the twelve that cannot"
     ([SeLe4n.Kernel.CrossCoreTransition.notificationWait,
       .vspaceMapDispatch, .vspaceUnmapDispatch,
@@ -4711,9 +4711,9 @@ private def runCoreSetAlgebraChecks : IO Unit := do
       .auditReadDispatch, .auditDrainDispatch, .yieldDispatch,
       .schedContextConsumedDispatch, .pageGetAddressDispatch].all (fun t =>
         decide (SeLe4n.Kernel.crossCoreTransitionWritesRemote t = false)))
-  assertBool "thirty-four of the forty-three are the arms the live syscall dispatch reaches"
+  assertBool "thirty-seven of the forty-six are the arms the live syscall dispatch reaches"
     (decide ((SeLe4n.Kernel.CrossCoreTransition.all.filter
-      SeLe4n.Kernel.crossCoreTransitionIsLiveArm).length = 34))
+      SeLe4n.Kernel.crossCoreTransitionIsLiveArm).length = 37))
   -- WS-SX SX8.3: the UnbindObject invocation's thread path is a live,
   -- delegation-backed arm naming its own syscall, and it writes a remote core:
   -- the core running the unbound thread, whose current slot it clears.
@@ -4841,8 +4841,8 @@ private def runCoreSetAlgebraChecks : IO Unit := do
              ∧ SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointSendDispatch = true
              ∧ (SeLe4n.Kernel.crossCoreLiveArmEvidence .endpointSendDispatch).syscall?
                  = some SeLe4n.Model.SyscallId.send))
-  assertBool "twenty-five live arms are mechanically tied to the dispatch"
-    (decide (SeLe4n.Kernel.crossCoreLiveArmDelegationBacked.length = 26))
+  assertBool "twenty-nine live arms are mechanically tied to the dispatch"
+    (decide (SeLe4n.Kernel.crossCoreLiveArmDelegationBacked.length = 29))
   -- The fourth review round's finding, as a checked fact: the three arms it
   -- named are in the inventory and are all classified as live.
   assertBool "the bound signal, the receive dual and replyRecv are all covered"
@@ -5443,9 +5443,9 @@ private def runPerCoreCoverageChecks : IO Unit := do
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
 private def runEnforcementBoundaryChecks : IO Unit := do
   IO.println "--- §4.7 the per-core enforcement boundary ---"
-  assertBool "70 entries: 56 canonical + 14 cross-core wrappers"
-    (decide (enforcementBoundaryPerCore.length = 70) &&
-     decide (enforcementBoundaryExtended.length = 56) &&
+  assertBool "73 entries: 59 canonical + 14 cross-core wrappers"
+    (decide (enforcementBoundaryPerCore.length = 73) &&
+     decide (enforcementBoundaryExtended.length = 59) &&
      decide (crossCoreEnforcementEntries.length = 14))
   assertBool "every SyscallId is still covered by the extended boundary (single-core half)"
     (enforcementBoundaryPerCoreComplete)

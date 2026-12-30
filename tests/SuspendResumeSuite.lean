@@ -327,12 +327,14 @@ private def restartOfBlockedReceiverCancelsIpc : IO Unit := do
   | .error e => throw <| IO.userError s!"restart of a blocked receiver should succeed, got {repr e}"
 
 /-- A thread blocked on a receive at endpoint 10, its saved program counter
-four bytes past the `SVC` it trapped on (`0x1000`), as `lel_syscall` leaves it. -/
+four bytes past the `SVC` it trapped on (`0x1000`), and its `FaultIP` that
+`SVC`, as `lel_syscall` leaves them. -/
 private def blockedReceiverAtSvc : TCB :=
   let t := mkTcb 1 .Ready
   TCB.setIpcState { t with
     threadState := .BlockedRecv
-    registerContext := { t.registerContext with pc := 0x1004 } } (.blockedOnReceive ⟨10⟩)
+    registerContext := { t.registerContext with pc := 0x1004, faultIp := 0x1000 } }
+    (.blockedOnReceive ⟨10⟩)
 
 /-- SR-020c (WS-SX SX4, seL4's `restart`): **a resume of a blocked thread
 resumes it at its `SVC`**: the cancel through the suspend moves its saved

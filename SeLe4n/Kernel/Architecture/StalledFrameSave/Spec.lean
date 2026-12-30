@@ -55,7 +55,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- **The thread whose registers core `d` holds**: its current thread, else
 the thread its last restore resumed. -/
-def stallHolderOf? (st : SystemState) (d : CoreId) : Option SeLe4n.ThreadId :=
+noncomputable def stallHolderOf? (st : SystemState) (d : CoreId) : Option SeLe4n.ThreadId :=
   match st.scheduler.currentOnCore d with
   | some t => some t
   | none => st.machine.residentOnCore d
@@ -71,7 +71,7 @@ abbrev CaptureKind := UInt64
 instruction (`RegisterFile.faultIp`) when it was taken by a syscall, so the
 thread re-issues the syscall it was waiting to run, as `d`'s own entry would
 (`restartAtSvc`); as it stands otherwise. -/
-def stalledContext (rf : SeLe4n.RegisterFile) (kind : CaptureKind) : SeLe4n.RegisterFile :=
+noncomputable def stalledContext (rf : SeLe4n.RegisterFile) (kind : CaptureKind) : SeLe4n.RegisterFile :=
   if kind = 2 then { rf with pc := rf.faultIp } else rf
 
 /-- **Take `t` off core `d`**: the slot emptied, `d` flagged to choose again,
@@ -108,7 +108,7 @@ noncomputable def saveStalledFrame (st : SystemState) (e d : CoreId) (rf : SeLe4
           { st2 with machine := st2.machine.setResidentOnCore d none }
 
 /-- **A core code**: `0` names no core, `core + 1` names `core`. -/
-def coreOfCode? (code : UInt64) : Option CoreId :=
+noncomputable def coreOfCode? (code : UInt64) : Option CoreId :=
   if h : code ≠ 0 ∧ code.toNat - 1 < Concurrency.numCores then
     some ⟨code.toNat - 1, h.2⟩
   else none

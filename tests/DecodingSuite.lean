@@ -108,7 +108,7 @@ private def rd001_decodeSyscallCodeValid : IO Unit := do
 
 /-- RD-002: decodeSyscallCode — invalid values. -/
 private def rd002_decodeSyscallCodeInvalid : IO Unit := do
-  -- First invalid: 60 (WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
+  -- First invalid: 63 (WS-SX SX74.1 added tcbReadRegisters, tcbWriteRegisters and tcbCopyRegisters at 60 to 62; WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
   -- GetAddress at 58; WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
   -- irqControlGet, irqHandlerSetNotification and irqHandlerClear at 45 to 47, ZA6.29
   -- schedContextYieldTo at 43, ZA6.9
@@ -120,8 +120,8 @@ private def rd002_decodeSyscallCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r60 := decodeSyscallCode 60
-  expect "invalid=60" (isErrEq r60 .invalidSyscallNumber)
+  let r63 := decodeSyscallCode 63
+  expect "invalid=63" (isErrEq r63 .invalidSyscallNumber)
   -- Large value
   let rLarge := decodeSyscallCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
