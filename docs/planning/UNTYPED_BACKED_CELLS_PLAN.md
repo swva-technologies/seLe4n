@@ -437,7 +437,7 @@ either order; each consumes only UC8.1.
 ### UC10 — Page kinds and device untypeds (D1)
 
 - **Split** (measured at `v0.38.16`), in three PRs:
-  - UC10.1 (`vUC10`, landed): tables, roots and pools built in their range.
+  - UC10.1 (`v0.38.20`, landed): tables, roots and pools built in their range.
     The walked page is the range's top page, declared in the HAL range
     header, and `admit_page_zero` admits only the carve's one zero of it.
   - UC10.2: the descriptor array is the walked page itself, so descriptor

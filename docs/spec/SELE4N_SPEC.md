@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.19` (`lakefile.toml`) |
+| **Package version** | `0.38.20` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -8784,7 +8784,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core 1 runs under its address space: the revoke must not return before core
   1 acknowledges its round, and an endpoint carved from the frame's untyped
   after the reset must sit at the frame's page.
-- **Tables and ASID pools are built in their range** (`vUC10`, WS-UC UC10).
+- **Tables and ASID pools are built in their range** (`v0.38.20`, WS-UC UC10).
   A page table, a VSpace root and an ASID pool join `carvesIntoRange`.  A
   table or root takes a 16 KiB range aligned to its size
   (`requiresSizeAlignment`, as seL4 aligns every object to its size): its
