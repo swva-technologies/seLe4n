@@ -224,9 +224,9 @@ and [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md).
 |-----------|-------|
 | **Version** | `0.38.19` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 695,769 across 831 files |
-| **Test Lean LoC** | 84,865 across 66 test suites |
-| **Proved declarations** | 28,268 theorem/lemma declarations (zero sorry/axiom) |
+| **Production Lean LoC** | 709,029 across 857 files |
+| **Test Lean LoC** | 84,943 across 67 test suites |
+| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer and image), `sele4n-lean-runtime` (the freestanding runtime Lean-compiled code links against), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt`; `scripts/rpi5_bench.sh` boots CI's image on a real board |
