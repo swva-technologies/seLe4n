@@ -21192,6 +21192,309 @@ fn bound_declassified_signals(which: &str) -> bool {
     )
 }
 
+/// WS-SX SX69.1: the thread the timeout scenarios bind the image's scheduling
+/// context to, carved into the chain thread's slot and deleted after each run.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_CLIENT_CAP: u64 = CHAIN_TCB_CAP;
+/// The badge the scenarios configure the context with: seL4's timeout fault
+/// message carries the context's badge as its first word.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_BADGE: u64 = 0x55;
+/// The frame the client is running with when its budget runs out, published as
+/// the tick's in-flight frame: its restart after a label-0 reply.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_CLIENT_FRAME: FaultRestart = FaultRestart {
+    pc: 0x40_1000,
+    x0: 0x7101,
+    x1: 0x7102,
+};
+/// The timeout scenarios' setup, unmeasured: the client carved with the boot
+/// endpoint as its fault and timeout handler, at the root task's priority, on
+/// the root task's buffer frame, bound to the image's context configured with a
+/// one-tick budget in a two-tick period (not round robin, so a use-up faults),
+/// and resumed.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_SETUP: [RoundTrip; 8] = [
+    retype(
+        "untyped-retype-timeout-client",
+        UNTYPED_CAP,
+        [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    set_space(
+        "timeout-client-set-space",
+        TIMEOUT_CLIENT_CAP,
+        [ENDPOINT_CAP, CNODE_CAP, VSPACE_CAP],
+        0,
+        ROOT_IPC_BUFFER,
+    ),
+    set_priority(
+        "timeout-client-set-priority",
+        TCB_SET_PRIORITY,
+        TIMEOUT_CLIENT_CAP,
+        PARTNER_PRIORITY,
+        ROOT_IPC_BUFFER,
+    ),
+    cap_argument(
+        "timeout-client-set-timeout-endpoint",
+        TCB_SET_TIMEOUT_ENDPOINT,
+        TIMEOUT_CLIENT_CAP,
+        ENDPOINT_CAP,
+        ROOT_IPC_BUFFER,
+    ),
+    set_ipc_buffer(
+        "timeout-client-ipc-buffer",
+        TIMEOUT_CLIENT_CAP,
+        PARTNER_IPC_BUFFER,
+        ROOT_IPC_BUFFER_FRAME_CAP,
+        ROOT_IPC_BUFFER,
+    ),
+    RoundTrip {
+        msg: [REFILL_BUDGET, REFILL_PERIOD, 0, TIMEOUT_BADGE],
+        ..configure(
+            "timeout-client-configure",
+            ROOT_IPC_BUFFER,
+            SCHED_CONTEXT_CAP,
+            REFILL_BUDGET,
+            REFILL_PERIOD,
+        )
+    },
+    cap_argument(
+        "timeout-client-bind",
+        SCHED_CONTEXT_BIND,
+        SCHED_CONTEXT_CAP,
+        TIMEOUT_CLIENT_CAP,
+        ROOT_IPC_BUFFER,
+    ),
+    invocation("timeout-client-resume", TCB_RESUME, TIMEOUT_CLIENT_CAP, [0; 4]),
+];
+/// The root task's receive on the boot endpoint with its reply object, which
+/// blocks and runs the client; then the client lowers the root task one
+/// priority below itself, so a client the drain wrongly woke would preempt it.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_ROOT_WAITS: [RoundTrip; 2] = [
+    RoundTrip {
+        reply: Some(REPLY_CAP),
+        ..partner_step("timeout-root-receives", RECEIVE, ENDPOINT_CAP, 0, [0, 0], true)
+    },
+    set_priority(
+        "timeout-client-lowers-root",
+        TCB_SET_PRIORITY,
+        ROOT_TCB_CAP,
+        PARTNER_PRIORITY - 1,
+        ROOT_IPC_BUFFER,
+    ),
+];
+/// The root task answers the timeout fault with `ReplyRecv`: label 0 and no
+/// words (seL4's `TimeoutReply` restart), then the receive, which blocks.
+#[cfg(feature = "hw_target")]
+const fn timeout_reply_recv(name: &'static str) -> RoundTrip {
+    RoundTrip {
+        reply: Some(REPLY_CAP),
+        ..partner_step(name, REPLY_RECV, ENDPOINT_CAP, 0, [0, 0], true)
+    }
+}
+/// The teardown, unmeasured: the restarted client restores the root task's
+/// priority, wakes it with a send and suspends itself, and the root task
+/// deletes it (its context unbound by the delete).
+#[cfg(feature = "hw_target")]
+const TIMEOUT_TEARDOWN: [RoundTrip; 4] = [
+    set_priority(
+        "timeout-client-restores-root",
+        TCB_SET_PRIORITY,
+        ROOT_TCB_CAP,
+        PARTNER_PRIORITY,
+        ROOT_IPC_BUFFER,
+    ),
+    partner_step("timeout-client-wakes-root", SEND, ENDPOINT_CAP, 0, [0, 0], false),
+    RoundTrip {
+        blocks: true,
+        ..invocation("timeout-client-suspends", TCB_SUSPEND, TIMEOUT_CLIENT_CAP, [0; 4])
+    },
+    invocation(
+        "timeout-client-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [CHAIN_TCB_SLOT, 0, 0, 0],
+    ),
+];
+/// The root task's `SchedContext_YieldTo` on the used-up context, measured:
+/// it succeeds only while the context is still the client's.  Had the fault
+/// donated it (seL4's `handleTimeout` sends with `canDonate = false`), the
+/// root task would hold it and seL4's yield to oneself is `IllegalOperation`.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_NO_DONATION: RoundTrip = invocation(
+    "timeout-no-donation-yield-to",
+    SCHED_CONTEXT_YIELD_TO,
+    SCHED_CONTEXT_CAP,
+    [0; 4],
+);
+/// `SchedControl_Configure` on the used-up context while it waits on the
+/// release queue, measured: fresh refills, ready now.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_CONFIGURE_QUEUED: RoundTrip = RoundTrip {
+    msg: [REFILL_BUDGET, REFILL_PERIOD, 0, TIMEOUT_BADGE],
+    ..configure(
+        "timeout-configure-queued-context",
+        ROOT_IPC_BUFFER,
+        SCHED_CONTEXT_CAP,
+        REFILL_BUDGET,
+        REFILL_PERIOD,
+    )
+};
+
+/// The registers a timer tick restored, entered with `marker` as the in-flight
+/// frame (the current thread's saved context), measured like
+/// [`heap_allocations_kernel_entry`].
+#[cfg(feature = "hw_target")]
+fn timer_tick_marked(name: &'static str, which: &str, marker: FaultRestart) -> Option<Resumed> {
+    let core = crate::per_cpu::current_core_id_from_tpidr();
+    let mut frame = crate::trap::TrapFrame {
+        gprs: [0; 31],
+        sp_el0: 0,
+        elr_el1: marker.pc,
+        spsr_el1: ROUND_TRIP_SPSR,
+        esr_el1: 0,
+        far_el1: 0,
+        tpidr_el0: 0,
+        reserved: 0,
+    };
+    frame.gprs[0] = marker.x0;
+    frame.gprs[1] = marker.x1;
+    let saved_daif = crate::interrupts::disable_interrupts();
+    let before = own_heap_allocations(core as usize);
+    let restored = {
+        let _in_flight = crate::trap::InFlightFrame::publish(&mut frame);
+        crate::timer::per_core_timer_tick_isr(core);
+        crate::trap::take_restored()
+    };
+    let after = own_heap_allocations(core as usize);
+    crate::interrupts::restore_interrupts(saved_daif);
+    crate::user_translation::install_translation(crate::user_translation::Translation::Kernel);
+    crate::fp_context::set_trap_for_resume(false);
+    let (Some(before), Some(after)) = (before, after) else {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the heap counter could not be read"
+        );
+        return None;
+    };
+    if !restored || after < before {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: resumed no thread, or the counter went back"
+        );
+        return None;
+    }
+    crate::kprintln_fmt!(
+        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: entered, a thread restored"
+    );
+    print_reading(name, core as usize, which, before, after, window_start());
+    let mut regs = [0; 6];
+    regs.copy_from_slice(&frame.gprs[0..6]);
+    Some(Resumed {
+        regs,
+        pc: frame.elr_el1,
+    })
+}
+
+/// The tick that uses the client's budget up, measured: it delivers seL4's
+/// timeout fault to the root task, which is restored holding it — label 5, two
+/// words, the context's badge first, the consumed time second.
+#[cfg(feature = "hw_target")]
+fn timeout_fault_tick(name: &'static str, which: &str) -> bool {
+    let Some(r) = timer_tick_marked(name, which, TIMEOUT_CLIENT_FRAME) else {
+        return false;
+    };
+    let ok = r.regs[1] >> 12 == 5 && r.regs[1] & 0x7f == 2 && r.regs[2] == TIMEOUT_BADGE
+        && r.regs[3] > 0;
+    if !ok {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the root task was not woken with \
+             the timeout fault (x1={:#x} x2={:#x} x3={:#x})",
+            r.regs[1],
+            r.regs[2],
+            r.regs[3]
+        );
+    }
+    ok
+}
+
+/// A tick while the root task holds the faulted client, measured: the root task
+/// keeps the core (it is restored with the frame it was entered with), so the
+/// refill the tick may drain neither woke nor queued the client, which outranks
+/// it.
+#[cfg(feature = "hw_target")]
+fn timeout_held_tick(name: &'static str, which: &str, k: u64) -> bool {
+    let marker = FaultRestart {
+        pc: 0x40_2000 + 4 * k,
+        x0: 0x7201 + k,
+        x1: 0x7301 + k,
+    };
+    let Some(r) = timer_tick_marked(name, which, marker) else {
+        return false;
+    };
+    let ok = r.pc == marker.pc && r.regs[0] == marker.x0 && r.regs[1] == marker.x1;
+    if !ok {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: another thread took the core \
+             (pc={:#x}): the refill woke the client its handler holds",
+            r.pc
+        );
+    }
+    ok
+}
+
+/// **WS-SX SX69.1: seL4-MCS's timeout fault, end to end on the booted image**
+/// (one run; `which` names the first call; the caller masks the timer across
+/// it).  With the partner suspended the root task and the client are core 0's
+/// only threads, so a step that blocks one restores the other.
+///
+/// The first pass: the client runs, the tick that uses its budget up delivers
+/// the timeout fault to the root task waiting with its reply object (the
+/// message checked word by word), the root task's yield to the context shows it
+/// was not donated, three ticks drain the context's refill while the root task
+/// holds the client and none of them wakes it (it outranks the root task, so a
+/// wake would take the core), and the `ReplyRecv` restarts it at once at the
+/// frame it was running with.  The second pass: the same fault, then
+/// `SchedControl_Configure` on the context while it still waits on the release
+/// queue, after which the `ReplyRecv` restarts the client at once; without the
+/// configure its refill would not yet be due and the core would go idle.  The
+/// faults, ticks, yield, configure and replies are measured; setup and
+/// teardown are not.
+#[cfg(feature = "hw_target")]
+fn timeout_faults(which: &str) -> bool {
+    for configure_pass in [false, true] {
+        if !unmeasured_all(&TIMEOUT_SETUP, "the timeout scenario's setup failed")
+            || !unmeasured_all(&TIMEOUT_ROOT_WAITS, "the root task's receive did not run the client")
+        {
+            return false;
+        }
+        let ok = if configure_pass {
+            timeout_fault_tick("timeout-fault-before-configure", which)
+                && heap_allocations_round_trip(&TIMEOUT_CONFIGURE_QUEUED, which) == Some(true)
+                && heap_allocations_round_trip_resuming(
+                    &timeout_reply_recv("timeout-configured-reply-runs-client"),
+                    which,
+                    Some(TIMEOUT_CLIENT_FRAME),
+                ) == Some(true)
+        } else {
+            timeout_fault_tick("timeout-fault-delivered", which)
+                && heap_allocations_round_trip(&TIMEOUT_NO_DONATION, which) == Some(true)
+                && timeout_held_tick("timeout-refill-while-held-0", which, 0)
+                && timeout_held_tick("timeout-refill-while-held-1", which, 1)
+                && timeout_held_tick("timeout-refill-while-held-2", which, 2)
+                && heap_allocations_round_trip_resuming(
+                    &timeout_reply_recv("timeout-reply-runs-client"),
+                    which,
+                    Some(TIMEOUT_CLIENT_FRAME),
+                ) == Some(true)
+        };
+        if !ok || !unmeasured_all(&TIMEOUT_TEARDOWN, "the timeout scenario's teardown failed") {
+            return false;
+        }
+    }
+    true
+}
+
 /// **WS-ZA ZA6.29's two other branches** (added at ZA6.30): the yieldTo
 /// invocation on the context bound to a schedulable partner, issued by the
 /// root task with the timer masked across the whole sequence, so no tick
@@ -22020,7 +22323,8 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         let ok = heap_allocations_round_trip(&DECLASSIFICATION_LOOKUP_REFUSAL, which) == Some(true)
             && heap_allocations_round_trip(&DECLASSIFIED_SIGNAL_LOOKUP_REFUSAL, which)
                 == Some(true)
-            && bound_declassified_signals(which);
+            && bound_declassified_signals(which)
+            && timeout_faults(which);
         crate::interrupts::restore_interrupts(saved);
         if !ok {
             return Some(false);

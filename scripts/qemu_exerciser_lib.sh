@@ -496,6 +496,15 @@ for driver in drivers:
             "asid-control-make-pool-short",
             "delete-asid-control-capability",
             "declassified-signal", "declassified-signal-bound", "declassified-signal-pending",
+            # WS-SX SX69.1: the timeout fault delivered, the context not
+            # donated, three ticks that drain its refill while the handler
+            # holds the thread, the reply that restarts it; then a configure
+            # of the queued context before the reply.
+            "timeout-fault-delivered", "timeout-no-donation-yield-to",
+            "timeout-refill-while-held-0", "timeout-refill-while-held-1",
+            "timeout-refill-while-held-2", "timeout-reply-runs-client",
+            "timeout-fault-before-configure", "timeout-configure-queued-context",
+            "timeout-configured-reply-runs-client",
             "declassified-wait-refused", "bind-upper-notification-refused",
             "sched-context-bind-upper-notification-refused", "sched-context-bind-upper-thread-refused",
             "declassify", "declassify-refused", "declassify-guard-mismatch-refused",
