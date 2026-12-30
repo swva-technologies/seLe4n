@@ -261,8 +261,9 @@ theorem bootLinkSlots_reach {st₀ : SystemState} :
 
 /-- **The boot's capability slots, in boot order**: every configured CNode's
 occupied slots, then the `extra` slots the boot itself filled (the root
-server's, `rootServerSlotRefs`), then every configured thread's three space
-slots, its CSpace and VSpace roots and its buffer.  A CNode slot comes first, so
+server's, `rootServerSlotRefs`), then every configured thread's five space
+slots, its CSpace and VSpace roots, its buffer and its fault and timeout
+handlers.  A CNode slot comes first, so
 a thread's space capability that names what a CNode slot names is derived from
 it — the root task's buffer capability from the root CNode's frame capability,
 as seL4's `create_initial_thread` derives `tcbBuffer` from
@@ -273,7 +274,7 @@ def bootCapabilitySlots (objs : List ObjectEntry) (extra : List SlotRef := []) :
     | _ => []) ++ extra ++
   objs.flatMap (fun e => match e.obj with
     | .tcb _ => [⟨e.id, SeLe4n.Slot.ofNat 0⟩, ⟨e.id, SeLe4n.Slot.ofNat 1⟩, ⟨e.id, SeLe4n.Slot.ofNat 2⟩,
-      ⟨e.id, SeLe4n.Slot.ofNat 3⟩]
+      ⟨e.id, SeLe4n.Slot.ofNat 3⟩, ⟨e.id, SeLe4n.Slot.ofNat 4⟩]
     | _ => [])
 
 /-- **WS-SX SX5.3: the slots the root-server stage fills** (`installRootServer`):
@@ -332,21 +333,15 @@ theorem mem_bootCapabilitySlots {objs : List ObjectEntry} {e : ObjectEntry} (he 
       rw [ho]; exact List.mem_map.mpr ⟨(s, c), CNode.mem_occupiedSlots_of_lookup hc, rfl⟩⟩
   | tcb t =>
     rw [ho] at hs
-    have hl : s.toNat < 4 := by
+    have hl : s.toNat < 5 := by
       simp only [KernelObject.slotCap, TCB.spaceSlotCap] at hs
       split at hs
       · assumption
       · exact absurd rfl hs
     refine .inr ⟨e, he, ?_⟩
     rw [ho]
-    rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3) with h | h | h | h
-    · rw [← SeLe4n.Slot.ofNat_toNat s, h]; exact List.mem_cons_self ..
-    · rw [← SeLe4n.Slot.ofNat_toNat s, h]; exact List.mem_cons_of_mem _ (List.mem_cons_self ..)
-    · rw [← SeLe4n.Slot.ofNat_toNat s, h]
-      exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _ (List.mem_cons_self ..))
-    · rw [← SeLe4n.Slot.ofNat_toNat s, h]
-      exact List.mem_cons_of_mem _ (List.mem_cons_of_mem _
-        (List.mem_cons_of_mem _ (List.mem_cons_self ..)))
+    rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 ∨ s.toNat = 4) with
+      h | h | h | h | h <;> rw [← SeLe4n.Slot.ofNat_toNat s, h] <;> simp
   | _ => rw [ho] at hs; exact absurd rfl hs
 
 /-- Linking a slot keeps every linked slot linked, and links the slot when it

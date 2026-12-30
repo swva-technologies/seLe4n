@@ -9,7 +9,7 @@
 //! `8 · i`** — executed, in both directions, for both contexts.
 //!
 //! The HAL's side of the layout is a pair of constants it `const`-asserts
-//! (`rust/sele4n-hal/src/ffi.rs`: 35 words / 288 bytes for `RegisterFile`, 66
+//! (`rust/sele4n-hal/src/ffi.rs`: 37 words / 304 bytes for `RegisterFile`, 66
 //! words / 536 bytes for `FpContext`); the same numbers are the pins here,
 //! and the object the compiled Lean builds is held to them.  Every word of
 //! every context is distinct, so a word read from the wrong position fails.
@@ -24,7 +24,7 @@
 use sele4n_lean_boundary::lean::Object;
 
 /// `trap::TRAP_FRAME_CONTEXT_WORDS`, the HAL's `RegisterFile` word count.
-const TRAP_CONTEXT_WORDS: usize = 35;
+const TRAP_CONTEXT_WORDS: usize = 37;
 /// `fp_context::FP_CONTEXT_WORDS`, the HAL's `FpContext` word count.
 const FP_CONTEXT_WORDS: usize = 66;
 /// `lean.h`'s object header.
@@ -80,7 +80,7 @@ fn trap_context_round_trips_through_the_kernels_conversions() {
 
 /// Lean → Rust: an object the compiled Lean built (`RegisterFile.ofWords`)
 /// holds word `i` at offset `8 · i`, where the HAL reads it, and is exactly
-/// the HAL's 288 bytes — the direction that needs no object Rust wrote.
+/// the HAL's 304 bytes — the direction that needs no object Rust wrote.
 #[test]
 fn trap_context_the_lean_side_built_reads_at_the_hals_offsets() {
     let seed = 0x5EED_0000_0000_1000;
@@ -157,6 +157,6 @@ fn fp_context_the_lean_side_built_reads_at_the_hals_offsets() {
 fn the_two_contexts_differ_in_size() {
     let trap = Object::trap_context_of_seed(1);
     let fp = Object::fp_context_of_seed(1);
-    assert_eq!(trap.byte_size(), 288);
+    assert_eq!(trap.byte_size(), 304);
     assert_eq!(fp.byte_size(), 536);
 }

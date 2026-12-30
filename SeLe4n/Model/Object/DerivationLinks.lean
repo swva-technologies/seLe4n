@@ -270,6 +270,13 @@ theorem linkBytes_lt {s : SeLe4n.Slot} {rw : Nat} (hs : s.toNat < 2 ^ rw) (f : L
   unfold linkBase slotLinkWords at *
   cases f <;> simp only [LinkField.offset] <;> omega
 
+/-- `linkBytes_lt` for a store of `n` slots, any count: a thread's five. -/
+theorem linkBytes_lt_count {s : SeLe4n.Slot} {n : Nat} (hs : s.toNat < n) (f : LinkField) :
+    8 * (linkBase s f + 1) + 8 ≤ 8 * (slotLinkWords * n) := by
+  have h1 : slotLinkWords * (s.toNat + 1) ≤ slotLinkWords * n := Nat.mul_le_mul_left _ hs
+  unfold linkBase slotLinkWords at *
+  cases f <;> simp only [LinkField.offset] <;> omega
+
 /-- **Writing a link's words** sets that link, for a slot inside the CNode, and
 leaves every other link. -/
 theorem linkAt_setLinkWords (node : CNode) {s : SeLe4n.Slot} (hs : s.toNat < 2 ^ node.radixWidth)

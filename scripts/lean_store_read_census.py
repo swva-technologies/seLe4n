@@ -102,6 +102,10 @@ _TABLE_OPS = {
     "insert": "write",
     "insertNoResize": "write",
     "insertNoResizeImpl": "write",
+    # WS-UC UC9: the cell-taking write a carve stores its region cell with.
+    "insertCellNoResize": "write",
+    "insertCellNoResizeImpl": "write",
+    "insertCellNoResizeCold": "write",
     "modify": "write",
     # `mapValueAt`'s compiled form (`@[csimp]`).
     "mapValueAtImpl": "write",
@@ -137,6 +141,10 @@ _TABLE_OPS = {
     "fits": "other",
     "grownCapacity": "other",
     "grow": "other",
+    # `grow`'s free slots: the slot array with `none` cells appended, and its
+    # push loop.  Constructors over the slots, yielding no object.
+    "appendNones": "other",
+    "appendNonesImpl": "other",
     "invExt": "other",
     "invExtK": "other",
     "size": "other",
@@ -146,11 +154,10 @@ _TABLE_OPS = {
     "slots": "other",
     "capacity": "other",
     "keys": "other",
-    # `ObjectStore`'s other fields beside `slots`: the occupied-slot count, the
-    # capacity word and the proof that the array has that many slots.
-    # Projections, so they yield no object.
+    # `ObjectStore`'s occupied-slot count (the length of its entries, a proof
+    # view), its capacity word and the proof that the array has that many
+    # slots.  They yield no object.
     "count": "other",
-    "countGhost": "other",
     "cap": "other",
     "hCap": "other",
     # ...and the proof that no slot past the id words holds an object, with
@@ -1709,6 +1716,8 @@ WRITE_PRIMITIVE_BODIES = {
         "the object-table insert of `storeFresh` and the compiled `storedState`, out of line so the table is written in place",
     ("SeLe4n/Model/State.lean", "withObjectWritten"):
         "the object-table write over an id with a slot (`insertNoResize`), out of line: the compiled `storeObjectPresent` and the carve's `storedState`",
+    ("SeLe4n/Model/State.lean", "withCellWritten"):
+        "the object-table write of a cell over an id with a slot (`insertCellNoResize`), out of line: the carve's region cell, stored as it is",
     ("SeLe4n/Model/State.lean", "rewriteObjectImpl"):
         "`rewriteObject`'s compiled form (`@[csimp]`): the rewrite written in place (`insertNoResize`)",
     ("SeLe4n/Model/Builder.lean", "createObject"):
@@ -2121,6 +2130,8 @@ INDIRECT_PRIMITIVES = {
     ("SeLe4n/Model/ObjectStore.lean", "erase"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "findsKey"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insert"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertCellNoResize"): 1,
+    ("SeLe4n/Model/ObjectStore.lean", "insertCellNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "insertNoResizeImpl"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "modify"): 1,
     ("SeLe4n/Model/ObjectStore.lean", "slotView"): 1,

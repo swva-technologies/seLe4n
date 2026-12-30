@@ -168,6 +168,127 @@ theorem resumeThreadOnCore_target_quiescent {st : SystemState} {vtid : SeLe4n.Va
       exact P.inactiveQuiescent _ x hx (by rw [hS]; simpa using hIn)
   · cases h
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- The optional suspend of a register operation keeps the records. -/
+theorem RecordsStep.suspendIf (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hInv : st.objects.invExt) :
+    RecordsStep st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact RecordsStep.refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact RecordsStep.suspendThreadOnCore hInv hSus
+  · exact RecordsStep.refl hInv
+
+/-- ...and so does the optional restart. -/
+theorem RecordsStep.restartIf (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hInv : st.objects.invExt) :
+    RecordsStep st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact RecordsStep.refl hInv
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      dsimp only
+      rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
+        hRes | ⟨tcb, -, -, -, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
+      · have S := RecordsStep.retirePendingFaultForResume st vtid.val hInv
+        exact S.trans (RecordsStep.resumeThreadOnCore S.invExt hRes)
+      · have S1 := RecordsStep.restartCancel st vtid tcb hInv
+        have S2 := S1.trans (RecordsStep.retirePendingFaultForResume _ vtid.val S1.invExt)
+        exact S2.trans (RecordsStep.resumeThreadOnCore S2.invExt hRes)
+      · have S1 := RecordsStep.restartCancel st vtid tcb hInv
+        exact S1.trans (RecordsStep.retirePendingFaultForResume _ vtid.val S1.invExt)
+      · exact RecordsStep.refl hInv
+  · exact RecordsStep.refl hInv
+
+/-- A saved-register write keeps the records: no record view reads the registers. -/
+theorem RecordsFrame.writeContext (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (hInv : st.objects.invExt) :
+    RecordsFrame st (Lifecycle.TcbRegisters.writeContext st tid f) :=
+  RecordsFrame.updateTcb st tid hInv fun _ => rfl
+
+/-- The running target's bank written keeps the records. -/
+theorem RecordsFrame.writeRunningBank (st : SystemState) (c : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
+    (hInv : st.objects.invExt) :
+    RecordsFrame st (Lifecycle.TcbRegisters.writeRunningBank st c tid f) :=
+  Lifecycle.TcbRegisters.writeRunningBank_induct (RecordsFrame st) (.refl hInv)
+    ⟨fun _ => rfl, rfl, hInv, rfl⟩
+
+/-- `ReadRegisters`'s reply keeps the records: overflow words recorded, then the
+caller's saved registers. -/
+theorem RecordsFrame.readRegistersReply (st : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) (hInv : st.objects.invExt) :
+    RecordsFrame st (Lifecycle.TcbRegisters.readRegistersReply st caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes st caller src n with
+    h | ⟨t, g, -, h⟩
+  · rw [h]; exact RecordsFrame.refl hInv
+  · rw [h]
+    have F := RecordsFrame.recordPhysicalWrites st
+      (Architecture.overflowDeliveryWrites st t (Lifecycle.TcbRegisters.readOverflowValues src 0 (n - 4)) 0) hInv
+    exact F.trans (RecordsFrame.updateTcb _ caller F.invExt fun _ => rfl)
+
+/-- **The three register operations keep the records.** -/
+theorem RecordsStep.readRegistersOnCore {vtid : SeLe4n.ValidThreadId} {args : ReadRegistersArgs}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    RecordsStep st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  have S := RecordsStep.suspendIf args.suspendSource (vtid := vtid) (c := c) hInv
+  exact S.trans (.of_frame (RecordsFrame.readRegistersReply _ _ _ _ S.invExt))
+
+theorem RecordsStep.writeRegistersOnCore {vtid : SeLe4n.ValidThreadId} {args : WriteRegistersArgs}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    RecordsStep st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  refine RecordsStep.trans (RecordsStep.of_frame (RecordsFrame.writeContext _ _ _ hInv))
+    (RecordsStep.restartIf _ ?_)
+  exact (RecordsFrame.writeContext _ _ _ hInv).invExt
+
+theorem RecordsStep.copyRegistersOnCore {dest src : SeLe4n.ValidThreadId}
+    {args : CopyRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    RecordsStep st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have S1 := RecordsStep.suspendIf args.suspendSource (vtid := src) (c := c) hInv
+  have S2 := S1.trans (RecordsStep.restartIf args.resumeTarget (vtid := dest) (c := c) S1.invExt)
+  have SB := S2.trans (.of_frame (RecordsFrame.writeRunningBank _ c dest.val
+    (fun rf => Architecture.UserContext.copyUserRegisters
+      (Lifecycle.TcbRegisters.contextOf
+        (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+          (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c) src.val)
+      rf args.transferFrame args.transferInteger) S2.invExt))
+  have S3 := SB.trans (.of_frame (RecordsFrame.writeContext _ dest.val
+    (fun rf => Architecture.UserContext.copyUserRegisters
+      (Lifecycle.TcbRegisters.contextOf
+        (Lifecycle.TcbRegisters.restartIf args.resumeTarget
+          (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c) src.val)
+      rf args.transferFrame args.transferInteger) SB.invExt))
+  split
+  · exact S3.trans (.of_frame (RecordsFrame.markReschedulePendingOnCore _ c S3.invExt))
+  · exact S3
+
 /-- **The capability-only dispatch keeps the records on every arm**: the deletes,
 the space set and the handler arms from the reachable bundle they read, the
 resume from the target's quiescence, every other arm from the records alone. -/
@@ -250,17 +371,37 @@ theorem dispatchCapabilityOnly_recordsStage
           simp only [hR] at hStep
           exact RecordsStage.vspaceUnmapFrameCap hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · exact .of_frameK fun hI => RecordsFrame.vspaceUnifyInstructionPage hI hStep
+          exact .of_frameK fun hI => RecordsFrame.cacheFlushStep hI (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          exact .of_frameK fun hI => RecordsFrame.cacheFlushStep hI (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact .of_frameK fun hI => RecordsFrame.pageGetAddressOnCore hI hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -499,6 +640,46 @@ theorem dispatchCapabilityOnly_recordsStage
                     (S1.trans (RecordsStep.retirePendingFaultForResume _ vtid.val S1.invExt)) h
               · exact RecordsStage.refl _
     all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact fun h => RecordsStage.of_step
+          (RecordsStep.readRegistersOnCore (KernelRecords.objects_invExt h) hOp) h
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact fun h => RecordsStage.of_step
+          (RecordsStep.writeRegistersOnCore (KernelRecords.objects_invExt h) hOp) h
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · split at hStep
+        · rename_i hOp; cases hStep
+          exact fun h => RecordsStage.of_step
+            (RecordsStep.copyRegistersOnCore (KernelRecords.objects_invExt h) hOp) h
+        · cases hStep
+    all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -573,6 +754,25 @@ theorem dispatchCapabilityOnly_recordsStage
                   simp only [hSet] at hStep
                   cases hStep
                   exact fun h => setIPCBufferOp_kernelRecordsSound executingCore h hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  exact fun h => setTimeoutEndpoint_kernelRecordsSound executingCore h hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

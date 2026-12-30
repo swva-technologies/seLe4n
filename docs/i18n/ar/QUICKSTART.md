@@ -2,8 +2,7 @@
 
 <div dir="rtl">
 
-هذا الدليل يأخذك من الصفر إلى بناء وتشغيل واختبار نواة seLe4n المصغرة (microkernel).
-seLe4n مكتوب بلغة Lean 4 ويستخدم نظام البناء Lake.
+يأخذك هذا الدليل من حاسوب فارغ إلى نسخة من seLe4n مبنية ومشغّلة ومختبرة. seLe4n نواة مصغّرة (microkernel) مكتوبة بلغة Lean 4 ببراهين تتحقق منها الآلة.
 
 </div>
 
@@ -17,10 +16,17 @@ seLe4n مكتوب بلغة Lean 4 ويستخدم نظام البناء Lake.
 
 <div dir="rtl">
 
-- نظام تشغيل Linux أو macOS (يُفضَّل Ubuntu 22.04+)
-- اتصال بالإنترنت (لتنزيل سلسلة أدوات Lean)
-- `git` مثبّت
-- `bash` الإصدار 4 أو أحدث
+- **نظام التشغيل:** Linux (موصى به) أو macOS أو WSL2 على Windows
+- **Git** وصدفة متوافقة مع **Bash**
+- **اتصال بالإنترنت** لتنزيل سلسلة أدوات Lean
+- **مساحة قرص حرة** لسلسلة الأدوات ولمخرجات البناء تحت `.lake/`
+- **اختياري: rustup**، فقط لحزم Rust ولهدف النواة (`aarch64-unknown-none-softfloat`)
+
+</div>
+
+<div dir="rtl">
+
+> **ملاحظة:** لا حاجة إلى تثبيت Lean مسبقًا. يثبّت سكربت الإعداد elan، ويجلب elan إصدار Lean الذي يسمّيه `lean-toolchain`.
 
 </div>
 
@@ -33,23 +39,38 @@ cd seLe4n
 
 ## الخطوة 2: إعداد البيئة
 
+```bash
+./scripts/setup_lean_env.sh
+```
+
 <div dir="rtl">
 
-يقوم سكريبت الإعداد بتثبيت سلسلة أدوات Lean (عبر `elan`) وتهيئة البيئة:
+يقوم السكربت بما يلي:
+
+</div>
+
+<div dir="rtl">
+
+- يثبّت elan، مدير إصدارات Lean، وإصدار Lean المذكور في `lean-toolchain` (مع Lake)
+- يثبّت خُطاف ما قبل الإيداع في git (`scripts/install_git_hooks.sh`)
+- يثبّت أداتي الاختبار shellcheck وripgrep
+- يثبّت سلسلة أدوات Rust المثبّتة في `rust/rust-toolchain.toml` إن كان `rustup` في `PATH`
+
+</div>
+
+<div dir="rtl">
+
+من دون أدوات الاختبار:
 
 </div>
 
 ```bash
-# إعداد البيئة (تثبيت Lean v4.37.1 عبر elan)
-./scripts/setup_lean_env.sh
-
-# أو بدون تبعيات الاختبار (أسرع)
 ./scripts/setup_lean_env.sh --skip-test-deps
 ```
 
 <div dir="rtl">
 
-بعد تشغيل سكريبت الإعداد، فعِّل بيئة elan في جلسة الطرفية الحالية:
+كل صدفة تشغّل `lake` تحتاج أولًا إلى:
 
 </div>
 
@@ -60,24 +81,23 @@ source ~/.elan/env
 ## الخطوة 3: البناء
 
 ```bash
-# بناء جميع الوحدات
-lake build
-
-# بناء وحدة محددة (مطلوب قبل التثبيت)
-lake build SeLe4n.Kernel.API
+source ~/.elan/env && lake build
 ```
 
 <div dir="rtl">
 
-**ملاحظة مهمة:** الأمر `lake build` (بدون وسيطات) يبني فقط الأهداف المُعرَّفة في `lakefile.lean`.
-للتحقق من أن وحدة محددة تُترجم بنجاح (مثلًا بعد تعديلها)، استخدم:
+يبني `lake build` الأهداف الافتراضية، أي كل ما يبلغه `Main.lean` وملفات الاختبار التنفيذية. يتحقق Lean من كل برهان أثناء البناء، ولا يحوي سطح البراهين أي `sorry` ولا أي `axiom`. يستغرق البناء الأول وقتًا أطول بكثير من عمليات البناء التزايدية التالية.
+
+</div>
+
+<div dir="rtl">
+
+لا يبني `lake build` وحدةً لا تبلغها الأهداف الافتراضية؛ لذلك ابنِ وحدة كل ملف `.lean` باسمها قبل إيداعه:
 
 </div>
 
 ```bash
-lake build <Module.Path>
-# مثال:
-lake build SeLe4n.Kernel.Scheduler.Operations.Core
+lake build SeLe4n.Kernel.Scheduler.Operations
 ```
 
 ## الخطوة 4: تشغيل أداة التتبع (Trace Harness)
@@ -88,20 +108,19 @@ lake exe sele4n
 
 <div dir="rtl">
 
-يُنفذ هذا الأمر أداة التتبع الرئيسية التي تحاكي سيناريوهات النواة وتُخرج تتبعًا (trace) لكل انتقال.
-الخرج المتوقع محفوظ في `tests/fixtures/main_trace_smoke.expected`.
+تمرّر الأداة سيناريوهات عبر النواة: الجدولة والقدرات وIPC ودورة الحياة وتدفق المعلومات. يجب أن تطابق مخرجاتها `tests/fixtures/main_trace_smoke.expected` سطرًا بسطر، ويتحقق المستوى 2 من ذلك.
 
 </div>
 
-## الخطوة 5: التحقق والاختبار
+## الخطوة 5: تشغيل الاختبارات
 
 <div dir="rtl">
 
-seLe4n يستخدم نظام اختبار متدرج (tiered testing). اختر المستوى المناسب:
+الاختبارات مرتبة في مستويات (tiers)؛ يتضمن كل مستوى ما قبله ويتوقف عند أول فشل (يجمع `--continue` كل الإخفاقات).
 
 </div>
 
-### المستوى 0 + 1: النظافة والبناء (الأسرع)
+### المستويان 0–1: النظافة والبناء
 
 ```bash
 ./scripts/test_fast.sh
@@ -109,11 +128,11 @@ seLe4n يستخدم نظام اختبار متدرج (tiered testing). اختر 
 
 <div dir="rtl">
 
-يتحقق من: نظافة الشفرة، ونجاح البناء، وعمق البرهان الدلالي.
+بوابات النظافة (التسمية والإصدارات وروابط الموقع والبديهيات وغيرها) والبناء الكامل لكل المكتبات ومجموعات الاختبار والبوابات.
 
 </div>
 
-### المستوى 0-2: اختبار الدخان (Smoke Test) — الحد الأدنى لطلبات السحب
+### المستويات 0–2: اختبار الدخان (الحد الأدنى قبل أي طلب سحب)
 
 ```bash
 ./scripts/test_smoke.sh
@@ -121,12 +140,11 @@ seLe4n يستخدم نظام اختبار متدرج (tiered testing). اختر 
 
 <div dir="rtl">
 
-يضيف: تحقق التتبع (trace) واختبارات الحالة السلبية (negative-state).
-**هذا هو الحد الأدنى المطلوب قبل فتح أي طلب سحب (PR).**
+يضيف التتبع والحتمية ومجموعة الحالات السلبية واختبارات Rust على المضيف وأوراكل قفل التذاكر وجداول الإقلاع.
 
 </div>
 
-### المستوى 0-3: الاختبار الكامل — مطلوب لتغييرات المبرهنات
+### المستويات 0–3: الاختبار الكامل
 
 ```bash
 ./scripts/test_full.sh
@@ -134,12 +152,11 @@ seLe4n يستخدم نظام اختبار متدرج (tiered testing). اختر 
 
 <div dir="rtl">
 
-يضيف: مراسي سطح الثوابت (invariant surface anchors) والتحقق من صحة تصريحات Lean `#check`.
-**شغِّل هذا عند تغيير أي مبرهنة (theorem) أو ثابت (invariant) أو مرساة وثائق.**
+يضيف مراسي اللامتغيّرات. مطلوب عند تغيير المبرهنات أو اللامتغيّرات أو مراسي المستوى 3.
 
 </div>
 
-### المستوى 0-4: الاختبار الليلي
+### المستويات 0–4: الاختبار الليلي
 
 ```bash
 NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh
@@ -147,101 +164,180 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh
 
 <div dir="rtl">
 
-يشمل اختبارات الحتمية (determinism) الليلية. يُشغَّل عادةً في التكامل المستمر (CI) فقط.
+يضيف قبول SMP تحت QEMU والمرشحين الليليين.
 
 </div>
 
-## تخطيط المصدر
+### Rust وهدف النواة
+
+```bash
+./scripts/test_rust.sh
+./scripts/test_aarch64_cross_build.sh
+```
 
 <div dir="rtl">
 
-فيما يلي نظرة عامة على البنية الرئيسية للمشروع:
+يبني `test_rust.sh` الحزم ويختبرها على المضيف (مع fmt وclippy)، ويبني `test_aarch64_cross_build.sh` للهدف الحقيقي للنواة. شغّل الاثنين بعد أي تغيير تحت `rust/`: فالبناء على المضيف يُسقط كل كتلة `#[cfg(target_arch = "aarch64")]`.
 
 </div>
 
-```
-SeLe4n/
-├── Prelude.lean                 # معرّفات مُنمَّطة (typed identifiers)، موناد KernelM
-├── Machine.lean                 # ملف السجلات (register file)، الذاكرة، المؤقت
-├── Model/
-│   ├── Object.lean              # محور إعادة التصدير: TCB, Endpoint, Notification, CNode
-│   ├── State.lean               # حالة النظام (SystemState) مع مخازن HashMap
-│   ├── IntermediateState.lean   # حالة مرحلة البناء (builder-phase) مع شهود الثوابت
-│   ├── Builder.lean             # عمليات البناء المحافظة على الثوابت
-├── Kernel/
-│   ├── API.lean                 # واجهة النواة العامة الموحدة
-│   ├── Scheduler/               # جدولة RunQueue ذات الأولوية المقسّمة، EDF
-│   ├── Capability/              # عمليات CSpace/CDT + ثوابت
-│   ├── IPC/                     # نظام IPC بطابور مزدوج
-│   ├── Lifecycle/               # إعادة تنميط الكائنات (object retype)
-│   ├── Service/                 # تنسيق الخدمات مع كشف الدورات
-│   ├── Architecture/            # VSpace, VSpaceBackend, فك ترميز السجلات
-│   ├── InformationFlow/         # تسميات أمنية ثنائية البعد، مبرهنات عدم التداخل (NI)
-│   └── CrossSubsystem.lean      # ثوابت عبر الأنظمة الفرعية
-├── Platform/
-│   ├── Contract.lean            # فئة نمطية PlatformBinding (typeclass)
-│   ├── Sim/                     # عقود منصة المحاكاة
-│   ├── RPi5/                    # منصة Raspberry Pi 5 (BCM2712)
-│   └── Boot.lean                # تسلسل الإقلاع
-├── Testing/                     # أداة الاختبار، بنّاء الحالة، الملفات المرجعية
-Main.lean                        # نقطة الدخول التنفيذية
-tests/                           # حزم اختبار: حالة سلبية، تدفق معلومات، تتبع
-```
-
-## تثبيت خُطاف ما قبل التثبيت (Pre-commit Hook)
+## بنية المشروع
 
 <div dir="rtl">
 
-يُنصح بشدة بتثبيت خُطاف ما قبل التثبيت لمنع تثبيت شفرة لا تُترجم أو تحتوي على `sorry`:
+| المسار | المحتوى |
+|---|---|
+| `SeLe4n/Prelude.lean` | معرّفات مُنمَّطة، موناد النواة |
+| `SeLe4n/Machine.lean` | أوليات حالة الآلة |
+| `SeLe4n/Model/` | أنواع الكائنات، حالة النظام، مخزن الكائنات، باني الإقلاع |
+| `SeLe4n/Kernel/Scheduler/` | انتقالات المجدول، طوابير التشغيل لكل أولوية، الحيوية |
+| `SeLe4n/Kernel/SchedContext/` | سياقات الجدولة: الميزانيات وإعادة التعبئة وطوابير الإطلاق |
+| `SeLe4n/Kernel/Capability/` | CSpace: البحث وmint والنسخ والنقل والحذف والإبطال |
+| `SeLe4n/Kernel/IPC/` | IPC نقاط النهاية والإشعارات، حلقات الانتظار، نقل القدرات |
+| `SeLe4n/Kernel/Lifecycle/` | إيقاف الخيوط واستئنافها، retype، التنظيف |
+| `SeLe4n/Kernel/Architecture/` | جداول صفحات ARM64، الاستثناءات، المقاطعات، TLB والذاكرة المخبئية، فك ترميز السجلات واستدعاءات النظام |
+| `SeLe4n/Kernel/InformationFlow/` | وسوم الأمان، الإسقاط، عدم التداخل |
+| `SeLe4n/Kernel/Concurrency/` | الأقفال، نموذج الذاكرة، افتراضات SMP |
+| `SeLe4n/Kernel/API.lean` | واجهة النواة العامة وتوزيع استدعاءات النظام |
+| `SeLe4n/Platform/` | عقد المنصة، الإقلاع، روابط Raspberry Pi 5 و`virt` في QEMU، جسر Lean↔Rust |
+| `SeLe4n/Testing/` | أداة الاختبار وبُناة الحالة |
+| `tests/` | مجموعات اختبار قابلة للتنفيذ ومثبّتات |
+| `rust/` | طبقة عتاد النواة، بيئة تشغيل Lean، حزم فضاء المستخدم |
+
+</div>
+
+<div dir="rtl">
+
+نظام الملفات هو القائمة المرجعية؛ والخريطة الكاملة في [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5.
+
+</div>
+
+### فصل Operations/Invariant
+
+<div dir="rtl">
+
+يفصل كل نظام فرعي في النواة الانتقالات القابلة للتنفيذ (`Operations.lean`) عن براهين حفظها التي تتحقق منها الآلة (`Invariant.lean`). ويجوز أن يكون أي من الملفين عقدةً تستورد فقط وحدات فرعية من مجلد بالاسم نفسه.
+
+</div>
+
+## إعداد المحرر
+
+### VS Code
+
+<div dir="rtl">
+
+1. ثبّت [امتداد Lean 4](https://marketplace.visualstudio.com/items?itemName=leanprover.lean4)
+2. افتح مجلد المشروع في VS Code
+3. يقرأ الامتداد سلسلة الأدوات من `lean-toolchain` ويعرض حالات البرهان في InfoView
+
+</div>
+
+### Neovim
+
+<div dir="rtl">
+
+لمستخدمي Neovim يوجد [lean.nvim](https://github.com/Julian/lean.nvim) بميزات مشابهة.
+
+</div>
+
+## خُطاف ما قبل الإيداع (Pre-commit Hook)
+
+<div dir="rtl">
+
+يثبّت سكربت الإعداد الخطاف. يدويًا، وللتحقق:
 
 </div>
 
 ```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
+./scripts/install_git_hooks.sh
+./scripts/install_git_hooks.sh --check
 ```
 
 <div dir="rtl">
 
-يقوم الخُطاف تلقائيًا بـ:
+الخطاف:
 
 </div>
 
-- بناء كل وحدة `.lean` معدّلة عبر `lake build <Module.Path>`
-- التحقق من عدم وجود `sorry` في المحتوى المُجهَّز
-- منع التثبيت (commit) إذا فشل أي بناء أو وُجد sorry
+<div dir="rtl">
 
-## خريطة قاعدة الشفرة (Codebase Map)
+1. يبني كل وحدة `.lean` مُدرجة بـ `lake build <Module.Path>`
+2. يرفض `sorry` في المحتوى المُدرج
+3. يشغّل بوابة التسمية على **فهرس git** (أدرج أولًا ثم شغّل المستوى 0)
+4. يتحقق من تطابق الإصدارات حين يُدرج ملف يحمل الإصدار
+
+</div>
 
 <div dir="rtl">
 
-الملف `docs/codebase_map.json` (generated) هو الجرد القابل للقراءة آليًا لكل وحدة وتصريح في المشروع. يُغذّي موقع [seLe4n.org](https://github.com/hatter6822/hatter6822.github.io) ويُعدّ مصدر الحقيقة الموحد لمقاييس المشروع.
+لا تتجاوزه أبدًا بـ `--no-verify`.
+
+</div>
+
+## الخطوات التالية
+
+<div dir="rtl">
+
+1. **نظرة عامة** — [README](README.md): المعمارية والحالة الراهنة والمقارنة مع seL4
+2. **سير العمل** — [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md): الأوامر والقواعد وقائمة تحقق طلبات السحب
+3. **الدليل** — [`docs/gitbook/README.md`](../../../docs/gitbook/README.md): المعمارية والبراهين والطريق إلى العتاد
+4. **المساهمة** — [دليل المساهمة](CONTRIBUTING.md)
+
+</div>
+
+## مشكلات شائعة
+
+### تعذّر العثور على `elan` أو `lake`
+
+```bash
+source ~/.elan/env
+```
+
+<div dir="rtl">
+
+أضف هذا السطر إلى `~/.bashrc` أو `~/.zshrc` ليتوفر في كل صدفة جديدة.
+
+</div>
+
+### إصدار Lean خاطئ
+
+```bash
+elan show
+```
+
+<div dir="rtl">
+
+يجب أن تكون سلسلة الأدوات النشطة هي التي يسمّيها `lean-toolchain`. وإن لم تكن:
 
 </div>
 
 ```bash
-# إعادة توليد خريطة قاعدة الشفرة
-./scripts/generate_codebase_map.py --pretty
+elan override set "$(cat lean-toolchain)"
 ```
 
-## المقاييس الحالية
+### فشل البناء بعد تبديل الفرع
 
-| المقياس | القيمة |
-|---------|--------|
-| **الإصدار** | `0.18.6` |
-| **سلسلة أدوات Lean** | `v4.37.1` |
-| **أسطر Lean الإنتاجية** | 55,499 عبر 98 ملفًا |
-| **التصريحات المُبرهَنة** | 1,686 (بدون أي sorry/axiom) |
-| **العتاد المستهدف** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
-
-## الموارد الإضافية
+```bash
+lake clean
+lake build
+```
 
 <div dir="rtl">
 
-- [الملف التعريفي الرئيسي (README)](README.md) — نظرة عامة شاملة على المشروع
-- [دليل المساهمة](CONTRIBUTING.md) — قواعد المساهمة ومتطلبات طلبات السحب
-- [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — سير العمل اليومي المفصّل
-- [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — الدليل الكامل (معمارية، تصميم، براهين)
-- [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — تاريخ تيارات العمل وخارطة الطريق
+يتخلص هذا من مخرجات البناء تحت `.lake/build` ويعيد البناء.
+
+</div>
+
+### هدف Rust مفقود
+
+```bash
+cd rust
+rustup target add aarch64-unknown-none-softfloat
+```
+
+<div dir="rtl">
+
+لا يسري `rust/rust-toolchain.toml` إلا داخل `rust/`؛ شغّل cargo من هناك، ولا تشغّله أبدًا بـ `--manifest-path` من الجذر.
 
 </div>
 
@@ -249,6 +345,6 @@ cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
 
 <div dir="rtl">
 
-هذا المستند مترجم ومُكيَّف من [English DEVELOPMENT.md](../../../docs/DEVELOPMENT.md) و[English README](../../../README.md).
+> هذا المستند ترجمة للبداية السريعة في [README الإنجليزي](../../../README.md#quick-start) ولأجزاء من [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md). عند الاختلاف تُعتمد النسخة الإنجليزية.
 
 </div>

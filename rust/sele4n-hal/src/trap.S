@@ -1,11 +1,11 @@
 // seLe4n ARM64 Trap Entry/Exit Assembly
 //
 // Saves the full CPU context (31 GPRs + SP_EL0 + ELR_EL1 + SPSR_EL1 +
-// TPIDR_EL0) into
+// TPIDR_EL0 + TPIDRRO_EL0, and seL4's FaultIP) into
 // a TrapFrame on the kernel stack, calls the appropriate Rust handler, then
 // restores context and returns via ERET.
 //
-// TrapFrame layout (304 bytes, must match trap.rs TrapFrame):
+// TrapFrame layout (320 bytes, must match trap.rs TrapFrame):
 //   Offset   0: x0-x1   (stp pair)
 //   Offset  16: x2-x3
 //   Offset  32: x4-x5
@@ -29,7 +29,12 @@
 //   Offset 280: FAR_EL1  (AK5-F — snapshot at entry)
 //   Offset 288: TPIDR_EL0 (v0.36.30 — the thread pointer EL0 writes untrapped;
 //               saved and restored so no thread reads another's)
-//   Offset 296: padding (keeps the frame 16-byte aligned)
+//   Offset 296: FaultIP (WS-SX SX74.1 — seL4's restart PC: ELR_EL1 here, as
+//               seL4's traps.S writes it for every entry but an SVC; the
+//               synchronous handler rewinds it to the SVC for a syscall)
+//   Offset 304: TPIDRRO_EL0 (WS-SX SX74.1 — the thread pointer EL0 reads
+//               and cannot write; restored per thread, as seL4 restores it)
+//   Offset 312: padding (keeps the frame 16-byte aligned)
 
 .section .text
 
@@ -40,10 +45,11 @@
 // Post-condition: SP points to TrapFrame base, x0 = SP (frame pointer)
 // =========================================================================
 .macro save_context
-    // Allocate TrapFrame on stack (304 bytes, 16-byte aligned).  AK5-F
+    // Allocate TrapFrame on stack (320 bytes, 16-byte aligned).  AK5-F
     // grew it 272 -> 288 for ESR_EL1 + FAR_EL1; v0.36.30 grew it to 304 for
-    // TPIDR_EL0 and one padding word.
-    sub     sp, sp, #304
+    // TPIDR_EL0 and one padding word; WS-SX SX74.1 to 320 for FaultIP (the
+    // old padding word) and TPIDRRO_EL0.
+    sub     sp, sp, #320
 
     // Save x0-x29 in pairs
     stp     x0,  x1,  [sp, #0]
@@ -69,9 +75,11 @@
     mrs     x0, sp_el0
     str     x0, [sp, #248]
 
-    // Save ELR_EL1 (return address)
+    // Save ELR_EL1 (return address), and the same word as seL4's FaultIP
+    // (WS-SX SX74.1): the restart PC of an interrupt or an exception.
     mrs     x0, elr_el1
     str     x0, [sp, #256]
+    str     x0, [sp, #296]
 
     // Save SPSR_EL1 (saved processor state)
     mrs     x0, spsr_el1
@@ -93,6 +101,12 @@
     mrs     x0, tpidr_el0
     str     x0, [sp, #288]
 
+    // WS-SX SX74.1: Save TPIDRRO_EL0 at offset 304.  EL0 cannot write it, so
+    // this is the value the last restore installed; it is saved so the frame
+    // is the thread's whole context.
+    mrs     x0, tpidrro_el0
+    str     x0, [sp, #304]
+
     // x0 = pointer to TrapFrame (first argument to Rust handler)
     mov     x0, sp
 .endm
@@ -111,6 +125,11 @@
     // v0.36.30: Restore TPIDR_EL0 (offset 288).
     ldr     x0, [sp, #288]
     msr     tpidr_el0, x0
+
+    // WS-SX SX74.1: Restore TPIDRRO_EL0 (offset 304).  FaultIP (offset 296)
+    // is the kernel's word, not a register, and is not restored.
+    ldr     x0, [sp, #304]
+    msr     tpidrro_el0, x0
 
     // Restore SPSR_EL1
     ldr     x0, [sp, #264]
@@ -144,8 +163,8 @@
     ldp     x2,  x3,  [sp, #16]
     ldp     x0,  x1,  [sp, #0]
 
-    // Deallocate TrapFrame — 304 bytes.
-    add     sp, sp, #304
+    // Deallocate TrapFrame — 320 bytes.
+    add     sp, sp, #320
 
     // Return from exception — restores PC from ELR, PSTATE from SPSR
     eret

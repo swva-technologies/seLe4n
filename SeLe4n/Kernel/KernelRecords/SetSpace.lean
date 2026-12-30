@@ -116,6 +116,14 @@ theorem setIPCBufferOp_kernelRecordsSound (ec : Concurrency.CoreId) {st st' : Sy
   exact (RecordsFrame.updateTcb _ vtid.val (KernelRecords.objects_invExt h1) (fun _ => rfl)
     (f := fun t => { t with ipcBuffer := addr })).preserves h1
 
+/-- WS-SX SX68.1: **a timeout-endpoint change carries the records**: it is one
+slot set (`threadSlotSet_kernelRecordsSound`). -/
+theorem setTimeoutEndpoint_kernelRecordsSound (ec : Concurrency.CoreId) {st st' : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {src : CSpaceAddr} (h : st.kernelRecordsSound)
+    (hStep : setTimeoutEndpoint ec st vtid src = .ok st') : st'.kernelRecordsSound := by
+  obtain ⟨t, hT, -, rfl⟩ := setTimeoutEndpoint_ok_perform hStep
+  exact threadSlotSet_kernelRecordsSound ec h hT _ _ _ _ _
+
 /-- **The handler bind carries the records**: the node slot's zombie delete,
 then the copy of a notification capability. -/
 theorem irqHandlerSetNotification_kernelRecordsSound {ec : Concurrency.CoreId} {line : Nat}

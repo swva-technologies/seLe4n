@@ -1264,6 +1264,8 @@ pub fn kernel_alloc(size: usize, align: usize) -> Result<usize, KernelHeapError>
 /// cell.
 pub fn kernel_free(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
+        #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+        crate::carve::note_region_free();
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free(addr))?.map_err(KernelHeapError::Fault)
@@ -1294,6 +1296,8 @@ pub fn kernel_usable_size(addr: usize) -> Result<usize, KernelHeapError> {
 /// cell.
 pub fn kernel_free_small(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
+        #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+        crate::carve::note_region_free();
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free_small(addr))?.map_err(KernelHeapError::Fault)

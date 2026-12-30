@@ -39,9 +39,9 @@ its own TCB — could unmap pages in an address space it had no capability for.
 
 ## The fix
 
-`SeLe4n.Kernel.vspaceCapAuthorizesAsid` requires the capability to name the
-VSpace root that `resolveAsidRoot` yields for the operand ASID, checked in each
-arm before the transition runs.
+Each operation now acts on what its capability names, as in seL4: the map and
+unmap on the frame capability's own record, and the cache maintenance
+(WS-SX SX77.1) on the VSpace root the capability names, with no ASID word.
 
 ## What this suite pins
 
@@ -50,7 +50,7 @@ rights gate, and the new binding — rather than calling the transitions directl
 because the defect lived in dispatch and only dispatch can witness it.
 
 * §1 — surface anchors for the predicate and its fail-closed theorems.
-* §2 — the predicate's own truth table on a real page-table-backed state.
+* §2 — a flush through the caller's own root reaches nothing of the victim's.
 * §3 — `.vspaceUnmap`: invoked on a frame capability, it names no address
   space and removes only the mapping that capability records, so the exploit's
   words reach nothing and the victim mapping is proven still present.
@@ -122,16 +122,10 @@ open SeLe4n.Kernel.Architecture
 -- §1  Surface anchors (Tier-3)
 -- ============================================================================
 
-#check @SeLe4n.Kernel.vspaceCapAuthorizesAsid
-#check @SeLe4n.Kernel.vspaceCapAuthorizesAsid_iff
-#check @SeLe4n.Kernel.vspaceCapAuthorizesAsid_false_of_ne
-#check @SeLe4n.Kernel.vspaceCapAuthorizesAsid_false_of_unbound
-#check @SeLe4n.Kernel.vspaceCapAuthorizesAsid_false_of_not_object
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceMap_unauthorized
-#check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceUnifyInstruction_unauthorized
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceMap_delegates
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceUnmap_delegates
-#check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceUnifyInstruction_delegates
+#check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceFlush_delegates
 #check @SeLe4n.Kernel.resolveVSpaceMapFrame_ok_authorised
 #check @SeLe4n.Kernel.vspaceMapFromFrameCap_ok
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceMap_requires_frame_cap
@@ -248,8 +242,8 @@ private def scenario (cap : Capability) : Option SystemState :=
   | .ok ((), s) => some s
   | .error _    => none
 
-/-- Two-register decode (asid, vaddr) — the `.vspaceUnifyInstruction`
-operand shape, and the words the retired address-space unmap read. -/
+/-- Two-register decode (asid, vaddr) — the words the retired address-space
+unmap and unify read, which no operation reads now. -/
 private def decode2 (sid : SeLe4n.Model.SyscallId) (asid vaddr : Nat) :
     SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat 0
@@ -327,11 +321,6 @@ private def holdsEpoch (st : SystemState) (asid : SeLe4n.ASID)
   | some (rid, _) => SeLe4n.Kernel.Architecture.leafEpochAt st rid vaddr != 0
   | none           => false
 
-private def isIllegalAuthority (r : Except KernelError (Unit × SystemState)) : Bool :=
-  match r with
-  | .error .illegalAuthority => true
-  | _                        => false
-
 /-- A capability of the wrong type (an unrelated TCB capability) is refused on
 its type, `.invalidCapability`, before any right or address-space binding is
 read (spec §8.10.5b). -/
@@ -348,26 +337,32 @@ private def isNoOperationSelected (r : Except KernelError (Unit × SystemState))
   | _                            => false
 
 -- ============================================================================
--- §2  The predicate's truth table on a real page-table-backed state
+-- §2  A cache flush acts on the address space its capability names
 -- ============================================================================
 
+/-- A flush of `[start, stop)`, offsets from the user window's base, on the
+capability at slot 0 — WS-SX SX77.1, seL4's range form. -/
+private def decodeRange (sid : SeLe4n.Model.SyscallId) (start stop : Nat) :
+    SyscallDecodeResult :=
+  { capAddr   := SeLe4n.CPtr.ofNat 0
+  , msgInfo   := { length := 2, extraCaps := 0, label := 0 }
+  , syscallId := sid
+  , msgRegs   := #[SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + start),
+                   SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + stop)] }
+
 private def runPredicateChecks : IO Unit := do
-  IO.println "-- §2 vspaceCapAuthorizesAsid truth table"
-  match scenario victimRootCap with
+  IO.println "-- §2 a flush acts on the root its capability names"
+  -- The attacker's own root names its own address space, where the victim's
+  -- address is unmapped: seL4 answers that with success and nothing done.
+  match scenario ownRootCap with
   | none => assertBool "the scenario builds" false
-  | some st => do
-    assertBool "a cap naming the operand ASID's root AUTHORIZES"
-      (vspaceCapAuthorizesAsid victimRootCap victimAsid st)
-    assertBool "a cap naming a DIFFERENT VSpace root does not"
-      (!(vspaceCapAuthorizesAsid ownRootCap victimAsid st))
-    assertBool "a cap naming an unrelated object (a TCB) does not"
-      (!(vspaceCapAuthorizesAsid unrelatedCap victimAsid st))
-    assertBool "no capability authorizes an UNBOUND ASID (fail-closed)"
-      ([unrelatedCap, ownRootCap, victimRootCap].all
-        fun c => !(vspaceCapAuthorizesAsid c unboundAsid st))
-    assertBool "each root's own cap authorizes its own ASID"
-      (vspaceCapAuthorizesAsid ownRootCap attackerAsid st &&
-       vspaceCapAuthorizesAsid victimRootCap victimAsid st)
+  | some st =>
+    match dispatchSyscallAsCurrent (decodeRange .vspaceCleanInvalidateData 0x40000 0x40040)
+        attacker Concurrency.bootCoreId st with
+    | .error e => assertBool s!"a flush of an address the caller's own space leaves unmapped succeeds (got {repr e})" false
+    | .ok ((), st') =>
+      assertBool "and records nothing: the victim's page is not reached"
+        (SeLe4n.Testing.pendingWrites st' == SeLe4n.Testing.pendingWrites st)
 
 -- ============================================================================
 -- §3  `.vspaceUnmap` — invoked on a frame capability, acting on its own record
@@ -423,8 +418,8 @@ private def runUnmapBindingChecks : IO Unit := do
 -- ============================================================================
 
 private def runUnifyBindingChecks : IO Unit := do
-  IO.println "-- §4 `.vspaceUnifyInstruction` capability binding"
-  let d := decode2 .vspaceUnifyInstruction 7 0x40000
+  IO.println "-- §4 `.vspaceUnifyInstruction` acts only through a VSpace root"
+  let d := decodeRange .vspaceUnifyInstruction 0x40000 0x40040
   match scenario unrelatedCap with
   | none => assertBool "the exploit scenario builds" false
   | some st => do
@@ -436,18 +431,22 @@ private def runUnifyBindingChecks : IO Unit := do
       (match r with
         | .error _ => st.pendingIcacheMaintenance.code == 0
         | .ok ((), st') => st'.pendingIcacheMaintenance.code == 0 &&
-            !(SeLe4n.Testing.pendingWrites st').any fun w => w matches .unifyPage _)
+            !(SeLe4n.Testing.pendingWrites st').any (fun w => w matches .unifyPage _))
   match scenario ownRootCap with
   | none => assertBool "the wrong-root scenario builds" false
   | some st =>
-    assertBool "a cap to the caller's OWN VSpace root is refused for another ASID"
-      (isIllegalAuthority (dispatchSyscallAsCurrent d attacker Concurrency.bootCoreId st))
+    assertBool "a cap to the caller's OWN root unifies nothing of the victim's"
+      (match dispatchSyscallAsCurrent d attacker Concurrency.bootCoreId st with
+        | .ok ((), st') =>
+          !(SeLe4n.Testing.pendingWrites st').any (fun w => w matches .unifyPage _)
+        | .error _ => false)
   match scenario victimRootCap with
-  | none => assertBool "the unbound-ASID scenario builds" false
+  | none => assertBool "the empty-range scenario builds" false
   | some st =>
-    assertBool "an UNBOUND ASID is refused with illegalAuthority (no oracle)"
-      (isIllegalAuthority
-        (dispatchSyscallAsCurrent (decode2 .vspaceUnifyInstruction 9 0x40000) attacker Concurrency.bootCoreId st))
+    assertBool "an empty range is InvalidArgument 1, as in seL4"
+      (match dispatchSyscallAsCurrent (decodeRange .vspaceUnifyInstruction 0x40040 0x40040)
+          attacker Concurrency.bootCoreId st with
+        | .error (.invalidArgument 1) => true | _ => false)
 
 -- ============================================================================
 -- §5  `.vspaceMap` — no mapping is installed into another address space
@@ -1272,9 +1271,10 @@ private def resetClearedPage (before after : SystemState) (page : Nat) : Bool :=
 
 /-- The owner's frame carve into `slotCarved` through the compiled entry, each
 refusal with the state it reports. -/
-private def carveRefusing (child : Nat) (st : SystemState) :
+private def carveRefusing (child : Nat) (st : SystemState) (tag : Nat := frameTag)
+    (slot : Nat := slotCarved) :
     Except (KernelError × SystemState) (Unit × SystemState) :=
-  let c := decodeCarve slotUtRetype frameTag child slotCarved
+  let c := decodeCarve slotUtRetype tag child slot
   SeLe4n.Testing.syscallEntryCompiledRefusing SeLe4n.Kernel.harnessLabelingContext
     Concurrency.bootCoreId
     (SeLe4n.Testing.withDecodedRegisters
@@ -1290,6 +1290,18 @@ private def carveCalls (child : Nat) : Nat → Nat → SystemState → Option (N
     match carveRefusing child st with
     | .ok ((), st') => some (calls + 1, st')
     | .error (.preempted, st') => carveCalls child fuel (calls + 1) st'
+    | .error _ => none
+
+/-- `carveCalls` for an object of kind `tag` into `slot`: a carve over a range a
+reset clears restarts once the reset completes (WS-UC UC9), and the thread
+re-issues it. -/
+private def carveCallsOf (tag child slot : Nat) :
+    Nat → Nat → SystemState → Option (Nat × SystemState)
+  | 0, _, _ => none
+  | fuel + 1, calls, st =>
+    match carveRefusing child st tag slot with
+    | .ok ((), st') => some (calls + 1, st')
+    | .error (.preempted, st') => carveCallsOf tag child slot fuel (calls + 1) st'
     | .error _ => none
 
 /-- The clears a reset makes, from free index `fi` down to `0`: each clear's
@@ -1780,7 +1792,7 @@ private def runAuthorizedChecks : IO Unit := do
   | some st => do
     -- `.vspaceUnifyInstruction` with genuine authority over the victim's
     -- address space.
-    match dispatchSyscallAsCurrent (decode2 .vspaceUnifyInstruction 7 0x40000) attacker Concurrency.bootCoreId st with
+    match dispatchSyscallAsCurrent (decodeRange .vspaceUnifyInstruction 0x40000 0x40040) attacker Concurrency.bootCoreId st with
     | .error _ => assertBool "authorized `.vspaceUnifyInstruction` succeeds" false
     | .ok ((), st') => do
       assertBool "authorized `.vspaceUnifyInstruction` succeeds" true
@@ -2980,8 +2992,8 @@ private def runPassiveRetireChecks : IO Unit := do
             (match cspaceDeleteSlot { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 } st1 with
               | .ok ((), stOld) => storedAt stOld 960 && !recordsChildAt stOld carveUt 960
               | .error _ => false)
-          assertBool s!"the retired {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the retired {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A notification bound to a thread is finalised before it is retired: its
   -- last capability's delete unbinds the thread (seL4's
   -- `unbindMaybeNotification`, `finaliseFinalObject`), and the then quiescent
@@ -3082,8 +3094,8 @@ private def runThreadFinaliseChecks : IO Unit := do
         | .ok st2 => do
           assertBool s!"deleting the {name}'s last capability finalises it and retires it, and nothing below the untyped's capability names it"
             (!storedAt st2 960 && !recordsChildAt st2 carveUt 960 && (st2.getUntyped? carveUt).isSome)
-          assertBool s!"the finalised {name}'s id carves again"
-            ((runAll st2 [decodeCarve slotUtRetype tag 960 12]).toOption.isSome)
+          assertBool s!"the finalised {name}'s id carves again, re-issued after its reset"
+            ((carveCallsOf tag 960 12 4 0 st2).isSome)
   -- A thread bound to a notification is unbound from it (seL4's
   -- `unbindNotification`) before it is retired; the notification stays.
   match runAll carveScenario
@@ -3903,9 +3915,9 @@ private def runZombieDeleteChecks : IO Unit := do
       do
         assertBool "the next carve resets the emptied untyped"
           (carveResets stR slotUtRetype)
-        match runAll stR [decodeCarve slotUtRetype notificationTag 971 12] with
-        | .error e => assertBool s!"carving the notification's id again after the reset succeeds (got {repr e})" false
-        | .ok st2 =>
+        match carveCallsOf notificationTag 971 12 4 0 stR with
+        | none => assertBool "carving the notification's id again, re-issued after the reset, succeeds" false
+        | some (_, st2) =>
           assertBool "a notification carved at the retired id inherits no tag"
             (storedAt st2 971 && !(st2.declassificationTaint ep).contains 3)
   -- A carved thread holding the last capability to a carved CNode, its CSpace

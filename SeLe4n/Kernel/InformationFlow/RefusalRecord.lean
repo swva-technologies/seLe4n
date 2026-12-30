@@ -986,12 +986,16 @@ def refusalSeamClass : SeLe4n.Model.SyscallId → RefusalSeamClass
   | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear => .exempt
   | .tcbSuspend | .tcbResume => .exempt
   | .tcbSetPriority | .tcbSetMCPriority => .exempt
-  | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => .exempt
+  | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield => .exempt
   | .tcbBindNotification | .tcbUnbindNotification => .exempt
   | .mintReplyCap => .exempt
   | .auditRead | .auditDrain => .exempt
   | .asidPoolAssign => .exempt
   | .asidControlMakePool => .exempt
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData => .exempt
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => .exempt
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => .exempt
 
 /-- WS-SM SM9.B.9: the totality anchor.  The *mechanism* is the definition
 itself — an exhaustive match with no wildcard; this theorem is the named

@@ -386,6 +386,17 @@ instance : ToString SyscallId where
     | .tcbUnbindNotification => "tcbUnbindNotification"
     | .mintReplyCap          => "mintReplyCap"
     | .vspaceUnifyInstruction => "vspaceUnifyInstruction"
+    | .vspaceCleanData       => "vspaceCleanData"
+    | .vspaceInvalidateData  => "vspaceInvalidateData"
+    | .vspaceCleanInvalidateData => "vspaceCleanInvalidateData"
+    | .pageCleanData         => "pageCleanData"
+    | .pageInvalidateData    => "pageInvalidateData"
+    | .pageCleanInvalidateData => "pageCleanInvalidateData"
+    | .pageUnifyInstruction  => "pageUnifyInstruction"
+    | .pageGetAddress        => "pageGetAddress"
+    | .tcbReadRegisters      => "tcbReadRegisters"
+    | .tcbWriteRegisters     => "tcbWriteRegisters"
+    | .tcbCopyRegisters      => "tcbCopyRegisters"
     | .declassify            => "declassify"
     | .auditRead             => "auditRead"
     | .auditDrain            => "auditDrain"
@@ -393,6 +404,7 @@ instance : ToString SyscallId where
     | .cspaceRevoke          => "cspaceRevoke"
     | .untypedRetype         => "untypedRetype"
     | .tcbSetSpace           => "tcbSetSpace"
+    | .tcbSetTimeoutEndpoint => "tcbSetTimeoutEndpoint"
     | .pageTableMap          => "pageTableMap"
     | .pageTableUnmap        => "pageTableUnmap"
     | .yield                 => "yield"
@@ -597,7 +609,7 @@ deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceMap
 
 deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.PageMapArgs
 
-deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs
+deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.CacheFlushArgs
 
 deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.NotificationWaitArgs
 

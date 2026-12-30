@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped
+import SeLe4n.Kernel.Lifecycle.Operations.CarveRegion
 
 /-!
 # The carve split into its checks and its writes
@@ -303,16 +304,19 @@ theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n 
   | 10 => AccessRightSet.ofList [.write]
   | _ => kernelObjectRights
 
-/-- `CarveRequest.objectImpl` of the words: the object built with its cells, out of
-line, so the carve's new cells are built here alone. -/
-@[noinline] def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
-    (idx k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
+/-- `CarveRequest.objectImpl` of the words: the object a carve makes, which the
+proofs read.  Since WS-UC UC9 no compiled carve builds it: a kind carved outside
+its range is built by `CarveRequest.objectPageW` and one carved into it by
+`buildCarvedObject`, each proved equal to this (`CarveRequest.objectPageW_eq`,
+`carvedRegionObject_eq_objectW`). -/
+noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
+    (idx : UInt64) (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
   match k with
-  | 0 => .frame (untypedNextFrame ut idx)
-  | 1 => .untyped (untypedNextChild ut idx n)
-  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRoot ut idx)).unshareFresh
-  | 3 => .pageTable (untypedNextPageTable ut idx)
+  | 0 => .frame (untypedNextFrameW ut idx)
+  | 1 => .untyped (untypedNextChildW ut idx n)
+  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRootW ut idx)).unshareFresh
+  | 3 => .pageTable (untypedNextPageTableW ut idx)
   | 4 => (KernelObject.tcb (carvedTcb childId dom core)).unshareFresh
   | 5 => (KernelObject.endpoint (({} : Endpoint))).unshareFresh
   | 6 => (KernelObject.notification ({ state := .idle } : Notification)).unshareFresh
@@ -320,6 +324,76 @@ line, so the carve's new cells are built here alone. -/
   | 8 => .reply (SeLe4n.Kernel.Reply.empty (SeLe4n.ReplyId.ofObjId childId))
   | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
   | _ => .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
+
+/-- WS-UC UC9: **`CarveRequest.objectW` of the kinds carved outside their
+range**: a frame, a child untyped, a VSpace root, a page table and an ASID pool,
+whose records the heap still holds until UC10.  The kinds a carve builds in its
+range (`carvesIntoRange`) are never asked of it; its last arm answers them with
+a frame record, which no carve reads (`CarveRequest.objectPageW_eq`). -/
+@[noinline] def CarveRequest.objectPageW (ut : UntypedObject) (idx : UInt64) (k n : Nat) :
+    KernelObject :=
+  match k with
+  | 1 => .untyped (untypedNextChildW ut idx n)
+  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRootW ut idx)).unshareFresh
+  | 3 => .pageTable (untypedNextPageTableW ut idx)
+  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
+  | _ => .frame (untypedNextFrameW ut idx)
+
+/-- `objectPageW` is `objectW` at every kind carved outside its range. -/
+theorem CarveRequest.objectPageW_eq {k : Nat} (hk : carvesIntoRange k = false)
+    (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) :
+    CarveRequest.objectPageW ut idx k n = CarveRequest.objectW childId ut idx k n dom core := by
+  unfold carvesIntoRange at hk
+  match k, hk with
+  | 0, _ | 1, _ | 2, _ | 3, _ | 10, _ => rfl
+
+/-- The region builder's object is `objectW`'s at every kind carved in its range. -/
+theorem carvedRegionObject_eq_objectW {k : Nat} (hk : carvesIntoRange k = true)
+    (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
+    (core : SeLe4n.Kernel.Concurrency.CoreId) :
+    carvedRegionObject childId k n dom core = some (CarveRequest.objectW childId ut idx k n dom core) := by
+  unfold carvesIntoRange at hk
+  match k, hk with
+  | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => rfl
+  | m + 11, _ => rfl
+
+/-- WS-UC UC9: **the size bits of a carve built in its range**: the range the
+region allocator begins is the carve's own, `2 ^ bits` bytes
+(`CarveRequest.sizeWordW`). -/
+@[inline] def CarveRequest.regionLog2W (k n : Nat) : UInt8 :=
+  match k with
+  | 4 => 11 | 5 => 9 | 6 => 9 | 8 => 9
+  | 7 => UInt8.ofNat (min n maxCSpaceDepth) + 8
+  | _ => UInt8.ofNat n
+
+/-- WS-UC UC9: **the carve's object stored**: a kind carved in its range is
+built there by the region extern, at the base its admission's index word
+places, and its cell stored as it is (`storedCellStateRoom`); any other kind's
+record is built here and stored (`storedStateRoom`).  Both are the store of
+`objectW`'s object (`CarveRequest.storedW_eq`). -/
+@[inline] def CarveRequest.storedW (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
+    (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (st : SystemState) (hRoom : childId.val < st.objects.capacity) : SystemState :=
+  if carvesIntoRange k then
+    storedCellStateRoom childId
+      (buildCarvedObject (ut.regionBase.word + idx) (CarveRequest.regionLog2W k n) childId k n dom
+        core) st hRoom
+  else storedStateRoom childId (CarveRequest.objectPageW ut idx k n) st hRoom
+
+/-- The carve's store is the store of `objectW`'s object. -/
+theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
+    (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
+    (st : SystemState) (hRoom : childId.val < st.objects.capacity) :
+    CarveRequest.storedW childId ut idx k n dom core st hRoom =
+      storedStateRoom childId (CarveRequest.objectW childId ut idx k n dom core) st hRoom := by
+  unfold CarveRequest.storedW
+  cases hk : carvesIntoRange k
+  · simp only [Bool.false_eq_true, ↓reduceIte]
+    rw [CarveRequest.objectPageW_eq hk childId ut idx n dom core]
+  · simp only [↓reduceIte]
+    rw [buildCarvedObject_eq, carvedRegionObject_eq_objectW hk childId ut idx n dom core,
+      storedCellStateRoom_some]
 
 /-- `CarveRequest.scrubAt` of the words. -/
 @[inline] def CarveRequest.scrubAtW (st : SystemState) (base : SeLe4n.PAddr) (isDevice : Bool)
@@ -340,19 +414,158 @@ line, so the carve's new cells are built here alone. -/
           physicalWritesDrained := false }
   | _ => st
 
+-- ============================================================================
+-- The kernel heap a window takes
+-- ============================================================================
+
+/-- **What a window of `count` objects needs of the kernel heap**,
+over-approximated once for all of them: the reserve and `count` carved objects
+(WS-SX SX53.2 part 4: a carved VSpace root is unassigned, so no carve inserts
+an ASID; WS-UC UC6: no carve grows the object store).  It is at least what each
+carve of the window asks (`CarveRequest.heapBytes`), so the heap admits every
+carve of an admitted window. -/
+noncomputable def CarveRequest.windowHeapBytes (req : CarveRequest) (count : Nat) : Nat :=
+  retypeHeapReserveBytes + count * req.objectHeapBytes
+
+/-- `CarveRequest.objectHeapBytes` of the words. -/
+@[inline] def CarveRequest.objectHeapBytesW (k n : Nat) : Nat :=
+  match k with
+  | 2 => carvedVSpaceRootHeapBytes
+  -- `carvedPageTableHeapBytes` (`carvedPageTableHeapBytes_eq`), as a literal
+  | 3 => 13312
+  | 4 => carvedTcbHeapBytes
+  | 7 => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+  | 10 => carvedAsidPoolHeapBytes
+  | _ => carvedObjectHeapBytes
+
+/-- `CarveRequest.windowHeapBytes` of the words. -/
+@[inline] def CarveRequest.windowHeapBytesW (k n count : Nat) : Nat :=
+  retypeHeapReserveBytes + count * CarveRequest.objectHeapBytesW k n
+
+theorem CarveRequest.windowHeapBytesW_eq (k n count : Nat)
+    (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
+    CarveRequest.windowHeapBytesW k n count =
+      (CarveRequest.ofWords k n dom core).windowHeapBytes count := by
+  match k with
+  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
+  | _ + 11 => rfl
+
+/-- **`CarveRequest.objectHeapBytesW` as a word**, for every kind but a CNode
+of `56` radix bits or more, whose bytes (`256 * 2 ^ 56` and up) no word holds
+(`objectHeapWordW_toNat`). -/
+@[inline] def CarveRequest.objectHeapWordW (k n : Nat) : UInt64 :=
+  match k with
+  | 2 => 17408
+  | 3 => 13312
+  | 4 => 8192
+  | 7 => (1024 : UInt64) + ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64)
+  | 10 => 10240
+  | _ => 1024
+
+/-- The word is the kind's bytes wherever it holds them. -/
+theorem CarveRequest.objectHeapWordW_toNat (k n : Nat) (h : k = 7 → min n maxCSpaceDepth < 56) :
+    (CarveRequest.objectHeapWordW k n).toNat = CarveRequest.objectHeapBytesW k n := by
+  match k with
+  | 0 | 1 | 5 | 6 | 8 | 9 => rfl
+  | 2 | 3 | 4 | 10 => rfl
+  | _ + 11 => rfl
+  | 7 =>
+    have hm := h rfl
+    have hr : (min n maxCSpaceDepth).toUInt64.toNat = min n maxCSpaceDepth := by
+      rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+    have hp : 2 ^ min n maxCSpaceDepth ≤ 2 ^ 55 := Nat.pow_le_pow_right (by decide) (by omega)
+    have hs : ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64).toNat =
+        256 * 2 ^ min n maxCSpaceDepth := by
+      rw [UInt64.toNat_shiftLeft, hr, Nat.mod_eq_of_lt (a := min n maxCSpaceDepth) (by omega),
+        Nat.shiftLeft_eq]
+      show 256 * 2 ^ min n maxCSpaceDepth % 2 ^ 64 = _
+      exact Nat.mod_eq_of_lt (by omega)
+    show ((1024 : UInt64) + ((256 : UInt64) <<< (min n maxCSpaceDepth).toUInt64)).toNat =
+      carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+    rw [UInt64.toNat_add, hs]
+    show (1024 + 256 * 2 ^ min n maxCSpaceDepth) % 2 ^ 64 = 1024 + 256 * 2 ^ min n maxCSpaceDepth
+    exact Nat.mod_eq_of_lt (by omega)
+
+/-- A CNode of `56` radix bits or more asks more bytes than a word holds. -/
+theorem CarveRequest.objectHeapBytesW_large (n : Nat) (h : ¬ min n maxCSpaceDepth < 56) :
+    2 ^ 64 ≤ CarveRequest.objectHeapBytesW 7 n := by
+  show 2 ^ 64 ≤ carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
+  have hp : 2 ^ 56 ≤ 2 ^ min n maxCSpaceDepth := Nat.pow_le_pow_right (by decide) (by omega)
+  unfold carvedObjectHeapBytes cnodeSlotHeapBytes; omega
+
+/-- **Does the heap's free word hold a window of `count` objects?**
+(`CarveRequest.windowHeapBytesW` against `free`), answered in words so it makes
+no number: the reserve first, then the objects as a quotient of what is left,
+so no product is formed, and a CNode too large for a word's bytes refused
+(`windowHeapFitsW_eq`). -/
+@[inline] def CarveRequest.windowHeapFitsW (k n count : Nat) (free : UInt64) : Bool :=
+  decide (count < 2 ^ 64) && 65536 ≤ free &&
+    (count == 0 ||
+      ((k != 7 || decide (min n maxCSpaceDepth < 56)) &&
+        CarveRequest.objectHeapWordW k n ≤ (free - 65536) / UInt64.ofNat count))
+
+/-- Every kind asks at least one byte. -/
+theorem CarveRequest.objectHeapBytesW_pos (k n : Nat) : 1 ≤ CarveRequest.objectHeapBytesW k n := by
+  match k with
+  | 2 => show 1 ≤ carvedVSpaceRootHeapBytes; decide
+  | 3 => show 1 ≤ 13312; decide
+  | 4 => show 1 ≤ carvedTcbHeapBytes; decide
+  | 10 => show 1 ≤ carvedAsidPoolHeapBytes; decide
+  | 0 | 1 | 5 | 6 | 8 | 9 => show 1 ≤ carvedObjectHeapBytes; decide
+  | _ + 11 => show 1 ≤ carvedObjectHeapBytes; decide
+  | 7 => show 1 ≤ carvedObjectHeapBytes + _; unfold carvedObjectHeapBytes; omega
+
+/-- The word answer is the heap's comparison. -/
+theorem CarveRequest.windowHeapFitsW_eq (k n count : Nat) (free : UInt64) :
+    CarveRequest.windowHeapFitsW k n count free =
+      decide (CarveRequest.windowHeapBytesW k n count ≤ free.toNat) := by
+  have hF := free.toNat_lt
+  have hP := CarveRequest.objectHeapBytesW_pos k n
+  unfold CarveRequest.windowHeapFitsW CarveRequest.windowHeapBytesW
+  have hR : retypeHeapReserveBytes = 65536 := rfl
+  rw [hR]
+  by_cases hc : count < 2 ^ 64
+  · have hcN : (UInt64.ofNat count).toNat = count := by
+      rw [UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt hc
+    simp only [hc, decide_true, Bool.true_and]
+    by_cases hr : (65536 : UInt64) ≤ free
+    · have hr' : 65536 ≤ free.toNat := UInt64.le_iff_toNat_le.mp hr
+      have hsub : (free - 65536).toNat = free.toNat - 65536 := UInt64.toNat_sub_of_le _ _ hr
+      simp only [hr, decide_true, Bool.true_and]
+      by_cases h0 : count = 0
+      · subst h0; simp; omega
+      · have h0' : (count == 0) = false := by simpa using h0
+        rw [h0', Bool.false_or]
+        by_cases hK : k = 7 → min n maxCSpaceDepth < 56
+        · have hO := CarveRequest.objectHeapWordW_toNat k n hK
+          have hk : (k != 7 || decide (min n maxCSpaceDepth < 56)) = true := by
+            by_cases h7 : k = 7
+            · simp [h7, hK h7]
+            · simp [h7]
+          rw [hk, Bool.true_and, decide_eq_decide, UInt64.le_iff_toNat_le, UInt64.toNat_div, hsub,
+            hcN, hO, Nat.le_div_iff_mul_le (by omega), Nat.mul_comm]
+          omega
+        · have h7 : k = 7 := Classical.byContradiction fun h => hK (fun h' => absurd h' h)
+          have hm : ¬ min n maxCSpaceDepth < 56 := fun h => hK (fun _ => h)
+          subst h7
+          simp only [bne_self_eq_false, hm, decide_false, Bool.or_false, Bool.false_and]
+          symm; rw [decide_eq_false_iff_not]
+          have hL := CarveRequest.objectHeapBytesW_large n hm
+          have : CarveRequest.objectHeapBytesW 7 n ≤ count * CarveRequest.objectHeapBytesW 7 n :=
+            Nat.le_mul_of_pos_left _ (by omega)
+          omega
+    · have hr' : ¬ 65536 ≤ free.toNat := fun h => hr (UInt64.le_iff_toNat_le.mpr h)
+      simp only [hr, decide_false, Bool.false_and]
+      symm; rw [decide_eq_false_iff_not]; omega
+  · simp only [hc, decide_false, Bool.false_and]
+    symm; rw [decide_eq_false_iff_not]
+    have : count ≤ count * CarveRequest.objectHeapBytesW k n := Nat.le_mul_of_pos_right _ hP
+    omega
+
 /-- `CarveRequest.heapAdmitted` of the words. -/
 @[inline] def CarveRequest.heapAdmittedW (st : SystemState) (childId : SeLe4n.ObjId) (k n : Nat) :
     Bool :=
-  decide (retypeHeapReserveBytes +
-      (match k with
-       | 2 => carvedVSpaceRootHeapBytes
-       -- `carvedPageTableHeapBytes` (`carvedPageTableHeapBytes_eq`), as a literal
-       | 3 => 13312
-       | 4 => carvedTcbHeapBytes
-       | 7 => carvedObjectHeapBytes + cnodeSlotHeapBytes * 2 ^ (min n maxCSpaceDepth)
-       | 10 => carvedAsidPoolHeapBytes
-       | _ => carvedObjectHeapBytes)
-      ≤ st.machine.kernelHeapFreeBytes) && st.objects.fits childId
+  CarveRequest.windowHeapFitsW k n 1 st.machine.kernelHeapFreeBytes && st.objects.fits childId
 
 section CarveWords
 variable (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
@@ -370,12 +583,16 @@ theorem CarveRequest.sizeW_eq :
   | _ + 11 => rfl
 
 theorem CarveRequest.objectW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject)
-    (idx : Nat) :
+    (idx : UInt64) :
     CarveRequest.objectW childId ut idx k n dom core =
-      (CarveRequest.ofWords k n dom core).object childId ut idx := by
+      (CarveRequest.ofWords k n dom core).object childId ut idx.toNat := by
   rw [CarveRequest.object_eq_impl]
   match k with
-  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
+  | 0 => show KernelObject.frame _ = _; rw [untypedNextFrameW_eq]; rfl
+  | 1 => show KernelObject.untyped _ = _; rw [untypedNextChildW_eq]; rfl
+  | 2 => show (KernelObject.vspaceRoot _).unshareFresh = _; rw [untypedNextVSpaceRootW_eq]; rfl
+  | 3 => show KernelObject.pageTable _ = _; rw [untypedNextPageTableW_eq]; rfl
+  | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
   | _ + 11 => rfl
 
 theorem CarveRequest.scrubAtW_eq (st : SystemState) (base : SeLe4n.PAddr) (isDevice : Bool) :
@@ -427,20 +644,26 @@ theorem CarveRequest.storeCapW_eq (st : SystemState) (cnode : SeLe4n.ObjId)
 theorem CarveRequest.heapAdmittedW_eq (st : SystemState) (childId : SeLe4n.ObjId) :
     CarveRequest.heapAdmittedW st childId k n =
       (CarveRequest.ofWords k n dom core).heapAdmitted st childId := by
-  match k with
-  | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 => rfl
-  | _ + 11 => rfl
+  unfold CarveRequest.heapAdmittedW CarveRequest.heapAdmitted
+  rw [CarveRequest.windowHeapFitsW_eq, CarveRequest.windowHeapBytesW_eq k n 1 dom core]
+  unfold CarveRequest.windowHeapBytes CarveRequest.heapBytes
+  rw [Nat.one_mul]
 
 end CarveWords
 
 /-- **`untypedRetypePerformWords` read off the request's words**, so no request
 is built: the compiled carve's writes.  WS-UC UC6: the child's id has a slot
 (`hRoom`, from the carve's admission, `untypedRetypeAdmittedCode_room`), so the
-object is stored without growing the store (`storedStateRoom`). -/
+object is stored without growing the store (`storedStateRoom`).  WS-UC UC9:
+the carve's aligned index `idxW` is the word its admission returned
+(`untypedRetypeAdmittedIndexW`), not one recomputed here, so every write the
+carve makes at its range, the region build's included, depends on the
+admission's result as data. -/
 def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
     (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot) (childId : SeLe4n.ObjId)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (st : SystemState) (hRoom : childId.val < st.objects.capacity) : SystemState :=
+    (idxW : UInt64) (st : SystemState) (hRoom : childId.val < st.objects.capacity) :
+    SystemState :=
   match SystemState.lookupSlotCap st ⟨srcCnode, srcSlot⟩ with
   | some utCap =>
     match utCap.target with
@@ -452,13 +675,10 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
         -- (`CarveRequest.sizeWordW_toNat`, `alignedCarveIndexWord_toNat`).
         let sizeW := CarveRequest.sizeWordW k n
         let size := sizeW.toNat
-        let idxW := alignedCarveIndexAt (CarveRequest.objectTypeW k) sizeW ut
-          (retypeFreeIndexWord st ⟨srcCnode, srcSlot⟩ utCap)
         let idx := idxW.toNat
-        let newObj := CarveRequest.objectW childId ut idx k n dom core
-        let base := (untypedNextFrame ut idx).base
+        let base := (untypedNextFrameW ut idxW).base
         let isDevice := ut.isDevice
-        let st2 := storedStateRoom childId newObj st hRoom
+        let st2 := CarveRequest.storedW childId ut idxW k n dom core st hRoom
         let st3 := st2.storeCNodeWith srcCnode
           (·.setFreeIndexCellsWord srcSlot (idxW + sizeW))
         ((CarveRequest.storeCapW (CarveRequest.scrubAtW st3 base isDevice k) dstCnode dstSlot
@@ -497,6 +717,123 @@ theorem untypedRetypeAdmittedCode_room {st : SystemState} {src dst : CSpaceAddr}
   unfold SeLe4n.Model.ObjectStore.fits at this
   simpa [SeLe4n.Model.ObjectStore.capacity] using this
 
+/-- WS-UC UC9: **the carve's aligned index word**, read off the state as the
+carve reads it: the free index of the authority capability rounded up to the
+object's boundary (`alignedCarveIndexAt`). -/
+@[inline] def untypedRetypeIndexW (st : SystemState) (src : CSpaceAddr) (k n : Nat) : UInt64 :=
+  match SystemState.lookupSlotCap st src with
+  | some utCap =>
+    match utCap.target with
+    | .object untypedId =>
+      match st.getUntyped? untypedId with
+      | some ut => alignedCarveIndexAt (CarveRequest.objectTypeW k) (CarveRequest.sizeWordW k n) ut
+          (retypeFreeIndexWord st src utCap)
+      | none => 0
+    | _ => 0
+  | none => 0
+
+/-- WS-UC UC9: the admission word of a refused carve.  No aligned index is this
+word (`untypedRetypeIndexW_ne_refused`): an admitted carve ends inside its
+untyped, whose size is a word. -/
+def carveRefusedIndex : UInt64 := 0xFFFFFFFFFFFFFFFF
+
+/-- A carve that fits starts below the last word. -/
+theorem carveFits_aligned_ne_refused {ty : KernelObjectType} {size : Nat} {ut : UntypedObject}
+    {idx : UInt64} (h : carveFits ty size 1 ut idx = true) :
+    alignedCarveIndexAt ty (UInt64.ofNat size) ut idx ≠ carveRefusedIndex := by
+  unfold carveFits at h
+  simp only [Bool.and_eq_true, decide_eq_true_eq, bne_iff_ne, ne_eq] at h
+  obtain ⟨⟨-, -⟩, ⟨⟨⟨⟨hs0, -⟩, hir⟩, hpr⟩, hc⟩⟩ := h
+  unfold alignedCarveIndexAt carveRefusedIndex
+  generalize carvePadWord ut.regionBase.word idx (carveAlignmentWord ty (UInt64.ofNat size)) = p at *
+  generalize UInt64.ofNat size = s at *
+  generalize ut.regionSizeWord = r at *
+  have hs : 0 < s.toNat := by
+    have : s.toNat ≠ 0 := fun e => hs0 (UInt64.toNat_inj.mp (by simpa using e))
+    omega
+  have hir' := UInt64.le_iff_toNat_le.mp hir
+  have hpr' := UInt64.le_iff_toNat_le.mp hpr
+  rw [UInt64.toNat_sub_of_le _ _ hir] at hpr'
+  have hc' := UInt64.le_iff_toNat_le.mp hc
+  rw [UInt64.toNat_div, UInt64.toNat_sub_of_le _ _ hpr, UInt64.toNat_sub_of_le _ _ hir,
+    UInt64.toNat_ofNat'] at hc'
+  have hge : s.toNat ≤ r.toNat - idx.toNat - p.toNat := by
+    have := (Nat.le_div_iff_mul_le hs).mp (by simpa using hc')
+    omega
+  intro e
+  have e' := congrArg UInt64.toNat e
+  rw [UInt64.toNat_add] at e'
+  have hr : r.toNat < 2 ^ 64 := r.toNat_lt
+  simp at e'
+  omega
+
+/-- An admitted carve's index word is no refusal. -/
+theorem untypedRetypeIndexW_ne_refused {st : SystemState} {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {k n : Nat}
+    (h : untypedRetypeAdmittedCode st src dst childId k n = true) :
+    untypedRetypeIndexW st src k n ≠ carveRefusedIndex := by
+  unfold untypedRetypeAdmittedCode at h
+  unfold untypedRetypeIndexW
+  cases hL : SystemState.lookupSlotCap st src with
+  | none => rw [hL] at h; simp at h
+  | some utCap =>
+    rw [hL] at h
+    cases hT : utCap.target with
+    | object untypedId =>
+      cases hU : st.getUntyped? untypedId with
+      | none => simp [hT, hU] at h
+      | some ut =>
+        simp only [hT, hU, Bool.and_eq_true] at h
+        have hFit := h.2.2
+        rw [untypedStageAdmittedW_size _ _ _ _ _ _ _ _ _ _ _
+          (CarveRequest.sizeFitsW_eq _ _) CarveRequest.sizeWordW_eq_ofNat] at hFit
+        unfold untypedStageAdmitted at hFit
+        simp only [Bool.and_eq_true] at hFit
+        simp only [hT, hU, CarveRequest.sizeWordW_eq_ofNat (carveFits_size_lt hFit.2)]
+        exact carveFits_aligned_ne_refused hFit.2
+    | _ => simp [hT] at h
+
+/-- WS-UC UC9: **the carve's admission as its index word**: the aligned index
+where the carve is admitted, `carveRefusedIndex` where it is refused.  Out of
+line, so the carve's writes take the word it returns as data: an index
+the compiler can neither fold nor move above the test that produced it.  It
+takes the slots' words, so a caller that names them builds no address. -/
+@[noinline] def untypedRetypeAdmittedIndexWords (st : SystemState) (srcCnode : SeLe4n.ObjId)
+    (srcSlot : SeLe4n.Slot) (dstCnode : SeLe4n.ObjId) (dstSlot : SeLe4n.Slot)
+    (childId : SeLe4n.ObjId) (k n : Nat) : UInt64 :=
+  if untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ childId k n then
+    untypedRetypeIndexW st ⟨srcCnode, srcSlot⟩ k n
+  else carveRefusedIndex
+
+/-- `untypedRetypeAdmittedIndexWords` of two slot addresses. -/
+@[inline] def untypedRetypeAdmittedIndexW (st : SystemState) (src dst : CSpaceAddr)
+    (childId : SeLe4n.ObjId) (k n : Nat) : UInt64 :=
+  untypedRetypeAdmittedIndexWords st src.cnode src.slot dst.cnode dst.slot childId k n
+
+/-- The index word unfolded to the admission's test. -/
+theorem untypedRetypeAdmittedIndexW_eq_ite (st : SystemState) (src dst : CSpaceAddr)
+    (childId : SeLe4n.ObjId) (k n : Nat) :
+    untypedRetypeAdmittedIndexW st src dst childId k n =
+      if untypedRetypeAdmittedCode st src dst childId k n then untypedRetypeIndexW st src k n
+      else carveRefusedIndex := rfl
+
+/-- The index word is no refusal exactly where the carve is admitted. -/
+theorem untypedRetypeAdmittedIndexW_ne_iff (st : SystemState) (src dst : CSpaceAddr)
+    (childId : SeLe4n.ObjId) (k n : Nat) :
+    untypedRetypeAdmittedIndexW st src dst childId k n ≠ carveRefusedIndex ↔
+      untypedRetypeAdmittedCode st src dst childId k n = true := by
+  rw [untypedRetypeAdmittedIndexW_eq_ite]
+  by_cases h : untypedRetypeAdmittedCode st src dst childId k n = true
+  · rw [ite_eq_left h]; exact ⟨fun _ => h, fun _ => untypedRetypeIndexW_ne_refused h⟩
+  · rw [ite_eq_right h]; exact ⟨fun hne => absurd rfl hne, fun h' => absurd h' h⟩
+
+/-- An admitted carve's index word is its aligned index. -/
+theorem untypedRetypeAdmittedIndexW_of_admitted {st : SystemState} {src dst : CSpaceAddr}
+    {childId : SeLe4n.ObjId} {k n : Nat}
+    (h : untypedRetypeAdmittedCode st src dst childId k n = true) :
+    untypedRetypeAdmittedIndexW st src dst childId k n = untypedRetypeIndexW st src k n := by
+  rw [untypedRetypeAdmittedIndexW_eq_ite, ite_eq_left h]
+
 theorem untypedRetypeAdmittedCode_eq (st : SystemState) (src dst : CSpaceAddr)
     (childId : SeLe4n.ObjId) (dom0 : SeLe4n.DomainId) (core0 : SeLe4n.Kernel.Concurrency.CoreId)
     (req : CarveRequest) :
@@ -525,12 +862,13 @@ theorem untypedRetypePerformCode_eq_words (srcCnode : SeLe4n.ObjId) (srcSlot : S
     (st : SystemState)
     (hAdm : untypedRetypeAdmittedCode st ⟨srcCnode, srcSlot⟩ ⟨dstCnode, dstSlot⟩ childId k n
       = true) :
-    untypedRetypePerformCode srcCnode srcSlot dstCnode dstSlot childId k n dom core st
+    untypedRetypePerformCode srcCnode srcSlot dstCnode dstSlot childId k n dom core
+        (untypedRetypeIndexW st ⟨srcCnode, srcSlot⟩ k n) st
         (untypedRetypeAdmittedCode_room hAdm) =
       untypedRetypePerformWords srcCnode srcSlot dstCnode dstSlot childId
         (CarveRequest.ofWords k n dom core) st := by
-  unfold untypedRetypePerformCode untypedRetypePerformWords
-  simp only [← storedState_eq_room]
+  unfold untypedRetypePerformCode untypedRetypePerformWords untypedRetypeIndexW
+  simp only [CarveRequest.storedW_eq, ← storedState_eq_room]
   unfold untypedRetypeAdmittedCode at hAdm
   cases hL : SystemState.lookupSlotCap st ⟨srcCnode, srcSlot⟩ with
   | none => rfl
@@ -567,7 +905,8 @@ theorem untypedRetypePerformCode_eq_words (srcCnode : SeLe4n.ObjId) (srcSlot : S
           rw [CNode.setFreeIndexCells_eq_word, UInt64.ofNat_add, ← hIdxW, UInt64.ofNat_toNat, hW]
         simp only [hT, hU, hIdxW, hSz, hF, CarveRequest.storeCapW_eq, CarveRequest.carveIndex,
           ← CarveRequest.objectTypeW_eq k n dom core,
-          ← CarveRequest.sizeW_eq k n dom core, ← CarveRequest.objectW_eq k n dom core,
+          ← CarveRequest.sizeW_eq k n dom core, CarveRequest.objectW_eq k n dom core,
+          untypedNextFrameW_eq,
           ← CarveRequest.scrubAtW_eq k n dom core, ← CarveRequest.insertCapW_eq k n dom core]
     | _ => simp only [hT]
 
@@ -578,7 +917,8 @@ theorem untypedRetypePerformCode_eq (src dst : CSpaceAddr) (childId : SeLe4n.Obj
     (req : CarveRequest) (st : SystemState)
     (hAdm : untypedRetypeAdmittedAt st src dst childId req = true) :
     untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId req.kindWord
-        req.sizeWord (req.domainWord dom0) (req.coreWord core0) st
+        req.sizeWord (req.domainWord dom0) (req.coreWord core0)
+        (untypedRetypeIndexW st src req.kindWord req.sizeWord) st
         (untypedRetypeAdmittedCode_room
           (by rw [untypedRetypeAdmittedCode_eq st src dst childId dom0 core0 req]; exact hAdm)) =
       untypedRetypePerformAt src dst childId req st := by
@@ -624,10 +964,12 @@ below are never read. -/
 noncomputable def untypedRetypeObjectCode (src : CSpaceAddr) (childId : SeLe4n.ObjId)
     (dst : CSpaceAddr) (req : CarveRequest) : Kernel Unit :=
   fun st =>
-    if h : untypedRetypeAdmittedCode st src dst childId req.kindWord req.sizeWord = true then
+    let idxW := untypedRetypeAdmittedIndexW st src dst childId req.kindWord req.sizeWord
+    if h : idxW ≠ carveRefusedIndex then
       .ok ((), untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId
-        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) st
-        (untypedRetypeAdmittedCode_room h))
+        req.kindWord req.sizeWord (req.domainWord default) (req.coreWord default) idxW st
+        (untypedRetypeAdmittedCode_room
+          ((untypedRetypeAdmittedIndexW_ne_iff st src dst childId _ _).mp h)))
     else
       .error (untypedRetypeRefusalCode st src dst childId req.kindWord req.sizeWord)
 
@@ -640,7 +982,19 @@ kernel's own word checks and writes. -/
   unfold untypedRetypeObject untypedRetypeObjectCode
   have hE := untypedRetypeAdmittedCode_eq st src dst childId default default req
   rw [untypedRetypeRefusalCode_eq st src dst childId default default req]
+  have hI := untypedRetypeAdmittedIndexW_ne_iff st src dst childId req.kindWord req.sizeWord
+  dsimp only
   by_cases hA : untypedRetypeAdmittedAt st src dst childId req = true
-  · rw [ite_eq_left hA, dite_eq_left (hE ▸ hA),
-      untypedRetypePerformCode_eq src dst childId default default req st hA]
-  · rw [ite_eq_right hA, dite_eq_right (by rw [hE]; exact hA)]
+  · have hC : untypedRetypeAdmittedCode st src dst childId req.kindWord req.sizeWord = true :=
+      hE ▸ hA
+    have hP := untypedRetypePerformCode_eq src dst childId default default req st hA
+    rw [ite_eq_left hA, dite_eq_left (hI.mpr hC)]
+    rw [← hP]
+    have hPc : ∀ (a b : UInt64) (_ : a = b) p q,
+        untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId req.kindWord
+            req.sizeWord (req.domainWord default) (req.coreWord default) a st p =
+          untypedRetypePerformCode src.cnode src.slot dst.cnode dst.slot childId req.kindWord
+            req.sizeWord (req.domainWord default) (req.coreWord default) b st q := by
+      intro a b e p q; subst e; rfl
+    rw [hPc _ _ (untypedRetypeAdmittedIndexW_of_admitted hC) _ _]
+  · rw [ite_eq_right hA, dite_eq_right (fun h => hA (hE ▸ hI.mp h))]

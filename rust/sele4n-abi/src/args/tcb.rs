@@ -170,6 +170,34 @@ impl SetAffinityArgs {
     }
 }
 
+/// Arguments for `tcbSetTimeoutEndpoint` (syscall 59) — seL4-MCS's
+/// `TCB_SetTimeoutEndpoint` (label 9).  No message registers: the endpoint
+/// travels as extra capability 0, addressed in the **caller's** CSpace by the
+/// IPC buffer's `caps_or_badges` word, and is copied into the thread's
+/// timeout-handler slot (an endpoint capability with send and grant or
+/// grant-reply; an empty slot clears it).  No extra capability is
+/// `TruncatedMessage`, any other capability `InvalidCapability` (1).
+///
+/// Lean: `SetTimeoutEndpointArgs` (SyscallArgDecode.lean)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetTimeoutEndpointArgs;
+
+impl SetTimeoutEndpointArgs {
+    /// Extra-cap index of the timeout endpoint.
+    pub const TIMEOUT_EP_EXTRA_CAP: usize = 0;
+    /// Number of extra caps the invocation carries.
+    pub const EXTRA_CAPS: usize = 1;
+
+    pub const fn encode(&self) -> [u64; 0] {
+        []
+    }
+
+    /// Decode from message registers. No registers required.
+    pub fn decode(_regs: &[u64]) -> KernelResult<Self> {
+        Ok(Self)
+    }
+}
+
 /// Arguments for `tcbSetSpace` (syscall 38) — seL4-MCS's `TCB_SetSpace`.
 /// Register mapping: x2 = seL4's `cspace_root_data` (when nonzero, the CSpace
 /// root copy's guard in bits 63:6 and guard size in bits 5:0, as
@@ -213,9 +241,245 @@ impl SetSpaceArgs {
     }
 }
 
+/// seL4's AArch64 register counts (`registerset.h`): the frame registers
+/// (`n_frameRegisters`) and the integer registers (`n_gpRegisters`).
+pub const FRAME_REGISTERS: u64 = 17;
+/// seL4's `n_gpRegisters` on AArch64.
+pub const GP_REGISTERS: u64 = 19;
+/// Every register `ReadRegisters` and `WriteRegisters` reach, in order.
+pub const USER_CONTEXT_REGISTERS: u64 = FRAME_REGISTERS + GP_REGISTERS;
+
+/// **A thread's registers in seL4's order** — libsel4's AArch64
+/// `seL4_UserContext`: the frame registers (`frameRegisters` in seL4's
+/// `registerset.c`: the restart PC, `SP_EL0`, `SPSR_EL1`, `x0`–`x8`, `x16`,
+/// `x17`, `x18`, `x29`, `x30`), then the integer registers (`gpRegisters`:
+/// `x9`–`x15`, `x19`–`x28`, `TPIDR_EL0`, `TPIDRRO_EL0`).  Word `i` of
+/// `words` is register `i` of that order.
+///
+/// Lean: `SeLe4n.RegisterFile.userContextWord` (Machine.lean).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UserContext {
+    /// The registers, in seL4's order.
+    pub words: [u64; USER_CONTEXT_REGISTERS as usize],
+}
+
+impl UserContext {
+    /// Every register zero.
+    pub const fn zeroed() -> Self {
+        Self {
+            words: [0; USER_CONTEXT_REGISTERS as usize],
+        }
+    }
+    /// The restart PC (seL4's `FaultIP`, `seL4_UserContext.pc`).
+    pub const PC: usize = 0;
+    /// `SP_EL0`.
+    pub const SP: usize = 1;
+    /// `SPSR_EL1`.
+    pub const SPSR: usize = 2;
+    /// `x0`; `x0`–`x8` follow at 3–11.
+    pub const X0: usize = 3;
+    /// `TPIDR_EL0`.
+    pub const TPIDR_EL0: usize = 34;
+    /// `TPIDRRO_EL0`.
+    pub const TPIDRRO_EL0: usize = 35;
+}
+
+impl Default for UserContext {
+    fn default() -> Self {
+        Self::zeroed()
+    }
+}
+
+/// Arguments for `TCB_ReadRegisters` — seL4's `seL4_TCB_ReadRegisters`:
+/// message word 0 the flags (bit 0: suspend the thread first), word 1 the
+/// number of registers, 1 to [`USER_CONTEXT_REGISTERS`].
+///
+/// Lean: `ReadRegistersArgs` (SyscallArgDecode.lean)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReadRegistersArgs {
+    /// Suspend the thread before reading it.
+    pub suspend: bool,
+    /// How many registers to read, in seL4's order.
+    pub count: u64,
+}
+
+impl ReadRegistersArgs {
+    pub const fn encode(&self) -> [u64; 2] {
+        [self.suspend as u64, self.count]
+    }
+
+    /// Decode from message registers, as seL4's `decodeReadRegisters`:
+    /// fewer than two words is `TruncatedMessage`, a count outside 1 to 36
+    /// `RangeError`.
+    pub fn decode(regs: &[u64]) -> KernelResult<Self> {
+        if regs.len() < 2 {
+            return Err(KernelError::TruncatedMessage);
+        }
+        let count = regs[1];
+        if !(1..=USER_CONTEXT_REGISTERS).contains(&count) {
+            return Err(KernelError::RangeError);
+        }
+        Ok(Self {
+            suspend: regs[0] & 1 != 0,
+            count,
+        })
+    }
+}
+
+/// Arguments for `TCB_WriteRegisters` — seL4's `seL4_TCB_WriteRegisters`:
+/// message word 0 the flags (bit 0: resume the thread after), word 1 the
+/// number of registers, then the values in seL4's order.
+///
+/// Lean: `WriteRegistersArgs` (SyscallArgDecode.lean)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WriteRegistersArgs {
+    /// Resume the thread after writing it.
+    pub resume: bool,
+    /// How many registers follow; seL4 writes at most 36 of them.
+    pub count: u64,
+}
+
+impl WriteRegistersArgs {
+    pub const fn encode(&self) -> [u64; 2] {
+        [self.resume as u64, self.count]
+    }
+
+    /// Decode from message registers, as seL4's `decodeWriteRegisters`:
+    /// fewer than two words, or fewer values than the count, is
+    /// `TruncatedMessage`.  A count past 36 is not refused; seL4 writes the
+    /// first 36.
+    pub fn decode(regs: &[u64]) -> KernelResult<Self> {
+        if regs.len() < 2 {
+            return Err(KernelError::TruncatedMessage);
+        }
+        let count = regs[1];
+        if ((regs.len() - 2) as u64) < count {
+            return Err(KernelError::TruncatedMessage);
+        }
+        Ok(Self {
+            resume: regs[0] & 1 != 0,
+            count,
+        })
+    }
+}
+
+/// Arguments for `TCB_CopyRegisters` — seL4's `seL4_TCB_CopyRegisters`: the
+/// source thread is extra capability 0, message word 0 the flags (bit 0
+/// suspend the source, bit 1 resume the target, bit 2 copy the frame
+/// registers, bit 3 the integer registers).
+///
+/// Lean: `CopyRegistersArgs` (SyscallArgDecode.lean)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CopyRegistersArgs {
+    /// Suspend the source thread first.
+    pub suspend_source: bool,
+    /// Resume the target thread.
+    pub resume_target: bool,
+    /// Copy the frame registers.
+    pub transfer_frame: bool,
+    /// Copy the integer registers.
+    pub transfer_integer: bool,
+}
+
+impl CopyRegistersArgs {
+    /// Extra-cap index of the source thread.
+    pub const SOURCE_EXTRA_CAP: usize = 0;
+    /// Number of extra caps the invocation carries.
+    pub const EXTRA_CAPS: usize = 1;
+
+    pub const fn encode(&self) -> [u64; 1] {
+        [(self.suspend_source as u64)
+            | ((self.resume_target as u64) << 1)
+            | ((self.transfer_frame as u64) << 2)
+            | ((self.transfer_integer as u64) << 3)]
+    }
+
+    /// Decode from message registers, as seL4's `decodeCopyRegisters`: no
+    /// word is `TruncatedMessage`.
+    pub fn decode(regs: &[u64]) -> KernelResult<Self> {
+        if regs.is_empty() {
+            return Err(KernelError::TruncatedMessage);
+        }
+        let f = regs[0];
+        Ok(Self {
+            suspend_source: f & 1 != 0,
+            resume_target: f & 2 != 0,
+            transfer_frame: f & 4 != 0,
+            transfer_integer: f & 8 != 0,
+        })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // -- WS-SX SX68.1: SetTimeoutEndpoint --
+
+    #[test]
+    fn set_timeout_endpoint_roundtrip() {
+        let args = SetTimeoutEndpointArgs;
+        assert_eq!(
+            SetTimeoutEndpointArgs::decode(&args.encode()).unwrap(),
+            args
+        );
+        assert_eq!(SetTimeoutEndpointArgs::TIMEOUT_EP_EXTRA_CAP, 0);
+        assert_eq!(SetTimeoutEndpointArgs::EXTRA_CAPS, 1);
+    }
+
+    // -- WS-SX SX74.1: the register operations --
+
+    #[test]
+    fn read_registers_decode_as_sel4() {
+        let args = ReadRegistersArgs {
+            suspend: true,
+            count: 36,
+        };
+        assert_eq!(ReadRegistersArgs::decode(&args.encode()).unwrap(), args);
+        assert_eq!(
+            ReadRegistersArgs::decode(&[0]),
+            Err(KernelError::TruncatedMessage)
+        );
+        assert_eq!(
+            ReadRegistersArgs::decode(&[0, 0]),
+            Err(KernelError::RangeError)
+        );
+        assert_eq!(
+            ReadRegistersArgs::decode(&[0, 37]),
+            Err(KernelError::RangeError)
+        );
+    }
+
+    #[test]
+    fn write_registers_decode_as_sel4() {
+        assert_eq!(
+            WriteRegistersArgs::decode(&[1, 2, 7, 8]).unwrap(),
+            WriteRegistersArgs {
+                resume: true,
+                count: 2
+            }
+        );
+        assert_eq!(
+            WriteRegistersArgs::decode(&[1, 3, 7, 8]),
+            Err(KernelError::TruncatedMessage)
+        );
+        assert_eq!(
+            WriteRegistersArgs::decode(&[1]),
+            Err(KernelError::TruncatedMessage)
+        );
+    }
+
+    #[test]
+    fn copy_registers_flags_roundtrip() {
+        for f in 0..16u64 {
+            let a = CopyRegistersArgs::decode(&[f]).unwrap();
+            assert_eq!(a.encode(), [f]);
+        }
+        assert_eq!(
+            CopyRegistersArgs::decode(&[]),
+            Err(KernelError::TruncatedMessage)
+        );
+    }
 
     // -- WS-BP BP7.1: SetSpace --
 

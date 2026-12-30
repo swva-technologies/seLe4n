@@ -316,20 +316,27 @@ theorem pageTableMap {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.VAddr}
     obtain ⟨_, -, rfl⟩ := hw
     exact hP _ _
 
-/-- **Unifying an instruction page appends its one `unifyPage` write**: the
-instruction-cache broadcast records nothing. -/
-theorem vspaceUnifyInstructionPage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {st st' : SystemState}
-    (h : Architecture.vspaceUnifyInstructionPage asid vaddr st = .ok ((), st'))
-    (hP : ∀ p, P (.unifyPage p)) : WritesStage P 1 st st' := by
-  unfold Architecture.vspaceUnifyInstructionPage at h
-  repeat' split at h
-  all_goals first | cases h | skip
-  rename_i paddr _ _
-  have e : (icInvalidateBroadcast st icBroadcastReach (.unifyPage paddr)).pendingPhysicalWrites =
-      st.pendingPhysicalWrites := LedgerKept.pending_of_fields (by ledger_close) (by ledger_close)
-  exact ⟨[.unifyPage paddr], by rw [Architecture.recordPhysicalWrites_pending, e], by simp,
-    by simpa using hP paddr⟩
+/-- **WS-SX SX77.1: a cache flush appends at most one write**: a data range's
+clean, its clean and invalidate, or a page's unify; the instruction-cache
+broadcast records nothing. -/
+theorem cacheFlushStep {st st' : SystemState} (h : Architecture.CacheFlushStep st st')
+    (hP : ∀ w, P w) : WritesStage P 1 st st' := by
+  obtain ⟨-, ws, e, l, -⟩ := h.pending
+  exact ⟨ws, e, l, fun w _ => hP w⟩
+
+/-- **An address-space flush appends at most one write** (`cacheFlushStep`). -/
+theorem vspaceFlush {op : Architecture.CacheFlushOp} {rootId : SeLe4n.ObjId}
+    {start stop : UInt64} {st st' : SystemState}
+    (h : Architecture.vspaceFlush op rootId start stop st = .ok ((), st'))
+    (hP : ∀ w, P w) : WritesStage P 1 st st' :=
+  cacheFlushStep (Architecture.vspaceFlush_step h) hP
+
+/-- **A frame flush appends at most one write** (`cacheFlushStep`). -/
+theorem pageFlush {op : Architecture.CacheFlushOp} {frameId : SeLe4n.ObjId}
+    {mapping : Option FrameMapping} {start stop : UInt64} {st st' : SystemState}
+    (h : Architecture.pageFlush op frameId mapping start stop st = .ok ((), st'))
+    (hP : ∀ w, P w) : WritesStage P 1 st st' :=
+  cacheFlushStep (Architecture.pageFlush_step h) hP
 
 end WritesStage
 

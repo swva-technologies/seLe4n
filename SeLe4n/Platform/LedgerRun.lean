@@ -76,7 +76,7 @@ inductive LedgerCommit : SystemState → Option PhysicalWriteLedger → SystemSt
         (drainedInstall (entryPost (unknownSyscallEntryStepState lctx (saveCapturedSyscallFrame st c (some frame)) ectx w coreId) c))
   /-- `syscallDispatchCrossCoreEntry`, its first commit and every successor's. -/
   | syscall (ctx : LabelingContext) (e : Concurrency.CoreId) (trapped : InFlightContext)
-      (frame : Option InFlightContext) (bytes : ByteArray) (n heap : Nat) (st : SystemState) :
+      (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) (heap : UInt64) (st : SystemState) :
       LedgerCommit st
         (some (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
           (SystemState.withKernelHeapFreeBytes
@@ -107,7 +107,7 @@ inductive LedgerRun : SystemState → Prop
 
 /-- The entry's own reads before its step record no physical write. -/
 theorem syscallEntryStart_pending (st : SystemState) (e : Concurrency.CoreId)
-    (frame : Option InFlightContext) (bytes : ByteArray) (n heap : Nat) :
+    (frame : Option InFlightContext) (bytes : ByteArray) (n : Nat) (heap : UInt64) :
     (SystemState.withKernelHeapFreeBytes
       (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap).pendingPhysicalWrites =
       st.pendingPhysicalWrites := by

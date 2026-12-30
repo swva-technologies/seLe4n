@@ -94,6 +94,28 @@ open SeLe4n.Kernel.Architecture.SyscallArgDecode (truncationMinimum)
         extraCaps := ((w >>> 7) &&& 3).toNat,
         label := (w >>> 12).toNat, capsUnwrapped := ((w >>> 9) &&& 7).toNat }
 
+/-- WS-SX SX74.1: **the length field of a message-info word**, as
+`decodeMsgInfoWord` reads it (clamped to 120). -/
+noncomputable def msgInfoWordLength (w : UInt64) : Nat :=
+  (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120).toNat
+
+/-- `msgInfoWordLength` read through `wordToNatSmall`: seven bits never build a
+big number. -/
+@[inline] def msgInfoWordLengthImpl (w : UInt64) : Nat :=
+  wordToNatSmall (if (w &&& 0x7F) ≤ 120 then w &&& 0x7F else 120)
+
+@[csimp] theorem msgInfoWordLength_eq_impl : @msgInfoWordLength = @msgInfoWordLengthImpl := by
+  funext w
+  unfold msgInfoWordLength msgInfoWordLengthImpl
+  split
+  · exact (wordToNatSmall_and _ _ (by decide)).symm
+  · rfl
+
+theorem decodeMsgInfoWord_length {w : UInt64} {mi : MessageInfo}
+    (h : decodeMsgInfoWord w = .ok mi) : mi.length = msgInfoWordLength w := by
+  unfold decodeMsgInfoWord at h
+  cases h; rfl
+
 /-- Every register word decodes: seL4's `messageInfoFromWord` refuses nothing. -/
 theorem decodeMsgInfoWord_ok (w : UInt64) : ∃ mi, decodeMsgInfoWord w = .ok mi := ⟨_, rfl⟩
 
@@ -242,6 +264,12 @@ answer. -/
 def syscallReadsOverflow : SyscallId → Bool
   | .send | .call | .reply | .replyRecv | .schedContextConfigure
   | .cspaceMint | .cspaceCopy | .untypedRetype => true
+  -- WS-SX SX74.1: `WriteRegisters` reads its register values past the
+  -- registers (`decodeWriteRegisters`'s `getSyscallArg(i + 2, buffer)`), but
+  -- one at a time from the words the entry captured
+  -- (`Lifecycle.TcbRegisters.messageWordOf`), not through a decoded message,
+  -- so it is routed as an invocation of its registers.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
   | .notificationSignal | .declassifySignal | .receive | .notificationWait | .yield
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction | .declassify
@@ -250,7 +278,10 @@ def syscallReadsOverflow : SyscallId → Bool
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
   | .pageTableUnmap | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck
   | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
-  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool => false
+  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => false
 
 /-- **The message clamped to its inline words**: seL4's `handleInvocation`
 truncates a message longer than the message registers to those registers when
@@ -1106,7 +1137,11 @@ def routedInvocation : SyscallId → Bool
   | .tcbBindNotification | .tcbUnbindNotification | .tcbSuspend | .tcbResume
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
   | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .asidPoolAssign
-  | .asidControlMakePool => true
+  | .asidControlMakePool
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => true
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => true
   | _ => false
 
 /-- The routed invocation syscall number `n` names, if any. -/

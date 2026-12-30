@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.9` (`lakefile.toml`) |
+| **Package version** | `0.38.19` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 695,769 across 831 Lean files |
-| **Test LoC** | 84,865 across 66 Lean test suites |
-| **Proved declarations** | 28,268 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 709,029 across 857 Lean files |
+| **Test LoC** | 84,943 across 67 Lean test suites |
+| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -896,7 +896,12 @@ the boot path because its extent is the link's rather than the model's.
   `cleanRangeIallu` over its page (`zeroPage_discharges_obligation`),
   `carveZeroFrame_discharges_carveScrub_obligation` ties it to the carve, and
   the HAL's `user_translation::apply_physical_write` performs it as its last
-  step, after the store and its `DSB ISH`.
+  step. Before it, the zeroed page is cleaned to the Point of Coherency and
+  the clean ends in `DSB SY`, as seL4's `Arch_createObject` cleans a new frame
+  (`cleanCacheRange_RAM`): a zeroing left in the data cache would leave the
+  previous owner's bytes in RAM, where a non-coherent DMA master the new owner
+  programs with the address `GetAddress` returns could read them. `Clean_Data`
+  and the other range cleans end in the same `DSB SY`.
 - **The instruction-cache ledger.**  What an unmap owes is two
   words of kernel state, a code and a page (`IcacheOwed`): code 0 owes nothing,
   code 1 owes one page's `IC IVAU`, any other code owes `IC IALLUIS`.  A
@@ -909,7 +914,12 @@ the boot path because its extent is the link's rather than the model's.
   reused or remapped.  The page unify of `.vspaceUnifyInstruction` (`DC CVAU`,
   then `IC IVAU`) is a physical write, `PhysicalWrite.unifyPage` (tag 6): it
   stores nothing and its maintenance is the unify, which the HAL performs in
-  ledger order with the commit's other writes.
+  ledger order with the commit's other writes.  Since WS-SX SX77.1 the data
+  cache invocations record `PhysicalWrite.cleanDataRange` (tag 8, `DC CVAC`)
+  and `PhysicalWrite.cleanInvalidateDataRange` (tag 9, `DC CIVAC`), a range
+  inside one page of RAM; they store nothing either.  `Invalidate_Data` is
+  performed as a clean and invalidate, for the reasons
+  `SeLe4n/Kernel/Architecture/CacheFlush/Spec.lean` states.
 - **The marker.**  `kernelCodeWriteEmitted` is `true` at all three sites and
   `kernelCodeWriteSites_all_emitted` states it, replacing the partition marker
   `kernelCodeWriteSites_emission_pending`.  The clean executes on every PR since
@@ -1162,7 +1172,7 @@ survive — it masks DAIF and reads `CurrentEL`:
     computation reads MPIDR.
   - `MDCR_EL2` = `HPMN` alone, so there is no PMU or debug trap.
 
-  Then it reads `ID_AA64MMFR1_EL1.VH` (since `vEL2`, WS-VZ VZ1.4):
+  Then it reads `ID_AA64MMFR1_EL1.VH` (since `v0.38.18`, WS-VZ VZ1.4):
   - **With the host extensions** the kernel stays at EL2, in the EL2&0
     translation regime, and the routine returns by `ret`:
     - `HCR_EL2 = RW, E2H, TGE`, then an `isb`, before any register whose
@@ -1211,7 +1221,7 @@ The QEMU lanes cover both paths: `raspi5b`, both SD-card boots and `virt` with
 `virtualization=on` run at EL2, and a `virt` lane on the Cortex-A57, which has
 no host extensions, keeps the drop to EL1 running.
 
-### 6.2.15a The timer's interrupt line (WS-VZ VZ1.6, vEL2)
+### 6.2.15a The timer's interrupt line (WS-VZ VZ1.6, v0.38.18)
 
 The kernel takes the physical timer of the level it runs at: INTID 26 (the EL2
 physical timer, `CNTHP_*`, which the `CNTP_*` names reach under E2H) at EL2,
@@ -1226,7 +1236,7 @@ Lean (`timer_interrupt_line_without_lean`) is held to the export at every
 level field by `scripts/test_boot_table_oracle.sh`, which also refuses a
 planted wrong line.  `kernelLevelOf` states `boot.S`'s choice of level, and the
 model's reference dispatch reads `MachineState.kernelLevel`
-(`timerInterruptIdAt`).  Since `vLEVEL` (VZ1.3) the hardware boot records that
+(`timerInterruptIdAt`).  Since `v0.38.19` (VZ1.3) the hardware boot records that
 level in the state it installs: it reads `CurrentEL` once `boot.S` has chosen
 the level (`AArch64.readCurrentLevel`), so after an EL2 entry on a core without
 the host extensions it records EL1, the level the drop left it at, and installs
@@ -1667,8 +1677,41 @@ internal; nothing a thread writes names one.
   (`vspaceUnmapFrameCapAdmittedAt`), and the teardown and the clear then write
   the state in place (`vspaceUnmapFrameCapPerformAt`,
   `vspaceUnmapFrameCap_eq_performAt`). Page_Map onto an entry in use answers
-  `seL4_DeleteFirst`, and `mappingConflict` is retired. Unify takes the
-  `(asid, vaddr)` decode that Unmap used to take.
+  `seL4_DeleteFirst`, and `mappingConflict` is retired.
+- **Cache maintenance and GetAddress as seL4 (WS-SX SX77.1).** The VSpace
+  root's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data` and
+  `Unify_Instruction` (labels 39–42) take a range `[start, end)` inside one
+  page of the invoked space; the frame's four (labels 48–51) take a range of
+  offsets inside the frame; `GetAddress` (label 52) answers the frame's
+  physical base in x2. Each checks in seL4 17.0.0's order with seL4's error at
+  each check (`vspaceFlush`, `pageFlush`, `pageGetAddressOnCore`), asks no
+  right of the capability, as seL4 asks none, and refuses a mapping that is
+  not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
+  window. The old right-gated `(asid, vaddr)` unify is retired.
+- **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
+  `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
+  seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
+  frame and integer register groups in seL4's AArch64 order, a count above the
+  frame's words answering `seL4_RangeError`, a write shorter than its count
+  answering `seL4_TruncatedMessage`, and a copy into the caller written to its
+  core's bank as well as its TCB (`readRegistersOnCore`,
+  `writeRegistersOnCore`, `copyRegistersOnCore`; compiled forms in
+  `Lifecycle/TcbRegisters/Impl`, joined by `@[csimp]`). A target another core
+  runs is stalled in the call, as seL4's SMP `remoteTCBStall`: the executing
+  core saves the stalled core's captured frame into the target's TCB, vacates
+  its slot and clears the resident record, so no other core's bank is written
+  (`saveStalledFrames`, `saveStalledFrames_eq_impl`). A target core spinning
+  on the kernel lock has already published its frame, so the stall captures it
+  without a poke. A thread's user PC is its `faultIp` (seL4's FaultIP, the
+  trapping instruction): suspend copies the next PC into it for a thread
+  running or ready (`updateRestartPC`, `TCB.suspended`), unless another core
+  holds its registers, and the fault reply's restart sets it with the PC
+  (`stageRestartFrame`). Each operation writes the per-core state only of the
+  cores its suspend and restart write, and a copy also the executing core's
+  bank (`readRegistersWriteSet`, `writeRegistersWriteSet`,
+  `copyRegistersWriteSet`), so it is invisible on every other core
+  (`readRegistersOnCore_crossCoreNonInterference` and its two siblings; the
+  restart's own bound is `restartThreadOnCore_confinedToCores`).
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).
@@ -1738,7 +1781,16 @@ internal; nothing a thread writes names one.
     share with. Every closure built or kept over such a value at a
     destructive position counts too, however the application was decided. Each must be
     on the pinned list (`SeLe4n/Testing/StateHoldPins.lean`), which may only
-    shrink, and each pinned entry must still have its holds behind it. A
+    shrink, and each pinned entry must still have its holds behind it. The
+    list is empty and stays empty. The last library holds came from core's
+    list and array helpers growing an array accumulator or capturing a closure
+    per element; `SeLe4n/Builders.lean` replaces `List.finRange`,
+    `Array.ofFn`, `Vector.ofFn`, `List.take`, `List.zip`, `List.zipWith` and
+    `List.flatMap` by proved-equal `@[csimp]` forms that cons onto a list the
+    loop owns or push onto one array, specialised per call site. An
+    `@[inline]` body is compiled after its call site's `@[csimp]` pass, so an
+    inline definition names the builder itself (`WordVec.ofFn` takes
+    `finRangeR`). A
     closure application is decided by the argument types the compiler records,
     by flow, or at a worst callee that makes no hold; any other fails the gate.
     A value whose type cannot hold the state but that is a projection of one
@@ -1976,7 +2028,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `rust/sele4n-hal/src/per_cpu.rs`) and exposes
    `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
    same word in place through the AArch64 primitive
-   `Architecture.AArch64.currentCoreIndex` (since vPRIMITIVES), and wraps it as
+   `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as
    `Concurrency.currentCoreId : BaseIO CoreId` in
    `SeLe4n/Kernel/Concurrency/Runtime.lean`, where the typed `CoreId
    = Fin numCores` return value is range-checked against `numCores`.
@@ -2042,13 +2094,17 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `SharingDomain` and `TlbInvalidation` enums; the dispatcher is
    surfaced to Lean via the typed wrapper
    `SeLe4n.Kernel.Architecture.tlbiForSharing` (in
-   `TlbiForSharing.lean`).  Since vPRIMITIVES the kernel's dispatcher is
+   `TlbiForSharing.lean`).  Since v0.38.15 the kernel's dispatcher is
    Lean's own: `Platform.FFI.ffiTlbiForSharing` decodes the tags, reads
    `ID_AA64ISAR0_EL1` before an outer-shareable form, and issues the
    instruction, its `DSB` and the `ISB` as AArch64 primitives
    (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`, bodies in
    `aarch64_primitives.h`), with no Rust between; the Rust dispatcher
-   serves only the HAL's own exercisers.
+   serves only the HAL's own exercisers.  The compiled-reach gate holds
+   this over the compiled IR, not the source: only the dispatcher's
+   compiled code calls an extern that issues a TLBI, and each path through
+   it leaves a retired address space, issues the TLBI, then the `DSB` over
+   its domain and the `ISB`, in that order.
 
    **The four OS-variants are FEAT_TLBIOS and Cortex-A76 is not**
    (WS-RR RR1.4, `v0.34.41`).  `TLBI VMALLE1OS / VAE1OS / ASIDE1OS /
@@ -4163,9 +4219,9 @@ acknowledge → dispatch → EOI sequence:
   are dropped
 - **Dispatch**: the kernel's own timer PPI → `timerTick` (INTID 26 at EL2 with
   the host extensions, 30 at EL1: `timerInterruptIdAt`, owned by
-  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `vEL2`,
+  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `v0.38.18`,
   at the level the hardware boot records in the installed state, since
-  `vLEVEL`); mapped SPIs → endpoint
+  `v0.38.19`); mapped SPIs → endpoint
   `notificationSignal`; unmapped → error
 - **EOI**: Write GICC_EOIR to signal completion (no-op in abstract model)
 - **INTID space**: SGIs (0–15), PPIs (16–31), SPIs (32–319) for BCM2712
@@ -5419,12 +5475,17 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   v0.37.207 a carve is admitted only for a child id the table holds a slot for
   (`ObjectStore.fits`, part of `CarveRequest.heapAdmitted`), so its store is
   the in-place write (`storedState_eq_room`) and the heap model carries no
-  growth term.
+  growth term.  Since v0.38.13 the compiled check, the window's and the carve's
+  index arithmetic run on 64-bit words: `MachineState.kernelHeapFreeBytes` is
+  a `UInt64`, the specification compares its `.toNat`, and the compiled forms
+  (`heapAdmittedW` over `windowHeapFitsW`, `CarveRequest.objectW` over the
+  `untypedNext*W` builders) are joined to it by `CarveRequest.windowHeapFitsW_eq`
+  and `CarveRequest.objectW_eq`, with no premise.
   The ASID pool table is a fixed-size vector, so it never resizes (since
   v0.37.108, when it replaced the ASID Robin Hood table).  Only the boot's
   own state holds a boot-sized table: the boot starts from
   `SystemState.bootEmpty ()` (through `mkEmptyIntermediateState ()`), which
-  builds it where the boot calls it (`RHTable.emptyFresh`,
+  builds it where the boot calls it (`ObjectStore.emptyFresh`,
   `never_extract`), so the boot owns and fills it in place; the default
   state keeps 16-slot tables, so no closed state a module initializer builds
   holds a boot-sized table.  The bundle's base case is the empty boot
@@ -5432,12 +5493,10 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
 - **A carve owns its cells** (since `v0.37.17`, WS-UC UC4): no cell a carve
   builds comes to hold another object.  A capability lives in its slot as
   words of the slot array (since `v0.37.175`), so a copy writes the
-  destination's own words and shares nothing with the source.    The compiled Robin Hood insert moves a displaced
-  entry (`RHEntry.bumpDist`) rather than rebuilding it (`insertCellLoop_eq`).
-  The queue unlink and the slot lookup run out-of-line fast forms
-  (`queueUnlinkPredecessor_eq_impl`, `queueUnlinkSuccessor_eq_impl`,
-  `cspaceLookupSlot_eq_impl`, all `@[csimp]`), so their compiled reset/reuse
-  writes no object's fields into another's cell.  Each of these forms is
+  destination's own words and shares nothing with the source.  The slot
+  lookup runs an out-of-line fast form (`cspaceLookupSlot_eq_impl`,
+  `@[csimp]`), so its compiled reset/reuse writes no object's fields into
+  another's cell.  Each such form is
   proven equal to its specification; that it builds or reuses its own cell is
   how it is written, not a theorem, and no gate reads the generated C for it.
   The QEMU heap gate's owned-CNode window (a capability copied into the carved CNode and
@@ -5623,6 +5682,14 @@ budget, the `timedOut` flag and the `blockedThreadTimeoutConsistent` conjunct
 of `ipcInvariantFull`.  The `.ipcTimeout` error (discriminant 42) stays in the
 ABI.  What seL4 MCS does on an overrun, raising `seL4_Fault_Timeout` to the
 context's timeout handler, is the WS-SX SX69 row.
+
+`TCB_SetTimeoutEndpoint` (`v0.38.14`, WS-SX SX68.1) installs the handler: the
+extra capability, an empty slot or an endpoint capability with send and a
+grant right, is copied into the thread's timeout-handler slot (slot 4), which
+delete, revoke and the derivation tree treat as they treat the fault-handler
+slot.  Until SX69.1 lands the kernel stores the handler and never reads it: a
+budget overrun still runs the round-robin append or the postpone, and no
+timeout fault is sent.
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to
@@ -6183,7 +6250,7 @@ below keep their callers).  The old head is then a *contextless stack top*: no
 `next`, while the frame below still links up to it.  Its later removal cuts it
 from that frame, as `reply_remove`'s `if (prev_ptr) prev->replyNext = 0` does
 (`severReplyFrameBelowStores`, the fourth arm of `spliceReplyFrameOut`, mirrored
-on the frozen surface and in the in-place splice, whose cut and frame-above
+in the in-place splice, whose cut and frame-above
 splice write each link in its slot: `severReplyFrameBelowStoresInPlace`,
 `spliceReplyFrameStoresInPlace`), so the removed reply is named
 by no other object and is retired, and the frame below becomes the new top.  The
@@ -6201,7 +6268,7 @@ yielder is handed the context's consumed time (`setConsumed`, the consumed word
 into its first message register with a one-register message info) and both ends
 are cleared.  seL4 writes the consumed time to `ksCurThread`, which on a final
 delete is the deleter, clobbering the deleter's own reply; seLe4n writes it to
-the yielder, a deliberate correction.  A thread's suspend, live and frozen,
+the yielder, a deliberate correction.  A thread's suspend
 ends by cancelling its own yield (`cancelYieldTo`, seL4's
 `schedContext_cancelYieldTo`), and its final delete does the same inside its
 suspend step; the final delete's context unbind then completes the yield
@@ -6747,10 +6814,10 @@ hardware TLB consistency:
 
 ### 8.8 Frozen IPC Queue Semantics (retired)
 The frozen copy of the kernel's operations, its sorted-key maps and the CNode
-radix tree were deleted at `v0.37.197`, ahead of WS-FZ, on the owner's decision
-of 2026-12-25 (`docs/planning/FROZEN_EXECUTE_PHASE_PLAN.md`). The kernel runs
-one implementation over `SystemState`; WS-FZ's switch will seal that state, not
-mirror it.
+radix tree were deleted at `v0.37.197`, on the owner's decision of 2026-12-25.
+The kernel runs one implementation over `SystemState`. WS-FZ is retired: its
+first two rows went into WS-PK and its third into WS-KI, and its plan is
+archived as `docs/dev_history/planning/FROZEN_EXECUTE_PHASE_PLAN.md`.
 
 ### 8.9 Object Well-Formedness Validation
 Every kernel object has a decidable well-formedness predicate:
@@ -8211,7 +8278,7 @@ Every kernel object has a decidable well-formedness predicate:
   `objects.insert`, the store's well-formedness `objects.invExt`, a lookup
   after a write to the same id (`ObjectStore.getElem?_insert_self`) and to a
   different id (`ObjectStore.getElem?_insert_ne`), and a write keeping the
-  store well-formed (`ObjectStore.invExt_insert`).  It is still the Robin Hood
+  store well-formed (`ObjectStore.invExt_insert`).  It was still the Robin Hood
   table underneath; the proofs move onto the interface before an array
   indexed by object id replaces the table.
 - **Model and boot read the store through its interface** (`v0.37.138`,
@@ -8257,10 +8324,10 @@ Every kernel object has a decidable well-formedness predicate:
   only child ids the array holds a slot for (`ObjectStore.fits`), every other
   store rewrites an id the table already holds (`storeObjectPresent`, whose
   compiled form has no new-id arm, and `rewriteObject`, compiled to
-  `insertNoResize`), and the store's object count is a ghost
-  (`ObjectStore.countGhost`).
-  `invExt` keeps its name as the store's well-formedness (its count is the
-  number of stored objects).  The Robin Hood table remained only as the per-root
+  `insertNoResize`), and the store keeps no object count: `ObjectStore.count`
+  is the number of stored objects, a noncomputable view over the slots.
+  `invExt` keeps its name as the store's well-formedness, and every store
+  satisfies it by definition (`ObjectStore.invExt_holds`).  The Robin Hood table remained only as the per-root
   mapping maps, which 3.8 retired; the library itself (`SeLe4n/Kernel/RobinHood/`,
   its list bridge and its suite) is deleted at `v0.37.198`, no kernel state
   holding one.
@@ -8681,6 +8748,43 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   first page and recorded as its child, places the frame's page in the record
   below the capability's free index (`w_carvePlacement`,
   `w_placement_nonvacuous`).
+- **The kernel kinds are built in their range** (`v0.38.16`, WS-UC UC9).  A
+  carve of a thread, an endpoint, a notification, a reply, a CNode or a
+  scheduling context (`carvesIntoRange`) no longer takes its cells from the
+  kernel heap: the carve's store (`CarveRequest.storedW`) calls
+  `buildCarvedObject`, a pure `@[extern]` whose Lean body is the
+  specification's object (`buildCarvedObject_eq`), with the range base the
+  admission returned (`untypedRetypeAdmittedIndexW`), so the order of the
+  admission and the build is a data dependency, and stores the cells the HAL
+  built through `storedCellStateRoom`; the carve's state is the
+  specification's (`CarveRequest.storedW_eq`).  The HAL runs the body with
+  its allocator pointed at `[base, base + 2^log2)` (`carve.rs`), and its
+  contract, that it writes nothing outside the range and that the cells it
+  leaves are the body's value, is a trust boundary
+  (`docs/THREAT_MODEL.md`, boundary E), not a theorem.  The physical writes an
+  entry records land at its commit, after the transition, so a reset's clear
+  in the same call would erase an object built in the range: a retype of such
+  a kind whose reset clears bytes (`untypedResetClearsRegion`) stops after the
+  reset, and the re-issued call owes no reset and builds
+  (`untypedRetypeStops`, `untypedRetypeInvoke_of_reset_done`), so no refusal,
+  restart or reset write follows a build in one call.  An entry that builds in
+  its range records no physical write from its drained start to its commit
+  (`syscallDispatchCrossCoreStep_retype_region`, down through
+  `syscallDispatchFromAbi_retype_region`, `syscallEntryChecked_retype_region`,
+  `dispatchSyscallChecked_retype_region` and `untypedRetypeInvoke_region`):
+  the reset does not clear and these kinds scrub nothing.  That no core still
+  translates the bytes is WS-PK's B2 (`shootdownQuiescent`), not proved here.
+  The compiled-reach gate admits this one pure extern by name and only with
+  `@[never_extract]`, and reads every call site in the final IR, inlined
+  copies included: the base and child are run-time values, the site is in no
+  initializer or closed term, its result is stored and it is the only call for
+  its child (`SeLe4n.Testing.PureExternSites`; four planted witnesses fail).
+  The QEMU heap gate holds each such carve to zero heap cells and to its
+  object's own cells in the range, reads the object's kind back through its
+  cell after the commit (`objectKindExport`), and revokes a mapped frame while
+  core 1 runs under its address space: the revoke must not return before core
+  1 acknowledges its round, and an endpoint carved from the frame's untyped
+  after the reset must sit at the frame's page.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
@@ -9628,7 +9732,9 @@ a null `excaprefs[0]`.
 | `cspaceDelete`, `cspaceRevoke` | 1 | `decodeCNodeInvocation`, `length < 2` |
 | `untypedRetype` | 6 | `decodeUntypedInvocation`, `length < 6` |
 | `vspaceMap` | 3 | `decodeARMFrameInvocation`, Map `length < 3` or no extra capability |
-| `vspaceUnmap`, `vspaceUnifyInstruction` | 2 | `decodeARMFrameInvocation`, Unify `length < 2` |
+| `vspaceUnmap` | 2 | `decodeARMFrameInvocation`, `length < 2` |
+| `vspaceCleanData`, `vspaceInvalidateData`, `vspaceCleanInvalidateData`, `vspaceUnifyInstruction` | 2 | `decodeARMVSpaceRootInvocation`, `length < 2` |
+| `pageCleanData`, `pageInvalidateData`, `pageCleanInvalidateData`, `pageUnifyInstruction` | 2 | `decodeARMFrameInvocation`, `length < 2` |
 | `pageTableMap` | 2 | `decodeARMPageTableInvocation`, `length < 2` or no extra capability |
 | `tcbSetPriority`, `tcbSetMCPriority`, `tcbSetIPCBuffer`, `tcbSetAffinity` | 1 | `decodeSetPriority` / `decodeSetMCPriority` / `decodeSetIPCBuffer`, `length < 1` |
 | `tcbSetSpace` | 2 | MCS `decodeSetSpace`, `length < 2` or fewer than three extra capabilities |
@@ -9768,7 +9874,8 @@ seLe4n extension: it sits after the type and before the length.
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `lifecycleRetypeAuthority` asks only that the capability name the untyped) | none |
 | `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
-| `vspaceUnifyInstruction` | `decodeARMFrameInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
+| the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
+| the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
 | `pageTableMap`, `pageTableUnmap` | `decodeARMPageTableInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `tcbSuspend`, `tcbResume`, `tcbSet*`, `tcbBindNotification`, `tcbUnbindNotification` | `decodeTCBInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `schedContextBind` | `decodeSchedContext_Bind` | lookup, type, length (no right, as seL4, of the context or of the thread or notification it binds) | none |
@@ -9990,12 +10097,14 @@ for the per-sub-task narrative.
   so makes lifecycle cleanup of that Reply answer
   `revocationRequired` with no receive pending.  `TCB.restoredToReady`
   (`SeLe4n/Model/Object/Types.lean`, beside `TCB.boostedPriority` and
-  `TCB.blockingServer?`) is that function and both surfaces call it, so
-  a field added to the restore reaches both by construction.
+  `TCB.blockingServer?`) is that function, so a field added to the
+  restore reaches every caller by construction (the frozen surface went
+  at `v0.37.197`).
 * **`v0.35.134` — the frozen resume's three scheduling steps**: the same
   cut found `frozenResumeThread` performing none of the live resume's
   scheduling work: the clear above and the preemption test at the end.  Both
-  surfaces run them since that cut; the preemption test reads the threads'
+  surfaces ran them from that cut until the frozen one was deleted
+  (`v0.37.197`); the preemption test reads the threads'
   own priorities (§8.13).  Witnesses: `tests/SuspendResumeSuite.lean`.
 * **R5.E (DEEP-SCH-04) — surface `.missingSchedContext`**:
   `yieldOnCore` rejects with `KernelError.missingSchedContext`
@@ -10003,8 +10112,7 @@ for the per-sub-task narrative.
   absent SchedContext, replacing the pre-R5 silent `(state, false)`
   no-preempt fallback.  The Rust `KernelError` enum mirror in
   `rust/sele4n-types/src/error.rs` grows in lock-step (range
-  0..=52, sentinel range 53..=254).  Mirrored in
-  `FrozenOps.frozenTimerTickBudget` for cross-phase consistency.
+  0..=52, sentinel range 53..=254).
 * **R5.F (DEEP-SCH-05) — explicit `rotateToBack` precondition**:
   two new assertion theorems
   (`rotateToBack_requires_membership`,
@@ -10471,8 +10579,8 @@ re-arms it, so the parked thread waits for its manager — the WS-CB residual in
 (The four frozen SchedContext operations this cut added went with the frozen
 stack at `v0.37.197`.)
 
-**PR #897 review (`v0.35.96`): the frozen bind and unbind mirror the live guards
-and the live clears.**  `frozenSchedContextBind` refuses, in the live order and
+**PR #897 review (`v0.35.96`): the frozen bind and unbind mirrored the live guards
+and the live clears** (until the frozen stack was deleted at `v0.37.197`).  `frozenSchedContextBind` refuses, in the live order and
 with the live error codes, a reservation that heads a reply stack
 (`.illegalState`) and a thread whose own
 reply frame is on a live stack (`.illegalState`, decided by
@@ -10484,7 +10592,7 @@ Before this cut the mirror carried one of the refusals, and so
 differential surface.  Witnessed by `FO-047` / `FO-047b` / `FO-047c`, each refusal
 half paired with a control asserting the live side really refuses.
 `enforcementBoundary` expanded 22→25 entries (3 new `.capabilityOnly` SchedContext
-operations). `frozenOpCoverage_count` increased 12→15 (it is **18** at `v0.36.38`, counted over `SyscallId.all`, after `.vspaceMap`/`.vspaceUnmap` stopped being claimed on the strength of a read-only lookup).
+operations).
 
 #### 8.12.6 Invariant Composition & Cross-Subsystem
 3 new cross-subsystem predicates: `schedContextStoreConsistent` (every
@@ -11999,29 +12107,9 @@ Seven properties of the surface this leaves.
    they cover what the head-driven pop writes.  Repointing them is HP6.2, the
    cut that makes the divergence reachable.
 
-6. **The frozen mirror is head-driven too** (HP4.7).
-   `frozenEndpointReplyWithDonationReturn` reads
-   `frozenReplyFrameHeadHolder? st replyId` — no resolution needed there, because
-   `replyId` *is* the presented capability and `frozenEndpointReply` refuses it
-   unless the target's own `replyObject` names it — and hands the context to the
-   answered caller rather than to a binding's recorded owner.
-   `frozenEndpointReplyServerDonation?` is deleted rather than left beside the
-   new reading.  The mirror's **removal** followed at HP8 (§8.12.13), which is the
-   cut that makes it splice.  The flip belongs to this cut because
-   `frozenBranchOperationChecked .endpointReplyToBlockedCaller = true` is a
-   machine-checked claim that the frozen composite is run beside this operation,
-   so a binding-driven mirror of a head-driven operation would be one question
-   answered in two places.  `FO-042` is what makes that claim a measurement: it
-   fires the pop on both surfaces, which no half of `FO-041` had ever done, and
-   its second half is the state where the two candidate triggers disagree.
-   Asking that question also closed two live guards the mirror lacked: HP4.6's
-   **recipient guard** (item 3), which is head-driven-specific and so could not
-   have been absent before this flip, in the live order and before every write;
-   and the live step's **ID promotion** — `applyReplyDonation` refuses a holder
-   `ThreadId.toValid?` will not promote — spelled `holder.isReserved`, because
-   that surface asks "is this id usable" through `frozenLookupTcb`, whose
-   predicate *is* `isReserved` and is exactly `= sentinel`, so it gains no second
-   convention.  `FO-042`'s third and fourth halves are their witnesses.
+6. **The frozen mirror was head-driven too** (HP4.7), with the live guards it
+   had lacked.  The frozen stack, its suite and its census entries were deleted
+   at `v0.37.197`, so the kernel answers the question in one place.
 
 #### 8.12.10 The cancellation reclaim is head-driven too — WS-HP HP5 (`v0.35.39`)
 
@@ -12244,66 +12332,21 @@ Four things this section fixes for a reader.
    orphan head, with the retired spelling private to that suite — so "the two
    triggers agree here and disagree there" is *measured* rather than asserted
    under hypotheses nothing reachable satisfies.  That is the pattern
-   `tests/SmpCancellationSuite.lean` §3.20 set for the cancellation side and
-   `FrozenOpsSuite`'s `FO-042` for the frozen surface.
+   `tests/SmpCancellationSuite.lean` §3.20 set for the cancellation side.
 
 The dispatch quiescence packs shed no field here: HP4 re-keyed their reply-stage
 conjuncts onto the head-driven reading in the cut that flipped the trigger, which
 is where a pack field belongs — one stated at a state its own step no longer runs
 on is a claim about a different state.
 
-#### 8.12.13 The frozen mirror splices too — WS-HP HP8 (`v0.35.47`)
+#### 8.12.13 The frozen mirror splices too — WS-HP HP8 (`v0.35.47`, retired)
 
-`FrozenOps` was reached by neither library root and was in no staged allowlist,
-so its divergences were the ones nothing else caught — it is in `SeLe4n.lean`
-since `v0.35.60` (§8.12.16) — and it holds the **live**
-`SeLe4n.Kernel.Reply`, links and all, because `Model.freeze` copies a live state's
-Reply objects verbatim.  A frozen state taken mid-call-chain therefore carries a
-doubly linked reply stack exactly as the live one does, and a removal that severs
-there loses the frames below a cut exactly as the live sever did.
-
-The trigger half of this mirror flipped at HP4.7 (§8.12.9); this is the removal.
-`frozenSpliceReplyFrameOut` replaces `frozenDetachReplyFrameAbove`, clause for
-clause with the live `spliceReplyFrameOut`: the same three stores, the same
-declining below side, the same refusal set.  The sever's names are **deleted**
-rather than kept beside a spliced body — HP6.1 had kept them deliberately, because
-a `frozenDetach…` beside a live `splice…` read as the *schedule*, and this is the
-cut in which that schedule is discharged.
-
-Four things this section fixes for a reader.
-
-1. **The splice's third store is not observable through the composite.**
-   `rid.prev := none` is seL4's `reply_unlink` downward half, and the
-   `Reply.consumed` that follows the removal on the reply path clears the same
-   field on a frame heading nothing — so the whole frozen suite still passes with
-   that store deleted.  Measured, not assumed.  An assertion about the cut frame's
-   own links taken from the composite's post-state therefore tests `consumed`
-   rather than the splice, which is an inert witness reading as coverage; the
-   store is load-bearing regardless, and becomes observable the moment `consumed`
-   changes.  `FO-043`'s last half drives the primitive directly for that reason.
-
-2. **Depth ≤ 2 structurally cannot measure this flip.**  A two-frame stack's lower
-   frame is its *bottom*, so both removal policies write the same value into the
-   frame above — the same sentence that explains why §3.20 cannot measure the live
-   depth-≥ 3 defect.  Every scenario this surface carried before HP8 sits at depth
-   ≤ 2 and passed **byte-identically** when the splice landed, which is the finding
-   rather than the reassurance: the phase would have landed on evidence about its
-   fixtures.  `FO-043` is a three-frame stack with the answered caller holding the
-   **middle** frame, mutation-verified in both directions — the pre-HP8 sever fails
-   it while every control still passes.
-
-3. **No pop fires on a middle frame, and that is correct.**  The cut frame heads
-   nothing; the frame above it does.  So a middle reply removes a frame and moves
-   no reservation, and the removal's connectivity is the whole content of the
-   scenario.
-
-4. **The write census carries three frozen splice entries where the sever had
-   two.**  The store step is registered on its own, as the live
-   `spliceReplyFrameStores` is, because it performs the writes with none of the
-   removal's resolution or validation — so a transition reaching for it directly is
-   a site.  Each is a `mirrors` entry naming the live counterpart of the *same
-   shape*, which makes the store step's chain terminate in a stating entry two hops
-   out rather than one, through the live half-step.
+HP8 replaced the frozen surface's sever with a splice, clause for clause with the
+live `spliceReplyFrameOut`, and added a three-frame scenario with the answered
+caller on the middle frame, the depth at which a sever and a splice differ (a
+two-frame stack's lower frame is its bottom, so both write the same value).  The
+frozen surface was deleted at `v0.37.197`; the live splice remains, and
+`tests/SmpIpcSuite.lean` drives three-frame stacks through it.
 
 #### 8.12.14 The splice composes — WS-HP HP9 (`v0.35.48`)
 
@@ -12349,13 +12392,12 @@ recorded origin and reopened, to match seL4-MCS, when WS-SX SX12 deleted it at
 #### 8.12.15 The pop gives the context to the caller it answers — WS-SX SX12 (`v0.37.41`)
 
 seL4-MCS's `reply_pop` gives the context to the caller of the frame it answers
-(`schedContext_donate(sc, tcb)`), and so does this kernel, on every arm and on
-both surfaces.  From `v0.35.53` (WS-HP HP10.9) to `v0.37.40` the pop instead
+(`schedContext_donate(sc, tcb)`), and so does this kernel, on every arm.  From `v0.35.53` (WS-HP HP10.9) to `v0.37.40` the pop instead
 redirected a bottom-of-stack return to a donor the context recorded
 (`SchedContext.donationOrigin`, validated through a TCB back-link), so that a
 client answered out of order kept its reservation at depth two.  WS-SX SX12
 (decision D31, "Match seL4") deleted that redirect, the resolver and guards that
-fed it, the two fields, every write, clear, projection clause and frozen mirror of
+fed it, the two fields, every write, clear and projection clause of
 them, the footprint member and lock-set bound that counted the redirected
 recipient, and the depth-two theorem that stated the payoff.
 
@@ -12363,8 +12405,6 @@ What stays is seL4's outcome, measured on the live surfaces:
 
 - the dispatch's replenishment migration goes to the answered caller's home core
   (`replyDonationReturnReplenishCores` names `determineTargetCore st target`);
-- the frozen composite reads the same caller (`FO-044`,
-  `differentialEndpointReplyGivesAnsweredCaller`);
 - `tests/SmpIpcSuite.lean` §3.20 settles the reservation on the answered caller on
   the live reply spine, and `runMiddleFrameRecipientChecks` drives the middle-frame
   shape (O → M → N under a server holding the context; a live suspend of M, then a
@@ -12945,8 +12985,8 @@ Unless a PR explicitly proposes spec-level change control, preserve:
 6. fixture-backed executable evidence (`Main.lean` + trace fixture),
 7. tiered validation command behavior (`test_fast`/`smoke`/`full`/`nightly`),
 8. top-level import hygiene: `SeLe4n/Kernel/API.lean` is the canonical aggregate API surface.
-9. syscall capability-checking: `SyscallGate` + `syscallLookupCap` model the seL4 CSpace-lookup + rights-check pattern; production path `syscallEntryChecked` -> `dispatchSyscallChecked` -> `syscallInvokeTyped` -> `dispatchWithCapChecked` (S5-A: deprecated `api*` wrappers removed; the unchecked `syscallEntry` -> `dispatchSyscall` route retired at `v0.37.22`); 3 soundness theorems prove capability requirements; 34 `SyscallId` variants (V2 added `notificationSignal`=14, `notificationWait`=15, `replyRecv`=16; growth through WS-SM SM9's `declassifySignal`=33); `MessageInfo` label is seL4's 52-bit field (bits 12-63).
-10. Hash-store equality for `VSpaceRoot` is order-independent (size + fold containment), `CNode` equality compares geometry and slot arrays (since `v0.36.102`), and the migrated state stores (`services`, `irqHandlers`, the derivation tree's child and parent maps until the slot links replaced them at `v0.36.106`; `cdtSlotNode` and `cdtNodeSlot` until the slot became the node at `v0.36.103`, `capabilityRefs` was among them until its retirement at `v0.35.78`) are backed by the verified Robin Hood table (`RHTable`, WS-Q2 — `CNode.slots` via `UniqueSlotMap` since WS-RC R4.A; no closure-chain metadata stores).
+9. syscall capability-checking: `SyscallGate` + `syscallLookupCap` model the seL4 CSpace-lookup + rights-check pattern; production path `syscallEntryChecked` -> `dispatchSyscallChecked` -> `syscallInvokeTyped` -> `dispatchWithCapChecked` (S5-A: deprecated `api*` wrappers removed; the unchecked `syscallEntry` -> `dispatchSyscall` route retired at `v0.37.22`); 3 soundness theorems prove capability requirements; the operations are the constructors of `SyscallId` (listed by `SyscallId.all`), selected by the trap and the invocation label (`Syscall.selectOperation`); `MessageInfo` label is seL4's 52-bit field (bits 12-63).
+10. Kernel state holds no hash table: the object store is an array indexed by object id, a CNode a flat array of `2^radix` slots (its equality compares geometry and slot arrays), and an address space's mappings live in its translation tables; the Robin Hood table library was deleted at `v0.37.198`.
 
 ---
 

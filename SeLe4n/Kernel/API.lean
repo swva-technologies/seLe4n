@@ -87,6 +87,10 @@ import SeLe4n.Kernel.Architecture.IpcBufferValidation
 -- `perCoreTlb` retirement + translation-walk fill; projection-invisible).
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 import SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkIpc
+import SeLe4n.Kernel.Architecture.CacheFlush.Refinement
+import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
+import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
 /-!
 # L-01/WS-E6: Unified Public Kernel API
@@ -556,7 +560,7 @@ capability — which in practice is every thread, since its own TCB suffices.
 That is precisely the confused deputy the project closed at **v0.32.97**, where
 a thread holding only a writable capability to its own TCB unmapped an
 executable page in a different address space; the fix there was
-`vspaceCapAuthorizesAsid`, and the fix here is the same shape and cheaper,
+binding the capability to the root its ASID resolves to, and the fix here is the same shape and cheaper,
 because the trail is a singleton with no operand to bind against.
 
 Written in the shape `lookupReplyCap` checks a reply capability with.  On the composed path the
@@ -1494,13 +1498,20 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   | .vspaceMap       => none
   -- `seL4_ARM_Page_Unmap` (`decodeARMFrameInvocation`) checks no right either.
   | .vspaceUnmap     => none
-  -- WS-SM SM7.D: publishing freshly-written code requires the **write** right
-  -- on the page's capability.  seL4's `Page_Unify_Instruction` needs only the
-  -- frame cap; requiring write is the least-privilege reading of the same
-  -- authority — the operation exists to push *the caller's own stores* to the
-  -- Point of Unification, so the subject that needs it is by construction one
-  -- that could write the page.  A read-only holder gains nothing by unifying.
-  | .vspaceUnifyInstruction => some .write
+  -- WS-SX SX77.1: seL4's cache maintenance (`decodeARMVSpaceRootInvocation`,
+  -- `decodeARMFrameInvocation`) checks no right of the capability.  The write
+  -- an invalidate needs is the *mapping's* (`Architecture.vspaceFlush`,
+  -- `Architecture.pageFlush`), refused `.illegalState` as seL4 refuses it.
+  | .vspaceUnifyInstruction | .vspaceCleanData | .vspaceInvalidateData
+  | .vspaceCleanInvalidateData => none
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => none
+  -- WS-SX SX74.1: seL4 checks no right of the thread capability; this kernel
+  -- asks the read right to read a thread's registers and the write right to
+  -- change them (seLe4n hardening, as every thread-configuration arm asks
+  -- write).
+  | .tcbReadRegisters => some .read
+  | .tcbWriteRegisters | .tcbCopyRegisters => some .write
   -- WS-SX SX6.7: the declassifications are invocations of the audit-trail
   -- capability, and recording a downgrade appends to the trail, so each takes
   -- the trail's **write** right, the drain's.  The object released into is
@@ -1537,6 +1548,9 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   -- **WS-BP BP7.1 (`v0.36.11`)**: setting a thread's roots is configuring the
   -- thread — the write right on its TCB, like every thread-configuration arm.
   | .tcbSetSpace           => some .write
+  -- **WS-SX SX68.1**: installing a timeout handler configures the thread, as
+  -- the space change does — the write right on its TCB.
+  | .tcbSetTimeoutEndpoint => some .write
   -- **WS-BP BP7.1 (`v0.36.12`)**: installing or removing a page table changes
   -- the table object — the write right on the table capability.
   | .pageTableMap          => some .write
@@ -1598,11 +1612,15 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
   | .mintReplyCap => some .cnode
   | .untypedRetype => some .untyped
   | .vspaceMap | .vspaceUnmap => some .frame
-  | .vspaceUnifyInstruction => some .vspaceRoot
+  | .vspaceUnifyInstruction | .vspaceCleanData | .vspaceInvalidateData
+  | .vspaceCleanInvalidateData => some .vspaceRoot
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => some .frame
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some .tcb
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo => some .schedContext
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .tcbBindNotification
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .tcbBindNotification
   | .tcbUnbindNotification => some .tcb
   | .pageTableMap | .pageTableUnmap => some .pageTable
   | .declassify | .declassifySignal | .reply | .auditRead | .auditDrain | .schedContextConfigure
@@ -1683,11 +1701,15 @@ def syscallMissingRightError : SyscallId → KernelError
   | .declassify | .declassifySignal | .auditRead | .auditDrain
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap
   | .pageTableUnmap | .yield | .schedContextConsumed | .schedContextYieldTo
   | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbBindNotification | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign
   | .asidControlMakePool => .illegalAuthority
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => .illegalAuthority
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => .illegalAuthority
 
 /-- **The refusal of a resolution that found no capability to invoke, when an
 extra capability's lookup fails with `f`**, in seL4's order: an address that
@@ -1743,10 +1765,14 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .notificationSignal
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
-  | .tcbSetSpace | .pageTableMap | .pageTableUnmap | .yield
+  | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap | .yield
   | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck | .irqControlGet
   | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
-  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool => false
+  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
 
 /-- **How many extra capabilities a syscall looks up before its arm** (seL4's
 `handleInvocation` runs `lookupExtraCaps` on the message info's count): the
@@ -2049,10 +2075,14 @@ noncomputable def syscallNamesReply : SyscallId → Bool
   | .notificationSignal
   | .notificationWait | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
-  | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
+  | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .yield | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck | .irqControlGet
   | .irqHandlerSetNotification | .irqHandlerClear | .tcbBindNotification
-  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool => false
+  | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
+  | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
+  | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
+  | .pageUnifyInstruction | .pageGetAddress => false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
 
 /-- A syscall that names no reply capability raises no reply capability's
 fault. -/
@@ -2529,83 +2559,6 @@ theorem validateObjIdArg_ok_not_reserved (oid : SeLe4n.ObjId)
   · exact absurd h (by simp)
   · rename_i hIdle
     simpa using hIdle
-
-/-- **Capability binding for the VSpace syscalls** (PR #845 review, P1).
-
-`syscallLookupCap` verifies only that the caller holds *a* capability carrying
-the syscall's required right; it does not tie that capability to the operand the
-syscall acts on.  For `.vspaceMap` / `.vspaceUnmap` / `.vspaceUnifyInstruction`
-the operand is an **ASID the caller supplies in a message register**, so without
-this binding a caller holding any writable object capability — its own TCB, say
-— could name an arbitrary address space and have the kernel act on it.  That is
-a confused deputy in the strict sense: authority would flow from a name the
-caller chose rather than from the capability it holds, which is precisely what a
-capability system exists to prevent.
-
-The predicate is stated against **`resolveAsidRoot`** — the root the transition
-itself will act on — rather than against the `asid` field of the capability's
-own object.  The two differ when distinct roots carry the same ASID
-(an install that rebound a colliding ASID's entry; that is the hazard
-SM7.F.4 closed on the TLB side), and only the former is sound: checking the
-capability's own field would let a holder of the *shadowed* root authorize an
-operation that lands on the *bound* one.
-
-Fails closed: an ASID that resolves to no root is authorized by no capability,
-so an unbound ASID is rejected here rather than deeper in the transition.  That
-also removes an ASID-existence oracle from the unauthorized path. -/
-@[inline] def vspaceCapAuthorizesAsid (cap : Capability) (asid : SeLe4n.ASID)
-    (st : SystemState) : Bool :=
-  match cap.target, Architecture.resolveAsidRoot st asid with
-  | .object rid, some (rootId, _) => rid == rootId
-  | _, _ => false
-
-/-- The binding holds exactly when the capability names the VSpace root that
-`resolveAsidRoot` yields for the operand ASID. -/
-theorem vspaceCapAuthorizesAsid_iff (cap : Capability) (asid : SeLe4n.ASID)
-    (st : SystemState) :
-    vspaceCapAuthorizesAsid cap asid st = true ↔
-      ∃ rid root, cap.target = .object rid ∧
-        Architecture.resolveAsidRoot st asid = some (rid, root) := by
-  unfold vspaceCapAuthorizesAsid
-  cases hcap : cap.target <;>
-    cases hres : Architecture.resolveAsidRoot st asid <;>
-    simp_all
-  rename_i rid pair
-  obtain ⟨rootId, root⟩ := pair
-  constructor
-  · rintro rfl; exact ⟨root, rfl⟩
-  · rintro ⟨_, h⟩; exact (Prod.mk.injEq .. ▸ h).1.symm
-
-/-- **Fail-closed**: a capability naming a *different* object than the operand
-ASID's root authorizes nothing.  This is the regression statement for the
-confused-deputy defect — before the binding, a writable capability to any
-object at all (an attacker's own TCB) passed the gate. -/
-theorem vspaceCapAuthorizesAsid_false_of_ne {cap : Capability}
-    {asid : SeLe4n.ASID} {st : SystemState} {rid rootId : SeLe4n.ObjId} {root : VSpaceRoot}
-    (hcap : cap.target = .object rid)
-    (hres : Architecture.resolveAsidRoot st asid = some (rootId, root))
-    (hne : rid ≠ rootId) :
-    vspaceCapAuthorizesAsid cap asid st = false := by
-  simp [vspaceCapAuthorizesAsid, hcap, hres, hne]
-
-/-- **Fail-closed**: an unbound ASID is authorized by no capability. -/
-theorem vspaceCapAuthorizesAsid_false_of_unbound {cap : Capability}
-    {asid : SeLe4n.ASID} {st : SystemState}
-    (hres : Architecture.resolveAsidRoot st asid = none) :
-    vspaceCapAuthorizesAsid cap asid st = false := by
-  unfold vspaceCapAuthorizesAsid
-  rw [hres]
-  cases cap.target <;> rfl
-
-/-- A non-object capability authorizes no address space, whatever the ASID. -/
-theorem vspaceCapAuthorizesAsid_false_of_not_object {cap : Capability}
-    {asid : SeLe4n.ASID} {st : SystemState}
-    (hcap : ∀ rid, cap.target ≠ .object rid) :
-    vspaceCapAuthorizesAsid cap asid st = false := by
-  unfold vspaceCapAuthorizesAsid
-  cases hc : cap.target
-  case object rid => exact absurd hc (hcap rid)
-  all_goals cases Architecture.resolveAsidRoot st asid <;> rfl
 
 /-! ### Argument-capability numbers
 
@@ -3280,6 +3233,27 @@ noncomputable def resolveSetSpace (callerTid : SeLe4n.ThreadId) (xc : Nat)
       callerExtraCapAddr? st callerTid xc 2 with
   | some fhAddr, some cnAddr, some vrAddr => resolveSetSpaceAt callerTid cnAddr vrAddr fhAddr args st
   | _, _, _ => .error .truncatedMessage
+
+-- Else the module initializer holds its closed terms, though the image never runs it.
+set_option compiler.extract_closed false in
+/-- **WS-SX SX68.1: the `.tcbSetTimeoutEndpoint` operand from the message** —
+the timeout endpoint is extra capability 0 (seL4-MCS's
+`decodeSetTimeoutEndpoint` reads `current_extra_caps.excaprefs[0]`), and a
+message naming none is `.truncatedMessage`, as seL4 refuses a null
+`excaprefs[0]`.  The address resolves to a slot through the *caller's* CSpace;
+whether the slot holds a valid handler is the operation's check
+(`setTimeoutEndpointAdmitted`), read before anything is written. -/
+noncomputable def resolveSetTimeoutEndpoint (callerTid : SeLe4n.ThreadId) (xc : Nat)
+    (st : SystemState) : Except KernelError CSpaceAddr :=
+  match callerExtraCapAddr? st callerTid xc 0 with
+  | none => .error .truncatedMessage
+  | some thAddr =>
+    match st.getTcb? callerTid with
+    | none => .error .objectNotFound
+    | some callerTcb =>
+      match lookupSlot callerTcb thAddr st with
+      | .error f => .error (.failedLookup false f)
+      | .ok thSrc => .ok thSrc
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -5445,8 +5419,8 @@ theorem resolvePageMapOperandsK_eq {α : Type} (tid : SeLe4n.ThreadId)
 
 /-- **What an admitted `seL4_ARM_Page_Map` front answers**: the root is one the
 caller holds a writable capability to, a VSpace root in the store, the one its
-own ASID resolves to (`vspaceCapAuthorizesAsid` holds of that capability and
-the operands' ASID), and the operands name the invoked frame capability. -/
+own ASID resolves to (the capability names the root the operands' ASID
+resolves to), and the operands name the invoked frame capability. -/
 theorem resolvePageMapOperands_ok {tid : SeLe4n.ThreadId} {frameCPtr rootCPtr : SeLe4n.CPtr}
     {frameCap : Capability} {words : PageMapArgs} {st : SystemState} {rootId : SeLe4n.ObjId} {args : VSpaceMapArgs}
     (h : resolvePageMapOperands tid frameCPtr rootCPtr frameCap words st = .ok (rootId, args)) :
@@ -5856,31 +5830,141 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
           | .error e => .error e
           | .ok (slot, _, _) => vspaceUnmapFrameCap executingCore slot st
     | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX77.1**: seL4's cache maintenance on an address space
+  -- (`decodeARMVSpaceRootInvocation`, labels 39–42): the range `[start, end)`
+  -- of two words, inside one page of the address space the invoked root
+  -- capability names, checked and performed in seL4's order
+  -- (`Architecture.vspaceFlush`).  The unify publishes freshly written code:
+  -- stores a loader or JIT made through a data mapping sit in the data cache
+  -- while a fetch reads at the Point of Unification, so the page's lines are
+  -- cleaned to it and its instruction lines retired on every core (a remote PE
+  -- may hold lines from an earlier use of the page).  No right of the
+  -- capability is checked; an invalidate needs a writable mapping.
+  | .vspaceCleanData =>
+    some <| match cap.target with
+    | .object rootId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .clean rootId args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .vspaceInvalidateData =>
+    some <| match cap.target with
+    | .object rootId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .invalidate rootId args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .vspaceCleanInvalidateData =>
+    some <| match cap.target with
+    | .object rootId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.vspaceFlush .cleanInvalidate rootId args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
   | .vspaceUnifyInstruction =>
     some <| match cap.target with
-    | .object _ =>
-        -- WS-SM SM7.D: publish freshly-written code — seLe4n's equivalent of
-        -- seL4's `Page_Unify_Instruction`.  After a loader or JIT writes
-        -- instructions through a *data* mapping, the stores sit in the data
-        -- cache while an instruction fetch reads at the Point of Unification,
-        -- so without an explicit `DC CVAU` → `DSB` → `IC IVAU` → `DSB` → `ISB`
-        -- the fetch may observe the old content — even on the PE that wrote it.
-        -- The kernel cannot do this implicitly: it cannot know when a writer
-        -- has finished emitting code, and a JIT patching an already-mapped page
-        -- never re-enters a mapping operation at all.  The operand is recorded
-        -- domain-wide, because a remote PE may hold lines from a previous
-        -- incarnation of the same physical page.
-        fun st => match decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+    | .object rootId =>
+        fun st => match decodeCacheFlushArgs decoded with
         | .error e => .error e
-        | .ok args =>
-          -- PR #845 review (P1): bind the capability to the operand address
-          -- space.  Without this a holder of any writable object capability
-          -- could run cache maintenance against — and so probe the mapping
-          -- structure of — an arbitrary address space.
-          if !vspaceCapAuthorizesAsid cap args.asid st then
-            .error .illegalAuthority
-          else
-            Architecture.vspaceUnifyInstructionPage args.asid args.vaddr st
+        | .ok args => Architecture.vspaceFlush .unify rootId args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX77.1**: the same maintenance on a frame
+  -- (`decodeARMFrameInvocation`, labels 48–51): the range is offsets into the
+  -- frame, at the mapping the invoked capability records (`cap.mapping`, seL4's
+  -- `capFMappedASID` and `capFMappedAddress`), refused when the record has gone
+  -- stale (`Architecture.pageFlush`).
+  | .pageCleanData =>
+    some <| match cap.target with
+    | .object frameId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .clean frameId cap.mapping args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .pageInvalidateData =>
+    some <| match cap.target with
+    | .object frameId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .invalidate frameId cap.mapping args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .pageCleanInvalidateData =>
+    some <| match cap.target with
+    | .object frameId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .cleanInvalidate frameId cap.mapping args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .pageUnifyInstruction =>
+    some <| match cap.target with
+    | .object frameId =>
+        fun st => match decodeCacheFlushArgs decoded with
+        | .error e => .error e
+        | .ok args => Architecture.pageFlush .unify frameId cap.mapping args.start args.stop st
+    | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX77.1**: seL4's `ARMPageGetAddress` (label 52): the frame's
+  -- physical address in the caller's first message register, mapped or not
+  -- (`Architecture.pageGetAddressOnCore`).  No message word is read.
+  | .pageGetAddress =>
+    some <| match cap.target with
+    | .object frameId =>
+      fun st =>
+        match Architecture.pageGetAddressOnCore frameId executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX74.1**: seL4's `ReadRegisters`, `WriteRegisters` and
+  -- `CopyRegisters` (`decodeTCBInvocation`, labels 2–4) on the thread the
+  -- invoked capability names; the copy's source is extra capability 0,
+  -- resolved through the caller's CSpace with the read right, and refused
+  -- `.invalidCapability 1` when it names no thread
+  -- (`Lifecycle.TcbRegisters`).
+  | .tcbReadRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeReadRegistersArgs decoded with
+      | .error e => .error e
+      | .ok args =>
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error e
+        | .ok vtid =>
+          match Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .tcbWriteRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+      | .error e => .error e
+      | .ok args =>
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error e
+        | .ok vtid =>
+          match Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  | .tcbCopyRegisters =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match decodeCopyRegistersArgs decoded with
+      | .error e => .error e
+      | .ok args =>
+        match callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with
+        | none => .error .truncatedMessage
+        | some srcCPtr =>
+          match resolveCallerCapObject tid srcCPtr (some .read) st with
+          | .error e => .error (e.forArgumentCap 1)
+          | .ok (_, srcId) =>
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId),
+                validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+            | .error e, _ => .error e
+            | .ok _, .error _ => .error (.invalidCapability 1)
+            | .ok dest, .ok src =>
+              match Lifecycle.TcbRegisters.copyRegistersOnCore dest src args executingCore st with
+              | .ok st' => .ok ((), st')
+              | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
   -- Z5-J: SchedContext configure — decode args, validate, configure
   -- AK3-J (A-M07 / MEDIUM): `decodeSchedContextConfigureArgsChecked` enforces
@@ -6300,6 +6384,24 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
                 | .ok st' => .ok ((), st')
                 | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX68.1**: seL4-MCS's `TCB_SetTimeoutEndpoint` — the target from
+  -- the invoked TCB capability (with the write right); the timeout endpoint is
+  -- extra capability 0, resolved through the *caller's* CSpace
+  -- (`resolveSetTimeoutEndpoint`).  No message word is read and no thread
+  -- state is asked: the operation checks the handler and sets the slot.
+  | .tcbSetTimeoutEndpoint =>
+    some <| match cap.target with
+    | .object objId =>
+      fun st => match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | .error e => .error e
+      | .ok vtid =>
+          match resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | .error e => .error e
+          | .ok thSrc =>
+              match setTimeoutEndpoint executingCore st vtid thSrc with
+              | .ok st' => .ok ((), st')
+              | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
   -- **WS-BP BP7.1 (`v0.36.12`)**: `seL4_ARM_PageTable_Map` — the table from the
   -- invoked capability (with the write right), the address from MR0 (MR1 is
   -- the attributes word).  **WS-SX SX6.3**: the address space is extra
@@ -6343,10 +6445,30 @@ structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
   bundle's loan record (`schedContextBindingBidirectional_of_consistent`). -/
   schedContextLinks : schedContextLinkInvariant st
   targetThreadQuiescent : ∀ (objId : SeLe4n.ObjId),
-    decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume →
+    decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume ∨
+      decoded.syscallId = .tcbReadRegisters ∨ decoded.syscallId = .tcbWriteRegisters ∨
+      decoded.syscallId = .tcbCopyRegisters →
     cap.target = .object objId →
     ∀ vtid, validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
     threadIpcFieldsQuiescent st vtid.val
+  /-- **WS-SX SX74.1**: `CopyRegisters`'s source, named by the caller's first
+  extra capability, is quiescent in IPC, as the suspend reads of its victim;
+  and its target is quiescent in the state the source's optional suspend
+  leaves, as the restart reads of its own. -/
+  copyThreadsQuiescent : ∀ (tid : SeLe4n.ThreadId) (objId srcId : SeLe4n.ObjId)
+    (srcCPtr : SeLe4n.CPtr) (srcCap : Capability)
+    (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId),
+    decoded.syscallId = .tcbCopyRegisters →
+    cap.target = .object objId →
+    decodeCopyRegistersArgs decoded = .ok args →
+    callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
+    resolveCallerCapObject tid srcCPtr (some .read) st = .ok (srcCap, srcId) →
+    validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok dest →
+    validateThreadIdArg (⟨srcId.word⟩ : ThreadId) = .ok src →
+    threadIpcFieldsQuiescent st src.val ∧
+      threadIpcFieldsQuiescent
+        (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest.val
   /-- **WS-OD OD4.4**: the outer caller every donation pop the dispatch can reach
   would settle a scheduling context on is a proper waiting donor nobody else
   owns.
@@ -6493,17 +6615,37 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           simp only [hR] at hStep
           exact (vspaceUnmapFrameCap_preserves_ipcInvariantFull _ _ st st' hObjInv hInv hStep).1
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · exact vspaceUnifyInstructionPage_preserves_ipcInvariantFull hInv hStep
+          exact cacheFlushStep_preserves_ipcInvariantFull hInv (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          exact cacheFlushStep_preserves_ipcInvariantFull hInv (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact pageGetAddressOnCore_preserves_ipcInvariantFull hObjInv hInv hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -6734,6 +6876,85 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                     hObjInv (hPack.targetThreadQuiescent objId (Or.inl hSy) hTgt vtid hVal)
                     hInv hSus
     all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeReadRegistersArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | error e => simp only [hVal] at hStep; cases hStep
+          | ok vtid =>
+              simp only [hVal] at hStep
+              cases hOp : Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+              | error e => simp only [hOp] at hStep; cases hStep
+              | ok stO =>
+                  simp only [hOp] at hStep
+                  cases hStep
+                  exact Lifecycle.TcbRegisters.readRegistersOnCore_preserves_ipcInvariantFull hObjInv
+                    (hPack.targetThreadQuiescent objId (Or.inr (Or.inr (Or.inl hSy))) hTgt vtid hVal)
+                    hInv hOp
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | error e => simp only [hVal] at hStep; cases hStep
+          | ok vtid =>
+              simp only [hVal] at hStep
+              cases hOp : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+              | error e => simp only [hOp] at hStep; cases hStep
+              | ok stO =>
+                  simp only [hOp] at hStep
+                  cases hStep
+                  exact Lifecycle.TcbRegisters.writeRegistersOnCore_preserves_ipcInvariantFull hObjInv
+                    (hPack.targetThreadQuiescent objId (Or.inr (Or.inr (Or.inr (Or.inl hSy))))
+                      hTgt vtid hVal)
+                    hInv hOp
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hDec : decodeCopyRegistersArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          cases hX : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 with
+          | none => simp only [hX] at hStep; cases hStep
+          | some srcCPtr =>
+              simp only [hX] at hStep
+              cases hR : resolveCallerCapObject tid srcCPtr (some .read) st with
+              | error e => simp only [hR] at hStep; cases hStep
+              | ok pr =>
+                  obtain ⟨srcCap, srcId⟩ := pr
+                  simp only [hR] at hStep
+                  cases hD : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+                  | error e => simp only [hD] at hStep; cases hStep
+                  | ok dest =>
+                      cases hS : validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+                      | error e => simp only [hD, hS] at hStep; cases hStep
+                      | ok src =>
+                          simp only [hD, hS] at hStep
+                          cases hOp : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args
+                              executingCore st with
+                          | error e => simp only [hOp] at hStep; cases hStep
+                          | ok stO =>
+                              simp only [hOp] at hStep
+                              cases hStep
+                              obtain ⟨hQs, hQd⟩ := hPack.copyThreadsQuiescent tid objId srcId srcCPtr
+                                srcCap args dest src executingCore hSy hTgt hDec hX hR hD hS
+                              exact Lifecycle.TcbRegisters.copyRegistersOnCore_preserves_ipcInvariantFull
+                                hObjInv hQs hQd hInv hOp
+    all_goals try cases hStep
   case tcbResume =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -6752,7 +6973,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
               obtain ⟨stU, sgiU⟩ := pair
               simp only [hRes] at hStep
               cases hStep
-              have hQ := hPack.targetThreadQuiescent objId (Or.inr hSy) hTgt vtid hVal
+              have hQ := hPack.targetThreadQuiescent objId (Or.inr (Or.inl hSy)) hTgt vtid hVal
               rcases Lifecycle.Suspend.restartThreadOnCore_cases_of_ready hQ.ready hRes with
                 hRes | ⟨rfl, _⟩
               · exact resumeThreadOnCore_preserves_ipcInvariantFull
@@ -6866,6 +7087,26 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
                       cases hStep
                       exact setThreadCpuAffinityOnCore_preserves_ipcInvariantFull st st'
                         vtid affinity _ sgiU hObjInv hInv hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  exact setTimeoutEndpoint_preserves_ipcInvariantFull executingCore st st' vtid th
+                    hObjInv hInv hSet
     all_goals try cases hStep
   case tcbSetSpace =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -7432,6 +7673,19 @@ take a notification's word ask one transition. -/
     | (st', .ok none) => .ok ((), maybeReturnSchedContext st' notifId tid)
     | (_, .error e) => .error e
 
+/-- **The receive's completion refuses nothing**: the receiver's bound
+notification is bound to no other thread (`notificationBoundElsewhere`) and its
+consumption writes the notification and the receiver each in its slot
+(`waitConsumesInPlace`).  These are the two refusals the completion has left once
+the receive's test holds (`receiveCompletesSignal`: a notification holding a word,
+its flow admitted).  seL4's `completeSignal` has no failure, and neither has
+this one in any state whose bindings are reciprocal: a thread's bound
+notification names it back (`notificationBindingReciprocal`,
+`completeSignalAdmits_of_reciprocal`). -/
+@[inline] def completeSignalAdmits (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
+  !notificationBoundElsewhere st (receiverBoundNotification st tid) tid &&
+    waitConsumesInPlace st (receiverBoundNotification st tid) tid
+
 /-- A wait that consumed a badge moved no scheduler state: the consumption is a
 notification store and the waiter's IPC state, nothing on any core. -/
 theorem notificationWaitOnCore_consumed_scheduler_eq {notifId : SeLe4n.ObjId}
@@ -7811,7 +8065,13 @@ does, for the replier it leaves running (`receiverIpcReady`): the arm chose
 this path on the entry state, and the reply writes no notification, not the
 replier's binding and not its IPC state, so the tests agree
 (`replyRecvCompletesSignalArm_completes`) and the last branch, which returns
-with the reply made and nothing received, is never taken.
+with the reply made and nothing received, is never taken.  The completion runs
+only where it refuses nothing (`completeSignalAdmits`), as seL4's
+`completeSignal` never fails: every state whose notification bindings are
+reciprocal admits it (`completeSignalAdmits_of_reciprocal`), so the branch that
+keeps the reply and receives nothing is unreachable in every state the IPC
+invariant holds (`replyRecvCompletesSignalArm_completes`); outside those states
+the arm keeps the reply rather than rolling a committed reply back.
 
 No receive leg runs, so the reply object is not re-linked.  The reply runs with
 the keep flag (`keepCurrent = true`): a passive server whose context the reply
@@ -7828,7 +8088,8 @@ noncomputable def replyRecvCompletesSignalArm (ctx : LabelingContext) (tid prevC
         msg.registers msg grant executingCore st true with
     | .error e => .error e
     | .ok ((), st1) =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1
         else .ok ((), st1)
 
@@ -7854,10 +8115,11 @@ theorem replyRecvCompletesSignalArm_split {ctx : LabelingContext}
     obtain ⟨⟨⟩, st1⟩ := v
     refine ⟨st1, rfl, ?_⟩
     dsimp only at h
-    by_cases hSig : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+    by_cases hSig : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
     · rw [ite_eq_left hSig] at h
       simp only [Bool.and_eq_true] at hSig
-      exact .inr ⟨hSig.1, (receiverIpcReady_iff st1 tid).mp hSig.2, h⟩
+      exact .inr ⟨hSig.1.1, (receiverIpcReady_iff st1 tid).mp hSig.1.2, h⟩
     · rw [ite_eq_right hSig] at h
       cases h
       exact .inl rfl
@@ -8504,7 +8766,8 @@ noncomputable def replyRecvCompletesSignalArmThen (ctx : LabelingContext)
         match recvEp st1 with
         | .error e => .error e
         | .ok _ =>
-          if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+          if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+              completeSignalAdmits st1 tid then
             completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1
           else .ok ((), st1)
 
@@ -8803,7 +9066,8 @@ noncomputable def replyRecvCompletesSignalArmThenR (ctx : LabelingContext)
       match recvEp st1 with
       | .error e => .error (e, st1)
       | .ok _ =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok r => .ok r
           | .error e => .error (e, st1)
@@ -8827,7 +9091,8 @@ theorem replyRecvCompletesSignalArmThenR_eq (ctx : LabelingContext)
     | error e => rfl
     | ok epId =>
       dsimp only
-      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+      by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
       · rw [ite_eq_left hC, ite_eq_left hC]
         cases completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 <;>
           rfl
@@ -9254,7 +9519,8 @@ continuation form (`replyRecvAfterReplyRunK`), which runs no specification step.
         let so := receiveLegSourceCode st1 epId
         withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
         withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid then
+        if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+            completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
             .ok ((), joinTaintAt
@@ -9454,7 +9720,8 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
       · next e hE => simp only [hE]
       · next epId hE =>
         simp only [hE]
-        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid) = true
+        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+          completeSignalAdmits st1 tid) = true
         · simp only [hC, ↓reduceIte]
           split
           · next s hS => simp only [hS]
@@ -10627,7 +10894,11 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
             .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed,
             .schedContextYieldTo, .irqHandlerAck, .irqControlGet,
             .irqHandlerSetNotification, .irqHandlerClear,
-            .schedContextUnbindObject, .asidPoolAssign, .asidControlMakePool] : List SyscallId) := by
+            .schedContextUnbindObject, .asidPoolAssign, .asidControlMakePool,
+            .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData,
+            .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData,
+            .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint, .tcbReadRegisters,
+            .tcbWriteRegisters, .tcbCopyRegisters] : List SyscallId) := by
   cases sid <;> simp [List.mem_cons]
 
 -- ============================================================================
@@ -10649,11 +10920,15 @@ theorem syscallRequiredRight_total (sid : SyscallId) :
     ∃ r, syscallRequiredRight sid = r := ⟨_, rfl⟩
 
 /-- **WS-SX SX44: the syscalls that ask no right of their invoked capability**
-are exactly the four seL4 asks none of (Untyped_Retype, Page_Map, Page_Unmap,
-SchedContext_Bind) and the yield, which invokes no capability. -/
+are exactly those seL4 asks none of (Untyped_Retype, Page_Map, Page_Unmap,
+SchedContext_Bind, and WS-SX SX77.1's cache maintenance and GetAddress) and the
+yield, which invokes no capability. -/
 theorem syscallRequiredRight_eq_none_iff (sid : SyscallId) :
     syscallRequiredRight sid = none ↔
-      sid ∈ [.untypedRetype, .vspaceMap, .vspaceUnmap, .schedContextBind, .yield] := by
+      sid ∈ [.untypedRetype, .vspaceMap, .vspaceUnmap, .schedContextBind, .yield,
+        .vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+        .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
+        .pageCleanInvalidateData, .pageUnifyInstruction, .pageGetAddress] := by
   cases sid <;> decide
 
 /-- **WS-SX SX44: a gate that asks no right is the resolution alone** — the
@@ -10830,32 +11105,64 @@ theorem dispatchWithCapChecked_vspaceMap_delegates
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall,
     hTarget, hDecode, hRoot, hOps]
 
-/-- WS-SM SM7.D: When `.vspaceUnifyInstruction` dispatch succeeds,
-`vspaceUnifyInstructionPage` is invoked with the decoded ASID and vaddr.
+/-- WS-SX SX77.1: the flush an address-space cache maintenance invocation
+performs, `none` for every other syscall. -/
+@[inline] def vspaceFlushOpOf? : SyscallId → Option Architecture.CacheFlushOp
+  | .vspaceCleanData => some .clean
+  | .vspaceInvalidateData => some .invalidate
+  | .vspaceCleanInvalidateData => some .cleanInvalidate
+  | .vspaceUnifyInstruction => some .unify
+  | _ => none
 
-This is seLe4n's `Page_Unify_Instruction`: the mechanism by which user software
-discharges the code-modification obligation ARMv8-A places on it (an
-instruction fetch reads at the Point of Unification, so freshly written
-instructions must be cleaned there before they can be fetched).  It takes no
-executing core because it modifies no per-core scheduler or TLB state — the
-maintenance is issued domain-wide, since a remote PE may hold lines from a
-previous incarnation of the same physical page.  It modifies no page table
-(`vspaceUnifyInstructionPage_frame`), so its lock set takes the VSpaceRoot in
-**read** mode (`lockSet_vspaceUnifyInstruction`). -/
-theorem dispatchWithCapChecked_vspaceUnifyInstruction_delegates
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (cap : Capability) (objId : SeLe4n.ObjId)
-    (args : Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs)
-    (st : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceUnifyInstruction)
-    (hTarget : cap.target = .object objId)
-    (hDecode : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID = .ok args)
-    -- PR #845 review (P1): the capability must name the operand ASID's VSpace
-    -- root; an unauthorized caller is rejected with `.illegalAuthority`.
-    (hAuth : vspaceCapAuthorizesAsid cap args.asid st = true) :
+/-- WS-SX SX77.1: the flush a frame cache maintenance invocation performs,
+`none` for every other syscall. -/
+@[inline] def pageFlushOpOf? : SyscallId → Option Architecture.CacheFlushOp
+  | .pageCleanData => some .clean
+  | .pageInvalidateData => some .invalidate
+  | .pageCleanInvalidateData => some .cleanInvalidate
+  | .pageUnifyInstruction => some .unify
+  | _ => none
+
+/-- WS-SX SX77.1: when an address-space cache maintenance dispatch runs, it is
+`Architecture.vspaceFlush` of its flush on the invoked root, over the decoded
+range.  This is how user software discharges the code-modification and DMA
+obligations ARMv8-A places on it: no page table, object or scheduler field is
+written (`CacheFlushStep.frame`), and the maintenance is recorded for the HAL
+on the physical write ledger. -/
+theorem dispatchWithCapChecked_vspaceFlush_delegates
+    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
+    (cap : Capability) (rootId : SeLe4n.ObjId) (op : Architecture.CacheFlushOp)
+    (args : Architecture.SyscallArgDecode.CacheFlushArgs) (st : SystemState)
+    (hSyscall : vspaceFlushOpOf? decoded.syscallId = some op)
+    (hTarget : cap.target = .object rootId)
+    (hDecode : decodeCacheFlushArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      Architecture.vspaceUnifyInstructionPage args.asid args.vaddr st := by
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hDecode, hAuth]
+      Architecture.vspaceFlush op rootId args.start args.stop st := by
+  rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
+  cases sid <;> simp only [vspaceFlushOpOf?, reduceCtorEq, Option.some.injEq] at hSyscall <;>
+    subst hSyscall <;>
+    simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked,
+      hTarget, hDecode]
+
+/-- WS-SX SX77.1: when a frame cache maintenance dispatch runs, it is
+`Architecture.pageFlush` of its flush on the invoked frame at the mapping the
+capability records, over the decoded offsets. -/
+theorem dispatchWithCapChecked_pageFlush_delegates
+    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
+    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
+    (cap : Capability) (frameId : SeLe4n.ObjId) (op : Architecture.CacheFlushOp)
+    (args : Architecture.SyscallArgDecode.CacheFlushArgs) (st : SystemState)
+    (hSyscall : pageFlushOpOf? decoded.syscallId = some op)
+    (hTarget : cap.target = .object frameId)
+    (hDecode : decodeCacheFlushArgs decoded = .ok args) :
+    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+      Architecture.pageFlush op frameId cap.mapping args.start args.stop st := by
+  rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
+  cases sid <;> simp only [pageFlushOpOf?, reduceCtorEq, Option.some.injEq] at hSyscall <;>
+    subst hSyscall <;>
+    simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked,
+      hTarget, hDecode]
 
 /-- `seL4_ARM_Page_Unmap`: when the `.vspaceUnmap` dispatch runs, it is
 `vspaceUnmapFrameCap` on the slot the invoked frame capability sits in — the
@@ -11024,21 +11331,6 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
     exact ⟨st, a, b, c, d, .inl rfl, e⟩
   · obtain ⟨a, b, c, d, e⟩ := hFresh st0 hM
     exact ⟨st0, a, b, c, d, .inr hU, e⟩
-
-/-- **Fail-closed**: `.vspaceUnifyInstruction` dispatch rejects a capability that
-does not name the operand ASID's VSpace root, so the cache-maintenance path
-cannot be used to probe another address space's mappings. -/
-theorem dispatchWithCapChecked_vspaceUnifyInstruction_unauthorized
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (cap : Capability) (objId : SeLe4n.ObjId)
-    (args : Architecture.SyscallArgDecode.VSpaceUnifyInstructionArgs)
-    (st : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceUnifyInstruction)
-    (hTarget : cap.target = .object objId)
-    (hDecode : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID = .ok args)
-    (hAuth : vspaceCapAuthorizesAsid cap args.asid st = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hDecode, hAuth]
 
 -- ============================================================================
 -- WS-K-E: Service policy and IPC message population delegation theorems
@@ -11345,6 +11637,63 @@ theorem dispatchArm_replyRecv_matches_returnShape
   · exact Architecture.blockedReturn_staged_in_waiter_frame stB tid tcb msg
       summary.capInfo hTcb hReady hMsg hObjInv
 
+/-- **A completion that went through was admitted** (`completeSignalAdmits`): the
+wait refused neither for a notification bound to another thread nor for a store
+it could not make in place, since the thread it made ready was an unreserved
+thread in the store. -/
+theorem completeSignalAdmits_of_wait_ok {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {c : Concurrency.CoreId} {st st2 : SystemState} {r : Option SeLe4n.Badge}
+    (hSig : receiveCompletesSignal ctx st tid = true)
+    (hW : notificationWaitCrossCoreDispatchChecked ctx (receiverBoundNotification st tid) tid c
+      st = (st2, .ok r)) :
+    completeSignalAdmits st tid = true := by
+  unfold receiveCompletesSignal at hSig
+  unfold completeSignalAdmits
+  unfold receiverBoundNotification at hW ⊢
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at hSig; cases hSig
+  | some t =>
+    rw [hT] at hSig hW
+    dsimp only at hSig hW ⊢
+    simp only [Bool.and_eq_true] at hSig
+    obtain ⟨⟨-, hN⟩, hF⟩ := hSig
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
+    | none => rw [hn] at hN; cases hN
+    | some ntfn =>
+      rw [hn] at hN
+      dsimp only at hN
+      cases hb : ntfn.pendingBadge with
+      | none => rw [hb] at hN; cases hN
+      | some badge =>
+        unfold notificationWaitCrossCoreDispatchChecked at hW
+        simp only [hF, ↓reduceIte] at hW
+        cases hB : notificationBoundElsewhere st ⟨t.boundNotificationCode⟩ tid with
+        | true => simp only [hB, ↓reduceIte] at hW; cases hW
+        | false =>
+          simp only [hB, Bool.false_eq_true, ↓reduceIte] at hW
+          have hR : tid.isReserved = false := by
+            unfold notificationWaitOnCore at hW
+            simp only [hn, hb] at hW
+            split at hW
+            · cases hW
+            · split at hW
+              · cases hW
+              · next st'' hS =>
+                unfold storeTcbIpcState at hS
+                obtain ⟨t', hL⟩ := modifyTcb_ok_lookup hS
+                unfold lookupTcb at hL
+                cases hr : tid.isReserved
+                · rfl
+                · simp [hr] at hL
+          have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hn
+          have hLN : storeLeavesIndexAndTypes st ⟨t.boundNotificationCode⟩ .notification = true := by
+            unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl
+          show waitConsumesInPlace st ⟨t.boundNotificationCode⟩ tid = true
+          unfold waitConsumesInPlace
+          rw [hR, hLN, ObjectStore.findsKey_of_getElem? hO, storeLeavesIndexAndTypes_of_getTcb? hT,
+            hT]
+          rfl
+
 /-- RA.B.8, `.replyRecv` whose receive **completes the bound notification**
 (seL4-MCS `receiveIPC`'s `completeSignal`): the reply leg answers the caller, and
 the receive stages exactly the consumed badge in the badge register
@@ -11390,9 +11739,10 @@ theorem dispatchArm_replyRecv_signal_matches_returnShape
         replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok hReply]
     simp only [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget, hFlow,
       Bool.not_true, Bool.false_eq_true, ↓reduceIte, hXc, hResolve, hAns, hSig]
+    have hAdm := completeSignalAdmits_of_wait_ok hSig1 hWait
     unfold replyRecvCompletesSignalArm
     rw [hReply]
-    simp only [hSig1, hReady1, Bool.and_self, ↓reduceIte, completeSignalArm, hWait]
+    simp only [hSig1, hReady1, hAdm, Bool.and_self, ↓reduceIte, completeSignalArm, hWait]
   · rw [readReturnFrame_maybeDonateSchedContext _ _ _ _
       (writeReturnFrameToTcb_preserves_objects_invExt _ _ _ hObjInv)]
     exact Architecture.readReturnFrame_writeReturnFrame st2 tid _ tcb hTcb hObjInv
@@ -11580,14 +11930,11 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     (decodeCSpaceMoveArgs d₁ = decodeCSpaceMoveArgs d₂) ∧
     (decodeCSpaceDeleteArgs d₁ = decodeCSpaceDeleteArgs d₂) ∧
     (decodePageMapArgs d₁ = decodePageMapArgs d₂) ∧
-    -- AH3-C: a function equality (parameterized by maxASID)
-    (decodeVSpaceUnifyInstructionArgs d₁ = decodeVSpaceUnifyInstructionArgs d₂) := by
+    (decodeCacheFlushArgs d₁ = decodeCacheFlushArgs d₂) := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
-    (try simp only [decodeCSpaceMintArgs, decodeCSpaceCopyArgs, decodeCSpaceMoveArgs,
-      decodeCSpaceDeleteArgs, decodePageMapArgs, requireMessageLength, requireMsgReg, hRegs,
-      hLen]) <;>
-    (try funext maxASID; simp only [decodeVSpaceUnifyInstructionArgs,
-      requireMessageLength, requireMsgReg, hRegs, hLen])
+    simp only [decodeCSpaceMintArgs, decodeCSpaceCopyArgs, decodeCSpaceMoveArgs,
+      decodeCSpaceDeleteArgs, decodePageMapArgs, decodeCacheFlushArgs, requireMessageLength,
+      requireMsgReg, hRegs, hLen]
 
 -- ============================================================================
 -- AK6-F (NI-H02): Composed projection preservation for dispatchCapabilityOnly
@@ -12592,6 +12939,24 @@ theorem dispatchWithCapChecked_tcbSetSpace_delegates
        | .error e => .error e) := by
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hDecode, hValid, hResolve]
 
+/-- WS-SX SX68.1: **the live `.tcbSetTimeoutEndpoint` arm is the
+timeout-endpoint change** at the invoking thread's executing core, on the
+thread the capability names and the slot resolved through the caller's CSpace
+(`resolveSetTimeoutEndpoint`). -/
+theorem dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates
+    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
+    (thSrc : CSpaceAddr) (st : SystemState)
+    (hSyscall : decoded.syscallId = .tcbSetTimeoutEndpoint)
+    (hTarget : cap.target = .object objId)
+    (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid)
+    (hResolve : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc) :
+    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+      (match setTimeoutEndpoint executingCore st vtid thSrc with
+       | .ok st' => .ok ((), st')
+       | .error e => .error e) := by
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid, hResolve]
+
 /-- WS-SX SX6.6: **the live `.tcbSetIPCBuffer` arm routes to `setIPCBufferOp`**
 with the buffer's frame capability as extra capability 0. -/
 theorem dispatchWithCapChecked_tcbSetIPCBuffer_delegates
@@ -13086,6 +13451,20 @@ def syscallDelegates : SyscallId → Prop
               (callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0) args.bufferAddr with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
+  -- WS-SX SX68.1: the timeout-endpoint change, which replaces the thread's
+  -- timeout-handler slot and retires what its old capability took with it.
+  | .tcbSetTimeoutEndpoint =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
+        (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
+        (thSrc : CSpaceAddr) (st : SystemState),
+        decoded.syscallId = .tcbSetTimeoutEndpoint →
+        cap.target = .object objId →
+        validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
+        resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match setTimeoutEndpoint executingCore st vtid thSrc with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
   -- WS-ZA ZA4.3: the capability-free yield.  The dispatcher runs it from the
   -- guard ahead of the caller's CSpace lookup, so the obligation is stated
   -- over the dispatcher itself: once the caller is current on the executing
@@ -13108,6 +13487,62 @@ def syscallDelegates : SyscallId → Prop
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match schedContextConsumedOnCore (SeLe4n.SchedContextId.ofObjId vScId.val)
                   executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  -- WS-SX SX77.1: the GetAddress arm IS GetAddress of the frame the capability
+  -- names, on the executing core.
+  | .pageGetAddress =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (frameId : SeLe4n.ObjId) (st : SystemState),
+        decoded.syscallId = .pageGetAddress →
+        cap.target = .object frameId →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Architecture.pageGetAddressOnCore frameId executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  -- WS-SX SX74.1: the register arms ARE seL4's ReadRegisters, WriteRegisters
+  -- and CopyRegisters of the thread the capability names, on the executing
+  -- core.
+  | .tcbReadRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
+        (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
+        decoded.syscallId = .tcbReadRegisters →
+        cap.target = .object objId →
+        decodeReadRegistersArgs decoded = .ok args →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  | .tcbWriteRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
+        (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
+        decoded.syscallId = .tcbWriteRegisters →
+        cap.target = .object objId →
+        decodeWriteRegistersArgs decoded
+          (Lifecycle.TcbRegisters.messageLengthOf st tid decoded.msgInfo.length) = .ok args →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  | .tcbCopyRegisters =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (objId srcId : SeLe4n.ObjId) (srcCPtr : SeLe4n.CPtr)
+        (srcCap : Capability)
+        (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
+        (st : SystemState),
+        decoded.syscallId = .tcbCopyRegisters →
+        cap.target = .object objId →
+        decodeCopyRegistersArgs decoded = .ok args →
+        callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
+        resolveCallerCapObject tid srcCPtr (some .read) st = .ok (srcCap, srcId) →
+        validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok dest →
+        validateThreadIdArg (⟨srcId.word⟩ : ThreadId) = .ok src →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.TcbRegisters.copyRegistersOnCore dest src args executingCore st with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
   -- WS-ZA ZA6.29: the yieldTo arm IS the yieldTo invocation of the context the
@@ -13198,6 +13633,30 @@ theorem syscallDelegates_yield : syscallDelegates .yield := by
 theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextConsumed := by
   intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid]
+
+/-- WS-SX SX77.1: the `.pageGetAddress` obligation, discharged. -/
+theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
+  intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
+
+/-- WS-SX SX74.1: the `.tcbReadRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbReadRegisters : syscallDelegates .tcbReadRegisters := by
+  intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hArgs hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    hArgs, hValid]
+
+/-- WS-SX SX74.1: the `.tcbWriteRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbWriteRegisters : syscallDelegates .tcbWriteRegisters := by
+  intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hArgs hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    hArgs, hValid]
+
+/-- WS-SX SX74.1: the `.tcbCopyRegisters` obligation, discharged. -/
+theorem syscallDelegates_tcbCopyRegisters : syscallDelegates .tcbCopyRegisters := by
+  intro ctx decoded tid executingCore gate cap objId srcId srcCPtr srcCap args dest src st hSyscall
+    hTarget hArgs hX hR hD hS
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    hArgs, hX, hR, hD, hS]
 
 /-- WS-ZA ZA6.29: the `.schedContextYieldTo` obligation, discharged. -/
 theorem syscallDelegates_schedContextYieldTo : syscallDelegates .schedContextYieldTo := by
@@ -13324,6 +13783,12 @@ theorem syscallDelegates_tcbSetIPCBuffer : syscallDelegates .tcbSetIPCBuffer := 
   intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_tcbSetIPCBuffer_delegates ctx decoded tid executingCore gate cap objId args vtid
     st hSyscall hTarget hDecode hValid
+
+/-- WS-SX SX68.1: the `.tcbSetTimeoutEndpoint` obligation, discharged. -/
+theorem syscallDelegates_tcbSetTimeoutEndpoint : syscallDelegates .tcbSetTimeoutEndpoint := by
+  intro ctx decoded tid executingCore gate cap objId vtid thSrc st hSyscall hTarget hValid hResolve
+  exact dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates ctx decoded tid executingCore gate cap
+    objId vtid thSrc st hSyscall hTarget hValid hResolve
 
 /-- The `.send` obligation, discharged. -/
 theorem syscallDelegates_send : syscallDelegates .send := by

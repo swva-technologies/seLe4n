@@ -730,6 +730,13 @@ theorem schedContextConsumedOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
   obtain ⟨caller, -, rfl⟩ := schedContextConsumedOnCore_ok h
   exact .of_stage (SystemState.setConsumed_runQueueStage st s caller)
 
+/-- WS-SX SX77.1: `GetAddress` writes the caller's reply registers alone. -/
+theorem pageGetAddressOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {f : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
+    (h : Architecture.pageGetAddressOnCore f c st = .ok st') : readyKeptStage S st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl))
+
 /-- WS-ZA ZA6.29: two readiness frames compose over a step that keeps the link
 invariants. -/
 theorem readyKeptStage.trans_links {S : SeLe4n.ThreadId → Prop} {a b c : SystemState}
@@ -868,6 +875,7 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
     split at hStep
     case isTrue => cases hStep; exact readyKeptStage.refl st
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have hS12 : SystemState.RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
           (cancelIpcKeepingContexts st vtid.val tcb) := by
         exact SystemState.RunQueueStage.refl _
@@ -880,23 +888,23 @@ theorem suspendThreadOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop} {st st
             pendingMessage := none })
           (fun _ _ => rfl)).trans
           (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
-            (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
+            (f := (TCB.suspended keep)) (fun _ _ => rfl)))
       have r := (readyKeptStage.of_stage (S := S) hS3).trans hS3.1
         ((readyKeptStage.of_stage hD3).trans hD3.1 fun hI _ =>
           (readyKeptExcept_updateTcb _ vtid.val (fun tcb => { tcb with
                 pendingMessage := none }) hI fun _ h => h).trans
-            (readyKeptExcept_updateTcb _ vtid.val (fun t => { t with threadState := .Inactive })
+            (readyKeptExcept_updateTcb _ vtid.val (TCB.suspended keep)
               (SystemState.updateTcb_preserves_objects_invExt _ _ _ hI) fun _ h => h))
       have hRR := releaseRemoveThread_runQueueFrameStage
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none }).updateTcb vtid.val
-          fun t => { t with threadState := .Inactive }) vtid.val
+          (TCB.suspended keep)) vtid.val
       have hY := SystemState.cancelYieldTo_runQueueStage (releaseRemoveThread
         (((descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
             (placedCoreOf? st vtid.val)).updateTcb vtid.val fun tcb => { tcb with
               pendingMessage := none }).updateTcb vtid.val
-          fun t => { t with threadState := .Inactive }) vtid.val) vtid.val
+          (TCB.suspended keep)) vtid.val) vtid.val
       unfold clearPendingStateValid clearPendingState at hStep
       exact r.trans L ((readyKeptStage.of_frame hRR).transFrame hRR
         ((readyKeptStage.of_stage hY).trans hY.1 (suspendRescheduleOnCore_readyKeptStage hStep)))
@@ -1114,6 +1122,114 @@ theorem cspaceDeleteSlotZombie_readyKeptStage {S : SeLe4n.ThreadId → Prop} {ec
 
 /-! ### The dispatch -/
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- The optional suspend of a register operation blocks no thread. -/
+theorem suspendIf_readyKeptStage {S : SeLe4n.ThreadId → Prop} (b : Bool) {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {c : CoreId} (hRings : waitRingsConsistent st) :
+    readyKeptStage S st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact readyKeptStage.refl _
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_readyKeptStage hRings hSus
+  · exact readyKeptStage.refl _
+
+/-- ...nor does the optional restart. -/
+theorem restartIf_readyKeptStage {S : SeLe4n.ThreadId → Prop} (b : Bool) {st : SystemState}
+    {vtid : SeLe4n.ValidThreadId} {c : CoreId} (hNI : isIdleThreadId vtid.val = false)
+    (hRings : waitRingsConsistent st) :
+    readyKeptStage S st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact readyKeptStage.refl _
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      dsimp only
+      rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
+        hRes | ⟨tcb, hT, hA, hB, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
+      · exact readyKeptStage.trans (retirePendingFaultForResume_runQueueStage st vtid.val).1
+          (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage st vtid.val))
+          (resumeThreadOnCore_readyKeptStage hRes)
+      · exact readyKeptStage.trans
+          (restartCancel_runQueueEntryStage hNI hRings hT hA hB).1
+          (restartCancel_readyKeptStage hRings hT)
+          (readyKeptStage.trans (retirePendingFaultForResume_runQueueStage _ vtid.val).1
+            (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage _ vtid.val))
+            (resumeThreadOnCore_readyKeptStage hRes))
+      · exact readyKeptStage.trans
+          (restartCancel_runQueueEntryStage hNI hRings hT hA hB).1
+          (restartCancel_readyKeptStage hRings hT)
+          (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage _ vtid.val))
+      · exact readyKeptStage.refl _
+  · exact readyKeptStage.refl _
+
+/-- **The three register operations block no thread.** -/
+theorem readRegistersOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {vtid : SeLe4n.ValidThreadId} {args : ReadRegistersArgs} {c : CoreId} {st st' : SystemState}
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    readyKeptStage S st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact readyKeptStage.trans (suspendIf_runQueueEntryStage _ hNI hRings).1
+    (suspendIf_readyKeptStage _ hRings)
+    (readyKeptStage.of_stage (readRegistersReply_runQueueStage _ _ _ _))
+
+theorem writeRegistersOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {vtid : SeLe4n.ValidThreadId} {args : WriteRegistersArgs} {c : CoreId} {st st' : SystemState}
+    (hNI : isIdleThreadId vtid.val = false) (hInv : st.objects.invExt)
+    (hRings : waitRingsConsistent st)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    readyKeptStage S st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact readyKeptStage.trans (writeContext_runQueueStage _ _ _).1
+    (readyKeptStage.of_stage (writeContext_runQueueStage _ _ _))
+    (restartIf_readyKeptStage _ hNI (waitRingsConsistent_updateTcb_keeping hInv hRings
+      fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩))
+
+theorem copyRegistersOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
+    {dest src : SeLe4n.ValidThreadId} {args : CopyRegistersArgs} {c : CoreId}
+    {st st' : SystemState} (hNId : isIdleThreadId dest.val = false)
+    (hNIs : isIdleThreadId src.val = false) (hD : st.currentDequeuedUnique)
+    (hH : holdersNameTheirContexts st) (hRings : waitRingsConsistent st)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    readyKeptStage S st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have key : ∀ (p : Prop) [Decidable p] (s : SystemState),
+      SystemState.RunQueueStage s (if p then s.markReschedulePendingOnCore c else s) := by
+    intro p _ s
+    split
+    · exact SystemState.RunQueueStage.markReschedulePendingOnCore _ _
+    · exact SystemState.RunQueueStage.refl _
+  intro hI hR
+  have S1 := suspendIf_runQueueEntryStage args.suspendSource (c := c) hNIs hRings
+  obtain ⟨hI1, hR1⟩ := S1.1.links hI hR
+  obtain ⟨-, hH1, hRg1⟩ :=
+    suspendIf_restartFacts args.suspendSource (c := c) hI hR hD hNIs hH hRings
+  refine ((suspendIf_readyKeptStage args.suspendSource (vtid := src) (c := c) hRings) hI hR).trans ?_
+  refine readyKeptStage.trans
+    (restartIf_runQueueEntryStage args.resumeTarget (vtid := dest) (c := c) hNId hI1 hH1 hRg1).1
+    (restartIf_readyKeptStage args.resumeTarget (vtid := dest) (c := c) hNId hRg1)
+    (readyKeptStage.of_stage (SystemState.RunQueueStage.trans ?_ (key _ _))) hI1 hR1
+  exact (writeRunningBank_runQueueStage _ _ _ _).trans (writeContext_runQueueStage _ _ _)
+
 /-- **The capability-only dispatch blocks no thread** on any arm: a finalising
 delete's cancels make their threads ready, the suspend's mark keeps the IPC
 state, and every other arm is a stage or a reschedule. -/
@@ -1122,7 +1238,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hD : st.currentDequeuedUnique) (hReady : st.retypeReady) (hRings : waitRingsConsistent st)
-    (hStep : k st = .ok ((), st')) :
+    (hH : holdersNameTheirContexts st) (hStep : k st = .ok ((), st')) :
     readyKeptStage S st st' := by
   unfold dispatchCapabilityOnly at hArm
   cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
@@ -1240,18 +1356,39 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           refine readyKeptStage.of_stage ?_
           exact vspaceUnmapFrameCap_runQueueStage hStep
     all_goals try cases hStep
-  case vspaceUnifyInstruction =>
+  case vspaceCleanData | vspaceInvalidateData | vspaceCleanInvalidateData
+      | vspaceUnifyInstruction =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hDec : decodeVSpaceUnifyInstructionArgs decoded st.machine.maxASID with
+      cases hDec : decodeCacheFlushArgs decoded with
       | error e => simp only [hDec] at hStep; cases hStep
       | ok args =>
           simp only [hDec] at hStep
-          split at hStep
-          · cases hStep
-          · refine readyKeptStage.of_stage ?_
-            exact vspaceUnifyInstructionPage_runQueueStage hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.vspaceFlush_step hStep)
+    all_goals try cases hStep
+  case pageCleanData | pageInvalidateData | pageCleanInvalidateData | pageUnifyInstruction =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCacheFlushArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+          simp only [hDec] at hStep
+          refine readyKeptStage.of_stage ?_
+          exact cacheFlushStep_runQueueStage (Architecture.pageFlush_step hStep)
+    all_goals try cases hStep
+  case pageGetAddress =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Architecture.pageGetAddressOnCore oid executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact pageGetAddressOnCore_readyKeptStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1480,6 +1617,49 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   (readyKeptStage.of_stage (retirePendingFaultForResume_runQueueStage _ vtid.val))
               · exact readyKeptStage.refl _
     all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact readRegistersOnCore_readyKeptStage (validateThreadIdArg_ok_val_not_idle hVal)
+          hRings hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact fun hI hR => writeRegistersOnCore_readyKeptStage
+          (validateThreadIdArg_ok_val_not_idle hVal) hI hRings hOp hI hR
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · rename_i dest src hVd hVs
+        split at hStep
+        · rename_i hOp; cases hStep
+          exact copyRegistersOnCore_readyKeptStage (validateThreadIdArg_ok_val_not_idle hVd)
+            (validateThreadIdArg_ok_val_not_idle hVs) hD hH hRings hOp
+        · cases hStep
+    all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -1555,6 +1735,26 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
                   cases hStep
                   refine readyKeptStage.of_stage ?_
                   exact setIPCBufferOp_runQueueStage hSet
+    all_goals try cases hStep
+  case tcbSetTimeoutEndpoint =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      cases hVal : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp only [hVal] at hStep; cases hStep
+      | ok vtid =>
+          simp only [hVal] at hStep
+          cases hR : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st with
+          | error e => simp only [hR] at hStep; cases hStep
+          | ok th =>
+              simp only [hR] at hStep
+              cases hSet : setTimeoutEndpoint executingCore st vtid th with
+              | error e => simp only [hSet] at hStep; cases hStep
+              | ok stU =>
+                  simp only [hSet] at hStep
+                  cases hStep
+                  refine readyKeptStage.of_stage ?_
+                  exact setTimeoutEndpoint_runQueueStage hSet
     all_goals try cases hStep
   case tcbSetAffinity =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -1869,15 +2069,75 @@ theorem replyTransferOnCoreChecked_keeps_receiveCompletesSignal {ctx : LabelingC
     dsimp only
     rw [hCode]
 
+/-- **The receive's completion refuses nothing where bindings are reciprocal**
+(`notificationBindingReciprocal`, a conjunct of `ipcInvariantFull`): the
+receiver's bound notification names the receiver back, so it is bound to no other
+thread, and the receiver is an unreserved thread in the store, so the
+consumption writes both objects in place (`completeSignalAdmits`).  seL4's
+`completeSignal` has no failure; this is why the model's has none in any state
+the invariant holds. -/
+theorem completeSignalAdmits_of_reciprocal {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {st : SystemState} (hRec : notificationBindingReciprocal st)
+    (hSig : receiveCompletesSignal ctx st tid = true) :
+    completeSignalAdmits st tid = true := by
+  unfold receiveCompletesSignal at hSig
+  unfold completeSignalAdmits receiverBoundNotification
+  cases hT : st.getTcb? tid with
+  | none => rw [hT] at hSig; cases hSig
+  | some t =>
+    rw [hT] at hSig
+    dsimp only at hSig ⊢
+    simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hSig
+    obtain ⟨⟨hC, hN⟩, -⟩ := hSig
+    cases hn : st.getNotification? ⟨t.boundNotificationCode⟩ with
+    | none => rw [hn] at hN; cases hN
+    | some ntfn =>
+      have hTo := (SystemState.getTcb?_eq_some_iff _ _ _).mp hT
+      have hO := (SystemState.getNotification?_eq_some_iff _ _ _).mp hn
+      have hBn : t.boundNotification = some ⟨t.boundNotificationCode⟩ := by
+        simp [TCB.boundNotification, SeLe4n.ObjId.ofLinkCode, hC]
+      obtain ⟨n', hO', hCode⟩ := hRec.tcb hTo hBn
+      rw [hO] at hO'
+      cases hO'
+      -- the notification's bound thread is the receiver
+      have hW : ntfn.boundTCBCode = tid.word ∧ tid.word ≠ 0 := by
+        revert hCode
+        unfold Notification.boundTCB SeLe4n.ThreadId.ofLinkCode
+        split
+        · intro h; simp [SeLe4n.ThreadId.optCode] at h
+        · next h0 =>
+          intro h
+          simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.val, SeLe4n.ThreadId.toObjId,
+            SeLe4n.ObjId.val, Nat.add_right_cancel_iff] at h
+          have e : ntfn.boundTCBCode = tid.word := UInt64.toNat_inj.mp h
+          exact ⟨e, e ▸ h0⟩
+      have hR : tid.isReserved = false := by
+        simp [SeLe4n.ThreadId.isReserved, hW.2]
+      have hB : notificationBoundElsewhere st ⟨t.boundNotificationCode⟩ tid = false := by
+        unfold notificationBoundElsewhere
+        rw [hn]
+        simp [hW.1]
+      have hLN : storeLeavesIndexAndTypes st ⟨t.boundNotificationCode⟩ .notification = true := by
+        unfold storeLeavesIndexAndTypes storeKeepsKind; rw [hO]; rfl
+      rw [hB]
+      show waitConsumesInPlace st ⟨t.boundNotificationCode⟩ tid = true
+      unfold waitConsumesInPlace
+      rw [hR, hLN, ObjectStore.findsKey_of_getElem? hO, storeLeavesIndexAndTypes_of_getTcb? hT, hT]
+      rfl
+
 /-- **seL4's `handleReplyRecv` by construction**: on a reply-receive that chose
 the completion path (its receive's test holds on the entry state, the replier
 ready), the arm is the reply and then the completion of the notification the
 entry state named — the last branch, returning with nothing received, is never
-taken. -/
+taken.  The completion's admission (`completeSignalAdmits`) holds wherever the
+bindings are reciprocal (`completeSignalAdmits_of_reciprocal`), so in every state
+the IPC invariant holds the arm is seL4's reply followed by its `completeSignal`,
+and no refusal follows the reply. -/
 theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hRec : notificationBindingReciprocal st)
     (hSig : receiveCompletesSignal ctx st tid = true) (hRdy : receiverIpcReady st tid = true) :
     replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st =
       match replyTransferOnCoreChecked ctx tid prevCaller (replyRecvReplyMessageInfo label msg)
@@ -1894,7 +2154,10 @@ theorem replyRecvCompletesSignalArm_completes {ctx : LabelingContext}
     obtain ⟨⟨⟩, st1⟩ := v
     obtain ⟨h1, h2, h3⟩ := replyTransferOnCoreChecked_keeps_receiveCompletesSignal
       hInv hRf hD hSig hRdy hR
-    simp only [h1, h2, Bool.and_self, ↓reduceIte, h3]
+    have hRec1 : notificationBindingReciprocal st1 :=
+      .of_codes (notificationsAndBindingsKept.of_replyTransferOnCoreChecked hInv hR).2.1 hRec
+    have hA := completeSignalAdmits_of_reciprocal hRec1 h1
+    simp only [h1, h2, hA, Bool.and_self, ↓reduceIte, h3]
 
 /-- **seL4's `maybeReturnSchedContext` blocks no thread**: the identity's frame,
 or seL4's writes and the purge (`schedContextReturnPerform_runQueueStage`). -/
@@ -1920,7 +2183,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
   | some k =>
     rw [hC] at h
     exact dispatchCapabilityOnly_readyKeptStage decoded cap tid executingCore k st st' hC
-      P.dequeued P.ready P.rings (dispatchCapabilityOnlyChecked_ok hC h)
+      P.dequeued P.ready P.rings P.holders (dispatchCapabilityOnlyChecked_ok hC h)
   | none =>
   rw [hC] at h
   dsimp only at h

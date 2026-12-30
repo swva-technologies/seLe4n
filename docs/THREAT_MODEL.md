@@ -66,6 +66,20 @@ Security goals:
      duty as the hypothesis `PairsHoldMemory` (no axiom); the QEMU heap
      exerciser checks each captured word against the word the test wrote.
      Verifying the capture routine itself (Kani or Verus) is later work.
+5. **Boundary E: Lean kernel ↔ Rust HAL (objects built in their range)**
+   - Risk: the HAL's builder for a carved thread, endpoint, notification,
+     reply, CNode or scheduling context (`sele4n_build_carved_object`) writes
+     outside the range the kernel named, or leaves cells other than the
+     object the Lean body computes, so the stored object is not the one every
+     theorem is about.
+   - Control: the extern's Lean body is the specification's object
+     (`buildCarvedObject_eq`) and the carve's state is the specification's
+     (`CarveRequest.storedW_eq`); the HAL runs that body, compiled, with its
+     allocator confined to `[base, base + 2^log2)`, and the range map halts on
+     a range begun over live cells.  The duty is stated, not proved: the QEMU
+     heap gate checks each build's cells against the object's own and reads
+     the object back after the commit.  That no core still translates the
+     range when it is handed out is WS-PK's B2 (`shootdownQuiescent`).
 
 ## 5) Implemented WS-B9 controls
 

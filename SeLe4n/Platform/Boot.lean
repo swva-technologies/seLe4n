@@ -827,7 +827,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      boundNotificationCode, scBindingScCode, scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, replyObjectCode,
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
+     _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, waitPrevCode, waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
@@ -1615,9 +1615,10 @@ def bootCapabilityGeometryBootError : String :=
     admit it: the CSpace root slot a CNode (`cspaceRootSourceAdmitted`), the
     VSpace root slot an address space (`vspaceRootSourceAdmitted`), the IPC
     buffer slot a frame of RAM (`ipcBufferSourceAdmitted`, seL4's
-    `checkValidIPCBuffer`), and the fault-handler slot an endpoint with the
-    rights a handler needs (`faultHandlerSourceAdmitted`, seL4-MCS's
-    `validFaultHandler`).  A configured address space is an entry of the
+    `checkValidIPCBuffer`), and the fault-handler and timeout-handler slots an
+    endpoint with the rights a handler needs (`faultHandlerSourceAdmitted`,
+    seL4-MCS's `validFaultHandler`, which `decodeSetTimeoutEndpoint` asks of a
+    timeout handler too).  A configured address space is an entry of the
     configuration or its boot root, which no entry shares the id of. -/
 @[inline] def bootThreadSlotCapAdmitted (config : PlatformConfig) (s : Nat) (c : Capability) :
     Bool :=
@@ -1649,7 +1650,8 @@ def bootThreadSlotsHoldTheirKinds (config : PlatformConfig) : Bool :=
       (t.spaceCells[0]).all (bootThreadSlotCapAdmitted config 0) &&
         (t.spaceCells[1]).all (bootThreadSlotCapAdmitted config 1) &&
         (t.spaceCells[2]).all (bootThreadSlotCapAdmitted config 2) &&
-        (t.spaceCells[3]).all (bootThreadSlotCapAdmitted config 3)
+        (t.spaceCells[3]).all (bootThreadSlotCapAdmitted config 3) &&
+        (t.spaceCells[4]).all (bootThreadSlotCapAdmitted config 4)
     | _ => true
 
 /-- The thread-slot conjunct's diagnostic. -/
@@ -2610,7 +2612,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
+     _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
@@ -4491,7 +4493,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
+     _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
      _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
@@ -6147,7 +6149,7 @@ theorem bootSafeVSpaceRoot_bootObjectShape {vs : VSpaceRoot}
 
 /-- The idle thread's space slots are empty. -/
 theorem readyIdleThread_spaceCells (c : SeLe4n.Kernel.Concurrency.CoreId) :
-    (readyIdleThread c).spaceCells = Vector.replicate 4 none := by
+    (readyIdleThread c).spaceCells = Vector.replicate 5 none := by
   have hE : (readyIdleThread c).spaceCaps =
       CapArray.ofVector (TCB.spaceCellsOf SeLe4n.ObjId.sentinel SeLe4n.ObjId.sentinel) := by
     unfold readyIdleThread createIdleThread; dsimp only
@@ -6161,7 +6163,7 @@ theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId
     (readyIdleThread c).spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) = true := by
   have hN : (readyIdleThread c).spaceSlotCaps = [] := by
     unfold TCB.spaceSlotCaps TCB.cspaceRootCap TCB.vspaceRootCap TCB.ipcBufferCap
-      TCB.faultHandlerCap
+      TCB.faultHandlerCap TCB.timeoutHandlerCap
     rw [readyIdleThread_spaceCells]
     rfl
   rw [hN]; rfl
@@ -8581,10 +8583,10 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_capObject_of_config
     subst h
     rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with hB | ⟨c, _, rfl⟩
     · exact bootFromPlatformChecked_ok_capObject_of_config config base hChecked oid obj hB s hs
-    · have hc : (readyIdleThread c).spaceCells = Vector.replicate 4 none :=
+    · have hc : (readyIdleThread c).spaceCells = Vector.replicate 5 none :=
         readyIdleThread_spaceCells c
-      have hn : ∀ (i : Nat) (hi : i < 4),
-          (Vector.replicate 4 none : Vector (Option Capability) 4)[i] = none :=
+      have hn : ∀ (i : Nat) (hi : i < 5),
+          (Vector.replicate 5 none : Vector (Option Capability) 5)[i] = none :=
         fun i hi => Vector.getElem_replicate hi
       exact absurd (by
         simp only [KernelObject.slotCap, TCB.spaceSlotCap]
@@ -8786,7 +8788,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_threadSlotsNameNoUntyped
   have hE := List.all_eq_true.mp hChk e he
   rw [hObj] at hE
   simp only at hE
-  have hs : s.toNat < 4 := by
+  have hs : s.toNat < 5 := by
     unfold TCB.spaceSlotCap at hc
     split at hc
     · assumption
@@ -8795,14 +8797,16 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_threadSlotsNameNoUntyped
     unfold TCB.spaceSlotCap at hc; simpa [hs] using hc
   have hA : bootThreadSlotCapAdmitted config s.toNat c = true := by
     simp only [Bool.and_eq_true] at hE
-    obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hE
-    rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3) with e | e | e | e <;>
+    obtain ⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩ := hE
+    rcases (by omega : s.toNat = 0 ∨ s.toNat = 1 ∨ s.toNat = 2 ∨ s.toNat = 3 ∨ s.toNat = 4) with
+      e | e | e | e | e <;>
       simp only [e] at hGet ⊢ <;>
       first
         | (rw [hGet] at h0; simpa using h0)
         | (rw [hGet] at h1; simpa using h1)
         | (rw [hGet] at h2; simpa using h2)
         | (rw [hGet] at h3; simpa using h3)
+        | (rw [hGet] at h4; simpa using h4)
   unfold bootThreadSlotCapAdmitted at hA
   rw [hT] at hA
   -- an untyped at `u` is a configured entry at `u`
