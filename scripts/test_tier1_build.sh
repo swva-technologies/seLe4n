@@ -71,7 +71,7 @@ tier1_targets+=(SeLe4n.Testing.NoAllocationCensus)
 # extern's builder off the compiled IR and fails its own elaboration on a path
 # above `Platform.recordPlaceBytes`, on IR it cannot size, or when its planted
 # oversized and out-of-line witnesses are not refused.
-tier1_targets+=(SeLe4n.Testing.RecordPlaceFit)
+tier1_targets+=(SeLe4n.Testing.CarveFit)
 
 # Every loop a kernel entry reaches states its bound.  The module's `run_cmd`
 # finds the loops of the compiled IR and fails its own elaboration on one that

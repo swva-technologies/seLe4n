@@ -3920,7 +3920,11 @@ const RETYPE_FAN_OUT_LIMIT: u64 = 26;
 /// resets it (seL4's `resetUntypedCap` inside `Untyped_Retype`) and carves
 /// where this one did.
 #[cfg(feature = "hw_target")]
-const WINDOW_THREE_SCENARIO: [RoundTrip; 5] = [
+const WINDOW_THREE_SCENARIO: [RoundTrip; 6] = [
+    // WS-UC UC10: the device untyped's capability, its fills done, deleted
+    // (which retires it) to free the full window's last slot; the steady
+    // run's delete finds the slot empty and succeeds.
+    fill_delete("device-untyped-delete", DEVICE_UNTYPED_SLOT),
     RoundTrip {
         returns: refused_with(
             RANGE_ERROR,
@@ -3961,6 +3965,229 @@ const WINDOW_THREE_SCENARIO: [RoundTrip; 5] = [
         [WINDOW_FIRST_SLOT + 2, 0, 0, 0],
     ),
 ];
+
+/// **WS-UC UC10: the root slot of the exerciser's device untyped**
+/// (`Exerciser.deviceUntypedSlot`): four pages of device memory over a window
+/// of the board's device region no device occupies.  The full retype window's
+/// last slot, so [`WINDOW_THREE_SCENARIO`] deletes it before any window runs.
+#[cfg(feature = "hw_target")]
+const DEVICE_UNTYPED_SLOT: u64 = 62;
+#[cfg(feature = "hw_target")]
+const DEVICE_UNTYPED_CAP: u64 = cap_address(DEVICE_UNTYPED_SLOT);
+
+/// The record-table fills' slots, window slots the windows' own scenarios
+/// fill only after these scenarios end: the four-page parent untyped (the RAM
+/// scenario's own), its four frames or two halves, a half's two one-page
+/// quarters, and the frame a quarter is carved into whole.
+#[cfg(feature = "hw_target")]
+const FILL_PARENT_SLOT: u64 = WINDOW_FIRST_SLOT;
+#[cfg(feature = "hw_target")]
+const FILL_FIRST_SLOT: u64 = WINDOW_FIRST_SLOT + 1;
+#[cfg(feature = "hw_target")]
+const FILL_QUARTER_SLOT: u64 = WINDOW_FIRST_SLOT + 5;
+#[cfg(feature = "hw_target")]
+const FILL_ONE_FRAME_SLOT: u64 = WINDOW_FIRST_SLOT + 7;
+
+/// **WS-UC UC10: a four-page untyped filled exactly, seL4's way, with every
+/// record in the record table** (decision D1, amended): the untyped `parent`
+/// carved into four frames in one window, which use its whole region, so a
+/// fifth frame is refused `NotEnoughMemory`; each frame deleted, which leaves
+/// it childless, and the four carved again after its reset; then two halves,
+/// a half's two one-page quarters, a quarter carved into one frame whole, that
+/// frame deleted and carved again after the quarter's reset, everything
+/// deleted, and the two halves carved again after the parent's reset.  No
+/// record takes a byte of its untyped: a record held in the region would
+/// leave a fill short of its last object.  `names` are the steps' names, and
+/// the 26 steps fill an `N`-step scenario from step `head`.
+#[cfg(feature = "hw_target")]
+const fn record_fill_steps<const N: usize>(
+    parent: u64,
+    names: &'static [&'static str; 26],
+    head: usize,
+) -> [RoundTrip; N] {
+    let mut s = [const { fill_delete("record-fill-placeholder", FILL_FIRST_SLOT) }; N];
+    s[head] = fill_frames(names[0], parent);
+    s[head + 1] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[1],
+            parent,
+            [FRAME_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 2] = fill_delete(names[2], FILL_FIRST_SLOT);
+    s[head + 3] = fill_delete(names[3], FILL_FIRST_SLOT + 1);
+    s[head + 4] = fill_delete(names[4], FILL_FIRST_SLOT + 2);
+    s[head + 5] = fill_delete(names[5], FILL_FIRST_SLOT + 3);
+    s[head + 6] = fill_frames(names[6], parent);
+    s[head + 7] = fill_delete(names[7], FILL_FIRST_SLOT);
+    s[head + 8] = fill_delete(names[8], FILL_FIRST_SLOT + 1);
+    s[head + 9] = fill_delete(names[9], FILL_FIRST_SLOT + 2);
+    s[head + 10] = fill_delete(names[10], FILL_FIRST_SLOT + 3);
+    s[head + 11] = retype_window(
+        names[11],
+        parent,
+        [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 12] = retype_window(
+        names[12],
+        cap_address(FILL_FIRST_SLOT),
+        [UNTYPED_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 13] = retype(
+        names[13],
+        cap_address(FILL_QUARTER_SLOT),
+        [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 14] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[14],
+            cap_address(FILL_QUARTER_SLOT),
+            [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT + 1],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 15] = fill_delete(names[15], FILL_ONE_FRAME_SLOT);
+    s[head + 16] = retype(
+        names[16],
+        cap_address(FILL_QUARTER_SLOT),
+        [FRAME_TYPE, CNODE_CAP, FILL_ONE_FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 17] = fill_delete(names[17], FILL_ONE_FRAME_SLOT);
+    s[head + 18] = fill_delete(names[18], FILL_QUARTER_SLOT);
+    s[head + 19] = fill_delete(names[19], FILL_QUARTER_SLOT + 1);
+    s[head + 20] = fill_delete(names[20], FILL_FIRST_SLOT);
+    s[head + 21] = fill_delete(names[21], FILL_FIRST_SLOT + 1);
+    s[head + 22] = retype_window(
+        names[22],
+        parent,
+        [POOL_SIZED_UNTYPED_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        2,
+        ROOT_IPC_BUFFER,
+    );
+    s[head + 23] = RoundTrip {
+        returns: refused(UNTYPED_REGION_EXHAUSTED),
+        ..retype(
+            names[23],
+            parent,
+            [UNTYPED_TYPE, CNODE_CAP, FILL_QUARTER_SLOT],
+            ROOT_IPC_BUFFER,
+        )
+    };
+    s[head + 24] = fill_delete(names[24], FILL_FIRST_SLOT);
+    s[head + 25] = fill_delete(names[25], FILL_FIRST_SLOT + 1);
+    s
+}
+
+/// Four frames carved from `parent` in one window, into the fill's slots.
+#[cfg(feature = "hw_target")]
+const fn fill_frames(name: &'static str, parent: u64) -> RoundTrip {
+    retype_window(
+        name,
+        parent,
+        [FRAME_TYPE, CNODE_CAP, FILL_FIRST_SLOT],
+        4,
+        ROOT_IPC_BUFFER,
+    )
+}
+
+/// The capability in root slot `slot` deleted.
+#[cfg(feature = "hw_target")]
+const fn fill_delete(name: &'static str, slot: u64) -> RoundTrip {
+    invocation(name, CSPACE_DELETE, CNODE_CAP, [slot, 0, 0, 0])
+}
+
+/// The step names of [`record_fill_steps`]: the RAM fill's, then the device
+/// fill's.
+#[cfg(feature = "hw_target")]
+const RECORD_FILL_NAMES: [&str; 26] = [
+    "record-fill-four-frames",
+    "record-fill-fifth-frame-refused",
+    "record-fill-frame-delete-0",
+    "record-fill-frame-delete-1",
+    "record-fill-frame-delete-2",
+    "record-fill-frame-delete-3",
+    "record-fill-four-frames-after-reset",
+    "record-fill-frame-again-delete-0",
+    "record-fill-frame-again-delete-1",
+    "record-fill-frame-again-delete-2",
+    "record-fill-frame-again-delete-3",
+    "record-fill-halves",
+    "record-fill-quarters",
+    "record-fill-quarter-one-frame",
+    "record-fill-quarter-second-frame-refused",
+    "record-fill-quarter-frame-delete",
+    "record-fill-quarter-one-frame-after-reset",
+    "record-fill-quarter-frame-again-delete",
+    "record-fill-quarter-delete-0",
+    "record-fill-quarter-delete-1",
+    "record-fill-half-delete-0",
+    "record-fill-half-delete-1",
+    "record-fill-halves-after-reset",
+    "record-fill-third-half-refused",
+    "record-fill-half-again-delete-0",
+    "record-fill-half-again-delete-1",
+];
+#[cfg(feature = "hw_target")]
+const DEVICE_FILL_NAMES: [&str; 26] = [
+    "device-fill-four-frames",
+    "device-fill-fifth-frame-refused",
+    "device-fill-frame-delete-0",
+    "device-fill-frame-delete-1",
+    "device-fill-frame-delete-2",
+    "device-fill-frame-delete-3",
+    "device-fill-four-frames-after-reset",
+    "device-fill-frame-again-delete-0",
+    "device-fill-frame-again-delete-1",
+    "device-fill-frame-again-delete-2",
+    "device-fill-frame-again-delete-3",
+    "device-fill-halves",
+    "device-fill-quarters",
+    "device-fill-quarter-one-frame",
+    "device-fill-quarter-second-frame-refused",
+    "device-fill-quarter-frame-delete",
+    "device-fill-quarter-one-frame-after-reset",
+    "device-fill-quarter-frame-again-delete",
+    "device-fill-quarter-delete-0",
+    "device-fill-quarter-delete-1",
+    "device-fill-half-delete-0",
+    "device-fill-half-delete-1",
+    "device-fill-halves-after-reset",
+    "device-fill-third-half-refused",
+    "device-fill-half-again-delete-0",
+    "device-fill-half-again-delete-1",
+];
+
+/// **WS-UC UC10: the RAM fill**: a four-page untyped carved from the root
+/// task's untyped into the fill's parent slot, filled ([`record_fill_steps`])
+/// and deleted.
+#[cfg(feature = "hw_target")]
+static RECORD_FILL_SCENARIO: [RoundTrip; 28] = {
+    let mut steps = record_fill_steps::<28>(cap_address(FILL_PARENT_SLOT), &RECORD_FILL_NAMES, 1);
+    steps[0] = retype(
+        "record-fill-untyped",
+        UNTYPED_CAP,
+        [FOUR_PAGE_UNTYPED_TYPE, CNODE_CAP, FILL_PARENT_SLOT],
+        ROOT_IPC_BUFFER,
+    );
+    steps[27] = fill_delete("record-fill-untyped-delete", FILL_PARENT_SLOT);
+    steps
+};
+/// **WS-UC UC10: the device fill**: the exerciser's device untyped filled the
+/// same way ([`record_fill_steps`]).  Nothing maps its memory, and the board
+/// has no device there: a device carve or reset that cleared the memory or
+/// cleaned it from the caches would fault or hang here.
+#[cfg(feature = "hw_target")]
+static DEVICE_FILL_SCENARIO: [RoundTrip; 26] =
+    record_fill_steps::<26>(DEVICE_UNTYPED_CAP, &DEVICE_FILL_NAMES, 0);
 
 /// The names of the full window's deletes, one per carved slot.
 #[cfg(feature = "hw_target")]
@@ -4163,7 +4390,7 @@ const WIDE_WORD_SCENARIO: [RoundTrip; 9] = [
 /// - argument words at or above `2 ^ 63`, each refused as seL4 refuses it
 ///   ([`WIDE_WORD_SCENARIO`]).
 #[cfg(feature = "hw_target")]
-const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
+const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
     &[
         root_copy("cspace-copy", NOTIFICATION_SLOT, COPY_SLOT, ROOT_IPC_BUFFER),
         root_move("cspace-move", COPY_SLOT, MOVE_SLOT, ROOT_IPC_BUFFER),
@@ -18464,6 +18691,8 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 12] = [
         ),
     ],
     &LIFECYCLE_SCENARIO,
+    &RECORD_FILL_SCENARIO,
+    &DEVICE_FILL_SCENARIO,
     &WINDOW_THREE_SCENARIO,
     &WINDOW_FULL_SCENARIO,
     &WIDE_WORD_SCENARIO,

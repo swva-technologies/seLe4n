@@ -36,6 +36,15 @@ open SeLe4n.Platform.FFI
 /-- The allocation exerciser's `virt` deployment. -/
 structure QemuVirtExerciserPlatform where
 
+/-- **WS-UC UC10: the exerciser's unoccupied device window on `virt`**, four
+    pages at `0x0980_0000`, inside the declared device window
+    (`qemuVirtMemoryMap`, `[0x0800_0000, 0x0A00_0000)`).  QEMU's `virt` places
+    its devices by the table `base_memmap` in `hw/arm/virt.c`: nothing in
+    `[0x0900_0000, 0x0A00_0000)` lies past the ACPI PCI hot-plug block at
+    `0x090C_0000` (`VIRT_ACPI_PCIHP`, a few bytes) until `VIRT_MMIO` at
+    `0x0A00_0000`, in any configuration of the machine. -/
+def qemuVirtExerciserDeviceWindow : Nat := 0x0980_0000
+
 /-- The exerciser's binding: the `virt` binding with the exerciser's labeling
     and its root server (`Exerciser.rootServer`, WS-SX SX5.1) over the one
     extension the boot maps.  The exerciser image is a debug image, so its
@@ -45,6 +54,8 @@ instance qemuVirtExerciserPlatformBinding : PlatformBinding QemuVirtExerciserPla
     name := "QEMU virt allocation exerciser (GICv2 / Cortex-A76 / ARM64)"
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun _ => Exerciser.rootServer qemuVirtBootRamExtensions
+    memoryPartitionsFor := fun mc => withConsolePartition (Exerciser.deviceRegion qemuVirtExerciserDeviceWindow)
+      ((consoleKeptBinding QemuVirtPlatform : PlatformBinding (ConsoleKept QemuVirtPlatform)).memoryPartitionsFor mc)
     labelingConstant := confinedObjIdRanges_labelingConstant
       (b := Exerciser.upperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
     witnessesOffBootVSpaceRoot := by decide }
@@ -59,6 +70,7 @@ theorem qemuVirtExerciser_boundary :
 /-- The exerciser's initial objects on `virt`'s memory. -/
 def qemuVirtExerciserInitialObjects : List ObjectEntry :=
   Exerciser.initialObjects qemuVirtBootTablePage qemuVirtBootRamExtensions
+    qemuVirtExerciserDeviceWindow
 
 /-- The configuration the exerciser's boot checks, whatever the account. -/
 def qemuVirtExerciserBoundPlatformConfig : PlatformConfig :=

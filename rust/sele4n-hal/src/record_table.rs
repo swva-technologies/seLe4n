@@ -52,7 +52,10 @@ pub const PLACE_CELLS: usize = PLACE_BYTES / CELL_ALIGN;
 /// The bytes of one place's state word (`Platform.Boot.recordStateBytes`).
 pub const STATE_BYTES: usize = core::mem::size_of::<u16>();
 
-const _: () = assert!(PLACE_CELLS == 8, "a state byte holds one bit per cell of a place");
+const _: () = assert!(
+    PLACE_CELLS == 8,
+    "a state byte holds one bit per cell of a place"
+);
 const _: () = assert!(PLACE_BYTES.is_multiple_of(CELL_ALIGN));
 
 /// The bytes a table of `places` places takes, rounded up to whole pages: the
@@ -153,7 +156,14 @@ impl crate::uart::ConsoleWrite for RecordFault {
             Self::Overlap => "Overlap",
             Self::Unmapped => "Unmapped",
             Self::SizeMismatch { place, state } => {
-                crate::kwrite!(uart, "SizeMismatch { place: ", place, ", state: ", state, " }");
+                crate::kwrite!(
+                    uart,
+                    "SizeMismatch { place: ",
+                    place,
+                    ", state: ",
+                    state,
+                    " }"
+                );
                 return;
             }
         };
@@ -332,7 +342,10 @@ impl<'a> Table<'a> {
     /// `NoPlace` for an id outside the table.
     pub fn live_count(&self, id: u64) -> Result<u32, RecordFault> {
         let place = self.place_of(id)?;
-        Ok((self.states[(place - self.base) / PLACE_BYTES].load(Ordering::Acquire) >> 8).count_ones())
+        Ok(
+            (self.states[(place - self.base) / PLACE_BYTES].load(Ordering::Acquire) >> 8)
+                .count_ones(),
+        )
     }
 }
 
@@ -372,16 +385,19 @@ pub fn kernel_table() -> Option<Table<'static>> {
 /// The registered table's reservation, `(base, reserved bytes)`, or `None`.
 #[must_use]
 pub fn reservation() -> Option<(usize, usize)> {
-    (PLACES.load(Ordering::Acquire) != 0)
-        .then(|| (BASE.load(Ordering::Relaxed), RESERVED.load(Ordering::Relaxed)))
+    (PLACES.load(Ordering::Acquire) != 0).then(|| {
+        (
+            BASE.load(Ordering::Relaxed),
+            RESERVED.load(Ordering::Relaxed),
+        )
+    })
 }
 
 /// Whether `[base, base + len)` meets the registered table's reservation.
 #[must_use]
 pub fn meets_table(base: usize, len: usize) -> bool {
-    reservation().is_some_and(|(b, l)| {
-        len > 0 && base < b.saturating_add(l) && b < base.saturating_add(len)
-    })
+    reservation()
+        .is_some_and(|(b, l)| len > 0 && base < b.saturating_add(l) && b < base.saturating_add(len))
 }
 
 /// The table the boot names (`Platform.FFI.reserveRecordTable`, from
@@ -500,7 +516,9 @@ pub fn enter_place(id: u64) -> Result<PlaceGuard, RecordFault> {
         .filter(|(place, _)| place.load(Ordering::Acquire) == 0)
         .ok_or(RecordFault::ContextBusy)
         .and_then(|(place, cursor)| {
-            let at = kernel_table().ok_or(RecordFault::NoPlace { id })?.begin(id)?;
+            let at = kernel_table()
+                .ok_or(RecordFault::NoPlace { id })?
+                .begin(id)?;
             cursor.store(0, Ordering::Relaxed);
             place.store(at, Ordering::Release);
             Ok(place)

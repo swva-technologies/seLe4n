@@ -280,7 +280,7 @@ alone (`recordTableReserveBytes`). -/
 /-- The bytes of one place of the record table: the most a frame's or a child
     untyped's record takes, its store slot's `some` cell, the object's
     constructor cell and the frame or untyped record cell
-    (`SeLe4n.Testing.RecordPlaceFit` checks each record's compiled cells
+    (`SeLe4n.Testing.CarveFit` checks each record's compiled cells
     against it; the HAL's `record_table::PLACE_BYTES` is the same number). -/
 def recordPlaceBytes : Nat := 64
 

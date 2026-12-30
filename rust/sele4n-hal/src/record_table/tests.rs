@@ -59,7 +59,10 @@ fn a_cell_past_the_place_is_refused_and_changes_nothing() {
 fn an_id_outside_the_table_has_no_place() {
     let t = table(2);
     assert_eq!(t.place_of(2), Err(RecordFault::NoPlace { id: 2 }));
-    assert_eq!(t.begin(u64::MAX), Err(RecordFault::NoPlace { id: u64::MAX }));
+    assert_eq!(
+        t.begin(u64::MAX),
+        Err(RecordFault::NoPlace { id: u64::MAX })
+    );
 }
 
 #[test]
@@ -88,7 +91,10 @@ fn the_backstop_refuses_a_place_whose_record_is_still_live() {
     t.free(b).unwrap();
     assert_eq!(
         t.begin(0),
-        Err(RecordFault::LivePlace { id: 0, live: 0b1_0000 })
+        Err(RecordFault::LivePlace {
+            id: 0,
+            live: 0b1_0000
+        })
     );
     assert_eq!(t.cell_size(o), Ok(32));
     t.free(o).unwrap();
@@ -112,14 +118,23 @@ fn the_last_cell_of_a_partly_filled_place_ends_at_its_mark() {
 #[test]
 fn the_boot_layout_is_whole_pages_sized_from_the_places_alone() {
     let page = crate::lean_heap::PAGE_SIZE;
-    assert_eq!(table_bytes(65_536), Some(65_536 * (PLACE_BYTES + STATE_BYTES)));
+    assert_eq!(
+        table_bytes(65_536),
+        Some(65_536 * (PLACE_BYTES + STATE_BYTES))
+    );
     assert_eq!(table_bytes(1), Some(page));
     assert_eq!(table_bytes(usize::MAX), None);
     let yes = |_: u64, _: u64| true;
     let none = |_: usize, _: usize| false;
     assert_eq!(table_layout(0x10_0000, 64, yes, none), Ok(page * 2));
-    assert_eq!(table_layout(0x10_0800, 64, yes, none), Err(RecordFault::Misaligned));
-    assert_eq!(table_layout(0x10_0000, 0, yes, none), Err(RecordFault::Misaligned));
+    assert_eq!(
+        table_layout(0x10_0800, 64, yes, none),
+        Err(RecordFault::Misaligned)
+    );
+    assert_eq!(
+        table_layout(0x10_0000, 0, yes, none),
+        Err(RecordFault::Misaligned)
+    );
     assert_eq!(
         table_layout(0x10_0000, 64, yes, |_, _| true),
         Err(RecordFault::Overlap)
