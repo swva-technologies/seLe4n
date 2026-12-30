@@ -84,7 +84,11 @@ def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
   | .tcb => sid == .tcbSuspend || sid == .tcbResume || sid == .tcbSetPriority ||
       sid == .tcbSetMCPriority || sid == .tcbSetIPCBuffer || sid == .tcbSetAffinity ||
       sid == .tcbSetSpace || sid == .tcbBindNotification || sid == .tcbUnbindNotification ||
-      sid == .tcbSetTimeoutEndpoint
+      -- WS-SX SX68.1, SX74.1: seL4's `decodeTCBInvocation` takes the timeout
+      -- endpoint's set and the three register operations on the thread
+      -- capability.
+      sid == .tcbSetTimeoutEndpoint || sid == .tcbReadRegisters ||
+        sid == .tcbWriteRegisters || sid == .tcbCopyRegisters
   | .pageTable => sid == .pageTableMap || sid == .pageTableUnmap
   -- seL4's `seL4_ARM_Page_Map` and `seL4_ARM_Page_Unmap` are invoked on the
   -- frame capability (WS-SX SX6.3, `decodeARMFrameInvocation`).

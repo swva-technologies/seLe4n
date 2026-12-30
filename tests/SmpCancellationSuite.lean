@@ -1545,9 +1545,12 @@ private def staleRequestRegs : SeLe4n.RegisterFile :=
 
 /-- The victim is a running thread (`.Running`, not the record's `.Inactive`
 default): it is placed runnable and then blocks, and a stopped thread neither
-runs nor restarts. -/
+runs nor restarts.  Its `FaultIP` is the `SVC` before its program counter, as
+the HAL's entry writes it. -/
 private def mkTcbWithStaleRegs (tid : Nat) (prio : Nat) (aff : Option CoreId) : TCB :=
-  { mkTcb tid prio aff with registerContext := staleRequestRegs, threadState := .Running }
+  { mkTcb tid prio aff with
+      registerContext := { staleRequestRegs with faultIp := staleRequestRegs.pc - 4 },
+      threadState := .Running }
 
 /-- The endpoint-blocked scenario, with the victim carrying the stale window. -/
 private def stCallBlockedStale? : Option SystemState :=
@@ -1565,7 +1568,8 @@ private def stCallBlockedStale? : Option SystemState :=
   | (st, .ok none) =>
       match st.getTcb? victimTid with
       | some t => some (st.withObjectStored victimTid.toObjId
-          (.tcb { t with registerContext := { staleRequestRegs with pc := t.registerContext.pc } }))
+          (.tcb { t with registerContext := { staleRequestRegs with
+            pc := t.registerContext.pc, faultIp := t.registerContext.pc - 4 } }))
       | none => none
   | _ => none
 
@@ -1678,13 +1682,13 @@ private def runUnblockFrameStagingChecks : IO Unit := do
     (decide (readyTcb.ipcState = ThreadIpcState.ready))
   assertBool "NEGATIVE: cancelling a .ready thread moves no register — its PC and window survive"
     (match (cancelIpcBlocking stReady victimTid readyTcb).getTcb? victimTid with
-     | some t => decide (t.registerContext = staleRequestRegs)
+     | some t => decide (t.registerContext = readyTcb.registerContext)
      | none => false)
   -- NEGATIVE: `restoreToReady` (the RESUME spelling) moves nothing either — a
   -- resumed thread runs at the PC its saved context holds.
   assertBool "NEGATIVE: restoreToReady (the resume spelling) moves no register"
     (match (restoreToReady stReady victimTid).getTcb? victimTid with
-     | some t => decide (t.registerContext = staleRequestRegs)
+     | some t => decide (t.registerContext = readyTcb.registerContext)
      | none => false)
   assertBool "…and it is the SAME field clear as the cancellation spelling, the restart aside"
     (match (restoreToReady stReady victimTid).getTcb? victimTid,

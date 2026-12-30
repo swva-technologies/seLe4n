@@ -50,6 +50,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     split at hStep
     case isTrue => cases hStep; exact refl hInv
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have S2 := cancelIpcKeepingContexts st vtid.val tcb hInv hRings
         (cancelVictimWaits.of_getTcb hT)
       have hR2 := ((cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
@@ -61,10 +62,10 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
         unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
         exact updateTcb _ _ S3.invExt fun _ => TcbWaitsKept.of_ipc rfl)
       have S5 := S4.trans (updateTcb _ vtid.val S4.invExt
-        (f := fun t => { t with threadState := .Inactive }) fun _ => TcbWaitsKept.of_ipc rfl)
+        (f := (TCB.suspended keep)) fun _ => TcbWaitsKept.of_ipc rfl)
       have S6 := S5.trans (of_frame (RecordsFrame.releaseRemoveThread _ vtid.val S5.invExt))
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))
-      have hS7 := suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA
+      have hS7 := suspendThreadOnCore_cancelled_runQueueEntryStage keep hNI hRings hT hA
       obtain ⟨hI7, hR7⟩ := hS7.1.links hInv hRQ
       have hD7 := hS7.2 hInv hRQ hR7 hD
       unfold Lifecycle.Suspend.suspendRescheduleOnCore at hStep

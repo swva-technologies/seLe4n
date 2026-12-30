@@ -185,20 +185,6 @@ structure TCB where
   /-- A capability fault's lookup failure's first word
       (`ThreadFaultWords.lookup`); `faultWord1` is its second. -/
   faultLookup : UInt64 := 0
-  /-- The fault context's restart PC, `SP_EL0`, `LR`, `SPSR_EL1` and
-      `x0`-`x7` (`ThreadFaultWords.ip` …). -/
-  faultIp : UInt64 := 0
-  faultSp : UInt64 := 0
-  faultLr : UInt64 := 0
-  faultSpsr : UInt64 := 0
-  faultX0 : UInt64 := 0
-  faultX1 : UInt64 := 0
-  faultX2 : UInt64 := 0
-  faultX3 : UInt64 := 0
-  faultX4 : UInt64 := 0
-  faultX5 : UInt64 := 0
-  faultX6 : UInt64 := 0
-  faultX7 : UInt64 := 0
   /-- **WS-BP BP7.9: the thread's saved FP/SIMD context** — `v0`–`v31`, `FPCR`,
       `FPSR`.  Authoritative whenever no core's registers hold the thread's live
       values (`MachineState.fpOwner`); while one does, this copy may be stale and
@@ -325,6 +311,36 @@ theorem TCB.waitWord_roundTrip {v : UInt64} (h : v.toNat < 2 ^ 32) :
   apply UInt64.toNat_inj.mp
   simp [Nat.mod_eq_of_lt h]
 
+/-- WS-SX SX74.1: **the restart PC a fault records** — the thread's `FaultIP`
+register, word 35 of its saved context.  seL4 keeps no fault IP beside the
+register: its fault message and its fault reply read `getRestartPC`, so the
+fault record reads the register rather than a copy taken when the fault was
+recorded. -/
+@[reducible, inline] def TCB.faultIp (t : TCB) : UInt64 := t.registerContext.faultIp
+
+/-- WS-SX SX74.1: **the stack pointer a fault records** — the thread's `SP_EL0`
+register, read rather than copied, as `TCB.faultIp`. -/
+@[reducible, inline] def TCB.faultSp (t : TCB) : UInt64 := t.registerContext.sp
+
+/-- WS-SX SX74.1: **the link register a fault records** — the thread's `x30`,
+read rather than copied, as `TCB.faultIp`. -/
+@[reducible, inline] def TCB.faultLr (t : TCB) : UInt64 := t.registerContext.x30
+
+/-- WS-SX SX74.1: **the saved PSTATE and argument registers a fault records**
+— the thread's `SPSR_EL1` and `x0`-`x7` registers, read rather than copied, as
+`TCB.faultIp`.  seL4's fault message and its fault reply read the registers, so
+a register written after the fault (`WriteRegisters`) is the one a resume or a
+fault reply restarts with. -/
+@[reducible, inline] def TCB.faultSpsr (t : TCB) : UInt64 := t.registerContext.pstate
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX0 (t : TCB) : UInt64 := t.registerContext.x0
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX1 (t : TCB) : UInt64 := t.registerContext.x1
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX2 (t : TCB) : UInt64 := t.registerContext.x2
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX3 (t : TCB) : UInt64 := t.registerContext.x3
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX4 (t : TCB) : UInt64 := t.registerContext.x4
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX5 (t : TCB) : UInt64 := t.registerContext.x5
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX6 (t : TCB) : UInt64 := t.registerContext.x6
+@[reducible, inline, inherit_doc TCB.faultSpsr] def TCB.faultX7 (t : TCB) : UInt64 := t.registerContext.x7
+
 /-- WS-ZA ZA6.31: **the thread's fault record, as the words it stores**.
 Reducible, so a record update that leaves the fault
 fields alone reads the old record by `rfl`. -/
@@ -335,13 +351,12 @@ fields alone reads the old record by `rfl`. -/
     x3 := t.faultX3, x4 := t.faultX4, x5 := t.faultX5, x6 := t.faultX6, x7 := t.faultX7 }
 
 /-- WS-ZA ZA6.31: the thread with its fault record's words written, each in
-its own field. -/
+its own field.  Only the fault's own words are written: its context (`w.ip`,
+`w.sp`, `w.lr`, `w.spsr`, `w.x0`-`w.x7`) is the thread's registers
+(`TCB.faultIp` …), which the entry saved (WS-SX SX74.1). -/
 @[reducible, inline] def TCB.withFaultWords (t : TCB) (w : ThreadFaultWords) : TCB :=
   { t with faultKind := w.kind, faultFlag := w.flag, faultWord0 := w.word0,
-           faultWord1 := w.word1, faultLookup := w.lookup, faultIp := w.ip,
-           faultSp := w.sp, faultLr := w.lr, faultSpsr := w.spsr,
-           faultX0 := w.x0, faultX1 := w.x1, faultX2 := w.x2, faultX3 := w.x3,
-           faultX4 := w.x4, faultX5 := w.x5, faultX6 := w.x6, faultX7 := w.x7 }
+           faultWord1 := w.word1, faultLookup := w.lookup }
 
 /-- WS-RR RR4 / WS-ZA ZA6.31: **the fault this thread is blocked on** —
 seL4's `tcbFault`, decoded from the words the thread stores
@@ -357,8 +372,14 @@ so clearing a record already clear rewrites nothing
   | none => { t with faultKind := 0 }
   | some tf => t.withFaultWords (ThreadFaultWords.ofFault tf.fault tf.context)
 
+/-- The record written reads back its words, its context excepted: that is the
+thread's registers (`TCB.faultIp` …), which the record does not write. -/
 @[simp] theorem TCB.faultWords_withFaultWords (t : TCB) (w : ThreadFaultWords) :
-    (t.withFaultWords w).faultWords = w := rfl
+    (t.withFaultWords w).faultWords =
+      { w with ip := t.faultIp, sp := t.faultSp, lr := t.faultLr, spsr := t.faultSpsr,
+               x0 := t.faultX0, x1 := t.faultX1, x2 := t.faultX2, x3 := t.faultX3,
+               x4 := t.faultX4, x5 := t.faultX5, x6 := t.faultX6, x7 := t.faultX7 } :=
+  rfl
 
 @[simp] theorem TCB.withFaultWords_faultWords (t : TCB) : t.withFaultWords t.faultWords = t := rfl
 
@@ -376,12 +397,25 @@ theorem TCB.pendingFault_eq_none_of_not_isFault {t : TCB} (h : t.faultWords.isFa
   rw [h] at this
   exact Option.isNone_iff_eq_none.mp this
 
-/-- **A fault record written reads back.** -/
+/-- **The fault context a thread's registers record** — its `FaultIP`,
+`SP_EL0`, `x30`, `SPSR_EL1` and `x0`-`x7` (WS-SX SX74.1). -/
+@[reducible] noncomputable def TCB.faultContext (t : TCB) : FaultContext :=
+  { faultIP := t.faultIp, sp := t.faultSp, lr := t.faultLr, spsr := t.faultSpsr,
+    x0 := t.faultX0, x1 := t.faultX1, x2 := t.faultX2, x3 := t.faultX3,
+    x4 := t.faultX4, x5 := t.faultX5, x6 := t.faultX6, x7 := t.faultX7 }
+
+/-- **A fault record written reads back**, with its context the thread's
+registers (`TCB.faultContext`), which the record reads rather than stores
+(WS-SX SX74.1). -/
 @[simp] theorem TCB.pendingFault_setPendingFault (t : TCB) (x : Option ThreadFault) :
-    (t.setPendingFault x).pendingFault = x := by
+    (t.setPendingFault x).pendingFault =
+      x.map fun tf => { tf with context := t.faultContext } := by
   cases x with
   | none => rfl
-  | some tf => exact ThreadFaultWords.decode_ofFault tf.fault tf.context
+  | some tf =>
+    obtain ⟨f, ctx⟩ := tf
+    have h := ThreadFaultWords.decode_ofFault f t.faultContext
+    cases f <;> exact h
 
 /-- A thread holds no fault exactly when its kind code is `0`. -/
 theorem TCB.pendingFault_eq_none_iff (t : TCB) : t.pendingFault = none ↔ t.faultKind = 0 :=
@@ -874,28 +908,28 @@ theorem TCB.timeSlice_sub_one_pos {t : UInt64} (h : ¬ t ≤ 1) : 0 < t - 1 := b
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).cspaceRoot =
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).cspaceRoot =
       TCB.spaceCellObject (f4.view[0]'(by simp)) := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).vspaceRoot =
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).vspaceRoot =
       TCB.spaceCellObject (f4.view[1]'(by simp)) := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
@@ -931,11 +965,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.waitNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
-@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44.toUInt64 := rfl
+@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44.toUInt64 := rfl
 
-@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32 f33 f34 f35 f36 f37 f38 f39 f40 f41 f42 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45.toUInt64 := rfl
+@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45.toUInt64 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -1164,13 +1198,15 @@ that, so single-sourcing the clear costs no existing proof. -/
               pendingReceiveReplyCode := 0 } none) .ready := rfl
 
 /-- WS-SX SX4: **the restart PC of a thread blocked in the kernel** — seL4's
-`getRestartPC`, the `FaultIP` register.  seL4's `lel_syscall` stores `ELR - 4`
-there on every `SVC`, so a thread blocked in a system call restarts at the `SVC`
-itself, four bytes before the program counter its saved context resumes at; a
-thread blocked on its fault handler restarts at the fault's own restart PC, the
-`FaultIP` the fault delivery recorded (`faultIp`). -/
+`getRestartPC`, the `FaultIP` register, which is word 35 of the saved context
+(WS-SX SX74.1).  The HAL writes it at every entry as seL4's `traps.S` does:
+`ELR - 4` on an `SVC`, so a thread blocked in a system call restarts at the
+`SVC` itself, and `ELR` on an exception, so a thread blocked on its fault
+handler restarts at the faulting instruction.  `suspend` (`updateRestartPC`)
+and `WriteRegisters` set it, as seL4's do; it was derived from the program
+counter and the fault record until SX74.1 made it the register seL4 keeps. -/
 @[inline] def TCB.restartPc (t : TCB) : UInt64 :=
-  if t.faultWords.isFault then t.faultIp else t.registerContext.pc - 4
+  t.registerContext.faultIp
 
 /-- WS-SX SX4: **the state a cancel leaves a thread in** — `.Restart`, unless the
 thread is already `.Inactive`, which it stays (seL4 queues no `Inactive` thread,
@@ -1249,6 +1285,37 @@ past its `SVC`, and the suspend leaves its program counter alone. -/
 theorem TCB.inactiveAfterCall_false (t : TCB) :
     t.inactiveAfterCall false = { t with threadState := .Inactive } := rfl
 
+/-- WS-SX SX74.1: **seL4's `updateRestartPC` on a context of a thread in state
+`s`** — on a `Running` thread (seL4's `ThreadState_Running`, which this model
+splits into `.Running` and `.Ready`) the restart PC (`faultIp`) becomes the
+program counter, so a later restart resumes the thread where it was rather than
+re-issuing the system call it last made; any other context is kept, and so is
+a context another core holds (`held`): that core's live frame is the thread's
+registers, and its next entry saves it (`Architecture.saveVacatedFrameOnCore`)
+with `faultIp` the program counter of the interrupt that took it, or rewound
+to the `SVC` it was waiting to run, which seL4's stall makes `Restart`.  Out
+of line, so the record it updates is its own and is written in place. -/
+@[noinline] def RegisterFile.restartPcAtSuspend (held : Bool) (s : ThreadState)
+    (rf : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
+  if held then rf else
+  match s with
+  | .Running | .Ready => { rf with faultIp := rf.pc }
+  | _ => rf
+
+/-- WS-SX SX74.1: **the record `suspend` leaves** — seL4's `suspend` after its
+`cancelIPC`: `updateRestartPC` when the thread is running
+(`RegisterFile.restartPcAtSuspend`), then `setThreadState(Inactive)`.  The
+cancel before it leaves a blocked thread blocked or `.Restart`, never running,
+so the state read here is the one seL4's `suspend` tests.  `held` says another
+core holds the thread's registers, whose save then writes them. -/
+@[inline] def TCB.suspended (held : Bool) (t : TCB) : TCB :=
+  { t with registerContext := RegisterFile.restartPcAtSuspend held t.threadState t.registerContext,
+           threadState := .Inactive }
+
+/-- A suspended thread is `Inactive`. -/
+@[simp] theorem TCB.suspended_threadState (held : Bool) (t : TCB) :
+    (t.suspended held).threadState = .Inactive := rfl
+
 /-- AK7-G (F-M05 / MEDIUM): Sanctioned extensionality lemma for `TCB`.
 
 Use this lemma instead of `==` in any proof that requires propositional
@@ -1323,8 +1390,7 @@ theorem TCB.ext {a b : TCB}
   simp at *
   exact ⟨hTid, hPrio, hDom, hCells, hLinks, hBuf, hIpcO, hTs, hSlice,
          hPend, hRC, hBnC, hScC, hScO, hMcp,
-         hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hF5, hF6, hF7, hF8, hF9,
-         hF10, hF11, hF12, hF13, hF14, hF15, hF16, hFp, hNPrevC, hNNextC,
+         hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio,
          hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply,
          hLPrev, hLNext⟩
@@ -2230,6 +2296,12 @@ inductive SyscallId where
   | tcbSetTimeoutEndpoint  -- WS-SX SX68.1: set a thread's timeout-fault endpoint,
                            -- extra capability 0 (seL4_TCB_SetTimeoutEndpoint),
                            -- through `setTimeoutEndpoint`
+  | tcbReadRegisters       -- WS-SX SX74.1: a thread's registers in seL4's
+                           -- order (seL4_TCB_ReadRegisters)
+  | tcbWriteRegisters      -- WS-SX SX74.1: set a thread's registers
+                           -- (seL4_TCB_WriteRegisters)
+  | tcbCopyRegisters       -- WS-SX SX74.1: copy one thread's registers to
+                           -- another (seL4_TCB_CopyRegisters)
 deriving DecidableEq
 
 /- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
@@ -2303,13 +2375,16 @@ namespace SyscallId
   | .pageUnifyInstruction => 57
   | .pageGetAddress => 58
   | .tcbSetTimeoutEndpoint => 59
+  | .tcbReadRegisters => 60
+  | .tcbWriteRegisters => 61
+  | .tcbCopyRegisters => 62
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 54
+def count : Nat := 57
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 60
+def encodingBound : Nat := 63
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2378,6 +2453,9 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 57 => some .pageUnifyInstruction
   | 58 => some .pageGetAddress
   | 59 => some .tcbSetTimeoutEndpoint
+  | 60 => some .tcbReadRegisters
+  | 61 => some .tcbWriteRegisters
+  | 62 => some .tcbCopyRegisters
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
@@ -2402,7 +2480,8 @@ noncomputable def all : List SyscallId :=
   , .asidPoolAssign, .asidControlMakePool
   , .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData
   , .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData, .pageUnifyInstruction
-  , .pageGetAddress, .tcbSetTimeoutEndpoint ]
+  , .pageGetAddress, .tcbSetTimeoutEndpoint
+  , .tcbReadRegisters, .tcbWriteRegisters, .tcbCopyRegisters ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2435,9 +2514,10 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 =>
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
+  | 59 | 60 | 61 | 62 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 60 => intro s h; simp [ofNat?] at h
+  | n + 63 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
@@ -2458,8 +2538,9 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 20 | 21 | 22 | 23 | 24 | 25
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
-  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58 | 59 => rfl
-  | n + 60 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
+  | 59 | 60 | 61 | 62 => rfl
+  | n + 63 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2725,6 +2806,9 @@ capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
 noncomputable def label? : SyscallId → Option Nat
   | .untypedRetype => some 1
+  | .tcbReadRegisters => some 2
+  | .tcbWriteRegisters => some 3
+  | .tcbCopyRegisters => some 4
   | .tcbSetPriority => some 6
   | .tcbSetMCPriority => some 7
   | .tcbSetTimeoutEndpoint => some 9
@@ -2797,6 +2881,9 @@ noncomputable def msgInfoWithLabel (sid : SyscallId) (msgInfo : UInt64) : UInt64
 /-- The operation an invocation label names, `label?`'s inverse. -/
 def ofLabel? : Nat → Option SyscallId
   | 1 => some .untypedRetype
+  | 2 => some .tcbReadRegisters
+  | 3 => some .tcbWriteRegisters
+  | 4 => some .tcbCopyRegisters
   | 6 => some .tcbSetPriority
   | 7 => some .tcbSetMCPriority
   | 9 => some .tcbSetTimeoutEndpoint

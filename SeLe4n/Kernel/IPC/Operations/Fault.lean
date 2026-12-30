@@ -674,6 +674,14 @@ a field, and the resume that follows is what makes the thread runnable. -/
           · exact discardPendingFault_scheduler_eq st tid
           · exact applyFaultRestart_scheduler_eq st tid _
 
+/-- ...nor any machine state: the fault record and the saved frame are the
+thread's, in the object store. -/
+theorem retirePendingFaultForResume_machine (st : SystemState) (tid : SeLe4n.ThreadId) :
+    (retirePendingFaultForResume st tid).machine = st.machine := by
+  unfold retirePendingFaultForResume
+  repeat' split
+  all_goals simp [applyFaultRestart_machine_eq, discardPendingFault_machine_eq]
+
 -- ============================================================================
 -- §8  The trap frame's fault window, spilled into the thread (audit round;
 --     relocated here in PR #887 review round 3 so the SVC seam can share it)

@@ -257,6 +257,7 @@ for driver in drivers:
             require(f"[smp-test] remote-stall: core {core}: in the kernel, requested; its exit gate refused the return to user")
             if lean:
                 require(f"[smp-test] remote-stall: core {core}: its next kernel entry met the request")
+            require(f"[smp-test] remote-stall: core {core}: waiting on the kernel lock, its syscall frame captured without a poke; it took the lock after the release")
     elif driver == "ledger-high-water":
         # Every commit hands the HAL at most the physical writes the kernel
         # proves for its entry (Platform.LedgerRun).  The driver prints each
@@ -410,9 +411,14 @@ for driver in drivers:
         # WS-SX SX68.1: the timeout-handler slot is a fifth capability slot,
         # one 64-byte entry more in the slot array and in its link array:
         # 1960 bytes (was 1832).
+        # WS-SX SX74.1: the register file gains FaultIP and TPIDRRO_EL0, and
+        # the fault record stops copying the restart PC, SP and LR, which it
+        # reads from the registers as seL4 does: 1952 bytes (was 1960).  Its
+        # SPSR and x0-x7 copies go the same way, so a register written after
+        # the fault is the one a resume restarts with: 1880 bytes (was 1952).
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
-            "tcb/0": (8, 1960), "sched-context/9": (3, 312), "cnode/2": (6, 728),
+            "tcb/0": (8, 1880), "sched-context/9": (3, 312), "cnode/2": (6, 728),
             "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
@@ -731,6 +737,10 @@ for driver in drivers:
             "set-space-fault-handler-not-endpoint", "tcb-set-timeout-endpoint",
             "tcb-set-timeout-endpoint-not-endpoint", "tcb-set-timeout-endpoint-no-cap",
             "tcb-set-timeout-endpoint-cleared", "tcb-set-ipc-buffer",
+            "tcb-read-registers", "tcb-read-registers-range", "tcb-read-registers-no-count",
+            "tcb-write-registers", "tcb-write-registers-short", "tcb-write-registers-no-count",
+            "tcb-copy-registers", "tcb-copy-registers-into-caller",
+            "tcb-copy-registers-no-source",
             "tcb-set-mc-priority", "tcb-set-priority", "tcb-set-space", "tcb-suspend",
             "tcb-suspend-bound", "tcb-suspend-receive-blocked", "tcb-suspend-release-queued",
             "tcb-suspend-reply-blocked", "tcb-suspend-reply-donated",

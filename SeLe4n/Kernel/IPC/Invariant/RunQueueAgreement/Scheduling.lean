@@ -786,14 +786,14 @@ theorem runQueueEntryStage_trans_of_invExt {a b c : SystemState}
 removal from the pre-state's placement, the two writes to the victim,
 `tcbReleaseRemove` and the yield-link cancel. -/
 theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
-    {vtid : SeLe4n.ValidThreadId} {tcb : TCB}
+    {vtid : SeLe4n.ValidThreadId} {tcb : TCB} (keep : Bool)
     (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
     (hT : st.getTcb? vtid.val = some tcb) (hA : ¬ (tcb.threadState == .Inactive) = true) :
     SystemState.RunQueueEntryStage st
       (cancelYieldTo (releaseRemoveThread
         ((clearPendingStateValid (descheduleAt (cancelIpcKeepingContexts st vtid.val tcb) vtid.val
           (placedCoreOf? st vtid.val)) vtid).updateTcb vtid.val
-          fun t => { t with threadState := .Inactive }) vtid.val) vtid.val) := by
+          (TCB.suspended keep)) vtid.val) vtid.val) := by
   have hS1 := cancelIpcKeepingContexts_runQueueStage st vtid.val tcb hRings
     (cancelVictimWaits.of_getTcb hT)
   have hS12 : RunQueueStage (cancelIpcKeepingContexts st vtid.val tcb)
@@ -824,7 +824,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
           pendingMessage := none })
         (fun _ _ => rfl)).trans
         (SystemState.RunQueueLinkStage.updateTcb _ vtid.val
-          (f := fun t => { t with threadState := .Inactive }) (fun _ _ => rfl)))
+          (f := (TCB.suspended keep)) (fun _ _ => rfl)))
   obtain ⟨hInv1, hR1⟩ := hS1.1 hInv hR
   have hP := ((hP12 hInv1).trans (cancelIpcKeepingContexts_placedCoreOf? _ _ _ hInv _)).symm
   have hRun3 := (hS12.mono hInv1 hR1).runnable
@@ -836,7 +836,7 @@ theorem suspendThreadOnCore_cancelled_runQueueEntryStage {st : SystemState}
       SystemState.RunQueueEntryStage M
         (((descheduleAt M vtid.val p).updateTcb vtid.val fun tcb => { tcb with
             pendingMessage := none }).updateTcb vtid.val
-          fun t => { t with threadState := .Inactive }) := by
+          (TCB.suspended keep)) := by
     intro M p hp hRun
     subst hp
     exact descheduleAtPlacedThenOffWrites_runQueueEntryStage M vtid.val
@@ -865,7 +865,7 @@ theorem suspendThreadOnCore_runQueueEntryStage {st st' : SystemState}
     split at hStep
     case isTrue => cases hStep; exact (RunQueueStage.refl _).entry
     case isFalse hA =>
-      exact (suspendThreadOnCore_cancelled_runQueueEntryStage hNI hRings hT hA).trans
+      exact (suspendThreadOnCore_cancelled_runQueueEntryStage _ hNI hRings hT hA).trans
         (suspendRescheduleOnCore_runQueueEntryStage hStep)
 
 /-- Between scheduling points a thread blocked in an IPC is placed on no core:

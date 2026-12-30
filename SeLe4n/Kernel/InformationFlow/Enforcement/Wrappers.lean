@@ -341,6 +341,20 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   , .capabilityOnly "vspaceFlush"
   , .capabilityOnly "pageFlush"
   , .capabilityOnly "pageGetAddressOnCore"
+  -- WS-SX SX74.1: seL4's TCB register access (ReadRegisters, WriteRegisters,
+  -- CopyRegisters). Capability-only in seL4's sense, as the TCB's other
+  -- invocations: the authority over a thread's registers is the capability to
+  -- its TCB (read asks its read right, write and copy its write right).  Each
+  -- moves a thread's registers across threads, so the checked dispatch also
+  -- gates the direction it moves them by the labels
+  -- (`tcbRegistersLabelGate`, after the decode, before any check of the
+  -- threads, any write or any remote stall), as it gates the context bind
+  -- and the pool assign listed here: target to caller for a read, caller to
+  -- target for a write, source to destination for a copy, refused
+  -- `flowDenied`.
+  , .capabilityOnly "readRegistersOnCore"
+  , .capabilityOnly "writeRegistersOnCore"
+  , .capabilityOnly "copyRegistersOnCore"
   -- WS-SM SM8.C.9: the live declassification. **Policy-gated**, and it is the
   -- one entry whose gate is not `securityFlowsTo`: it runs the two-check
   -- `declassificationDecision` (base policy must *deny*, declassification policy
@@ -466,6 +480,9 @@ noncomputable def syscallIdToEnforcementName : SyscallId → String
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction => "pageFlush"
   | .pageGetAddress => "pageGetAddressOnCore"
+  | .tcbReadRegisters => "readRegistersOnCore"
+  | .tcbWriteRegisters => "writeRegistersOnCore"
+  | .tcbCopyRegisters => "copyRegistersOnCore"
   | .declassify => "declassifyObjectFromCore"
   | .declassifySignal => "notificationSignalDeclassifiedCrossCoreDispatch"
   | .auditRead => "auditReadFromCore"

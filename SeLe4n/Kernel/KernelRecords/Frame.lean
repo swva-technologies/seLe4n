@@ -62,7 +62,7 @@ structure TcbRecordView where
 
 /-- A TCB's record view. -/
 noncomputable def _root_.SeLe4n.Model.TCB.recordView (t : TCB) : TcbRecordView :=
-  ⟨t.ipcState, t.threadState, t.pendingFault.isSome, t.ringHeld.waitPrevCode,
+  ⟨t.ipcState, t.threadState, t.faultWords.isFault, t.ringHeld.waitPrevCode,
     t.ringHeld.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode⟩
 
 /-- A TCB's record view is read off its IPC state, thread state, fault flag,
@@ -73,16 +73,18 @@ theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_fields {t t' : TCB}
     (hN : t.waitNextWord = t'.waitNextWord) (hC : t.runCoreCode = t'.runCoreCode)
     (hLp : t.runLeadPrevWord = t'.runLeadPrevWord) (hLn : t.runLeadNextWord = t'.runLeadNextWord) :
     t.recordView = t'.recordView := by
+  have hF' : t.faultWords.isFault = t'.faultWords.isFault := by
+    rw [← ThreadFaultWords.decode_isSome, ← ThreadFaultWords.decode_isSome]; exact hF
   unfold TCB.recordView TCB.ringHeld
-  simp only [TCB.waitPrevCode, TCB.waitNextCode, TCB.runLeadPrevCode, TCB.runLeadNextCode,
-    hI, hS, hF, hP, hN, hC, hLp, hLn]
+  simp only [hF', TCB.waitPrevCode, TCB.waitNextCode, TCB.runLeadPrevCode, TCB.runLeadNextCode,
+    hI, hS, hP, hN, hC, hLp, hLn]
 
 /-- Two TCBs equal under a rewrite of fields the record view does not read
 have one record view. -/
 theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_erasure {t t' : TCB} (g : TCB → TCB)
     (h : g t = g t')
     (hg : ∀ u, (g u).ipcState = u.ipcState ∧ (g u).threadState = u.threadState ∧
-      (g u).pendingFault = u.pendingFault ∧ (g u).waitPrevWord = u.waitPrevWord ∧
+      (g u).faultWords.isFault = u.faultWords.isFault ∧ (g u).waitPrevWord = u.waitPrevWord ∧
       (g u).waitNextWord = u.waitNextWord ∧ (g u).runCoreCode = u.runCoreCode ∧
       (g u).runLeadPrevWord = u.runLeadPrevWord ∧ (g u).runLeadNextWord = u.runLeadNextWord) :
     t.recordView = t'.recordView := by
@@ -91,7 +93,7 @@ theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_erasure {t t' : TCB} (g : TCB �
   refine TCB.recordView_eq_of_fields ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · rw [← i1, ← i2, h]
   · rw [← s1, ← s2, h]
-  · rw [← f1, ← f2, h]
+  · rw [TCB.pendingFault_isSome, TCB.pendingFault_isSome, ← f1, ← f2, h]
   · rw [← p1, ← p2, h]
   · rw [← n1, ← n2, h]
   · rw [← c1, ← c2, h]
@@ -403,7 +405,9 @@ theorem faultRecordParked {st st' : SystemState} (F : RecordsFrame st st')
   simp only [TCB.recordView, TcbRecordView.mk.injEq] at hv
   obtain ⟨hIpc, hTs, hFl, -, -, -, -⟩ := hv
   rw [← hIpc, ← hTs]
-  exact h t tcb hT0 (hFl ▸ hF)
+  refine h t tcb hT0 ?_
+  simp only [TCB.pendingFault, ThreadFaultWords.decode_isSome] at hF ⊢
+  exact hFl ▸ hF
 
 /-- **A step that keeps the records' reads keeps the records.** -/
 theorem preserves {st st' : SystemState} (F : RecordsFrame st st')
@@ -519,6 +523,7 @@ theorem _root_.SeLe4n.Kernel.TcbRecordView.core_eq {x y : TCB}
     x.ipcState = y.ipcState ∧ x.threadState = y.threadState ∧
       x.pendingFault.isSome = y.pendingFault.isSome := by
   simp only [TCB.recordView, TcbRecordView.core, TcbRecordView.mk.injEq] at h
+  simp only [TCB.pendingFault, ThreadFaultWords.decode_isSome]
   exact ⟨h.1, h.2.1, h.2.2.1⟩
 
 theorem rootViews {st st' : SystemState} (F : RecordsCoreFrame st st') (k : SeLe4n.ObjId) :
@@ -785,7 +790,7 @@ theorem view_of_runLinks {a b : Option KernelObject}
     obtain ⟨hp, hn⟩ := TCB.RunPairStep.ringHeld_codes (hS t t' rfl rfl) hI
     unfold TCB.recordView
     rw [hI, TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw, hp, hn,
+      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.faultWords.isFault) hw, hp, hn,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadPrevCode hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.runLeadNextCode hw]
 
@@ -819,7 +824,7 @@ theorem coreView_of_runLinks {a b : Option KernelObject}
     unfold TCB.recordView TcbRecordView.core
     rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState hw,
       TCB.proj_eq_of_withoutRunLinks_eq TCB.threadState hw,
-      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.pendingFault.isSome) hw]
+      TCB.proj_eq_of_withoutRunLinks_eq (fun x => x.faultWords.isFault) hw]
 
 /-- WS-WQ WQ3.3: **a write of run links alone keeps every core view**, with no
 fact about the queues: the core view reads no link. -/

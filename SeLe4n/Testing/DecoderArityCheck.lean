@@ -50,7 +50,8 @@ minimum 0, as seL4 checks no length for an IPC or a signal. -/
   (.asidControlMakePool, decodeAsidControlMakePoolArgs),
   (.tcbSetPriority, decodeSetPriorityArgs), (.tcbSetMCPriority, decodeSetMCPriorityArgs),
   (.tcbSetIPCBuffer, decodeSetIPCBufferArgs), (.tcbSetAffinity, decodeSetAffinityArgs),
-  (.tcbSetSpace, decodeSetSpaceArgs),
+  (.tcbSetSpace, decodeSetSpaceArgs), (.tcbReadRegisters, decodeReadRegistersArgs),
+  (.tcbWriteRegisters, decodeWriteRegistersArgs), (.tcbCopyRegisters, decodeCopyRegistersArgs),
   (.pageTableMap, decodePageTableMapArgs), (.auditRead, decodeAuditReadArgs),
   (.auditDrain, decodeAuditDrainArgs)]
 

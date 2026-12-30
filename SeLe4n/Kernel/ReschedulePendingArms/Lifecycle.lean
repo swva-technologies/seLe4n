@@ -312,6 +312,7 @@ theorem suspendThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Val
   · rename_i tcb hT
     split at hStep
     · cases hStep; exact ⟨stepCovers_refl _ _, hInv⟩
+    revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
     obtain ⟨h1, h1Inv⟩ := cancelIpcKeepingContexts_stepCovers e st vtid.val tcb hInv
     generalize Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb = s2 at hStep h1 h1Inv
     have h4 := stepCovers_trans h1 (descheduleAt_stepCovers e s2 vtid.val (placedCoreOf? st vtid.val))
@@ -325,10 +326,10 @@ theorem suspendThreadOnCore_stepCovers (st st' : SystemState) (vtid : SeLe4n.Val
       exact SystemState.updateTcb_preserves_objects_invExt _ _ _ h4Inv
     have h6 := stepCovers_trans h5 (stepCovers_of_keys_sched
       (keyInputsEq_updateTcb h5Inv (tid := vtid.val)
-        (f := fun t => { t with threadState := .Inactive }) (fun _ => rfl))
+        (f := (TCB.suspended keep)) (fun _ => rfl))
       (SystemState.updateTcb_scheduler _ _ _))
     have h6Inv := SystemState.updateTcb_preserves_objects_invExt _ vtid.val
-      (fun t => { t with threadState := .Inactive }) h5Inv
+      (TCB.suspended keep) h5Inv
     obtain ⟨h6r, h6rInv⟩ := releaseRemoveThread_stepCovers e _ vtid.val h6Inv
     have h6a := stepCovers_trans h6 h6r
     have h6b := stepCovers_trans h6a (cancelYieldTo_stepCovers e _ vtid.val h6rInv)

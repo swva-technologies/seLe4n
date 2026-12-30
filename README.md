@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.38.16-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.38.17-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -154,11 +154,11 @@ pointers into it.
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.38.16` |
+| **Version** | `0.38.17` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 695,769 across 831 files |
-| **Test Lean LoC** | 84,865 across 66 test suites |
-| **Proved declarations** | 28,268 theorem/lemma declarations (zero sorry/axiom) |
+| **Production Lean LoC** | 709,029 across 857 files |
+| **Test Lean LoC** | 84,943 across 67 test suites |
+| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
 | **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), `sele4n-lean-runtime` (the Lean runtime the kernel and user programs link), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt` |
