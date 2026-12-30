@@ -90,6 +90,7 @@ import SeLe4n.Kernel.SchedContext.Invariant.NotificationLinkIpc
 import SeLe4n.Kernel.Architecture.CacheFlush.Refinement
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
 /-!
@@ -1512,6 +1513,11 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   -- write).
   | .tcbReadRegisters => some .read
   | .tcbWriteRegisters | .tcbCopyRegisters => some .write
+  -- WS-SX SX77.2: an untyped capability carries no right (`.untypedRetype`),
+  -- so the description asks none; the slot query asks the CNode capability's
+  -- read right, as a read of a thread's registers asks read.
+  | .untypedDescribe => none
+  | .cnodeSlotOccupied => some .read
   -- WS-SX SX6.7: the declassifications are invocations of the audit-trail
   -- capability, and recording a downgrade appends to the trail, so each takes
   -- the trail's **write** right, the drain's.  The object released into is
@@ -1617,6 +1623,8 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => some .frame
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some .tcb
+  | .untypedDescribe => some .untyped
+  | .cnodeSlotOccupied => some .cnode
   | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo => some .schedContext
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
@@ -1710,6 +1718,7 @@ def syscallMissingRightError : SyscallId → KernelError
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => .illegalAuthority
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => .illegalAuthority
+  | .untypedDescribe | .cnodeSlotOccupied => .illegalAuthority
 
 /-- **The refusal of a resolution that found no capability to invoke, when an
 extra capability's lookup fails with `f`**, in seL4's order: an address that
@@ -1773,6 +1782,7 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => false
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
+  | .untypedDescribe | .cnodeSlotOccupied => false
 
 /-- **How many extra capabilities a syscall looks up before its arm** (seL4's
 `handleInvocation` runs `lookupExtraCaps` on the message info's count): the
@@ -2083,6 +2093,7 @@ noncomputable def syscallNamesReply : SyscallId → Bool
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress => false
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
+  | .untypedDescribe | .cnodeSlotOccupied => false
 
 /-- A syscall that names no reply capability raises no reply capability's
 fault. -/
@@ -5912,6 +5923,34 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
         | .ok st' => .ok ((), st')
         | .error e => .error e
     | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX77.2**: the untyped's description (label 91, a seLe4n
+  -- extension): its start, size and device flag and the invoked capability's
+  -- free index in the caller's first four message registers
+  -- (`Lifecycle.ObjectQueries.untypedDescribeOnCore`).  No message word is read.
+  | .untypedDescribe =>
+    some <| match cap.target with
+    | .object utId =>
+      fun st =>
+        match Lifecycle.ObjectQueries.untypedDescribeOnCore utId cap.freeIndexWord
+            executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
+  -- **WS-SX SX77.2**: the slot query (label 92, a seLe4n extension): whether
+  -- the slot of the invoked CNode that the first message word names holds a
+  -- capability, read with the delete's decode
+  -- (`Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore`).
+  | .cnodeSlotOccupied =>
+    some <| match cap.target with
+    | .object cnodeId =>
+      fun st => match decodeCSpaceDeleteArgs decoded with
+      | .error e => .error e
+      | .ok args =>
+        match Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore cnodeId args.targetSlot
+            executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e
+    | _ => fun _ => .error (.invalidCapability 0)
   -- **WS-SX SX74.1**: seL4's `ReadRegisters`, `WriteRegisters` and
   -- `CopyRegisters` (`decodeTCBInvocation`, labels 2–4) on the thread the
   -- invoked capability names; the copy's source is extra capability 0,
@@ -6646,6 +6685,32 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
           simp only [hC] at hStep
           cases hStep
           exact pageGetAddressOnCore_preserves_ipcInvariantFull hObjInv hInv hC
+    all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact untypedDescribeOnCore_preserves_ipcInvariantFull hObjInv hInv hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact cnodeSlotOccupiedOnCore_preserves_ipcInvariantFull hObjInv hInv hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -7483,6 +7548,72 @@ theorem tcbRegistersLabelGate_copy_admits {ctx : LabelingContext} {xc : Nat}
   | true => rfl
   | false => simp [tcbRegistersLabelGate, tcbRegistersLabelAdmits, hArgs, hX, hR, hA] at h
 
+/-- **WS-SX SX77.2: the label rule of a read of the invoked object.**  A call
+that returns data about the object its capability names (the untyped's
+description, the slot query) moves that object's state to its caller, so the
+object's label flows to the caller's or the call is refused: a capability does
+not admit a flow its holder's label does not.  It compares two static labels
+and reads no state. -/
+def objectReadLabelAdmits (ctx : LabelingContext) (objId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) : Bool :=
+  securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid)
+
+/-- **A read of the invoked object under its label rule**: a refused flow
+answers `flowDenied`.  It writes nothing.  (Shared with the label gates of
+`SchedContext_Consumed`, `SchedContext_YieldTo` and `Page_GetAddress`.) -/
+@[inline] def objectReadLabelGate (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (objId : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
+  fun st => if objectReadLabelAdmits ctx objId tid then k st else .error .flowDenied
+
+/-- **The read gate behind an arm's decode**, for a call that reads message
+words: checked after the arguments decode and before anything is read into the
+answer, so a message short of its arguments is still refused `truncatedMessage`
+first.  `argsOk` is the arm's decode answer: where it refuses, the arm `k` runs
+as it is and answers that refusal. -/
+@[inline] def objectReadLabelGateAfter (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (objId : SeLe4n.ObjId) (argsOk : SystemState → Bool) (k : Kernel Unit) : Kernel Unit :=
+  fun st => if !argsOk st then k st else objectReadLabelGate ctx tid objId k st
+
+/-- A success through the read gate is a success of the arm. -/
+theorem objectReadLabelGate_ok {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectReadLabelGate ctx tid objId k st = .ok r) : k st = .ok r := by
+  unfold objectReadLabelGate at h
+  split at h
+  · exact h
+  · cases h
+
+/-- **A read that runs past the gate read an object whose label flows to the
+caller's.** -/
+theorem objectReadLabelGate_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectReadLabelGate ctx tid objId k st = .ok r) :
+    securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) = true := by
+  cases hA : securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) with
+  | true => rfl
+  | false => simp [objectReadLabelGate, objectReadLabelAdmits, hA] at h
+
+/-- A success through the decode-first gate is a success of the arm. -/
+theorem objectReadLabelGateAfter_ok {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {argsOk : SystemState → Bool} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState}
+    (h : objectReadLabelGateAfter ctx tid objId argsOk k st = .ok r) : k st = .ok r := by
+  unfold objectReadLabelGateAfter at h
+  split at h
+  · exact h
+  · exact objectReadLabelGate_ok h
+
+/-- **A read that runs past its decode read an object whose label flows to the
+caller's.** -/
+theorem objectReadLabelGateAfter_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {argsOk : SystemState → Bool} {k : Kernel Unit} {st : SystemState}
+    {r : Unit × SystemState} (hArgs : argsOk st = true)
+    (h : objectReadLabelGateAfter ctx tid objId argsOk k st = .ok r) :
+    securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) = true := by
+  unfold objectReadLabelGateAfter at h
+  simp only [hArgs, Bool.not_true, Bool.false_eq_true, ite_false] at h
+  exact objectReadLabelGate_admits h
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The flow gates of the capability-only arms.**  A capability alone does
@@ -7495,8 +7626,11 @@ capability-only arm `k` as it is; `dispatchCapabilityOnlyChecked_ok` is the brid
 back to `k` for a success.  The bind's thread path is gated the same way by its
 label rule (`schedContextBindLabelGate`), which reads only the context's head
 and two static labels.  The ASID pool's assign is gated by its label rule
-after seL4's own checks (`asidPoolAssignLabelGate`, D89), and the register
-operations by the way each moves registers (`tcbRegistersLabelGate`). -/
+after seL4's own checks (`asidPoolAssignLabelGate`, D89), the register
+operations by the way each moves registers (`tcbRegistersLabelGate`), and the
+untyped's description and the slot query by the read of the invoked object
+(`objectReadLabelGate`, and `objectReadLabelGateAfter` behind the slot query's
+decode, WS-SX SX77.2). -/
 noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
     (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool) (k : Kernel Unit) :
     Kernel Unit :=
@@ -7516,6 +7650,14 @@ noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : S
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters =>
     match cap.target with
     | .object objId => tcbRegistersLabelGate ctx sid xc tid objId argsOk k
+    | _ => k
+  | .untypedDescribe =>
+    match cap.target with
+    | .object objId => objectReadLabelGate ctx tid objId k
+    | _ => k
+  | .cnodeSlotOccupied =>
+    match cap.target with
+    | .object objId => objectReadLabelGateAfter ctx tid objId argsOk k
     | _ => k
   | _ => k
 
@@ -7566,17 +7708,19 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
     rw [hS] at hC
     cases hT : cap.target <;> rw [hT] at h hC <;> simp only [Option.some.injEq] at hC <;>
       subst hC <;> first | exact h | exact schedContextBindLabelGate_ok h |
-        exact asidPoolAssignLabelGate_ok h | exact tcbRegistersLabelGate_ok h | skip
+        exact asidPoolAssignLabelGate_ok h | exact tcbRegistersLabelGate_ok h |
+        exact objectReadLabelGate_ok h | exact objectReadLabelGateAfter_ok h | skip
   · exact tcbBindNotificationArm_ok_of_bind_ok (fun _ _ _ _ hB => bindNotificationChecked_ok hB) h
 
-/-- Every arm but the two binds, the assign and the register operations is
-ungated. -/
+/-- Every arm but the two binds, the assign, the register operations and the
+two object reads is ungated. -/
 @[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : SyscallId}
     (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool)
     (k : Kernel Unit) (hB : sid ≠ .schedContextBind)
     (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign)
     (hR : sid ≠ .tcbReadRegisters) (hW : sid ≠ .tcbWriteRegisters)
-    (hC : sid ≠ .tcbCopyRegisters) :
+    (hC : sid ≠ .tcbCopyRegisters) (hU : sid ≠ .untypedDescribe)
+    (hO : sid ≠ .cnodeSlotOccupied) :
     dispatchCapabilityOnlyChecked ctx sid xc tid cap argsOk k = k := by
   unfold dispatchCapabilityOnlyChecked
   split
@@ -7586,6 +7730,8 @@ ungated. -/
   · exact absurd rfl hR
   · exact absurd rfl hW
   · exact absurd rfl hC
+  · exact absurd rfl hU
+  · exact absurd rfl hO
   · rfl
 
 /-! ### The non-blocking syscalls (WS-SX SX7.2)
@@ -8282,6 +8428,11 @@ noncomputable def tcbRegistersArgsOk (decoded : SyscallDecodeResult) (tid : SeLe
     match decodeCopyRegistersArgs decoded with
     | .ok _ => true
     | .error _ => false
+  -- WS-SX SX77.2: the slot query reads the delete's one word.
+  | .cnodeSlotOccupied =>
+    match decodeCSpaceDeleteArgs decoded with
+    | .ok _ => true
+    | .error _ => false
   | _ => true
 
 /-- `tcbRegistersArgsOk` unapplied, as the checked dispatch hands it to the
@@ -8300,6 +8451,10 @@ theorem tcbRegistersArgsOk_eq (decoded : SyscallDecodeResult) (tid : SeLe4n.Thre
       | .error _ => false
     | .tcbCopyRegisters =>
       match decodeCopyRegistersArgs decoded with
+      | .ok _ => true
+      | .error _ => false
+    | .cnodeSlotOccupied =>
+      match decodeCSpaceDeleteArgs decoded with
       | .ok _ => true
       | .error _ => false
     | _ => true := by
@@ -11047,7 +11202,8 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
             .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData,
             .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData,
             .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint, .tcbReadRegisters,
-            .tcbWriteRegisters, .tcbCopyRegisters] : List SyscallId) := by
+            .tcbWriteRegisters, .tcbCopyRegisters, .untypedDescribe,
+            .cnodeSlotOccupied] : List SyscallId) := by
   cases sid <;> simp [List.mem_cons]
 
 -- ============================================================================
@@ -11070,14 +11226,16 @@ theorem syscallRequiredRight_total (sid : SyscallId) :
 
 /-- **WS-SX SX44: the syscalls that ask no right of their invoked capability**
 are exactly those seL4 asks none of (Untyped_Retype, Page_Map, Page_Unmap,
-SchedContext_Bind, and WS-SX SX77.1's cache maintenance and GetAddress) and the
-yield, which invokes no capability. -/
+SchedContext_Bind, and WS-SX SX77.1's cache maintenance and GetAddress), the
+untyped's description (WS-SX SX77.2: an untyped capability carries no right) and
+the yield, which invokes no capability. -/
 theorem syscallRequiredRight_eq_none_iff (sid : SyscallId) :
     syscallRequiredRight sid = none ↔
       sid ∈ [.untypedRetype, .vspaceMap, .vspaceUnmap, .schedContextBind, .yield,
         .vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
         .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
-        .pageCleanInvalidateData, .pageUnifyInstruction, .pageGetAddress] := by
+        .pageCleanInvalidateData, .pageUnifyInstruction, .pageGetAddress,
+        .untypedDescribe] := by
   cases sid <;> decide
 
 /-- **WS-SX SX44: a gate that asks no right is the resolution alone** — the
@@ -13649,6 +13807,36 @@ def syscallDelegates : SyscallId → Prop
           (match Architecture.pageGetAddressOnCore frameId executingCore st with
            | .ok st' => .ok ((), st')
            | .error e => .error e)
+  -- WS-SX SX77.2: the description arm IS the description of the untyped the
+  -- capability names, with that capability's free index, once the untyped's
+  -- label flows to the caller's.
+  | .untypedDescribe =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (utId : SeLe4n.ObjId) (st : SystemState),
+        decoded.syscallId = .untypedDescribe →
+        cap.target = .object utId →
+        objectReadLabelAdmits ctx utId tid = true →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.ObjectQueries.untypedDescribeOnCore utId cap.freeIndexWord
+              executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
+  -- WS-SX SX77.2: the slot query IS the query of the slot the decoded word
+  -- names in the CNode the capability names, once the CNode's label flows to
+  -- the caller's.
+  | .cnodeSlotOccupied =>
+      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+        (gate : SyscallGate) (cap : Capability) (cnodeId : SeLe4n.ObjId)
+        (args : Architecture.SyscallArgDecode.CSpaceDeleteArgs) (st : SystemState),
+        decoded.syscallId = .cnodeSlotOccupied →
+        cap.target = .object cnodeId →
+        objectReadLabelAdmits ctx cnodeId tid = true →
+        decodeCSpaceDeleteArgs decoded = .ok args →
+        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+          (match Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore cnodeId args.targetSlot
+              executingCore st with
+           | .ok st' => .ok ((), st')
+           | .error e => .error e)
   -- WS-SX SX74.1: the register arms ARE seL4's ReadRegisters, WriteRegisters
   -- and CopyRegisters of the thread the capability names, on the executing
   -- core.
@@ -13790,6 +13978,18 @@ theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextCo
 theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
   intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
+
+/-- WS-SX SX77.2: the `.untypedDescribe` obligation, discharged. -/
+theorem syscallDelegates_untypedDescribe : syscallDelegates .untypedDescribe := by
+  intro ctx decoded tid executingCore gate cap utId st hSyscall hTarget hL
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    objectReadLabelGate, hL]
+
+/-- WS-SX SX77.2: the `.cnodeSlotOccupied` obligation, discharged. -/
+theorem syscallDelegates_cnodeSlotOccupied : syscallDelegates .cnodeSlotOccupied := by
+  intro ctx decoded tid executingCore gate cap cnodeId args st hSyscall hTarget hL hArgs
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    objectReadLabelGateAfter, objectReadLabelGate, tcbRegistersArgsOk_eq, hL, hArgs]
 
 /-- WS-SX SX74.1: the `.tcbReadRegisters` obligation, discharged. -/
 theorem syscallDelegates_tcbReadRegisters : syscallDelegates .tcbReadRegisters := by

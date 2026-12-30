@@ -462,6 +462,22 @@ theorem pageGetAddressOnCore_runQueueEntryStage {f : SeLe4n.ObjId} {c : Concurre
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
   exact (RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl)).entry
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_runQueueEntryStage`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_runQueueEntryStage {qx : UInt64} {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact (RunQueueStage.updateTcb _ caller (f := (TCB.withDescribeReply · w.1 w.2.1 w.2.2 qx true)) (fun _ _ => rfl)).entry
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_runQueueEntryStage`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_runQueueEntryStage {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  exact (RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl)).entry
+
 /-! ### One-field TCB rewrites -/
 
 /-- The raw-insert form of a TCB rewrite that keeps the run-queue fields. -/

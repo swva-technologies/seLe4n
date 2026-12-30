@@ -13,6 +13,7 @@ import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 
 /-!
 # The VSpace and page-table arms keep the records
@@ -487,6 +488,22 @@ theorem RecordsFrame.pageGetAddressOnCore {f : SeLe4n.ObjId} {c : Concurrency.Co
     {st st' : SystemState} (hInv : st.objects.invExt)
     (h : Architecture.pageGetAddressOnCore f c st = .ok st') : RecordsFrame st st' := by
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact RecordsFrame.updateTcb _ caller hInv fun _ => rfl
+
+/-- WS-SX SX77.2: as `RecordsFrame.pageGetAddressOnCore`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem RecordsFrame.untypedDescribeOnCore {qx : UInt64} {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') : RecordsFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact RecordsFrame.updateTcb _ caller hInv fun _ => rfl
+
+/-- WS-SX SX77.2: as `RecordsFrame.pageGetAddressOnCore`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem RecordsFrame.cnodeSlotOccupiedOnCore {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : Concurrency.CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') : RecordsFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
   exact RecordsFrame.updateTcb _ caller hInv fun _ => rfl
 
 end SeLe4n.Kernel

@@ -248,6 +248,32 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
           cases hStep
           exact LendersStep.of_frame <| LendersFrame.pageGetAddressOnCore hInv hC
     all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact LendersStep.of_frame <| LendersFrame.untypedDescribeOnCore hInv hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact LendersStep.of_frame <| LendersFrame.cnodeSlotOccupiedOnCore hInv hC
+    all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case schedControl core =>

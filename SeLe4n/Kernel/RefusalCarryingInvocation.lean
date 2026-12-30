@@ -375,6 +375,31 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
         | .ok st' => .ok ((), st')
         | .error e => .error e
     | _ => .error (.invalidCapability 0)
+  -- WS-SX SX77.2: the two object reads, each behind the read of the invoked
+  -- object's label rule (the slot query's after its decode).
+  | .untypedDescribe =>
+    match cap.target with
+    | .object utId =>
+      objectReadLabelGate ctx tid utId (fun st =>
+        match Lifecycle.ObjectQueries.untypedDescribeOnCore utId cap.freeIndexWord executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  | .cnodeSlotOccupied =>
+    match cap.target with
+    | .object cnodeId =>
+      objectReadLabelGateAfter ctx tid cnodeId
+        (fun _ => match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+          | .ok _ => true
+          | .error _ => false) (fun st =>
+        match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args =>
+          match Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore cnodeId args.targetSlot
+              executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
   | .tcbReadRegisters =>
     match cap.target with
     | .object objId =>
@@ -1835,6 +1860,33 @@ refusal is read where it is, never rebuilt. -/
         (fun st => Architecture.pageGetAddressPerform st frameId executingCore)
         (fun st => Architecture.pageGetAddressRefusal st executingCore) st
     | _ => .error (.invalidCapability 0, st)
+  -- WS-SX SX77.2: the two object reads; the label rule is read before any
+  -- check of the caller or the object (the slot query's after its decode).
+  | .untypedDescribe =>
+    match cap.target with
+    | .object utId =>
+      if objectReadLabelAdmits ctx utId tid then
+        RefusalCarrying.ofCheckedExact
+          (Lifecycle.ObjectQueries.untypedDescribeAdmitted st utId executingCore)
+          (fun st => Lifecycle.ObjectQueries.untypedDescribePerform st utId cap.freeIndexWord
+            executingCore)
+          (fun st => Lifecycle.ObjectQueries.queryRefusal st executingCore) st
+      else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+  | .cnodeSlotOccupied =>
+    match cap.target with
+    | .object cnodeId =>
+      match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        if objectReadLabelAdmits ctx cnodeId tid then
+          RefusalCarrying.ofCheckedExact
+            (Lifecycle.ObjectQueries.cnodeSlotOccupiedAdmitted st cnodeId executingCore)
+            (fun st => Lifecycle.ObjectQueries.cnodeSlotOccupiedPerform st cnodeId args.targetSlot
+              executingCore)
+            (fun st => Lifecycle.ObjectQueries.queryRefusal st executingCore) st
+        else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
   -- WS-SX SX74.1: the register operations, their checks read before any
   -- write (`TcbRegistersChecked`); the copy's source resolved in
   -- continuation form, so neither an `Option` nor a capability pair is built.
@@ -2918,6 +2970,47 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
       · intro hRf
         simp only [dispatchInvocationBy, hTgt,
           Architecture.pageGetAddressOnCore_of_refused _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case untypedDescribe =>
+    cases hTgt : cap.target
+    case object utId =>
+      dsimp only
+      cases hL : objectReadLabelAdmits ctx utId tid with
+      | false => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGate, hL]
+      | true =>
+        simp only [ite_true]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
+            Lifecycle.ObjectQueries.untypedDescribeOnCore_of_admitted _ _ _ _ hA]
+        · intro hRf
+          simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
+            Lifecycle.ObjectQueries.untypedDescribeOnCore_of_refused _ _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target
+    case object cnodeId =>
+      dsimp only
+      cases hD : decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+      | error e =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGateAfter, hD]
+      | ok args =>
+        dsimp only
+        cases hL : objectReadLabelAdmits ctx cnodeId tid with
+        | false =>
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGateAfter,
+            objectReadLabelGate, hD, hL]
+        | true =>
+          simp only [ite_true]
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [dispatchInvocationBy, hTgt, objectReadLabelGateAfter, objectReadLabelGate,
+              hL, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_of_admitted _ _ _ _ hA]
+          · intro hRf
+            simp only [dispatchInvocationBy, hTgt, objectReadLabelGateAfter, objectReadLabelGate,
+              hL, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_of_refused _ _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case tcbReadRegisters =>
     cases hTgt : cap.target

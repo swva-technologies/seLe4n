@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.ContextLenders.SyscallDispatch
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 
 /-! # The capability-only arms' writes keep the lenders' flow
 
@@ -247,6 +248,22 @@ theorem pageGetAddressOnCore {f : SeLe4n.ObjId} {c : CoreId}
     {st st' : SystemState} (hInv : st.objects.invExt)
     (h : Architecture.pageGetAddressOnCore f c st = .ok st') : LendersFrame st st' := by
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb _ caller _ hInv
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore {qx : UInt64} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') : LendersFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact updateTcb _ caller _ hInv
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') : LendersFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
   exact updateTcb _ caller _ hInv
 
 theorem setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId)

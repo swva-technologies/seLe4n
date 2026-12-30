@@ -644,6 +644,26 @@ theorem pageGetAddressOnCore_confinedToCores (frameId : SeLe4n.ObjId)
   exact observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
     (SystemState.updateTcb_scheduler _ _ _) (SystemState.updateTcb_machine _ _ _)
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_confinedToCores`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_confinedToCores {qx : UInt64} (frameId : SeLe4n.ObjId)
+    (executingCore : CoreId) (st st' : SystemState)
+    (hStep : Lifecycle.ObjectQueries.untypedDescribeOnCore frameId qx executingCore st = .ok st') :
+    observableSlotsConfinedToCores st st' [] := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok hStep
+  exact observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+    (SystemState.updateTcb_scheduler _ _ _) (SystemState.updateTcb_machine _ _ _)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_confinedToCores`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_confinedToCores {qx : SeLe4n.Slot} (frameId : SeLe4n.ObjId)
+    (executingCore : CoreId) (st st' : SystemState)
+    (hStep : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore frameId qx executingCore st = .ok st') :
+    observableSlotsConfinedToCores st st' [] := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok hStep
+  exact observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
+    (SystemState.updateTcb_scheduler _ _ _) (SystemState.updateTcb_machine _ _ _)
+
 /-- WS-SX SX77.1 (**the live `.pageGetAddress` arm, cross-core**): GetAddress
 is invisible to every core — it writes no per-core slot — with the shared half
 as the only premise. -/
@@ -655,6 +675,28 @@ theorem pageGetAddressOnCore_crossCoreNonInterference (ctx : LabelingContext)
     projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer (by simp)
     (pageGetAddressOnCore_confinedToCores frameId executingCore st st' hStep) hShared
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_crossCoreNonInterference`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_crossCoreNonInterference {qx : UInt64} (ctx : LabelingContext)
+    (observer : IfObserver) (frameId : SeLe4n.ObjId) (executingCore c : CoreId)
+    (st st' : SystemState)
+    (hStep : Lifecycle.ObjectQueries.untypedDescribeOnCore frameId qx executingCore st = .ok st')
+    (hShared : sharedViewUnchanged ctx observer st st') :
+    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
+  crossCoreNonInterference_ofCores ctx observer (by simp)
+    (untypedDescribeOnCore_confinedToCores frameId executingCore st st' hStep) hShared
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_crossCoreNonInterference`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_crossCoreNonInterference {qx : SeLe4n.Slot} (ctx : LabelingContext)
+    (observer : IfObserver) (frameId : SeLe4n.ObjId) (executingCore c : CoreId)
+    (st st' : SystemState)
+    (hStep : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore frameId qx executingCore st = .ok st')
+    (hShared : sharedViewUnchanged ctx observer st st') :
+    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
+  crossCoreNonInterference_ofCores ctx observer (by simp)
+    (cnodeSlotOccupiedOnCore_confinedToCores frameId executingCore st st' hStep) hShared
 
 /-- WS-SX SX74.1 (**the live `.tcbReadRegisters` arm, cross-core**): the read
 is invisible to every core outside the cores of the suspend it runs when it
@@ -1681,6 +1723,12 @@ inductive CrossCoreTransition where
   core (its current thread is the caller) and writes no core: its whole effect
   is the caller's return registers. -/
   | pageGetAddressDispatch
+  /-- WS-SX SX77.2 — the **live** `.untypedDescribe` arm: as GetAddress, its
+  whole effect is the caller's return registers. -/
+  | untypedDescribeDispatch
+  /-- WS-SX SX77.2 — the **live** `.cnodeSlotOccupied` arm: as GetAddress, its
+  whole effect is the caller's return registers. -/
+  | slotOccupiedDispatch
   /-- WS-SX SX74.1 — the **live** `.tcbReadRegisters` arm.  Takes the executing
   core (its current thread is the caller) and writes the cores of the source's
   suspend when it suspends it. -/
@@ -1710,8 +1758,8 @@ noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
    .declassifyDispatch, .declassifySignalDispatch,
    .auditReadDispatch, .auditDrainDispatch, .yieldDispatch, .schedContextConsumedDispatch,
    .schedContextYieldToDispatch, .irqHandlerSetNotificationDispatch, .irqHandlerClearDispatch,
-   .schedContextUnbindObjectDispatch, .pageGetAddressDispatch, .readRegistersDispatch,
-   .writeRegistersDispatch, .copyRegistersDispatch]
+   .schedContextUnbindObjectDispatch, .pageGetAddressDispatch, .untypedDescribeDispatch,
+   .slotOccupiedDispatch, .readRegistersDispatch, .writeRegistersDispatch, .copyRegistersDispatch]
 
 /-- SM8.B.2: **`all` really is all of them.**
 
@@ -1800,6 +1848,10 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
       niName! schedContextConsumedOnCore_crossCoreNonInterference
   | .pageGetAddressDispatch =>
       niName! pageGetAddressOnCore_crossCoreNonInterference
+  | .untypedDescribeDispatch =>
+      niName! untypedDescribeOnCore_crossCoreNonInterference
+  | .slotOccupiedDispatch =>
+      niName! cnodeSlotOccupiedOnCore_crossCoreNonInterference
   | .readRegistersDispatch => niName! readRegistersOnCore_crossCoreNonInterference
   | .writeRegistersDispatch => niName! writeRegistersOnCore_crossCoreNonInterference
   | .copyRegistersDispatch => niName! copyRegistersOnCore_crossCoreNonInterference
@@ -1811,7 +1863,7 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
       niName! irqHandlerSetNotificationFromCap_crossCoreNonInterference
   | .irqHandlerClearDispatch => niName! irqHandlerClear_crossCoreNonInterference
 
-theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 46 := by rfl
+theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 48 := by rfl
 
 /-- SM8.B.2: **which entries are the arms the live syscall dispatch actually
 reaches**, as opposed to the below-API transitions they are built from.
@@ -1900,6 +1952,8 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .yieldDispatch => true
   | .schedContextConsumedDispatch => true
   | .pageGetAddressDispatch => true
+  | .untypedDescribeDispatch => true
+  | .slotOccupiedDispatch => true
   | .readRegistersDispatch => true
   | .writeRegistersDispatch => true
   | .copyRegistersDispatch => true
@@ -1909,7 +1963,7 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .schedContextUnbindObjectDispatch => true
 
 theorem crossCoreTransitionIsLiveArm_count :
-    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 37 := by decide
+    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 39 := by decide
 
 -- The check is quadratic in the inventory and linear in each theorem name, and
 -- round 35's three entries (one of them 76 characters) pushed it past the
@@ -2013,6 +2067,8 @@ noncomputable def crossCoreLiveArmSyscall : CrossCoreTransition → Option Sysca
   | .yieldDispatch => some .yield
   | .schedContextConsumedDispatch => some .schedContextConsumed
   | .pageGetAddressDispatch => some .pageGetAddress
+  | .untypedDescribeDispatch => some .untypedDescribe
+  | .slotOccupiedDispatch => some .cnodeSlotOccupied
   | .readRegistersDispatch => some .tcbReadRegisters
   | .writeRegistersDispatch => some .tcbWriteRegisters
   | .copyRegistersDispatch => some .tcbCopyRegisters
@@ -2080,6 +2136,10 @@ noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvid
       .delegationProof .schedContextConsumed syscallDelegates_schedContextConsumed
   | .pageGetAddressDispatch =>
       .delegationProof .pageGetAddress syscallDelegates_pageGetAddress
+  | .untypedDescribeDispatch =>
+      .delegationProof .untypedDescribe syscallDelegates_untypedDescribe
+  | .slotOccupiedDispatch =>
+      .delegationProof .cnodeSlotOccupied syscallDelegates_cnodeSlotOccupied
   | .readRegistersDispatch =>
       .delegationProof .tcbReadRegisters syscallDelegates_tcbReadRegisters
   | .writeRegistersDispatch =>
@@ -2130,7 +2190,7 @@ noncomputable def crossCoreLiveArmDelegationBacked : List CrossCoreTransition :=
     crossCoreTransitionIsLiveArm t && (crossCoreLiveArmEvidence t).isDelegationBacked)
 
 theorem crossCoreLiveArmDelegationBacked_count :
-    crossCoreLiveArmDelegationBacked.length = 29 := by decide
+    crossCoreLiveArmDelegationBacked.length = 31 := by decide
 
 /-- SM8.B.2: and the residual — the live arms still resting on a human reading
 of `API.lean`, which is the state every one of the three drifts occurred in. -/
@@ -2208,6 +2268,8 @@ noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   | .schedContextConsumedDispatch => false
   -- WS-SX SX77.1: and GetAddress writes no core either
   | .pageGetAddressDispatch => false
+  | .untypedDescribeDispatch => false
+  | .slotOccupiedDispatch => false
   -- WS-SX SX74.1: the register operations' suspend and restart write the
   -- target's home core, which may be remote
   | .readRegistersDispatch => true

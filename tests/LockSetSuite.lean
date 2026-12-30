@@ -619,12 +619,12 @@ example :
 -- §7 — Inventory examples (decidable)
 -- ============================================================================
 
-example : lockSetTheorems.length = 113 := by decide
+example : lockSetTheorems.length = 117 := by decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 46 := by
+example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 48 := by
   decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 52 := by
+example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 54 := by
   decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6 := by
@@ -1489,8 +1489,8 @@ private def cacheFlushVariants : List SyscallId :=
 
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §8 Inventory aggregator ---"
-  assertBool "lockSetTheorems.length = 113"
-    (decide (lockSetTheorems.length = 113))
+  assertBool "lockSetTheorems.length = 117"
+    (decide (lockSetTheorems.length = 117))
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so

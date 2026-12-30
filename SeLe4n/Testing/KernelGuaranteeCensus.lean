@@ -3630,7 +3630,9 @@ def refusalGuarantees : List Name := [
   ``SeLe4n.Kernel.vspaceMapFromFrameCap_of_freshRefusalAt,
   ``SeLe4n.Kernel.Architecture.vspaceFlush_of_refused,
   ``SeLe4n.Kernel.Architecture.pageFlush_of_refused,
-  ``SeLe4n.Kernel.Architecture.pageGetAddressOnCore_of_refused]
+  ``SeLe4n.Kernel.Architecture.pageGetAddressOnCore_of_refused,
+  ``SeLe4n.Kernel.Lifecycle.ObjectQueries.untypedDescribeOnCore_of_refused,
+  ``SeLe4n.Kernel.Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_of_refused]
 
 /-- Every entry, with the subsystem it is listed under. -/
 def guaranteeTheorems : List (String × Name) :=

@@ -108,6 +108,9 @@ counterparts, and their checks:
   `tcbCopyRegisters` 1 (`decodeCopyRegisters`, `length < 1`: the flags; the
   source thread is extra capability 0, a missing one refused
   `.truncatedMessage` in the same check);
+* the object reads (WS-SX SX77.2, seLe4n extensions): `cnodeSlotOccupied` 1
+  (the delete's decode, `decodeCSpaceDeleteArgs`: the slot), and
+  `untypedDescribe` reads no word;
 * `pageTableMap` 2 (`decodeARMPageTableInvocation`, `length < 2`: the address
   and the attributes word; the address space is extra capability 0, a missing
   one refused `.truncatedMessage` in the same check);
@@ -153,7 +156,7 @@ def truncationMinimum : SyscallId → Nat
   | .tcbReadRegisters | .tcbWriteRegisters => 2
   | .cspaceDelete | .cspaceRevoke | .tcbCopyRegisters
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
-  | .auditDrain => 1
+  | .auditDrain | .cnodeSlotOccupied => 1
   | .schedContextConfigure | .cspaceCopy => 5
   | .cspaceMint | .untypedRetype => 6
   | _ => 0

@@ -11,6 +11,7 @@ import SeLe4n.Kernel.MappingRecordStage.SchedulingPoint
 import SeLe4n.Kernel.SchedContext.SchedControl
 import SeLe4n.Kernel.WritesStage.SchedulingKept
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 
 /-! # The thread-lifecycle and scheduling arms keep the mappings recorded
 
@@ -258,6 +259,22 @@ theorem pageGetAddressOnCore_mappingStage {f : SeLe4n.ObjId} {c : CoreId}
     {st st' : SystemState} (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
     MappingStage H st st' := by
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_mappingStage _ _ _
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_mappingStage`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_mappingStage {qx : UInt64} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') :
+    MappingStage H st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact updateTcb_mappingStage _ _ _
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_mappingStage`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_mappingStage {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') :
+    MappingStage H st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
   exact updateTcb_mappingStage _ _ _
 
 /-- WS-ZA ZA6.29: a head enqueue writes run-queue links alone. -/

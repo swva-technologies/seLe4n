@@ -414,7 +414,7 @@ noncomputable def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
@@ -1445,7 +1445,7 @@ noncomputable def declaredFootprintSyscall : SyscallId → Bool
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority

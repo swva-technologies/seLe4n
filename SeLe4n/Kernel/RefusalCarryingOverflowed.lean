@@ -95,7 +95,11 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
   all_goals first | rfl | (split <;> rfl) |
     (rw [hTgt] <;> simp only [tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hS, decodeReadRegistersArgs,
       decodeWriteRegistersArgs, decodeCopyRegistersArgs, truncationMinimum, hL _ hT, bind,
-      Except.bind, Bool.not_false, ite_true]; done) | skip
+      Except.bind, Bool.not_false, ite_true]; done) |
+    -- WS-SX SX77.2: the slot query's gate reads its decode first as well.
+    (rw [hTgt] <;> simp only [objectReadLabelGateAfter, tcbRegistersArgsOk_eq, hS,
+      decodeCSpaceDeleteArgs, truncationMinimum, hL _ hT, bind, Except.bind, Bool.not_false,
+      ite_true]; done) | skip
 
 /-- A capability of the type of a routed invocation that reads arguments is one
 its arguments are read under, so a short message reaching the arm is refused

@@ -2994,7 +2994,7 @@ def capFaultReceivePhase? : SyscallId → Option Bool
   | .pageCleanInvalidateData => some false
   | .pageUnifyInstruction   => some false
   | .pageGetAddress         => some false
-  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => some false
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied => some false
   | .declassify             => none
   | .auditRead              => some false
   | .auditDrain             => some false

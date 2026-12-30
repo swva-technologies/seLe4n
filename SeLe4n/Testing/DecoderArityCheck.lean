@@ -53,6 +53,6 @@ minimum 0, as seL4 checks no length for an IPC or a signal. -/
   (.tcbSetSpace, decodeSetSpaceArgs), (.tcbReadRegisters, decodeReadRegistersArgs),
   (.tcbWriteRegisters, decodeWriteRegistersArgs), (.tcbCopyRegisters, decodeCopyRegistersArgs),
   (.pageTableMap, decodePageTableMapArgs), (.auditRead, decodeAuditReadArgs),
-  (.auditDrain, decodeAuditDrainArgs)]
+  (.auditDrain, decodeAuditDrainArgs), (.cnodeSlotOccupied, decodeCSpaceDeleteArgs)]
 
 end SeLe4n.Kernel

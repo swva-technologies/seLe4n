@@ -72,8 +72,12 @@ inductive CapType where
 `decode*Invocation`). -/
 def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
   | .cnode => sid == .cspaceMint || sid == .cspaceCopy || sid == .cspaceMove ||
-      sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap
-  | .untyped => sid == .untypedRetype
+      sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap ||
+      -- WS-SX SX77.2: the slot query, a seLe4n extension, on the CNode
+      -- capability.
+      sid == .cnodeSlotOccupied
+  -- WS-SX SX77.2: and the untyped's description, a seLe4n extension.
+  | .untyped => sid == .untypedRetype || sid == .untypedDescribe
   -- WS-SX SX77.1: seL4's `decodeARMVSpaceRootInvocation` takes the three data
   -- flushes and the unify on the root capability.
   | .vspaceRoot => sid == .vspaceUnifyInstruction || sid == .vspaceCleanData ||

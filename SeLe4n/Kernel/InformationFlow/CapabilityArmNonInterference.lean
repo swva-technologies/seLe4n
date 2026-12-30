@@ -87,6 +87,30 @@ theorem pageGetAddressOnCore_preserves_projection {f : SeLe4n.ObjId} {c : CoreId
   obtain ⟨caller, w, hC, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
   exact updateTcb_high_preserves_projection ctx observer _ _ _ (hCallerHigh caller hC) hObjInv
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_preserves_projection`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_preserves_projection {qx : UInt64} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState}
+    (hCallerHigh : ∀ t, st.scheduler.currentOnCore c = some t →
+      objectObservable ctx observer t.toObjId = false)
+    (hObjInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨caller, w, hC, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact updateTcb_high_preserves_projection ctx observer _ _ _ (hCallerHigh caller hC) hObjInv
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_preserves_projection`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_preserves_projection {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState}
+    (hCallerHigh : ∀ t, st.scheduler.currentOnCore c = some t →
+      objectObservable ctx observer t.toObjId = false)
+    (hObjInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') :
+    projectState ctx observer st' = projectState ctx observer st := by
+  obtain ⟨caller, w, hC, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  exact updateTcb_high_preserves_projection ctx observer _ _ _ (hCallerHigh caller hC) hObjInv
+
 /-- **A step whose roots and page tables only fall keeps every table labelled
 as its root**: each walk after it finds the table it found before, or none. -/
 theorem tableLabelsFollowRoots.of_objectsFall {st st' : SystemState}

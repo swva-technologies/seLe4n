@@ -281,7 +281,8 @@ def syscallReadsOverflow : SyscallId → Bool
   | .tcbUnbindNotification | .mintReplyCap | .asidPoolAssign | .asidControlMakePool
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
-  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => false
+  | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint
+  | .untypedDescribe | .cnodeSlotOccupied => false
 
 /-- **The message clamped to its inline words**: seL4's `handleInvocation`
 truncates a message longer than the message registers to those registers when
@@ -1141,7 +1142,7 @@ def routedInvocation : SyscallId → Bool
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction | .pageGetAddress | .tcbSetTimeoutEndpoint => true
-  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => true
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied => true
   | _ => false
 
 /-- The routed invocation syscall number `n` names, if any. -/

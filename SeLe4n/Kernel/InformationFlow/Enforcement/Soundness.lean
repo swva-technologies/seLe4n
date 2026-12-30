@@ -343,11 +343,15 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     `writeRegistersOnCore` and `copyRegistersOnCore`, all capability-only,
     their direction label-gated in the checked dispatch
     (`tcbRegistersLabelGate`) as the context bind's and the pool assign's are.
+    WS-SX SX77.2 added the untyped's description and the slot query,
+    `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`, both capability-only,
+    the invoked object's label gated in the checked dispatch
+    (`objectReadLabelGate`).
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 59 := by rfl
+    enforcementBoundaryExtended.length = 61 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding

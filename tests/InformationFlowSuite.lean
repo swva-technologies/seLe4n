@@ -787,8 +787,9 @@ def runInformationFlowChecks : IO Unit := do
   -- v0.36.198: the read-only `lookupObject` entry left with the deleted
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
-  expect "enforcement boundary: total 59 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 59)
+  -- WS-SX SX77.2: the untyped's description and the slot query, capability-only.
+  expect "enforcement boundary: total 61 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 61)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1324,12 +1325,13 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- WS-SX SX68.1: one more, `setTimeoutEndpoint`.
   -- WS-SX SX74.1: 41 → 44, `readRegistersOnCore`, `writeRegistersOnCore` and
   -- `copyRegistersOnCore`.
-  expect "enforcement boundary has 44 capability-only"
-    (coCount = 44)
+  -- WS-SX SX77.2: 44 → 46, `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`.
+  expect "enforcement boundary has 46 capability-only"
+    (coCount = 46)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 59"
-    (boundary.length = 59)
+  expect "enforcement boundary total is 61"
+    (boundary.length = 61)
 
   IO.println "enforcement boundary completeness verified"
 
@@ -1428,8 +1430,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 59 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 59)
+  expect "enforcementBoundaryExtended has 61 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 61)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 

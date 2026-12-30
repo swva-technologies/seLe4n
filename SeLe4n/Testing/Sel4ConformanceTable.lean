@@ -464,14 +464,18 @@ def modelRow (label : Nat) (name : String) (capType : CapType) (minLength : Nat)
     minLength, extraCaps := 0, returns, errors := [], blocks := false, status := .modelOnly op }
 
 /-- The model-only labels, after seL4's last (56): the
-reply-capability mint, the declassification audit and the affinity call. -/
+reply-capability mint, the declassification audit, the affinity call and
+(WS-SX SX77.2, after the labels 67–90 the hypervisor's operations hold) the
+untyped's description and the slot query. -/
 def modelLabelRows : List LabelRow := [
   modelRow 60 "MintReplyCap" (.object (some .cnode)) 2 .unit .mintReplyCap,
   modelRow 61 "Declassify" .auditTrail 0 .unit .declassify,
   modelRow 62 "AuditRead" .auditTrail 3 .word .auditRead,
   modelRow 63 "AuditDrain" .auditTrail 1 .word .auditDrain,
   modelRow 64 "DeclassifySignal" .auditTrail 0 .unit .declassifySignal,
-  modelRow 66 "TCBSetAffinity" (.object (some .tcb)) 1 .unit .tcbSetAffinity ]
+  modelRow 66 "TCBSetAffinity" (.object (some .tcb)) 1 .unit .tcbSetAffinity,
+  modelRow 91 "UntypedDescribe" (.object (some .untyped)) 0 .message .untypedDescribe,
+  modelRow 92 "CNodeSlotOccupied" (.object (some .cnode)) 1 .message .cnodeSlotOccupied ]
 
 /-- Every label row: seL4's 56, then the model's. -/
 def sel4LabelRows : List LabelRow := sel4LabelRowsCore ++ sel4LabelRowsArch ++ modelLabelRows
@@ -742,7 +746,11 @@ def sel4RightRows : List RightRow := [
   { op := .tcbWriteRegisters, source := src "decodeWriteRegisters" "object/tcb.c" 1046, sel4 := none,
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
   { op := .tcbCopyRegisters, source := src "decodeCopyRegisters" "object/tcb.c" 958, sel4 := none,
-    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" } ]
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .untypedDescribe, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
+    status := .modelOnly none },
+  { op := .cnodeSlotOccupied, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
+    status := .modelOnly (some .read) } ]
 
 /-- **The rights table agrees with the kernel**: every syscall has one row, in
 `SyscallId.all`'s order, and `SeLe4n.Kernel.syscallRequiredRight` asks the row's right. -/

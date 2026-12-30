@@ -737,6 +737,22 @@ theorem pageGetAddressOnCore_readyKeptStage {S : SeLe4n.ThreadId → Prop}
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
   exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl))
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_readyKeptStage`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_readyKeptStage {qx : UInt64} {S : SeLe4n.ThreadId → Prop}
+    {f : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') : readyKeptStage S st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withDescribeReply · w.1 w.2.1 w.2.2 qx true)) (fun _ _ => rfl))
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_readyKeptStage`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_readyKeptStage {qx : SeLe4n.Slot} {S : SeLe4n.ThreadId → Prop}
+    {f : SeLe4n.ObjId} {c : CoreId} {st st' : SystemState}
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') : readyKeptStage S st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  exact .of_stage (SystemState.RunQueueStage.updateTcb _ caller (f := (TCB.withConsumedMsg · w true)) (fun _ _ => rfl))
+
 /-- WS-ZA ZA6.29: two readiness frames compose over a step that keeps the link
 invariants. -/
 theorem readyKeptStage.trans_links {S : SeLe4n.ThreadId → Prop} {a b c : SystemState}
@@ -1389,6 +1405,32 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
           simp only [hC] at hStep
           cases hStep
           exact pageGetAddressOnCore_readyKeptStage hC
+    all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact untypedDescribeOnCore_readyKeptStage hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact cnodeSlotOccupiedOnCore_readyKeptStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

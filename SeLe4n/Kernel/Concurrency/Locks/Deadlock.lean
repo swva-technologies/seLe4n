@@ -1502,6 +1502,18 @@ theorem lockSet_pageGetAddress_size_le (a : ThreadId) (b c : ObjId) :
   unfold lockSet_pageGetAddress maxLockSetSize
   exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
 
+/-- WS-SX SX77.2: `Untyped_Describe` locks three members. -/
+theorem lockSet_untypedDescribe_size_le (a : ThreadId) (b c : ObjId) :
+    (lockSet_untypedDescribe a b c).size ≤ maxLockSetSize := by
+  unfold lockSet_untypedDescribe maxLockSetSize
+  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
+
+/-- WS-SX SX77.2: `CNode_SlotOccupied` locks three members. -/
+theorem lockSet_cnodeSlotOccupied_size_le (a : ThreadId) (b c : ObjId) :
+    (lockSet_cnodeSlotOccupied a b c).size ≤ maxLockSetSize := by
+  unfold lockSet_cnodeSlotOccupied maxLockSetSize
+  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
+
 /-- **WS-SM SM8.C.9**: `.declassify` is within the deadlock bound.
 
 Quantified over the target member too.  Stating it at partial application would
@@ -1766,6 +1778,8 @@ theorem maxLockSetSize_bounds_ipcLockSets :
     (∀ a b c, (lockSet_vspaceFlush a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_pageFlush a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_pageGetAddress a b c).size ≤ maxLockSetSize) ∧
+    (∀ a b c, (lockSet_untypedDescribe a b c).size ≤ maxLockSetSize) ∧
+    (∀ a b c, (lockSet_cnodeSlotOccupied a b c).size ≤ maxLockSetSize) ∧
     (∀ a b t, (lockSet_declassify a b t).size ≤ maxLockSetSize) ∧
     (∀ a b c d e f, (lockSet_declassifySignal a b c d e f).size ≤ maxLockSetSize) ∧
     (∀ a b, (lockSet_auditRead a b).size ≤ maxLockSetSize) ∧
@@ -1804,7 +1818,8 @@ theorem maxLockSetSize_bounds_ipcLockSets :
    lockSet_untypedRetype_size_le,
    lockSet_vspaceMap_size_le, lockSet_vspaceUnmap_size_le,
    lockSet_vspaceFlush_size_le, lockSet_pageFlush_size_le,
-   lockSet_pageGetAddress_size_le, lockSet_declassify_size_le,
+   lockSet_pageGetAddress_size_le, lockSet_untypedDescribe_size_le,
+   lockSet_cnodeSlotOccupied_size_le, lockSet_declassify_size_le,
    lockSet_declassifySignal_size_le,
    lockSet_auditRead_size_le, lockSet_auditDrain_size_le,
    lockSet_schedContextConfigure_size_le,

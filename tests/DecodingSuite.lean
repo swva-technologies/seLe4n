@@ -120,14 +120,15 @@ private def rd002_decodeSyscallCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r63 := decodeSyscallCode 63
-  expect "invalid=63" (isErrEq r63 .invalidSyscallNumber)
+  -- WS-SX SX77.2: untypedDescribe at 63 and cnodeSlotOccupied at 64
+  let r65 := decodeSyscallCode 65
+  expect "invalid=65" (isErrEq r65 .invalidSyscallNumber)
   -- Large value
   let rLarge := decodeSyscallCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
 
-/-- RD-003: decodeSyscallCode — boundary edge 59/60 (WS-SX SX68.1:
-tcbSetTimeoutEndpoint=59 is the last valid). -/
+/-- RD-003: decodeSyscallCode — boundary edge 64/65 (WS-SX SX77.2:
+cnodeSlotOccupied=64 is the last valid). -/
 private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r38 := decodeSyscallCode 38
   let r39 := decodeSyscallCode 39
@@ -148,6 +149,8 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   let r60 := decodeSyscallCode 60
   let r62 := decodeSyscallCode 62
   let r63 := decodeSyscallCode 63
+  let r64 := decodeSyscallCode 64
+  let r65 := decodeSyscallCode 65
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   expect "pageTableMap=39" (isOkEq r39 .pageTableMap)
   expect "pageTableUnmap=40" (isOkEq r40 .pageTableUnmap)
@@ -166,7 +169,9 @@ private def rd003_decodeSyscallCodeBoundary : IO Unit := do
   expect "boundary=59 ok (tcbSetTimeoutEndpoint)" (isOkEq r59 .tcbSetTimeoutEndpoint)
   expect "tcbReadRegisters=60" (isOkEq r60 .tcbReadRegisters)
   expect "boundary=62 ok (tcbCopyRegisters)" (isOkEq r62 .tcbCopyRegisters)
-  expect "boundary=63 err" (!r63.isOk)
+  expect "untypedDescribe=63" (isOkEq r63 .untypedDescribe)
+  expect "boundary=64 ok (cnodeSlotOccupied)" (isOkEq r64 .cnodeSlotOccupied)
+  expect "boundary=65 err" (!r65.isOk)
 
 /-- RD-004: decodeMsgInfo — valid round-trip. -/
 private def rd004_decodeMsgInfoValid : IO Unit := do

@@ -834,6 +834,99 @@ private def getAddressRun (f : SeLe4n.ObjId) (c : CoreId) (st : SystemState) :
   if pageGetAddressAdmitted st f c then .ok (pageGetAddressPerform st f c)
   else .error (pageGetAddressRefusal st c)
 
+/-- WS-SX SX77.2: an untyped beside `cacheState`'s objects. -/
+private def udUt : SeLe4n.ObjId := ⟨703⟩
+
+/-- The object-read fixture: `cacheState`'s caller and CNode (slot 2 holding a
+capability), and a device untyped of 12 KiB at `0x400000`. -/
+private def queryState : SystemState :=
+  (BootstrapBuilder.empty
+    |>.withMappableRoot udVsp asid5
+    |>.withObject udUt (.untyped
+        { regionBase := SeLe4n.PAddr.ofNat 0x400000, regionSizeWord := 0x3000, isDevice := true })
+    |>.withObject udCn (.cnode (CNode.ofList 4
+        [(SeLe4n.Slot.ofNat 2, Capability.of (.object udVsp) (AccessRightSet.ofList [.read]))]))
+    |>.withObject udCaller.toObjId (.tcb
+        { tid := udCaller, priority := ⟨40⟩, domain := ⟨0⟩,
+          spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf udCn udVsp),
+          ipcBuffer := SeLe4n.VAddr.ofNat 4096 })
+    |>.withRunnable [udCaller]
+    |>.build)
+
+/-- A labelling the checked entry accepts, every fixture thread public and
+every fixture object public but `secret`, which is kernel-trusted. -/
+private def queryLabels (secret : Option SeLe4n.ObjId) : LabelingContext :=
+  let base := SeLe4n.Kernel.uniformFixtureLabelingContext
+    SecurityLabel.kernelTrusted SecurityLabel.publicLabel (by decide)
+  { base with
+    threadLabels := base.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun _ => SecurityLabel.publicLabel
+    objectLabels := base.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n =>
+        if secret.map (·.toNat) == some n then SecurityLabel.kernelTrusted
+        else SecurityLabel.publicLabel }
+
+/-- An object read by `udCaller` on the boot core through the compiled
+invocation arm, on capability `cap` with message words `ws`. -/
+private def queryOp (ctx : LabelingContext) (op : SyscallId) (cap : Capability)
+    (ws : List Nat) : SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Testing.invokeWithCapAsCurrentRefusing ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := ws.length, extraCaps := 0, label := 0 },
+      syscallId := op, msgRegs := (ws.map SeLe4n.RegValue.ofNat).toArray }
+    udCaller bootCoreId cap queryState
+
+/-- The caller's `x0`-`x5` after a successful read. -/
+private def queryReply (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) :
+    Option (List UInt64) :=
+  match r.2 with
+  | .ok ((), st) => (st.getTcb? udCaller).map fun t =>
+      let rf := t.registerContext
+      [rf.x0, rf.x1, rf.x2, rf.x3, rf.x4, rf.x5]
+  | .error _ => none
+
+/-- The refusal of a read, and that it changed nothing of the caller's. -/
+private def queryRefused (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) :
+    Option KernelError :=
+  match r.2 with
+  | .error (e, st) =>
+      if (st.getTcb? udCaller).map (·.registerContext) ==
+          (r.1.getTcb? udCaller).map (·.registerContext) then some e else none
+  | .ok _ => none
+
+private def runObjectQueryChecks : IO Unit := do
+  IO.println "-- §3.13 SX77.2 the untyped's description and the slot query"
+  let utCap : Capability :=
+    { Capability.of (.object udUt) (AccessRightSet.ofList []) with freeIndexWord := 0x1000 }
+  let cnRead : Capability := Capability.of (.object udCn) (AccessRightSet.ofList [.read])
+  let pub := queryLabels none
+  assertBool "Describe answers the start, the size in bytes, the device flag and the free index"
+    (queryReply (queryOp pub .untypedDescribe utCap []) ==
+      some [0, Lifecycle.ObjectQueries.describeInfoWord, 0x400000, 0x3000, 1, 0x1000])
+  assertBool "Describe of an object that is no untyped is InvalidCapability 0"
+    (queryRefused (queryOp pub .untypedDescribe
+        (Capability.of (.object udCn) (AccessRightSet.ofList [])) []) ==
+      some (.invalidCapability 0))
+  assertBool "Describe of an untyped whose label does not flow to the caller's is flowDenied"
+    (queryRefused (queryOp (queryLabels (some udUt)) .untypedDescribe utCap []) ==
+      some .flowDenied)
+  assertBool "SlotOccupied answers 1 for a slot that holds a capability"
+    ((queryReply (queryOp pub .cnodeSlotOccupied cnRead [2])).map (·.take 3) ==
+      some [0, consumedInfoWord, 1])
+  assertBool "SlotOccupied answers 0 for an empty slot, and for a slot past the CNode's end"
+    ((queryReply (queryOp pub .cnodeSlotOccupied cnRead [3])).map (·.take 3) ==
+        some [0, consumedInfoWord, 0] &&
+      (queryReply (queryOp pub .cnodeSlotOccupied cnRead [999])).map (·.take 3) ==
+        some [0, consumedInfoWord, 0])
+  assertBool "SlotOccupied of a CNode whose label does not flow to the caller's is flowDenied"
+    (queryRefused (queryOp (queryLabels (some udCn)) .cnodeSlotOccupied cnRead [2]) ==
+      some .flowDenied)
+  -- A message too short for the slot word is refused by the entry's length
+  -- check, before this arm and so before the label rule
+  -- (`dispatchWithCapChecked_eq_truncated`); this harness drives the arm
+  -- alone, so the QEMU exerciser's `cnode-slot-occupied-short` trip, which runs
+  -- the whole entry, is that case's test.
+
 private def runUnifyInstructionChecks : IO Unit := do
   IO.println "-- §3.12 SX77.1 seL4's cache maintenance and GetAddress"
   assertBool "the unify keeps discriminant 29, at seL4's label 42"
@@ -1116,6 +1209,7 @@ def runSmpCacheMaintenanceChecks : IO Unit := do
   runLedgerChecks
   runCodeWriteObligationChecks
   runUnifyInstructionChecks
+  runObjectQueryChecks
   runScrubCleanToPoUChecks
   runMappingAlignmentChecks
   runCrossClusterReachChecks
