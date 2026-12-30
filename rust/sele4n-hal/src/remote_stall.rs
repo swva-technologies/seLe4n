@@ -442,6 +442,32 @@ pub fn note_frame_kind_in(kinds: &FrameKinds, core: usize, kind: u64) {
     }
 }
 
+/// **What an exit gate's frame holds** (PR #1318 review): the kind the entry
+/// recorded, unless a restore replaced the frame (which recorded
+/// [`FRAME_KIND_RESTORED`] itself) — save a syscall's, which has completed by
+/// the gate, so a stall that captures it saves the registers it resumes with
+/// rather than re-issuing the call.  An exception's frame stays one: an
+/// interrupt a handler answered without entering the Lean kernel (a spurious
+/// line, a shootdown that evicts nothing) left the thread's saved context
+/// untouched, so the frame is the only copy of its registers and a capture
+/// must save it.  Marking every gate's frame restored skipped that save.
+pub fn settle_frame_kind_for_exit_in(kinds: &FrameKinds, core: usize) {
+    if let Some(k) = kinds.get(core) {
+        if k.load(Ordering::Relaxed) == FRAME_KIND_SYSCALL {
+            k.store(FRAME_KIND_EXCEPTION, Ordering::Relaxed);
+        }
+    }
+}
+
+/// [`settle_frame_kind_for_exit_in`] for the executing core.
+#[inline]
+pub fn settle_frame_kind_for_exit() {
+    settle_frame_kind_for_exit_in(
+        &FRAME_KIND,
+        crate::per_cpu::current_core_id_from_tpidr() as usize,
+    );
+}
+
 /// [`note_frame_kind_in`] for the executing core.
 #[inline]
 pub fn note_frame_kind(kind: u64) {
@@ -473,8 +499,8 @@ pub enum Capture {
 /// at user is poked and waited on.  Every exception entry records its frame's
 /// kind and publishes the frame before it leaves user mode
 /// ([`note_kernel_entry_in`] comes last), and the exit gate publishes the frame
-/// it is about to resume, as kind [`FRAME_KIND_RESTORED`], before it marks the
-/// core at user; so once the target is out of user mode its frame is published
+/// it is about to resume, its kind settled ([`settle_frame_kind_for_exit_in`]),
+/// before it marks the core at user; so once the target is out of user mode its frame is published
 /// (`published(target)`), or about to be by a gate the request turns back,
 /// which this polls for.  The target then waits on the lock this core holds,
 /// so its frame stays put until the release.
@@ -534,6 +560,26 @@ mod tests {
         assert_eq!(c, Capture::Frame(FRAME_KIND_SYSCALL));
         assert_eq!(poked, 0);
         assert!(req[1].load(Ordering::SeqCst), "the request is stored");
+    }
+
+    #[test]
+    fn exit_settles_a_completed_syscall_and_keeps_every_other_kind() {
+        // A syscall's frame at its exit gate is the completed call's: saved
+        // as it is, never re-issued.  An exception's stays one (an interrupt
+        // answered without the Lean kernel leaves the frame the only copy of
+        // the registers), and a restore's stays restored.
+        let k = kinds();
+        for (entry, exit) in [
+            (FRAME_KIND_SYSCALL, FRAME_KIND_EXCEPTION),
+            (FRAME_KIND_EXCEPTION, FRAME_KIND_EXCEPTION),
+            (FRAME_KIND_RESTORED, FRAME_KIND_RESTORED),
+            (FRAME_KIND_NONE, FRAME_KIND_NONE),
+        ] {
+            note_frame_kind_in(&k, 2, entry);
+            settle_frame_kind_for_exit_in(&k, 2);
+            assert_eq!(k[2].load(Ordering::SeqCst), exit);
+        }
+        settle_frame_kind_for_exit_in(&k, STALL_CORES);
     }
 
     #[test]

@@ -694,7 +694,8 @@ resolution answers only when it is labelled as the context. -/
 theorem dispatchCapabilityOnlyChecked_bindLabels {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {cap : Capability} {k : Kernel Unit}
     {st : SystemState} {r : Unit × SystemState}
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
+    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+      (tcbRegistersArgsOk decoded tid) k st
       = .ok r) :
     (decoded.syscallId = .schedContextBind → ∀ scId vScId vTid,
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
@@ -725,7 +726,8 @@ theorem dispatchCapabilityOnlyChecked_lendersStep (ctx : LabelingContext)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hInv : st.objects.invExt) (hReady : st.retypeReady)
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
+    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+      (tcbRegistersArgsOk decoded tid) k st
       = .ok ((), st')) :
     LendersStep ctx st st' :=
   dispatchCapabilityOnly_lendersStep ctx decoded cap tid executingCore k st st' hArm hInv hReady

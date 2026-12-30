@@ -399,7 +399,7 @@ theorem TCB.pendingFault_eq_none_of_not_isFault {t : TCB} (h : t.faultWords.isFa
 
 /-- **The fault context a thread's registers record** — its `FaultIP`,
 `SP_EL0`, `x30`, `SPSR_EL1` and `x0`-`x7` (WS-SX SX74.1). -/
-@[reducible] def TCB.faultContext (t : TCB) : FaultContext :=
+@[reducible] noncomputable def TCB.faultContext (t : TCB) : FaultContext :=
   { faultIP := t.faultIp, sp := t.faultSp, lr := t.faultLr, spsr := t.faultSpsr,
     x0 := t.faultX0, x1 := t.faultX1, x2 := t.faultX2, x3 := t.faultX3,
     x4 := t.faultX4, x5 := t.faultX5, x6 := t.faultX6, x7 := t.faultX7 }

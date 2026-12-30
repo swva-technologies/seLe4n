@@ -2020,10 +2020,13 @@ const SPSR_MODE_MASK: u64 = 0x1F;
 pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
     let core = crate::per_cpu::current_core_id_from_tpidr();
     // WS-SX SX74.1: the frame this core is about to resume is published for
-    // the whole gate, as the thread's restored context, before the gate marks
-    // the core at user: a core that stalls this one and sees it leave (or be
-    // turned back here) captures it (`remote_stall::stall_and_capture_in`).
-    crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_RESTORED);
+    // the whole gate before the gate marks the core at user: a core that
+    // stalls this one and sees it leave (or be turned back here) captures it
+    // (`remote_stall::stall_and_capture_in`).  Its kind is the entry's, a
+    // completed syscall's saved as it is, or restored where a restore
+    // replaced it (PR #1318 review: marking every gate's frame restored
+    // skipped the save of an interrupt no Lean entry answered).
+    crate::remote_stall::settle_frame_kind_for_exit();
     let _gate_frame = InFlightFrame::publish_in(in_flight_frames(), core as usize, frame);
     let waited = crate::remote_stall::await_remote_saves_in(
         &crate::remote_stall::SAVE_EPOCH,
