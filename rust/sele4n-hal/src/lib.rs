@@ -247,6 +247,10 @@ pub mod smp;
 // names against this module's `#[no_mangle] static` items.  See the
 // module docstring in `per_cpu.rs` for the boot-ordering contract.
 pub mod per_cpu;
+
+// Each core's block: every piece of per-core state, sized at boot for the
+// cores the boot starts (`core_block.rs`).
+pub mod core_block;
 // WS-SM SM1.D: DTB `/chosen/bootargs` parser + Phase 5 helpers.
 // Provides `CmdlineConfig` (typed cmdline options), `parse_cmdline`
 // (string → config), the self-contained DTB walker

@@ -10,8 +10,8 @@
 //!
 //! ## Layout
 //!
-//! Each core owns one [`PerCpuStats`] slot in the [`PER_CPU_STATS`]
-//! static array.  Slots are 64-byte aligned (one cache line on
+//! Each core owns one [`PerCpuStats`] in its block, read through
+//! [`PER_CPU_STATS`].  Slots are 64-byte aligned (one cache line on
 //! Cortex-A76) so a write to core *i*'s counters does not invalidate
 //! core *j*'s cache line.  Without this, every counter increment from
 //! a busy core would trigger cache-line ping-pong with every other
@@ -90,7 +90,7 @@
 
 use core::sync::atomic::{AtomicU64, Ordering};
 
-use crate::smp::MAX_SECONDARY_CORES;
+use crate::core_block::PerCore;
 
 /// **WS-SM SM1.I.4**: Per-core exception / interrupt statistics block.
 ///
@@ -148,22 +148,9 @@ impl PerCpuStats {
     }
 }
 
-/// **WS-SM SM1.I.4**: Per-core stats array, one slot per core.
-///
-/// Indexed by `core_id` (0..=`MAX_SECONDARY_CORES`).  Each slot
-/// initialised to zero at compile time via [`PerCpuStats::zero`].
-///
-/// `#[no_mangle]` and `#[used]` preserve the symbol name so a future
-/// hardware-side debug interface (a UART-poked "dump stats" command)
-/// can resolve it via the linker map.
-#[no_mangle]
-#[used]
-pub static PER_CPU_STATS: [PerCpuStats; MAX_SECONDARY_CORES + 1] = [
-    PerCpuStats::zero(),
-    PerCpuStats::zero(),
-    PerCpuStats::zero(),
-    PerCpuStats::zero(),
-];
+/// **WS-SM SM1.I.4**: every core's stats, a field of its block
+/// ([`crate::core_block::CoreBlock::stats`]), zero when the block is made.
+pub static PER_CPU_STATS: PerCore<PerCpuStats> = PerCore::new(|b| &b.stats);
 
 // Compile-time pin: each slot is exactly one cache line wide.  A future
 // PR that adds an `AtomicU64` field beyond the reserved pair without
@@ -181,16 +168,6 @@ const _: () = assert!(
     "WS-SM SM1.I.4: PerCpuStats must be 64-byte aligned to avoid false sharing"
 );
 
-// Compile-time pin: every plausible core has its own slot.  The type
-// definition above already enforces this at the array literal, but we
-// document the invariant locally so future maintainers don't try to
-// dynamically resize.
-//
-// We deliberately do NOT use `const _: () = assert!(PER_CPU_STATS.len()
-// == MAX_SECONDARY_CORES + 1, ...)` because reading a `static` from a
-// const context requires `feature(const_refs_to_statics)` (rust-lang/
-// rust#119618), stabilised only in Rust 1.83.  Seele4n MSRV is 1.82.
-
 /// **WS-SM SM1.I.4**: read the calling core's stats slot.
 ///
 /// Routes through [`crate::per_cpu::current_core_id_from_tpidr`] so
@@ -200,12 +177,12 @@ const _: () = assert!(
 ///
 /// # Safety invariants
 ///
-/// - The returned reference is `'static` because [`PER_CPU_STATS`] is
-///   a `'static` array.  The slot's interior atomics are safe to
+/// - The returned reference is `'static` because every core's block
+///   lives for the life of the kernel.  The slot's interior atomics are safe to
 ///   access concurrently from multiple cores per the AtomicU64
 ///   contract.
 /// - The `core_id` read from TPIDR_EL1 must be in range
-///   `0..=MAX_SECONDARY_CORES`; this is structurally enforced by
+///   `0..core_count`; this is structurally enforced by
 ///   [`crate::per_cpu::check_per_cpu_invariants`] which runs at boot.
 ///   If the invariant is violated (which would indicate a corrupt
 ///   TPIDR_EL1), we deliberately panic rather than silently aliasing
@@ -324,7 +301,7 @@ pub fn record_user_exception() -> u64 {
 /// snapshot).
 ///
 /// Returns 0 for out-of-range `core_id` (defensive — the production
-/// callers always pass `core_id < MAX_SECONDARY_CORES + 1`, but the
+/// callers always pass a started core, but the
 /// out-of-range fallback prevents a panic on a misconfigured probe).
 ///
 /// Safe to call from any core (atomics are inherently thread-safe).
@@ -417,9 +394,7 @@ mod tests {
 
     #[test]
     fn per_cpu_stats_array_has_one_slot_per_core() {
-        // Loosely-coupled to MAX_SECONDARY_CORES + 1 = 4 on RPi5.
-        assert_eq!(PER_CPU_STATS.len(), MAX_SECONDARY_CORES + 1);
-        assert_eq!(PER_CPU_STATS.len(), 4);
+        assert_eq!(PER_CPU_STATS.len(), crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -453,27 +428,6 @@ mod tests {
                 "PER_CPU_STATS[{}] = {:#x} not 64-byte aligned",
                 i,
                 addr
-            );
-        }
-    }
-
-    #[test]
-    fn per_cpu_stats_array_stride_matches_struct_size() {
-        // PER_CPU_STATS has MAX_SECONDARY_CORES + 1 = 4 slots on RPi5.
-        // Use a fixed-size array (no_std-friendly; no `Vec` allocation).
-        let addrs: [usize; 4] = [
-            &PER_CPU_STATS[0] as *const PerCpuStats as usize,
-            &PER_CPU_STATS[1] as *const PerCpuStats as usize,
-            &PER_CPU_STATS[2] as *const PerCpuStats as usize,
-            &PER_CPU_STATS[3] as *const PerCpuStats as usize,
-        ];
-        for (i, w) in addrs.windows(2).enumerate() {
-            assert_eq!(
-                w[1] - w[0],
-                core::mem::size_of::<PerCpuStats>(),
-                "PER_CPU_STATS stride between slots {} and {}",
-                i,
-                i + 1
             );
         }
     }

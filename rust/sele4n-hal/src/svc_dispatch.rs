@@ -192,9 +192,6 @@ impl Syscall {
 /// same literal (`Architecture.errorLabelBase_eq`).
 pub const ERROR_LABEL_BASE: u64 = (1 << 52) - 256;
 
-/// WS-RA: number of return-frame mailbox slots — one per core.
-pub const RETURN_FRAME_CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
-
 /// WS-RA (plan §3.3): the per-core syscall **return-frame mailbox**.
 ///
 /// `lean_syscall_dispatch_cross_core` returns one scalar (the outcome
@@ -206,51 +203,65 @@ pub const RETURN_FRAME_CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
 /// export) and read by the same core's [`dispatch_svc`] inside the same
 /// `with_kernel_entry` critical section, so accesses to a slot are
 /// same-core program-ordered and `Relaxed` suffices.
-pub struct ReturnFrameMailbox {
-    regs: [[core::sync::atomic::AtomicU64; 6]; RETURN_FRAME_CORES],
+/// A fixed table of slots, the shape the tests hand the testable forms.
+pub type ReturnFrameMailbox = [ReturnFrame; crate::core_block::FIXED_CORES];
+
+/// **One core's return-frame slot**: the six return registers its syscall
+/// entry publishes, a field of its block.
+pub type ReturnFrame = [core::sync::atomic::AtomicU64; 6];
+
+/// **A core's return-frame slot**, a field of its block.
+pub struct CoreState {
+    regs: ReturnFrame,
 }
 
-impl ReturnFrameMailbox {
-    /// A zeroed mailbox — the frame a slot yields before any syscall is
-    /// the `Unit`-success frame (`x0 = 0`, label `0`).
+impl CoreState {
+    /// A zeroed slot — the frame it yields before any syscall is the
+    /// `Unit`-success frame (`x0 = 0`, label `0`).
+    #[must_use]
     pub const fn new() -> Self {
-        ReturnFrameMailbox {
-            regs: [const { [const { core::sync::atomic::AtomicU64::new(0) }; 6] };
-                RETURN_FRAME_CORES],
+        CoreState {
+            regs: [const { core::sync::atomic::AtomicU64::new(0) }; 6],
         }
     }
 }
 
-impl Default for ReturnFrameMailbox {
+impl Default for CoreState {
     fn default() -> Self {
         Self::new()
     }
 }
 
 /// WS-RA: the global per-core return-frame mailbox.
-pub static RETURN_FRAMES: ReturnFrameMailbox = ReturnFrameMailbox::new();
+pub static RETURN_FRAMES: crate::core_block::PerCore<ReturnFrame> =
+    crate::core_block::PerCore::new(|b| &b.return_frame.regs);
 
 /// WS-RA (testable inner form): publish a return frame into `core`'s slot.
 /// Fail-closed on an out-of-range core id, like every FFI-facing bound in
 /// this crate.
-pub fn return_frame_publish_in(mb: &ReturnFrameMailbox, core: usize, regs: [u64; 6]) {
-    assert!(
-        core < RETURN_FRAME_CORES,
-        "return_frame_publish: core {core} out of range"
-    );
-    for (slot, value) in mb.regs[core].iter().zip(regs.iter()) {
+pub fn return_frame_publish_in(
+    mb: &(impl crate::core_block::CoreTable<ReturnFrame> + ?Sized),
+    core: usize,
+    regs: [u64; 6],
+) {
+    let Some(frame) = mb.get(core) else {
+        panic!("return_frame_publish: core {core} out of range");
+    };
+    for (slot, value) in frame.iter().zip(regs.iter()) {
         slot.store(*value, core::sync::atomic::Ordering::Relaxed);
     }
 }
 
 /// WS-RA (testable inner form): read `core`'s published return frame.
-pub fn return_frame_read_in(mb: &ReturnFrameMailbox, core: usize) -> [u64; 6] {
-    assert!(
-        core < RETURN_FRAME_CORES,
-        "return_frame_read: core {core} out of range"
-    );
+pub fn return_frame_read_in(
+    mb: &(impl crate::core_block::CoreTable<ReturnFrame> + ?Sized),
+    core: usize,
+) -> [u64; 6] {
+    let Some(frame) = mb.get(core) else {
+        panic!("return_frame_read: core {core} out of range");
+    };
     let mut out = [0u64; 6];
-    for (value, slot) in out.iter_mut().zip(mb.regs[core].iter()) {
+    for (value, slot) in out.iter_mut().zip(frame.iter()) {
         *value = slot.load(core::sync::atomic::Ordering::Relaxed);
     }
     out
@@ -443,7 +454,12 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
             // SAFETY: this core's own entry, inside its critical section, so
             // nothing else touches its entry-word buffer.  The entry's
             // captures then count from pair 0.
-            unsafe { crate::user_translation::entry_word_buffers().begin_entry(core) };
+            unsafe {
+                crate::user_translation::EntryWordTable::begin_entry(
+                    crate::user_translation::entry_word_buffers(),
+                    core,
+                )
+            };
             // SAFETY: `lean_syscall_dispatch_cross_core` is a Lean-emitted
             // extern "C" symbol resolved at link time.  It takes no argument:
             // the Lean side reads the syscall number (`x7`) and every argument
@@ -691,7 +707,8 @@ mod tests {
     fn return_frame_mailbox_roundtrip() {
         // WS-RA: the per-core mailbox round-trips a frame per slot and
         // slots are independent.
-        let mb = ReturnFrameMailbox::new();
+        let mb: ReturnFrameMailbox = [const { [const { core::sync::atomic::AtomicU64::new(0) }; 6] };
+            crate::core_block::FIXED_CORES];
         return_frame_publish_in(&mb, 0, [1, 2, 3, 4, 5, 6]);
         return_frame_publish_in(&mb, 1, [7, 8, 9, 10, 11, 12]);
         assert_eq!(return_frame_read_in(&mb, 0), [1, 2, 3, 4, 5, 6]);

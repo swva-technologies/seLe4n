@@ -25,27 +25,7 @@
 //!          bounded window, or the system halts (WS-BP BP6.3)
 
 /// Kernel version string — matches Lean lakefile.toml version.
-const KERNEL_VERSION: &str = "0.38.19";
-
-/// **PR #889 review round 21**: how many PEs the linked Lean kernel declares.
-///
-/// Pinned against `SeLe4n/Platform/RPi5/Board.lean`'s
-/// `rpi5MachineConfig.declaredCoreCount` and the RPi5 binding's `coreCount`,
-/// which `PlatformBinding.declaredCoreCountAgrees` holds equal — and, since
-/// the v0.36.2 audit, held to that `coreCount` by running both sides: the Lean
-/// suite writes it into `tests/fixtures/boot_map.expected` (`declaredCores`)
-/// and `lean_declared_core_count_matches_the_rpi5_binding` reads it back,
-/// where a literal `4` beside a comment naming the binding stood.  The Lean side
-/// installs idle threads on exactly this many cores and bounds
-/// `.tcbSetAffinity` by the same number, so a handoff to a narrower machine is
-/// refused at Phase 7 rather than stranding threads on PEs that do not exist.
-///
-/// Compiled where it is read: the Phase-7 refusal below is `hw_target`-only,
-/// and `lean_declared_core_count_matches_the_rpi5_binding` pins it under
-/// `cfg(test)`.  Without the gate the default host profile warns it is dead,
-/// which is true of that profile and of no other.
-#[cfg(any(feature = "hw_target", test))]
-const LEAN_DECLARED_CORE_COUNT: u32 = 4;
+const KERNEL_VERSION: &str = "0.38.24";
 
 /// **PR #889 review round 23**: how long the handoff waits for every declared
 /// PE to serve the kernel before refusing the topology.
@@ -66,8 +46,7 @@ const LEAN_DECLARED_CORE_COUNT: u32 = 4;
 /// generous window costs nothing on a healthy boot, which ends the wait the
 /// moment the last PE serves, and is paid only on a boot that fails anyway.
 ///
-/// `hw_target`-only for the same reason as `LEAN_DECLARED_CORE_COUNT`: its one
-/// reader is the Phase-7 refusal.
+/// `hw_target`-only: its one reader is the Phase-7 refusal.
 #[cfg(feature = "hw_target")]
 const SECONDARY_READY_TIMEOUT_TICKS: u64 = crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS * 100;
 
@@ -158,7 +137,7 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     crate::per_cpu::check_per_cpu_invariants();
     crate::kprintln!(
         "[boot] per-cpu data verified (",
-        crate::per_cpu::PER_CPU_DATA.len(),
+        crate::core_block::core_count(),
         " cores)"
     );
 
@@ -190,11 +169,16 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // window, and the early TPIDR_EL1 write makes that path safe.
     #[cfg(target_arch = "aarch64")]
     {
+        // The entry words the image's blocks carry: the boot core's stacks,
+        // and in a build without the Lean kernel the fixed secondaries'
+        // (`core_block::set_up_image_blocks`), before the trap path reads
+        // the fault stack top from the block.
+        crate::core_block::set_up_image_blocks();
         let boot_per_cpu = crate::per_cpu::per_cpu_slot_addr(0) as u64;
         crate::registers::write_tpidr_el1(boot_per_cpu);
         crate::barriers::isb();
         crate::kprintln!(
-            "[boot] TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA[0] = ",
+            "[boot] TPIDR_EL1 set early (Phase 1) to the boot core's block = ",
             crate::uart::hex(boot_per_cpu)
         );
     }
@@ -244,6 +228,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         crate::uart::hex(crate::gic::GICC_BASE),
         ")"
     );
+    // The boot core's GIC CPU interface number, which every SGI to it names;
+    // each secondary records its own before it serves.
+    crate::smp::record_own_interface_or_halt(0, crate::gic::halt_all);
 
     // WS-SM SM7.B.3: register the `.tlbShootdownReq` (INTID 1) handler in
     // the SM1.F.5 SGI table.  Single-core, IRQs still masked, before
@@ -429,7 +416,11 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         // headers are written here, on the boot core alone, before the Lean
         // library or any kernel entry can ask for one.
         // SAFETY: no secondary is released and no Lean code has run.
-        unsafe { crate::user_translation::entry_word_buffers().install_headers() };
+        unsafe {
+            crate::user_translation::EntryWordTable::install_headers(
+                crate::user_translation::entry_word_buffers(),
+            )
+        };
         // WS-BP BP2.3/BP2.4: initialize the Lean library, halting the system
         // if it refuses, then enter the kernel with the proof that it ran.
         #[cfg(not(feature = "lean_init_refusal_probe"))]
@@ -521,6 +512,10 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // The Lean-linked image reads no command line: its two options could
     // only halt the boot at the Phase-7 topology refusal below, and Lean
     // parses the device tree itself.  It brings up every PE.
+    // The Lean-linked image starts the cores the Lean kernel picked from the
+    // device tree, each in a slot of the per-core range set up for them; a
+    // core that does not start halts the boot.  The build without the Lean
+    // kernel starts its fixed cores as its cmdline asks.
     #[cfg(feature = "hw_target")]
     let cmdline_cfg = crate::cmdline::CmdlineConfig::default();
     #[cfg(not(feature = "hw_target"))]
@@ -539,6 +534,9 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
     // always in sync with the parsed cmdline (defense against a
     // future bug where the disabled-branch forgets to commit the
     // false state to the atomic).
+    #[cfg(all(feature = "hw_target", target_os = "none"))]
+    let online = crate::smp::start_cores_from_lean(secondary_release);
+    #[cfg(not(all(feature = "hw_target", target_os = "none")))]
     let online = crate::cmdline::apply_cmdline_and_start_smp(&cmdline_cfg, secondary_release);
     if cmdline_cfg.smp_enabled {
         crate::kprintln!(
@@ -629,16 +627,17 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         // (`smp::core_serves`).  IRQ-readiness alone is satisfied by a PE that
         // unmasked interrupts with every gated seam still dormant, which is
         // exactly the kernel "one core cannot serve".
+        let lean_declared_core_count = crate::core_block::core_count() as u32;
         let running_cores = crate::smp::serving_core_count_within(
-            LEAN_DECLARED_CORE_COUNT,
+            lean_declared_core_count,
             SECONDARY_READY_TIMEOUT_TICKS,
         );
-        if running_cores != LEAN_DECLARED_CORE_COUNT {
+        if running_cores != lean_declared_core_count {
             crate::kprintln!(
                 "[boot] FATAL: ",
                 running_cores,
                 " PE(s) serving the kernel but the linked Lean kernel declares ",
-                LEAN_DECLARED_CORE_COUNT,
+                lean_declared_core_count,
                 " (",
                 1 + online,
                 " PSCI CPU_ON call(s) succeeded)"
@@ -647,7 +646,7 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
             // a board with one dead core reports which one and whether it
             // failed before its handshake (no Lean readiness) or before it
             // unmasked (no IRQ readiness).
-            for core in 0..LEAN_DECLARED_CORE_COUNT as usize {
+            for core in 0..lean_declared_core_count as usize {
                 let (irq_ready, lean_ready) = crate::smp::core_readiness(core);
                 if !(irq_ready && lean_ready) {
                     crate::kprintln!(
@@ -888,28 +887,21 @@ mod tests {
         // update this test in lockstep with `lakefile.toml`.
         // `scripts/check_version_sync.sh` (Tier 0) provides the
         // canonical drift check; this test is the local pin.
-        assert_eq!(KERNEL_VERSION, "0.38.19");
+        assert_eq!(KERNEL_VERSION, "0.38.24");
     }
 
-    /// PR #889 review round 21: the declared PE count this handoff enforces is
-    /// the Lean binding's.  Pinned here so a change to `rpi5MachineConfig`'s
-    /// `declaredCoreCount` (or to `rpi5PlatformBinding.coreCount`, which
-    /// `declaredCoreCountAgrees` holds equal to it) fails the Rust build too,
-    /// rather than silently letting the handoff enforce a stale number.
+    /// The cores a fixed build starts are the Lean binding's: the board's
+    /// list, the boot core included, is the `declaredCores` the boot-map
+    /// fixture carries.
     #[test]
-    fn lean_declared_core_count_matches_the_rpi5_binding() {
+    fn the_fixed_cores_are_the_lean_bindings() {
         assert_eq!(
-            LEAN_DECLARED_CORE_COUNT,
-            (crate::smp::MAX_SECONDARY_CORES + 1) as u32,
-            "the handoff's declared PE count must be the topology the HAL brings up"
-        );
-        // The v0.36.2 audit: the binding's `coreCount`, as the shared boot-map
-        // fixture carries it, rather than a literal beside a comment naming it.
-        assert_eq!(
-            u64::from(LEAN_DECLARED_CORE_COUNT),
+            (crate::board::BOARD.secondary_mpidrs.len() + 1) as u64,
             crate::mmu::lean_boot_map_scalar("declaredCores"),
-            "the handoff's declared PE count is the Lean binding's coreCount, as \
-             tests/fixtures/boot_map.expected's declaredCores line carries it"
+        );
+        assert_eq!(
+            crate::board::BOARD.secondary_mpidrs.len() + 1,
+            crate::core_block::FIXED_CORES
         );
     }
 
@@ -951,12 +943,12 @@ mod tests {
 
     #[test]
     fn default_config_sets_smp_max_cores_to_platform_max() {
-        // SM1.D.6: the default `smp_max_cores` saturates to
-        // `MAX_SECONDARY_CORES + 1 = 4` on RPi5.
+        // SM1.D.6: the default `smp_max_cores` saturates to the fixed
+        // build's four cores.
         let cfg = crate::cmdline::parse_cmdline_from_dtb(0);
         assert_eq!(
             cfg.smp_max_cores,
-            crate::smp::MAX_SECONDARY_CORES + 1,
+            crate::core_block::FIXED_CORES,
             "Phase 6 default must be smp_max_cores=4 (SM1.D.6 / RPi5)"
         );
     }

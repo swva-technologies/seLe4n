@@ -40,6 +40,8 @@
 //! The Lean kernel records both as `invalidateAsid`, performed here as
 //! `TLBI ASIDE1IS`.
 
+use crate::core_block::{CoreTable, PerCore};
+
 /// Tag of a page zeroing (`PhysicalWrite.zeroPage`).
 pub const PHYSICAL_WRITE_ZERO_PAGE: u64 = 0;
 /// Tag of a descriptor store (`PhysicalWrite.storeDescriptor`).
@@ -689,19 +691,30 @@ const _: () = assert!(ENTRY_WORD_OBJECT_BYTES == 24 + ENTRY_WORD_BYTES);
 /// to the state for the decode and the committed state drops it
 /// (`IpcBufferRead.clearUserWords`), so nothing reads a buffer after its entry
 /// returns, and entries on one core never nest.
-pub struct EntryWordBuffers {
-    cells: [core::cell::UnsafeCell<EntryWordCell>; crate::svc_dispatch::RETURN_FRAME_CORES],
-    /// How many pairs of each core's buffer its current entry wrote: the
-    /// end of the furthest run captured since [`Self::begin_entry`].  Pairs
-    /// past it are an earlier entry's, which the decode never reads.
-    pairs: [core::cell::UnsafeCell<usize>; crate::svc_dispatch::RETURN_FRAME_CORES],
+pub struct EntryWordBuffer {
+    cell: core::cell::UnsafeCell<EntryWordCell>,
+    /// How many pairs of the buffer the core's current entry wrote: the end
+    /// of the furthest run captured since [`EntryWordTable::begin_entry`].
+    /// Pairs past it are an earlier entry's, which the decode never reads.
+    pairs: core::cell::UnsafeCell<usize>,
 }
 
 // SAFETY: core `c`'s cell is written and read only by core `c`, inside its own
 // non-nesting kernel entries (the type's documentation).
-unsafe impl Sync for EntryWordBuffers {}
+unsafe impl Sync for EntryWordBuffer {}
 
-impl EntryWordBuffers {
+/// A fixed table of buffers, one per core, the shape the tests hand the
+/// testable forms in place of the block fields.
+pub type EntryWordBuffers = [EntryWordBuffer; crate::core_block::FIXED_CORES];
+
+/// A fixed table of fresh buffers.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn fresh_entry_word_buffers() -> EntryWordBuffers {
+    [const { EntryWordBuffer::new() }; crate::core_block::FIXED_CORES]
+}
+
+impl EntryWordBuffer {
     /// The header each core's buffer carries once installed.
     const HEADER: crate::lean_runtime::SArrayObject = crate::lean_runtime::SArrayObject {
         header: crate::lean_runtime::LeanObject {
@@ -714,32 +727,45 @@ impl EntryWordBuffers {
         capacity: ENTRY_WORD_BYTES,
     };
 
-    /// Every core's buffer, all zero — header included, so a `static` of it
-    /// is zero-filled at boot rather than stored in the image.  No buffer is
-    /// usable until [`Self::install_headers`] has run.
+    /// A buffer, all zero — header included, so a `static` holding it is
+    /// zero-filled at boot rather than stored in the image.  No buffer is
+    /// usable until [`EntryWordTable::install_headers`] has run.
     #[must_use]
     pub const fn new() -> Self {
-        EntryWordBuffers {
-            cells: [const {
-                core::cell::UnsafeCell::new(EntryWordCell {
-                    header: crate::lean_runtime::SArrayObject {
-                        header: crate::lean_runtime::LeanObject {
-                            rc: 0,
-                            cs_sz: 0,
-                            other: 0,
-                            tag: 0,
-                        },
-                        size: 0,
-                        capacity: 0,
+        EntryWordBuffer {
+            cell: core::cell::UnsafeCell::new(EntryWordCell {
+                header: crate::lean_runtime::SArrayObject {
+                    header: crate::lean_runtime::LeanObject {
+                        rc: 0,
+                        cs_sz: 0,
+                        other: 0,
+                        tag: 0,
                     },
-                    data: [0; ENTRY_WORD_BYTES],
-                })
-            }; crate::svc_dispatch::RETURN_FRAME_CORES],
-            pairs: [const { core::cell::UnsafeCell::new(0) };
-                crate::svc_dispatch::RETURN_FRAME_CORES],
+                    size: 0,
+                    capacity: 0,
+                },
+                data: [0; ENTRY_WORD_BYTES],
+            }),
+            pairs: core::cell::UnsafeCell::new(0),
         }
     }
 
+    /// Write this buffer's `ByteArray` header.
+    ///
+    /// # Safety
+    ///
+    /// Nothing else reads or writes this buffer for the call: the boot core
+    /// before the Lean library initialises, or the range's set-up before the
+    /// buffer's core exists.
+    pub unsafe fn install_header(&self) {
+        // SAFETY: the caller's contract: no other user of the buffer.
+        unsafe { (*self.cell.get()).header = Self::HEADER };
+    }
+}
+
+/// **The per-core entry-word buffers as a table**: what the FFI entries and
+/// the boot reach a core's buffer through.
+pub trait EntryWordTable: CoreTable<EntryWordBuffer> {
     /// Write every core's `ByteArray` header.
     ///
     /// # Safety
@@ -747,10 +773,12 @@ impl EntryWordBuffers {
     /// The caller is the only code running that uses `self`: the boot core
     /// before the Lean library initialises and before any secondary is
     /// released (or a test that owns `self`).
-    pub unsafe fn install_headers(&self) {
-        for cell in &self.cells {
-            // SAFETY: nothing else uses `self` for the call (contract).
-            unsafe { (*cell.get()).header = Self::HEADER };
+    unsafe fn install_headers(&self) {
+        for core in 0..self.len() {
+            if let Some(buffer) = self.get(core) {
+                // SAFETY: nothing else uses `self` for the call (contract).
+                unsafe { buffer.install_header() };
+            }
         }
     }
 
@@ -761,8 +789,8 @@ impl EntryWordBuffers {
     ///
     /// As [`Self::capture`]: the caller is core `core` itself, and nothing
     /// reads or writes core `core`'s buffer for the duration of the call.
-    pub unsafe fn begin_entry(&self, core: usize) {
-        if let Some(pairs) = self.pairs.get(core) {
+    unsafe fn begin_entry(&self, core: usize) {
+        if let Some(pairs) = self.get(core).map(|b| &b.pairs) {
             // SAFETY: core `core` is the only user of its count (contract).
             unsafe { *pairs.get() = 0 };
         }
@@ -771,8 +799,8 @@ impl EntryWordBuffers {
     /// Core `core`'s buffer object, or `None` past the last core or before
     /// [`Self::install_headers`] has written its header.
     #[must_use]
-    pub fn object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
-        let cell = self.cells.get(core)?.get();
+    fn object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
+        let cell = self.get(core)?.cell.get();
         // SAFETY: the header is written once, at boot, before any core can
         // ask for its buffer, and never again; reading its tag races nothing.
         let tag = unsafe { (*cell).header.header.tag };
@@ -789,7 +817,7 @@ impl EntryWordBuffers {
     /// The caller is core `core`'s own kernel entry (or a test that is the
     /// only user of `self`), and nothing reads or writes core `core`'s buffer
     /// for the duration of the call.
-    pub unsafe fn capture(
+    unsafe fn capture(
         &self,
         core: usize,
         index: u64,
@@ -797,7 +825,7 @@ impl EntryWordBuffers {
         count: u64,
         covered: impl Fn(u64, u64) -> bool,
     ) -> Option<()> {
-        let cell = self.cells.get(core)?.get();
+        let cell = self.get(core)?.cell.get();
         let index = usize::try_from(index).ok()?;
         let end = index.checked_add(usize::try_from(count).ok()?)?;
         if end > ENTRY_WORD_PAIRS {
@@ -807,7 +835,7 @@ impl EntryWordBuffers {
         // call (this function's contract).
         let data = unsafe { &mut (*cell).data };
         read_user_word_pairs(base, count, covered, &mut data[16 * index..16 * end])?;
-        let pairs = self.pairs.get(core)?.get();
+        let pairs = self.get(core)?.pairs.get();
         // SAFETY: as for the cell, core `core` is the only user of its count.
         unsafe { *pairs = (*pairs).max(end) };
         Some(())
@@ -825,37 +853,44 @@ impl EntryWordBuffers {
     /// checks the entry it just made), so nothing writes the buffer during
     /// the call.
     #[must_use]
-    pub unsafe fn first_word_at(&self, core: usize, addr: u64) -> Option<u64> {
-        let cell = self.cells.get(core)?.get();
+    unsafe fn first_word_at(&self, core: usize, addr: u64) -> Option<u64> {
+        let cell = self.get(core)?.cell.get();
         // SAFETY: no entry runs on core `core` for the call (this function's
         // contract), so the read races no capture.
         let data = unsafe { &(*cell).data };
         // SAFETY: as for the cell.
-        let pairs = unsafe { *self.pairs.get(core)?.get() };
-        data.get(..16 * pairs)?.chunks_exact(16).find_map(|pair| {
-            let a = u64::from_le_bytes(<[u8; 8]>::try_from(&pair[..8]).ok()?);
-            if a == addr {
-                Some(u64::from_le_bytes(<[u8; 8]>::try_from(&pair[8..]).ok()?))
-            } else {
-                None
-            }
-        })
+        let pairs = unsafe { *self.get(core)?.pairs.get() };
+        <[u8]>::get(data, ..16 * pairs)?
+            .chunks_exact(16)
+            .find_map(|pair| {
+                let a = u64::from_le_bytes(<[u8; 8]>::try_from(&pair[..8]).ok()?);
+                if a == addr {
+                    Some(u64::from_le_bytes(<[u8; 8]>::try_from(&pair[8..]).ok()?))
+                } else {
+                    None
+                }
+            })
     }
 }
 
-impl Default for EntryWordBuffers {
+impl<T: CoreTable<EntryWordBuffer> + ?Sized> EntryWordTable for T {}
+
+impl Default for EntryWordBuffer {
     fn default() -> Self {
         Self::new()
     }
 }
 
+/// **A core's entry-word buffer**, a field of its block.
+pub type CoreState = EntryWordBuffer;
+
 /// Every core's entry-word buffer.
-static ENTRY_WORD_BUFFERS: EntryWordBuffers = EntryWordBuffers::new();
+static ENTRY_WORD_BUFFERS: PerCore<EntryWordBuffer> = PerCore::new(|b| &b.entry_words);
 
 /// The per-core entry-word buffers, for `ffi::ffi_entry_word_buffer` and
 /// `ffi::ffi_capture_user_words`.
 #[must_use]
-pub fn entry_word_buffers() -> &'static EntryWordBuffers {
+pub fn entry_word_buffers() -> &'static PerCore<EntryWordBuffer> {
     &ENTRY_WORD_BUFFERS
 }
 
@@ -1464,7 +1499,7 @@ mod tests {
     /// refusing (and writing nothing) past the buffer or on a refused run.
     #[test]
     fn an_entry_word_capture_writes_its_pairs() {
-        let buffers = EntryWordBuffers::new();
+        let buffers = fresh_entry_word_buffers();
         // Zero-filled, no buffer is handed out until its header is written.
         assert!(buffers.object(0).is_none());
         // SAFETY: this test owns `buffers`.
@@ -1476,9 +1511,7 @@ mod tests {
         assert_eq!(header.header.tag, crate::lean_runtime::TAG_SCALAR_ARRAY);
         assert_eq!(header.header.other, 1);
         assert_eq!(header.size, 16 * ENTRY_WORD_PAIRS);
-        assert!(buffers
-            .object(crate::svc_dispatch::RETURN_FRAME_CORES)
-            .is_none());
+        assert!(buffers.object(crate::core_block::FIXED_CORES).is_none());
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
             assert_eq!(buffers.capture(0, 2, RAM_PAGE + 16, 3, covered), Some(()));
@@ -1489,7 +1522,7 @@ mod tests {
             assert_eq!(buffers.capture(0, 0, RAM_PAGE + 3, 1, covered), None);
         }
         // SAFETY: as above.
-        let data = unsafe { &(*buffers.cells[0].get()).data };
+        let data = unsafe { &(*buffers[0].cell.get()).data };
         for k in 0..3usize {
             let p = &data[16 * (2 + k)..16 * (3 + k)];
             assert_eq!(p[..8], (RAM_PAGE + 16 + 8 * k as u64).to_le_bytes());
@@ -1502,11 +1535,11 @@ mod tests {
     /// naming it; an address no pair names reads `None`.
     #[test]
     fn the_first_pair_naming_an_address_is_read() {
-        let buffers = EntryWordBuffers::new();
+        let buffers = fresh_entry_word_buffers();
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
             assert_eq!(buffers.capture(0, 0, RAM_PAGE + 16, 3, covered), Some(()));
-            let data = &mut (*buffers.cells[0].get()).data;
+            let data = &mut (*buffers[0].cell.get()).data;
             data[8..16].copy_from_slice(&0x1111u64.to_le_bytes());
             data[24..32].copy_from_slice(&0x2222u64.to_le_bytes());
             // A later pair naming the first address again is not read.
@@ -1516,7 +1549,7 @@ mod tests {
             assert_eq!(buffers.first_word_at(0, RAM_PAGE + 24), Some(0x2222));
             assert_eq!(buffers.first_word_at(0, RAM_PAGE + 4096), None);
             assert_eq!(
-                buffers.first_word_at(crate::svc_dispatch::RETURN_FRAME_CORES, RAM_PAGE + 16),
+                buffers.first_word_at(crate::core_block::FIXED_CORES, RAM_PAGE + 16),
                 None
             );
         }
@@ -1526,7 +1559,7 @@ mod tests {
     /// not read: the decode counts only its own entry's pairs.
     #[test]
     fn an_earlier_entrys_pairs_are_not_read() {
-        let buffers = EntryWordBuffers::new();
+        let buffers = fresh_entry_word_buffers();
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
             assert_eq!(buffers.capture(0, 0, RAM_PAGE + 16, 2, covered), Some(()));

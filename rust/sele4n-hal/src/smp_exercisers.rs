@@ -83,11 +83,11 @@
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
+use crate::core_block::FIXED_CORES;
 use crate::shootdown::{ShootdownAckSlot, ShootdownOp, ShootdownOpMailbox};
-use crate::smp::MAX_SECONDARY_CORES;
 
 /// The PEs the exercisers drive: every core the HAL models.
-pub const CORE_COUNT: usize = MAX_SECONDARY_CORES + 1;
+pub const CORE_COUNT: usize = FIXED_CORES;
 
 /// The exercisers' SGI: the highest of the sixteen, above every INTID the
 /// kernel reserves (`SgiKind`, WS-SM SM0.H: `0..=4`).
@@ -504,7 +504,7 @@ pub struct RoundProtocol<'a> {
     /// The operand mailbox (`shootdown::SHOOTDOWN_OPS`).
     pub mailbox: &'a ShootdownOpMailbox,
     /// The acknowledgment slots (`shootdown::SHOOTDOWN_ACK`).
-    pub slots: &'a [ShootdownAckSlot],
+    pub slots: &'a (dyn crate::core_block::CoreTable<ShootdownAckSlot> + Sync),
     /// The mutual-exclusion witness ([`ROUNDS_IN_FLIGHT`]).
     pub in_flight: &'a AtomicU32,
     /// How many acquisition attempts before the lock is reported wedged
@@ -622,7 +622,10 @@ fn run_round(initiator: usize, op: ShootdownOp) -> (u64, RoundOutcome) {
     let online = crate::shootdown::online_from_mask(crate::shootdown::online_mask());
     let mut hardware = RoundHardware {
         send_request: |target: usize| {
-            crate::gic::send_sgi(1u8 << target, crate::shootdown::TLB_SHOOTDOWN_REQ_INTID);
+            crate::gic::send_sgi(
+                crate::smp::sgi_target(target),
+                crate::shootdown::TLB_SHOOTDOWN_REQ_INTID,
+            );
         },
         broadcast_invalidate: |op: ShootdownOp| {
             // An operand this module did not build decodes to the full flush,
@@ -743,7 +746,7 @@ fn execute(core: usize, source_cpu: u8, command: u32, arg: u64) -> u64 {
                  sending ack"
             );
             let _sequence = agent_issue_in(&AGENTS, 0, COMMAND_ACK, core as u64);
-            crate::gic::send_sgi(1, AGENT_SGI_INTID);
+            crate::gic::send_sgi(crate::smp::sgi_target(0), AGENT_SGI_INTID);
             1
         }
         COMMAND_ACK => {
@@ -851,7 +854,7 @@ fn lock_waiter_stall(core: usize) -> bool {
     LOCK_WAITER_READY[core].store(false, Ordering::Release);
     crate::kernel_entry::KERNEL_ENTRY_LOCK.acquire();
     let sequence = agent_issue_in(&AGENTS, core, COMMAND_LOCK_WAIT, marker);
-    crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
+    crate::gic::send_sgi(crate::smp::sgi_target(core), AGENT_SGI_INTID);
     let deadline = crate::timer::read_counter().saturating_add(command_timeout_ticks());
     while !LOCK_WAITER_READY[core].load(Ordering::Acquire)
         && crate::timer::read_counter() < deadline
@@ -968,7 +971,7 @@ fn command_timeout_ticks() -> u64 {
 /// Issue `code` with `arg` to `core`, poke it, and wait for its result.
 fn command(core: usize, code: u32, arg: u64) -> Option<u64> {
     let sequence = agent_issue_in(&AGENTS, core, code, arg);
-    crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
+    crate::gic::send_sgi(crate::smp::sgi_target(core), AGENT_SGI_INTID);
     agent_await_in(
         &AGENTS,
         core,
@@ -984,7 +987,7 @@ fn command_all(code: u32, arg: u64, own: impl FnOnce() -> u64) -> [Option<u64>; 
     let mut sequences = [0u64; CORE_COUNT];
     for (core, sequence) in sequences.iter_mut().enumerate().skip(1) {
         *sequence = agent_issue_in(&AGENTS, core, code, arg);
-        crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
+        crate::gic::send_sgi(crate::smp::sgi_target(core), AGENT_SGI_INTID);
     }
     let mut results = [None; CORE_COUNT];
     results[0] = Some(own());
@@ -1062,7 +1065,12 @@ fn sgi_round_trip() -> bool {
 /// ended it.  A wait that times out fails the driver.
 fn remote_stall() -> bool {
     use crate::remote_stall::{StallOutcome, AT_USER, STALL_REQUESTED};
-    let poke = |target: usize| crate::gic::send_sgi(1u8 << target, crate::trap::RESCHEDULE_INTID);
+    let poke = |target: usize| {
+        crate::gic::send_sgi(
+            crate::smp::sgi_target(target),
+            crate::trap::RESCHEDULE_INTID,
+        )
+    };
     let mut pass = true;
     for core in 1..CORE_COUNT {
         let mut left = false;
@@ -1098,19 +1106,19 @@ fn remote_stall() -> bool {
         }
         let met = if cfg!(feature = "hw_target") {
             // WS-ZA ZA6.11: the entry that meets the request is a locked entry,
-            // so it advances the core's save epoch too — the epoch a stall's
-            // save wait reads.
-            let epoch = crate::remote_stall::SAVE_EPOCH[core].load(Ordering::Acquire);
+            // so it raises the core's served number too — the number a
+            // stall's save wait reads.
+            let epoch = crate::remote_stall::SERVED_AT[core].load(Ordering::Acquire);
             poke(core);
             let deadline = crate::timer::read_counter().saturating_add(command_timeout_ticks());
             while (STALL_REQUESTED[core].load(Ordering::SeqCst)
-                || crate::remote_stall::SAVE_EPOCH[core].load(Ordering::Acquire) == epoch)
+                || crate::remote_stall::SERVED_AT[core].load(Ordering::Acquire) == epoch)
                 && crate::timer::read_counter() < deadline
             {
                 core::hint::spin_loop();
             }
             let met = !STALL_REQUESTED[core].load(Ordering::SeqCst)
-                && crate::remote_stall::SAVE_EPOCH[core].load(Ordering::Acquire) != epoch;
+                && crate::remote_stall::SERVED_AT[core].load(Ordering::Acquire) != epoch;
             if met {
                 crate::kprintln_fmt!(
                     "[smp-test] remote-stall: core {core}: its next kernel entry met the request"
@@ -1266,6 +1274,17 @@ pub fn run_on_boot_core(smp_enabled: bool) {
     crate::kprintln!("[smp-test] exercisers: test image; the Tier-4 in-image drivers follow");
     if !smp_enabled {
         crate::kprintln!("[smp-test] exercisers: not run (SMP disabled by cmdline)");
+        return;
+    }
+    // The drivers are written for this many cores; a boot that started
+    // another count fails them rather than running them on cores that are
+    // not there.
+    if crate::core_block::core_count() != CORE_COUNT {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: exercisers: {} core(s) started, the drivers need {CORE_COUNT}",
+            crate::core_block::core_count()
+        );
+        crate::kprintln_fmt!("[smp-test] exercisers: 0 passed, {DRIVER_COUNT} failed");
         return;
     }
     let serviceable = crate::smp::serving_core_count_within_in(
@@ -2203,7 +2222,7 @@ fn hold_core_with(core: usize, code: u32, arg: u64) -> Option<u64> {
     HOLD_RELEASED.store(false, Ordering::Release);
     HOLD_ENTERED.store(false, Ordering::Release);
     let sequence = agent_issue_in(&AGENTS, core, code, arg);
-    crate::gic::send_sgi(1u8 << core, AGENT_SGI_INTID);
+    crate::gic::send_sgi(crate::smp::sgi_target(core), AGENT_SGI_INTID);
     let start = crate::timer::read_counter();
     let timeout = command_timeout_ticks();
     loop {
@@ -22633,7 +22652,7 @@ fn secondary_core_windows(which: &str) -> bool {
             return false;
         };
         let start = window_start();
-        crate::gic::send_sgi(1u8 << core, crate::trap::RESCHEDULE_INTID);
+        crate::gic::send_sgi(crate::smp::sgi_target(core), crate::trap::RESCHEDULE_INTID);
         let taken = wait_until(|| crate::per_cpu_stats::sgi_count_for(core) > sgis);
         // The count moves as the handler is entered: a millisecond more for
         // the reschedule entry to finish.
@@ -28503,7 +28522,13 @@ fn captured_words_match(core: usize, buffer: u64, words: &[u64], name: &str) -> 
             let pa = page + (vaddr & 0xFFF) + (OVERFLOW_BASE_WORD + i as u64) * 8;
             // SAFETY: core `core` is this core, between its kernel entries;
             // nothing captures into its buffer during the read.
-            match unsafe { crate::user_translation::entry_word_buffers().first_word_at(core, pa) } {
+            match unsafe {
+                crate::user_translation::EntryWordTable::first_word_at(
+                    crate::user_translation::entry_word_buffers(),
+                    core,
+                    pa,
+                )
+            } {
                 Some(loaded) if loaded == *word => {
                     CAPTURED_WORDS_CHECKED.fetch_add(1, Ordering::Relaxed);
                 }
@@ -29825,7 +29850,7 @@ const fn charged_bytes(tag: u64, size_bits: u64) -> u64 {
 fn state_exclusive() -> Option<bool> {
     let mut ok = true;
     let mut secondaries = 0usize;
-    for core in 0..crate::kernel_entry::state_exclusive::CORES {
+    for core in 0..crate::core_block::core_count() {
         let (checked, shared) = crate::kernel_entry::state_exclusive::counts(core);
         crate::kprintln!(
             "[smp-test] state-exclusive: core ",
@@ -30260,8 +30285,8 @@ mod tests {
             &crate::shootdown::SHOOTDOWN_OPS
         ));
         assert!(core::ptr::eq(
-            protocol.slots.as_ptr(),
-            crate::shootdown::SHOOTDOWN_ACK.as_ptr()
+            protocol.slots.get(0).unwrap(),
+            crate::shootdown::SHOOTDOWN_ACK.get(0).unwrap()
         ));
         assert!(core::ptr::eq(protocol.in_flight, &ROUNDS_IN_FLIGHT));
     }

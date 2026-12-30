@@ -763,6 +763,17 @@ pub const FAULT_STACK_SIZE: u64 = 0x4000;
 /// three secondaries'.
 pub const STACK_GUARD_COUNT: usize = 4;
 
+/// The stack guards the image holds: the boot stack's and, in a build without
+/// the Lean kernel, the three `.smp_stacks` slots'.  The Lean-linked image
+/// keeps no secondary stack — each started core's is a slot of the per-core
+/// range — so its layout has the boot guard alone, and its boot tables one
+/// pair of boundaries (`BootTranslation.boundaryCount`).
+pub const IMAGE_STACK_GUARDS: usize = if cfg!(all(feature = "hw_target", target_os = "none")) {
+    1
+} else {
+    STACK_GUARD_COUNT
+};
+
 /// **PR #904**: the four guard pages for a boot stack guard at `boot_guard`
 /// and secondary slots from `secondary_bottom` — the arithmetic `link.ld`
 /// lays out and `boot.S` indexes.
@@ -802,7 +813,7 @@ impl ImageLayout {
     const fn guards_well_formed(&self) -> bool {
         let mut floor = self.rodata_end;
         let mut i = 0;
-        while i < STACK_GUARD_COUNT {
+        while i < IMAGE_STACK_GUARDS {
             let g = self.stack_guards[i];
             if !g.is_multiple_of(L3_PAGE_SIZE) || g < floor {
                 return false;
@@ -820,7 +831,7 @@ impl ImageLayout {
     #[must_use]
     pub const fn in_stack_guard(&self, addr: u64) -> bool {
         let mut i = 0;
-        while i < STACK_GUARD_COUNT {
+        while i < IMAGE_STACK_GUARDS {
             let g = self.stack_guards[i];
             if g <= addr && addr - g < STACK_GUARD_SIZE {
                 return true;
@@ -924,6 +935,17 @@ pub fn is_boot_cacheable_range(base: u64, size: u64) -> bool {
         );
     }
     let extensions = &extensions[..recorded];
+    // The per-core range holds each started core's stacks and block, and its
+    // guard pages have no descriptor: no caller's range may reach into it.
+    let range_base = crate::core_block::CORE_RANGE.base.load(Ordering::Acquire) as u64;
+    let range_bytes = crate::core_block::CORE_RANGE.bytes.load(Ordering::Acquire) as u64;
+    if range_bytes != 0
+        && crate::core_block::STARTED_FROM_LEAN
+        && base < range_base + range_bytes
+        && range_base < base.saturating_add(size)
+    {
+        return false;
+    }
     // A thread page lies at or above the reserved extent's end, where no
     // guard page is (`boot_cacheable_range_for` returns there before reading
     // the layout): answer it without building the layout, which the compiler
@@ -957,7 +979,7 @@ pub const fn boot_cacheable_range_for(
     }
     let end = base + size; // no overflow: `ram_range_covered` refused one
     let mut i = 0;
-    while i < STACK_GUARD_COUNT {
+    while i < IMAGE_STACK_GUARDS {
         let g = layout.stack_guards[i];
         if base < g + STACK_GUARD_SIZE && g < end {
             return false;
@@ -1030,7 +1052,7 @@ const L2_BLOCK_SIZE: u64 = 1 << 21;
 /// granularity: a block is uniform unless a boundary falls strictly inside it.
 /// (Four since `v0.36.36`, which made the origin a boundary: the block holding
 /// it is half unmapped; twelve since PR #904 added the guard pages.)
-const IMAGE_BOUNDARY_COUNT: usize = 4 + 2 * STACK_GUARD_COUNT;
+const IMAGE_BOUNDARY_COUNT: usize = 4 + 2 * IMAGE_STACK_GUARDS;
 
 /// The L1 index of the gigabyte holding the device window.
 const DEVICE_GIB: usize = (DEVICE_WINDOW_BASE / L1_BLOCK_SIZE) as usize;
@@ -1195,7 +1217,7 @@ impl BootPageTables {
                         layout.stack_guards[0],
                         layout.stack_guards[1],
                         SECONDARY_STACK_STRIDE,
-                        (STACK_GUARD_COUNT - 1) as u64,
+                        (IMAGE_STACK_GUARDS - 1) as u64,
                         CONSOLE_HOLE,
                         base_pa,
                         table as u64,
@@ -1942,6 +1964,275 @@ pub fn install_exerciser_window(l2_table_pa: u64) -> Result<(), ExerciserWindowR
     outcome
 }
 
+// ---------------------------------------------------------------------------
+// The per-core range (the Lean-linked image)
+// ---------------------------------------------------------------------------
+
+#[cfg(all(feature = "hw_target", target_os = "none"))]
+extern "C" {
+    /// The distance between consecutive cores' slots. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_stride(block_bytes: u64) -> u64;
+    /// The range's length for `cores` cores. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_range_bytes(cores: u64, block_bytes: u64, shared_bytes: u64) -> u64;
+    /// The 2 MiB blocks the range takes. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_range_blocks(cores: u64, block_bytes: u64, shared_bytes: u64) -> u64;
+    /// Where the range goes, `0` if it does not fit. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_range_base(
+        pool_base: u64,
+        image_end: u64,
+        dtb_base: u64,
+        dtb_end: u64,
+        cores: u64,
+        block_bytes: u64,
+        shared_bytes: u64,
+    ) -> u64;
+    /// Field `field` of slot `i`'s address. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_slot(base: u64, cores: u64, block_bytes: u64, i: u64, field: u64) -> u64;
+    /// The address of the range's level-3 table `t`. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_table_address(
+        base: u64,
+        cores: u64,
+        block_bytes: u64,
+        shared_bytes: u64,
+        t: u64,
+    ) -> u64;
+    /// Entry `e` of the range's level-3 table `t`. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_table_word(
+        base: u64,
+        cores: u64,
+        block_bytes: u64,
+        shared_bytes: u64,
+        t: u64,
+        e: u64,
+    ) -> u64;
+    /// The level-2 descriptor that installs table `t`. (`SeLe4n.Kernel.Architecture.PerCoreLayout`)
+    ///
+    /// # Safety
+    ///
+    /// Words in, a word out: no object, no allocation, no constant an
+    /// initializer sets (`tests/BootTranslationAudit.lean`).
+    fn lean_per_core_block_descriptor(
+        base: u64,
+        cores: u64,
+        block_bytes: u64,
+        shared_bytes: u64,
+        t: u64,
+    ) -> u64;
+}
+
+/// Print why the per-core range cannot be set up, and halt.
+#[cfg(all(feature = "hw_target", target_os = "none"))]
+fn refuse_core_range(why: &str, cores: u64) -> ! {
+    crate::kprintln!("[smp] FATAL: ", cores, " core(s): ", why, "; halting");
+    crate::gic::halt_all()
+}
+
+/// **Set up the per-core range for `cores` cores** and return how many have a
+/// block: every core the Lean kernel picked, or the boot halts.
+///
+/// The Lean kernel lays the range out (`PerCoreLayout`): where it goes, each
+/// slot's guard, stack, fault stack and core block, and the level-3 table words
+/// that describe its 2 MiB blocks in pages, so each guard page has no
+/// descriptor.  This writes what it is given:
+///
+/// 1. each secondary's block, with its entry words (`core_block::install_block`);
+/// 2. the level-3 tables, every entry;
+/// 3. the range to the point of coherency, because a secondary reads its block
+///    and runs its first instructions with its MMU off;
+/// 4. each of the range's level-2 entries, from its 2 MiB block to the table
+///    reaching its level-3 table, break-before-make: invalid, a TLB
+///    invalidation over the inner-shareable domain, then the table — with IRQs
+///    masked, on the boot core, before any other core exists;
+/// 5. the count, published (`core_block::publish_range`).
+///
+/// Refused, halting the boot: no core, more cores than GICv2's CPU interfaces,
+/// a range that does not fit below the boot table pool, a block whose current
+/// entry is not the 2 MiB block it should replace, or a Lean layout whose stack
+/// is not the one the per-PE handshake checks.
+#[cfg(all(feature = "hw_target", target_os = "none"))]
+pub fn set_up_core_range(cores: u64) -> usize {
+    if cores == 0 {
+        refuse_core_range("the kernel picked no core", cores);
+    }
+    if cores > crate::smp::GIC_INTERFACE_LIMIT as u64 {
+        refuse_core_range("more cores than GICv2 has CPU interfaces", cores);
+    }
+    if cores == 1 {
+        return 1;
+    }
+    extern "C" {
+        static __dtb_window_start: u8;
+        static __dtb_window_end: u8;
+    }
+    let dtb_base = &raw const __dtb_window_start as u64;
+    let dtb_end = &raw const __dtb_window_end as u64;
+    let block_bytes = core::mem::size_of::<crate::core_block::CoreBlock>() as u64;
+    let shared = 0;
+    // SAFETY: each `lean_per_core_*` is a Lean export over machine words: no
+    // object, no allocation, no constant an initializer sets
+    // (`tests/BootTranslationAudit.lean`), so it is a plain call into
+    // arithmetic.
+    let (base, bytes, blocks, stride) = unsafe {
+        let base = lean_per_core_range_base(
+            BOOT_TABLE_POOL_BASE,
+            dtb_end,
+            dtb_base,
+            dtb_end,
+            cores,
+            block_bytes,
+            shared,
+        );
+        (
+            base,
+            lean_per_core_range_bytes(cores, block_bytes, shared),
+            lean_per_core_range_blocks(cores, block_bytes, shared),
+            lean_per_core_stride(block_bytes),
+        )
+    };
+    if base == 0 || bytes == 0 || blocks == 0 {
+        refuse_core_range(
+            "the per-core range does not fit below the boot table pool",
+            cores,
+        );
+    }
+    let slot = |i: u64, field: u64| {
+        // SAFETY: as above, a plain call into arithmetic.
+        unsafe { lean_per_core_slot(base, cores, block_bytes, i, field) }
+    };
+    if slot(1, 1) - slot(1, 0) - STACK_GUARD_SIZE != crate::core_block::CORE_STACK_BYTES as u64 {
+        refuse_core_range("the Lean slot's stack is not the HAL's", cores);
+    }
+    // The level-2 entries the range replaces: each must be the 2 MiB block of
+    // its own address, as the boot map left it.
+    let l2_index = |t: u64| (((base + t * L2_BLOCK_SIZE) % L1_BLOCK_SIZE) / L2_BLOCK_SIZE) as usize;
+    let saved = crate::interrupts::disable_interrupts();
+    // SAFETY: the boot core with IRQs masked, before any other core exists,
+    // is the one writer `with_inner_mut` requires; reading the entries
+    // forms no access the walker races.
+    let replaceable = unsafe {
+        BOOT_TABLES.with_inner_mut(|tables| {
+            (0..blocks).all(|t| {
+                let entry = core::ptr::read_volatile(&raw const tables.l2_ram[l2_index(t)]);
+                entry & 0b11 == 0b01 && entry & 0x0000_FFFF_FFE0_0000 == base + t * L2_BLOCK_SIZE
+            })
+        })
+    };
+    if !replaceable {
+        crate::interrupts::restore_interrupts(saved);
+        refuse_core_range(
+            "the range's blocks are not the boot map's 2 MiB blocks",
+            cores,
+        );
+    }
+    for core in 1..cores {
+        // SAFETY: slot `core`'s block lies in the range, which is mapped kernel
+        // memory nothing refers to yet (no core has been started and the
+        // count is not yet published), and is 64-byte aligned (each slot
+        // starts on a page, and the block on a page within it).
+        unsafe {
+            crate::core_block::install_block(
+                core,
+                slot(core, 3) as usize,
+                slot(core, 1),
+                slot(core, 2),
+            );
+        }
+    }
+    for t in 0..blocks {
+        // SAFETY: as above, a plain call into arithmetic.
+        let table = unsafe { lean_per_core_table_address(base, cores, block_bytes, shared, t) };
+        for e in 0..TABLE_ENTRIES as u64 {
+            // SAFETY: the export is arithmetic; `table` is a page of the
+            // range, which nothing else refers to, and `e` is inside it.
+            unsafe {
+                let word = lean_per_core_table_word(base, cores, block_bytes, shared, t, e);
+                core::ptr::write_volatile((table as *mut u64).add(e as usize), word);
+            }
+        }
+    }
+    crate::cache::clean_invalidate_data_range_poc(base, bytes);
+    // SAFETY: as for the check above; each entry goes invalid, then every
+    // PE's translation of it is invalidated, then the table descriptor is
+    // written: break-before-make (ARM ARM D8.14), with nothing reading the
+    // range's memory meanwhile.
+    unsafe {
+        BOOT_TABLES.with_inner_mut(|tables| {
+            for t in 0..blocks {
+                let entry = &raw mut tables.l2_ram[l2_index(t)];
+                core::ptr::write_volatile(entry, 0);
+                barriers::dsb_ish();
+                crate::tlb::tlbi_vmalle1is();
+                let descriptor =
+                    lean_per_core_block_descriptor(base, cores, block_bytes, shared, t);
+                core::ptr::write_volatile(entry, descriptor);
+            }
+        });
+        // A secondary walks with its data cache off: the tables go to memory.
+        crate::cache::clean_pagetable_range(BOOT_TABLES.pa(), PageTableCell::size());
+    }
+    barriers::dsb_ish();
+    barriers::isb();
+    crate::interrupts::restore_interrupts(saved);
+    crate::core_block::publish_range(
+        base as usize,
+        bytes as usize,
+        slot(1, 3) as usize,
+        stride as usize,
+        cores as usize,
+    );
+    crate::cache::clean_data_range_poc(
+        &raw const crate::core_block::CORE_RANGE as u64,
+        core::mem::size_of::<crate::core_block::RangeRecord>() as u64,
+    );
+    crate::kprintln!(
+        "[smp] per-core range for ",
+        cores,
+        " core(s): ",
+        crate::uart::hex(base),
+        "..",
+        crate::uart::hex(base + bytes),
+        " (",
+        blocks,
+        " block(s))"
+    );
+    cores as usize
+}
+
 /// Set TTBR0/TTBR1 and enable the MMU — AK5-D/AK5-C/AK5-E.3 full sequence.
 ///
 /// # SAFETY preconditions
@@ -2132,16 +2423,22 @@ fn image_layout() -> ImageLayout {
             static __text_end: u8;
             static __rodata_end: u8;
             static __stack_guard: u8;
+            #[cfg(not(all(feature = "hw_target", target_os = "none")))]
             static __smp_secondary_stacks_bottom: u8;
         }
+        #[cfg(not(all(feature = "hw_target", target_os = "none")))]
+        let stack_guards = stack_guards_for(
+            &raw const __stack_guard as u64,
+            &raw const __smp_secondary_stacks_bottom as u64,
+        );
+        // The boot guard alone: `IMAGE_STACK_GUARDS` reads no other entry.
+        #[cfg(all(feature = "hw_target", target_os = "none"))]
+        let stack_guards = [&raw const __stack_guard as u64, 0, 0, 0];
         ImageLayout {
             text_start: &raw const _start as u64,
             text_end: &raw const __text_end as u64,
             rodata_end: &raw const __rodata_end as u64,
-            stack_guards: stack_guards_for(
-                &raw const __stack_guard as u64,
-                &raw const __smp_secondary_stacks_bottom as u64,
-            ),
+            stack_guards,
         }
     }
     #[cfg(not(target_arch = "aarch64"))]

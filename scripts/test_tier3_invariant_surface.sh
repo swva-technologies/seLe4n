@@ -4540,15 +4540,16 @@ run_check "INVARIANT" rg -n '^theorem threadRetirable_currentNowhere($|[ ({:\[\]
 run_check "INVARIANT" rg -n -U '@\[extern "ffi_stall_if_changed"\]\nopaque ffiStallIfChanged ' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n -U 'pub extern "C" fn ffi_stall_if_changed\(\n    core_id: u64,\n    committed_code: u64,\n\)' rust/sele4n-hal/src/ffi.rs
 run_check "INVARIANT" rg -n -U 'let _ticket = acquire_kernel_entry\(core_id\);\n([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::clear_stall_request\(core_id\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?    let out = f\(\);' rust/sele4n-hal/src/kernel_entry.rs
-# The remote stall waits for the remote save: every locked entry advances its
-# core's save epoch after its body and before the release, the stall records
-# each stalled core's next epoch under the lock, and the exit gate waits on
-# those epochs before anything else it does, halting if the wait times out.
+# The remote stall waits for the remote save: every locked entry takes the next
+# entry number and records it as its core's after its body and before the
+# release, the stall records the number each stalled core must reach under the
+# lock, and the exit gate waits on those numbers before anything else it does,
+# halting if the wait times out.
 run_check "INVARIANT" rg -n -U '    let out = f\(\);\n(    #\[cfg\(all\(feature = "smp_exercisers", feature = "hw_target"\)\)\]\n    state_exclusive::check\(core_id\);\n)?([ \t]*(//[^\n]*)?\n)*    crate::remote_stall::note_locked_entry\(core_id\);\n    release_kernel_entry\(\);\n    out\n\}' rust/sele4n-hal/src/kernel_entry.rs
-run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in\(epochs: &CoreEpochs, core: usize\) \{\n    if let Some\(epoch\) = epochs\.get\(core\) \{\n        epoch\.fetch_add\(1, Ordering::Release\);' rust/sele4n-hal/src/remote_stall.rs
+run_check "INVARIANT" rg -n -U 'pub fn note_locked_entry_in<T: CoreTable<AtomicU64> \+ \?Sized>\(\n    words: SaveWords<.\_, T>,\n    core: usize,\n\) \{\n    let Some\(served\) = words\.served_at\.get\(core\) else \{\n        return;\n    \};\n    let number = words\.locked\.load\(Ordering::Relaxed\)\.wrapping_add\(1\);\n    words\.locked\.store\(number, Ordering::Relaxed\);\n    served\.store\(number, Ordering::Release\);' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::StallOutcome::Left\n        \) \{\n            crate::remote_stall::record_pending_save\(executing as usize, core_id as usize\);' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_RESTORED\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        &crate::remote_stall::SAVE_EPOCH,\n        &crate::remote_stall::PENDING_SAVES,\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n -U '    loop \{\n([ \t]*(//[^\n]*)?\n)*        if requested\n            \.get\(core\)\n            \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n        \{\n            serve_request\(core\);\n        \}\n        if saves_met\(epochs, row\) \{' rust/sele4n-hal/src/remote_stall.rs
+run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_RESTORED\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        crate::remote_stall::save_words\(\),\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '    loop \{\n([ \t]*(//[^\n]*)?\n)*        if requested\n            \.get\(core\)\n            \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n        \{\n            serve_request\(core\);\n        \}\n        if saves_met\(words, core, owed\) \{' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_remote_stall.sh
 run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem stallsOn_of_taken($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
@@ -7085,10 +7086,10 @@ run_check "INVARIANT" rg -U -n '^    #\[cfg\(feature = "hw_target"\)\]\n    crat
 # serve the kernel — Lean-ready AND IRQ-ready — within the bounded window.
 # IRQ-readiness alone is satisfied by a PE whose gated seams are still dormant.
 # The v0.36.2 audit: the production form delegates to `core_serves_in` over the
-# shared flags and the live Lean-readiness mask, and the conjunction is stated
+# shared flags and the per-core Lean-readiness flags, and the conjunction is stated
 # once, on values a test owns (`serving_is_the_conjunction_of_irq_and_lean_readiness`).
-run_check "INVARIANT" rg -U -n '^pub fn core_serves\(c: usize\) -> bool \{\n    core_serves_in\(&CORE_IRQ_READY, crate::lean_ready::ready_mask\(\), c\)\n\}$' rust/sele4n-hal/src/smp.rs
-run_check "INVARIANT" rg -U -n '^pub fn core_serves_in\(irq_ready: &\[AtomicBool\], lean_ready_mask: u8, c: usize\) -> bool \{\n    c < irq_ready\.len\(\)\n        && irq_ready\[c\]\.load\(Ordering::Acquire\)\n        && crate::lean_ready::mask_marks\(lean_ready_mask, c\)$' rust/sele4n-hal/src/smp.rs
+run_check "INVARIANT" rg -U -n '^pub fn core_serves\(c: usize\) -> bool \{\n    core_serves_in\(&CORE_IRQ_READY, &crate::lean_ready::LEAN_READY, c\)\n\}$' rust/sele4n-hal/src/smp.rs
+run_check "INVARIANT" rg -U -n '^pub fn core_serves_in\(\n    irq_ready: &\(impl CoreTable<AtomicBool> \+ \?Sized\),\n    lean_ready: &\(impl CoreTable<crate::lean_ready::CoreState> \+ \?Sized\),\n    c: usize,\n\) -> bool \{\n    irq_ready\.get\(c\)\.is_some_and\(\|f\| f\.load\(Ordering::Acquire\)\)\n        && lean_ready\n            \.get\(c\)\n            \.is_some_and\(crate::lean_ready::CoreState::is_ready\)$' rust/sele4n-hal/src/smp.rs
 run_check "INVARIANT" rg -n '^    fn serving_is_the_conjunction_of_irq_and_lean_readiness\(\)' rust/sele4n-hal/src/smp.rs
 run_negative_check "INVARIANT" rg -n 'irq_ready_core_count_within' rust/sele4n-hal/src/
 # PR #845 review (P2): page alignment is enforced at the mapping boundary, not
@@ -9281,7 +9282,8 @@ run_check "INVARIANT" rg -n -U '^\.balign 128\n    msr spsel, #0\n    b   __el1_
 run_check "INVARIANT" rg -n -U '^__el0_sync_entry:\n    save_context\n    set_fault_stack\n    bl      handle_synchronous_exception$' rust/sele4n-hal/src/trap.S
 run_check "INVARIANT" rg -n -U '^__el0_irq_entry:\n    save_context\n    set_fault_stack\n    bl      handle_irq_per_core$' rust/sele4n-hal/src/trap.S
 run_check "INVARIANT" rg -n -U '^        if layout\.in_stack_guard\(addr\) \{\n[ \t]*\n            BootMapping::Unmapped$' rust/sele4n-hal/src/mmu.rs
-run_check "INVARIANT" rg -n '^    lsl     x1, x1, #17[ \t]*$' rust/sele4n-hal/src/boot.S
+run_check "INVARIANT" rg -n -U '^    ldr     x2, \[x0, #16\]\n(([ \t]*//[^\n]*)?\n)*    and     x2, x2, #~0xF\n    mov     sp, x2$' rust/sele4n-hal/src/boot.S
+run_check "INVARIANT" rg -n '^    if slot\(1, 1\) - slot\(1, 0\) - STACK_GUARD_SIZE != crate::core_block::CORE_STACK_BYTES as u64 \{$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^        frame\.sp_el0 = idle\.sp_el0;$' rust/sele4n-hal/src/trap.rs
 # PR #904 (v0.36.41): the boot-entry contract refuses a configuration argument
 # whose project closure is compiled to something other than its kernel term.
@@ -9377,12 +9379,13 @@ run_check "INVARIANT" rg -n '^board_qemu_virt = \[\]$' rust/sele4n-hal/Cargo.tom
 run_check "INVARIANT" rg -n '^pub const KERNEL_RESERVED_BASE: u64 = crate::board::BOARD\.ram_base;$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^    tables\.l1\[RAM_GIB\] = table_descriptor\(base_pa, L2_RAM_TABLE\);$' rust/sele4n-hal/src/mmu.rs
 run_negative_check "INVARIANT" rg -n 'tables\.l1\[0\] = table_descriptor' rust/sele4n-hal/src/mmu.rs
-# The `virt` link script is derived from `link.ld`: three board lines rewritten
-# from `board.rs`, nothing else, and both images refused unless `link.ld`
-# states `RPI5`'s.
+# The derived link script comes from `link.ld`: the three board lines rewritten
+# from `board.rs` for `virt`, the two stack-slot counts for the Lean-linked
+# image, nothing else, and every image refused unless `link.ld` states
+# `RPI5`'s lines and the fixed build's counts.
 run_check "INVARIANT" rg -n '^fn board_link_script\(manifest_dir: &str\) -> String \{$' rust/sele4n-hal/build.rs
 run_check "INVARIANT" rg -n -U '^fn board_link_script\(manifest_dir: &str\) -> String \{[^\n]*(\n([ \t][^\n]*)?)*?\n    let \(rpi5_base, rpi5_end\) = board_ram_extent\(&board_rs, "RPI5"\);' rust/sele4n-hal/build.rs
-run_check "INVARIANT" rg -n -U '^fn board_link_script\(manifest_dir: &str\) -> String \{[^\n]*(\n([ \t][^\n]*)?)*?\n +Some\(i\) => virt\[i\]\.clone\(\),\n +None => l\.to_string\(\),' rust/sele4n-hal/build.rs
+run_check "INVARIANT" rg -n -U '^fn board_link_script\(manifest_dir: &str\) -> String \{[^\n]*(\n([ \t][^\n]*)?)*?\n +Some\(i\) => wanted\[i\]\.clone\(\),\n +None => l\.to_string\(\),' rust/sele4n-hal/build.rs
 # `_start` begins with the arm64 Image header, pinned word for word, and both
 # prologue scanners start `_start`'s contract after it.
 run_check "INVARIANT" rg -n '^const IMAGE_HEADER: \[&str; 10\] = \[$' rust/sele4n-hal/build.rs
@@ -19213,7 +19216,7 @@ run_check "INVARIANT" rg -n '^    crate::registers::write_tcr_el1\(tcr_el1_value
 run_check "INVARIANT" rg -n 'lean_boot_map_scalar\("physicalAddressWidth"\)' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n 'crate::mmu::lean_boot_map_scalar\("declaredCores"\)' rust/sele4n-hal/src/boot.rs
 run_negative_check "INVARIANT" rg -n 'write_tcr_el1\(TCR_VALUE\)|0b100 << 32|1usize << 44' rust/sele4n-hal/src/mmu.rs
-run_negative_check "INVARIANT" rg -n 'LEAN_DECLARED_CORE_COUNT, 4,' rust/sele4n-hal/src/boot.rs
+run_negative_check "INVARIANT" rg -n 'lean_declared_core_count, 4,' rust/sele4n-hal/src/boot.rs
 run_negative_check "INVARIANT" rg -n 'physicalAddressWidth := 44' SeLe4n/ tests/
 run_negative_check "INVARIANT" rg -n -i '0xFE20_?1000|0xFF84_?[12]000|0xFE00_?0000|0xFF85_?0000' SeLe4n/Platform/RPi5/Board.lean rust/sele4n-hal/src/uart.rs rust/sele4n-hal/src/gic.rs rust/sele4n-hal/src/boot.rs rust/sele4n-hal/link.ld
 run_negative_check "INVARIANT" rg -n '^(noncomputable )?def peripheralBaseLow' SeLe4n/

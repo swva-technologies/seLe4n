@@ -55,13 +55,13 @@ pub struct BoardMap {
     /// (`tests/fixtures/boot_map.expected`'s `gicIntIds` line).
     pub gic_intid_count: u32,
     /// The `MPIDR_EL1` affinity of each secondary PE, in the order the boot
-    /// starts them (`smp::SECONDARY_MPIDR_TABLE`): PSCI `CPU_ON`'s
+    /// starts them (`smp::bring_up_secondaries_with_limit_inner`): PSCI `CPU_ON`'s
     /// `target_cpu`, which is the affinity fields alone (Aff3 in bits
     /// [39:32], Aff2..Aff0 in [23:0]; PSCI v1.1 §5.1.4), and the `reg` of the
     /// board device tree's `/cpus/cpu@…` node for that PE.  The boot PE is
     /// the one whose affinity is zero (`boot.S`'s `MPIDR_CORE_ID_MASK` test),
     /// so no entry is zero.
-    pub secondary_mpidrs: [u64; crate::smp::MAX_SECONDARY_CORES],
+    pub secondary_mpidrs: [u64; crate::core_block::FIXED_CORES - 1],
     /// Two shared peripheral interrupts the board wires to no device: INTIDs
     /// the kernel serves (below `gic_intid_count`) that no peripheral
     /// raises, so a line raised by software at the distributor is the only
@@ -185,7 +185,7 @@ const MPIDR_AFFINITY_BITS: u64 = 0xFF_00FF_FFFF;
 
 /// Every secondary names a PE by its affinity alone, none is the boot PE (the
 /// zero affinity), and no two name the same PE.
-const fn secondary_mpidrs_well_formed(m: &[u64; crate::smp::MAX_SECONDARY_CORES]) -> bool {
+const fn secondary_mpidrs_well_formed(m: &[u64; crate::core_block::FIXED_CORES - 1]) -> bool {
     let mut i = 0;
     while i < m.len() {
         if m[i] == 0 || m[i] & !MPIDR_AFFINITY_BITS != 0 {

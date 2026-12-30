@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.19` (`lakefile.toml`) |
+| **Package version** | `0.38.24` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -483,6 +483,29 @@ no size.
   builder remains for the HAL-only image, which links no Lean, and as the
   boot-table oracle's other half (`scripts/test_boot_table_oracle.sh`), which
   holds the two equal word for word on both boards.
+- **The Lean-linked image starts the cores the Lean kernel picks, and sizes
+  their storage at boot** (v0.38.24).  Every per-core datum of the HAL is a
+  field of one 64-byte-aligned core block (`rust/sele4n-hal/src/core_block.rs`),
+  which `TPIDR_EL1` addresses; a module reads its field through a
+  `PerCore<T>` table, so no per-core array has a fixed length.  The boot core's
+  block is in the image.  In boot Phase 6 the boot core asks the board for its
+  chosen cores (`lean_core_count_<board>`, `lean_core_mpidr_<board>`), then
+  sets up the per-core range for them (`mmu::set_up_core_range`): whole 2 MiB
+  blocks just below the boot table pool, one slot per secondary of an
+  unmapped guard page, a stack, a fault stack and the block, laid out by
+  `SeLe4n.Kernel.Architecture.PerCoreLayout`, whose exports are words in and a
+  word out (`tests/BootTranslationAudit.lean` audits them as it audits the
+  boot tables).  The range's level-3 tables are its own last pages, installed
+  break-before-make over the boot map's 2 MiB entries, which must be the
+  blocks of their own addresses.  Each core is started with its block's
+  address as the PSCI context; `boot.S::secondary_entry` takes its stacks and
+  `TPIDR_EL1` from the block only once the address is inside the published
+  range, at a block's alignment and carrying its own address.  A chosen core
+  whose `CPU_ON` is refused halts the boot naming its cpu node, and so does a
+  core whose GIC CPU interface number another core holds or GICv2's eight
+  targets cannot name; nothing is renumbered.  More than eight cores is
+  refused (the GICv2 limit).  The build without the Lean kernel keeps its
+  four fixed blocks in the image.
 - **Cache maintenance.**  `is_boot_cacheable_range` is `[IMAGE_ORIGIN, KERNEL_RESERVED_END)`
   together with the RAM BP4.6 maps after the verified parse (§6.2.12).  An
   operand outside that union fails closed.
@@ -2027,7 +2050,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `affinity_info`, `system_off`, `system_reset`, `psci_version`,
    `migrate_info_type`).  WS-SM Phase SM1.B (closes SMP-M4) populates
    the per-CPU data block (`PerCpuData` in
-   `rust/sele4n-hal/src/per_cpu.rs`) and exposes
+   `rust/sele4n-hal/src/per_cpu.rs`, the first field of each core's block
+   since v0.38.24) and exposes
    `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
    same word in place through the AArch64 primitive
    `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as

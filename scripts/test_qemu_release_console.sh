@@ -20,7 +20,7 @@
 #   * the serial log is empty: not one byte, boot included;
 #   * the fatal record (`sele4n_fatal_record`, `rust/sele4n-hal/src/fatal.rs`)
 #     holds no record and no claim, so no core stopped;
-#   * every PE has taken interrupts (`PER_CPU_STATS[i].irq_count`), so the
+#   * every PE has taken interrupts (its core block's `stats.irq_count`), so the
 #     kernel booted and is running its scheduler on all four, silently.
 #
 # Exit codes:
@@ -64,14 +64,15 @@ image_symbol() {
 
 # monitor_read SOCKET OUT CMD...: run each human monitor command through QMP
 # (`human-monitor-command`, so no line editor echoes into the answer), the
-# answers written to OUT, then quit QEMU.
+# answers written to OUT, then quit QEMU — unless MONITOR_KEEP=1, which leaves
+# it running for a further read.
 monitor_read() {
     local socket="$1" out="$2"
     shift 2
-    python3 -I - "${socket}" "${out}" "$@" <<'PY'
+    python3 -I - "${socket}" "${out}" "${MONITOR_KEEP:-0}" "$@" <<'PY'
 import json, socket, sys, time
 
-path, out, commands = sys.argv[1], sys.argv[2], sys.argv[3:]
+path, out, keep, commands = sys.argv[1], sys.argv[2], sys.argv[3] == "1", sys.argv[4:]
 deadline = time.monotonic() + 10
 while True:
     try:
@@ -108,8 +109,9 @@ def execute(name, arguments=None):
 json.loads(stream.readline())  # the greeting
 execute("qmp_capabilities")
 text = [execute("human-monitor-command", {"command-line": c}) for c in commands]
-stream.write(b'{"execute": "quit"}\n')
-stream.flush()
+if not keep:
+    stream.write(b'{"execute": "quit"}\n')
+    stream.flush()
 conn.close()
 with open(out, "w") as f:
     f.write("\n".join(text))
@@ -125,29 +127,51 @@ words() {
 
 # release_boot LABEL MACHINE: boot the release image on MACHINE and read it.
 release_boot() {
-    local label="$1" machine="$2" log socket out record stats
+    local label="$1" machine="$2" log socket out first record core0 range offset
     qemu_temp_file log qemu_release_log
     qemu_temp_file out qemu_release_monitor
+    qemu_temp_file first qemu_release_monitor_range
     socket="${log}.monitor"
     QEMU_TEMP_FILES+=("${socket}")
     record=$(image_symbol sele4n_fatal_record)
-    stats=$(image_symbol PER_CPU_STATS)
+    core0=$(image_symbol CORE0)
+    range=$(image_symbol CORE_RANGE)
+    offset=$(image_symbol CORE_BLOCK_STATS_OFFSET)
     log_section "TRACE" "RUN: ${label} — -machine ${machine} (${WINDOW}s, then the monitor)"
     qemu_run "${label}" "${log}" "${machine}" "${CORES}" "$((WINDOW + 30))" "" 0 \
         -icount "shift=0,sleep=off" -qmp "unix:${socket},server=on,wait=off" &
     local runner=$!
     sleep "${WINDOW}"
     # The record area: `current` (16 words), `previous` (16 words), `claim`.
-    # The stats: one 64-byte slot (8 words) per core, `irq_count` first.
-    if ! monitor_read "${socket}" "${out}" "xp /33gx ${record}" "xp /$((CORES * 8))gx ${stats}"; then
+    # Then the core range record (`core_block::RangeRecord`: base, bytes, core
+    # 1's block, stride), which places every secondary's block, and where a
+    # block's counters sit in it (`core_block::CORE_BLOCK_STATS_OFFSET`): 8
+    # words, `irq_count` first.
+    local head=() blocks=() reads=() c
+    if ! MONITOR_KEEP=1 monitor_read "${socket}" "${first}" "xp /33gx ${record}" "xp /4gx ${range}" "xp /1gx ${offset}"; then
+        record_failure "TRACE" "${label}: the QEMU monitor could not be read through QMP"
+        PASS=false
+    fi
+    mapfile -t head < <(words "${first}")
+    if [[ "${#head[@]}" -eq 38 ]]; then
+        blocks=("${core0}")
+        for ((c = 1; c < CORES; c++)); do
+            blocks+=("$(printf '0x%x' $((head[35] + (c - 1) * head[36])))")
+        done
+    fi
+    for c in "${blocks[@]}"; do
+        reads+=("xp /8gx $(printf '0x%x' $((c + head[37])))")
+    done
+    if ! monitor_read "${socket}" "${out}" "${reads[@]}"; then
         record_failure "TRACE" "${label}: the QEMU monitor could not be read through QMP"
         PASS=false
     fi
     wait "${runner}" || true
     local all=() nonzero=0 core irq
     mapfile -t all < <(words "${out}")
-    if [[ "${#all[@]}" -ne $((33 + CORES * 8)) ]]; then
-        record_failure "TRACE" "${label}: the monitor returned ${#all[@]} words, not $((33 + CORES * 8)): $(head -c 600 "${out}")"
+    all=("${head[@]:0:33}" "${all[@]}")
+    if [[ "${#head[@]}" -ne 38 || "${#all[@]}" -ne $((33 + CORES * 8)) ]]; then
+        record_failure "TRACE" "${label}: the monitor returned ${#head[@]} and ${#all[@]} words, not 38 and $((33 + CORES * 8)): $(head -c 600 "${first}") $(head -c 600 "${out}")"
         PASS=false
         return
     fi

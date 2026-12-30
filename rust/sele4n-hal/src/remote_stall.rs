@@ -12,14 +12,14 @@
 //! EL0.  Every committing entry therefore checks, after its commit, each other
 //! core against the committed state (`Concurrency.stallChangedCores` on the
 //! Lean side, [`stall_if_changed_in`] here), waits for any core it changed to
-//! leave user mode, and records that core's save epoch; the core then returns
-//! to EL0 only once each such core has completed a locked entry after the
-//! record ([`await_remote_saves_in`], run by the user-exit gate).  That entry
+//! leave user mode, and records that it waits on that core's save; the core
+//! then returns to EL0 only once each such core has completed a locked entry
+//! after its own ([`await_remote_saves_in`], run by the user-exit gate).  That entry
 //! saves the thread's live registers into its TCB
 //! (`Architecture.saveVacatedFrameOnCore`), so the change returns only after
 //! the remote save.
 //!
-//! ## The flags and the epochs
+//! ## The flags and the sequence numbers
 //!
 //! Per core, one `AtomicBool` each:
 //!
@@ -33,16 +33,31 @@
 //!   kernel entry under the same lock ([`clear_stall_request`]), whose
 //!   decision then reads the committed state.
 //!
-//! Per core, one `AtomicU64`:
+//! Every locked entry takes the next number of one global sequence,
+//! [`LOCKED_ENTRIES`], inside the kernel-entry lock, after its commit and
+//! before the release ([`note_locked_entry_in`]); the lock orders the numbers
+//! as it orders the entries.  Per core, three `AtomicU64`, so the record costs
+//! three words a core and one in all, whatever the core count:
 //!
-//! - [`SAVE_EPOCH`]: how many locked entries the core has completed.  Advanced
-//!   by the core's own entry inside the kernel-entry lock, after its commit
-//!   and before the release ([`note_locked_entry_in`]); the commit's first
-//!   stage is the save of the frame the core trapped with.
+//! - [`SERVED_AT`]: the number of the core's last locked entry, stored with
+//!   `Release` after the commit, whose first stage is the save of the frame
+//!   the core trapped with.
+//! - [`REQUESTED_AT`]: the highest number of a locked entry that recorded a
+//!   wait on the core's save.  Raised under the lock; never lowered.
+//! - [`OWED_AT`]: the number of the core's own entry that recorded a wait on
+//!   some other core's save, or `0` for none.  Written and read only by the
+//!   core.
 //!
-//! Per initiator and target, one `AtomicU64` of [`PENDING_SAVES`]: `0`, or the
-//! target's epoch the initiator sampled under the lock, plus one.  Written and
-//! read only by the initiator.
+//! An initiator whose entry `s` recorded a wait waits, outside the lock, for
+//! every other core `t` with `REQUESTED_AT[t] ≥ s` to reach
+//! `SERVED_AT[t] > s`: a locked entry of `t` after its own.  It does not
+//! record which targets were its own, so it also waits on a core an entry
+//! after `s` requested — which that request's initiator waits on too, and
+//! which `t` serves — and never on one only an entry before `s` requested.
+//! Two initiators that request one target are ordered by the lock and both end
+//! on its first entry after the later of the two; a target that is itself
+//! waiting serves its own request first ([`await_remote_saves_in`]); 64 bits
+//! of entries do not wrap in the life of a machine.
 //!
 //! ## Why the leave is sound
 //!
@@ -65,9 +80,10 @@
 //!
 //! ## Why the save is sound
 //!
-//! The target's epoch moves only inside its locked entries, so the value the
-//! initiator samples under the lock is the count of entries the target
-//! completed before the commit.  The target's next locked entry after it
+//! The target's served number moves only inside its locked entries, and every
+//! entry of the target after the initiator's takes a higher number than the
+//! initiator's, so the first served number past the initiator's is the
+//! target's first locked entry after the commit.  That entry
 //! decides on the committed state, in which the thread is no longer current
 //! there and is recorded as the target's resident thread
 //! (`MachineState.residentOnCore`).  Every way the target reaches that entry
@@ -75,8 +91,9 @@
 //! trap), or the exit gate's refusal, which runs the reschedule with the frame
 //! it was about to resume — the thread's restore target, its saved context.
 //! The entry's first stage saves that frame into the resident thread's TCB.
-//! So once the epoch has moved past the sample, the thread's registers are in
-//! its TCB.  The wait runs **outside** the lock, after the initiator's entry
+//! So once the served number has passed the initiator's, the thread's
+//! registers are in its TCB: the target's `Release` store follows the save,
+//! and the waiter's `Acquire` load sees it.  The wait runs **outside** the lock, after the initiator's entry
 //! has returned in full, so each entry stays one atomic transition: no other
 //! core's commit interleaves with the initiator's post-commit steps (the
 //! shootdown, the FP/SIMD release, the restore, the HAL record), which read
@@ -88,9 +105,9 @@
 //! spinning on the kernel-entry lock the initiator holds is not at user and
 //! is not waited on under the lock.  The save wait holds no lock, so the
 //! target's entry can take it.  Two cores that each took the other's thread
-//! wait on each other's epochs, and each serves its own request while it
+//! wait on each other's saves, and each serves its own request while it
 //! waits: a set [`STALL_REQUESTED`] makes the waiter run its own reschedule
-//! entry, which advances its epoch and ends the other's wait — seL4's lock
+//! entry, which raises its served number and ends the other's wait — seL4's lock
 //! spin, which serves the stall IPI, in this kernel's terms.  The waiter also
 //! discharges its shootdown obligation each poll, as a lock spinner does.
 //! Every wait is bounded; exhausting [`STALL_WAIT_FUEL`] means the target is
@@ -105,52 +122,125 @@
 //! that core's save on the captured frame
 //! (`Architecture.StalledFrameSave`): the thread leaves the core and its
 //! registers are in its TCB before the operation reads them, as seL4's
-//! `remoteTCBStall` heads `decodeTCBInvocation`.  The core's save epoch is
+//! `remoteTCBStall` heads `decodeTCBInvocation`.  The core's save is
 //! still waited on after the commit, as for any core a commit vacated.  An
 //! invocation that touches no registers needs no stall: every remote
 //! deschedule already goes through the vacate, the residency record and this
 //! stall.
 
+use crate::core_block::CoreTable;
+#[cfg(not(loom))]
+use crate::core_block::PerCore;
 #[cfg(not(loom))]
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 #[cfg(loom)]
 use loom::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
-/// The number of cores the stall tracks.
-pub const STALL_CORES: usize = crate::svc_dispatch::RETURN_FRAME_CORES;
+/// A fixed table of flags, one per core, the shape the tests and the loom
+/// models hand the testable forms in place of the block fields.
+pub type CoreFlags = [AtomicBool; crate::core_block::FIXED_CORES];
 
-/// One flag per core.
-pub type CoreFlags = [AtomicBool; STALL_CORES];
+/// A fixed table of words, one per core, likewise.
+pub type CoreWords = [AtomicU64; crate::core_block::FIXED_CORES];
 
-/// One save epoch per core.
-pub type CoreEpochs = [AtomicU64; STALL_CORES];
+/// **A core's stall state**, a field of its block.
+#[cfg(not(loom))]
+pub struct CoreState {
+    at_user: AtomicBool,
+    stall_requested: AtomicBool,
+    frame_kind: AtomicU64,
+    served_at: AtomicU64,
+    requested_at: AtomicU64,
+    owed_at: AtomicU64,
+}
 
-/// Per initiator, per target: `0`, or the sampled target epoch plus one.
-pub type PendingSaves = [[AtomicU64; STALL_CORES]; STALL_CORES];
+#[cfg(not(loom))]
+impl CoreState {
+    /// At no user mode, nothing requested, published, served or owed.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            at_user: AtomicBool::new(false),
+            stall_requested: AtomicBool::new(false),
+            frame_kind: AtomicU64::new(FRAME_KIND_NONE),
+            served_at: AtomicU64::new(0),
+            requested_at: AtomicU64::new(0),
+            owed_at: AtomicU64::new(0),
+        }
+    }
+}
+
+#[cfg(not(loom))]
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// Per core: the core is at EL0, or past its user-exit gate on the way there.
 #[cfg(not(loom))]
-pub static AT_USER: CoreFlags = [const { AtomicBool::new(false) }; STALL_CORES];
+pub static AT_USER: PerCore<AtomicBool> = PerCore::new(|b| &b.stall.at_user);
 
 /// Per core: a commit on another core changed what the core runs since the
 /// decision its next return to EL0 carries.
 #[cfg(not(loom))]
-pub static STALL_REQUESTED: CoreFlags = [const { AtomicBool::new(false) }; STALL_CORES];
+pub static STALL_REQUESTED: PerCore<AtomicBool> = PerCore::new(|b| &b.stall.stall_requested);
 
-/// Per core: the locked entries the core has completed.
+/// The number of the last locked entry, every core's.
 #[cfg(not(loom))]
-pub static SAVE_EPOCH: CoreEpochs = [const { AtomicU64::new(0) }; STALL_CORES];
+pub static LOCKED_ENTRIES: AtomicU64 = AtomicU64::new(0);
 
-/// Per initiator, per target: the save the initiator still waits on.
+/// Per core: the number of its last locked entry.
 #[cfg(not(loom))]
-pub static PENDING_SAVES: PendingSaves =
-    [const { [const { AtomicU64::new(0) }; STALL_CORES] }; STALL_CORES];
+pub static SERVED_AT: PerCore<AtomicU64> = PerCore::new(|b| &b.stall.served_at);
+
+/// Per core: the highest number of an entry that recorded a wait on its save.
+#[cfg(not(loom))]
+pub static REQUESTED_AT: PerCore<AtomicU64> = PerCore::new(|b| &b.stall.requested_at);
+
+/// Per core: the number of its own entry that recorded a wait, or `0`.
+#[cfg(not(loom))]
+pub static OWED_AT: PerCore<AtomicU64> = PerCore::new(|b| &b.stall.owed_at);
+
+/// **The words the save record reads and writes**: the global entry number
+/// and the three per-core tables.
+pub struct SaveWords<'a, T: CoreTable<AtomicU64> + ?Sized> {
+    /// The number of the last locked entry.
+    pub locked: &'a AtomicU64,
+    /// Per core, the number of its last locked entry.
+    pub served_at: &'a T,
+    /// Per core, the highest number of an entry that recorded a wait on it.
+    pub requested_at: &'a T,
+    /// Per core, the number of its own entry that recorded a wait, or `0`.
+    pub owed_at: &'a T,
+}
+
+impl<T: CoreTable<AtomicU64> + ?Sized> Clone for SaveWords<'_, T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T: CoreTable<AtomicU64> + ?Sized> Copy for SaveWords<'_, T> {}
+
+/// The kernel's save record.
+#[cfg(not(loom))]
+#[must_use]
+pub fn save_words() -> SaveWords<'static, PerCore<AtomicU64>> {
+    SaveWords {
+        locked: &LOCKED_ENTRIES,
+        served_at: &SERVED_AT,
+        requested_at: &REQUESTED_AT,
+        owed_at: &OWED_AT,
+    }
+}
 
 /// Per core: what the frame it has published holds (WS-SX SX74.1): one of
 /// the `FRAME_KIND_*` constants.  Written only by the core itself, before it
 /// publishes the frame and before it leaves user mode, and read by an
-/// initiator that has seen it leave ([`stall_and_capture_in`]).
-pub type FrameKinds = [AtomicU64; STALL_CORES];
+/// initiator that has seen it leave ([`stall_and_capture_in`]).  A fixed
+/// table, the shape the tests hand the testable forms.
+pub type FrameKinds = CoreWords;
 
 /// No frame published, or none captured.
 pub const FRAME_KIND_NONE: u64 = 0;
@@ -165,18 +255,31 @@ pub const FRAME_KIND_RESTORED: u64 = 3;
 
 /// Per core: what its published frame holds.
 #[cfg(not(loom))]
-pub static FRAME_KIND: FrameKinds = [const { AtomicU64::new(FRAME_KIND_NONE) }; STALL_CORES];
+pub static FRAME_KIND: PerCore<AtomicU64> = PerCore::new(|b| &b.stall.frame_kind);
 
 // The loom build's globals: loom's atomics are not `const`-constructible, so
 // the statics above do not compile under `--cfg loom`.  The loom models use their own arrays; these only keep the
 // crate's other users of the globals compiling.
+/// The kernel's save record (loom build).
+#[cfg(loom)]
+#[must_use]
+pub fn save_words() -> SaveWords<'static, CoreWords> {
+    SaveWords {
+        locked: &LOCKED_ENTRIES,
+        served_at: &SERVED_AT,
+        requested_at: &REQUESTED_AT,
+        owed_at: &OWED_AT,
+    }
+}
+
 #[cfg(loom)]
 loom::lazy_static! {
     pub static ref AT_USER: CoreFlags = core::array::from_fn(|_| AtomicBool::new(false));
     pub static ref STALL_REQUESTED: CoreFlags = core::array::from_fn(|_| AtomicBool::new(false));
-    pub static ref SAVE_EPOCH: CoreEpochs = core::array::from_fn(|_| AtomicU64::new(0));
-    pub static ref PENDING_SAVES: PendingSaves =
-        core::array::from_fn(|_| core::array::from_fn(|_| AtomicU64::new(0)));
+    pub static ref LOCKED_ENTRIES: AtomicU64 = AtomicU64::new(0);
+    pub static ref SERVED_AT: CoreWords = core::array::from_fn(|_| AtomicU64::new(0));
+    pub static ref REQUESTED_AT: CoreWords = core::array::from_fn(|_| AtomicU64::new(0));
+    pub static ref OWED_AT: CoreWords = core::array::from_fn(|_| AtomicU64::new(0));
     pub static ref FRAME_KIND: FrameKinds = core::array::from_fn(|_| AtomicU64::new(0));
 }
 
@@ -212,7 +315,7 @@ pub enum StallOutcome {
 
 /// The core's exception entry (testable form): it is no longer at user.
 #[inline]
-pub fn note_kernel_entry_in(at_user: &CoreFlags, core: usize) {
+pub fn note_kernel_entry_in(at_user: &(impl CoreTable<AtomicBool> + ?Sized), core: usize) {
     if let Some(flag) = at_user.get(core) {
         flag.store(false, Ordering::SeqCst);
     }
@@ -231,7 +334,7 @@ pub fn note_kernel_entry() {
 /// The core's kernel entry under the kernel-entry lock (testable form): its
 /// decision now reads the committed state, so a pending request is met.
 #[inline]
-pub fn clear_stall_request_in(requested: &CoreFlags, core: usize) {
+pub fn clear_stall_request_in(requested: &(impl CoreTable<AtomicBool> + ?Sized), core: usize) {
     if let Some(flag) = requested.get(core) {
         flag.store(false, Ordering::SeqCst);
     }
@@ -249,7 +352,11 @@ pub fn clear_stall_request(core: usize) {
 /// core changed what it runs: the flag is cleared again and the caller must
 /// take the reschedule before it returns.
 #[must_use]
-pub fn enter_user_in(at_user: &CoreFlags, requested: &CoreFlags, core: usize) -> bool {
+pub fn enter_user_in(
+    at_user: &(impl CoreTable<AtomicBool> + ?Sized),
+    requested: &(impl CoreTable<AtomicBool> + ?Sized),
+    core: usize,
+) -> bool {
     let (Some(user), Some(request)) = (at_user.get(core), requested.get(core)) else {
         return true;
     };
@@ -272,8 +379,8 @@ pub fn enter_user(core: usize) -> bool {
 /// whether the committed state runs on `target` something other than what
 /// `target` last decided to run; `poke` sends `target` the `.reschedule` SGI.
 pub fn stall_if_changed_in(
-    at_user: &CoreFlags,
-    requested: &CoreFlags,
+    at_user: &(impl CoreTable<AtomicBool> + ?Sized),
+    requested: &(impl CoreTable<AtomicBool> + ?Sized),
     target: usize,
     changed: bool,
     fuel: u64,
@@ -313,48 +420,58 @@ pub const fn recorded_code(recorded: u64) -> u64 {
     }
 }
 
-/// The core's locked entry has committed (testable form): advance its save
-/// epoch.  Called inside the kernel-entry lock, after the entry's commit —
-/// whose first stage saved the frame the core trapped with — and before the
-/// release, so the epoch moves only while the core holds the lock.
+/// The core's locked entry has committed (testable form): take the next
+/// entry number and publish it as the core's served number.  Called inside
+/// the kernel-entry lock, after the entry's commit — whose first stage saved
+/// the frame the core trapped with — and before the release, so the lock
+/// orders the numbers as it orders the entries.
 #[inline]
-pub fn note_locked_entry_in(epochs: &CoreEpochs, core: usize) {
-    if let Some(epoch) = epochs.get(core) {
-        epoch.fetch_add(1, Ordering::Release);
-    }
+pub fn note_locked_entry_in<T: CoreTable<AtomicU64> + ?Sized>(
+    words: SaveWords<'_, T>,
+    core: usize,
+) {
+    let Some(served) = words.served_at.get(core) else {
+        return;
+    };
+    let number = words.locked.load(Ordering::Relaxed).wrapping_add(1);
+    words.locked.store(number, Ordering::Relaxed);
+    served.store(number, Ordering::Release);
 }
 
-/// [`note_locked_entry_in`] on the global epochs, called by
+/// [`note_locked_entry_in`] on the kernel's record, called by
 /// [`crate::kernel_entry::with_kernel_entry`] before it releases the lock.
+#[cfg(not(loom))]
 #[inline]
 pub fn note_locked_entry(core: usize) {
-    note_locked_entry_in(&SAVE_EPOCH, core);
+    note_locked_entry_in(save_words(), core);
 }
 
-/// The initiator owes a wait on `target`'s save (testable form): record the
-/// target's epoch, sampled now.  Called under the kernel-entry lock, after a
-/// stall found the target changed, so the sample counts exactly the locked
-/// entries the target completed before the commit.
-pub fn record_pending_save_in(
-    epochs: &CoreEpochs,
-    pending: &PendingSaves,
+/// The initiator owes a wait on `target`'s save (testable form).  Called
+/// under the kernel-entry lock, after a stall found the target changed: the
+/// initiator's entry will take the next number, `s`, at its release; the
+/// target is marked requested at `s` at least, and the initiator owes the
+/// wait for entry `s`.
+pub fn record_pending_save_in<T: CoreTable<AtomicU64> + ?Sized>(
+    words: SaveWords<'_, T>,
     initiator: usize,
     target: usize,
 ) {
-    let (Some(row), Some(epoch)) = (pending.get(initiator), epochs.get(target)) else {
+    let (Some(owed), Some(requested)) =
+        (words.owed_at.get(initiator), words.requested_at.get(target))
+    else {
         return;
     };
-    if let Some(slot) = row.get(target) {
-        slot.store(
-            epoch.load(Ordering::Acquire).wrapping_add(1),
-            Ordering::Relaxed,
-        );
+    let number = words.locked.load(Ordering::Relaxed).wrapping_add(1);
+    if requested.load(Ordering::Relaxed) < number {
+        requested.store(number, Ordering::Relaxed);
     }
+    owed.store(number, Ordering::Relaxed);
 }
 
-/// [`record_pending_save_in`] on the global epochs and records.
+/// [`record_pending_save_in`] on the kernel's record.
+#[cfg(not(loom))]
 pub fn record_pending_save(initiator: usize, target: usize) {
-    record_pending_save_in(&SAVE_EPOCH, &PENDING_SAVES, initiator, target);
+    record_pending_save_in(save_words(), initiator, target);
 }
 
 /// What [`await_remote_saves_in`] found.
@@ -362,57 +479,57 @@ pub fn record_pending_save(initiator: usize, target: usize) {
 pub enum SaveWait {
     /// The core owed no save wait.
     NoneOwed,
-    /// Every target the core waited on has completed a locked entry since
-    /// the sample, and so has saved the thread the commit took off it.
+    /// Every core requested at or after the core's entry has completed a
+    /// locked entry since, and so has saved the thread a commit took off it.
     Saved,
     /// A target completed no locked entry within the poll budget.
     TimedOut,
 }
 
-/// Whether every save `core` waits on has happened, clearing the ones that
-/// have.  `true` when none is outstanding.
-fn saves_met(epochs: &CoreEpochs, row: &[AtomicU64; STALL_CORES]) -> bool {
-    let mut met = true;
-    for (target, slot) in row.iter().enumerate() {
-        let owed = slot.load(Ordering::Relaxed);
-        if owed == 0 {
-            continue;
-        }
-        let sampled = owed.wrapping_sub(1);
-        if epochs[target].load(Ordering::Acquire) != sampled {
-            slot.store(0, Ordering::Relaxed);
-        } else {
-            met = false;
-        }
-    }
-    met
+/// Whether every core other than `core` that an entry numbered `owed` or
+/// later requested has served an entry after `owed`.
+fn saves_met<T: CoreTable<AtomicU64> + ?Sized>(
+    words: SaveWords<'_, T>,
+    core: usize,
+    owed: u64,
+) -> bool {
+    (0..words.requested_at.len()).all(|target| {
+        target == core
+            || match (words.requested_at.get(target), words.served_at.get(target)) {
+                (Some(requested), Some(served)) => {
+                    requested.load(Ordering::Relaxed) < owed
+                        || served.load(Ordering::Acquire) > owed
+                }
+                _ => true,
+            }
+    })
 }
 
 /// The initiator's wait for the saves it owes (testable form), run outside
 /// the kernel-entry lock before the core returns to EL0 or its idle loop.
 /// While it waits it serves its own stall request (`serve_request`: run this
-/// core's reschedule entry, which advances its epoch) and its shootdown
+/// core's reschedule entry, which raises its served number) and its shootdown
 /// obligation (`serve_round`), so two cores waiting on each other, or a holder
 /// waiting on this core's acknowledgment, cannot deadlock.
-pub fn await_remote_saves_in(
-    epochs: &CoreEpochs,
-    pending: &PendingSaves,
-    requested: &CoreFlags,
+pub fn await_remote_saves_in<T: CoreTable<AtomicU64> + ?Sized>(
+    words: SaveWords<'_, T>,
+    requested: &(impl CoreTable<AtomicBool> + ?Sized),
     core: usize,
     fuel: u64,
     mut serve_request: impl FnMut(usize),
     mut serve_round: impl FnMut(usize) -> bool,
 ) -> SaveWait {
-    let Some(row) = pending.get(core) else {
+    let Some(owed_word) = words.owed_at.get(core) else {
         return SaveWait::NoneOwed;
     };
-    if row.iter().all(|slot| slot.load(Ordering::Relaxed) == 0) {
+    let owed = owed_word.load(Ordering::Relaxed);
+    if owed == 0 {
         return SaveWait::NoneOwed;
     }
     let mut remaining = fuel;
     loop {
         // The core's own request first: another core may be waiting on this
-        // core's epoch, and this core's own request is the entry it waits
+        // core's save, and this core's own request is the entry it waits
         // for, so it is served before the wait can end.
         if requested
             .get(core)
@@ -420,7 +537,8 @@ pub fn await_remote_saves_in(
         {
             serve_request(core);
         }
-        if saves_met(epochs, row) {
+        if saves_met(words, core, owed) {
+            owed_word.store(0, Ordering::Relaxed);
             return SaveWait::Saved;
         }
         if remaining == 0 {
@@ -436,7 +554,7 @@ pub fn await_remote_saves_in(
 /// before it publishes the frame, so an initiator that sees the frame
 /// published reads the kind that goes with it.
 #[inline]
-pub fn note_frame_kind_in(kinds: &FrameKinds, core: usize, kind: u64) {
+pub fn note_frame_kind_in(kinds: &(impl CoreTable<AtomicU64> + ?Sized), core: usize, kind: u64) {
     if let Some(k) = kinds.get(core) {
         k.store(kind, Ordering::Relaxed);
     }
@@ -482,9 +600,9 @@ pub enum Capture {
 /// A target spinning on the lock is not at user and is not waited on; no IPI
 /// needs answering, so the two cores cannot deadlock.
 pub fn stall_and_capture_in(
-    at_user: &CoreFlags,
-    requested: &CoreFlags,
-    kinds: &FrameKinds,
+    at_user: &(impl CoreTable<AtomicBool> + ?Sized),
+    requested: &(impl CoreTable<AtomicBool> + ?Sized),
+    kinds: &(impl CoreTable<AtomicU64> + ?Sized),
     target: usize,
     fuel: u64,
     poke: impl FnMut(usize),
@@ -514,6 +632,8 @@ mod tests {
     extern crate std;
 
     use super::*;
+
+    const STALL_CORES: usize = crate::core_block::FIXED_CORES;
 
     fn flags() -> CoreFlags {
         [const { AtomicBool::new(false) }; STALL_CORES]
@@ -612,9 +732,9 @@ mod tests {
             let user = std::sync::Arc::new(flags());
             let req = std::sync::Arc::new(flags());
             let (u2, r2) = (user.clone(), req.clone());
-            let gate = std::thread::spawn(move || enter_user_in(&u2, &r2, 1));
-            let out = stall_if_changed_in(&user, &req, 1, true, u64::MAX, |c| {
-                note_kernel_entry_in(&user, c);
+            let gate = std::thread::spawn(move || enter_user_in(&*u2, &*r2, 1));
+            let out = stall_if_changed_in(&*user, &*req, 1, true, u64::MAX, |c| {
+                note_kernel_entry_in(&*user, c);
             });
             let returned_to_user = gate.join().unwrap();
             assert!(
@@ -624,125 +744,202 @@ mod tests {
         }
     }
 
-    fn epochs() -> CoreEpochs {
-        [const { AtomicU64::new(0) }; STALL_CORES]
+    /// A fresh save record: the entry number and the three tables.
+    struct Record {
+        locked: AtomicU64,
+        served: CoreWords,
+        requested: CoreWords,
+        owed: CoreWords,
     }
 
-    fn pending() -> PendingSaves {
-        [const { [const { AtomicU64::new(0) }; STALL_CORES] }; STALL_CORES]
+    fn record() -> Record {
+        Record {
+            locked: AtomicU64::new(0),
+            served: [const { AtomicU64::new(0) }; STALL_CORES],
+            requested: [const { AtomicU64::new(0) }; STALL_CORES],
+            owed: [const { AtomicU64::new(0) }; STALL_CORES],
+        }
+    }
+
+    impl Record {
+        fn words(&self) -> SaveWords<'_, CoreWords> {
+            SaveWords {
+                locked: &self.locked,
+                served_at: &self.served,
+                requested_at: &self.requested,
+                owed_at: &self.owed,
+            }
+        }
     }
 
     #[test]
-    fn a_locked_entry_advances_its_own_epoch_only() {
-        let e = epochs();
-        note_locked_entry_in(&e, 2);
-        note_locked_entry_in(&e, 2);
-        assert_eq!(e[2].load(Ordering::SeqCst), 2);
-        assert_eq!(e[1].load(Ordering::SeqCst), 0);
-        // An out-of-range core advances nothing.
-        note_locked_entry_in(&e, STALL_CORES);
+    fn a_locked_entry_takes_the_next_number_and_serves_only_itself() {
+        let r = record();
+        note_locked_entry_in(r.words(), 2);
+        note_locked_entry_in(r.words(), 1);
+        note_locked_entry_in(r.words(), 2);
+        assert_eq!(r.locked.load(Ordering::SeqCst), 3);
+        assert_eq!(r.served[2].load(Ordering::SeqCst), 3);
+        assert_eq!(r.served[1].load(Ordering::SeqCst), 2);
+        assert_eq!(r.served[0].load(Ordering::SeqCst), 0);
+        // An out-of-range core takes no number.
+        note_locked_entry_in(r.words(), STALL_CORES);
+        assert_eq!(r.locked.load(Ordering::SeqCst), 3);
     }
 
     #[test]
     fn a_core_that_owes_nothing_does_not_wait() {
-        let (e, p, req) = (epochs(), pending(), flags());
-        let out = await_remote_saves_in(&e, &p, &req, 0, 0, |_| panic!("served"), |_| false);
+        let (r, req) = (record(), flags());
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| panic!("served"), |_| false);
         assert_eq!(out, SaveWait::NoneOwed);
     }
 
     #[test]
-    fn the_sample_counts_the_entries_before_the_commit_only() {
-        let (e, p, req) = (epochs(), pending(), flags());
+    fn entries_before_the_commit_do_not_end_the_wait() {
+        let (r, req) = (record(), flags());
         // The target completed entries before the commit: they saved nothing
         // the commit took off it, and do not end the wait.
-        note_locked_entry_in(&e, 1);
-        note_locked_entry_in(&e, 1);
-        record_pending_save_in(&e, &p, 0, 1);
-        assert_eq!(p[0][1].load(Ordering::SeqCst), 3);
-        let out = await_remote_saves_in(&e, &p, &req, 0, 4, |_| {}, |_| false);
+        note_locked_entry_in(r.words(), 1);
+        note_locked_entry_in(r.words(), 1);
+        // Core 0's entry, number 3, records the wait.
+        record_pending_save_in(r.words(), 0, 1);
+        assert_eq!(r.owed[0].load(Ordering::SeqCst), 3);
+        assert_eq!(r.requested[1].load(Ordering::SeqCst), 3);
+        note_locked_entry_in(r.words(), 0);
+        let out = await_remote_saves_in(r.words(), &req, 0, 4, |_| {}, |_| false);
         assert_eq!(out, SaveWait::TimedOut);
-        // Its next locked entry is the save.
-        note_locked_entry_in(&e, 1);
-        let out = await_remote_saves_in(&e, &p, &req, 0, 0, |_| {}, |_| false);
+        // The target's next locked entry is the save.
+        note_locked_entry_in(r.words(), 1);
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
         assert_eq!(out, SaveWait::Saved);
         // The wait is discharged once.
-        assert_eq!(p[0][1].load(Ordering::SeqCst), 0);
-        let out = await_remote_saves_in(&e, &p, &req, 0, 0, |_| {}, |_| false);
+        assert_eq!(r.owed[0].load(Ordering::SeqCst), 0);
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
         assert_eq!(out, SaveWait::NoneOwed);
     }
 
     #[test]
     fn the_wait_ends_only_when_every_target_has_saved() {
-        let (e, p, req) = (epochs(), pending(), flags());
-        record_pending_save_in(&e, &p, 0, 1);
-        record_pending_save_in(&e, &p, 0, 3);
-        note_locked_entry_in(&e, 1);
-        let out = await_remote_saves_in(&e, &p, &req, 0, 3, |_| {}, |_| false);
+        let (r, req) = (record(), flags());
+        record_pending_save_in(r.words(), 0, 1);
+        record_pending_save_in(r.words(), 0, 3);
+        note_locked_entry_in(r.words(), 0);
+        note_locked_entry_in(r.words(), 1);
+        let out = await_remote_saves_in(r.words(), &req, 0, 3, |_| {}, |_| false);
         assert_eq!(out, SaveWait::TimedOut);
-        note_locked_entry_in(&e, 3);
-        let out = await_remote_saves_in(&e, &p, &req, 0, 0, |_| {}, |_| false);
+        note_locked_entry_in(r.words(), 3);
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
+        assert_eq!(out, SaveWait::Saved);
+    }
+
+    /// Two initiators that request one target: the lock orders them, and the
+    /// target's first entry after the later one ends both waits.  The earlier
+    /// initiator also waits on a target only a later entry requested, which
+    /// is served all the same; it never waits on one only an earlier entry
+    /// requested.
+    #[test]
+    fn two_requesters_of_one_target_end_on_its_next_entry() {
+        let (r, req) = (record(), flags());
+        record_pending_save_in(r.words(), 0, 2);
+        note_locked_entry_in(r.words(), 0); // entry 1
+        record_pending_save_in(r.words(), 1, 2);
+        note_locked_entry_in(r.words(), 1); // entry 2
+        assert_eq!(r.requested[2].load(Ordering::SeqCst), 2);
+        for core in [0, 1] {
+            let out = await_remote_saves_in(r.words(), &req, core, 2, |_| {}, |_| false);
+            assert_eq!(out, SaveWait::TimedOut);
+        }
+        note_locked_entry_in(r.words(), 2); // entry 3: the target's save
+        for core in [0, 1] {
+            let out = await_remote_saves_in(r.words(), &req, core, 0, |_| {}, |_| false);
+            assert_eq!(out, SaveWait::Saved);
+        }
+        // A core requested only before an initiator's entry is not waited on.
+        record_pending_save_in(r.words(), 3, 1);
+        note_locked_entry_in(r.words(), 3); // entry 4: requests core 1 at 4
+        note_locked_entry_in(r.words(), 1); // entry 5 serves it
+        record_pending_save_in(r.words(), 0, 3);
+        note_locked_entry_in(r.words(), 0); // entry 6 owes; core 1 was requested at 4
+        note_locked_entry_in(r.words(), 3); // entry 7: core 3 saves
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
+        assert_eq!(out, SaveWait::Saved);
+    }
+
+    /// A requested number past 2^63 still orders: the comparison is on the
+    /// numbers, which grow by one an entry and never wrap in practice; the
+    /// arithmetic itself wraps rather than trapping.
+    #[test]
+    fn numbers_near_the_top_still_order() {
+        let (r, req) = (record(), flags());
+        r.locked.store(u64::MAX - 3, Ordering::SeqCst);
+        record_pending_save_in(r.words(), 0, 1);
+        note_locked_entry_in(r.words(), 0);
+        let out = await_remote_saves_in(r.words(), &req, 0, 1, |_| {}, |_| false);
+        assert_eq!(out, SaveWait::TimedOut);
+        note_locked_entry_in(r.words(), 1);
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
         assert_eq!(out, SaveWait::Saved);
     }
 
     #[test]
     fn the_waiter_serves_its_own_request_and_shootdown_obligation() {
-        let (e, p, req) = (epochs(), pending(), flags());
-        record_pending_save_in(&e, &p, 0, 1);
+        let (r, req) = (record(), flags());
+        record_pending_save_in(r.words(), 0, 1);
+        note_locked_entry_in(r.words(), 0);
         req[0].store(true, Ordering::SeqCst);
         let (mut served, mut rounds) = (0, 0);
         let out = await_remote_saves_in(
-            &e,
-            &p,
+            r.words(),
             &req,
             0,
             8,
             |c| {
                 served += 1;
                 // This core's reschedule entry: it meets its request under
-                // the lock and advances its own epoch.
+                // the lock and raises its own served number.
                 clear_stall_request_in(&req, c);
-                note_locked_entry_in(&e, c);
+                note_locked_entry_in(r.words(), c);
             },
             |_| {
                 rounds += 1;
                 // The target's entry runs while this core polls.
-                note_locked_entry_in(&e, 1);
+                note_locked_entry_in(r.words(), 1);
                 false
             },
         );
         assert_eq!(out, SaveWait::Saved);
         assert_eq!((served, rounds), (1, 1));
-        assert_eq!(e[0].load(Ordering::SeqCst), 1);
+        assert_eq!(r.served[0].load(Ordering::SeqCst), 2);
     }
 
     /// Two cores that each took the other's thread wait on each other's
-    /// epochs, outside the lock; each serves its own request, which is the
+    /// saves, outside the lock; each serves its own request, which is the
     /// entry the other waits on, so both finish.
     #[test]
     fn two_initiators_waiting_on_each_other_both_finish() {
         for _ in 0..500 {
-            let e = std::sync::Arc::new(epochs());
-            let p = std::sync::Arc::new(pending());
+            let r = std::sync::Arc::new(record());
             let req = std::sync::Arc::new(flags());
-            // Each commit, under the lock, requested the other and sampled it.
+            // Each commit, under the lock, requested the other and recorded it.
             req[1].store(true, Ordering::SeqCst);
-            record_pending_save_in(&e, &p, 0, 1);
+            record_pending_save_in(r.words(), 0, 1);
+            note_locked_entry_in(r.words(), 0);
             req[0].store(true, Ordering::SeqCst);
-            record_pending_save_in(&e, &p, 1, 0);
+            record_pending_save_in(r.words(), 1, 0);
+            note_locked_entry_in(r.words(), 1);
             let lock = std::sync::Arc::new(std::sync::Mutex::new(()));
             let run = |core: usize| {
-                let (e, p, req, lock) = (e.clone(), p.clone(), req.clone(), lock.clone());
+                let (r, req, lock) = (r.clone(), req.clone(), lock.clone());
                 std::thread::spawn(move || {
                     await_remote_saves_in(
-                        &e,
-                        &p,
-                        &req,
+                        r.words(),
+                        &*req,
                         core,
                         50_000_000,
                         |c| {
                             let _g = lock.lock().unwrap();
-                            clear_stall_request_in(&req, c);
-                            note_locked_entry_in(&e, c);
+                            clear_stall_request_in(&*req, c);
+                            note_locked_entry_in(r.words(), c);
                         },
                         |_| false,
                     )
@@ -756,11 +953,15 @@ mod tests {
 
     #[test]
     fn an_out_of_range_record_or_wait_is_inert() {
-        let (e, p, req) = (epochs(), pending(), flags());
-        record_pending_save_in(&e, &p, STALL_CORES, 0);
-        record_pending_save_in(&e, &p, 0, STALL_CORES);
-        assert!(p.iter().flatten().all(|s| s.load(Ordering::SeqCst) == 0));
-        let out = await_remote_saves_in(&e, &p, &req, STALL_CORES, 0, |_| {}, |_| false);
+        let (r, req) = (record(), flags());
+        record_pending_save_in(r.words(), STALL_CORES, 0);
+        record_pending_save_in(r.words(), 0, STALL_CORES);
+        assert!(r
+            .owed
+            .iter()
+            .chain(&r.requested)
+            .all(|s| s.load(Ordering::SeqCst) == 0));
+        let out = await_remote_saves_in(r.words(), &req, STALL_CORES, 0, |_| {}, |_| false);
         assert_eq!(out, SaveWait::NoneOwed);
     }
 
@@ -790,6 +991,8 @@ mod loom_model {
     use super::*;
     use loom::sync::{Arc, Condvar, Mutex};
 
+    const STALL_CORES: usize = crate::core_block::FIXED_CORES;
+
     const NONE: usize = 0;
     const THREADS: usize = 4;
     /// Poll budget inside the model: loom yields at every poll, so a wait
@@ -811,8 +1014,10 @@ mod loom_model {
     struct Sim {
         at_user: CoreFlags,
         requested: CoreFlags,
-        epochs: CoreEpochs,
-        pending: PendingSaves,
+        locked: AtomicU64,
+        served: CoreWords,
+        requested_at: CoreWords,
+        owed: CoreWords,
         /// A core at EL0 runs user code until an exception: in the model it
         /// blocks until poked (the SGI) or until every core has settled, so
         /// the only spinning waits are the protocol's own.
@@ -823,6 +1028,16 @@ mod loom_model {
     }
 
     impl Sim {
+        /// The model's save record.
+        fn saves(&self) -> SaveWords<'_, CoreWords> {
+            SaveWords {
+                locked: &self.locked,
+                served_at: &self.served,
+                requested_at: &self.requested_at,
+                owed_at: &self.owed,
+            }
+        }
+
         /// Core `c` runs thread `c + 1` at EL0, decided and resident there.
         fn new(cores: usize) -> Self {
             let mut current = [NONE; STALL_CORES];
@@ -832,8 +1047,10 @@ mod loom_model {
             let sim = Sim {
                 at_user: core::array::from_fn(|_| AtomicBool::new(false)),
                 requested: core::array::from_fn(|_| AtomicBool::new(false)),
-                epochs: core::array::from_fn(|_| AtomicU64::new(0)),
-                pending: core::array::from_fn(|_| core::array::from_fn(|_| AtomicU64::new(0))),
+                locked: AtomicU64::new(0),
+                served: core::array::from_fn(|_| AtomicU64::new(0)),
+                requested_at: core::array::from_fn(|_| AtomicU64::new(0)),
+                owed: core::array::from_fn(|_| AtomicU64::new(0)),
                 user: Mutex::new(UserCores {
                     poked: [false; STALL_CORES],
                     settled: 0,
@@ -856,7 +1073,7 @@ mod loom_model {
         /// One locked entry of core `c`, handed the frame of thread
         /// `trapped.0` holding register word `trapped.1`.  A core that still
         /// runs a thread commits `victim` (takes the thread off that core);
-        /// then the settle, the HAL record, the stall and the epoch.  Answers
+        /// then the settle, the HAL record, the stall and the entry's number.  Answers
         /// what the core resumes.
         /// Answers the thread the core resumes and the core its commit
         /// stalled: the model's own record of the change, which the gate
@@ -899,10 +1116,10 @@ mod loom_model {
                     "the target never left user mode"
                 );
                 if matches!(out, StallOutcome::NotAtUser | StallOutcome::Left) {
-                    record_pending_save_in(&self.epochs, &self.pending, c, d);
+                    record_pending_save_in(self.saves(), c, d);
                 }
             }
-            note_locked_entry_in(&self.epochs, c);
+            note_locked_entry_in(self.saves(), c);
             (k.current[c], stalled)
         }
 
@@ -911,8 +1128,7 @@ mod loom_model {
         /// is `word`).
         fn gate(&self, c: usize, mut resumes: usize, word: u64, stalled: Option<usize>) -> bool {
             let waited = await_remote_saves_in(
-                &self.epochs,
-                &self.pending,
+                self.saves(),
                 &self.requested,
                 c,
                 FUEL,

@@ -219,7 +219,7 @@ const FDT_MAX_DEPTH: usize = 32;
 pub struct CmdlineConfig {
     /// **WS-SM SM1.D.3**: Whether to bring up secondary cores at boot.
     ///
-    /// `true` (default): boot loops through [`crate::smp::SECONDARY_MPIDR_TABLE`]
+    /// `true` (default): boot loops through the board's secondary MPIDRs
     /// and issues PSCI `CPU_ON` for each secondary, up to
     /// [`Self::smp_max_cores`].
     ///
@@ -231,7 +231,7 @@ pub struct CmdlineConfig {
     /// **WS-SM SM1.D.6**: Maximum number of cores (including the boot
     /// core) to bring up.
     ///
-    /// Clamped to `[0, MAX_SECONDARY_CORES + 1]` (= `[0, 4]` on RPi5)
+    /// Clamped to `[0, core_block::FIXED_CORES]` (`[0, 4]`)
     /// during parsing — out-of-range values silently saturate to the
     /// platform bound.  Examples:
     ///
@@ -287,7 +287,7 @@ impl Default for CmdlineConfig {
     fn default() -> Self {
         Self {
             smp_enabled: true,
-            smp_max_cores: crate::smp::MAX_SECONDARY_CORES + 1,
+            smp_max_cores: crate::core_block::FIXED_CORES,
         }
     }
 }
@@ -321,7 +321,7 @@ impl Default for CmdlineConfig {
 /// Malformed values fall back to the default for the affected option:
 ///
 /// - `smp_enabled=foo` → keeps default (`false`).
-/// - `smp_max_cores=999` → clamped to `MAX_SECONDARY_CORES + 1 = 4`.
+/// - `smp_max_cores=999` → clamped to `core_block::FIXED_CORES = 4`.
 /// - `smp_max_cores=-1` → fails parse (negative not allowed for
 ///   `usize`), keeps default.
 /// - Empty value (`smp_enabled=`) → keeps default.
@@ -337,7 +337,7 @@ pub fn parse_cmdline(s: &str) -> CmdlineConfig {
     // physical core count, even if the user passes a larger value.
     // The clamp also runs after the per-token parse so a token like
     // `smp_max_cores=999` always sees the saturated value.
-    cfg.smp_max_cores = cfg.smp_max_cores.min(crate::smp::MAX_SECONDARY_CORES + 1);
+    cfg.smp_max_cores = cfg.smp_max_cores.min(crate::core_block::FIXED_CORES);
     cfg
 }
 
@@ -364,7 +364,7 @@ fn parse_token_into(token: &str, cfg: &mut CmdlineConfig) {
             }
             "smp_max_cores" => {
                 if let Ok(n) = value.parse::<usize>() {
-                    cfg.smp_max_cores = n.min(crate::smp::MAX_SECONDARY_CORES + 1);
+                    cfg.smp_max_cores = n.min(crate::core_block::FIXED_CORES);
                 }
                 // else: malformed value, keep default
             }
@@ -1345,7 +1345,7 @@ pub fn apply_cmdline_and_start_smp(
         &crate::smp::SMP_ENABLED,
         &crate::smp::CORE_READY,
         &crate::smp::SECONDARY_CORES_ONLINE,
-        &crate::smp::SECONDARY_MPIDR_TABLE,
+        &crate::board::BOARD.secondary_mpidrs,
     )
 }
 
@@ -1365,7 +1365,7 @@ pub(crate) fn apply_cmdline_and_start_smp_inner(
     cfg: &CmdlineConfig,
     permit: crate::lean_entry::SecondaryReleasePermit,
     enabled: &core::sync::atomic::AtomicBool,
-    core_ready: &[core::sync::atomic::AtomicBool],
+    core_ready: &(impl crate::core_block::CoreTable<core::sync::atomic::AtomicBool> + ?Sized),
     online_count: &core::sync::atomic::AtomicU32,
     mpidr_table: &[u64],
 ) -> u32 {
@@ -1408,7 +1408,7 @@ mod tests {
         let cfg = parse_cmdline("");
         assert_eq!(cfg, CmdlineConfig::default());
         assert!(cfg.smp_enabled);
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1461,7 +1461,7 @@ mod tests {
         let cfg = parse_cmdline("smp_enabled=false");
         assert!(!cfg.smp_enabled);
         // smp_max_cores untouched.
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1540,7 +1540,7 @@ mod tests {
     fn parse_smp_max_cores_full_count() {
         // SM1.D.6 acceptance: max=4 → all 3 secondaries.
         let cfg = parse_cmdline("smp_max_cores=4");
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1549,7 +1549,7 @@ mod tests {
         // We don't reject — silently saturate to the platform bound
         // so a misconfigured bootloader doesn't refuse to boot.
         let cfg = parse_cmdline("smp_max_cores=999");
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1557,14 +1557,14 @@ mod tests {
         // SM1.D.6 robustness: usize parse rejects negative numbers
         // (no sign character allowed).  Default `4` preserved.
         let cfg = parse_cmdline("smp_max_cores=-1");
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
     fn parse_smp_max_cores_non_numeric_keeps_default() {
         // SM1.D.6 robustness: alphabetic value keeps default.
         let cfg = parse_cmdline("smp_max_cores=abc");
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     // ========================================================================
@@ -1589,7 +1589,7 @@ mod tests {
         let cfg = parse_cmdline("debug=1 log_level=warn smp_enabled=false");
         assert!(!cfg.smp_enabled);
         // Unknown options should not have affected defaults.
-        assert_eq!(cfg.smp_max_cores, crate::smp::MAX_SECONDARY_CORES + 1);
+        assert_eq!(cfg.smp_max_cores, crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1723,7 +1723,7 @@ mod tests {
         // SM1.D.6: default brings up the full physical core count.
         assert_eq!(
             CmdlineConfig::default().smp_max_cores,
-            crate::smp::MAX_SECONDARY_CORES + 1
+            crate::core_block::FIXED_CORES
         );
     }
 
@@ -2499,7 +2499,7 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert_eq!(online, 0, "disabled cfg must bring up zero secondaries");
         assert!(
@@ -2532,7 +2532,7 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert!(
             !enabled.load(Ordering::Acquire),
@@ -2547,7 +2547,7 @@ mod tests {
         let (enabled, ready, count) = fresh_local_smp_state();
         let cfg = CmdlineConfig {
             smp_enabled: true,
-            smp_max_cores: crate::smp::MAX_SECONDARY_CORES + 1,
+            smp_max_cores: crate::core_block::FIXED_CORES,
         };
         let online = apply_cmdline_and_start_smp_inner(
             &cfg,
@@ -2555,11 +2555,11 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert_eq!(
             online,
-            crate::smp::MAX_SECONDARY_CORES as u32,
+            (crate::core_block::FIXED_CORES - 1) as u32,
             "enabled cfg with max=4 must bring up all 3 secondaries"
         );
         assert!(
@@ -2592,7 +2592,7 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert_eq!(
             online, 1,
@@ -2630,7 +2630,7 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert_eq!(online, 0);
         assert!(enabled.load(Ordering::Acquire));
@@ -2654,7 +2654,7 @@ mod tests {
             &enabled,
             &ready,
             &count,
-            &crate::smp::SECONDARY_MPIDR_TABLE,
+            &crate::board::BOARD.secondary_mpidrs,
         );
         assert_eq!(online, 0);
         assert!(

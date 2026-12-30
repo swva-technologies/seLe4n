@@ -110,6 +110,13 @@ elf_layout() {
         echo "boot-table oracle: FAIL — $elf lacks a layout symbol" >&2
         return 1
     fi
+    # The Lean-linked image holds no secondary stacks (its cores' stacks are
+    # in the per-core range the boot sets up) and builds its tables from the
+    # Lean specification alone: there is no Rust builder to compare.
+    if [ "$b" = "$(sym __smp_secondary_stack_top)" ]; then
+        echo "boot-table oracle: $elf holds no secondary stacks (the Lean-linked image); skipped" >&2
+        return 0
+    fi
     tb="$(awk '$3 ~ /BOOT_TABLES/ { print "0x" $1; exit }' <<< "$syms")"
     printf 'layout %s %s %s %s %s %s\n' "$(hex "$s")" "$(hex "$te")" "$(hex "$re")" "$(hex "$g")" "$(hex "$b")" "$(hex "${tb:-$s}")"
 }
