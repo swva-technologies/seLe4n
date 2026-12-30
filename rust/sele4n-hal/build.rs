@@ -10763,7 +10763,10 @@ fn verify_el1_entry_scanner() {
     );
     refuse(
         "the stay path sets HCR_EL2 without E2H",
-        &mutate("    movk x9, #0x4, lsl #32\n", "    movk x9, #0x0, lsl #32\n"),
+        &mutate(
+            "    movk x9, #0x4, lsl #32\n",
+            "    movk x9, #0x0, lsl #32\n",
+        ),
         &[],
         &[],
     );
