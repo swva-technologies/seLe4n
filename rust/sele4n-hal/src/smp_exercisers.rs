@@ -27909,7 +27909,9 @@ fn dispatch_round_trip_once(
         esr_el1: ROUND_TRIP_ESR,
         far_el1: 0,
         tpidr_el0: 0,
-        fault_ip: 0,
+        // The `SVC` itself, as the trap layer's syscall arm writes seL4's
+        // `FaultIP` (`ELR - 4`): a cancelled call restarts there.
+        fault_ip: pc.wrapping_sub(4),
         tpidrro_el0: 0,
         reserved: 0,
     };
