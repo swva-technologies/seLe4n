@@ -8,15 +8,17 @@
 //!
 //! | word | holds |
 //! |------|-------|
-//! | 0 | the range's log2 size |
+//! | 0 | the range's **shape**: its log2 size in bits 0..6, the **declared page** (the offset of the range's hardware page, `0` for none) in bits 12 and up, and bit 6 set while the page's zero is owed |
 //! | 1 | the **live count**: the range's cells not yet freed (atomic) |
 //! | 2 | the **bump cursor**: the offset of the next cell |
-//! | 3 | the **declared page**: the offset of the range's hardware page, `0` for none, with bit 0 set while its zero is owed |
-//! | 4 .. 4 + W | the **cell-start bitmap**: bit `i` set when a cell starts at offset `8i` |
-//! | 4 + W .. 4 + 2W | the **live bitmap**: bit `i` set while that cell is live |
+//! | 3 .. 3 + W | the **cell-start bitmap**: bit `i` set when a cell starts at offset `8i` |
+//! | 3 + W .. 3 + 2W | the **live bitmap**: bit `i` set while that cell is live |
 //!
 //! `W` is [`bitmap_words`], one bit per 8 bytes of the range, so the header is
-//! [`header_bytes`] bytes, `32 + size / 32`.
+//! [`header_bytes`] bytes, `24 + size / 32`.  The declared page is page
+//! aligned, so it shares the shape word with the log2 and its flag and costs a
+//! range no byte: a thread's 2 KiB range holds a 88-byte header and its
+//! 1,960 bytes of cells with nothing to spare.
 //!
 //! **The declared page** (WS-UC UC10).  A range whose object the hardware
 //! reads, a page table or a VSpace root, names that page when it is begun: the
@@ -89,7 +91,7 @@ pub const fn bitmap_words(log2: u32) -> usize {
 /// Words of a range's header (the module's table).
 #[must_use]
 pub const fn header_words(log2: u32) -> usize {
-    4 + 2 * bitmap_words(log2)
+    3 + 2 * bitmap_words(log2)
 }
 
 /// Bytes of a range's header: the offset of its first cell.
@@ -98,17 +100,22 @@ pub const fn header_bytes(log2: u32) -> usize {
     header_words(log2) * 8
 }
 
-const LOG2_WORD: usize = 0;
+const SHAPE_WORD: usize = 0;
 const LIVE_WORD: usize = 1;
 const CURSOR_WORD: usize = 2;
-const PAGE_WORD: usize = 3;
-const STARTS_WORD: usize = 4;
+const STARTS_WORD: usize = 3;
+
+/// The shape word's log2 field.
+const LOG2_MASK: u64 = 0x3F;
 
 /// The bytes of a declared page.
 pub const PAGE_BYTES: usize = 4096;
 
-/// The declared page word's flag: the page's zero is still owed.
-const ZERO_OWED: u64 = 1;
+/// The shape word's flag: the declared page's zero is still owed.
+const ZERO_OWED: u64 = 1 << 6;
+
+/// The shape word's declared-page field: a page-aligned offset.
+const PAGE_MASK: u64 = !(PAGE_BYTES as u64 - 1);
 
 /// Why a region request was refused.  On the image every one halts the
 /// system; the host tests read them.
@@ -306,7 +313,7 @@ impl Header<'_> {
 
     /// The declared page's offset, `0` for none.
     fn page(&self) -> usize {
-        (self.words[PAGE_WORD].load(Ordering::Acquire) & !ZERO_OWED) as usize
+        (self.words[SHAPE_WORD].load(Ordering::Acquire) & PAGE_MASK) as usize
     }
 
     /// The bytes cells may use: up to the declared page, or the whole range.
@@ -429,10 +436,9 @@ impl<'a> Region<'a> {
         }
         self.retire_meeting(range.base, range.end())?;
         let header = self.header(range);
-        header.words[LOG2_WORD].store(u64::from(log2), Ordering::Relaxed);
-        header.words[LIVE_WORD].store(0, Ordering::Relaxed);
         let owed = if page == 0 { 0 } else { ZERO_OWED };
-        header.words[PAGE_WORD].store(page as u64 | owed, Ordering::Relaxed);
+        header.words[SHAPE_WORD].store(page as u64 | owed | u64::from(log2), Ordering::Relaxed);
+        header.words[LIVE_WORD].store(0, Ordering::Relaxed);
         for word in &header.words[STARTS_WORD..] {
             word.store(0, Ordering::Relaxed);
         }
@@ -454,7 +460,9 @@ impl<'a> Region<'a> {
     fn checked_header(&self, range: Range) -> Result<Header<'a>, RegionFault> {
         let header = self.header(range);
         let cursor = header.cursor();
-        if header.words[LOG2_WORD].load(Ordering::Relaxed) != u64::from(range.log2)
+        let shape = header.words[SHAPE_WORD].load(Ordering::Relaxed);
+        if shape & LOG2_MASK != u64::from(range.log2)
+            || shape & !(LOG2_MASK | ZERO_OWED | PAGE_MASK) != 0
             || !declared_page_fits(range.log2, header.page())
             || cursor < header_bytes(range.log2)
             || cursor > header.cell_limit()
@@ -470,7 +478,7 @@ impl<'a> Region<'a> {
         let Ok(header) = self.checked_header(range) else {
             return false;
         };
-        let word = header.words[PAGE_WORD].load(Ordering::Acquire);
+        let word = header.words[SHAPE_WORD].load(Ordering::Acquire);
         let declared = header.page();
         declared != 0
             && word & ZERO_OWED != 0
@@ -486,7 +494,7 @@ impl<'a> Region<'a> {
     /// `Corrupt` when the zero was not owed.
     fn pay_declared_zero(&self, range: Range) -> Result<(), RegionFault> {
         let header = self.checked_header(range)?;
-        let word = header.words[PAGE_WORD].fetch_and(!ZERO_OWED, Ordering::AcqRel);
+        let word = header.words[SHAPE_WORD].fetch_and(!ZERO_OWED, Ordering::AcqRel);
         if word & ZERO_OWED == 0 {
             return Err(RegionFault::Corrupt);
         }
@@ -501,7 +509,7 @@ impl<'a> Region<'a> {
     /// `NotRegion` when no range is recorded there.
     pub fn declared_zero_pending(&self, base: usize) -> Result<bool, RegionFault> {
         let header = self.recorded(base)?;
-        Ok(header.page() != 0 && header.words[PAGE_WORD].load(Ordering::Acquire) & ZERO_OWED != 0)
+        Ok(header.page() != 0 && header.words[SHAPE_WORD].load(Ordering::Acquire) & ZERO_OWED != 0)
     }
 
     /// The live count of the range recorded at `base`.

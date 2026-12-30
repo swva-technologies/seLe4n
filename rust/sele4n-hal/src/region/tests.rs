@@ -81,9 +81,10 @@ fn a_range_is_aligned_and_at_least_a_granule() {
     assert!(Range::new(0x2000, 13).is_some());
     assert!(Range::new(0x1000, 13).is_none());
     assert!(Range::new(usize::MAX & !511, 9).is_none(), "the end wraps");
-    assert_eq!(header_bytes(9), 48, "32 + 512 / 32");
-    assert_eq!(header_bytes(12), 160, "32 + 4096 / 32");
-    assert_eq!(header_bytes(14), 544, "32 + 16384 / 32: a table's range");
+    assert_eq!(header_bytes(9), 40, "24 + 512 / 32");
+    assert_eq!(header_bytes(11), 88, "24 + 2048 / 32: a thread's range, which its 1,960 bytes fill");
+    assert_eq!(header_bytes(12), 152, "24 + 4096 / 32");
+    assert_eq!(header_bytes(14), 536, "24 + 16384 / 32: a table's range");
 }
 
 #[test]
@@ -343,9 +344,8 @@ fn forge_headers(ram: &Ram, off: usize, len: usize) {
         ram.forge(at, 9);
         ram.forge(at + 8, 7);
         ram.forge(at + 16, 512);
-        ram.forge(at + 24, 0);
+        ram.forge(at + 24, u64::MAX);
         ram.forge(at + 32, u64::MAX);
-        ram.forge(at + 40, u64::MAX);
         at += GRANULE;
     }
 }
