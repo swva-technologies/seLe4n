@@ -429,6 +429,20 @@ opaque ffiExtendBootRamMap (base size : UInt64) : BaseIO Unit
 @[extern "ffi_reserve_region_map"]
 opaque ffiReserveRegionMap (coveredBase coveredSize mapBase : UInt64) : BaseIO Unit
 
+/-- **WS-UC UC10 (decision D1)**: reserve the kernel's record table at `base`:
+    `places` places of `recordPlaceBytes` bytes, one per object id below
+    `SeLe4n.Model.maxObjects`, then their state words
+    (`Platform.recordTableBaseOf`, `Platform.recordTableReserveBytes`).  Every
+    frame's and child untyped's record is built in its id's place.  The HAL
+    checks the reservation: page aligned, inside the mapped RAM, clear of every
+    region map and of the RAM they cover.  A table it refuses **halts the
+    system**.  Called only by `extendBootRamMap`, once, after every extension's
+    region map.
+
+    Rust: `ffi_reserve_record_table` in `sele4n-hal/src/ffi.rs` -/
+@[extern "ffi_reserve_record_table"]
+opaque ffiReserveRecordTable (base places : UInt64) : BaseIO Unit
+
 /-- **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded acquire-poll for round
     generation `gen` acknowledged — spins up to `timeoutTicks`
     generic-timer ticks; returns `1` on observed all-acked-for-`gen`,
@@ -1589,12 +1603,21 @@ that every RAM address of it outside the kernel's extent is in some extension;
 (`ffiReserveRegionMap`).  Its untyped covers the rest (`untypedExtentsOf`: the
 last extension's untyped stops below the root server's reservation too, WS-SX
 SX5.1), so the map lies in mapped RAM that no capability names, and the map
-describes exactly the RAM the untypeds cover. -/
-def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit :=
+describes exactly the RAM the untypeds cover.
+
+**WS-UC UC10 (decision D1)**: the record table is then reserved from the last
+extension, below the root server's reservation (`recordTableBaseOf`), where its
+untyped stops (`untypedExtentsOf`), sized for every object id the kernel can
+hold (`recordTablePlaces`). -/
+def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit := do
   (extensions.zip (untypedExtentsOf extensions)).forM fun (e, u) => do
     ffiExtendBootRamMap (UInt64.ofNat e.1) (UInt64.ofNat e.2)
     ffiReserveRegionMap (UInt64.ofNat u.1) (UInt64.ofNat u.2)
       (UInt64.ofNat (regionMapBaseOf e))
+  match extensions.getLast? with
+  | some e =>
+    ffiReserveRecordTable (UInt64.ofNat (recordTableBaseOf e)) (UInt64.ofNat recordTablePlaces)
+  | none => pure ()
 
 /-- **WS-RR RR7.27**: the DTB-driven hardware boot, with its failure handled.
 

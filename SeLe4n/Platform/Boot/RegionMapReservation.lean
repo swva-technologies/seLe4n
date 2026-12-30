@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Prelude
+import SeLe4n.Model.State
 
 /-!
 # Boot — the region map's reservation
@@ -263,10 +264,60 @@ theorem rootServerReservationOf_withoutMemory (l l' : List (Nat × Nat))
       rw [List.getLast?_eq_some_getLast (by simp), List.getLast?_eq_some_getLast (by simp)]
       simp only [Option.map_some, RootServerReservation.withoutMemory]
 
+/-! ## The record table's reservation (WS-UC UC10, decision D1)
+
+A frame's and a child untyped's object record cannot live in the memory their
+carve hands out, so the boot reserves one **record table** from physical RAM
+for all of them, as it reserves the region map: one place of
+`recordPlaceBytes` bytes for each object id below `SeLe4n.Model.maxObjects`,
+then one state word of `recordStateBytes` bytes per place, which the HAL's
+backstop keeps (`record_table` in `sele4n-hal`).  The table is cut from the
+last extension directly below the root server's reservation, and that
+extension's untyped stops below it (`untypedExtentBelowRootServerOf`), so no
+untyped covers it.  Its size follows from the object limit and the place size
+alone (`recordTableReserveBytes`). -/
+
+/-- The bytes of one place of the record table: the most a frame's or a child
+    untyped's record takes, its store slot's `some` cell, the object's
+    constructor cell and the frame or untyped record cell
+    (`SeLe4n.Testing.RecordPlaceFit` checks each record's compiled cells
+    against it; the HAL's `record_table::PLACE_BYTES` is the same number). -/
+def recordPlaceBytes : Nat := 64
+
+/-- The bytes of one place's state word: its cells' start and live bits
+    (`record_table::STATE_BYTES`). -/
+def recordStateBytes : Nat := 2
+
+/-- The places of the record table: one per object id the kernel can hold. -/
+def recordTablePlaces : Nat := SeLe4n.Model.maxObjects
+
+/-- **The bytes the record table reserves**: its places and their state words,
+    rounded up to whole pages. -/
+def recordTableReserveBytes : Nat :=
+  SeLe4n.pageBytes *
+    ((recordTablePlaces * (recordPlaceBytes + recordStateBytes) + SeLe4n.pageBytes - 1) /
+      SeLe4n.pageBytes)
+
+/-- The reservation holds every place and every state word. -/
+theorem recordTable_fits_reserve :
+    recordTablePlaces * (recordPlaceBytes + recordStateBytes) ≤ recordTableReserveBytes := by
+  unfold recordTableReserveBytes SeLe4n.pageBytes
+  omega
+
+/-- The reservation is whole pages. -/
+theorem recordTableReserveBytes_pages : recordTableReserveBytes % SeLe4n.pageBytes = 0 := by
+  unfold recordTableReserveBytes
+  exact Nat.mul_mod_right _ _
+
+/-- The first byte of the record table cut from extension `e`: directly below
+    the root server's reservation. -/
+def recordTableBaseOf (e : Nat × Nat) : Nat :=
+  rootServerBaseOf e - recordTableReserveBytes
+
 /-- The part of an extension its untyped covers when the extension also holds
-    the root server's reservation, below it. -/
+    the root server's reservation and the record table, below them. -/
 def untypedExtentBelowRootServerOf (e : Nat × Nat) : Nat × Nat :=
-  (e.1, untypedSizeOf e.2 - rootServerReserveBytes)
+  (e.1, untypedSizeOf e.2 - rootServerReserveBytes - recordTableReserveBytes)
 
 /-- **The untyped parts of the extensions the boot maps**, in order: each
     extension's part below its region map (`untypedExtentOf`), the last one's
@@ -299,7 +350,7 @@ theorem untypedExtentsOf_getElem (l : List (Nat × Nat)) (i : Nat)
     | zero =>
       simp only [untypedExtentsOf, List.getElem_cons_zero]
       split
-      · unfold untypedExtentBelowRootServerOf; exact ⟨rfl, Nat.sub_le _ _⟩
+      · unfold untypedExtentBelowRootServerOf; exact ⟨rfl, by simp only; omega⟩
       · unfold untypedExtentOf; exact ⟨rfl, Nat.le_refl _⟩
     | succ i =>
       simp only [untypedExtentsOf, List.getElem_cons_succ]
@@ -323,23 +374,27 @@ theorem untypedExtentsOf_getElem_eq (l : List (Nat × Nat)) (i : Nat) (h : i < l
       exact ih i (by simpa using h)
 
 /-- Whether an extension holds its region map, the root server's reservation
-    below it and at least one page of untyped memory below that. -/
+    and the record table below it and at least one page of untyped memory below
+    those. -/
 noncomputable def rootServerFits (e : Nat × Nat) : Bool :=
-  decide (regionMapReserveBytes e.2 + rootServerReserveBytes + SeLe4n.pageBytes ≤ e.2)
+  decide (regionMapReserveBytes e.2 + rootServerReserveBytes + recordTableReserveBytes +
+    SeLe4n.pageBytes ≤ e.2)
 
-/-- The reservation, the region map and the untyped below them tile an
-    extension that fits: the untyped is not empty and ends where the
-    reservation begins, which ends where the map begins. -/
+/-- The record table, the root server's reservation, the region map and the
+    untyped below them tile an extension that fits: the untyped is not empty
+    and ends where the table begins, which ends where the reservation begins,
+    which ends where the map begins. -/
 theorem rootServer_tiles (e : Nat × Nat) (h : rootServerFits e = true) :
     0 < (untypedExtentBelowRootServerOf e).2 ∧
-      e.1 + (untypedExtentBelowRootServerOf e).2 = rootServerBaseOf e ∧
+      e.1 + (untypedExtentBelowRootServerOf e).2 = recordTableBaseOf e ∧
+      recordTableBaseOf e + recordTableReserveBytes = rootServerBaseOf e ∧
       rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e ∧
       regionMapBaseOf e + regionMapReserveBytes e.2 = e.1 + e.2 := by
   unfold rootServerFits at h
   have h' := of_decide_eq_true h
-  unfold untypedExtentBelowRootServerOf rootServerBaseOf regionMapBaseOf untypedSizeOf
-    rootServerReserveBytes rootServerPages SeLe4n.pageBytes
-  unfold rootServerReserveBytes rootServerPages SeLe4n.pageBytes at h'
+  unfold SeLe4n.pageBytes at h'
+  unfold untypedExtentBelowRootServerOf recordTableBaseOf rootServerBaseOf regionMapBaseOf
+    untypedSizeOf
   simp only
   omega
 

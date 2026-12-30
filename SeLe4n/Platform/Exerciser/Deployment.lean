@@ -535,19 +535,20 @@ def untrustedThread : TCB :=
   withBootAsidPools (configuredObjects tablePage extensions) bootAsidPools
 
 /-- On a board whose boot maps one extension, the root task's untypeds run
-    from the extension's base to the root server's reservation, which ends at
-    the region map's base — the boot domain's first, then the untrusted domain's
-    from where that ends: the exerciser hands the root task the memory the
-    shipped deployment does, and none of the reservation's or the map's
-    pages. -/
+    from the extension's base to the record table (WS-UC UC10), which ends at
+    the root server's reservation, which ends at the region map's base — the
+    boot domain's first, then the untrusted domain's from where that ends: the
+    exerciser hands the root task the memory the shipped deployment does, and
+    none of the table's, the reservation's or the map's pages. -/
 theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
-    (h : rootServerReserveBytes ≤ untypedSizeOf e.2)
+    (h : rootServerReserveBytes + recordTableReserveBytes ≤ untypedSizeOf e.2)
     (hW : e.1 + e.2 < 2 ^ 64) :
     (rootTaskUntyped [e]).regionBase.toNat = e.1 ∧
     (rootTaskUntyped [e]).regionBase.toNat + (rootTaskUntyped [e]).regionSize =
       (upperUntyped [e]).regionBase.toNat ∧
     (upperUntyped [e]).regionBase.toNat + (upperUntyped [e]).regionSize =
-      rootServerBaseOf e ∧
+      recordTableBaseOf e ∧
+    recordTableBaseOf e + recordTableReserveBytes = rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   obtain ⟨b, s⟩ := e
   have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b % 2 ^ 64 := rfl
@@ -565,25 +566,33 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   -- the reservation's subtraction.
   have hB1 : (untypedExtentBelowRootServerOf (b, s)).1 = b := rfl
   have hM0 : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
-  have hS : (untypedExtentBelowRootServerOf (b, s)).2 = untypedSizeOf s - rootServerReserveBytes :=
-    rfl
+  have hS : (untypedExtentBelowRootServerOf (b, s)).2 =
+      untypedSizeOf s - rootServerReserveBytes - recordTableReserveBytes := rfl
   have hR : rootServerBaseOf (b, s) = b + untypedSizeOf s - rootServerReserveBytes := rfl
+  have hT : recordTableBaseOf (b, s) = rootServerBaseOf (b, s) - recordTableReserveBytes := rfl
   have hM : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
-  have hB2 : b + (untypedExtentBelowRootServerOf (b, s)).2 = rootServerBaseOf (b, s) := by
-    rw [hS, hR]
+  have hB2 : b + (untypedExtentBelowRootServerOf (b, s)).2 = recordTableBaseOf (b, s) := by
+    rw [hS, hT, hR]
     generalize untypedSizeOf s = u at *
     generalize rootServerReserveBytes = r at *
+    generalize recordTableReserveBytes = t at *
+    omega
+  have hTR : recordTableBaseOf (b, s) + recordTableReserveBytes = rootServerBaseOf (b, s) := by
+    rw [hT, hR]
+    generalize untypedSizeOf s = u at *
+    generalize rootServerReserveBytes = r at *
+    generalize recordTableReserveBytes = t at *
     omega
   have hRM : rootServerBaseOf (b, s) + rootServerReserveBytes = regionMapBaseOf (b, s) := by
     rw [hR, hM]
     generalize untypedSizeOf s = u at *
     generalize rootServerReserveBytes = r at *
     omega
-  clear hS hR hM
+  clear hS hR hM hT
   generalize lowerLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = lo at *
   generalize upperLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = up at *
   generalize untypedExtentBelowRootServerOf (b, s) = u at *
-  refine ⟨by omega, by omega, by omega, hRM⟩
+  refine ⟨by omega, by omega, by omega, hTR, hRM⟩
 
 /-- The root task's IPC buffer is page aligned, canonical, and under a level-0
     entry of its own: not the scenarios' window (level-0 index 1). -/

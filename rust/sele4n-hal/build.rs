@@ -2517,6 +2517,17 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
          kernel entry that already passed this core's readiness gate; it wraps \
          the builder in the untyped's allocation context and nothing else",
     ),
+    // WS-UC UC10: the record table's builder, called back the same way.
+    (
+        "src/record_table.rs",
+        "sele4n_build_object_record",
+        "sele4n_carved_object_record",
+        1,
+        "the record table's builder: the enclosing function is the Lean extern \
+         `buildObjectRecord`, which only Lean code calls, from a retype inside a \
+         kernel entry that already passed this core's readiness gate; it wraps \
+         the builder in the child id's record place and nothing else",
+    ),
     // WS-RR RR5.6/RR5.7 shrank this table from three entries to one: the SVC
     // dispatch seam and the cross-core suspend seam (retired since) consulted
     // the gate and moved to `LEAN_READY_GATED_SEAMS`.  What remained was the boot
@@ -2623,6 +2634,16 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
          `buildCarvedObject`: only Lean code calls it, from a retype inside a \
          kernel entry, so the entry lock is already held by this core; the \
          region context it takes masks IRQs for the builder's duration",
+    ),
+    (
+        "src/record_table.rs",
+        "sele4n_build_object_record",
+        "sele4n_carved_object_record",
+        1,
+        "the record table's builder, called back from the Lean extern \
+         `buildObjectRecord`: only Lean code calls it, from a retype inside a \
+         kernel entry, so the entry lock is already held by this core; the \
+         record place it enters masks IRQs for the builder's duration",
     ),
     (
         "src/trap.rs",

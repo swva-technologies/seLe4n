@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped
 import SeLe4n.Kernel.Lifecycle.Operations.CarveRegion
+import SeLe4n.Kernel.Lifecycle.Operations.CarveObjectRecord
 
 /-!
 # The carve split into its checks and its writes
@@ -320,9 +321,9 @@ theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n 
 
 /-- `CarveRequest.objectImpl` of the words: the object a carve makes, which the
 proofs read.  Since WS-UC UC9 no compiled carve builds it: a kind carved outside
-its range is built by `CarveRequest.objectPageW` and one carved into it by
-`buildCarvedObject`, each proved equal to this (`CarveRequest.objectPageW_eq`,
-`carvedRegionObject_eq_objectW`). -/
+its range is built in the record table by `buildObjectRecord` (WS-UC UC10) and
+one carved into it by `buildCarvedObject`, each proved equal to this
+(`carvedObjectRecord_eq_objectW`, `carvedRegionObject_eq_objectW`). -/
 noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx : UInt64) (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
@@ -339,23 +340,14 @@ noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObj
   | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
   | _ => .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
 
-/-- WS-UC UC9: **`CarveRequest.objectW` of the kinds carved outside their
-range**: a frame and a child untyped, whose memory is handed out as memory
-(UC10 moved the VSpace root, the page table and the ASID pool into their
-ranges).  The kinds a carve builds in its range (`carvesIntoRange`) are never
-asked of it; its last arm answers them with a frame record, which no carve
-reads (`CarveRequest.objectPageW_eq`). -/
-@[noinline] def CarveRequest.objectPageW (ut : UntypedObject) (idx : UInt64) (k n : Nat) :
-    KernelObject :=
-  match k with
-  | 1 => .untyped (untypedNextChildW ut idx n)
-  | _ => .frame (untypedNextFrameW ut idx)
-
-/-- `objectPageW` is `objectW` at every kind carved outside its range. -/
-theorem CarveRequest.objectPageW_eq {k : Nat} (hk : carvesIntoRange k = false)
+/-- WS-UC UC10: **the record builder's object is `objectW`'s** at every kind
+carved outside its range: a frame and a child untyped, whose memory is handed
+out as memory, so their records live in the record table
+(`buildObjectRecord`). -/
+theorem carvedObjectRecord_eq_objectW {k : Nat} (hk : carvesIntoRange k = false)
     (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) :
-    CarveRequest.objectPageW ut idx k n = CarveRequest.objectW childId ut idx k n dom core := by
+    carvedObjectRecord ut idx k n = some (CarveRequest.objectW childId ut idx k n dom core) := by
   unfold carvesIntoRange at hk
   match k, hk with
   | 0, _ | 1, _ => rfl
@@ -388,9 +380,11 @@ region allocator begins is the carve's own, `2 ^ bits` bytes
 
 /-- WS-UC UC9: **the carve's object stored**: a kind carved in its range is
 built there by the region extern, at the base its admission's index word
-places, and its cell stored as it is (`storedCellStateRoom`); any other kind's
-record is built here and stored (`storedStateRoom`).  Both are the store of
-`objectW`'s object (`CarveRequest.storedW_eq`). -/
+places, and its cell stored as it is (`storedCellStateRoom`).  WS-UC UC10: a
+frame's or a child untyped's record, RAM or device alike, is built in the child
+id's place of the record table by the record extern (`buildObjectRecord`), and
+its cell stored as it is.  Both are the store of `objectW`'s object
+(`CarveRequest.storedW_eq`). -/
 @[inline] def CarveRequest.storedW (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (st : SystemState) (hRoom : childId.val < st.objects.capacity) : SystemState :=
@@ -398,7 +392,7 @@ record is built here and stored (`storedStateRoom`).  Both are the store of
     storedCellStateRoom childId
       (buildCarvedObject (ut.regionBase.word + idx) (CarveRequest.regionLog2W k n) childId k n dom
         core (regionPageW k)) st hRoom
-  else storedStateRoom childId (CarveRequest.objectPageW ut idx k n) st hRoom
+  else storedCellStateRoom childId (buildObjectRecord childId ut idx k n) st hRoom
 
 /-- The carve's store is the store of `objectW`'s object. -/
 theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
@@ -409,7 +403,8 @@ theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (i
   unfold CarveRequest.storedW
   cases hk : carvesIntoRange k
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [CarveRequest.objectPageW_eq hk childId ut idx n dom core]
+    rw [buildObjectRecord_eq, carvedObjectRecord_eq_objectW hk childId ut idx n dom core,
+      storedCellStateRoom_some]
   · simp only [↓reduceIte]
     rw [buildCarvedObject_eq, carvedRegionObject_eq_objectW hk childId ut idx n dom core,
       storedCellStateRoom_some]

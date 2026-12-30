@@ -1065,7 +1065,7 @@ private theorem lastExtension_facts (v : BCM2712Config) (hv : v.Admissible) (e :
   have hEq := Option.some.inj hL
   have hMem : e ∈ rpi5BootRamExtensions v := hEq ▸ List.getElem_mem hlen
   have hAcc := List.all_eq_true.mp (rpi5BootRamExtensions_admissible v hv) e hMem
-  have hFit := rootServerFits_of_accepted e hAcc
+  have hFit := List.all_eq_true.mp (rpi5BootRamExtensions_rootServerFit v hv) e hMem
   unfold rpi5BootRamExtensionAccepted at hAcc
   simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at hAcc
   obtain ⟨⟨⟨⟨⟨_, hBase⟩, hEnd⟩, _⟩, _⟩, _⟩ := hAcc
@@ -1080,7 +1080,8 @@ private theorem rootServerMemoryPlaced_over (v : BCM2712Config) (hv : v.Admissib
     (hBase : rs.base.toNat = rootServerBaseOf e) (hExts : rs.ramExtensions = rpi5BootRamExtensions v) :
     rootServerMemoryPlaced c rs = true := by
     obtain ⟨n, hn, hn1, hEn, hMem, hFit, hB2, hE2⟩ := lastExtension_facts v hv e hL
-    obtain ⟨hU0, hUb, hRm, hTop⟩ := rootServer_tiles e hFit
+    obtain ⟨hU0, hUt, hTb, hRm, hTop⟩ := rootServer_tiles e hFit
+    have hUb : e.1 + (untypedExtentBelowRootServerOf e).2 ≤ rootServerBaseOf e := by omega
     have hPg := regionMapReserveBytes_pages e.2
     obtain ⟨r, hr, hk, hlo, hend, hkre, _⟩ := mem_bootRamExtensionsOf _ _ hMem
     have hDev := rpi5MemoryMapForConfig_ram_below_kernelDevices v hv r hr hk
@@ -1696,14 +1697,18 @@ theorem rpi5PlatformConfigFromDtb_deployment_ok (blob : ByteArray) (config : Pla
     is the kernel's, as seL4's boot-time structures are, and (**WS-SX SX5.1**)
     the root server's pages below the last one (`rpi5RootServerAt`), which the
     boot builds the root task's IPC buffer from, as seL4's rootserver region is
-    cut before any untyped is made. -/
+    cut before any untyped is made, and (**WS-UC UC10**) the record table below
+    them (`recordTableBaseOf`), where every frame's and child untyped's record
+    lives. -/
 theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
     (r : SeLe4n.MemoryRegion) (hr : r ∈ rpi5MemoryMapForConfig v) (hk : r.kind = .ram)
     (a : Nat) (hlo : r.base.toNat ≤ a) (hhi : a < r.endAddr)
     (hk' : rpi5KernelReservedEnd ≤ a)
     (hMap : ∀ e ∈ rpi5BootRamExtensions v, e.1 ≤ a → a < regionMapBaseOf e)
     (hRoot : ∀ rs ∈ rpi5RootServerAt v,
-      ¬ (rs.base.toNat ≤ a ∧ a < rs.base.toNat + rootServerReserveBytes)) :
+      ¬ (rs.base.toNat ≤ a ∧ a < rs.base.toNat + rootServerReserveBytes))
+    (hTable : ∀ e ∈ (rpi5BootRamExtensions v).getLast?,
+      ¬ (recordTableBaseOf e ≤ a ∧ a < recordTableBaseOf e + recordTableReserveBytes)) :
     ∃ e ∈ rpi5InitialObjectsFor v, ∃ ut, e.obj = .untyped ut ∧ ut.isDevice = false ∧
       ut.regionBase.toNat ≤ a ∧ a < ut.regionBase.toNat + ut.regionSize := by
   obtain ⟨ext, hExt, h1, h2⟩ := bootRamExtensionsOf_covers _ r hr hk a hlo hhi hk'
@@ -1729,14 +1734,15 @@ theorem rpi5InitialObjectsFor_covers_ram (v : BCM2712Config) (hv : v.Admissible)
         unfold rpi5RootServerAt rootServerReservationOf
         rw [hL, Option.map_some]
       have hNot := hRoot _ (by rw [hRS]; exact rfl)
+      have hNotT := hTable ext (by rw [hL]; exact rfl)
       have hE := extension_end_lt v hv ext hExt
       have hRs : rootServerBaseOf ext < 2 ^ 64 := by
         have := untypedSizeOf_le ext.2
         unfold rootServerBaseOf regionMapBaseOf; omega
       rw [PAddr.toNat_ofNat _ hRs] at hNot
-      unfold untypedExtentBelowRootServerOf rootServerBaseOf at *
-      unfold regionMapBaseOf at hBelow hNot
-      simp only at hNot ⊢
+      unfold untypedExtentBelowRootServerOf recordTableBaseOf rootServerBaseOf at *
+      unfold regionMapBaseOf at hBelow hNot hNotT
+      simp only at hNot hNotT ⊢
       omega
     · unfold untypedExtentOf
       unfold regionMapBaseOf at hBelow

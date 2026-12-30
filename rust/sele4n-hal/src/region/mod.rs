@@ -879,6 +879,21 @@ fn reservations() -> impl Iterator<Item = (usize, usize)> {
     })
 }
 
+/// Whether `[base, base + len)` meets RAM a registered segment covers.
+#[must_use]
+pub fn meets_covered(base: usize, len: usize) -> bool {
+    let count = SEGMENT_COUNT.load(Ordering::Acquire).min(MAX_SEGMENTS);
+    (0..count).any(|i| {
+        let s = &SEGMENTS[i];
+        meets(
+            base,
+            len,
+            s.base.load(Ordering::Relaxed),
+            s.len.load(Ordering::Relaxed),
+        )
+    })
+}
+
 /// Whether `[base, base + len)` meets a registered map reservation.
 #[must_use]
 pub fn meets_reservation(base: usize, len: usize) -> bool {
@@ -904,7 +919,8 @@ pub fn thread_ram_admitted(
 }
 
 /// **RAM a thread's page may lie in**: RAM the boot map covers
-/// (`mmu::is_boot_cacheable_range`) that meets no region map reservation.
+/// (`mmu::is_boot_cacheable_range`) that meets no region map reservation and
+/// (WS-UC UC10) not the record table's ([`crate::record_table::meets_table`]).
 /// The predicate every thread-memory decode is given, so no page descriptor,
 /// zeroing, user-word access or installed table can name the map.  The root
 /// server's pages (WS-SX SX5.1) lie in mapped RAM between the last untyped
@@ -915,7 +931,7 @@ pub fn thread_ram_covered(base: u64, size: u64) -> bool {
         base,
         size,
         crate::mmu::is_boot_cacheable_range,
-        reservations(),
+        reservations().chain(crate::record_table::reservation()),
     )
 }
 

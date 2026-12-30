@@ -171,8 +171,9 @@ theorem rpi5Exerciser_bound_interruptLineCount (board : SeLe4n.MachineConfig) :
 /-- On the measured board the boot maps one extension, the first gigabyte's
     part from the kernel's extent's end to the top the firmware reports, so the
     root task's untypeds — the boot domain's, then the untrusted domain's
-    (WS-SX SX53.1) — run from the kernel's extent's end to the root server's
-    four pages, which end at the region map's base
+    (WS-SX SX53.1) — run from the kernel's extent's end to the record table
+    (WS-UC UC10), which ends at the root server's four pages, which end at the
+    region map's base
     (`Exerciser.rootTaskUntyped_below_rootServer`), and no further untyped is
     made. -/
 theorem rpi5ExerciserMeasured_extensions :
@@ -189,7 +190,8 @@ theorem rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer :
       (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionBase.toNat ∧
     (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionBase.toNat +
         (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionSize =
-      rootServerBaseOf e ∧
+      recordTableBaseOf e ∧
+    recordTableBaseOf e + recordTableReserveBytes = rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   rw [rpi5ExerciserMeasured_extensions]
   exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide)

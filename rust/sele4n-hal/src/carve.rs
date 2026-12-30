@@ -66,6 +66,23 @@ pub fn last_built_base() -> u64 {
     LAST_BUILT_BASE.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// Counts one object built in its own cells at `base`, holding `cells` once
+/// built ([`BUILT`], [`BUILT_CELLS`]): a range's build here, and (WS-UC UC10)
+/// a record's build in its record table place
+/// ([`crate::record_table::sele4n_build_object_record`]).  `u64::MAX` cells
+/// for a count that could not be read, which no pin meets.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn note_built(base: u64, cells: u64) {
+    use core::sync::atomic::Ordering;
+    BUILT.fetch_add(1, Ordering::Relaxed);
+    LAST_BUILT_BASE.store(base, Ordering::Relaxed);
+    BUILT_CELLS
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| {
+            Some(c.saturating_add(cells))
+        })
+        .ok();
+}
+
 /// The objects built in their range since the start, and the cells their
 /// ranges held once built; a reader takes the difference of two readings.
 #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
@@ -134,16 +151,9 @@ pub unsafe extern "C" fn sele4n_build_carved_object(
     let built = unsafe { sele4n_carved_region_object(child, base, k, n, dom, core) };
     drop(guard);
     #[cfg(feature = "smp_exercisers")]
-    {
-        use core::sync::atomic::Ordering;
-        let cells = crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX);
-        BUILT.fetch_add(1, Ordering::Relaxed);
-        LAST_BUILT_BASE.store(base, Ordering::Relaxed);
-        BUILT_CELLS
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| {
-                Some(c.saturating_add(cells))
-            })
-            .ok();
-    }
+    note_built(
+        base,
+        crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX),
+    );
     built
 }
