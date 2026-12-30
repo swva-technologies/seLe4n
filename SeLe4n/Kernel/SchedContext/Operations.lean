@@ -707,6 +707,28 @@ def configureResumeBound (st : SystemState) (t : SeLe4n.ThreadId) (sc : SchedCon
       else st
     | none => st
 
+/-- `configureResumeBound` reading the configured context's one fact, whether
+its head holds budget now, as a word handed in (`ready`): the compiled
+configure reads it back off the stored context, so the pre-state's context is
+not held across the writes (`configureResumeBound_eq_w`). -/
+@[inline] def configureResumeBoundW (st : SystemState) (t : SeLe4n.ThreadId) (ready : Bool) :
+    SystemState :=
+  let home := determineTargetCore st t
+  if st.queuedOn home t then
+    if ready then st else st.runRemoveOnCore home t
+  else
+    match st.getTcb? t with
+    | some tcb =>
+      if !isIdleThreadId t && (placedCoreOf? st t).isNone && tcb.isRunnable && ready then
+        (st.runEnqueueOnCore home t (resolveInsertPriority st t)).markReschedulePendingOnCore home
+      else if st.scheduler.currentOnCore home == some t && !ready then
+        st.markReschedulePendingOnCore home
+      else st
+    | none => st
+
+theorem configureResumeBound_eq_w (st : SystemState) (t : SeLe4n.ThreadId) (sc : SchedContext) :
+    configureResumeBound st t sc = configureResumeBoundW st t sc.budgetRemaining.isPositive := rfl
+
 /-- The resume tail writes the run-queue links alone of the object store. -/
 theorem configureResumeBound_objectsAgreeOffRunLinks (st : SystemState)
     (t : SeLe4n.ThreadId) (sc : SchedContext) :
@@ -886,13 +908,52 @@ theorem updateSchedContext_getTcb?_any (st : SystemState) (scId : SeLe4n.SchedCo
     · rw [ite_eq_right (fun e => hk (beq_iff_eq.mp e))]
   · rfl
 
+/-- Whether the context the store holds at `s` has budget in its head now: the
+configured context's one fact the resume tail reads, read back off the store
+after the write (`storedBudgetPositive_configured`). -/
+@[noinline] def storedBudgetPositive (st : SystemState) (s : SchedContextId) : Bool :=
+  match st.getSchedContext? s with
+  | some sc => sc.budgetRemaining.isPositive
+  | none => false
+
+/-- **The stored context after the configure's writes holds the configured
+context's budget**: the purge and the placement write release fields alone,
+and the configure rewrites the context in its slot. -/
+theorem storedBudgetPositive_configured (st : SystemState) (vScId : ValidObjId)
+    (budget period extraRefills badge flags timer : UInt64) (keep : Bool) (sc : SchedContext)
+    (home : Concurrency.CoreId)
+    (hS : st.getSchedContext? (SchedContextId.ofObjId vScId.val) = some sc) :
+    storedBudgetPositive (((purgeReplenishment st ⟨vScId.val.word⟩).updateSchedContext
+        (SchedContextId.ofObjId vScId.val)
+        (configuredSchedContext budget period extraRefills badge flags timer keep)).releasePlace
+          home ⟨vScId.val.word⟩) ⟨vScId.val.word⟩ =
+      (configuredSchedContext budget period extraRefills badge flags timer keep sc).budgetRemaining.isPositive := by
+  let g : SchedContext → Bool := fun sc => sc.budgetRemaining.isPositive
+  have hSB : ∀ X : SystemState, storedBudgetPositive X ⟨vScId.val.word⟩ =
+      ((X.getSchedContext? ⟨vScId.val.word⟩).map g).getD false := by
+    intro X; unfold storedBudgetPositive; cases X.getSchedContext? ⟨vScId.val.word⟩ <;> rfl
+  rw [hSB, (SystemState.releasePlace_agree _ home _).getSchedContext?_map g]
+  obtain ⟨sc', hS', hW⟩ := (purgeReplenishment_agree st ⟨vScId.val.word⟩).getSchedContext?_some (s := ⟨vScId.val.word⟩) hS
+  rw [SystemState.updateSchedContext_eq_of_some (scId := SchedContextId.ofObjId vScId.val) hS']
+  simp only [SystemState.getSchedContext?]
+  rw [ObjectStore.getElem?_insert',
+    ite_eq_left (show ((SchedContextId.ofObjId vScId.val).toObjId ==
+      ({ word := vScId.val.word } : SchedContextId).toObjId) = true from beq_self_eq_true _)]
+  show g (configuredSchedContext budget period extraRefills badge flags timer keep sc') =
+    g (configuredSchedContext budget period extraRefills badge flags timer keep sc)
+  rw [← configuredSchedContext_withoutRelease _ _ _ _ _ _ _ sc', hW,
+    configuredSchedContext_withoutRelease]
+
 /-- The configure's writes for a context with a bound thread, with what they
 read of the pre-state handed in: whether the context keeps its head, the
 thread's home core, the clock and the thread's budget eligibility before the
 reset (`markCandidacyGainFor`'s pre-state read).  Out of line, so those are
-read before the first write and the pre-state is not held across the writes. -/
+read before the first write and the pre-state is not held across the writes;
+the resume tail's one reading of the configured context is taken back off the
+store (`storedBudgetPositive`), so the pre-state's context is not held either:
+held, it made the purge's write of a queued context copy it. -/
 @[noinline] def schedContextConfigureBoundWrites (st : SystemState) (vScId : ValidObjId)
-    (budget period : UInt64) (extraRefills badge flags : UInt64) (sc : SchedContext)
+    (budget period : UInt64) (extraRefills badge flags : UInt64)
     (boundTid : SeLe4n.ThreadId) (keep : Bool) (home : Concurrency.CoreId) (timer : UInt64)
     (preBudget : Bool) : SystemState :=
   let scIdTyped : SchedContextId := ⟨vScId.val.word⟩
@@ -902,8 +963,8 @@ read before the first write and the pre-state is not held across the writes. -/
       home scIdTyped
   match stStored.getTcb? boundTid with
   | some _ =>
-    configureResumeBound (markCandidacyGainFor stStored boundTid preBudget) boundTid
-      (configuredSchedContext budget period extraRefills badge flags timer keep sc)
+    let ready := storedBudgetPositive stStored scIdTyped
+    configureResumeBoundW (markCandidacyGainFor stStored boundTid preBudget) boundTid ready
   | none => stStored
 
 /-- **WS-ZA ZA5.2**: the compiled `schedContextConfigurePerform`.  The bound
@@ -925,7 +986,7 @@ across it). -/
         (SchedContextId.ofObjId vScId.val)
         (configuredSchedContext budget period extraRefills badge flags timer false)
     | some boundTid =>
-      schedContextConfigureBoundWrites st vScId budget period extraRefills badge flags sc
+      schedContextConfigureBoundWrites st vScId budget period extraRefills badge flags
         boundTid (configureKeepsHead st sc budget period) (determineTargetCore st boundTid)
         st.machine.timer (keyReadBudget st boundTid)
 
@@ -933,7 +994,7 @@ across it). -/
     @schedContextConfigurePerform = @schedContextConfigurePerformImpl := by
   funext st vScId budget period extraRefills badge flags
   unfold schedContextConfigurePerform schedContextConfigurePerformImpl
-  cases st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
+  cases hS : st.getSchedContext? (SchedContextId.ofObjId vScId.val) with
   | none => rfl
   | some sc =>
     dsimp only
@@ -948,7 +1009,11 @@ across it). -/
       dsimp only
       rw [SystemState.releasePlace_getTcb?, updateSchedContext_getTcb?_any,
         purgeReplenishment_getTcb?]
-      cases st.getTcb? b <;> rfl
+      cases st.getTcb? b with
+      | none => rfl
+      | some _ =>
+        dsimp only
+        rw [configureResumeBound_eq_w, storedBudgetPositive_configured _ _ _ _ _ _ _ _ _ _ _ hS]
 
 /-- **WS-ZA ZA5.2**: an admitted configure succeeds, and its state is the
 perform's. -/
