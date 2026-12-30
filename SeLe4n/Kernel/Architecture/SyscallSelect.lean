@@ -341,6 +341,210 @@ def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
   | some op => if kindTakesLabel op k then op.toNat else SyscallId.encodingBound
   | none => SyscallId.encodingBound
 
+/-- **The code a label names, read straight off the label**: `ofLabel?`'s
+answer as an operation code (`encodingBound` for none), so no `Option` cell is
+read (`labelOperationCode_eq`). -/
+def labelOperationCode (label : Nat) : Nat :=
+  match label with
+  | 1 => SyscallId.untypedRetype.toNat
+  | 6 => SyscallId.tcbSetPriority.toNat
+  | 7 => SyscallId.tcbSetMCPriority.toNat
+  | 9 => SyscallId.tcbSetTimeoutEndpoint.toNat
+  | 10 => SyscallId.tcbSetIPCBuffer.toNat
+  | 11 => SyscallId.tcbSetSpace.toNat
+  | 12 => SyscallId.tcbSuspend.toNat
+  | 13 => SyscallId.tcbResume.toNat
+  | 14 => SyscallId.tcbBindNotification.toNat
+  | 15 => SyscallId.tcbUnbindNotification.toNat
+  | 18 => SyscallId.cspaceRevoke.toNat
+  | 19 => SyscallId.cspaceDelete.toNat
+  | 21 => SyscallId.cspaceCopy.toNat
+  | 22 => SyscallId.cspaceMint.toNat
+  | 23 => SyscallId.cspaceMove.toNat
+  | 26 => SyscallId.irqControlGet.toNat
+  | 27 => SyscallId.irqHandlerAck.toNat
+  | 28 => SyscallId.irqHandlerSetNotification.toNat
+  | 29 => SyscallId.irqHandlerClear.toNat
+  | 33 => SyscallId.schedContextConfigure.toNat
+  | 34 => SyscallId.schedContextBind.toNat
+  | 35 => SyscallId.schedContextUnbind.toNat
+  | 36 => SyscallId.schedContextUnbindObject.toNat
+  | 37 => SyscallId.schedContextConsumed.toNat
+  | 38 => SyscallId.schedContextYieldTo.toNat
+  | 39 => SyscallId.vspaceCleanData.toNat
+  | 40 => SyscallId.vspaceInvalidateData.toNat
+  | 41 => SyscallId.vspaceCleanInvalidateData.toNat
+  | 42 => SyscallId.vspaceUnifyInstruction.toNat
+  | 44 => SyscallId.pageTableMap.toNat
+  | 45 => SyscallId.pageTableUnmap.toNat
+  | 46 => SyscallId.vspaceMap.toNat
+  | 47 => SyscallId.vspaceUnmap.toNat
+  | 48 => SyscallId.pageCleanData.toNat
+  | 49 => SyscallId.pageInvalidateData.toNat
+  | 50 => SyscallId.pageCleanInvalidateData.toNat
+  | 51 => SyscallId.pageUnifyInstruction.toNat
+  | 52 => SyscallId.pageGetAddress.toNat
+  | 53 => SyscallId.asidControlMakePool.toNat
+  | 54 => SyscallId.asidPoolAssign.toNat
+  | 60 => SyscallId.mintReplyCap.toNat
+  | 61 => SyscallId.declassify.toNat
+  | 62 => SyscallId.auditRead.toNat
+  | 63 => SyscallId.auditDrain.toNat
+  | 64 => SyscallId.declassifySignal.toNat
+  | 66 => SyscallId.tcbSetAffinity.toNat
+  | _ => SyscallId.encodingBound
+
+theorem labelOperationCode_eq (label : Nat) :
+    labelOperationCode label =
+      match SyscallId.ofLabel? label with
+      | some op => op.toNat
+      | none => SyscallId.encodingBound := by
+  cases h : SyscallId.ofLabel? label with
+  | none =>
+    unfold labelOperationCode
+    split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?])
+  | some op =>
+    have hl := SyscallId.label?_ofLabel? h
+    cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> rfl
+
+/-- **`labelCodeOfKind` as compiled**: seL4's per-object `decode*Invocation`
+switch, the kind first and then the label, each arm a jump on the label alone
+(`labelCodeOfKind_eq_direct`).  The global form reads the label through
+`SyscallId.ofLabel?`, an `Option` cell, and then tests the kind; this one
+reads no memory but the jump table. -/
+def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
+  match k with
+  | .tcb =>
+    match label with
+    | 6 => SyscallId.tcbSetPriority.toNat
+    | 7 => SyscallId.tcbSetMCPriority.toNat
+    | 9 => SyscallId.tcbSetTimeoutEndpoint.toNat
+    | 10 => SyscallId.tcbSetIPCBuffer.toNat
+    | 11 => SyscallId.tcbSetSpace.toNat
+    | 12 => SyscallId.tcbSuspend.toNat
+    | 13 => SyscallId.tcbResume.toNat
+    | 14 => SyscallId.tcbBindNotification.toNat
+    | 15 => SyscallId.tcbUnbindNotification.toNat
+    | 66 => SyscallId.tcbSetAffinity.toNat
+    | _ => SyscallId.encodingBound
+  | .cnode =>
+    match label with
+    | 18 => SyscallId.cspaceRevoke.toNat
+    | 19 => SyscallId.cspaceDelete.toNat
+    | 21 => SyscallId.cspaceCopy.toNat
+    | 22 => SyscallId.cspaceMint.toNat
+    | 23 => SyscallId.cspaceMove.toNat
+    | 60 => SyscallId.mintReplyCap.toNat
+    | _ => SyscallId.encodingBound
+  | .vspaceRoot =>
+    match label with
+    | 39 => SyscallId.vspaceCleanData.toNat
+    | 40 => SyscallId.vspaceInvalidateData.toNat
+    | 41 => SyscallId.vspaceCleanInvalidateData.toNat
+    | 42 => SyscallId.vspaceUnifyInstruction.toNat
+    | _ => SyscallId.encodingBound
+  | .untyped =>
+    match label with
+    | 1 => SyscallId.untypedRetype.toNat
+    | _ => SyscallId.encodingBound
+  | .schedContext =>
+    match label with
+    | 34 => SyscallId.schedContextBind.toNat
+    | 35 => SyscallId.schedContextUnbind.toNat
+    | 36 => SyscallId.schedContextUnbindObject.toNat
+    | 37 => SyscallId.schedContextConsumed.toNat
+    | 38 => SyscallId.schedContextYieldTo.toNat
+    | _ => SyscallId.encodingBound
+  | .frame =>
+    match label with
+    | 46 => SyscallId.vspaceMap.toNat
+    | 47 => SyscallId.vspaceUnmap.toNat
+    | 48 => SyscallId.pageCleanData.toNat
+    | 49 => SyscallId.pageInvalidateData.toNat
+    | 50 => SyscallId.pageCleanInvalidateData.toNat
+    | 51 => SyscallId.pageUnifyInstruction.toNat
+    | 52 => SyscallId.pageGetAddress.toNat
+    | _ => SyscallId.encodingBound
+  | .pageTable =>
+    match label with
+    | 44 => SyscallId.pageTableMap.toNat
+    | 45 => SyscallId.pageTableUnmap.toNat
+    | _ => SyscallId.encodingBound
+  | .endpoint | .notification | .reply | .asidPool => SyscallId.encodingBound
+
+@[csimp] theorem labelCodeOfKind_eq_direct : @labelCodeOfKind = @labelCodeOfKindDirect := by
+  funext k label
+  unfold labelCodeOfKind
+  cases h : SyscallId.ofLabel? label with
+  | none =>
+    unfold labelCodeOfKindDirect
+    cases k <;> simp only <;>
+      (split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?]))
+  | some op =>
+    have hl := SyscallId.label?_ofLabel? h
+    cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> cases k <;> rfl
+
+/-- **`labelCode` as compiled**, the capability's type first and then the label
+(`labelCode_eq_direct`); an object capability whose object is gone takes every
+label, as `labelledOperationTakes` says. -/
+def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
+  match t with
+  | .object (some k) => labelCodeOfKindDirect k label
+  | .object none => labelOperationCode label
+  | .replyCap => SyscallId.encodingBound
+  | .auditTrail =>
+    match label with
+    | 61 => SyscallId.declassify.toNat
+    | 62 => SyscallId.auditRead.toNat
+    | 63 => SyscallId.auditDrain.toNat
+    | 64 => SyscallId.declassifySignal.toNat
+    | _ => SyscallId.encodingBound
+  | .schedControl =>
+    match label with
+    | 33 => SyscallId.schedContextConfigure.toNat
+    | _ => SyscallId.encodingBound
+  | .irqControl =>
+    match label with
+    | 26 => SyscallId.irqControlGet.toNat
+    | _ => SyscallId.encodingBound
+  | .irqHandler =>
+    match label with
+    | 27 => SyscallId.irqHandlerAck.toNat
+    | 28 => SyscallId.irqHandlerSetNotification.toNat
+    | 29 => SyscallId.irqHandlerClear.toNat
+    | _ => SyscallId.encodingBound
+  | .asidControl =>
+    match label with
+    | 53 => SyscallId.asidControlMakePool.toNat
+    | _ => SyscallId.encodingBound
+  | .asidPool =>
+    match label with
+    | 54 => SyscallId.asidPoolAssign.toNat
+    | _ => SyscallId.encodingBound
+
+@[csimp] theorem labelCode_eq_direct : @labelCode = @labelCodeDirect := by
+  funext t label
+  cases t with
+  | object k =>
+    cases k with
+    | some k =>
+      show labelCodeOfKind k label = _
+      rw [labelCodeOfKind_eq_direct]; rfl
+    | none =>
+      unfold labelCode labelCodeDirect
+      rw [labelOperationCode_eq]
+      cases SyscallId.ofLabel? label <;> rfl
+  | _ =>
+    unfold labelCode
+    cases h : SyscallId.ofLabel? label with
+    | none =>
+      unfold labelCodeDirect
+      try simp only
+      all_goals first | rfl | (split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?]))
+    | some op =>
+      have hl := SyscallId.label?_ofLabel? h
+      cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> rfl
+
 /-- `invocationCode` on an object of kind `k`, the kind passed alone. -/
 def invocationCodeOfKind (base : SyscallId) (k : KernelObjectType) (label : Nat) : Nat :=
   match k with
