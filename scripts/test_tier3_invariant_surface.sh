@@ -2815,7 +2815,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem rewriteObject_schedC
 # rewrite so a context naming no origin is no write at all.
 
 # The suspend's G6 follows the pending-state clear, as a typed rewrite.
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*      let st := clearPendingStateValid st vtid(\n([ \t][^\n]*)?)*      let st := st\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def suspendThreadOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*      let st := clearPendingStateValid st vtid(\n([ \t][^\n]*)?)*      let st := st\.updateTcb tid\n        \(TCB\.suspended \(Lifecycle\.TcbRegisters\.suspendKeepsRestartPc held st executingCore tid\)\)" SeLe4n/Kernel/IPC/CrossCore/Cancellation.lean'
 # NEGATIVE: the suspend declaration inserts nothing raw (the raw inserts left
 # in that file are theorem STATEMENTS about the store, in their own
 # declarations, which a declaration-bounded gap cannot reach).
@@ -2830,8 +2830,8 @@ run_negative_check "INVARIANT" rg -n 'tcbStoreOrIdentity_ipcInvariantStage' SeLe
 # The two consumer statements are stated over the primitive, not over a
 # re-spelled match: the confinement in the per-core NI surface and the
 # dispatch payoff's suspend-clear bundle.
-run_check "INVARIANT" bash -lc 'rg -U -n "^theorem suspendInactiveStore_confinedToCores \(s : SystemState\) \(tid : SeLe4n\.ThreadId\) :\n    observableSlotsConfinedToCores s\n      \(s\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}\) \[\] :=" SeLe4n/Kernel/SlotConfinement/IpcArms.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^private theorem suspendClearStore_preserves_ipcInvariantFull[^\n]*(\n([ \t][^\n]*)?)*    ipcInvariantFull \(\(Lifecycle\.Suspend\.clearPendingState stR2 tid\)\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}\) ∧\n    \(\(Lifecycle\.Suspend\.clearPendingState stR2 tid\)\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}\)\.objects\.invExt := by" SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^theorem suspendInactiveStore_confinedToCores \(s : SystemState\) \(tid : SeLe4n\.ThreadId\)\n    \(f : TCB → TCB\) :\n    observableSlotsConfinedToCores s\n      \(s\.updateTcb tid f\) \[\] :=" SeLe4n/Kernel/SlotConfinement/IpcArms.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^private theorem suspendClearStore_preserves_ipcInvariantFull[^\n]*(\n([ \t][^\n]*)?)*    ipcInvariantFull \(\(Lifecycle\.Suspend\.clearPendingState stR2 tid\)\.updateTcb tid \(TCB\.suspended held\)\) ∧\n    \(\(Lifecycle\.Suspend\.clearPendingState stR2 tid\)\.updateTcb tid \(TCB\.suspended held\)\)\.objects\.invExt := by" SeLe4n/Kernel/IPC/Invariant/DispatchArmPreservation.lean'
 
 # ============================================================================
 # v0.35.73 -- the seven inhabitation witnesses are the store and the rewrite
@@ -4532,7 +4532,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseThreadReleaseCores_unheld($|[ ({:\
 # commit and SGIs; the HAL waits for a changed core to leave EL0, every handler
 # clears the core's user flag first (the handler-prologue anchors below), and
 # trap.S gates every return (build.rs).
-run_check "INVARIANT" rg -n -U 'def syscallDispatchCrossCoreEntry [^\n]*(\n[^\n]*){0,80}\n  Concurrency\.fireRaisedReschedules rest\.1\n([ \t]*(--[^\n]*)?\n)*  Concurrency\.stallChangedCores committedCodes execCore\n' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U 'def syscallDispatchCrossCoreEntry [^\n]*(\n[^\n]*){0,110}\n  Concurrency\.fireRaisedReschedules rest\.1\n([ \t]*(--[^\n]*)?\n)*  Concurrency\.stallChangedCores committedCodes execCore\n' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U 'restoreAsidOnCore post execCore, post\.scheduler\.currentCode\), post\)' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^def stallChangedCores \(codes : SeLe4n\.WordVec numCores\) \(execCore : CoreId\) : BaseIO Unit :=$' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem stallChangedCores_eq($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
@@ -4696,7 +4696,7 @@ run_check "INVARIANT" rg -n -U '^        \| exact tcbRestart_savedRegsKeptOffCor
 run_check "INVARIANT" rg -n '^def currentFreeOrMatched \(' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_check "INVARIANT" rg -n '^theorem handleRescheduleSgiOnCore_savedRegsWrittenFree_of_freeOrMatched($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_check "INVARIANT" rg -n '^theorem tcbRestart_savedRegsKeptOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
-run_check "INVARIANT" rg -n '^        \| exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS\)$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
+run_check "INVARIANT" rg -n '^        \| exact copyThreadSpacesZombie_savedRegsKeptOffCore B hB hS$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersCapabilityDispatch.lean
 run_negative_check "INVARIANT" rg -n 'capabilityObjectArm' SeLe4n
 # WS-ZA ZA6.26: the census over the IPC and notification arms and the whole
 # dispatch -- the transitions write no saved register, every staging names a
@@ -5465,7 +5465,7 @@ run_check "INVARIANT" rg -n '^  pstate : UInt64 := 0$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  rf\.pstate % 16 == 0$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 # PR #904 (v0.36.41): the syscall entry's save rewinds a vacated core's frame to
 # its SVC, so the resident thread re-issues the syscall its deschedule interrupted.
-run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame\n              \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n              execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_negative_check "INVARIANT" rg -n 'Architecture\.saveCapturedTrapFrame st execCore frame' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # WS-BP BP7.8: the sender's overflow words are read from RAM and synced into the
 # model before the decode, at the seam and in its structural marker.  WS-ZA
@@ -5565,7 +5565,7 @@ run_check "INVARIANT" rg -n '^    value & 0xF000_0000$' rust/sele4n-hal/src/trap
 run_check "INVARIANT" rg -n '^        frame\.spsr_el1 = sanitise_user_spsr\(word\(33\)\);$' rust/sele4n-hal/src/trap.rs
 run_negative_check "INVARIANT" rg -n 'frame\.spsr_el1 = word\(33\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '^    if crate::trap::restore_commit\(kind, translation\)\.is_err\(\) \{\n        crate::gic::halt_all\(\);$' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n -U '^    if replaced \{\n        crate::user_translation::install_translation\(translation\);\n        crate::fp_context::set_trap_for_resume\(kind == RESTORE_KIND_USER_FP_LIVE\);$' rust/sele4n-hal/src/trap.rs
+run_check "INVARIANT" rg -n -U '^    if replaced \{\n([ \t]*(//[^\n]*)?\n)*        crate::remote_stall::note_frame_kind\(crate::remote_stall::FRAME_KIND_RESTORED\);\n        crate::user_translation::install_translation\(translation\);\n        crate::fp_context::set_trap_for_resume\(kind == RESTORE_KIND_USER_FP_LIVE\);$' rust/sele4n-hal/src/trap.rs
 # The load's last step re-arms the trap: every statement of `load_commit`'s body
 # (indented) precedes it, and the function's closing brace follows it.
 run_check "INVARIANT" rg -n -U '^pub fn load_commit\(\) \{\n(    [^\n]*\n|\n)*    set_trap_for_resume\(false\);\n\}$' rust/sele4n-hal/src/fp_context.rs
@@ -5958,7 +5958,7 @@ run_check "INVARIANT" rg -n '^theorem receiveReplyFaultsW_eq($|[ ({:\[\]])' SeLe
 run_negative_check "INVARIANT" rg -n 'match syscallLookupCap gate st with' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '\(faultDeliverOnCoreChecked ctx stW tid fault fctx executingCore\)\.1' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'faultDeliverOnCore ctx stW' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame st execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^      let r := syscallDispatchCrossCoreBracketedStepWords ctx execCore trapped\n        \(SeLe4n\.Model\.SystemState\.withKernelHeapFreeBytes\n          \(Architecture\.IpcBufferRead\.syncUserWords\n            \(Architecture\.saveCapturedSyscallFrame\n              \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n              execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)\n          heapFree\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # The kernel heap's free bytes are read as a word before the atomic step, from
 # the HAL's export, which the exerciser image alone may cap.
 run_check "INVARIANT" rg -n -U '^  let wordBytes ← Platform\.FFI\.ffiEntryWordBuffer\n([ \t]*(--[^\n]*)?\n)*  let heapFree ← Platform\.FFI\.ffiKernelHeapFreeBytes$' SeLe4n/Kernel/SyscallDispatchEntry.lean
@@ -7593,7 +7593,7 @@ run_check "INVARIANT" rg -n '^theorem crossCoreLeakage_bounded_by_globalProjecti
 run_check "INVARIANT" rg -n '^theorem crossCoreTransition_invisible_to_every_observer($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^noncomputable def enforcementBoundaryPerCore($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
-run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore\.length = 70' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n 'enforcementBoundaryPerCore\.length = 73' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_extends_canonical($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^noncomputable def enforcementBoundaryPerCoreComplete($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n '^theorem enforcementBoundaryPerCore_is_complete($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
@@ -7715,7 +7715,7 @@ run_check "INVARIANT" rg -n '^theorem endpointCallOnCore_crossCoreNonInterferenc
 run_check "INVARIANT" rg -n '^theorem wakeThread_crossCoreNonInterference_of_visible_thread($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 # SM9.A.4b took the inventory 26 -> 28 with the two audit readers, both of
 # which take an executing core and carry an EMPTY write set.
-run_check "INVARIANT" rg -n 'CrossCoreTransition.all.length = 43' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
+run_check "INVARIANT" rg -n 'CrossCoreTransition.all.length = 46' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 
 # PR #861 review round 34: the context-restore gate lives in WRAPPERS, never
 # inside the transitions.  An in-transition `if contextRestoreSeamLive` reduces
@@ -7983,7 +7983,7 @@ run_check "INVARIANT" rg -n '^theorem endpointReceiveDualOnCore_crossCoreNonInte
 # Audit IPC-2 (`v0.36.49`): the two-leg ReplyRecv composite these three named is
 # deleted; the live transition took its name and its entries are anchored above.
 run_negative_check "INVARIANT" rg -n '^(noncomputable )?def endpointReplyRecvWriteSet($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
-run_check "INVARIANT" rg -n '^theorem crossCoreNiTheorem_count : CrossCoreTransition\.all\.length = 43' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
+run_check "INVARIANT" rg -n '^theorem crossCoreNiTheorem_count : CrossCoreTransition\.all\.length = 46' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
 # WS-ZA ZA5.4 part 22: the space change takes the executing core for its retire,
 # so it is a cross-core inventory entry, delegation-backed; part 26: through the
 # zombie delete, which may write every core.
@@ -11186,7 +11186,7 @@ run_negative_check "INVARIANT" rg -n 'IO.FS.readFile|System.FilePath' SeLe4n/Tes
 # The former `.ipcCancelled` error and its frame are retired (discriminant 57).
 run_check "INVARIANT" rg -n '^  \| Restart$' SeLe4n/Model/Object/Capability.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def TCB.restartPc($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n 'if t.faultWords.isFault then t.faultIp else t.registerContext.pc - 4' SeLe4n/Model/Object/Types.lean
+run_check "INVARIANT" rg -n -U '^@\[inline\] def TCB.restartPc \(t : TCB\) : UInt64 :=\n  t\.registerContext\.faultIp$' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def TCB.restoredToRestart($|[ ({:\[\]])' SeLe4n/Model/Object/Types.lean
 run_negative_check "INVARIANT" rg -n '\| ipcCancelled' SeLe4n/Model/KernelError.lean
 run_negative_check "INVARIANT" rg -n 'IpcCancelled' rust/sele4n-types/src/error.rs
@@ -18038,7 +18038,7 @@ run_negative_check "INVARIANT" rg -F -n 'for stage in body.split("|"):' scripts/
 # `endpointReplyRecvOnCore` discipline.  Since WS-ZA ZA6.33 that segment is the
 # release removal's purge alone (seL4's `tcbReleaseRemove`).
 run_check "INVARIANT" rg -n '^noncomputable def schedLockSet_suspendThreadOnCore \(st : SystemState\)' SeLe4n/Kernel/IPC/CrossCore/SuspendFootprint.lean
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_suspendThreadOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(suspendThreadOnCoreWriteSet st vtid executingCore\)(\n([ \t][^\n]*)?)*\(suspendThreadReplenishCores st vtid\)" SeLe4n/Kernel/IPC/CrossCore/SuspendFootprint.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def schedLockSet_suspendThreadOnCore[^\n]*(\n([ \t][^\n]*)?)*schedFootprintOfCores \(suspendThreadOnCoreWriteSet st vtid executingCore\)(\n([ \t][^\n]*)?)*\(suspendThreadReplenishCores st vtid executingCore\)" SeLe4n/Kernel/IPC/CrossCore/SuspendFootprint.lean'
 run_check "INVARIANT" rg -n '^noncomputable def suspendThreadReplenishCores \(st : SystemState\)' SeLe4n/Kernel/IPC/CrossCore/SuspendFootprint.lean
 # WS-ZA ZA6.33: the segment is one resolver, read at the state its step runs on.
 # seL4's `suspend` moves no reservation: `cancelIPC` hands no context back and
@@ -19274,7 +19274,7 @@ run_negative_check "INVARIANT" rg -n 'clearReschedulePendingOnCore' SeLe4n/Kerne
 # as in the specification.  Mutation: bring a binding step back, or move the
 # purge.
 run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendPerform \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*  let st0 := suspendTeardownState st tid\n" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendPerform \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*  let st3 := st2\.updateTcb tid fun t => \{ t with threadState := \.Inactive \}\n  let st3a := releaseRemoveThread st3 tid\n  let st4 := cancelYieldTo st3a tid" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^def suspendPerform \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*  let st3 := st2\.updateTcb tid\n    \(TCB\.suspended \(Lifecycle\.TcbRegisters\.suspendKeepsRestartPc held st2 executingCore tid\)\)\n  let st3a := releaseRemoveThread st3 tid\n  let st4 := cancelYieldTo st3a tid" SeLe4n/Kernel/IPC/CrossCore/SuspendAdmission.lean'
 run_negative_check "INVARIANT" rg -n 'suspendBindingState|suspendReleasePerform|suspendHoldsLoan|suspendLoanReturnState' --glob '*.lean' SeLe4n tests
 # WS-ZA ZA6.33: the resume's refill-unblock check writes its context in its
 # slot: the compiled form is a `@[csimp]` equality to the specification's.
@@ -19429,7 +19429,7 @@ run_check "INVARIANT" rg -n '^        \| \.overflowOne sid capAddr =>$' SeLe4n/K
 # answer, not on a syscall name.  A buffer the kernel cannot read clamps the
 # message to its inline words (`clampToInline`), as seL4's `handleInvocation`
 # clamps a message with no IPC buffer, in each of the three merges.
-run_check "INVARIANT" rg -n -U '^def syscallReadsOverflow : SyscallId → Bool\n  \| \.send \| \.call \| \.reply \| \.replyRecv \| \.schedContextConfigure\n  \| \.cspaceMint \| \.cspaceCopy \| \.untypedRetype => true\n  \| \.notificationSignal \| \.declassifySignal \| \.receive \| \.notificationWait \| \.yield$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
+run_check "INVARIANT" rg -n -U '^def syscallReadsOverflow : SyscallId → Bool\n  \| \.send \| \.call \| \.reply \| \.replyRecv \| \.schedContextConfigure\n  \| \.cspaceMint \| \.cspaceCopy \| \.untypedRetype => true\n([ \t]*(--[^\n]*)?\n)*  \| \.tcbReadRegisters \| \.tcbWriteRegisters \| \.tcbCopyRegisters => false\n  \| \.notificationSignal \| \.declassifySignal \| \.receive \| \.notificationWait \| \.yield$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_negative_check "INVARIANT" rg -n -U '^(noncomputable )?def syscallReadsOverflow : SyscallId → Bool\n(  \|[^\n]*\n)*  \| _ ' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_check "INVARIANT" rg -n -U '^  else if syscallReadsOverflow base\.syscallId then\n([ \t]*(--[^\n]*)?\n)*    let overflowNeeded := totalLen - inlineSize\n    match \(List\.range overflowNeeded\)\.mapM \(readOverflowWord st tid\) with\n    \| \.ok overflowNats =>\n(      [^\n]*\n)+    \| \.error _ => pure \(clampToInline base\)$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
 run_check "INVARIANT" rg -n -U '^  else if syscallReadsOverflow base\.syscallId then\n    let overflowNeeded := totalLen - inlineSize\n    match \(List\.range overflowNeeded\)\.mapM readOverflow with\n    \| \.ok overflowNats =>\n(      [^\n]*\n)+    \| \.error _ => pure \(clampToInline base\)$' SeLe4n/Kernel/Architecture/RegisterDecode.lean
