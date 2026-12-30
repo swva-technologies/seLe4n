@@ -12,15 +12,14 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerTick
 # WS-SM SM5.I — Per-core run-loop steps (the verified driver cores)
 
 The pure, verified decision cores the per-core kernel entries run against live
-kernel state.  Two steps live here:
+kernel state.  Two pieces live here:
 
-* **`perCoreTimerTickStep`** — the timer-tick driver core
-  (`Kernel.perCoreTimerTickEntry`, the `@[export lean_per_core_timer_tick]` seam
-  the Rust CNTP ISR resolves).  At SM5.D the entry was a `pure ()` placeholder;
-  SM5.I replaces it with a real driver that reads core `coreId`'s scheduler slots
-  from the kernel-state `IO.Ref`, runs the **verified** `Kernel.timerTickOnCore`
-  transition, commits its result, and fires a `.reschedule` SGI at every core
-  whose reschedule flag the commit raised.
+* the timer-tick driver core's clock advance (`tickClockedState`); the step
+  itself, `perCoreTimerTickTimeoutStep`, runs the tick with seL4-MCS's timeout
+  fault and so lives beside that fault's delivery
+  (`IPC/CrossCore/TimeoutTick.lean`, WS-SX SX69.1), driven by
+  `Kernel.perCoreTimerTickEntry` (the `@[export lean_per_core_timer_tick]` seam
+  the Rust CNTP ISR resolves).
 * **`perCoreRescheduleStep`** — the `.reschedule`-SGI-receiver driver core
   (`Kernel.perCoreRescheduleEntry`, the `@[export lean_per_core_reschedule]` seam
   the Rust reschedule SGI handler resolves; also the body of the secondary-core
@@ -118,196 +117,6 @@ single-authority rule: only the boot core advances the shared clock). -/
 theorem tickClockedState_nonBoot (st : SystemState) (c : CoreId)
     (hc : c ≠ bootCoreId) : tickClockedState st c = st := by
   unfold tickClockedState; rw [ite_eq_right hc]
-
-/-- **WS-SM SM5.I** (the per-core run-loop step): drive the verified per-core
-timer tick on core `coreId` against state `st`, returning the post-tick state
-paired with the reschedule flags the step raised — one `.reschedule` SGI owed to
-each core whose flag went up (`sgisOfRaised`).  Three verified pieces compose, in
-order:
-
-1. **Boot-core clock advance.**  On the boot core — and only there, the
-   single-authority rule — the shared machine clock advances by one
-   (`machine := tick st.machine`) *before* the tick transition reads it, so
-   CBS replenishments and IPC timeouts that fall due this tick actually fire.
-   The single-core `timerTick` advanced the clock on
-   every committed path; the per-core `timerTickOnCore` deliberately reads
-   without advancing (each core's CNTP is local), so the advance is re-homed
-   here at the composition point, once per global tick, never per core.
-   The advance drains only the **boot core's own** due replenishments this
-   step; a *remote* core's queue may then hold entries due at exactly the
-   new clock until that core's own next step drains them (PR #880 round 4)
-   — never strictly overdue (`tickClockedState_bootCore_replenish_ge`), and
-   re-established strict by the owner's step
-   (`perCoreTimerTickStep_establishes_replenishmentPipelineOrderOnCore_self`,
-   both in `PerCoreTickCbsPreservation.lean`): the bounded release window
-   inherent to per-core release queues, one PPI period nominally.
-2. **`timerTickOnCore`** — SM5.D budget accounting, CBS replenishment,
-   budget-exhaustion preemption, total as seL4's `timerTick` is (WS-ZA
-   ZA6.2).  Every wake the tick makes — a due refill's, an IPC timeout's —
-   raises the reschedule flag of the core it made stale, the ticking core
-   included; the tick's own scheduling decision runs the receiver-side
-   reschedule (`handleRescheduleSgiOnCore`) when the ticking core's flag is up,
-   so a refilled thread preempts at its release point (PR #880 round 7) and the
-   flag comes down.
-3. **`scheduleDomainOnCore`** — SM5.D.6 domain accounting, for a
-   **non-empty** domain schedule: the in-domain decrement, or the boundary
-   rotation (`switchDomainOnCore`: save the outgoing current, re-enqueue it,
-   rotate, reload the quantum) followed by the budget-aware
-   `scheduleEffectiveOnCore`.  In single-domain mode (`domainSchedule = []`,
-   the RPi5 v1.0.0 default) the domain layer is **inert**
-   (`scheduleDomainOnCore_singleDomain_inert`, PR #880 round 4): no
-   boundary exists, so nothing decrements or re-dispatches and the budget
-   tick's time-slice quantum is never disturbed.  The tick does budget
-   accounting **only** (its own docstring: rotation folded into the tick
-   breaks `currentThreadInActiveDomain`), so the run loop must invoke both —
-   exactly as seL4 charges the tick before it rotates the domain.
-
-The SGIs are read off the flags, as every other entry's are (seL4's
-`possibleSwitchTo` → `ksSchedulerAction` / the IPI set taken at kernel exit):
-the step returns the flags that went up between the pre-state and the commit
-(`PerCoreFlags.raised`), so a core whose flag was already up is not poked twice.
-An out-of-range core id is the identity and raises nothing. -/
-noncomputable def perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
-    SystemState × PerCoreFlags :=
-  if h : coreId.toNat < numCores then
-    let pending0 := reschedulePendingSnapshot st
-    let st' := scheduleDomainOnCoreState
-      (timerTickOnCore (tickClockedState st ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩
-    (st', pending0.raised st'.scheduler.reschedulePending)
-  else (st, PerCoreFlags.none)
-
-/-- The state the step commits on a valid core: the domain accounting over the
-tick over the clocked state.  Out of line: the compiled step calls it with the
-state it owns, so the entry that takes the state from the kernel's cell passes
-it on once rather than through each phase. -/
-@[reducible, noinline] def perCoreTimerTickPost (st : SystemState) (c : CoreId) : SystemState :=
-  scheduleDomainOnCoreState (timerTickOnCore (tickClockedState st c) c) c
-
-/-- **WS-SM SM5.I**: an out-of-range core id is a no-op (state unchanged, no SGIs). -/
-theorem perCoreTimerTickStep_invalid_core (st : SystemState) (coreId : UInt64)
-    (h : ¬ coreId.toNat < numCores) :
-    perCoreTimerTickStep st coreId = (st, PerCoreFlags.none) := by
-  unfold perCoreTimerTickStep; rw [dite_eq_right h]
-
-/-- **WS-SM SM5.I** (WS-ZA ZA6.2): on a valid core the step commits the domain
-accounting over the tick over the clocked state, and raises exactly the flags
-that went up between the pre-state and that commit. -/
-theorem perCoreTimerTickStep_valid_core (st : SystemState) (coreId : UInt64)
-    (h : coreId.toNat < numCores) :
-    perCoreTimerTickStep st coreId =
-      (perCoreTimerTickPost st ⟨coreId.toNat, h⟩,
-       st.scheduler.reschedulePending.raised
-         (perCoreTimerTickPost st ⟨coreId.toNat, h⟩).scheduler.reschedulePending) := by
-  unfold perCoreTimerTickStep; rw [dite_eq_left h]; rfl
-
-/-- **WS-SM SM5.I**: the step never *fabricates* SGIs — every core it pokes had
-its flag raised by the step's own commit (and was not already pending), so a
-step whose writers raise no remote flag drives no cross-core IPI. -/
-theorem perCoreTimerTickStep_raised_get (st : SystemState) (coreId : UInt64)
-    (d : CoreId) :
-    (perCoreTimerTickStep st coreId).2.get d =
-      (!st.scheduler.reschedulePending.get d &&
-        (perCoreTimerTickStep st coreId).1.scheduler.reschedulePending.get d) := by
-  by_cases h : coreId.toNat < numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId h, PerCoreFlags.get_raised]
-  · rw [perCoreTimerTickStep_invalid_core st coreId h]; simp
-
-/-- **WS-SM SM5.I** (soundness): the run-loop step preserves the object-store
-invariant `invExt` — unconditionally, on every path.  The clock advance frames
-the store (`tickClockedState_objects`); a valid core composes
-`timerTickOnCore_preserves_objects_invExt` with
-`scheduleDomainOnCore_preserves_objects_invExt`; an out-of-range core returns
-`st` unchanged. -/
-theorem perCoreTimerTickStep_preserves_objects_invExt (st : SystemState)
-    (coreId : UInt64) (hInv : st.objects.invExt) :
-    (perCoreTimerTickStep st coreId).1.objects.invExt := by
-  by_cases h : coreId.toNat < numCores
-  · have hInvC : (tickClockedState st ⟨coreId.toNat, h⟩).objects.invExt := by
-      rw [tickClockedState_objects]; exact hInv
-    rw [perCoreTimerTickStep_valid_core st coreId h]
-    exact scheduleDomainOnCore_preserves_objects_invExt _ _ _
-      (timerTickOnCore_preserves_objects_invExt _ _ hInvC)
-      (scheduleDomainOnCore_eq_state _ _)
-  · rw [perCoreTimerTickStep_invalid_core st coreId h]; exact hInv
-
-/-- **WS-SM SM5.I** (soundness): on a valid core the step establishes the SM4.C
-per-core current-thread validity on the ticked core — composing SM5.D's
-`timerTickOnCore_preserves_currentThreadValidOnCore` with SM5.D.6's
-`scheduleDomainOnCore_preserves_currentThreadValidOnCore` (whose boundary arm
-*establishes* validity outright via the re-dispatch).  `hPrep` is the tick's
-prepared phase keeping validity (the drain dispatches nothing and keeps every
-thread a TCB), discharged in `PerCoreInvariantSuite.lean`. -/
-theorem perCoreTimerTickStep_currentThreadValidOnCore (st : SystemState)
-    (coreId : UInt64) (h : coreId.toNat < numCores) (hInv : st.objects.invExt)
-    (hPrep : currentThreadValidOnCore
-      (timerTickOnCorePrepared (tickClockedState st ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩)
-      ⟨coreId.toNat, h⟩) :
-    currentThreadValidOnCore (perCoreTimerTickStep st coreId).1 ⟨coreId.toNat, h⟩ := by
-  rw [perCoreTimerTickStep_valid_core st coreId h]
-  have hInvC : (tickClockedState st ⟨coreId.toNat, h⟩).objects.invExt := by
-    rw [tickClockedState_objects]; exact hInv
-  exact scheduleDomainOnCore_preserves_currentThreadValidOnCore _ _ _
-    (timerTickOnCore_preserves_objects_invExt _ _ hInvC)
-    (timerTickOnCore_preserves_currentThreadValidOnCore _ _ hInvC hPrep)
-    (scheduleDomainOnCore_eq_state _ _)
-
-/-- **WS-SM SM5.I** (commit-coupled shadow clock — PR #880 follow-up): the
-run-loop step, additionally reporting whether the committed state advanced the
-shared machine clock, shaped for the entry's atomic
-`modifyGetKernelState` (get-value `(raised, clockAdvanced)`, new state second).
-
-The report is **definitionally the clock delta**
-(`perCoreTimerTickStepWithClockAdvance_flag_def`): `tickClockedState` is the
-only writer of `machine.timer` in the composition, so the flag is `true`
-exactly when this step committed the boot core's clock advance.  The entry
-(`perCoreTimerTickEntry`) fires the HAL shadow advance
-(`ffiTimerAdvanceTickCount` → Rust `TICK_COUNT`) on this flag — so the shadow
-tracks the model clock exactly on *every* arm: pre-readiness ticks run no
-entry, non-boot cores and out-of-range ids report `false`, and a boot-core
-step reports `true`.  Concrete scenarios are pinned live in
-`smp_timer_suite` (§3.11). -/
-noncomputable def perCoreTimerTickStepWithClockAdvance (st : SystemState) (coreId : UInt64) :
-    (PerCoreFlags × Bool) × SystemState :=
-  let result := perCoreTimerTickStep st coreId
-  ((result.2, result.1.machine.timer != st.machine.timer), result.1)
-
-/-- **WS-SM SM5.I**: the flagged step commits exactly the plain step's state. -/
-@[simp] theorem perCoreTimerTickStepWithClockAdvance_state (st : SystemState)
-    (coreId : UInt64) :
-    (perCoreTimerTickStepWithClockAdvance st coreId).2
-      = (perCoreTimerTickStep st coreId).1 := rfl
-
-/-- **WS-SM SM5.I**: the flagged step raises exactly the plain step's flags. -/
-@[simp] theorem perCoreTimerTickStepWithClockAdvance_raised (st : SystemState)
-    (coreId : UInt64) :
-    (perCoreTimerTickStepWithClockAdvance st coreId).1.1
-      = (perCoreTimerTickStep st coreId).2 := rfl
-
-/-- **WS-SM SM5.I** (the load-bearing pin): the clock-advance flag **is** the
-committed step's `machine.timer` delta — by definition, not by proof
-obligation.  Everything the commit-coupled shadow claims reduces to this
-equation plus the entry's body shape (`perCoreTimerTickEntry_def`). -/
-theorem perCoreTimerTickStepWithClockAdvance_flag_def (st : SystemState)
-    (coreId : UInt64) :
-    (perCoreTimerTickStepWithClockAdvance st coreId).1.2
-      = ((perCoreTimerTickStep st coreId).1.machine.timer != st.machine.timer) := rfl
-
-/-- **WS-SM SM5.I**: the flag as a proposition — `true` iff the committed
-state's clock differs from the pre-state's. -/
-theorem perCoreTimerTickStepWithClockAdvance_flag_iff (st : SystemState)
-    (coreId : UInt64) :
-    (perCoreTimerTickStepWithClockAdvance st coreId).1.2 = true ↔
-      (perCoreTimerTickStep st coreId).1.machine.timer ≠ st.machine.timer := by
-  rw [perCoreTimerTickStepWithClockAdvance_flag_def]
-  exact bne_iff_ne
-
-/-- **WS-SM SM5.I**: an out-of-range core id reports no clock advance — the
-step is the identity, so the delta is zero. -/
-theorem perCoreTimerTickStepWithClockAdvance_flag_invalid_core (st : SystemState)
-    (coreId : UInt64) (h : ¬ coreId.toNat < numCores) :
-    (perCoreTimerTickStepWithClockAdvance st coreId).1.2 = false := by
-  simp [perCoreTimerTickStepWithClockAdvance,
-    perCoreTimerTickStep_invalid_core st coreId h]
 
 /-- **WS-SM SM5.C.5** (the reschedule run-loop step): drive the verified
 `.reschedule` SGI handler on core `coreId` against state `st`, returning the

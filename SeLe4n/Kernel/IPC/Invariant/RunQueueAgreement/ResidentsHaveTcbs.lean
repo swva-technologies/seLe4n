@@ -209,27 +209,24 @@ theorem residentTcbKeptOffCore_of_save_stepCovers {e : CoreId} {pre S M : System
 /-! ### Every committing entry -/
 
 /-- **The timer entry gives every core's resident a TCB.** -/
-theorem perCoreTimerTickEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
-    (hInv : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
+theorem perCoreTimerTickEntryState_preserves_residentsHaveTcbs (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (E : EntryPremises st)
     (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (hT : st.residentsHaveTcbs) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))
-      ).residentsHaveTcbs := by
-  have S := perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv hRef hD hBi hAff
-  have hDf := S.2 hInv0 hR0 (S.1.links hInv0 hR0).2 hD0
-  obtain ⟨hInvS, hRS⟩ := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
+    (timerEntryState lctx coreId frame st).residentsHaveTcbs := by
+  have S := perCoreTimerTickEntryState_runQueueEntryStage lctx coreId frame st E hRef hBi hAff
+  have hDf := S.2 E.objInv E.refined (S.1.links E.objInv E.refined).2 E.dequeued
+  have hS := saveCapturedTrapFrameAt_runQueueStage st coreId frame
+  obtain ⟨hInvS, hRS⟩ := hS.1.links E.objInv E.refined
+  have ES := E.of_ipcFrame hS (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
   have hInvM :=
-    ((perCoreTimerTickStep_runQueueEntryStage _ coreId hInv hRef hD hBi hAff).1.links hInvS hRS).1
-  have hSv := tcbsKept_saveCapturedTrapFrameAt st coreId frame hInv0
+    ((perCoreTimerTickTimeoutStep_runQueueEntryStage lctx _ coreId ES hRef hBi hAff).1.links
+      hInvS hRS).1
+  have hSv := tcbsKept_saveCapturedTrapFrameAt st coreId frame E.objInv
   refine ResidentsHaveTcbs.clearLedgers
     (settleThenActivateAt_residentsHaveTcbs hT hInvM ?_ ?_
       (currentDequeuedUnique_of_clearLedgers hDf))
@@ -237,11 +234,11 @@ theorem perCoreTimerTickEntryState_preserves_residentsHaveTcbs (coreId : UInt64)
     obtain ⟨h, rfl⟩ := coreIdOfUInt64?_some hc
     exact residentTcbKeptOffCore_of_save_stepCovers
       (saveCapturedTrapFrameAt_residentCode st coreId frame) hSv
-      (perCoreTimerTickStep_stepCovers _ coreId h hInv hBi hD)
+      (perCoreTimerTickTimeoutStep_stepCovers lctx _ coreId h hInvS hBi ES.dequeued)
   · intro hc
-    show (perCoreTimerTickStep _ coreId).1.machine.residentCode = _ ∧
-      tcbsKept _ (perCoreTimerTickStep _ coreId).1
-    rw [perCoreTimerTickStep_invalid_core _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
+    show (perCoreTimerTickTimeoutStep lctx _ coreId).1.machine.residentCode = _ ∧
+      tcbsKept _ (perCoreTimerTickTimeoutStep lctx _ coreId).1
+    rw [perCoreTimerTickTimeoutStep_invalid_core lctx _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedTrapFrameAt_residentCode st coreId frame, hSv⟩
 
 /-- **The reschedule entry gives every core's resident a TCB** (the secondary

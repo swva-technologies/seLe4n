@@ -17,6 +17,8 @@ import SeLe4n.Kernel.MappingRecordStage.Dispatch
 import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 import SeLe4n.Kernel.IPC.Invariant.DispatchPayoff
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SyscallReadiness
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.EntryContextMatches
+import SeLe4n.Kernel.ReschedulePendingArms.TimeoutTick
 import SeLe4n.Kernel.RefusalCarryingReplyRecv
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
 import SeLe4n.Kernel.SchedContext.Invariant.ContextLenders
@@ -2810,12 +2812,12 @@ open SeLe4n.Kernel
 -- SM5.D.8 decidability.
 #check @timerTickBudgetOnCorePreempts
 -- SM5.I per-core run-loop step + the live timer-entry driver.
-#check @perCoreTimerTickStep
-#check @perCoreTimerTickStep_invalid_core
-#check @perCoreTimerTickStep_valid_core
-#check @perCoreTimerTickStep_raised_get
-#check @perCoreTimerTickStep_preserves_objects_invExt
-#check @perCoreTimerTickStep_currentThreadValidOnCore
+#check @perCoreTimerTickTimeoutStep
+#check @perCoreTimerTickTimeoutStep_invalid_core
+#check @perCoreTimerTickTimeoutStep_state
+#check @perCoreTimerTickTimeoutStep_raised_get
+#check @perCoreTimerTickTimeoutStep_preserves_objects_invExt
+#check @perCoreTimerTickTimeoutStep_currentThreadValidOnCore
 #check @tickClockedState
 #check @tickClockedState_objects
 #check @tickClockedState_scheduler
@@ -2824,12 +2826,12 @@ open SeLe4n.Kernel
 -- Commit-coupled shadow clock: the flagged step + its definitional delta pin
 -- and fail-closed falsity reductions (the entry advances the HAL shadow iff
 -- the committed step advanced the model clock).
-#check @perCoreTimerTickStepWithClockAdvance
-#check @perCoreTimerTickStepWithClockAdvance_state
-#check @perCoreTimerTickStepWithClockAdvance_raised
-#check @perCoreTimerTickStepWithClockAdvance_flag_def
-#check @perCoreTimerTickStepWithClockAdvance_flag_iff
-#check @perCoreTimerTickStepWithClockAdvance_flag_invalid_core
+#check @perCoreTimerTickTimeoutStepWithClockAdvance
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_state
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_raised
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_def
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_iff
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_invalid_core
 #check @scheduleDomainOnCore_preserves_currentThreadValidOnCore
 #check @perCoreTimerTickEntry
 #check @perCoreTimerTickEntry_def
@@ -2875,13 +2877,13 @@ open SeLe4n.Kernel
 #check @declaredLockSetForTimerTick
 #check @declaredLockSetForReschedule
 #check @declaredLockSetForTimerTick_invalid_core
-#check @timerTickBracket
+#check @timerTickTimeoutBracket
 #check @rescheduleBracket
-#check @timerTickBracket_run
+#check @timerTickTimeoutBracket_run
 #check @rescheduleBracket_run
 #check @footprintCoversWrites
 #check @perCoreRescheduleStep_coversWrites
-#check @perCoreTimerTickStep_coversWrites
+#check @perCoreTimerTickTimeoutStep_coversWrites
 #check @allCoreRunQueueLockSegment
 end SchedLockDomain
 

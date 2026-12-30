@@ -1466,7 +1466,7 @@ atomic `scheduleDomainOnCore`.
 
 Returns the post-tick state.  The cross-core `.reschedule` SGIs the tick owes
 are the remote cores whose reschedule flag it raised; the run-loop step reads
-them off the flags (`perCoreTimerTickStep`), as the syscall seam does, and the
+them off the flags (`perCoreTimerTickTimeoutStep`), as the syscall seam does, and the
 runtime ISR (SM5.D.1) fires them after the state write is visible. -/
 def timerTickOnCore (st : SystemState) (c : CoreId) : SystemState :=
   -- SM5.D.4: process core c's due CBS replenishments (+ cross-core wakes).

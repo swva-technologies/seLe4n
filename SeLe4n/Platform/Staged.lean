@@ -248,6 +248,7 @@ import SeLe4n.Kernel.KernelRecords.SyscallEntry
 import SeLe4n.Kernel.ContextLenders.Stage
 import SeLe4n.Kernel.ContextLenders.Entry
 import SeLe4n.Kernel.ContextLenders.Timer
+import SeLe4n.Kernel.ContextLenders.TimeoutTick
 import SeLe4n.Kernel.ContextLenders.Interrupt
 import SeLe4n.Kernel.ContextLenders.Call
 import SeLe4n.Kernel.ContextLenders.Fault
@@ -381,16 +382,18 @@ import SeLe4n.Kernel.Scheduler.Operations.CrossCoreWakeInventory
 -- production transitions are in `Scheduler.Operations.Core`; SM5.I's per-core
 -- scheduler-tick driver is the first runtime exerciser.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerTick
--- WS-SM SM5.I: the verified per-core run-loop step (`perCoreTimerTickStep`) the
--- per-core timer-tick kernel entry drives — a pure decision core over the verified
--- `timerTickOnCore` transition (fail-closed reductions + objects-`invExt` /
--- current-thread-validity preservation), the SM5.F pattern's verified core.
+-- WS-SM SM5.I: the per-core run-loop pieces — the boot core's clock advance the
+-- timer step runs first (`tickClockedState`) and the reschedule step — the SM5.F
+-- pattern's verified cores.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
+-- WS-SX SX69.1: the timer step with seL4-MCS's timeout fault drains its own
+-- core's release queue (`perCoreTimerTickTimeoutStep_establishes_…`).
+import SeLe4n.Kernel.TimeoutTickPipeline
 -- WS-SM SM5.D.1 / SM5.I: the per-core timer-tick kernel entry seam
 -- (`@[export lean_per_core_timer_tick]`) the Rust per-core CNTP ISR
 -- (`timer::per_core_timer_tick_isr`) resolves against.  SM5.I rewires it from the
 -- SM5.D `pure ()` placeholder into the live driver: atomically run
--- `perCoreTimerTickStep` against the kernel state, then fire the cross-core SGIs.
+-- `perCoreTimerTickTimeoutStep` against the kernel state, then fire the cross-core SGIs.
 import SeLe4n.Kernel.PerCoreTimerEntry
 -- WS-SM SM5.D: the 101-entry per-core-timer theorem inventory (7 categories:
 -- lockSet/domain/replenish/budget/tick/preservation/decidability) with the `pctt!`

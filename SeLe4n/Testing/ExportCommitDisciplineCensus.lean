@@ -90,7 +90,7 @@ LS2.2): a seam that reaches it runs a `BracketSpec`, which cannot be built
 without the proof that its declared footprint covers its step's writes, so the
 type answers "is a footprint declared" and "is it proved to cover" by
 construction — the three per-core scheduler entries reach it through
-`timerTickBracket` / `rescheduleBracket` and the syscall seam through
+`timerTickTimeoutBracket` / `rescheduleBracket` and the syscall seam through
 `syscallDispatchBracket` (WS-LS LS2.4).  It is the only form: the two word-level
 brackets the syscall seams ran until LS2.4 (`runUnderDeclaredLockSet`, RR7.12's
 revalidated bracket over `Concurrency.runBracketed`, and SM3's plain
@@ -234,7 +234,7 @@ def commitDisciplineRegistry : List (Name × CommitDiscipline) :=
     -- and replenish-queue state, which lives in the `LockKey` domain rather
     -- than the object-lock domain a `LockSet` names — so RR7.39 gave that domain
     -- a runtime and an instance of the shared bracket, and WS-LS LS2.2 made each
-    -- a `BracketSpec` (`timerTickBracket`, `rescheduleBracket`) whose proof
+    -- a `BracketSpec` (`timerTickTimeoutBracket`, `rescheduleBracket`) whose proof
     -- field is the footprint's coverage; the entries run `BracketSpec.run`.
   , (`SeLe4n.Kernel.perCoreTimerTickEntry, .bracketed)
   , (`SeLe4n.Kernel.perCoreRescheduleEntry, .bracketed)
@@ -396,7 +396,7 @@ seam that starts running a step no constructor covers, fails here. -/
 /-- Each counted commit: the constructor that states it, and the step it is
 written over. -/
 def ledgerCommitForms : List (Name × Name) :=
-  [ (``SeLe4n.Platform.LedgerCommit.timer, ``SeLe4n.Kernel.timerTickBracket)
+  [ (``SeLe4n.Platform.LedgerCommit.timer, ``SeLe4n.Kernel.timerTickTimeoutBracket)
   , (``SeLe4n.Platform.LedgerCommit.reschedule, ``SeLe4n.Kernel.rescheduleBracket)
   , (``SeLe4n.Platform.LedgerCommit.interrupt, ``SeLe4n.Kernel.interruptBracket)
   , (``SeLe4n.Platform.LedgerCommit.fault, ``SeLe4n.Kernel.faultEntryStepState)

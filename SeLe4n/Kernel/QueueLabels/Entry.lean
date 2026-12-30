@@ -12,6 +12,7 @@ import SeLe4n.Kernel.KernelRecords.SyscallEntry
 import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Kernel.PerCoreRescheduleEntry
 import SeLe4n.Kernel.IPC.Invariant.FaultPreservation
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.TimeoutTick
 
 /-! # Every committing entry keeps the endpoint waiters
 
@@ -136,24 +137,84 @@ theorem QueueLabelsFrame.entryTail (st : SystemState) (coreId : UInt64) (hInv : 
 
 /-! ### The timer, reschedule, FP/SIMD and interrupt entries -/
 
-/-- The per-core timer step: the clock, the tick, the domain accounting.  The
-tick's charge reads the placement invariants at the step's state
-(`timerTickOnCorePrepared_currentContextPlaceableOnCore`), as the run queues'
-own stage does (`perCoreTimerTickStep_runQueueEntryStage`). -/
-theorem QueueLabelsFrame.perCoreTimerTickStep (st : SystemState) (coreId : UInt64)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
-    (hRef : st.releaseQueueRefined) (hBi : schedContextBindingBidirectional st)
+/-- **The delivered timeout fault keeps the endpoint waiters' labels**: the
+charge writes contexts alone, and the fault Call's gate, two-way between the
+thread and its timeout handler's endpoint (`timeoutHandlerAdmitted`, read before
+the charge, which leaves the resolution alone), gives the thread the endpoint's
+label before the Call can block it. -/
+theorem timeoutTickDelivered?_queueLabelsStage {ctx : LabelingContext} {st st2 : SystemState}
+    {c : CoreId} {tid : SeLe4n.ThreadId} {scId : SchedContextId} {tcb : TCB}
+    (h : timeoutTickDelivered? st c tid scId = some st2)
+    (hAdm : timeoutHandlerAdmitted ctx st tid = true) (E : EntryPremises st)
+    (hCur : st.scheduler.currentOnCore c = some tid) (hT : st.getTcb? tid = some tcb)
+    (hB : tcb.schedContextBinding.scId? = some scId) :
+    QueueLabelsStage ctx st st2 ∧ st2.objects.invExt := by
+  obtain ⟨sc, hSc⟩ := timeoutTickDelivered?_schedContext h
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, hRes, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have hP := E.placeable c tid tcb scId sc hCur hT hB hSc
+  have s1 := timeoutChargeState_runQueueStage hSc (by rw [hP.1]; rfl) hP.2
+  have hA := timeoutChargeState_agreeOffSchedContexts st c scId E.objInv
+  have hI0 := timeoutChargeState_objects_invExt st c scId E.objInv
+  have F0 : RecordsFrame st (timeoutChargeState st c scId) := by
+    unfold timeoutChargeState
+    split
+    · exact .refl E.objInv
+    · rename_i sc' hSc'
+      exact (RecordsFrame.rewriteObject_schedContext hSc' _ _ E.objInv).andThen
+        fun h => RecordsFrame.releasePlace _ c scId h
+  have hGate : endpointFlowGate ctx tgt.endpoint (ctx.threadLabelOf tid)
+      (ctx.endpointLabelOf tgt.endpoint) = true := by
+    unfold timeoutHandlerAdmitted at hAdm
+    rw [← hA.resolveTimeoutHandler, hRes] at hAdm
+    exact hAdm
+  have G := QueueLabelsGrowFrame.endpointCallWithCapsOnCore (endpointId := tgt.endpoint)
+    (caller := tid) (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) hI0
+    (waitRingsConsistent_of_agreeOffSchedContexts E.rings hA) (s1.1.links E.objInv E.refined).2
+    (fun x hx => E.dequeued.unqueued hCur ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hx))
+  rw [hC] at G
+  have G2 := (G.thenFrame (.of_frame (RecordsFrame.stageWokenDelivery st'
+    (((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
+    summary.capInfo G.invExt))).andThen
+    fun h => .updateTcb _ tid (f := fun tcb =>
+      { tcb.setPendingFault (some { fault := f, context := fctx }) with ipcFaultSend := true }) h
+      fun _ => TcbWaitsKept.of_ipc rfl
+  exact ⟨(QueueLabelsFrame.of_frame F0).stage.trans
+    (G2.stage (endpointFlowGate_implies_eq ctx tgt.endpoint _ _ hGate)), G2.invExt⟩
+
+/-- **Core `c`'s tick with the timeout fault keeps the endpoint waiters'
+labels**: the plain tick, or the delivery, the drain and the core's successor. -/
+theorem timerTickTimeoutOnCore_queueLabelsStage (ctx : LabelingContext) (st : SystemState)
+    (c : CoreId) (E : EntryPremises st) (hRef : st.releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional st)
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
-    QueueLabelsFrame st (_root_.SeLe4n.Kernel.perCoreTimerTickStep st coreId).1 := by
+    QueueLabelsStage ctx st (timerTickTimeoutOnCore ctx st c) ∧
+      (timerTickTimeoutOnCore ctx st c).objects.invExt := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, hD, hT, hE⟩ <;> rw [hE]
+  · have F := QueueLabelsFrame.timerTickOnCore st c E.objInv E.refined E.dequeued
+      (timerTickOnCorePrepared_currentContextPlaceableOnCore st c E.objInv hRef E.dequeued hBi hAff)
+    exact ⟨F.stage, F.invExt⟩
+  · obtain ⟨hCur, hNI, tcb, -, hTcb, hB, -, -, -, hAdm⟩ := timeoutFaultDueOnCore_some hD
+    obtain ⟨S, hI⟩ := timeoutTickDelivered?_queueLabelsStage hT hAdm E hCur hTcb hB
+    have hR2 := ((timeoutTickDelivered?_runQueueEntryStage hT E hCur hNI hTcb hB).1.links
+      E.objInv E.refined).2
+    have F1 := RecordsFrame.processReplenishmentsDueOnCore st2 c st2.machine.timer hI hR2
+    have hR3 := ((processReplenishmentsDueOnCore_runQueueStage st2 c st2.machine.timer).1.links
+      hI hR2).2
+    have F2 := RecordsFrame.scheduleLocalSuccessorFrom (some tid) _ c hR3 F1.invExt
+    exact ⟨S.trans (QueueLabelsFrame.of_frame (F1.trans F2)).stage, F2.invExt⟩
+
+/-- The per-core timer step with the timeout fault: the clock, the tick, the
+domain accounting. -/
+theorem perCoreTimerTickTimeoutStep_queueLabelsStage (ctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) (E : EntryPremises st) (hRef : st.releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional st)
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
+    QueueLabelsStage ctx st (perCoreTimerTickTimeoutStep ctx st coreId).1 ∧
+      (perCoreTimerTickTimeoutStep ctx st coreId).1.objects.invExt := by
   by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClkS : SystemState.RunQueueStage st (tickClockedState st ⟨coreId.toNat, hc⟩) := by
-      unfold tickClockedState; split
-      · exact SystemState.RunQueueStage.of_frame rfl rfl rfl
-      · exact SystemState.RunQueueStage.refl _
+  · rw [perCoreTimerTickTimeoutStep_state ctx st coreId hc]
     have hClk : QueueLabelsFrame st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
-      .of_objects_eq hInv (tickClockedState_objects _ _)
-    have hCInv : (tickClockedState st ⟨coreId.toNat, hc⟩).objects.invExt := hClk.invExt
+      .of_objects_eq E.objInv (tickClockedState_objects _ _)
     have hCRef : (tickClockedState st ⟨coreId.toNat, hc⟩).releaseQueueRefined := by
       unfold tickClockedState; split <;> exact hRef
     have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, hc⟩) := by
@@ -161,45 +222,42 @@ theorem QueueLabelsFrame.perCoreTimerTickStep (st : SystemState) (coreId : UInt6
     have hCAff : ∀ d, replenishQueueAffinityConsistentOnCore
         (tickClockedState st ⟨coreId.toNat, hc⟩) d := by
       unfold tickClockedState; split <;> exact hAff
-    have hCD : (tickClockedState st ⟨coreId.toNat, hc⟩).currentDequeuedUnique :=
-      SystemState.currentDequeuedUniqueExcept_of_eq (st := st)
-        (by rw [tickClockedState_scheduler])
-        (fun c t => by unfold SystemState.runLinkOn SystemState.getTcb?; rw [tickClockedState_objects])
-        (SystemState.StateMono.of_objects (tickClockedState_objects _ _)) hD
-    have hCR := (hClkS.1.links hInv hR).2
-    have hP := timerTickOnCorePrepared_currentContextPlaceableOnCore _ ⟨coreId.toNat, hc⟩ hCInv hCRef hCD hCBi hCAff
+    have EC := E.clocked ⟨coreId.toNat, hc⟩
+    obtain ⟨S, hI⟩ := timerTickTimeoutOnCore_queueLabelsStage ctx _ ⟨coreId.toNat, hc⟩ EC hCRef
+      hCBi hCAff
     obtain ⟨hTR, hTD⟩ := runQueueEntryStage_carry
-      (timerTickOnCore_runQueueEntryStage _ ⟨coreId.toNat, hc⟩ hP)
-      hCInv hCR hCD
-    have F := hClk.trans (QueueLabelsFrame.timerTickOnCore _ _ hCInv hCR hCD hP)
-    exact F.trans (.of_frame (RecordsFrame.scheduleDomainOnCore F.invExt hTR hTD
-      (scheduleDomainOnCore_eq_state _ _)))
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
-    exact .refl hInv
+      (timerTickTimeoutOnCore_runQueueEntryStage ctx _ ⟨coreId.toNat, hc⟩ EC hCRef hCBi hCAff)
+      EC.objInv EC.refined EC.dequeued
+    have F := RecordsFrame.scheduleDomainOnCore hI hTR hTD
+      (scheduleDomainOnCore_eq_state _ ⟨coreId.toNat, hc⟩)
+    exact ⟨(hClk.stage.trans S).trans (QueueLabelsFrame.of_frame F).stage, F.invExt⟩
+  · rw [perCoreTimerTickTimeoutStep_invalid_core ctx st coreId hc]
+    exact ⟨.refl _, E.objInv⟩
 
 /-- **The timer entry's committed state keeps the endpoint waiters' labels.**
 The tick's placement premises are read at the state the step runs from, as
 the run queues' own entry reads them
-(`perCoreTimerTickEntryState_runQueueEntryStage`). -/
-theorem perCoreTimerTickEntryState_queueLabelsStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt)
-    (hR : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+(`perCoreTimerTickEntryState_runQueueEntryStage`); the timeout fault's gate is
+checked under the entry's labelling. -/
+theorem perCoreTimerTickEntryState_queueLabelsStage (lctx : LabelingContext) (coreId : UInt64)
+    (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st)
     (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
     (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
-    QueueLabelsStage ctx st (Architecture.clearIcacheMaintenance
+    QueueLabelsStage lctx st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
-  have F0 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
-  obtain ⟨hR0, hD0⟩ := runQueueEntryStage_carry
-    (saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry hInv hR hD
-  have F1 := QueueLabelsFrame.perCoreTimerTickStep _ coreId F0.invExt hR0 hD0 hRef hBi hAff
+  have E0 := E.of_ipcFrame (saveCapturedTrapFrameAt_runQueueStage st coreId frame)
+    (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
+  have F0 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame E.objInv
+  obtain ⟨S1, hI1⟩ := perCoreTimerTickTimeoutStep_queueLabelsStage lctx _ coreId E0 hRef hBi hAff
   obtain ⟨hR1, hD1⟩ := runQueueEntryStage_carry
-    (perCoreTimerTickStep_runQueueEntryStage _ coreId F0.invExt hRef hD0 hBi hAff) F0.invExt hR0 hD0
-  exact (((QueueLabelsFrame.of_frame F0).trans F1).trans
-    (QueueLabelsFrame.entryTail _ coreId F1.invExt hR1 hD1)).stage
+    (perCoreTimerTickTimeoutStep_runQueueEntryStage lctx _ coreId E0 hRef hBi hAff)
+    E0.objInv E0.refined E0.dequeued
+  exact ((QueueLabelsFrame.of_frame F0).stage.trans S1).trans
+    (QueueLabelsFrame.entryTail _ coreId hI1 hR1 hD1).stage
 
 /-- **The reschedule entry's committed state keeps the endpoint waiters'
 labels**: every step is a records' frame. -/

@@ -35,10 +35,12 @@ theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : C
   · cases h
   · split at h
     · cases h
-      rw [replenishOnCore, SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ _ hne.symm,
-        timeoutFaultDeliverOnCore_replenishQueueOnCore]
+      rw [timeoutFaultDeliverOnCore_replenishQueueOnCore]
       unfold timeoutChargeState
-      rw [SystemState.updateSchedContext_scheduler, SystemState.updateSchedContext_scheduler]
+      split
+      · rfl
+      · rw [replenishOnCore, SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ _ hne.symm]
+        rfl
     · cases h
 
 /-- The core's successor writes no release queue. -/
@@ -121,5 +123,38 @@ the bracket it replaces was. -/
       exact perCoreTimerTickTimeoutStep_coversWrites ctx st coreId h
     · rw [declaredLockSetForTimerTick_invalid_core coreId st h] at hS
       cases hS
+
+/-- What the timer entry executes is the step with the timeout fault — `rfl`,
+because `BracketSpec.run` is the step. -/
+theorem timerTickTimeoutBracket_run (ctx : LabelingContext) (coreId : UInt64) (st : SystemState) :
+    (timerTickTimeoutBracket ctx coreId).run st =
+      perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId := rfl
+
+/-- On the proven path a valid core's tick advances the ghost table by the
+complete timer footprint and hands it back — the whole trace of the bracket,
+with the step's kernel half unchanged by it. -/
+theorem timerTickTimeoutBracket_runGhost_locks (ctx : LabelingContext) (coreId : UInt64)
+    (c : CoreId) (s : Concurrency.LockedSystemState) (h : coreId.toNat < numCores) :
+    ((timerTickTimeoutBracket ctx coreId).runGhost c s).2.locks =
+      Concurrency.LockState.bracket c
+        ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
+          timerTickOnCoreCompleteLockSet_keys_nodup _⟩ s.locks := by
+  rw [BracketSpec.runGhost_locks]
+  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
+    s.locks = _
+  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_resolves coreId s.kernel h,
+    Concurrency.LockState.bracketDeclared_some]
+
+/-- An out-of-range core id declares nothing, so the proven path leaves the
+ghost table alone. -/
+theorem timerTickTimeoutBracket_runGhost_locks_invalid_core (ctx : LabelingContext)
+    (coreId : UInt64) (c : CoreId) (s : Concurrency.LockedSystemState)
+    (h : ¬ coreId.toNat < numCores) :
+    ((timerTickTimeoutBracket ctx coreId).runGhost c s).2.locks = s.locks := by
+  rw [BracketSpec.runGhost_locks]
+  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
+    s.locks = _
+  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_invalid_core coreId s.kernel h,
+    Concurrency.LockState.bracketDeclared_none]
 
 end SeLe4n.Kernel

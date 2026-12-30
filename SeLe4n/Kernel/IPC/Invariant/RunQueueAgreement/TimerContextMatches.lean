@@ -230,16 +230,90 @@ theorem scheduleDomainOnCoreState_savedRegsKeptExcept (st : SystemState) (c : Co
         (scheduleEffectiveOnCore_eq_state _ c)).mono hC)
     · exact .of_objects_eq rfl
 
-/-- **The timer step writes the saved registers of no thread current on another
-core**: the clock advance writes none, the tick and the domain step each write
-the ticking core's current thread at their start, which no other core runs
-(`currentsUnique` before the tick, and after it through the run-queue
-agreement the tick keeps). -/
-theorem perCoreTimerTickPost_currentSavedRegsKeptOffCore (S : SystemState) (c : CoreId)
-    (hInv : S.objects.invExt) (hR : S.runQueueRefined) (hRef : S.releaseQueueRefined)
-    (hD : S.currentDequeuedUnique) (hBi : schedContextBindingBidirectional S)
+/-- **The timeout fault's delivery writes only the woken handler**: the charge
+writes a scheduling context and its release place, the fault Call writes no
+saved register (a fault sender keeps its context, `SendPayload.rewindsCaller`),
+the handler's frame is the endpoint's receive head, which `hHead` gives free at
+`base`, and the fault record writes a pending fault. -/
+theorem timeoutTickDelivered?_savedRegsWrittenFree {e : CoreId} {base st st2 : SystemState}
+    {c : CoreId} {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutTickDelivered? st c tid scId = some st2) (hInv : st.objects.invExt)
+    (hHead : ∀ ep t, (st.getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e base t) :
+    savedRegsWrittenFree e base st st2 := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have hA := timeoutChargeState_agreeOffSchedContexts st c scId hInv
+  have hI0 := timeoutChargeState_objects_invExt st c scId hInv
+  have k0 : savedRegsKeptExcept (fun _ => False) st (timeoutChargeState st c scId) :=
+    .of_eq fun t => by unfold SystemState.savedRegs; rw [hA.getTcb?]
+  obtain ⟨k1, i1⟩ := endpointCallWithCapsOnCore_savedRegsKept tgt.endpoint tid
+    (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c hI0
+  rw [hC] at k1 i1
+  have u1 : savedRegsUnwritten (timeoutChargeState st c scId) st' :=
+    ⟨k1.mono fun _ h => absurd h.2 (by simp [SendPayload.rewindsCaller]), i1⟩
+  obtain ⟨w, i⟩ := stageWokenDelivery_savedRegsWrittenFree (e := e) (base := base)
+    (w := ((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
+    summary.capInfo i1 (fun t ht => hHead tgt.endpoint t (by rwa [hA.getEndpoint?] at ht))
+  exact (((savedRegsWrittenFree.of_kept k0 fun _ h => h.elim).trans u1.writtenFree).trans w).trans
+    (.of_kept (recordPendingFault_savedRegsKeptExcept _ tid _ i) fun _ h => h.elim)
+
+/-- **The tick with the timeout fault writes the saved registers of no thread
+current on another core**: the plain tick writes the ticking core's current
+thread alone; the fault arm writes the woken handler, blocked at the tick's
+start and so free of every core, the drain writes none, and the successor saves
+none, the delivery having vacated the core. -/
+theorem timerTickTimeoutOnCore_currentSavedRegsKeptOffCore (ctx : LabelingContext)
+    (st : SystemState) (c : CoreId) (E : EntryPremises st) (hRT : st.residentsHaveTcbs)
+    (hBNR : st.blockedNotResident) (hBi : schedContextBindingBidirectional st) :
+    currentSavedRegsKeptOffCore c st (timerTickTimeoutOnCore ctx st c) := by
+  have hInv := E.objInv
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, hDue, hT, hE⟩ <;>
+    rw [hE]
+  · exact currentSavedRegsKeptOffCore_of_current (timerTickOnCore_savedRegsKeptExcept _ c hInv)
+      (currentsUnique_of_dequeuedUnique E.dequeued)
+      (timerTickOnCore_stepCovers st c hInv hBi E.dequeued).currentKept
+  · obtain ⟨hCur, -, tcb, -, hTcb, hB, -⟩ := timeoutFaultDueOnCore_some hDue
+    obtain ⟨h2, hI2, hB2⟩ := timeoutTickDelivered?_stepCovers hT hTcb hB hInv hBi
+      (fun c' _ _ => E.dequeued.not_queued hCur c')
+    have hD1 : savedRegsKeptOffCore c st st2 :=
+      (timeoutTickDelivered?_savedRegsWrittenFree hT hInv fun _ _ ht =>
+        offCoreFree_of_receiveHead E.dequeued E.queueHeads hRT hBNR ht).census
+        h2.currentKept h2.residentKept
+    obtain ⟨hP, -⟩ := timerTickOnCorePrepared_stepCovers st2 c hI2 hB2
+    have hPI := timerTickOnCorePrepared_objects_invExt st2 c hI2
+    have hSucc := scheduleLocalSuccessorFrom_stepCovers c (some tid) _ hPI
+    have hV : (timerTickOnCorePrepared st2 c).scheduler.currentOnCore c = none := by
+      unfold timerTickOnCorePrepared
+      rw [processReplenishmentsDueOnCore_currentOnCore_eq]
+      exact timeoutTickDelivered?_vacates hT hInv hCur
+    refine currentSavedRegsKeptOffCore_trans (currentSavedRegsKeptOffCore_trans
+      (currentSavedRegsKeptOffCore_of_savedRegsKeptOffCore hD1)
+      (currentSavedRegsKeptOffCore_of_eq (timerTickOnCorePrepared_savedRegs st2 c hI2))
+      hP.currentKept) ?_ hSucc.currentKept
+    refine currentSavedRegsKeptOffCore_of_eq fun t => ?_
+    generalize timerTickOnCorePrepared st2 c = D at hPI hV ⊢
+    unfold CoreDispatch.scheduleLocalSuccessorFrom
+    split
+    · split
+      · rename_i st'' hR
+        rw [handleRescheduleSgiOnCore_eq_state] at hR
+        cases hR
+        exact handleRescheduleOnCoreState_savedRegsKeptExcept D c hPI t (by rw [hV]; simp)
+      · rfl
+    · rfl
+
+/-- **The timer step with the timeout fault writes the saved registers of no
+thread current on another core**: the clock advance writes none, the tick
+(`timerTickTimeoutOnCore_currentSavedRegsKeptOffCore`) and the domain step
+each write the ticking core's current thread at their start, or a thread free
+of every core. -/
+theorem perCoreTimerTickTimeoutPost_currentSavedRegsKeptOffCore (ctx : LabelingContext)
+    (S : SystemState) (c : CoreId) (E : EntryPremises S) (hRT : S.residentsHaveTcbs)
+    (hBNR : S.blockedNotResident) (hRef : S.releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional S)
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore S d) :
-    currentSavedRegsKeptOffCore c S (perCoreTimerTickPost S c) := by
+    currentSavedRegsKeptOffCore c S
+      (scheduleDomainOnCoreState (timerTickTimeoutOnCore ctx (tickClockedState S c) c) c) := by
+  have hInv := E.objInv
   have hClk : RunQueueStage S (tickClockedState S c) := by
     unfold tickClockedState; split
     · exact RunQueueStage.of_frame rfl rfl rfl
@@ -251,23 +325,28 @@ theorem perCoreTimerTickPost_currentSavedRegsKeptOffCore (S : SystemState) (c : 
     unfold tickClockedState; split <;> exact hBi
   have hKAff : ∀ d, replenishQueueAffinityConsistentOnCore (tickClockedState S c) d := by
     unfold tickClockedState; split <;> exact hAff
-  have hKD : (tickClockedState S c).currentDequeuedUnique :=
-    SystemState.currentDequeuedUniqueExcept_of_eq (st := S)
-      (by rw [tickClockedState_scheduler])
-      (fun c t => by unfold SystemState.runLinkOn SystemState.getTcb?; rw [tickClockedState_objects])
-      (SystemState.StateMono.of_objects (tickClockedState_objects _ _)) hD
-  have hCovT := timerTickOnCore_stepCovers _ c hKInv hKBi hKD
-  have hTInv := timerTickOnCore_preserves_objects_invExt _ c hKInv
+  have EK := E.clocked c
+  have hKRT : (tickClockedState S c).residentsHaveTcbs :=
+    ResidentsHaveTcbs.of_kept hRT (tickClockedState_residentCode S c)
+      (fun t ht => by unfold SystemState.getTcb? at ht ⊢; rw [tickClockedState_objects]; exact ht)
+  have hKBNR : (tickClockedState S c).blockedNotResident :=
+    BlockedNotResident.of_frame hBNR
+      (fun d tid hR => by
+        simp only [MachineState.residentOnCore, tickClockedState_residentCode] at hR ⊢; exact hR)
+      (fun tid t' hT' => ⟨t', by
+        unfold SystemState.getTcb? at hT' ⊢
+        rw [tickClockedState_objects] at hT'
+        exact hT', rfl⟩)
+  obtain ⟨hCovT, hTInv⟩ := timerTickTimeoutOnCore_stepCovers ctx _ c hKInv hKBi EK.dequeued
   have hCovD := scheduleDomainOnCoreState_stepCovers c _ hTInv
-  have Stg := hClk.entry.trans (timerTickOnCore_runQueueEntryStage _ c
-    (timerTickOnCorePrepared_currentContextPlaceableOnCore _ c hKInv hKRef hKD hKBi hKAff))
-  have hUT := currentsUnique_of_dequeuedUnique (Stg.2 hInv hR (Stg.1.links hInv hR).2 hD)
+  have Stg := hClk.entry.trans (timerTickTimeoutOnCore_runQueueEntryStage ctx _ c EK hKRef hKBi
+    hKAff)
+  have hUT := currentsUnique_of_dequeuedUnique
+    (Stg.2 hInv E.refined (Stg.1.links hInv E.refined).2 E.dequeued)
   have h0 : currentSavedRegsKeptOffCore c S (tickClockedState S c) :=
     currentSavedRegsKeptOffCore_of_eq fun t => by
       unfold SystemState.savedRegs SystemState.getTcb?; rw [tickClockedState_objects]
-  have h1 := currentSavedRegsKeptOffCore_of_current
-    (timerTickOnCore_savedRegsKeptExcept _ c hKInv) (currentsUnique_of_dequeuedUnique hKD)
-    hCovT.currentKept
+  have h1 := timerTickTimeoutOnCore_currentSavedRegsKeptOffCore ctx _ c EK hKRT hKBNR hKBi
   have h2 := currentSavedRegsKeptOffCore_of_current
     (scheduleDomainOnCoreState_savedRegsKeptExcept _ c hTInv) hUT hCovD.currentKept
   exact currentSavedRegsKeptOffCore_trans (currentSavedRegsKeptOffCore_trans h0 h1 hCovT.currentKept)
@@ -276,13 +355,14 @@ theorem perCoreTimerTickPost_currentSavedRegsKeptOffCore (S : SystemState) (c : 
 section
 attribute [local irreducible] contextMatchesCurrentOnCore
 
-/-- WS-ZA ZA6.28: **the timer entry keeps every other core's bank match**: the
-save, the timer step (`perCoreTimerTickStep_stepCovers`,
-`perCoreTimerTickPost_currentSavedRegsKeptOffCore`), the settle and the
+/-- WS-ZA ZA6.28, WS-SX SX69.1: **the timer entry keeps every other core's bank
+match**: the save, the timer step with its timeout fault
+(`perCoreTimerTickTimeoutStep_stepCovers`,
+`perCoreTimerTickTimeoutPost_currentSavedRegsKeptOffCore`), the settle and the
 activation.  The tick reads the placement invariants at the saved state, as its
 run-queue agreement does (`perCoreTimerTickEntryState_runQueueEntryStage`). -/
-theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreId : UInt64)
-    (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
+theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (lctx : LabelingContext)
+    (coreId : UInt64) (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState) (E : EntryPremises st)
     (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
     (hN : st.currentNotResidentElsewhere)
@@ -291,38 +371,37 @@ theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore (coreI
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (d : CoreId) (hd : d ≠ c) (h : contextMatchesCurrentOnCore st d) :
-    contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) d := by
+    contextMatchesCurrentOnCore (timerEntryState lctx coreId frame st) d := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
   have hAt : Concurrency.saveCapturedTrapFrameAt st coreId frame =
       Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame := by
     simp [Concurrency.saveCapturedTrapFrameAt, hc]
   have hSc := saveCapturedTrapFrame_contextMatchesCurrentOffCore st _ frame E.objInv
     (currentsUnique_of_dequeuedUnique E.dequeued) hN d hd h
-  obtain ⟨ES, -, -, -⟩ := saveCapturedTrapFrame_carriesPremises st ⟨coreId.toNat, hlt⟩
+  obtain ⟨ES, hSRT, hSBNR, -⟩ := saveCapturedTrapFrame_carriesPremises st ⟨coreId.toNat, hlt⟩
     frame E hRT hBNR hN
-  have StAll := perCoreTimerTickEntryState_runQueueEntryStage coreId frame st
-    (hAt ▸ ES.objInv) hRef (hAt ▸ ES.dequeued) hBi hAff
+  have StAll := perCoreTimerTickEntryState_runQueueEntryStage lctx coreId frame st E hRef hBi hAff
   have hUf := currentsUnique_of_dequeuedUnique
     (StAll.2 E.objInv E.refined (StAll.1.links E.objInv E.refined).2 E.dequeued)
   rw [hAt] at hRef hBi hAff
-  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
+  simp only [timerEntryState, activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc] at hUf ⊢
   generalize Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame = S
-    at hSc ES hRef hBi hAff hUf
-  have hP : ((timerTickBracket coreId).run S).2 = perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩ := by
-    rw [timerTickBracket_run, perCoreTimerTickStepWithClockAdvance_state,
-      perCoreTimerTickStep_valid_core S coreId hlt]
+    at hSc ES hSRT hSBNR hRef hBi hAff hUf
+  have hP : ((timerTickTimeoutBracket lctx coreId).run S).2 =
+      scheduleDomainOnCoreState (timerTickTimeoutOnCore lctx (tickClockedState S ⟨coreId.toNat, hlt⟩)
+        ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩ :=
+    perCoreTimerTickTimeoutStep_state lctx S coreId hlt
   rw [hP] at hUf ⊢
-  have hCov := perCoreTimerTickStep_stepCovers S coreId hlt ES.objInv hBi ES.dequeued
-  rw [perCoreTimerTickStep_valid_core S coreId hlt] at hCov
-  have hS := perCoreTimerTickPost_currentSavedRegsKeptOffCore S ⟨coreId.toNat, hlt⟩ ES.objInv
-    ES.refined hRef ES.dequeued hBi hAff
-  have hI : (perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩).objects.invExt :=
+  have hCov := perCoreTimerTickTimeoutStep_stepCovers lctx S coreId hlt ES.objInv hBi ES.dequeued
+  rw [perCoreTimerTickTimeoutStep_state lctx S coreId hlt] at hCov
+  have hS := perCoreTimerTickTimeoutPost_currentSavedRegsKeptOffCore lctx S ⟨coreId.toNat, hlt⟩ ES
+    hSRT hSBNR hRef hBi hAff
+  have hI : (scheduleDomainOnCoreState (timerTickTimeoutOnCore lctx
+      (tickClockedState S ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩).objects.invExt :=
     scheduleDomainOnCore_preserves_objects_invExt _ ⟨coreId.toNat, hlt⟩ _
-      (timerTickOnCore_preserves_objects_invExt _ _ (by rw [tickClockedState_objects]; exact ES.objInv))
+      (timerTickTimeoutOnCore_objects_invExt lctx (tickClockedState S ⟨coreId.toNat, hlt⟩) _
+        (by rw [tickClockedState_objects]; exact ES.objInv))
       (scheduleDomainOnCore_eq_state _ _)
   exact contextMatchesCurrentOnCore_clearLedgers
     (settleThenActivateOnCore_contextMatchesCurrentOffCore hCov hS hI

@@ -4783,7 +4783,7 @@ run_check "INVARIANT" rg -n '^theorem unknownSyscallEntryState_preserves_context
 # return window across every dispatch arm, so after the commit's staging, the
 # scheduling point and the activation it matches its current thread.
 run_check "INVARIANT" rg -n '^theorem timerTickOnCore_savedRegsKeptExcept($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/TimerContextMatches.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickPost_currentSavedRegsKeptOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/TimerContextMatches.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutPost_currentSavedRegsKeptOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/TimerContextMatches.lean
 run_check "INVARIANT" rg -n '^theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOffCore($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/TimerContextMatches.lean
 run_check "INVARIANT" rg -n '^def bankAgree($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ExecutingBankFrame.lean
 run_check "INVARIANT" rg -n '^theorem contextMatchesCurrentOnCore_of_bankAgree($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/ExecutingBankFrame.lean
@@ -8547,11 +8547,11 @@ run_check "INVARIANT" rg -n '^structure LockSet($|[ ({:\[\]])' SeLe4n/Kernel/Con
 run_check "INVARIANT" rg -n '^structure BracketSpec($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Locks/BracketSpec.lean
 run_check "INVARIANT" rg -n '^noncomputable def bracket \(c : CoreId\) \(S : LockSet\) \(L : LockState\) : LockState :=$' SeLe4n/Kernel/Concurrency/Locks/BracketSpec.lean
 run_check "INVARIANT" rg -n '^theorem perCoreRescheduleStep_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SchedLockBracket.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/SchedLockBracket.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutStep_coversWrites($|[ ({:\[\]])' SeLe4n/Kernel/TimeoutTickBracket.lean
 # WS-LS (lock-state separation): the scheduler seams run a `BracketSpec` whose
 # coverage field IS the containment theorem, and whose kernel projection is the
 # step by `rfl`; the bring-up seam runs the reschedule specification too.
-run_check "INVARIANT" rg -n '^@\[inline\] def timerTickBracket($|[ ({:\[\]])' SeLe4n/Kernel/SchedLockBracket.lean
+run_check "INVARIANT" rg -n '^@\[inline\] def timerTickTimeoutBracket($|[ ({:\[\]])' SeLe4n/Kernel/TimeoutTickBracket.lean
 run_check "INVARIANT" rg -n '^@\[inline\] def rescheduleBracket($|[ ({:\[\]])' SeLe4n/Kernel/SchedLockBracket.lean
 # WS-ZA ZA6.1: the timer tick, the reschedule SGI and the secondary entry
 # allocate nothing.  The tick is total (WS-ZA ZA6.2), so the step is its state
@@ -8561,8 +8561,8 @@ run_check "INVARIANT" rg -n '^@\[inline\] def rescheduleBracket($|[ ({:\[\]])' S
 # vacated core's dispatch are the receiver's state form; each entry hands its
 # restore target across the commit as words; boot gives the per-core slots
 # their own cells.
-run_check "INVARIANT" rg -n '^@\[csimp\] theorem perCoreTimerTickStepWithClockAdvance_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerTickState.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_valid_core($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/PerCoreRunLoop.lean
+run_check "INVARIANT" rg -n '^@\[csimp\] theorem perCoreTimerTickTimeoutStepWithClockAdvance_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/TimeoutTickWritten.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutStep_state($|[ ({:\[\]])' SeLe4n/Kernel/IPC/CrossCore/TimeoutTick.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem timerTickBudgetOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 # the total tick's in-place drain, refill and exhaust forms; the tick's
 # reschedule completeness over the strengthened coverage relation.
@@ -8585,9 +8585,9 @@ run_check "INVARIANT" rg -n -U '^@\[inline\] def spendBudgetOnCoreImpl[^\n]*(\n(
 run_check "INVARIANT" rg -n -U '^@\[noinline\] def chargeSchedContext \(s : SchedContext\) \(start ticks now : UInt64\) : SchedContext :=\n  \(s\.chargeBudget start ticks now\)$' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_negative_check "INVARIANT" rg -n -U '^@\[inline\] def yieldOnCoreR[^\n]*(\n([ \t][^\n]*)?)*effectiveSchedParams' SeLe4n/Kernel/RefusalCarryingDispatch.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem storeIdleThreadOnCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Tick.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_sgis_complete($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Tick.lean
-run_check "INVARIANT" rg -n '^theorem perCoreTimerTickStep_sgis_cover_diff($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Tick.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutStep_stepCovers($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/TimeoutTick.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutStep_sgis_complete($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/TimeoutTick.lean
+run_check "INVARIANT" rg -n '^theorem perCoreTimerTickTimeoutStep_sgis_cover_diff($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/TimeoutTick.lean
 run_check "INVARIANT" rg -n '^theorem timerTickOnCorePrepared_currentBoundHomedOnCore($|[ ({:\[\]])' SeLe4n/Kernel/ReschedulePendingArms/Tick.lean
 # Every committed state carries it at every core (the placement invariant and the
 # binding pair), so the bound yield's requeue is on its context's own core too: the
@@ -8610,11 +8610,11 @@ run_check "INVARIANT" rg -n '^def markCandidacyGainFor($|[ ({:\[\]])' SeLe4n/Ker
 run_check "INVARIANT" rg -n '^theorem scheduleEffectiveOnCore_eq_state($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n '^theorem scheduleDomainOnCore_eq_state($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Core.lean
 run_check "INVARIANT" rg -n '^theorem chooseThreadEffectiveOnCoreCode_ne_zero($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/Selection.lean
-run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.Scheduler\.Operations\.PerCoreTimerTickState$' SeLe4n/Kernel/SchedLockBracket.lean
+run_check "INVARIANT" rg -n '^import SeLe4n\.Kernel\.IPC\.CrossCore\.TimeoutTickWritten$' SeLe4n/Kernel/TimeoutTickBracket.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem perCoreRescheduleStep_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/PerCoreRunLoop.lean
 run_check "INVARIANT" rg -n '^@\[csimp\] theorem dispatchVacatedCore_eq_impl($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/CoreDispatch.lean
 run_negative_check "INVARIANT" rg -n 'restoreTargetAt|restoreTrapFrame ' SeLe4n/Kernel/PerCoreTimerEntry.lean SeLe4n/Kernel/PerCoreRescheduleEntry.lean SeLe4n/Kernel/SecondaryEntry.lean
-run_check "INVARIANT" rg -n '\(timerTickBracket coreId\)\.run' SeLe4n/Kernel/PerCoreTimerEntry.lean
+run_check "INVARIANT" rg -n '\(timerTickTimeoutBracket lctx coreId\)\.run' SeLe4n/Kernel/PerCoreTimerEntry.lean
 run_check "INVARIANT" rg -n '\(rescheduleBracket coreId\)\.run' SeLe4n/Kernel/PerCoreRescheduleEntry.lean
 run_check "INVARIANT" rg -n '\(rescheduleBracket coreId\)\.run' SeLe4n/Kernel/SecondaryEntry.lean
 # The syscall seam runs a `BracketSpec` too (WS-LS LS2.4) — one bracket for
@@ -8624,9 +8624,9 @@ run_check "INVARIANT" rg -n '^theorem syscallDispatchCrossCoreBracketedStep_run(
 run_negative_check "INVARIANT" rg -n 'Concurrency\.withLockSet|Concurrency\.lockSetForSyscall|runUnderDeclaredLockSet|runBracketed' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # NEGATIVE: the scheduler bracket must not be a second, privately spelled
 # revalidating bracket.  Both seams run a specification, so neither
-# `timerTickBracket` nor `rescheduleBracket` may re-derive the acquire /
+# `timerTickTimeoutBracket` nor `rescheduleBracket` may re-derive the acquire /
 # re-resolve / refuse shape with its own `if`.
-run_negative_check "INVARIANT" rg -n 'let acquired := acquireAll' SeLe4n/Kernel/SchedLockBracket.lean
+run_negative_check "INVARIANT" rg -n 'let acquired := acquireAll' SeLe4n/Kernel/SchedLockBracket.lean SeLe4n/Kernel/TimeoutTickBracket.lean
 # **The RR7.39 finding.**  The tick's replenish-drain and timeout wakes both
 # place via `determineTargetCore`, so a run-queue segment naming only the boot
 # core and the executing core was a false footprint.  The segment is now every

@@ -161,7 +161,7 @@ instance : Nonempty LabelingContext := ⟨Kernel.defaultLabelingContext⟩
     `perCoreTimerTickEntry` **iff** the just-committed run-loop step
     advanced the model clock (`machine.timer` — the boot core's committed
     success arm, `tickClockedState`; the flag is definitionally the clock
-    delta, `perCoreTimerTickStepWithClockAdvance_flag_def`), so the HAL
+    delta, `perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`), so the HAL
     shadow tracks the model clock exactly on every arm: pre-readiness
     ticks, non-boot cores and fail-closed entries advance neither clock.
     The sole live-path incrementer of `TICK_COUNT` (AI1-C / M-26 single

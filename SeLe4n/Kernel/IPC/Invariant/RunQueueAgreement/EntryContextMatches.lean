@@ -222,46 +222,174 @@ theorem tickClockedState_preserves_contextMatchesCurrentOnCore (st : SystemState
   · exact (contextMatchesCurrentOnCore_frame rfl rfl rfl).mpr h
   · exact h
 
+/-- Every core has another: the model has more than one. -/
+theorem exists_core_ne : ∀ d : CoreId, ∃ e : CoreId, e ≠ d := by decide
+
+/-- The timeout fault's delivery keeps the store's table invariant: the charge,
+the Call, the woken handler's frame and the fault record. -/
+theorem timeoutTickDelivered?_objects_invExt {st st2 : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutTickDelivered? st c tid scId = some st2) (hInv : st.objects.invExt) :
+    st2.objects.invExt := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  obtain ⟨-, hI1⟩ := endpointCallWithCapsOnCore_stepCovers c (endpointId := tgt.endpoint)
+    (caller := tid) (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+    (executingCore := c) (timeoutChargeState_objects_invExt st c scId hInv)
+  rw [hC] at hI1
+  exact (recordPendingFault_keyFrame _ tid _
+    (stageWokenDelivery_keyFrame st' _ summary.capInfo hI1).2.2).2.2
+
+/-- **The timeout fault's delivery vacates the core**: the Call takes the
+faulting thread off it and makes no thread current there; the charge, the
+frame staging and the record write no current slot. -/
+theorem timeoutTickDelivered?_vacates {st st2 : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutTickDelivered? st c tid scId = some st2) (hInv : st.objects.invExt)
+    (hCur : st.scheduler.currentOnCore c = some tid) :
+    st2.scheduler.currentOnCore c = none := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  simp only [recordPendingFault_scheduler_eq, Architecture.stageWokenDelivery_scheduler_eq]
+  have hN := (endpointCallWithCapsOnCore_caller_not_runnable _ _ _ _ _ _ _ _ hC).2
+  cases hP : st'.scheduler.currentOnCore c with
+  | none => rfl
+  | some t =>
+    obtain ⟨e, he⟩ := exists_core_ne c
+    obtain ⟨h1, -⟩ := endpointCallWithCapsOnCore_stepCovers e (endpointId := tgt.endpoint)
+      (caller := tid) (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply)
+      (executingCore := c) (timeoutChargeState_objects_invExt st c scId hInv)
+    rw [hC] at h1
+    have hT := h1.currentKept c (Ne.symm he) t hP
+    rw [timeoutChargeState_currentOnCore, hCur] at hT
+    cases hT
+    exact absurd hP hN
+
+/-- The tick with the timeout fault keeps the store's table invariant. -/
+theorem timerTickTimeoutOnCore_objects_invExt (ctx : LabelingContext) (st : SystemState)
+    (c : CoreId) (hInv : st.objects.invExt) : (timerTickTimeoutOnCore ctx st c).objects.invExt := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with h | ⟨tid, scId, st2, -, hT, h⟩ <;> rw [h]
+  · exact timerTickOnCore_preserves_objects_invExt st c hInv
+  · exact scheduleLocalSuccessorFrom_preserves_objects_invExt c (some tid) _
+      (timerTickOnCorePrepared_objects_invExt _ c (timeoutTickDelivered?_objects_invExt hT hInv))
+
+/-- **The tick with the timeout fault keeps the core's bank its current
+thread's context**: the plain tick does; the fault arm vacates the core, the
+drain makes no thread current, and the successor's switch establishes the
+match or leaves the core with none. -/
+theorem timerTickTimeoutOnCore_preserves_contextMatchesCurrentOnCore (ctx : LabelingContext)
+    (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
+    (h : contextMatchesCurrentOnCore st c) :
+    contextMatchesCurrentOnCore (timerTickTimeoutOnCore ctx st c) c := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, hDue, hT, hE⟩ <;>
+    rw [hE]
+  · exact timerTickOnCore_preserves_contextMatchesCurrentOnCore _ _
+      (timerTickOnCorePrepared_objects_invExt _ _ hInv)
+      (timerTickOnCorePrepared_preserves_contextMatchesCurrentOnCore _ _ hInv h)
+  · obtain ⟨hCur, -⟩ := timeoutFaultDueOnCore_some hDue
+    have hDI := timerTickOnCorePrepared_objects_invExt _ c (timeoutTickDelivered?_objects_invExt hT hInv)
+    have hV : (timerTickOnCorePrepared st2 c).scheduler.currentOnCore c = none := by
+      unfold timerTickOnCorePrepared
+      rw [processReplenishmentsDueOnCore_currentOnCore_eq]
+      exact timeoutTickDelivered?_vacates hT hInv hCur
+    generalize timerTickOnCorePrepared st2 c = D at hDI hV
+    unfold CoreDispatch.scheduleLocalSuccessorFrom
+    split
+    · split
+      · rename_i st' hR
+        exact handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore D c st' hDI
+          (contextMatchesCurrentOnCore_of_none hV) hR
+      · exact contextMatchesCurrentOnCore_of_none hV
+    · exact contextMatchesCurrentOnCore_of_none hV
+
+/-- **The tick with the timeout fault keeps core `c`'s current thread a
+thread**: the plain tick does, from the drained state's (`hPrep`); the fault arm
+vacates the core, the drain makes no thread current, and the successor's
+reschedule keeps the property. -/
+theorem timerTickTimeoutOnCore_preserves_currentThreadValidOnCore (ctx : LabelingContext)
+    (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
+    (hPrep : currentThreadValidOnCore (timerTickOnCorePrepared st c) c) :
+    currentThreadValidOnCore (timerTickTimeoutOnCore ctx st c) c := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, hDue, hT, hE⟩ <;>
+    rw [hE]
+  · exact timerTickOnCore_preserves_currentThreadValidOnCore st c hInv hPrep
+  · obtain ⟨hCur, -⟩ := timeoutFaultDueOnCore_some hDue
+    have hDI := timerTickOnCorePrepared_objects_invExt _ c (timeoutTickDelivered?_objects_invExt hT hInv)
+    have hV : (timerTickOnCorePrepared st2 c).scheduler.currentOnCore c = none := by
+      rw [timerTickOnCorePrepared_currentOnCore_eq]
+      exact timeoutTickDelivered?_vacates hT hInv hCur
+    have hValid : currentThreadValidOnCore (timerTickOnCorePrepared st2 c) c := by
+      unfold currentThreadValidOnCore; rw [hV]; trivial
+    generalize timerTickOnCorePrepared st2 c = D at hDI hValid
+    unfold CoreDispatch.scheduleLocalSuccessorFrom
+    split
+    · split
+      · rename_i st' hR
+        exact handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore D c st' hDI hValid hR
+      · exact hValid
+    · exact hValid
+
+/-- The timer step with the timeout fault keeps the store's table invariant. -/
+theorem perCoreTimerTickTimeoutStep_preserves_objects_invExt (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
+    (perCoreTimerTickTimeoutStep ctx st coreId).1.objects.invExt := by
+  by_cases h : coreId.toNat < Concurrency.numCores
+  · rw [perCoreTimerTickTimeoutStep_state ctx st coreId h]
+    exact scheduleDomainOnCore_preserves_objects_invExt _ _ _
+      (timerTickTimeoutOnCore_objects_invExt ctx _ _ (by rw [tickClockedState_objects]; exact hInv))
+      (scheduleDomainOnCore_eq_state _ _)
+  · rw [perCoreTimerTickTimeoutStep_invalid_core ctx st coreId h]; exact hInv
+
+/-- **The timer step with the timeout fault keeps the ticking core's current
+thread a thread**, from the drained clocked state's (`hPrep`), through the
+tick and the domain accounting. -/
+theorem perCoreTimerTickTimeoutStep_currentThreadValidOnCore (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) (h : coreId.toNat < Concurrency.numCores)
+    (hInv : st.objects.invExt)
+    (hPrep : currentThreadValidOnCore
+      (timerTickOnCorePrepared (tickClockedState st ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩)
+      ⟨coreId.toNat, h⟩) :
+    currentThreadValidOnCore (perCoreTimerTickTimeoutStep ctx st coreId).1 ⟨coreId.toNat, h⟩ := by
+  rw [perCoreTimerTickTimeoutStep_state ctx st coreId h]
+  have hInvC : (tickClockedState st ⟨coreId.toNat, h⟩).objects.invExt := by
+    rw [tickClockedState_objects]; exact hInv
+  exact scheduleDomainOnCore_preserves_currentThreadValidOnCore _ _ _
+    (timerTickTimeoutOnCore_objects_invExt ctx _ _ hInvC)
+    (timerTickTimeoutOnCore_preserves_currentThreadValidOnCore ctx _ _ hInvC hPrep)
+    (scheduleDomainOnCore_eq_state _ _)
+
 -- The current word's decode (`ofLinkCode`, an `if` on the word) is kept
 -- folded here: unfolded, elaborating the closing lemma's statement evaluates the
 -- word through every step of the entry chain.
 attribute [local irreducible] SeLe4n.ThreadId.ofLinkCode in
 /-- **The timer entry keeps the executing core's bank its current thread's
 context.** -/
-theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOnCore (coreId : UInt64)
-    (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
+theorem perCoreTimerTickEntryState_preserves_contextMatchesCurrentOnCore (lctx : LabelingContext)
+    (coreId : UInt64) (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hInv : st.objects.invExt) (h : contextMatchesCurrentOnCore st c) :
-    contextMatchesCurrentOnCore (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) c := by
+    contextMatchesCurrentOnCore (timerEntryState lctx coreId frame st) c := by
   obtain ⟨hlt, rfl⟩ := coreIdOfUInt64?_some hc
-  simp only [activateThreadAt, CoreDispatch.settleResidencyAt,
+  simp only [timerEntryState, activateThreadAt, CoreDispatch.settleResidencyAt,
     Concurrency.saveCapturedTrapFrameAt, hc]
   have hSv := saveCapturedTrapFrame_preserves_objects_invExt st ⟨coreId.toNat, hlt⟩ frame hInv
   have hSc := saveCapturedTrapFrame_preserves_contextMatchesCurrentOnCore st ⟨coreId.toNat, hlt⟩
     frame hInv h
   generalize Architecture.saveCapturedTrapFrame st ⟨coreId.toNat, hlt⟩ frame = S at hSv hSc
-  have hP : ((timerTickBracket coreId).run S).2 =
-      perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩ := by
-    rw [timerTickBracket_run, perCoreTimerTickStepWithClockAdvance_state,
-      perCoreTimerTickStep_valid_core S coreId hlt]
+  have hP : ((timerTickTimeoutBracket lctx coreId).run S).2 =
+      scheduleDomainOnCoreState (timerTickTimeoutOnCore lctx (tickClockedState S ⟨coreId.toNat, hlt⟩)
+        ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩ :=
+    perCoreTimerTickTimeoutStep_state lctx S coreId hlt
   rw [hP]
   have hK := tickClockedState_preserves_contextMatchesCurrentOnCore S ⟨coreId.toNat, hlt⟩ hSc
   have hKI : (tickClockedState S ⟨coreId.toNat, hlt⟩).objects.invExt := by
     rw [tickClockedState_objects]; exact hSv
-  have hT := timerTickOnCore_preserves_contextMatchesCurrentOnCore _ _
-    (timerTickOnCorePrepared_objects_invExt _ _ hKI)
-    (timerTickOnCorePrepared_preserves_contextMatchesCurrentOnCore _ _ hKI hK)
-  have hTI := timerTickOnCore_preserves_objects_invExt _ ⟨coreId.toNat, hlt⟩ hKI
-  have hDI : (perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩).objects.invExt :=
-    scheduleDomainOnCore_preserves_objects_invExt _ ⟨coreId.toNat, hlt⟩ _ hTI
+  have hT := timerTickTimeoutOnCore_preserves_contextMatchesCurrentOnCore lctx _ _ hKI hK
+  have hTI := timerTickTimeoutOnCore_objects_invExt lctx _ ⟨coreId.toNat, hlt⟩ hKI
+  have hDI := scheduleDomainOnCore_preserves_objects_invExt _ ⟨coreId.toNat, hlt⟩ _ hTI
       (scheduleDomainOnCore_eq_state _ _)
-  have hD : contextMatchesCurrentOnCore (perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩)
-      ⟨coreId.toNat, hlt⟩ :=
-    scheduleDomainOnCoreState_preserves_contextMatchesCurrentOnCore _ ⟨coreId.toNat, hlt⟩ hTI hT
-  generalize perCoreTimerTickPost S ⟨coreId.toNat, hlt⟩ = M at hDI hD
+  have hD := scheduleDomainOnCoreState_preserves_contextMatchesCurrentOnCore _ ⟨coreId.toNat, hlt⟩
+    hTI hT
+  generalize scheduleDomainOnCoreState (timerTickTimeoutOnCore lctx
+    (tickClockedState S ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩) ⟨coreId.toNat, hlt⟩ = M at hDI hD
   exact settleThenActivateOnCore_preserves_contextMatchesCurrentOnCore M _ hDI hD
 
 /-- A step that keeps the core's current slot and bank, and reads every thread
@@ -332,9 +460,6 @@ executing core's match: the delivery takes the faulting thread off the core and
 makes no thread current anywhere (only a scheduling point does), so the core
 comes out of it with no current thread, and the successor's switch establishes
 the match. -/
-
-/-- Every core has another: the model has more than one. -/
-theorem exists_core_ne : ∀ d : CoreId, ∃ e : CoreId, e ≠ d := by decide
 
 /-- **The fault delivery makes no thread current on any core.**  Its coverage
 holds whichever core is named the executing one (`faultDeliveredState_stepCovers`),

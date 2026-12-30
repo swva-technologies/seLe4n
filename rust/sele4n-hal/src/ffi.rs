@@ -88,7 +88,7 @@ compile_error!(
 /// **iff** the just-committed step advanced the model clock
 /// (`machine.timer`) — the boot core's committed success arm and nothing
 /// else; the flag the entry branches on is definitionally the committed
-/// state's clock delta (`perCoreTimerTickStepWithClockAdvance_flag_def`),
+/// state's clock delta (`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`),
 /// computed inside the same atomic state commit (`modifyGetKernelState`),
 /// under the kernel-entry lock the ISR already holds around the Lean call.
 /// The shadow therefore tracks the model clock exactly on every arm:

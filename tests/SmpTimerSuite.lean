@@ -111,12 +111,12 @@ open SeLe4n.Testing
 -- `fireCrossCoreSgis`), so it is NOT imported here (a test exe does not link the
 -- HAL); its signature + `perCoreTimerTickEntry_def` body-shape marker are anchored
 -- in `test_tier3_invariant_surface.sh` (elaboration-only, no link).
-#check @perCoreTimerTickStep
-#check @perCoreTimerTickStep_invalid_core
-#check @perCoreTimerTickStep_valid_core
-#check @perCoreTimerTickStep_raised_get
-#check @perCoreTimerTickStep_preserves_objects_invExt
-#check @perCoreTimerTickStep_currentThreadValidOnCore
+#check @perCoreTimerTickTimeoutStep
+#check @perCoreTimerTickTimeoutStep_invalid_core
+#check @perCoreTimerTickTimeoutStep_state
+#check @perCoreTimerTickTimeoutStep_raised_get
+#check @perCoreTimerTickTimeoutStep_preserves_objects_invExt
+#check @perCoreTimerTickTimeoutStep_currentThreadValidOnCore
 #check @tickClockedState
 #check @tickClockedState_objects
 #check @tickClockedState_scheduler
@@ -126,12 +126,12 @@ open SeLe4n.Testing
 -- entry drives — the clock-advance report is definitionally the committed
 -- state's machine.timer delta, so the HAL TICK_COUNT shadow moves iff the
 -- model clock moved (fail-closed arms report false).
-#check @perCoreTimerTickStepWithClockAdvance
-#check @perCoreTimerTickStepWithClockAdvance_state
-#check @perCoreTimerTickStepWithClockAdvance_raised
-#check @perCoreTimerTickStepWithClockAdvance_flag_def
-#check @perCoreTimerTickStepWithClockAdvance_flag_iff
-#check @perCoreTimerTickStepWithClockAdvance_flag_invalid_core
+#check @perCoreTimerTickTimeoutStepWithClockAdvance
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_state
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_raised
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_def
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_iff
+#check @perCoreTimerTickTimeoutStepWithClockAdvance_flag_invalid_core
 #check @scheduleDomainOnCore_preserves_currentThreadValidOnCore
 
 -- §4b SM5.D.6 full per-core domain re-dispatch (switchDomainOnCore / scheduleDomainOnCore).
@@ -444,7 +444,7 @@ private def runReplenishChecks : IO Unit := do
   assertBool "replenishment does not advance machine.timer"
     ((processReplenishmentsDueOnCore stIdle bootCoreId 0).machine.timer == stIdle.machine.timer)
 
-/-- §3.8 SM5.I: the verified per-core run-loop step (`perCoreTimerTickStep`) — the
+/-- §3.8 SM5.I: the verified per-core run-loop step (`perCoreTimerTickTimeoutStep`) — the
 FFI-free decision core the (HAL-linked) per-core timer entry drives.  The entry's
 runtime behaviour (firing the raised flags' SGIs through `ffiSendSgi`) is not host-runnable (the test
 exe does not link the HAL); we exercise the pure step here. -/
@@ -453,27 +453,27 @@ private def runRunLoopStepChecks : IO Unit := do
   let st := stIdle
   -- Out-of-range core id is a fail-closed no-op: state unchanged, no flag raised.
   assertBool "step: out-of-range core id (99) is a no-op, no flag raised"
-    ((perCoreTimerTickStep st 99).2 == PerCoreFlags.none)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 99).2 == PerCoreFlags.none)
   assertBool "step: out-of-range core id (99) leaves the timer untouched"
-    ((perCoreTimerTickStep st 99).1.machine.timer == st.machine.timer)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 99).1.machine.timer == st.machine.timer)
   -- On a valid idle core (currentOnCore = none), the tick raises no flag.
   assertBool "step: idle valid core (0) raises no flag (no SGI owed)"
-    ((perCoreTimerTickStep st 0).2 == PerCoreFlags.none)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 0).2 == PerCoreFlags.none)
   -- The step raises nothing the tick did not: the idle fixture wakes nothing.
   assertBool "step on valid core 3 raises no flag on the idle fixture"
-    ((perCoreTimerTickStep st 3).2 == PerCoreFlags.none)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 3).2 == PerCoreFlags.none)
   -- Success path COMMITS a genuine state change (vs the fail-closed no-op above,
   -- which leaves the timer untouched).  Single-authority clock (the boot-core advance re-homed at the composition
   -- point): a committed boot-core step advances `machine.timer` by exactly one —
   -- the CBS clock ticks on the live path, matching the single-core
   -- `timerTick` which advanced it on every committed path.
   assertBool "step on boot core 0 advances machine.timer by exactly 1"
-    ((perCoreTimerTickStep st 0).1.machine.timer == timeAdd st.machine.timer 1)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 0).1.machine.timer == timeAdd st.machine.timer 1)
   -- ... and a non-boot core's step reads the shared clock without advancing it
   -- (only the boot core is the clock authority; four cores ticking must not run
   -- the clock at 4x).
   assertBool "step on non-boot core 3 leaves machine.timer untouched"
-    ((perCoreTimerTickStep st 3).1.machine.timer == st.machine.timer)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext st 3).1.machine.timer == st.machine.timer)
   -- SM5.D.6 composition (the run loop genuinely invokes the tick THEN the
   -- domain transition): with a NON-EMPTY domain schedule, away from a
   -- boundary, a committed step decrements the ticked core's domain time
@@ -483,7 +483,7 @@ private def runRunLoopStepChecks : IO Unit := do
   let stMidDomain : SystemState :=
     { st with scheduler := schedTwoDomains.setDomainTimeRemainingOnCore bootCoreId 10 }
   assertBool "step runs the domain transition (in-domain decrement 10 -> 9, non-empty schedule)"
-    (((perCoreTimerTickStep stMidDomain 0).1.scheduler.domainTimeRemainingOnCore
+    (((perCoreTimerTickTimeoutStep defaultLabelingContext stMidDomain 0).1.scheduler.domainTimeRemainingOnCore
         bootCoreId) == 9)
   -- Single-domain mode (empty schedule — the RPi5 v1.0.0 default): the domain
   -- layer is inert, so the committed step leaves the countdown untouched
@@ -491,7 +491,7 @@ private def runRunLoopStepChecks : IO Unit := do
   let stIdleCountdown : SystemState :=
     { st with scheduler := st.scheduler.setDomainTimeRemainingOnCore bootCoreId 10 }
   assertBool "step leaves the countdown untouched in single-domain mode (inert)"
-    (((perCoreTimerTickStep stIdleCountdown 0).1.scheduler.domainTimeRemainingOnCore
+    (((perCoreTimerTickTimeoutStep defaultLabelingContext stIdleCountdown 0).1.scheduler.domainTimeRemainingOnCore
         bootCoreId) == 10)
 
 /-- A single-domain (empty schedule) idle state, for the SM5.D.6 no-op witness. -/
@@ -582,10 +582,10 @@ private def runEmptyBoundaryRequeueChecks : IO Unit := do
   -- The composed live step (tick THEN domain transition) preserves the
   -- incumbent and the countdown through single-domain mode as well.
   assertBool "live run-loop step keeps the incumbent current in single-domain mode"
-    ((perCoreTimerTickStep stBoundaryBusy 0).1.scheduler.currentOnCore bootCoreId
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext stBoundaryBusy 0).1.scheduler.currentOnCore bootCoreId
       == some tidHigh)
   assertBool "live run-loop step leaves the countdown untouched in single-domain mode"
-    ((perCoreTimerTickStep stBoundaryBusy 0).1.scheduler.domainTimeRemainingOnCore
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext stBoundaryBusy 0).1.scheduler.domainTimeRemainingOnCore
         bootCoreId == 1)
   -- And on the idle single-domain state the whole domain tick is the identity.
   assertBool "single-domain domain tick is the identity on the idle state"
@@ -604,40 +604,40 @@ private def runClockAdvanceFlagChecks : IO Unit := do
   IO.println "--- §3.11 commit-coupled shadow-clock flag ---"
   -- A committed boot-core step advances the model clock and reports it.
   assertBool "boot-core committed step reports the clock advance (flag true)"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 0).1.2 == true)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 0).1.2 == true)
   -- ... and the flag agrees with the committed state it was computed against.
   assertBool "flag-true step committed machine.timer + 1 (report matches commit)"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 0).2.machine.timer
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 0).2.machine.timer
       == timeAdd stIdle.machine.timer 1)
   -- A non-boot core's committed step reads the shared clock without advancing
   -- it, and reports exactly that.
   assertBool "non-boot committed step reports no clock advance (flag false)"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 3).1.2 == false)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 3).1.2 == false)
   assertBool "flag-false step committed machine.timer unchanged"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 3).2.machine.timer
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 3).2.machine.timer
       == stIdle.machine.timer)
   -- Fail-closed: an out-of-range core id commits nothing and reports nothing.
   assertBool "out-of-range core id reports no clock advance (fail-closed)"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 99).1.2 == false)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 99).1.2 == false)
   -- The flagged step commits the plain step's state and raised flags verbatim
   -- (the clock flag is a report beside the commit, never a change to it).
   assertBool "flagged step commits the plain step's state (timer agrees)"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 0).2.machine.timer
-      == (perCoreTimerTickStep stIdle 0).1.machine.timer)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 0).2.machine.timer
+      == (perCoreTimerTickTimeoutStep defaultLabelingContext stIdle 0).1.machine.timer)
   assertBool "flagged step raises the plain step's flags"
-    ((perCoreTimerTickStepWithClockAdvance stIdle 0).1.1
-      == (perCoreTimerTickStep stIdle 0).2)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stIdle 0).1.1
+      == (perCoreTimerTickTimeoutStep defaultLabelingContext stIdle 0).2)
   -- The busy boundary fixture (§3.10) also commits a boot-core advance: the
   -- flag rides every committed boot step, whatever the scheduling outcome.
   assertBool "busy boundary fixture's boot step reports the clock advance"
-    ((perCoreTimerTickStepWithClockAdvance stBoundaryBusy 0).1.2 == true)
+    ((perCoreTimerTickTimeoutStepWithClockAdvance defaultLabelingContext stBoundaryBusy 0).1.2 == true)
 
 /-- §3.12 (PR #880 round 4 — clock-advance honesty): the boot core's committed
 clock advance can leave a REMOTE core's queued replenishment due at exactly
 the new clock — never strictly overdue (the weak form
 `tickClockedState_bootCore_replenish_ge` holds) — and the owning core's own
 next committed step drains it, restoring the strict pipeline-order form
-(`perCoreTimerTickStep_establishes_replenishmentPipelineOrderOnCore_self`).
+(`perCoreTimerTickTimeoutStep_establishes_replenishmentPipelineOrderOnCore_self`).
 The two-phase pin of the bounded release window inherent to per-core release
 queues (each core drains its own queue on its own PPI). -/
 private def runClockAdvanceReplenishChecks : IO Unit := do
@@ -659,7 +659,7 @@ private def runClockAdvanceReplenishChecks : IO Unit := do
             p.2 > stSeeded.machine.timer))
   -- Boot core ticks: the shared clock advances; core 1's entry is untouched
   -- and now due at exactly the new clock — the documented window.
-  let stAfterBoot := (perCoreTimerTickStep stSeeded 0).1
+  let stAfterBoot := (perCoreTimerTickTimeoutStep defaultLabelingContext stSeeded 0).1
   assertBool "boot step advances the clock and leaves the remote entry queued"
     (stAfterBoot.machine.timer == timeAdd stSeeded.machine.timer 1
       && ((stAfterBoot.releaseEntriesOn core1).length == 1))
@@ -668,7 +668,7 @@ private def runClockAdvanceReplenishChecks : IO Unit := do
         p.2 ≥ stAfterBoot.machine.timer))
   -- Core 1's own committed step drains the due entry: the strict form is
   -- restored on its queue at the current clock.
-  let stAfterOwn := (perCoreTimerTickStep stAfterBoot 1).1
+  let stAfterOwn := (perCoreTimerTickTimeoutStep defaultLabelingContext stAfterBoot 1).1
   assertBool "the owner's next step drains the due entry (strict form restored)"
     ((stAfterOwn.releaseEntriesOn core1).isEmpty)
   assertBool "the owner's step reads the shared clock without advancing it"
@@ -713,7 +713,7 @@ private def runLocalReplenishRescheduleChecks : IO Unit := do
     ((timerTickOnCorePrepared stDue bootCoreId).scheduler.reschedulePendingOnCore bootCoreId
       == true)
   assertBool "the local wake owes no SGI (the step's decision clears the flag)"
-    ((perCoreTimerTickStep stDue 0).2 == PerCoreFlags.none)
+    ((perCoreTimerTickTimeoutStep defaultLabelingContext stDue 0).2 == PerCoreFlags.none)
   -- THE round-7 pin: the tick that refills tidHi dispatches it — the
   -- lower-priority current is preempted at the release point, not after its
   -- remaining budget.

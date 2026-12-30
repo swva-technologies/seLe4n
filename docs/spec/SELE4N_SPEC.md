@@ -4186,7 +4186,7 @@ shadows the Lean model clock, and its sole incrementer is
 `ffi_timer_advance_tick_count`, called by the Lean entry
 (`perCoreTimerTickEntry`) **iff the atomically-committed run-loop step
 advanced `machine.timer`** (the flag is definitionally the committed
-state's clock delta — `perCoreTimerTickStepWithClockAdvance_flag_def`), so
+state's clock delta — `perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`), so
 the shadow equals the model clock on every arm: pre-readiness ticks,
 non-boot cores and fail-closed entries advance neither.
 `ffi_timer_reprogram()` is re-arm-only, so a second incrementer cannot
@@ -7043,7 +7043,7 @@ Every kernel object has a decidable well-formedness predicate:
   words.  The tick's dispatch and domain accounting never refuse
   (`scheduleEffectiveOnCore_eq_state`, `scheduleDomainOnCore_eq_state`), and
   the compiled step is the specification's
-  (`perCoreTimerTickStepWithClockAdvance_eq_impl`).  The reschedule step is the receiver's state form
+  (`perCoreTimerTickTimeoutStepWithClockAdvance_eq_impl`).  The reschedule step is the receiver's state form
   (`perCoreRescheduleStep_eq_impl`), and boot gives every core's slots their
   own cells (`SystemState.withFreshPerCoreSlots`).  The exerciser reads each
   at 0.
@@ -7154,8 +7154,8 @@ Every kernel object has a decidable well-formedness predicate:
   (`rescheduleIfPendingOnCore`) and the step's SGIs are the raised flags.
   Completeness: every core whose decision the tick staled is flagged, and in
   the SGI set unless it is the ticking core
-  (`perCoreTimerTickStep_stepCovers`, `perCoreTimerTickStep_sgis_complete`,
-  `perCoreTimerTickStep_sgis_cover_diff`).
+  (`perCoreTimerTickTimeoutStep_stepCovers`, `perCoreTimerTickTimeoutStep_sgis_complete`,
+  `perCoreTimerTickTimeoutStep_sgis_cover_diff`).
   The coverage relation reads everything the chooser reads, budget
   eligibility included (`keyInputsOf`, `candidacyNotGained`), and the
   chooser's result depends only on those views
@@ -8079,8 +8079,10 @@ Every kernel object has a decidable well-formedness predicate:
   did not yet cover the seam's own closure; see the next item), a fault or an
   unknown syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
   (`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
-  interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
-  reschedule none (`timerTickBracket_ledger`, `rescheduleBracket_ledger`).
+  interrupt one mask write (`interruptBracket_ledger`), a timer tick at most
+  one timeout-fault delivery's `maxExtraCaps + maxOverflowSlots`
+  (`timerTickTimeoutBracket_ledger`), a reschedule none
+  (`rescheduleBracket_ledger`).
   The FP/SIMD trap and the owner's release record nothing
   (`fpAccessStateOnCore_pending`, `fpReleaseOnCore_pending`), and every drain
   leaves the next entry a drained start (`clearPhysicalWrites_drains`).  All
@@ -12886,8 +12888,8 @@ construction, fault delivery) can be — and now is — production code below
 The CBS budget engine (`SchedContext/Budget.lean`), replenishment queue
 (`SchedContext/ReplenishQueue.lean`), and budget-aware scheduler operations
 are active on the path hardware calls: the live tick seam is
-`@[export lean_per_core_timer_tick]` → `perCoreTimerTickStep` →
-`timerTickOnCore` (`Kernel/PerCoreTimerEntry.lean`,
+`@[export lean_per_core_timer_tick]` → `perCoreTimerTickTimeoutStep` →
+`timerTickTimeoutOnCore` → `timerTickOnCore` (`Kernel/PerCoreTimerEntry.lean`,
 `Scheduler/Operations/PerCoreTimerTick.lean`), which composes the per-core
 CBS budget tick `timerTickBudgetOnCore`.  The single-core checked wrappers
 that still called the plain variants were deleted at v0.36.197, as was the

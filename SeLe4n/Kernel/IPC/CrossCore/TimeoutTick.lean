@@ -19,10 +19,10 @@ has a valid timeout handler; otherwise its context waits for its refill.  The
 tick's other arms are `timerTickOnCore`'s, unchanged.
 
 The fault arm runs before the release queue's drain, as seL4's budget check
-runs before `awaken`.  It charges the tick, sends the fault, and places the
-used-up context on the core's release queue by its refills
-(`replenishOnCore`, the placement `endTimeslice`'s other branch makes).  The
-thread is not re-enqueued: it blocks on the handler's endpoint.
+runs before `awaken`.  It charges the tick, places the used-up context on the
+core's release queue by its refills (`replenishOnCore`, the placement
+`endTimeslice`'s other branch makes), and sends the fault.  The thread is not
+re-enqueued: it blocks on the handler's endpoint.
 
 seL4's `handleTimeout` leaves the context off every queue until the handler
 replies, and `doReplyTransfer` then postpones it.  Queueing it at the tick
@@ -55,6 +55,7 @@ noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemStat
   match st.scheduler.currentOnCore c with
   | none => none
   | some tid =>
+      if isIdleThreadId tid then none else
       match st.getTcb? tid with
       | none => none
       | some tcb =>
@@ -70,20 +71,84 @@ noncomputable def timeoutFaultDueOnCore (ctx : LabelingContext) (st : SystemStat
                     some (tid, scId)
                   else none
 
+/-- **What a due timeout fault is**: core `c`'s current thread, no idle thread,
+whose context (bound or donated) this tick uses up, not round robin, with an
+admitted timeout handler. -/
+theorem timeoutFaultDueOnCore_some {ctx : LabelingContext} {st : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutFaultDueOnCore ctx st c = some (tid, scId)) :
+    st.scheduler.currentOnCore c = some tid ∧ isIdleThreadId tid = false ∧
+      ∃ tcb sc, st.getTcb? tid = some tcb ∧ tcb.schedContextBinding.scId? = some scId ∧
+        st.getSchedContext? scId = some sc ∧
+        sc.tickExhausts (timeSub st.machine.timer 1) = true ∧
+        (sc.budget.word != sc.period.word) = true ∧ timeoutHandlerAdmitted ctx st tid = true := by
+  unfold timeoutFaultDueOnCore at h
+  cases hC : st.scheduler.currentOnCore c with
+  | none => rw [hC] at h; cases h
+  | some t =>
+    rw [hC] at h
+    cases hI : isIdleThreadId t with
+    | true => simp only [hI, ↓reduceIte] at h; cases h
+    | false =>
+    simp only [hI, Bool.false_eq_true, ↓reduceIte] at h
+    cases hT : st.getTcb? t with
+    | none => simp only [hT] at h; cases h
+    | some tcb =>
+      simp only [hT] at h
+      cases hB : tcb.schedContextBinding with
+      | unbound => simp only [hB] at h; cases h
+      | bound s | donated s _ =>
+        simp only [hB] at h
+        cases hS : st.getSchedContext? s with
+        | none => simp only [hS] at h; cases h
+        | some sc =>
+          simp only [hS] at h
+          cases hc : (sc.tickExhausts (timeSub st.machine.timer 1) &&
+              sc.budget.word != sc.period.word && timeoutHandlerAdmitted ctx st t) with
+          | false => simp only [hc] at h; cases h
+          | true =>
+            simp only [hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
+            obtain ⟨rfl, rfl⟩ := h
+            simp only [Bool.and_eq_true] at hc
+            exact ⟨rfl, hI, tcb, sc, hT, by rw [hB]; rfl, hS, hc.1.1, hc.1.2, hc.2⟩
+
+/-- WS-SX SX69.1: the context the fault arm writes back: the tick charged and
+the consumed time restarted. -/
+@[inline] def timeoutChargedContext (now : UInt64) (sc : SchedContext) : SchedContext :=
+  (sc.chargeBudget (timeSub now 1) 1 now).updateConsumed
+
 /-- WS-SX SX69.1: **the fault arm's writes to the context**: the tick charged
 (`SchedContext.chargeBudget`, the unit just run, as the tick's other arms
-charge it) and the consumed time restarted after the message reads it
-(`SchedContext.updateConsumed`). -/
-noncomputable def timeoutChargeState (st : SystemState) (scId : SchedContextId) : SystemState :=
-  (st.updateSchedContext scId fun s =>
-      s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer).updateSchedContext scId
-    SchedContext.updateConsumed
+charge it), the consumed time restarted after the message reads it
+(`SchedContext.updateConsumed`), and the used-up context placed on core `c`'s
+release queue by its refills (`replenishOnCore`, seL4-MCS's `postpone`), as
+the budget spend places it (`spendBudgetOnCore`). -/
+noncomputable def timeoutChargeState (st : SystemState) (c : CoreId) (scId : SchedContextId) :
+    SystemState :=
+  match h : st.getSchedContext? scId with
+  | none => st
+  | some sc =>
+      replenishOnCore (st.rewriteObject scId.toObjId
+        (.schedContext (timeoutChargedContext st.machine.timer sc))
+        (SystemState.rewriteAdmissible_schedContext h _)) c scId
+
+/-- The charge, read where the context is found. -/
+theorem timeoutChargeState_of_some {st : SystemState} {c : CoreId} {scId : SchedContextId}
+    {sc : SchedContext} (h : st.getSchedContext? scId = some sc) :
+    timeoutChargeState st c scId =
+      replenishOnCore (st.rewriteObject scId.toObjId
+        (.schedContext (timeoutChargedContext st.machine.timer sc))
+        (SystemState.rewriteAdmissible_schedContext h _)) c scId := by
+  unfold timeoutChargeState
+  split
+  · rename_i h'; rw [h] at h'; cases h'
+  · rename_i sc' h'; rw [h] at h'; cases h'; rfl
 
 /-- WS-SX SX69.1: **the fault arm's state**, before the core's successor is
 chosen: the tick charged to the context, the consumed time read into the
-message and restarted, and the fault sent to the timeout handler without
-lending the context (`timeoutFaultDeliverOnCore`), then the context placed on
-core `c`'s release queue by its refills (`replenishOnCore`).  The restart address is the
+message and restarted, the context placed on core `c`'s release queue by its
+refills (`timeoutChargeState`), and the fault sent to the timeout handler
+without lending the context (`timeoutFaultDeliverOnCore`).  The restart address is the
 thread's saved program counter: the tick interrupted it there.  `none` when the
 Call is refused: seL4's `sendFaultIPC` to a valid handler always sends, and
 here a refused send counts as no handler (`timerTickTimeoutOnCore`). -/
@@ -93,14 +158,14 @@ noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
   | none => none
   | some sc =>
       let sc' := sc.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer
-      let st2 := timeoutChargeState st scId
+      let st2 := timeoutChargeState st c scId
       let pc := match st2.getTcb? tid with
         | some t => t.registerContext.pc
         | none => 0
       let fctx := Architecture.faultContextOfThread st2 tid pc 0
       let r := timeoutFaultDeliverOnCore st2 tid (.timeout sc'.badge sc'.consumed) fctx c
       match r.2.disposition with
-      | .delivered _ => some (replenishOnCore r.1 c scId)
+      | .delivered _ => some r.1
       | .suspended => none
 
 /-- **What a delivered timeout fault is**: on the charged state the timeout
@@ -110,13 +175,13 @@ theorem timeoutTickDelivered?_some {st : SystemState} {c : CoreId} {tid : SeLe4n
     {scId : SchedContextId} {st2 : SystemState}
     (h : timeoutTickDelivered? st c tid scId = some st2) :
     ∃ f fctx tgt st' summary sgi?,
-      resolveTimeoutHandler (timeoutChargeState st scId) tid = .ok tgt ∧
+      resolveTimeoutHandler (timeoutChargeState st c scId) tid = .ok tgt ∧
       endpointCallWithCapsOnCore tgt.endpoint tid
-        (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st scId) =
+        (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st c scId) =
           (st', .ok (summary, sgi?)) ∧
-      st2 = replenishOnCore (recordPendingFault (Architecture.stageWokenDelivery st'
-        (((timeoutChargeState st scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
-        summary.capInfo) tid { fault := f, context := fctx }) c scId := by
+      st2 = recordPendingFault (Architecture.stageWokenDelivery st'
+        (((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
+        summary.capInfo) tid { fault := f, context := fctx } := by
   unfold timeoutTickDelivered? at h
   split at h
   · cases h
@@ -125,12 +190,12 @@ theorem timeoutTickDelivered?_some {st : SystemState} {c : CoreId} {tid : SeLe4n
     generalize Architecture.faultContextOfThread _ tid _ 0 = fctx at h
     unfold timeoutFaultDeliverOnCore at h
     dsimp only at h
-    cases hR : resolveTimeoutHandler (timeoutChargeState st scId) tid with
+    cases hR : resolveTimeoutHandler (timeoutChargeState st c scId) tid with
     | error e => simp only [hR] at h; cases h
     | ok tgt =>
       simp only [hR] at h
       cases hC : endpointCallWithCapsOnCore tgt.endpoint tid
-          (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st scId) with
+          (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st c scId) with
       | mk st' r =>
         cases r with
         | error e => simp only [hC] at h; cases h
@@ -181,8 +246,34 @@ theorem timerTickTimeoutOnCore_cases (ctx : LabelingContext) (st : SystemState) 
     | none => left; simp only [hT]
     | some st2 => exact Or.inr ⟨tid, scId, st2, rfl, hT, by simp only [hT]⟩
 
-/-- WS-SX SX69.1: the per-core timer step with the timeout fault: as
-`perCoreTimerTickStep`, with the tick `timerTickTimeoutOnCore`. -/
+/-- **The per-core run-loop timer step** (WS-SM SM5.I; the timeout fault WS-SX
+SX69.1): drive the per-core timer tick on core `coreId` against state `st`,
+returning the post-tick state paired with the reschedule flags the step raised —
+one `.reschedule` SGI owed to each core whose flag went up.  Three pieces
+compose, in order:
+
+1. **Boot-core clock advance** (`tickClockedState`).  On the boot core — and
+   only there — the shared machine clock advances by one before the tick reads
+   it, so refills that fall due this tick fire.  A remote core's queue may then
+   hold entries due at exactly the new clock until that core's own next step
+   drains them — never strictly overdue
+   (`tickClockedState_bootCore_replenish_ge`), and re-established strict by the
+   owner's step
+   (`perCoreTimerTickTimeoutStep_establishes_replenishmentPipelineOrderOnCore_self`).
+2. **`timerTickTimeoutOnCore`** — the tick, total as seL4's `timerTick` is.
+   When the current thread's context runs out on this tick and the thread has
+   an admitted timeout handler, the tick raises seL4-MCS's timeout fault: the
+   context is charged and queued for its refill, the fault is sent to the
+   handler without the context (seL4's `handleTimeout`, `canDonate = false`),
+   and the core takes its successor.  Otherwise it is `timerTickOnCore`'s
+   budget accounting, refills and preemption.
+3. **`scheduleDomainOnCore`** — the domain accounting, inert in single-domain
+   mode (`scheduleDomainOnCore_singleDomain_inert`).
+
+The SGIs are read off the flags, as every other entry's are: the step returns
+the flags that went up between the pre-state and the commit
+(`PerCoreFlags.raised`), so a core whose flag was already up is not poked
+twice.  An out-of-range core id is the identity and raises nothing. -/
 noncomputable def perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : SystemState)
     (coreId : UInt64) : SystemState × PerCoreFlags :=
   if h : coreId.toNat < numCores then
@@ -193,11 +284,67 @@ noncomputable def perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : Syst
     (st', pending0.raised st'.scheduler.reschedulePending)
   else (st, PerCoreFlags.none)
 
-/-- The step with its clock-advance flag, as the entry commits it: the
-flag is the clock's move, read off the two states. -/
+/-- On a valid core the step commits the domain accounting over the tick over
+the clocked state. -/
+theorem perCoreTimerTickTimeoutStep_state (ctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) (h : coreId.toNat < numCores) :
+    (perCoreTimerTickTimeoutStep ctx st coreId).1 =
+      scheduleDomainOnCoreState
+        (timerTickTimeoutOnCore ctx (tickClockedState st ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩)
+        ⟨coreId.toNat, h⟩ := by
+  unfold perCoreTimerTickTimeoutStep; rw [dite_eq_left h]
+
+/-- An out-of-range core id is a no-op. -/
+theorem perCoreTimerTickTimeoutStep_invalid_core (ctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) (h : ¬ coreId.toNat < numCores) :
+    perCoreTimerTickTimeoutStep ctx st coreId = (st, PerCoreFlags.none) := by
+  unfold perCoreTimerTickTimeoutStep; rw [dite_eq_right h]
+
+/-- The step with its clock-advance flag, as the entry commits it
+(`modifyGetKernelState`'s get-value first, the state second).  The flag is
+**definitionally the clock delta**
+(`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`): `tickClockedState` is
+the only writer of `machine.timer` in the composition, so the flag is `true`
+exactly when the step committed the boot core's clock advance, and the entry
+fires the HAL's shadow advance (`ffiTimerAdvanceTickCount`) on it. -/
 noncomputable def perCoreTimerTickTimeoutStepWithClockAdvance (ctx : LabelingContext)
     (st : SystemState) (coreId : UInt64) : (PerCoreFlags × Bool) × SystemState :=
   let result := perCoreTimerTickTimeoutStep ctx st coreId
   ((result.2, result.1.machine.timer != st.machine.timer), result.1)
+
+/-- The flagged step commits exactly the step's state. -/
+@[simp] theorem perCoreTimerTickTimeoutStepWithClockAdvance_state (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) :
+    (perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId).2 =
+      (perCoreTimerTickTimeoutStep ctx st coreId).1 := rfl
+
+/-- The flagged step raises exactly the step's flags. -/
+@[simp] theorem perCoreTimerTickTimeoutStepWithClockAdvance_raised (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) :
+    (perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId).1.1 =
+      (perCoreTimerTickTimeoutStep ctx st coreId).2 := rfl
+
+/-- **The clock-advance flag is the committed step's clock delta** — by
+definition.  Everything the commit-coupled shadow clock claims reduces to this
+equation and the entry's body (`perCoreTimerTickEntry_def`). -/
+theorem perCoreTimerTickTimeoutStepWithClockAdvance_flag_def (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) :
+    (perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId).1.2 =
+      ((perCoreTimerTickTimeoutStep ctx st coreId).1.machine.timer != st.machine.timer) := rfl
+
+/-- The flag as a proposition: `true` iff the committed clock differs. -/
+theorem perCoreTimerTickTimeoutStepWithClockAdvance_flag_iff (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) :
+    (perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId).1.2 = true ↔
+      (perCoreTimerTickTimeoutStep ctx st coreId).1.machine.timer ≠ st.machine.timer := by
+  rw [perCoreTimerTickTimeoutStepWithClockAdvance_flag_def]
+  exact bne_iff_ne
+
+/-- An out-of-range core id reports no clock advance. -/
+theorem perCoreTimerTickTimeoutStepWithClockAdvance_flag_invalid_core (ctx : LabelingContext)
+    (st : SystemState) (coreId : UInt64) (h : ¬ coreId.toNat < numCores) :
+    (perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId).1.2 = false := by
+  simp [perCoreTimerTickTimeoutStepWithClockAdvance,
+    perCoreTimerTickTimeoutStep_invalid_core ctx st coreId h]
 
 end SeLe4n.Kernel

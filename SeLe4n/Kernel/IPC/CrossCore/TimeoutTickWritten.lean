@@ -43,6 +43,7 @@ context and the handler's endpoint and capability to `onDue`, nothing to
   match st.scheduler.currentOnCore c with
   | none => onNone ()
   | some tid =>
+      if isIdleThreadId tid then onNone () else
       match st.getTcb? tid with
       | none => onNone ()
       | some tcb =>
@@ -76,6 +77,10 @@ theorem timeoutDueK_eq {α : Type} (ctx : LabelingContext) (st : SystemState) (c
   | none => rfl
   | some tid =>
     simp only
+    cases hI : isIdleThreadId tid with
+    | true => simp only [↓reduceIte]
+    | false =>
+    simp only [Bool.false_eq_true, ↓reduceIte]
     cases hT : st.getTcb? tid with
     | none => rfl
     | some tcb =>
@@ -99,19 +104,20 @@ theorem timeoutDueK_eq {α : Type} (ctx : LabelingContext) (st : SystemState) (c
                 sc.budget.word != sc.period.word <;> simp [hR, hG]
 
 /-- **The fault arm, written in place**: the charge and the consumed time's
-restart in the context's slot, the badge and the count read between them, and
-the Call that lends nothing handed the fault's words. -/
+restart in the context's slot, the badge and the count read between them, the
+context placed on core `c`'s release queue, and the Call that lends nothing
+handed the fault's words. -/
 @[inline] def timeoutTickDeliveredWords (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (scId : SchedContextId) (epId : SeLe4n.ObjId) (cap : Capability) :
     SystemState :=
   let st1 := st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)
-  replenishOnCore (match st1.getSchedContext? scId with
+  match st1.getSchedContext? scId with
   | none => st1
   | some sc =>
       let badge := sc.badge
       let consumed := sc.consumed
-      let st2 := st1.modifyObject scId.toObjId
-        (SystemState.mapSchedContextObject SchedContext.updateConsumed)
+      let st2 := replenishOnCore (st1.modifyObject scId.toObjId
+        (SystemState.mapSchedContextObject SchedContext.updateConsumed)) c scId
       match st2.getTcb? tid with
       | some t =>
           timeoutDeliverHandledWords st2 tid c epId cap.badgeWord cap.badged cap.canLinkReply
@@ -121,7 +127,7 @@ the Call that lends nothing handed the fault's words. -/
             t.registerContext.x5 t.registerContext.x6 t.registerContext.x7
       | none =>
           timeoutDeliverHandledWords st2 tid c epId cap.badgeWord cap.badged cap.canLinkReply
-            5 false badge consumed 0 0 0 0 0 0 0 0 0 0 0 0 0) c scId
+            5 false badge consumed 0 0 0 0 0 0 0 0 0 0 0 0 0
 
 /-- **The compiled tick with the timeout fault.**  The fault's condition and the
 Call's refusal read before any write; a due fault the Call takes is written in
@@ -141,31 +147,8 @@ theorem timeoutFaultDueOnCore_admitted {ctx : LabelingContext} {st : SystemState
     {tid : SeLe4n.ThreadId} {scId : SchedContextId}
     (h : timeoutFaultDueOnCore ctx st c = some (tid, scId)) :
     timeoutHandlerAdmitted ctx st tid = true ∧ (st.getSchedContext? scId).isSome = true := by
-  unfold timeoutFaultDueOnCore at h
-  cases hC : st.scheduler.currentOnCore c with
-  | none => rw [hC] at h; cases h
-  | some t =>
-    rw [hC] at h
-    cases hT : st.getTcb? t with
-    | none => simp only [hT] at h; cases h
-    | some tcb =>
-      simp only [hT] at h
-      cases hB : tcb.schedContextBinding with
-      | unbound => simp only [hB] at h; cases h
-      | bound s | donated s _ =>
-        simp only [hB] at h
-        cases hS : st.getSchedContext? s with
-        | none => simp only [hS] at h; cases h
-        | some sc =>
-          simp only [hS] at h
-          cases hc : (sc.tickExhausts (timeSub st.machine.timer 1) &&
-              sc.budget.word != sc.period.word && timeoutHandlerAdmitted ctx st t) with
-          | false => simp only [hc] at h; cases h
-          | true =>
-            simp only [hc, ↓reduceIte, Option.some.injEq, Prod.mk.injEq] at h
-            obtain ⟨rfl, rfl⟩ := h
-            simp only [Bool.and_eq_true] at hc
-            exact ⟨hc.2, by rw [hS]; rfl⟩
+  obtain ⟨-, -, tcb, sc, -, -, hS, -, -, hA⟩ := timeoutFaultDueOnCore_some h
+  exact ⟨hA, by rw [hS]; rfl⟩
 
 /-- A scheduling-context write reads back through `getSchedContext?` as the
 context mapped. -/
@@ -180,6 +163,65 @@ theorem getSchedContext?_modifyObject_mapSc_self (X : SystemState) (scId : Sched
     simp only [ObjectStore.modify_of_getElem? h,
       ObjectStore.getElem?_insert_self_of_findsKey _ (ObjectStore.findsKey_of_getElem? h)]
     cases o <;> rfl
+
+/-- A release-queue edit keeps every endpoint. -/
+theorem getEndpoint?_of_agreeOffReleaseLinks {st st' : SystemState}
+    (h : st'.objectsAgreeOffReleaseLinks st) (e : SeLe4n.ObjId) :
+    st'.getEndpoint? e = st.getEndpoint? e := by
+  unfold SystemState.getEndpoint?
+  have hx := h e
+  cases he : st.objects[e]? with
+  | none =>
+    rw [he] at hx
+    cases he' : st'.objects[e]? with
+    | none => rfl
+    | some _ => rw [he'] at hx; cases hx
+  | some o =>
+    cases o with
+    | schedContext sc =>
+      rw [he] at hx
+      cases he' : st'.objects[e]? with
+      | none => simp [he'] at hx
+      | some o' => rw [he'] at hx; cases o' <;> first | rfl | cases hx
+    | _ => rw [h.get_of_not_sc (fun _ e => KernelObject.noConfusion e) he]
+
+/-- A release-queue edit keeps every reply object. -/
+theorem getReply?_of_agreeOffReleaseLinks {st st' : SystemState}
+    (h : st'.objectsAgreeOffReleaseLinks st) (r : SeLe4n.ReplyId) :
+    st'.getReply? r = st.getReply? r := by
+  unfold SystemState.getReply?
+  have hx := h r.toObjId
+  cases he : st.objects[r.toObjId]? with
+  | none =>
+    rw [he] at hx
+    cases he' : st'.objects[r.toObjId]? with
+    | none => rfl
+    | some _ => rw [he'] at hx; cases hx
+  | some o =>
+    cases o with
+    | schedContext sc =>
+      rw [he] at hx
+      cases he' : st'.objects[r.toObjId]? with
+      | none => simp [he'] at hx
+      | some o' => rw [he'] at hx; cases o' <;> first | rfl | cases hx
+    | _ => rw [h.get_of_not_sc (fun _ e => KernelObject.noConfusion e) he]
+
+/-- **The timeout handler resolves alike across a context's placement.** -/
+theorem resolveTimeoutHandler_replenishOnCore (X : SystemState) (c : CoreId)
+    (s : SchedContextId) (tid : SeLe4n.ThreadId) :
+    resolveTimeoutHandler (replenishOnCore X c s) tid = resolveTimeoutHandler X tid := by
+  unfold resolveTimeoutHandler
+  simp only [getEndpoint?_of_agreeOffReleaseLinks (replenishOnCore_agree X c s),
+    replenishOnCore_getTcb?]
+
+/-- **The Call refuses alike across a context's placement.** -/
+theorem timeoutCallRefused_replenishOnCore (X : SystemState) (c : CoreId)
+    (s : SchedContextId) (tid : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (link : Bool) :
+    timeoutCallRefused (replenishOnCore X c s) tid epId link =
+      timeoutCallRefused X tid epId link := by
+  unfold timeoutCallRefused callLinkRefusal? sendBlockWritable lookupTcb SystemState.replyLinkable
+  simp only [getEndpoint?_of_agreeOffReleaseLinks (replenishOnCore_agree X c s),
+    getReply?_of_agreeOffReleaseLinks (replenishOnCore_agree X c s), replenishOnCore_getTcb?]
 
 /-- **The fault arm's specification, read as the compiled arm reads it**: for a
 handler that resolves, delivered exactly when the Call does not refuse, the
@@ -204,26 +246,31 @@ theorem timeoutTickDelivered?_eq_words (st : SystemState) (c : CoreId)
       s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
       getSchedContext?_modifyObject_mapSc_self, hSc]
     rfl
-  have hCons : timeoutChargeState st scId =
-      (st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)).modifyObject
-        scId.toObjId (SystemState.mapSchedContextObject SchedContext.updateConsumed) := by
-    unfold timeoutChargeState
-    rw [hCharge, SystemState.updateSchedContext_eq_impl]
-    unfold SystemState.updateSchedContextImpl
-    rw [hSc1]
+  have hCons : timeoutChargeState st c scId =
+      replenishOnCore ((st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)).modifyObject
+        scId.toObjId (SystemState.mapSchedContextObject SchedContext.updateConsumed)) c scId := by
+    rw [timeoutChargeState_of_some hSc]
+    congr 1
+    have hx := (SystemState.getSchedContext?_eq_some_iff st scId sc).mp hSc
+    unfold SystemState.modifyObject SystemState.rewriteObject
+    simp only [ObjectStore.modify_eq_mapValueAt, ObjectStore.mapValueAt_mapValueAt]
+    rw [← ObjectStore.modify_eq_mapValueAt, ObjectStore.modify_of_getElem? hx]
+    rfl
   unfold timeoutTickDelivered? timeoutTickDeliveredWords
   dsimp only
   rw [hSc, hSc1]
   dsimp only
   rw [← hCons]
-  generalize hX : timeoutChargeState st scId = X
+  generalize hX : timeoutChargeState st c scId = X
   have hR' : resolveTimeoutHandler X tid = .ok tgt := by
-    rw [← hX, hCons, show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
+    rw [← hX, hCons, resolveTimeoutHandler_replenishOnCore,
+      show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
       fun s => s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
       resolveTimeoutHandler_modifyObject_mapSc, resolveTimeoutHandler_modifyObject_mapSc, hR]
   have hRef : timeoutCallRefused X tid tgt.endpoint tgt.cap.canLinkReply =
       timeoutCallRefused st tid tgt.endpoint tgt.cap.canLinkReply := by
-    rw [← hX, hCons, show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
+    rw [← hX, hCons, timeoutCallRefused_replenishOnCore,
+      show tickChargedObject st.machine.timer = SystemState.mapSchedContextObject
       fun s => s.chargeBudget (timeSub st.machine.timer 1) 1 st.machine.timer from rfl,
       timeoutCallRefused_modifyObject_mapSc, timeoutCallRefused_modifyObject_mapSc]
   rw [← hRef]

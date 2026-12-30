@@ -34,14 +34,15 @@ driver**.  On each per-core timer interrupt the entry now:
 
 1. reads the live kernel `SystemState` and, **atomically** (one
    `modifyGetKernelState`), runs the verified
-   `Kernel.perCoreTimerTickStepWithClockAdvance` **through the bracket this
-   core declares** (WS-RR RR7.39 / WS-LS LS2.2 — `timerTickBracket`, whose
-   proof field is the footprint's coverage) — the run-loop step
-   (`perCoreTimerTickStep`: fail-closed `coreId` decode composing the
+   `Kernel.perCoreTimerTickTimeoutStepWithClockAdvance` **through the bracket
+   this core declares** (WS-RR RR7.39 / WS-LS LS2.2 — `timerTickTimeoutBracket`,
+   whose proof field is the footprint's coverage) — the run-loop step
+   (`perCoreTimerTickTimeoutStep`: fail-closed `coreId` decode composing the
    boot-core-only shared-clock advance `tickClockedState` — the
    single-authority `machine.timer` tick the CBS/timeout due-checks read —
-   the `Kernel.timerTickOnCore` transition (SM5.D.4 CBS replenishment,
-   SM5.D.5 budget-tick preemption), and the SM5.D.6 `scheduleDomainOnCore`
+   the `Kernel.timerTickTimeoutOnCore` transition (SM5.D.4 CBS replenishment,
+   SM5.D.5 budget-tick preemption, and WS-SX SX69.1 seL4-MCS's timeout fault
+   under the labelling the entry reads), and the SM5.D.6 `scheduleDomainOnCore`
    domain transition) plus the clock-advance flag, definitionally the
    committed state's `machine.timer` delta — commits the new state, and
    recovers the reschedule flags the step raised (`PerCoreFlags.raised`),
@@ -55,10 +56,10 @@ driver**.  On each per-core timer interrupt the entry now:
    the cores' GIC (after the state write is visible, per the SM1.F.8 ordering),
    read off the flags as every other entry's SGIs are (WS-ZA ZA6.2).
 
-The pure decision core is fully verified in
-`SeLe4n/Kernel/Scheduler/Operations/PerCoreRunLoop.lean`
-(`perCoreTimerTickStep_preserves_objects_invExt`,
-`perCoreTimerTickStep_currentThreadValidOnCore`, the out-of-range reduction); this
+The pure decision core is verified in
+`SeLe4n/Kernel/IPC/CrossCore/TimeoutTick.lean` and the entry claims stated over
+it (`perCoreTimerTickEntryState_runQueueEntryStage` and its siblings, the
+out-of-range reduction `perCoreTimerTickTimeoutStep_invalid_core`); this
 entry is the thin `BaseIO` shell over it (the SM5.F pattern: verified pure core +
 side-effecting shell that is inert on the no-SGI path — a word with no flag
 raised fires nothing, `Concurrency.fireRaisedReschedules_eq`).
@@ -84,18 +85,19 @@ decision #7's `smp_enabled: true`.
 
 The `LockKey`-level bracket this paragraph used to owe as "the SM3.C
 combinator's cross-domain extension (tracked SM5.I closure target)" is
-`SeLe4n/Kernel/SchedLockBracket.lean`, and this entry runs it: `timerTickBracket`
-declares `timerTickOnCoreCompleteLockSet` at the core the argument decodes to —
+`SeLe4n/Kernel/SchedLockBracket.lean`, and this entry runs its timer form,
+`timerTickTimeoutBracket` (`TimeoutTickBracket.lean`): it declares
+`timerTickOnCoreCompleteLockSet` at the core the argument decodes to —
 resolved from that same decode, so a footprint is declared exactly when there is
 a step to bracket — and carries, as its proof field,
-`perCoreTimerTickStepWithClockAdvance_coversWrites`: the record cannot be built
+`perCoreTimerTickTimeoutStep_coversWrites`: the record cannot be built
 for a footprint the step writes outside of.  (RR7.39 also corrected the
 footprint itself: its run-queue segment named the boot core where the tick's
 target-aware wakes can enqueue on any core.  See
 `timerTickOnCoreWakeDynamicLockSet`.)
 
 What the entry executes is `BracketSpec.run`, which is the step and nothing
-else (`timerTickBracket_run`, `rfl`): since LS2.2 no lock word exists on the
+else (`timerTickTimeoutBracket_run`, `rfl`): since LS2.2 no lock word exists on the
 executed path, the growing and shrinking phases live on the ghost lock table
 (`BracketSpec.runGhost`), and `runGhost_kernel` says the executed path is the
 kernel projection of the proven one.  The refusal arm RR7.39's word-level
@@ -124,8 +126,8 @@ and `ffi_timer_advance_tick_count` at link time.
 The guarantee that no test executable hits that is **link-isolation by
 non-import**: no `lake exe` root imports this module.  `Main.lean` reaches only
 `SeLe4n` + `MainTraceHarness`; the test suites that exercise the per-core tick
-(`SmpTimerSuite`) deliberately import the FFI-free `PerCoreRunLoop` (the verified
-`perCoreTimerTickStep`) and **not** this entry.  The only importers are
+(`SmpTimerSuite`) deliberately import the FFI-free step
+(`perCoreTimerTickTimeoutStep`) and **not** this entry.  The only importers are
 `Platform/Staged.lean` (a library build anchor, not an exe root, so no link step)
 and `PerCoreTimerInventory.lean` (likewise).  The entry's signature +
 `perCoreTimerTickEntry_def` body-shape marker are surfaced as tier-3 elaboration
@@ -139,12 +141,13 @@ namespace SeLe4n.Kernel
 C-callable seam (`@[export lean_per_core_timer_tick]`) the Rust per-core CNTP ISR
 (`timer::per_core_timer_tick_isr`) invokes on each per-core timer interrupt.
 
-Atomically runs the verified `perCoreTimerTickStepWithClockAdvance` against the
-live kernel state **through the bracket this core declares** (WS-RR RR7.39 /
-WS-LS LS2.2: `timerTickBracket`, run as `BracketSpec.run`, which is the step),
+Atomically runs the verified `perCoreTimerTickTimeoutStepWithClockAdvance`
+against the live kernel state, under the labelling the kernel holds,
+**through the bracket this core declares** (WS-RR RR7.39 / WS-LS LS2.2:
+`timerTickTimeoutBracket`, run as `BracketSpec.run`, which is the step),
 advances the HAL's `TICK_COUNT` shadow **iff the step advanced the model
 clock** (the flag is definitionally the `machine.timer` delta —
-`perCoreTimerTickStepWithClockAdvance_flag_def` — so the shadow cannot drift
+`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def` — so the shadow cannot drift
 from the model on any arm; PR #880 follow-up closing the invocation-coupled
 residual), then fires a `.reschedule` SGI at every core whose flag the step
 raised, or the residency settle raised (WS-ZA ZA6.10: a resident this core's
@@ -185,7 +188,7 @@ def perCoreTimerTickEntry (coreId : UInt64) : BaseIO Unit :=
 
 /-- **WS-SM SM5.I** structural marker: `perCoreTimerTickEntry` unfolds to the
 bracketed-step-then-shadow-advance-then-fire-SGIs driver.  Pins the entry's body
-shape (atomic `modifyGetKernelState` over `(timerTickBracket coreId).run`, the
+shape (atomic `modifyGetKernelState` over `(timerTickTimeoutBracket lctx coreId).run`, the
 commit-coupled `ffiTimerAdvanceTickCount` on the step's clock-advance flag,
 then `fireRaisedReschedules`) so a refactor that drops the SGI firing, the state
 commit, the shadow advance — or, since WS-RR RR7.39, the declared-footprint
