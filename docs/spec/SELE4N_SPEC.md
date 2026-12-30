@@ -5622,6 +5622,16 @@ waits for the refill rather than raising a second timeout fault until SX69.2
 adds `doReplyTransfer`'s re-fault branch.  The timer entry's write ledger is
 bounded by one fault delivery (`maxExtraCaps + maxOverflowSlots`).
 
+What keeps a timeout from carrying information across labels is the gate every
+fault delivery passes: `endpointFlowGate` from the thread's label to the
+handler endpoint's, which is two-way and so admits only an endpoint carrying
+the thread's own label (`endpointFlowGate_implies_eq`, hence
+`securityFlowsTo` both ways).  A handler the capability's rights or the gate
+refuses counts as no handler: the thread's context waits for its refill,
+which seL4 cannot reach because it refuses such a capability when it is
+installed.  The tick with its timeout arm is invisible to an observer who
+cannot see the thread (`timerTickTimeoutOnCore_lowEquivalent`).
+
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to
 ARM64 hardware:
@@ -9012,7 +9022,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core hidden with its bound thread, `releaseHiddenOn`), the charge with its
   consumed-time accumulation (`timerTickBudgetOnCore_lowEquivalent`), the
   exhaustion (`budgetExhaustOnCore_lowEquivalent`), the tick
-  (`timerTickOnCore_lowEquivalent`, `tickHidden`), the yield charge and the
+  (`timerTickOnCore_lowEquivalent`, `tickHidden`; since `v0.38.22` the
+  relation's tick is the one the kernel runs, with its timeout-fault arm,
+  `timerTickTimeoutOnCore_lowEquivalent`, `timeoutTickHidden`, in
+  `InformationFlow/TimeoutTickNonInterference.lean`), the yield charge and the
   yield (`yieldChargeOnCore_lowEquivalent`, `yieldOnCore_lowEquivalent`),
   yieldTo (`schedContextYieldToOnCore_lowEquivalent`, `yieldToHidden`), the
   reschedule SGI (`handleRescheduleSgiOnCore_lowEquivalent`,
@@ -9029,8 +9042,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   capability to the context.  `PerCoreNonInterferenceStep` takes every
   `KernelOperation` lift and one constructor per scheduler step
   (`perCoreNonInterferenceStep_sound`), and `niStepCoverage_perCore_count`
-  counts 44 distinct theorems over `PerCoreOperation` (28 kernel operations,
-  16 scheduler steps).  The domain switch is also two-sided
+  counts 43 distinct theorems over `PerCoreOperation` (27 kernel operations,
+  16 scheduler steps); the relation and its coverage live in
+  `InformationFlow/PerCoreNonInterferenceStep.lean`.  The fault and
+  unknown-syscall entries' deliveries are not yet in the relation.  The domain switch is also two-sided
   (`switchDomainOnCore_lowEquivalent_pair`), and `composedNI_trace` composes any
   sequence of these steps.  Because release cores are projected, the affinity
   change's and the reply cancellation's replenishment migrations take the

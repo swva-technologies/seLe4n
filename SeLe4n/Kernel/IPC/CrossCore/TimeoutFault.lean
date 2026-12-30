@@ -32,8 +32,14 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind)
 capability in the thread's timeout-handler slot (seL4-MCS's
 `tcbTimeoutHandler`), read as `handleTimeout` reads it.  The gates are those of
 `resolveFaultHandler` over the other slot: the slot holds a capability, the
-capability carries send and a grant right (`faultHandlerCapAuthorized`,
-seL4's `validTimeoutHandler`), and it names an endpoint.  Read-only. -/
+capability carries send and a grant right (`faultHandlerCapAuthorized`), and it
+names an endpoint.  Read-only.
+
+seL4's `validTimeoutHandler` asks only that the slot hold an endpoint
+capability.  The rights check is seL4's `validFaultHandler`, which seL4 asks
+once, when the capability is installed (`decodeSetTimeoutEndpoint`), and which
+the install here asks too (`SetSpace`); reading it again at delivery repeats a
+check the slot already passed. -/
 noncomputable def resolveTimeoutHandler (st : SystemState) (tid : SeLe4n.ThreadId) :
     Except KernelError FaultHandlerTarget :=
   match st.getTcb? tid with
@@ -71,12 +77,17 @@ theorem resolveTimeoutHandler_none_of_noHandler (st : SystemState)
     resolveTimeoutHandler st tid = .error (.failedLookup false (.missingCapability 0)) := by
   simp [resolveTimeoutHandler, hTcb, hNone]
 
-/-- WS-SX SX69.1: **whether a timeout fault is delivered**, seL4's
-`validTimeoutHandler` beside the information-flow gate every fault delivery
-applies (`endpointFlowGate` on the thread's label to the handler endpoint's).
-A handler the gate refuses counts as no handler: the thread takes seL4's other
-branch of `endTimeslice` (it waits for its refill) rather than being suspended,
-so a label choice never costs the thread its liveness. -/
+/-- WS-SX SX69.1: **whether a timeout fault is delivered**: the handler
+resolves (`resolveTimeoutHandler`: seL4's `validTimeoutHandler`, an endpoint
+capability in the slot, with the rights of seL4's install-time
+`validFaultHandler` read again), and the information-flow gate every fault
+delivery applies admits it (`endpointFlowGate` on the thread's label to the
+handler endpoint's).  When the rights check or the flow gate refuses, the
+handler counts as no handler: the thread takes seL4's other branch of
+`endTimeslice`, its context postponed until its refill, rather than being
+suspended, so a label choice never costs the thread its liveness.  seL4 cannot
+reach a rights refusal here, since it refuses the capability at install, and it
+has no flow gate. -/
 noncomputable def timeoutHandlerAdmitted (ctx : LabelingContext) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Bool :=
   match resolveTimeoutHandler st tid with

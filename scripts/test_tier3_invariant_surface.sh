@@ -2178,7 +2178,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "^inductive NonInterferenceSte
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem step_preserves_projection\n(    [^\n]*\n)*?    \(hIdxComplete : objectIndexSetComplete st\)\n    \(hBind : bindingLabelsEqual ctx st\)\n    \(hStep : NonInterferenceStep ctx observer st st'"'"'\) :" SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "  \| cons \(st₁ st₂ st₃ : SystemState\)\n(      [^\n]*\n)*?      \(hBind : bindingLabelsEqual ctx st₁\)\n      \(hStep : NonInterferenceStep ctx observer st₁ st₂\)" SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^theorem nonInterference_perCore \(ctx : LabelingContext\)[^\n]*\n(    [^\n]*\n)*?    \(hBind : bindingLabelsEqual ctx st\)\n    \(hStep : NonInterferenceStep ctx observer st st'"'"'\)" SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "  \| kernel \{st st'"'"' : SystemState\}[^\n]*\n(      [^\n]*\n)*?      \(hBind : bindingLabelsEqual ctx st\)\n      \(hStep : NonInterferenceStep ctx observer st st'"'"'\)" SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "  \| kernel \{st st'"'"' : SystemState\}[^\n]*\n(      [^\n]*\n)*?      \(hBind : bindingLabelsEqual ctx st\)\n      \(hStep : NonInterferenceStep ctx observer st st'"'"'\)" SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean'
 run_negative_check "INVARIANT" rg -n ': receiveLoanReturnHidden ctx observer st (receiver|replierReceiver)\)' SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 # The pack field the resolution added: every capability-gated arm that pops now
 # states the obligation its resolver carries.
@@ -7509,8 +7509,8 @@ run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_endpointReplyWithR
 run_check "INVARIANT" rg -n '^theorem nonInterference_perCore_handleInterrupt($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^noncomputable def kernelOperationPerCoreNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem niStepCoverage_perCore_injective($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
-run_check "INVARIANT" rg -n '^theorem niStepCoverage_perCore_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^    \(PerCoreOperation\.all\.map perCoreOperationNiTheorem\)\.eraseDups\.length = 43 := by$' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
+run_check "INVARIANT" rg -n '^theorem niStepCoverage_perCore_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^    \(PerCoreOperation\.all\.map perCoreOperationNiTheorem\)\.eraseDups\.length = 43 := by$' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
 # WS-ZA ZA6.30: the per-core scheduler steps inside the NI step relation — the
 # tick, the drain, the charges, yieldOnCore, the activation (one-sided for a
 # hidden yielder, two-sided for an observable one), YieldTo, the reschedule SGI,
@@ -7557,20 +7557,23 @@ run_check "INVARIANT" rg -n '^theorem perCoreRescheduleEntry_commits($|[ ({:\[\]
 run_check "INVARIANT" rg -n '^theorem secondaryKernelMain_commits($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 run_check "INVARIANT" rg -n '^theorem settleResidencyOnCore_lowEquivalent($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 run_check "INVARIANT" rg -n '^theorem deferResidentElsewhere_lowEquivalent($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^theorem perCoreOperationNiTheorem_injective($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^theorem perCoreNonInterferenceStep_sound($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^theorem secondaryKernelMain_covered($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^theorem PerCoreOperation\.mem_all($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^theorem PerCoreSchedulerOperation\.mem_all($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^inductive PerCoreNonInterferenceStep($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^inductive PerCoreOperation($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^inductive PerCoreSchedulerOperation($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^noncomputable def perCoreSchedulerNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
-run_check "INVARIANT" rg -n '^noncomputable def perCoreOperationNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
+run_check "INVARIANT" rg -n '^theorem perCoreOperationNiTheorem_injective($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^theorem perCoreNonInterferenceStep_sound($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^theorem secondaryKernelMain_covered($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^theorem PerCoreOperation\.mem_all($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^theorem PerCoreSchedulerOperation\.mem_all($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^inductive PerCoreNonInterferenceStep($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^inductive PerCoreOperation($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^inductive PerCoreSchedulerOperation($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^noncomputable def perCoreSchedulerNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
+run_check "INVARIANT" rg -n '^noncomputable def perCoreOperationNiTheorem($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
 run_check "INVARIANT" rg -n '^def releaseHiddenOn($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 run_check "INVARIANT" rg -n '^structure tickHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 run_check "INVARIANT" rg -n '^structure yieldToHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
 run_check "INVARIANT" rg -n '^structure rescheduleEntryHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
+run_check "INVARIANT" rg -n '^theorem timerTickTimeoutOnCore_lowEquivalent($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TimeoutTickNonInterference.lean
+run_check "INVARIANT" rg -n '^structure timeoutTickHidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TimeoutTickNonInterference.lean
+run_check "INVARIANT" rg -n '^theorem endpointCallWithCapsOnCore_fault_lowEquivalent($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TimeoutTickNonInterference.lean
 # The drain's NI is stated over the core's release queue: every context queued
 # there is hidden, with its bound thread (`releaseHiddenOn`).
 run_check "INVARIANT" rg -n -U '^theorem processReplenishmentsDueOnCore_lowEquivalent [^\n]*(\n([ \t][^\n]*)?)*releaseHiddenOn' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
@@ -8845,7 +8848,7 @@ run_check "INVARIANT" rg -n '^theorem KernelOperation.all_nodup($|[ ({:\[\]])' S
 run_check "INVARIANT" rg -n 'KernelOperation.all.length = 27' SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean
 run_check "INVARIANT" rg -n 'KernelOperation.all.filter perCoreConfinementDerived' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
 run_check "INVARIANT" rg -n '^theorem perCoreConfinementNotDerived_count($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferencePerCore.lean
-run_check "INVARIANT" rg -n 'PerCoreOperation.all.map perCoreOperationNiTheorem' SeLe4n/Kernel/InformationFlow/PerCoreSchedulerNonInterference.lean
+run_check "INVARIANT" rg -n 'PerCoreOperation.all.map perCoreOperationNiTheorem' SeLe4n/Kernel/InformationFlow/PerCoreNonInterferenceStep.lean
 
 # ---------------------------------------------------------------------------
 # WS-SM SM9.A — the declassification audit trail's READER

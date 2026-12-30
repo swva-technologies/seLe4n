@@ -406,6 +406,7 @@ import SeLe4n.Kernel.InformationFlow.NotificationBindNonInterference
 import SeLe4n.Kernel.InformationFlow.NotificationLendTwoRun
 import SeLe4n.Kernel.InformationFlow.ObservableStatePerCore
 import SeLe4n.Kernel.InformationFlow.OperationLiftNonInterference
+import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference
@@ -421,6 +422,7 @@ import SeLe4n.Kernel.InformationFlow.SuspendResumeNonInterference
 import SeLe4n.Kernel.InformationFlow.Taint
 import SeLe4n.Kernel.InformationFlow.TaintPropagation
 import SeLe4n.Kernel.InformationFlow.TaintWordJoin
+import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
 import SeLe4n.Kernel.InterruptEntry
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutChargeFrame
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutFault

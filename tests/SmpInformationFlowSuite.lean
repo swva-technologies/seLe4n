@@ -15,6 +15,7 @@ import SeLe4n.Kernel.InformationFlow.NonInterferenceCrossCore
 import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
 import SeLe4n.Kernel.InformationFlow.FineLockFlow
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
+import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference
 import SeLe4n.Testing.StateBuilder
 -- WS-SM SM9.B.9: the refusal seam.  §10 exercises `recordSyscallRefusal` and
@@ -341,6 +342,8 @@ set_option maxRecDepth 8192
 #check @niStepCoverage_perCore_injective
 #check @niStepCoverage_perCore_count
 #check @timerTickOnCore_lowEquivalent
+#check @timerTickTimeoutOnCore_lowEquivalent
+#check @endpointCallWithCapsOnCore_fault_lowEquivalent
 #check @processReplenishmentsDueOnCore_lowEquivalent
 #check @budgetExhaustOnCore_lowEquivalent
 #check @timerTickBudgetOnCore_lowEquivalent

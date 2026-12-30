@@ -644,8 +644,15 @@ import SeLe4n.Kernel.InformationFlow.NonInterferencePerCore
 -- relation — the tick, the release drain, the exhausting and yield charges,
 -- `yieldOnCore`, the consumed-time activation, `seL4_SchedContext_YieldTo`, the
 -- reschedule SGI, the reschedule entry, the secondary-core entry and the
--- residency settle (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
+-- residency settle.
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
+-- WS-SX SX69.1: the tick the timer entry runs (`timerTickTimeoutOnCore`), with
+-- its timeout-fault arm, invisible on every core.
+import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
+-- WS-ZA ZA6.30, WS-SX SX69.1: the per-core step relation over every lifted
+-- single-core step and every per-core scheduler step, the timer entry's tick
+-- among them (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
+import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 -- WS-SX SX52: the per-core priority operations under the projection, their
 -- reschedule discharged from the hidden scheduling point it reads.
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference
