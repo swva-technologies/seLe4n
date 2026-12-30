@@ -2787,6 +2787,13 @@ private def secretThreadCtx (secret : SeLe4n.ThreadId) : LabelingContext :=
       SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
         if t = secret then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
+/-- The labelling under which each thread carries `label`'s answer for it, so a
+case can name the direction it refuses. -/
+private def threadLabelCtx (label : SeLe4n.ThreadId → SecurityLabel) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n => label (.ofNat n) }
+
 /-- A TCB register operation by the handler on core 1, on a TCB capability to
 `target` (`msgRegs` its message words, `extraCaps` its extra capability count). -/
 private def registersOp (ctx : LabelingContext) (op : SyscallId) (target : SeLe4n.ThreadId)
@@ -2808,6 +2815,14 @@ private def flowDeniedUnchanged
         (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
           (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))
   | _ => false
+
+/-- Not refused `flowDenied` (the operation ran, or was refused by its own
+checks). -/
+private def notFlowDeniedR
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, _) => false
+  | _ => true
 
 /-- WS-SX SX74.1 (PR #1318 review): the TCB register operations keep
 seLe4n's label rule.  Read moves the target's registers to the caller, Write the
@@ -2846,6 +2861,31 @@ private def runRegisterFlowChecks : IO Unit := do
     (match (registersOp entryLabeling .tcbReadRegisters orphan readArgs 0 stFault).2 with
       | .ok _ => true
       | .error _ => false)
+  -- A call is gated in every direction in which it moves contents or writes
+  -- state: the read both ways, the write from the caller to the target, the
+  -- copy from the caller to each thread and from the source to the
+  -- destination.  Each case below refuses or admits one direction alone.
+  assertBool "ReadRegisters of a public thread by a kernel-trusted caller is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx handler) .tcbReadRegisters orphan
+      readArgs 0 stFault))
+  assertBool "WriteRegisters by a public caller to a kernel-trusted thread is not flowDenied"
+    (notFlowDeniedR (registersOp (secretThreadCtx orphan) .tcbWriteRegisters orphan
+      #[SeLe4n.RegValue.ofNat 1, SeLe4n.RegValue.ofNat 0] 0 stFault))
+  -- The source's and the destination's labels admit the copy; only the caller's
+  -- label does not flow to the source.
+  let callerToSrc : SeLe4n.ThreadId → SecurityLabel := fun t =>
+    if t = faulter then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+  assertBool "CopyRegisters by a caller whose label does not flow to the source is flowDenied"
+    (flowDeniedUnchanged (registersOp (threadLabelCtx callerToSrc) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
+  -- The caller's label flows to the source's and the source's to the
+  -- destination's; only the caller's does not flow to the destination's.
+  let callerToDst : SeLe4n.ThreadId → SecurityLabel := fun t =>
+    if t = handler then SecurityLabel.lowTrusted
+    else if t = orphan then SecurityLabel.highUntrusted else SecurityLabel.publicLabel
+  assertBool "CopyRegisters by a caller whose label does not flow to the destination is flowDenied"
+    (flowDeniedUnchanged (registersOp (threadLabelCtx callerToDst) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
 
 /-- The labelling under which the object `secret` is kernel-trusted and every
 thread and other object public, so `secret`'s state may not flow to a thread. -/
@@ -2919,6 +2959,18 @@ private def runObjectReadFlowChecks : IO Unit := do
   assertBool "a public context is not gated for a public caller"
     (notFlowDenied (objectOp (secretObjectCtx orphanOldVs) .schedContextConsumed sc
       stFaultBound))
+  -- Consumed and YieldTo write the context too, so they are gated both ways;
+  -- GetAddress only reads its frame, so only from the frame to the caller.
+  -- The handler kernel-trusted, every other thread and every object public.
+  let callerHigh : LabelingContext :=
+    { secretThreadCtx handler with
+      objectLabels := (secretObjectCtx (SeLe4n.ObjId.ofNat (2 ^ 40))).objectLabels }
+  assertBool "Consumed of a public context by a kernel-trusted caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp callerHigh .schedContextConsumed sc stFaultBound))
+  assertBool "YieldTo a public context by a kernel-trusted caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp callerHigh .schedContextYieldTo sc stFaultBound))
+  assertBool "GetAddress of a public frame by a kernel-trusted caller is not flowDenied"
+    (notFlowDenied (objectOp callerHigh .pageGetAddress orphanOldVs stFaultBound))
 
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary

@@ -299,13 +299,15 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- data across a label boundary.
   , .capabilityOnly "yieldOnCore"
   -- WS-ZA ZA6.9: the Consumed invocation, a SchedContext capability's.  It
-  -- answers the context's consumed time to the caller, so the checked dispatch
-  -- gates it by the context's label flowing to the caller's
-  -- (`objectReadLabelGate`), before any read of the context.
+  -- answers the context's consumed time to the caller and resets it, so it
+  -- moves data both ways: the checked dispatch gates it by the context's label
+  -- and the caller's flowing both ways (`objectReadWriteLabelGate`), before
+  -- any read or write of the context.
   , .capabilityOnly "schedContextConsumedOnCore"
   -- WS-ZA ZA6.29: the yieldTo invocation, a SchedContext capability's, gated
-  -- as the Consumed invocation: it answers the same time, and whether the
-  -- caller keeps its core reads the bound thread.
+  -- as the Consumed invocation: it answers the same time, reads the bound
+  -- thread to decide whether the caller keeps its core, requeues that thread
+  -- and sets the caller's yield link.
   , .capabilityOnly "schedContextYieldToOnCore"
   -- WS-SX SX8.3: the unbind-object invocation, a SchedContext capability's.
   , .capabilityOnly "schedContextUnbindThreadObjectOnCore"

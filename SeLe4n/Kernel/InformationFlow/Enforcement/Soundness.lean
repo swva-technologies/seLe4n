@@ -343,9 +343,10 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     `writeRegistersOnCore` and `copyRegistersOnCore`, all capability-only,
     their direction label-gated in the checked dispatch
     (`tcbRegistersLabelGate`) as the context bind's and the pool assign's are.  The
-    Consumed and YieldTo invocations and GetAddress, which answer a word of the
-    object they name, are gated by its label flowing to the caller's
-    (`objectReadLabelGate`).
+    Consumed and YieldTo invocations, which answer a word of the context they
+    name and write it, are gated by its label and the caller's flowing both
+    ways (`objectReadWriteLabelGate`); GetAddress, which only reads its frame,
+    by the frame's label flowing to the caller's (`objectReadLabelGate`).
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/

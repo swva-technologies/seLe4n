@@ -1690,19 +1690,33 @@ internal; nothing a thread writes names one.
   right of the capability, as seL4 asks none, and refuses a mapping that is
   not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
   window. The old right-gated `(asid, vaddr)` unify is retired.
-- **The read rule of the invocations that answer an object's word (`v0.38.23`).**
-  The scheduling context's Consumed and YieldTo invocations answer the
-  context's consumed time, and YieldTo's choice of whether the caller keeps its
-  core reads the bound thread; the frame's GetAddress answers the frame's
-  physical base, which reflects where its untyped placed it. seL4 authorises
-  each by the capability, which its `pas_refined` ties to the label policy;
-  seLe4n has no such invariant yet (D81) and keeps its flow gates over seL4's
-  ABI, so each is refused `flowDenied` unless the object's label flows to the
-  caller's, ahead of every read of the object, every write and every
-  reschedule (`objectReadLabelGate` in `dispatchCapabilityOnlyChecked`;
-  compiled in `dispatchInvocationByR`). On a state satisfying the authority
-  policy the gate never refuses. A monitor that reads a guest's CPU time or a
-  guest frame's address therefore needs a label the guest's label flows to.
+- **The flow-gate rule (`v0.38.23`).** A call is gated in every direction in
+  which it moves contents or writes state; what a caller learns only from
+  success, refusal or scheduling is left to the authority policy (`pasRefined`,
+  D81). seL4 authorises each call by its capability, which its `pas_refined`
+  ties to the label policy; seLe4n keeps its flow gates over seL4's ABI until
+  it has that invariant, and on a state satisfying it no gate refuses. Each gate
+  runs ahead of every read of its target, every write and every reschedule, and
+  refuses `flowDenied`. By direction:
+  - **both ways:** an endpoint's send, call, receive and reply-receive, a
+    notification's Wait, both binds, the ASID pool's Assign, `ReadRegisters`
+    (the registers to the caller, its suspend flag into the target), and the
+    scheduling context's Consumed and YieldTo, which answer its consumed time
+    and write the context: Consumed resets the time, and YieldTo requeues the
+    bound thread and sets the caller's yield link
+    (`objectReadWriteLabelGate`; the context's label speaks for its bound thread
+    because the bind's two-way gate made them agree);
+  - **from the caller (or source) to the target:** a notification's Signal, a
+    Reply, `WriteRegisters`, and the CNode Copy, Mint and Move (source CNode to
+    destination CNode); `CopyRegisters` from the caller to the source and to the
+    destination, and from the source to the destination, whatever its flags;
+  - **from the target to the caller:** the frame's GetAddress, which only
+    reads the frame's physical base (`objectReadLabelGate`).
+
+  A monitor that reads a guest's CPU time or frame address therefore needs the
+  guest's label, and one that only writes a guest's registers or capabilities
+  needs a label that flows to the guest's. Left to D81, by name (one bit or
+  more of the target per call until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe does not yet include register
   state: `projectKernelObject` erases every thread's saved registers, FP
   context and pending message, and IPC buffers lie outside the view, so the

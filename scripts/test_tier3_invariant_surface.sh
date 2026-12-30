@@ -14682,19 +14682,22 @@ run_check "INVARIANT" rg -n '^theorem schedContextBindLabelGate_admits ' SeLe4n/
 # WS-SX SX74.1 (PR #1318 review): the TCB register operations keep the label
 # rule, one direction each, checked in the checked dispatch and in the compiled
 # dispatch after the decode.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] noncomputable def tcbRegistersLabelGate \([^\n]*(\n([ \t][^\n]*)?)*    \| \.tcbReadRegisters =>\n      if tcbRegistersLabelAdmits ctx ⟨objId\.word⟩ tid then k st else \.error \.flowDenied\n    \| \.tcbWriteRegisters =>\n      if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] noncomputable def tcbRegistersLabelGate \([^\n]*(\n([ \t][^\n]*)?)*    \| \.tcbReadRegisters =>\n      if tcbReadRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then k st else \.error \.flowDenied\n    \| \.tcbWriteRegisters =>\n      if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.tcbReadRegisters \| \.tcbWriteRegisters \| \.tcbCopyRegisters =>\n    match cap\.target with\n    \| \.object objId => tcbRegistersLabelGate ctx sid xc tid objId argsOk k" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx ⟨objId\.word⟩ tid then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbReadRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "if tcbRegistersLabelAdmits ctx ⟨srcId0\.word⟩ ⟨objId\.word⟩ then\s*copyRegistersArmR xc layout regs tid executingCore objId st\s*else \.error \(\.flowDenied, st\)" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
-# The three invocations that answer a word of the object they name (Consumed,
-# YieldTo, GetAddress) keep the read rule: the object's label flows to the
-# caller's, checked ahead of every read of the object, in the checked dispatch
-# and in the compiled dispatch.
+run_check "INVARIANT" bash -lc 'rg -U -n "if tcbCopyRegistersLabelAdmits ctx tid ⟨srcId0\.word⟩ ⟨objId\.word⟩ then\s*copyRegistersArmR xc layout regs tid executingCore objId st\s*else \.error \(\.flowDenied, st\)" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+# Consumed and YieldTo read and write the context, so they are gated both ways
+# (`objectReadWriteLabelGate`); GetAddress only reads its frame and keeps the
+# read rule, the frame's label flowing to the caller's.  Each gate runs ahead of
+# every read of the object, in the checked dispatch and in the compiled
+# dispatch.
 run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def objectReadLabelGate \([^\n]*(\n([ \t][^\n]*)?)*  fun st => if objectReadLabelAdmits ctx objId tid then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.schedContextConsumed \| \.schedContextYieldTo \| \.pageGetAddress =>\n    match cap\.target with\n    \| \.object objId => objectReadLabelGate ctx tid objId k" SeLe4n/Kernel/API.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(schedContextConsumedAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
-run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(SchedContextOps\.schedContextYieldToAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def objectReadWriteLabelGate \([^\n]*(\n([ \t][^\n]*)?)*  fun st => if objectReadWriteLabelAdmits ctx objId tid then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.schedContextConsumed \| \.schedContextYieldTo \| \.pageGetAddress =>\n    match cap\.target with\n    \| \.object objId => objectLabelGate ctx sid tid objId k" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def objectLabelGate \([^\n]*(\n([ \t][^\n]*)?)*  match sid with\n  \| \.pageGetAddress => objectReadLabelGate ctx tid objId k\n  \| _ => objectReadWriteLabelGate ctx tid objId k" SeLe4n/Kernel/API.lean' 
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadWriteLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(schedContextConsumedAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadWriteLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(SchedContextOps\.schedContextYieldToAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object frameId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx frameId tid then \.error \(\.flowDenied, st\) else\n      RefusalCarrying\.ofCheckedExact \(Architecture\.pageGetAddressAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" rg -n '^theorem objectReadLabelGate_admits ' SeLe4n/Kernel/API.lean
 # WS-SX SX22.1 (D30 retired): the notification lends are seL4-MCS's, unchecked.
