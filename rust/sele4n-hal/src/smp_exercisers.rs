@@ -24788,8 +24788,11 @@ fn queued_fault_sees_written_registers(receive_fault: &RoundTrip) -> bool {
     };
     let receive = RoundTrip {
         name: "receive-queued-fault-written-registers",
+        // seL4_Fault_UnknownSyscall's tag (2) and its whole thirteen-word
+        // message: the partner has a buffer for the words past the four
+        // message registers.
         returns: Some((
-            FAULT_QUEUED_INFO[3],
+            (2 << 12) | 13,
             [Some(QUEUED_FAULT_WRITTEN_X0), None, None, None],
         )),
         ..*receive_fault
