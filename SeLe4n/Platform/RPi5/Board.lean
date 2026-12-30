@@ -1407,4 +1407,32 @@ theorem rpi5BootRamExtensions_fit (v : BCM2712Config) (hv : v.Admissible) :
   simp only [List.all_eq_true] at h ⊢
   exact fun e he => regionMapFits_of_accepted e (h e he)
 
+/-! ## The cores the boot starts
+
+The BCM2712's Cortex-A76 sets `MPIDR_EL1.MT`, so its cores are numbered in
+Aff1: core `i`'s affinity is `i <<< 8` (`0x100`, `0x200`, `0x300`), the
+`reg` of the device tree's `cpu@` nodes.
+The HAL starts core `i` with PSCI `CPU_ON` at `rpi5CoreAffinity i` (`smp.rs`).
+These are the binding's cores until the device-tree list replaces them. -/
+
+/-- How many cores the boot runs the kernel on: the model's width, which the
+binding declares (`coreCount`). -/
+def rpi5CoreCount : UInt64 := SeLe4n.Kernel.Concurrency.numCores.toUInt64
+
+/-- Core `i`'s PSCI target affinity, for `i < rpi5CoreCount`; `UInt64.max`
+for any other `i`, which names no core. -/
+@[inline] def rpi5CoreAffinity (i : UInt64) : UInt64 :=
+  if i < rpi5CoreCount then i <<< 8 else 0xFFFFFFFFFFFFFFFF
+
+/-- The boot core's affinity is zero. -/
+theorem rpi5CoreAffinity_zero : rpi5CoreAffinity 0 = 0 := by decide
+
+/-- `rpi5CoreCount`, for the HAL, which calls it once boot has returned. -/
+@[export lean_core_count_rpi5]
+def rpi5CoreCountExport : BaseIO UInt64 := pure rpi5CoreCount
+
+/-- `rpi5CoreAffinity`, for the HAL. -/
+@[export lean_core_mpidr_rpi5]
+def rpi5CoreAffinityExport (i : UInt64) : BaseIO UInt64 := pure (rpi5CoreAffinity i)
+
 end SeLe4n.Platform.RPi5
