@@ -361,6 +361,31 @@ secondary_entry:
     ldr     x7, [x0, #8]             // PerCpuData.block_self
     cmp     x7, x0
     b.ne    .L_secondary_invalid     // not a block the boot wrote
+    // Translation on before any other read and before any store: with its
+    // caches off this core reads memory, not the boot core's cache, and the
+    // boot core cleaned exactly two things there before CPU_ON
+    // (`core_block::make_visible_to_starting_cores`): the range record, whose
+    // last four words are the boot core's translation, and this block's entry
+    // words.  The build script refuses any other read on this path.
+    ldp     x8, x9, [x3, #32]        // TTBR0, TCR
+    ldp     x10, x11, [x3, #48]      // MAIR, SCTLR
+    mrs     x12, s3_0_c0_c7_0        // ID_AA64MMFR0_EL1
+    and     x12, x12, #0xF           // this PE's PARange
+    ubfx    x13, x9, #32, #3         // the recorded TCR.IPS
+    cmp     x12, x13
+    b.lo    .L_secondary_invalid     // the tables name addresses this PE cannot
+    tlbi    vmalle1                  // no translation left from before reset
+    ic      iallu                    // nor an instruction line
+    dsb     nsh
+    isb
+    msr     mair_el1, x10
+    msr     tcr_el1, x9
+    msr     ttbr0_el1, x8
+    msr     ttbr1_el1, xzr
+    dsb     ish
+    isb
+    msr     sctlr_el1, x11
+    isb
 
     // Step 2: the stacks and TPIDR_EL1 the block names: SP = its kernel
     // stack top (offset 16), SP_EL0 = its fault stack top (offset 24) — every

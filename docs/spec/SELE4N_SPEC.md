@@ -498,7 +498,15 @@ no size.
   blocks of their own addresses.  Each core is started with its block's
   address as the PSCI context; `boot.S::secondary_entry` takes its stacks and
   `TPIDR_EL1` from the block only once the address is inside the published
-  range, at a block's alignment and carrying its own address.  A chosen core
+  range, at a block's alignment and carrying its own address.  A secondary
+  starts with its caches off and reads memory, so before anything else it
+  turns translation and caches on from the boot core's TTBR0, TCR, MAIR and
+  SCTLR words, which share the range record's cache line; the boot core cleans
+  that line and each block's entry words to the point of coherency before the
+  first `CPU_ON` (`core_block::make_visible_to_starting_cores`), and the HAL
+  build script refuses any other read, any store, any call and any use of the
+  stack before the `SCTLR` write
+  (`scan_boot_s_secondary_reads_only_cleaned_words`).  A chosen core
   whose `CPU_ON` is refused halts the boot naming its cpu node, and so does a
   core whose GIC CPU interface number another core holds or GICv2's eight
   targets cannot name; nothing is renumbered.  More than eight cores is

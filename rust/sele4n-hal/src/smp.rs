@@ -451,6 +451,9 @@ pub fn bring_up_secondaries_inner(
     // any secondary's first line — WS-BP BP4.2's order, read off a run.
     crate::kprintln!("[smp] releasing the secondaries under the install permit");
 
+    // A core starts with its caches off and reads memory: what it reads before
+    // it turns translation on goes there first.
+    crate::core_block::make_visible_to_starting_cores(cores);
     let entry_addr = secondary_entry as *const () as usize;
     let mut online: u32 = 0;
     for core in 1..cores {
@@ -562,48 +565,50 @@ pub(crate) fn validate_secondary_context_id(context_id: u64) -> Option<usize> {
 /// secondary arrives at the Lean kernel entry with the same hardware
 /// posture as the boot core:
 ///
-///   0. **PSCI context_id validation** (audit-pass-1, defense-in-depth):
-///      reject `context_id == 0` (boot-core slot) and `context_id >=
-///      CORE_READY.len()` (out of range) before any further work; the
-///      offending core halts with DAIF still masked.  See
-///      [`validate_secondary_context_id`].
-///   1. **Synchronisation**: wait on `CORE_READY[context_id]` (primary
-///      sets this after a successful PSCI CPU_ON via
-///      [`bring_up_secondaries_inner`]).  Uses bounded WFE so a lost
-///      SEV does not hang the core forever.
-///   2. **MMU enable** ([`crate::mmu::init_mmu_secondary`]):  TTBR0/1 →
-///      shared `BOOT_L1_TABLE`, TCR/MAIR per ARMv8-A D8.11, full
-///      SCTLR_EL1 bitmap including W^X (WXN), SP alignment (SA/SA0),
-///      and exception-entry/exit serialisation (EIS/EOS).
-///   3. **Exception vectors** ([`crate::boot::install_exception_vectors`]):
+///   0. **Translation on, in `boot.S`**: before it reads anything else or
+///      touches its stack, the entry turns translation and caches on from the
+///      boot core's words in the range record, the one record (with the
+///      core's block entry words) the boot core cleaned to memory before
+///      CPU_ON (`core_block::make_visible_to_starting_cores`; the build
+///      script holds the entry to it).  Everything below runs with caches on.
+///   1. **Block validation** (defense-in-depth): the block must be core 1 or
+///      above of the published count, else the core halts with DAIF masked.
+///      See [`validate_secondary_context_id`].
+///   2. **Synchronisation**: wait on `CORE_READY[core]` (the primary sets it
+///      after a successful PSCI CPU_ON via [`bring_up_secondaries_inner`]).
+///      Uses bounded WFE so a lost SEV does not hang the core forever.
+///   3. **Translation check** ([`crate::mmu::init_mmu_secondary`]): the core
+///      runs the boot core's tables and full SCTLR bitmap (W^X, SA/SA0,
+///      EIS/EOS), and its ASID width fits.
+///   4. **Exception vectors** ([`crate::boot::install_exception_vectors`]):
 ///      VBAR_EL1 ← `__exception_vectors` (2048-byte aligned per ARM ARM
 ///      D17.2.135).
-///   4. **GIC CPU interface** ([`crate::gic::init_cpu_interface_secondary`]):
+///   5. **GIC CPU interface** ([`crate::gic::init_cpu_interface_secondary`]):
 ///      banked-per-core CTLR/PMR/BPR enables interrupt delivery on
 ///      this PE.  Distributor (global) is already initialised by the
 ///      primary's `init_gic()`.
-///   5. **Timer arm** ([`crate::timer::init_timer_secondary`]): per-core
+///   6. **Timer arm** ([`crate::timer::init_timer_secondary`]): per-core
 ///      CNTP_CVAL_EL0 = now + interval; CNTP_CTL_EL0.ENABLE = 1.
 ///      Failure (CntfrqNotProgrammed) is fatal for this core — we
 ///      log and halt the secondary while leaving primary +
 ///      already-initialised secondaries running.
-///   6. **Per-PE readiness** ([`crate::lean_ready::become_ready_or_halt`],
+///   7. **Per-PE readiness** ([`crate::lean_ready::become_ready_or_halt`],
 ///      WS-BP BP6.1/BP6.2): the per-core Lean runtime handshake — this PE is
 ///      the core it names, translates, runs on its own stack slot, and the
 ///      kernel heap serves it — then the core marks itself ready.  A refusal
 ///      parks this PE, and the boot core's bounded readiness wait halts the
 ///      system (BP6.3).
-///   7. **Lean kernel bring-up entry**:
+///   8. **Lean kernel bring-up entry**:
 ///      `lean_secondary_kernel_main(core_id)` (emitted by Lean from
 ///      `SeLe4n.Kernel.SecondaryEntry`) — the core's first reschedule.
 ///      Runs inside `kernel_entry::with_kernel_entry` and with IRQs
 ///      still masked (the non-reentrant-lock discipline), committing
 ///      the verified `handleRescheduleSgiOnCore` transition that
 ///      establishes this core's `currentOnCore`.
-///   8. **IRQ unmask** ([`crate::interrupts::enable_irq`]): clear
+///   9. **IRQ unmask** ([`crate::interrupts::enable_irq`]): clear
 ///      PSTATE.I so the GIC may deliver interrupts to this PE; then
 ///      publish `CORE_IRQ_READY` (shootdown-target eligibility).
-///   9. **Interrupt-driven idle**: the core parks in a WFE loop; every
+///   10. **Interrupt-driven idle**: the core parks in a WFE loop; every
 ///      subsequent kernel entry on this core is an interrupt — per-core
 ///      timer ticks and `.reschedule` SGIs through
 ///      `trap.rs::handle_irq_per_core` under the kernel-entry lock.

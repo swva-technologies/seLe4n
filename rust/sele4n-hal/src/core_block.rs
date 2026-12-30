@@ -16,7 +16,7 @@
 //! `&impl CoreTable<T>`, so a test hands them a plain array and the kernel its
 //! block field, and the code between is the same.
 
-use core::sync::atomic::{AtomicUsize, Ordering};
+use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 use crate::per_cpu::PerCpuData;
 
@@ -110,9 +110,28 @@ pub static FIXED_BLOCKS: [CoreBlock; FIXED_CORES - 1] =
 /// a count sees the blocks.
 static CORE_COUNT: AtomicUsize = AtomicUsize::new(if STARTED_FROM_LEAN { 1 } else { FIXED_CORES });
 
-/// The range as the boot set it up, for the entry stub's check and the
-/// monitor readers: `[base, base + bytes)`, the first block and the stride.
-#[repr(C)]
+/// The translation words a secondary programs before it turns translation
+/// on: the boot core's (`mmu::secondary_translation_words`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TranslationWords {
+    /// `TTBR0`: the boot L1 table.
+    pub ttbr0: u64,
+    /// `TCR`.
+    pub tcr: u64,
+    /// `MAIR`.
+    pub mair: u64,
+    /// `SCTLR`: the full bitmap, translation and caches on.
+    pub sctlr: u64,
+}
+
+/// **Everything a starting secondary reads with its caches off**, besides
+/// its own block's entry words ([`PerCpuData`]): `[base, base + bytes)`, the
+/// first block and the stride, for the entry stub's check of the block it is
+/// handed, and the translation it turns on.  One cache line, so one clean
+/// makes it visible ([`make_visible_to_starting_cores`]).  `boot.S` reads it
+/// at these offsets, and the build script refuses any other word read before
+/// translation is on (`scan_boot_s_secondary_reads_only_cleaned_words`).
+#[repr(C, align(64))]
 pub struct RangeRecord {
     /// The range's first byte (`0`: no range).
     pub base: AtomicUsize,
@@ -122,7 +141,19 @@ pub struct RangeRecord {
     pub first: AtomicUsize,
     /// The distance between consecutive cores' blocks.
     pub stride: AtomicUsize,
+    /// `TTBR0` (offset 32).
+    pub ttbr0: AtomicU64,
+    /// `TCR` (offset 40).
+    pub tcr: AtomicU64,
+    /// `MAIR` (offset 48).
+    pub mair: AtomicU64,
+    /// `SCTLR` (offset 56).
+    pub sctlr: AtomicU64,
 }
+
+const _: () = assert!(core::mem::size_of::<RangeRecord>() == 64);
+const _: () = assert!(core::mem::offset_of!(RangeRecord, ttbr0) == 32);
+const _: () = assert!(core::mem::offset_of!(RangeRecord, sctlr) == 56);
 
 /// Where a block's counters sit, in the image for the release console gate
 /// (`scripts/test_qemu_release_console.sh`), which reads them through the
@@ -139,6 +170,10 @@ pub static CORE_RANGE: RangeRecord = RangeRecord {
     bytes: AtomicUsize::new(0),
     first: AtomicUsize::new(0),
     stride: AtomicUsize::new(0),
+    ttbr0: AtomicU64::new(0),
+    tcr: AtomicU64::new(0),
+    mair: AtomicU64::new(0),
+    sctlr: AtomicU64::new(0),
 };
 
 /// How many cores have a block.
@@ -187,8 +222,8 @@ pub fn core_of_block(address: usize) -> Option<usize> {
 /// secondaries' (`.smp_stacks` and `.fault_stacks`), with the range record
 /// over [`FIXED_BLOCKS`] so `boot.S::secondary_entry` accepts exactly them.
 /// Called once, by the boot core, in Phase 1, before the MMU is on and before
-/// any other core exists; cleaned to the point of coherency, because a
-/// secondary reads them with its MMU off.
+/// any other core exists; a secondary reads them with its caches off, so
+/// [`make_visible_to_starting_cores`] cleans them before the first CPU_ON.
 #[cfg(target_arch = "aarch64")]
 pub fn set_up_image_blocks() {
     extern "C" {
@@ -204,7 +239,6 @@ pub fn set_up_image_blocks() {
         &raw const __stack_top as u64,
         fault_bottom + fault,
     );
-    crate::cache::clean_data_range_poc(&raw const CORE0 as u64, 64);
     #[cfg(not(all(feature = "hw_target", target_os = "none")))]
     {
         let secondary_top = &raw const __smp_secondary_stack_top as u64;
@@ -228,15 +262,36 @@ pub fn set_up_image_blocks() {
         CORE_RANGE
             .stride
             .store(core::mem::size_of::<CoreBlock>(), Ordering::Relaxed);
-        crate::cache::clean_data_range_poc(
-            FIXED_BLOCKS.as_ptr() as u64,
-            core::mem::size_of_val(&FIXED_BLOCKS) as u64,
-        );
     }
+}
+
+/// **Make visible what the starting secondaries read with their caches off**,
+/// called by the boot core once, after the blocks of cores `1..cores` are
+/// written and before the first CPU_ON.  A core whose caches are off reads
+/// memory, not the boot core's cache, and the boot core wrote these words
+/// through its cache: the range record (with the translation words recorded
+/// here) and each block's entry words ([`PerCpuData`]).  `boot.S` turns
+/// translation on before it reads anything else or touches its stack, and
+/// the build script holds it to these words, so cleaning them is all that is
+/// needed: cleaned to the point of coherency, then `DSB SY`.
+pub fn make_visible_to_starting_cores(cores: usize) {
+    let words = crate::mmu::secondary_translation_words();
+    CORE_RANGE.ttbr0.store(words.ttbr0, Ordering::Relaxed);
+    CORE_RANGE.tcr.store(words.tcr, Ordering::Relaxed);
+    CORE_RANGE.mair.store(words.mair, Ordering::Relaxed);
+    CORE_RANGE.sctlr.store(words.sctlr, Ordering::Relaxed);
     crate::cache::clean_data_range_poc(
         &raw const CORE_RANGE as u64,
         core::mem::size_of::<RangeRecord>() as u64,
     );
+    for core in 1..cores {
+        if let Some(b) = block(core) {
+            crate::cache::clean_data_range_poc(
+                &raw const b.per_cpu as u64,
+                core::mem::size_of::<PerCpuData>() as u64,
+            );
+        }
+    }
 }
 
 /// Write core `core`'s block at `address` (the range's set-up, before the

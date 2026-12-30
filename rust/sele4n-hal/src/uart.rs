@@ -519,8 +519,8 @@ pub fn with_boot_uart<R, F: FnOnce(&mut Uart) -> R>(f: F) -> R {
 /// DEFINED (ARM ARM B2.9.5) — it needs an external global monitor, which the
 /// BCM271x memory system does not provide, so `STXR` fails forever and the
 /// acquire spins before the banner is printed.  The boot core prints from
-/// Phase 1, with translation off until Phase 2's `init_mmu`, and a secondary
-/// reports a refused PSCI context id before its own `init_mmu_secondary`.
+/// Phase 1, with translation off until Phase 2's `init_mmu`.  A secondary
+/// turns translation on in `boot.S` before any Rust runs.
 ///
 /// The fact is read off the PE (`SCTLR_EL1.M`), never supplied by a call
 /// site: a flag would be a place for a caller to be wrong.  The host has no
@@ -546,9 +546,9 @@ fn ticket_lock_usable() -> bool {
 /// The unlocked path is sound only while the PE taking it is the only one
 /// that can print, and that is the boot order rather than a property this
 /// function decides: translation is off on the boot core alone during
-/// Phases 1–2, before any secondary exists, and on a secondary only before
-/// its `init_mmu_secondary`, where its one print is the fatal refusal of an
-/// invalid PSCI context id.  A second printer at that moment could interleave
+/// Phases 1–2, before any secondary exists; a secondary turns translation
+/// on in `boot.S` before any Rust runs, so it never prints unlocked.  A
+/// second printer at that moment could interleave
 /// characters — it holds no Rust state the locked writer also holds, since
 /// `Uart` is a base address and every write is a volatile MMIO store — but it
 /// cannot corrupt the lock, which the unlocked path never reads or writes.

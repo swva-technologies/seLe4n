@@ -59,6 +59,9 @@ fn main() {
     // the published core range.  Runs on every target (the asm file is
     // read, not assembled, off aarch64).
     scan_boot_s_secondary_entry_checks_its_block();
+    // Until it turns translation on, a starting secondary reads only what the
+    // boot core cleaned to memory before CPU_ON.
+    scan_boot_s_secondary_reads_only_cleaned_words();
 
     // WS-SM SM1.C.2 (closes SMP-C2 VBAR step): verify `boot.rs` and
     // `smp.rs` both route through the shared `install_exception_vectors`
@@ -552,6 +555,203 @@ fn secondary_entry_block_check_status(code: &str) -> Result<(), String> {
             Some(at) if at < use_at => {}
             Some(_) => return Err(format!("{what} comes after the context is used")),
             None => return Err(format!("{what} is missing")),
+        }
+    }
+    Ok(())
+}
+
+/// **What a starting secondary reads with its caches off.**  Until
+/// `boot.S::secondary_entry` writes `SCTLR` (translation and caches on), the
+/// core reads memory, not the boot core's cache, so it may read only what the
+/// boot core cleaned there before CPU_ON
+/// (`core_block::make_visible_to_starting_cores`): the range record
+/// (`CORE_RANGE`, 64 bytes) and its own block's entry words (`PerCpuData`, at
+/// `x0`, 64 bytes).  Over that stretch of the entry, and over `.L_enter_el1`,
+/// which it calls, the scanner refuses any store, any symbol but `CORE_RANGE`,
+/// any load whose base is not `x0` or the register holding `CORE_RANGE` or
+/// whose offset is past the 64 bytes, any load form it cannot read
+/// (a literal, a register offset), and any call but `.L_enter_el1`; and it
+/// requires the `SCTLR` write before the stack, TPIDR_EL1 or Rust are used.
+/// A new read before translation therefore cannot land without its clean.
+fn scan_boot_s_secondary_reads_only_cleaned_words() {
+    let path = "src/boot.S";
+    let contents = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("cache-off read scanner: failed to read {path}: {e}"));
+    let code = asm_code_view(&contents).to_ascii_lowercase();
+    verify_secondary_cache_off_reads();
+    if let Err(why) = secondary_cache_off_reads_status(&code) {
+        panic!(
+            "`{path}::secondary_entry` reads, with its caches off, a word the \
+             boot core does not clean before CPU_ON: {why}"
+        );
+    }
+}
+
+/// Break the relation, keep the tokens: each planted entry keeps the good
+/// one's instructions and moves or widens one of them.
+fn verify_secondary_cache_off_reads() {
+    let good = "secondary_entry:\n bl .l_enter_el1\n adrp x3, core_range\n \
+                add x3, x3, :lo12:core_range\n ldr x4, [x3]\n ldr x7, [x0, #8]\n \
+                ldp x8, x9, [x3, #32]\n msr sctlr_el1, x11\n isb\n ldr x2, [x0, #16]\n \
+                mov sp, x2\n bl rust_secondary_main\n.l_secondary_invalid:\n wfe\n\
+                .l_enter_el1:\n mrs x0, currentel\n ret\n";
+    assert_eq!(secondary_cache_off_reads_status(good), Ok(()));
+    let planted = [
+        // the stack read moved before translation is on
+        good.replace(
+            " msr sctlr_el1, x11\n isb\n ldr x2, [x0, #16]\n mov sp, x2\n",
+            " ldr x2, [x0, #16]\n mov sp, x2\n msr sctlr_el1, x11\n isb\n",
+        ),
+        // a word past the record
+        good.replace("ldp x8, x9, [x3, #32]", "ldp x8, x9, [x3, #64]"),
+        // another symbol
+        good.replace(
+            "ldr x4, [x3]\n",
+            "ldr x4, [x3]\n adrp x5, core_count\n ldr x6, [x5]\n",
+        ),
+        // a store
+        good.replace("ldr x4, [x3]\n", "ldr x4, [x3]\n str x4, [x0, #32]\n"),
+        // a call into Rust before translation
+        good.replace(
+            " msr sctlr_el1, x11\n",
+            " bl rust_secondary_main\n msr sctlr_el1, x11\n",
+        ),
+        // a load inside the called routine
+        good.replace(" mrs x0, currentel\n", " ldr x1, [x0]\n"),
+        // a register offset it cannot bound
+        good.replace("ldr x7, [x0, #8]", "ldr x7, [x0, x1]"),
+        // translation never turned on
+        good.replace(" msr sctlr_el1, x11\n", "\n"),
+        // a branch out of the scanned stretch
+        good.replace("ldr x4, [x3]\n", "ldr x4, [x3]\n cbz x4, elsewhere\n"),
+    ];
+    for (i, bad) in planted.iter().enumerate() {
+        assert!(
+            secondary_cache_off_reads_status(bad).is_err(),
+            "cache-off read scanner self-test: planted case {i} passed"
+        );
+    }
+}
+
+/// The question [`scan_boot_s_secondary_reads_only_cleaned_words`] asks, over
+/// the lowercased code view of `boot.S`.
+fn secondary_cache_off_reads_status(code: &str) -> Result<(), String> {
+    const CLEANED_BYTES: u64 = 64;
+    let start = code
+        .find("secondary_entry:")
+        .ok_or("no `secondary_entry:` label")?;
+    let lines: Vec<&str> = code[start..]
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let on = lines
+        .iter()
+        .position(|l| l.starts_with("msr") && l.contains("sctlr_el1"))
+        .ok_or("the entry never writes SCTLR (translation is never turned on)")?;
+    for line in lines.iter().take(on) {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if first.ends_with(':') {
+            return Err(format!("a label (`{line}`) before translation is on"));
+        }
+        if (first == "mov" && line.contains(" sp,"))
+            || (first == "msr" && line.contains("tpidr_el1"))
+        {
+            return Err(format!("`{line}` comes before translation is on"));
+        }
+        let branch = first == "b"
+            || first.starts_with("b.")
+            || first.starts_with("cb")
+            || first.starts_with("tb");
+        if branch && !line.ends_with(".l_secondary_invalid") {
+            return Err(format!("`{line}` leaves the stretch the scanner reads"));
+        }
+    }
+    let enter = code
+        .find(".l_enter_el1:")
+        .ok_or("no `.L_enter_el1:` routine")?;
+    let routine: Vec<&str> = code[enter..]
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.ends_with(':'))
+        .collect();
+    for line in &routine {
+        let op = line.split_whitespace().next().unwrap_or("");
+        if op.starts_with("ld")
+            || op.starts_with("st")
+            || op.starts_with("dc")
+            || op == "prfm"
+            || op.starts_with("adr")
+        {
+            return Err(format!("`.L_enter_el1` touches memory (`{line}`), and a starting core calls it with its caches off"));
+        }
+    }
+    let mut range_regs: Vec<String> = Vec::new();
+    for line in lines.iter().take(on) {
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let op = parts.next().unwrap_or("");
+        let rest = parts.next().unwrap_or("").trim();
+        let operands: Vec<String> = rest.split(',').map(|o| o.trim().to_string()).collect();
+        if op.starts_with("st") || op.starts_with("dc") || op == "prfm" {
+            return Err(format!(
+                "`{line}` writes or maintains memory before translation is on"
+            ));
+        }
+        if op == "adrp" || op == "adr" {
+            if operands.get(1).map(String::as_str) != Some("core_range") {
+                return Err(format!(
+                    "`{line}` names a symbol the boot core does not clean"
+                ));
+            }
+            range_regs.push(operands[0].clone());
+            continue;
+        }
+        if op == "bl" || op == "blr" || op == "br" {
+            if rest != ".l_enter_el1" {
+                return Err(format!("`{line}` calls code before translation is on"));
+            }
+            continue;
+        }
+        if op.starts_with("ld") {
+            let open = rest
+                .find('[')
+                .ok_or_else(|| format!("`{line}`: a load form the scanner cannot read"))?;
+            let close = rest[open..]
+                .find(']')
+                .ok_or_else(|| format!("`{line}`: no `]`"))?
+                + open;
+            if !rest[close + 1..].trim().is_empty() {
+                return Err(format!(
+                    "`{line}`: a writeback load the scanner does not admit"
+                ));
+            }
+            let inside: Vec<&str> = rest[open + 1..close].split(',').map(str::trim).collect();
+            let base = inside[0];
+            let offset = match inside.get(1) {
+                None => 0,
+                Some(o) => {
+                    let o = o
+                        .strip_prefix('#')
+                        .ok_or_else(|| format!("`{line}`: an offset that is not an immediate"))?;
+                    match o.strip_prefix("0x") {
+                        Some(h) => u64::from_str_radix(h, 16),
+                        None => o.parse::<u64>(),
+                    }
+                    .map_err(|_| format!("`{line}`: an unreadable offset"))?
+                }
+            };
+            let width = if op == "ldp" { 16 } else { 8 };
+            let from_block = base == "x0";
+            let from_range = range_regs.iter().any(|r| r == base);
+            if !(from_block || from_range) {
+                return Err(format!(
+                    "`{line}` reads through a base that is neither the block nor `CORE_RANGE`"
+                ));
+            }
+            if offset + width > CLEANED_BYTES {
+                return Err(format!("`{line}` reads past the cleaned 64 bytes"));
+            }
         }
     }
     Ok(())
