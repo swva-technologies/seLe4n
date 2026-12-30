@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.22` (`lakefile.toml`) |
+| **Package version** | `0.38.23` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -1690,10 +1690,12 @@ internal; nothing a thread writes names one.
   right of the capability, as seL4 asks none, and refuses a mapping that is
   not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
   window. The old right-gated `(asid, vaddr)` unify is retired.
-- **The flow-gate rule (`v0.38.23`).** A call is gated in every direction in
-  which it moves contents or writes state; what a caller learns only from
-  success, refusal or scheduling is left to the authority policy (`pasRefined`,
-  D81). seL4 authorises each call by its capability, which its `pas_refined`
+- **The flow-gate rule (`v0.38.23`).** A call that moves contents between
+  objects or answers its caller a word of another object is gated in every
+  direction in which it moves contents or writes state; the capability-only
+  calls listed below carry no gate, and what they write into their target on
+  the capability alone, and what any caller learns only from success, refusal
+  or scheduling, is left to the authority policy (`pasRefined`, D81). seL4 authorises each call by its capability, which its `pas_refined`
   ties to the label policy; seLe4n keeps its flow gates over seL4's ABI until
   it has that invariant, and on a state satisfying it no gate refuses. Each gate
   runs ahead of every read of its target, every write and every reschedule, and
@@ -1715,8 +1717,9 @@ internal; nothing a thread writes names one.
 
   A monitor that reads a guest's CPU time or frame address therefore needs the
   guest's label, and one that only writes a guest's registers or capabilities
-  needs a label that flows to the guest's. Left to D81, by name (one bit or
-  more of the target per call until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
+  needs a label that flows to the guest's. Left to D81, by name (each writes
+  its target on the capability alone and answers its caller one bit or more of
+  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe does not yet include register
   state: `projectKernelObject` erases every thread's saved registers, FP
   context and pending message, and IPC buffers lie outside the view, so the
