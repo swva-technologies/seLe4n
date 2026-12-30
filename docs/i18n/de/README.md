@@ -211,8 +211,7 @@ und [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md).
   die Thread-Zustände von seL4, das Fehlerlabel als seL4-Code, die
   TCB-Invocations für Register und Konfiguration und die
   Domänen-Invocations, danach der Abschluss des Workstreams
-- **Virtualisierung für Odo** (WS-VZ) — der Kernel auf EL2 (innerhalb der
-  Arbeit an der Hardwareschicht), Gast-Adressräume unter Stage-2-Übersetzung
+- **Virtualisierung für Odo** (WS-VZ) — der Kernel auf EL2 (seit v0.38.18 bereits auf Kernen mit den Host-Erweiterungen), Gast-Adressräume unter Stage-2-Übersetzung
   (der Deskriptor ist in `SeLe4n/Kernel/Architecture/Stage2Descriptor/`
   modelliert), virtuelle CPUs, Gast-Exits, virtuelle Interrupts und Zeit sowie
   Geräte hinter einer Arm-SMMUv3, die der Kernel besitzt

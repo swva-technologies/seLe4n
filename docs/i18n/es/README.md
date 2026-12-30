@@ -215,8 +215,7 @@ y [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md).
   estados de hilo de seL4, la etiqueta de error como código de seL4, las
   invocaciones de TCB de registros y configuración y las de dominio, y luego el
   cierre del flujo de trabajo
-- **Virtualización para Odo** (WS-VZ) — el núcleo en EL2 (dentro del trabajo
-  sobre la capa de hardware), espacios de direcciones de invitado bajo
+- **Virtualización para Odo** (WS-VZ) — el núcleo en EL2 (ya desde v0.38.18 en los núcleos con las extensiones de anfitrión), espacios de direcciones de invitado bajo
   traducción de etapa 2 (el descriptor está modelado en
   `SeLe4n/Kernel/Architecture/Stage2Descriptor/`), CPU virtuales, salidas del
   invitado, interrupciones y tiempo virtuales, y dispositivos detrás de un

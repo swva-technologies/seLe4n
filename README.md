@@ -198,8 +198,9 @@ and [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md).
 - **The rest of seL4's ABI** (WS-SX) — timeout fault delivery, seL4's thread
   states, the error label as seL4's code, the TCB register, configure and
   domain invocations, then the workstream's close
-- **Virtualization for Odo** (WS-VZ) — the kernel at EL2 (inside the
-  hardware layer work), guest address spaces under stage-2 translation (the
+- **Virtualization for Odo** (WS-VZ) — the kernel already stays at EL2
+  on a core with the host extensions (since v0.38.18); next come guest
+  address spaces under stage-2 translation (the
   descriptor is modelled in `SeLe4n/Kernel/Architecture/Stage2Descriptor/`),
   virtual CPUs, guest exits, virtual interrupts and time, and devices behind
   a kernel-owned Arm SMMUv3
@@ -300,8 +301,8 @@ the cfg-gated blocks, `asm!` sites and `.S` sources that make up most of the
 HAL. The cross lane builds `sele4n-hal` for `aarch64-unknown-none-softfloat`
 in both profiles, verifies the assembly sources really assembled, lints the
 cross target, and disassembles the release objects to prove they use no
-FP/SIMD register (the kernel traps FP/SIMD at EL1 from its first
-instruction). It is a build rather than a `cargo check`, because `check` stops
+FP/SIMD register (the kernel traps its own FP/SIMD use from its first
+instruction, at EL2 or EL1). It is a build rather than a `cargo check`, because `check` stops
 before code generation and never reaches an assembler.
 
 The QEMU lanes build rpi5_machine at the commit pinned in

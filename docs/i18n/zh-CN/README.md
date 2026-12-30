@@ -160,7 +160,7 @@ seLe4n 是一个用 Lean 4 从零构建的微内核。每个内核转换都是�
   （[`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`](../../../docs/planning/UNTYPED_BACKED_CELLS_PLAN.md)）
 - **seL4 ABI 的其余部分**（WS-SX）— 超时故障的投递、seL4 的线程状态、作为 seL4
   代码的错误标签、寄存器与配置的 TCB 调用以及域调用，然后关闭该工作流
-- **为 Odo 提供虚拟化**（WS-VZ）— 内核运行于 EL2（在硬件层工作之内）、处于第二阶
+- **为 Odo 提供虚拟化**（WS-VZ）— 内核运行于 EL2（自 v0.38.18 起已在具备主机扩展的核心上实现）、处于第二阶
   段转换下的客户机地址空间（描述符已在
   `SeLe4n/Kernel/Architecture/Stage2Descriptor/` 中建模）、虚拟 CPU、客户机退出、
   虚拟中断与时间，以及位于内核拥有的 Arm SMMUv3 之后的设备
