@@ -1146,6 +1146,10 @@ def nonExecutedTransitionsPlain : List Name :=
   -- runs `dispatchCopyByR` (`dispatchCopyByR_eq`), whose refusals are read in
   -- place (`SpecificationDispatchUnreached` checks no entry reaches this).
   , `SeLe4n.Kernel.dispatchCopyBy
+  -- WS-SX SX74.1: the routed copy-registers' specification arm, inside
+  -- `dispatchInvocationBy` behind its label gate; the entry runs
+  -- `copyRegistersArmR` (`copyRegistersArmR_eq`).
+  , `SeLe4n.Kernel.copyRegistersArm
   -- WS-SX SX53.3 part 3.7.2: the routed invocations' specification
   -- dispatcher; the entry runs `dispatchInvocationByR`
   -- (`dispatchInvocationByR_eq_of_ordinary`), whose refusals are read in

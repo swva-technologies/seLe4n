@@ -1430,11 +1430,20 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
 #[no_mangle]
 pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
     let esr = frame.esr_el1;
+    let from_svc = (esr >> 26) & 0x3f == ESR_EC_SVC64;
+    // WS-SX SX74.1: seL4's `FaultIP` for a syscall is the `SVC` itself
+    // (`traps.S`'s `lel_syscall`, `ELR - 4`); `save_context` wrote `ELR`, the
+    // restart PC of every other entry.  Rewound before the frame is published
+    // and before this core leaves user: from then on a core that stalls this
+    // one may read the frame (`remote_stall::stall_and_capture_in`) and save
+    // its `fault_ip` as the thread's restart PC, which must reissue the call.
+    if from_svc {
+        frame.fault_ip = frame.elr_el1.wrapping_sub(4);
+    }
     // WS-SX SX74.1: what the frame holds, recorded before it is published, so
-    // a core that stalls this one under the lock reads the kind with the frame
-    // (`remote_stall::stall_and_capture_in`): a syscall's frame is restarted at
-    // its `SVC` if that core saves it.
-    crate::remote_stall::note_frame_kind(if (esr >> 26) & 0x3f == ESR_EC_SVC64 {
+    // a core that stalls this one under the lock reads the kind with the frame:
+    // a syscall's frame is restarted at its `SVC` if that core saves it.
+    crate::remote_stall::note_frame_kind(if from_svc {
         crate::remote_stall::FRAME_KIND_SYSCALL
     } else {
         crate::remote_stall::FRAME_KIND_EXCEPTION
@@ -1498,11 +1507,6 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
             // (single AtomicU64::fetch_add) and not on any
             // correctness path.
             let _ = crate::per_cpu_stats::record_syscall();
-            // WS-SX SX74.1: seL4's `FaultIP` for a syscall is the `SVC`
-            // itself (`traps.S`'s `lel_syscall`, `ELR - 4`); `save_context`
-            // wrote `ELR`, the restart PC of every other entry.  Rewound in
-            // this arm, before any Lean entry reads the frame.
-            frame.fault_ip = frame.elr_el1.wrapping_sub(4);
             // PR #889 review: the readiness decision precedes **every** SVC
             // outcome — the full-width narrowing below, the id prefilter
             // inside `dispatch_svc`, and the
@@ -2028,10 +2032,13 @@ const SPSR_MODE_MASK: u64 = 0x1F;
 pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
     let core = crate::per_cpu::current_core_id_from_tpidr();
     // WS-SX SX74.1: the frame this core is about to resume is published for
-    // the whole gate, as the thread's restored context, before the gate marks
-    // the core at user: a core that stalls this one and sees it leave (or be
-    // turned back here) captures it (`remote_stall::stall_and_capture_in`).
-    crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_RESTORED);
+    // the whole gate before the gate marks the core at user: a core that
+    // stalls this one and sees it leave (or be turned back here) captures it
+    // (`remote_stall::stall_and_capture_in`).  Its kind is the entry's, a
+    // completed syscall's saved as it is, or restored where a restore
+    // replaced it (PR #1318 review: marking every gate's frame restored
+    // skipped the save of an interrupt no Lean entry answered).
+    crate::remote_stall::settle_frame_kind_for_exit();
     let _gate_frame = InFlightFrame::publish_in(in_flight_frames(), core as usize, frame);
     let waited = crate::remote_stall::await_remote_saves_in(
         &crate::remote_stall::SAVE_EPOCH,
