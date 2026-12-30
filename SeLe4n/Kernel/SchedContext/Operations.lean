@@ -667,6 +667,7 @@ the live parked holder (`tests/SmpCancellationSuite.lean` §3.26b).
 Stated as a definition rather than inline because the footprint, the step and
 the witness all have to ask the *same* question, and because a conjunct added to
 it must reach every asker. -/
+@[inline]
 def bindPlacesParkedThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (sc : SchedContext) : Bool :=
   !isIdleThreadId tid && (placedCoreOf? st tid).isNone && tcb.isRunnable
@@ -692,6 +693,7 @@ configured context `sc` and its bound thread `t`, homed on `home`
 The context's own release queue placement is the configure's (`releasePlace`),
 made before this tail, so a context left unready is on `home`'s release queue,
 and the drain wakes its thread at its refill. -/
+@[inline]
 def configureResumeBound (st : SystemState) (t : SeLe4n.ThreadId) (sc : SchedContext) :
     SystemState :=
   let home := determineTargetCore st t
