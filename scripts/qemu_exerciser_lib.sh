@@ -421,20 +421,29 @@ for driver in drivers:
         # reads from the registers as seL4 does: 1952 bytes (was 1960).  Its
         # SPSR and x0-x7 copies go the same way, so a register written after
         # the fault is the one a resume restarts with: 1880 bytes (was 1952).
+        # WS-UC UC10: a page table, a VSpace root and an ASID pool are built in
+        # their range, where a cell takes its own bytes and is not rounded to
+        # a page as the heap rounds a large one: a table's 8192-byte entry
+        # array is a 8216-byte cell (was 12288), so a table holds 8304 bytes
+        # (was 12376) and a root 8280 (was 12352); a pool's 512-word entry
+        # array is its 4120 bytes (was 8192), so a pool holds 4176 (was 8248),
+        # inside the 8 KiB it is charged.
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
             "tcb/0": (8, 1880), "sched-context/9": (3, 312), "cnode/2": (6, 728),
-            "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
+            "frame/0": (3, 64), "page-table/0": (4, 8304), "vspace-root/0": (4, 8280),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
-            "asid-pool/0": (4, 8248),
+            "asid-pool/0": (4, 4176),
         }
         # WS-UC UC9: a thread, an endpoint, a notification, a reply, a
         # scheduling context and a CNode are built in their own range of the
         # untyped (`carvesIntoRange`), so a carve of one takes no heap cell:
         # its pins above are the cells its range holds once built, read apart
-        # from the heap (`built in range`), and its heap pin is zero.
-        region_kinds = {"endpoint/0", "notification/0", "reply/0", "tcb/0", "sched-context/9", "cnode/2"}
+        # from the heap (`built in range`), and its heap pin is zero.  WS-UC
+        # UC10: so are a page table, a VSpace root and an ASID pool.
+        region_kinds = {"endpoint/0", "notification/0", "reply/0", "tcb/0", "sched-context/9", "cnode/2",
+                        "page-table/0", "vspace-root/0", "asid-pool/0"}
         # The scenario set is pinned: a round trip renamed or dropped from
         # the exerciser (smp_exercisers.rs) must change this set too, so the
         # evidence cannot disappear while the gate stays green.
@@ -1931,17 +1940,10 @@ for driver in drivers:
             # the untyped (the exerciser prints the kernel's charged size, its
             # table held to sele4n-abi's `object_size` and that to the compiled
             # Lean): an honest size is never below what the carve builds.
-            # The ASID pool alone is held to it from UC10, which carves the
-            # pool's cells into its own range; until then its 4120-byte word
-            # array is a page-rounded heap cell (docs/REGISTERED_DEBT.md, the
-            # WS-UC UC10 pool row), and the retype's heap check still asks the
-            # heap for all of it.  The exemption fails once the pool fits, so
-            # it cannot outlive its reason, and names no other kind.
+            # WS-UC UC10 carves the ASID pool's cells into its own range, so the
+            # pool is held to it like every other kind.
             if m.group(3) not in carve_cells:
                 pass
-            elif m.group(3) == "asid-pool/0":
-                if carve_cells[m.group(3)][1] <= int(m.group(7)):
-                    failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)} within the {m.group(7)} bytes it was charged: the pool's UC10 exemption is retired, remove it: {m.group(0)!r}")
             elif carve_cells[m.group(3)][1] > int(m.group(7)):
                 failures.append(f"heap-allocations-per-syscall: {m.group(1)} carved {m.group(3)}, whose {carve_cells[m.group(3)][1]} bytes exceed the {m.group(7)} its carve charged: {m.group(0)!r}")
         built_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: built in range (\d+) cells (\d+)(?: read back ([a-z-]+))?$")
@@ -1963,9 +1965,9 @@ for driver in drivers:
                 failures.append(f"heap-allocations-per-syscall: {key[0]}: carved {kind} x{count} built {objects} objects holding {cells} cells in range, expected {want[0]} holding {want[1]}")
             # WS-UC UC9: the first object, read back through its cell after
             # the carve's commit, is of the carved kind: a commit write that
-            # landed on an object built in its range would show here.  The
-            # make-pool's reading names no read-back (UC10 moves the pool).
-            if kind != "asid-pool/0" and back != kind.split("/")[0]:
+            # landed on an object built in its range would show here, the
+            # make-pool's pool included (WS-UC UC10).
+            if back != kind.split("/")[0]:
                 failures.append(f"heap-allocations-per-syscall: {key[0]}: carved {kind}, read back {back}")
         for key in built:
             if key not in carved:

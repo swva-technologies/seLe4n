@@ -29719,8 +29719,11 @@ fn heap_allocations_round_trip_at(
                         offset,
                         ASID_POOL_BYTES
                     );
+                    // WS-UC UC10: the pool is built in its range, read back
+                    // through its cell after the commit as a retype's object is.
                     crate::kprintln_fmt!(
-                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells}"
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells} read back {}",
+                        carved_kind(lean_object_kind_word(pool))
                     );
                 }
             }
@@ -29792,6 +29795,7 @@ const fn carved_kind(tag: u64) -> &'static str {
         7 => "reply",
         8 => "frame",
         9 => "page-table",
+        10 => "asid-pool",
         _ => "unknown",
     }
 }

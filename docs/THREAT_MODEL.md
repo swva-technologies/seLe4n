@@ -68,7 +68,8 @@ Security goals:
      Verifying the capture routine itself (Kani or Verus) is later work.
 5. **Boundary E: Lean kernel ↔ Rust HAL (objects built in their range)**
    - Risk: the HAL's builder for a carved thread, endpoint, notification,
-     reply, CNode or scheduling context (`sele4n_build_carved_object`) writes
+     reply, CNode, scheduling context, page table, VSpace root or ASID pool
+     (`sele4n_build_carved_object`) writes
      outside the range the kernel named, or leaves cells other than the
      object the Lean body computes, so the stored object is not the one every
      theorem is about.
@@ -76,7 +77,12 @@ Security goals:
      (`buildCarvedObject_eq`) and the carve's state is the specification's
      (`CarveRequest.storedW_eq`); the HAL runs that body, compiled, with its
      allocator confined to `[base, base + 2^log2)`, and the range map halts on
-     a range begun over live cells.  The duty is stated, not proved: the QEMU
+     a range begun over live cells.  A table's range declares its walked page
+     in the range header (WS-UC UC10): no cell is built into it, and a zero
+     of exactly that page, the carve's or a table unmap's clear, is the only
+     write the range map admits inside a live range (`admit_page_zero`; the
+     host tests plant the header page, a cell page, an undeclared page, part
+     of the page, the page with the one below it and a cell on it).  The duty is stated, not proved: the QEMU
      heap gate checks each build's cells against the object's own and reads
      the object back after the commit.  That no core still translates the
      range when it is handed out is WS-PK's B2 (`shootdownQuiescent`).

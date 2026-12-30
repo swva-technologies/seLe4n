@@ -59,26 +59,25 @@ def objectTypeAllocSize : KernelObjectType → Nat
   | .pageTable => 2 ^ 14
   | .asidPool => 2 ^ 13
 
-/-- S5-G: Predicate for object types that require page-aligned allocation bases.
-VSpace roots back page-table structures on ARM64, a page table is one, and a
-frame is itself a page a mapping names by address, so their backing memory must
-start on a 4KB page boundary. This matches seL4's alignment requirement for
-page-table objects (seL4_PageTableObject, seL4_VSpaceObject).  A child untyped is
-not here: it is aligned to its own size (`requiresSizeAlignment`), as seL4's
-`alignUp(freeRef, 2^b)`, which is a page or more (`minUntypedSizeBits`). -/
+/-- S5-G: Predicate for object types that require page-aligned allocation bases:
+a frame is itself a page a mapping names by address, so its memory must start
+on a 4KB page boundary.  A child untyped is not here: it is aligned to its own
+size (`requiresSizeAlignment`), as seL4's `alignUp(freeRef, 2^b)`, which is a
+page or more (`minUntypedSizeBits`).  WS-UC UC10: nor are a VSpace root and a
+page table, which are built in their own 16 KiB range and so sit on a multiple
+of it (`requiresSizeAlignment`); the page a descriptor names, the range's top
+page (`tablePageOffset`), is then on a page too. -/
 def requiresPageAlignment : KernelObjectType → Bool
-  | .vspaceRoot => true
   -- WS-BP BP7.1: a frame is mapped by address, and a mapping names a page.
   | .frame => true
-  -- WS-BP BP7.1 (`v0.36.12`): a table descriptor names a page.
-  | .pageTable => true
   | _ => false
 
 /-- WS-ZA ZA5.4 part 14: **the kinds aligned to their own size**, as seL4's
 `Untyped_Retype` places every object at a multiple of its size
 (`alignUp(freeRef, objectSize)` in `decodeUntypedInvocation`): the kernel
-objects — a thread, an endpoint, a notification, a reply, a CNode and a
-scheduling context — and a child untyped of `2^b` bytes.  A CNode is aligned to its size and not to a page, as in
+objects — a thread, an endpoint, a notification, a reply, a CNode, a
+scheduling context, an ASID pool, a VSpace root and a page table — and a child
+untyped of `2^b` bytes.  A CNode is aligned to its size and not to a page, as in
 seL4, so a CNode of one radix bit is 64 bytes on a 64-byte boundary.
 
 The carve is at the invoked capability's free index rounded up to that
@@ -94,9 +93,11 @@ def requiresSizeAlignment : KernelObjectType → Bool
   -- WS-ZA ZA5.4 part 14: a child untyped of `2^b` bytes on a multiple of
   -- `2^b`, as seL4 (`alignUp(freeRef, 2^b)`); `b ≥ 12`, so it is on a page.
   | .untyped => true
-  | .vspaceRoot => false
+  -- WS-UC UC10: a VSpace root and a page table on a multiple of their 16 KiB
+  -- range, the region allocator's unit (`CarveRequest.regionLog2W`).
+  | .vspaceRoot => true
   | .frame => false
-  | .pageTable => false
+  | .pageTable => true
   -- WS-SX SX53.2 part 8: an ASID pool on a multiple of its 4 KiB, as seL4's.
   | .asidPool => true
 
@@ -955,6 +956,37 @@ theorem untypedStage_ok_stores
 -- WS-BP BP7.1 (`v0.36.5`): the untyped carve that mints frames
 -- ============================================================================
 
+/-- WS-UC UC10: **where a table's page sits in its carve**: the top page of its
+16 KiB range.  The range's region header and the table's own cells are built
+from the range's base up, below this page, and the page is the one the MMU
+walks: a descriptor names it, the carve zeroes it, and nothing else in the
+range is a page the hardware reads.  UC10's descriptor array is placed on this
+same page. -/
+@[irreducible] def tablePageOffset : Nat := 12288
+
+/-- `tablePageOffset`'s word. -/
+@[inline] def tablePageOffsetWord : UInt64 := 12288
+
+/-- The offset's value, for arithmetic. -/
+theorem tablePageOffset_eq : tablePageOffset = 12288 := by unfold tablePageOffset; rfl
+
+/-- The table page's index word, as the frame builder reads it: the sum wraps as
+the index's word does. -/
+theorem toUInt64_add_tablePageOffset (idx : UInt64) :
+    (idx.toNat + tablePageOffset).toUInt64 = idx + tablePageOffsetWord := by
+  apply UInt64.toNat_inj.mp
+  simp [UInt64.toNat_add, Nat.toUInt64_eq, UInt64.toNat_ofNat, tablePageOffset, tablePageOffsetWord]
+
+/-- The table page's index as a number, read as a word: the offset's word added
+to the index's word. -/
+theorem toUInt64_add_tablePageOffset_nat (idx : Nat) :
+    (idx + tablePageOffset).toUInt64 = idx.toUInt64 + tablePageOffsetWord := by
+  rw [← toUInt64_add_tablePageOffset]
+  apply UInt64.toNat_inj.mp
+  rw [tablePageOffset_eq]
+  simp only [Nat.toUInt64_eq, UInt64.toNat_ofNat']
+  omega
+
 /-- **WS-BP BP7.1: the frame an untyped's next page would be.**
 
 The page at free index `idx` — `regionBase + idx`, the invoked capability's
@@ -1221,7 +1253,7 @@ inductive CarveRequest where
 nowhere, on the page at the free index, the same page
 `untypedNextFrame` names. -/
 noncomputable def untypedNextPageTable (ut : UntypedObject) (idx : Nat) : PageTableObject :=
-  { base := (untypedNextFrame ut idx).base }
+  { base := (untypedNextFrame ut (idx + tablePageOffset)).base }
 
 /-- **WS-BP BP7.1 (`v0.36.12`): the capability a carve hands back for a page
 table.**  Read and write — `.pageTableMap` and `.pageTableUnmap` ask `.write`.
@@ -1236,7 +1268,8 @@ exactly one page its untyped owned.  seL4's VSpace object is that page.
 WS-SX SX53.2 part 4: the root is unassigned (`ASID.invalid`), as seL4 carves a
 VSpace object; `ARM_ASIDPool_Assign` gives it an ASID. -/
 noncomputable def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut idx).base.word, tableBased := true }
+  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrame ut (idx + tablePageOffset)).base.word,
+    tableBased := true }
 
 /-- `untypedNextFrame` at the index's word, so the carve makes no number of it. -/
 @[inline] def untypedNextFrameW (ut : UntypedObject) (idx : UInt64) : FrameObject :=
@@ -1249,15 +1282,16 @@ noncomputable def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpac
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice }
 
-/-- `untypedNextPageTable` at the index's word, built out of line so the carve's
-per-kind builders stay one declaration each. -/
-@[noinline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
-  { base := (untypedNextFrameW ut idx).base }
+/-- `untypedNextPageTable` at the index's word: the word form of the
+specification's table, which a carve now builds in its range
+(`carvedPageTableAt`), so the kernel calls neither form. -/
+@[inline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
+  { base := (untypedNextFrameW ut (idx + tablePageOffsetWord)).base }
 
-/-- `untypedNextVSpaceRoot` at the index's word, built out of line as
-`untypedNextPageTableW` is. -/
-@[noinline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
-  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut idx).base.word, tableBased := true }
+/-- `untypedNextVSpaceRoot` at the index's word, as `untypedNextPageTableW`. -/
+@[inline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
+  { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut (idx + tablePageOffsetWord)).base.word,
+    tableBased := true }
 
 theorem untypedNextFrameW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextFrameW ut idx = untypedNextFrame ut idx.toNat := by
@@ -1269,11 +1303,11 @@ theorem untypedNextChildW_eq (ut : UntypedObject) (idx : UInt64) (sizeBits : Nat
 
 theorem untypedNextPageTableW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextPageTableW ut idx = untypedNextPageTable ut idx.toNat := by
-  simp only [untypedNextPageTableW, untypedNextPageTable, untypedNextFrameW_eq]
+  simp only [untypedNextPageTableW, untypedNextPageTable, untypedNextFrameW, untypedNextFrame, toUInt64_add_tablePageOffset]
 
 theorem untypedNextVSpaceRootW_eq (ut : UntypedObject) (idx : UInt64) :
     untypedNextVSpaceRootW ut idx = untypedNextVSpaceRoot ut idx.toNat := by
-  simp only [untypedNextVSpaceRootW, untypedNextVSpaceRoot, untypedNextFrameW_eq]
+  simp only [untypedNextVSpaceRootW, untypedNextVSpaceRoot, untypedNextFrameW, untypedNextFrame, toUInt64_add_tablePageOffset]
 
 /-- **WS-BP BP7.1 slice 4b: the capability a carve hands back for a VSpace
 root.**  Read and write — the rights `.vspaceMap` and `.vspaceUnmap` ask of an
@@ -1461,17 +1495,19 @@ noncomputable def CarveRequest.scrub (st : SystemState) (ut : UntypedObject) (id
   | .asidPool _ => st
   | .vspaceRoot =>
       { st with
-          machine := SeLe4n.zeroMemoryRange st.machine (untypedNextFrame ut idx).base SeLe4n.pageBytes
+          machine := SeLe4n.zeroMemoryRange st.machine (untypedNextFrame ut (idx + tablePageOffset)).base SeLe4n.pageBytes
           physicalWrites := st.physicalWrites.pushAfter st.physicalWritesDrained
-            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (untypedNextFrame ut idx).base)
+            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base)
           physicalWritesDrained := false }
   -- WS-BP BP7.1 (`v0.36.12`): a table page is zeroed for the root's reason — a
-  -- zeroed table holds only invalid descriptors.
+  -- zeroed table holds only invalid descriptors.  WS-UC UC10: both zero the
+  -- table's page, the range's top page (`tablePageOffset`), never the range's
+  -- base, where the table's own cells are built.
   | .pageTable =>
       { st with
-          machine := SeLe4n.zeroMemoryRange st.machine (untypedNextFrame ut idx).base SeLe4n.pageBytes
+          machine := SeLe4n.zeroMemoryRange st.machine (untypedNextFrame ut (idx + tablePageOffset)).base SeLe4n.pageBytes
           physicalWrites := st.physicalWrites.pushAfter st.physicalWritesDrained
-            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (untypedNextFrame ut idx).base)
+            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base)
           physicalWritesDrained := false }
 
 /-- WS-ZA ZA5.4 part 14: **the free index a request is carved at**: the index
@@ -1923,34 +1959,34 @@ theorem untypedStage_ok_sizeAligned
 /-- **WS-BP BP7.1 slice 4**: a request's scrub moves no object... -/
 @[simp] theorem CarveRequest.scrub_objects (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : (req.scrub st ut idx).objects = st.objects := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;> rfl
 
 /-- A scrub writes machine memory alone, so it keeps the derivation tree. -/
 theorem CarveRequest.scrub_cdt (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : (req.scrub st ut idx).cdt = st.cdt := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;> rfl
 
 /-- ...and none of the bookkeeping ghosts. -/
 theorem CarveRequest.scrub_ghostsKept (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : SystemState.ghostsKept (req.scrub st ut idx) st := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;>
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;>
     exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
 
 /-- ...and no scheduler state. -/
 @[simp] theorem CarveRequest.scrub_scheduler (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) : (req.scrub st ut idx).scheduler = st.scheduler := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;> rfl
 
 /-- ...and no core's resident thread: the scrub writes memory alone. -/
 @[simp] theorem CarveRequest.scrub_residentCode (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) :
     (req.scrub st ut idx).machine.residentCode = st.machine.residentCode := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;> rfl
 
 @[simp] theorem CarveRequest.scrub_fpOwnerCode (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) :
     (req.scrub st ut idx).machine.fpOwnerCode = st.machine.fpOwnerCode := by
-  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame] <;> (try split) <;> rfl
+  cases req <;> simp only [CarveRequest.scrub, carveZeroFrame, SeLe4n.zeroMemoryRange] <;> (try split) <;> rfl
 
 /-- **WS-ZA ZA5.4: what a successful carve writes** — `untypedRetypeObject`
 read back on the state it was handed: the destination admitted there, the
@@ -2213,11 +2249,11 @@ theorem untypedNextVSpaceRoot_of_retype_ok
     (hStep : UntypedStage authority untypedId childId
       (.vspaceRoot (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap)))) (objectTypeAllocSize .vspaceRoot) st st') :
     (untypedNextVSpaceRoot ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).tableBase =
-      some (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base ∧
-    ut.regionBase.toNat ≤ (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat ∧
-    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat + SeLe4n.pageBytes ≤
+      some (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap) + tablePageOffset)).base ∧
+    ut.regionBase.toNat ≤ (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap) + tablePageOffset)).base.toNat ∧
+    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap) + tablePageOffset)).base.toNat + SeLe4n.pageBytes ≤
       ut.regionBase.toNat + ut.regionSize ∧
-    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap))).base.toNat % SeLe4n.pageBytes = 0 ∧
+    (untypedNextFrame ut (alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut (retypeFreeIndex st authority cap) + tablePageOffset)).base.toNat % SeLe4n.pageBytes = 0 ∧
     ut.isDevice = false := by
   obtain ⟨ut₀, cap₀, _, hObj₀, hDev, _, hLk₀, _, hCan, _, _⟩ :=
     untypedStage_ok_decompose st st' authority untypedId childId _ _ hStep
@@ -2227,22 +2263,29 @@ theorem untypedNextVSpaceRoot_of_retype_ok
   rw [hLk] at hLk₀
   have hEqC : cap₀ = cap := by cases hLk₀; rfl
   subst hEqC
-  have hAligned := untypedStage_ok_pageAligned st st' authority untypedId childId
-    _ _ ut₀ cap₀ rfl hStep
+  have hAligned := (untypedStage_ok_sizeAligned st st' authority untypedId childId
+    _ _ ut₀ cap₀ rfl hStep).1
   simp only [KernelObject.objectType] at hCan hAligned
   simp only [UntypedObject.canAllocate, Bool.and_eq_true, decide_eq_true_eq] at hCan
-  simp only [allocationBasePageAligned, beq_iff_eq] at hAligned
   -- The carve lies below the untyped's end, under `2 ^ 64`: its address does not wrap.
   have hB : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut₀ (retypeFreeIndex st authority cap₀))).toNat =
       ut₀.regionBase.toNat + alignedCarveIndex .vspaceRoot (objectTypeAllocSize .vspaceRoot) ut₀ (retypeFreeIndex st authority cap₀) := SeLe4n.PAddr.toNat_ofNat _ (by omega)
   have hSz : objectTypeAllocSize .vspaceRoot = 16384 := rfl
   have hPg : SeLe4n.pageBytes = 4096 := rfl
+  have hOff : tablePageOffset = 12288 := tablePageOffset_eq
   simp only [hSz] at hCan hB hAligned ⊢
+  -- The table page is the range's top page, still below the untyped's end.
+  have hT : (SeLe4n.PAddr.ofNat (ut₀.regionBase.toNat + (alignedCarveIndex .vspaceRoot 16384 ut₀
+      (retypeFreeIndex st authority cap₀) + tablePageOffset))).toNat =
+      ut₀.regionBase.toNat + (alignedCarveIndex .vspaceRoot 16384 ut₀
+        (retypeFreeIndex st authority cap₀) + tablePageOffset) :=
+    SeLe4n.PAddr.toNat_ofNat _ (by omega)
   refine ⟨rfl, ?_, ?_, ?_, ?_⟩
-  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]; omega
-  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB, hPg]; omega
-  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hB]
-    simpa [SeLe4n.pageBytes] using hAligned
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hT]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hT, hPg]; omega
+  · simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64, hT]
+    simp only [SeLe4n.pageBytes] at hAligned ⊢
+    omega
   · rcases hDev with h | h
     · exact h
     · simp [KernelObject.objectType, KernelObjectType.deviceBackable] at h
@@ -2519,11 +2562,11 @@ theorem untypedRetypeObject_ok_vspaceRoot
       st.objects[untypedId]? = some (.untyped ut) ∧
       st'.objects[childId]? = some (.vspaceRoot (untypedNextVSpaceRoot ut idx)) ∧
       (untypedNextVSpaceRoot ut idx).asid = SeLe4n.ASID.invalid ∧
-      (untypedNextVSpaceRoot ut idx).tableBase = some (untypedNextFrame ut idx).base ∧
-      ut.regionBase.toNat ≤ (untypedNextFrame ut idx).base.toNat ∧
-      (untypedNextFrame ut idx).base.toNat + SeLe4n.pageBytes ≤
+      (untypedNextVSpaceRoot ut idx).tableBase = some (untypedNextFrame ut (idx + tablePageOffset)).base ∧
+      ut.regionBase.toNat ≤ (untypedNextFrame ut (idx + tablePageOffset)).base.toNat ∧
+      (untypedNextFrame ut (idx + tablePageOffset)).base.toNat + SeLe4n.pageBytes ≤
         ut.regionBase.toNat + ut.regionSize ∧
-      (untypedNextFrame ut idx).base.toNat % SeLe4n.pageBytes = 0 ∧
+      (untypedNextFrame ut (idx + tablePageOffset)).base.toNat % SeLe4n.pageBytes = 0 ∧
       ut.isDevice = false ∧
       ∃ cn cn' : CNode, st'.objects[dst.cnode]? = some (.cnode cn') ∧
         cn'.withoutLinks = (cn.insert dst.slot (vspaceRootCapability childId)).withoutLinks := by

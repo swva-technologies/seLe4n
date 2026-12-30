@@ -1086,6 +1086,23 @@ instance : Coe SyscallDecodeResult OwnerStep := ⟨fun d => OwnerStep.call d⟩
 private def decodeSetSpace (tcbSlot cnSlot vrSlot : Nat) : OwnerStep :=
   .setSpace tcbSlot cnSlot vrSlot
 
+/-- A retype through the compiled entry, re-issued as a thread re-issues a
+restarted call, at most `fuel` times: a carve built in its range over an
+untyped whose reset clears stops after the reset, and the re-issued call
+builds (WS-UC UC9, UC10). -/
+private def reissuedRetype (c : SeededCall) : Nat → SystemState → Except KernelError (Unit × SystemState)
+  | 0, _ => .error .preempted
+  | fuel + 1, st =>
+    match SeLe4n.Testing.syscallEntryCompiledRefusing SeLe4n.Kernel.harnessLabelingContext
+        Concurrency.bootCoreId
+        (SeLe4n.Testing.withDecodedRegisters
+          (SeLe4n.Testing.withCurrentOnCore
+            (match c.seed with | some n => withNextObjId st n | none => st)
+            Concurrency.bootCoreId carveOwner) carveOwner c.d) with
+    | .ok r => .ok r
+    | .error (.preempted, st') => reissuedRetype c fuel st'
+    | .error (e, _) => .error e
+
 /-- Run a list of dispatches in order, stopping at the first refusal. -/
 private def runAll (st : SystemState) :
     List OwnerStep → Except KernelError SystemState
@@ -1109,6 +1126,7 @@ private def runAll (st : SystemState) :
     -- capability 0.
     let r := match d.d.syscallId with
       | .vspaceMap => ownerStaged d.d slotOwnVsp st
+      | .untypedRetype => reissuedRetype d 4 st
       | _ => dispatchSyscallAsCurrent d carveOwner Concurrency.bootCoreId st
     match r with
     | .error e => .error e
@@ -1588,10 +1606,12 @@ private def runCarvedRootChecks : IO Unit := do
       ((rootAt st1 981).map (·.asid) == some (SeLe4n.ASID.ofNat 2))
     assertBool "the boot-configured root keeps its own ASID"
       (st1.asidLookup carveAsid == some carveVsp)
-    assertBool "the first root's table base is the untyped's first page"
-      ((rootAt st1 980).bind (·.tableBase) == some (SeLe4n.PAddr.ofNat carveUtBase))
+    -- WS-UC UC10: a root is built in its 16 KiB range, and the page the MMU
+    -- walks is the range's top page (`tablePageOffset`).
+    assertBool "the first root's table base is its range's top page"
+      ((rootAt st1 980).bind (·.tableBase) == some (SeLe4n.PAddr.ofNat (carveUtBase + 0x3000)))
     assertBool "and the carve scrubbed that page"
-      (scrubbed st st1 carveUtBase)
+      (scrubbed st st1 (carveUtBase + 0x3000))
     assertBool "the destination holds a read/write capability to the root"
       (SystemState.lookupSlotCap st1 { cnode := carveCn, slot := SeLe4n.Slot.ofNat 12 }
         == some (vspaceRootCapability (SeLe4n.ObjId.ofNat 980)))
@@ -1613,13 +1633,18 @@ private def runCarvedRootChecks : IO Unit := do
          stLive.asidLookup one == none && stLive.asidLookup (SeLe4n.ASID.ofNat 2) == none &&
          (SeLe4n.Testing.owedBy stLive Concurrency.bootCoreId).contains (Architecture.encodeAsidInvalidation one))
       -- Nothing carved survives, so the next carve through the childless
-      -- capability resets it (seL4 resets inside Retype).
-      match runAll stLive [decodeCarve slotUtRetype vspaceRootTag 980 12, .assign 980] with
-      | .error e => assertBool s!"a root carve and assign after the revocation succeeds (got {repr e})" false
+      -- capability resets it (seL4 resets inside Retype); a root is built in
+      -- its range (WS-UC UC10), so the carve restarts once the reset clears
+      -- and the thread re-issues it.
+      match (carveCallsOf vspaceRootTag 980 12 4 0 stLive).map (·.2) with
+      | none => assertBool "a root carve after the revocation succeeds" false
+      | some stCarved =>
+      match runAll stCarved [.assign 980] with
+      | .error e => assertBool s!"a root assign after the revocation succeeds (got {repr e})" false
       | .ok stAgain =>
-        assertBool "the next root reuses the released ASID and the region's first page"
+        assertBool "the next root reuses the released ASID and its range's top page"
           ((rootAt stAgain 980).map (fun r => (r.asid, r.tableBase))
-            == some (one, some (SeLe4n.PAddr.ofNat carveUtBase)) &&
+            == some (one, some (SeLe4n.PAddr.ofNat (carveUtBase + 0x3000))) &&
            stAgain.asidLookup carveAsid == some carveVsp)
 
 private def runFrameFinaliseChecks : IO Unit := do
@@ -2693,14 +2718,18 @@ private def runPhysicalWriteChecks : IO Unit := do
   IO.println "-- §5l the physical writes a transition records (WS-BP BP7.2)"
   let st := tableScenario
   let va : Nat := 0x70000
-  -- Carve order fixes each place: the root at the untyped's base, then the
-  -- frame, then the four tables, each table the size the kernel charges one.
-  let root := carveUtBase
+  -- Carve order fixes each place: the root's range at the untyped's base,
+  -- then the frame, then the four tables, each range the size the kernel
+  -- charges one and aligned to it.  The page a table's descriptors live in,
+  -- and the one its carve zeroes, is its range's top page (WS-UC UC10).
+  let top : Nat := 0x3000
+  let root := carveUtBase + top
   let frame := carveUtBase + rootBytes
-  let l1 := frame + SeLe4n.pageBytes
-  let l2 := l1 + tableBytes
-  let l3 := l2 + tableBytes
-  let spare := l3 + tableBytes
+  let l1R := (frame + SeLe4n.pageBytes + tableBytes - 1) / tableBytes * tableBytes
+  let l1 := l1R + top
+  let l2 := l1R + tableBytes + top
+  let l3 := l1R + 2 * tableBytes + top
+  let spare := l1R + 3 * tableBytes + top
   assertBool "the scenario starts with nothing owed"
     (SeLe4n.Testing.pendingWrites st == [])
   match runAll st
@@ -2821,7 +2850,7 @@ private def runPhysicalWriteChecks : IO Unit := do
     | .error e => assertBool s!"moving the worker into the carved root succeeds (got {repr e})" false
     | .ok ((), sp2) =>
       assertBool "moved into the carved root, it installs that root's page under ASID 1"
-        (Architecture.threadTranslationOperands sp2 spaceWorker == (carveUtBase.toUInt64, (1 : UInt64)))
+        (Architecture.threadTranslationOperands sp2 spaceWorker == ((carveUtBase + 0x3000).toUInt64, (1 : UInt64)))
 
 -- ============================================================================
 -- §5l  WS-ZA ZA5.4 part 21 — a memory object goes with its final capability

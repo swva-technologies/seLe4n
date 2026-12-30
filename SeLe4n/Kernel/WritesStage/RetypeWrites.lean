@@ -53,7 +53,7 @@ page zeroed; nothing for any other kind or for a device frame. -/
 def CarveRequest.scrubStores (ut : UntypedObject) (idx : Nat) : CarveRequest → List PhysicalWrite
   | .frame => if (untypedNextFrame ut idx).isDevice then []
       else [.zeroPage (untypedNextFrame ut idx).base]
-  | .vspaceRoot | .pageTable => [.zeroPage (untypedNextFrame ut idx).base]
+  | .vspaceRoot | .pageTable => [.zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base]
   | _ => []
 
 theorem CarveRequest.scrubStores_length_le (ut : UntypedObject) (idx : Nat) (req : CarveRequest) :
@@ -255,22 +255,35 @@ theorem untypedRetypeReset_of_not_clearing {src : CSpaceAddr} {st : SystemState}
         exact of_ledger_eq (by simp) (by simp)
     | _ => exact refl _ _ st
 
-/-- A carve of a kind built in its range scrubs nothing. -/
-theorem CarveRequest.scrubStores_of_carvesIntoRange {req : CarveRequest}
-    (h : carvesIntoRange req.kindWord = true) (ut : UntypedObject) (idx : Nat) :
-    req.scrubStores ut idx = [] := by
-  cases req <;> simp_all [CarveRequest.kindWord, CarveRequest.scrubStores, carvesIntoRange]
+/-- WS-UC UC10: **a write a carve built in its range hands the commit**: the
+zero of a table page, and only for a kind whose range declares that page
+(`regionPageW`).  The HAL keeps every cell of the range off its declared page
+and admits a zero of exactly that page (`region::admit_page_zero`),
+so the zero clears the table the carve made and no cell of any object.  A kind
+whose range declares no page (`regionPageW` 0) hands the commit nothing. -/
+def _root_.SeLe4n.Kernel.CarveRequest.regionWrite (req : CarveRequest) (w : PhysicalWrite) : Prop :=
+  regionPageW req.kindWord = tablePageOffsetWord ∧
+    ∃ ut idx, w = .zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base
 
-/-- WS-UC UC9: **a retype that builds an object in its range records no
-physical write**: such a call either stops after its reset and builds nothing
-(`untypedRetypeStops`), or owes no clearing reset (`untypedRetypeResetK`) and
-carves a kind that scrubs nothing.  So no write the commit applies touches the
-range of an object the call built. -/
+/-- **A carve of a kind built in its range scrubs only its declared page.** -/
+theorem CarveRequest.scrubStores_regionWrite {req : CarveRequest}
+    (h : carvesIntoRange req.kindWord = true) (ut : UntypedObject) (idx : Nat) :
+    ∀ w ∈ req.scrubStores ut idx, req.regionWrite w := by
+  intro w hw
+  cases req <;> simp_all [CarveRequest.kindWord, CarveRequest.scrubStores, carvesIntoRange,
+    CarveRequest.regionWrite, regionPageW] <;> exact ⟨ut, idx, rfl⟩
+
+/-- WS-UC UC9, UC10: **a retype that builds an object in its range hands the
+commit only its declared pages' zeroes**: such a call either stops after its
+reset and builds nothing (`untypedRetypeStops`), or owes no clearing reset
+(`untypedRetypeResetK`) and carves a kind whose only scrub is the zero of its
+range's table page (`CarveRequest.regionWrite`).  So no write the commit applies
+touches a cell of an object the call built. -/
 theorem untypedRetypeInvoke_region {src dst : CSpaceAddr} {req : CarveRequest} {count : Nat}
     {st st' : SystemState} (h : Kernel.untypedRetypeInvoke src dst req count st = .ok ((), st'))
     (hK : carvesIntoRange req.kindWord = true) :
     (untypedRetypeStops src req st = true ∧ st' = Kernel.untypedRetypeReset src st) ∨
-      st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+      WritesStage req.regionWrite count st st' := by
   unfold Kernel.untypedRetypeInvoke at h
   cases hR : untypedRetypeWindowRefusal st src dst req count with
   | some e => rw [hR] at h; cases h
@@ -292,10 +305,11 @@ theorem untypedRetypeInvoke_region {src dst : CSpaceAddr} {req : CarveRequest} {
       rw [hK] at hS
       simp only [Bool.true_and, Bool.or_eq_false_iff] at hS
       exact hS.1
-    exact pending_eq_of_false ((untypedRetypeReset_of_not_clearing hC).trans
+    have h0 := ((untypedRetypeReset_of_not_clearing hC).weaken (Q := req.regionWrite)
+      (fun _ hF => hF.elim)).trans
       (untypedRetypeWindowResult src dst req count
-        (fun ut idx w hw => by rw [CarveRequest.scrubStores_of_carvesIntoRange hK] at hw; cases hw)
-        _))
+        (fun ut idx w hw => CarveRequest.scrubStores_regionWrite hK ut idx w hw) _)
+    exact h0.mono (by omega)
 
 end WritesStage
 
