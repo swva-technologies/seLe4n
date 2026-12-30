@@ -1873,6 +1873,13 @@ def architectureGuarantees : List Name := [
   ``SeLe4n.Kernel.Architecture.timerInterruptLine_ofRunningLevelWord,
   -- Odo's need X21: the release kernel window leaves the console's page out.
   ``SeLe4n.Kernel.Architecture.BootTranslation.bootTableWord_hole,
+  -- the per-core range Lean lays out for the secondaries (PerCoreLayout)
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreTableWord_guard,
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreTableWord_eq_block,
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreTableWord_safe,
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreTableWord_privExecuteNever,
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.rangeBase_placed,
+  ``SeLe4n.Kernel.Architecture.PerCoreLayout.payload_and_tables_fit,
   ``SeLe4n.Kernel.Architecture.Stage2.stage2Descriptor_roundTrip,
   ``SeLe4n.Kernel.Architecture.pageTableMap_preserves_tableRefsRecorded,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tableRefsRecorded,
@@ -2841,6 +2848,9 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.QemuVirt.bootAndInitialiseQemuVirtFromDtbOrHalt_consoleRefused,
   ``SeLe4n.Platform.QemuVirt.kernelMain_consoleRefused,
   ``SeLe4n.Platform.RPi5.kernelMain_consoleRefused,
+  -- the core the board names first is the boot core
+  ``SeLe4n.Platform.RPi5.rpi5CoreAffinity_zero,
+  ``SeLe4n.Platform.QemuVirt.qemuVirtCoreAffinity_zero,
   ``SeLe4n.Platform.RPi5.kernelMain_kept,
   ``SeLe4n.Platform.RPi5.rpi5ConsoleKeptInitialObjectsFor_clear_of_console,
   ``SeLe4n.Platform.FFI.errorRefusalWords_frame_abi,

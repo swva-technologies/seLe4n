@@ -9282,7 +9282,7 @@ run_check "INVARIANT" rg -n -U '^\.balign 128\n    msr spsel, #0\n    b   __el1_
 run_check "INVARIANT" rg -n -U '^__el0_sync_entry:\n    save_context\n    set_fault_stack\n    bl      handle_synchronous_exception$' rust/sele4n-hal/src/trap.S
 run_check "INVARIANT" rg -n -U '^__el0_irq_entry:\n    save_context\n    set_fault_stack\n    bl      handle_irq_per_core$' rust/sele4n-hal/src/trap.S
 run_check "INVARIANT" rg -n -U '^        if layout\.in_stack_guard\(addr\) \{\n[ \t]*\n            BootMapping::Unmapped$' rust/sele4n-hal/src/mmu.rs
-run_check "INVARIANT" rg -n -U '^    ldr     x2, \[x0, #16\]\n(([ \t]*//[^\n]*)?\n)*    and     x2, x2, #~0xF\n    mov     sp, x2$' rust/sele4n-hal/src/boot.S
+run_check "INVARIANT" rg -n -U '^    ldr     x2, \[x0, #16\]\n([ \t]*(//[^\n]*)?\n)*    and     x2, x2, #~0xF\n    mov     sp, x2$' rust/sele4n-hal/src/boot.S
 run_check "INVARIANT" rg -n '^    if slot\(1, 1\) - slot\(1, 0\) - STACK_GUARD_SIZE != crate::core_block::CORE_STACK_BYTES as u64 \{$' rust/sele4n-hal/src/mmu.rs
 run_check "INVARIANT" rg -n '^        frame\.sp_el0 = idle\.sp_el0;$' rust/sele4n-hal/src/trap.rs
 # PR #904 (v0.36.41): the boot-entry contract refuses a configuration argument
