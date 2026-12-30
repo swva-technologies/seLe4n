@@ -90,7 +90,12 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
       decodeCopyRegistersArgs, truncationMinimum.eq_def, hL _ hT, bind,
       Except.bind, dispatchCapabilityOnlyChecked, untypedRetypeFromCap_truncated,
       resolveSchedControlConfigureTarget_short, hT]
-  all_goals first | rfl | (split <;> rfl) | skip
+  -- The register operations' label gate reads the decode first
+  -- (`tcbRegistersArgsOk`), so a short message runs the arm and is truncated.
+  all_goals first | rfl | (split <;> rfl) |
+    (rw [hTgt] <;> simp only [tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hS, decodeReadRegistersArgs,
+      decodeWriteRegistersArgs, decodeCopyRegistersArgs, truncationMinimum, hL _ hT, bind,
+      Except.bind, Bool.not_false, ite_true]; done) | skip
 
 /-- A capability of the type of a routed invocation that reads arguments is one
 its arguments are read under, so a short message reaching the arm is refused

@@ -84,7 +84,7 @@ have one record view. -/
 theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_erasure {t t' : TCB} (g : TCB → TCB)
     (h : g t = g t')
     (hg : ∀ u, (g u).ipcState = u.ipcState ∧ (g u).threadState = u.threadState ∧
-      (g u).pendingFault = u.pendingFault ∧ (g u).waitPrevWord = u.waitPrevWord ∧
+      (g u).faultWords.isFault = u.faultWords.isFault ∧ (g u).waitPrevWord = u.waitPrevWord ∧
       (g u).waitNextWord = u.waitNextWord ∧ (g u).runCoreCode = u.runCoreCode ∧
       (g u).runLeadPrevWord = u.runLeadPrevWord ∧ (g u).runLeadNextWord = u.runLeadNextWord) :
     t.recordView = t'.recordView := by
@@ -93,7 +93,7 @@ theorem _root_.SeLe4n.Model.TCB.recordView_eq_of_erasure {t t' : TCB} (g : TCB �
   refine TCB.recordView_eq_of_fields ?_ ?_ ?_ ?_ ?_ ?_ ?_ ?_
   · rw [← i1, ← i2, h]
   · rw [← s1, ← s2, h]
-  · rw [← f1, ← f2, h]
+  · rw [TCB.pendingFault_isSome, TCB.pendingFault_isSome, ← f1, ← f2, h]
   · rw [← p1, ← p2, h]
   · rw [← n1, ← n2, h]
   · rw [← c1, ← c2, h]

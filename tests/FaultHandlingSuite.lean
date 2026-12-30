@@ -321,14 +321,16 @@ private def withReadOnlyBuffer (st : SystemState) (tid : SeLe4n.ThreadId) : Syst
     | .ok ((), st') => st'
     | .error _ => st
 
-/-- The thread's `FaultIP` register as the HAL's exception entry writes it
-(`ELR`), which the fault record reads (WS-SX SX74.1). -/
-private def enteredAt (st : SystemState) (tid : SeLe4n.ThreadId) (elr : UInt64) : SystemState :=
+/-- The thread's `FaultIP` and `SPSR_EL1` registers as the HAL's exception
+entry writes them (`ELR`, `SPSR`), which the fault record reads (WS-SX SX74.1). -/
+private def enteredAt (st : SystemState) (tid : SeLe4n.ThreadId) (elr : UInt64)
+    (spsr : UInt64 := 0x3C0) : SystemState :=
   match st.getTcb? tid with
   | none => st
   | some t =>
     match storeObject tid.toObjId
-        (.tcb { t with registerContext := { t.registerContext with faultIp := elr } }) st with
+        (.tcb { t with registerContext :=
+          { t.registerContext with faultIp := elr, pstate := spsr } }) st with
     | .ok ((), st') => st'
     | .error _ => st
 
@@ -2767,6 +2769,74 @@ private def runAbandonPlacementChecks : IO Unit := do
     (!(st'.queuedOn c2 orphan) && !(st'.queuedOn c3 orphan) &&
       !((st'.runQueueWalk c2).contains orphan))
 
+/-- The labelling under which `secret` is kernel-trusted and every other thread
+public, so `secret`'s data may not flow to them. -/
+private def secretThreadCtx (secret : SeLe4n.ThreadId) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
+        if t = secret then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
+
+/-- A TCB register operation by the handler on core 1, on a TCB capability to
+`target` (`msgRegs` its message words, `extraCaps` its extra capability count). -/
+private def registersOp (ctx : LabelingContext) (op : SyscallId) (target : SeLe4n.ThreadId)
+    (msgRegs : Array SeLe4n.RegValue) (extraCaps : Nat) (st : SystemState) :
+    SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Testing.invokeWithCapAsCurrentRefusing ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := msgRegs.size, extraCaps := extraCaps, label := 0 },
+      syscallId := op, msgRegs := msgRegs }
+    handler c1 (Capability.of (.object target.toObjId) (AccessRightSet.ofList [.read, .write])) st
+
+/-- Refused with `flowDenied`, in the state the operation was issued in: no
+register, thread state or core changed. -/
+private def flowDeniedUnchanged
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, s) =>
+      [faulter, handler, orphan].all fun t =>
+        (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
+          (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))
+  | _ => false
+
+/-- WS-SX SX74.1 (PR #1318 review): the TCB register operations keep
+seLe4n's label rule.  Read moves the target's registers to the caller, Write the
+caller's words to the target, Copy the source's registers to the destination;
+each is refused with `flowDenied` once its arguments decode, before any write
+or stall, when its direction may not flow (a message short of its arguments is
+refused `truncatedMessage` at the entry first, `dispatchWithCapChecked_eq_truncated`).  The same Read under a labelling that admits it
+completes. -/
+private def runRegisterFlowChecks : IO Unit := do
+  IO.println "--- the TCB register operations are label gated (SX74.1) ---"
+  let readArgs := #[SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 4]
+  assertBool "ReadRegisters of a kernel-trusted thread by a public caller is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx orphan) .tcbReadRegisters orphan
+      readArgs 0 stFault))
+  assertBool "ReadRegisters of a remote running kernel-trusted thread is flowDenied before the stall"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx orphan) .tcbReadRegisters orphan
+      readArgs 0 stRunning))
+  assertBool "WriteRegisters by a kernel-trusted caller to a public thread is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx handler) .tcbWriteRegisters orphan
+      #[SeLe4n.RegValue.ofNat 1, SeLe4n.RegValue.ofNat 0] 0 stFault))
+  -- Copy: the destination is the operand (`orphan`), the source the extra
+  -- capability in the handler's slot 2 (`faulter`).
+  let faulterCap : Capability :=
+    Capability.of (.object faulter.toObjId) (AccessRightSet.ofList [.read, .write])
+  let copySt := SeLe4n.Testing.withSenderCapAddrs (setSpaceState stFault (some faulterCap) 0)
+    handler #[SeLe4n.CPtr.ofNat 2]
+  assertBool "CopyRegisters from a kernel-trusted source to a public destination is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx faulter) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
+  assertBool "the same CopyRegisters with a kernel-trusted destination is not flowDenied"
+    (match (registersOp (secretThreadCtx orphan) .tcbCopyRegisters orphan
+        #[SeLe4n.RegValue.ofNat 0x5] 1 copySt).2 with
+      | .error (.flowDenied, _) => false
+      | _ => true)
+  assertBool "ReadRegisters under a labelling that admits the flow completes"
+    (match (registersOp entryLabeling .tcbReadRegisters orphan readArgs 0 stFault).2 with
+      | .ok _ => true
+      | .error _ => false)
+
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary
 Call through the ordinary branch (`threadHasPendingFault`); before the clear it
@@ -2799,6 +2869,22 @@ private def runCancelledFaultChecks : IO Unit := do
         (savedPcOf stRet faulter == savedPcOf stR faulter &&
           ((stRet.getTcb? faulter).map (·.registerContext) ==
             (stR.getTcb? faulter).map (·.registerContext)))
+      -- PR #1318 review: the fault record reads the thread's registers, as
+      -- seL4's does, so a register written while the fault is pending
+      -- (`WriteRegisters`) is the one the record, its handler's message and a
+      -- resume see; a copy taken at the fault replayed the old `x0`-`x7`.
+      let written : UInt64 := 0xABCD_0123
+      let stW := d.afterFault.updateTcb faulter fun t =>
+        { t with registerContext := { t.registerContext with x0 := written, x7 := written + 7 } }
+      assertBool "a register written while the fault is pending is the record's"
+        ((pendingFaultOf stW faulter).map (fun tf => (tf.context.x0, tf.context.x7)) ==
+          some (written, written + 7))
+      let stWR := retirePendingFaultForResume stW faulter
+      assertBool "a resume keeps the written registers and restarts at FaultIP"
+        (pendingFaultOf stWR faulter == none &&
+          (stWR.getTcb? faulter).map (fun t => (t.registerContext.x0, t.registerContext.x7,
+            t.registerContext.pc == t.registerContext.faultIp)) ==
+            some (written, written + 7, true))
 
 /-- seL4's `cancelAllIPC` restarts a waiter only if it carries no fault
 (`restart_thread_if_no_fault`): a thread blocked sending its fault message is
@@ -2852,6 +2938,7 @@ def runFaultHandlingChecks : IO Unit := do
   runRestartChecks
   runAbandonPlacementChecks
   runCancelledFaultChecks
+  runRegisterFlowChecks
   runCancelAllFaultedWaiterChecks
   runReplySeamChecks
   runReplyRecvFaultAnswerChecks
