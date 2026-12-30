@@ -105,7 +105,7 @@ the Call that lends nothing handed the fault's words. -/
     (tid : SeLe4n.ThreadId) (scId : SchedContextId) (epId : SeLe4n.ObjId) (cap : Capability) :
     SystemState :=
   let st1 := st.modifyObject scId.toObjId (tickChargedObject st.machine.timer)
-  match st1.getSchedContext? scId with
+  replenishOnCore (match st1.getSchedContext? scId with
   | none => st1
   | some sc =>
       let badge := sc.badge
@@ -121,7 +121,7 @@ the Call that lends nothing handed the fault's words. -/
             t.registerContext.x5 t.registerContext.x6 t.registerContext.x7
       | none =>
           timeoutDeliverHandledWords st2 tid c epId cap.badgeWord cap.badged cap.canLinkReply
-            5 false badge consumed 0 0 0 0 0 0 0 0 0 0 0 0 0
+            5 false badge consumed 0 0 0 0 0 0 0 0 0 0 0 0 0) c scId
 
 /-- **The compiled tick with the timeout fault.**  The fault's condition and the
 Call's refusal read before any write; a due fault the Call takes is written in

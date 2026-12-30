@@ -19,12 +19,25 @@ has a valid timeout handler; otherwise its context waits for its refill.  The
 tick's other arms are `timerTickOnCore`'s, unchanged.
 
 The fault arm runs before the release queue's drain, as seL4's budget check
-runs before `awaken`.  It charges the tick and nothing more: the context does
-not go on the release queue and the thread is not re-enqueued, because the
-thread blocks on the handler's endpoint.  Its refill is checked
-when the handler replies (seL4's `doReplyTransfer` tail).  The message is the
-context's badge and the time it has consumed, and the read restarts the count
-(`SchedContext.updateConsumed`, seL4's `schedContext_updateConsumed`).
+runs before `awaken`.  It charges the tick, sends the fault, and places the
+used-up context on the core's release queue by its refills
+(`replenishOnCore`, the placement `endTimeslice`'s other branch makes).  The
+thread is not re-enqueued: it blocks on the handler's endpoint.
+
+seL4's `handleTimeout` leaves the context off every queue until the handler
+replies, and `doReplyTransfer` then postpones it.  Queueing it at the tick
+instead is invisible to every program: release processing only refills a
+context, it never wakes or enqueues a thread, so a blocked holder stays
+blocked; and the scheduler dispatches a queued thread only when its context
+has budget, so the answered thread runs at once when its refill is ready and
+otherwise when it becomes ready, exactly as after seL4's postpone.  The one
+trace left is a timer interrupt at the refill time, which is timing only.  It
+keeps the stronger invariant: every unsuspended holder's pending context is on
+a release queue, with no exempt state.
+
+The message is the context's badge and the time it has consumed, and the read
+restarts the count (`SchedContext.updateConsumed`, seL4's
+`schedContext_updateConsumed`).
 -/
 
 namespace SeLe4n.Kernel
@@ -69,7 +82,8 @@ noncomputable def timeoutChargeState (st : SystemState) (scId : SchedContextId) 
 /-- WS-SX SX69.1: **the fault arm's state**, before the core's successor is
 chosen: the tick charged to the context, the consumed time read into the
 message and restarted, and the fault sent to the timeout handler without
-lending the context (`timeoutFaultDeliverOnCore`).  The restart address is the
+lending the context (`timeoutFaultDeliverOnCore`), then the context placed on
+core `c`'s release queue by its refills (`replenishOnCore`).  The restart address is the
 thread's saved program counter: the tick interrupted it there.  `none` when the
 Call is refused: seL4's `sendFaultIPC` to a valid handler always sends, and
 here a refused send counts as no handler (`timerTickTimeoutOnCore`). -/
@@ -86,7 +100,7 @@ noncomputable def timeoutTickDelivered? (st : SystemState) (c : CoreId)
       let fctx := Architecture.faultContextOfThread st2 tid pc 0
       let r := timeoutFaultDeliverOnCore st2 tid (.timeout sc'.badge sc'.consumed) fctx c
       match r.2.disposition with
-      | .delivered _ => some r.1
+      | .delivered _ => some (replenishOnCore r.1 c scId)
       | .suspended => none
 
 /-- **What a delivered timeout fault is**: on the charged state the timeout
@@ -100,9 +114,9 @@ theorem timeoutTickDelivered?_some {st : SystemState} {c : CoreId} {tid : SeLe4n
       endpointCallWithCapsOnCore tgt.endpoint tid
         (.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c (timeoutChargeState st scId) =
           (st', .ok (summary, sgi?)) ∧
-      st2 = recordPendingFault (Architecture.stageWokenDelivery st'
+      st2 = replenishOnCore (recordPendingFault (Architecture.stageWokenDelivery st'
         (((timeoutChargeState st scId).getEndpoint? tgt.endpoint).bind (·.recvHead))
-        summary.capInfo) tid { fault := f, context := fctx } := by
+        summary.capInfo) tid { fault := f, context := fctx }) c scId := by
   unfold timeoutTickDelivered? at h
   split at h
   · cases h

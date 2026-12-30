@@ -15,18 +15,18 @@ The timer tick with seL4-MCS's timeout fault (`perCoreTimerTickTimeoutStep`)
 declares the tick's footprint (`declaredLockSetForTimerTick`): the object-store
 table lock, every core's run queue and the executing core's release queue.  The
 fault arm writes objects, the run queues the handler's wake and the core's
-successor touch, and no release queue: it lends nothing, so it places no
-context.  So the footprint is unchanged, and this file proves it covers the
-fault arm too.
+successor touch, and the executing core's release queue, where it places the
+used-up context.  So the footprint is unchanged, and this file proves it covers
+the fault arm too.
 -/
 
 namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId numCores LockKey LockSet BracketSpec)
 
-/-- The fault arm's state writes no release queue. -/
+/-- The fault arm's state writes no release queue but its own core's. -/
 theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : CoreId}
-    {tid : SeLe4n.ThreadId} {scId : SchedContextId} (d : CoreId)
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId} (d : CoreId) (hne : c ≠ d)
     (h : timeoutTickDelivered? st c tid scId = some st') :
     st'.scheduler.replenishQueueOnCore d = st.scheduler.replenishQueueOnCore d := by
   unfold timeoutTickDelivered? at h
@@ -35,7 +35,8 @@ theorem timeoutTickDelivered?_replenishQueueOnCore {st st' : SystemState} {c : C
   · cases h
   · split at h
     · cases h
-      rw [timeoutFaultDeliverOnCore_replenishQueueOnCore]
+      rw [replenishOnCore, SystemState.releasePlace_replenishQueueOnCore_ne _ _ _ _ hne.symm,
+        timeoutFaultDeliverOnCore_replenishQueueOnCore]
       unfold timeoutChargeState
       rw [SystemState.updateSchedContext_scheduler, SystemState.updateSchedContext_scheduler]
     · cases h
@@ -65,7 +66,7 @@ theorem timerTickTimeoutOnCore_replenishQueueOnCore_ne (ctx : LabelingContext)
       rw [scheduleLocalSuccessorFrom_replenishQueueOnCore]
       simp only [timerTickOnCorePrepared]
       rw [processReplenishmentsDueOnCore_replenishQueueOnCore_ne _ c _ c' hne,
-        timeoutTickDelivered?_replenishQueueOnCore c' h2]
+        timeoutTickDelivered?_replenishQueueOnCore c' hne h2]
     · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
   · exact timerTickOnCore_replenishQueueOnCore_ne st c c' hne
 
