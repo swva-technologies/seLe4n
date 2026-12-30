@@ -1,7 +1,6 @@
-# Démarrage rapide — seLe4n
+# Guide de démarrage rapide
 
-Guide d'installation et de premiers pas pour seLe4n, un micro-noyau (microkernel)
-orienté production écrit en Lean 4 avec des preuves vérifiées par machine.
+Ce guide mène d’une machine vierge à un seLe4n compilé, exécuté et testé : un micronoyau écrit en Lean 4 avec des preuves vérifiées par machine.
 
 ---
 
@@ -9,197 +8,219 @@ orienté production écrit en Lean 4 avec des preuves vérifiées par machine.
 
 ---
 
-## Prérequis système
+## Prérequis
 
-| Outil | Version | Description |
-|-------|---------|-------------|
-| **Git** | 2.30+ | Gestion de version |
-| **curl** | toute version récente | Requis par le programme d'installation elan |
-| **Lean 4** | v4.37.1 | Installé automatiquement par le script de configuration |
-| **Lake** | 0.18.6+ | Système de build (build system) — fourni avec Lean |
+- **Système d’exploitation :** Linux (recommandé), macOS ou WSL2 sous Windows
+- **Git** et un shell compatible **Bash**
+- **Connexion Internet** pour télécharger la chaîne d’outils Lean
+- **Espace disque libre** pour la chaîne d’outils et la sortie de compilation sous `.lake/`
+- **Facultatif : rustup**, seulement pour les crates Rust et la cible du noyau (`aarch64-unknown-none-softfloat`)
 
-### Outils optionnels (pour les tests)
+> **Remarque :** inutile d’installer Lean au préalable. Le script d’installation installe elan, et elan récupère la version de Lean que nomme `lean-toolchain`.
 
-| Outil | Objectif |
-|-------|----------|
-| **ShellCheck** | Analyse statique des scripts shell (Tier 0) |
-| **ripgrep** (`rg`) | Recherche rapide dans la base de code |
-
-## Installation
-
-### Étape 1 : Cloner le dépôt
+## Étape 1 : cloner le dépôt
 
 ```bash
 git clone https://github.com/swva-technologies/seLe4n.git
 cd seLe4n
 ```
 
-### Étape 2 : Configurer la chaîne d'outils Lean
-
-Le script de configuration installe [elan](https://github.com/leanprover/elan)
-(le gestionnaire de versions Lean) et la chaîne d'outils Lean v4.37.1 :
+## Étape 2 : préparer l’environnement
 
 ```bash
-# Installation de base (sans les dépendances de test)
-./scripts/setup_lean_env.sh --skip-test-deps
-
-# Installation complète (avec ShellCheck et ripgrep)
 ./scripts/setup_lean_env.sh
 ```
 
-Ce script :
-- Installe elan si nécessaire
-- Configure la chaîne d'outils Lean v4.37.1
-- Installe les dépendances de test (sauf avec `--skip-test-deps`)
-- Ajoute Lean au `PATH` de votre shell
+Le script :
 
-### Étape 3 : Compiler le projet
+- installe elan, le gestionnaire de versions de Lean, et la version de Lean de `lean-toolchain` (avec Lake)
+- installe le hook de pré-commit de git (`scripts/install_git_hooks.sh`)
+- installe les outils de test shellcheck et ripgrep
+- installe la chaîne d’outils Rust fixée par `rust/rust-toolchain.toml` si `rustup` est dans le `PATH`
 
-```bash
-source ~/.elan/env && lake build
-```
-
-La première compilation télécharge les dépendances Lake et compile l'ensemble
-des 98 fichiers Lean de production. Cette étape peut prendre plusieurs minutes
-lors de la première exécution.
-
-### Étape 4 : Exécuter le harnais de trace
+Sans les outils de test :
 
 ```bash
-lake exe sele4n
+./scripts/setup_lean_env.sh --skip-test-deps
 ```
 
-Cette commande exécute le harnais de trace principal, qui démontre les
-transitions du noyau sur un état construit par programme. La sortie attendue
-est comparée au fichier de référence `tests/fixtures/main_trace_smoke.expected`.
-
-## Vérification de l'installation
-
-Exécutez la suite de tests smoke pour valider que tout fonctionne correctement :
-
-```bash
-./scripts/test_smoke.sh
-```
-
-Cette commande exécute les niveaux 0 à 2 :
-- **Niveau 0** — Hygiène : vérification de l'absence de `sorry`/`axiom`, analyse ShellCheck
-- **Niveau 1** — Compilation : `lake build` complet, profondeur sémantique de preuve
-- **Niveau 2** — Trace + état négatif
-
-En cas de succès, vous verrez un résumé indiquant que tous les niveaux ont passé.
-
-## Commandes de validation détaillées
-
-| Commande | Niveaux | Quand l'utiliser |
-|----------|---------|------------------|
-| `./scripts/test_fast.sh` | 0 + 1 | Vérification rapide lors du développement |
-| `./scripts/test_smoke.sh` | 0–2 | **Minimum requis** avant toute PR |
-| `./scripts/test_full.sh` | 0–3 | Modifications de théorèmes ou d'invariants |
-| `NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh` | 0–4 | Tests nocturnes et déterminisme |
-
-## Vérification de compilation par module
-
-Lors de la modification d'un fichier `.lean`, vérifiez que le module spécifique
-compile avant de soumettre (commit) :
-
-```bash
-source ~/.elan/env && lake build <Chemin.Du.Module>
-```
-
-**Exemple :**
-
-```bash
-# Si vous avez modifié SeLe4n/Kernel/Scheduler/Operations/Core.lean
-lake build SeLe4n.Kernel.Scheduler.Operations.Core
-```
-
-**Important :** `lake build` (sans argument) ne compile que les modules
-accessibles depuis `Main.lean`. Les modules non importés par le point d'entrée
-principal ne seront pas vérifiés par la cible par défaut.
-
-### Hook de pre-commit
-
-Installez le hook de pre-commit pour automatiser cette vérification :
-
-```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
-```
-
-Le hook :
-1. Détecte les fichiers `.lean` indexés (staged)
-2. Compile chaque module modifié via `lake build <Chemin.Du.Module>`
-3. Vérifie l'absence de `sorry` dans le contenu indexé
-4. **Bloque le commit** en cas d'échec de compilation ou de `sorry` détecté
-
-## Structure du projet
-
-```
-SeLe4n/Prelude.lean              Identifiants typés, monade KernelM
-SeLe4n/Machine.lean              Fichier de registres, mémoire, minuterie
-SeLe4n/Model/                    Objets du noyau, état du système, CDT
-SeLe4n/Kernel/Scheduler/         Ordonnanceur EDF à priorités
-SeLe4n/Kernel/Capability/        Espace de capacités (CSpace), CDT
-SeLe4n/Kernel/IPC/               Sous-système IPC à double file
-SeLe4n/Kernel/Lifecycle/         Cycle de vie des objets (retype)
-SeLe4n/Kernel/Service/           Orchestration de services
-SeLe4n/Kernel/Architecture/      VSpace, hypothèses architecturales
-SeLe4n/Kernel/InformationFlow/   Étiquettes de sécurité, non-interférence
-SeLe4n/Kernel/API.lean           Interface publique du noyau
-SeLe4n/Platform/                 Contrats de plateforme (Sim, RPi5)
-SeLe4n/Testing/                  Harnais de test, constructeur d'état
-Main.lean                        Point d'entrée exécutable
-tests/                           Suites de tests exécutables
-```
-
-Chaque sous-système suit la séparation **Operations/Invariant** :
-- `Operations.lean` — transitions (fonctions pures de transition d'état)
-- `Invariant.lean` — preuves (théorèmes de préservation d'invariants)
-
-## Documentation complémentaire
-
-| Ressource | Description |
-|-----------|-------------|
-| [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) | Flux de travail de développement complet |
-| [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) | Manuel d'architecture approfondi |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) | Guide de contribution (en français) |
-| [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) | Historique et feuille de route |
-| `docs/codebase_map.json` (generated) | Inventaire lisible par machine |
-
-## Résolution de problèmes courants
-
-### `lean` n'est pas trouvé après l'installation
+Tout shell qui lance `lake` a d’abord besoin de :
 
 ```bash
 source ~/.elan/env
 ```
 
-Ajoutez cette ligne à votre `~/.bashrc` ou `~/.zshrc` pour un chargement
-automatique.
-
-### Échec de compilation lors du premier `lake build`
-
-Vérifiez que la bonne version de la chaîne d'outils est installée :
+## Étape 3 : compiler le projet
 
 ```bash
-lean --version
-# Doit afficher : leanprover/lean4:v4.37.1
+source ~/.elan/env && lake build
 ```
 
-Si la version est incorrecte :
+`lake build` compile les cibles par défaut : tout ce qu’atteignent `Main.lean` et les exécutables de test. Lean vérifie chaque preuve en compilant ; la surface de preuve ne contient aucun `sorry` ni aucun `axiom`. La première compilation est nettement plus longue que les suivantes, incrémentales.
+
+`lake build` ne compile pas un module que les cibles par défaut n’atteignent pas. Avant de committer un fichier `.lean`, compilez donc son module par son nom :
 
 ```bash
-elan override set leanprover/lean4:v4.37.1
+lake build SeLe4n.Kernel.Scheduler.Operations
 ```
 
-### Le hook de pre-commit bloque un commit
+## Étape 4 : lancer le harnais de traces
 
-Le hook bloque le commit si :
-- Un module modifié ne compile pas — corrigez les erreurs de compilation
-- Un `sorry` est détecté dans le contenu indexé — complétez la preuve
+```bash
+lake exe sele4n
+```
 
-Ne contournez **pas** le hook avec `--no-verify`.
+Le harnais fait passer des scénarios dans le noyau : ordonnancement, capacités, IPC, cycle de vie, flux d’information. Sa sortie doit correspondre ligne à ligne à `tests/fixtures/main_trace_smoke.expected` ; le niveau 2 le vérifie.
+
+## Étape 5 : lancer les tests
+
+Les tests sont rangés par niveaux (tiers) ; chaque niveau inclut les précédents et s’arrête à son premier échec (`--continue` rassemble tous les échecs).
+
+### Niveaux 0–1 : hygiène et compilation
+
+```bash
+./scripts/test_fast.sh
+```
+
+Les portes d’hygiène (nommage, versions, liens du site, axiomes et autres) et la compilation complète de toutes les bibliothèques, suites et portes.
+
+### Niveaux 0–2 : test de fumée (minimum avant toute PR)
+
+```bash
+./scripts/test_smoke.sh
+```
+
+Ajoute la trace, le déterminisme, la suite des états négatifs, les tests Rust sur l’hôte et les oracles du ticket lock et des tables de démarrage.
+
+### Niveaux 0–3 : test complet
+
+```bash
+./scripts/test_full.sh
+```
+
+Ajoute les ancres d’invariants. Nécessaire quand des théorèmes, des invariants ou des ancres du niveau 3 changent.
+
+### Niveaux 0–4 : test nocturne
+
+```bash
+NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh
+```
+
+Ajoute la recette SMP sous QEMU et les candidats nocturnes.
+
+### Rust et la cible du noyau
+
+```bash
+./scripts/test_rust.sh
+./scripts/test_aarch64_cross_build.sh
+```
+
+`test_rust.sh` compile et teste les crates sur l’hôte (avec fmt et clippy) ; `test_aarch64_cross_build.sh` compile pour la vraie cible du noyau. Lancez les deux après toute modification sous `rust/` : une compilation sur l’hôte omet tout bloc `#[cfg(target_arch = "aarch64")]`.
+
+## Structure du projet
+
+| Chemin | Contenu |
+|---|---|
+| `SeLe4n/Prelude.lean` | Identifiants typés, la monade du noyau |
+| `SeLe4n/Machine.lean` | Primitives de l’état de la machine |
+| `SeLe4n/Model/` | Types d’objets, état du système, magasin d’objets, constructeur de démarrage |
+| `SeLe4n/Kernel/Scheduler/` | Transitions de l’ordonnanceur, files d’exécution par priorité, vivacité |
+| `SeLe4n/Kernel/SchedContext/` | Contextes d’ordonnancement : budgets, recharges, files de libération |
+| `SeLe4n/Kernel/Capability/` | CSpace : recherche, mint, copie, déplacement, suppression, révocation |
+| `SeLe4n/Kernel/IPC/` | IPC des endpoints et des notifications, anneaux d’attente, transfert de capacités |
+| `SeLe4n/Kernel/Lifecycle/` | Suspension et reprise des threads, retype, nettoyage |
+| `SeLe4n/Kernel/Architecture/` | Tables de pages ARM64, exceptions, interruptions, TLB et cache, décodage des registres et des appels système |
+| `SeLe4n/Kernel/InformationFlow/` | Étiquettes de sécurité, projection, non-interférence |
+| `SeLe4n/Kernel/Concurrency/` | Verrous, modèle mémoire, hypothèses SMP |
+| `SeLe4n/Kernel/API.lean` | Interface publique du noyau et répartition des appels système |
+| `SeLe4n/Platform/` | Contrat de plateforme, démarrage, liaisons Raspberry Pi 5 et QEMU `virt`, pont Lean↔Rust |
+| `SeLe4n/Testing/` | Harnais de test et constructeurs d’état |
+| `tests/` | Suites de tests exécutables et fixtures |
+| `rust/` | Couche matérielle du noyau, runtime Lean, crates de l’espace utilisateur |
+
+Le système de fichiers fait foi ; la carte complète est dans [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5.
+
+### Séparation Operations/Invariant
+
+Chaque sous-système du noyau sépare les transitions exécutables (`Operations.lean`) de leurs preuves de préservation vérifiées par machine (`Invariant.lean`). L’un ou l’autre fichier peut n’être qu’un nœud d’imports sur des sous-modules d’un répertoire du même nom.
+
+## Configurer l’éditeur
+
+### VS Code
+
+1. Installez l’[extension Lean 4](https://marketplace.visualstudio.com/items?itemName=leanprover.lean4)
+2. Ouvrez le répertoire du projet dans VS Code
+3. L’extension lit la chaîne d’outils dans `lean-toolchain` et affiche les états de preuve dans l’InfoView
+
+### Neovim
+
+Pour Neovim, [lean.nvim](https://github.com/Julian/lean.nvim) offre des fonctions semblables.
+
+## Le hook de pré-commit
+
+Le script d’installation installe le hook. À la main, et pour vérifier :
+
+```bash
+./scripts/install_git_hooks.sh
+./scripts/install_git_hooks.sh --check
+```
+
+Le hook :
+
+1. compile chaque module `.lean` indexé avec `lake build <Module.Chemin>`
+2. refuse `sorry` dans le contenu indexé
+3. lance la porte de nommage sur l’**index git** (indexez d’abord, puis lancez le niveau 0)
+4. vérifie la synchronisation des versions quand un fichier portant la version est indexé
+
+Ne le contournez jamais avec `--no-verify`.
+
+## Étapes suivantes
+
+1. **Vue d’ensemble** — le [README](README.md) : architecture, état et comparaison avec seL4
+2. **Méthode de travail** — [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) : commandes, règles et liste de contrôle des PR
+3. **Manuel** — [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) : architecture, preuves et chemin vers le matériel
+4. **Contribuer** — le [guide de contribution](CONTRIBUTING.md)
+
+## Problèmes fréquents
+
+### `elan` ou `lake` introuvable
+
+```bash
+source ~/.elan/env
+```
+
+Ajoutez cette ligne à `~/.bashrc` ou `~/.zshrc` pour que chaque nouveau shell l’ait.
+
+### Mauvaise version de Lean
+
+```bash
+elan show
+```
+
+La chaîne d’outils active doit être celle que nomme `lean-toolchain`. Sinon :
+
+```bash
+elan override set "$(cat lean-toolchain)"
+```
+
+### La compilation échoue après un changement de branche
+
+```bash
+lake clean
+lake build
+```
+
+Cela jette la sortie de compilation sous `.lake/build` et recompile.
+
+### La cible Rust manque
+
+```bash
+cd rust
+rustup target add aarch64-unknown-none-softfloat
+```
+
+`rust/rust-toolchain.toml` ne s’applique qu’à l’intérieur de `rust/` ; lancez cargo depuis ce répertoire, jamais avec `--manifest-path` depuis la racine.
 
 ---
 
-> Ce document est une traduction et une extension du [guide de démarrage rapide anglais](../../../README.md#quick-start).
-> En cas de divergence, la version anglaise fait foi.
+> Ce document traduit le démarrage rapide du [README anglais](../../../README.md#quick-start) et des parties de [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md). En cas de divergence, la version anglaise fait foi.
