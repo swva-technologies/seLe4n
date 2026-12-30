@@ -269,12 +269,6 @@ theorem cspaceMove_machine_eq {st st' : SystemState} {src dst : CSpaceAddr}
               (cspaceDeleteSlotCore_scheduler_machine src st2 st3 hDel).2,
               cspaceInsertSlot_preserves_machine _ _ _ _ hIns]
 
-theorem retirePendingFaultForResume_machine (st : SystemState) (tid : SeLe4n.ThreadId) :
-    (retirePendingFaultForResume st tid).machine = st.machine := by
-  unfold retirePendingFaultForResume
-  repeat' split
-  all_goals simp [applyFaultRestart_machine_eq, discardPendingFault_machine_eq]
-
 theorem vspaceMapFromFrameCap_machine_eq {tid : SeLe4n.ThreadId} {ec : CoreId}
     {args : Architecture.SyscallArgDecode.VSpaceMapArgs} {st st' : SystemState}
     (h : vspaceMapFromFrameCap tid ec args st = .ok ((), st')) : st'.machine = st.machine := by

@@ -1659,7 +1659,12 @@ internal; nothing a thread writes names one.
   trapping instruction): suspend copies the next PC into it for a thread
   running or ready (`updateRestartPC`, `TCB.suspended`), unless another core
   holds its registers, and the fault reply's restart sets it with the PC
-  (`stageRestartFrame`).
+  (`stageRestartFrame`). Each operation writes the per-core state only of the
+  cores its suspend and restart write, and a copy also the executing core's
+  bank (`readRegistersWriteSet`, `writeRegistersWriteSet`,
+  `copyRegistersWriteSet`), so it is invisible on every other core
+  (`readRegistersOnCore_crossCoreNonInterference` and its two siblings; the
+  restart's own bound is `restartThreadOnCore_confinedToCores`).
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).

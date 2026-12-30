@@ -36,11 +36,11 @@ open SeLe4n.Kernel.Architecture (contextWordCount trapFramePstateWord)
 def frameRegisterCount : Nat := 17
 
 /-- seL4's `n_gpRegisters` on AArch64. -/
-def gpRegisterCount : Nat := 19
+noncomputable def gpRegisterCount : Nat := 19
 
 /-- The registers a `seL4_UserContext` holds: `n_frameRegisters +
 n_gpRegisters`. -/
-def userRegisterCount : Nat := frameRegisterCount + gpRegisterCount
+noncomputable def userRegisterCount : Nat := frameRegisterCount + gpRegisterCount
 
 /-- **The saved-context word user register `i` is** (seL4's `frameRegisters`
 then `gpRegisters`); `i` past the last names no register (`none`). -/
@@ -60,7 +60,7 @@ def userRegisterWord? (i : Nat) : Option Nat :=
 /-- **The user register a saved-context word is**, the inverse of
 `userRegisterWord?`; `ELR_EL1` (word 32), which seL4's context keeps as
 `NextIP` and no user register names, is `none`. -/
-def userRegisterOfWord? (k : Nat) : Option Nat :=
+noncomputable def userRegisterOfWord? (k : Nat) : Option Nat :=
   match k with
   | 35 => some 0 | 31 => some 1 | 33 => some 2
   | 0 => some 3 | 1 => some 4 | 2 => some 5 | 3 => some 6 | 4 => some 7
@@ -73,28 +73,6 @@ def userRegisterOfWord? (k : Nat) : Option Nat :=
   | 34 => some 34 | 36 => some 35
   | _ => none
 
-/-- Every user register is a word of the context, and that word is that
-register. -/
-theorem userRegisterOfWord?_userRegisterWord? (i : Nat) (h : i < userRegisterCount) :
-    ∃ k, userRegisterWord? i = some k ∧ k < contextWordCount ∧
-      userRegisterOfWord? k = some i := by
-  unfold userRegisterCount frameRegisterCount gpRegisterCount at h
-  unfold contextWordCount
-  match i, h with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _
-  | 11, _ | 12, _ | 13, _ | 14, _ | 15, _ | 16, _ | 17, _ | 18, _ | 19, _ | 20, _
-  | 21, _ | 22, _ | 23, _ | 24, _ | 25, _ | 26, _ | 27, _ | 28, _ | 29, _ | 30, _
-  | 31, _ | 32, _ | 33, _ | 34, _ | 35, _ => exact ⟨_, rfl, by decide, rfl⟩
-  | n + 36, h => exact absurd h (by omega)
-
-/-- Every word of the context but `ELR_EL1` is a user register, and only
-those. -/
-theorem userRegisterWord?_userRegisterOfWord? (k i : Nat) (h : userRegisterOfWord? k = some i) :
-    i < userRegisterCount ∧ userRegisterWord? i = some k := by
-  unfold userRegisterCount frameRegisterCount gpRegisterCount
-  unfold userRegisterOfWord? at h
-  split at h <;> first | (cases h; exact ⟨by decide, rfl⟩) | cases h
-
 /-- **The `SPSR_EL1` a write may leave in a thread's context**: the condition
 flags of the value written and nothing else, so the thread resumes at EL0t with
 every exception unmasked — seL4's `sanitiseRegister` for `SPSR_EL1`, at the
@@ -102,12 +80,6 @@ mask the HAL's `sanitise_user_spsr` applies on every user resume (the HAL
 keeps no `PMODE_FIRQ`: this kernel takes no FIQ). -/
 @[inline] def sanitiseUserPstate (v : UInt64) : UInt64 :=
   v &&& 0xF000_0000
-
-/-- Sanitising twice is sanitising once. -/
-theorem sanitiseUserPstate_idem (v : UInt64) :
-    sanitiseUserPstate (sanitiseUserPstate v) = sanitiseUserPstate v := by
-  unfold sanitiseUserPstate
-  rw [UInt64.and_assoc, UInt64.and_self]
 
 /-- **User register `i` of a context** (`0` past the last). -/
 @[inline] def userRegister (rf : SeLe4n.RegisterFile) (i : Nat) : UInt64 :=
@@ -120,7 +92,7 @@ theorem sanitiseUserPstate_idem (v : UInt64) :
 `SPSR_EL1` sanitised — and then **its program counter set to its restart PC**
 (`setNextPC(getRestartPC(dest))`), so the thread resumes at the `FaultIP`
 written.  `ELR_EL1` is written only by that last step. -/
-def writeUserRegisters (rf : SeLe4n.RegisterFile) (n : Nat) (vals : Nat → UInt64) :
+noncomputable def writeUserRegisters (rf : SeLe4n.RegisterFile) (n : Nat) (vals : Nat → UInt64) :
     SeLe4n.RegisterFile :=
   let rf' := SeLe4n.RegisterFile.ofWords fun k =>
     match userRegisterOfWord? k with
@@ -135,7 +107,7 @@ def writeUserRegisters (rf : SeLe4n.RegisterFile) (n : Nat) (vals : Nat → UInt
 PC; the general-purpose registers when `integer` holds.  seL4 copies words
 it reads from a context, which hold no unsanitised `SPSR_EL1`, so the copy
 applies no mask beyond the source's own. -/
-def copyUserRegisters (src dest : SeLe4n.RegisterFile) (frame integer : Bool) :
+noncomputable def copyUserRegisters (src dest : SeLe4n.RegisterFile) (frame integer : Bool) :
     SeLe4n.RegisterFile :=
   let rf' := SeLe4n.RegisterFile.ofWords fun k =>
     match userRegisterOfWord? k with

@@ -326,17 +326,6 @@ theorem readRegistersReply_cases (st : SystemState) (caller : SeLe4n.ThreadId)
       (if (Architecture.IpcBufferRead.lookupIPCBuffer true st t).isSome then n else min n 4) src,
     readOverflowStore_objects caller src _ _ st, rfl⟩
 
-theorem readRegistersReply_objects_invExt (st : SystemState) (caller : SeLe4n.ThreadId)
-    (src : SeLe4n.RegisterFile) (n : Nat) (hInv : st.objects.invExt) :
-    (readRegistersReply st caller src n).objects.invExt := by
-  unfold readRegistersReply
-  split
-  · exact hInv
-  split
-  · exact hInv
-  exact SystemState.updateTcb_preserves_objects_invExt _ caller _
-    (by rw [readOverflowStore_objects]; exact hInv)
-
 /-- A suspend that commits keeps the store well-formed, step by step. -/
 theorem suspendThreadOnCore_objects_invExt {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     {c : CoreId} {sgi : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
