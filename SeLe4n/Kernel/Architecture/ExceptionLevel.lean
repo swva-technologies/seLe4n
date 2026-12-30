@@ -103,6 +103,15 @@ in, a word out, no constant, no allocation. -/
 def timerInterruptLineOfField (field : UInt64) : UInt64 :=
   if field == 2 then 26 else 30
 
+/-- WS-VZ VZ1.3: **the level the kernel runs at, from the `CurrentEL` word**
+read once `boot.S` has chosen it (`AArch64.readCurrentLevel`): EL2 when the
+level field (bits [3:2]) reads 2, EL1 otherwise.  The kernel runs at no other
+level, so the read is EL1 or EL2; after an EL2 entry on a core without the host
+extensions it is EL1, the level the drop left the core at, not the entry
+level. -/
+@[inline] def ExceptionLevel.ofRunningLevelWord (word : UInt64) : ExceptionLevel :=
+  if (word >>> 2) &&& 3 == 2 then .el2 else .el1
+
 /-- The timer's interrupt line at a level the kernel can run at. -/
 noncomputable def timerInterruptLine (l : ExceptionLevel) : UInt64 :=
   timerInterruptLineOfField l.field
@@ -116,5 +125,16 @@ level: each core has its own. -/
 theorem timerInterruptLine_ppi (l : ExceptionLevel) :
     16 ≤ (timerInterruptLine l).toNat ∧ (timerInterruptLine l).toNat < 32 := by
   cases l <;> decide
+
+/-- WS-VZ VZ1.3: **the timer line the model takes at the recorded level is
+the line the HAL takes**: for every `CurrentEL` word, the line at the level
+`ofRunningLevelWord` records is `timerInterruptLineOfField` of the word's level
+field, the export the HAL calls with that field
+(`rust/sele4n-hal/src/gic.rs`, `timer_interrupt_line`). -/
+theorem timerInterruptLine_ofRunningLevelWord (word : UInt64) :
+    timerInterruptLine (ExceptionLevel.ofRunningLevelWord word) =
+      timerInterruptLineOfField ((word >>> 2) &&& 3) := by
+  unfold ExceptionLevel.ofRunningLevelWord timerInterruptLine timerInterruptLineOfField
+  split <;> simp_all [ExceptionLevel.field]
 
 end SeLe4n.Kernel.Architecture

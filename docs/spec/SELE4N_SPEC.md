@@ -1238,9 +1238,16 @@ Lean (`timer_interrupt_line_without_lean`) is held to the export at every
 level field by `scripts/test_boot_table_oracle.sh`, which also refuses a
 planted wrong line.  `kernelLevelOf` states `boot.S`'s choice of level, and the
 model's reference dispatch reads `MachineState.kernelLevel`
-(`timerInterruptIdAt`).  The installed boot state records EL1 on every board
-until the next WS-VZ change records the hardware's level, so until then no
-theorem covers the timer line the compiled kernel takes on an EL2 board.
+(`timerInterruptIdAt`).  Since `v0.38.19` (VZ1.3) the hardware boot records that
+level in the state it installs: it reads `CurrentEL` once `boot.S` has chosen
+the level (`AArch64.readCurrentLevel`), so after an EL2 entry on a core without
+the host extensions it records EL1, the level the drop left it at, and installs
+the deployment's state with it (`SystemState.withKernelLevel`,
+`ExceptionLevel.ofRunningLevelWord`).  The install theorems state it
+(`kernelMain_installs`), the invariant bundle holds of the recorded state
+(`proofLayerInvariantBundle_withKernelLevel`), and for every word the read can
+return, the model's timer line at the recorded level is the HAL's
+(`timerInterruptLine_ofRunningLevelWord`).
 
 ### 6.2.16 Per-core readiness (WS-BP BP6, v0.36.2)
 
@@ -4209,9 +4216,9 @@ acknowledge → dispatch → EOI sequence:
   are dropped
 - **Dispatch**: the kernel's own timer PPI → `timerTick` (INTID 26 at EL2 with
   the host extensions, 30 at EL1: `timerInterruptIdAt`, owned by
-  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `v0.38.18`;
-  the installed boot state records EL1 on every board until the next WS-VZ
-  change records the hardware's level); mapped SPIs → endpoint
+  `ExceptionLevel.lean`'s export `timerInterruptLineOfField`, since `v0.38.18`,
+  at the level the hardware boot records in the installed state, since
+  `v0.38.19`); mapped SPIs → endpoint
   `notificationSignal`; unmapped → error
 - **EOI**: Write GICC_EOIR to signal completion (no-op in abstract model)
 - **INTID space**: SGIs (0–15), PPIs (16–31), SPIs (32–319) for BCM2712

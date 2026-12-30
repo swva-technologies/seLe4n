@@ -105,6 +105,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
   | `SeLe4n.Kernel.Architecture.AArch64.currentCoreIndex
   | `SeLe4n.Kernel.Architecture.AArch64.readInstructionSetAttributes0
+  | `SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
   | `SeLe4n.Kernel.Architecture.AArch64.dsbIsh | `SeLe4n.Kernel.Architecture.AArch64.dsbOsh
   | `SeLe4n.Kernel.Architecture.AArch64.isb
   | `SeLe4n.Kernel.Architecture.AArch64.tlbiVmalle1is
