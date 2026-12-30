@@ -321,14 +321,16 @@ private def withReadOnlyBuffer (st : SystemState) (tid : SeLe4n.ThreadId) : Syst
     | .ok ((), st') => st'
     | .error _ => st
 
-/-- The thread's `FaultIP` register as the HAL's exception entry writes it
-(`ELR`), which the fault record reads (WS-SX SX74.1). -/
-private def enteredAt (st : SystemState) (tid : SeLe4n.ThreadId) (elr : UInt64) : SystemState :=
+/-- The thread's `FaultIP` and `SPSR_EL1` registers as the HAL's exception
+entry writes them (`ELR`, `SPSR`), which the fault record reads (WS-SX SX74.1). -/
+private def enteredAt (st : SystemState) (tid : SeLe4n.ThreadId) (elr : UInt64)
+    (spsr : UInt64 := 0x3C0) : SystemState :=
   match st.getTcb? tid with
   | none => st
   | some t =>
     match storeObject tid.toObjId
-        (.tcb { t with registerContext := { t.registerContext with faultIp := elr } }) st with
+        (.tcb { t with registerContext :=
+          { t.registerContext with faultIp := elr, pstate := spsr } }) st with
     | .ok ((), st') => st'
     | .error _ => st
 
@@ -2799,6 +2801,22 @@ private def runCancelledFaultChecks : IO Unit := do
         (savedPcOf stRet faulter == savedPcOf stR faulter &&
           ((stRet.getTcb? faulter).map (·.registerContext) ==
             (stR.getTcb? faulter).map (·.registerContext)))
+      -- PR #1318 review: the fault record reads the thread's registers, as
+      -- seL4's does, so a register written while the fault is pending
+      -- (`WriteRegisters`) is the one the record, its handler's message and a
+      -- resume see; a copy taken at the fault replayed the old `x0`-`x7`.
+      let written : UInt64 := 0xABCD_0123
+      let stW := d.afterFault.updateTcb faulter fun t =>
+        { t with registerContext := { t.registerContext with x0 := written, x7 := written + 7 } }
+      assertBool "a register written while the fault is pending is the record's"
+        ((pendingFaultOf stW faulter).map (fun tf => (tf.context.x0, tf.context.x7)) ==
+          some (written, written + 7))
+      let stWR := retirePendingFaultForResume stW faulter
+      assertBool "a resume keeps the written registers and restarts at FaultIP"
+        (pendingFaultOf stWR faulter == none &&
+          (stWR.getTcb? faulter).map (fun t => (t.registerContext.x0, t.registerContext.x7,
+            t.registerContext.pc == t.registerContext.faultIp)) ==
+            some (written, written + 7, true))
 
 /-- seL4's `cancelAllIPC` restarts a waiter only if it carries no fault
 (`restart_thread_if_no_fault`): a thread blocked sending its fault message is

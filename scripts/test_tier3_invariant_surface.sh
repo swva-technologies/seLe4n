@@ -9810,7 +9810,9 @@ run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(T
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[35] = frame.fault_ip;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[36] = frame.tpidrro_el0;' rust/sele4n-hal/src/trap.rs
-run_check "INVARIANT" rg -n -F -- 'frame.fault_ip = frame.elr_el1.wrapping_sub(4);' rust/sele4n-hal/src/trap.rs
+# The rewind precedes the frame's publication in the synchronous handler, so a
+# core that stalls this one never reads the unrewound FaultIP (PR #1318 review).
+run_check "INVARIANT" rg -n -U -P 'fn handle_synchronous_exception\(frame: &mut TrapFrame\) \{(?:(?!\bfn\b|InFlightFrame::publish)[\s\S])*?frame\.fault_ip = frame\.elr_el1\.wrapping_sub\(4\);(?:(?!\bfn\b)[\s\S])*?InFlightFrame::publish\(frame\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -F -- 'words[34] = frame.tpidr_el0;' rust/sele4n-hal/src/trap.rs
