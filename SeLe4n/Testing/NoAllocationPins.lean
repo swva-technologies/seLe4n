@@ -22,7 +22,6 @@ namespace SeLe4n.Testing.NoAllocationPins
 def pins : Array (String × String × Nat) := #[
   ("bignum", "SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),
-  ("fresh", "SeLe4n.Kernel.CarveRequest.objectPageW", 3),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeCold", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1)
 ]

@@ -46,6 +46,16 @@ open SeLe4n.Platform.FFI
 /-- The allocation exerciser's Raspberry Pi 5 deployment. -/
 structure RPi5ExerciserPlatform where
 
+/-- **WS-UC UC10: the exerciser's unoccupied device window on the Raspberry
+    Pi 5**, four pages at `0x10_7F00_0000` (bus address `0x7F00_0000`), inside
+    the SoC window the memory map declares (`socPeripheralBase`, 64 MiB from
+    `0x10_7C00_0000`).  Raspberry Pi's device trees for the BCM2712
+    (`arch/arm64/boot/dts/broadcom/bcm2712.dtsi`, `bcm2712-ds.dtsi`,
+    `bcm2712-rpi.dtsi`, `bcm2712-rpi-5-b.dts`, branch `rpi-6.12.y`) place no
+    register block between the one at bus `0x7E00_0000` (`0x100` bytes) and
+    the GIC-400's at `0x7FFF_9000`. -/
+def rpi5ExerciserDeviceWindow : Nat := 0x10_7F00_0000
+
 /-- The exerciser's binding: the RPi5 binding with the exerciser's labeling
     and its root server
     (`Exerciser.rootServer`, WS-SX SX5.1) over the RAM the boot maps for the
@@ -58,6 +68,8 @@ instance rpi5ExerciserPlatformBinding : PlatformBinding RPi5ExerciserPlatform :=
     name := "Raspberry Pi 5 allocation exerciser (BCM2712 / ARM64)"
     deploymentLabeling := Exerciser.deploymentLabeling
     rootServerFor := fun board => Exerciser.rootServer (rpi5BootRamExtensions (rpi5VariantFor board))
+    memoryPartitionsFor := fun mc => withConsolePartition (Exerciser.deviceRegion rpi5ExerciserDeviceWindow)
+      ((consoleKeptBinding RPi5Platform : PlatformBinding (ConsoleKept RPi5Platform)).memoryPartitionsFor mc)
     labelingConstant := confinedObjIdRanges_labelingConstant
       (b := Exerciser.upperDomainBase) (fun _ => rfl) (fun _ => rfl) (by decide) (by decide)
     witnessesOffBootVSpaceRoot := by decide }
@@ -71,7 +83,7 @@ theorem rpi5Exerciser_boundary :
 /-- The exerciser's initial objects on a board bound to `v`: over the
     extensions the boot maps for it. -/
 def rpi5ExerciserInitialObjectsFor (v : BCM2712Config) : List ObjectEntry :=
-  Exerciser.initialObjects rpi5BootTablePage (rpi5BootRamExtensions v)
+  Exerciser.initialObjects rpi5BootTablePage (rpi5BootRamExtensions v) rpi5ExerciserDeviceWindow
 
 /-- The configuration the exerciser's boot checks on a board bound to `v`. -/
 def rpi5ExerciserBoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
@@ -80,8 +92,9 @@ def rpi5ExerciserBoundPlatformConfigAt (v : BCM2712Config) : PlatformConfig :=
     bootVSpaceRoot := PlatformBinding.bootVSpaceRoot (platform := RPi5ExerciserPlatform)
     initialThreads := PlatformBinding.initialThreads (platform := RPi5ExerciserPlatform)
     objIdRanges := PlatformBinding.objIdRanges (platform := RPi5ExerciserPlatform)
-    memoryPartitions := withConsolePartition rpi5ConsolePage
-      (confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v)))
+    memoryPartitions := withConsolePartition (Exerciser.deviceRegion rpi5ExerciserDeviceWindow)
+      (withConsolePartition rpi5ConsolePage
+        (confinedMemoryPartitions (untypedExtentsOf (rpi5BootRamExtensions v))))
     rootServer := Exerciser.rootServer (rpi5BootRamExtensions v) }
 
 /-- **The configuration the exerciser measures on**: rpi5_machine's `raspi5b`
@@ -171,8 +184,9 @@ theorem rpi5Exerciser_bound_interruptLineCount (board : SeLe4n.MachineConfig) :
 /-- On the measured board the boot maps one extension, the first gigabyte's
     part from the kernel's extent's end to the top the firmware reports, so the
     root task's untypeds — the boot domain's, then the untrusted domain's
-    (WS-SX SX53.1) — run from the kernel's extent's end to the root server's
-    four pages, which end at the region map's base
+    (WS-SX SX53.1) — run from the kernel's extent's end to the record table
+    (WS-UC UC10), which ends at the root server's four pages, which end at the
+    region map's base
     (`Exerciser.rootTaskUntyped_below_rootServer`), and no further untyped is
     made. -/
 theorem rpi5ExerciserMeasured_extensions :
@@ -189,7 +203,8 @@ theorem rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer :
       (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionBase.toNat ∧
     (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionBase.toNat +
         (Exerciser.upperUntyped (rpi5BootRamExtensions rpi5ExerciserMeasuredVariant)).regionSize =
-      rootServerBaseOf e ∧
+      recordTableBaseOf e ∧
+    recordTableBaseOf e + recordTableReserveBytes = rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   rw [rpi5ExerciserMeasured_extensions]
   exact Exerciser.rootTaskUntyped_below_rootServer _ (by decide) (by decide)

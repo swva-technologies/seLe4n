@@ -583,8 +583,10 @@ st.objects.capacity`): `storeObjectImpl`'s branches, each writing the object
 table without growing it (a present id through `storeObjectPresent`), so a
 carve, which holds the slot from its admission
 (`CarveRequest.heapAdmitted`'s `fits`), reaches no growing write
-(`storedState_eq_room`). -/
-@[inline] def storedStateRoom (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
+(`storedState_eq_room`).  Since WS-UC UC10.3 no compiled carve stores a
+built object through it: every carve stores the cell its builder made
+(`storedCellStateRoom`), and this is the form the proofs read. -/
+noncomputable def storedStateRoom (id : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState)
     (_h : id.val < st.objects.capacity) : SystemState :=
   if storeLeavesIndexAndTypes st id obj.objectType then withObjectWritten st id obj
   else if hF : storeIsFresh st id then

@@ -493,15 +493,19 @@ def exportResultViolation (n : Name) (ty : Expr) : MetaM (Option String) :=
         every `@[export]` of this kernel returns `Unit` or a C scalar, inside `BaseIO` or \
         bare")
 
-/-- WS-UC UC9: **the one export whose result is a boxed object**, and the type it
+/-- WS-UC UC9: **the exports whose result is a boxed object**, and the type each
 must have.  `carvedRegionObject` is the region builder (`sele4n_carved_region_object`):
 the HAL calls it only from `sele4n_build_carved_object`, with its allocator
 confined to the object's range, and hands the object it returns straight back to
 the Lean code as `buildCarvedObject`'s result, so the HAL never discharges it.
-A closed list of one: any other boxed result, and this one at any other type,
-is refused. -/
+WS-UC UC10: `carvedObjectRecord` (`sele4n_carved_object_record`) is the same for a
+frame's or a child untyped's record, called from `sele4n_build_object_record`
+with its allocator confined to the child id's record place.  A closed list: any
+other boxed result, and these at any other type, is refused. -/
 def boxedResultExports : List (Name × Expr) :=
   [(``SeLe4n.Kernel.carvedRegionObject,
+    .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject [])),
+   (``SeLe4n.Kernel.carvedObjectRecord,
     .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject []))]
 
 /-- `exportResultViolation`, admitting the listed boxed export at its listed

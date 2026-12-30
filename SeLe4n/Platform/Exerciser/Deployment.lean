@@ -215,6 +215,19 @@ def rootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
     the boot domain's id range (`confinedObjIdRanges`), so each is a
     boot-domain untyped (WS-SX SX53.1). -/
 def extraUntypedIdBase : Nat := 0x7000
+/-- **WS-UC UC10: the exerciser's device untyped**, the boot domain's: an id
+    of the boot domain's range far above any the scenarios draw (the pools
+    draw their lowest free id first) and below the boot ASID pools' ids at the
+    range's top (`confinedBootAsidPoolId`), so every id a scenario reads back
+    is the one it read before this untyped was added. -/
+def deviceUntypedId : SeLe4n.ObjId := ⟨0x6000⟩
+
+/-- The device untyped's region as a memory region, of `deviceUntyped`'s
+    extent: what each board's exerciser binding adds to the boot domain's
+    memory (`withConsolePartition`), so the untyped is labelled
+    (`bootUntypedsLabelled`). -/
+def deviceRegion (base : Nat) : SeLe4n.MemoryRegion :=
+  { base := SeLe4n.PAddr.ofNat base, size := 0x4000, kind := .device }
 /-- The untrusted domain's initial TCB — the upper separation witness. -/
 def untrustedTcbId : SeLe4n.ObjId := (.ofNat (upperDomainBase))
 /-- Its CNode. -/
@@ -326,6 +339,23 @@ def rootServerFrameSlot : Nat := 32
     three but one, above every slot a scenario names. -/
 def extraUntypedSlotBase : Nat := 61
 
+/-- **WS-UC UC10**: the root CNode slot of the exerciser's device untyped: the
+    full retype window's last (`WINDOW_FIRST_SLOT + 25`), which the record
+    table's device scenarios use first; the full window's scenario deletes the
+    untyped's capability before it carves.  `rust/sele4n-hal/src/smp_exercisers.rs`
+    names it `DEVICE_UNTYPED_SLOT`. -/
+def deviceUntypedSlot : Nat := 62
+
+/-- **WS-UC UC10: the exerciser's device untyped**, four pages of device
+    memory at `base`, a window of the board's declared device region that no
+    device occupies (each board's exerciser binding names it and cites its
+    memory map).  Nothing maps it: the record table's device scenarios carve
+    frames and halves from it and reset it, so a carve or a reset that touched
+    a device untyped's memory — a clear, a cache clean — would fault or hang
+    there rather than pass. -/
+def deviceUntyped (base : Nat) : UntypedObject :=
+  { regionBase := SeLe4n.PAddr.ofNat base, regionSizeWord := 0x4000, isDevice := true }
+
 /-- **WS-SX SX53.1 (D87)**: the root CNode slot of the root task's
     untrusted-domain untyped: the top one, past the retype windows' slots
     (37 to 62).  `rust/sele4n-hal/src/smp_exercisers.rs` names it
@@ -351,7 +381,8 @@ def rootIpcBufferVAddr : Nat := 2 <<< 39
     (WS-SX SX53.1) the untrusted domain's untyped (`upperUntypedSlot`), and
     (WS-SX SX53.2 part 3) pool 0's capability (`asidPoolSlot`), and the
     capability to the pool the boot leaves empty (`emptyAsidPoolSlot`), and
-    (part 6) the ASID-control capability (`asidControlSlot`).  The
+    (part 6) the ASID-control capability (`asidControlSlot`), and (WS-UC
+    UC10) the device untyped (`deviceUntypedSlot`).  The
     boot adds the root server's four (`rootServerFrameSlot`). -/
 def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap rootTaskTcbId [.read, .write, .grant, .grantReply])
@@ -369,7 +400,9 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat emptyAsidPoolSlot, Capability.asidPoolOf emptyBootAsidPoolId)
   , (SeLe4n.Slot.ofNat asidControlSlot, Capability.asidControl)
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
-      rpi5InitialCap upperUntypedId [.read, .write, .retype]),
+      rpi5InitialCap upperUntypedId [.read, .write, .retype])
+  , (SeLe4n.Slot.ofNat deviceUntypedSlot,
+      rpi5InitialCap deviceUntypedId [.read, .write, .retype]),
     (auditSlot, Capability.auditTrailManage) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
@@ -509,9 +542,9 @@ def untrustedThread : TCB :=
 /-- **The exerciser's objects on a board beside its boot ASID pools**: whose
     boot table pool starts at `tablePage` and whose boot maps `extensions`
     outside the kernel's extent (`Platform.FFI.extendBootRamMap`'s
-    argument). -/
-@[inline] def configuredObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
-    List ObjectEntry :=
+    argument), and whose unoccupied device window starts at `deviceBase`. -/
+@[inline] def configuredObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat))
+    (deviceBase : Nat) : List ObjectEntry :=
   [ tcbEntry rootTaskTcbId (rootThread rootTaskTcbId)
   , cnodeEntry rootTaskCNodeId (rootTaskCNode extensions.tail.length)
   , vspaceEntry tablePage rootTaskVSpaceId (SeLe4n.ASID.ofNat 1) 0
@@ -524,30 +557,32 @@ def untrustedThread : TCB :=
   , tcbEntry untrustedTcbId untrustedThread
   , cnodeEntry untrustedCNodeId untrustedCNode
   , vspaceEntry tablePage untrustedVSpaceId SeLe4n.Platform.confinedUpperBootAsid 1
-  , untypedEntry upperUntypedId (upperUntyped extensions) ] ++
+  , untypedEntry upperUntypedId (upperUntyped extensions)
+  , untypedEntry deviceUntypedId (deviceUntyped deviceBase) ] ++
   (extraUntypeds extensions).map fun u => untypedEntry u.1 u.2
 
 /-- **The exerciser's initial objects on a board**: its objects and its boot
     ASID pools, each binding the address spaces of its slot
     (`withBootAsidPools`). -/
-@[inline] def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat)) :
-    List ObjectEntry :=
-  withBootAsidPools (configuredObjects tablePage extensions) bootAsidPools
+@[inline] def initialObjects (tablePage : Nat → SeLe4n.PAddr) (extensions : List (Nat × Nat))
+    (deviceBase : Nat) : List ObjectEntry :=
+  withBootAsidPools (configuredObjects tablePage extensions deviceBase) bootAsidPools
 
 /-- On a board whose boot maps one extension, the root task's untypeds run
-    from the extension's base to the root server's reservation, which ends at
-    the region map's base — the boot domain's first, then the untrusted domain's
-    from where that ends: the exerciser hands the root task the memory the
-    shipped deployment does, and none of the reservation's or the map's
-    pages. -/
+    from the extension's base to the record table (WS-UC UC10), which ends at
+    the root server's reservation, which ends at the region map's base — the
+    boot domain's first, then the untrusted domain's from where that ends: the
+    exerciser hands the root task the memory the shipped deployment does, and
+    none of the table's, the reservation's or the map's pages. -/
 theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
-    (h : rootServerReserveBytes ≤ untypedSizeOf e.2)
+    (h : rootServerReserveBytes + recordTableReserveBytes ≤ untypedSizeOf e.2)
     (hW : e.1 + e.2 < 2 ^ 64) :
     (rootTaskUntyped [e]).regionBase.toNat = e.1 ∧
     (rootTaskUntyped [e]).regionBase.toNat + (rootTaskUntyped [e]).regionSize =
       (upperUntyped [e]).regionBase.toNat ∧
     (upperUntyped [e]).regionBase.toNat + (upperUntyped [e]).regionSize =
-      rootServerBaseOf e ∧
+      recordTableBaseOf e ∧
+    recordTableBaseOf e + recordTableReserveBytes = rootServerBaseOf e ∧
     rootServerBaseOf e + rootServerReserveBytes = regionMapBaseOf e := by
   obtain ⟨b, s⟩ := e
   have hBase (b s : Nat) : (rpi5InitialUntyped b s).regionBase.toNat = b % 2 ^ 64 := rfl
@@ -565,25 +600,33 @@ theorem rootTaskUntyped_below_rootServer (e : Nat × Nat)
   -- the reservation's subtraction.
   have hB1 : (untypedExtentBelowRootServerOf (b, s)).1 = b := rfl
   have hM0 : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
-  have hS : (untypedExtentBelowRootServerOf (b, s)).2 = untypedSizeOf s - rootServerReserveBytes :=
-    rfl
+  have hS : (untypedExtentBelowRootServerOf (b, s)).2 =
+      untypedSizeOf s - rootServerReserveBytes - recordTableReserveBytes := rfl
   have hR : rootServerBaseOf (b, s) = b + untypedSizeOf s - rootServerReserveBytes := rfl
+  have hT : recordTableBaseOf (b, s) = rootServerBaseOf (b, s) - recordTableReserveBytes := rfl
   have hM : regionMapBaseOf (b, s) = b + untypedSizeOf s := rfl
-  have hB2 : b + (untypedExtentBelowRootServerOf (b, s)).2 = rootServerBaseOf (b, s) := by
-    rw [hS, hR]
+  have hB2 : b + (untypedExtentBelowRootServerOf (b, s)).2 = recordTableBaseOf (b, s) := by
+    rw [hS, hT, hR]
     generalize untypedSizeOf s = u at *
     generalize rootServerReserveBytes = r at *
+    generalize recordTableReserveBytes = t at *
+    omega
+  have hTR : recordTableBaseOf (b, s) + recordTableReserveBytes = rootServerBaseOf (b, s) := by
+    rw [hT, hR]
+    generalize untypedSizeOf s = u at *
+    generalize rootServerReserveBytes = r at *
+    generalize recordTableReserveBytes = t at *
     omega
   have hRM : rootServerBaseOf (b, s) + rootServerReserveBytes = regionMapBaseOf (b, s) := by
     rw [hR, hM]
     generalize untypedSizeOf s = u at *
     generalize rootServerReserveBytes = r at *
     omega
-  clear hS hR hM
+  clear hS hR hM hT
   generalize lowerLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = lo at *
   generalize upperLabelPartOf (untypedExtentBelowRootServerOf (b, s)) = up at *
   generalize untypedExtentBelowRootServerOf (b, s) = u at *
-  refine ⟨by omega, by omega, by omega, hRM⟩
+  refine ⟨by omega, by omega, by omega, hTR, hRM⟩
 
 /-- The root task's IPC buffer is page aligned, canonical, and under a level-0
     entry of its own: not the scenarios' window (level-0 index 1). -/

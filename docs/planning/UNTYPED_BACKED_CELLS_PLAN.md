@@ -105,7 +105,7 @@ Each fact is stated once, here, and the rows cite it by its letter.
 ## 3. Decisions
 
 - **D1. Where the records of page kinds live.** *Decided by the owner
-  (2026-12-26).* A frame's or a child untyped's range is user memory, so its
+  (2026-12-26); amended by the owner on 2026-12-29 (Eastern).* A frame's or a child untyped's range is user memory, so its
   record (64 B today) cannot live in it. A page table's and a VSpace root's
   records are larger than their 4 KiB objects: each holds an 8 KiB entry array
   (`TableEntries`, 512 entries of a descriptor and a second word), and the
@@ -119,12 +119,20 @@ Each fact is stated once, here, and the rows cite it by its letter.
   the descriptor array never shared (a copy would leave the hardware on the
   old page), proved by the copy-if-shared uniqueness analysis and checked at
   run time by the array's address equalling the table's page. **Frame and
-  child-untyped records go in a metadata page per untyped**, carved from the
-  untyped's free index on the first such carve and modelled in Lean, so
-  `canAllocate` charges it. Device untypeds have no RAM to hold one, so their
-  frame records come from a **fixed boot pool** with a Lean-visible count. The
-  alternative not taken kept the tables at seL4's 4 KiB in the ABI and put
-  every page-kind record in per-untyped metadata ranges.
+  child-untyped records go in one record table reserved at boot** (the
+  amendment): one place of `recordPlaceBytes` (64 B) per object id,
+  `maxObjects` places and a state word each, reserved below the root server as
+  the region map is (D4), its size derived from those two figures and nothing
+  else. RAM and device untypeds are served alike, and no byte of an untyped
+  holds a record, so seL4's exact fills hold: a 4 KiB untyped retypes into one
+  frame, a `2^n` untyped into two halves, which Odo's grant specification
+  relies on. The decision of 2026-12-26 put the records in a metadata page per
+  untyped, carved from its free index, with a boot pool for device untypeds;
+  that page broke both fills wherever it sat, and it is withdrawn. The table
+  costs `maxObjects` × 64 B whatever the untypeds hold; UC13 measures packing
+  the two records into words, which would shrink it. The alternative not taken
+  kept the tables at seL4's 4 KiB in the ABI and put every page-kind record in
+  per-untyped metadata ranges.
 - **D2. A reset or a zero over live cells.** *Default taken.* The rows make
   this unreachable by construction: own cells only (UC4), no store structure in
   a window (UC6), and only the object's own construction inside the context
@@ -451,24 +459,42 @@ either order; each consumes only UC8.1.
     walks, page aligned; the allocator's bump stops before it. The table's
     descriptor stores leave the physical-write ledger. An ASID pool is carved
     into its own range.
-  - A frame's and a child untyped's record, their store slots and their entry
-    cells are built in the untyped's metadata page, carved from the free index
-    when the first such carve needs it and held in the model, so
-    `canAllocate` charges it. A device untyped's frame records come from the
-    boot pool.
+  - A frame's and a child untyped's record is built in the record table's
+    place for the child's id (`buildObjectRecord`,
+    `rust/sele4n-hal/src/record_table.rs`), from RAM and device untypeds
+    alike. Boot reserves the table (`maxObjects` × `recordPlaceBytes`, plus a
+    state word per place) and hands the HAL both sizes, which it refuses if
+    they differ from its own. The record takes no byte of the untyped, so
+    `canAllocate` is unchanged.
 - **Census.** Leaves: `untypedNextPageTableW` (1), `untypedNextVSpaceRootW` (1),
   `TableEntries.zeroBytes` (1) and `CarveRequest.objectW`'s seven page-kind and
   untyped sites (`KernelObject.frame`, `.pageTable`, `.vspaceRoot`,
   `.asidPool`, `.untyped`, `FrameObject.mk`, `AsidPool.mk`; measured at
   `v0.38.13`, UC9 takes the other eight).
-- **Boundary.** The carve that fills the metadata page's last slot succeeds;
-  the next carves a new metadata page or, with no room for one, is refused with
-  `untypedRegionExhausted`. The boot pool's last record succeeds and the next
-  is refused the same way. A metadata page returns only at the reset.
+- **Boundary.** The carve that fills an untyped exactly succeeds (a 4 KiB
+  untyped into one frame, a 16 KiB untyped into four frames, a `2^n` untyped
+  into two halves) and the next is refused with `untypedRegionExhausted`, from
+  RAM and from a device untyped, and again after the untyped's reset. A place
+  is begun only for an id no object holds (`windowObjId_recordPlace_fresh`:
+  a window's ids and every pool's free ids name no object); the HAL's live
+  bit halts a second begin of a live place, tested by a planted double use.
 - **Acceptance.**
   - Frame, page-table, VSpace-root, ASID-pool and child-untyped carves, from
     RAM and device untypeds, read 0 from the kernel heap; their region
     readings equal their pins.
+  - **Every object fits where it is built, checked at build time**
+    (`SeLe4n/Testing/CarveFit.lean`): it runs the compiled IR of the record
+    builder and of the range builder for every kind built in its own range
+    (thread, endpoint, notification, reply, scheduling context, CNode at
+    every radix, page table, VSpace root, ASID pool), counts every cell the
+    runtime would allocate, and fails when a record passes its place or the
+    range header plus the cells pass the kind's range. Tested by planted
+    objects one word too large, a thread among them.
+  - The record and device fill scenarios (exerciser image only; the device
+    untyped covers a window the board's memory map leaves empty) each run
+    twice, around a reset. A device carve touches no memory, neither zeroing
+    nor cache maintenance, so reaching the end of the device fill over an
+    unpopulated window is the evidence.
   - **The descriptor array is never shared**: a proof that every write to a
     table's descriptor array reaches it unshared, so the compiler's
     copy-if-shared branch never runs on it, and the census reports no
@@ -525,6 +551,35 @@ either order; each consumes only UC8.1.
   index row, `docs/agent_guide/WORKSTREAM_CONTEXT.md`), and the refresh of
   every not-yet-started plan, in this row or the very next PR.
 
+### UC13 — Frame and untyped records as words (D1)
+
+- **Order.** After the 32-bit id sweep (UC8.3) and the file layout move,
+  and before `maxObjects` is ever raised: the table's cost grows with
+  `maxObjects`, and the sweep and the move each rewrite the readers this row
+  rewrites.
+- **Work.** A frame's and a child untyped's record become two or three words
+  in a word array of the store, indexed by id, in place of a 64 B place in the
+  record table; every reader and writer of the two kinds moves to word
+  accessors through `@[csimp]` equalities, and the record table and its boot
+  reservation go.
+- **Measured at UC10.3** (to be measured again at this row's start):
+  about 300 compiled definitions in about 60 files would need a fast form,
+  85 definitions in 38 files reading frames, 110 in 38 reading untypeds, and
+  113 in 44 generic readers (`getObject?` callers that match on any kind),
+  against 283, 333 and 479 theorems. **The generic readers are the catch**:
+  each answers a frame or an untyped today from one `KernelObject`, so each
+  needs a word case and a proof that it agrees. What carries over unchanged:
+  the record extern's single entry point, the freshness theorem
+  (`windowObjId_recordPlace_fresh`, which is about ids, not places), the
+  exerciser's fill scenarios and the fit check.
+- **Exit test before the work.** Remeasure the counts above, then prototype
+  the VSpace map's reader of a frame on words, with its proofs, and price the
+  row from that prototype. If it costs more than the table's memory is worth
+  at the `maxObjects` then planned, the row closes with the table kept.
+- **Acceptance.** No record table, no boot reservation for it, and every
+  UC10 fill scenario still passes; if UC12 closes first, this row becomes the
+  debt index's entry with this text.
+
 ## 6. Sizes and census rows at `v0.37.202`
 
 **Per kind.** Cells and bytes are `carve_cells` (F3), measured in the kernel
@@ -541,11 +596,14 @@ sizes are its AArch64 MCS object sizes, to be re-read from its source at UC7.
 | TCB | 8 / 1872 | 2048 | 2048 | 2048 |
 | scheduling context (size 7) | 3 / 312 | 128 | 512 | 128 minimum |
 | CNode, radix 2 | 6 / 728 | 128 | 1024 (256 B a slot) | 128 (32 B a slot) |
-| frame | 3 / 64 | 4096 | 4096 + record in the metadata page | 4096 |
+| frame | 3 / 64 | 4096 | 4096; record in its id's table place | 4096 |
 | page table | 4 / 12376 | 4096 | 16384 | 4096 |
 | VSpace root | 4 / 12352 | 4096 | 16384 | 4096 |
 | ASID pool | 4 / 8248 | 4096 | 8192 | 4096 |
-| child untyped (size 12) | 3 / 64 | 4096 | 4096 + record in the metadata page | 4096 |
+| child untyped (size 12) | 3 / 64 | 4096 | 4096; record in its id's table place | 4096 |
+
+The record table is `maxObjects` × 64 B plus a two-byte state word per place
+(4 MiB and 128 KiB at 65536 ids), reserved at boot whatever the untypeds hold.
 
 A CNode slot is 144 B of arrays (a capability's eight words, its link words
 and its occupancy), which is what makes the slot 256 B charged; shrinking the

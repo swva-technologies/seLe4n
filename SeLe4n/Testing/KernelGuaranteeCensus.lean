@@ -2645,6 +2645,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedRetypePerformCode_eq,
   ``SeLe4n.Kernel.untypedRetypeRefusalCode_eq,
   ``SeLe4n.Kernel.untypedRetypeWindow_admitsEveryCarve,
+  ``SeLe4n.Kernel.windowObjId_recordPlace_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_notIrqNode,
   ``SeLe4n.Kernel.untypedStage_ok_aligned,
@@ -3112,6 +3113,7 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.readCStringChecked_rejects_oob,
   ``SeLe4n.Platform.regionMap_clear_of_untyped,
   ``SeLe4n.Platform.regionMap_fits_reserve,
+  ``SeLe4n.Platform.recordTable_fits_reserve,
   ``SeLe4n.Platform.untypedSizeOf_tiles]
 
 /-- Model and machine: the object store, its tables and the machine state. -/

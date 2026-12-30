@@ -123,7 +123,7 @@ sending this core's allocations to an object's untyped range around one
 `@[export]`ed builder, which builds the object's cells there.  A call to one is
 a `regionCell` site.  The builder each one runs is read off its Lean body
 (`regionBuilderOf`), never listed. -/
-def regionExterns : List Name := [`SeLe4n.Kernel.buildCarvedObject]
+def regionExterns : List Name := [`SeLe4n.Kernel.buildCarvedObject, `SeLe4n.Kernel.buildObjectRecord]
 
 /-- The callees whose code the IR does not carry, classified by the classes of
 site a call can make: `some []` allocates nothing, `none` is not classified

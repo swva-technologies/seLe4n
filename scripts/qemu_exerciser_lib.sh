@@ -441,9 +441,13 @@ for driver in drivers:
         # untyped (`carvesIntoRange`), so a carve of one takes no heap cell:
         # its pins above are the cells its range holds once built, read apart
         # from the heap (`built in range`), and its heap pin is zero.  WS-UC
-        # UC10: so are a page table, a VSpace root and an ASID pool.
+        # UC10: so are a page table, a VSpace root and an ASID pool; and a
+        # frame's and a child untyped's record, built in the place the boot
+        # record table keeps for its id (decision D1, amended), so a carve of
+        # one takes no heap cell and no byte of its untyped either.
         region_kinds = {"endpoint/0", "notification/0", "reply/0", "tcb/0", "sched-context/9", "cnode/2",
-                        "page-table/0", "vspace-root/0", "asid-pool/0"}
+                        "page-table/0", "vspace-root/0", "asid-pool/0", "frame/0",
+                        "untyped/12", "untyped/13", "untyped/14", "untyped/17"}
         # The scenario set is pinned: a round trip renamed or dropped from
         # the exerciser (smp_exercisers.rs) must change this set too, so the
         # evidence cannot disappear while the gate stays green.
@@ -1285,6 +1289,28 @@ for driver in drivers:
             # refused RangeError(1, 26), three endpoints in one retype read as
             # three endpoints' cells, and a full window of 26; each carved
             # slot's capability deleted, leaving the untyped childless.
+            # WS-UC UC10: the record table's fills, from a four-page RAM untyped and
+            # from the exerciser's device untyped (smp_exercisers.rs
+            # `record_fill_steps`), then the device untyped's delete.
+            "record-fill-untyped", "record-fill-untyped-delete", "device-untyped-delete",
+            "record-fill-four-frames", "record-fill-fifth-frame-refused", "record-fill-frame-delete-0",
+            "record-fill-frame-delete-1", "record-fill-frame-delete-2", "record-fill-frame-delete-3",
+            "record-fill-four-frames-after-reset", "record-fill-frame-again-delete-0", "record-fill-frame-again-delete-1",
+            "record-fill-frame-again-delete-2", "record-fill-frame-again-delete-3", "record-fill-halves",
+            "record-fill-quarters", "record-fill-quarter-one-frame", "record-fill-quarter-second-frame-refused",
+            "record-fill-quarter-frame-delete", "record-fill-quarter-one-frame-after-reset", "record-fill-quarter-frame-again-delete",
+            "record-fill-quarter-delete-0", "record-fill-quarter-delete-1", "record-fill-half-delete-0",
+            "record-fill-half-delete-1", "record-fill-halves-after-reset", "record-fill-third-half-refused",
+            "record-fill-half-again-delete-0", "record-fill-half-again-delete-1",
+            "device-fill-four-frames", "device-fill-fifth-frame-refused", "device-fill-frame-delete-0",
+            "device-fill-frame-delete-1", "device-fill-frame-delete-2", "device-fill-frame-delete-3",
+            "device-fill-four-frames-after-reset", "device-fill-frame-again-delete-0", "device-fill-frame-again-delete-1",
+            "device-fill-frame-again-delete-2", "device-fill-frame-again-delete-3", "device-fill-halves",
+            "device-fill-quarters", "device-fill-quarter-one-frame", "device-fill-quarter-second-frame-refused",
+            "device-fill-quarter-frame-delete", "device-fill-quarter-one-frame-after-reset", "device-fill-quarter-frame-again-delete",
+            "device-fill-quarter-delete-0", "device-fill-quarter-delete-1", "device-fill-half-delete-0",
+            "device-fill-half-delete-1", "device-fill-halves-after-reset", "device-fill-third-half-refused",
+            "device-fill-half-again-delete-0", "device-fill-half-again-delete-1",
             "untyped-retype-window-over-limit", "untyped-retype-window-three",
             "window-three-delete-0", "window-three-delete-1", "window-three-delete-2",
             "untyped-retype-window-full",
