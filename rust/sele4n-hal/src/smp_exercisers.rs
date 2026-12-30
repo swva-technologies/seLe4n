@@ -24148,7 +24148,8 @@ fn heap_allocations_trap(trip: &TrapTrip, which: &str) -> Option<bool> {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
-        fault_ip: 0,
+        // `save_context` writes `ELR` as the restart PC (seL4's `FaultIP`).
+        fault_ip: trip.elr,
         tpidrro_el0: 0,
         reserved: 0,
     };
@@ -24217,7 +24218,8 @@ fn unmeasured_trap(trip: &TrapTrip) {
         esr_el1: trip.esr,
         far_el1: trip.far,
         tpidr_el0: 0,
-        fault_ip: 0,
+        // `save_context` writes `ELR` as the restart PC (seL4's `FaultIP`).
+        fault_ip: trip.elr,
         tpidrro_el0: 0,
         reserved: 0,
     };
