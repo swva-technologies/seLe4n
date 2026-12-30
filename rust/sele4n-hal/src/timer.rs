@@ -346,7 +346,7 @@ pub fn get_tick_count() -> u64 {
 ///    `lean_per_core_timer_tick(core_id)` (the Lean kernel reads core `core_id`'s
 ///    scheduler slots, advances its budget accounting, processes CBS, runs the
 ///    SM5.D.6 domain transition, and emits any cross-core `.reschedule` SGIs the
-///    replenishment wakes produce — the pure `perCoreTimerTickStep` composition).
+///    replenishment wakes produce — the pure `perCoreTimerTickTimeoutStep` composition).
 ///    Gated on `feature = "hw_target"` AND on this core's Lean-runtime
 ///    readiness ([`crate::lean_ready::lean_ready`]): on the host the call is
 ///    omitted (no kernel image is linked), and on hardware a core that SM10.1's
@@ -362,7 +362,7 @@ pub fn get_tick_count() -> u64 {
 /// entry (`perCoreTimerTickEntry`) calls **iff the committed step advanced
 /// the model clock** — the flag it branches on is definitionally the
 /// committed state's `machine.timer` delta
-/// (`perCoreTimerTickStepWithClockAdvance_flag_def`), computed inside the
+/// (`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`), computed inside the
 /// same atomic commit, under the kernel-entry lock this ISR holds around the
 /// Lean call.  The pairing is therefore exact on every arm: a pre-readiness
 /// tick runs no entry (neither clock moves — no offset can accumulate before

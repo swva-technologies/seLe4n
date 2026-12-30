@@ -179,13 +179,10 @@ theorem entryTailAt_cleared_holdsOnlyCurrentOn (M : SystemState) (coreId : UInt6
   SystemState.holdsOnlyCurrentOn_of_frame rfl rfl (entryTailAt_holdsOnlyCurrentOn M coreId c hc)
 
 /-- **The timer entry leaves its core holding only its current thread.** -/
-theorem perCoreTimerTickEntryState_holdsOnlyCurrentOn (coreId : UInt64) (c : CoreId)
-    (hc : Concurrency.coreIdOfUInt64? coreId = some c)
+theorem perCoreTimerTickEntryState_holdsOnlyCurrentOn (lctx : LabelingContext) (coreId : UInt64)
+    (c : CoreId) (hc : Concurrency.coreIdOfUInt64? coreId = some c)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).holdsOnlyCurrentOn c :=
+    (timerEntryState lctx coreId frame st).holdsOnlyCurrentOn c :=
   entryTailAt_cleared_holdsOnlyCurrentOn _ coreId c hc
 
 /-- **The reschedule entry leaves its core holding only its current thread** —

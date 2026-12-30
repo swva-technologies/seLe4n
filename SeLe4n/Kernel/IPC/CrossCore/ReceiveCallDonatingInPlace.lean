@@ -77,6 +77,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallDonatesInPlace st endpointId receiver s sTcb rid = true)
+    (hLT : sTcb.lendsOnTake = true)
     (hS : BlockedSenderShort st endpointId s sTcb len) :
     endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
@@ -200,6 +201,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
   have hCall : rendezvousDequeuedCall T s = true := by
     unfold rendezvousDequeuedCall
     simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+    exact (receiveCallTakeState_lendsOnTake (t := sTcb) hT' hx (by assumption)).trans hLT
   obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp
     ((SeLe4n.ThreadId.toValid?_isSome_iff s).mpr hSRes)
   obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
@@ -280,6 +282,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
+    (hLT : sTcb.lendsOnTake = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hS : BlockedSenderShort st endpointId s sTcb len)
@@ -330,6 +333,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     have hCall : rendezvousDequeuedCall T d0 = true := by
       unfold rendezvousDequeuedCall
       simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+      exact (receiveCallTakeState_lendsOnTake (t := sTcb) hTdef hx (by assumption)).trans hLT
     have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
       rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
       simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
@@ -462,6 +466,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
+    (hLT : sTcb.lendsOnTake = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = false)
@@ -521,6 +526,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     have hCall : rendezvousDequeuedCall T d0 = true := by
       unfold rendezvousDequeuedCall
       simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+      exact (receiveCallTakeState_lendsOnTake (t := sTcb) hTdef hx (by assumption)).trans hLT
     have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
       rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
       simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,
@@ -577,6 +583,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
+    (hLT : sTcb.lendsOnTake = true)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
@@ -629,6 +636,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     have hCall : rendezvousDequeuedCall T d0 = true := by
       unfold rendezvousDequeuedCall
       simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+      exact (receiveCallTakeState_lendsOnTake (t := sTcb) hTdef hx (by assumption)).trans hLT
     have hDonId : callDonationSchedContext? T d0 receiver = some ⟨sTcb.scBindingScCode⟩ := by
       rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
       simp only [lookupTcb, hRRes, hSRes, Bool.false_eq_true, ↓reduceIte, hRTo, hTs,

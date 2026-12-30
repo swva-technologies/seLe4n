@@ -38,8 +38,8 @@ The three conjuncts decompose by difficulty:
 
 ## Build reachability
 
-Production since **WS-LS LS2.2**: `timerTickBracket`'s coverage field
-(`SchedLockBracket.lean`) consumes `perCoreTimerTickStep_coversWrites`, whose
+Production since **WS-LS LS2.2**: `timerTickTimeoutBracket`'s coverage field
+(`SchedLockBracket.lean`) consumes `perCoreTimerTickTimeoutStep_coversWrites`, whose
 replenish clause chains through this module, so the module sits in the
 production closure.  The SM5.I per-core run loop is the runtime exerciser; the
 theorems here are the formal preservation guarantee.
@@ -363,23 +363,6 @@ theorem scheduleEffectiveOnCore_machine_timer (st : SystemState) (c : CoreId)
           simp [restoreIncomingContextOnCore_machine_timer, saveOutgoingContextOnCore_machine]
         · simp at hStep
 
-/-- WS-SM SM5.I (machine substrate): the **live per-core timer tick** leaves the
-machine **timer** unchanged — it reads `now := machine.timer` but never advances the
-global timer (prepared + budget tick fully preserve the machine; a preempting
-`scheduleEffectiveOnCore` changes only `machine.regs`). -/
-theorem timerTickOnCore_machine_timer_eq (st : SystemState) (c : CoreId) :
-    (timerTickOnCore st c).machine.timer = st.machine.timer := by
-  refine timerTickOnCore_of (P := fun s => s.machine.timer = st.machine.timer) st c
-    (by show (timerTickOnCorePrepared st c).machine.timer = _; rw [timerTickOnCorePrepared_machine_eq]) ?_ ?_ ?_
-  · intro s hs
-    rw [handleRescheduleSgiOnCore_machine_timer s c _ (handleRescheduleSgiOnCore_eq_state s c)]
-    exact hs
-  · intro s hs
-    rw [scheduleEffectiveOnCore_machine_timer s c _ (scheduleEffectiveOnCore_eq_state s c)]
-    exact hs
-  · intro tid tcb hTcb st3 b hb
-    rw [timerTickBudgetOnCore_machine _ c _ _ _ _ hb, timerTickOnCorePrepared_machine_eq]
-
 -- ============================================================================
 -- §3  Pipeline-order preservation (every pending replenishment stays in the
 --     future).  `popDue` only *removes* entries, so a pre-tick future-ordered
@@ -640,7 +623,7 @@ theorem timerTickOnCore_preserves_replenishmentPipelineOrderOnCore (st : SystemS
 --     (`tickClockedState_bootCore_replenish_ge`);
 --   * each core's own committed step *re-establishes* the strict form on its
 --     own queue at the current clock
---     (`perCoreTimerTickStep_establishes_replenishmentPipelineOrderOnCore_self`,
+--     (`perCoreTimerTickTimeoutStep_establishes_replenishmentPipelineOrderOnCore_self`,
 --     via `popDue`'s prefix-drain under sortedness).
 --
 -- Together: strict pipeline order is a per-core property holding from a
@@ -839,7 +822,7 @@ identity, the boundary composes the queue-framing `switchDomainOnCore` with the
 queue-framing `scheduleEffectiveOnCore`, and the non-boundary arm writes one
 domain-time slot.
 
-Consumed by `perCoreTimerTickStep_replenishQueueOnCore_ne` (RR7.39), which is the
+Consumed by `perCoreTimerTickTimeoutStep_replenishQueueOnCore_ne` (RR7.39), which is the
 last link in "the tick writes only its own core's replenish queue" — the fact the
 tick's declared footprint asserts when it names `replenishQueue ⟨c⟩` alone. -/
 theorem scheduleDomainOnCore_replenishQueueOnCore (st : SystemState) (c : CoreId)
@@ -917,30 +900,5 @@ theorem timerTickOnCore_establishes_replenishmentPipelineOrderOnCore_self
   · intro tid tcb hTcb st3 b _ hb
     exact timerTickBudgetOnCore_preserves_replenishmentPipelineOrderOnCore _ c _ _ _ _ c
       hPrepSelf hInvP hb
-
-/-- WS-SM (PR #880 round 4, the drain guarantee): a core's **committed run-loop
-step** re-establishes strict pipeline order on its own queue — the release
-queues travel across the clock advance (scheduler and store untouched), the
-tick drains the due refills at the advanced clock, and the domain tick
-preserves the result.  Instantiated at a remote core's own next PPI, this is
-exactly what closes the due-now window `tickClockedState_bootCore_replenish_ge`
-bounds. -/
-theorem perCoreTimerTickStep_establishes_replenishmentPipelineOrderOnCore_self
-    (st : SystemState) (coreId : UInt64) (h : coreId.toNat < numCores)
-    (hRef : st.releaseQueueRefined) (hInv : st.objects.invExt)
-    (hValid : replenishQueueValidOnCore st ⟨coreId.toNat, h⟩) :
-    replenishmentPipelineOrderOnCore (perCoreTimerTickStep st coreId).1 ⟨coreId.toNat, h⟩ := by
-  rw [perCoreTimerTickStep_valid_core st coreId h]
-  have hA : SystemState.releaseStateAgree (tickClockedState st ⟨coreId.toNat, h⟩) st :=
-    .of_objects_eq (tickClockedState_objects _ _) (by rw [tickClockedState_scheduler])
-  have hValid' : replenishQueueValidOnCore (tickClockedState st ⟨coreId.toNat, h⟩)
-      ⟨coreId.toNat, h⟩ := by
-    unfold replenishQueueValidOnCore; rw [hA.replenishQueueOnCore]; exact hValid
-  have hSelf := timerTickOnCore_establishes_replenishmentPipelineOrderOnCore_self
-    (tickClockedState st ⟨coreId.toNat, h⟩) ⟨coreId.toNat, h⟩ (hA.refined hRef)
-    (by rw [tickClockedState_objects]; exact hInv) hValid'
-
-  exact scheduleDomainOnCore_preserves_replenishmentPipelineOrderOnCore _
-    ⟨coreId.toNat, h⟩ _ ⟨coreId.toNat, h⟩ hSelf (scheduleDomainOnCore_eq_state _ _)
 
 end SeLe4n.Kernel

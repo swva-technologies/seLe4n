@@ -962,7 +962,7 @@ private def rescheduleEntryState (st : SystemState) (c : SeLe4n.Kernel.Concurren
 /-- The timer entry's state on core `c`: the tick, then the tail. -/
 private def timerEntryState (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) :
     SystemState :=
-  entryTail (SeLe4n.Kernel.perCoreTimerTickStep st c.val.toUInt64).1 c
+  entryTail (SeLe4n.Kernel.perCoreTimerTickTimeoutStep SeLe4n.Kernel.defaultLabelingContext st c.val.toUInt64).1 c
 
 /-- SR-046 (WS-ZA ZA6.10, a core's current thread is resident on no other core):
 a thread that last ran on core 1 migrates to the boot core.  While core 1's bank
@@ -1004,7 +1004,7 @@ private def sr047_releaseWakesTheDeferringCore : IO Unit := do
   let core0 := SeLe4n.Kernel.Concurrency.bootCoreId
   let core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
   let st1 := rescheduleEntryState residentMigrantState core0
-  let mid := (SeLe4n.Kernel.perCoreTimerTickStep st1 core1.val.toUInt64).1
+  let mid := (SeLe4n.Kernel.perCoreTimerTickTimeoutStep SeLe4n.Kernel.defaultLabelingContext st1 core1.val.toUInt64).1
   let st2 := entryTail mid core1
   let sgis := mid.scheduler.reschedulePending.raised st2.scheduler.reschedulePending
   expect "SR-047 core 1's settle raises core 0's flag" (st2.scheduler.reschedulePendingOnCore core0)
@@ -1012,7 +1012,7 @@ private def sr047_releaseWakesTheDeferringCore : IO Unit := do
     (sgis.get core0 && !sgis.get core1)
   expect "SR-047 core 0's SGI entry runs the thread"
     ((rescheduleEntryState st2 core0).scheduler.currentOnCore core0 == some ⟨100⟩)
-  let st2' := entryTail (SeLe4n.Kernel.perCoreTimerTickStep st2 core1.val.toUInt64).1 core1
+  let st2' := entryTail (SeLe4n.Kernel.perCoreTimerTickTimeoutStep SeLe4n.Kernel.defaultLabelingContext st2 core1.val.toUInt64).1 core1
   expect "SR-047 a settle that releases nothing raises no flag"
     (st2.scheduler.reschedulePending.raised st2'.scheduler.reschedulePending == .none)
 

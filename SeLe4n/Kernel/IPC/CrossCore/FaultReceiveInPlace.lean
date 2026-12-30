@@ -218,6 +218,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
+    (hLT : sTcb.lendsOnTake = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
     (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
@@ -270,6 +271,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
         d0 = true := by
       unfold rendezvousDequeuedCall
       simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+      exact (receiveCallTakeState_lendsOnTake (t := sTcb) rfl hx (by assumption)).trans hLT
     have hNone : callDonationSchedContext? (receiveCallTakeState st endpointId d0 sTcb receiver rid)
         d0 receiver = none := by
       rw [callDonationSchedContext?_congr (s := st) hBs hBr, callDonationSchedContext?_eq_bindings]
@@ -297,6 +299,80 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
         (ipcStateHolds.of_carried (receiveCallMidW_ipcStateCarried _ _ _ _ _ _ _ _ _ _)
           (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo
             hRS)))).symm
+
+/-- **WS-SX SX69.1: the linked take of a timeout fault, delivered**: as
+`receiveFaultTake_delivered_ok`, for a faulted caller whose recorded fault is a
+timeout (`TCB.lendsOnTake` false): seL4 MCS `receiveIPC` lends no scheduling
+context from a timeout faulter, so the take leaves no lending caller dequeued
+and the delivered state is the plain receive's take, with no middle. -/
+theorem receiveFaultTakeTimeout_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjId)
+    (ep : Endpoint) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (core : CoreId)
+    (s d : SeLe4n.ThreadId) (sTcb : TCB) (f : Fault)
+    (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
+    (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
+    (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
+    (hNC : callerLinksReply sTcb true = true)
+    (hTO : sTcb.lendsOnTake = false)
+    (hRx : ∃ rt, st.getTcb? receiver = some rt)
+    (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
+    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+      (S1, .ok (d, summary, sgi)))
+    {dn : Bool} {holder : SeLe4n.ThreadId} :
+    rendezvousDequeuedCall S1 d = false ∧
+    Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
+      performFaultReceiveDelivered st endpointId s receiver rid core
+        (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged sTcb.faultKind sTcb.faultFlag
+        sTcb.faultWord0 sTcb.faultWord1 sTcb.faultLookup sTcb.faultIp sTcb.faultSp sTcb.faultLr
+        sTcb.faultSpsr sTcb.faultX0 sTcb.faultX1 sTcb.faultX2 sTcb.faultX3 sTcb.faultX4
+        sTcb.faultX5 sTcb.faultX6 sTcb.faultX7 false dn holder := by
+  have hEp : st.getEndpoint? endpointId = some ep :=
+    (SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE
+  have hTs : st.getTcb? s = some sTcb := (SystemState.getTcb?_eq_some_iff _ _ _).mpr hT
+  have hSnd : receiveRendezvousSender? st endpointId = some s := by
+    simp only [receiveRendezvousSender?, hEp, Option.bind_some, hH]
+  have hReq : receiveCapRequest st endpointId = none := by
+    unfold receiveCapRequest
+    rw [hSnd]
+    simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
+  unfold endpointReceiveDualWithCapsOnCore at h1
+  simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
+  split at h1
+  · cases h1
+  · rename_i S0 d0 sgi0 hDual
+    have hTC : receiveTransferCaps none endpointId (receiverCapTarget? st receiver) S0 =
+        .ok ({ results := #[] }, S0) := rfl
+    rw [hTC] at h1
+    simp only [Prod.mk.injEq, Except.ok.injEq] at h1
+    obtain ⟨rfl, rfl, rfl, rfl⟩ := h1
+    obtain ⟨rfl, -, hS0, ⟨t0, hP⟩, hRRes, hRS⟩ :=
+      receiveCallTake_ok_eq (receiver := receiver) hEp hH hTs hNC hDual
+    subst hS0
+    have hSRes : d0.isReserved = false := by
+      unfold lookupTcb at hP; cases h : d0.isReserved <;> simp_all
+    have hIpc := receiveCallTakeState_callerBlocked st endpointId d0 sTcb receiver rid t0
+      (getTcb?_of_lookupTcb _ _ _ hP) hRS
+    obtain ⟨rt, hRTo⟩ := hRx
+    obtain ⟨x, hx, hxI⟩ := Option.map_eq_some_iff.mp hIpc
+    refine ⟨?_, ?_⟩
+    · unfold rendezvousDequeuedCall
+      simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+      exact (receiveCallTakeState_lendsOnTake (t := sTcb) rfl hx hTs).trans hTO
+    · rw [CapTransferSummary.capInfo_empty, receiveCallTakeState_eq_hold _ _ _ _ _ _]
+      have hMsg : blockedSenderMessage (storePopHead st endpointId d0) d0 sTcb =
+          faultMessage f sTcb.faultWords.context
+            (SeLe4n.Badge.opt (SeLe4n.Badge.ofWord sTcb.ipcBadge) sTcb.ipcBadged) := by
+        unfold blockedSenderMessage blockedSenderMessageOf
+        rw [ite_eq_left hF, TCB.pendingFault]
+        unfold ThreadFaultWords.decode
+        rw [hf]
+        rfl
+      rw [hMsg]
+      unfold performFaultReceiveDelivered
+      rw [receiveCallMidW_false_noLend]
+      exact (deliverFaultFrame_eq _ receiver sTcb.faultWords f hf _ _
+        (ipcStateHolds.of_carried (ipcStateCarried_refl _)
+          (storeReceiveCallReady_ready_of_tcb st endpointId receiver rid d0 rt hRTo
+            hRS))).symm
 
 /-- **The receive's take of a queued fault from a thread that is no caller,
 delivered**: the sender popped, made ready and woken (`performReceiveDelivered`'s

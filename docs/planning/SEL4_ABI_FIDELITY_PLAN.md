@@ -2141,8 +2141,19 @@ Carried from SX53.3 part 2 (2026-12-06): nothing writes `Running` yet, so a thre
 |---|---|---|---|
 | SX69.1 | A running thread's budget overrun raises `seL4_Fault_Timeout` (MCS tag 5, with the context's badge and consumed time) only when its context is not round-robin and its timeout handler is valid, as seL4's `endTimeslice` (`can_timeout_fault && !isRoundRobin(sc) && validTimeoutHandler(thread)`, `src/kernel/thread.c`); otherwise the round-robin append or the postpone runs. The fault is the only change: the budget-expiry pass that timed out a blocked IPC was removed at `v0.37.219`, and the `ipcTimeout` error code (42) stays in the ABI. Consumes SX68.1's slot. | The budget and CBS theorems; `faultLabel_ne_timeout` retires into the timeout fault's label theorem. | `fault_handling_4core.expected`; `smp_4core_scheduler.expected` |
 
+| SX69.2 | `doReplyTransfer`'s re-fault branch (`src/kernel/thread.c`): a reply to a thread whose context's refill is not ready raises a timeout fault from inside the reply when the thread has a valid timeout handler and the answered fault was not a timeout, as seL4 does; check first what seL4's SMP code does for an answered thread homed on another core, and design the lock set from that. Until it lands the thread waits for its refill instead (the conformance row's deviation). | The context is on a release queue whenever the branch would fire (no refill stranded); the reply arms' lock sets and preservation with the nested fault delivery. | a QEMU scenario per reply path |
+
 **Acceptance:** `timeout-fault-delivered`, `round-robin-overrun-not-faulted`,
 `blocked-call-not-timed-out`.
+
+- **SX69.1 (LANDED):** the tick that uses up a running thread's context raises
+  the timeout fault (`timerTickTimeoutOnCore`, `timeoutFaultDueOnCore`), never
+  donates, and queues the used-up context for its refill at the tick rather
+  than at the reply, which no program can observe (the conformance row says
+  why).  QEMU: `timeout-fault-delivered`, `timeout-no-donation-yield-to`,
+  `timeout-refill-while-held-*`, `timeout-configure-queued-context`,
+  `timeout-round-robin-overrun-not-faulted-*`, `blocked-call-not-timed-out`,
+  all at zero allocations.  The re-fault branch is SX69.2.
 
 ### SX70 — CNode Delete, Revoke and Mutate (D16, D17, D74)
 

@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.21` (`lakefile.toml`) |
+| **Package version** | `0.38.22` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -4280,7 +4280,7 @@ shadows the Lean model clock, and its sole incrementer is
 `ffi_timer_advance_tick_count`, called by the Lean entry
 (`perCoreTimerTickEntry`) **iff the atomically-committed run-loop step
 advanced `machine.timer`** (the flag is definitionally the committed
-state's clock delta — `perCoreTimerTickStepWithClockAdvance_flag_def`), so
+state's clock delta — `perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`), so
 the shadow equals the model clock on every arm: pre-readiness ticks,
 non-boot cores and fail-closed entries advance neither.
 `ffi_timer_reprogram()` is re-arm-only, so a second incrementer cannot
@@ -5695,9 +5695,34 @@ context's timeout handler, is the WS-SX SX69 row.
 extra capability, an empty slot or an endpoint capability with send and a
 grant right, is copied into the thread's timeout-handler slot (slot 4), which
 delete, revoke and the derivation tree treat as they treat the fault-handler
-slot.  Until SX69.1 lands the kernel stores the handler and never reads it: a
-budget overrun still runs the round-robin append or the postpone, and no
-timeout fault is sent.
+slot.
+
+A budget overrun raises seL4-MCS's timeout fault (WS-SX SX69.1):
+the tick that uses up a running thread's context sends `seL4_Fault_Timeout`
+(label 5: the context's badge and the time it consumed) to the thread's
+timeout handler when the context is not round robin and the handler slot holds
+an endpoint capability the flow policy admits (`timeoutFaultDueOnCore`, seL4's
+`endTimeslice`).  The send never lends the context (`handleTimeout` passes
+`canDonate = false`; `TCB.lendsOnTake`).  Otherwise the round-robin append or
+the postpone runs as before.  The used-up context goes on the core's release
+queue at the tick, where seL4 places it at the handler's reply: no program can
+tell the two apart, because the context runs nothing while its thread waits on
+the handler, release processing wakes only runnable threads, and the reply runs
+the thread at once when its refill is ready; the one trace is a timer
+interrupt at the refill time.  A reply to a thread whose refill is not ready
+waits for the refill rather than raising a second timeout fault until SX69.2
+adds `doReplyTransfer`'s re-fault branch.  The timer entry's write ledger is
+bounded by one fault delivery (`maxExtraCaps + maxOverflowSlots`).
+
+What keeps a timeout from carrying information across labels is the gate every
+fault delivery passes: `endpointFlowGate` from the thread's label to the
+handler endpoint's, which is two-way and so admits only an endpoint carrying
+the thread's own label (`endpointFlowGate_implies_eq`, hence
+`securityFlowsTo` both ways).  A handler the capability's rights or the gate
+refuses counts as no handler: the thread's context waits for its refill,
+which seL4 cannot reach because it refuses such a capability when it is
+installed.  The tick with its timeout arm is invisible to an observer who
+cannot see the thread (`timerTickTimeoutOnCore_lowEquivalent`).
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to
@@ -7135,7 +7160,7 @@ Every kernel object has a decidable well-formedness predicate:
   words.  The tick's dispatch and domain accounting never refuse
   (`scheduleEffectiveOnCore_eq_state`, `scheduleDomainOnCore_eq_state`), and
   the compiled step is the specification's
-  (`perCoreTimerTickStepWithClockAdvance_eq_impl`).  The reschedule step is the receiver's state form
+  (`perCoreTimerTickTimeoutStepWithClockAdvance_eq_impl`).  The reschedule step is the receiver's state form
   (`perCoreRescheduleStep_eq_impl`), and boot gives every core's slots their
   own cells (`SystemState.withFreshPerCoreSlots`).  The exerciser reads each
   at 0.
@@ -7246,8 +7271,8 @@ Every kernel object has a decidable well-formedness predicate:
   (`rescheduleIfPendingOnCore`) and the step's SGIs are the raised flags.
   Completeness: every core whose decision the tick staled is flagged, and in
   the SGI set unless it is the ticking core
-  (`perCoreTimerTickStep_stepCovers`, `perCoreTimerTickStep_sgis_complete`,
-  `perCoreTimerTickStep_sgis_cover_diff`).
+  (`perCoreTimerTickTimeoutStep_stepCovers`, `perCoreTimerTickTimeoutStep_sgis_complete`,
+  `perCoreTimerTickTimeoutStep_sgis_cover_diff`).
   The coverage relation reads everything the chooser reads, budget
   eligibility included (`keyInputsOf`, `candidacyNotGained`), and the
   chooser's result depends only on those views
@@ -8171,8 +8196,10 @@ Every kernel object has a decidable well-formedness predicate:
   did not yet cover the seam's own closure; see the next item), a fault or an
   unknown syscall one fault delivery's `maxExtraCaps + maxOverflowSlots`
   (`faultEntryStepState_ledger`, `unknownSyscallEntryStepState_ledger`), an
-  interrupt one mask write (`interruptBracket_ledger`), a timer tick or a
-  reschedule none (`timerTickBracket_ledger`, `rescheduleBracket_ledger`).
+  interrupt one mask write (`interruptBracket_ledger`), a timer tick at most
+  one timeout-fault delivery's `maxExtraCaps + maxOverflowSlots`
+  (`timerTickTimeoutBracket_ledger`), a reschedule none
+  (`rescheduleBracket_ledger`).
   The FP/SIMD trap and the owner's release record nothing
   (`fpAccessStateOnCore_pending`, `fpReleaseOnCore_pending`), and every drain
   leaves the next entry a drained start (`clearPhysicalWrites_drains`).  All
@@ -9173,7 +9200,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   core hidden with its bound thread, `releaseHiddenOn`), the charge with its
   consumed-time accumulation (`timerTickBudgetOnCore_lowEquivalent`), the
   exhaustion (`budgetExhaustOnCore_lowEquivalent`), the tick
-  (`timerTickOnCore_lowEquivalent`, `tickHidden`), the yield charge and the
+  (`timerTickOnCore_lowEquivalent`, `tickHidden`; since `v0.38.22` the
+  relation's tick is the one the kernel runs, with its timeout-fault arm,
+  `timerTickTimeoutOnCore_lowEquivalent`, `timeoutTickHidden`, in
+  `InformationFlow/TimeoutTickNonInterference.lean`), the yield charge and the
   yield (`yieldChargeOnCore_lowEquivalent`, `yieldOnCore_lowEquivalent`),
   yieldTo (`schedContextYieldToOnCore_lowEquivalent`, `yieldToHidden`), the
   reschedule SGI (`handleRescheduleSgiOnCore_lowEquivalent`,
@@ -9190,8 +9220,10 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   capability to the context.  `PerCoreNonInterferenceStep` takes every
   `KernelOperation` lift and one constructor per scheduler step
   (`perCoreNonInterferenceStep_sound`), and `niStepCoverage_perCore_count`
-  counts 44 distinct theorems over `PerCoreOperation` (28 kernel operations,
-  16 scheduler steps).  The domain switch is also two-sided
+  counts 43 distinct theorems over `PerCoreOperation` (27 kernel operations,
+  16 scheduler steps); the relation and its coverage live in
+  `InformationFlow/PerCoreNonInterferenceStep.lean`.  The fault and
+  unknown-syscall entries' deliveries are not yet in the relation.  The domain switch is also two-sided
   (`switchDomainOnCore_lowEquivalent_pair`), and `composedNI_trace` composes any
   sequence of these steps.  Because release cores are projected, the affinity
   change's and the reply cancellation's replenishment migrations take the
@@ -12997,8 +13029,8 @@ construction, fault delivery) can be — and now is — production code below
 The CBS budget engine (`SchedContext/Budget.lean`), replenishment queue
 (`SchedContext/ReplenishQueue.lean`), and budget-aware scheduler operations
 are active on the path hardware calls: the live tick seam is
-`@[export lean_per_core_timer_tick]` → `perCoreTimerTickStep` →
-`timerTickOnCore` (`Kernel/PerCoreTimerEntry.lean`,
+`@[export lean_per_core_timer_tick]` → `perCoreTimerTickTimeoutStep` →
+`timerTickTimeoutOnCore` → `timerTickOnCore` (`Kernel/PerCoreTimerEntry.lean`,
 `Scheduler/Operations/PerCoreTimerTick.lean`), which composes the per-core
 CBS budget tick `timerTickBudgetOnCore`.  The single-core checked wrappers
 that still called the plain variants were deleted at v0.36.197, as was the

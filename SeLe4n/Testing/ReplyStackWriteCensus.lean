@@ -353,6 +353,8 @@ def chainNeutralConstructors : List (Name × String) :=
       "the budget accounting plus the TCB's time slice; `scReply` is untouched")
   , (`SeLe4n.Kernel.refillSchedContext,
       "rebuilds a SchedContext for its replenishment; `scReply` is untouched")
+  , (`SeLe4n.Kernel.timeoutChargeState,
+      "the timeout-fault tick's charge (`SchedContext.chargeBudget`, then `updateConsumed`) and its release-queue placement (`replenishOnCore`); `scReply` is untouched")
   , (`SeLe4n.Kernel.cancelBoundDonationOnCore,
       "`{ sc with boundThread := none, isActive := false }` and the TCB's `schedContextBinding`; the binding graph, not the stack")
   , (`SeLe4n.Kernel.cancelBoundDonationPerform,

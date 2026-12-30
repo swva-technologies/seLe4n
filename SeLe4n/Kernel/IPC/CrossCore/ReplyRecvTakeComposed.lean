@@ -82,7 +82,7 @@ theorem replyRecvFaultFirst_takeGuard (answer : Option Architecture.FaultReplyOu
         SenderWordsKept sTcb' sTcb ∧
         receiveTakesInPlace (replyRecvFaultFirst answer S c) epId tid sid sTcb' = true) := by
   cases answer with
-  | none => exact ⟨hE, ⟨sTcb, hS, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hG⟩⟩
+  | none => exact ⟨hE, ⟨sTcb, hS, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩, hG⟩⟩
   | some f =>
     have hF := faultReplyApplyOnCore_answerGuardFrame S c f
     have hSc : sid.toObjId ≠ c.toObjId := fun e => hSC (SeLe4n.ThreadId.toObjId_injective _ _ e)

@@ -15,6 +15,7 @@ import SeLe4n.Kernel.SyscallDispatchEntry
 import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Kernel.InterruptEntry
 import SeLe4n.Kernel.Concurrency.Runtime
+import SeLe4n.Kernel.TimeoutTickBracket
 
 /-! # Each kernel entry's physical writes, counted
 
@@ -434,21 +435,62 @@ theorem saveCapturedTrapFrame (st : SystemState) (c : Concurrency.CoreId)
     WritesStage P 0 st (Architecture.saveCapturedTrapFrame st c frame) :=
   of_ledger_eq (by ledger_close) (by ledger_close)
 
-/-- **The timer entry hands the HAL no physical write** from a drained start. -/
-theorem timerTickBracket_ledger (coreId : UInt64) (c : Concurrency.CoreId)
-    (frame : Option Architecture.InFlightContext) {st : SystemState}
+/-- **A delivered timeout fault hands the HAL at most one fault delivery's
+writes**: the charge writes none, the fault Call at most its capability
+transfer's, the woken handler's frame its overflow slots, the record none. -/
+theorem timeoutTickDelivered? {st st2 : SystemState} {c : Concurrency.CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId}
+    (h : Kernel.timeoutTickDelivered? st c tid scId = some st2) :
+    WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st st2 := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have h0 : WritesStage anyWrite 0 st (timeoutChargeState st c scId) :=
+    of_ledger_eq (by unfold timeoutChargeState; split <;> ledger_close)
+      (by unfold timeoutChargeState; split <;> ledger_close)
+  have h1 := endpointCallWithCapsOnCore (P := anyWrite) (endpointId := tgt.endpoint)
+    (caller := tid) (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c)
+    (st := timeoutChargeState st c scId) badgeAny
+  rw [hC] at h1
+  exact (((h0.trans h1).trans (stageWokenDelivery _ _ _ stageAny)).trans
+    (of_ledger_eq (k := 0) (by unfold recordPendingFault; ledger_close)
+      (by unfold recordPendingFault; ledger_close))).mono (by omega)
+
+/-- Core `c`'s tick with the timeout fault: the plain tick writes nothing, the
+fault arm at most its delivery's writes. -/
+theorem timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemState)
+    (c : Concurrency.CoreId) :
+    WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st
+      (Kernel.timerTickTimeoutOnCore ctx st c) := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, -, hT, hE⟩ <;> rw [hE]
+  · exact (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).mono (by omega)
+  · exact ((timeoutTickDelivered? hT).trans
+      (of_ledger_eq (k := 0) (by unfold timerTickOnCorePrepared; ledger_close)
+        (by unfold timerTickOnCorePrepared; ledger_close))).mono (by omega)
+
+/-- The per-core timer step with the timeout fault: the clock and the domain
+accounting write nothing. -/
+theorem perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : SystemState) (coreId : UInt64) :
+    WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st
+      (Kernel.perCoreTimerTickTimeoutStep ctx st coreId).1 := by
+  by_cases hc : coreId.toNat < Concurrency.numCores
+  · rw [perCoreTimerTickTimeoutStep_state ctx st coreId hc]
+    exact (((of_ledger_eq (k := 0) (st' := tickClockedState st ⟨coreId.toNat, hc⟩)
+      (by ledger_close) (by ledger_close)).trans (timerTickTimeoutOnCore ctx _ _)).trans
+      (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).mono (by omega)
+  · rw [perCoreTimerTickTimeoutStep_invalid_core ctx st coreId hc]
+    exact refl _ _ _
+
+/-- **The timer entry hands the HAL at most one timeout fault's writes** from a
+drained start, and none when no timeout fault is delivered. -/
+theorem timerTickTimeoutBracket_ledger (lctx : LabelingContext) (coreId : UInt64)
+    (c : Concurrency.CoreId) (frame : Option Architecture.InFlightContext) {st : SystemState}
     (hD : st.pendingPhysicalWrites = []) :
     (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
-      ((timerTickBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c)
-      c).drainedPhysicalWrites.toList = [] := by
+      ((timerTickTimeoutBracket lctx coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c)
+      c).drainedPhysicalWrites.toList.length ≤ maxExtraCaps + maxOverflowSlots := by
   rw [SystemState.toList_drainedPhysicalWrites]
-  have h := (((saveCapturedTrapFrame (P := anyWrite) st c frame).trans
-    (of_ledger_eq (k := 0) (st' := ((timerTickBracket coreId).run
-      (Architecture.saveCapturedTrapFrame st c frame)).2) (by
-        rw [timerTickBracket_run, perCoreTimerTickStepWithClockAdvance_state]; ledger_close) (by
-        rw [timerTickBracket_run, perCoreTimerTickStepWithClockAdvance_state]; ledger_close))).trans
-    (entryTail _ c))
-  exact List.eq_nil_of_length_eq_zero (Nat.le_zero.mp (pending_length_le_of_drained h hD))
+  exact pending_length_le_of_drained
+    ((((saveCapturedTrapFrame st c frame).trans
+      (perCoreTimerTickTimeoutStep lctx _ coreId)).trans (entryTail _ c)).mono (by omega)) hD
 
 /-- **The reschedule entry hands the HAL no physical write** from a drained
 start; the secondary core's first entry runs the same step. -/

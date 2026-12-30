@@ -12,8 +12,7 @@ import SeLe4n.Kernel.WritesStage.KernelKept.Tail3
 /-! # Ledger-keeping steps around the kernel entries
 
 The trap-frame saves, the return staging, the scheduling point, the residency
-settlement and activation every entry ends with, and the timer and reschedule
-steps. -/
+settlement and activation every entry ends with, and the reschedule step. -/
 
 namespace SeLe4n.Kernel.LedgerKept
 open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.Architecture
@@ -222,23 +221,6 @@ set_option maxHeartbeats 600000 in
   split
   · simp only [scheduleEffectiveOnCoreState_physicalWritesDrained, switchDomainOnCoreState_physicalWritesDrained]
   · simp only [decrementDomainTimeOnCore_physicalWritesDrained]
-
--- @@ SeLe4n.Kernel.perCoreTimerTickStep
-set_option maxHeartbeats 600000 in
-@[simp] theorem perCoreTimerTickStep_physicalWrites (st : SystemState) (a1) :
-    (SeLe4n.Kernel.perCoreTimerTickStep st a1).1.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.perCoreTimerTickStep
-  split
-  · simp only [scheduleDomainOnCoreState_physicalWrites, timerTickOnCore_physicalWrites, tickClockedState_physicalWrites]
-  · rfl
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem perCoreTimerTickStep_physicalWritesDrained (st : SystemState) (a1) :
-    (SeLe4n.Kernel.perCoreTimerTickStep st a1).1.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.perCoreTimerTickStep
-  split
-  · simp only [scheduleDomainOnCoreState_physicalWritesDrained, timerTickOnCore_physicalWritesDrained, tickClockedState_physicalWritesDrained]
-  · rfl
 
 -- @@ SeLe4n.Kernel.perCoreRescheduleStep
 set_option maxHeartbeats 600000 in

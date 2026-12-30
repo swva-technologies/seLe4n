@@ -681,6 +681,15 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
     obtain ⟨ep, s, sTcb, capAddr, mi, hEp, hH, hTs, hSC, hF, hRt⟩ := replyRecvCallerQueued_spec hQ
     have hRO' : ct.replyObject = some rid := by
       exact (SeLe4n.ReplyId.linkIs_iff _ _).mp hRO
+    cases hLTc : sTcb.lendsOnTake
+    · rw [ite_eq_left hG, hEp] at hk
+      dsimp only at hk
+      rw [hH] at hk
+      dsimp only at hk
+      rw [hTs] at hk
+      dsimp only at hk
+      rw [hLTc, ite_eq_left (show (!false) = true from rfl)] at hk
+      subst hk; exact absurd rfl h
     have fin : ∀ (arm : ReplyRecvArm) (lends : Bool), arm.legGuard st tid c rid ct = true →
         arm.CallAdmitsAt lends st epId tid s sTcb rid →
         ∃ (ct' : TCB) (rp : Reply) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
@@ -705,7 +714,8 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
       fun _ hA => by
         simp only [Bool.and_eq_true] at hA
         exact ⟨hA.1, by
-          unfold ReplyRecvArm.CallAdmitsAt; rw [ite_eq_left rfl]; exact ReplyRecvArm.callGuard_spec hA.2⟩
+          unfold ReplyRecvArm.CallAdmitsAt; rw [ite_eq_left rfl]
+          exact ⟨ReplyRecvArm.callGuard_spec hA.2, hLTc⟩⟩
     have own : ∀ arm : ReplyRecvArm, arm.callLends = true → (arm.legGuard st tid c rid ct &&
         arm.callOwnGuard st epId tid s sTcb) = true →
         arm.legGuard st tid c rid ct = true ∧ arm.CallAdmitsAt false st epId tid s sTcb rid :=
@@ -713,13 +723,14 @@ theorem replyRecvCallTakeArmCode_spec {st : SystemState} {epId : SeLe4n.ObjId}
         simp only [Bool.and_eq_true] at hA
         exact ⟨hA.1, by
           unfold ReplyRecvArm.CallAdmitsAt; rw [ite_eq_right (by rw [hL]; decide)]
-          exact ReplyRecvArm.callOwnGuard_spec hA.2⟩
+          exact ⟨ReplyRecvArm.callOwnGuard_spec hA.2, hLTc⟩⟩
     rw [ite_eq_left hG, hEp] at hk
     dsimp only at hk
     rw [hH] at hk
     dsimp only at hk
     rw [hTs] at hk
     dsimp only at hk
+    rw [hLTc, ite_eq_right (by decide)] at hk
     generalize hc : replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 = kA at hk
     by_cases hA0 : kA = 0
     case neg =>
