@@ -609,9 +609,9 @@ pub(crate) fn validate_secondary_context_id(context_id: u64) -> Option<usize> {
 ///      PSTATE.I so the GIC may deliver interrupts to this PE; then
 ///      publish `CORE_IRQ_READY` (shootdown-target eligibility).
 ///   10. **Interrupt-driven idle**: the core parks in a WFE loop; every
-///      subsequent kernel entry on this core is an interrupt — per-core
-///      timer ticks and `.reschedule` SGIs through
-///      `trap.rs::handle_irq_per_core` under the kernel-entry lock.
+///       subsequent kernel entry on this core is an interrupt — per-core
+///       timer ticks and `.reschedule` SGIs through
+///       `trap.rs::handle_irq_per_core` under the kernel-entry lock.
 ///
 /// **Pre-conditions on entry (established by `boot.S::secondary_entry`)**:
 /// - DAIF mask = 0xF (interrupts masked).
