@@ -63,7 +63,7 @@ theorem rootViews_of_roots_iff {st st' : SystemState}
 /-- The restore's field clear retires the fault record. -/
 theorem TCB.restoredToReady_pendingFault (x : TCB) : x.restoredToReady.pendingFault = none := by
   unfold TCB.restoredToReady
-  rw [TCB.setIpcState_pendingFault, TCB.pendingFault_setPendingFault]
+  rw [TCB.setIpcState_pendingFault, TCB.pendingFault_setPendingFault]; rfl
 
 namespace RecordsStep
 

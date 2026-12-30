@@ -2002,10 +2002,6 @@ definitionally unchanged. -/
     (tcb : TCB) (f : FaultRestartFrame) :
     (tcb.withRestartFrame f).pendingMessage = tcb.pendingMessage := rfl
 
-@[simp] theorem _root_.SeLe4n.Model.TCB.withRestartFrame_pendingFault
-    (tcb : TCB) (f : FaultRestartFrame) :
-    (tcb.withRestartFrame f).pendingFault = tcb.pendingFault := rfl
-
 @[simp] theorem _root_.SeLe4n.Model.TCB.withRestartFrame_registerContext
     (tcb : TCB) (f : FaultRestartFrame) :
     (tcb.withRestartFrame f).registerContext
