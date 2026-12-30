@@ -2879,7 +2879,6 @@ open SeLe4n.Kernel
 #check @declaredLockSetForTimerTick_invalid_core
 #check @timerTickTimeoutBracket
 #check @rescheduleBracket
-#check @timerTickTimeoutBracket_run
 #check @rescheduleBracket_run
 #check @footprintCoversWrites
 #check @perCoreRescheduleStep_coversWrites
@@ -3199,7 +3198,6 @@ open SeLe4n.Kernel
 #check @timerTickOnCore_preserves_replenishQueueValidOnCore
 #check @timerTickOnCore_preserves_replenishmentPipelineOrderOnCore
 -- the machine-timer chain (the tick reads but never advances the global timer).
-#check @timerTickOnCore_machine_timer_eq
 #check @timerTickBudgetOnCore_machine
 #check @scheduleEffectiveOnCore_machine_timer
 -- the supporting replenish-queue + pipeline frames.

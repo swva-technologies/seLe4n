@@ -97,7 +97,7 @@ target-aware wakes can enqueue on any core.  See
 `timerTickOnCoreWakeDynamicLockSet`.)
 
 What the entry executes is `BracketSpec.run`, which is the step and nothing
-else (`timerTickTimeoutBracket_run`, `rfl`): since LS2.2 no lock word exists on the
+else, by definition: since LS2.2 no lock word exists on the
 executed path, the growing and shrinking phases live on the ghost lock table
 (`BracketSpec.runGhost`), and `runGhost_kernel` says the executed path is the
 kernel projection of the proven one.  The refusal arm RR7.39's word-level

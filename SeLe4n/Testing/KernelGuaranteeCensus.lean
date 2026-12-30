@@ -845,6 +845,13 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.replyTransferReplenishCores_of_no_fault,
   ``SeLe4n.Kernel.resolveFaultHandler_none_of_noThread,
   ``SeLe4n.Kernel.resolveFaultHandler_readOnly,
+  -- WS-SX SX69.1: seL4-MCS timeout faults — a timeout handler is an
+  -- authorised endpoint capability, an empty slot delivers nothing, the
+  -- delivery never donates, and a tick with no fault due is the plain tick.
+  ``SeLe4n.Kernel.resolveTimeoutHandler_none_of_noHandler,
+  ``SeLe4n.Kernel.resolveTimeoutHandler_ok_inv,
+  ``SeLe4n.Kernel.timeoutFaultDeliverOnCore_delivered_eq,
+  ``SeLe4n.Kernel.timerTickTimeoutOnCore_of_notDue,
   ``SeLe4n.Kernel.resolveRecvReplyIdR_eq,
   ``SeLe4n.Kernel.resolveRecvReplyId_cancelRecvBusyReply,
   ``SeLe4n.Kernel.resolveRecvReplyK_eq,
@@ -3217,6 +3224,8 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.Fault.constructors_pairwise_distinct,
   ``SeLe4n.Model.Fault.unknownSyscall_inj,
   ``SeLe4n.Model.Fault.userException_inj,
+  ``SeLe4n.Model.Fault.timeout_distinct,
+  ``SeLe4n.Model.Fault.timeout_inj,
   ``SeLe4n.Model.Fault.vmFault_inj,
   ``SeLe4n.Model.FaultContext.ofRegisterFile_gprAt,
   ``SeLe4n.Model.FaultRegisterWindow.ofRegisterFile_spill_gprAt,

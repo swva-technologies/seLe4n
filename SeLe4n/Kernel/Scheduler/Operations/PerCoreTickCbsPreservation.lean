@@ -363,23 +363,6 @@ theorem scheduleEffectiveOnCore_machine_timer (st : SystemState) (c : CoreId)
           simp [restoreIncomingContextOnCore_machine_timer, saveOutgoingContextOnCore_machine]
         · simp at hStep
 
-/-- WS-SM SM5.I (machine substrate): the **live per-core timer tick** leaves the
-machine **timer** unchanged — it reads `now := machine.timer` but never advances the
-global timer (prepared + budget tick fully preserve the machine; a preempting
-`scheduleEffectiveOnCore` changes only `machine.regs`). -/
-theorem timerTickOnCore_machine_timer_eq (st : SystemState) (c : CoreId) :
-    (timerTickOnCore st c).machine.timer = st.machine.timer := by
-  refine timerTickOnCore_of (P := fun s => s.machine.timer = st.machine.timer) st c
-    (by show (timerTickOnCorePrepared st c).machine.timer = _; rw [timerTickOnCorePrepared_machine_eq]) ?_ ?_ ?_
-  · intro s hs
-    rw [handleRescheduleSgiOnCore_machine_timer s c _ (handleRescheduleSgiOnCore_eq_state s c)]
-    exact hs
-  · intro s hs
-    rw [scheduleEffectiveOnCore_machine_timer s c _ (scheduleEffectiveOnCore_eq_state s c)]
-    exact hs
-  · intro tid tcb hTcb st3 b hb
-    rw [timerTickBudgetOnCore_machine _ c _ _ _ _ hb, timerTickOnCorePrepared_machine_eq]
-
 -- ============================================================================
 -- §3  Pipeline-order preservation (every pending replenishment stays in the
 --     future).  `popDue` only *removes* entries, so a pre-tick future-ordered

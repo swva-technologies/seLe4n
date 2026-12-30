@@ -1475,7 +1475,9 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.syscallEntryUnderDeclaredLockSet
   , `SeLe4n.Kernel.syscallEntryUnderLockSet
   , `SeLe4n.Kernel.storeReplyLeg
-  , `SeLe4n.Kernel.timerTickOnCorePrepared
+  -- WS-SX SX69.1: the timer entry's committed state, written once as an
+  -- abbreviation for the claims about it; the entry runs its parts.
+  , `SeLe4n.Kernel.timerEntryState
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD
   -- access entries no longer run: each entry runs the state-only or tagged
   -- form proven equal to it (`faultEntryStep_eq_state`,

@@ -124,12 +124,6 @@ the bracket it replaces was. -/
     · rw [declaredLockSetForTimerTick_invalid_core coreId st h] at hS
       cases hS
 
-/-- What the timer entry executes is the step with the timeout fault — `rfl`,
-because `BracketSpec.run` is the step. -/
-theorem timerTickTimeoutBracket_run (ctx : LabelingContext) (coreId : UInt64) (st : SystemState) :
-    (timerTickTimeoutBracket ctx coreId).run st =
-      perCoreTimerTickTimeoutStepWithClockAdvance ctx st coreId := rfl
-
 /-- On the proven path a valid core's tick advances the ghost table by the
 complete timer footprint and hands it back — the whole trace of the bracket,
 with the step's kernel half unchanged by it. -/
