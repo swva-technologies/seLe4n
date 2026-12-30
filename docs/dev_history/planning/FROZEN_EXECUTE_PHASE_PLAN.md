@@ -1,6 +1,6 @@
 # WS-FZ — The frozen execute phase
 
-> **Retired 2026-12-26 (owner's decision): WS-FZ is merged into WS-PK.** FZ1 is part of WS-PK PK2, FZ2's switch is WS-PK PK3 (its retirement half landed at `v0.37.197`), and FZ3, no builder operation reachable after boot, moved to WS-KI. The live plan is [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md); this file is kept for its history and moves to `docs/dev_history/planning/` when WS-PK's plan PR lands.
+> **Retired 2026-12-26 (owner's decision): WS-FZ is merged into WS-PK.** FZ1 is part of WS-PK PK2, FZ2's switch is WS-PK PK3 (its retirement half landed at `v0.37.197`), and FZ3, no builder operation reachable after boot, moved to WS-KI. The live plan is [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md); this file is archived for its history.
 
 > **Workstream**: WS-FZ (the kernel runs on the frozen state: boot freezes the
 > builder's state, installs it, and every kernel entry runs on it).

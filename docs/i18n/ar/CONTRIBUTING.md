@@ -2,7 +2,7 @@
 
 <div dir="rtl">
 
-شكرًا لمساهمتك في seLe4n — نواة مصغرة (microkernel) موجهة للإنتاج مكتوبة بلغة Lean 4 مع براهين محققة آليًا (machine-checked proofs).
+شكرًا لمساهمتك في seLe4n، وهي نواة مصغّرة موجّهة للإنتاج، مكتوبة بلغة Lean 4 ومزوّدة ببراهين تحقّقت منها الآلة.
 
 </div>
 
@@ -12,15 +12,29 @@
 
 ---
 
+<div dir="rtl">
+
+هذه الوثيقة ترجمة لـ [CONTRIBUTING.md](../../../CONTRIBUTING.md)؛ وعند الاختلاف يُعتمد النص الإنجليزي.
+
+</div>
+
 ## الترخيص
 
 <div dir="rtl">
 
-seLe4n مرخص بموجب [رخصة جنو العمومية الإصدار 3.0 أو أحدث](../../../LICENSE) (GNU General Public License v3.0 or later).
-بتقديم طلب سحب (pull request) أو مساهمة بشفرة في هذا المشروع، فإنك توافق على أن مساهماتك ستُرخَّص بموجب نفس الرخصة GPL-3.0-or-later.
-كما تُقرّ بأن لديك الحق في تقديم المساهمة بموجب هذه الرخصة.
+يُرخَّص seLe4n بموجب [رخصة جنو العمومية العامة الإصدار 3.0 أو أحدث](../../../LICENSE). بتقديمك طلب سحب أو شيفرة إلى هذا المشروع، فإنك توافق على أن تُرخَّص مساهماتك بموجب رخصة GPL-3.0-or-later نفسها. كما تقرّ بأن لك الحق في تقديم المساهمة بموجب هذه الرخصة.
 
-والاستثناء هو حزم فضاء المستخدم `sele4n-types`, `sele4n-abi` و`sele4n-sys` ضمن `rust/`، فهي مرخَّصة بموجب رخصة MIT، وكذلك المساهمات فيها.
+</div>
+
+<div dir="rtl">
+
+الاستثناء هو صناديق فضاء المستخدم `sele4n-types` و`sele4n-abi` و`sele4n-sys` تحت `rust/`: فهي مرخّصة بموجب MIT، وتُرخَّص مساهماتك فيها بموجب رخصة MIT الموجودة في ملف `LICENSE` لكل صندوق.
+
+</div>
+
+<div dir="rtl">
+
+تبعيات Rust المستخدمة وقت البناء فقط مرخّصة بموجب MIT/Apache-2.0، وتجد نسبتها في [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md). لا يحتوي الملف التنفيذي للنواة وقت التشغيل على أي صندوق من طرف ثالث.
 
 </div>
 
@@ -28,16 +42,14 @@ seLe4n مرخص بموجب [رخصة جنو العمومية الإصدار 3.0 
 
 <div dir="rtl">
 
-ابدأ بقراءة هذه المستندات بالترتيب:
+1. **سير العمل + المعايير:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
+2. **مستويات الاختبار:** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
+3. **سياسة CI:** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
+4. **نطاق المشروع + مسارات العمل:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
+5. **أحدث تدقيق:** [`docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md`](../../../docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md)
+6. **الديون المسجّلة:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
 
 </div>
-
-1. **سير العمل والمعايير:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-2. **مستويات الاختبار:** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
-3. **سياسة التكامل المستمر (CI):** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
-4. **نطاق المشروع وتيارات العمل:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
-5. **نتائج التدقيق النشطة:** [`docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md`](../../../docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md)
-6. **تاريخ تيارات العمل:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
 
 <div dir="rtl">
 
@@ -45,143 +57,113 @@ seLe4n مرخص بموجب [رخصة جنو العمومية الإصدار 3.0 
 
 </div>
 
-## التحقق المطلوب قبل فتح طلب سحب (PR)
-
-```bash
-./scripts/test_smoke.sh     # الحد الأدنى (المستوى 0-2)
-./scripts/test_full.sh      # مطلوب عند تغيير المبرهنات/الثوابت (المستوى 0-3)
-```
+## سياسة الفروع
 
 <div dir="rtl">
 
-شغِّل `test_smoke.sh` كحد أدنى قبل كل طلب سحب. إذا عدّلت مبرهنات (theorems) أو ثوابت (invariants) أو مراسي وثائق، فشغِّل `test_full.sh` أيضًا.
+- **لا تدفع مباشرة إلى `main` أبدًا.** أنشئ فرع ميزة وادفعه، ودع المشرف يدمجه عبر طلب سحب.
+- جزء متماسك واحد من العمل لكل فرع. إذا كبر الجزء أكثر من المتوقع فقسّمه قبل طلب المراجعة.
+- تُكتب معرّفات مسارات العمل في رسائل الإيداع ووصف طلب السحب، لا في أسماء المعرّفات (انظر «Internal-first naming» في [`CLAUDE.md`](../../../CLAUDE.md)).
 
 </div>
 
-## متطلبات طلب السحب (PR)
+## خطاف ما قبل الإيداع (إلزامي)
 
 <div dir="rtl">
 
-كل طلب سحب يجب أن يستوفي الشروط التالية:
-
-</div>
-
-- **تحديد معرّف تيار العمل (workstream ID)** — حدِّد تيار (تيارات) العمل التي يُسهم فيها طلب السحب
-- **نطاق متماسك** — اجعل النطاق شريحة واحدة متماسكة، لا تخلط تغييرات من أنظمة فرعية مختلفة
-- **انتقالات حتمية (deterministic transitions)** — جميع الانتقالات يجب أن تُرجع نجاحًا أو فشلًا صريحًا، دون فروع غير حتمية
-- **تزاوج الثوابت مع التنفيذ** — كل تحديث لمبرهنة (theorem) أو ثابت (invariant) يجب أن يأتي مقترنًا بتغيير التنفيذ المقابل
-- **مزامنة الوثائق** — حدِّث الوثائق ذات الصلة في نفس طلب السحب
-- **لا sorry ولا axiom** — ممنوع في سطح البراهين الإنتاجي
-- **لا إعادة تسمية لمسارات الموقع** — لا تُعِد تسمية أو حذف مسارات مدرجة في `scripts/website_link_manifest.txt`
-
-<div dir="rtl">
-
-راجع القائمة الكاملة في [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md).
-
-</div>
-
-## بناء الوحدات والتحقق منها
-
-<div dir="rtl">
-
-**قبل تثبيت أي ملف `.lean`**، يجب التحقق من أن الوحدة المحددة تُترجم بنجاح:
+قبل إيداعك الأول، ثبّت خطاف ما قبل الإيداع:
 
 </div>
 
 ```bash
-source ~/.elan/env && lake build <Module.Path>
+./scripts/install_git_hooks.sh
 ```
 
 <div dir="rtl">
 
-على سبيل المثال، إذا عدّلت `SeLe4n/Kernel/IPC/Operations/Endpoint.lean`:
+يبني الخطاف كل وحدة `.lean` معدّلة باستخدام `lake build <Module>` ويرفض أي إيداع يُدخل `sorry`. **لا تتجاوزه باستخدام `--no-verify`**؛ فإذا منع إيداعًا فأصلح السبب الجذري.
+
+</div>
+
+<div dir="rtl">
+
+يشغّل `scripts/setup_lean_env.sh` المثبّت تلقائيًا، ويشغّل CI الأمر `./scripts/install_git_hooks.sh --check` على نسخته الخاصة للتأكد من أن المثبّت اكتمل، فيفشل كل طلب سحب إذا تعطّل مسار التثبيت التلقائي.
+
+</div>
+
+## التحقق المطلوب قبل فتح طلب سحب
+
+```bash
+./scripts/test_smoke.sh     # minimum gate (Tier 0-2)
+./scripts/test_full.sh      # required for theorem/invariant changes (Tier 0-3)
+```
+
+<div dir="rtl">
+
+للتغييرات في جانب Rust، شغّل أيضًا تحقق Rust الكامل (وهو ما يشغّله CI و`test_smoke.sh` فعلًا، إذ يضيف إلى اختبار مساحة العمل البسيط اختبارات `--features std` ومجموعة اختبارات مطابقة ABI و`cargo fmt --check` وclippy على جميع الأهداف):
 
 </div>
 
 ```bash
-lake build SeLe4n.Kernel.IPC.Operations.Endpoint
+./scripts/test_rust.sh
 ```
 
 <div dir="rtl">
 
-**`lake build` (الهدف الافتراضي) غير كافٍ.** الهدف الافتراضي يبني فقط الوحدات التي يصل إليها `Main.lean` والملفات التنفيذية للاختبار. الوحدات غير المستوردة بعد من النواة الرئيسية ستتجاوز `lake build` بصمت حتى مع براهين معطلة.
-
-</div>
-
-## خُطاف ما قبل التثبيت (Pre-commit Hook)
-
-<div dir="rtl">
-
-ثبِّت خُطاف ما قبل التثبيت لفرض التحقق التلقائي:
+للتغييرات في ABI أو طبقة فك الترميز، شغّل أيضًا:
 
 </div>
 
 ```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
+./scripts/test_abi_roundtrip.sh
+./scripts/test_rust_conformance.sh
 ```
 
+## اصطلاح حجم الملفات (حدّ 2000 سطر)
+
 <div dir="rtl">
 
-يقوم الخُطاف بما يلي:
+ينبغي أن تبقى وحدات `.lean` الإنتاجية دون **2000 سطر**. هذا توجيه لا فحص؛ فعدد من الوحدات الكثيفة بالبراهين يتجاوزه (القائمة المحدّثة في `docs/agent_guide/LARGE_FILES.md` تحت «Known large files»). وحين يكون التقسيم مناسبًا، فالحل وحدة مركزية لإعادة التصدير ووحدات فرعية (أمثلة: `SeLe4n/Kernel/IPC/Invariant/Structural.lean` و`SeLe4n/Kernel/Capability/Invariant/Preservation.lean` و`SeLe4n/Kernel/Lifecycle/Operations.lean`). الملفات المركزية تستورد وتعيد التصدير فقط، فتبقى عبارات `import` القائمة صالحة دون تغيير بعد التقسيم.
 
 </div>
 
-1. يكتشف ملفات `.lean` الموجودة في منطقة التجهيز (staging area)
-2. يبني كل وحدة معدّلة عبر `lake build <Module.Path>`
-3. يتحقق من عدم وجود `sorry` في المحتوى المُجهَّز
-4. **يمنع التثبيت** إذا فشل أي بناء أو وُجد sorry
-
 <div dir="rtl">
 
-**لا تتجاوز الخُطاف** باستخدام `--no-verify`.
+إذا جعل تغييرك ملفًا يتجاوز الحد، فخطّط للتقسيم في طلب السحب نفسه؛ وتوضّح تقسيمات WS-AN AN3-C / AN4-F / AN4-G في [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) الطريقة.
 
 </div>
 
-## الاصطلاحات الرئيسية
-
 <div dir="rtl">
 
-- **فصل العمليات/الثوابت (Operations/Invariant split)**: لكل نظام فرعي في النواة ملف `Operations.lean` (انتقالات) وملف `Invariant.lean` (براهين). حافظ على هذا الفصل.
-- **دلالات حتمية (deterministic semantics)**: جميع الانتقالات تُرجع نجاحًا أو فشلًا صريحًا. لا تُدخل فروعًا غير حتمية أبدًا.
-- **معرّفات مُنمَّطة (typed identifiers)**: `ThreadId`، `ObjId`، `CPtr`، `Slot`، `DomainId`، إلخ. هي هياكل مغلّفة (wrapper structures)، وليست أسماء بديلة لـ `Nat`. استخدم `.toNat`/`.ofNat` الصريحة.
-- **تسمية داخلية أولًا (internal-first naming)**: أسماء المبرهنات/الدوال/التعريفات يجب أن تصف الدلالات. لا تُرمِّز معرّفات تيارات العمل (`WS-*`) في أسماء المعرّفات.
-- **دليل مدعوم بأدلة مادية (fixture-backed evidence)**: يجب أن يتطابق خرج `Main.lean` مع `tests/fixtures/main_trace_smoke.expected`. حدِّث الملف المرجعي فقط مع مبرر.
+يُستثنى `CHANGELOG.md` وسائر محتوى التوثيق والمحتوى التاريخي من الحد.
 
 </div>
 
-## قواعد التوثيق
+## متطلبات طلب السحب
 
 <div dir="rtl">
 
-عند تغيير السلوك أو المبرهنات أو حالة تيارات العمل، حدِّث في نفس طلب السحب:
+- اذكر مسارات العمل التي يقدّمها؛ واذكر التدقيق أو المهمة الفرعية المسبّبة في متن الإيداع، **لا** في أسماء المعرّفات.
+- اجعل النطاق جزءًا متماسكًا واحدًا من العمل.
+- يجب أن تكون الانتقالات حتمية (نجاح أو فشل صريح).
+- تحديثات الثوابت والمبرهنات ترافق تغييرات التنفيذ.
+- زامن التوثيق في طلب السحب نفسه: README وSPEC وGitBook وملف مدخل سجل التغييرات والمقاييس (`./scripts/sync_documentation_metrics.sh`) إذا تغيّرت مصادر Lean.
+- لا تُعِد تسمية أي مسار يربط إليه الموقع ولا تحذفه دون تحديث `scripts/website_link_manifest.txt` (يتحقق Tier 0 من ذلك).
+- لا تُدخل أي `sorry` / `axiom` / `native_decide` في `SeLe4n/` أو `Main.lean`.
+- قائمة التحقق الكاملة في [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md).
 
 </div>
 
-1. `README.md` — مزامنة المقاييس من `docs/codebase_map.json` (مفتاح `readme_sync`)
-2. `docs/spec/SELE4N_SPEC.md`
-3. `docs/DEVELOPMENT.md`
-4. فصول GitBook المتأثرة — وثائق الجذر القانونية لها الأولوية على GitBook
-5. `docs/CLAIM_EVIDENCE_INDEX.md` إذا تغيرت الادعاءات
-6. `docs/REGISTERED_DEBT.md` إذا تغيرت حالة تيار العمل
-7. أعد توليد `docs/codebase_map.json` إذا تغيرت مصادر Lean
-
-## الإبلاغ عن الثغرات الأمنية
+## ملاحظة أمنية حول CI (DOC-M08)
 
 <div dir="rtl">
 
-أثناء تنفيذ أي مهمة في قاعدة الشفرة هذه، إذا اكتشفت ثغرة برمجية محتملة قد تستوجب تعيين CVE (Common Vulnerabilities and Exposures)، **يجب** عليك الإبلاغ عنها فورًا قبل المتابعة. يشمل ذلك الثغرات في:
-
-- **شفرة هذا المشروع** — أخطاء منطقية في دلالات الانتقال، أو فحوصات الصلاحيات، أو فرض تدفق المعلومات
-- **التبعيات وسلسلة الأدوات** — ثغرات معروفة أو مشتبه بها في Lean أو Lake أو elan
-- **البنية التحتية للبناء والتكامل المستمر** — أنماط نصوص غير آمنة (مثل حقن الأوامر)
-- **فجوات النموذج/المواصفات** — حالات يفشل فيها النموذج الرسمي في التقاط سلوك أمني ذي صلة
+تستخدم مسارات CI في `.github/workflows/` المشغّل `pull_request` حصرًا (لا `pull_request_target`). وهذا مقصود: فـ`pull_request` يشغّل المسار على إيداع HEAD لطلب السحب دون الوصول إلى أسرار المستودع، فلا يستطيع طلب سحب خبيث تسريب الرموز. أما المسارات التي تحتاج صلاحية الكتابة (مثل وسم الإصدارات) فهي في ملفات مستقلة محمية، لا تعمل إلا عند `push` إلى فرع محمي، وتُراجع يدويًا.
 
 </div>
 
----
-
 <div dir="rtl">
 
-هذا المستند مترجم من [English CONTRIBUTING.md](../../../CONTRIBUTING.md).
+عند إضافة مسار عمل جديد، استخدم `pull_request` افتراضيًا. يتطلب التحويل إلى `pull_request_target` مراجعة أمنية موثّقة في وصف طلب السحب.
 
 </div>
