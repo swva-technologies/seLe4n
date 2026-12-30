@@ -86,6 +86,12 @@ Security goals:
      heap gate checks each build's cells against the object's own and reads
      the object back after the commit.  That no core still translates the
      range when it is handed out is WS-PK's B2 (`shootdownQuiescent`).
+   - The same boundary covers a frame's or a child untyped's record
+     (`sele4n_build_object_record`, WS-UC UC10.3): the HAL builds it in the
+     boot record table's place for the child's id, its allocator confined to
+     that place; it refuses a table whose place or state size differs from
+     its own, and halts on a second begin of a live place, the run-time
+     backstop beside `windowObjId_recordPlace_fresh`.
 
 ## 5) Implemented WS-B9 controls
 

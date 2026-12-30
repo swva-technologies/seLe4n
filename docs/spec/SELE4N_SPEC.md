@@ -500,7 +500,7 @@ variant.
 | root task CNode | `3` | boot | its TCB, CNode, VSpace; notification `5`; untypeds `6`, `7` |
 | root task VSpace | `4` | boot | ASID 1; the boot maps the IPC buffer in it (§6.2.20) |
 | interrupt notification | `5` | boot | signalled by every SPI (INTIDs 32–319), badged by INTID |
-| untypeds | `6`, … | boot | one per boot RAM extension, below its region map, and below the root server on the last (§6.2.12) |
+| untypeds | `6`, … | boot | one per boot RAM extension, below its region map, and below the record table and the root server on the last (§6.2.12) |
 | root server | `8`–`11` | boot | the IPC buffer's frame and its three page tables; the frame capability at root CNode slot `7` and in the TCB's buffer slot (§6.2.20) |
 | untrusted initial TCB (upper witness) | `0x10_0000` | untrusted | CNode `0x10_0001`, VSpace `0x10_0002` (ASID 32768, pool 64) |
 
@@ -988,8 +988,8 @@ configuration.
   which retired the two fixed first-gigabyte untypeds), and
   `rpi5RootTaskUntypeds_regions` states its regions **are**
   `rpi5BootRamExtensions v` below their region maps, the last one below the
-  root server's pages too (`untypedExtentsOf`; since `v0.37.18` and
-  `v0.37.31`).  `rpi5BootRamExtensions_fit` shows every extension holds its
+  record table and the root server's pages too (`untypedExtentsOf`; since
+  `v0.37.18` and `v0.37.31`, the record table since `vUC103`).  `rpi5BootRamExtensions_fit` shows every extension holds its
   map and an untyped beside it, and
   `rpi5RootTaskUntypeds_clear_of_regionMaps` shows no untyped meets a map.
   Every gate holds over every admissible
@@ -8814,8 +8814,34 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   that builds in its range records only its declared page's zero
   (`CarveRequest.regionWrite`, `untypedRetypeInvoke_region` up through
   `syscallDispatchCrossCoreStep_retype_region`).  The make-pool builds its
-  pool through the same window.  A frame's and a child untyped's record
-  still come from the kernel heap (UC10's metadata page).
+  pool through the same window.
+- **Frame and child-untyped records live in the boot record table**
+  (`vUC103`, WS-UC UC10.3, decision D1 as amended by the owner on 2026-12-29).
+  A frame's or a child untyped's bytes are handed out as memory, so its record
+  cannot live in them.  The boot reserves one record table directly below the
+  root server, one place of `recordPlaceBytes` (64 B) for every object id below
+  `maxObjects` and a state word per place, rounded to pages
+  (`recordTableReserveBytes`, `recordTable_fits_reserve`), and the last
+  extension's untyped stops below it (`untypedExtentBelowRootServerOf`).  The
+  carve's store calls `buildObjectRecord`, a pure `@[extern]` whose Lean body is
+  the specification's record (`carvedObjectRecord_eq_objectW`), with the child
+  id; the HAL builds it in that id's place, RAM and device untypeds alike, and
+  no byte of the untyped holds a record, so an untyped fills exactly as seL4's
+  does (a 4 KiB untyped into one frame, a `2^n` untyped into two halves).  The
+  boot hands the HAL the table's base, place count, place size and state size,
+  and the HAL refuses sizes other than its own.  A place is begun only for an
+  id no object holds: the ids a retype window draws and every pool's free ids
+  name no object (`windowObjId_recordPlace_fresh`); the HAL's live bit halts a
+  second begin of a live place as the run-time backstop.  Every object fits
+  where it is built, checked at build time by `SeLe4n.Testing.CarveFit`, which
+  runs the compiled builders' IR, counts every cell the runtime allocates, and
+  fails when a record passes its place or a kind built in its range (thread,
+  endpoint, notification, reply, scheduling context, CNode at every radix,
+  page table, VSpace root, ASID pool) passes the range header and its range;
+  planted objects one word too large fail it.  The exerciser images add a
+  16 KiB device untyped over a device window the board's memory map leaves
+  empty, and fill it and a RAM untyped exactly, around a reset; a device carve
+  touches no memory.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is
