@@ -5603,9 +5603,24 @@ context's timeout handler, is the WS-SX SX69 row.
 extra capability, an empty slot or an endpoint capability with send and a
 grant right, is copied into the thread's timeout-handler slot (slot 4), which
 delete, revoke and the derivation tree treat as they treat the fault-handler
-slot.  Until SX69.1 lands the kernel stores the handler and never reads it: a
-budget overrun still runs the round-robin append or the postpone, and no
-timeout fault is sent.
+slot.
+
+A budget overrun raises seL4-MCS's timeout fault (WS-SX SX69.1):
+the tick that uses up a running thread's context sends `seL4_Fault_Timeout`
+(label 5: the context's badge and the time it consumed) to the thread's
+timeout handler when the context is not round robin and the handler slot holds
+an endpoint capability the flow policy admits (`timeoutFaultDueOnCore`, seL4's
+`endTimeslice`).  The send never lends the context (`handleTimeout` passes
+`canDonate = false`; `TCB.lendsOnTake`).  Otherwise the round-robin append or
+the postpone runs as before.  The used-up context goes on the core's release
+queue at the tick, where seL4 places it at the handler's reply: no program can
+tell the two apart, because the context runs nothing while its thread waits on
+the handler, release processing wakes only runnable threads, and the reply runs
+the thread at once when its refill is ready; the one trace is a timer
+interrupt at the refill time.  A reply to a thread whose refill is not ready
+waits for the refill rather than raising a second timeout fault until SX69.2
+adds `doReplyTransfer`'s re-fault branch.  The timer entry's write ledger is
+bounded by one fault delivery (`maxExtraCaps + maxOverflowSlots`).
 
 ### 8.5.1 IPC Buffer Alignment
 The IPC buffer has specific alignment requirements bridging the Lean model to

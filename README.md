@@ -70,8 +70,8 @@ pointers into it.
   seL4's message-register order, receive-side capability faults, the
   `Restart` thread state, capability arguments passed as extra capabilities,
   and the guard held in the capability with one `resolveAddressBits`
-- The rest of the seL4 ABI work (the remaining invocations, timeout faults,
-  per-invocation rights, the Running state per core) is the active WS-SX
+- The rest of the seL4 ABI work (the remaining invocations, the timeout
+  fault's re-raise on a reply, per-invocation rights, the Running state per core) is the active WS-SX
   workstream; its rows are in
   [`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`](docs/planning/SEL4_ABI_FIDELITY_PLAN.md)
 

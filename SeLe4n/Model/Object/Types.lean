@@ -469,9 +469,9 @@ names (`handleFault`, `sendFaultIPC`).  Empty on a thread with no handler. -/
 /-- The slot index of the capability to a thread's timeout-handler endpoint,
 seL4-MCS's `tcbTimeoutHandler`: `TCB_SetTimeoutEndpoint` copies the endpoint
 capability in (`decodeSetTimeoutEndpoint`, `installTCBCap`).  Empty on a
-thread with no timeout handler.  The kernel stores the handler and does not yet
-read it: no timeout fault is sent until WS-SX SX69.1 lands `endTimeslice` and
-`handleTimeout`, which read this slot. -/
+thread with no timeout handler.  The tick that uses up a thread's context
+reads it (`timeoutHandlerAdmitted`, seL4-MCS's `validTimeoutHandler`) and sends
+the timeout fault to the endpoint it names (`handleTimeout`). -/
 @[inline] def TCB.timeoutHandlerSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 4
 
 /-- The rights of the slot a fault-handler capability is copied into: every
