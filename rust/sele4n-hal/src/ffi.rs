@@ -399,16 +399,30 @@ pub extern "C" fn ffi_reserve_region_map(
 /// The verified Lean boot calls it once, after every RAM extension's region
 /// map is reserved and before any untyped exists.  A table that does not fit
 /// (not page aligned, outside the mapped RAM, meeting RAM an untyped covers or
-/// a region map) halts the system: a retype would have nowhere to build a
-/// frame's record.
+/// a region map), or a place or state-word size other than the HAL's
+/// ([`crate::record_table::PLACE_BYTES`], [`crate::record_table::STATE_BYTES`]),
+/// halts the system: a retype would have nowhere to build a frame's record.
 ///
 /// Lean binding: `SeLe4n.Platform.FFI.ffiReserveRecordTable`
 #[no_mangle]
-pub extern "C" fn ffi_reserve_record_table(base: u64, places: u64) -> crate::lean_runtime::Obj {
+pub extern "C" fn ffi_reserve_record_table(
+    base: u64,
+    places: u64,
+    place_bytes: u64,
+    state_bytes: u64,
+) -> crate::lean_runtime::Obj {
     // SAFETY: the boot calls this once, before any untyped exists and before
-    // any secondary runs; `register_table` checks the reservation is mapped
-    // RAM no untyped or region map covers before it writes it.
-    let reserved = unsafe { crate::record_table::register_table(base as usize, places as usize) };
+    // any secondary runs; `register_table` checks the sizes, and that the
+    // reservation is mapped RAM no untyped or region map covers, before it
+    // writes it.
+    let reserved = unsafe {
+        crate::record_table::register_table(
+            base as usize,
+            places as usize,
+            place_bytes as usize,
+            state_bytes as usize,
+        )
+    };
     if let Err(fault) = reserved {
         crate::kprintln!(
             "[boot] FATAL: the record table refuses ",

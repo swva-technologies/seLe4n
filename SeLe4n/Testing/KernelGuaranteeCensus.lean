@@ -2645,6 +2645,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedRetypePerformCode_eq,
   ``SeLe4n.Kernel.untypedRetypeRefusalCode_eq,
   ``SeLe4n.Kernel.untypedRetypeWindow_admitsEveryCarve,
+  ``SeLe4n.Kernel.windowObjId_recordPlace_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_notIrqNode,
   ``SeLe4n.Kernel.untypedStage_ok_aligned,

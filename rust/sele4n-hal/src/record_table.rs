@@ -28,8 +28,7 @@
 //!
 //! **The backstop.**  A place is begun again only when its id is created
 //! again, and the kernel returns an id to its pool only when the object that
-//! held it is retired (`SeLe4n.Kernel.retypeRecordPlace_fresh` and its
-//! companions).  Beginning a place whose live bits are not all clear halts
+//! held it is retired (`SeLe4n.Kernel.windowObjId_recordPlace_fresh`).  Beginning a place whose live bits are not all clear halts
 //! ([`RecordFault::LivePlace`]): a record that outlived its object can never
 //! be overwritten by its id's next record.  The proofs make the halt
 //! unreachable; it is only a backstop.
@@ -110,6 +109,14 @@ pub enum RecordFault {
     Overlap,
     /// The table is not RAM the boot map covers.
     Unmapped,
+    /// The boot laid the table out with a place or state-word size other than
+    /// [`PLACE_BYTES`] and [`STATE_BYTES`].
+    SizeMismatch {
+        /// The boot's place size.
+        place: usize,
+        /// The boot's state-word size.
+        state: usize,
+    },
 }
 
 impl crate::uart::ConsoleWrite for RecordFault {
@@ -145,6 +152,10 @@ impl crate::uart::ConsoleWrite for RecordFault {
             Self::Misaligned => "Misaligned",
             Self::Overlap => "Overlap",
             Self::Unmapped => "Unmapped",
+            Self::SizeMismatch { place, state } => {
+                crate::kwrite!(uart, "SizeMismatch { place: ", place, ", state: ", state, " }");
+                return;
+            }
         };
         uart.puts(name.as_bytes());
     }
@@ -407,7 +418,8 @@ pub fn table_layout(
 
 /// Reserves the kernel's record table: `places` places from `base`, checked
 /// ([`table_layout`]) against the boot map and the region's registered
-/// extents, its state words zeroed.  `ffi_reserve_record_table` calls it once,
+/// extents, its state words zeroed.  `place_bytes` and `state_bytes` are the
+/// sizes the boot laid it out with, which must be this module's.  `ffi_reserve_record_table` calls it once,
 /// after every RAM extension's region map is registered.
 ///
 /// # Safety
@@ -417,8 +429,20 @@ pub fn table_layout(
 ///
 /// # Errors
 ///
+/// `SizeMismatch` for sizes other than [`PLACE_BYTES`] and [`STATE_BYTES`],
 /// `AlreadyRegistered` for a second table; [`table_layout`]'s refusals.
-pub unsafe fn register_table(base: usize, places: usize) -> Result<usize, RecordFault> {
+pub unsafe fn register_table(
+    base: usize,
+    places: usize,
+    place_bytes: usize,
+    state_bytes: usize,
+) -> Result<usize, RecordFault> {
+    if place_bytes != PLACE_BYTES || state_bytes != STATE_BYTES {
+        return Err(RecordFault::SizeMismatch {
+            place: place_bytes,
+            state: state_bytes,
+        });
+    }
     if PLACES.load(Ordering::Acquire) != 0 {
         return Err(RecordFault::AlreadyRegistered);
     }

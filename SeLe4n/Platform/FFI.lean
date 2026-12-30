@@ -437,11 +437,13 @@ opaque ffiReserveRegionMap (coveredBase coveredSize mapBase : UInt64) : BaseIO U
     checks the reservation: page aligned, inside the mapped RAM, clear of every
     region map and of the RAM they cover.  A table it refuses **halts the
     system**.  Called only by `extendBootRamMap`, once, after every extension's
-    region map.
+    region map.  It also hands over the place and state-word sizes the boot
+    laid the table out with, and the HAL refuses sizes other than its own, so
+    the two sides cannot disagree on where a place starts.
 
     Rust: `ffi_reserve_record_table` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_reserve_record_table"]
-opaque ffiReserveRecordTable (base places : UInt64) : BaseIO Unit
+opaque ffiReserveRecordTable (base places placeBytes stateBytes : UInt64) : BaseIO Unit
 
 /-- **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded acquire-poll for round
     generation `gen` acknowledged — spins up to `timeoutTicks`
@@ -1617,6 +1619,7 @@ def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit := do
   match extensions.getLast? with
   | some e =>
     ffiReserveRecordTable (UInt64.ofNat (recordTableBaseOf e)) (UInt64.ofNat recordTablePlaces)
+      (UInt64.ofNat recordPlaceBytes) (UInt64.ofNat recordStateBytes)
   | none => pure ()
 
 /-- **WS-RR RR7.27**: the DTB-driven hardware boot, with its failure handled.
