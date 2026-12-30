@@ -2837,6 +2837,79 @@ private def runRegisterFlowChecks : IO Unit := do
       | .ok _ => true
       | .error _ => false)
 
+/-- The labelling under which the object `secret` is kernel-trusted and every
+thread and other object public, so `secret`'s state may not flow to a thread. -/
+private def secretObjectCtx (secret : SeLe4n.ObjId) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun _ => SecurityLabel.publicLabel
+    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n =>
+        if (SeLe4n.ObjId.ofNat n) = secret then SecurityLabel.kernelTrusted
+        else SecurityLabel.publicLabel }
+
+/-- An invocation by the handler on core 1 of a capability to `target`, with no
+message word and no extra capability. -/
+private def objectOp (ctx : LabelingContext) (op : SyscallId) (target : SeLe4n.ObjId)
+    (st : SystemState) :
+    SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Testing.invokeWithCapAsCurrentRefusing ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := 0, extraCaps := 0, label := 0 },
+      syscallId := op, msgRegs := #[] }
+    handler c1 (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])) st
+
+/-- Refused `flowDenied` in the state the invocation was issued in: no object
+changed, so nothing of the target was read into the caller. -/
+private def flowDeniedObjectsUnchanged
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, s) =>
+      [faulter, handler, orphan].all (fun t =>
+        (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
+          (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))) &&
+      (s.getSchedContext? scFaulter).map (fun sc => (sc.consumed, sc.yieldFromCode)) ==
+        (r.1.getSchedContext? scFaulter).map (fun sc => (sc.consumed, sc.yieldFromCode))
+  | _ => false
+
+/-- Not refused `flowDenied` (the invocation ran, or was refused by its own
+checks). -/
+private def notFlowDenied
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, _) => false
+  | _ => true
+
+/-- The three invocations that answer a word of the object they name (the
+scheduling context's Consumed and YieldTo, the frame's GetAddress) keep
+seLe4n's label rule: the object's label must flow to the caller's, checked
+before any read of the object, so a public caller holding a capability to a
+kernel-trusted context or frame is refused `flowDenied` with nothing changed;
+under a labelling that admits the flow each runs. -/
+private def runObjectReadFlowChecks : IO Unit := do
+  IO.println "--- Consumed, YieldTo and GetAddress are label gated ---"
+  let sc := scFaulter.toObjId
+  assertBool "Consumed of a kernel-trusted context by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx sc) .schedContextConsumed sc
+      stFaultBound))
+  assertBool "YieldTo a kernel-trusted context by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx sc) .schedContextYieldTo sc
+      stFaultBound))
+  assertBool "GetAddress of a kernel-trusted frame by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx orphanOldVs) .pageGetAddress
+      orphanOldVs stFaultBound))
+  assertBool "Consumed under a labelling that admits the flow completes"
+    (match (objectOp entryLabeling .schedContextConsumed sc stFaultBound).2 with
+      | .ok _ => true
+      | .error _ => false)
+  assertBool "YieldTo under a labelling that admits the flow is not flowDenied"
+    (notFlowDenied (objectOp entryLabeling .schedContextYieldTo sc stFaultBound))
+  assertBool "GetAddress under a labelling that admits the flow is not flowDenied"
+    (notFlowDenied (objectOp entryLabeling .pageGetAddress orphanOldVs stFaultBound))
+  assertBool "a public context is not gated for a public caller"
+    (notFlowDenied (objectOp (secretObjectCtx orphanOldVs) .schedContextConsumed sc
+      stFaultBound))
+
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary
 Call through the ordinary branch (`threadHasPendingFault`); before the clear it
@@ -2939,6 +3012,7 @@ def runFaultHandlingChecks : IO Unit := do
   runAbandonPlacementChecks
   runCancelledFaultChecks
   runRegisterFlowChecks
+  runObjectReadFlowChecks
   runCancelAllFaultedWaiterChecks
   runReplySeamChecks
   runReplyRecvFaultAnswerChecks

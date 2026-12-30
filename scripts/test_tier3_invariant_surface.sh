@@ -14682,6 +14682,16 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityO
 run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx ⟨objId\.word⟩ tid then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "\| \.ok args =>\s*if tcbRegistersLabelAdmits ctx tid ⟨objId\.word⟩ then\s*match validateThreadIdArg" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "if tcbRegistersLabelAdmits ctx ⟨srcId0\.word⟩ ⟨objId\.word⟩ then\s*copyRegistersArmR xc layout regs tid executingCore objId st\s*else \.error \(\.flowDenied, st\)" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+# The three invocations that answer a word of the object they name (Consumed,
+# YieldTo, GetAddress) keep the read rule: the object's label flows to the
+# caller's, checked ahead of every read of the object, in the checked dispatch
+# and in the compiled dispatch.
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def objectReadLabelGate \([^\n]*(\n([ \t][^\n]*)?)*  fun st => if objectReadLabelAdmits ctx objId tid then k st else \.error \.flowDenied" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def dispatchCapabilityOnlyChecked \([^\n]*(\n([ \t][^\n]*)?)*\| \.schedContextConsumed \| \.schedContextYieldTo \| \.pageGetAddress =>\n    match cap\.target with\n    \| \.object objId => objectReadLabelGate ctx tid objId k" SeLe4n/Kernel/API.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(schedContextConsumedAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object scObjId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx scObjId tid then \.error \(\.flowDenied, st\) else\n      match validateObjIdArg scObjId with\n      \| \.error e => \.error \(e, st\)\n      \| \.ok vScId =>\n        RefusalCarrying\.ofCheckedExact\n          \(SchedContextOps\.schedContextYieldToAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "\| \.object frameId =>\n([ \t]*(--[^\n]*)?\n)*      if !objectReadLabelAdmits ctx frameId tid then \.error \(\.flowDenied, st\) else\n      RefusalCarrying\.ofCheckedExact \(Architecture\.pageGetAddressAdmitted" SeLe4n/Kernel/RefusalCarryingInvocation.lean'
+run_check "INVARIANT" rg -n '^theorem objectReadLabelGate_admits ' SeLe4n/Kernel/API.lean
 # WS-SX SX22.1 (D30 retired): the notification lends are seL4-MCS's, unchecked.
 # The woken thread has its notification's label (`notificationLabelsAgree`) and
 # the notification its context's (`bindingLabelsEqual`), so the lend's two-way

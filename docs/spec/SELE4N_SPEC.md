@@ -1641,6 +1641,25 @@ internal; nothing a thread writes names one.
   right of the capability, as seL4 asks none, and refuses a mapping that is
   not cacheable RAM, as seL4's EL2 build refuses a range outside its physical
   window. The old right-gated `(asid, vaddr)` unify is retired.
+- **The read rule of the invocations that answer an object's word (`v0.38.23`).**
+  The scheduling context's Consumed and YieldTo invocations answer the
+  context's consumed time, and YieldTo's choice of whether the caller keeps its
+  core reads the bound thread; the frame's GetAddress answers the frame's
+  physical base, which reflects where its untyped placed it. seL4 authorises
+  each by the capability, which its `pas_refined` ties to the label policy;
+  seLe4n has no such invariant yet (D81) and keeps its flow gates over seL4's
+  ABI, so each is refused `flowDenied` unless the object's label flows to the
+  caller's, ahead of every read of the object, every write and every
+  reschedule (`objectReadLabelGate` in `dispatchCapabilityOnlyChecked`;
+  compiled in `dispatchInvocationByR`). On a state satisfying the authority
+  policy the gate never refuses. A monitor that reads a guest's CPU time or a
+  guest frame's address therefore needs a label the guest's label flows to.
+  What the non-interference theorems observe does not yet include register
+  state: `projectKernelObject` erases every thread's saved registers, FP
+  context and pending message, and IPC buffers lie outside the view, so the
+  destination of a message's payload or of a returned word is enforced by the
+  flow gates and not yet proved; and the theorems cover only steps whose acting
+  thread the observer cannot see.
 - **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
   `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
   seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
