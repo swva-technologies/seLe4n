@@ -178,7 +178,7 @@ pub extern "C" fn rust_boot_main(dtb_ptr: u64, entry_el: u64) -> ! {
         crate::registers::write_tpidr_el1(boot_per_cpu);
         crate::barriers::isb();
         crate::kprintln!(
-            "[boot] TPIDR_EL1 set early (Phase 1) to the boot core's block = ",
+            "[boot] TPIDR_EL1 set early (Phase 1) to the boot core block = ",
             crate::uart::hex(boot_per_cpu)
         );
     }
