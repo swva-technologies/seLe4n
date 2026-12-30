@@ -488,16 +488,18 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
         "unrecorded"
     );
     assert_eq!(ram.storage[0].load(Ordering::Relaxed), 0);
-    the_backstop_admits_only_the_carves_zero_of_its_declared_page(base + 8 * PAGE);
+    the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(base + 8 * PAGE);
 }
 
 /// WS-UC UC10: a table's 16 KiB range at `table`, declaring its top page,
 /// with the backstop's every case planted: the header page, a cell page, an
 /// empty page the range did not declare, a part of the declared page, a cell
-/// that would reach the declared page, the carve's own zero of it (admitted
-/// once, the range kept), and a second zero of it, a table's while in use.
+/// that would reach the declared page, a zero of that page and the one below
+/// it, the carve's own zero of the declared page (admitted, the range kept,
+/// the owed flag cleared), and a later zero of it, a table's unmap clear
+/// (seL4's `clearMemory`), admitted too.
 /// Called from the routing test, the one test that registers segments.
-fn the_backstop_admits_only_the_carves_zero_of_its_declared_page(table: usize) {
+fn the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(table: usize) {
     use crate::lean_heap::{self, KernelHeapError};
     let declared = 3 * PAGE;
     let guard = enter_context(table, 14, declared).expect("the table's range begins");
@@ -538,6 +540,11 @@ fn the_backstop_admits_only_the_carves_zero_of_its_declared_page(table: usize) {
         Err(live),
         "part of the declared page"
     );
+    assert_eq!(
+        admit_page_zero(table + 2 * PAGE, 2 * PAGE),
+        Err(live),
+        "the declared page and the page below it"
+    );
     assert_eq!(kernel_declared_zero_pending(table), Ok(true));
     assert_eq!(
         admit_page_zero(table + declared, PAGE),
@@ -548,9 +555,10 @@ fn the_backstop_admits_only_the_carves_zero_of_its_declared_page(table: usize) {
     assert_eq!(kernel_live_count(table), Ok(3), "the range stays live");
     assert_eq!(
         admit_page_zero(table + declared, PAGE),
-        Err(live),
-        "a zero of a table already in use"
+        Ok(()),
+        "a table's unmap clear, while it is in use"
     );
+    assert_eq!(kernel_live_count(table), Ok(3), "the range still stays live");
     for cell in [record, entries, last] {
         assert_eq!(lean_heap::kernel_free(cell), Ok(()));
     }

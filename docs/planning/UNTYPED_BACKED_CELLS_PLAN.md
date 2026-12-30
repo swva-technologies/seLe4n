@@ -439,7 +439,7 @@ either order; each consumes only UC8.1.
 - **Split** (measured at `v0.38.16`), in three PRs:
   - UC10.1 (`v0.38.20`, landed): tables, roots and pools built in their range.
     The walked page is the range's top page, declared in the HAL range
-    header, and `admit_page_zero` admits only the carve's one zero of it.
+    header, and `admit_page_zero` admits only zeros of exactly that page.
   - UC10.2: the descriptor array is the walked page itself, so descriptor
     stores leave the ledger, with the unshared proof and the HAL address
     check.

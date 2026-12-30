@@ -78,11 +78,11 @@ Security goals:
      (`CarveRequest.storedW_eq`); the HAL runs that body, compiled, with its
      allocator confined to `[base, base + 2^log2)`, and the range map halts on
      a range begun over live cells.  A table's range declares its walked page
-     in the range header (WS-UC UC10): no cell is built into it, and the one
-     zero the carve's commit writes there is the only write the range map
-     admits inside a live range (`admit_page_zero`, once per range; the host
-     tests plant the header page, a cell page, an undeclared page, part of
-     the page, a cell on it and a second zero).  The duty is stated, not proved: the QEMU
+     in the range header (WS-UC UC10): no cell is built into it, and a zero
+     of exactly that page, the carve's or a table unmap's clear, is the only
+     write the range map admits inside a live range (`admit_page_zero`; the
+     host tests plant the header page, a cell page, an undeclared page, part
+     of the page, the page with the one below it and a cell on it).  The duty is stated, not proved: the QEMU
      heap gate checks each build's cells against the object's own and reads
      the object back after the commit.  That no core still translates the
      range when it is handed out is WS-PK's B2 (`shootdownQuiescent`).

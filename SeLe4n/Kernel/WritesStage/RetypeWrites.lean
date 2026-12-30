@@ -258,7 +258,7 @@ theorem untypedRetypeReset_of_not_clearing {src : CSpaceAddr} {st : SystemState}
 /-- WS-UC UC10: **a write a carve built in its range hands the commit**: the
 zero of a table page, and only for a kind whose range declares that page
 (`regionPageW`).  The HAL keeps every cell of the range off its declared page
-and admits that page's zero once, after the build (`region::admit_page_zero`),
+and admits a zero of exactly that page (`region::admit_page_zero`),
 so the zero clears the table the carve made and no cell of any object.  A kind
 whose range declares no page (`regionPageW` 0) hands the commit nothing. -/
 def _root_.SeLe4n.Kernel.CarveRequest.regionWrite (req : CarveRequest) (w : PhysicalWrite) : Prop :=

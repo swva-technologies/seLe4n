@@ -473,31 +473,28 @@ impl<'a> Region<'a> {
     }
 
     /// Whether `[page, page + len)` is exactly the declared page of the
-    /// recorded `range`, its zero still owed, with no cell meeting it.
-    fn declared_zero_owed(&self, range: Range, page: usize, len: usize) -> bool {
+    /// recorded `range`, with no cell meeting it.
+    fn declared_page_exact(&self, range: Range, page: usize, len: usize) -> bool {
         let Ok(header) = self.checked_header(range) else {
             return false;
         };
-        let word = header.words[SHAPE_WORD].load(Ordering::Acquire);
         let declared = header.page();
         declared != 0
-            && word & ZERO_OWED != 0
             && len == PAGE_BYTES
             && range.base.checked_add(declared) == Some(page)
             && header.cursor() <= declared
     }
 
-    /// Marks the declared page's zero of the recorded `range` paid.
+    /// Marks the declared page's zero of the recorded `range` paid: the
+    /// carve's zero clears the flag, and a later zero (a table's unmap clear)
+    /// finds it clear.
     ///
     /// # Errors
     ///
-    /// `Corrupt` when the zero was not owed.
+    /// `Corrupt` when the header no longer reads.
     fn pay_declared_zero(&self, range: Range) -> Result<(), RegionFault> {
         let header = self.checked_header(range)?;
-        let word = header.words[SHAPE_WORD].fetch_and(!ZERO_OWED, Ordering::AcqRel);
-        if word & ZERO_OWED == 0 {
-            return Err(RegionFault::Corrupt);
-        }
+        header.words[SHAPE_WORD].fetch_and(!ZERO_OWED, Ordering::AcqRel);
         Ok(())
     }
 
@@ -927,12 +924,15 @@ pub fn thread_ram_covered(base: u64, size: u64) -> bool {
 /// live count above 0, and otherwise unrecords them, so a frame's contents
 /// can never be read as a range's header.
 ///
-/// WS-UC UC10: the one zero it admits inside a live range is the carve's own
-/// zero of the range's declared page: `[page, page + len)` is exactly that
-/// page, the range still owes the zero (it was begun with it owed, and no zero
-/// has been admitted since), and no cell meets the page.  Admitting it marks
-/// the zero paid, so a second zero of the page, a table's while it is in use,
-/// halts.  Nothing is unrecorded: the range stays live.
+/// WS-UC UC10: the one zero it admits inside a live range is a zero of the
+/// range's declared page: `[page, page + len)` is exactly that page and no
+/// cell meets it.  That is the page the hardware walks, which holds no cell
+/// of any object: the carve zeroes it once at its commit, and seL4's
+/// `PageTable_Unmap` clears it again (`clearMemory`) while the table lives.
+/// The first admitted zero clears the range's owed flag
+/// ([`Region::declared_zero_pending`]).  Nothing is unrecorded: the range
+/// stays live.  Any other page meeting a live range, part of the declared
+/// page included, halts.
 ///
 /// # Errors
 ///
@@ -941,7 +941,7 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
     let hi = page.saturating_add(len);
     with_change_lock(|| {
         let mut first = None;
-        let mut owed: Option<Range> = None;
+        let mut declared: Option<Range> = None;
         let mut meets = false;
         for region in segments() {
             region.for_each_range(page, hi, |range, live| {
@@ -949,8 +949,8 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
                 if live == 0 {
                     return;
                 }
-                if region.declared_zero_owed(range, page, len) {
-                    owed.get_or_insert(range);
+                if region.declared_page_exact(range, page, len) {
+                    declared.get_or_insert(range);
                 } else {
                     first.get_or_insert(RegionFault::LiveRange {
                         base: range.base,
@@ -965,7 +965,7 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
         }
         // The page is exactly a live range's declared page, so no other range
         // meets it: pay the zero and leave the range recorded.
-        if let Some(range) = owed {
+        if let Some(range) = declared {
             return segment_covering(range.base, range.end())
                 .ok_or(RegionFault::NotRegion)?
                 .pay_declared_zero(range);

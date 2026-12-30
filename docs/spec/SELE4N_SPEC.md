@@ -8797,13 +8797,14 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `carvedVSpaceRootAt`) and the carve's scrub zeroes it
   (`CarveRequest.scrub`, `tablePageAt`).  The extern passes that page
   (`regionPageW`) and the HAL records it in the range header: no cell may be
-  built on it, and the range map admits, inside a live range, only that one
-  zero of exactly that page, once (`admit_page_zero`); every other write into
-  a live range still halts.  The zero belongs to this carve, not to a live
-  table: its address and the builder's base come from the same index in the
-  same carve step, and no live object owns a page of the range handed out
-  (`retypeHandOutOwnsNoPage`, R1); the HAL's one-shot flag refuses a second
-  zero.  The region-carve theorems now allow exactly that write: an entry
+  built on it, and the range map admits, inside a live range, only a zero of
+  exactly that page (`admit_page_zero`): the carve's at its commit, and the
+  clear seL4's `PageTable_Unmap` makes of a table it unmaps while the table
+  lives; every other write into a live range still halts.  The carve's zero
+  belongs to this carve, not to a live table: its address and the builder's
+  base come from the same index in the same carve step, and no live object
+  owns a page of the range handed out (`retypeHandOutOwnsNoPage`, R1).  The
+  region-carve theorems now allow exactly that write: an entry
   that builds in its range records only its declared page's zero
   (`CarveRequest.regionWrite`, `untypedRetypeInvoke_region` up through
   `syscallDispatchCrossCoreStep_retype_region`).  The make-pool builds its
