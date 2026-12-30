@@ -177,7 +177,7 @@ theorem tcbResume_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId} {st st' : Sys
   have hInv1 := retirePendingFaultForResume_preserves_objects_invExt st vtid.val hInv
   have hStage := retirePendingFaultForResume_runQueueStage st vtid.val
   have hD1 := hStage.2.1 none hInv hR (hStage.1 hInv hR).2 hD
-  obtain ⟨tcb, hT, hIn⟩ := resumeThreadOnCore_inactive h
+  obtain ⟨tcb, hT, hIn⟩ := Lifecycle.TcbRegisters.resumeThreadOnCore_target_inactive h
   have hCur : ∀ d, d ≠ e' → st.scheduler.currentOnCore d ≠ some vtid.val := fun d _ hd => by
     obtain ⟨x, hx, hAc⟩ := hD1.currentActive d vtid.val (by rw [hSch]; exact hd)
     rw [hT] at hx; cases hx; exact hAc hIn

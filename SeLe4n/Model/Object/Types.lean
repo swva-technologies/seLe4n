@@ -1282,17 +1282,6 @@ core holds the thread's registers, whose save then writes them. -/
 @[simp] theorem TCB.suspended_threadState (held : Bool) (t : TCB) :
     (t.suspended held).threadState = .Inactive := rfl
 
-/-- Suspending a thread that is not running keeps its saved context. -/
-theorem TCB.suspended_of_not_running (held : Bool) (t : TCB) (hR : t.threadState ≠ .Running)
-    (hD : t.threadState ≠ .Ready) :
-    t.suspended held = { t with threadState := .Inactive } := by
-  unfold TCB.suspended RegisterFile.restartPcAtSuspend
-  cases held <;> cases h : t.threadState <;> simp_all
-
-/-- Suspending a thread another core holds keeps its saved context. -/
-theorem TCB.suspended_held (t : TCB) :
-    t.suspended true = { t with threadState := .Inactive } := rfl
-
 /-- AK7-G (F-M05 / MEDIUM): Sanctioned extensionality lemma for `TCB`.
 
 Use this lemma instead of `==` in any proof that requires propositional

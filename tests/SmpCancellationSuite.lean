@@ -1565,7 +1565,8 @@ private def stCallBlockedStale? : Option SystemState :=
   | (st, .ok none) =>
       match st.getTcb? victimTid with
       | some t => some (st.withObjectStored victimTid.toObjId
-          (.tcb { t with registerContext := { staleRequestRegs with pc := t.registerContext.pc } }))
+          (.tcb { t with registerContext := { staleRequestRegs with
+            pc := t.registerContext.pc, faultIp := t.registerContext.pc - 4 } }))
       | none => none
   | _ => none
 
