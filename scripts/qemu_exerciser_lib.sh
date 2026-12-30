@@ -1199,6 +1199,11 @@ for driver in drivers:
             "receive-queued-user-exception", "reply-queued-instruction-fault",
             "reply-queued-cap-fault", "reply-queued-unknown-syscall",
             "reply-queued-user-exception",
+            # WS-SX SX69.1: a register written while the fault is queued is
+            # the one its message carries.
+            "unknown-syscall-queued-written", "queued-fault-write-registers",
+            "receive-queued-fault-written-registers",
+            "reply-queued-fault-written-registers",
             # Every fault kind queued and taken by a reply-receive's receive
             # leg, then replied to.
             "vm-fault-queued-for-reply-recv", "vm-fault-instruction-queued-for-reply-recv",

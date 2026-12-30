@@ -21899,6 +21899,10 @@ fn timer_tick_marked(name: &'static str, which: &str, marker: FaultRestart) -> O
         esr_el1: 0,
         far_el1: 0,
         tpidr_el0: 0,
+        // `trap.S:save_context` records an interrupt's `ELR_EL1` as the
+        // thread's restart PC.
+        fault_ip: marker.pc,
+        tpidrro_el0: 0,
         reserved: 0,
     };
     frame.gprs[0] = marker.x0;
@@ -24750,6 +24754,91 @@ fn restarted_as(name: &str, resumed: &Resumed, expected: FaultRestart) -> bool {
     ok
 }
 
+/// The `x0` the partner writes into the root task while the root task's
+/// unknown-syscall fault is queued ([`queued_fault_sees_written_registers`]).
+#[cfg(feature = "hw_target")]
+const QUEUED_FAULT_WRITTEN_X0: u64 = 0x5E14_0001;
+
+/// **WS-SX SX69.1: a fault message reads the faulted thread's registers when
+/// it is delivered, not when it was raised** (seL4's `setMRs_fault` runs in
+/// `doIPCTransfer`; the fault record holds no register copy since SX74.1).
+/// The root task raises an unknown syscall while no handler waits, so it is
+/// queued on the handler's endpoint; the partner writes the root task's `x0`
+/// with `TCB_WriteRegisters` (its PC, SP and SPSR written back as they were:
+/// the restart PC, `sp_el0` 0 and the trap's SPSR), and its receive then
+/// takes the fault with the written `x0` as message word 0; its reply
+/// restarts the root task.  The partner is given a buffer for the write's
+/// two overflow words and has it emptied after; the trap, the write, the
+/// receive and the reply are measured.
+#[cfg(feature = "hw_target")]
+fn queued_fault_sees_written_registers(receive_fault: &RoundTrip) -> bool {
+    let write = RoundTrip {
+        msg_len: 6,
+        overflow: Some((
+            ROOT_IPC_BUFFER,
+            [ROUND_TRIP_SPSR, QUEUED_FAULT_WRITTEN_X0, 0],
+        )),
+        returns: Some((0, [None; 4])),
+        ..invocation(
+            "queued-fault-write-registers",
+            TCB_WRITE_REGISTERS,
+            ROOT_TCB_CAP,
+            [0, 4, FAULT_PC, 0],
+        )
+    };
+    let receive = RoundTrip {
+        name: "receive-queued-fault-written-registers",
+        returns: Some((
+            FAULT_QUEUED_INFO[3],
+            [Some(QUEUED_FAULT_WRITTEN_X0), None, None, None],
+        )),
+        ..*receive_fault
+    };
+    let reply = partner_step(
+        "reply-queued-fault-written-registers",
+        REPLY,
+        REPLY_CAP,
+        0,
+        [0, 0],
+        false,
+    );
+    if !unmeasured(
+        &set_ipc_buffer(
+            "queued-fault-partner-ipc-buffer",
+            PARTNER_TCB_CAP,
+            PARTNER_IPC_BUFFER,
+            ROOT_IPC_BUFFER_FRAME_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        "the partner was not given a buffer",
+    ) {
+        return false;
+    }
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            || heap_allocations_trap(&unknown_syscall("unknown-syscall-queued-written"), which)
+                != Some(true)
+            || heap_allocations_round_trip(&write, which) != Some(true)
+            || heap_allocations_round_trip(&receive, which) != Some(true)
+            || heap_allocations_round_trip(&reply, which) != Some(true)
+            || !suspend_partner()
+        {
+            return false;
+        }
+    }
+    unmeasured(
+        &set_ipc_buffer(
+            "queued-fault-partner-ipc-buffer-emptied",
+            PARTNER_TCB_CAP,
+            0,
+            ROOT_IPC_BUFFER_FRAME_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        "the partner's buffer was not emptied",
+    )
+}
+
 /// Each kind's scenario names when the handler answers with `Reply`: the
 /// fault delivered to the waiting handler, and its reply.
 #[cfg(feature = "hw_target")]
@@ -26711,6 +26800,9 @@ fn fault_entries() -> Option<bool> {
                 return Some(false);
             }
         }
+    }
+    if !queued_fault_sees_written_registers(&receive_fault) {
+        return Some(false);
     }
     // Each kind queued the same way and taken by the partner's reply-receive:
     // its reply object holds no caller, so the reply leg answers nobody and
