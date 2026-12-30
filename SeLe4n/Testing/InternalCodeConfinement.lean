@@ -434,7 +434,8 @@ end SeLe4n.Testing.InternalCodeConfinement
 specification (`syscallEntryChecked`), its refusal-carrying form the seam reads
 (`syscallEntryCheckedR`) and the compiled entry (`syscallEntryRoutedWith`).  The
 runs are the three arms' delete runs and (WS-UC UC8) the retype arm, whose
-reset stops at a preemption point (`untypedRetypeResetK`); the exits are the
+reset stops at a preemption point, or after clearing bytes before a carve built
+in its range (`untypedRetypeResetK`); the exits are the
 loops' preemption answers and then the delete loop's stuck answer; the arms
 are the four syscalls whose arm runs the delete loop and the untyped retype, a
 list checked to be exactly the constructors `invocationPreemptible` marks.  An audit read decodes ledger words into

@@ -1524,6 +1524,41 @@ fn lean_retyped_object_id_word(untyped: u64, root: u64, offset: u64) -> u64 {
     }
 }
 
+/// WS-UC UC9: the kind of the object at `id`, read through its store slot's
+/// cell on the booted machine (`objectKindExport`, the retype's type word
+/// numbering), or [`RETYPED_OBJECT_ID_REFUSED`].  Behind the readiness gate
+/// and the kernel-entry bracket as [`lean_retyped_object_id_word`] is.
+#[cfg(feature = "hw_target")]
+fn lean_object_kind_word(id: u64) -> u64 {
+    let core_id = crate::per_cpu::current_core_id_from_tpidr();
+    if crate::lean_ready::lean_ready(core_id as usize) {
+        extern "C" {
+            /// # Safety
+            ///
+            /// Sound only on a core whose Lean runtime is initialised —
+            /// `lean_ready(current_core_id_from_tpidr())` must have returned
+            /// `true` on *this* PE, which the enclosing branch has just
+            /// checked.  It reads the kernel state through the Lean state
+            /// holder and commits nothing.
+            fn lean_object_kind(id: u64) -> u64;
+        }
+        let saved_daif = crate::interrupts::disable_interrupts();
+        let word = crate::kernel_entry::with_kernel_entry(core_id as usize, PROBE, || {
+            // SAFETY: `lean_object_kind` is the C-callable wrapper the Lean
+            // compiler emits for `FFI.objectKindExport`: a `u64` in, a `u64`
+            // out, reading the kernel state and writing none of it; this
+            // core's Lean runtime is initialised — the `lean_ready` gate just
+            // checked — and no other core runs Lean while this one holds the
+            // kernel-entry lock.
+            unsafe { lean_object_kind(id) }
+        });
+        crate::interrupts::restore_interrupts(saved_daif);
+        word
+    } else {
+        RETYPED_OBJECT_ID_REFUSED
+    }
+}
+
 /// WS-BP BP8.5: read every core's counters through the Lean seam on the booted
 /// machine and hold them to what the counters were declared for.  `Some(pass)`
 /// on an image that links the kernel.
@@ -18303,8 +18338,9 @@ const CARVED_CNODE_WINDOW: usize = 5;
 /// frees, read under one mask so no tick's cells are
 /// charged to it.  The carve's id read ([`lean_retyped_object_id_word`]) runs
 /// inside the window and is held to allocating nothing by the same reading.
-/// Printed as `owned-cnode-retire: … allocated A freed F`;
-/// the host-side gate holds `A` and `F` each to the CNode's carve pin.
+/// Printed as `owned-cnode-retire: … allocated A freed F region cells C freed
+/// R`; the host-side gate holds `A` and `F` to the CNode's heap pin (none: it
+/// is built in its range, WS-UC UC9) and `C` and `R` each to its cells.
 #[cfg(feature = "hw_target")]
 fn carved_cnode_retire(which: &str) -> Option<bool> {
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
@@ -18314,12 +18350,21 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         Some((allocated, freed))
     };
     let saved = crate::interrupts::disable_interrupts();
+    // WS-UC UC9: a CNode is built in its range, so its cells are counted
+    // there: the cells its build left and the region cells freed across the
+    // window, which the retire must return.
+    let region_freed_before = crate::carve::region_frees();
+    let (_, region_cells_before) = crate::carve::built_totals();
     let before = read();
     let (window, rest) = CARVED_CNODE_RETIRE.split_at(CARVED_CNODE_WINDOW);
     let mut ok = window
         .iter()
         .all(|step| heap_allocations_round_trip(step, which) == Some(true));
     let after = read();
+    let region_cells = crate::carve::built_totals()
+        .1
+        .wrapping_sub(region_cells_before);
+    let region_freed = crate::carve::region_frees().wrapping_sub(region_freed_before);
     if ok {
         ok = rest
             .iter()
@@ -18342,7 +18387,7 @@ fn carved_cnode_retire(which: &str) -> Option<bool> {
         return Some(false);
     }
     crate::kprintln_fmt!(
-        "[smp-test] heap-allocations-per-syscall: owned-cnode-retire: core {core}{which}: allocated {} freed {}",
+        "[smp-test] heap-allocations-per-syscall: owned-cnode-retire: core {core}{which}: allocated {} freed {} region cells {region_cells} freed {region_freed}",
         a1 - a0,
         f1 - f0
     );
@@ -22234,6 +22279,18 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     crate::interrupts::restore_interrupts(saved);
     if !ok {
         return Some(false);
+    }
+    // WS-UC UC9: a frame revoked while core 1 runs under its address space,
+    // then an endpoint carved over it once the reset has cleared it; the timer
+    // masked across each run.
+    for first in [true, false] {
+        let which = if first { " (first call)" } else { "" };
+        let saved = crate::interrupts::disable_interrupts();
+        let ok = revoke_mapped_then_carve(which);
+        crate::interrupts::restore_interrupts(saved);
+        if !ok {
+            return Some(false);
+        }
     }
     // The entries a remote core's work reaches: a shootdown with a remote
     // target, a syscall on a core another core vacated, an FP/SIMD access
@@ -27588,8 +27645,15 @@ fn dispatch_round_trip_at(
         resumed = restored;
         calls += 1;
     }
+    LAST_ROUND_TRIP_CALLS.store(calls, Ordering::Relaxed);
     (outcome, before, after, resumed)
 }
+
+/// How many calls the last [`dispatch_round_trip_at`] issued: one, plus one per
+/// restart it re-issued (WS-UC UC9: a retype of a kind built in its range whose
+/// reset cleared bytes stops once after the reset, so its re-issued call carves).
+#[cfg(feature = "hw_target")]
+static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
 /// The most calls [`dispatch_round_trip_at`] issues one retype for: a reset
 /// clears up to a hundred pages a call (`deleteWorkUnitLimit`), so this covers
@@ -28466,6 +28530,194 @@ fn deleted_thread_teardown() -> bool {
     )
 }
 
+/// The root slot [`revoke_mapped_then_carve`]'s one-page untyped takes, and
+/// the slot its carved endpoint takes: the windows' first two slots, empty
+/// outside a window.
+#[cfg(feature = "hw_target")]
+const REVOKED_UNTYPED_SLOT: u64 = WINDOW_FIRST_SLOT;
+#[cfg(feature = "hw_target")]
+const REVOKED_UNTYPED_CAP: u64 = cap_address(REVOKED_UNTYPED_SLOT);
+#[cfg(feature = "hw_target")]
+const REVOKED_ENDPOINT_SLOT: u64 = WINDOW_FIRST_SLOT + 1;
+
+/// The setup [`revoke_mapped_then_carve`] runs unmeasured: a one-page untyped
+/// carved from the root task's, a frame carved from it (so the frame is the
+/// untyped's whole range), the three tables of the user window's first page
+/// carved and mapped, a copy of the frame mapped there.
+#[cfg(feature = "hw_target")]
+const REVOKED_SETUP: [RoundTrip; 3] = [
+    retype(
+        "revoke-mapped-untyped",
+        UNTYPED_CAP,
+        [UNTYPED_TYPE, CNODE_CAP, REVOKED_UNTYPED_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    retype(
+        "revoke-mapped-frame",
+        REVOKED_UNTYPED_CAP,
+        [FRAME_TYPE, CNODE_CAP, FRAME_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    root_copy("revoke-mapped-copy", FRAME_SLOT, MOVE_SLOT, ROOT_IPC_BUFFER),
+];
+/// The copy mapped read-write at the user window's first page.
+#[cfg(feature = "hw_target")]
+const REVOKED_MAP: RoundTrip = page_map(
+    "revoke-mapped-map-copy",
+    MOVE_CAP,
+    VSPACE_CAP,
+    FRAME_VADDR,
+    FRAME_PERMS,
+    ROOT_IPC_BUFFER,
+);
+/// The frame's revoke, which destroys the mapped copy and so unmaps it.
+#[cfg(feature = "hw_target")]
+const REVOKED_REVOKE: RoundTrip = invocation(
+    "revoke-mapped-frame-revoke",
+    CSPACE_REVOKE,
+    CNODE_CAP,
+    [FRAME_SLOT, 0, 0, 0],
+);
+/// The frame's own capability deleted, which retires it and leaves the
+/// one-page untyped childless with its whole range used.
+#[cfg(feature = "hw_target")]
+const REVOKED_FRAME_DELETE: RoundTrip = invocation(
+    "revoke-mapped-frame-delete",
+    CSPACE_DELETE,
+    CNODE_CAP,
+    [FRAME_SLOT, 0, 0, 0],
+);
+/// The endpoint carved from the childless untyped, measured: its reset clears
+/// the frame's bytes and stops the call, and the re-issued call builds the
+/// endpoint where the frame was (WS-UC UC9).
+#[cfg(feature = "hw_target")]
+const REVOKED_CARVE: RoundTrip = retype(
+    "revoke-mapped-carve-endpoint",
+    REVOKED_UNTYPED_CAP,
+    [ENDPOINT_TYPE, CNODE_CAP, REVOKED_ENDPOINT_SLOT],
+    ROOT_IPC_BUFFER,
+);
+/// The endpoint's and the untyped's capabilities deleted after.
+#[cfg(feature = "hw_target")]
+const REVOKED_TEARDOWN: [RoundTrip; 2] = [
+    invocation(
+        "revoke-mapped-endpoint-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [REVOKED_ENDPOINT_SLOT, 0, 0, 0],
+    ),
+    invocation(
+        "revoke-mapped-untyped-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [REVOKED_UNTYPED_SLOT, 0, 0, 0],
+    ),
+];
+
+/// Report `why` for the revoke-while-mapped scenario and fail.
+#[cfg(feature = "hw_target")]
+fn revoke_mapped_failed(why: &str) -> bool {
+    crate::kprintln!(
+        "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: ",
+        why
+    );
+    false
+}
+
+/// **A frame revoked while another core runs under its address space, then a
+/// kernel object carved over it** (WS-UC UC9; WS-PK B2, `shootdownQuiescent`):
+/// the frame is a one-page untyped's whole range and a copy of it is mapped in
+/// the root task's space.  Core 1 holds under the root task's ASID
+/// ([`COMMAND_HOLD_UNDER_ASID`]) and services each round it owes; the frame's
+/// revoke destroys the copy and unmaps it, and it must not return before core
+/// 1 has acknowledged the round it posted.  The frame's delete leaves the
+/// untyped childless, and an endpoint carved from it then resets it (clearing
+/// the frame's bytes), stops, and on the re-issued call is built at the
+/// frame's page, which no core may still translate.  The endpoint is read back
+/// through its cell after the commit (the measured carve's own readout).
+#[cfg(feature = "hw_target")]
+fn revoke_mapped_then_carve(which: &str) -> bool {
+    use crate::shootdown::{
+        acked_gen_in_slice, current_generation_in, SHOOTDOWN_ACK, SHOOTDOWN_OPS,
+    };
+    if !REVOKED_SETUP
+        .iter()
+        .all(|step| unmeasured_success(step, "the untyped, frame or copy was not set up"))
+        || !unmeasured_all(
+            &MOVE_SETUP_PAGE[..6],
+            "the user window's tables were not set up",
+        )
+        || !unmeasured(&REVOKED_MAP, "the frame's copy was not mapped")
+    {
+        return false;
+    }
+    let Some(page) = root_user_page(FRAME_VADDR) else {
+        return revoke_mapped_failed("the copy has no translation");
+    };
+    /// The root task's ASID, the one boot assigns its address space.
+    const ROOT_TASK_ASID: u64 = 1;
+    let Some(sequence) = hold_core_with(1, COMMAND_HOLD_UNDER_ASID, ROOT_TASK_ASID) else {
+        return revoke_mapped_failed("core 1 did not enter its hold");
+    };
+    let posted_before = current_generation_in(&SHOOTDOWN_OPS);
+    let revoked = unmeasured_success(&REVOKED_REVOKE, "the frame was not revoked");
+    let posted = current_generation_in(&SHOOTDOWN_OPS);
+    let acked = acked_gen_in_slice(&SHOOTDOWN_ACK, 1);
+    let unmapped = root_user_page(FRAME_VADDR).is_none();
+    HOLD_RELEASED.store(true, Ordering::Release);
+    let running = agent_await_in(
+        &AGENTS,
+        1,
+        sequence,
+        command_timeout_ticks(),
+        crate::timer::read_counter,
+    );
+    if !revoked {
+        return false;
+    }
+    if running.is_none() {
+        return revoke_mapped_failed("core 1 did not report its release");
+    }
+    if posted == posted_before {
+        return revoke_mapped_failed("the revoke posted no shootdown round");
+    }
+    if acked < posted {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: the revoke returned \
+             before core 1 acknowledged round {posted} (acknowledged {acked})"
+        );
+        return false;
+    }
+    if !unmapped {
+        return revoke_mapped_failed("the revoke left the copy's translation");
+    }
+    if !unmeasured_success(&REVOKED_FRAME_DELETE, "the frame was not deleted") {
+        return false;
+    }
+    if heap_allocations_round_trip(&REVOKED_CARVE, which) != Some(true) {
+        return false;
+    }
+    let built_at = crate::carve::last_built_base();
+    if built_at != page {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: revoke-mapped: the endpoint was \
+             built at {built_at:#x}, not at the revoked frame's page {page:#x}"
+        );
+        return false;
+    }
+    crate::kprintln_fmt!(
+        "[smp-test] heap-allocations-per-syscall: revoke-mapped: core 0{which}: core 1 acknowledged \
+         the revoke's round before it returned; the endpoint was built at the frame's page"
+    );
+    REVOKED_TEARDOWN
+        .iter()
+        .all(|step| unmeasured_success(step, "the endpoint or the untyped was not deleted"))
+        && unmeasured_all(
+            &MOVE_TEARDOWN[6..],
+            "the user window's tables were not taken down",
+        )
+}
+
 /// The value the first remote thread leaves in `d0` before core 0 deletes it.
 #[cfg(feature = "hw_target")]
 const FP_DELETED_MARKER: u64 = 0xa5a5_0000_0000_5eed;
@@ -29110,7 +29362,25 @@ fn heap_allocations_round_trip_at(
             return Some(false);
         }
     }
+    // WS-UC UC9: the objects the syscall builds in their range, and their
+    // cells, counted apart from the heap (`carve::built_totals`).
+    let (built_before, cells_before) = crate::carve::built_totals();
+    // WS-UC UC9: a retype whose reset stopped is re-issued inside
+    // `dispatch_round_trip_at`, as its thread re-issues it; one user syscall,
+    // so one reading across every call.  The restarts are printed, and the
+    // gate holds a range carve whose one-chunk reset cleared bytes to one.
     let (outcome, before, after, resumed) = dispatch_round_trip_at(trip, pc);
+    let restarts = LAST_ROUND_TRIP_CALLS
+        .load(Ordering::Relaxed)
+        .saturating_sub(1);
+    if restarts > 0 {
+        crate::kprintln_fmt!(
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: restarted after its reset {restarts}"
+        );
+    }
+    let (built_after, cells_after) = crate::carve::built_totals();
+    let built = built_after.wrapping_sub(built_before);
+    let built_cells = cells_after.wrapping_sub(cells_before);
     if let (Dispatched::Blocked, Some(expected)) = (&outcome, resumes) {
         if !restarted_as(name, &resumed, expected) {
             return Some(false);
@@ -29178,6 +29448,14 @@ fn heap_allocations_round_trip_at(
                         offset,
                         charged_bytes(trip.msg[0], trip.msg[1])
                     );
+                    // WS-UC UC9: a kind built in its range takes no heap cell;
+                    // the gate holds these to the objects' own cells, and the
+                    // object read back through its cell after the commit to
+                    // the carved kind.
+                    crate::kprintln_fmt!(
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells} read back {}",
+                        carved_kind(lean_object_kind_word(child))
+                    );
                 }
             }
             // WS-SX SX53.2 part 6: a make-pool that succeeded carved one ASID
@@ -29204,6 +29482,9 @@ fn heap_allocations_round_trip_at(
                         root,
                         offset,
                         ASID_POOL_BYTES
+                    );
+                    crate::kprintln_fmt!(
+                        "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: built in range {built} cells {built_cells}"
                     );
                 }
             }

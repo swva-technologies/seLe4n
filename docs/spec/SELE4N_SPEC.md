@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.15` (`lakefile.toml`) |
+| **Package version** | `0.38.16` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 695,769 across 831 Lean files |
 | **Test LoC** | 84,865 across 66 Lean test suites |
@@ -8675,6 +8675,43 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   first page and recorded as its child, places the frame's page in the record
   below the capability's free index (`w_carvePlacement`,
   `w_placement_nonvacuous`).
+- **The kernel kinds are built in their range** (`v0.38.16`, WS-UC UC9).  A
+  carve of a thread, an endpoint, a notification, a reply, a CNode or a
+  scheduling context (`carvesIntoRange`) no longer takes its cells from the
+  kernel heap: the carve's store (`CarveRequest.storedW`) calls
+  `buildCarvedObject`, a pure `@[extern]` whose Lean body is the
+  specification's object (`buildCarvedObject_eq`), with the range base the
+  admission returned (`untypedRetypeAdmittedIndexW`), so the order of the
+  admission and the build is a data dependency, and stores the cells the HAL
+  built through `storedCellStateRoom`; the carve's state is the
+  specification's (`CarveRequest.storedW_eq`).  The HAL runs the body with
+  its allocator pointed at `[base, base + 2^log2)` (`carve.rs`), and its
+  contract, that it writes nothing outside the range and that the cells it
+  leaves are the body's value, is a trust boundary
+  (`docs/THREAT_MODEL.md`, boundary E), not a theorem.  The physical writes an
+  entry records land at its commit, after the transition, so a reset's clear
+  in the same call would erase an object built in the range: a retype of such
+  a kind whose reset clears bytes (`untypedResetClearsRegion`) stops after the
+  reset, and the re-issued call owes no reset and builds
+  (`untypedRetypeStops`, `untypedRetypeInvoke_of_reset_done`), so no refusal,
+  restart or reset write follows a build in one call.  An entry that builds in
+  its range records no physical write from its drained start to its commit
+  (`syscallDispatchCrossCoreStep_retype_region`, down through
+  `syscallDispatchFromAbi_retype_region`, `syscallEntryChecked_retype_region`,
+  `dispatchSyscallChecked_retype_region` and `untypedRetypeInvoke_region`):
+  the reset does not clear and these kinds scrub nothing.  That no core still
+  translates the bytes is WS-PK's B2 (`shootdownQuiescent`), not proved here.
+  The compiled-reach gate admits this one pure extern by name and only with
+  `@[never_extract]`, and reads every call site in the final IR, inlined
+  copies included: the base and child are run-time values, the site is in no
+  initializer or closed term, its result is stored and it is the only call for
+  its child (`SeLe4n.Testing.PureExternSites`; four planted witnesses fail).
+  The QEMU heap gate holds each such carve to zero heap cells and to its
+  object's own cells in the range, reads the object's kind back through its
+  cell after the commit (`objectKindExport`), and revokes a mapped frame while
+  core 1 runs under its address space: the revoke must not return before core
+  1 acknowledges its round, and an endpoint carved from the frame's untyped
+  after the reset must sit at the frame's page.
 - **A frame capability owns the mapping it made** (`v0.36.7`, closing the
   divergence slice 3 registered: a revoked frame capability's mapping used to
   persist until the reset).  `Capability.mapping : Option FrameMapping` is

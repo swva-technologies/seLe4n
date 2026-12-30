@@ -834,6 +834,37 @@ def retypedObjectIdExport (coreId untyped root offset : UInt64) : BaseIO UInt64 
       (SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf offset), st)
   else pure retypedObjectIdRefused
 
+/-- WS-UC UC9: **the kind of the object at `id`**, read through its store
+slot's cell, as the retype's type word numbers it (a thread 0 to an ASID pool
+10), or `retypedObjectIdRefused` where the slot holds nothing.  For an object
+built in its untyped's range the read is of that range, after the entry that
+built it committed: the heap exerciser holds it to the carved kind, so a commit
+write that landed on the object would show here.  A plain word: it builds
+nothing. -/
+def objectKindWord (st : SystemState) (id : UInt64) : UInt64 :=
+  match st.getObject? ⟨id⟩ with
+  | some (.tcb _) => 0
+  | some (.endpoint _) => 1
+  | some (.notification _) => 2
+  | some (.cnode _) => 3
+  | some (.vspaceRoot _) => 4
+  | some (.untyped _) => 5
+  | some (.schedContext _) => 6
+  | some (.reply _) => 7
+  | some (.frame _) => 8
+  | some (.pageTable _) => 9
+  | some (.asidPool _) => 10
+  | none => retypedObjectIdRefused
+
+/-- WS-UC UC9: **the kind of the object at `id`, on the booted machine**
+(`objectKindWord`).  Read, never written; the HAL calls it behind the
+readiness gate and inside the kernel-entry bracket
+(`smp_exercisers::lean_object_kind_word`, a `LEAN_READY_GATED_SEAMS` entry in
+`build.rs`). -/
+@[export lean_object_kind]
+def objectKindExport (id : UInt64) : BaseIO UInt64 :=
+  kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
+
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
     by-product computed alongside the new state.  `f st = (a, st')` installs `st'`
     and returns `a` in one call, so no *further* read of the ref is needed to
