@@ -316,7 +316,7 @@ impl ReadRegistersArgs {
             return Err(KernelError::TruncatedMessage);
         }
         let count = regs[1];
-        if count < 1 || count > USER_CONTEXT_REGISTERS {
+        if !(1..=USER_CONTEXT_REGISTERS).contains(&count) {
             return Err(KernelError::RangeError);
         }
         Ok(Self {
