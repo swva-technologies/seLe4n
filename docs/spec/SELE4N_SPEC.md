@@ -345,7 +345,7 @@ its C entry points compile only under its `exports` feature, which the HAL's
   runtime's symbols) or of `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
   runtime's (144 until BP4.6's `ffi_extend_boot_ram_map`).  The 111 upstream functions it omits are unreachable by that link,
   so the image link (BP5.2) uses `--gc-sections` over the same roots.
-- **Only what an image reaches** (since vRUNTIME).  The lane also holds the
+- **Only what an image reaches** (since v0.38.24).  The lane also holds the
   other direction: every C entry point the runtime crate defines is one the
   kernel's or the exerciser's reachable link needs
   (`check_runtime_exports_reached`).  Each is ported from `lean4` at the

@@ -1105,7 +1105,7 @@ upstream computes; `lean_runtime::conformance` recomputes every line for an
 operation it provides with the kernel's runtime, checks each result canonical, and ends leak-free.  A
 primitive added to the runtime gets fixture lines, or a stated reason it cannot;
 lines for a primitive it no longer provides are listed in `RETIRED_KINDS`.
-(4) **Only what an image reaches** (since vRUNTIME): the archive lane refuses
+(4) **Only what an image reaches** (since v0.38.24): the archive lane refuses
 a runtime C entry point no image's reachable link needs, so nothing
 environmental or fail-closed is linked and the runtime-environment census that
 guarded those answers is retired with them.  (5) **The runtime
