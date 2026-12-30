@@ -260,16 +260,10 @@ zero of a table page, and only for a kind whose range declares that page
 (`regionPageW`).  The HAL keeps every cell of the range off its declared page
 and admits that page's zero once, after the build (`region::admit_page_zero`),
 so the zero clears the table the carve made and no cell of any object.  A kind
-whose range declares no page hands the commit nothing
-(`CarveRequest.not_regionWrite`). -/
+whose range declares no page (`regionPageW` 0) hands the commit nothing. -/
 def _root_.SeLe4n.Kernel.CarveRequest.regionWrite (req : CarveRequest) (w : PhysicalWrite) : Prop :=
   regionPageW req.kindWord = tablePageOffsetWord ∧
     ∃ ut idx, w = .zeroPage (untypedNextFrame ut (idx + tablePageOffset)).base
-
-/-- A kind whose range declares no page has no region write. -/
-theorem CarveRequest.not_regionWrite {req : CarveRequest} (h : regionPageW req.kindWord = 0)
-    (w : PhysicalWrite) : ¬ req.regionWrite w := fun ⟨hP, _⟩ => by
-  rw [h] at hP; exact absurd hP (by decide)
 
 /-- **A carve of a kind built in its range scrubs only its declared page.** -/
 theorem CarveRequest.scrubStores_regionWrite {req : CarveRequest}

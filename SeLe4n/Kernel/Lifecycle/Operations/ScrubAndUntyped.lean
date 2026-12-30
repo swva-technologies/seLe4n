@@ -967,9 +967,6 @@ same page. -/
 /-- `tablePageOffset`'s word. -/
 @[inline] def tablePageOffsetWord : UInt64 := 12288
 
-theorem tablePageOffsetWord_toNat : tablePageOffsetWord.toNat = tablePageOffset := by
-  unfold tablePageOffset; rfl
-
 /-- The offset's value, for arithmetic. -/
 theorem tablePageOffset_eq : tablePageOffset = 12288 := by unfold tablePageOffset; rfl
 
@@ -1285,14 +1282,14 @@ noncomputable def untypedNextVSpaceRoot (ut : UntypedObject) (idx : Nat) : VSpac
     regionSizeWord := 1 <<< sizeBits.toUInt64
     isDevice := ut.isDevice }
 
-/-- `untypedNextPageTable` at the index's word, built out of line so the carve's
-per-kind builders stay one declaration each. -/
-@[noinline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
+/-- `untypedNextPageTable` at the index's word: the word form of the
+specification's table, which a carve now builds in its range
+(`carvedPageTableAt`), so the kernel calls neither form. -/
+@[inline] def untypedNextPageTableW (ut : UntypedObject) (idx : UInt64) : PageTableObject :=
   { base := (untypedNextFrameW ut (idx + tablePageOffsetWord)).base }
 
-/-- `untypedNextVSpaceRoot` at the index's word, built out of line as
-`untypedNextPageTableW` is. -/
-@[noinline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
+/-- `untypedNextVSpaceRoot` at the index's word, as `untypedNextPageTableW`. -/
+@[inline] def untypedNextVSpaceRootW (ut : UntypedObject) (idx : UInt64) : VSpaceRoot :=
   { asid := SeLe4n.ASID.invalid, tableBaseWord := (untypedNextFrameW ut (idx + tablePageOffsetWord)).base.word,
     tableBased := true }
 
