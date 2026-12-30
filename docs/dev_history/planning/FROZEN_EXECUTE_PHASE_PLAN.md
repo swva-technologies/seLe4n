@@ -1,6 +1,6 @@
 # WS-FZ — The frozen execute phase
 
-> **Retired 2026-12-26 (owner's decision): WS-FZ is merged into WS-PK.** FZ1 is part of WS-PK PK2, FZ2's switch is WS-PK PK3 (its retirement half landed at `v0.37.197`), and FZ3, no builder operation reachable after boot, moved to WS-KI. The live plan is [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](INVARIANT_ACROSS_ENTRIES_PLAN.md); this file is kept for its history and moves to `docs/dev_history/planning/` when WS-PK's plan PR lands.
+> **Retired 2026-12-26 (owner's decision): WS-FZ is merged into WS-PK.** FZ1 is part of WS-PK PK2, FZ2's switch is WS-PK PK3 (its retirement half landed at `v0.37.197`), and FZ3, no builder operation reachable after boot, moved to WS-KI. The live plan is [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../../planning/INVARIANT_ACROSS_ENTRIES_PLAN.md); this file is kept for its history and moves to `docs/dev_history/planning/` when WS-PK's plan PR lands.
 
 > **Workstream**: WS-FZ (the kernel runs on the frozen state: boot freezes the
 > builder's state, installs it, and every kernel entry runs on it).
@@ -108,7 +108,7 @@ because the one implementation now runs on the frozen state.
   representation that F3 measures as slower. Decided by the owner
   (2026-11-28): the frozen state is the runtime type.
 - **D2. Placement: after WS-CB** (the owner's ruling, 2026-11-28). The queue
-  is WS-SX, WS-KI ([`KERNEL_IMAGE_PLAN.md`](../dev_history/planning/KERNEL_IMAGE_PLAN.md), placed
+  is WS-SX, WS-KI ([`KERNEL_IMAGE_PLAN.md`](KERNEL_IMAGE_PLAN.md), placed
   right after WS-SX by the owner, 2026-11-29), WS-PK, WS-CK, WS-CB
   (hierarchical CBS), then WS-FZ. FZ1 needs
   WS-PK's pack, the invariant carried from one entry to the next. WS-CB
