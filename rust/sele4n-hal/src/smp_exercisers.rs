@@ -21211,63 +21211,88 @@ const TIMEOUT_CLIENT_FRAME: FaultRestart = FaultRestart {
 /// The timeout scenarios' setup, unmeasured: the client carved with the boot
 /// endpoint as its fault and timeout handler, at the root task's priority, on
 /// the root task's buffer frame, bound to the image's context configured with a
-/// one-tick budget in a two-tick period (not round robin, so a use-up faults),
-/// and resumed.
+/// `budget`-tick budget in a two-tick period, and resumed.
 #[cfg(feature = "hw_target")]
-const TIMEOUT_SETUP: [RoundTrip; 8] = [
-    retype(
-        "untyped-retype-timeout-client",
-        UNTYPED_CAP,
-        [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
-        ROOT_IPC_BUFFER,
-    ),
-    set_space(
-        "timeout-client-set-space",
-        TIMEOUT_CLIENT_CAP,
-        [ENDPOINT_CAP, CNODE_CAP, VSPACE_CAP],
-        0,
-        ROOT_IPC_BUFFER,
-    ),
-    set_priority(
-        "timeout-client-set-priority",
-        TCB_SET_PRIORITY,
-        TIMEOUT_CLIENT_CAP,
-        PARTNER_PRIORITY,
-        ROOT_IPC_BUFFER,
-    ),
-    cap_argument(
-        "timeout-client-set-timeout-endpoint",
-        TCB_SET_TIMEOUT_ENDPOINT,
-        TIMEOUT_CLIENT_CAP,
-        ENDPOINT_CAP,
-        ROOT_IPC_BUFFER,
-    ),
-    set_ipc_buffer(
-        "timeout-client-ipc-buffer",
-        TIMEOUT_CLIENT_CAP,
-        PARTNER_IPC_BUFFER,
-        ROOT_IPC_BUFFER_FRAME_CAP,
-        ROOT_IPC_BUFFER,
-    ),
-    RoundTrip {
-        msg: [REFILL_BUDGET, REFILL_PERIOD, 0, TIMEOUT_BADGE],
-        ..configure(
-            "timeout-client-configure",
+const fn timeout_setup(budget: u64) -> [RoundTrip; 8] {
+    [
+        retype(
+            "untyped-retype-timeout-client",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
             ROOT_IPC_BUFFER,
+        ),
+        set_space(
+            "timeout-client-set-space",
+            TIMEOUT_CLIENT_CAP,
+            [ENDPOINT_CAP, CNODE_CAP, VSPACE_CAP],
+            0,
+            ROOT_IPC_BUFFER,
+        ),
+        set_priority(
+            "timeout-client-set-priority",
+            TCB_SET_PRIORITY,
+            TIMEOUT_CLIENT_CAP,
+            PARTNER_PRIORITY,
+            ROOT_IPC_BUFFER,
+        ),
+        cap_argument(
+            "timeout-client-set-timeout-endpoint",
+            TCB_SET_TIMEOUT_ENDPOINT,
+            TIMEOUT_CLIENT_CAP,
+            ENDPOINT_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        set_ipc_buffer(
+            "timeout-client-ipc-buffer",
+            TIMEOUT_CLIENT_CAP,
+            PARTNER_IPC_BUFFER,
+            ROOT_IPC_BUFFER_FRAME_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        RoundTrip {
+            msg: [budget, REFILL_PERIOD, 0, TIMEOUT_BADGE],
+            ..configure(
+                "timeout-client-configure",
+                ROOT_IPC_BUFFER,
+                SCHED_CONTEXT_CAP,
+                budget,
+                REFILL_PERIOD,
+            )
+        },
+        cap_argument(
+            "timeout-client-bind",
+            SCHED_CONTEXT_BIND,
             SCHED_CONTEXT_CAP,
-            REFILL_BUDGET,
-            REFILL_PERIOD,
-        )
-    },
-    cap_argument(
-        "timeout-client-bind",
-        SCHED_CONTEXT_BIND,
-        SCHED_CONTEXT_CAP,
-        TIMEOUT_CLIENT_CAP,
-        ROOT_IPC_BUFFER,
-    ),
-    invocation("timeout-client-resume", TCB_RESUME, TIMEOUT_CLIENT_CAP, [0; 4]),
-];
+            TIMEOUT_CLIENT_CAP,
+            ROOT_IPC_BUFFER,
+        ),
+        invocation(
+            "timeout-client-resume",
+            TCB_RESUME,
+            TIMEOUT_CLIENT_CAP,
+            [0; 4],
+        ),
+    ]
+}
+/// The setup the fault scenarios run: a one-tick budget in a two-tick period,
+/// not round robin, so a use-up faults.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_SETUP: [RoundTrip; 8] = timeout_setup(REFILL_BUDGET);
+/// The round-robin setup: the budget is the whole period, so a use-up is the
+/// end of a timeslice and seL4's `endTimeslice` raises no fault.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_ROUND_ROBIN_SETUP: [RoundTrip; 8] = timeout_setup(REFILL_PERIOD);
+/// The client's Call on the boot endpoint the root task waits on, measured: it
+/// lends the root task its context and blocks on the reply.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_CLIENT_CALLS: RoundTrip = partner_step(
+    "timeout-blocked-call",
+    CALL,
+    ENDPOINT_CAP,
+    1,
+    [0x66, 0],
+    true,
+);
 /// The root task's receive on the boot endpoint with its reply object, which
 /// blocks and runs the client; then the client lowers the root task one
 /// priority below itself, so a client the drain wrongly woke would preempt it.
@@ -21275,7 +21300,14 @@ const TIMEOUT_SETUP: [RoundTrip; 8] = [
 const TIMEOUT_ROOT_WAITS: [RoundTrip; 2] = [
     RoundTrip {
         reply: Some(REPLY_CAP),
-        ..partner_step("timeout-root-receives", RECEIVE, ENDPOINT_CAP, 0, [0, 0], true)
+        ..partner_step(
+            "timeout-root-receives",
+            RECEIVE,
+            ENDPOINT_CAP,
+            0,
+            [0, 0],
+            true,
+        )
     },
     set_priority(
         "timeout-client-lowers-root",
@@ -21306,10 +21338,22 @@ const TIMEOUT_TEARDOWN: [RoundTrip; 4] = [
         PARTNER_PRIORITY,
         ROOT_IPC_BUFFER,
     ),
-    partner_step("timeout-client-wakes-root", SEND, ENDPOINT_CAP, 0, [0, 0], false),
+    partner_step(
+        "timeout-client-wakes-root",
+        SEND,
+        ENDPOINT_CAP,
+        0,
+        [0, 0],
+        false,
+    ),
     RoundTrip {
         blocks: true,
-        ..invocation("timeout-client-suspends", TCB_SUSPEND, TIMEOUT_CLIENT_CAP, [0; 4])
+        ..invocation(
+            "timeout-client-suspends",
+            TCB_SUSPEND,
+            TIMEOUT_CLIENT_CAP,
+            [0; 4],
+        )
     },
     invocation(
         "timeout-client-delete",
@@ -21404,7 +21448,9 @@ fn timeout_fault_tick(name: &'static str, which: &str) -> bool {
     let Some(r) = timer_tick_marked(name, which, TIMEOUT_CLIENT_FRAME) else {
         return false;
     };
-    let ok = r.regs[1] >> 12 == 5 && r.regs[1] & 0x7f == 2 && r.regs[2] == TIMEOUT_BADGE
+    let ok = r.regs[1] >> 12 == 5
+        && r.regs[1] & 0x7f == 2
+        && r.regs[2] == TIMEOUT_BADGE
         && r.regs[3] > 0;
     if !ok {
         crate::kprintln_fmt!(
@@ -21443,6 +21489,92 @@ fn timeout_held_tick(name: &'static str, which: &str, k: u64) -> bool {
     ok
 }
 
+/// A timer tick entered through the kernel's timer entry, measured
+/// ([`heap_allocations_kernel_entry`]).
+#[cfg(feature = "hw_target")]
+fn timeout_kernel_tick(name: &'static str, which: &str) -> bool {
+    let entry = KernelEntry {
+        name,
+        enter: crate::timer::per_core_timer_tick_isr,
+    };
+    heap_allocations_kernel_entry(&entry, which) == Some(true)
+}
+
+/// **WS-SX SX69.1: a round-robin context's use-up raises no timeout fault**
+/// (seL4's `endTimeslice` faults only when the budget is not the whole
+/// period).  The client, with a timeout handler, runs on a context whose
+/// budget is its period; each tick, the use-up among them, restores it with
+/// the frame it was entered with, and no fault reaches the root task, whose
+/// receive is still waiting when the teardown's send wakes it.
+#[cfg(feature = "hw_target")]
+fn timeout_round_robin_overrun(which: &str) -> bool {
+    if !unmeasured_all(
+        &TIMEOUT_ROUND_ROBIN_SETUP,
+        "the round-robin scenario's setup failed",
+    ) || !unmeasured_all(
+        &TIMEOUT_ROOT_WAITS,
+        "the root task's receive did not run the client",
+    ) {
+        return false;
+    }
+    let names = [
+        "timeout-round-robin-overrun-not-faulted-0",
+        "timeout-round-robin-overrun-not-faulted-1",
+        "timeout-round-robin-overrun-not-faulted-2",
+    ];
+    for (k, name) in names.into_iter().enumerate() {
+        let marker = FaultRestart {
+            pc: 0x40_3000 + 4 * k as u64,
+            x0: 0x7401 + k as u64,
+            x1: 0x7501 + k as u64,
+        };
+        let Some(r) = timer_tick_marked(name, which, marker) else {
+            return false;
+        };
+        if r.pc != marker.pc || r.regs[0] != marker.x0 || r.regs[1] != marker.x1 {
+            crate::kprintln_fmt!(
+                "[smp-test] FAIL: heap-allocations-per-syscall: {name}: the client lost the core \
+                 (pc={:#x}): the round-robin use-up raised a timeout fault",
+                r.pc
+            );
+            return false;
+        }
+    }
+    unmeasured_all(
+        &TIMEOUT_TEARDOWN,
+        "the round-robin scenario's teardown failed",
+    )
+}
+
+/// **WS-SX SX69.1: a thread blocked in a Call is never timed out**.  The
+/// client Calls the root task, which takes the client's context by donation;
+/// the tick that uses the context up finds the root task current, and the root
+/// task names no timeout handler, so no fault is raised for either thread (seL4
+/// faults the thread running on the context, never its blocked caller): the
+/// context waits for its refill, the next tick's drain returns the core to the
+/// root task, and the root task's `ReplyRecv` answers the client and then
+/// blocks, which it could not if a fault had been queued on its endpoint.
+#[cfg(feature = "hw_target")]
+fn timeout_blocked_call(which: &str) -> bool {
+    if !unmeasured_all(&TIMEOUT_SETUP, "the blocked-call scenario's setup failed")
+        || !unmeasured_all(
+            &TIMEOUT_ROOT_WAITS,
+            "the root task's receive did not run the client",
+        )
+    {
+        return false;
+    }
+    let ok = heap_allocations_round_trip(&TIMEOUT_CLIENT_CALLS, which) == Some(true)
+        && timeout_kernel_tick("timeout-blocked-call-use-up-tick", which)
+        && timeout_kernel_tick("timeout-blocked-call-drain-tick", which)
+        && heap_allocations_round_trip(&timeout_reply_recv("blocked-call-not-timed-out"), which)
+            == Some(true);
+    ok && unmeasured_all(
+        &TIMEOUT_TEARDOWN,
+        "the blocked-call scenario's teardown failed",
+    )
+}
+
 /// **WS-SX SX69.1: seL4-MCS's timeout fault, end to end on the booted image**
 /// (one run; `which` names the first call; the caller masks the timer across
 /// it).  With the partner suspended the root task and the client are core 0's
@@ -21464,7 +21596,10 @@ fn timeout_held_tick(name: &'static str, which: &str, k: u64) -> bool {
 fn timeout_faults(which: &str) -> bool {
     for configure_pass in [false, true] {
         if !unmeasured_all(&TIMEOUT_SETUP, "the timeout scenario's setup failed")
-            || !unmeasured_all(&TIMEOUT_ROOT_WAITS, "the root task's receive did not run the client")
+            || !unmeasured_all(
+                &TIMEOUT_ROOT_WAITS,
+                "the root task's receive did not run the client",
+            )
         {
             return false;
         }
@@ -22324,7 +22459,9 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             && heap_allocations_round_trip(&DECLASSIFIED_SIGNAL_LOOKUP_REFUSAL, which)
                 == Some(true)
             && bound_declassified_signals(which)
-            && timeout_faults(which);
+            && timeout_faults(which)
+            && timeout_round_robin_overrun(which)
+            && timeout_blocked_call(which);
         crate::interrupts::restore_interrupts(saved);
         if !ok {
             return Some(false);

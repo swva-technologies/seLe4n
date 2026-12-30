@@ -499,12 +499,19 @@ for driver in drivers:
             # WS-SX SX69.1: the timeout fault delivered, the context not
             # donated, three ticks that drain its refill while the handler
             # holds the thread, the reply that restarts it; then a configure
-            # of the queued context before the reply.
+            # of the queued context before the reply; a round-robin context's
+            # use-ups, which fault nothing; and a caller blocked in a Call
+            # while the root task uses its lent context up, never timed out.
             "timeout-fault-delivered", "timeout-no-donation-yield-to",
             "timeout-refill-while-held-0", "timeout-refill-while-held-1",
             "timeout-refill-while-held-2", "timeout-reply-runs-client",
             "timeout-fault-before-configure", "timeout-configure-queued-context",
             "timeout-configured-reply-runs-client",
+            "timeout-round-robin-overrun-not-faulted-0",
+            "timeout-round-robin-overrun-not-faulted-1",
+            "timeout-round-robin-overrun-not-faulted-2", "timeout-blocked-call",
+            "timeout-blocked-call-use-up-tick", "timeout-blocked-call-drain-tick",
+            "blocked-call-not-timed-out",
             "declassified-wait-refused", "bind-upper-notification-refused",
             "sched-context-bind-upper-notification-refused", "sched-context-bind-upper-thread-refused",
             "declassify", "declassify-refused", "declassify-guard-mismatch-refused",
