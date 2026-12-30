@@ -419,13 +419,20 @@ for driver in drivers:
         # WS-SX SX74.1: the register file gains FaultIP and TPIDRRO_EL0, and
         # the fault record stops copying the restart PC, SP and LR, which it
         # reads from the registers as seL4 does: 1952 bytes (was 1960).
+        # WS-UC UC10: a page table, a VSpace root and an ASID pool are built in
+        # their range, where a cell takes its own bytes and is not rounded to
+        # a page as the heap rounds a large one: a table's 8192-byte entry
+        # array is a 8216-byte cell (was 12288), so a table holds 8304 bytes
+        # (was 12376) and a root 8280 (was 12352); a pool's 512-word entry
+        # array is its 4120 bytes (was 8192), so a pool holds 4176 (was 8248),
+        # inside the 8 KiB it is charged.
         carve_cells = {
             "endpoint/0": (3, 56), "notification/0": (3, 152), "reply/0": (3, 88),
             "tcb/0": (8, 1952), "sched-context/9": (3, 312), "cnode/2": (6, 728),
-            "frame/0": (3, 64), "page-table/0": (4, 12376), "vspace-root/0": (4, 12352),
+            "frame/0": (3, 64), "page-table/0": (4, 8304), "vspace-root/0": (4, 8280),
             "untyped/12": (3, 64), "untyped/13": (3, 64), "untyped/14": (3, 64),
             "untyped/17": (3, 64),
-            "asid-pool/0": (4, 8248),
+            "asid-pool/0": (4, 4176),
         }
         # WS-UC UC9: a thread, an endpoint, a notification, a reply, a
         # scheduling context and a CNode are built in their own range of the
