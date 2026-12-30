@@ -82,7 +82,11 @@ fn a_range_is_aligned_and_at_least_a_granule() {
     assert!(Range::new(0x1000, 13).is_none());
     assert!(Range::new(usize::MAX & !511, 9).is_none(), "the end wraps");
     assert_eq!(header_bytes(9), 40, "24 + 512 / 32");
-    assert_eq!(header_bytes(11), 88, "24 + 2048 / 32: a thread's range, which its 1,960 bytes fill");
+    assert_eq!(
+        header_bytes(11),
+        88,
+        "24 + 2048 / 32: a thread's range, which its 1,960 bytes fill"
+    );
     assert_eq!(header_bytes(12), 152, "24 + 4096 / 32");
     assert_eq!(header_bytes(14), 536, "24 + 16384 / 32: a table's range");
 }
@@ -432,7 +436,10 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
     let counted = lean_heap::kernel_allocations_on(0).unwrap();
     let range = base + 2 * PAGE;
     let guard = enter_context(range, 10, 0).expect("the range begins");
-    assert_eq!(enter_context(base, 9, 0).err(), Some(RegionFault::ContextBusy));
+    assert_eq!(
+        enter_context(base, 9, 0).err(),
+        Some(RegionFault::ContextBusy)
+    );
     let cell = lean_heap::kernel_alloc_small(40).unwrap();
     assert_eq!(cell, range + header_bytes(10), "the range's first cell");
     let big = lean_heap::kernel_alloc(100, 8).unwrap();
@@ -504,7 +511,11 @@ fn the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(table
     let declared = 3 * PAGE;
     let guard = enter_context(table, 14, declared).expect("the table's range begins");
     let record = lean_heap::kernel_alloc(64, 8).unwrap();
-    assert_eq!(record, table + header_bytes(14), "cells start past the header");
+    assert_eq!(
+        record,
+        table + header_bytes(14),
+        "cells start past the header"
+    );
     // The table's entries cross into the range's second page.
     let entries = lean_heap::kernel_alloc(5000, 8).unwrap();
     assert!(entries + 5000 > table + PAGE);
@@ -529,7 +540,11 @@ fn the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(table
         live: 3,
     };
     assert_eq!(admit_page_zero(table, PAGE), Err(live), "the header page");
-    assert_eq!(admit_page_zero(table + PAGE, PAGE), Err(live), "a cell page");
+    assert_eq!(
+        admit_page_zero(table + PAGE, PAGE),
+        Err(live),
+        "a cell page"
+    );
     assert_eq!(
         admit_page_zero(table + 2 * PAGE, PAGE),
         Err(live),
@@ -558,11 +573,19 @@ fn the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(table
         Ok(()),
         "a table's unmap clear, while it is in use"
     );
-    assert_eq!(kernel_live_count(table), Ok(3), "the range still stays live");
+    assert_eq!(
+        kernel_live_count(table),
+        Ok(3),
+        "the range still stays live"
+    );
     for cell in [record, entries, last] {
         assert_eq!(lean_heap::kernel_free(cell), Ok(()));
     }
-    assert_eq!(admit_page_zero(table, 4 * PAGE), Ok(()), "a dead range retires");
+    assert_eq!(
+        admit_page_zero(table, 4 * PAGE),
+        Ok(()),
+        "a dead range retires"
+    );
     assert_eq!(kernel_live_count(table), Err(RegionFault::NotRegion));
 }
 
@@ -761,7 +784,10 @@ fn a_declared_page_is_a_whole_page_past_the_header_and_inside_the_range() {
         assert!(region.alloc(table, 512).is_ok());
         cursor += 512;
     }
-    assert!(region.alloc(table, 3 * PAGE - cursor).is_ok(), "up to the page");
+    assert!(
+        region.alloc(table, 3 * PAGE - cursor).is_ok(),
+        "up to the page"
+    );
     assert_eq!(
         region.alloc(table, 8),
         Err(RegionFault::OnDeclaredPage {
@@ -774,5 +800,10 @@ fn a_declared_page_is_a_whole_page_past_the_header_and_inside_the_range() {
     let undeclared = ram.base + 8 * PAGE;
     region.begin_range(undeclared, 14, 0).unwrap();
     assert_eq!(region.declared_zero_pending(undeclared), Ok(false));
-    assert!(region.alloc(undeclared, 4 * PAGE - header_bytes(14)).is_ok(), "no page held back");
+    assert!(
+        region
+            .alloc(undeclared, 4 * PAGE - header_bytes(14))
+            .is_ok(),
+        "no page held back"
+    );
 }
