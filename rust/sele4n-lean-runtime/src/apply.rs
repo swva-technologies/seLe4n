@@ -5,8 +5,10 @@
 //! algorithm, which is written here once: exact application calls the function,
 //! under-application makes a closure with more arguments fixed, and
 //! over-application calls the function on as many arguments as it takes and
-//! applies the result to the rest.  The exported `lean_apply_<n>` entry points
-//! are instances of it.
+//! applies the result to the rest.  The exported `lean_apply_1` and `lean_apply_2`
+//! are instances of it: the only application entries the kernel's Lean reaches.
+//! The other arities stay in [`call`], because a closure applied to one or two
+//! arguments can still be one that takes up to sixteen.
 //!
 //! A function that takes up to `LEAN_CLOSURE_MAX_ARGS` (16) arguments is called
 //! with them in registers; one that takes more is called with a pointer to an
@@ -309,42 +311,5 @@ mod exports {
     export_apply! {
         lean_apply_1(a1);
         lean_apply_2(a1, a2);
-        lean_apply_3(a1, a2, a3);
-        lean_apply_4(a1, a2, a3, a4);
-        lean_apply_5(a1, a2, a3, a4, a5);
-        lean_apply_6(a1, a2, a3, a4, a5, a6);
-        lean_apply_7(a1, a2, a3, a4, a5, a6, a7);
-        lean_apply_8(a1, a2, a3, a4, a5, a6, a7, a8);
-        lean_apply_9(a1, a2, a3, a4, a5, a6, a7, a8, a9);
-        lean_apply_10(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10);
-        lean_apply_11(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11);
-        lean_apply_12(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12);
-        lean_apply_13(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13);
-        lean_apply_14(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14);
-        lean_apply_15(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15);
-        lean_apply_16(a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16);
-    }
-
-    /// `lean_apply_n(f, n, args)` and `lean_apply_m`: [`apply`] to `n` arguments
-    /// read from `args`.
-    ///
-    /// # Safety
-    ///
-    /// `args` must point to `n` owned object references.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_apply_n(f: Obj, n: u32, args: *const Obj) -> Obj {
-        // SAFETY: the caller supplies `n` arguments at `args`.
-        unsafe { apply(f, core::slice::from_raw_parts(args, n as usize)) }
-    }
-
-    /// `lean_apply_m`: [`lean_apply_n`] for more than sixteen arguments.
-    ///
-    /// # Safety
-    ///
-    /// As [`lean_apply_n`].
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_apply_m(f: Obj, n: u32, args: *const Obj) -> Obj {
-        // SAFETY: forwarded from the caller.
-        unsafe { lean_apply_n(f, n, args) }
     }
 }

@@ -345,29 +345,27 @@ its C entry points compile only under its `exports` feature, which the HAL's
   runtime's symbols) or of `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
   runtime's (144 until BP4.6's `ffi_extend_boot_ram_map`).  The 111 upstream functions it omits are unreachable by that link,
   so the image link (BP5.2) uses `--gc-sections` over the same roots.
-- **Three kinds of symbol.**  *Faithful* ones are ported from `lean4` at the
-  toolchain's commit: reference counting with an iterative release, persistence,
-  closure application at every arity, arrays and byte arrays, UTF-8 strings,
-  `ST.Ref`, name and sharing hashes, and arbitrary-precision `Nat`/`Int` (Knuth's
-  Algorithm D for division).  *Environmental* ones answer for a machine with no
-  operating system: platform queries, `Lean.githash` (held equal to the
-  toolchain's), zero-byte entropy, temporary files refused with
-  `unsupportedOperation`.  *Fail-closed* ones halt: `Float` formatting, `scaleB`,
-  `pow`/`powf`.
+- **Only what an image reaches** (since vRUNTIME).  The lane also holds the
+  other direction: every C entry point the runtime crate defines is one the
+  kernel's or the exerciser's reachable link needs
+  (`check_runtime_exports_reached`).  Each is ported from `lean4` at the
+  toolchain's commit: reference counting with an iterative release,
+  persistence, closure application (`lean_apply_1`/`_2`, over closures of any
+  arity), arrays and byte arrays, string building and comparison, `ST.Ref`, and
+  arbitrary-precision `Nat` (Knuth's Algorithm D for division).  `Int`,
+  `Float`, string appending and number printing, UTF-8 positions, hashing, `Name`, `sharecommon`, `panic!` and every
+  operating-system entry point (entropy, files, the git hash) are not ported:
+  an image that came to reach one would fail the lane's first direction on the
+  day it was written.
 - **Checked against upstream.**  `tests/LeanRuntimeConformanceSuite.lean`
   computes 9 215 results on upstream's runtime and holds
   `tests/fixtures/lean_runtime_conformance.expected` to them;
-  the runtime crate's `conformance` tests recompute every line with the kernel's runtime,
-  on exclusive and shared arguments, checks each result canonical, and ends
-  leak-free.
-- **What the environmental answers rest on is proved.**
-  `SeLe4n/Testing/RuntimeEnvironmentCensus.lean` walks everything every
-  production `@[export]` reaches, through bodies and `implemented_by`, and fails
-  the build if it meets `IO.stdGenRef` or a constant implemented by an
-  environmental or fail-closed symbol.
+  the runtime crate's `conformance` tests recompute every line for an
+  operation the runtime provides, check each result canonical, and end leak-free; lines for the operations it no
+  longer provides are named (`RETIRED_KINDS`) and skipped, and an unknown kind
+  fails.
 - **Single-threaded by construction.**  No object is marked multi-threaded and
-  no task or promise exists; a path that would meet one halts.  `panic!`
-  returns `default` and reports, as the proofs describe.
+  no task or promise exists; a path that would meet one halts.
 
 ### 6.2.6 Entering the Lean kernel (WS-BP BP2.3/BP2.4, v0.36.2)
 
