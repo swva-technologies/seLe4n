@@ -298,9 +298,14 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- writes the timer tick makes when that allotment runs out, and carries no
   -- data across a label boundary.
   , .capabilityOnly "yieldOnCore"
-  -- WS-ZA ZA6.9: the Consumed invocation, a SchedContext capability's.
+  -- WS-ZA ZA6.9: the Consumed invocation, a SchedContext capability's.  It
+  -- answers the context's consumed time to the caller, so the checked dispatch
+  -- gates it by the context's label flowing to the caller's
+  -- (`objectReadLabelGate`), before any read of the context.
   , .capabilityOnly "schedContextConsumedOnCore"
-  -- WS-ZA ZA6.29: the yieldTo invocation, a SchedContext capability's.
+  -- WS-ZA ZA6.29: the yieldTo invocation, a SchedContext capability's, gated
+  -- as the Consumed invocation: it answers the same time, and whether the
+  -- caller keeps its core reads the bound thread.
   , .capabilityOnly "schedContextYieldToOnCore"
   -- WS-SX SX8.3: the unbind-object invocation, a SchedContext capability's.
   , .capabilityOnly "schedContextUnbindThreadObjectOnCore"
@@ -333,11 +338,11 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- WS-SX SX77.1: seL4's cache maintenance, on an address space's range
   -- (VSpace Clean/Invalidate/CleanInvalidate_Data, Unify_Instruction) and on a
   -- frame's (the page's four and GetAddress). Capability-only: a flush modifies
-  -- no page table and carries no message payload, and GetAddress answers the
-  -- frame's own address to the capability's holder. As in seL4 no capability
+  -- no page table and carries no message payload. As in seL4 no capability
   -- right is asked; Invalidate asks the mapping's write right, because it can
-  -- discard stores. No data crosses a label boundary, so there is no policy to
-  -- consult.
+  -- discard stores. GetAddress answers the frame's physical base, which
+  -- reflects where its untyped placed it, so the checked dispatch gates it by
+  -- the frame's label flowing to the caller's (`objectReadLabelGate`).
   , .capabilityOnly "vspaceFlush"
   , .capabilityOnly "pageFlush"
   , .capabilityOnly "pageGetAddressOnCore"

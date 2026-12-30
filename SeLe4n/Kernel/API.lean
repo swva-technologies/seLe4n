@@ -7483,6 +7483,56 @@ theorem tcbRegistersLabelGate_copy_admits {ctx : LabelingContext} {xc : Nat}
   | true => rfl
   | false => simp [tcbRegistersLabelGate, tcbRegistersLabelAdmits, hArgs, hX, hR, hA] at h
 
+/-- **The read rule of the invocations that answer another object's state.**
+Three capability-only invocations return a word read off the object their
+capability names to the caller: the Consumed invocation a scheduling context's
+consumed time, the YieldTo invocation the same time (and whether the caller
+keeps its core, which reads the bound thread's state), and the frame's
+GetAddress the frame's physical base, which reflects where its untyped placed
+it.  seL4 authorises each by the capability alone, which on a state satisfying
+its `pas_refined` already implies the flow; seLe4n has no such invariant yet
+(D81, WS-SX SX53.7) and keeps its flow gates over seL4's ABI, so the object's
+label must flow to the caller's.  It compares two static labels and reads no
+state. -/
+def objectReadLabelAdmits (ctx : LabelingContext) (objId : SeLe4n.ObjId)
+    (tid : SeLe4n.ThreadId) : Bool :=
+  securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid)
+
+/-- **The read rule's gate**, ahead of every check and every read of the
+object, so a refused invocation answers `flowDenied` before anything of the
+object is read, written or used to reschedule.  It writes nothing. -/
+@[inline] def objectReadLabelGate (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
+    (objId : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
+  fun st => if objectReadLabelAdmits ctx objId tid then k st else .error .flowDenied
+
+/-- A success through the read rule's gate is a success of the arm. -/
+theorem objectReadLabelGate_ok {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectReadLabelGate ctx tid objId k st = .ok r) : k st = .ok r := by
+  unfold objectReadLabelGate at h
+  split at h
+  · exact h
+  · cases h
+
+/-- **An invocation that runs read an object whose label flows to the
+caller's.** -/
+theorem objectReadLabelGate_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectReadLabelGate ctx tid objId k st = .ok r) :
+    securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) = true := by
+  unfold objectReadLabelGate objectReadLabelAdmits at h
+  split at h
+  · assumption
+  · cases h
+
+/-- **A refusal by the read rule writes nothing**: it is `flowDenied` in the
+state it was asked in, whatever the arm would have done. -/
+theorem objectReadLabelGate_refused {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} (k : Kernel Unit) (st : SystemState)
+    (h : objectReadLabelAdmits ctx objId tid = false) :
+    objectReadLabelGate ctx tid objId k st = .error .flowDenied := by
+  simp [objectReadLabelGate, h]
+
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The flow gates of the capability-only arms.**  A capability alone does
@@ -7496,7 +7546,10 @@ back to `k` for a success.  The bind's thread path is gated the same way by its
 label rule (`schedContextBindLabelGate`), which reads only the context's head
 and two static labels.  The ASID pool's assign is gated by its label rule
 after seL4's own checks (`asidPoolAssignLabelGate`, D89), and the register
-operations by the way each moves registers (`tcbRegistersLabelGate`). -/
+operations by the way each moves registers (`tcbRegistersLabelGate`).  The
+three invocations that answer a word of the object they name (Consumed,
+YieldTo, GetAddress) are gated by the object's label flowing to the caller's
+(`objectReadLabelGate`), ahead of every read of the object. -/
 noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
     (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool) (k : Kernel Unit) :
     Kernel Unit :=
@@ -7516,6 +7569,10 @@ noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : S
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters =>
     match cap.target with
     | .object objId => tcbRegistersLabelGate ctx sid xc tid objId argsOk k
+    | _ => k
+  | .schedContextConsumed | .schedContextYieldTo | .pageGetAddress =>
+    match cap.target with
+    | .object objId => objectReadLabelGate ctx tid objId k
     | _ => k
   | _ => k
 
@@ -7566,17 +7623,19 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
     rw [hS] at hC
     cases hT : cap.target <;> rw [hT] at h hC <;> simp only [Option.some.injEq] at hC <;>
       subst hC <;> first | exact h | exact schedContextBindLabelGate_ok h |
-        exact asidPoolAssignLabelGate_ok h | exact tcbRegistersLabelGate_ok h | skip
+        exact asidPoolAssignLabelGate_ok h | exact tcbRegistersLabelGate_ok h |
+        exact objectReadLabelGate_ok h | skip
   · exact tcbBindNotificationArm_ok_of_bind_ok (fun _ _ _ _ hB => bindNotificationChecked_ok hB) h
 
-/-- Every arm but the two binds, the assign and the register operations is
-ungated. -/
+/-- Every arm but the two binds, the assign, the register operations and the
+three object reads is ungated. -/
 @[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : SyscallId}
     (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool)
     (k : Kernel Unit) (hB : sid ≠ .schedContextBind)
     (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign)
     (hR : sid ≠ .tcbReadRegisters) (hW : sid ≠ .tcbWriteRegisters)
-    (hC : sid ≠ .tcbCopyRegisters) :
+    (hC : sid ≠ .tcbCopyRegisters) (hS : sid ≠ .schedContextConsumed)
+    (hY : sid ≠ .schedContextYieldTo) (hG : sid ≠ .pageGetAddress) :
     dispatchCapabilityOnlyChecked ctx sid xc tid cap argsOk k = k := by
   unfold dispatchCapabilityOnlyChecked
   split
@@ -7586,6 +7645,9 @@ ungated. -/
   · exact absurd rfl hR
   · exact absurd rfl hW
   · exact absurd rfl hC
+  · exact absurd rfl hS
+  · exact absurd rfl hY
+  · exact absurd rfl hG
   · rfl
 
 /-! ### The non-blocking syscalls (WS-SX SX7.2)
@@ -13632,6 +13694,7 @@ def syscallDelegates : SyscallId → Prop
         (st : SystemState),
         decoded.syscallId = .schedContextConsumed →
         cap.target = .object scId →
+        objectReadLabelAdmits ctx scId tid = true →
         validateObjIdArg scId = .ok vScId →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match schedContextConsumedOnCore (SeLe4n.SchedContextId.ofObjId vScId.val)
@@ -13645,6 +13708,7 @@ def syscallDelegates : SyscallId → Prop
         (gate : SyscallGate) (cap : Capability) (frameId : SeLe4n.ObjId) (st : SystemState),
         decoded.syscallId = .pageGetAddress →
         cap.target = .object frameId →
+        objectReadLabelAdmits ctx frameId tid = true →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match Architecture.pageGetAddressOnCore frameId executingCore st with
            | .ok st' => .ok ((), st')
@@ -13705,6 +13769,7 @@ def syscallDelegates : SyscallId → Prop
         (st : SystemState),
         decoded.syscallId = .schedContextYieldTo →
         cap.target = .object scId →
+        objectReadLabelAdmits ctx scId tid = true →
         validateObjIdArg scId = .ok vScId →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           (match SchedContextOps.schedContextYieldToOnCore
@@ -13783,13 +13848,15 @@ theorem syscallDelegates_yield : syscallDelegates .yield := by
 
 /-- WS-ZA ZA6.9: the `.schedContextConsumed` obligation, discharged. -/
 theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextConsumed := by
-  intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hValid
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid]
+  intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hL hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    objectReadLabelGate, hL, hValid]
 
 /-- WS-SX SX77.1: the `.pageGetAddress` obligation, discharged. -/
 theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
-  intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
+  intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget hL
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    objectReadLabelGate, hL]
 
 /-- WS-SX SX74.1: the `.tcbReadRegisters` obligation, discharged. -/
 theorem syscallDelegates_tcbReadRegisters : syscallDelegates .tcbReadRegisters := by
@@ -13812,8 +13879,9 @@ theorem syscallDelegates_tcbCopyRegisters : syscallDelegates .tcbCopyRegisters :
 
 /-- WS-ZA ZA6.29: the `.schedContextYieldTo` obligation, discharged. -/
 theorem syscallDelegates_schedContextYieldTo : syscallDelegates .schedContextYieldTo := by
-  intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hValid
-  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hValid]
+  intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hL hValid
+  simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
+    objectReadLabelGate, hL, hValid]
 
 /-- WS-SX SX8.3: the `.schedContextUnbindObject` obligation, discharged. -/
 theorem syscallDelegates_schedContextUnbindObject : syscallDelegates .schedContextUnbindObject := by

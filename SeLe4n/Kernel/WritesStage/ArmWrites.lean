@@ -519,6 +519,7 @@ theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : SyscallId} 
     | exact schedContextBindLabelGate hk h
     | exact hA h
     | exact hk (Kernel.tcbRegistersLabelGate_ok h)
+    | exact hk (Kernel.objectReadLabelGate_ok h)
 
 end WritesStage
 

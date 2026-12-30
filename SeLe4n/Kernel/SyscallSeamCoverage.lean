@@ -1736,7 +1736,10 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
-    simp only at hDisp
+    try simp only at hDisp
+    -- The read rule admitted it (`objectReadLabelGate`): the arm itself ran.
+    replace hDisp := objectReadLabelGate_ok hDisp
+    try dsimp only at hDisp
     split at hDisp
     · exact absurd hDisp (by simp)
     · rename_i vScId hV
