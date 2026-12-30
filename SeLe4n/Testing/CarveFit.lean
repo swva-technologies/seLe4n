@@ -436,8 +436,8 @@ run_cmd do
   let env ← getEnv
   let all := SeLe4n.Testing.CompiledReachAnalysis.allIRDecls env
   let decls := declsOf env all
-  -- The record: its builder on an untyped whose fields the builder reads as
-  -- words (their values change no cell), for a frame and a child untyped.
+  -- The record: its builder on a base word and a device flag (their values
+  -- change no cell), for a frame and a child untyped.
   let place := SeLe4n.Platform.recordPlaceBytes
   let some record := SeLe4n.Testing.NoAllocationAnalysis.regionBuilderOf env
       `SeLe4n.Kernel.buildObjectRecord
@@ -445,10 +445,8 @@ run_cmd do
   for k in ([0, 1] : List Nat) do
     let run : Except String Nat := do
       let (_, s) ← (do
-        modify fun (s : St) => { s with counting := false }
-        let ut ← alloc (.ctor 0 #[] {} {}) 8
         modify fun (s : St) => { s with counting := true }
-        call decls record #[ut, .num 0, .num k, .num 12]).run {}
+        call decls record #[.num 0, .num 0, .num k, .num 12]).run {}
       return s.bytes
     match run with
     | .error why => throwError "carve fit: {record} (kind {k}): {why}"

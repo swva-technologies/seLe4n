@@ -347,7 +347,8 @@ out as memory, so their records live in the record table
 theorem carvedObjectRecord_eq_objectW {k : Nat} (hk : carvesIntoRange k = false)
     (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) :
-    carvedObjectRecord ut idx k n = some (CarveRequest.objectW childId ut idx k n dom core) := by
+    carvedObjectRecord (ut.regionBase.word + idx) ut.isDevice k n =
+      some (CarveRequest.objectW childId ut idx k n dom core) := by
   unfold carvesIntoRange at hk
   match k, hk with
   | 0, _ | 1, _ => rfl
@@ -392,7 +393,8 @@ its cell stored as it is.  Both are the store of `objectW`'s object
     storedCellStateRoom childId
       (buildCarvedObject (ut.regionBase.word + idx) (CarveRequest.regionLog2W k n) childId k n dom
         core (regionPageW k)) st hRoom
-  else storedCellStateRoom childId (buildObjectRecord childId ut idx k n) st hRoom
+  else storedCellStateRoom childId
+      (buildObjectRecord childId (ut.regionBase.word + idx) ut.isDevice k n) st hRoom
 
 /-- The carve's store is the store of `objectW`'s object. -/
 theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)

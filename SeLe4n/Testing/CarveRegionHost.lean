@@ -34,8 +34,8 @@ def hostBuildCarvedObject (base : UInt64) (_log2 : UInt8) (childId : SeLe4n.ObjI
 /-- `buildObjectRecord` on the host: `carvedObjectRecord`, whatever its place. -/
 @[export sele4n_build_object_record]
 def hostBuildObjectRecord (_childId : SeLe4n.ObjId)
-    (ut : SeLe4n.Model.UntypedObject) (idx : UInt64) (k n : Nat) :
+    (base : UInt64) (isDevice : Bool) (k n : Nat) :
     Option SeLe4n.Model.KernelObject :=
-  SeLe4n.Kernel.carvedObjectRecord ut idx k n
+  SeLe4n.Kernel.carvedObjectRecord base isDevice k n
 
 end SeLe4n.Testing.CarveRegionHost

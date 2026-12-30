@@ -33,15 +33,19 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The record of a frame or a child untyped, in its store slot's cell**: the
-frame (kind 0) or the child untyped of `n` size bits (kind 1) carved at
-`idx` of `ut`, and the store slot's `some` around it.  The one builder the HAL
-calls inside the child id's record place (`sele4n_build_object_record`);
-nothing else calls it. -/
+frame (kind 0) or the child untyped of `n` size bits (kind 1) whose memory
+begins at `base` (the parent's region base plus the carve's index), device
+memory when `isDevice`, and the store slot's `some` around it.  The one builder
+the HAL calls inside the child id's record place (`sele4n_build_object_record`);
+nothing else calls it.  It takes the two words it reads, never the parent's
+record: handed an object it owned alone, the compiler would reuse that object's
+cell for the child's, and the parent's cell is not the child's place. -/
 @[export sele4n_carved_object_record]
-def carvedObjectRecord (ut : UntypedObject) (idx : UInt64) (k n : Nat) : Option KernelObject :=
+def carvedObjectRecord (base : UInt64) (isDevice : Bool) (k n : Nat) : Option KernelObject :=
   some (match k with
-    | 1 => .untyped (untypedNextChildW ut idx n)
-    | _ => .frame (untypedNextFrameW ut idx))
+    | 1 => .untyped { regionBase := SeLe4n.PAddr.ofWord base,
+                      regionSizeWord := 1 <<< n.toUInt64, isDevice := isDevice }
+    | _ => .frame { base := SeLe4n.PAddr.ofWord base, isDevice := isDevice })
 
 /-- **The record's builder, run in the child id's record place**:
 `carvedObjectRecord`, built with this core's allocations sent to the place the
@@ -55,14 +59,14 @@ Rust: `record_table::sele4n_build_object_record` in
 take `SeLe4n.Testing.CarveRegionHost`'s definition, which calls the
 builder. -/
 @[extern "sele4n_build_object_record", never_extract]
-def buildObjectRecord (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (k n : Nat) :
+def buildObjectRecord (childId : SeLe4n.ObjId) (base : UInt64) (isDevice : Bool) (k n : Nat) :
     Option KernelObject :=
-  carvedObjectRecord ut idx k n
+  carvedObjectRecord base isDevice k n
 
 /-- The record's builder answers the model's record, whatever its place. -/
-@[simp] theorem buildObjectRecord_eq (childId : SeLe4n.ObjId) (ut : UntypedObject)
-    (idx : UInt64) (k n : Nat) :
-    buildObjectRecord childId ut idx k n = carvedObjectRecord ut idx k n :=
+@[simp] theorem buildObjectRecord_eq (childId : SeLe4n.ObjId) (base : UInt64) (isDevice : Bool)
+    (k n : Nat) :
+    buildObjectRecord childId base isDevice k n = carvedObjectRecord base isDevice k n :=
   rfl
 
 end SeLe4n.Kernel

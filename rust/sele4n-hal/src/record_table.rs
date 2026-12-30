@@ -30,8 +30,8 @@
 //! again, and the kernel returns an id to its pool only when the object that
 //! held it is retired (`SeLe4n.Kernel.windowObjId_recordPlace_fresh`).  Beginning a place whose live bits are not all clear halts
 //! ([`RecordFault::LivePlace`]): a record that outlived its object can never
-//! be overwritten by its id's next record.  The proofs make the halt
-//! unreachable; it is only a backstop.
+//! be overwritten by its id's next record.  The proofs make the id fresh;
+//! the live bits catch a cell the runtime still holds.
 
 #[cfg(test)]
 mod tests;
@@ -611,7 +611,7 @@ extern "C" {
     /// reference to each object argument and returns one reference to an
     /// `Option KernelObject`.  It must run inside a kernel entry, like every
     /// Lean definition the kernel reaches.
-    fn sele4n_carved_object_record(ut: Obj, idx: u64, k: Obj, n: Obj) -> Obj;
+    fn sele4n_carved_object_record(base: u64, is_device: u8, k: Obj, n: Obj) -> Obj;
 }
 
 /// `SeLe4n.Kernel.buildObjectRecord` on the image: the builder, with this
@@ -621,9 +621,11 @@ extern "C" {
 /// that last held it was retired, so a refusal is a broken invariant.
 ///
 /// Lean calls it from inside a retype, which runs inside a kernel entry, so
-/// the kernel-entry lock is held and only this core runs Lean.  The
-/// references to `ut`, `k` and `n` pass to the builder, which consumes them;
-/// the result's reference passes to the caller.
+/// the kernel-entry lock is held and only this core runs Lean.  `base` and
+/// `is_device` are the two words the builder reads, never the parent's
+/// record, so nothing the builder is handed can lend it a cell outside the
+/// place.  The references to `k` and `n` pass to the builder, which consumes
+/// them; the result's reference passes to the caller.
 ///
 /// # Safety
 ///
@@ -635,8 +637,8 @@ extern "C" {
 #[no_mangle]
 pub unsafe extern "C" fn sele4n_build_object_record(
     child: u64,
-    ut: Obj,
-    idx: u64,
+    base: u64,
+    is_device: u8,
     k: Obj,
     n: Obj,
 ) -> Obj {
@@ -646,7 +648,7 @@ pub unsafe extern "C" fn sele4n_build_object_record(
     };
     // SAFETY: forwarded from the caller: the references are owned and passed
     // on exactly once, and the entry lock makes the Lean runtime this core's.
-    let built = unsafe { sele4n_carved_object_record(ut, idx, k, n) };
+    let built = unsafe { sele4n_carved_object_record(base, is_device, k, n) };
     drop(guard);
     #[cfg(feature = "smp_exercisers")]
     {

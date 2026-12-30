@@ -111,10 +111,10 @@ def externEffects (env : Environment) (inModule : Name → Bool) (allowed : Arra
 /-- WS-UC UC9: **the closed list of pure kernel externs**, each with the
 argument positions that must come from run-time values and its child id's:
 the region builder, whose base (0) and child id (2) do, and (WS-UC UC10) the
-record table's builder, whose child id (0) and index (2) do.  Each must carry
+record table's builder, whose child id (0) and base (1) do.  Each must carry
 `@[never_extract]`, and every call site is read (`PureExternSites`). -/
 def pureKernelExterns : Array (Name × Array Nat × Nat) :=
-  #[(`SeLe4n.Kernel.buildCarvedObject, #[0, 2], 2), (`SeLe4n.Kernel.buildObjectRecord, #[0, 2], 0)]
+  #[(`SeLe4n.Kernel.buildCarvedObject, #[0, 2], 2), (`SeLe4n.Kernel.buildObjectRecord, #[0, 1], 0)]
 
 /-- The IR declarations of the modules `inModule` accepts. -/
 def irDeclsIn (env : Environment) (inModule : Name → Bool) : Array IR.Decl := Id.run do
