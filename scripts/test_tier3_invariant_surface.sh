@@ -19726,6 +19726,8 @@ run_check "INVARIANT" rg -n '^        RefusalCarrying\.ofCheckedExact \(Architec
 # witness did not run, and compares the holds with the pinned list both ways.
 run_check "INVARIANT" rg -n '^run_check_with_timeout "TRACE" lake exe state_hold_gate$' scripts/test_tier2_negative.sh
 run_check "INVARIANT" rg -U -n '^\[\[lean_exe\]\]\nname = "state_hold_gate"\nroot = "tests\.StateHoldGate"$' lakefile.toml
+run_check "INVARIANT" rg -n '^run_check_with_timeout "TRACE" lake exe narrow_literal_gate$' scripts/test_tier2_negative.sh
+run_check "INVARIANT" rg -U -n '^\[\[lean_exe\]\]\nname = "narrow_literal_gate"\nroot = "tests\.NarrowLiteralGate"$' lakefile.toml
 run_check "INVARIANT" rg -n '^  let f ← IO\.ofExcept <\| env\.evalConst \(Environment → Array Name\) \{\} \(censusModule \+\+ `committingExports\)$' tests/StateHoldGate.lean
 run_check "INVARIANT" rg -n '^def censusModule : Name := `SeLe4n\.Testing\.KernelTransitionReachabilityCensus$' tests/StateHoldGate.lean
 run_check "INVARIANT" rg -U -n '^  for u in r\.unresolved do\n    failures := failures\.push s!"unresolved closure application in \{u\.decl\}' tests/StateHoldGate.lean

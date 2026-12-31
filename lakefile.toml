@@ -636,3 +636,10 @@ supportInterpreter = true
 name = "theorem_liveness_gate"
 root = "tests.TheoremLivenessGate"
 supportInterpreter = true
+
+# The narrow-literal gate (WS-UC UC8): no kernel numeral past its fixed-width
+# type's width, with planted witnesses (`SeLe4n/Testing/NarrowLiteralWitnesses.lean`).
+[[lean_exe]]
+name = "narrow_literal_gate"
+root = "tests.NarrowLiteralGate"
+supportInterpreter = true
