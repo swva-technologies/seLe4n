@@ -283,6 +283,33 @@ loom::lazy_static! {
     pub static ref FRAME_KIND: FrameKinds = core::array::from_fn(|_| AtomicU64::new(0));
 }
 
+// Each loom global reads as the per-core table it dereferences to, so the
+// callers that hand a global to a `CoreTable` function compile unchanged.
+#[cfg(loom)]
+macro_rules! loom_core_table {
+    ($($global:ident: $item:ty),* $(,)?) => {$(
+        impl CoreTable<$item> for $global {
+            #[inline]
+            fn get(&self, core: usize) -> Option<&$item> {
+                <[$item]>::get(&**self, core)
+            }
+            #[inline]
+            fn len(&self) -> usize {
+                <[$item]>::len(&**self)
+            }
+        }
+    )*};
+}
+#[cfg(loom)]
+loom_core_table!(
+    AT_USER: AtomicBool,
+    STALL_REQUESTED: AtomicBool,
+    SERVED_AT: AtomicU64,
+    REQUESTED_AT: AtomicU64,
+    OWED_AT: AtomicU64,
+    FRAME_KIND: AtomicU64,
+);
+
 /// One poll of a wait: a spin hint, or a yield to loom's scheduler.
 #[inline]
 fn relax() {
@@ -440,7 +467,6 @@ pub fn note_locked_entry_in<T: CoreTable<AtomicU64> + ?Sized>(
 
 /// [`note_locked_entry_in`] on the kernel's record, called by
 /// [`crate::kernel_entry::with_kernel_entry`] before it releases the lock.
-#[cfg(not(loom))]
 #[inline]
 pub fn note_locked_entry(core: usize) {
     note_locked_entry_in(save_words(), core);
@@ -469,7 +495,6 @@ pub fn record_pending_save_in<T: CoreTable<AtomicU64> + ?Sized>(
 }
 
 /// [`record_pending_save_in`] on the kernel's record.
-#[cfg(not(loom))]
 pub fn record_pending_save(initiator: usize, target: usize) {
     record_pending_save_in(save_words(), initiator, target);
 }

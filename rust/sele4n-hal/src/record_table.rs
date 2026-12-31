@@ -38,7 +38,6 @@ mod tests;
 
 use core::sync::atomic::{AtomicU16, AtomicUsize, Ordering};
 
-use crate::lean_heap::HEAP_COUNTED_CORES;
 use crate::region::CELL_ALIGN;
 
 /// The bytes of one place: the most a frame's or a child untyped's record
@@ -361,10 +360,33 @@ static PLACES: AtomicUsize = AtomicUsize::new(0);
 
 /// Per core, the place its allocations go to (`0` for none) and the cursor
 /// inside it.
-#[allow(clippy::declare_interior_mutable_const)]
-const NO_PLACE: AtomicUsize = AtomicUsize::new(0);
-static PLACE: [AtomicUsize; HEAP_COUNTED_CORES] = [NO_PLACE; HEAP_COUNTED_CORES];
-static CURSOR: [AtomicUsize; HEAP_COUNTED_CORES] = [NO_PLACE; HEAP_COUNTED_CORES];
+static PLACE: crate::core_block::PerCore<AtomicUsize> =
+    crate::core_block::PerCore::new(|b| &b.record.place);
+static CURSOR: crate::core_block::PerCore<AtomicUsize> =
+    crate::core_block::PerCore::new(|b| &b.record.cursor);
+
+/// **A core's record place and cursor**, a field of its block.
+pub struct CoreState {
+    place: AtomicUsize,
+    cursor: AtomicUsize,
+}
+
+impl CoreState {
+    /// No place.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            place: AtomicUsize::new(0),
+            cursor: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// The registered table, if any.
 #[must_use]

@@ -48,6 +48,8 @@ pub struct CoreBlock {
     pub stall: crate::remote_stall::CoreState,
     /// `region`: the range the core's allocations go to.
     pub region: crate::region::CoreState,
+    /// `record_table`: the place and cursor the core's records go to.
+    pub record: crate::record_table::CoreState,
     /// `lean_heap`: the core's allocation counters.
     pub heap: crate::lean_heap::CoreState,
     /// `ffi`: the thread the core runs.
@@ -73,6 +75,7 @@ impl CoreBlock {
             #[cfg(not(loom))]
             stall: crate::remote_stall::CoreState::new(),
             region: crate::region::CoreState::new(),
+            record: crate::record_table::CoreState::new(),
             heap: crate::lean_heap::CoreState::new(),
             ffi: crate::ffi::CoreState::new(),
             lean_ready: crate::lean_ready::CoreState::new(),
