@@ -39,10 +39,9 @@ noncomputable def headCode (l : List ThreadId) : UInt32 := (l.head?.map code).ge
 @[simp] theorem headCode_cons (x : ThreadId) (l : List ThreadId) :
     headCode (x :: l) = code x := rfl
 
-/-- WS-WQ WQ3.3: a thread a queue link can name: not the reserved id, and with a
-code that fits the packed 32-bit link the run queue shares with the wait
-queues (`TCB.runPrevCode`). -/
-def Linkable (x : ThreadId) : Prop := x.val ≠ 0 ∧ (code x).toNat < 2 ^ 32
+/-- WS-WQ WQ3.3: a thread a queue link can name: not the reserved id, which a
+link reads as no link. -/
+def Linkable (x : ThreadId) : Prop := x.val ≠ 0
 
 /-- **The links and the first word describe `l` as a ring**: the word names
 `l`'s first thread (`0` for the empty queue), the members' forward and backward
@@ -52,7 +51,7 @@ def IsRing (nx pv : ThreadId → UInt32) (head : UInt32) (l : List ThreadId) : P
   head = headCode l ∧ Ring (onWords nx) (onWords pv) (l.map code) ∧ ∀ x ∈ l, Linkable x
 
 theorem IsRing.ne_zero {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
-    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := (h.2.2 x hx).1
+    (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := h.2.2 x hx
 
 theorem isRing_nil (nx pv : ThreadId → UInt32) : IsRing nx pv 0 [] :=
   ⟨rfl, ⟨trivial, fun h => absurd rfl h⟩, fun _ h => by cases h⟩

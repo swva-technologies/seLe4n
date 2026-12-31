@@ -11606,7 +11606,7 @@ theorem ensureRunnable_runQueueRefined {st : SystemState} (tid : SeLe4n.ThreadId
       · rename_i hAdm
         refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
         exact SystemState.runEnqueueAdmitted_refined hR (by rw [hT]; rfl)
-          (SystemState.runEnqueueAdmits_ne_zero hAdm) (SystemState.runEnqueueAdmits_fits hAdm)
+          (SystemState.runEnqueueAdmits_ne_zero hAdm)
           (SystemState.runEnqueueAdmits_not_contains hR hAdm)
       · exact hR
     · exact hR

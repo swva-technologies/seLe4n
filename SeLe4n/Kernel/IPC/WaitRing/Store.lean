@@ -85,15 +85,6 @@ theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt32} (k : Word)
         | some b => cases a <;> cases b <;> intro h1 h2 <;>
             first | exact absurd rfl (h1 _) | exact absurd rfl (h2 _) | rfl
 
-theorem waitPrevCode_lt (x : TCB) : x.waitPrevCode.toNat < 2 ^ 32 := by
-  simpa [TCB.waitPrevCode] using x.waitPrevWord.toNat_lt
-theorem waitNextCode_lt (x : TCB) : x.waitNextCode.toNat < 2 ^ 32 := by
-  simpa [TCB.waitNextCode] using x.waitNextWord.toNat_lt
-theorem runLeadPrevCode_lt (x : TCB) : x.runLeadPrevCode.toNat < 2 ^ 32 := by
-  simpa [TCB.runLeadPrevCode] using x.runLeadPrevWord.toNat_lt
-theorem runLeadNextCode_lt (x : TCB) : x.runLeadNextCode.toNat < 2 ^ 32 := by
-  simpa [TCB.runLeadNextCode] using x.runLeadNextWord.toNat_lt
-
 /-! ## One field written -/
 
 /-- Rewrite the TCB that `k` names through `g`, in its slot; nothing for `0` or

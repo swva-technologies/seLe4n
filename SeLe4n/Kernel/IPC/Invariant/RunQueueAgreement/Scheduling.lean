@@ -1740,7 +1740,7 @@ theorem migrateRunQueueOnAffinityChange_runQueueLinkStage (st : SystemState)
         refine ⟨SystemState.runEnqueueAdmitted_objects_invExt _ _ _ _ hS.1,
           SystemState.runEnqueueAdmitted_refined hS.2 ?_
             (RunQueue.ne_zero_of_contains _ ((hR fromCore).contains_of_runCoreCode hTcb hC))
-            ((hR fromCore).linkable ((hR fromCore).contains_of_runCoreCode hTcb hC)).2 ?_⟩
+            ?_⟩
         · rw [SystemState.runRemoveOnCore_getTcb?_isSome, hTcb]; rfl
         · intro c' hc'
           by_cases hf : c' = fromCore

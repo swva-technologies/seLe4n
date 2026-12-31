@@ -881,10 +881,10 @@ everywhere, so a wake declines it only when it is already runnable. -/
 theorem wakeDeclines_of_refined {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (hR : st.runQueueRefined) (hT : (st.getTcb? tid).isSome)
     (hF : runnableOnSomeCore st tid = false) (hI : isIdleThreadId tid = false)
-    (ht0 : tid.val ≠ 0) (hFit : tid.word.toNat < 2 ^ 32) :
+    (ht0 : tid.val ≠ 0) :
     wakeDeclines st c tid = false := by
   refine wakeDeclines_eq_false_iff.mpr
-    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0 hFit⟩
+    ⟨hF, SystemState.runEnqueueAdmits_of_refined hR hT ?_ hI ht0⟩
   intro c' _
   have hC := List.any_eq_false.mp hF c' (SeLe4n.Kernel.Concurrency.mem_allCores c')
   rw [← (hR c').queuedOn]
@@ -1026,7 +1026,7 @@ theorem enqueueRunnableOnCore_runQueueRefined {st : SystemState} (c : CoreId)
       refine SystemState.runQueueRefined_of_frame (fun _ _ => rfl) rfl rfl ?_
       refine SystemState.runEnqueueAdmitted_refined
         (SystemState.rewriteObject_tcb_runQueueRefined _ hInv hT (fun _ => rfl) hR) ?_
-        (SystemState.runEnqueueAdmits_ne_zero hAdm) (SystemState.runEnqueueAdmits_fits hAdm) ?_
+        (SystemState.runEnqueueAdmits_ne_zero hAdm) ?_
       · rw [SystemState.rewriteObject_tcb_getTcb?_self _ _ _ _ hInv]; rfl
       · intro c' hne
         show (st.scheduler.runQueueOnCore c').contains tid = false

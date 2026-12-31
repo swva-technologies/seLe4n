@@ -1913,11 +1913,11 @@ run queue as it was. -/
 theorem runnableOnSomeCore_of_enqueue_marked (s : SystemState)
     (c c' : SeLe4n.Kernel.Concurrency.CoreId) (tid : SeLe4n.ThreadId) (pr : SeLe4n.Priority)
     (hT : (s.getTcb? tid).isSome) (hI : isIdleThreadId tid = false) (ht0 : tid.val ≠ 0)
-    (hFit : tid.word.toNat < 2 ^ 32) :
+    :
     runnableOnSomeCore ((s.runEnqueueOnCore c tid pr).markReschedulePendingOnCore c') tid = true := by
   -- Admitted, the enqueue places the thread on `c`; declined, its links already
   -- name the core whose queue holds it.
-  obtain ⟨c0, hc0⟩ := SystemState.runEnqueueOnCore_queuedOn_somewhere pr hT hI ht0 hFit
+  obtain ⟨c0, hc0⟩ := SystemState.runEnqueueOnCore_queuedOn_somewhere pr hT hI ht0
   rw [runnableOnSomeCore]
   exact List.any_eq_true.mpr ⟨c0, SeLe4n.Kernel.Concurrency.mem_allCores c0, hc0⟩
 
@@ -1975,7 +1975,7 @@ theorem schedContextBind_places_parked_thread
     (hPark : bindPlacesParkedThread st vThreadId.val tcb (scB.releaseReadyHead st.machine.timer)
       = true)
     (hInv : st.objects.invExt) (hR : st.runQueueRefined)
-    (hFit : vThreadId.val.word.toNat < 2 ^ 32)
+   
     (h : schedContextBind vScId vThreadId st = .ok ((), st')) :
     runnableOnSomeCore st' vThreadId.val = true := by
   unfold schedContextBind at h
@@ -2005,7 +2005,7 @@ theorem schedContextBind_places_parked_thread
             rename_i hPlace
             refine runnableOnSomeCore_of_enqueue_marked _ _ _ _ _ ?_
               (bindPlacesParkedThread_not_idle hPlace)
-              (fun e => vThreadId.property (LinkedQueue.eq_reserved e)) hFit
+              (fun e => vThreadId.property (LinkedQueue.eq_reserved e))
             exact (bindWrites_runQueueRefined st _ _ _ _ _
               (by intro _ _; rfl) hInv hR (by rw [hTcb]; rfl)).2
           · -- The identity arm is UNREACHABLE under the hypothesis: the
