@@ -27,7 +27,7 @@ When a cut lands, update the row's status/version here and write the detail in
 `CHANGELOG.md` and `docs/REGISTERED_DEBT.md`.  A row that grows past one line
 of summary is a sign the narrative belongs in those files instead.
 
-### WS-CV The register context by value — IN FLIGHT (registered v0.36.50; CV0 landed v0.36.59; CV1.1 v0.36.61; CV2.1 v0.36.73; CV3.1–CV3.4 and the save-and-stage half of CV4.3 v0.36.74; the rest recorded landed at the v0.36.205 re-read, which deleted two rows and renumbered; open: CV1.2 and the closure CV5.2, folded into WS-SX as SX82.1 and SX82.2 — WS-CV closes alongside WS-SX, at the minor version WS-SX closes with; opens before WS-CB)
+### WS-CV The register context by value — IN FLIGHT (registered v0.36.50; CV0 landed v0.36.59; CV1.1 v0.36.61; CV2.1 v0.36.73; CV3.1–CV3.4 and the save-and-stage half of CV4.3 v0.36.74; the rest recorded landed at the v0.36.205 re-read, which deleted two rows and renumbered; open: CV1.2 and the closure CV5.2, folded into WS-SX as SX86.1 and SX86.2 — WS-CV closes alongside WS-SX, at the minor version WS-SX closes with; opens before WS-CB)
 
 The TCB's `registerContext`, the per-core register banks and the Lean boundary
 become one structure: `SeLe4n.RegisterFile` takes `Architecture.TrapContext`'s
@@ -207,8 +207,9 @@ unschedulable (every running thread bound SX63, placement SX64, selection
 SX65), the compound syscalls' invoke phase (NBSendRecv and NBSendWait SX66,
 ReplyRecv SX67), SetTimeoutEndpoint and SetSchedParams (SX68), timeout
 faults (SX69), the full CNode invocation set (SX70–SX72), seL4's error codes
-in the label (SX73), seL4's remaining invocations (SX74–SX80), the lock-set
-ceiling lowered to the kernel's largest footprint (SX81) and closure (SX82),
+in the label (SX73), seL4's remaining invocations (SX74–SX80),
+the first user program (BootInfo, the root task from an ELF image, the debug print and a test root task, SX81–SX84), the lock-set
+ceiling lowered to the kernel's largest footprint (SX85) and closure (SX86),
 the rows after SX45 inserted, split and measured under D74 and SX46's remainder under D75. Rows and
 decisions D1–D52 (D1–D17 and D46 each default taken, owner card open;
 D18–D32, D34 and D36–D45 the owner's; D47 SX22's, D48 SX25's, D49 SX27's and
@@ -647,6 +648,31 @@ entry goes into the census under a kernel constant, never `.owed`; a new long
 operation stops at a preemption point with its progress in the object it
 works on, as the delete loop does.
 
+### WS-PF The common case at seL4's speed — PLANNED (registered v0.38.25, docs only; a track beside the queue; PF1 the first PR after v0.38.31; PF7 before WS-CB, the owner's card, 2026-12-31)
+
+Measured at v0.38.22 under `-icount shift=0`, every common operation costs
+the compiled kernel 16 to 80 times seL4's instructions, from a fixed floor of
+about 8,000 per entry and a word-at-a-time long-message copy. PF1 puts a
+shrink-only per-operation budget in CI with seL4's figures beside it; PF2–PF6
+make a word read one load and cut the long-message copy, idle entry and exit
+stages, rebuilt objects and repeated decodes; PF7 and PF8 add fast paths proved
+equal to the general path. Whole-program optimisation was measured at 4% and is
+not a row.
+Plan: [`COMMON_CASE_SPEED_PLAN.md`](../planning/COMMON_CASE_SPEED_PLAN.md).
+**Standing constraint once PF1 lands:** a PR may not raise an operation's
+budget; a speed PR lowers its own entries in the same PR.
+
+### WS-AS Checks for what the proofs do not reach — PLANNED (registered v0.38.25, docs only; a track beside the queue)
+
+The trusted base below the Lean definitions is listed once, in
+`docs/THREAT_MODEL.md` §4 (Boundary F). WS-AS gives each part a check that
+runs on every PR: the compiled kernel against the compiled specification copies
+(AS1), host against target (AS2), relational non-interference and
+instruction-count timing pairs (AS3, AS4), flow gates derived from footprints
+(AS5), seL4 against seLe4n (AS6), Kani on the HAL primitives (AS7) and
+hardware litmus tests on the Pi 5 (AS8). Plan:
+[`BELOW_THE_PROOFS_ASSURANCE_PLAN.md`](../planning/BELOW_THE_PROOFS_ASSURANCE_PLAN.md).
+
 ### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
 Since `v0.38.18` the kernel stays at EL2 with the host extensions on a core that
@@ -688,7 +714,7 @@ link too: it takes nothing from the kernel but what its `Platform` trait
 names, so kernel-only code stays in the HAL (the kernel's platform is
 `rust/sele4n-hal/src/lean_platform.rs`).
 
-### WS-CB Hierarchical constant-bandwidth servers — PLANNED (registered v0.34.49; opens after WS-CV)
+### WS-CB Hierarchical constant-bandwidth servers — PLANNED (registered v0.34.49; opens after WS-CV and after WS-PF PF7, the owner's card, 2026-12-31)
 
 A `SchedContext` will be able to contain other scheduling contexts: a *server*
 holds members instead of a thread, is charged whenever a thread in its subtree
