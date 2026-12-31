@@ -150,11 +150,12 @@ theorem rpi5UpperDomainBase_clears_bootVSpaceRoot :
   decide
 
 /-- **WS-SX SX62.1**: the id of the root task's scheduling context — the
-    configured context the boot starts the lower witness on.  The first id of
-    the boot domain the deployment leaves free: after the root task's objects,
-    its untypeds, the root server's pages (`rpi5RootServerFirstObjId`, four
-    ids) and the console's untyped. -/
-def rpi5RootTaskSchedContextIndex : Nat := 13
+    configured context the boot starts the lower witness on.  An id of the boot
+    domain the deployment leaves free (past the root task's objects, its
+    untypeds, the root server's pages and the console's untyped), and the id
+    the QEMU `virt` deployment and the allocation exerciser use, so every image
+    starts its root task on the same context. -/
+def rpi5RootTaskSchedContextIndex : Nat := 16
 
 /-- **WS-SX SX62.1**: the id of the untrusted thread's scheduling context —
     the first id of the untrusted domain after its thread, CNode, VSpace and

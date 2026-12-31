@@ -188,7 +188,8 @@ def qemuVirtLowerWitnessIndex : Nat := 2
     configured context the boot starts the lower witness on.  The first id of
     the boot domain the deployment leaves free: after the root task's and the
     exerciser's objects, the root server's pages (`qemuVirtRootServerFirstObjId`,
-    four ids) and the console's untyped. -/
+    four ids) and the console's untyped; the id the Raspberry Pi 5 deployment
+    and the allocation exerciser use too. -/
 def qemuVirtRootTaskSchedContextIndex : Nat := 16
 
 /-- **WS-SX SX62.1**: the id of the untrusted thread's scheduling context —

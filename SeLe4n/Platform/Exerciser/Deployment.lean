@@ -211,6 +211,11 @@ def schedContextId : SeLe4n.ObjId := ⟨10⟩
 /-- **WS-SX SX5.1**: the first of the root server's four object ids — its IPC
     buffer frame's, then the three tables' — the first above the boot objects. -/
 def rootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
+/-- **WS-SX SX62.1**: the root task's scheduling context — the shipped
+    deployments' (`rpi5RootTaskSchedContextIndex`,
+    `qemuVirtRootTaskSchedContextIndex`), past the root server's four pages,
+    which the boot configures and binds to the root task. -/
+def rootTaskSchedContextId : SeLe4n.ObjId := ⟨16⟩
 /-- The first id of the untypeds over a board's further extensions: the top of
     the boot domain's id range (`confinedObjIdRanges`), so each is a
     boot-domain untyped (WS-SX SX53.1). -/
@@ -237,6 +242,9 @@ def untrustedVSpaceId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's memory, at an id of that domain's range. -/
 def upperUntypedId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 3))
+/-- **WS-SX SX62.1**: the untrusted thread's scheduling context, the first
+    id of its domain after its thread, CNode, VSpace and untyped. -/
+def untrustedSchedContextId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 4))
 
 /-- The core the untrusted thread is pinned to — core 1, so the two domains'
     threads start on two cores. -/
@@ -558,7 +566,9 @@ def untrustedThread : TCB :=
   , cnodeEntry untrustedCNodeId untrustedCNode
   , vspaceEntry tablePage untrustedVSpaceId SeLe4n.Platform.confinedUpperBootAsid 1
   , untypedEntry upperUntypedId (upperUntyped extensions)
-  , untypedEntry deviceUntypedId (deviceUntyped deviceBase) ] ++
+  , untypedEntry deviceUntypedId (deviceUntyped deviceBase)
+  , schedContextEntry rootTaskSchedContextId
+  , schedContextEntry untrustedSchedContextId ] ++
   (extraUntypeds extensions).map fun u => untypedEntry u.1 u.2
 
 /-- **The exerciser's initial objects on a board**: its objects and its boot
