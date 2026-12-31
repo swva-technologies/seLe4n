@@ -515,16 +515,16 @@ caller `Inactive` at its restart PC (`TCB.inactiveAfterCall`), the send
 queue's head; a send rendezvous readies and wakes the sender and hands the
 receiver the message; the block runs the pre-receive cleanup, appends the
 receiver, stores its state, records the stashed reply and deschedules it. -/
-theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (c : CoreId)
     {st : SystemState} (hInv : st.objects.invExt) :
     savedRegsKeptExcept (sendQueueHead st endpointId) st
-        (endpointReceiveDualOnCore endpointId receiver replyId c st).1 ∧
-      (endpointReceiveDualOnCore endpointId receiver replyId c st).1.objects.invExt := by
+        (endpointReceiveOnCore endpointId receiver replyId c st).1 ∧
+      (endpointReceiveOnCore endpointId receiver replyId c st).1.objects.invExt := by
   have U : ∀ {s : SystemState}, savedRegsUnwritten st s →
       savedRegsKeptExcept (sendQueueHead st endpointId) st s ∧ s.objects.invExt :=
     fun h => ⟨h.kept, h.2⟩
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   split
   · rename_i ep hEp
     split
@@ -613,15 +613,15 @@ theorem endpointReceiveDualOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
               · exact U (.refl hInv)
   · split <;> exact U (.refl hInv)
 
-theorem endpointReceiveDualWithCapsOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_savedRegsKept (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (c : CoreId) {st : SystemState} (hInv : st.objects.invExt) :
     savedRegsKeptExcept (sendQueueHead st endpointId) st
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1 ∧
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1.objects.invExt := by
-  have h0 := endpointReceiveDualOnCore_savedRegsKept endpointId receiver replyId c hInv
-  unfold endpointReceiveDualWithCapsOnCore
-  generalize endpointReceiveDualOnCore endpointId receiver replyId c st = r at h0
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId c st).1 ∧
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId c st).1.objects.invExt := by
+  have h0 := endpointReceiveOnCore_savedRegsKept endpointId receiver replyId c hInv
+  unfold endpointReceiveWithCapsOnCore
+  generalize endpointReceiveOnCore endpointId receiver replyId c st = r at h0
   obtain ⟨st1, r⟩ := r
   cases r with
   | error _ => exact h0
@@ -887,13 +887,13 @@ theorem receiveArmCompletion_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : S
     {base st s1 stDon : SystemState} {dequeued : SeLe4n.ThreadId} {summary : CapTransferSummary}
     {sgi : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
     (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendHead) = some w → offCoreFree e base w)
-    (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
+    (hRecv : endpointReceiveWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation s1 tid dequeued = .ok stDon) :
     savedRegsWrittenFree e base st
       stDon ∧
     stDon.objects.invExt := by
-  have h1 := endpointReceiveDualWithCapsOnCore_savedRegsKept epId tid replyId ec hInv
+  have h1 := endpointReceiveWithCapsOnCore_savedRegsKept epId tid replyId ec hInv
   rw [hRecv] at h1
   have h2 := applyReceiveRendezvousDonation_savedRegsUnwritten h1.2 hHand
   exact ⟨(savedRegsWrittenFree.of_kept h1.1 hHead).trans h2.writtenFree, h2.2⟩
@@ -908,7 +908,7 @@ theorem receiveArm_savedRegsWrittenFree {epId : SeLe4n.ObjId} {tid : SeLe4n.Thre
     {sgi : Option (CoreId × Concurrency.SgiKind)} (n : Nat) (hInv : st.objects.invExt)
     (hHead : ∀ w, (st.getEndpoint? epId).bind (·.sendHead) = some w → offCoreFree ec base w)
     (hCaller : offCoreFree ec base tid)
-    (hRecv : endpointReceiveDualWithCapsOnCore epId tid replyId ec st
+    (hRecv : endpointReceiveWithCapsOnCore epId tid replyId ec st
       = (s1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation s1 tid dequeued = .ok stDon) :
     savedRegsWrittenFree ec base st (Architecture.stageDeliveredMessage
@@ -1105,7 +1105,7 @@ theorem endpointReplyRecvOnCore_savedRegsWrittenFree {epId : SeLe4n.ObjId}
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hA i5 h hB2
   -- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`, before the receive leg.
   have h1r := savedRegsUnwritten.receiveReturn true st1a tid i5
-  have h2v := endpointReceiveDualWithCapsOnCore_savedRegsKept epId tid (some rid)
+  have h2v := endpointReceiveWithCapsOnCore_savedRegsKept epId tid (some rid)
     ec h1r.2
   -- WS-SX SX45: the receive writes only the send queue's head, which no leg
   -- before it added, so the head the entry began from, blocked there.
@@ -1118,7 +1118,7 @@ theorem endpointReplyRecvOnCore_savedRegsWrittenFree {epId : SeLe4n.ObjId}
       (sendQueueHead_of_backward hB0 (sendQueueHead_of_backward hB1
         (sendQueueHead_of_backward hB2 h')))
   revert h h2v
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
+  generalize endpointReceiveWithCapsOnCore epId tid (some rid) ec
     (receiveReturnSchedContext true st1a tid) = r2
   obtain ⟨st2, res2⟩ := r2
   cases res2 with

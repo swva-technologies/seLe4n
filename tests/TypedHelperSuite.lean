@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.API
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.SchedContext.PriorityManagement
 import SeLe4n.Kernel.Architecture.IpcBufferRead
 import SeLe4n.Kernel.Scheduler.Operations.Selection

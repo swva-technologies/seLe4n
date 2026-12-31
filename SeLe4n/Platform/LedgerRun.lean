@@ -130,7 +130,7 @@ theorem LedgerCommit.drained {st st' : SystemState} {w : Option PhysicalWriteLed
     unfold syscallDispatchCrossCoreBracketedStepWordsImpl
     rw [syscallDispatchCrossCoreStepWords_eq]
     obtain ⟨-, -, -, hDr, -⟩ := syscallDispatchCrossCoreStep_drains_physicalWrites ctx e
-      trapped.syscallId trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
+      trapped.syscallNum trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
       trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30
       (SystemState.withKernelHeapFreeBytes
         (IpcBufferRead.syncUserWords (saveCapturedSyscallFrame st e frame) bytes n) heap)

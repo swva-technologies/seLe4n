@@ -568,7 +568,7 @@ specification's path (`replyRecvCapsArmR_eq`). -/
   fun st =>
     match st.getTcb? tid with
     | some stcb =>
-        match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.replyRecv.toNat
+        match Architecture.RegisterDecode.registerRoutedSyscallOf OperationId.replyRecv.toNat
             SeLe4n.arm64DefaultLayout stcb.registerContext with
         | .replyRecv _ _ =>
             match st.getTcb? c with
@@ -654,7 +654,7 @@ ahead of this arm (`replyRecvArmCallTakeR`); otherwise the capability arm
               else
                 match st.getTcb? tid with
                 | some stcb =>
-                  match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.replyRecv.toNat
+                  match Architecture.RegisterDecode.registerRoutedSyscallOf OperationId.replyRecv.toNat
                       SeLe4n.arm64DefaultLayout stcb.registerContext with
                   | .replyRecv _ _ =>
                     match st.getTcb? c with
@@ -744,7 +744,7 @@ granting reply leg reads its capabilities from. -/
 @[inline] def replyRecvFrameRoutesReplyRecv (st : SystemState) (tid : SeLe4n.ThreadId) : Bool :=
   match st.getTcb? tid with
   | some stcb =>
-    match Architecture.RegisterDecode.registerRoutedSyscallOf SyscallId.replyRecv.toNat
+    match Architecture.RegisterDecode.registerRoutedSyscallOf OperationId.replyRecv.toNat
         SeLe4n.arm64DefaultLayout stcb.registerContext with
     | .replyRecv _ _ => true
     | _ => false
@@ -1145,7 +1145,7 @@ noncomputable def replyRecvOperandArmThenTaintR (ctx : LabelingContext)
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
+        else if !operationTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
           let signalCode := receiveTaintSignalCode st tid cap
           let sourceCode := receiveTaintSourceCode st cap
@@ -1165,7 +1165,7 @@ noncomputable def replyRecvOperandArmThenTaintR (ctx : LabelingContext)
               .ok ((), replyRecvTaintStep signalCode sourceCode callerCode tid
                 ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
                 stPost)
-        else .error (syscallMissingRightError .replyRecv, st)
+        else .error (operationMissingRightError .replyRecv, st)
 
 /-- **The state a refusal of a reply-receive's operand arm reports**: its
 arm's (`replyRecvArmReport`) once the operand's slot check and rights pass,
@@ -1180,7 +1180,7 @@ noncomputable def replyRecvOperandReport (ctx : LabelingContext) (tid : SeLe4n.T
   | none => st
   | some cap =>
     if SeLe4n.Kernel.capTargetsReservedKernelObject cap then st
-    else if !syscallTargetAccepted .replyRecv st cap then st
+    else if !operationTargetAccepted .replyRecv st cap then st
     else if cap.admitsRight requiredRight then
       replyRecvEntryRefusalTaint ctx tid mi.extraCaps replyAddr cap st
         (replyRecvArmReport ctx tid mi regs replyAddr executingCore cap st)
@@ -1671,7 +1671,7 @@ noncomputable def replyRecvLongOperandArmThenTaintR (ctx : LabelingContext)
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
+        else if !operationTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
           let signalCode := receiveTaintSignalCode st tid cap
           let sourceCode := receiveTaintSourceCode st cap
@@ -1692,6 +1692,6 @@ noncomputable def replyRecvLongOperandArmThenTaintR (ctx : LabelingContext)
               .ok ((), replyRecvTaintStep signalCode sourceCode callerCode tid
                 ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
                 stPost)
-        else .error (syscallMissingRightError .replyRecv, st)
+        else .error (operationMissingRightError .replyRecv, st)
 
 end SeLe4n.Kernel

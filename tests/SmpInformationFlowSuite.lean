@@ -289,10 +289,10 @@ set_option maxRecDepth 8192
 #check @storeTcbIpcStateAndMessage_fromTcb_confinedToCore
 #check @notificationSignal_confinedToBootCore
 #check @notificationWait_confinedToBootCore
-#check @endpointSendDual_confinedToBootCore
+#check @endpointSend_confinedToBootCore
 #check @returnDonatedSchedContext_confinedToCore
 #check @cleanupPreReceiveDonationChecked_confinedToCore
-#check @endpointReceiveDual_confinedToBootCore
+#check @endpointReceive_confinedToBootCore
 #check @endpointCall_confinedToBootCore
 #check @endpointReply_confinedToBootCore
 #check @endpointReplyRecv_confinedToBootCore
@@ -310,7 +310,7 @@ set_option maxRecDepth 8192
 #check @vspaceMapPage_confinedToCore
 #check @vspaceUnmapPage_confinedToCore
 #check @vspaceLookup_confinedToCore
-#check @nonInterference_perCore_endpointSendDual
+#check @nonInterference_perCore_endpointSend
 #check @nonInterference_perCore_cspaceMint
 #check @nonInterference_perCore_cspaceRevoke
 #check @nonInterference_perCore_notificationSignal
@@ -323,7 +323,7 @@ set_option maxRecDepth 8192
 #check @nonInterference_perCore_cspaceMove
 #check @nonInterference_perCore_cspaceDeleteSlot
 #check @nonInterference_perCore_endpointReply
-#check @nonInterference_perCore_endpointReceiveDual
+#check @nonInterference_perCore_endpointReceive
 #check @nonInterference_perCore_endpointCall
 #check @nonInterference_perCore_endpointReplyRecv
 #check @nonInterference_perCore_storeObject
@@ -440,9 +440,9 @@ set_option maxRecDepth 8192
 #check @cleanupPreReceiveDonationChecked_confinedToCores
 #check @endpointQueueRemoveStep_determineTargetCore_eq
 #check @storeTcbReceiveComplete_determineTargetCore_eq
-#check @endpointReceiveDualWriteSet
-#check @endpointReceiveDualOnCore_confinedToCores
-#check @endpointReceiveDualOnCore_crossCoreNonInterference
+#check @endpointReceiveWriteSet
+#check @endpointReceiveOnCore_confinedToCores
+#check @endpointReceiveOnCore_crossCoreNonInterference
 #check @endpointReplyRecvWriteSet
 #check @endpointReplyRecvOnCore_confinedToCores
 #check @endpointReplyRecvOnCore_crossCoreNonInterference
@@ -575,8 +575,8 @@ set_option maxRecDepth 8192
 #check @priorityRescheduleOnCore_lowEquivalent
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbSetPriority_delegates
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbSetMCPriority_delegates
-#check @SeLe4n.Kernel.syscallDelegates_tcbSetPriority
-#check @SeLe4n.Kernel.syscallDelegates_tcbSetMCPriority
+#check @SeLe4n.Kernel.operationDelegates_tcbSetPriority
+#check @SeLe4n.Kernel.operationDelegates_tcbSetMCPriority
 #check @SeLe4n.Kernel.schedulingCapacityRun
 #check @SeLe4n.Kernel.schedulingCapacityRun_singleton
 #check @SeLe4n.Kernel.schedulingChannel_trace_determines_observations
@@ -627,29 +627,29 @@ set_option maxRecDepth 8192
 #check @SeLe4n.Kernel.lifecyclePreRetypeCleanup_confinedToCores
 #check @SeLe4n.Kernel.untypedRetypeObject_confinedToCores
 #check @SeLe4n.Kernel.untypedRetypeFromCap_crossCoreNonInterference
-#check @SeLe4n.Kernel.syscallDelegates_untypedRetype
-#check @SeLe4n.Kernel.syscallDelegates_tcbSetSpace
+#check @SeLe4n.Kernel.operationDelegates_untypedRetype
+#check @SeLe4n.Kernel.operationDelegates_tcbSetSpace
 #check @SeLe4n.Kernel.copyThreadSpacesZombie_crossCoreNonInterference
-#check @SeLe4n.Kernel.syscallDelegates_vspaceMap
-#check @SeLe4n.Kernel.syscallDelegates_vspaceUnmap
+#check @SeLe4n.Kernel.operationDelegates_vspaceMap
+#check @SeLe4n.Kernel.operationDelegates_vspaceUnmap
 #check @CovertChannelId.mem_all
 #check @CovertChannelId.all_nodup
 #check LiveArmEvidence
 #check @LiveArmEvidence.isDelegationBacked
-#check @LiveArmEvidence.syscall?
-#check @crossCoreLiveArmSyscall
+#check @LiveArmEvidence.operation?
+#check @crossCoreLiveArmOperation
 #check @resumeThreadOnCoreWriteSet
 #check @resumeReadyMidState_confinedToCores
 #check @resumeThreadOnCore_confinedToCores
 #check @restartThreadOnCore_crossCoreNonInterference
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbResume_delegates
-#check @SeLe4n.Kernel.syscallDelegates_tcbResume
+#check @SeLe4n.Kernel.operationDelegates_tcbResume
 #check @crossCoreLiveArmEvidence_syscall_matches
 #check @CrossCoreTransition.mem_all
 #check @CrossCoreTransition.all_nodup
-#check @SeLe4n.Kernel.syscallDelegates
-#check @SeLe4n.Kernel.syscallDelegates_receive
-#check @SeLe4n.Kernel.syscallDelegates_tcbSuspend
+#check @SeLe4n.Kernel.operationDelegates
+#check @SeLe4n.Kernel.operationDelegates_receive
+#check @SeLe4n.Kernel.operationDelegates_tcbSuspend
 #check @crossCoreLiveArmEvidence
 #check @crossCoreLiveArmDelegationBacked_count
 #check @crossCoreLiveArm_readOffTheArm_count
@@ -733,34 +733,34 @@ set_option maxRecDepth 8192
 #check @SeLe4n.Kernel.SchedContextOps.purgeReplenishCores
 #check @SeLe4n.Kernel.purgeReplenishment_confinedToCores
 -- Round 16: the send bridge that actually mentions the single-core transition.
-#check @SeLe4n.Kernel.endpointSendDualOnCore_absent_endpoint
-#check @SeLe4n.Kernel.endpointSendDualOnCore_bootCore_block_eq_single
+#check @SeLe4n.Kernel.endpointSendOnCore_absent_endpoint
+#check @SeLe4n.Kernel.endpointSendOnCore_bootCore_block_eq_single
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbSuspend_delegates
 #check @SeLe4n.Kernel.dispatchWithCapChecked_receive_delegates
 -- SM8.B (PR #861 review round 10): the live `.send` arm, rerouted off the
--- boot-pinned `endpointSendDualWithCaps`, and the per-core audit it owes.
-#check @SeLe4n.Kernel.endpointSendDualOnCore
-#check @SeLe4n.Kernel.endpointSendDualWithCapsOnCore
+-- boot-pinned `endpointSendWithCaps`, and the per-core audit it owes.
+#check @SeLe4n.Kernel.endpointSendOnCore
+#check @SeLe4n.Kernel.endpointSendWithCapsOnCore
 #check @SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked
-#check @SeLe4n.Kernel.endpointSendDualWithCapsOnCore_no_caps
+#check @SeLe4n.Kernel.endpointSendWithCapsOnCore_no_caps
 #check @SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked_flow_denied
 #check @SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked_flow_allowed
 #check @endpointSendWriteSet
-#check @endpointSendDualOnCore_confinedToCores
-#check @endpointSendDualWithCapsOnCore_scheduler_eq
-#check @endpointSendDualWithCapsOnCore_machine_eq
-#check @endpointSendDualWithCapsOnCore_confinedToCores
+#check @endpointSendOnCore_confinedToCores
+#check @endpointSendWithCapsOnCore_scheduler_eq
+#check @endpointSendWithCapsOnCore_machine_eq
+#check @endpointSendWithCapsOnCore_confinedToCores
 #check @endpointSendCrossCoreDispatchChecked_confinedToCores
-#check @endpointSendDualWithCapsOnCore_crossCoreNonInterference
+#check @endpointSendWithCapsOnCore_crossCoreNonInterference
 #check @endpointSendCrossCoreDispatchChecked_crossCoreNonInterference
 #check @SeLe4n.Kernel.dispatchWithCapChecked_send_delegates
-#check @SeLe4n.Kernel.syscallDelegates_send
+#check @SeLe4n.Kernel.operationDelegates_send
 #check @crossCoreEnforcementEntries
 #check @enforcementBoundary_prefix_of_perCore
-#check @syscallIdToEnforcementNamePerCore
+#check @operationEnforcementNamePerCore
 #check @enforcementBoundaryPerCoreCompleteCrossCore
 #check @enforcementBoundaryPerCore_is_complete_crossCore
-#check @syscallIdToEnforcementNamePerCore_differs_at_fourteen
+#check @operationEnforcementNamePerCore_differs_at_fourteen
 #check @enforcementBoundaryPerCore_crossCore_classes_match
 #check @endpointPolicyRestricted_perCore
 #check @endpointPolicyRestricted_perCore_iff
@@ -970,22 +970,22 @@ set_option maxRecDepth 8192
 #check @declassifyObjectFromCore_confinedToCores
 #check @declassifyObjectFromCore_crossCoreNonInterference
 #check @dispatchWithCapChecked_declassify_delegates
--- PR #863 review: the faithful lift of the legacy 2x2 lattice.  `liftLegacyContext`
+-- PR #863 review: the faithful lift of the legacy 2x2 lattice.  `liftLabelingContext`
 -- carried `.linearOrder`, a strict over-approximation; these are the exact policy,
 -- its faithfulness equality, and the counterexample that keeps a regression to the
 -- linear order from building.
-#check @unembedLegacyDomain
-#check @unembedLegacyDomain_embed
-#check @legacyDomainFlows
-#check @legacyDomainFlows_some
-#check @DomainFlowPolicy.legacyLattice
-#check @legacyLattice_canFlow_embed
+#check @unembedSecurityLabel
+#check @unembedSecurityLabel_embed
+#check @securityLabelDomainFlows
+#check @securityLabelDomainFlows_some
+#check @DomainFlowPolicy.securityLabelLattice
+#check @securityLabelLattice_canFlow_embed
 #check @linearOrder_is_not_faithful_to_legacy
-#check @DomainFlowPolicy.legacyLattice_reflexive
-#check @DomainFlowPolicy.legacyLattice_transitive
-#check @DomainFlowPolicy.legacyLattice_wellFormed
+#check @DomainFlowPolicy.securityLabelLattice_reflexive
+#check @DomainFlowPolicy.securityLabelLattice_transitive
+#check @DomainFlowPolicy.securityLabelLattice_wellFormed
 #check @dispatchWithCapChecked_declassify_default_denied
-#check @syscallDelegates_declassify
+#check @operationDelegates_declassify
 #check @LabelingContext.declassificationPolicy
 
 -- SM8.C §11 — scope, stated as witnesses
@@ -1027,9 +1027,9 @@ set_option maxRecDepth 8192
 #check @notificationSignalChecked_endpointPolicy_independent
 #check @notificationWaitChecked_endpointPolicy_independent
 #check @endpointReplyChecked_endpointPolicy_independent
-#check @endpointSendDualChecked_endpointPolicy_dependent
-#check @enforcementSoundness_endpointSendDualChecked_gate
-#check @enforcementSoundness_endpointReceiveDualChecked_gate
+#check @endpointSendChecked_endpointPolicy_dependent
+#check @enforcementSoundness_endpointSendChecked_gate
+#check @enforcementSoundness_endpointReceiveChecked_gate
 #check @enforcementSoundness_endpointCallChecked_gate
 #check @liveEndpointOverride_is_not_a_declassification_basis
 #check @endpointFlowGate_false_of_securityFlowsTo_false
@@ -1365,10 +1365,10 @@ set_option maxRecDepth 8192
 #check @auditDrainViewComplete
 #check @auditDrain_denied_for_incomplete_view
 #check @auditDrain_returned_length_is_visible
-#check @legacySubjectLabels
-#check @mem_legacySubjectLabels
-#check @liftLegacyContext_threadDomain_embedded
-#check @liftLegacyContext_objectDomain_embedded
+#check @allSecurityLabels
+#check @mem_allSecurityLabels
+#check @liftLabelingContext_threadDomain_embedded
+#check @liftLabelingContext_objectDomain_embedded
 #check @validatedAuditMonitorClearance
 #check @validatedAuditMonitorClearance_none
 #check @validatedAuditMonitorClearance_dominates_subjects
@@ -1438,9 +1438,9 @@ set_option maxRecDepth 8192
 #check @syscallResolveCap
 #check @syscallResolveCap_implies_capability_at_slot
 #check @syscallResolveCap_of_lookup
-#check @syscallTargetAccepted
-#check @syscallInvokeTyped
-#check @syscallInvokeTyped_ok
+#check @operationTargetAccepted
+#check @operationInvokeTyped
+#check @operationInvokeTyped_ok
 #check @dispatchWithCapChecked_audit_insufficient_right_denied
 #check @dispatchSyscallChecked_type_before_rights
 #check @dispatchSyscallChecked_right_after_type
@@ -1456,8 +1456,8 @@ set_option maxRecDepth 8192
 #check @dispatchWithCapChecked_auditRead_default_denied
 #check @unconfiguredDeployment_audit_never_succeeds
 #check @unconfiguredDeployment_has_no_audit_reader
-#check @syscallDelegates_auditRead
-#check @syscallDelegates_auditDrain
+#check @operationDelegates_auditRead
+#check @operationDelegates_auditDrain
 
 -- SM9.A.6 / SM9.A.10 — the ABI: two value-returning syscalls whose staged
 -- frame the boundary reads, rather than a constructed unit frame.
@@ -1527,7 +1527,7 @@ set_option maxRecDepth 8192
 #check @DeclassificationRefusal.originatingCore
 #check @DeclassificationRefusal.subject
 #check @DeclassificationRefusal.subjectDomain
-#check @DeclassificationRefusal.syscall
+#check @DeclassificationRefusal.operation
 #check @DeclassificationRefusal.reason
 #check @DeclassificationRefusal.requestedTarget
 #check @refusalRecord_domain_is_seam_resolved
@@ -1565,7 +1565,7 @@ set_option maxRecDepth 8192
 #check @foldl_recordRefusal_droppedCount_monotone
 #check @refusalLedger_eviction_is_counted
 
--- SM9.B.9 — the seam's classification is a TOTAL function over `SyscallId`,
+-- SM9.B.9 — the seam's classification is a TOTAL function over `OperationId`,
 -- not a list: a hand-maintained "declassifying syscalls" list stays true when
 -- SM9.C's second declassifying syscall joins neither it nor the gate.
 #check @RefusalSeamClass
@@ -1779,7 +1779,7 @@ set_option maxRecDepth 8192
 -- SM9.C.8 / SM9.C.9 — the ABI, the live arm and its registries.
 #check @dispatchWithCapChecked_declassifySignal_delegates
 #check @dispatchWithCapChecked_declassifySignal_default_no_downgrade
-#check @syscallDelegates_declassifySignal
+#check @operationDelegates_declassifySignal
 #check @clearWokenReceiverStash_declassificationAuditLog_eq
 #check @clearWokenReceiverStash_scheduler_eq
 #check @clearWokenReceiverStash_machine_eq
@@ -1949,7 +1949,7 @@ field is read by the detector, never by the reader's chunk protocol. -/
 
 /-! ### SM9.D.7 – SM9.D.12 — propagation (`TaintPropagation.lean`).
 
-`contentFlowClass` is a **total** function over `SyscallId` with no
+`contentFlowClass` is a **total** function over `OperationId` with no
 wildcard, so a new syscall is a missing case at elaboration; but
 totality over the wrong domain proves nothing, which is why the
 *completeness* of the classification is a Tier-1 reach gate
@@ -2105,14 +2105,14 @@ no observer projects, the write is confined to no core at all. -/
 -- What stands in its place is the closure — every object either caps-carrying
 -- arm's transfer changes is declared write-mode in the footprint its bracket
 -- acquires — plus the two members that make it true.
-#check @SeLe4n.Kernel.endpointSendDualWithCaps_object_writes_declared
+#check @SeLe4n.Kernel.endpointSendWithCaps_object_writes_declared
 #check @SeLe4n.Kernel.endpointCallWithCaps_object_writes_declared
 #check @SeLe4n.Kernel.lockSet_endpointSendOnCore_covers_capsDestination
 #check @SeLe4n.Kernel.lockSet_endpointCallOnCore_covers_capsDestination
 #check @SeLe4n.Kernel.lockSet_endpointSendOnCore_covers_cdt
 #check @SeLe4n.Kernel.lockSet_endpointCallOnCore_covers_cdt
 #check @SeLe4n.Kernel.rendezvousCapsDestination?
-#check @SeLe4n.Kernel.endpointSendDualWithCaps_writes_destination
+#check @SeLe4n.Kernel.endpointSendWithCaps_writes_destination
 #check @SeLe4n.Kernel.endpointCallWithCaps_writes_destination
 
 -- SM9.D audit: the taint table's per-key realisation, owed by the representation
@@ -2121,21 +2121,21 @@ no observer projects, the write is confined to no core at all. -/
 -- runtime stores per object.  Registered as data for the same reason as the
 -- entry above: a docstring is something enabling fine locks can skip reading.
 #check @UncoveredLockDomain.taintWordsPerKeyCommit
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_isSome_iff
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_isSome_iff
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_isSome_iff
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_reply_isSome_iff
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_isSome_iff
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_covers_writes
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_send_covers_capsWrites
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_covers_writes
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_call_covers_capsWrites
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_writes
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_donationContext
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_receive_covers_capsWrites
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_reply_covers_writes
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_covers_writes
-#check @SeLe4n.Kernel.Concurrency.lockSetForSyscall_replyRecv_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_send_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_call_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_receive_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_reply_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_replyRecv_isSome_iff
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_send_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_send_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_call_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_call_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_receive_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_receive_covers_donationContext
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_receive_covers_capsWrites
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_reply_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_replyRecv_covers_writes
+#check @SeLe4n.Kernel.Concurrency.lockSetForOperation_replyRecv_covers_capsWrites
 
 -- ============================================================================
 -- §2  Elaboration-time examples: each headline theorem applied
@@ -2522,8 +2522,8 @@ example (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingC
 example (ctx : LabelingContext) (declPolicy : DeclassificationPolicy)
     (endpointId : SeLe4n.ObjId) (srcLabel dstLabel : SecurityLabel)
     (h : endpointFlowGate ctx endpointId srcLabel dstLabel = true) :
-    DeclassificationPolicy.isDeclassificationAuthorized (liftLegacyContext ctx).policy declPolicy
-      (embedLegacyLabel srcLabel) (embedLegacyLabel dstLabel) = false :=
+    DeclassificationPolicy.isDeclassificationAuthorized (liftLabelingContext ctx).policy declPolicy
+      (embedSecurityLabel srcLabel) (embedSecurityLabel dstLabel) = false :=
   liveEndpointOverride_is_not_a_declassification_basis ctx declPolicy endpointId srcLabel
     dstLabel h
 
@@ -2669,7 +2669,7 @@ example (ctx : LabelingContext) (lockCore : CoreId) (layout : SeLe4n.SyscallRegi
     (executingCore : CoreId) (regCount : Nat) (s : SeLe4n.Kernel.Concurrency.LockedSystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult)
     (hDec : entryDecode ctx layout executingCore regCount s.kernel = some (tid, decoded))
-    (h : decoded.syscallId ≠ .tcbSuspend) :
+    (h : decoded.operation ≠ .tcbSuspend) :
     syscallEntryUnderDeclaredLockSet ctx lockCore layout executingCore regCount s = none :=
   syscallEntryUnderDeclaredLockSet_undeclared ctx lockCore layout executingCore regCount s
     tid decoded hDec h
@@ -2828,8 +2828,8 @@ example (ctx : LabelingContext) (observer : IfObserver)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
     (s₁ s₂ : SystemState) (op : AuditReadOp)
     (h : auditObservationalEquivalence ctx observer monitorClearance reader s₁ s₂) :
-    auditReadWord (liftLegacyContext ctx) monitorClearance reader s₁ op
-      = auditReadWord (liftLegacyContext ctx) monitorClearance reader s₂ op :=
+    auditReadWord (liftLabelingContext ctx) monitorClearance reader s₁ op
+      = auditReadWord (liftLabelingContext ctx) monitorClearance reader s₂ op :=
   auditRead_no_channel ctx observer monitorClearance reader s₁ s₂ op h
 
 -- SM9.A.4b: the drain is invisible to every ordinary observer on every core —
@@ -2927,13 +2927,13 @@ the pre-state's bundle and nothing else — no capacity obligation, because the
 ledger is bounded by its type, which is what "no seventeenth conjunct" costs a
 writer.  A `Prop`, so this is an elaboration witness rather than a runtime
 assertion; §10.3's runtime group checks the field-level frames it rides. -/
-example (ctx : LabelingContext) (executingCore : CoreId) (syscallId : UInt32)
+example (ctx : LabelingContext) (executingCore : CoreId) (opCode : UInt32)
     (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64) (st : SystemState)
     (hInv : SeLe4n.Kernel.Architecture.proofLayerInvariantBundle st) :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (Platform.FFI.recordSyscallRefusal ctx executingCore syscallId tid ke x0 st) :=
+      (Platform.FFI.recordSyscallRefusal ctx executingCore opCode tid ke x0 st) :=
   Platform.FFI.recordSyscallRefusal_preserves_proofLayerInvariantBundle
-    ctx executingCore syscallId tid ke x0 st hInv
+    ctx executingCore opCode tid ke x0 st hInv
 
 -- ============================================================================
 -- §3  Runtime assertions (Tier-2): the four-thread / four-core IF fixture
@@ -4507,7 +4507,7 @@ private def runComposedCancellationChecks : IO Unit := do
 -- ---------------------------------------------------------------------------
 
 /-- A sender parked on `crossCoreEndpoint`'s **send** queue and homed on core 2,
-so `endpointReceiveDualOnCore` takes its rendezvous branch and wakes remotely.
+so `endpointReceiveOnCore` takes its rendezvous branch and wakes remotely.
 Without a real sender the receive-dual write set only ever computes the
 `[executingCore]` block branch. -/
 private def crossCoreSender : SeLe4n.ThreadId := ⟨1022⟩
@@ -4528,7 +4528,7 @@ private def blockedSenderState : SystemState :=
           crossCoreEndpoint
             (.endpoint ({ waitHeadCode := crossCoreSender.word } : Endpoint)) }
 
-private def receiveDualPost : SystemState :=
+private def endpointReceivePost : SystemState :=
   (SeLe4n.Testing.receiveOnCore crossCoreEndpoint remoteHomedThread none c0
     blockedSenderState).1
 
@@ -4590,20 +4590,20 @@ private def runLiveCrossCoreArmChecks : IO Unit := do
   assertBool "the blocked sender is homed on core 2, not the executing core 0"
     (decide (SeLe4n.Kernel.determineTargetCore blockedSenderState crossCoreSender = c2))
   assertBool "the receive-dual write set names the sender's home core"
-    (decide (SeLe4n.Kernel.endpointReceiveDualWriteSet blockedSenderState crossCoreEndpoint c0
+    (decide (SeLe4n.Kernel.endpointReceiveWriteSet blockedSenderState crossCoreEndpoint c0
       = [c2]))
   assertBool "the rendezvous really woke the sender onto core 2 (not inert)"
-    (decide ((receiveDualPost.runQueueWalk c2)
+    (decide ((endpointReceivePost.runQueueWalk c2)
       ≠ (blockedSenderState.runQueueWalk c2)))
   assertBool "the receive dual is confined to core 2"
-    (confinedCheck blockedSenderState receiveDualPost c2)
+    (confinedCheck blockedSenderState endpointReceivePost c2)
   -- Load-bearing negative: it is a genuinely *remote* write, so the executing
   -- core is not the right confinement target.
   assertBool "NEGATIVE: the receive dual is NOT confined to the executing core 0"
-    (!confinedCheck blockedSenderState receiveDualPost c0)
+    (!confinedCheck blockedSenderState endpointReceivePost c0)
   -- …and the *other* branch is exercised too, so the write set is not constant.
   assertBool "with no sender queued the write set is the receiver's own core"
-    (decide (SeLe4n.Kernel.endpointReceiveDualWriteSet rendezvousState crossCoreEndpoint c0
+    (decide (SeLe4n.Kernel.endpointReceiveWriteSet rendezvousState crossCoreEndpoint c0
       = [c0]))
   -- (b) The bound-delivery signal.
   assertBool "the bound TCB is homed on core 2 and is the notification's binding"
@@ -4721,26 +4721,26 @@ private def runCoreSetAlgebraChecks : IO Unit := do
   assertBool "the UnbindObject invocation is a live, delegation-backed arm that may write a remote core"
     (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .schedContextUnbindObjectDispatch
       && (SeLe4n.Kernel.crossCoreLiveArmEvidence .schedContextUnbindObjectDispatch).isDelegationBacked
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .schedContextUnbindObjectDispatch
-                   = some SeLe4n.Model.SyscallId.schedContextUnbindObject)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .schedContextUnbindObjectDispatch
+                   = some SeLe4n.Model.OperationId.schedContextUnbindObject)
       && SeLe4n.Kernel.crossCoreTransitionWritesRemote .schedContextUnbindObjectDispatch)
   -- WS-SX SX8.2: the live `.signal` arm is seL4-MCS `sendSignal` (the wake,
   -- then the donation); the bound-aware wake alone is its below-API leg.
   assertBool "the live signal arm is seL4's sendSignal and the bound-aware wake is a below-API leg"
     (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .sendSignalDispatch
       && !SeLe4n.Kernel.crossCoreTransitionIsLiveArm .notificationSignalBound
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .sendSignalDispatch
-                   = some SeLe4n.Model.SyscallId.notificationSignal)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .notificationSignalBound = none))
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .sendSignalDispatch
+                   = some SeLe4n.Model.OperationId.notificationSignal)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .notificationSignalBound = none))
   -- WS-SX SX8.2: the live `.wait` arm is `completeSignalArm` (the checked wait,
   -- then seL4-MCS's donation or return); the wait alone is its below-API leg.
   assertBool "the live wait arm is completeSignalArm and the bare wait is a below-API leg"
     (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .waitDispatch
       && !SeLe4n.Kernel.crossCoreTransitionIsLiveArm .notificationWait
       && SeLe4n.Kernel.crossCoreTransitionWritesRemote .waitDispatch
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .waitDispatch
-                   = some SeLe4n.Model.SyscallId.notificationWait)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .notificationWait = none))
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .waitDispatch
+                   = some SeLe4n.Model.OperationId.notificationWait)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .notificationWait = none))
   -- WS-ZA ZA6.32: the interrupt handler's bind and clear empty the line's node
   -- slot by the zombie delete, so they are live, delegation-backed arms naming
   -- their own syscalls that may write remote cores, as the delete does.
@@ -4750,10 +4750,10 @@ private def runCoreSetAlgebraChecks : IO Unit := do
         SeLe4n.Kernel.crossCoreTransitionIsLiveArm t
           && (SeLe4n.Kernel.crossCoreLiveArmEvidence t).isDelegationBacked
           && SeLe4n.Kernel.crossCoreTransitionWritesRemote t)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .irqHandlerSetNotificationDispatch
-                   = some SeLe4n.Model.SyscallId.irqHandlerSetNotification)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .irqHandlerClearDispatch
-                   = some SeLe4n.Model.SyscallId.irqHandlerClear))
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .irqHandlerSetNotificationDispatch
+                   = some SeLe4n.Model.OperationId.irqHandlerSetNotification)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .irqHandlerClearDispatch
+                   = some SeLe4n.Model.OperationId.irqHandlerClear))
   -- WS-ZA ZA6.29: the yieldTo invocation is a live, delegation-backed arm
   -- naming its own syscall, and it writes a remote core: the bound thread's
   -- home core, where the resume places the context and the unlinked branch
@@ -4761,8 +4761,8 @@ private def runCoreSetAlgebraChecks : IO Unit := do
   assertBool "the yieldTo invocation is a live, delegation-backed arm that may write a remote core"
     (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .schedContextYieldToDispatch
       && (SeLe4n.Kernel.crossCoreLiveArmEvidence .schedContextYieldToDispatch).isDelegationBacked
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .schedContextYieldToDispatch
-                   = some SeLe4n.Model.SyscallId.schedContextYieldTo)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .schedContextYieldToDispatch
+                   = some SeLe4n.Model.OperationId.schedContextYieldTo)
       && SeLe4n.Kernel.crossCoreTransitionWritesRemote .schedContextYieldToDispatch)
   -- WS-ZA ZA5.4 part 22: the space change takes the executing core for the
   -- retire of what its slot replace destroyed, and is a live, delegation-backed
@@ -4772,8 +4772,8 @@ private def runCoreSetAlgebraChecks : IO Unit := do
   assertBool "the space change is a live, delegation-backed arm that may write a remote core"
     (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .tcbSetSpaceDispatch
       && (SeLe4n.Kernel.crossCoreLiveArmEvidence .tcbSetSpaceDispatch).isDelegationBacked
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .tcbSetSpaceDispatch
-                   = some SeLe4n.Model.SyscallId.tcbSetSpace)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .tcbSetSpaceDispatch
+                   = some SeLe4n.Model.OperationId.tcbSetSpace)
       && SeLe4n.Kernel.crossCoreTransitionWritesRemote .tcbSetSpaceDispatch)
   -- WS-BP BP7.1 (v0.36.7): the delete and the CDT revocation are live arms,
   -- delegation-backed and naming their own syscalls.  WS-ZA ZA5.4 part 23: they
@@ -4785,10 +4785,10 @@ private def runCoreSetAlgebraChecks : IO Unit := do
         SeLe4n.Kernel.crossCoreTransitionIsLiveArm t
           && (SeLe4n.Kernel.crossCoreLiveArmEvidence t).isDelegationBacked
           && SeLe4n.Kernel.crossCoreTransitionWritesRemote t)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .cspaceDeleteDispatch
-                   = some SeLe4n.Model.SyscallId.cspaceDelete)
-      && decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .cspaceRevokeDispatch
-                   = some SeLe4n.Model.SyscallId.cspaceRevoke))
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .cspaceDeleteDispatch
+                   = some SeLe4n.Model.OperationId.cspaceDelete)
+      && decide (SeLe4n.Kernel.crossCoreLiveArmOperation .cspaceRevokeDispatch
+                   = some SeLe4n.Model.OperationId.cspaceRevoke))
   -- Round 35: the entries that emptied the per-core routing allowlist, with the
   -- carve that replaced the in-place retype (WS-ZA ZA5.4 part 14).  All three
   -- are live arms, all three arrive delegation-backed, and all three carry an
@@ -4801,12 +4801,12 @@ private def runCoreSetAlgebraChecks : IO Unit := do
           && SeLe4n.Kernel.crossCoreTransitionIsLiveArm t
           && (SeLe4n.Kernel.crossCoreLiveArmEvidence t).isDelegationBacked))
   assertBool "…each naming its own syscall"
-    (decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .vspaceMapDispatch
-               = some SeLe4n.Model.SyscallId.vspaceMap
-             ∧ SeLe4n.Kernel.crossCoreLiveArmSyscall .vspaceUnmapDispatch
-               = some SeLe4n.Model.SyscallId.vspaceUnmap
-             ∧ SeLe4n.Kernel.crossCoreLiveArmSyscall .untypedRetypeDispatch
-               = some SeLe4n.Model.SyscallId.untypedRetype))
+    (decide (SeLe4n.Kernel.crossCoreLiveArmOperation .vspaceMapDispatch
+               = some SeLe4n.Model.OperationId.vspaceMap
+             ∧ SeLe4n.Kernel.crossCoreLiveArmOperation .vspaceUnmapDispatch
+               = some SeLe4n.Model.OperationId.vspaceUnmap
+             ∧ SeLe4n.Kernel.crossCoreLiveArmOperation .untypedRetypeDispatch
+               = some SeLe4n.Model.OperationId.untypedRetype))
   -- NEGATIVE — the distinction the VSpace entries exist to record: they are
   -- live arms that take an executing core, and they still write no core, while
   -- a live sibling that does write remotely is classified as such.  An
@@ -4829,10 +4829,10 @@ private def runCoreSetAlgebraChecks : IO Unit := do
           && SeLe4n.Kernel.crossCoreTransitionIsLiveArm t
           && SeLe4n.Kernel.crossCoreTransitionWritesRemote t))
   assertBool "…each naming its own syscall"
-    (decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .schedContextBindDispatch
-               = some SeLe4n.Model.SyscallId.schedContextBind
-             ∧ SeLe4n.Kernel.crossCoreLiveArmSyscall .schedContextConfigureDispatch
-               = some SeLe4n.Model.SyscallId.schedContextConfigure))
+    (decide (SeLe4n.Kernel.crossCoreLiveArmOperation .schedContextBindDispatch
+               = some SeLe4n.Model.OperationId.schedContextBind
+             ∧ SeLe4n.Kernel.crossCoreLiveArmOperation .schedContextConfigureDispatch
+               = some SeLe4n.Model.OperationId.schedContextConfigure))
   -- Round 10's finding, as a checked fact: `.send` was the last IPC arm still
   -- routed to a boot-pinned transition, and it is now both in the inventory and
   -- backed by a delegation proof rather than by a reading of `API.lean`.
@@ -4840,15 +4840,15 @@ private def runCoreSetAlgebraChecks : IO Unit := do
     (decide (SeLe4n.Kernel.CrossCoreTransition.endpointSendDispatch
                ∈ SeLe4n.Kernel.CrossCoreTransition.all
              ∧ SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointSendDispatch = true
-             ∧ (SeLe4n.Kernel.crossCoreLiveArmEvidence .endpointSendDispatch).syscall?
-                 = some SeLe4n.Model.SyscallId.send))
+             ∧ (SeLe4n.Kernel.crossCoreLiveArmEvidence .endpointSendDispatch).operation?
+                 = some SeLe4n.Model.OperationId.send))
   assertBool "thirty-one live arms are mechanically tied to the dispatch"
     (decide (SeLe4n.Kernel.crossCoreLiveArmDelegationBacked.length = 31))
   -- The fourth review round's finding, as a checked fact: the three arms it
   -- named are in the inventory and are all classified as live.
   assertBool "the bound signal, the receive dual and replyRecv are all covered"
     ([SeLe4n.Kernel.CrossCoreTransition.notificationSignalBound,
-      .endpointReceiveDual, .endpointReplyRecvDispatch].all (fun t =>
+      .endpointReceive, .endpointReplyRecvDispatch].all (fun t =>
         decide (t ∈ SeLe4n.Kernel.CrossCoreTransition.all)))
   -- The FIFTH review round's finding, as a checked fact: a live entry must name
   -- the function the dispatch calls.  The three wrappers that do strictly more
@@ -4871,15 +4871,15 @@ private def runCoreSetAlgebraChecks : IO Unit := do
   -- transition became a below-API one, like `.endpointReply` beside it.
   assertBool "seL4's sendSignal and the WithCaps receive are both live arms"
     (decide (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .sendSignalDispatch = true) &&
-     decide (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointReceiveDualWithCaps = true))
+     decide (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointReceiveWithCaps = true))
   -- NEGATIVE: and the bare receive cannot carry the claim as well, which is what
   -- would happen if a later cut added the WithCaps entry without demoting it.
   assertBool "NEGATIVE: the bare per-core receive is not a live arm"
-    (decide (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointReceiveDual = false) &&
-     decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .endpointReceiveDual = none) &&
-     decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .endpointReceiveDualWithCaps
-       = some SeLe4n.Model.SyscallId.receive))
-  -- PR #873 round 6: the arm reaches it through `endpointReceiveDualWithCapsOnCore`
+    (decide (SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointReceive = false) &&
+     decide (SeLe4n.Kernel.crossCoreLiveArmOperation .endpointReceive = none) &&
+     decide (SeLe4n.Kernel.crossCoreLiveArmOperation .endpointReceiveWithCaps
+       = some SeLe4n.Model.OperationId.receive))
+  -- PR #873 round 6: the arm reaches it through `endpointReceiveWithCapsOnCore`
   -- now — the bare per-core receive delivered a parked sender's message wholesale
   -- and installed none of the capabilities it carried, so a transfer happened or
   -- not depending on which side reached the endpoint first.  The enforcement
@@ -4888,14 +4888,14 @@ private def runCoreSetAlgebraChecks : IO Unit := do
     (SeLe4n.Kernel.crossCoreEnforcementEntries.any (fun e =>
       match e with
       | .policyGated n | .capabilityOnly n | .readOnly n =>
-        n == "endpointReceiveDualWithCapsOnCore"))
+        n == "endpointReceiveWithCapsOnCore"))
   -- NEGATIVE: and the bare transition is no longer the classified live arm, so a
   -- reroute back to it cannot pass by leaving both entries in the table.
   assertBool "NEGATIVE: the bare per-core receive is no longer the classified arm"
     (!SeLe4n.Kernel.crossCoreEnforcementEntries.any (fun e =>
       match e with
       | .policyGated n | .capabilityOnly n | .readOnly n =>
-        n == "endpointReceiveDualOnCore"))
+        n == "endpointReceiveOnCore"))
   assertBool "the covered-transition theorem names are pairwise distinct"
     (decide ((SeLe4n.Kernel.CrossCoreTransition.all.map
       SeLe4n.Kernel.crossCoreNiTheorem).eraseDups.length
@@ -5413,12 +5413,12 @@ private def runPerCoreCoverageChecks : IO Unit := do
   IO.println "--- §4.6 per-core coverage of the 28 kernel operations ---"
   assertBool "31 distinct per-core theorem names, one per KernelOperation"
     (decide (([ kernelOperationPerCoreNiTheorem .cspaceMint
-              , kernelOperationPerCoreNiTheorem .endpointSendDual
+              , kernelOperationPerCoreNiTheorem .endpointSend
               , kernelOperationPerCoreNiTheorem .handleInterrupt ]).length = 3) &&
      decide (kernelOperationPerCoreNiTheorem .cspaceMint
-        ≠ kernelOperationPerCoreNiTheorem .endpointSendDual))
+        ≠ kernelOperationPerCoreNiTheorem .endpointSend))
   assertBool "24 of the 28 operations DERIVE their confinement; exactly 4 do not"
-    (decide (perCoreConfinementDerived .endpointSendDual = true) &&
+    (decide (perCoreConfinementDerived .endpointSend = true) &&
      decide (perCoreConfinementDerived .cspaceMint = true) &&
      decide (perCoreConfinementDerived .syscallDispatchHigh = false) &&
      decide (perCoreConfinementDerived .handleInterrupt = false) &&
@@ -5426,12 +5426,12 @@ private def runPerCoreCoverageChecks : IO Unit := do
      decide (perCoreConfinementDerived .endpointReplyWithReversionHigh = false))
   assertBool "the taxonomy count is 27 (single-core authority)"
     (have _h : (List.length
-        [KernelOperation.endpointSendDual, .cspaceMint,
+        [KernelOperation.endpointSend, .cspaceMint,
          .cspaceRevoke,
          .notificationSignal, .notificationWait, .cspaceInsertSlot,
          .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
          .cspaceCopy, .cspaceMove, .cspaceDeleteSlot,
-         .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
+         .endpointReply, .endpointReceiveHigh, .endpointCallHigh,
          .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
          .ensureRunnableHigh, .removeRunnableHigh,
          .storeTcbIpcStateAndMessageHigh,
@@ -5448,14 +5448,14 @@ private def runEnforcementBoundaryChecks : IO Unit := do
     (decide (enforcementBoundaryPerCore.length = 75) &&
      decide (enforcementBoundaryExtended.length = 61) &&
      decide (crossCoreEnforcementEntries.length = 14))
-  assertBool "every SyscallId is still covered by the extended boundary (single-core half)"
+  assertBool "every OperationId is still covered by the extended boundary (single-core half)"
     (enforcementBoundaryPerCoreComplete)
-  assertBool "every SyscallId's LIVE cross-core operation is covered (SMP half)"
+  assertBool "every OperationId's LIVE cross-core operation is covered (SMP half)"
     (enforcementBoundaryPerCoreCompleteCrossCore)
   assertBool "the per-core mapping re-routes exactly fourteen syscalls"
-    (decide ((SyscallId.all.filter (fun sid =>
-      decide (syscallIdToEnforcementNamePerCore sid
-        ≠ syscallIdToEnforcementName sid))).length = 14))
+    (decide ((OperationId.all.filter (fun sid =>
+      decide (operationEnforcementNamePerCore sid
+        ≠ operationEnforcementName sid))).length = 14))
   -- Round 37: `.tcbSetAffinity` was the fifteenth (fourteen since the in-place
   -- retype's arm retired with it, WS-ZA ZA5.4 part 14), and the first found by the
   -- routing gate rather than by a review round.  Its op hardcoded `bootCoreId`
@@ -5465,36 +5465,36 @@ private def runEnforcementBoundaryChecks : IO Unit := do
   -- check: the list it ranges over is non-empty and is exactly the re-routed
   -- set, so `.all` is not trivially true.
   assertBool "the class-match set IS the re-routed set, and is non-empty"
-    (decide ((SyscallId.all.filter (fun sid =>
-      decide (syscallIdToEnforcementNamePerCore sid
-        ≠ syscallIdToEnforcementName sid))).length = 14))
+    (decide ((OperationId.all.filter (fun sid =>
+      decide (operationEnforcementNamePerCore sid
+        ≠ operationEnforcementName sid))).length = 14))
   assertBool "the affinity arm re-routes to the per-core form"
-    (decide (syscallIdToEnforcementNamePerCore .tcbSetAffinity
+    (decide (operationEnforcementNamePerCore .tcbSetAffinity
                = "setThreadCpuAffinityOnCore")
-      && decide (syscallIdToEnforcementNamePerCore .tcbSetAffinity
-                   ≠ syscallIdToEnforcementName .tcbSetAffinity))
+      && decide (operationEnforcementNamePerCore .tcbSetAffinity
+                   ≠ operationEnforcementName .tcbSetAffinity))
   -- Round 10 and round 12 additions, as checked facts: `.send` and `.tcbResume`
   -- were rerouted off boot-pinned operations, and the three SM7.D/SM7.F
   -- architecture wrappers had been live per-core arms without appearing here.
   assertBool "the six arms added after the first cut that remain all re-route"
-    ([SyscallId.send, .tcbResume, .vspaceMap, .vspaceUnmap,
+    ([OperationId.send, .tcbResume, .vspaceMap, .vspaceUnmap,
       .tcbSetPriority, .tcbSetMCPriority].all
-      (fun sid => decide (syscallIdToEnforcementNamePerCore sid
-        ≠ syscallIdToEnforcementName sid)))
+      (fun sid => decide (operationEnforcementNamePerCore sid
+        ≠ operationEnforcementName sid)))
   assertBool ".send reaches the cross-core checked send, not the boot-pinned one"
-    (decide (syscallIdToEnforcementNamePerCore .send
+    (decide (operationEnforcementNamePerCore .send
         = "endpointSendCrossCoreDispatchChecked") &&
-     decide (syscallIdToEnforcementName .send = "endpointSendDualChecked"))
+     decide (operationEnforcementName .send = "endpointSendChecked"))
   assertBool ".call reaches the cross-core wrapper, not the single-core one"
-    (decide (syscallIdToEnforcementNamePerCore .call
+    (decide (operationEnforcementNamePerCore .call
         = "endpointCallCrossCoreDispatchChecked") &&
-     decide (syscallIdToEnforcementName .call = "endpointCallChecked"))
+     decide (operationEnforcementName .call = "endpointCallChecked"))
   -- The load-bearing negative: the SMP completeness check is *not* vacuous —
   -- it fails against the canonical list, which classifies only the single-core
   -- wrappers.  This is the hole the fourth review round found.
   assertBool "NEGATIVE: the SMP mapping is NOT covered by the canonical boundary"
-    (!(SyscallId.all.all (fun sid =>
-      let name := syscallIdToEnforcementNamePerCore sid
+    (!(OperationId.all.all (fun sid =>
+      let name := operationEnforcementNamePerCore sid
       enforcementBoundary.any (fun ec =>
         match ec with
         | .policyGated n | .capabilityOnly n | .readOnly n => n == name))))
@@ -5857,10 +5857,10 @@ private def declassChainCNodeValue : CNode :=
 /-- PR #874 review — stage a syscall in a thread's registers exactly as the
 boundary would: `x0` the capability pointer, `x1` the msgInfo word, `x2`-`x4`
 the message registers, `x7` the word of the seL4 syscall `op` is issued with (its
-label in `x1`, `SyscallId.msgInfoWithLabel`) — and re-root the thread's CSpace at
+label in `x1`, `OperationId.msgInfoWithLabel`) — and re-root the thread's CSpace at
 the chain's CNode so the pointer resolves. -/
 private def declassChainStage (tid : SeLe4n.ThreadId)
-    (op : SyscallId) (capPtr msgInfo m0 m1 m2 : Nat) (st : SystemState) : SystemState :=
+    (op : OperationId) (capPtr msgInfo m0 m1 m2 : Nat) (st : SystemState) : SystemState :=
   match st.getTcb? tid with
   | none => st
   | some tcb =>
@@ -5896,7 +5896,7 @@ private def declassDelivery : Option (DeclassificationAuditLog × SystemState) :
   | none => none
   | some (log₁, st₁) =>
       match SeLe4n.Testing.syscallEntryCompiled declassChainEntryLabeling c0
-          (declassChainStage lowCurrent SyscallId.notificationWait 2 0 0 0 0 st₁) with
+          (declassChainStage lowCurrent OperationId.notificationWait 2 0 0 0 0 st₁) with
       | .ok ((), st) => some (log₁, st)
       | .error _ => none
 
@@ -6288,8 +6288,8 @@ private def runEndpointPolicyGateChecks : IO Unit := do
     (have _h : ∀ (ctx : LabelingContext) (declPolicy : DeclassificationPolicy)
         (epId : SeLe4n.ObjId) (srcLabel dstLabel : SecurityLabel),
         endpointFlowGate ctx epId srcLabel dstLabel = true →
-        DeclassificationPolicy.isDeclassificationAuthorized (liftLegacyContext ctx).policy
-          declPolicy (embedLegacyLabel srcLabel) (embedLegacyLabel dstLabel) = false :=
+        DeclassificationPolicy.isDeclassificationAuthorized (liftLabelingContext ctx).policy
+          declPolicy (embedSecurityLabel srcLabel) (embedSecurityLabel dstLabel) = false :=
       fun ctx declPolicy epId srcLabel dstLabel h =>
         liveEndpointOverride_is_not_a_declassification_basis ctx declPolicy epId srcLabel
           dstLabel h
@@ -6297,14 +6297,14 @@ private def runEndpointPolicyGateChecks : IO Unit := do
 
 /-- §6.9 fixtures — the **live** `.declassify` syscall (SM8.C.9).
 
-The legacy labeling the live path carries: `liftLegacyContext` embeds the 2×2
+The legacy labeling the live path carries: `liftLabelingContext` embeds the 2×2
 lattice into domains 0–3, so a `.high`-confidentiality subject sits above a
 `.low` object and the base policy denies the flow. -/
 private def liveDeclassLabeling : LabelingContext :=
   { niLabeling with
-    declassMask := SeLe4n.Kernel.legacyMaskOf fun src dst =>
-      decide (src.id = (embedLegacyLabel highLabel).id) &&
-      decide (dst.id = (embedLegacyLabel lowLabel).id) }
+    declassMask := SeLe4n.Kernel.securityLabelMaskOf fun src dst =>
+      decide (src.id = (embedSecurityLabel highLabel).id) &&
+      decide (dst.id = (embedSecurityLabel lowLabel).id) }
 
 /-- The same labeling with **no** declassification policy configured — the
 default, which must refuse every downgrade. -/
@@ -6313,7 +6313,7 @@ private def unconfiguredDeclassLabeling : LabelingContext := niLabeling
 /-- The live transition on core 1 (running `highCurrent`, a high subject),
 declassifying into `lowNotification` (a low object). -/
 private def liveDeclassRun (ctx : LabelingContext) : Option SystemState :=
-  match declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy c1
+  match declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy c1
       lowNotification niState with
   | .ok ((), st) => some st
   | .error _ => none
@@ -6332,9 +6332,9 @@ private def runLiveDeclassifyChecks : IO Unit := do
          match st.declassificationAuditLog with
          | [e] =>
              decide (e.originatingCore = c1) &&
-             decide (e.srcDomain = (liftLegacyContext liveDeclassLabeling).threadDomainOf
+             decide (e.srcDomain = (liftLabelingContext liveDeclassLabeling).threadDomainOf
                highCurrent) &&
-             decide (e.dstDomain = (liftLegacyContext liveDeclassLabeling).objectDomainOf
+             decide (e.dstDomain = (liftLabelingContext liveDeclassLabeling).objectDomainOf
                lowNotification) &&
              decide (e.targetObject = lowNotification) &&
              decide (e.authorizationBasis = .policyRule) &&
@@ -6359,17 +6359,17 @@ private def runLiveDeclassifyChecks : IO Unit := do
   -- The load-bearing negative: the DEFAULT declassification policy is deny-all,
   -- so an operator who has configured nothing cannot declassify at all.
   assertBool "NEGATIVE: an unconfigured deployment cannot declassify"
-    (match declassifyObjectFromCore (liftLegacyContext unconfiguredDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext unconfiguredDeclassLabeling)
         unconfiguredDeclassLabeling.declassificationPolicy c1 lowNotification niState with
      | .ok _ => false
      | .error e => decide (e = KernelError.declassificationDenied))
   assertBool "NEGATIVE: an idle core cannot declassify (no subject to attribute)"
-    (match declassifyObjectFromCore (liftLegacyContext liveDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy c2 lowNotification niState with
      | .ok _ => false
      | .error e => decide (e = KernelError.illegalState))
   assertBool "NEGATIVE: an absent target cannot be declassified (no domain to resolve)"
-    (match declassifyObjectFromCore (liftLegacyContext liveDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy c1 ⟨999999⟩ niState with
      | .ok _ => false
      | .error e => decide (e = KernelError.objectNotFound))
@@ -6378,7 +6378,7 @@ private def runLiveDeclassifyChecks : IO Unit := do
     (match liveDeclassRun liveDeclassLabeling with
      | none => false
      | some st => st.declassificationAuditLog.all (fun e =>
-         decide (e.dstDomain = (liftLegacyContext liveDeclassLabeling).objectDomainOf
+         decide (e.dstDomain = (liftLabelingContext liveDeclassLabeling).objectDomainOf
            e.targetObject)))
 
 /-- §6.10  SM8.C.8 — the capacity bound, fail-closed. -/
@@ -6404,12 +6404,12 @@ private def runDeclassifyCapacityChecks : IO Unit := do
   -- record dropped.  A dropped record would leave an authorized downgrade with
   -- no trace, which is the failure the whole phase exists to exclude.
   assertBool "at capacity the live syscall REFUSES the downgrade rather than dropping the record"
-    (match declassifyObjectFromCore (liftLegacyContext liveDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy c1 lowNotification fullState with
      | .ok _ => false
      | .error e => decide (e = KernelError.auditLogCapacityExceeded))
   assertBool "…and the same call one entry below capacity succeeds"
-    (match declassifyObjectFromCore (liftLegacyContext liveDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy c1 lowNotification
         { niState with declassificationAudit := AuditRing.ofList (fullTrail.drop 1) } with
      | .error _ => false
@@ -6423,9 +6423,9 @@ private def runDeclassifyCapacityChecks : IO Unit := do
   -- function of how many authorized downgrades OTHER subjects performed — is
   -- invisible to it.  Checking capacity first would have made this a channel.
   assertBool "NEGATIVE: a policy-refused caller learns nothing about trail occupancy"
-    (match declassifyObjectFromCore (liftLegacyContext unconfiguredDeclassLabeling)
+    (match declassifyObjectFromCore (liftLabelingContext unconfiguredDeclassLabeling)
         unconfiguredDeclassLabeling.declassificationPolicy c1 lowNotification fullState,
-      declassifyObjectFromCore (liftLegacyContext unconfiguredDeclassLabeling)
+      declassifyObjectFromCore (liftLabelingContext unconfiguredDeclassLabeling)
         unconfiguredDeclassLabeling.declassificationPolicy c1 lowNotification niState with
      | .error eFull, .error eEmpty =>
          decide (eFull = eEmpty) && decide (eFull = KernelError.declassificationDenied)
@@ -6438,7 +6438,7 @@ private def runDeclassifyRunChecks : IO Unit := do
     [{ core := c1, targetId := lowNotification },
      { core := c1, targetId := lowNotification },
      { core := c1, targetId := lowNotification }]
-  let outcome := declassifyRun (liftLegacyContext liveDeclassLabeling)
+  let outcome := declassifyRun (liftLabelingContext liveDeclassLabeling)
     liveDeclassLabeling.declassificationPolicy reqs niState
   assertBool "a run of three authorized downgrades records exactly three entries"
     (match outcome with
@@ -6472,14 +6472,14 @@ private def runDeclassifyRunChecks : IO Unit := do
   -- The load-bearing negative: a run stops at the first refusal, and the entries
   -- recorded before it survive — the trail is append-only, not transactional.
   assertBool "NEGATIVE: a run stops at the first refusal"
-    (match declassifyRun (liftLegacyContext liveDeclassLabeling)
+    (match declassifyRun (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy
         [{ core := c1, targetId := lowNotification }, { core := c2, targetId := lowNotification }]
         niState with
      | .ok _ => false
      | .error e => decide (e = KernelError.illegalState))
   assertBool "the empty run is the identity"
-    (match declassifyRun (liftLegacyContext liveDeclassLabeling)
+    (match declassifyRun (liftLabelingContext liveDeclassLabeling)
         liveDeclassLabeling.declassificationPolicy [] niState with
      | .error _ => false
      | .ok ((), st) => decide (st.declassificationAuditLog = niState.declassificationAuditLog))
@@ -6580,7 +6580,7 @@ change to what the audit records is a diff a reviewer reads rather than a
 behaviour that slips through because the assertions still pass. -/
 
 private def declassTraceLines : List String :=
-  let ctx := liftLegacyContext liveDeclassLabeling
+  let ctx := liftLabelingContext liveDeclassLabeling
   let pol := liveDeclassLabeling.declassificationPolicy
   let reqs : List DeclassificationRequest :=
     [{ core := c1, targetId := lowNotification },
@@ -6615,7 +6615,7 @@ cross-core {chainIsCrossCore log}"
       , s!"[smp-declassification] invisible on every core: \
 {allCores.all (fun c => lowEquivalentSliceOnCoreCheckWithRegsByLinks niLabeling c lowLabel st niState)}"
       , s!"[smp-declassification] unconfigured policy refuses: \
-{match declassifyObjectFromCore (liftLegacyContext unconfiguredDeclassLabeling)
+{match declassifyObjectFromCore (liftLabelingContext unconfiguredDeclassLabeling)
     unconfiguredDeclassLabeling.declassificationPolicy c1 lowNotification niState with
   | .error e => toString e
   | .ok _ => "ADMITTED"}"
@@ -6630,7 +6630,7 @@ cross-core {chainIsCrossCore log}"
 
 /-! ### §6.15 — the faithful lift of the legacy lattice (PR #863 review)
 
-`liftLegacyContext` carried `.linearOrder`, a strict **over-approximation** of
+`liftLabelingContext` carried `.linearOrder`, a strict **over-approximation** of
 the legacy 2×2 relation.  Over the sixteen label pairs the two agree on fifteen
 and differ on exactly one — `{low, trusted} → {high, untrusted}` — which
 `securityFlowsTo` denies (reversed integrity) and `1 ≤ 2` allows.
@@ -6645,38 +6645,38 @@ decision.
 
 Every check below is on the pair that used to be unreachable. -/
 
-private def legacySrcLabel : SecurityLabel :=
+private def pairSrcLabel : SecurityLabel :=
   { confidentiality := .low, integrity := .trusted }
 
-private def legacyDstLabel : SecurityLabel :=
+private def pairDstLabel : SecurityLabel :=
   { confidentiality := .high, integrity := .untrusted }
 
 /-- A declassification policy authorizing exactly the disputed pair. -/
-private def legacyPairDeclPolicy : DeclassificationPolicy :=
+private def labelPairDeclPolicy : DeclassificationPolicy :=
   { canDeclassify := fun s d =>
-      decide (s = embedLegacyLabel legacySrcLabel ∧ d = embedLegacyLabel legacyDstLabel) }
+      decide (s = embedSecurityLabel pairSrcLabel ∧ d = embedSecurityLabel pairDstLabel) }
 
-private def legacyPairLabeling : LabelingContext :=
-  { objectLabels := SeLe4n.Kernel.LabelMap.const <| legacyDstLabel
-    threadLabels := SeLe4n.Kernel.LabelMap.const <| legacySrcLabel
-    endpointLabels := SeLe4n.Kernel.LabelMap.const <| legacyDstLabel }
+private def labelPairLabeling : LabelingContext :=
+  { objectLabels := SeLe4n.Kernel.LabelMap.const <| pairDstLabel
+    threadLabels := SeLe4n.Kernel.LabelMap.const <| pairSrcLabel
+    endpointLabels := SeLe4n.Kernel.LabelMap.const <| pairDstLabel }
 
-private def runFaithfulLegacyLiftChecks : IO Unit := do
+private def runFaithfulLabelingLiftChecks : IO Unit := do
   IO.println "--- §6.15 the faithful lift of the legacy lattice ---"
 
   -- The pair is a genuine declassification: the legacy lattice denies it.
   assertBool "the legacy lattice DENIES {low,trusted} -> {high,untrusted}"
-    (securityFlowsTo legacySrcLabel legacyDstLabel == false)
+    (securityFlowsTo pairSrcLabel pairDstLabel == false)
 
   -- NEGATIVE (the defect, kept as a witness): linearOrder allowed it.
   assertBool "NEGATIVE: linearOrder ALLOWS the pair - the over-approximation"
     (DomainFlowPolicy.linearOrder.canFlow
-      (embedLegacyLabel legacySrcLabel) (embedLegacyLabel legacyDstLabel) == true)
+      (embedSecurityLabel pairSrcLabel) (embedSecurityLabel pairDstLabel) == true)
 
   -- The fix: the faithful policy agrees with the lattice.
-  assertBool "legacyLattice denies the pair, matching securityFlowsTo"
-    (DomainFlowPolicy.legacyLattice.canFlow
-      (embedLegacyLabel legacySrcLabel) (embedLegacyLabel legacyDstLabel) == false)
+  assertBool "securityLabelLattice denies the pair, matching securityFlowsTo"
+    (DomainFlowPolicy.securityLabelLattice.canFlow
+      (embedSecurityLabel pairSrcLabel) (embedSecurityLabel pairDstLabel) == false)
 
   -- Faithfulness is not just this pair: agreement on ALL sixteen.
   let allLabels : List SecurityLabel :=
@@ -6684,39 +6684,39 @@ private def runFaithfulLegacyLiftChecks : IO Unit := do
     , { confidentiality := .low,  integrity := .trusted }
     , { confidentiality := .high, integrity := .untrusted }
     , { confidentiality := .high, integrity := .trusted } ]
-  assertBool "legacyLattice agrees with securityFlowsTo on all 16 pairs"
+  assertBool "securityLabelLattice agrees with securityFlowsTo on all 16 pairs"
     (allLabels.all (fun s => allLabels.all (fun d =>
-      DomainFlowPolicy.legacyLattice.canFlow (embedLegacyLabel s) (embedLegacyLabel d)
+      DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel s) (embedSecurityLabel d)
         == securityFlowsTo s d)))
   -- NEGATIVE: linearOrder does NOT, and misses exactly one.
   assertBool "NEGATIVE: linearOrder disagrees on exactly one of the 16 pairs"
     ((allLabels.flatMap (fun s => allLabels.filterMap (fun d =>
-       if DomainFlowPolicy.linearOrder.canFlow (embedLegacyLabel s) (embedLegacyLabel d)
+       if DomainFlowPolicy.linearOrder.canFlow (embedSecurityLabel s) (embedSecurityLabel d)
             == securityFlowsTo s d then none else some (s, d)))).length == 1)
 
   -- The consequence on the live decision: it now reaches the policy.
   assertBool "the decision reaches the declassification policy and authorizes"
-    (match declassificationDecision (liftLegacyContext legacyPairLabeling)
-        legacyPairDeclPolicy (embedLegacyLabel legacySrcLabel)
-        (embedLegacyLabel legacyDstLabel) with
+    (match declassificationDecision (liftLabelingContext labelPairLabeling)
+        labelPairDeclPolicy (embedSecurityLabel pairSrcLabel)
+        (embedSecurityLabel pairDstLabel) with
       | .ok () => true | _ => false)
 
   -- NEGATIVE: under the old policy the same call was refused as `.flowDenied`.
   assertBool "NEGATIVE: with linearOrder the same request is refused .flowDenied"
     (match declassificationDecision
-        { liftLegacyContext legacyPairLabeling with policy := .linearOrder }
-        legacyPairDeclPolicy (embedLegacyLabel legacySrcLabel)
-        (embedLegacyLabel legacyDstLabel) with
+        { liftLabelingContext labelPairLabeling with policy := .linearOrder }
+        labelPairDeclPolicy (embedSecurityLabel pairSrcLabel)
+        (embedSecurityLabel pairDstLabel) with
       | .error .flowDenied => true | _ => false)
 
   -- The faithful policy is still well-formed, so it is a drop-in.
-  assertBool "legacyLattice is reflexive on an embedded domain"
-    (DomainFlowPolicy.legacyLattice.canFlow
-      (embedLegacyLabel legacySrcLabel) (embedLegacyLabel legacySrcLabel) == true)
-  assertBool "legacyLattice is reflexive on a domain outside the embedding"
-    (DomainFlowPolicy.legacyLattice.canFlow ⟨99⟩ ⟨99⟩ == true)
+  assertBool "securityLabelLattice is reflexive on an embedded domain"
+    (DomainFlowPolicy.securityLabelLattice.canFlow
+      (embedSecurityLabel pairSrcLabel) (embedSecurityLabel pairSrcLabel) == true)
+  assertBool "securityLabelLattice is reflexive on a domain outside the embedding"
+    (DomainFlowPolicy.securityLabelLattice.canFlow ⟨99⟩ ⟨99⟩ == true)
   assertBool "NEGATIVE: an unembedded domain flows nowhere else (fail-closed)"
-    (DomainFlowPolicy.legacyLattice.canFlow ⟨99⟩ ⟨0⟩ == false)
+    (DomainFlowPolicy.securityLabelLattice.canFlow ⟨99⟩ ⟨0⟩ == false)
 
   IO.println "  §6.15 PASS: the lifted policy reproduces the legacy lattice exactly"
 
@@ -7705,7 +7705,7 @@ private def suspendCNodeValue : CNode :=
   (SeLe4n.Model.CNode.ofSlots 4 ([(suspendSlot, suspendSlotCap)]))
 
 private def suspendCallerTcb : TCB :=
-  { (TCB.withGuardedCSpaceRoot (mkTcb 1011 50 (some c1)) suspendCNode 60) with registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r => if r == 0 then 1 else if r == 1 then SyscallId.tcbSuspend.msgInfoWithLabel 0 else if r == 7 then SyscallId.tcbSuspend.syscall.word else 0) }
+  { (TCB.withGuardedCSpaceRoot (mkTcb 1011 50 (some c1)) suspendCNode 60) with registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r => if r == 0 then 1 else if r == 1 then OperationId.tcbSuspend.msgInfoWithLabel 0 else if r == 7 then OperationId.tcbSuspend.syscall.word else 0) }
 
 private def suspendEntryState : SystemState :=
   { niState with
@@ -7717,13 +7717,13 @@ private def distinctRootState : SystemState :=
       objects := niState.objects.insert highCurrent.toObjId (.tcb distinctRootVictim) }
 
 -- §7.10, the WS-RR RR7.11 IPC hot-path footprints, are specification objects
--- the compiled kernel never computes (`lockSetForSyscall`'s IPC arms re-run the
+-- the compiled kernel never computes (`lockSetForOperation`'s IPC arms re-run the
 -- IPC specification), so they are proven for every state rather than sampled
 -- on a fixture: each arm declares exactly when its operands resolve
--- (`lockSetForSyscall_{send,call,receive,reply,replyRecv}_isSome_iff`) and covers
+-- (`lockSetForOperation_{send,call,receive,reply,replyRecv}_isSome_iff`) and covers
 -- its arm's writes, the capability transfer's and the donation's included
--- (`lockSetForSyscall_*_covers_writes`, `_covers_capsWrites`,
--- `lockSetForSyscall_receive_covers_donationContext`).
+-- (`lockSetForOperation_*_covers_writes`, `_covers_capsWrites`,
+-- `lockSetForOperation_receive_covers_donationContext`).
 
 /-- §7.9  SM8.D.5 — the declared footprint, bound to the decode, and the
 fail-closed default.
@@ -7741,7 +7741,7 @@ private def runDeclaredFootprintChecks : IO Unit := do
   assertBool "the resolver decodes the fixture's caller and its registers"
     (match entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
              successEntryState with
-     | some (tid, decoded) => decide (tid = highCurrent) && decide (decoded.syscallId = .receive)
+     | some (tid, decoded) => decide (tid = highCurrent) && decide (decoded.operation = .receive)
      | none => false)
   -- NEGATIVE, and the review finding this group exists to close: a suspend
   -- footprint IS resolvable in this state, but the entry is NOT bracketed with
@@ -7756,7 +7756,7 @@ private def runDeclaredFootprintChecks : IO Unit := do
       highCurrent).isSome) &&
      (match entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
              successEntryState with
-      | some (_, decoded) => decide (decoded.syscallId ≠ .tcbSuspend)
+      | some (_, decoded) => decide (decoded.operation ≠ .tcbSuspend)
       | none => false))
   -- ...so nothing is bracketed: `syscallEntryUnderDeclaredLockSet_undeclared`.
   -- NEGATIVE: where the entry itself would refuse, nothing is bracketed at all.
@@ -7808,7 +7808,7 @@ private def runDeclaredFootprintChecks : IO Unit := do
   assertBool "registers decoding `.tcbSuspend` through a write cap reach the declared path"
     (match entryDecode fineLockEntryLabeling SeLe4n.arm64DefaultLayout c1 32
              suspendEntryState with
-     | some (_, decoded) => decide (decoded.syscallId = .tcbSuspend)
+     | some (_, decoded) => decide (decoded.operation = .tcbSuspend)
      | none => false)
   -- The resolve/acquire race (a footprint resolved before its own CNode read
   -- lock is held) is not a kernel outcome: the ghost acquire models the
@@ -7874,7 +7874,7 @@ private def runDeclaredFootprintChecks : IO Unit := do
   -- WS-RR RR7.39 **narrowed** rather than deleted: the blanket `schedulerDomain`
   -- became `syscallSeamSchedulerDomain`.  RR7.39 closed the per-core scheduler
   -- *entries*' half — they now acquire their declared footprints — and the
-  -- syscall seam's half remains, because `lockSetForSyscall` returns a `LockSet`
+  -- syscall seam's half remains, because `lockSetForOperation` returns a `LockSet`
   -- whose `LockId` cannot name a run-queue lock.  A narrowing kept the count at
   -- four and is the honest record: deleting would have claimed the syscall half.
   --
@@ -8136,8 +8136,8 @@ send write set: \
     match e with | .readOnly _ => true | _ => false)).length} read-only"
   , s!"[smp-information-flow] enforcement boundary: per-core {enforcementBoundaryPerCore.length} = \
 canonical + {crossCoreEnforcementEntries.length} cross-core wrappers; re-routed syscalls \
-{(SyscallId.all.filter (fun sid =>
-    decide (syscallIdToEnforcementNamePerCore sid ≠ syscallIdToEnforcementName sid))).length}" ] ++
+{(OperationId.all.filter (fun sid =>
+    decide (operationEnforcementNamePerCore sid ≠ operationEnforcementName sid))).length}" ] ++
   (CovertChannelId.all.map (fun id =>
     let ch := covertChannelEntry id
     s!"[smp-information-flow] channel {ch.channelId} ({ch.name}): \
@@ -8247,7 +8247,7 @@ private def runPhaseSurfaceChecks : IO Unit := do
 /-- §9 fixtures — the audit-monitor clearance.  Domain 3 is `{high, trusted}`
 under the legacy embedding, which every other embedded domain flows to, so a
 caller labelled `kernelTrusted` qualifies and a `publicLabel` one does not. -/
-private def auditMonitorDomain : SecurityDomain := embedLegacyLabel SecurityLabel.kernelTrusted
+private def auditMonitorDomain : SecurityDomain := embedSecurityLabel SecurityLabel.kernelTrusted
 
 /-- The deployment that names a monitor: the live-declassification labeling plus
 a configured audit-monitor clearance. -/
@@ -8259,14 +8259,14 @@ every drain and export no epoch. -/
 private def auditUnmonitoredLabeling : LabelingContext := liveDeclassLabeling
 
 /-- The lifted context the live reader runs in. -/
-private def auditGenericCtx : GenericLabelingContext := liftLegacyContext auditMonitorLabeling
+private def auditGenericCtx : GenericLabelingContext := liftLabelingContext auditMonitorLabeling
 
 /-- A monitor's clearance: `{high, trusted}` embedded. -/
 private def auditMonitorReader : SecurityDomain := auditMonitorDomain
 
 /-- A partial reader's clearance: `publicLabel` embedded, which dominates only
 the public domain. -/
-private def auditPartialReader : SecurityDomain := embedLegacyLabel SecurityLabel.publicLabel
+private def auditPartialReader : SecurityDomain := embedSecurityLabel SecurityLabel.publicLabel
 
 /-- One recorded entry, sourced at the given domain. -/
 private def auditEntry (src dst : SecurityDomain) (target : SeLe4n.ObjId)
@@ -8281,11 +8281,11 @@ private def auditEntry (src dst : SecurityDomain) (target : SeLe4n.ObjId)
 capability to the trail holding both rights: the operand words in the message
 registers, the word the arm stages in the caller's `x0`, and the state it
 commits.  A core with no current thread still runs the arm, which refuses it. -/
-private def liveAuditArm (ctx : LabelingContext) (core : CoreId) (sid : SyscallId)
+private def liveAuditArm (ctx : LabelingContext) (core : CoreId) (sid : OperationId)
     (words : Array SeLe4n.RegValue) (st : SystemState) : Except KernelError (Nat × SystemState) :=
   let tid := (st.scheduler.currentOnCore core).getD lowCurrent
   let decoded : SyscallDecodeResult :=
-    { capAddr := SeLe4n.CPtr.ofNat 0, syscallId := sid, msgRegs := words
+    { capAddr := SeLe4n.CPtr.ofNat 0, operation := sid, msgRegs := words
       msgInfo := { length := words.size, extraCaps := 0, label := 0 } }
   let st1 := SeLe4n.Testing.withDecodedRegisters st tid decoded
   match st1.getTcb? tid with
@@ -8408,8 +8408,8 @@ read={match liveAuditRead auditMonitorLabeling c0
   | .ok _ => "ok" | .error e => s!"{reprStr e}"} \
 model view len={(auditLogVisibleTo auditGenericCtx auditPartialReader auditMixedTrail).length}"
     -- The ABI surface: two syscalls, both value-returning, both classified.
-  , s!"[smp-information-flow] audit ABI: auditRead={SyscallId.auditRead.toNat} \
-auditDrain={SyscallId.auditDrain.toNat} syscalls={SyscallId.count} \
+  , s!"[smp-information-flow] audit ABI: auditRead={OperationId.auditRead.toNat} \
+auditDrain={OperationId.auditDrain.toNat} syscalls={OperationId.count} \
 opcodes={auditReadOpcodeCount} readableStructures={ReadableStructure.all.length}" ]
 
 -- ============================================================================
@@ -8432,16 +8432,16 @@ private def allSlots : List (Fin refusalRingSize) := List.finRange refusalRingSi
 /-- §10 fixtures — a refusal record sourced at a chosen domain. -/
 private def refusalAt (d : SecurityDomain) (ke : KernelError) : DeclassificationRefusal :=
   { originatingCore := c1, subject := highCurrent, subjectDomain := d,
-    syscall := .declassify, reason := ke,
+    operation := .declassify, reason := ke,
     requestedTarget := SeLe4n.CPtr.ofNat 5, refusedReceiver := none }
 
 /-- A denied attempt by the high subject, and a capacity-refused one — the two
 reasons a monitor most needs to tell apart. -/
 private def refusalDenied : DeclassificationRefusal :=
-  refusalAt (embedLegacyLabel highLabel) .declassificationDenied
+  refusalAt (embedSecurityLabel highLabel) .declassificationDenied
 
 private def refusalAtCapacity : DeclassificationRefusal :=
-  refusalAt (embedLegacyLabel highLabel) .auditLogCapacityExceeded
+  refusalAt (embedSecurityLabel highLabel) .auditLogCapacityExceeded
 
 /-- A ledger holding one recorded refusal — the smallest non-boot state. -/
 private def refusalLedgerOne : RefusalLedger :=
@@ -8475,7 +8475,7 @@ private def runRefusalLedgerChecks : IO Unit := do
   -- The retention window, computed: a record survives the next
   -- `refusalRingSize - 1` refusals and is evicted by the one after.
   assertBool "a recorded refusal survives exactly the ring's width of further refusals"
-    (let evictor := refusalAt (embedLegacyLabel lowLabel) .declassificationDenied
+    (let evictor := refusalAt (embedSecurityLabel lowLabel) .declassificationDenied
      let afterShort := (List.replicate (refusalRingSize - 1) evictor).foldl recordRefusal
        refusalLedgerOne
      let afterFull := (List.replicate refusalRingSize evictor).foldl recordRefusal
@@ -8508,10 +8508,10 @@ private def runRefusalLedgerChecks : IO Unit := do
        = refusalLedgerOne.version))
   assertBool "NEGATIVE: the source domain is NOT recoverable from the rest of the record"
     (let sameButLow : DeclassificationRefusal :=
-       { refusalDenied with subjectDomain := embedLegacyLabel lowLabel }
+       { refusalDenied with subjectDomain := embedSecurityLabel lowLabel }
      decide (sameButLow.originatingCore = refusalDenied.originatingCore) &&
      decide (sameButLow.subject = refusalDenied.subject) &&
-     decide (sameButLow.syscall = refusalDenied.syscall) &&
+     decide (sameButLow.operation = refusalDenied.operation) &&
      decide (sameButLow.reason = refusalDenied.reason) &&
      decide (sameButLow.requestedTarget = refusalDenied.requestedTarget) &&
      decide (sameButLow.subjectDomain ≠ refusalDenied.subjectDomain))
@@ -8527,7 +8527,7 @@ private def runRefusalSeamClassChecks : IO Unit := do
   assertBool "both declassifying syscalls record; exactly two do today"
     (decide (refusalSeamClass .declassify = .records) &&
      decide (refusalSeamClass .declassifySignal = .records) &&
-     decide ((SyscallId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
+     decide ((OperationId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
   -- The ledger is deliberately NOT a general syscall-failure log: a refused
   -- `.send` is ordinary kernel behaviour, and recording every one of them would
   -- let any subject evict the policy exceptions a monitor is looking for.
@@ -8537,18 +8537,18 @@ private def runRefusalSeamClassChecks : IO Unit := do
      decide (refusalSeamClass .tcbSuspend = .exempt) &&
      decide (refusalSeamClass .auditRead = .exempt) &&
      decide (refusalSeamClass .auditDrain = .exempt))
-  assertBool "every syscall in the ABI is classified — the function is total over SyscallId"
-    (decide (SyscallId.all.length = SyscallId.count) &&
-     SyscallId.all.all (fun s =>
+  assertBool "every syscall in the ABI is classified — the function is total over OperationId"
+    (decide (OperationId.all.length = OperationId.count) &&
+     OperationId.all.all (fun s =>
        decide (refusalSeamClass s = .records || refusalSeamClass s = .exempt)))
   -- The list-gate negative: membership cannot force a new member to join, which
   -- is why the seam reads a total function over a taxonomy the ABI already
   -- forces to be complete.
   assertBool "NEGATIVE: a hand-maintained list passes vacuously while missing a recording syscall"
-    (let emptyList : List SyscallId := []
+    (let emptyList : List OperationId := []
      decide (emptyList.all (fun s => refusalSeamClass s == .records) = true) &&
      decide (refusalSeamClass .declassify = .records) &&
-     decide (SyscallId.declassify ∉ emptyList))
+     decide (OperationId.declassify ∉ emptyList))
 
 /-- The CNode the boundary checks below re-root core 1's subject at. -/
 private def refusalSeamCNode : SeLe4n.ObjId := ⟨1034⟩
@@ -8573,8 +8573,8 @@ private def withRefusalSeamAuditCap (st : SystemState) : SystemState :=
 private def runRefusalSeamWriteChecks : IO Unit := do
   IO.println "--- §10.3 SM9.B.9 the refusal seam ---"
   let ctx := liveDeclassLabeling
-  let declassId : UInt32 := SyscallId.declassify.toNat.toUInt32
-  let sendId : UInt32 := SyscallId.send.toNat.toUInt32
+  let declassId : UInt32 := OperationId.declassify.toNat.toUInt32
+  let sendId : UInt32 := OperationId.send.toNat.toUInt32
   let post := Platform.FFI.recordSyscallRefusal ctx c1 declassId highCurrent
     .declassificationDenied 5 niState
   assertBool "a refused declassification is recorded, attributed to the running subject"
@@ -8583,8 +8583,8 @@ private def runRefusalSeamWriteChecks : IO Unit := do
      | some r =>
          decide (r.originatingCore = c1) &&
          decide (r.subject = highCurrent) &&
-         decide (r.subjectDomain = (liftLegacyContext ctx).threadDomainOf highCurrent) &&
-         decide (r.syscall = SyscallId.declassify) &&
+         decide (r.subjectDomain = (liftLabelingContext ctx).threadDomainOf highCurrent) &&
+         decide (r.operation = OperationId.declassify) &&
          decide (r.reason = KernelError.declassificationDenied) &&
          decide (r.requestedTarget = SeLe4n.CPtr.ofNat 5))
   -- The capacity reason is RECORDED — it is the only durable evidence that an
@@ -8625,7 +8625,7 @@ private def runRefusalSeamWriteChecks : IO Unit := do
   -- class a monitor cannot see.  The *policy-path* refusals travel the same
   -- boundary in §13.2, under a deployment the probe serves.
   assertBool "END TO END: the boundary commits the record and returns the plain error frame"
-    (match SeLe4n.Testing.dispatchOperationFromAbi ctx c1 SyscallId.declassify 5 0 0 0 0 0 0 0 0 0 0
+    (match SeLe4n.Testing.dispatchOperationFromAbi ctx c1 OperationId.declassify 5 0 0 0 0 0 0 0 0 0 0
         (withRefusalSeamAuditCap niState) with
      | .error _ => false
      | .ok (outcome, committed) =>
@@ -8635,13 +8635,13 @@ private def runRefusalSeamWriteChecks : IO Unit := do
          (match committed.declassificationRefusals.recent.get
              niState.declassificationRefusals.nextSlot with
           | some r => decide (r.reason = KernelError.policyDenied) &&
-                      decide (r.syscall = SyscallId.declassify)
+                      decide (r.operation = OperationId.declassify)
           | none => false) &&
          decide (committed.declassificationRefusals.version = 1) &&
          decide (committed.declassificationRefusals.attemptCount.val = 1) &&
          decide (committed.declassificationAuditLog = niState.declassificationAuditLog))
   assertBool "NEGATIVE: the same boundary call for an EXEMPT syscall records nothing"
-    (match SeLe4n.Testing.dispatchOperationFromAbi ctx c1 SyscallId.send 5 0 0 0 0 0 0 0 0 0 0
+    (match SeLe4n.Testing.dispatchOperationFromAbi ctx c1 OperationId.send 5 0 0 0 0 0 0 0 0 0 0
         (withRefusalSeamAuditCap niState) with
      | .error _ => false
      | .ok (_, committed) =>
@@ -8669,7 +8669,7 @@ private def runRefusalReaderChecks : IO Unit := do
      | .error _ => false
      | .ok w =>
          decide (w % refusalTagSlots = c1.val) &&
-         decide (w / refusalTagSlots % refusalTagSlots = SyscallId.declassify.toNat) &&
+         decide (w / refusalTagSlots % refusalTagSlots = OperationId.declassify.toNat) &&
          decide (KernelError.ofDiscriminant? (w / refusalTagSlots / refusalTagSlots)
            = some KernelError.declassificationDenied))
   -- The same word as a literal: `sele4n-sys`'s `refusal_word_decoders_roundtrip`
@@ -8800,18 +8800,18 @@ private def runRefusalGateChecks : IO Unit := do
   IO.println "--- §10.5 SM9.B.10 the ledger's gate is configuration-derived ---"
   -- A high-sourced refusal, then a ringful of low ones: every surviving row is
   -- now visible to a low reader, and the counters still carry the hidden one.
-  let highRefusal := refusalAt (embedLegacyLabel highLabel) .declassificationDenied
-  let lowRefusal := refusalAt (embedLegacyLabel lowLabel) .declassificationDenied
+  let highRefusal := refusalAt (embedSecurityLabel highLabel) .declassificationDenied
+  let lowRefusal := refusalAt (embedSecurityLabel lowLabel) .declassificationDenied
   let before := recordRefusal RefusalLedger.initial highRefusal
   let after := (List.replicate refusalRingSize lowRefusal).foldl recordRefusal before
   assertBool "before: the ring holds a refusal a low reader is not cleared for"
     (allSlots.any (fun i =>
       (before.recent.get i).any (fun r =>
-        !DomainFlowPolicy.legacyLattice.canFlow r.subjectDomain (embedLegacyLabel lowLabel))))
+        !DomainFlowPolicy.securityLabelLattice.canFlow r.subjectDomain (embedSecurityLabel lowLabel))))
   assertBool "after a ringful of low refusals: EVERY surviving row is one it dominates"
     (allSlots.all (fun i =>
       (after.recent.get i).all (fun r =>
-        DomainFlowPolicy.legacyLattice.canFlow r.subjectDomain (embedLegacyLabel lowLabel))))
+        DomainFlowPolicy.securityLabelLattice.canFlow r.subjectDomain (embedSecurityLabel lowLabel))))
   assertBool "NEGATIVE: yet the cumulative counters still carry the hidden attempt"
     (decide (after.attemptCount.val = refusalRingSize + 1) &&
      decide (0 < after.droppedCount.val))
@@ -8862,7 +8862,7 @@ the only durable evidence that an authorized downgrade hit the 256-entry
 cliff. -/
 private def runRefusalAcceptanceChecks : IO Unit := do
   IO.println "--- §10.6 SM9.B acceptance: recorded for the monitor, invisible to the caller ---"
-  let ctx := liftLegacyContext auditMonitorLabeling
+  let ctx := liftLabelingContext auditMonitorLabeling
   let policy := auditMonitorLabeling.declassificationPolicy
   -- The policy decision runs BEFORE the capacity check, so a policy-refused
   -- caller's result is identical on a full trail and an empty one.
@@ -8884,7 +8884,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
   -- monitor to read.
   assertBool "the capacity refusal IS recorded, and a monitor reads its reason back"
     (let capState := Platform.FFI.recordSyscallRefusal auditMonitorLabeling c1
-       (SyscallId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
+       (OperationId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
      match monitorRead capState
          (.refusalSlotTags 0) with
      | .error _ => false
@@ -8893,7 +8893,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
            = some KernelError.auditLogCapacityExceeded))
   assertBool "NEGATIVE: and an under-cleared caller cannot read that reason at all"
     (let capState := Platform.FFI.recordSyscallRefusal auditMonitorLabeling c1
-       (SyscallId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
+       (OperationId.declassify.toNat.toUInt32) highCurrent .auditLogCapacityExceeded 5 niState
      match partialRead capState
          (.refusalSlotTags 0) with
      | .error e => decide (e = KernelError.illegalAuthority)
@@ -8911,7 +8911,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
   -- refusals travel the same boundary in §13.2.
   assertBool "END TO END: the committed refusal reads back live, and the caller's frame is exactly its reason's"
     (match SeLe4n.Testing.dispatchOperationFromAbi auditMonitorLabeling c1
-        SyscallId.declassify 5 0 0 0 0 0 0 0 0 0 0 (withRefusalSeamAuditCap auditMixedState) with
+        OperationId.declassify 5 0 0 0 0 0 0 0 0 0 0 (withRefusalSeamAuditCap auditMixedState) with
      | .error _ => false
      | .ok (outcome, committed) =>
          match committed.declassificationRefusals.recent.get
@@ -8922,7 +8922,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
               | .returns f => decide (f = Architecture.errorFrame recorded.reason false)
               | .blocks | .faulted | .resumes | .restarts => false) &&
              decide (recorded.reason = KernelError.policyDenied) &&
-             decide (recorded.syscall = SyscallId.declassify) &&
+             decide (recorded.operation = OperationId.declassify) &&
              decide (recorded.subject = highCurrent) &&
              (match liveAuditRead auditMonitorLabeling c1
                  (.refusalSlotTags 0) committed with
@@ -8931,7 +8931,7 @@ private def runRefusalAcceptanceChecks : IO Unit := do
                   decide (KernelError.ofDiscriminant? (w / refusalTagSlots / refusalTagSlots)
                     = some recorded.reason) &&
                   decide (w / refusalTagSlots % refusalTagSlots
-                    = SyscallId.declassify.toNat)))
+                    = OperationId.declassify.toNat)))
   -- The retired rule, and what replaced it.
   assertBool "the rule inventory still has 12 entries, with the retirement's replacement in it"
     (decide (DeclassificationRuleId.all.length = 12) &&
@@ -8946,14 +8946,14 @@ the attempts that were refused — the half a monitor could not see at all befor
 SM9.B, and the one whose read gate is full dominance rather than a filter. -/
 private def refusalLedgerTraceLines : List String :=
   let seamPost := Platform.FFI.recordSyscallRefusal liveDeclassLabeling c1
-    (SyscallId.declassify.toNat.toUInt32) highCurrent .declassificationDenied 5 niState
+    (OperationId.declassify.toNat.toUInt32) highCurrent .declassificationDenied 5 niState
   let exemptPost := Platform.FFI.recordSyscallRefusal liveDeclassLabeling c1
-    (SyscallId.send.toNat.toUInt32) highCurrent (.invalidCapability 0) 5 niState
+    (OperationId.send.toNat.toUInt32) highCurrent (.invalidCapability 0) 5 niState
   [ s!"[smp-information-flow] refusal ledger: ring={refusalRingSize} \
 ceiling={maxRefusalCount} bootAttempts={RefusalLedger.initial.attemptCount.val} \
 bootVersion={RefusalLedger.initial.version}"
   , s!"[smp-information-flow] refusal seam: recordingSyscalls=\
-{(SyscallId.all.filter (fun x => refusalSeamClass x == .records)).length} \
+{(OperationId.all.filter (fun x => refusalSeamClass x == .records)).length} \
 declassify={reprStr (refusalSeamClass .declassify)} \
 send={reprStr (refusalSeamClass .send)}"
   , s!"[smp-information-flow] refusal write: attempts=\
@@ -9012,10 +9012,10 @@ private def runAuditVisibleViewChecks : IO Unit := do
   -- it from every position, while the monitor (cleared for both ends) still
   -- sees it.
   let sourceReader : SecurityDomain :=
-    embedLegacyLabel { confidentiality := .low, integrity := .trusted }
+    embedSecurityLabel { confidentiality := .low, integrity := .trusted }
   let incomparableEntry : DeclassificationEvent :=
     auditEntry sourceReader
-      (embedLegacyLabel { confidentiality := .high, integrity := .untrusted })
+      (embedSecurityLabel { confidentiality := .high, integrity := .untrusted })
       lowNotification 3 c0
   assertBool "an incomparable-pair downgrade is HIDDEN from the source-side reader"
     (!(decide (incomparableEntry ∈ auditLogVisibleTo auditGenericCtx sourceReader
@@ -9023,9 +9023,9 @@ private def runAuditVisibleViewChecks : IO Unit := do
      decide (incomparableEntry ∈ auditLogVisibleTo auditGenericCtx auditMonitorReader
         (auditMixedTrail ++ [incomparableEntry])))
   assertBool "NEGATIVE: its SOURCE flows to that reader — a source-only filter would have served the entry, destination and object identity included"
-    (decide (DomainFlowPolicy.legacyLattice.canFlow incomparableEntry.srcDomain
+    (decide (DomainFlowPolicy.securityLabelLattice.canFlow incomparableEntry.srcDomain
         sourceReader = true) &&
-     decide (DomainFlowPolicy.legacyLattice.canFlow incomparableEntry.dstDomain
+     decide (DomainFlowPolicy.securityLabelLattice.canFlow incomparableEntry.dstDomain
         sourceReader = false))
 
 /-- §9.2  SM9.A.2 — the chunk protocol, and what it refuses. -/
@@ -9171,7 +9171,7 @@ private def runAuditMonitorGateChecks : IO Unit := do
        auditMonitorLabeling.auditMonitorClearance auditPartialReader = false))
   assertBool "an unconfigured deployment has no monitor at all"
     (allCores.all (fun c =>
-      decide (auditMonitorGate (liftLegacyContext auditUnmonitoredLabeling)
+      decide (auditMonitorGate (liftLabelingContext auditUnmonitoredLabeling)
         auditUnmonitoredLabeling.auditMonitorClearance auditMixedState c = false)))
   -- The gate is computed from configuration: moving the trail and the epoch by
   -- any amount leaves its verdict where it was.
@@ -9355,14 +9355,14 @@ private def runAuditEpochChecks : IO Unit := do
 private def runAuditLiveArmChecks : IO Unit := do
   IO.println "--- §9.7 SM9.A.10 the live audit syscalls ---"
   assertBool "both audit syscalls are in the ABI, with different required rights"
-    (decide (SyscallId.auditRead.toNat = 31) &&
-     decide (SyscallId.auditDrain.toNat = 32) &&
-     decide (SyscallId.count = 59) &&
-     decide (syscallRequiredRight .auditRead = AccessRight.read) &&
-     decide (syscallRequiredRight .auditDrain = AccessRight.write))
+    (decide (OperationId.auditRead.toNat = 31) &&
+     decide (OperationId.auditDrain.toNat = 32) &&
+     decide (OperationId.count = 59) &&
+     decide (operationRequiredRight .auditRead = AccessRight.read) &&
+     decide (operationRequiredRight .auditDrain = AccessRight.write))
   assertBool "both return a WORD, so the boundary reads the staged frame rather than constructing"
-    (decide (Architecture.syscallReturnShape .auditRead = .word) &&
-     decide (Architecture.syscallReturnShape .auditDrain = .word))
+    (decide (Architecture.operationReturnShape .auditRead = .word) &&
+     decide (Architecture.operationReturnShape .auditDrain = .word))
   -- The confused-deputy gate: a fully-rights-bearing capability to an ordinary
   -- object — the shape every thread holds to its own TCB — is REJECTED.
   assertBool "NEGATIVE: an ordinary capability carrying every right is rejected"
@@ -9493,7 +9493,7 @@ drained entry also carried, so `declassificationAuditLog_timestamp_identifies_ev
 would be false the moment drain existed. -/
 private def runAuditCapacityCliffChecks : IO Unit := do
   IO.println "--- §9.8 SM9.A acceptance: the 256-entry cliff, end to end ---"
-  let ctx := liftLegacyContext auditMonitorLabeling
+  let ctx := liftLabelingContext auditMonitorLabeling
   let policy := auditMonitorLabeling.declassificationPolicy
   let request : DeclassificationRequest := { core := c1, targetId := lowNotification }
   -- STEP 1 — fill the trail with `maxDeclassificationAuditEntries` genuine
@@ -9659,8 +9659,8 @@ private def runAuditDrainSignalChecks : IO Unit := do
   -- subject's activity — the monitor's drains included — is a flow the policy
   -- already authorizes (`auditReadFromCore_observer_dominates_subjects`).
   assertBool "every subject domain flows to the surviving reader — observed drains are authorized flows"
-    (legacySubjectLabels.all (fun l =>
-      DomainFlowPolicy.legacyLattice.canFlow (embedLegacyLabel l) auditMonitorDomain))
+    (allSecurityLabels.all (fun l =>
+      DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel l) auditMonitorDomain))
   -- NEGATIVE: exclusion is the entry's monitor gate, not an emptied filter —
   -- the model reader still serves the partial clearance, which is what makes
   -- `auditDrain_moves_partial_readers_status` statable at all.
@@ -9946,18 +9946,18 @@ private def runDeclassifiedSignalDefaultChecks : IO Unit := do
 private def runDeclassifiedSignalAbiChecks : IO Unit := do
   IO.println "--- §11.6 SM9.C.8 the syscall, end to end ---"
   assertBool "the syscall is in the ABI at 33, count 54, requiring the notification's write right"
-    (decide (SyscallId.declassifySignal.toNat = 33) &&
-     decide (SyscallId.count = 59) &&
-     decide (SyscallId.ofNat? 33 = some SyscallId.declassifySignal) &&
-     decide (syscallRequiredRight .declassifySignal = AccessRight.write))
+    (decide (OperationId.declassifySignal.toNat = 33) &&
+     decide (OperationId.count = 59) &&
+     decide (OperationId.ofNat? 33 = some OperationId.declassifySignal) &&
+     decide (operationRequiredRight .declassifySignal = AccessRight.write))
   -- The same right the ordinary signal needs: the declassification gates sit
   -- ON TOP of the capability authority, they do not replace it.
   assertBool "…the SAME right the ordinary signal needs — the gate is additional, not a substitute"
-    (decide (syscallRequiredRight .declassifySignal
-               = syscallRequiredRight .notificationSignal))
+    (decide (operationRequiredRight .declassifySignal
+               = operationRequiredRight .notificationSignal))
   assertBool "it returns UNIT: the badge goes to the receiver, not back to the signaller"
-    (decide (Architecture.syscallReturnShape .declassifySignal = .unit) &&
-     decide (Architecture.syscallReturnShape .notificationSignal = .unit))
+    (decide (Architecture.operationReturnShape .declassifySignal = .unit) &&
+     decide (Architecture.operationReturnShape .notificationSignal = .unit))
   assertBool "a refused signal has one discriminant, and the retired second-hop word 56 decodes to nothing"
     (decide (SeLe4n.Model.KernelError.ofDiscriminant? 56 = none) &&
      decide (56 ∈ SeLe4n.Model.KernelError.retiredDiscriminants) &&
@@ -9970,8 +9970,8 @@ private def runDeclassifiedSignalAbiChecks : IO Unit := do
                ∈ SeLe4n.Kernel.CrossCoreTransition.all) &&
      SeLe4n.Kernel.crossCoreTransitionIsLiveArm .declassifySignalDispatch &&
      (SeLe4n.Kernel.crossCoreLiveArmEvidence .declassifySignalDispatch).isDelegationBacked &&
-     decide (SeLe4n.Kernel.crossCoreLiveArmSyscall .declassifySignalDispatch
-               = some SyscallId.declassifySignal))
+     decide (SeLe4n.Kernel.crossCoreLiveArmOperation .declassifySignalDispatch
+               = some OperationId.declassifySignal))
   assertBool "…and it is a REMOTE writer: the delivery wakes the receiver on its own core"
     (decide (SeLe4n.Kernel.crossCoreTransitionWritesRemote .declassifySignalDispatch = true) &&
      decide (SeLe4n.Kernel.crossCoreTransitionWritesRemote .declassifyDispatch = false))
@@ -9980,13 +9980,13 @@ private def runDeclassifiedSignalAbiChecks : IO Unit := do
   -- rather than bypassing it.
   assertBool "its refusals reach the SM9.B ledger: the seam classifies it as recording"
     (decide (refusalSeamClass .declassifySignal = .records) &&
-     decide ((SyscallId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
+     decide ((OperationId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
   -- The enforcement boundary: **policy-gated**, like `.declassify` and unlike
   -- the ordinary signal's capability-only classification would be if it were
   -- reused.  Classifying it capability-only would say the capability alone
   -- authorizes the downgrade, which is what it does not.
   assertBool "the enforcement boundary classifies it policy-gated, naming the LIVE arm"
-    (decide (syscallIdToEnforcementName .declassifySignal
+    (decide (operationEnforcementName .declassifySignal
                = "notificationSignalDeclassifiedCrossCoreDispatch") &&
      enforcementBoundary.any (fun ec =>
        match ec with
@@ -10013,9 +10013,9 @@ private def runDeclassifiedSignalAbiChecks : IO Unit := do
   -- only under the deployment's declassification policy,
   -- `dispatchWithCapChecked_declassifySignal_delegates`.)
   assertBool "NEGATIVE: it does not share the ordinary signal's boundary entry, and is not capability-only"
-    (decide (SyscallId.declassifySignal ≠ SyscallId.notificationSignal) &&
-     decide (syscallIdToEnforcementName .declassifySignal
-               ≠ syscallIdToEnforcementName .notificationSignal) &&
+    (decide (OperationId.declassifySignal ≠ OperationId.notificationSignal) &&
+     decide (operationEnforcementName .declassifySignal
+               ≠ operationEnforcementName .notificationSignal) &&
      !enforcementBoundary.any (fun ec =>
        match ec with
        | .capabilityOnly n => n == "notificationSignalDeclassifiedCrossCoreDispatch"
@@ -10060,7 +10060,7 @@ private def runDeclassifiedSignalRefusalReceiverChecks : IO Unit := do
         declassSeamState.declassificationRefusals.nextSlot with
      | some r => decide (r.refusedReceiver = none) &&
                  decide (r.reason = KernelError.declassificationDenied) &&
-                 decide (r.syscall = SyscallId.declassifySignal) &&
+                 decide (r.operation = OperationId.declassifySignal) &&
                  decide (r.requestedTarget = SeLe4n.CPtr.ofNat 2)
      | none => false)
   assertBool "a receiver-less slot answers chunk count 0, and its chunk read refuses"
@@ -10281,7 +10281,7 @@ private def runTaintMountChecks : IO Unit := do
 private def runContentFlowClassChecks : IO Unit := do
   IO.println "--- §12.3 SM9.D.7 the content-flow classification ---"
   assertBool "the eight content-moving arms are the IPC surface plus the declassifying signal"
-    ([SyscallId.send, .receive, .call, .reply, .replyRecv, .notificationSignal,
+    ([OperationId.send, .receive, .call, .reply, .replyRecv, .notificationSignal,
       .notificationWait, .declassifySignal].all
        (fun sid => decide (contentFlowClass sid = .movesContent)))
   -- WS-ZA ZA5.4 part 14: the carve is inert — a fresh child has no provenance
@@ -10291,11 +10291,11 @@ private def runContentFlowClassChecks : IO Unit := do
   -- The load-bearing negative: the CSpace and scheduling arms are inert, and
   -- the reason is checkable — their plans are empty.
   assertBool "NEGATIVE: an inert arm plans nothing"
-    ([SyscallId.cspaceCopy, .cspaceMove, .tcbSetPriority, .vspaceMap, .declassify,
+    ([OperationId.cspaceCopy, .cspaceMove, .tcbSetPriority, .vspaceMap, .declassify,
       .auditRead].all
        (fun sid => decide (contentFlowClass sid = .inert)))
   assertBool "every syscall is classified — the total function has no wildcard"
-    (SyscallId.all.all (fun sid =>
+    (OperationId.all.all (fun sid =>
       decide (contentFlowClass sid = .inert) ||
       decide (contentFlowClass sid = .movesContent)))
 
@@ -10386,7 +10386,7 @@ private def replyLegState : SystemState :=
 slot 2, the reply CPtr (slot 3) in the reply register (x6, seL4-MCS
 `replyRegister`), and an empty message. -/
 private def replyLegDecoded : SyscallDecodeResult :=
-  { syscallId := .replyRecv, capAddr := SeLe4n.CPtr.ofNat 2,
+  { operation := .replyRecv, capAddr := SeLe4n.CPtr.ofNat 2,
     msgInfo := SeLe4n.Model.MessageInfo.mk 0 0 0 0,
     canReply := true, replyCPtr := SeLe4n.CPtr.ofNat 3 }
 
@@ -10575,10 +10575,10 @@ private def runTaintPropagationChecks : IO Unit := do
   assertBool "an inert syscall's plan is empty, whatever the state"
     (decide (syscallTaintPlan taintedEndpointState highCurrent
        { capAddr := SeLe4n.CPtr.ofNat 2, msgInfo := SeLe4n.Model.MessageInfo.mk 0 0 0 0,
-         syscallId := .tcbSetPriority } = TaintPlan.inert) &&
+         operation := .tcbSetPriority } = TaintPlan.inert) &&
      decide (syscallTaintPlan taintedEndpointState highCurrent
        { capAddr := SeLe4n.CPtr.ofNat 2, msgInfo := SeLe4n.Model.MessageInfo.mk 0 0 0 0,
-         syscallId := .receive } ≠ TaintPlan.inert))
+         operation := .receive } ≠ TaintPlan.inert))
 
 /-- §12.5 fixture — an object carrying one specific declassification identity. -/
 private def taintedTargetState : SystemState :=
@@ -10833,11 +10833,11 @@ message actually declaring capabilities.  This is the caps-carrying shape, whose
 edge list must name the receiver's CNode; `sendRendezvousCaplessDecoded` below is
 the same rendezvous with a plain message, and must not. -/
 private def sendRendezvousDecoded : SyscallDecodeResult :=
-  { syscallId := .send, capAddr := SeLe4n.CPtr.ofNat 4,
+  { operation := .send, capAddr := SeLe4n.CPtr.ofNat 4,
     msgInfo := SeLe4n.Model.MessageInfo.mk 0 1 0 0 }
 
 private def sendRendezvousCaplessDecoded : SyscallDecodeResult :=
-  { syscallId := .send, capAddr := SeLe4n.CPtr.ofNat 4,
+  { operation := .send, capAddr := SeLe4n.CPtr.ofNat 4,
     msgInfo := SeLe4n.Model.MessageInfo.mk 0 0 0 0 }
 
 private def sendRendezvousEdges : List TaintFlowEdge :=
@@ -11040,8 +11040,8 @@ as observables — the classification, the propagation the live entry performed,
 and the detector's verdict on the acceptance chain. -/
 private def taintTraceLines : List String :=
   [ s!"[smp-information-flow] taint classification: moving=\
-{(SyscallId.all.filter (fun s => decide (contentFlowClass s = .movesContent))).length} \
-inert={(SyscallId.all.filter (fun s => decide (contentFlowClass s = .inert))).length} \
+{(OperationId.all.filter (fun s => decide (contentFlowClass s = .movesContent))).length} \
+inert={(OperationId.all.filter (fun s => decide (contentFlowClass s = .inert))).length} \
 maxTags={maxTaintTags}"
   , s!"[smp-information-flow] taint propagation: liveReceiverTagged=\
 {match taintedEntryOutcome with
@@ -11114,9 +11114,9 @@ callerHopOnly={match declassSignalCallerHopOnly.2 with
 unconfigured={match declassSignalDefault.2 with
   | .ok _ => "ok"
   | .error e => s!"{reprStr e}"}"
-  , s!"[smp-information-flow] declassifying signal ABI: id={SyscallId.declassifySignal.toNat} \
-right={reprStr (syscallRequiredRight .declassifySignal)} \
-shape={reprStr (Architecture.syscallReturnShape .declassifySignal)} \
+  , s!"[smp-information-flow] declassifying signal ABI: id={OperationId.declassifySignal.toNat} \
+right={reprStr (operationRequiredRight .declassifySignal)} \
+shape={reprStr (Architecture.operationReturnShape .declassifySignal)} \
 refusal={SeLe4n.Model.KernelError.toDiscriminant .declassificationDenied} \
 retired56={(SeLe4n.Model.KernelError.ofDiscriminant? 56).isNone}" ]
 
@@ -11188,7 +11188,7 @@ golden trace and any assertion read the same run: the trail filled to capacity
 through the live transition, the monitor's full drain, and the recovery
 downgrade the drain re-enables. -/
 private def cliffFilledOutcome : Option SystemState :=
-  match declassifyRun (liftLegacyContext auditMonitorLabeling)
+  match declassifyRun (liftLabelingContext auditMonitorLabeling)
       auditMonitorLabeling.declassificationPolicy
       (List.replicate maxDeclassificationAuditEntries
         ({ core := c1, targetId := lowNotification } : DeclassificationRequest))
@@ -11209,7 +11209,7 @@ private def cliffRecoveredOutcome : Option SystemState :=
   match cliffDrainedOutcome with
   | none => none
   | some st =>
-      match declassifyObjectFromCore (liftLegacyContext auditMonitorLabeling)
+      match declassifyObjectFromCore (liftLabelingContext auditMonitorLabeling)
           auditMonitorLabeling.declassificationPolicy c1 lowNotification st with
       | .ok ((), st') => some st'
       | .error _ => none
@@ -11274,9 +11274,9 @@ private def signalSeamLabeling : LabelingContext :=
         if oid = highNotification then
           { confidentiality := .high, integrity := .untrusted }
         else niLabeling.objectLabelOf oid
-      declassMask := SeLe4n.Kernel.legacyMaskOf fun src dst =>
-        decide (src = embedLegacyLabel SecurityLabel.kernelTrusted) &&
-        decide (dst = embedLegacyLabel
+      declassMask := SeLe4n.Kernel.securityLabelMaskOf fun src dst =>
+        decide (src = embedSecurityLabel SecurityLabel.kernelTrusted) &&
+        decide (dst = embedSecurityLabel
           { confidentiality := .high, integrity := .untrusted }) }
 
 /-- §13.2 fixture — the deny-all control deployment: the same labelers (and the
@@ -11308,7 +11308,7 @@ caller's hop. -/
 private def deniedSignalDispatchOutcome :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi declassifyDenyAllLabeling c1
-    SyscallId.declassifySignal 2
+    OperationId.declassifySignal 2
     (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0x5C 0 0 0 0 0 0 0 0
     seamBoundaryState
 
@@ -11317,7 +11317,7 @@ caller's hop: it delivers to the waiter at the notification's label. -/
 private def admittedSignalDispatchOutcome :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi signalSeamLabeling c1
-    SyscallId.declassifySignal 2
+    OperationId.declassifySignal 2
     (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0x5C 0 0 0 0 0 0 0 0
     seamBoundaryState
 
@@ -11333,7 +11333,7 @@ private def taggedSeamState : SystemState :=
 private def taggedSignalDispatchOutcome :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi signalSeamLabeling c1
-    SyscallId.declassifySignal 2
+    OperationId.declassifySignal 2
     (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0x5C 0 0 0 0 0 0 0 0
     taggedSeamState
 
@@ -11345,7 +11345,7 @@ rather than a resolution failure. -/
 private def deniedDeclassifyDispatchOutcome :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi declassifyDenyAllLabeling c1
-    SyscallId.declassify 2
+    OperationId.declassify 2
     (({ length := 0, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64) 0 0 0 0 0 0 0 0 0
     (SeLe4n.Testing.withSenderCapAddrs seamBoundaryState highCurrent #[SeLe4n.CPtr.ofNat 3])
 
@@ -11371,7 +11371,7 @@ private def runDeclassifyingSeamBoundaryChecks : IO Unit := do
          (match committed.declassificationRefusals.recent.get
              seamBoundaryState.declassificationRefusals.nextSlot with
           | some r =>
-              decide (r.syscall = SyscallId.declassifySignal) &&
+              decide (r.operation = OperationId.declassifySignal) &&
               decide (r.reason = KernelError.declassificationDenied) &&
               decide (r.refusedReceiver = none) &&
               decide (r.requestedTarget = SeLe4n.CPtr.ofNat 2) &&
@@ -11385,7 +11385,7 @@ private def runDeclassifyingSeamBoundaryChecks : IO Unit := do
          (match committed.declassificationRefusals.recent.get
              seamBoundaryState.declassificationRefusals.nextSlot with
           | some r =>
-              decide (r.syscall = SyscallId.declassify) &&
+              decide (r.operation = OperationId.declassify) &&
               decide (r.reason = KernelError.declassificationDenied) &&
               decide (r.refusedReceiver = none)
           | none => false)
@@ -11418,7 +11418,7 @@ private def runDeclassifyingSeamBoundaryChecks : IO Unit := do
   assertBool "the seam's classification admits exactly the two declassifying syscalls"
     (decide (refusalSeamClass .declassify = .records) &&
      decide (refusalSeamClass .declassifySignal = .records) &&
-     decide ((SyscallId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
+     decide ((OperationId.all.filter (fun s => refusalSeamClass s == .records)).length = 2))
 
 /-- §13.3 — the reader-side golden trace: the cliff acceptance scenario and the
 seam's boundary coverage, as counts and verdicts.  Every value is produced by
@@ -11431,7 +11431,7 @@ filled={match cliffFilledOutcome with
   | none => "fill-failed"} \
 atCapacityRefusal={match cliffFilledOutcome with
   | some st =>
-      match declassifyObjectFromCore (liftLegacyContext auditMonitorLabeling)
+      match declassifyObjectFromCore (liftLabelingContext auditMonitorLabeling)
           auditMonitorLabeling.declassificationPolicy c1 lowNotification st with
       | .error e => toString (SeLe4n.Model.KernelError.toDiscriminant e)
       | .ok _ => "unexpected-ok"
@@ -11507,7 +11507,7 @@ declassifyReason={match deniedDeclassifyDispatchOutcome with
       | some r => toString (SeLe4n.Model.KernelError.toDiscriminant r.reason)
       | none => "no-record"
   | .error _ => "dispatch-failed"} \
-recordingSyscalls={(SyscallId.all.filter (fun s => refusalSeamClass s == .records)).length}" ]
+recordingSyscalls={(OperationId.all.filter (fun s => refusalSeamClass s == .records)).length}" ]
 
 private def declassificationReaderFixturePath : String :=
   "tests/fixtures/declassification_reader.expected"
@@ -11841,7 +11841,7 @@ declassification, causal provenance and the acceptance scenarios"
   runDeclassifyRunChecks
   runDeclassifyRenderingChecks
   runDeclassifyChainTopologyChecks
-  runFaithfulLegacyLiftChecks
+  runFaithfulLabelingLiftChecks
   runDeclassTraceFixtureCheck
   runEndpointPolicyGateChecks
   runFineLockInvisibilityChecks

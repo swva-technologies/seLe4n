@@ -790,13 +790,13 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
 
 /-- **The hand-off refuses as `handoffRefusal?` reads**, on any state whose
 reads are those the per-core receive left. -/
-theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId)
     {st st' : SystemState} {dq : SeLe4n.ThreadId} {sgi : Option (Concurrency.CoreId × Concurrency.SgiKind)}
-    (h : endpointReceiveDualOnCore endpointId receiver replyId c st = (st', .ok (dq, sgi)))
+    (h : endpointReceiveOnCore endpointId receiver replyId c st = (st', .ok (dq, sgi)))
     {sF : SystemState} (hF : handoffReadsKept sF st') :
     receiveRendezvousDonationRefusal? sF receiver dq = handoffRefusal? endpointId receiver replyId st := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   unfold handoffRefusal?
   cases hE : st.getEndpoint? endpointId with
   | none => rw [hE] at h; dsimp only at h; split at h <;> cases h

@@ -6,7 +6,7 @@
 
 use sele4n_abi::args::cspace::*;
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{AccessRights, Badge, CPtr, KernelResult, Slot, SyscallId};
+use sele4n_types::{AccessRights, Badge, CPtr, KernelResult, OperationId, Slot};
 
 /// Mint a badged capability from the slot `slots` names in `src_root`'s
 /// CNode into the empty slot it names in `cnode_cap`'s CNode (seL4's
@@ -40,7 +40,7 @@ pub fn cspace_mint(
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(6, 1, 0),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::CSpaceMint,
+        operation: OperationId::CSpaceMint,
         reply_cap: CPtr::NULL,
     })
 }
@@ -69,7 +69,7 @@ pub fn cspace_copy(
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(5, 1, 0),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::CSpaceCopy,
+        operation: OperationId::CSpaceCopy,
         reply_cap: CPtr::NULL,
     })
 }
@@ -92,7 +92,7 @@ pub fn cspace_move(
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(4, 1, 0),
         msg_regs: slots.encode(),
-        syscall_id: SyscallId::CSpaceMove,
+        operation: OperationId::CSpaceMove,
         reply_cap: CPtr::NULL,
     })
 }
@@ -118,7 +118,7 @@ pub fn cspace_delete(cnode_cap: CPtr, target_slot: Slot) -> KernelResult<Syscall
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(1, 0, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::CSpaceDelete,
+        operation: OperationId::CSpaceDelete,
         reply_cap: CPtr::NULL,
     })
 }
@@ -144,7 +144,7 @@ pub fn cspace_revoke(cnode_cap: CPtr, target_slot: Slot) -> KernelResult<Syscall
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(1, 0, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::CspaceRevoke,
+        operation: OperationId::CspaceRevoke,
         reply_cap: CPtr::NULL,
     })
 }
@@ -171,7 +171,7 @@ pub fn mint_reply_cap(
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(2, 0, 0),
         msg_regs: [encoded[0], encoded[1], 0, 0],
-        syscall_id: SyscallId::MintReplyCap,
+        operation: OperationId::MintReplyCap,
         reply_cap: CPtr::NULL,
     })
 }
@@ -193,7 +193,7 @@ pub fn cnode_slot_occupied(cnode_cap: CPtr, target_slot: Slot) -> KernelResult<b
         cap_addr: cnode_cap,
         msg_info: MessageInfo::new_const(1, 0, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::CNodeSlotOccupied,
+        operation: OperationId::CNodeSlotOccupied,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.msg_regs[0] != 0)

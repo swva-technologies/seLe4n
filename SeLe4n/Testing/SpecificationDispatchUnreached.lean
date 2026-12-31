@@ -65,9 +65,9 @@ specification succeeds by `endpointReceiveTakeG_of_ok`) and read the leg's
 refusal first (`replyRecvReceiveLegRefusal?`), so no kernel entry runs any of
 these, and each is noncomputable, so none has compiled code to run. -/
 def receiveSpecifications : Array Name :=
-  #[`SeLe4n.Kernel.endpointReceiveDualOnCore,
-    `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore,
-    `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode,
+  #[`SeLe4n.Kernel.endpointReceiveOnCore,
+    `SeLe4n.Kernel.endpointReceiveWithCapsOnCore,
+    `SeLe4n.Kernel.endpointReceiveWithCapsOnCoreCode,
     `SeLe4n.Kernel.applyReceiveRendezvousDonation,
     `SeLe4n.Kernel.applyRendezvousCallDonation,
     `SeLe4n.Kernel.replyRecvAnsweringReceiveLegR,
@@ -149,14 +149,14 @@ def entries (env : Environment) : Array Name := Id.run do
 
 open SeLe4n.Kernel SeLe4n.Model in
 /-- Reaches the specification dispatch through `witnessHelper`. -/
-noncomputable def witnessHelper (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (xc : Nat)
+noncomputable def witnessHelper (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (core : Concurrency.CoreId) (cap : Capability) (st : SystemState) :
     Except KernelError (Unit × SystemState) :=
   dispatchInvocationBy ctx sid capAddr xc layout regs tid core cap st
 
 open SeLe4n.Kernel SeLe4n.Model in
-noncomputable def witnessReaches (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (xc : Nat)
+noncomputable def witnessReaches (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (core : Concurrency.CoreId) (cap : Capability) (st : SystemState) : Bool :=
   match witnessHelper ctx sid capAddr xc layout regs tid core cap st with
@@ -165,7 +165,7 @@ noncomputable def witnessReaches (ctx : LabelingContext) (sid : SyscallId) (capA
 
 open SeLe4n.Kernel SeLe4n.Model in
 /-- Reaches none: the refusal-carrying arm the compiled entry runs. -/
-def witnessAvoids (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (xc : Nat)
+def witnessAvoids (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr) (xc : Nat)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (core : Concurrency.CoreId) (cap : Capability) (st : SystemState) : Bool :=
   match dispatchInvocationByR ctx sid capAddr xc layout regs tid core cap st with

@@ -2191,7 +2191,7 @@ end UntypedChild
 /-- Typed syscall identifier covering the modeled syscall set.
     Maps to the syscall number register value (x7 on ARM64).
     Each variant corresponds to exactly one kernel API entry point. -/
-inductive SyscallId where
+inductive OperationId where
   | send
   | receive
   | call
@@ -2309,15 +2309,15 @@ inductive SyscallId where
                            -- holds a capability (a seLe4n extension)
 deriving DecidableEq
 
-/- The kernel compares `SyscallId`s: the derived index comparison is inlined at each
+/- The kernel compares `OperationId`s: the derived index comparison is inlined at each
 use, so none is compiled on its own. -/
-attribute [inline] instDecidableEqSyscallId
+attribute [inline] instDecidableEqOperationId
 
-/-- `SyscallId`'s default, for proofs only: no kernel code asks for one, so it
+/-- `OperationId`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
-noncomputable instance : Inhabited SyscallId := ⟨.send⟩
+noncomputable instance : Inhabited OperationId := ⟨.send⟩
 
-namespace SyscallId
+namespace OperationId
 
 /-- **The operation's internal code.**  WS-SX SX7.1: no register holds it.  The
     syscall number register holds one of seL4-MCS's eleven syscalls
@@ -2325,7 +2325,7 @@ namespace SyscallId
     invoked capability's type and the message label (`Syscall.selectOperation`),
     as seL4's `handleInvocation`, `decodeInvocation` and `handleRecv` do.  The
     code is what the entry's router branches on.  Injective. -/
-@[inline] def toNat : SyscallId → Nat
+@[inline] def toNat : OperationId → Nat
   | .send            => 0
   | .receive         => 1
   | .call            => 2
@@ -2405,7 +2405,7 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
 
 /-- Decode a natural number to a syscall identifier.
     Returns `none` for values outside the modeled set. -/
-@[inline] def ofNat? : Nat → Option SyscallId
+@[inline] def ofNat? : Nat → Option OperationId
   | 0  => some .send
   | 1  => some .receive
   | 2  => some .call
@@ -2467,11 +2467,11 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 64 => some .cnodeSlotOccupied
   | _  => none
 
-/-- AC4-D/IF-01: Exhaustive list of all SyscallId variants. Used by the enforcement
+/-- AC4-D/IF-01: Exhaustive list of all OperationId variants. Used by the enforcement
     boundary completeness witness to ensure every syscall is classified. The
     `all_length` theorem provides a compile-time check that this list stays in
     sync with the `count` constant. -/
-noncomputable def all : List SyscallId :=
+noncomputable def all : List OperationId :=
   [ .send, .receive, .call, .reply
   , .cspaceMint, .cspaceCopy, .cspaceMove, .cspaceDelete
   , .vspaceMap, .vspaceUnmap
@@ -2497,12 +2497,12 @@ noncomputable def all : List SyscallId :=
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
 theorem all_length : all.length = count := by rfl
 
-/-- AC4-D: Every SyscallId is a member of `all`. -/
-theorem all_complete (s : SyscallId) : s ∈ all := by
+/-- AC4-D: Every OperationId is a member of `all`. -/
+theorem all_complete (s : OperationId) : s ∈ all := by
   cases s <;> decide
 
-/-- Round-trip: encoding then decoding a SyscallId recovers the original. -/
-theorem ofNat_toNat (s : SyscallId) : SyscallId.ofNat? s.toNat = some s := by
+/-- Round-trip: encoding then decoding a OperationId recovers the original. -/
+theorem ofNat_toNat (s : OperationId) : OperationId.ofNat? s.toNat = some s := by
   cases s <;> rfl
 
 /-- Round-trip: decoding then encoding preserves the numeric value.
@@ -2511,10 +2511,10 @@ S4-I: This proof uses a uniform `match`/`simp`/`subst` pattern for each of
 the modeled syscall variants plus a wildcard case. The `cases s <;> rfl` approach
 used for `ofNat_toNat` is not applicable here because the hypothesis is on `n`
 (a `Nat`) rather than on a finite inductive type. A `decide`-based approach
-would require `BEq`/`DecidableEq` on the `Option SyscallId × Nat` pair and
+would require `BEq`/`DecidableEq` on the `Option OperationId × Nat` pair and
 scales poorly for larger enums. The current explicit case enumeration is the
 most robust approach for Lean 4's pattern matching. -/
-theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) :
+theorem toNat_ofNat {n : Nat} {s : OperationId} (h : OperationId.ofNat? n = some s) :
     s.toNat = n := by
   revert s
   match n with
@@ -2530,7 +2530,7 @@ theorem toNat_ofNat {n : Nat} {s : SyscallId} (h : SyscallId.ofNat? n = some s) 
   | n + 65 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
-theorem toNat_injective {a b : SyscallId} (h : a.toNat = b.toNat) : a = b := by
+theorem toNat_injective {a b : OperationId} (h : a.toNat = b.toNat) : a = b := by
   have ha := ofNat_toNat a
   have hb := ofNat_toNat b
   rw [h] at ha
@@ -2555,7 +2555,7 @@ theorem ofNat?_isSome_iff (n : Nat) :
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
 
-end SyscallId
+end OperationId
 
 /-- **seL4-MCS's eleven syscalls** (`libsel4/include/api/syscall.xml`, the
 `api-mcs` set, in its order).  WS-SX SX7.2: the syscall number register (`x7`)
@@ -2802,7 +2802,7 @@ invocation writes nothing. -/
   SeLe4n.readRegWord t.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg ==
     SeLe4n.Model.Syscall.call.word
 
-namespace SyscallId
+namespace OperationId
 
 /-- **The invocation label of an operation**, seL4's generated
 `invocation_label` for aarch64 with MCS and SMP (no hardware debug API, no
@@ -2816,7 +2816,7 @@ operations (WS-VZ VZ2), so the untyped description and the slot query take
 91 and 92 (WS-SX SX77.2).  The VSpace map is invoked on the frame
 capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
-noncomputable def label? : SyscallId → Option Nat
+noncomputable def label? : OperationId → Option Nat
   | .untypedRetype => some 1
   | .tcbReadRegisters => some 2
   | .tcbWriteRegisters => some 3
@@ -2872,11 +2872,11 @@ noncomputable def label? : SyscallId → Option Nat
   | .replyRecv | .yield => none
 
 /-- **The syscall a user issues an operation with**, as libsel4's stubs do
-(the Rust mirror is `sele4n_types::SyscallId::syscall`): a labelled
+(the Rust mirror is `sele4n_types::OperationId::syscall`): a labelled
 invocation is a `Call`, its result and its error coming back; a send, a
 signal and a reply through a reply capability are a `Send`; a wait is a
 `Wait`, a receive a `Recv`. -/
-noncomputable def syscall : SyscallId → Syscall
+noncomputable def syscall : OperationId → Syscall
   | .send | .reply | .notificationSignal => .send
   | .receive => .recv
   | .notificationWait => .wait
@@ -2887,13 +2887,13 @@ noncomputable def syscall : SyscallId → Syscall
 /-- The message-info word an operation is issued with: `msgInfo` with the
 operation's label in seL4's label field (bits 12 and up), or unchanged for the
 operations no label selects. -/
-noncomputable def msgInfoWithLabel (sid : SyscallId) (msgInfo : UInt64) : UInt64 :=
+noncomputable def msgInfoWithLabel (sid : OperationId) (msgInfo : UInt64) : UInt64 :=
   match sid.label? with
   | some l => (msgInfo &&& (0xFFF : UInt64)) ||| (l.toUInt64 <<< (12 : UInt64))
   | none => msgInfo
 
 /-- The operation an invocation label names, `label?`'s inverse. -/
-def ofLabel? : Nat → Option SyscallId
+def ofLabel? : Nat → Option OperationId
   | 1 => some .untypedRetype
   | 2 => some .tcbReadRegisters
   | 3 => some .tcbWriteRegisters
@@ -2948,16 +2948,16 @@ def ofLabel? : Nat → Option SyscallId
   | _ => none
 
 /-- The label round trip. -/
-theorem ofLabel?_label? {sid : SyscallId} {l : Nat} (h : sid.label? = some l) :
+theorem ofLabel?_label? {sid : OperationId} {l : Nat} (h : sid.label? = some l) :
     ofLabel? l = some sid := by
   cases sid <;> simp [label?] at h <;> subst h <;> rfl
 
-theorem label?_ofLabel? {l : Nat} {sid : SyscallId} (h : ofLabel? l = some sid) :
+theorem label?_ofLabel? {l : Nat} {sid : OperationId} (h : ofLabel? l = some sid) :
     sid.label? = some l := by
   unfold ofLabel? at h
   split at h <;> (try simp at h) <;> (subst h; rfl)
 
-end SyscallId
+end OperationId
 
 /-- Decoded message-info word layout, matching seL4's `seL4_MessageInfo_t`.
     Encodes the metadata carried in the message-info register (x1 on ARM64):
@@ -3144,7 +3144,7 @@ theorem encode_eq_arith (mi : MessageInfo) (hLen : mi.length < 128)
 /-- Round-trip: encoding then decoding a MessageInfo recovers the original,
     provided the fields satisfy the seL4 message-info bounds.
     This completes the round-trip proof surface for all three register decode
-    components (CPtr, SyscallId, and MessageInfo). -/
+    components (CPtr, OperationId, and MessageInfo). -/
 theorem encode_decode_roundtrip (mi : MessageInfo)
     (hLen : mi.length ≤ maxMessageRegisters)
     (hCaps : mi.extraCaps ≤ maxExtraCaps)
@@ -3180,7 +3180,7 @@ end MessageInfo
 structure SyscallDecodeResult where
   capAddr      : SeLe4n.CPtr
   msgInfo      : MessageInfo
-  syscallId    : SyscallId
+  operation    : OperationId
   msgRegs      : Array SeLe4n.RegValue := #[]
   /-- AK4-A.2 (R-ABI-C01): Number of message registers populated from inline
       GPRs (x2..x5 on ARM64 → 4). Both decoders

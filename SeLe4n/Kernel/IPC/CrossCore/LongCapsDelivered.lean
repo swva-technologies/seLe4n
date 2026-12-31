@@ -150,7 +150,7 @@ theorem ipcWordReadsAgree_receiveTransferCaps
 slots all read decodes** to the inline words and then those slots' words
 (`longMessageDecode`). -/
 theorem blockedSenderDecode_routedLong (st : SystemState) (tid : SeLe4n.ThreadId) (stcb : TCB)
-    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (hRf : stcb.registerContext = rf)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout rf)
       SeLe4n.arm64DefaultLayout rf 32 = .transferring sid capAddr mi)
@@ -166,7 +166,7 @@ theorem blockedSenderDecode_routedLong (st : SystemState) (tid : SeLe4n.ThreadId
 /-- **The request a routed long frame makes**: as a short one's
 (`senderFrameCapRequest_routed`), its overflow slots all reading. -/
 theorem senderFrameCapRequest_routedLong (st : SystemState) (tid : SeLe4n.ThreadId) (stcb : TCB)
-    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (g : Bool) (hRf : stcb.registerContext = rf)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout rf)
       SeLe4n.arm64DefaultLayout rf 32 = .transferring sid capAddr mi)
@@ -185,7 +185,7 @@ theorem senderFrameCapRequest_routedLong (st : SystemState) (tid : SeLe4n.Thread
 
 theorem sendCapRequest_routedLong (st : SystemState) (epId : SeLe4n.ObjId)
     (tid r : SeLe4n.ThreadId) (stcb : TCB) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr)
-    (mi : MessageInfo) (sid : SyscallId) (b : Option SeLe4n.Badge) (g gr : Bool)
+    (mi : MessageInfo) (sid : OperationId) (b : Option SeLe4n.Badge) (g gr : Bool)
     (hRecv : (st.getEndpoint? epId).bind (·.recvHead) = some r)
     (hS : st.getTcb? tid = some stcb) (hRf : stcb.registerContext = rf)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout rf)
@@ -203,7 +203,7 @@ theorem sendCapRequest_routedLong (st : SystemState) (epId : SeLe4n.ObjId)
 /-- **The message a routed long capability-carrying frame sends**: its inline
 words, then the words its IPC buffer holds (`longSendMessage`). -/
 theorem routedLongTransferringMessage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (hFrame : ∀ tcb, st.getTcb? tid = some tcb → tcb.registerContext = rf)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout rf)
       SeLe4n.arm64DefaultLayout rf 32 = .transferring sid capAddr mi)
@@ -540,7 +540,7 @@ all reading, asks for the capabilities its frame names under its grant right,
 and its message is its inline words and then the words its IPC buffer holds,
 under the badge its capability carried (`longSendMessage`). -/
 theorem blockedSender_of_routedLongTransferring (st : SystemState) (s : SeLe4n.ThreadId)
-    (sTcb : TCB) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (sTcb : TCB) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .transferring sid capAddr mi)

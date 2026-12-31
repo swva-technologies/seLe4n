@@ -9225,7 +9225,7 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
                 Ok(crate::svc_dispatch::SvcOutcome::Blocked) => {
                     halt_after_unrestored_block(frame);
                 }
-                Err(crate::svc_dispatch::DispatchError::InvalidSyscallId) => {
+                Err(crate::svc_dispatch::DispatchError::UnknownSyscall) => {
                     deliver_unknown_syscall(frame);
                 }
             }
@@ -9259,10 +9259,10 @@ pub enum SvcOutcome {
     Blocked,
     Faulted,
 }
-pub fn dispatch_svc(syscall_id: u32) -> Result<SvcOutcome, DispatchError> {
-    let sid = match SyscallId::from_u32(syscall_id) {
+pub fn dispatch_svc(syscall_num: u32) -> Result<SvcOutcome, DispatchError> {
+    let sid = match OperationId::from_u32(syscall_num) {
         Some(sid) => sid,
-        None => return Err(DispatchError::InvalidSyscallId),
+        None => return Err(DispatchError::UnknownSyscall),
     };
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
     let (tag, regs) = crate::kernel_entry::with_kernel_entry(core, || {
@@ -9279,10 +9279,10 @@ pub fn dispatch_svc(syscall_id: u32) -> Result<SvcOutcome, DispatchError> {
 }
 #[cfg(feature = "hw_target")]
 extern "C" {
-    fn lean_syscall_dispatch_cross_core(syscall_id: u32, msg_info: u64) -> u32;
+    fn lean_syscall_dispatch_cross_core(syscall_num: u32, msg_info: u64) -> u32;
 }
 #[cfg(not(feature = "hw_target"))]
-extern "C" fn lean_syscall_dispatch_cross_core(_syscall_id: u32, _msg_info: u64) -> u32 {
+extern "C" fn lean_syscall_dispatch_cross_core(_syscall_num: u32, _msg_info: u64) -> u32 {
     1
 }
 pub(crate) fn halt_syscall_before_lean_ready(core: usize, syscall_word: u64) -> ! {

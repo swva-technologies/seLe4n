@@ -1004,7 +1004,7 @@ and discharge the `≤ maxLockSetSize` goal. -/
 local macro "size_bound" : tactic =>
   `(tactic| (simp only [List.length_cons, List.length_nil]; omega))
 
--- The 25 per-transition size bounds (one per SyscallId variant).
+-- The 25 per-transition size bounds (one per OperationId variant).
 -- WS-RR RR7.7: stated over the capability-transfer destination too.  The
 -- footprint gained two outermost optionals (the receiver's CSpace root and the
 -- state-level lock the CDT write needs), so the bound is the three-extension

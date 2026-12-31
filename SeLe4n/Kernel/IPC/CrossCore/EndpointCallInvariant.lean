@@ -793,7 +793,7 @@ consumes them via import. -/
 
 -- ============================================================================
 -- WS-SM SM6.D / IPC de-threading D8: cross-core RECEIVE bundle establishers.
--- `endpointReceiveDualOnCore` mirrors the single-core `endpointReceiveDual` (the
+-- `endpointReceiveOnCore` mirrors the single-core `endpointReceive` (the
 -- Call-rendezvous leg is identical; the Send-rendezvous swaps `ensureRunnable` →
 -- the invisible off run-queue links `wakeThread`, and the block leg swaps `removeRunnable` →
 -- `removeRunnableOnCore`).  These reuse the single-core per-step lemmas + the

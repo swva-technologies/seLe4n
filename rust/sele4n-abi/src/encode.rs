@@ -12,14 +12,14 @@
 //!
 //! An operation is not a syscall (WS-SX SX7): an invocation is a `Call` on its
 //! capability with the operation's invocation label in the message-info word
-//! (`SyscallId::label`), and the kernel selects the operation from the
+//! (`OperationId::label`), and the kernel selects the operation from the
 //! syscall, the capability's type and the label.  The IPC operations carry the
 //! caller's own label, which the receiver reads.
 
 use crate::MessageInfo;
 #[cfg(test)]
 use sele4n_types::Syscall;
-use sele4n_types::{CPtr, SyscallId};
+use sele4n_types::{CPtr, OperationId};
 
 /// A syscall request, ready to be encoded into registers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -34,9 +34,9 @@ pub struct SyscallRequest {
     /// a `Recv` / `NBRecv` links a rendezvousing caller to and a `ReplyRecv`
     /// replies through.  [`CPtr::NULL`] for every syscall that reads none.
     pub reply_cap: CPtr,
-    /// The operation (→ x7 as its syscall's word, `SyscallId::syscall`, and,
-    /// for a labelled operation, its label in x1, `SyscallId::label`).
-    pub syscall_id: SyscallId,
+    /// The operation (→ x7 as its syscall's word, `OperationId::syscall`, and,
+    /// for a labelled operation, its label in x1, `OperationId::label`).
+    pub operation: OperationId,
 }
 
 /// Register array indices for the ARM64 ABI.
@@ -55,8 +55,8 @@ pub const REG_SYSCALL_NUM: usize = 7; // x7
 /// [`encode_syscall`] be infallible.
 const INVOCATION_LABELS_FIT: () = {
     let mut n = 0;
-    while n < SyscallId::ENCODING_BOUND {
-        if let Some(id) = SyscallId::from_u64(n) {
+    while n < OperationId::ENCODING_BOUND {
+        if let Some(id) = OperationId::from_u64(n) {
             if let Some(label) = id.label() {
                 assert!(
                     label <= crate::message_info::MAX_LABEL,
@@ -74,8 +74,8 @@ const INVOCATION_LABELS_FIT: () = {
 ///
 /// The reply capability is placed at index 6 (x6) and the syscall word at
 /// index 7 (x7): the word of
-/// the syscall the operation is issued by (`SyscallId::syscall`).  A labelled
-/// operation's label replaces the message info's (`SyscallId::label`); an IPC
+/// the syscall the operation is issued by (`OperationId::syscall`).  A labelled
+/// operation's label replaces the message info's (`OperationId::label`); an IPC
 /// operation keeps the caller's.
 ///
 /// Infallible: a [`MessageInfo`] is always in range, and every invocation
@@ -85,19 +85,19 @@ const INVOCATION_LABELS_FIT: () = {
 #[inline(always)]
 pub fn encode_syscall(req: &SyscallRequest) -> [u64; 8] {
     let () = INVOCATION_LABELS_FIT;
-    let msg_info = match req.syscall_id.label() {
+    let msg_info = match req.operation.label() {
         Some(label) => req.msg_info.with_label(label),
         None => req.msg_info,
     };
     [
-        req.cap_addr.raw(),              // x0: CPtr
-        msg_info.encode(),               // x1: MessageInfo
-        req.msg_regs[0],                 // x2: msg_reg[0]
-        req.msg_regs[1],                 // x3: msg_reg[1]
-        req.msg_regs[2],                 // x4: msg_reg[2]
-        req.msg_regs[3],                 // x5: msg_reg[3]
-        req.reply_cap.raw(),             // x6: the reply register
-        req.syscall_id.syscall().word(), // x7: seL4's syscall word
+        req.cap_addr.raw(),             // x0: CPtr
+        msg_info.encode(),              // x1: MessageInfo
+        req.msg_regs[0],                // x2: msg_reg[0]
+        req.msg_regs[1],                // x3: msg_reg[1]
+        req.msg_regs[2],                // x4: msg_reg[2]
+        req.msg_regs[3],                // x5: msg_reg[3]
+        req.reply_cap.raw(),            // x6: the reply register
+        req.operation.syscall().word(), // x7: seL4's syscall word
     ]
 }
 
@@ -111,7 +111,7 @@ mod tests {
             cap_addr: CPtr::from(100u64),
             msg_info: MessageInfo::new(2, 0, 0).unwrap(),
             msg_regs: [10, 20, 0, 0],
-            syscall_id: SyscallId::Send,
+            operation: OperationId::Send,
             reply_cap: CPtr::NULL,
         };
         let regs = encode_syscall(&req);
@@ -131,7 +131,7 @@ mod tests {
             // source root is extra capability 0.
             msg_info: MessageInfo::new(6, 1, 0).unwrap(),
             msg_regs: [1, 2, 3, 4],
-            syscall_id: SyscallId::CSpaceMint,
+            operation: OperationId::CSpaceMint,
             reply_cap: CPtr::NULL,
         };
         let regs = encode_syscall(&req);
@@ -149,16 +149,16 @@ mod tests {
             cap_addr: CPtr::from(1u64),
             msg_info: caller,
             msg_regs: [0; 4],
-            syscall_id: SyscallId::CSpaceMint,
+            operation: OperationId::CSpaceMint,
             reply_cap: CPtr::NULL,
         };
         let x1 = MessageInfo::decode(encode_syscall(&req)[1]).unwrap();
         assert_eq!(
             (x1.length(), x1.extra_caps(), x1.label()),
-            (5, 2, SyscallId::CSpaceMint.label().unwrap())
+            (5, 2, OperationId::CSpaceMint.label().unwrap())
         );
         assert_eq!(x1.caps_unwrapped(), 0);
-        req.syscall_id = SyscallId::Call;
+        req.operation = OperationId::Call;
         assert_eq!(encode_syscall(&req)[1], caller.encode());
     }
 }

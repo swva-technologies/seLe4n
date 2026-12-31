@@ -164,7 +164,7 @@ identity the projection layer classifies by exactly that domain
 (`capTargetObservable` redacts an object whose domain the observer's clearance
 does not admit).  A source-only filter therefore leaks: for a policy-authorized
 downgrade between **incomparable** labels — the `{low, trusted} →
-{high, untrusted}` pair `legacyLattice` makes expressible — a partial reader at
+{high, untrusted}` pair `securityLabelLattice` makes expressible — a partial reader at
 the source label would be handed the destination domain and the identity of an
 object its own projection redacts.  So visibility is the **conjunction**: the
 reader must be cleared to receive from the source *and* from the destination.
@@ -380,16 +380,16 @@ identity and all) was served to a reader whose projection redacts that very
 object. -/
 theorem incomparableDowngrade_hidden_from_source_reader :
     ∀ (e : DeclassificationEvent),
-      e.srcDomain = embedLegacyLabel { confidentiality := .low, integrity := .trusted } →
-      e.dstDomain = embedLegacyLabel { confidentiality := .high, integrity := .untrusted } →
-      (DomainFlowPolicy.legacyLattice.canFlow e.srcDomain
-          (embedLegacyLabel { confidentiality := .low, integrity := .trusted }) = true ∧
-       DomainFlowPolicy.legacyLattice.canFlow e.dstDomain
-          (embedLegacyLabel { confidentiality := .low, integrity := .trusted }) = false) ∧
-      ∀ (ctx : GenericLabelingContext), ctx.policy = DomainFlowPolicy.legacyLattice →
+      e.srcDomain = embedSecurityLabel { confidentiality := .low, integrity := .trusted } →
+      e.dstDomain = embedSecurityLabel { confidentiality := .high, integrity := .untrusted } →
+      (DomainFlowPolicy.securityLabelLattice.canFlow e.srcDomain
+          (embedSecurityLabel { confidentiality := .low, integrity := .trusted }) = true ∧
+       DomainFlowPolicy.securityLabelLattice.canFlow e.dstDomain
+          (embedSecurityLabel { confidentiality := .low, integrity := .trusted }) = false) ∧
+      ∀ (ctx : GenericLabelingContext), ctx.policy = DomainFlowPolicy.securityLabelLattice →
         ∀ log : DeclassificationAuditLog,
           e ∉ auditLogVisibleTo ctx
-            (embedLegacyLabel { confidentiality := .low, integrity := .trusted }) log := by
+            (embedSecurityLabel { confidentiality := .low, integrity := .trusted }) log := by
   intro e hSrc hDst
   refine ⟨⟨by rw [hSrc]; decide, by rw [hDst]; decide⟩, fun ctx hPolicy log => ?_⟩
   exact auditLogVisibleTo_hides_undominated_destination ctx _ log e
@@ -1005,7 +1005,7 @@ end AuditReadField
 exported through the chunk protocol.
 
 `originatingCore`, `syscall` and `reason` are **not** here: all three are
-structurally bounded (a `Fin numCores`, one of `SyscallId.count` variants, and
+structurally bounded (a `Fin numCores`, one of `OperationId.count` variants, and
 one of the `KernelError` discriminants), so they ride one word together
 (`AuditReadOp.refusalSlotTags`) exactly as the trail's core and trust bit do. -/
 inductive RefusalReadField where
@@ -1177,7 +1177,7 @@ noncomputable def AuditReadOp.readsStructure : AuditReadOp → ReadableStructure
 
 /-- WS-SM SM9.A.2: the totality anchor.  The *mechanism* is the definition
 itself — an exhaustive match with no wildcard; this theorem is the named surface
-for that fact, in the shape `syscallReturnShape_total` established. -/
+for that fact, in the shape `operationReturnShape_total` established. -/
 theorem auditReadOp_structure_total (op : AuditReadOp) :
     ∃ s, op.readsStructure = s := ⟨_, rfl⟩
 
@@ -1309,7 +1309,7 @@ theorem refusalTagSlots_bounds_core (c : CoreId) : c.val < refusalTagSlots := by
 /-- WS-SM SM9.B.10: a syscall id fits a tag slot — checked over the whole ABI
 rather than over the syscalls the seam records today, so SM9.C.8's second
 declassifying syscall needs no new bound. -/
-theorem refusalTagSlots_bounds_syscall (sid : SeLe4n.Model.SyscallId) :
+theorem refusalTagSlots_bounds_syscall (sid : SeLe4n.Model.OperationId) :
     sid.toNat < refusalTagSlots := by
   cases sid <;> decide
 
@@ -1326,15 +1326,15 @@ theorem refusalTagSlots_bounds_reason (e : KernelError) :
 /-- WS-SM SM9.B.10: a ring record's three bounded tags, packed into one word. -/
 @[inline] def refusalTagsWord (r : DeclassificationRefusal) : Nat :=
   r.originatingCore.val +
-    refusalTagSlots * (r.syscall.toNat + refusalTagSlots * r.reason.toDiscriminant)
+    refusalTagSlots * (r.operation.toNat + refusalTagSlots * r.reason.toDiscriminant)
 
 /-- WS-SM SM9.B.10: **the packing is lossless** — all three tags decode. -/
 theorem refusalTagsWord_roundtrip (r : DeclassificationRefusal) :
     refusalTagsWord r % refusalTagSlots = r.originatingCore.val ∧
-    refusalTagsWord r / refusalTagSlots % refusalTagSlots = r.syscall.toNat ∧
+    refusalTagsWord r / refusalTagSlots % refusalTagSlots = r.operation.toNat ∧
     refusalTagsWord r / refusalTagSlots / refusalTagSlots = r.reason.toDiscriminant := by
   have hCore := refusalTagSlots_bounds_core r.originatingCore
-  have hSid := refusalTagSlots_bounds_syscall r.syscall
+  have hSid := refusalTagSlots_bounds_syscall r.operation
   unfold refusalTagsWord refusalTagSlots at *
   refine ⟨by omega, by omega, by omega⟩
 
@@ -1358,7 +1358,7 @@ fields, so it is below `2^24` and the bound needs no premise. -/
 theorem refusalTagsWord_fits (r : DeclassificationRefusal) :
     refusalTagsWord r < 2 ^ 64 := by
   have hCore := refusalTagSlots_bounds_core r.originatingCore
-  have hSid := refusalTagSlots_bounds_syscall r.syscall
+  have hSid := refusalTagSlots_bounds_syscall r.operation
   have hReason := refusalTagSlots_bounds_reason r.reason
   unfold refusalTagsWord refusalTagSlots at *
   omega
@@ -2384,7 +2384,7 @@ configured monitor clearance dominates every domain the *labeling* can assign to
 a subject.
 
 Weaker than `auditMonitorClearanceIsTop` and, crucially, **satisfiable by the
-contexts the live path uses**: `liftLegacyContext` embeds the 2×2 lattice into
+contexts the live path uses**: `liftLabelingContext` embeds the 2×2 lattice into
 domains 0–3 with `{high, trusted}` above all four, but its policy denies flows
 from ids outside the embedding's image, so no domain is a top of the whole
 abstract space.
@@ -2497,11 +2497,11 @@ they cannot see.
 The obligation is not decidable for an arbitrary `GenericLabelingContext`
 (`threadDomainOf` quantifies over an unbounded `ThreadId` space).  But the
 **live path** never carries an arbitrary context: the dispatch arms run
-`liftLegacyContext ctx`, whose `threadDomainOf` is
-`embedLegacyLabel ∘ ctx.threadLabelOf` — every subject domain the live kernel
+`liftLabelingContext ctx`, whose `threadDomainOf` is
+`embedSecurityLabel ∘ ctx.threadLabelOf` — every subject domain the live kernel
 can ever assign is one of the **four** embedded labels
-(`liftLegacyContext_threadDomain_embedded`), and — PR #870 round 3 — so is
-every *object* domain (`liftLegacyContext_objectDomain_embedded`), which the
+(`liftLabelingContext_threadDomain_embedded`), and — PR #870 round 3 — so is
+every *object* domain (`liftLabelingContext_objectDomain_embedded`), which the
 visibility filter's destination conjunct made load-bearing.  Over four labels
 the obligation is a four-conjunct `Bool`, so the fix is the project's
 enforce-it-structurally pattern: the live arms consume
@@ -2519,7 +2519,7 @@ the guard closes it at the transition for **any** context. -/
 
 /-- WS-SM SM9.A.3 (PR #870 review): the four legacy security labels — the
 entire subject-label space of the live kernel. -/
-noncomputable def legacySubjectLabels : List SecurityLabel :=
+noncomputable def allSecurityLabels : List SecurityLabel :=
   [{ confidentiality := .low,  integrity := .untrusted },
    { confidentiality := .low,  integrity := .trusted },
    { confidentiality := .high, integrity := .untrusted },
@@ -2527,29 +2527,29 @@ noncomputable def legacySubjectLabels : List SecurityLabel :=
 
 /-- WS-SM SM9.A.3: the enumeration is complete — `cases` over the two
 two-valued fields. -/
-theorem mem_legacySubjectLabels (l : SecurityLabel) : l ∈ legacySubjectLabels := by
+theorem mem_allSecurityLabels (l : SecurityLabel) : l ∈ allSecurityLabels := by
   obtain ⟨c, i⟩ := l
   cases c <;> cases i <;> decide
 
 /-- WS-SM SM9.A.3: **every subject domain the live context can assign is an
 embedded legacy label.**  The range fact that makes the dominance obligation
 decidable on the live path. -/
-theorem liftLegacyContext_threadDomain_embedded (ctx : LabelingContext)
+theorem liftLabelingContext_threadDomain_embedded (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) :
-    ∃ l ∈ legacySubjectLabels,
-      (liftLegacyContext ctx).threadDomainOf tid = embedLegacyLabel l :=
-  ⟨ctx.threadLabelOf tid, mem_legacySubjectLabels _, rfl⟩
+    ∃ l ∈ allSecurityLabels,
+      (liftLabelingContext ctx).threadDomainOf tid = embedSecurityLabel l :=
+  ⟨ctx.threadLabelOf tid, mem_allSecurityLabels _, rfl⟩
 
 /-- WS-SM SM9.A.3 (PR #870 round 3): **every object domain the live context can
-assign is an embedded legacy label too** — `liftLegacyContext`'s
-`objectDomainOf` is `embedLegacyLabel ∘ objectLabelOf`, so the four-label
+assign is an embedded legacy label too** — `liftLabelingContext`'s
+`objectDomainOf` is `embedSecurityLabel ∘ objectLabelOf`, so the four-label
 validation covers the destination conjunct exactly as it covers the source
 one. -/
-theorem liftLegacyContext_objectDomain_embedded (ctx : LabelingContext)
+theorem liftLabelingContext_objectDomain_embedded (ctx : LabelingContext)
     (oid : SeLe4n.ObjId) :
-    ∃ l ∈ legacySubjectLabels,
-      (liftLegacyContext ctx).objectDomainOf oid = embedLegacyLabel l :=
-  ⟨ctx.objectLabelOf oid, mem_legacySubjectLabels _, rfl⟩
+    ∃ l ∈ allSecurityLabels,
+      (liftLabelingContext ctx).objectDomainOf oid = embedSecurityLabel l :=
+  ⟨ctx.objectLabelOf oid, mem_allSecurityLabels _, rfl⟩
 
 /-- WS-SM SM9.A.3 (PR #870 review, **the validated clearance**): the configured
 audit-monitor clearance, admitted only when it dominates every legacy subject
@@ -2564,8 +2564,8 @@ noncomputable def validatedAuditMonitorClearance (ctx : LabelingContext) : Optio
   match ctx.auditMonitorClearance with
   | none => none
   | some m =>
-      if legacySubjectLabels.all (fun l =>
-          DomainFlowPolicy.legacyLattice.canFlow (embedLegacyLabel l) m) then
+      if allSecurityLabels.all (fun l =>
+          DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel l) m) then
         some m
       else
         none
@@ -2585,7 +2585,7 @@ live configuration rather than an operator's promise. -/
 theorem validatedAuditMonitorClearance_dominates_subjects (ctx : LabelingContext)
     (m : SecurityDomain)
     (hVal : validatedAuditMonitorClearance ctx = some m) :
-    auditMonitorDominatesSubjects (liftLegacyContext ctx) (some m) := by
+    auditMonitorDominatesSubjects (liftLabelingContext ctx) (some m) := by
   unfold validatedAuditMonitorClearance at hVal
   split at hVal
   · exact absurd hVal (by simp)
@@ -2594,7 +2594,7 @@ theorem validatedAuditMonitorClearance_dominates_subjects (ctx : LabelingContext
     · rename_i hAll
       obtain rfl : m' = m := Option.some.inj hVal
       refine ⟨m', rfl, fun tid => ?_⟩
-      obtain ⟨l, hl, hEq⟩ := liftLegacyContext_threadDomain_embedded ctx tid
+      obtain ⟨l, hl, hEq⟩ := liftLabelingContext_threadDomain_embedded ctx tid
       rw [hEq]
       exact List.all_eq_true.mp hAll l hl
     · exact absurd hVal (by simp)
@@ -2606,7 +2606,7 @@ subject domains. -/
 theorem validatedAuditMonitorClearance_dominates_objects (ctx : LabelingContext)
     (m : SecurityDomain)
     (hVal : validatedAuditMonitorClearance ctx = some m) :
-    auditMonitorDominatesObjects (liftLegacyContext ctx) (some m) := by
+    auditMonitorDominatesObjects (liftLabelingContext ctx) (some m) := by
   unfold validatedAuditMonitorClearance at hVal
   split at hVal
   · exact absurd hVal (by simp)
@@ -2615,7 +2615,7 @@ theorem validatedAuditMonitorClearance_dominates_objects (ctx : LabelingContext)
     · rename_i hAll
       obtain rfl : m' = m := Option.some.inj hVal
       refine ⟨m', rfl, fun oid => ?_⟩
-      obtain ⟨l, hl, hEq⟩ := liftLegacyContext_objectDomain_embedded ctx oid
+      obtain ⟨l, hl, hEq⟩ := liftLabelingContext_objectDomain_embedded ctx oid
       rw [hEq]
       exact List.all_eq_true.mp hAll l hl
     · exact absurd hVal (by simp)
@@ -2623,20 +2623,20 @@ theorem validatedAuditMonitorClearance_dominates_objects (ctx : LabelingContext)
 /-- WS-SM SM9.A.3 (**the live-path visibility fact, unconditional**): under a
 validated clearance, a gate-passing caller sees **the whole trail** — every
 hypothesis of the dominance bridge discharged by construction: both dominance
-halves from validation, transitivity from `legacyLattice_wellFormed`, sources
+halves from validation, transitivity from `securityLabelLattice_wellFormed`, sources
 and destinations from the producer's own invariants. -/
 theorem auditDrain_validated_view_complete (ctx : LabelingContext)
     (m reader : SecurityDomain) (log : DeclassificationAuditLog)
     (hVal : validatedAuditMonitorClearance ctx = some m)
-    (hSources : auditTrailSourcesFromLabeling (liftLegacyContext ctx) log)
-    (hDests : auditTrailDestinationsFromLabeling (liftLegacyContext ctx) log)
-    (hActors : auditTrailActorsFromLabeling (liftLegacyContext ctx) log)
-    (hGate : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true) :
-    auditLogVisibleTo (liftLegacyContext ctx) reader log = log :=
-  auditDrain_requires_full_dominance_of_labeling (liftLegacyContext ctx) (some m) reader log
+    (hSources : auditTrailSourcesFromLabeling (liftLabelingContext ctx) log)
+    (hDests : auditTrailDestinationsFromLabeling (liftLabelingContext ctx) log)
+    (hActors : auditTrailActorsFromLabeling (liftLabelingContext ctx) log)
+    (hGate : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true) :
+    auditLogVisibleTo (liftLabelingContext ctx) reader log = log :=
+  auditDrain_requires_full_dominance_of_labeling (liftLabelingContext ctx) (some m) reader log
     (validatedAuditMonitorClearance_dominates_subjects ctx m hVal)
     (validatedAuditMonitorClearance_dominates_objects ctx m hVal)
-    DomainFlowPolicy.legacyLattice_wellFormed.2 hSources hDests hActors hGate
+    DomainFlowPolicy.securityLabelLattice_wellFormed.2 hSources hDests hActors hGate
 
 /-- WS-SM SM9.A.3 (PR #870 review, **the misconfiguration witness**): a
 deployment that names embedded `low` as its monitor clearance validates to
@@ -2648,7 +2648,7 @@ epoch, no global identities, no drain. -/
 theorem validatedAuditMonitorClearance_misconfigured_low (ctx : LabelingContext) :
     validatedAuditMonitorClearance
         { ctx with
-          auditMonitorClearance := some (embedLegacyLabel SecurityLabel.publicLabel) }
+          auditMonitorClearance := some (embedSecurityLabel SecurityLabel.publicLabel) }
       = none := rfl
 
 /-- WS-SM SM9.A.3 (PR #870 review, **the fail-closed closure at the arm's
@@ -2658,10 +2658,10 @@ and a misconfigured one validates to `none`. -/
 theorem misconfiguredDeployment_cannot_drain (ctx : LabelingContext)
     (c : CoreId) (count : Nat) (st : SystemState)
     (hMis : validatedAuditMonitorClearance ctx = none) :
-    auditDrainVisiblePrefix (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+    auditDrainVisiblePrefix (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
         c count st = .error .illegalAuthority := by
   rw [hMis]
-  exact auditDrain_unconfigured_denied (liftLegacyContext ctx) c count st
+  exact auditDrain_unconfigured_denied (liftLabelingContext ctx) c count st
 
 /-- WS-SM SM9.A.3 (**the timestamp discipline survives the drain**): removing
 `d` entries and advancing the epoch by `d` leaves a trail well-formed at its new
@@ -3188,7 +3188,7 @@ noncomputable def refusalWitnessRecord (d : SecurityDomain) : DeclassificationRe
   { originatingCore := bootCoreId
     subject := ⟨0⟩
     subjectDomain := d
-    syscall := .declassify
+    operation := .declassify
     reason := .declassificationDenied
     requestedTarget := SeLe4n.CPtr.ofNat 1
     refusedReceiver := none }
@@ -3309,7 +3309,7 @@ selects share the opcode rather than taking a register each, because
 operand register would buy nothing: the field space is four values and the
 opcode space is free.
 
-Fail-closed on an unrecognised opcode, exactly as `SyscallId.ofNat?` is: an ABI
+Fail-closed on an unrecognised opcode, exactly as `OperationId.ofNat?` is: an ABI
 the kernel does not understand is refused, never guessed at. -/
 
 /-- WS-SM SM9.A.10: decode an `.auditRead` operand triple. -/
@@ -3548,10 +3548,10 @@ the drain. -/
 theorem misconfiguredDeployment_cannot_read (ctx : LabelingContext)
     (c : CoreId) (op : AuditReadOp) (st : SystemState)
     (hMis : validatedAuditMonitorClearance ctx = none) :
-    auditReadFromCore (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+    auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
         c op st = .error .illegalAuthority := by
   rw [hMis]
-  exact auditRead_unconfigured_denied (liftLegacyContext ctx) c op st
+  exact auditRead_unconfigured_denied (liftLabelingContext ctx) c op st
 
 /-- WS-SM SM9.A.10: an idle core cannot read the trail — there is no subject
 whose clearance would select a view, so the operation fails closed and the state
@@ -3734,24 +3734,24 @@ lattice's transitivity. -/
 theorem auditReadFromCore_observer_dominates_subjects (ctx : LabelingContext)
     (c : CoreId) (op : AuditReadOp) (st : SystemState) (w : Nat) (st' : SystemState)
     (reader : SecurityDomain)
-    (hReader : auditReaderDomain (liftLegacyContext ctx) st c = some reader)
-    (hStep : auditReadFromCore (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+    (hReader : auditReaderDomain (liftLabelingContext ctx) st c = some reader)
+    (hStep : auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
       c op st = .ok (w, st')) :
     ∀ tid : SeLe4n.ThreadId,
-      (liftLegacyContext ctx).policy.canFlow
-        ((liftLegacyContext ctx).threadDomainOf tid) reader = true := by
+      (liftLabelingContext ctx).policy.canFlow
+        ((liftLabelingContext ctx).threadDomainOf tid) reader = true := by
   cases hVal : validatedAuditMonitorClearance ctx with
   | none =>
       rw [hVal] at hStep
-      exact absurd (auditRead_unconfigured_denied (liftLegacyContext ctx) c op st ▸ hStep)
+      exact absurd (auditRead_unconfigured_denied (liftLabelingContext ctx) c op st ▸ hStep)
         (by simp)
   | some m =>
       rw [hVal] at hStep
-      have hMon := auditReadFromCore_ok_is_monitor (liftLegacyContext ctx) (some m) c op st
+      have hMon := auditReadFromCore_ok_is_monitor (liftLabelingContext ctx) (some m) c op st
         w st' reader hReader hStep
-      exact auditMonitorAuthorized_dominates_subjects (liftLegacyContext ctx) (some m) reader
+      exact auditMonitorAuthorized_dominates_subjects (liftLabelingContext ctx) (some m) reader
         (validatedAuditMonitorClearance_dominates_subjects ctx m hVal)
-        DomainFlowPolicy.legacyLattice_wellFormed.2 hMon
+        DomainFlowPolicy.securityLabelLattice_wellFormed.2 hMon
 
 /-- WS-SM SM9.A.5 (**the bracket, at the words the caller actually holds**): a
 monitor that reads `status` twice through the live entry point and observes the

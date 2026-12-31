@@ -196,29 +196,29 @@ theorem cleanupNoStaleSchedRef_smp_of_singleCore_and_idle {st : SystemState}
 
 -- §3.1  IPC operations preserve `ipcSchedulerContractPredicates_smp`.
 
-theorem endpointSendDual_preserves_ipcSchedulerContractPredicates_smp
+theorem endpointSend_preserves_ipcSchedulerContractPredicates_smp
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hPre : ipcSchedulerContractPredicates_smp st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st'))
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st'))
     (hNonBootIdle : ∀ c, c ≠ bootCoreId → (st'.scheduler.runQueueOnCore c).toList = []) :
     ipcSchedulerContractPredicates_smp st' :=
   ipcSchedulerContractPredicates_smp_of_singleCore_and_idle
-    (endpointSendDual_preserves_ipcSchedulerContractPredicates st st' endpointId sender payload
+    (endpointSend_preserves_ipcSchedulerContractPredicates st st' endpointId sender payload
       (ipcSchedulerContractPredicates_smp_to_singleCore st hPre) hObjInv hStep)
     hNonBootIdle
 
-theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates_smp
+theorem endpointReceive_preserves_ipcSchedulerContractPredicates_smp
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver senderId : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (hPre : ipcSchedulerContractPredicates_smp st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st'))
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st'))
     (hNonBootIdle : ∀ c, c ≠ bootCoreId → (st'.scheduler.runQueueOnCore c).toList = []) :
     ipcSchedulerContractPredicates_smp st' :=
   ipcSchedulerContractPredicates_smp_of_singleCore_and_idle
-    (endpointReceiveDual_preserves_ipcSchedulerContractPredicates st st' endpointId receiver
+    (endpointReceive_preserves_ipcSchedulerContractPredicates st st' endpointId receiver
       senderId replyId (ipcSchedulerContractPredicates_smp_to_singleCore st hPre) hObjInv hStep)
     hNonBootIdle
 

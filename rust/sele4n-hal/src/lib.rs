@@ -169,10 +169,10 @@
 //             PSCI CPU_ON for AN9-J SMP bring-up).
 // - R-HAL-L13 TLB maintenance granularity: AG6-E/G already emits DSB
 //             ISH + ISB after TLBI. No tightening needed.
-// - R-HAL-L14 SVC `_syscall_id` FFI wiring: CLOSED at AN9-F
+// - R-HAL-L14 SVC `_syscall_num` FFI wiring: CLOSED at AN9-F
 //             (DEF-R-HAL-L14).  The new `svc_dispatch` module owns
 //             typed argument marshalling (`SyscallArgs`,
-//             `SyscallId`, `dispatch_svc`); `trap.rs::handle_svc`
+//             `OperationId`, `dispatch_svc`); `trap.rs::handle_svc`
 //             routes through it instead of the previous
 //             NotImplemented stub.
 // - R-HAL-L15 MPIDR mask: handled by AK5-I.

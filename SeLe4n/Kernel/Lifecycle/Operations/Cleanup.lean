@@ -10,7 +10,7 @@
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.IPC.Operations
 import SeLe4n.Model.TableReferences
-import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.RemoveInPlace
 -- `v0.35.164`: the per-core donation-cancellation arms live here now (they were
 -- in `IPC/CrossCore/Cancellation.lean`, which the destroy path cannot import),
 -- and the `.donated` arm's replenishment migration is the scheduler's
@@ -26,7 +26,7 @@ import SeLe4n.Kernel.SchedContext.Operations
 /-!
 AN4-G.5 (LIF-M05) child module extracted from
 `SeLe4n.Kernel.Lifecycle.Operations`. Contains the cleanup-primitive
-defs (`lifecycleRetypeAuthority`, `removeThreadFromQueue`,
+defs (`untypedRetypeAuthority`, `removeThreadFromQueue`,
 `spliceOutMidQueueNode`, `removeFromEndpointWaitQueue`,
 `removeFromNotificationWaitQueue`,
 `cleanupTcbReferences`, and since `v0.35.164` the per-core
@@ -49,24 +49,24 @@ target the untyped directly.
 **WS-SX SX44**: no right is asked of it.  seL4's `decodeUntypedInvocation`
 (`src/object/untyped.c`) checks no right of the untyped capability (seL4's
 untyped capability carries none), so holding a capability to the untyped is the
-authority to carve from it, and `syscallRequiredRight .untypedRetype` is
+authority to carve from it, and `operationRequiredRight .untypedRetype` is
 `none`.  Until v0.37.74 both this check and the dispatch
 gate asked `.retype`. -/
-noncomputable def lifecycleRetypeAuthority (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
+noncomputable def untypedRetypeAuthority (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
   decide (cap.target = .object target)
 
-/-- WS-ZA ZA5.4: `lifecycleRetypeAuthority` as compiled: the target is matched
+/-- WS-ZA ZA5.4: `untypedRetypeAuthority` as compiled: the target is matched
 and its id compared as a word, so no `.object target` is built for the
 comparison. -/
-@[inline] def lifecycleRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
+@[inline] def untypedRetypeAuthorityImpl (cap : Capability) (target : SeLe4n.ObjId) : Bool :=
   match cap.target with
   | .object o => o.word == target.word
   | _ => false
 
-@[csimp] theorem lifecycleRetypeAuthority_eq_impl :
-    @lifecycleRetypeAuthority = @lifecycleRetypeAuthorityImpl := by
+@[csimp] theorem untypedRetypeAuthority_eq_impl :
+    @untypedRetypeAuthority = @untypedRetypeAuthorityImpl := by
   funext cap target
-  unfold lifecycleRetypeAuthority lifecycleRetypeAuthorityImpl
+  unfold untypedRetypeAuthority untypedRetypeAuthorityImpl
   cases cap.target with
   | object o =>
     cases o with
@@ -77,9 +77,9 @@ comparison. -/
 /-- A capability is authority to retype the untyped it names: the check asks
 nothing more, as seL4's `decodeUntypedInvocation` asks no right of the
 capability (WS-SX SX44). -/
-theorem lifecycleRetypeAuthority_of_target {cap : Capability} {target : SeLe4n.ObjId}
-    (h : cap.target = .object target) : lifecycleRetypeAuthority cap target = true := by
-  unfold lifecycleRetypeAuthority; simp [h]
+theorem untypedRetypeAuthority_of_target {cap : Capability} {target : SeLe4n.ObjId}
+    (h : cap.target = .object target) : untypedRetypeAuthority cap target = true := by
+  unfold untypedRetypeAuthority; simp [h]
 
 /-- **WS-SM SM8.B (PR #861 review round 39): is this thread the current thread
 of some core?**

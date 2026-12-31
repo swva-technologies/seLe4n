@@ -488,7 +488,7 @@ end DeclassificationPolicy
 namespace SecurityLabel
 
 /-- A label's code: its point of the 2×2 lattice as two bits, confidentiality
-high and integrity low — the numbering `embedLegacyLabel` gives the four
+high and integrity low — the numbering `embedSecurityLabel` gives the four
 domains. -/
 def code (l : SecurityLabel) : UInt8 :=
   match l.confidentiality, l.integrity with
@@ -685,16 +685,16 @@ end LabelMap
 
 /-- Whether a mask admits `a → b` over the four legacy domains (bit
 `4 * a + b` of its low sixteen); no other domain is admitted. -/
-noncomputable def legacyMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
+noncomputable def securityLabelMaskAllows (mask : UInt64) (a b : SecurityDomain) : Bool :=
   decide (a.word < 4) && decide (b.word < 4) &&
     ((mask >>> (a.word * 4 + b.word)) &&& 1) == 1
 
 /-- The empty mask admits nothing. -/
-@[simp] theorem legacyMaskAllows_zero (a b : SecurityDomain) : legacyMaskAllows 0 a b = false := by
-  simp [legacyMaskAllows]
+@[simp] theorem securityLabelMaskAllows_zero (a b : SecurityDomain) : securityLabelMaskAllows 0 a b = false := by
+  simp [securityLabelMaskAllows]
 
 /-- A domain relation's mask over the four legacy domains. -/
-noncomputable def legacyMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
+noncomputable def securityLabelMaskOf (r : SecurityDomain → SecurityDomain → Bool) : UInt64 :=
   (List.range 16).foldl
     (fun m k => if r (.ofNat (k / 4)) (.ofNat (k % 4)) then m ||| ((1 : UInt64) <<< k.toUInt64) else m) 0
 
@@ -785,7 +785,7 @@ tables hold it, else the mask past the tables, so no number is formed. -/
 the flows its mask admits. -/
 noncomputable def endpointPolicy (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : Option DomainFlowPolicy :=
   let m := p.maskAt oid
-  if m == 0xFFFF then none else some ⟨legacyMaskAllows m⟩
+  if m == 0xFFFF then none else some ⟨securityLabelMaskAllows m⟩
 
 /-- No endpoint carries an override. -/
 def noOverride : EndpointFlowPolicy :=
@@ -794,7 +794,7 @@ def noOverride : EndpointFlowPolicy :=
 /-- The mask of an optional override (`0xFFFF` for none). -/
 noncomputable def maskOf : Option DomainFlowPolicy → UInt64
   | none => 0xFFFF
-  | some q => legacyMaskOf q.canFlow
+  | some q => securityLabelMaskOf q.canFlow
 
 /-- Every endpoint carries the same override. -/
 noncomputable def uniform (q : Option DomainFlowPolicy) : EndpointFlowPolicy :=
@@ -879,7 +879,7 @@ structure LabelingContext where
       until an operator configures one.
 
       The policy is stated over `SecurityDomain`; the live gates carry
-      `SecurityLabel`s, and the total embedding `embedLegacyLabel` bridges them —
+      `SecurityLabel`s, and the total embedding `embedSecurityLabel` bridges them —
       so an override is written against domains 0–3, one per point of the legacy
       2×2 lattice. -/
   endpointPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
@@ -893,7 +893,7 @@ structure LabelingContext where
       every call (`declassificationDecision_default_denies`).
 
       Stated over `SecurityDomain`, like `endpointPolicy`, and reached from the
-      live path through `liftLegacyContext` — so a policy is written against
+      live path through `liftLabelingContext` — so a policy is written against
       domains 0–3, one per point of the legacy 2×2 lattice.
 
       Held as data: the 16-bit mask of the legacy pairs it admits (bit
@@ -925,7 +925,7 @@ structure LabelingContext where
       know about.
 
       Stated over `SecurityDomain`, like the two policy fields above, and
-      reached from the live path through `liftLegacyContext`. -/
+      reached from the live path through `liftLabelingContext`. -/
   auditMonitorClearance : Option SecurityDomain := none
   /-- WS-RR RR5.4: the deployment's **declared domain-separation witness** — two
       admissible thread ids (`separationWitnessAdmissible`: neither the reserved
@@ -980,7 +980,7 @@ namespace LabelingContext
 
 /-- The declassification policy: the legacy pairs `declassMask` admits. -/
 noncomputable def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
-  ⟨legacyMaskAllows ctx.declassMask⟩
+  ⟨securityLabelMaskAllows ctx.declassMask⟩
 
 @[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
     (LabelingContext.mk o t e m p d a w).objectLabelOf oid = o.apply oid.toNat := rfl
@@ -2156,11 +2156,11 @@ Mapping:
 
 The embedding is injective, so nothing about the legacy lattice is lost in the
 *labels*.  What a lifted context does with them is a separate question: see
-`DomainFlowPolicy.legacyLattice` below, which is the policy that reproduces
+`DomainFlowPolicy.securityLabelLattice` below, which is the policy that reproduces
 `securityFlowsTo` exactly.  `linearOrder` does **not** — it is a strict
 over-approximation, and `linearOrder_is_not_faithful_to_legacy` names the single
 pair where it differs. -/
-def embedLegacyLabel (l : SecurityLabel) : SecurityDomain :=
+def embedSecurityLabel (l : SecurityLabel) : SecurityDomain :=
   match l.confidentiality, l.integrity with
   | .low,  .untrusted => ⟨0⟩
   | .low,  .trusted   => ⟨1⟩
@@ -2176,19 +2176,19 @@ codes as the compiled kernel reads it, so the test builds no policy. -/
 /-- The declassification policy at two labels' domains is the mask's bit. -/
 theorem LabelingContext.declassificationPolicy_embed (ctx : LabelingContext)
     (src dst : SecurityLabel) :
-    ctx.declassificationPolicy.canDeclassify (embedLegacyLabel src) (embedLegacyLabel dst) =
+    ctx.declassificationPolicy.canDeclassify (embedSecurityLabel src) (embedSecurityLabel dst) =
       ctx.declassifiesLabels src dst := by
   rcases src with ⟨c₁, i₁⟩
   rcases dst with ⟨c₂, i₂⟩
   cases c₁ <;> cases i₁ <;> cases c₂ <;> cases i₂ <;> rfl
 
 /-- The legacy `publicLabel` maps to domain 0. -/
-theorem embedLegacyLabel_public :
-    embedLegacyLabel SecurityLabel.publicLabel = ⟨0⟩ := rfl
+theorem embedSecurityLabel_public :
+    embedSecurityLabel SecurityLabel.publicLabel = ⟨0⟩ := rfl
 
 /-- The legacy `kernelTrusted` label maps to domain 3. -/
-theorem embedLegacyLabel_kernelTrusted :
-    embedLegacyLabel SecurityLabel.kernelTrusted = ⟨3⟩ := rfl
+theorem embedSecurityLabel_kernelTrusted :
+    embedSecurityLabel SecurityLabel.kernelTrusted = ⟨3⟩ := rfl
 
 /-- Legacy flow semantics are preserved by the embedding under linearOrder:
 if `securityFlowsTo src dst = true`, then `linearOrder.canFlow (embed src) (embed dst) = true`.
@@ -2197,21 +2197,21 @@ if `securityFlowsTo src dst = true`, then `linearOrder.canFlow (embed src) (embe
 exactly what `linearOrder_is_not_faithful_to_legacy` witnesses.  A reader who
 takes this lemma for "the embedding preserves the lattice" will be wrong about
 the denied flows, which is the half a security policy exists to enforce. -/
-theorem embedLegacyLabel_preserves_flow
+theorem embedSecurityLabel_preserves_flow
     (src dst : SecurityLabel)
     (hFlow : securityFlowsTo src dst = true) :
-    DomainFlowPolicy.linearOrder.canFlow (embedLegacyLabel src) (embedLegacyLabel dst) = true := by
+    DomainFlowPolicy.linearOrder.canFlow (embedSecurityLabel src) (embedSecurityLabel dst) = true := by
   cases src with
   | mk sc si =>
     cases dst with
     | mk dc di =>
       cases sc <;> cases si <;> cases dc <;> cases di <;>
         simp [securityFlowsTo, confidentialityFlowsTo, integrityFlowsTo] at hFlow <;>
-        simp [embedLegacyLabel, DomainFlowPolicy.linearOrder, SecurityDomain.id]
+        simp [embedSecurityLabel, DomainFlowPolicy.linearOrder, SecurityDomain.id]
 
 /-! ### WS-SM SM8.C: the faithful lift of the legacy lattice (PR #863 review)
 
-`liftLegacyContext` used to carry `.linearOrder`, and the review observed that
+`liftLabelingContext` used to carry `.linearOrder`, and the review observed that
 this is an *over-approximation* of the legacy 2×2 relation.  It is: over the
 sixteen label pairs the two agree on fifteen and differ on exactly one —
 
@@ -2230,13 +2230,13 @@ refuses a legitimate downgrade rather than authorizing an illegitimate one, so
 this was a completeness defect and not a vulnerability — but a lift that does not
 reproduce the relation it lifts is the wrong foundation for a policy decision.
 
-`legacyLattice` is that relation, exactly. -/
+`securityLabelLattice` is that relation, exactly. -/
 
 /-- WS-SM SM8.C: decode an embedded domain back to its legacy label.
 
 Total, and `none` outside the embedding's image — the four domains `0..3` are the
-only ones `embedLegacyLabel` produces, and a lifted context can name no other. -/
-def unembedLegacyDomain (d : SecurityDomain) : Option SecurityLabel :=
+only ones `embedSecurityLabel` produces, and a lifted context can name no other. -/
+def unembedSecurityLabel (d : SecurityDomain) : Option SecurityLabel :=
   match d.word with
   | 0 => some { confidentiality := .low,  integrity := .untrusted }
   | 1 => some { confidentiality := .low,  integrity := .trusted }
@@ -2245,8 +2245,8 @@ def unembedLegacyDomain (d : SecurityDomain) : Option SecurityLabel :=
   | _ => none
 
 /-- WS-SM SM8.C: the decoder inverts the embedding. -/
-@[simp] theorem unembedLegacyDomain_embed (l : SecurityLabel) :
-    unembedLegacyDomain (embedLegacyLabel l) = some l := by
+@[simp] theorem unembedSecurityLabel_embed (l : SecurityLabel) :
+    unembedSecurityLabel (embedSecurityLabel l) = some l := by
   cases l with
   | mk c i => cases c <;> cases i <;> rfl
 
@@ -2258,29 +2258,29 @@ The diagonal is admitted separately so the policy is reflexive on *every*
 on embedded domains, since `securityFlowsTo l l` is already `true`.  A domain
 outside the image flows only to itself — fail-closed, and unreachable from a
 lifted context anyway. -/
-def legacyDomainFlows : Option SecurityLabel → Option SecurityLabel → Bool
+def securityLabelDomainFlows : Option SecurityLabel → Option SecurityLabel → Bool
   | some s, some d => securityFlowsTo s d
   | _, _ => false
 
-@[simp] theorem legacyDomainFlows_some (s d : SecurityLabel) :
-    legacyDomainFlows (some s) (some d) = securityFlowsTo s d := rfl
+@[simp] theorem securityLabelDomainFlows_some (s d : SecurityLabel) :
+    securityLabelDomainFlows (some s) (some d) = securityFlowsTo s d := rfl
 
-@[simp] theorem legacyDomainFlows_none_left (d : Option SecurityLabel) :
-    legacyDomainFlows none d = false := by cases d <;> rfl
+@[simp] theorem securityLabelDomainFlows_none_left (d : Option SecurityLabel) :
+    securityLabelDomainFlows none d = false := by cases d <;> rfl
 
-@[simp] theorem legacyDomainFlows_none_right (s : Option SecurityLabel) :
-    legacyDomainFlows s none = false := by cases s <;> rfl
+@[simp] theorem securityLabelDomainFlows_none_right (s : Option SecurityLabel) :
+    securityLabelDomainFlows s none = false := by cases s <;> rfl
 
-@[inline] def DomainFlowPolicy.legacyLattice : DomainFlowPolicy :=
+@[inline] def DomainFlowPolicy.securityLabelLattice : DomainFlowPolicy :=
   { canFlow := fun src dst =>
       decide (src = dst) ||
-        legacyDomainFlows (unembedLegacyDomain src) (unembedLegacyDomain dst) }
+        securityLabelDomainFlows (unembedSecurityLabel src) (unembedSecurityLabel dst) }
 
 /-- WS-SM SM8.C (**the faithfulness theorem**): on embedded labels the policy
 *is* `securityFlowsTo` — an equality, so both the admitted and the denied flows
-carry, which is what `embedLegacyLabel_preserves_flow` gives only half of. -/
-@[simp] theorem legacyLattice_canFlow_embed (src dst : SecurityLabel) :
-    DomainFlowPolicy.legacyLattice.canFlow (embedLegacyLabel src) (embedLegacyLabel dst)
+carry, which is what `embedSecurityLabel_preserves_flow` gives only half of. -/
+@[simp] theorem securityLabelLattice_canFlow_embed (src dst : SecurityLabel) :
+    DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel src) (embedSecurityLabel dst)
       = securityFlowsTo src dst := by
   cases src with
   | mk sc si =>
@@ -2291,40 +2291,40 @@ carry, which is what `embedLegacyLabel_preserves_flow` gives only half of. -/
 /-- WS-SM SM8.C: the load-bearing negative — `linearOrder` does **not** have the
 property above, and this is the single pair that breaks it.  Keeping the
 counterexample as a theorem means a future edit that "simplifies"
-`liftLegacyContext` back to a linear order fails to build rather than silently
+`liftLabelingContext` back to a linear order fails to build rather than silently
 reopening the gap. -/
 theorem linearOrder_is_not_faithful_to_legacy :
     DomainFlowPolicy.linearOrder.canFlow
-        (embedLegacyLabel { confidentiality := .low, integrity := .trusted })
-        (embedLegacyLabel { confidentiality := .high, integrity := .untrusted }) = true ∧
+        (embedSecurityLabel { confidentiality := .low, integrity := .trusted })
+        (embedSecurityLabel { confidentiality := .high, integrity := .untrusted }) = true ∧
       securityFlowsTo { confidentiality := .low, integrity := .trusted }
         { confidentiality := .high, integrity := .untrusted } = false := by
   constructor <;> rfl
 
-/-- WS-SM SM8.C: `legacyLattice` is reflexive — the diagonal disjunct. -/
-theorem DomainFlowPolicy.legacyLattice_reflexive :
-    DomainFlowPolicy.legacyLattice.isReflexive := by
-  intro d; simp [DomainFlowPolicy.legacyLattice]
+/-- WS-SM SM8.C: `securityLabelLattice` is reflexive — the diagonal disjunct. -/
+theorem DomainFlowPolicy.securityLabelLattice_reflexive :
+    DomainFlowPolicy.securityLabelLattice.isReflexive := by
+  intro d; simp [DomainFlowPolicy.securityLabelLattice]
 
-/-- WS-SM SM8.C: `legacyLattice` is transitive, because `securityFlowsTo` is
+/-- WS-SM SM8.C: `securityLabelLattice` is transitive, because `securityFlowsTo` is
 (both dimensions are partial orders, and the reversed integrity comparison is
 still a partial order). -/
-theorem DomainFlowPolicy.legacyLattice_transitive :
-    DomainFlowPolicy.legacyLattice.isTransitive := by
+theorem DomainFlowPolicy.securityLabelLattice_transitive :
+    DomainFlowPolicy.securityLabelLattice.isTransitive := by
   intro a b c hab hbc
-  simp only [DomainFlowPolicy.legacyLattice, Bool.or_eq_true, decide_eq_true_eq] at hab hbc ⊢
+  simp only [DomainFlowPolicy.securityLabelLattice, Bool.or_eq_true, decide_eq_true_eq] at hab hbc ⊢
   rcases hab with rfl | hab
   · exact hbc
   rcases hbc with rfl | hbc
   · exact Or.inr hab
   refine Or.inr ?_
-  cases ha : unembedLegacyDomain a with
+  cases ha : unembedSecurityLabel a with
   | none => rw [ha] at hab; simp at hab
   | some la =>
-    cases hb : unembedLegacyDomain b with
+    cases hb : unembedSecurityLabel b with
     | none => rw [ha, hb] at hab; simp at hab
     | some lb =>
-      cases hc : unembedLegacyDomain c with
+      cases hc : unembedSecurityLabel c with
       | none => rw [hb, hc] at hbc; simp at hbc
       | some lc =>
         rw [ha, hb] at hab
@@ -2333,9 +2333,9 @@ theorem DomainFlowPolicy.legacyLattice_transitive :
 
 /-- WS-SM SM8.C: hence well-formed, so it is a drop-in for `linearOrder`
 everywhere a lifted context is required to carry a well-formed policy. -/
-theorem DomainFlowPolicy.legacyLattice_wellFormed :
-    DomainFlowPolicy.legacyLattice.wellFormed :=
-  ⟨legacyLattice_reflexive, legacyLattice_transitive⟩
+theorem DomainFlowPolicy.securityLabelLattice_wellFormed :
+    DomainFlowPolicy.securityLabelLattice.wellFormed :=
+  ⟨securityLabelLattice_reflexive, securityLabelLattice_transitive⟩
 
 -- ============================================================================
 -- WS-SM SM8.C: the live per-endpoint flow gate
@@ -2351,7 +2351,7 @@ noncomputable def endpointOverrideAllows (ctx : LabelingContext) (endpointId : S
   match ctx.endpointPolicy.endpointPolicy endpointId with
   | none => true
   | some customPolicy =>
-      customPolicy.canFlow (embedLegacyLabel srcLabel) (embedLegacyLabel dstLabel)
+      customPolicy.canFlow (embedSecurityLabel srcLabel) (embedSecurityLabel dstLabel)
 
 /-- The override read as the compiled kernel reads it: the endpoint's mask and
 the bit the two labels' codes pick, so the test builds no policy. -/
@@ -2596,7 +2596,7 @@ labeling and gets both.  What the arm supplies separately is the
 `DeclassificationPolicy`, which is its own `LabelingContext` field: the lift's
 `policy` is the *base* lattice (the one that must deny), not the downgrade
 policy. -/
-noncomputable def liftLegacyContext (ctx : LabelingContext) : GenericLabelingContext :=
+noncomputable def liftLabelingContext (ctx : LabelingContext) : GenericLabelingContext :=
   {
     -- WS-SM SM8.C (PR #863 review): the **faithful** legacy relation, not the
     -- `linearOrder` over-approximation this used to carry.  The two differ on
@@ -2605,12 +2605,12 @@ noncomputable def liftLegacyContext (ctx : LabelingContext) : GenericLabelingCon
     -- unreachable: `declassificationDecision` reads a `true` base verdict as
     -- "already permitted, not a declassification" and returns `.flowDenied`
     -- before the declassification policy is consulted.  See
-    -- `legacyLattice_canFlow_embed` (the equality) and
+    -- `securityLabelLattice_canFlow_embed` (the equality) and
     -- `linearOrder_is_not_faithful_to_legacy` (the counterexample).
-    policy := .legacyLattice
-    objectDomainOf := fun oid => embedLegacyLabel (ctx.objectLabelOf oid)
-    threadDomainOf := fun tid => embedLegacyLabel (ctx.threadLabelOf tid)
-    endpointDomainOf := fun oid => embedLegacyLabel (ctx.endpointLabelOf oid)
+    policy := .securityLabelLattice
+    objectDomainOf := fun oid => embedSecurityLabel (ctx.objectLabelOf oid)
+    threadDomainOf := fun tid => embedSecurityLabel (ctx.threadLabelOf tid)
+    endpointDomainOf := fun oid => embedSecurityLabel (ctx.endpointLabelOf oid)
   }
 
 -- ============================================================================

@@ -893,7 +893,7 @@ endpoint does not find the kernel making it anyway on the fault path.
 
 The destination label is `ctx.endpointLabelOf`, **not** `ctx.objectLabelOf`,
 because that is what every other endpoint-keyed gate in the kernel reads
-(`endpointCallCrossCoreDispatchChecked`, `endpointSendDualCrossCoreChecked`,
+(`endpointCallCrossCoreDispatchChecked`, `endpointSendCrossCoreChecked`,
 the four `Enforcement/Wrappers.lean` wrappers).  `LabelingContext` carries both
 and a deployment may set them differently, so reading the wrong one would give
 the fault path its own — possibly more permissive — view of the same
@@ -1003,7 +1003,7 @@ theorem faultDeliverOnCoreChecked_delivered_flows (ctx : LabelingContext)
 -- both branches are visible, over the dispatch's derived footprint
 -- (`schedLockSet_endpointReplyOnCore`, `EndpointReplyDispatch.lean` §6) at the
 -- message each branch hands it.  Inert until the bracket cut wires
--- `schedLockSetForSyscall`.
+-- `schedLockSetForOperation`.
 
 /-- The cores `faultReplyApplyOnCore` may write: none on a restart, the core the
 faulted thread is placed on on an abandon

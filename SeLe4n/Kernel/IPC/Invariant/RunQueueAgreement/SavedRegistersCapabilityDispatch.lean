@@ -2052,7 +2052,7 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
     irqHandlerSetNotification_savedRegsKeptOffCore B hB P.dequeued hRT hCK hRK h'
   clear hCK hRK
   unfold dispatchCapabilityOnly at hK
-  cases hId : decoded.syscallId <;> rw [hId] at hK <;> simp only [Option.some.injEq,
+  cases hId : decoded.operation <;> rw [hId] at hK <;> simp only [Option.some.injEq,
     reduceCtorEq] at hK
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h

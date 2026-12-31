@@ -17,7 +17,7 @@ sele4n-lean-runtime = { path = "../sele4n-lean-runtime" }
 # exercisers' operation table (smp_exercisers.rs `op_encoding`) are hand-
 # duplicated (zero runtime deps, by design).  This dev-dependency is used ONLY
 # under `#[cfg(test)]` to cross-check them against the canonical
-# `sele4n-types::Syscall` and `SyscallId::{syscall, label}`, so a drift fails
+# `sele4n-types::Syscall` and `OperationId::{syscall, label}`, so a drift fails
 # the test build.
 # `sele4n-types` is a leaf crate (no path deps), so this introduces no cycle and
 # no runtime dependency.

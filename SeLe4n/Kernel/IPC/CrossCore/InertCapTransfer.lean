@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.IPC.CrossCore.DeliveredInPlace
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallInPlace
 
 /-!

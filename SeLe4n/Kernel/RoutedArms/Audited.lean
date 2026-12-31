@@ -31,7 +31,7 @@ open SeLe4n.Model
 audited call's arm (`auditedOperandArmR`) over the caller's registers, its
 results reported. -/
 @[noinline] def auditedRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
+    (tid : SeLe4n.ThreadId) (sid : OperationId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
     SystemState :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>

@@ -495,7 +495,7 @@ noncomputable def entryReportLookupFor (a : SeLe4n.CPtr) (e : KernelError) (s : 
 only**: the operand's empty slot, at the operand's address, and a failed
 lookup (`.failedLookup false`) at an address; two continuations that answer
 both alike give one dispatch. -/
-theorem dispatchOperandCheckedK_congr_lookup {β : Type} (sid : SyscallId)
+theorem dispatchOperandCheckedK_congr_lookup {β : Type} (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -526,7 +526,7 @@ payload words, to `kArmErr` (`noCapRefusalW`), so a refusal with a payload
 reaches the report as scalars, and a failed lookup, the operand's or an extra
 capability's, to `onLookupAtW` as its address and the resolver's words
 (`dispatchOperandCheckedKW_eq`). -/
-@[inline] def dispatchOperandCheckedKW {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+@[inline] def dispatchOperandCheckedKW {β : Type} (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -547,11 +547,11 @@ capability's, to `onLookupAtW` as its address and the resolver's words
             -- the slot is told apart first, so its capability stays words
             match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
             | none =>
-              if syscallReceivesOnCap sid then onLookup (.invalidCapability 0) st
+              if operationReceivesOnCap sid then onLookup (.invalidCapability 0) st
               else kArmErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0 st
             | some cap =>
               if SeLe4n.Kernel.capTargetsReservedKernelObject cap then
-                if syscallReceivesOnCap sid then onLookup (.invalidCapability 0) st
+                if operationReceivesOnCap sid then onLookup (.invalidCapability 0) st
                 else kArmErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0 st
               else
                 let k := fun noCap => noCapRefusalW noCap kArmOk kArmErr onLookup (arm (some cap) st)
@@ -559,7 +559,7 @@ capability's, to `onLookupAtW` as its address and the resolver's words
   | some _ => kPre (.error (.illegalState, st))
   | none => kPre (.error (.objectNotFound, st))
 
-theorem dispatchOperandCheckedKW_eq {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+theorem dispatchOperandCheckedKW_eq {β : Type} (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -618,7 +618,7 @@ theorem entryReportLookupAtW_eq_for (a : SeLe4n.CPtr) (t b c d : UInt64) (s : Sy
 into the report continuations, a failed lookup pushed from its address and
 words (`entryReportLookupAtW`), are the K forms into `entryReportResolved` and
 `entryReportLookupFor`. -/
-theorem dispatchOperandCheckedKW_report (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+theorem dispatchOperandCheckedKW_report (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre : Except (KernelError × SystemState) (Unit × SystemState) → SystemState) :
@@ -632,7 +632,7 @@ theorem dispatchOperandCheckedKW_report (sid : SyscallId) (capAddr : SeLe4n.CPtr
 
 /-- The receive's operand dispatch, its reply capability's failed lookup
 reported under kind `3` (`replyLookupRefusalW`). -/
-theorem dispatchOperandCheckedKW_reportReply (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+theorem dispatchOperandCheckedKW_reportReply (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre : Except (KernelError × SystemState) (Unit × SystemState) → SystemState)
@@ -654,7 +654,7 @@ theorem dispatchOperandCheckedKW_reportReply (sid : SyscallId) (capAddr : SeLe4n
 function of what it hands on is what it hands on to the continuations composed
 with that function.  The routed arms run it into the report continuations and
 the entry hands the report on, so this is what makes the two runs one. -/
-theorem dispatchOperandCheckedK_map {β γ : Type} (g : β → γ) (sid : SyscallId)
+theorem dispatchOperandCheckedK_map {β γ : Type} (g : β → γ) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)

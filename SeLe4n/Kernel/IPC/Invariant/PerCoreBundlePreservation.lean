@@ -28,7 +28,7 @@ Every conjunct of the bundle reads only the object store (`v0.36.136`
 retired `passiveServerIdle`, the one that read the scheduler), so each
 per-core theorem is *derived* from the existing single-core whole-bundle
 theorem (`…_preserves_ipcInvariantFull`,
-`Structural/DualQueueMembership.lean`) through the SM6.D.1 exact-
+`Structural/EndpointQueueMembership.lean`) through the SM6.D.1 exact-
 decomposition bridges — precisely the plan's "the existing single-core
 proof carries through" (§3.3), with zero proof duplication and zero
 weakening.  **No idle-core assumption is used anywhere** — unlike the
@@ -72,7 +72,7 @@ theorem determineTargetCore_eq_threadHomeCore {st : SystemState}
 -- exact-decomposition bridges. Hypotheses mirror the single-core
 -- theorems' (freshness, readiness, binding side conditions, and -- since
 -- WS-RR RR3 -- the *pre*-state conditions that replaced the threaded
--- post-state facts `hWtpmn'`/`hRCLRecip'`/`hDOV'`/`hDualQueue'`/`hBadge'`),
+-- post-state facts `hWtpmn'`/`hRCLRecip'`/`hDOV'`/`hEndpointQueue'`/`hBadge'`),
 -- with TCB lookups routed through the typed `getTcb?`.
 
 open SeLe4n.Model.SystemState in
@@ -112,9 +112,9 @@ theorem notificationWait_preserves_ipcInvariantFull_perCore
       hStep)
 
 open SeLe4n.Model.SystemState in
-/-- SM6.D.2 (send): `endpointSendDual` preserves every core's view of the
+/-- SM6.D.2 (send): `endpointSend` preserves every core's view of the
 IPC invariant bundle. -/
-theorem endpointSendDual_preserves_ipcInvariantFull_perCore
+theorem endpointSend_preserves_ipcInvariantFull_perCore
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : ipcInvariantFull_smp st)
@@ -123,20 +123,20 @@ theorem endpointSendDual_preserves_ipcInvariantFull_perCore
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st'))
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
-    (endpointSendDual_preserves_ipcInvariantFull st st' endpointId sender payload
+    (endpointSend_preserves_ipcInvariantFull st st' endpointId sender payload
       (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv
       (fun tcb hRaw => hSenderNotReply tcb ((getTcb?_eq_some_iff st sender tcb).mpr hRaw))
       hStep)
 
 open SeLe4n.Model.SystemState in
-/-- SM6.D.2 (receive): `endpointReceiveDual` preserves every core's view
+/-- SM6.D.2 (receive): `endpointReceive` preserves every core's view
 of the IPC invariant bundle. -/
-theorem endpointReceiveDual_preserves_ipcInvariantFull_perCore
+theorem endpointReceive_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState)
@@ -150,11 +150,11 @@ theorem endpointReceiveDual_preserves_ipcInvariantFull_perCore
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hReceiverReady : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         tcb.ipcState = .ready)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st'))
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
-    (endpointReceiveDual_preserves_ipcInvariantFull endpointId receiver senderId replyId st st'
+    (endpointReceive_preserves_ipcInvariantFull endpointId receiver senderId replyId st st'
       (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))
@@ -243,7 +243,7 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
 -- §2 SM6.D.2: the WithCaps trio — per-core bundle
 -- ============================================================================
 --
--- The live `.send` dispatch routes through `endpointSendDualWithCaps` (and
+-- The live `.send` dispatch routes through `endpointSendWithCaps` (and
 -- the capability-carrying receive/call variants exist on the same footing),
 -- so the per-core bundle layer must cover the WithCaps compositions too:
 -- base transition + `receiverCapTarget?` + `ipcUnwrapCaps`. The per-core
@@ -251,10 +251,10 @@ theorem endpointReplyRecv_preserves_ipcInvariantFull_perCore
 -- through the SM6.D.1 bridges.
 
 open SeLe4n.Model.SystemState in
-/-- SM6.D.2 (send, capability-carrying): `endpointSendDualWithCaps` — the
+/-- SM6.D.2 (send, capability-carrying): `endpointSendWithCaps` — the
 transition behind the **live** `.send` dispatch — preserves every core's
 view of the IPC invariant bundle. -/
-theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
+theorem endpointSendWithCaps_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
@@ -264,12 +264,12 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hStep : endpointSendDualWithCaps endpointId sender payload
+    (hStep : endpointSendWithCaps endpointId sender payload
              st = .ok (summary, st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
-    (endpointSendDualWithCaps_preserves_ipcInvariantFull endpointId sender payload
+    (endpointSendWithCaps_preserves_ipcInvariantFull endpointId sender payload
       st st' summary (ipcInvariantFull_of_smp hInv) hObjInv hRings
       
       hSenderNotRecv
@@ -277,26 +277,26 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
       hStep)
 
 open SeLe4n.Model.SystemState in
-/-- SM6.D.2 (receive, capability-carrying): `endpointReceiveDualWithCaps`
+/-- SM6.D.2 (receive, capability-carrying): `endpointReceiveWithCaps`
 preserves every core's view of the IPC invariant bundle. -/
-theorem endpointReceiveDualWithCaps_preserves_ipcInvariantFull_perCore
+theorem endpointReceiveWithCaps_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState) (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (hInv : ipcInvariantFull_smp st)
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    -- **WS-OD OD4.4**: see `endpointReceiveDualWithCaps_preserves_ipcInvariantFull`.
+    -- **WS-OD OD4.4**: see `endpointReceiveWithCaps_preserves_ipcInvariantFull`.
     (hStackValid : cleanupDonationStackValid st receiver)
     (hReplyIdValid : ∀ rid, replyId = some rid → replyIdEstablishFresh st rid)
     (hReceiverNotRecv : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hReceiverReady : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         tcb.ipcState = .ready)
-    (hStep : endpointReceiveDualWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st'))
+    (hStep : endpointReceiveWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st'))
     (c : CoreId) :
     ipcInvariantFull_perCore st' c :=
   ipcInvariantFull_perCore_of_full
-    (endpointReceiveDualWithCaps_preserves_ipcInvariantFull endpointId receiver replyId st st' senderId summary
+    (endpointReceiveWithCaps_preserves_ipcInvariantFull endpointId receiver replyId st st' senderId summary
       (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv
       (fun tcb hRaw => hReceiverReady tcb ((getTcb?_eq_some_iff st receiver tcb).mpr hRaw))

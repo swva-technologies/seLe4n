@@ -254,7 +254,7 @@ facts, not conventions: `notificationSignalChecked_endpointPolicy_independent`,
 
 `LabelingContext.declassMask` names the domain pairs the `.declassify` syscall
 may downgrade along: bit `4 * src + dst` admits `src → dst` among the four
-legacy domains (`legacyMaskOf` builds it from a relation), and
+legacy domains (`securityLabelMaskOf` builds it from a relation), and
 `LabelingContext.declassificationPolicy` reads it as a policy.  **It defaults
 to deny-all (0)**, so an
 unconfigured deployment cannot declassify at all: every `.declassify` returns
@@ -289,8 +289,8 @@ prevent.  A deployment that declassifies routinely must therefore treat
 `.auditLogCapacityExceeded` as an operational alert.
 
 **The reader and drain exist (WS-SM SM9.A, v0.33.42+).**  Two live syscalls
-close the 256-entry cliff: `.auditRead` (SyscallId 31) and `.auditDrain`
-(SyscallId 32), implemented in `SeLe4n/Kernel/InformationFlow/AuditRead.lean`
+close the 256-entry cliff: `.auditRead` (OperationId 31) and `.auditDrain`
+(OperationId 32), implemented in `SeLe4n/Kernel/InformationFlow/AuditRead.lean`
 behind a dedicated `CapTarget.auditTrail` capability. The clearance filter
 (`auditLogVisibleTo`) is a function of the reader's clearance alone; a
 **drain** additionally demands a complete view — the transition guard
@@ -300,7 +300,7 @@ the positions of hidden entries. **Deployment-mandatory knob**: the live
 `.auditRead`/`.auditDrain` arms consume the configured clearance only
 through `validatedAuditMonitorClearance` (`AuditRead.lean`), which admits
 it only when it dominates **all four** legacy security labels
-(`legacySubjectLabels` — the kernel's entire subject/object label space)
+(`allSecurityLabels` — the kernel's entire subject/object label space)
 and validates to `none` otherwise. A deployment that declassifies at all
 must therefore configure `auditMonitorClearance` to dominate every legacy
 label — a clearance covering merely the domains the policy lets
@@ -310,7 +310,7 @@ unconfigured deployment has no audit reader and keeps the 256-per-boot
 cliff as its conservative default.
 
 **The declassification surface is wider than `.declassify` (SM9.B–SM9.D).**
-`.declassifySignal` (SyscallId 33) is the data-carrying declassification — a
+`.declassifySignal` (OperationId 33) is the data-carrying declassification — a
 bound notification signal whose badge may cross a boundary the base lattice
 denies, gated on the caller's hop into the notification and recorded when that
 hop is a downgrade.  The onward delivery needs no second authorization: a

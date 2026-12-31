@@ -27,7 +27,7 @@ resolves to a capability naming the same target
 (`syscallResolveCap_target_of_cnodeSlotsKept`), to the same capability when it
 names no untyped object (`syscallResolveCap_of_cnodeSlotsKept`), and the type
 verdict, which reads the target alone, is kept
-(`syscallTargetAccepted_of_cnodeSlotsKept`).
+(`operationTargetAccepted_of_cnodeSlotsKept`).
 -/
 
 namespace SeLe4n.Kernel
@@ -328,23 +328,23 @@ theorem objectKindIs_of_cnodeSlotsKept {st st' : SystemState} (h : CNodeSlotsKep
       rw [hK]
 
 /-- The type verdict reads a capability's target alone. -/
-theorem syscallTargetAccepted_congr_target (sid : SyscallId) (st : SystemState)
+theorem operationTargetAccepted_congr_target (sid : OperationId) (st : SystemState)
     {c c' : Capability} (h : c'.target = c.target) :
-    syscallTargetAccepted sid st c' = syscallTargetAccepted sid st c := by
-  unfold syscallTargetAccepted
+    operationTargetAccepted sid st c' = operationTargetAccepted sid st c := by
+  unfold operationTargetAccepted
   rw [h]
 
 /-- **The type verdict is kept**: the target type each syscall accepts reads
 the kind of the object a capability names, which a step that keeps every CNode
 keeps. -/
-theorem syscallTargetAccepted_of_cnodeSlotsKept {st st' : SystemState}
-    (h : CNodeSlotsKept st st') (sid : SyscallId) (cap : Capability) :
-    syscallTargetAccepted sid st' cap = syscallTargetAccepted sid st cap := by
-  unfold syscallTargetAccepted
+theorem operationTargetAccepted_of_cnodeSlotsKept {st st' : SystemState}
+    (h : CNodeSlotsKept st st') (sid : OperationId) (cap : Capability) :
+    operationTargetAccepted sid st' cap = operationTargetAccepted sid st cap := by
+  unfold operationTargetAccepted
   cases cap.target with
   | object id =>
     dsimp only
-    cases syscallObjectKind? sid with
+    cases operationObjectKind? sid with
     | none => rfl
     | some kind => exact objectKindIs_of_cnodeSlotsKept h id kind
   | _ => rfl
@@ -352,11 +352,11 @@ theorem syscallTargetAccepted_of_cnodeSlotsKept {st st' : SystemState}
 /-- A capability a reply-receive accepts names an endpoint, so no untyped
 object: a capability transfer never rewrites it. -/
 theorem not_capNamesUntyped_of_replyRecvAccepted {st : SystemState} {cap : Capability}
-    (h : syscallTargetAccepted .replyRecv st cap = true) : ¬ capNamesUntyped st cap := by
+    (h : operationTargetAccepted .replyRecv st cap = true) : ¬ capNamesUntyped st cap := by
   rintro ⟨oid, hT, hU⟩
-  unfold syscallTargetAccepted at h
+  unfold operationTargetAccepted at h
   rw [hT] at h
-  dsimp only [syscallObjectKind?] at h
+  dsimp only [operationObjectKind?] at h
   unfold objectKindIs at h
   unfold SystemState.getUntyped? at hU
   rw [SystemState.getObject?_eq_getElem] at h

@@ -502,12 +502,12 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) (hReady : st.retypeReady)
     (hRings : waitRingsConsistent st) (hD : st.currentDequeuedUnique)
-    (hNY : decoded.syscallId ≠ .schedContextYieldTo)
+    (hNY : decoded.operation ≠ .schedContextYieldTo)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
     SystemState.RunQueueEntryStage st st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case schedContextYieldTo => exact absurd hSy hNY
   case irqHandlerAck =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -609,7 +609,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -1112,7 +1112,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
     SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
-  by_cases hNY : decoded.syscallId = .schedContextYieldTo
+  by_cases hNY : decoded.operation = .schedContextYieldTo
   · unfold dispatchCapabilityOnly at hArm
     simp only [hNY] at hArm
     cases hArm
@@ -1139,7 +1139,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
 through to the routed arms for it. -/
 theorem dispatchCapabilityOnly_yieldTo_isSome {decoded : SyscallDecodeResult} {cap : Capability}
     {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
-    (hNY : decoded.syscallId = .schedContextYieldTo) :
+    (hNY : decoded.operation = .schedContextYieldTo) :
     dispatchCapabilityOnly decoded cap tid executingCore ≠ none := by
   unfold dispatchCapabilityOnly; simp [hNY]
 
@@ -1191,7 +1191,7 @@ theorem endpointSendCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingC
   repeat' split
   all_goals first
     | exact (RunQueueStage.refl _).entry
-    | exact endpointSendDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ P.endpointHeads
+    | exact endpointSendWithCapsOnCore_runQueueEntryStage _ _ _ _ _ P.endpointHeads
         P.rings P.unqueued P.current P.notIdle
 
 theorem endpointCallCrossCoreDispatchChecked_runQueueEntryStage (ctx : LabelingContext)
@@ -1559,11 +1559,11 @@ theorem endpointReplyRecvOnCore_runQueueEntryStage {answer : Option Architecture
   obtain ⟨hHR, hCurR, hActR⟩ := receiveReturnSchedContext_receiveEntryFacts true hIa hHa hCura hActa
   have hPre := (((hE.trans hPopS).entry.trans AS).trans RR.entry)
   have hDR := hPre.2 hInv hRf (hPre.1.links hInv hRf).2 hD
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
+  have hR := endpointReceiveWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) hHR
     (receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid hIa hRingsA)
     (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
+  generalize endpointReceiveWithCapsOnCore epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) = q at hR h
   obtain ⟨st2, r2⟩ := q
   dsimp only at hR
@@ -1701,7 +1701,7 @@ theorem receiveResolvedArm_runQueueEntryStage (ctx : LabelingContext)
     have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hRingsC
     have E := runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
+      (endpointReceiveWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
         (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv
     obtain ⟨_, hR2⟩ := E.1.links hIR hRR
     exact runQueueEntryStage_trans_of_invExt (hS.trans R.entry) fun _ _ => E.trans
@@ -1718,7 +1718,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
     (st st' : SystemState)
     (P : SyscallArmPremises st executingCore tid)
-    (hNY : decoded.syscallId ≠ .schedContextYieldTo)
+    (hNY : decoded.operation ≠ .schedContextYieldTo)
     (h : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
     SystemState.RunQueueEntryStage st st' := by
   unfold dispatchWithCapChecked at h
@@ -1730,7 +1730,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -1892,7 +1892,7 @@ theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
     (P : SyscallArmPremises st executingCore tid)
     (h : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
     SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
-  by_cases hNY : decoded.syscallId = .schedContextYieldTo
+  by_cases hNY : decoded.operation = .schedContextYieldTo
   · unfold dispatchWithCapChecked at h
     cases hC : dispatchCapabilityOnly decoded cap tid executingCore with
     | some k =>
@@ -1916,7 +1916,7 @@ theorem dispatchSyscallChecked_runQueueEntryStage (ctx : LabelingContext)
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

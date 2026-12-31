@@ -37,7 +37,7 @@ fn xval_001_endpoint_send() {
         cap_addr: CPtr::from(100u64),
         msg_info: MessageInfo::new(2, 0, 0x10).unwrap(),
         msg_regs: [0xAAAA, 0xBBBB, 0, 0],
-        syscall_id: SyscallId::Send,
+        operation: OperationId::Send,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -49,8 +49,8 @@ fn xval_001_endpoint_send() {
             (3, 0xBBBB, "x3=msg_reg[1]"),
             (
                 7,
-                SyscallId::Send.syscall().word(),
-                "x7=SyscallId::Send's syscall word",
+                OperationId::Send.syscall().word(),
+                "x7=OperationId::Send's syscall word",
             ),
         ],
     );
@@ -63,7 +63,7 @@ fn xval_002_endpoint_receive() {
         cap_addr: CPtr::from(200u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::Receive,
+        operation: OperationId::Receive,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -73,8 +73,8 @@ fn xval_002_endpoint_receive() {
             (1, 0, "x1=MessageInfo(empty)"),
             (
                 7,
-                SyscallId::Receive.syscall().word(),
-                "x7=SyscallId::Receive's syscall word",
+                OperationId::Receive.syscall().word(),
+                "x7=OperationId::Receive's syscall word",
             ),
         ],
     );
@@ -87,7 +87,7 @@ fn xval_003_endpoint_call() {
         cap_addr: CPtr::from(300u64),
         msg_info: MessageInfo::new(1, 0, 42).unwrap(),
         msg_regs: [0xDEAD, 0, 0, 0],
-        syscall_id: SyscallId::Call,
+        operation: OperationId::Call,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -98,8 +98,8 @@ fn xval_003_endpoint_call() {
             (2, 0xDEAD, "x2=msg_reg[0]"),
             (
                 7,
-                SyscallId::Call.syscall().word(),
-                "x7=SyscallId::Call's syscall word",
+                OperationId::Call.syscall().word(),
+                "x7=OperationId::Call's syscall word",
             ),
         ],
     );
@@ -112,7 +112,7 @@ fn xval_004_endpoint_reply() {
         cap_addr: CPtr::from(400u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::Reply,
+        operation: OperationId::Reply,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -121,8 +121,8 @@ fn xval_004_endpoint_reply() {
             (0, 400, "x0=CPtr"),
             (
                 7,
-                SyscallId::Reply.syscall().word(),
-                "x7=SyscallId::Reply's syscall word",
+                OperationId::Reply.syscall().word(),
+                "x7=OperationId::Reply's syscall word",
             ),
         ],
     );
@@ -157,7 +157,7 @@ fn xval_005_cspace_mint() {
         cap_addr: CPtr::from(500u64),
         msg_info: MessageInfo::new(6, 1, 0).unwrap(),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::CSpaceMint,
+        operation: OperationId::CSpaceMint,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -170,8 +170,8 @@ fn xval_005_cspace_mint() {
             (5, 64, "x5=srcDepth"),
             (
                 7,
-                SyscallId::CSpaceMint.syscall().word(),
-                "x7=SyscallId::CSpaceMint's syscall word",
+                OperationId::CSpaceMint.syscall().word(),
+                "x7=OperationId::CSpaceMint's syscall word",
             ),
         ],
     );
@@ -196,7 +196,7 @@ fn xval_006_cspace_copy() {
         cap_addr: CPtr::from(600u64),
         msg_info: MessageInfo::new(5, 1, 0).unwrap(),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::CSpaceCopy,
+        operation: OperationId::CSpaceCopy,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -208,8 +208,8 @@ fn xval_006_cspace_copy() {
             (5, 8, "x5=srcDepth"),
             (
                 7,
-                SyscallId::CSpaceCopy.syscall().word(),
-                "x7=SyscallId::CSpaceCopy's syscall word",
+                OperationId::CSpaceCopy.syscall().word(),
+                "x7=OperationId::CSpaceCopy's syscall word",
             ),
         ],
     );
@@ -229,7 +229,7 @@ fn xval_007_cspace_move() {
         cap_addr: CPtr::from(700u64),
         msg_info: MessageInfo::new(4, 1, 0).unwrap(),
         msg_regs: encoded,
-        syscall_id: SyscallId::CSpaceMove,
+        operation: OperationId::CSpaceMove,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -241,8 +241,8 @@ fn xval_007_cspace_move() {
             (5, 8, "x5=srcDepth"),
             (
                 7,
-                SyscallId::CSpaceMove.syscall().word(),
-                "x7=SyscallId::CSpaceMove's syscall word",
+                OperationId::CSpaceMove.syscall().word(),
+                "x7=OperationId::CSpaceMove's syscall word",
             ),
         ],
     );
@@ -259,7 +259,7 @@ fn xval_008_cspace_delete() {
         cap_addr: CPtr::from(800u64),
         msg_info: MessageInfo::new(1, 0, 0).unwrap(),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::CSpaceDelete,
+        operation: OperationId::CSpaceDelete,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -268,8 +268,8 @@ fn xval_008_cspace_delete() {
             (2, 99, "x2=targetSlot"),
             (
                 7,
-                SyscallId::CSpaceDelete.syscall().word(),
-                "x7=SyscallId::CSpaceDelete's syscall word",
+                OperationId::CSpaceDelete.syscall().word(),
+                "x7=OperationId::CSpaceDelete's syscall word",
             ),
         ],
     );
@@ -304,7 +304,7 @@ fn xval_009_untyped_retype_kernel_object() {
         cap_addr: CPtr::from(900u64),
         msg_info: MessageInfo::new(6, 1, 0).unwrap(),
         msg_regs: [e[0], e[1], e[2], e[3]],
-        syscall_id: SyscallId::UntypedRetype,
+        operation: OperationId::UntypedRetype,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -316,8 +316,8 @@ fn xval_009_untyped_retype_kernel_object() {
             (5, 64, "x5=nodeDepth"),
             (
                 7,
-                SyscallId::UntypedRetype.syscall().word(),
-                "x7=SyscallId::UntypedRetype's syscall word",
+                OperationId::UntypedRetype.syscall().word(),
+                "x7=OperationId::UntypedRetype's syscall word",
             ),
         ],
     );
@@ -341,7 +341,7 @@ fn xval_010_vspace_map() {
         cap_addr: CPtr::from(1000u64),
         msg_info: MessageInfo::new(3, 1, 0).unwrap(),
         msg_regs: [encoded[0], encoded[1], encoded[2], 0],
-        syscall_id: SyscallId::VSpaceMap,
+        operation: OperationId::VSpaceMap,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -352,8 +352,8 @@ fn xval_010_vspace_map() {
             (4, 1, "x4=attr (PageCacheable)"),
             (
                 7,
-                SyscallId::VSpaceMap.syscall().word(),
-                "x7=SyscallId::VSpaceMap's syscall word",
+                OperationId::VSpaceMap.syscall().word(),
+                "x7=OperationId::VSpaceMap's syscall word",
             ),
         ],
     );
@@ -367,7 +367,7 @@ fn xval_011_vspace_unmap() {
         cap_addr: CPtr::from(1100u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::VSpaceUnmap,
+        operation: OperationId::VSpaceUnmap,
         reply_cap: CPtr::NULL,
     };
     verify_regs(
@@ -378,8 +378,8 @@ fn xval_011_vspace_unmap() {
             (3, 0, "x3=no message word"),
             (
                 7,
-                SyscallId::VSpaceUnmap.syscall().word(),
-                "x7=SyscallId::VSpaceUnmap's syscall word",
+                OperationId::VSpaceUnmap.syscall().word(),
+                "x7=OperationId::VSpaceUnmap's syscall word",
             ),
         ],
     );
@@ -401,7 +401,7 @@ fn xval_015_notification_signal() {
         cap_addr: CPtr::from(500u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::NotificationSignal,
+        operation: OperationId::NotificationSignal,
         reply_cap: CPtr::NULL,
     };
     let regs = encode_syscall(&req);
@@ -413,8 +413,8 @@ fn xval_015_notification_signal() {
     assert_eq!(regs[5], 0, "x5=msg_regs[3] must be zero");
     assert_eq!(
         regs[7],
-        SyscallId::NotificationSignal.syscall().word(),
-        "x7=SyscallId::NotificationSignal's syscall word"
+        OperationId::NotificationSignal.syscall().word(),
+        "x7=OperationId::NotificationSignal's syscall word"
     );
 }
 
@@ -429,15 +429,15 @@ fn xval_016_notification_wait() {
         cap_addr: CPtr::from(600u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::NotificationWait,
+        operation: OperationId::NotificationWait,
         reply_cap: CPtr::NULL,
     };
     let regs = encode_syscall(&req);
     assert_eq!(regs[0], 600, "x0=CPtr(notification)");
     assert_eq!(
         regs[7],
-        SyscallId::NotificationWait.syscall().word(),
-        "x7=SyscallId::NotificationWait's syscall word"
+        OperationId::NotificationWait.syscall().word(),
+        "x7=OperationId::NotificationWait's syscall word"
     );
 
     // Simulate kernel response (WS-RA): badge = 0xBEEF in x0, success
@@ -507,31 +507,31 @@ fn message_info_exhaustive_bounds() {
     }
 }
 
-/// Verify SyscallId roundtrip for all variants (D6: +D1/D2/D3 TCB ops;
+/// Verify OperationId roundtrip for all variants (D6: +D1/D2/D3 TCB ops;
 /// WS-SM SM5.H.4: +TcbSetAffinity; SM6.B: +Tcb{Bind,Unbind}Notification;
 /// PR #822 Phase H: +MintReplyCap; WS-SM SM7.D: +VSpaceUnifyInstruction;
 /// WS-SM SM8.C.9: +Declassify; WS-SM SM9.A.6: +AuditRead/+AuditDrain;
 /// PR #887 review: +TcbSetFaultHandler, retired at 34 by WS-SX SX6.5).
 #[test]
-fn syscall_id_exhaustive_roundtrip() {
+fn operation_id_exhaustive_roundtrip() {
     for i in live_syscall_numbers() {
-        let sid = SyscallId::from_u64(i).expect("valid syscall id");
+        let sid = OperationId::from_u64(i).expect("valid syscall id");
         assert_eq!(sid.to_u64(), i);
     }
     // WS-ZA ZA5.4 part 14: a retired number decodes to nothing, and so does
     // the first number past the encoding.
-    for &r in SyscallId::RETIRED.iter() {
-        assert!(SyscallId::from_u64(r).is_none());
+    for &r in OperationId::RETIRED.iter() {
+        assert!(OperationId::from_u64(r).is_none());
     }
-    assert!(SyscallId::from_u64(SyscallId::ENCODING_BOUND).is_none());
-    assert_eq!(live_syscall_numbers().count(), SyscallId::COUNT);
+    assert!(OperationId::from_u64(OperationId::ENCODING_BOUND).is_none());
+    assert_eq!(live_syscall_numbers().count(), OperationId::COUNT);
 }
 
 /// The numbers a live syscall carries: every number below the encoding bound
 /// except the retired ones (WS-ZA ZA5.4 part 14 retired 8, the in-place
 /// retype, and never reassigns it).
 fn live_syscall_numbers() -> impl Iterator<Item = u64> {
-    (0..SyscallId::ENCODING_BOUND).filter(|n| !SyscallId::RETIRED.contains(n))
+    (0..OperationId::ENCODING_BOUND).filter(|n| !OperationId::RETIRED.contains(n))
 }
 
 /// Verify KernelError roundtrip for every variant (0–60).
@@ -1053,7 +1053,7 @@ fn kernel_error_variant_count() {
     );
 }
 
-/// W1-H / AA1 / D6: SyscallId variant count matches Lean (34 variants, 0-33;
+/// W1-H / AA1 / D6: OperationId variant count matches Lean (34 variants, 0-33;
 /// PR #822 Phase H added MintReplyCap at 28; WS-SM SM7.D added
 /// VSpaceUnifyInstruction at 29; WS-SM SM8.C.9 added Declassify at 30; WS-SM
 /// SM9.A.6 added AuditRead at 31 and AuditDrain at 32; WS-SM SM9.C.8 added
@@ -1074,20 +1074,20 @@ fn kernel_error_variant_count() {
 /// register operations at 60 to 62 and WS-SX SX77.2 UntypedDescribe and
 /// CNodeSlotOccupied at 63 and 64, leaving 59 under a bound of 65).
 #[test]
-fn syscall_id_variant_count() {
+fn operation_id_variant_count() {
     const SYSCALL_COUNT: u64 = 59;
-    assert_eq!(SyscallId::COUNT, SYSCALL_COUNT as usize);
-    assert_eq!(SyscallId::ENCODING_BOUND, 65);
+    assert_eq!(OperationId::COUNT, SYSCALL_COUNT as usize);
+    assert_eq!(OperationId::ENCODING_BOUND, 65);
     for i in live_syscall_numbers() {
         assert!(
-            SyscallId::from_u64(i).is_some(),
-            "SyscallId variant missing at discriminant {i}"
+            OperationId::from_u64(i).is_some(),
+            "OperationId variant missing at discriminant {i}"
         );
     }
     assert!(
-        SyscallId::from_u64(SyscallId::ENCODING_BOUND).is_none(),
-        "Unexpected SyscallId variant at discriminant {}",
-        SyscallId::ENCODING_BOUND
+        OperationId::from_u64(OperationId::ENCODING_BOUND).is_none(),
+        "Unexpected OperationId variant at discriminant {}",
+        OperationId::ENCODING_BOUND
     );
 }
 
@@ -1108,7 +1108,7 @@ fn notification_signal_encoding() {
         cap_addr: CPtr::from(42u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::NotificationSignal,
+        operation: OperationId::NotificationSignal,
         reply_cap: CPtr::NULL,
     };
     let regs = encode_syscall(&req);
@@ -1128,7 +1128,7 @@ fn notification_wait_encoding() {
         cap_addr: CPtr::from(99u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::NotificationWait,
+        operation: OperationId::NotificationWait,
         reply_cap: CPtr::NULL,
     };
     let regs = encode_syscall(&req);
@@ -1145,7 +1145,7 @@ fn endpoint_reply_recv_encoding() {
         cap_addr: CPtr::from(200u64),
         msg_info: MessageInfo::new(0, 0, 0).unwrap(),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::ReplyRecv,
+        operation: OperationId::ReplyRecv,
         reply_cap: CPtr::from(reply_cap),
     };
     let regs = encode_syscall(&req);
@@ -1173,7 +1173,7 @@ fn endpoint_reply_recv_register_layout() {
         cap_addr: CPtr::from(200u64),
         msg_info: MessageInfo::new(4, 0, 0).unwrap(),
         msg_regs: data,
-        syscall_id: SyscallId::ReplyRecv,
+        operation: OperationId::ReplyRecv,
         reply_cap: CPtr::from(reply_cap),
     };
     let regs = encode_syscall(&req);
@@ -1191,29 +1191,29 @@ fn endpoint_reply_recv_register_layout() {
 // AA1 — Rust ABI Type Synchronization conformance tests
 // ============================================================================
 
-// --- AA1-B: SyscallId SchedContext variant conformance ---
+// --- AA1-B: OperationId SchedContext variant conformance ---
 
 /// AA1-B-1: SchedContextConfigure roundtrip (discriminant 17).
 #[test]
 fn sched_context_configure_discriminant() {
-    let sid = SyscallId::from_u64(17).expect("SchedContextConfigure must exist");
-    assert_eq!(sid, SyscallId::SchedContextConfigure);
+    let sid = OperationId::from_u64(17).expect("SchedContextConfigure must exist");
+    assert_eq!(sid, OperationId::SchedContextConfigure);
     assert_eq!(sid.to_u64(), 17);
 }
 
 /// AA1-B-2: SchedContextBind roundtrip (discriminant 18).
 #[test]
 fn sched_context_bind_discriminant() {
-    let sid = SyscallId::from_u64(18).expect("SchedContextBind must exist");
-    assert_eq!(sid, SyscallId::SchedContextBind);
+    let sid = OperationId::from_u64(18).expect("SchedContextBind must exist");
+    assert_eq!(sid, OperationId::SchedContextBind);
     assert_eq!(sid.to_u64(), 18);
 }
 
 /// AA1-B-3: SchedContextUnbind roundtrip (discriminant 19).
 #[test]
 fn sched_context_unbind_discriminant() {
-    let sid = SyscallId::from_u64(19).expect("SchedContextUnbind must exist");
-    assert_eq!(sid, SyscallId::SchedContextUnbind);
+    let sid = OperationId::from_u64(19).expect("SchedContextUnbind must exist");
+    assert_eq!(sid, OperationId::SchedContextUnbind);
     assert_eq!(sid.to_u64(), 19);
 }
 
@@ -1223,11 +1223,11 @@ fn sched_context_unbind_discriminant() {
 fn sched_context_boundary() {
     // SchedContextUnbind is the last SchedContext variant (19)
     assert_eq!(
-        SyscallId::from_u64(19).unwrap(),
-        SyscallId::SchedContextUnbind
+        OperationId::from_u64(19).unwrap(),
+        OperationId::SchedContextUnbind
     );
     // 20 is now TcbSuspend (D1), not out of range
-    assert_eq!(SyscallId::from_u64(20).unwrap(), SyscallId::TcbSuspend);
+    assert_eq!(OperationId::from_u64(20).unwrap(), OperationId::TcbSuspend);
 }
 
 /// AA1-B-5: COUNT is 48 (WS-SX SX68.1 added TcbSetTimeoutEndpoint at 59,
@@ -1249,7 +1249,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(SyscallId::COUNT, 59);
+    assert_eq!(OperationId::COUNT, 59);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1257,13 +1257,13 @@ fn syscall_count_updated() {
 fn sched_context_required_rights() {
     use sele4n_types::rights::AccessRight;
     assert_eq!(
-        SyscallId::SchedContextConfigure.required_right(),
+        OperationId::SchedContextConfigure.required_right(),
         Some(AccessRight::Write)
     );
     // seL4's `SchedContext_Bind` asks no right of the capability.
-    assert_eq!(SyscallId::SchedContextBind.required_right(), None);
+    assert_eq!(OperationId::SchedContextBind.required_right(), None);
     assert_eq!(
-        SyscallId::SchedContextUnbind.required_right(),
+        OperationId::SchedContextUnbind.required_right(),
         Some(AccessRight::Write)
     );
 }
@@ -1416,48 +1416,48 @@ fn error_boundary_after_invalid_irq() {
 /// D6-D1: TcbSuspend roundtrip (discriminant 20).
 #[test]
 fn tcb_suspend_roundtrip() {
-    let sid = SyscallId::from_u64(20).expect("TcbSuspend must exist");
-    assert_eq!(sid, SyscallId::TcbSuspend);
+    let sid = OperationId::from_u64(20).expect("TcbSuspend must exist");
+    assert_eq!(sid, OperationId::TcbSuspend);
     assert_eq!(sid.to_u64(), 20);
 }
 
 /// D6-D1: TcbResume roundtrip (discriminant 21).
 #[test]
 fn tcb_resume_roundtrip() {
-    let sid = SyscallId::from_u64(21).expect("TcbResume must exist");
-    assert_eq!(sid, SyscallId::TcbResume);
+    let sid = OperationId::from_u64(21).expect("TcbResume must exist");
+    assert_eq!(sid, OperationId::TcbResume);
     assert_eq!(sid.to_u64(), 21);
 }
 
 /// D6-D1: TcbSetPriority roundtrip (discriminant 22).
 #[test]
 fn tcb_set_priority_roundtrip() {
-    let sid = SyscallId::from_u64(22).expect("TcbSetPriority must exist");
-    assert_eq!(sid, SyscallId::TcbSetPriority);
+    let sid = OperationId::from_u64(22).expect("TcbSetPriority must exist");
+    assert_eq!(sid, OperationId::TcbSetPriority);
     assert_eq!(sid.to_u64(), 22);
 }
 
 /// D6-D1: TcbSetMCPriority roundtrip (discriminant 23).
 #[test]
 fn tcb_set_mcp_roundtrip() {
-    let sid = SyscallId::from_u64(23).expect("TcbSetMCPriority must exist");
-    assert_eq!(sid, SyscallId::TcbSetMCPriority);
+    let sid = OperationId::from_u64(23).expect("TcbSetMCPriority must exist");
+    assert_eq!(sid, OperationId::TcbSetMCPriority);
     assert_eq!(sid.to_u64(), 23);
 }
 
 /// D6-D1: TcbSetIPCBuffer roundtrip (discriminant 24).
 #[test]
 fn tcb_set_ipc_buffer_roundtrip() {
-    let sid = SyscallId::from_u64(24).expect("TcbSetIPCBuffer must exist");
-    assert_eq!(sid, SyscallId::TcbSetIPCBuffer);
+    let sid = OperationId::from_u64(24).expect("TcbSetIPCBuffer must exist");
+    assert_eq!(sid, OperationId::TcbSetIPCBuffer);
     assert_eq!(sid.to_u64(), 24);
 }
 
 /// WS-SM SM5.H.4: TcbSetAffinity roundtrip (discriminant 25).
 #[test]
 fn tcb_set_affinity_roundtrip() {
-    let sid = SyscallId::from_u64(25).expect("TcbSetAffinity must exist");
-    assert_eq!(sid, SyscallId::TcbSetAffinity);
+    let sid = OperationId::from_u64(25).expect("TcbSetAffinity must exist");
+    assert_eq!(sid, OperationId::TcbSetAffinity);
     assert_eq!(sid.to_u64(), 25);
 }
 
@@ -1465,26 +1465,26 @@ fn tcb_set_affinity_roundtrip() {
 /// nothing — seL4-MCS's TCB_SetSpace installs the fault endpoint.
 #[test]
 fn retired_tcb_set_fault_handler_number_decodes_to_nothing() {
-    assert!(SyscallId::RETIRED.contains(&34));
-    assert!(SyscallId::from_u64(34).is_none());
+    assert!(OperationId::RETIRED.contains(&34));
+    assert!(OperationId::from_u64(34).is_none());
 }
 
 /// WS-RR RR8.16: CspaceRevoke roundtrip (discriminant 35).
 #[test]
 fn cspace_revoke_roundtrip() {
     use sele4n_types::rights::AccessRight;
-    let sid = SyscallId::from_u64(35).expect("CspaceRevoke must exist");
-    assert_eq!(sid, SyscallId::CspaceRevoke);
+    let sid = OperationId::from_u64(35).expect("CspaceRevoke must exist");
+    assert_eq!(sid, OperationId::CspaceRevoke);
     assert_eq!(sid.to_u64(), 35);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-BP BP7.1: UntypedRetype roundtrip (discriminant 36) — the carve takes the
-/// retype right, as `lifecycleRetypeAuthority` checks it kernel-side.
+/// retype right, as `untypedRetypeAuthority` checks it kernel-side.
 #[test]
 fn untyped_retype_roundtrip() {
-    let sid = SyscallId::from_u64(36).expect("UntypedRetype must exist");
-    assert_eq!(sid, SyscallId::UntypedRetype);
+    let sid = OperationId::from_u64(36).expect("UntypedRetype must exist");
+    assert_eq!(sid, OperationId::UntypedRetype);
     assert_eq!(sid.to_u64(), 36);
     // seL4 asks no right of an untyped capability.
     assert_eq!(sid.required_right(), None);
@@ -1495,8 +1495,8 @@ fn untyped_retype_roundtrip() {
 #[test]
 fn tcb_set_space_roundtrip() {
     use sele4n_types::rights::AccessRight;
-    let sid = SyscallId::from_u64(38).expect("TcbSetSpace must exist");
-    assert_eq!(sid, SyscallId::TcbSetSpace);
+    let sid = OperationId::from_u64(38).expect("TcbSetSpace must exist");
+    assert_eq!(sid, OperationId::TcbSetSpace);
     assert_eq!(sid.to_u64(), 38);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
@@ -1507,38 +1507,38 @@ fn tcb_set_space_roundtrip() {
 #[test]
 fn page_table_roundtrip() {
     use sele4n_types::rights::AccessRight;
-    let map = SyscallId::from_u64(39).expect("PageTableMap must exist");
-    assert_eq!(map, SyscallId::PageTableMap);
+    let map = OperationId::from_u64(39).expect("PageTableMap must exist");
+    assert_eq!(map, OperationId::PageTableMap);
     assert_eq!(map.required_right(), Some(AccessRight::Write));
-    let unmap = SyscallId::from_u64(40).expect("PageTableUnmap must exist");
-    assert_eq!(unmap, SyscallId::PageTableUnmap);
+    let unmap = OperationId::from_u64(40).expect("PageTableUnmap must exist");
+    assert_eq!(unmap, OperationId::PageTableUnmap);
     assert_eq!(unmap.required_right(), Some(AccessRight::Write));
 }
 
 /// WS-SM SM6.B: TcbBindNotification roundtrip (discriminant 26).
 #[test]
 fn tcb_bind_notification_roundtrip() {
-    let sid = SyscallId::from_u64(26).expect("TcbBindNotification must exist");
-    assert_eq!(sid, SyscallId::TcbBindNotification);
+    let sid = OperationId::from_u64(26).expect("TcbBindNotification must exist");
+    assert_eq!(sid, OperationId::TcbBindNotification);
     assert_eq!(sid.to_u64(), 26);
 }
 
 /// WS-SM SM6.B: TcbUnbindNotification roundtrip (discriminant 27).
 #[test]
 fn tcb_unbind_notification_roundtrip() {
-    let sid = SyscallId::from_u64(27).expect("TcbUnbindNotification must exist");
-    assert_eq!(sid, SyscallId::TcbUnbindNotification);
+    let sid = OperationId::from_u64(27).expect("TcbUnbindNotification must exist");
+    assert_eq!(sid, OperationId::TcbUnbindNotification);
     assert_eq!(sid.to_u64(), 27);
 }
 
 /// WS-SM SM6.D / PR #822 Phase H: MintReplyCap roundtrip (discriminant 28).
 #[test]
 fn mint_reply_cap_roundtrip() {
-    let sid = SyscallId::from_u64(28).expect("MintReplyCap must exist");
-    assert_eq!(sid, SyscallId::MintReplyCap);
+    let sid = OperationId::from_u64(28).expect("MintReplyCap must exist");
+    assert_eq!(sid, OperationId::MintReplyCap);
     assert_eq!(sid.to_u64(), 28);
     // Deriving a reply cap requires grant authority on the source object cap
-    // (matches API.lean `syscallRequiredRight .mintReplyCap = .grant`).
+    // (matches API.lean `operationRequiredRight .mintReplyCap = .grant`).
     assert_eq!(sid.required_right(), Some(AccessRight::Grant));
 }
 
@@ -1548,11 +1548,11 @@ fn mint_reply_cap_roundtrip() {
 /// the page's stores to the Point of Unification and dropping the corresponding
 /// instruction lines across the shareability domain.  WS-SX SX77.1 made it
 /// seL4's range form on the VSpace root, which asks no right (API.lean
-/// `syscallRequiredRight .vspaceUnifyInstruction = none`).
+/// `operationRequiredRight .vspaceUnifyInstruction = none`).
 #[test]
 fn vspace_unify_instruction_roundtrip() {
-    let sid = SyscallId::from_u64(29).expect("VSpaceUnifyInstruction must exist");
-    assert_eq!(sid, SyscallId::VSpaceUnifyInstruction);
+    let sid = OperationId::from_u64(29).expect("VSpaceUnifyInstruction must exist");
+    assert_eq!(sid, OperationId::VSpaceUnifyInstruction);
     assert_eq!(sid.to_u64(), 29);
     // WS-SX SX77.1: seL4's cache maintenance asks no capability right.
     assert_eq!(sid.required_right(), None);
@@ -1562,19 +1562,19 @@ fn vspace_unify_instruction_roundtrip() {
 ///
 /// Authorize and audit a cross-domain downgrade.  Requires the **write** right:
 /// recording a downgrade appends to the audit trail, matching API.lean
-/// `syscallRequiredRight .declassify = .write` on the invoked audit-trail
+/// `operationRequiredRight .declassify = .write` on the invoked audit-trail
 /// capability.  It takes no inline argument registers — the target is extra
 /// capability 0 (which needs `write` too: the flow runs subject -> object) and
 /// both domains are resolved kernel-side.
 #[test]
 fn declassify_roundtrip() {
-    let sid = SyscallId::from_u64(30).expect("Declassify must exist");
-    assert_eq!(sid, SyscallId::Declassify);
+    let sid = OperationId::from_u64(30).expect("Declassify must exist");
+    assert_eq!(sid, OperationId::Declassify);
     assert_eq!(sid.to_u64(), 30);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
-/// D6-D5: Boundary — discriminant 50 is out of range for SyscallId
+/// D6-D5: Boundary — discriminant 50 is out of range for OperationId
 /// (WS-BP BP7.1 added PageTableMap and PageTableUnmap, moving the boundary
 /// from 39 to 41; WS-ZA ZA4.3 added Yield, moving it to 42; WS-ZA ZA6.9 added
 /// SchedContextConsumed, moving it to 43; WS-ZA ZA6.29 added
@@ -1587,15 +1587,15 @@ fn declassify_roundtrip() {
 /// register operations, numbered 60-62).
 #[test]
 fn syscall_boundary() {
-    assert!(SyscallId::from_u64(64).is_some()); // Last valid
-    assert!(SyscallId::from_u64(65).is_none()); // First invalid
-    assert!(SyscallId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
-    assert!(SyscallId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
-    assert!(SyscallId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
+    assert!(OperationId::from_u64(64).is_some()); // Last valid
+    assert!(OperationId::from_u64(65).is_none()); // First invalid
+    assert!(OperationId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
+    assert!(OperationId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
+    assert!(OperationId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
     for n in 11..=13 {
-        assert!(SyscallId::from_u64(n).is_none()); // Retired (the service registry)
+        assert!(OperationId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(SyscallId::COUNT, 59);
+    assert_eq!(OperationId::COUNT, 59);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -1603,8 +1603,8 @@ fn syscall_boundary() {
 /// write right, no message registers; the consumed time returns in MR0.
 #[test]
 fn sched_context_consumed_roundtrip() {
-    let sid = SyscallId::from_u64(42).expect("SchedContextConsumed must exist");
-    assert_eq!(sid, SyscallId::SchedContextConsumed);
+    let sid = OperationId::from_u64(42).expect("SchedContextConsumed must exist");
+    assert_eq!(sid, OperationId::SchedContextConsumed);
     assert_eq!(sid.to_u64(), 42);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
@@ -1614,8 +1614,8 @@ fn sched_context_consumed_roundtrip() {
 /// write right, no message registers; the consumed time returns in MR0.
 #[test]
 fn sched_context_yield_to_roundtrip() {
-    let sid = SyscallId::from_u64(43).expect("SchedContextYieldTo must exist");
-    assert_eq!(sid, SyscallId::SchedContextYieldTo);
+    let sid = OperationId::from_u64(43).expect("SchedContextYieldTo must exist");
+    assert_eq!(sid, OperationId::SchedContextYieldTo);
     assert_eq!(sid.to_u64(), 43);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
@@ -1626,8 +1626,8 @@ fn sched_context_yield_to_roundtrip() {
 /// 36; returns nothing.
 #[test]
 fn sched_context_unbind_object_roundtrip() {
-    let sid = SyscallId::from_u64(48).expect("SchedContextUnbindObject must exist");
-    assert_eq!(sid, SyscallId::SchedContextUnbindObject);
+    let sid = OperationId::from_u64(48).expect("SchedContextUnbindObject must exist");
+    assert_eq!(sid, OperationId::SchedContextUnbindObject);
     assert_eq!(sid.to_u64(), 48);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(36));
@@ -1638,8 +1638,8 @@ fn sched_context_unbind_object_roundtrip() {
 /// the VSpace root as extra capability 0, label 54; returns nothing.
 #[test]
 fn asid_pool_assign_roundtrip() {
-    let sid = SyscallId::from_u64(49).expect("AsidPoolAssign must exist");
-    assert_eq!(sid, SyscallId::AsidPoolAssign);
+    let sid = OperationId::from_u64(49).expect("AsidPoolAssign must exist");
+    assert_eq!(sid, OperationId::AsidPoolAssign);
     assert_eq!(sid.to_u64(), 49);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(54));
@@ -1651,8 +1651,8 @@ fn asid_pool_assign_roundtrip() {
 /// capability 1, label 53; returns nothing.
 #[test]
 fn asid_control_make_pool_roundtrip() {
-    let sid = SyscallId::from_u64(50).expect("AsidControlMakePool must exist");
-    assert_eq!(sid, SyscallId::AsidControlMakePool);
+    let sid = OperationId::from_u64(50).expect("AsidControlMakePool must exist");
+    assert_eq!(sid, OperationId::AsidControlMakePool);
     assert_eq!(sid.to_u64(), 50);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(53));
@@ -1663,8 +1663,8 @@ fn asid_control_make_pool_roundtrip() {
 /// the endpoint as extra capability 0, label 9; returns nothing.
 #[test]
 fn tcb_set_timeout_endpoint_roundtrip() {
-    let sid = SyscallId::from_u64(59).expect("TcbSetTimeoutEndpoint must exist");
-    assert_eq!(sid, SyscallId::TcbSetTimeoutEndpoint);
+    let sid = OperationId::from_u64(59).expect("TcbSetTimeoutEndpoint must exist");
+    assert_eq!(sid, OperationId::TcbSetTimeoutEndpoint);
     assert_eq!(sid.to_u64(), 59);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
     assert_eq!(sid.label(), Some(9));
@@ -1675,8 +1675,8 @@ fn tcb_set_timeout_endpoint_roundtrip() {
 /// right, no message registers; returns nothing.
 #[test]
 fn irq_handler_ack_roundtrip() {
-    let sid = SyscallId::from_u64(44).expect("IrqHandlerAck must exist");
-    assert_eq!(sid, SyscallId::IrqHandlerAck);
+    let sid = OperationId::from_u64(44).expect("IrqHandlerAck must exist");
+    assert_eq!(sid, OperationId::IrqHandlerAck);
     assert_eq!(sid.to_u64(), 44);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
@@ -1689,11 +1689,11 @@ fn irq_handler_ack_roundtrip() {
 #[test]
 fn irq_control_and_handler_roundtrips() {
     for (n, expected) in [
-        (45, SyscallId::IrqControlGet),
-        (46, SyscallId::IrqHandlerSetNotification),
-        (47, SyscallId::IrqHandlerClear),
+        (45, OperationId::IrqControlGet),
+        (46, OperationId::IrqHandlerSetNotification),
+        (47, OperationId::IrqHandlerClear),
     ] {
-        let sid = SyscallId::from_u64(n).expect("interrupt invocation must exist");
+        let sid = OperationId::from_u64(n).expect("interrupt invocation must exist");
         assert_eq!(sid, expected);
         assert_eq!(sid.to_u64(), n);
         assert_eq!(sid.required_right(), Some(AccessRight::Write));
@@ -1705,8 +1705,8 @@ fn irq_control_and_handler_roundtrips() {
 /// sends an empty message info.
 #[test]
 fn yield_roundtrip() {
-    let sid = SyscallId::from_u64(41).expect("Yield must exist");
-    assert_eq!(sid, SyscallId::Yield);
+    let sid = OperationId::from_u64(41).expect("Yield must exist");
+    assert_eq!(sid, OperationId::Yield);
     assert_eq!(sid.to_u64(), 41);
 }
 
@@ -1720,8 +1720,8 @@ fn yield_roundtrip() {
 /// registers: opcode, view index, chunk index.
 #[test]
 fn audit_read_roundtrip() {
-    let sid = SyscallId::from_u64(31).expect("AuditRead must exist");
-    assert_eq!(sid, SyscallId::AuditRead);
+    let sid = OperationId::from_u64(31).expect("AuditRead must exist");
+    assert_eq!(sid, OperationId::AuditRead);
     assert_eq!(sid.to_u64(), 31);
     assert_eq!(sid.required_right(), Some(AccessRight::Read));
 }
@@ -1736,8 +1736,8 @@ fn audit_read_roundtrip() {
 /// One inline argument register: the count of entries to remove.
 #[test]
 fn audit_drain_roundtrip() {
-    let sid = SyscallId::from_u64(32).expect("AuditDrain must exist");
-    assert_eq!(sid, SyscallId::AuditDrain);
+    let sid = OperationId::from_u64(32).expect("AuditDrain must exist");
+    assert_eq!(sid, OperationId::AuditDrain);
     assert_eq!(sid.to_u64(), 32);
     assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
@@ -1746,35 +1746,35 @@ fn audit_drain_roundtrip() {
 #[test]
 fn tcb_ops_require_write() {
     assert_eq!(
-        SyscallId::TcbSuspend.required_right(),
+        OperationId::TcbSuspend.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbResume.required_right(),
+        OperationId::TcbResume.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbSetPriority.required_right(),
+        OperationId::TcbSetPriority.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbSetMCPriority.required_right(),
+        OperationId::TcbSetMCPriority.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbSetIPCBuffer.required_right(),
+        OperationId::TcbSetIPCBuffer.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbSetAffinity.required_right(),
+        OperationId::TcbSetAffinity.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbBindNotification.required_right(),
+        OperationId::TcbBindNotification.required_right(),
         Some(AccessRight::Write)
     );
     assert_eq!(
-        SyscallId::TcbUnbindNotification.required_right(),
+        OperationId::TcbUnbindNotification.required_right(),
         Some(AccessRight::Write)
     );
 }
@@ -1912,8 +1912,8 @@ fn error_label_base_pinned() {
 }
 
 /// WS-RA RA.D.4: the return shape of every syscall, mirrored per-variant
-/// from Lean's total `Architecture.syscallReturnShape` — the same
-/// hand-mirrored-enum idiom `SyscallId` conformance uses.
+/// from Lean's total `Architecture.operationReturnShape` — the same
+/// hand-mirrored-enum idiom `OperationId` conformance uses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum ReturnShape {
     /// `x0 = 0`, no message.
@@ -1926,9 +1926,9 @@ enum ReturnShape {
     Message,
 }
 
-/// The mirror of `Architecture.syscallReturnShape` — total over the same
-/// 41 variants (`SyscallId` here is `sele4n-types`', whose count pin is
-/// `syscall_id_variant_count`).
+/// The mirror of `Architecture.operationReturnShape` — total over the same
+/// 41 variants (`OperationId` here is `sele4n-types`', whose count pin is
+/// `operation_id_variant_count`).
 ///
 /// **WS-RR RR7.17: no wildcard.**  This match had a `_ => ReturnShape::Unit`
 /// arm, which is exactly the shape §3.4 refuses on the Lean side and for the
@@ -1937,13 +1937,13 @@ enum ReturnShape {
 /// The two would then disagree with nothing failing — a value-returning
 /// syscall whose Rust wrapper is typed for a unit result.  Every variant is
 /// listed, so rustc's exhaustiveness check plays the role Lean's totality
-/// plays: adding a `SyscallId` variant stops this crate compiling until
+/// plays: adding a `OperationId` variant stops this crate compiling until
 /// someone decides what it returns.
 ///
 /// Deliberately grouped by shape rather than by subsystem, so the value
 /// surface — the nine arms that are not `Unit` — reads at a glance and a
 /// misplacement is visible rather than buried in an alphabetical list.
-fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
+fn syscall_return_shape(sid: OperationId) -> ReturnShape {
     match sid {
         // --- Message: badge in x0, MessageInfo in x1, MR0-MR3 in x2-x5. ---
         // `Call` is `Message` because it classifies the frame its *reply*
@@ -1953,96 +1953,96 @@ fn syscall_return_shape(sid: SyscallId) -> ReturnShape {
         // WS-ZA ZA6.9: the Consumed invocation returns its reading in MR0 with
         // a one-register MessageInfo in x1; WS-ZA ZA6.29's yieldTo invocation
         // returns the consumed time the same way.
-        SyscallId::Receive
-        | SyscallId::Call
-        | SyscallId::ReplyRecv
-        | SyscallId::SchedContextConsumed
-        | SyscallId::SchedContextYieldTo
+        OperationId::Receive
+        | OperationId::Call
+        | OperationId::ReplyRecv
+        | OperationId::SchedContextConsumed
+        | OperationId::SchedContextYieldTo
         // WS-SX SX77.1: GetAddress returns the frame's address in MR0, as
         // seL4's `performPageGetAddress` does.
-        | SyscallId::PageGetAddress
+        | OperationId::PageGetAddress
         // WS-SX SX74.1: ReadRegisters returns the registers as a message,
         // the first four in MR0-MR3 and the rest in the IPC buffer, as seL4's
         // `invokeTCB_ReadRegisters` does.
-        | SyscallId::TcbReadRegisters
+        | OperationId::TcbReadRegisters
         // WS-SX SX77.2: the untyped's description and the slot query return
         // their answers in the message registers.
-        | SyscallId::UntypedDescribe
-        | SyscallId::CNodeSlotOccupied => ReturnShape::Message,
+        | OperationId::UntypedDescribe
+        | OperationId::CNodeSlotOccupied => ReturnShape::Message,
 
         // --- Badge: a full-width badge the *sender* chose. ---
-        SyscallId::NotificationWait => ReturnShape::Badge,
+        OperationId::NotificationWait => ReturnShape::Badge,
 
         // --- Word: a scalar the *kernel* computed. ---
         // WS-SM SM9.A.10: the two audit accessors are `Word` — a scalar the
         // kernel computed, not a badge a sender chose, and the Rust wrapper
         // layer types the two differently.
-        SyscallId::AuditRead | SyscallId::AuditDrain => ReturnShape::Word,
+        OperationId::AuditRead | OperationId::AuditDrain => ReturnShape::Word,
 
         // --- Unit: x0 = 0, no message.  Everything else, spelled out. ---
-        SyscallId::Send
-        | SyscallId::Reply
-        | SyscallId::CSpaceMint
-        | SyscallId::CSpaceCopy
-        | SyscallId::CSpaceMove
-        | SyscallId::CSpaceDelete
+        OperationId::Send
+        | OperationId::Reply
+        | OperationId::CSpaceMint
+        | OperationId::CSpaceCopy
+        | OperationId::CSpaceMove
+        | OperationId::CSpaceDelete
         // WS-RR RR8.16: revocation returns nothing — like the delete it
         // generalises, its whole result is whether it succeeded.
-        | SyscallId::CspaceRevoke
+        | OperationId::CspaceRevoke
         // WS-BP BP7.1: a carve returns nothing — what it produced is the
         // capability it installed at the slot the caller named.
-        | SyscallId::UntypedRetype
+        | OperationId::UntypedRetype
         // WS-BP BP7.1: a space change returns nothing.
-        | SyscallId::TcbSetSpace
-        | SyscallId::TcbSetTimeoutEndpoint
+        | OperationId::TcbSetSpace
+        | OperationId::TcbSetTimeoutEndpoint
         // WS-BP BP7.1: installing or removing a page table returns nothing.
-        | SyscallId::PageTableMap
-        | SyscallId::PageTableUnmap
+        | OperationId::PageTableMap
+        | OperationId::PageTableUnmap
         // WS-ZA ZA4.3: a yield returns nothing.
-        | SyscallId::Yield
-        | SyscallId::VSpaceMap
-        | SyscallId::VSpaceUnmap
-        | SyscallId::NotificationSignal
-        | SyscallId::SchedContextConfigure
-        | SyscallId::SchedContextBind
-        | SyscallId::SchedContextUnbind
-        | SyscallId::SchedContextUnbindObject
+        | OperationId::Yield
+        | OperationId::VSpaceMap
+        | OperationId::VSpaceUnmap
+        | OperationId::NotificationSignal
+        | OperationId::SchedContextConfigure
+        | OperationId::SchedContextBind
+        | OperationId::SchedContextUnbind
+        | OperationId::SchedContextUnbindObject
         // WS-SX SX53.2 part 3: an ASID assign returns nothing.
-        | SyscallId::AsidPoolAssign
+        | OperationId::AsidPoolAssign
         // WS-SX SX53.2 part 6: a MakePool returns nothing.
-        | SyscallId::AsidControlMakePool
-        | SyscallId::TcbSuspend
-        | SyscallId::TcbResume
-        | SyscallId::TcbSetPriority
-        | SyscallId::TcbSetMCPriority
-        | SyscallId::TcbSetIPCBuffer
-        | SyscallId::TcbSetAffinity
-        | SyscallId::TcbBindNotification
-        | SyscallId::TcbUnbindNotification
+        | OperationId::AsidControlMakePool
+        | OperationId::TcbSuspend
+        | OperationId::TcbResume
+        | OperationId::TcbSetPriority
+        | OperationId::TcbSetMCPriority
+        | OperationId::TcbSetIPCBuffer
+        | OperationId::TcbSetAffinity
+        | OperationId::TcbBindNotification
+        | OperationId::TcbUnbindNotification
         // WS-SX SX74.1: a register write or copy returns nothing.
-        | SyscallId::TcbWriteRegisters
-        | SyscallId::TcbCopyRegisters
-        | SyscallId::MintReplyCap
+        | OperationId::TcbWriteRegisters
+        | OperationId::TcbCopyRegisters
+        | OperationId::MintReplyCap
         // WS-SX SX77.1: seL4's cache maintenance returns nothing.
-        | SyscallId::VSpaceUnifyInstruction
-        | SyscallId::VSpaceCleanData
-        | SyscallId::VSpaceInvalidateData
-        | SyscallId::VSpaceCleanInvalidateData
-        | SyscallId::PageCleanData
-        | SyscallId::PageInvalidateData
-        | SyscallId::PageCleanInvalidateData
-        | SyscallId::PageUnifyInstruction
-        | SyscallId::Declassify
+        | OperationId::VSpaceUnifyInstruction
+        | OperationId::VSpaceCleanData
+        | OperationId::VSpaceInvalidateData
+        | OperationId::VSpaceCleanInvalidateData
+        | OperationId::PageCleanData
+        | OperationId::PageInvalidateData
+        | OperationId::PageCleanInvalidateData
+        | OperationId::PageUnifyInstruction
+        | OperationId::Declassify
         // WS-SM SM9.C.8: a declassifying signal returns nothing, exactly like
         // the ordinary signal it wraps — the badge it moves goes to the
         // *receiver*, not back to the signaller.
-        | SyscallId::DeclassifySignal
+        | OperationId::DeclassifySignal
         // WS-ZA ZA6.32: the acknowledge unmasks a line and returns nothing.
-        | SyscallId::IrqHandlerAck
+        | OperationId::IrqHandlerAck
         // WS-ZA ZA6.32: the handler issue, bind and unbind return nothing.
-        | SyscallId::IrqControlGet
-        | SyscallId::IrqHandlerSetNotification
-        | SyscallId::IrqHandlerClear => ReturnShape::Unit,
+        | OperationId::IrqControlGet
+        | OperationId::IrqHandlerSetNotification
+        | OperationId::IrqHandlerClear => ReturnShape::Unit,
     }
 }
 
@@ -2063,7 +2063,7 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     let mut word = std::vec::Vec::new();
     let mut unit_count = 0usize;
     for raw in live_syscall_numbers() {
-        let sid = SyscallId::from_u64(raw).expect("count-pinned range");
+        let sid = OperationId::from_u64(raw).expect("count-pinned range");
         match syscall_return_shape(sid) {
             ReturnShape::Message => message.push(sid),
             ReturnShape::Badge => badge.push(sid),
@@ -2074,33 +2074,33 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     assert_eq!(
         message,
         [
-            SyscallId::Receive,
-            SyscallId::Call,
-            SyscallId::ReplyRecv,
-            SyscallId::SchedContextConsumed,
-            SyscallId::SchedContextYieldTo,
-            SyscallId::PageGetAddress,
-            SyscallId::TcbReadRegisters,
-            SyscallId::UntypedDescribe,
-            SyscallId::CNodeSlotOccupied
+            OperationId::Receive,
+            OperationId::Call,
+            OperationId::ReplyRecv,
+            OperationId::SchedContextConsumed,
+            OperationId::SchedContextYieldTo,
+            OperationId::PageGetAddress,
+            OperationId::TcbReadRegisters,
+            OperationId::UntypedDescribe,
+            OperationId::CNodeSlotOccupied
         ],
         "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo, GetAddress, ReadRegisters, Describe and SlotOccupied invocations"
     );
     assert_eq!(
         badge,
-        [SyscallId::NotificationWait],
+        [OperationId::NotificationWait],
         "notification_wait is the only badge-shaped syscall"
     );
     assert_eq!(
         word,
-        [SyscallId::AuditRead, SyscallId::AuditDrain],
+        [OperationId::AuditRead, OperationId::AuditDrain],
         "the word-shaped surface is SM9.A's two audit reads"
     );
     // The complement, so the three sets above plus Unit account for every
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        SyscallId::COUNT - 12,
+        OperationId::COUNT - 12,
         "exactly twelve syscalls are value-returning; the rest are Unit"
     );
 }
@@ -2115,7 +2115,7 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
 ///
 /// So both sides render the same `id → shape` table and compare against the
 /// same bytes.  `tests/SyscallReturnAbiSuite.lean` writes its rendering of
-/// `Architecture.syscallReturnShape` against this file; this test writes its
+/// `Architecture.operationReturnShape` against this file; this test writes its
 /// rendering of the mirror against it.  A reclassification on either side
 /// fails on that side, and the diff names the id.
 ///
@@ -2128,9 +2128,9 @@ fn return_shape_mirror_matches_the_lean_table() {
     const LEAN_TABLE: &str = include_str!("../../../tests/fixtures/syscall_return_shape.expected");
     let mut rendered = std::string::String::new();
     rendered.push_str("# syscall return shapes: <id> <shape> (Lean/Rust cross-check)\n");
-    rendered.push_str(&std::format!("count {}\n", SyscallId::COUNT));
+    rendered.push_str(&std::format!("count {}\n", OperationId::COUNT));
     for raw in live_syscall_numbers() {
-        let sid = SyscallId::from_u64(raw).expect("count-pinned range");
+        let sid = OperationId::from_u64(raw).expect("count-pinned range");
         let shape = match syscall_return_shape(sid) {
             ReturnShape::Unit => "unit",
             ReturnShape::Badge => "badge",
@@ -2141,7 +2141,7 @@ fn return_shape_mirror_matches_the_lean_table() {
     }
     assert_eq!(
         rendered, LEAN_TABLE,
-        "the Rust return-shape mirror disagrees with Lean's syscallReturnShape; \
+        "the Rust return-shape mirror disagrees with Lean's operationReturnShape; \
          regenerate deliberately — the two are meant to be the same function"
     );
 }
@@ -2213,7 +2213,7 @@ fn abi_layout_matches_the_lean_table() {
         msg_regs: [0xA000_0000, 0xA000_0001, 0xA000_0002, 0xA000_0003],
         // A send keeps the caller's label (an invocation's label is its
         // operation's), so every field is a distinct sentinel.
-        syscall_id: SyscallId::Send,
+        operation: OperationId::Send,
         reply_cap: CPtr::from(0xE600_0000u64),
     };
     let regs = encode_syscall(&request);
@@ -2383,12 +2383,12 @@ fn abi_layout_matches_the_lean_table() {
 /// rendezvous and wait reads (receive, call, notification wait, reply-receive), WS-SM SM9.A's two audit accessors, WS-ZA ZA6.9's
 /// Consumed invocation and WS-ZA ZA6.29's yieldTo invocation — pinned by
 /// iteration over every variant, mirroring Lean's
-/// `syscallReturnShape_value_returning`.
+/// `operationReturnShape_value_returning`.
 #[test]
 fn return_shape_value_returning_surface() {
     let mut value_returning = std::vec::Vec::new();
     for raw in live_syscall_numbers() {
-        let sid = SyscallId::from_u64(raw).expect("count-pinned range");
+        let sid = OperationId::from_u64(raw).expect("count-pinned range");
         if syscall_return_shape(sid) != ReturnShape::Unit {
             value_returning.push(sid);
         }
@@ -2396,18 +2396,18 @@ fn return_shape_value_returning_surface() {
     assert_eq!(
         value_returning,
         [
-            SyscallId::Receive,
-            SyscallId::Call,
-            SyscallId::NotificationWait,
-            SyscallId::ReplyRecv,
-            SyscallId::AuditRead,
-            SyscallId::AuditDrain,
-            SyscallId::SchedContextConsumed,
-            SyscallId::SchedContextYieldTo,
-            SyscallId::PageGetAddress,
-            SyscallId::TcbReadRegisters,
-            SyscallId::UntypedDescribe,
-            SyscallId::CNodeSlotOccupied,
+            OperationId::Receive,
+            OperationId::Call,
+            OperationId::NotificationWait,
+            OperationId::ReplyRecv,
+            OperationId::AuditRead,
+            OperationId::AuditDrain,
+            OperationId::SchedContextConsumed,
+            OperationId::SchedContextYieldTo,
+            OperationId::PageGetAddress,
+            OperationId::TcbReadRegisters,
+            OperationId::UntypedDescribe,
+            OperationId::CNodeSlotOccupied,
         ]
     );
 }
@@ -2471,7 +2471,7 @@ fn return_frame_roundtrip_per_shape() {
 /// Every `sele4n-sys` wrapper names its own syscall: each REAL wrapper is
 /// driven through the host-capture mock trap and its encoded `x7` read back,
 /// and the sweep records every syscall id it drove and asserts at the end
-/// that all `SyscallId::COUNT` discriminants were hit, so the next syscall
+/// that all `OperationId::COUNT` discriminants were hit, so the next syscall
 /// cannot skip it silently.
 ///
 /// It was the prefilter conformance sweep (WS-RA RA.D.1, rebuilt by the
@@ -2491,13 +2491,13 @@ fn wrappers_name_their_syscalls() {
 
     // The completeness tripwire: every discriminant the ABI defines must
     // be driven through a real wrapper at least once in this sweep.
-    let covered: RefCell<[bool; SyscallId::ENCODING_BOUND as usize]> =
-        RefCell::new([false; SyscallId::ENCODING_BOUND as usize]);
+    let covered: RefCell<[bool; OperationId::ENCODING_BOUND as usize]> =
+        RefCell::new([false; OperationId::ENCODING_BOUND as usize]);
 
     // Sequential call-then-read pairs on one thread; the capture slots
     // are process-global, and no other test in this binary invokes a
     // wrapper (the xval tests encode requests without invoking).
-    let assert_names = |name: &str, sid: SyscallId| {
+    let assert_names = |name: &str, sid: OperationId| {
         let regs = host_capture::last_request();
         assert_eq!(
             regs[7],
@@ -2544,30 +2544,30 @@ fn wrappers_name_their_syscalls() {
     let mut buf = IpcBuffer::default();
 
     let _ = sele4n_sys::ipc::endpoint_send(cap, &empty);
-    assert_names("endpoint_send", SyscallId::Send);
+    assert_names("endpoint_send", OperationId::Send);
     // A receive naming no reply capability is seL4's `Wait`, which reads no
     // reply register; one naming a reply capability is `Recv`, with it in x6.
     let _ = sele4n_sys::ipc::endpoint_receive(cap);
-    assert_names("endpoint_receive", SyscallId::NotificationWait);
+    assert_names("endpoint_receive", OperationId::NotificationWait);
     assert_reply_register("endpoint_receive", 0);
     let reply = CPtr::from(0x5EEDu64);
     let _ = sele4n_sys::ipc::endpoint_receive_with_reply(cap, reply);
-    assert_names("endpoint_receive_with_reply", SyscallId::Receive);
+    assert_names("endpoint_receive_with_reply", OperationId::Receive);
     assert_reply_register("endpoint_receive_with_reply", 0x5EED);
     let _ = sele4n_sys::ipc::endpoint_call(cap, &empty);
-    assert_names("endpoint_call", SyscallId::Call);
+    assert_names("endpoint_call", OperationId::Call);
     let _ = sele4n_sys::ipc::endpoint_reply(cap, &empty);
-    assert_names("endpoint_reply", SyscallId::Reply);
+    assert_names("endpoint_reply", OperationId::Reply);
     let _ = sele4n_sys::ipc::endpoint_reply_recv(cap, reply, &empty);
-    assert_names("endpoint_reply_recv", SyscallId::ReplyRecv);
+    assert_names("endpoint_reply_recv", OperationId::ReplyRecv);
     assert_reply_register("endpoint_reply_recv", 0x5EED);
     let _ = sele4n_sys::ipc::notification_signal(cap);
-    assert_names("notification_signal", SyscallId::NotificationSignal);
+    assert_names("notification_signal", OperationId::NotificationSignal);
     // seL4's `seL4_Signal`: the real wrapper sends an empty message and no
     // badge word, since the kernel ORs in the capability's own badge.
     assert_no_badge_operand("notification_signal");
     let _ = sele4n_sys::ipc::notification_wait(cap);
-    assert_names("notification_wait", SyscallId::NotificationWait);
+    assert_names("notification_wait", OperationId::NotificationWait);
 
     let slots = cspace::CNodeOpArgs {
         dest_index: CPtr::from(1u64),
@@ -2583,15 +2583,15 @@ fn wrappers_name_their_syscalls() {
         Badge::from(1u64),
         &mut buf,
     );
-    assert_names("cspace_mint", SyscallId::CSpaceMint);
+    assert_names("cspace_mint", OperationId::CSpaceMint);
     let _ = sele4n_sys::cspace::cspace_copy(cap, cap, slots, AccessRights::ALL, &mut buf);
-    assert_names("cspace_copy", SyscallId::CSpaceCopy);
+    assert_names("cspace_copy", OperationId::CSpaceCopy);
     let _ = sele4n_sys::cspace::cspace_move(cap, cap, slots, &mut buf);
-    assert_names("cspace_move", SyscallId::CSpaceMove);
+    assert_names("cspace_move", OperationId::CSpaceMove);
     let _ = sele4n_sys::cspace::cspace_delete(cap, Slot::from(0u64));
-    assert_names("cspace_delete", SyscallId::CSpaceDelete);
+    assert_names("cspace_delete", OperationId::CSpaceDelete);
     let _ = sele4n_sys::cspace::cspace_revoke(cap, Slot::from(0u64));
-    assert_names("cspace_revoke", SyscallId::CspaceRevoke);
+    assert_names("cspace_revoke", OperationId::CspaceRevoke);
 
     let dst = sele4n_sys::lifecycle::RetypeDestination {
         root: cap,
@@ -2602,75 +2602,75 @@ fn wrappers_name_their_syscalls() {
     let _ = sele4n_sys::lifecycle::untyped_retype_tcb(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_tcb)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_endpoint(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_endpoint)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_notification(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_notification)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_cnode(cap, 4, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_cnode)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_reply(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_reply)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_sched_context(cap, 8, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_sched_context)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_frame(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_frame)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_untyped(cap, 21, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_untyped)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::lifecycle::untyped_retype_vspace_root(cap, dst, &mut buf);
     assert_names(
         "untyped_retype (untyped_retype_vspace_root)",
-        SyscallId::UntypedRetype,
+        OperationId::UntypedRetype,
     );
     let _ = sele4n_sys::tcb::tcb_set_space(cap, cap, cap, cap, 0, 0, &mut buf);
-    assert_names("tcb_set_space", SyscallId::TcbSetSpace);
+    assert_names("tcb_set_space", OperationId::TcbSetSpace);
     let _ = sele4n_sys::vspace::page_table_map(cap, cap, VAddr::from(0x4000_0000u64), &mut buf);
-    assert_names("page_table_map", SyscallId::PageTableMap);
+    assert_names("page_table_map", OperationId::PageTableMap);
     let _ = sele4n_sys::vspace::page_table_unmap(cap);
-    assert_names("page_table_unmap", SyscallId::PageTableUnmap);
+    assert_names("page_table_unmap", OperationId::PageTableUnmap);
     let _ = sele4n_sys::vspace::asid_pool_assign(cap, cap, &mut buf);
-    assert_names("asid_pool_assign", SyscallId::AsidPoolAssign);
+    assert_names("asid_pool_assign", OperationId::AsidPoolAssign);
     let _ = sele4n_sys::vspace::asid_control_make_pool(cap, cap, cap, cap, 0, &mut buf);
-    assert_names("asid_control_make_pool", SyscallId::AsidControlMakePool);
+    assert_names("asid_control_make_pool", OperationId::AsidControlMakePool);
     let _ = sele4n_sys::sched_context::yield_now();
-    assert_names("yield_now", SyscallId::Yield);
+    assert_names("yield_now", OperationId::Yield);
     let _ = sele4n_sys::sched_context::sched_context_consumed(cap);
-    assert_names("sched_context_consumed", SyscallId::SchedContextConsumed);
+    assert_names("sched_context_consumed", OperationId::SchedContextConsumed);
     let _ = sele4n_sys::sched_context::sched_context_yield_to(cap);
-    assert_names("sched_context_yield_to", SyscallId::SchedContextYieldTo);
+    assert_names("sched_context_yield_to", OperationId::SchedContextYieldTo);
     let _ = sele4n_sys::irq::irq_handler_ack(cap);
-    assert_names("irq_handler_ack", SyscallId::IrqHandlerAck);
+    assert_names("irq_handler_ack", OperationId::IrqHandlerAck);
     let _ = sele4n_sys::irq::irq_control_get(cap, 33, cap, cap, 64, &mut buf);
-    assert_names("irq_control_get", SyscallId::IrqControlGet);
+    assert_names("irq_control_get", OperationId::IrqControlGet);
     let _ = sele4n_sys::irq::irq_handler_set_notification(cap, cap, &mut buf);
     assert_names(
         "irq_handler_set_notification",
-        SyscallId::IrqHandlerSetNotification,
+        OperationId::IrqHandlerSetNotification,
     );
     let _ = sele4n_sys::irq::irq_handler_clear(cap);
-    assert_names("irq_handler_clear", SyscallId::IrqHandlerClear);
+    assert_names("irq_handler_clear", OperationId::IrqHandlerClear);
 
     let _ = sele4n_sys::vspace::vspace_map_read_only(
         cap,
@@ -2678,36 +2678,36 @@ fn wrappers_name_their_syscalls() {
         VAddr::from(0x1000u64),
         &mut buf,
     );
-    assert_names("vspace_map", SyscallId::VSpaceMap);
+    assert_names("vspace_map", OperationId::VSpaceMap);
     let _ = sele4n_sys::vspace::vspace_unmap(cap);
-    assert_names("vspace_unmap", SyscallId::VSpaceUnmap);
+    assert_names("vspace_unmap", OperationId::VSpaceUnmap);
     let _ = sele4n_sys::vspace::vspace_unify_instruction(cap, 0x1000, 0x1040);
     assert_names(
         "vspace_unify_instruction",
-        SyscallId::VSpaceUnifyInstruction,
+        OperationId::VSpaceUnifyInstruction,
     );
     let _ = sele4n_sys::vspace::vspace_clean_data(cap, 0x1000, 0x1040);
-    assert_names("vspace_clean_data", SyscallId::VSpaceCleanData);
+    assert_names("vspace_clean_data", OperationId::VSpaceCleanData);
     let _ = sele4n_sys::vspace::vspace_invalidate_data(cap, 0x1000, 0x1040);
-    assert_names("vspace_invalidate_data", SyscallId::VSpaceInvalidateData);
+    assert_names("vspace_invalidate_data", OperationId::VSpaceInvalidateData);
     let _ = sele4n_sys::vspace::vspace_clean_invalidate_data(cap, 0x1000, 0x1040);
     assert_names(
         "vspace_clean_invalidate_data",
-        SyscallId::VSpaceCleanInvalidateData,
+        OperationId::VSpaceCleanInvalidateData,
     );
     let _ = sele4n_sys::vspace::page_clean_data(cap, 0, 64);
-    assert_names("page_clean_data", SyscallId::PageCleanData);
+    assert_names("page_clean_data", OperationId::PageCleanData);
     let _ = sele4n_sys::vspace::page_invalidate_data(cap, 0, 64);
-    assert_names("page_invalidate_data", SyscallId::PageInvalidateData);
+    assert_names("page_invalidate_data", OperationId::PageInvalidateData);
     let _ = sele4n_sys::vspace::page_clean_invalidate_data(cap, 0, 64);
     assert_names(
         "page_clean_invalidate_data",
-        SyscallId::PageCleanInvalidateData,
+        OperationId::PageCleanInvalidateData,
     );
     let _ = sele4n_sys::vspace::page_unify_instruction(cap, 0, 64);
-    assert_names("page_unify_instruction", SyscallId::PageUnifyInstruction);
+    assert_names("page_unify_instruction", OperationId::PageUnifyInstruction);
     let _ = sele4n_sys::vspace::page_get_address(cap);
-    assert_names("page_get_address", SyscallId::PageGetAddress);
+    assert_names("page_get_address", OperationId::PageGetAddress);
 
     let _ = sele4n_sys::sched_context::sched_context_configure(
         cap,
@@ -2719,66 +2719,75 @@ fn wrappers_name_their_syscalls() {
         1,
         &mut buf,
     );
-    assert_names("sched_context_configure", SyscallId::SchedContextConfigure);
+    assert_names(
+        "sched_context_configure",
+        OperationId::SchedContextConfigure,
+    );
     let _ = sele4n_sys::sched_context::sched_context_bind(cap, CPtr::from(1u64), &mut buf);
-    assert_names("sched_context_bind", SyscallId::SchedContextBind);
+    assert_names("sched_context_bind", OperationId::SchedContextBind);
     let _ = sele4n_sys::sched_context::sched_context_unbind(cap);
-    assert_names("sched_context_unbind", SyscallId::SchedContextUnbind);
+    assert_names("sched_context_unbind", OperationId::SchedContextUnbind);
     let _ = sele4n_sys::sched_context::sched_context_unbind_object(cap, CPtr::from(1u64), &mut buf);
     assert_names(
         "sched_context_unbind_object",
-        SyscallId::SchedContextUnbindObject,
+        OperationId::SchedContextUnbindObject,
     );
 
     let _ = sele4n_sys::tcb::tcb_suspend(cap);
-    assert_names("tcb_suspend", SyscallId::TcbSuspend);
+    assert_names("tcb_suspend", OperationId::TcbSuspend);
     let _ = sele4n_sys::tcb::tcb_resume(cap);
-    assert_names("tcb_resume", SyscallId::TcbResume);
+    assert_names("tcb_resume", OperationId::TcbResume);
     let _ = sele4n_sys::tcb::tcb_set_priority(cap, cap, 1, &mut buf);
-    assert_names("tcb_set_priority", SyscallId::TcbSetPriority);
+    assert_names("tcb_set_priority", OperationId::TcbSetPriority);
     let _ = sele4n_sys::tcb::tcb_set_mcp(cap, cap, 1, &mut buf);
-    assert_names("tcb_set_mcp", SyscallId::TcbSetMCPriority);
+    assert_names("tcb_set_mcp", OperationId::TcbSetMCPriority);
     let _ = sele4n_sys::tcb::tcb_set_ipc_buffer(cap, 0x4000, cap, &mut buf);
-    assert_names("tcb_set_ipc_buffer", SyscallId::TcbSetIPCBuffer);
+    assert_names("tcb_set_ipc_buffer", OperationId::TcbSetIPCBuffer);
     let _ = sele4n_sys::tcb::tcb_set_affinity(cap, 1);
-    assert_names("tcb_set_affinity", SyscallId::TcbSetAffinity);
+    assert_names("tcb_set_affinity", OperationId::TcbSetAffinity);
     let _ = sele4n_sys::tcb::tcb_bind_notification(cap, cap, &mut buf);
-    assert_names("tcb_bind_notification", SyscallId::TcbBindNotification);
+    assert_names("tcb_bind_notification", OperationId::TcbBindNotification);
     let _ = sele4n_sys::tcb::tcb_unbind_notification(cap);
-    assert_names("tcb_unbind_notification", SyscallId::TcbUnbindNotification);
+    assert_names(
+        "tcb_unbind_notification",
+        OperationId::TcbUnbindNotification,
+    );
     let _ = sele4n_sys::tcb::tcb_set_timeout_endpoint(cap, cap, &mut buf);
-    assert_names("tcb_set_timeout_endpoint", SyscallId::TcbSetTimeoutEndpoint);
+    assert_names(
+        "tcb_set_timeout_endpoint",
+        OperationId::TcbSetTimeoutEndpoint,
+    );
     let mut ctx = sele4n_abi::args::tcb::UserContext::zeroed();
     let _ = sele4n_sys::tcb::tcb_read_registers(cap, false, 36, &mut buf, &mut ctx);
-    assert_names("tcb_read_registers", SyscallId::TcbReadRegisters);
+    assert_names("tcb_read_registers", OperationId::TcbReadRegisters);
     let _ = sele4n_sys::tcb::tcb_write_registers(cap, false, 36, &ctx, &mut buf);
-    assert_names("tcb_write_registers", SyscallId::TcbWriteRegisters);
+    assert_names("tcb_write_registers", OperationId::TcbWriteRegisters);
     let _ = sele4n_sys::tcb::tcb_copy_registers(
         cap,
         cap,
         sele4n_abi::args::tcb::CopyRegistersArgs::decode(&[0xF]).unwrap(),
         &mut buf,
     );
-    assert_names("tcb_copy_registers", SyscallId::TcbCopyRegisters);
+    assert_names("tcb_copy_registers", OperationId::TcbCopyRegisters);
 
     let _ = sele4n_sys::lifecycle::untyped_describe(cap);
-    assert_names("untyped_describe", SyscallId::UntypedDescribe);
+    assert_names("untyped_describe", OperationId::UntypedDescribe);
     let _ = sele4n_sys::cspace::cnode_slot_occupied(cap, Slot::from(0u64));
-    assert_names("cnode_slot_occupied", SyscallId::CNodeSlotOccupied);
+    assert_names("cnode_slot_occupied", OperationId::CNodeSlotOccupied);
 
     let _ = sele4n_sys::cspace::mint_reply_cap(cap, Slot::from(0u64), Slot::from(1u64));
-    assert_names("mint_reply_cap", SyscallId::MintReplyCap);
+    assert_names("mint_reply_cap", OperationId::MintReplyCap);
 
     let _ = sele4n_sys::declassify::declassify(cap, cap, &mut buf);
-    assert_names("declassify", SyscallId::Declassify);
+    assert_names("declassify", OperationId::Declassify);
     let _ = sele4n_sys::declassify::declassify_signal(cap, cap, &mut buf);
-    assert_names("declassify_signal", SyscallId::DeclassifySignal);
+    assert_names("declassify_signal", OperationId::DeclassifySignal);
     assert_no_badge_operand("declassify_signal");
 
     let _ = sele4n_sys::audit::audit_read(cap, sele4n_sys::audit::AuditReadOpcode::Status, 0, 0);
-    assert_names("audit_read", SyscallId::AuditRead);
+    assert_names("audit_read", OperationId::AuditRead);
     let _ = sele4n_sys::audit::audit_drain(cap, 1);
-    assert_names("audit_drain", SyscallId::AuditDrain);
+    assert_names("audit_drain", OperationId::AuditDrain);
 
     // The tripwire fires here: a syscall added without joining this sweep
     // (or without a `sele4n-sys` wrapper at all) is a missing discriminant,
@@ -2790,7 +2799,7 @@ fn wrappers_name_their_syscalls() {
             covered[i],
             "syscall discriminant {i} ({:?}) was never driven through a real wrapper — \
              either its wrapper is missing or this sweep was not extended",
-            SyscallId::from_u64(i as u64)
+            OperationId::from_u64(i as u64)
         );
     }
 }

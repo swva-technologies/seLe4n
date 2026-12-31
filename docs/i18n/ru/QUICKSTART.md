@@ -142,7 +142,7 @@ seLe4n/
 │   ├── Kernel/                # Подсистемы ядра
 │   │   ├── Scheduler/         # Планировщик (RunQueue, EDF)
 │   │   ├── Capability/        # Мандаты (CSpace, CDT)
-│   │   ├── IPC/               # Межпроцессное взаимодействие (DualQueue)
+│   │   ├── IPC/               # Межпроцессное взаимодействие (EndpointQueue)
 │   │   ├── Lifecycle/         # Жизненный цикл объектов
 │   │   ├── Service/           # Оркестрация сервисов
 │   │   ├── InformationFlow/   # Информационные потоки (N-доменная модель)

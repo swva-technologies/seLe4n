@@ -11,7 +11,7 @@
 -- (WS-SM SM8.D.1 … SM8.D.6).
 
 import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
-import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
+import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
 import SeLe4n.Kernel.Architecture.TaintWordFrame
 
@@ -1444,7 +1444,7 @@ theorem lockPhases_integrity_clean_on_every_core (ctx : LabelingContext)
 -- §5  SM8.D.5 — the secure-information-flow witness under fine locks
 -- ============================================================================
 --
--- The *shape* of a bracketed entry is fixed by `lockSetForSyscall`: resolve
+-- The *shape* of a bracketed entry is fixed by `lockSetForOperation`: resolve
 -- the syscall's declared footprint from the pre-state, bracket the entry in
 -- it, commit.  §5 states the information-flow property of exactly
 -- that shape, so the migration inherits its security argument instead of
@@ -2002,10 +2002,10 @@ theorem syscallEntryUnderLockSet_preserves_projectionOnCore_of_entry (ctx : Labe
 -- SM8.D.5 — at the one footprint SM3.C.9 has declared
 -- ----------------------------------------------------------------------------
 --
--- `lockSetForSyscall` is the SM3.C.9 seam: it resolves a syscall's declared
+-- `lockSetForOperation` is the SM3.C.9 seam: it resolves a syscall's declared
 -- per-object footprint from the pre-state, and returns `none` where one has not
 -- been established.  `.tcbSuspend` is the single declared arm today
--- (`lockSetForSyscall_undeclared_none` is the negative that keeps that honest),
+-- (`lockSetForOperation_undeclared_none` is the negative that keeps that honest),
 -- so it is the one place the bracket §5 reasons about can be assembled from the
 -- resolver rather than from an arbitrary `LockSet`.
 --
@@ -2214,7 +2214,7 @@ noncomputable def entryCapTarget (decoded : SyscallDecodeResult) (tid : SeLe4n.T
         else
         match syscallLookupCap { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                                  capAddr := decoded.capAddr,
-                                 requiredRight := syscallRequiredRight decoded.syscallId } s with
+                                 requiredRight := operationRequiredRight decoded.operation } s with
         | .error _ => none
         | .ok (cap, _) =>
           match cap.target with
@@ -2312,7 +2312,7 @@ theorem entryCapTarget_single_level (decoded : SyscallDecodeResult)
 /-- SM8.D.5: SM3.C.9's declared footprint **for the operation the entry will
 actually execute**.
 
-Every input `lockSetForSyscall` takes is derived here from the entry's own
+Every input `lockSetForOperation` takes is derived here from the entry's own
 resolution rather than supplied alongside it: the syscall id from the register
 decode, the caller from the executing core's current thread, the target from the
 capability that decode addresses.  An earlier cut took all three as free
@@ -2337,7 +2337,7 @@ noncomputable def declaredLockSetForEntry (ctx : LabelingContext) (layout : SeLe
       -- and (for the two sending arms) the message, whose capabilities decide
       -- whether the receiver's CSpace root and the state-level lock are members.
       -- So this entry still declares exactly `.tcbSuspend`, and
-      -- `lockSetForSyscall_ofThreadTarget_undeclared` is the theorem that says
+      -- `lockSetForOperation_ofThreadTarget_undeclared` is the theorem that says
       -- so from the operands rather than from the set of declared arms.
       --
       -- Supplying the rest belongs to **RR7.12**, at the production entry: the
@@ -2346,11 +2346,11 @@ noncomputable def declaredLockSetForEntry (ctx : LabelingContext) (layout : SeLe
       -- that decision is inseparable from the acquire/re-resolve/refuse
       -- discipline RR7.12 lands.  Doing it here would be that row's work in a
       -- module the kernel does not link.
-      SeLe4n.Kernel.Concurrency.lockSetForSyscall decoded.syscallId
+      SeLe4n.Kernel.Concurrency.lockSetForOperation decoded.operation
         (.ofThreadTarget tid targetTid) s
 
 /-- SM8.D.5 (**the binding, as a theorem**): a resolved footprint is
-`lockSetForSyscall`'s output at the **decoded** syscall id, the **executing
+`lockSetForOperation`'s output at the **decoded** syscall id, the **executing
 core's** caller, and the target that caller's capability names.
 
 This is the property whose absence let the free-parameter form bracket an
@@ -2364,7 +2364,7 @@ theorem declaredLockSetForEntry_binds_decode (ctx : LabelingContext)
     ∃ tid decoded targetTid,
       entryDecode ctx layout executingCore regCount s = some (tid, decoded) ∧
       entryCapTarget decoded tid s = some targetTid ∧
-      SeLe4n.Kernel.Concurrency.lockSetForSyscall decoded.syscallId
+      SeLe4n.Kernel.Concurrency.lockSetForOperation decoded.operation
         (.ofThreadTarget tid targetTid) s = some S := by
   unfold declaredLockSetForEntry at h
   cases hDec : entryDecode ctx layout executingCore regCount s with
@@ -2567,7 +2567,7 @@ gave both footprints a capability-transfer destination optional whose `some`
 declares `(cnodeLock r, .write)` and `(stateLevelLock, .write)`; RR7.8 resolves
 that optional from `rendezvousCapsDestination?`, the expression the WithCaps
 arms themselves evaluate, and proves the closure:
-`endpointSendDualWithCaps_object_writes_declared` and
+`endpointSendWithCaps_object_writes_declared` and
 `endpointCallWithCaps_object_writes_declared`
 (`SeLe4n/Kernel/IPC/CrossCore/EndpointCall.lean`) say that **every object either
 arm's transfer changes is declared write-mode in the footprint its bracket
@@ -2723,7 +2723,7 @@ theorem declaredLockSetForEntry_undeclared (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (executingCore : CoreId) (regCount : Nat)
     (s : SystemState) (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult)
     (hDec : entryDecode ctx layout executingCore regCount s = some (tid, decoded))
-    (hSid : decoded.syscallId ≠ .tcbSuspend) :
+    (hSid : decoded.operation ≠ .tcbSuspend) :
     declaredLockSetForEntry ctx layout executingCore regCount s = none := by
   unfold declaredLockSetForEntry
   rw [hDec]
@@ -2735,8 +2735,8 @@ theorem declaredLockSetForEntry_undeclared (ctx : LabelingContext)
     -- declared now, but they read operands `ofThreadTarget` leaves absent, so
     -- this entry resolver still declares exactly `.tcbSuspend` — and that is now
     -- a theorem about the operands rather than about the set of declared arms.
-    exact SeLe4n.Kernel.Concurrency.lockSetForSyscall_ofThreadTarget_undeclared
-      decoded.syscallId tid targetTid s hSid
+    exact SeLe4n.Kernel.Concurrency.lockSetForOperation_ofThreadTarget_undeclared
+      decoded.operation tid targetTid s hSid
 
 /-- SM8.D.5: the lock domains a live `.tcbSuspend` needs that the object-domain
 `LockSet` cannot express.
@@ -2752,7 +2752,7 @@ inductive UncoveredLockDomain where
   -- `LockKey` members name the run-queue and replenish-queue locks the
   -- constructor said a `LockSet` could not express, and each of the sixteen
   -- declared arms carries a `schedLockSet_*_coversWrites` proof that reaches the
-  -- acquired set through `unifiedLockSetForSyscall_coversWrites`.
+  -- acquired set through `unifiedLockSetForOperation_coversWrites`.
   --
   -- The constructor's stated reason for the syscall half being its own cut is
   -- **corrected** rather than merely satisfied: it read *"the object-domain
@@ -2987,7 +2987,7 @@ theorem syscallEntryUnderDeclaredLockSet_undeclared (ctx : LabelingContext) (loc
     (s : SeLe4n.Kernel.Concurrency.LockedSystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult)
     (hDec : entryDecode ctx layout executingCore regCount s.kernel = some (tid, decoded))
-    (hSid : decoded.syscallId ≠ .tcbSuspend) :
+    (hSid : decoded.operation ≠ .tcbSuspend) :
     syscallEntryUnderDeclaredLockSet ctx lockCore layout executingCore regCount s = none := by
   unfold syscallEntryUnderDeclaredLockSet
   rw [declaredLockSetForEntry_undeclared ctx layout executingCore regCount s.kernel tid decoded
@@ -3094,18 +3094,18 @@ theorem declaredLockSetForEntry_is_suspend_footprint (ctx : LabelingContext)
     (h : declaredLockSetForEntry ctx layout executingCore regCount s = some S) :
     ∃ tid decoded targetTid,
       entryDecode ctx layout executingCore regCount s = some (tid, decoded) ∧
-      decoded.syscallId = .tcbSuspend ∧
+      decoded.operation = .tcbSuspend ∧
       entryCapTarget decoded tid s = some targetTid ∧
       SeLe4n.Kernel.Concurrency.suspendFootprintOf s tid targetTid = some S := by
   obtain ⟨tid, decoded, targetTid, hDec, hTgt, hLock⟩ :=
     declaredLockSetForEntry_binds_decode ctx layout executingCore regCount s S h
-  by_cases hSid : decoded.syscallId = .tcbSuspend
+  by_cases hSid : decoded.operation = .tcbSuspend
   · refine ⟨tid, decoded, targetTid, hDec, hSid, hTgt, ?_⟩
-    rw [hSid, SeLe4n.Kernel.Concurrency.lockSetForSyscall_tcbSuspend] at hLock
+    rw [hSid, SeLe4n.Kernel.Concurrency.lockSetForOperation_tcbSuspend] at hLock
     exact hLock
   · exact absurd hLock (by
-      rw [SeLe4n.Kernel.Concurrency.lockSetForSyscall_ofThreadTarget_undeclared
-        decoded.syscallId tid targetTid s hSid]
+      rw [SeLe4n.Kernel.Concurrency.lockSetForOperation_ofThreadTarget_undeclared
+        decoded.operation tid targetTid s hSid]
       simp)
 
 -- ============================================================================

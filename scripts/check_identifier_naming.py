@@ -466,7 +466,7 @@ def _audit_id_hits(body: str) -> list[str]:
 #   (`runX2RuntimeInvariantTests`, grandfathered under no rule).
 # * `D<n>` (WS-AB D1..D6): 24 identifiers, or 10 as compounds, of which
 #   **zero** are workstream codes -- Lean proof hypotheses (`hD0`..`hD3`
-#   in `DualQueueMembership.lean`), test bindings (`resD1`, `stD2`),
+#   in `EndpointQueueMembership.lean`), test bindings (`resD1`, `stD2`),
 #   page-table descriptors (`d0`/`d1`/`d2` in `PageTable.lean`, named
 #   for their level), and the device-tree magic `0xD00DFEED`.
 #

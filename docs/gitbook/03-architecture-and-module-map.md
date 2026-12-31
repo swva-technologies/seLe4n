@@ -85,7 +85,7 @@ inventory was written:
   live kernel state, derive the cross-core SGIs from the state diff — and inert
   unless the frame came from EL0, since the PR #887 review round: a
   kernel-origin exception is never delivered), `lean_handle_unknown_syscall`
-  (same round: the same step for a syscall number outside `SyscallId`,
+  (same round: the same step for a syscall number outside `OperationId`,
   delivered as an `unknownSyscall` fault) and
   `lean_classify_synchronous_exception`, which makes
   the Lean model the place an `ESR_EL1` value becomes an exception class on a
@@ -137,14 +137,14 @@ inventory was written:
 - `SeLe4n/Kernel/Architecture/RegisterDecode.lean`
   - total deterministic decode functions from raw register values to typed
     kernel references: `decodeCapPtr` (total), `decodeMsgInfo` (partial,
-    validates bounds), `decodeSyscallId` (partial, validates syscall set),
+    validates bounds), `decodeOperationId` (partial, validates syscall set),
     `validateRegBound` (architecture-specific register index bounds),
     `decodeSyscallArgs` (entry point combining all register reads),
   - encode helpers for round-trip proofs (`encodeCapPtr`, `encodeMsgInfo`,
-    `encodeSyscallId`),
+    `encodeOperationId`),
   - correctness theorems: round-trip (`decodeCapPtr_roundtrip`,
-    `decodeSyscallId_roundtrip`), determinism (`decodeSyscallArgs_deterministic`),
-    error exclusivity (`decodeSyscallId_error_iff`, `decodeMsgInfo_error_iff`),
+    `decodeOperationId_roundtrip`), determinism (`decodeSyscallArgs_deterministic`),
+    error exclusivity (`decodeOperationId_error_iff`, `decodeMsgInfo_error_iff`),
     universal success (`decodeCapPtr_always_ok`), bounds iff-theorems
     (`validateRegBound_ok_iff`, `validateRegBound_error_iff`),
   - self-contained module: imports only `Model.State`, no kernel subsystem
@@ -163,21 +163,21 @@ inventory was written:
   - `syscallEntryChecked` — top-level register-sourced, flow-checked user-space entry point
     (the unchecked, boot-pinned `syscallEntry` retired at `v0.37.22`),
   - `lookupThreadRegisterContext` — TCB register context extraction,
-  - `dispatchSyscallChecked` — routes decoded arguments through `SyscallGate`/`syscallInvokeTyped`,
+  - `dispatchSyscallChecked` — routes decoded arguments through `SyscallGate`/`operationInvokeTyped`,
   - `dispatchWithCapChecked` — per-syscall routing, flow-checked; `dispatchWithCap` is
     its unchecked specification tier, kept because the checked tier's proofs are built
-    from it — per-syscall routing for all `SyscallId` variants
+    from it — per-syscall routing for all `OperationId` variants
     (13 base + IPC compound + SchedContext + TCB/notification + the SM9
     declassification/audit family); accepts `SyscallDecodeResult` (WS-K-C);
     IPC message body population from decoded registers via `extractMessageRegisters`
     (WS-K-E); SchedContext ops via `dispatchCapabilityOnly` (WS-Z5).
-  - `syscallRequiredRight` — total mapping from `SyscallId` to `AccessRight`,
+  - `operationRequiredRight` — total mapping from `OperationId` to `AccessRight`,
   - `lookupThreadRegisterContext_state_unchanged`,
   - **the capability-held guarantee on the live, flow-checked path the hardware takes**
     (WS-RR RR7.3): `dispatchSyscallChecked_requires_right` and
     `syscallEntryChecked_implies_capability_held`, parameterized over the
     *executing* core rather than the boot core, through the one typed gate
-    `syscallInvokeTyped` every arm takes: lookup, then the capability's type,
+    `operationInvokeTyped` every arm takes: lookup, then the capability's type,
     then its right (`dispatchSyscallChecked_type_before_rights`,
     `dispatchSyscallChecked_right_after_type`; spec §8.10.5b).
     `…_of_pre_state` restates it on the state the caller trapped in, and
@@ -193,7 +193,7 @@ inventory was written:
 - `SeLe4n/Model/Object.lean` (re-export hub)
   - `Object/Types.lean` — capability rights/targets, TCB structure + IPC state +
     wait-ring links (`waitPrev`/`waitNext`, `runLeadPrev`/`runLeadNext`), endpoint
-    protocol fields, Notification, UntypedObject, `SyscallId` inductive (34
+    protocol fields, Notification, UntypedObject, `OperationId` inductive (34
     modeled syscalls — 13 at WS-J1 — with round-trip/injectivity proofs), `MessageInfo` structure
     (seL4 message-info bit-field layout), `SyscallDecodeResult` with `msgRegs : Array RegValue` field (WS-J1-B; extended WS-K-A v0.16.0).
   - `Object/Structures.lean` — CNode flat slot array (`CNode.cells`, as seL4's
@@ -266,7 +266,7 @@ inventory was written:
   - CSpace transitions (`lookup`, `insert`, `mint`, `delete`, the local same-CNode `revoke`, `copy`, `move`).
   - Slot-keyed CDT integration (the slot is the derivation node, as seL4's `cte_t`): copy/mint/transfer add an edge between slots, move carries the source's edges to the destination, and delete splices the slot out.
 - `SeLe4n/Kernel/Capability/FrameFinalise.lean`
-  - The finalising delete and revoke the syscall arms dispatch. **`SyscallId.cspaceRevoke` (WS-RR RR8.16, `v0.35.190`)** runs `cspaceRevokeCdtFinalising`, seL4's `cteRevoke` since `v0.36.111` (WS-ZA ZA5.3 part 8): a loop (the delete loop `deleteLoopK`'s revoke phase, via `cspaceRevokePerformAt`; preemptible since `v0.37.116`) that deletes and finalises the source's first CDT child until it has none. Its preservation is one argument over chains of finalising deletes (`FinalisingDeleteChain`, `cspaceRevokeCdtFinalising_closed`). The general revocation it replaced (`cspaceRevokeCdt`, its scaffold and its strict, streaming and transactional variants) was removed in the same change.
+  - The finalising delete and revoke the syscall arms dispatch. **`OperationId.cspaceRevoke` (WS-RR RR8.16, `v0.35.190`)** runs `cspaceRevokeCdtFinalising`, seL4's `cteRevoke` since `v0.36.111` (WS-ZA ZA5.3 part 8): a loop (the delete loop `deleteLoopK`'s revoke phase, via `cspaceRevokePerformAt`; preemptible since `v0.37.116`) that deletes and finalises the source's first CDT child until it has none. Its preservation is one argument over chains of finalising deletes (`FinalisingDeleteChain`, `cspaceRevokeCdtFinalising_closed`). The general revocation it replaced (`cspaceRevokeCdt`, its scaffold and its strict, streaming and transactional variants) was removed in the same change.
 - `SeLe4n/Kernel/Capability/Invariant.lean` (re-export hub)
   - `Invariant/Defs.lean` — core invariant definitions, transfer theorems, depth consistency; AN4-F.4 `RetypeTarget` subtype + `cleanupHookDischarged` predicate; AN4-F.5 `CapabilityInvariantBundle` named-projection structure + bridge + `@[simp]` abbrevs.
   - `Invariant/Authority.lean` — authority reduction, attenuation, badge routing consistency.
@@ -278,19 +278,19 @@ inventory was written:
   - `Invariant/Preservation/BadgeIpcCapsAndCdtMaps.lean` — Mint / Mutate badge preservation + `ipcTransferSingleCap` / `ipcUnwrapCaps` variants + CDT composition witnesses.
 - **WS-N modules** (v0.17.0–v0.17.5): the verified Robin Hood hash table (`SeLe4n/Kernel/RobinHood/`), deleted at `v0.37.198` once no kernel state held one.
 - **WS-Q4 modules** (v0.17.10): the CNode radix tree, deleted at `v0.37.197` with the frozen stack it served.
-- **WS-M audit** (v0.16.13–v0.17.0, **PORTFOLIO COMPLETE**): end-to-end audit identified 14 findings across Operations (740 LoC), Defs (741 LoC), Authority (634 LoC), and Preservation (1,383 LoC). Phase 1 (WS-M1, v0.16.14): proof strengthening — `resolveCapAddress_guard_match`, `cdtMintCompleteness`, `addEdge_preserves_edgeWellFounded_fresh`, `cspaceRevokeCdt_swallowed_error_consistent`. Phase 2 (WS-M2, v0.16.15): performance optimization — M2-A fused revoke (`revokeAndClearRefsState` single-pass), M2-B CDT `parentMap` index for O(1) `parentOf` lookup, M2-C reply lemma extraction and new field preservation lemmas for NI proofs; `parentMapConsistent` runtime check; findings M-P01/P02/P03/P05 resolved. Phase 3 (WS-M3, v0.16.17): IPC capability transfer completed — `CapTransferResult`/`CapTransferSummary` types, `ipcTransferSingleCap`/`ipcUnwrapCaps` operations with preservation proofs, `endpointSendDualWithCaps`/`endpointReceiveDualWithCaps`/`endpointCallWithCaps` wrappers, `decodeExtraCapAddrs`/`resolveExtraCaps` API wiring, `DerivationOp.ipcTransfer` CDT variant, IPC invariant preservation proofs for all wrappers, `ipcUnwrapCaps_preserves_capabilityInvariantBundle_noGrant`, 4 test scenarios (basic, no-grant, full-CNode, badge+cap combined). Resolves M-D01/M-T03 (L-T03). Phase 4 (WS-M4, v0.16.18): test coverage expansion — 8 new test scenarios addressing M-T01/M-T02. Phase 5 (WS-M5, v0.16.19–v0.17.0): streaming BFS optimization — `processRevokeNode` shared helper (DRY), `streamingRevokeBFS`/`cspaceRevokeCdtStreaming` operations, `processRevokeNode_preserves_capabilityInvariantBundle` shared proof, 4 test scenarios; resolves M-P04. See [workstream plan](../dev_history/audits/AUDIT_v0.16.13_CAPABILITY_SUBSYSTEM_WORKSTREAM_PLAN.md).
+- **WS-M audit** (v0.16.13–v0.17.0, **PORTFOLIO COMPLETE**): end-to-end audit identified 14 findings across Operations (740 LoC), Defs (741 LoC), Authority (634 LoC), and Preservation (1,383 LoC). Phase 1 (WS-M1, v0.16.14): proof strengthening — `resolveCapAddress_guard_match`, `cdtMintCompleteness`, `addEdge_preserves_edgeWellFounded_fresh`, `cspaceRevokeCdt_swallowed_error_consistent`. Phase 2 (WS-M2, v0.16.15): performance optimization — M2-A fused revoke (`revokeAndClearRefsState` single-pass), M2-B CDT `parentMap` index for O(1) `parentOf` lookup, M2-C reply lemma extraction and new field preservation lemmas for NI proofs; `parentMapConsistent` runtime check; findings M-P01/P02/P03/P05 resolved. Phase 3 (WS-M3, v0.16.17): IPC capability transfer completed — `CapTransferResult`/`CapTransferSummary` types, `ipcTransferSingleCap`/`ipcUnwrapCaps` operations with preservation proofs, `endpointSendWithCaps`/`endpointReceiveWithCaps`/`endpointCallWithCaps` wrappers, `decodeExtraCapAddrs`/`resolveExtraCaps` API wiring, `DerivationOp.ipcTransfer` CDT variant, IPC invariant preservation proofs for all wrappers, `ipcUnwrapCaps_preserves_capabilityInvariantBundle_noGrant`, 4 test scenarios (basic, no-grant, full-CNode, badge+cap combined). Resolves M-D01/M-T03 (L-T03). Phase 4 (WS-M4, v0.16.18): test coverage expansion — 8 new test scenarios addressing M-T01/M-T02. Phase 5 (WS-M5, v0.16.19–v0.17.0): streaming BFS optimization — `processRevokeNode` shared helper (DRY), `streamingRevokeBFS`/`cspaceRevokeCdtStreaming` operations, `processRevokeNode_preserves_capabilityInvariantBundle` shared proof, 4 test scenarios; resolves M-P04. See [workstream plan](../dev_history/audits/AUDIT_v0.16.13_CAPABILITY_SUBSYSTEM_WORKSTREAM_PLAN.md).
 
 ### IPC subsystem
 
 - `SeLe4n/Kernel/IPC/Operations.lean` (re-export hub)
   - `Operations/Endpoint.lean` — core endpoint/notification transition ops.
   - `Operations/SchedulerLemmas.lean` — scheduler preservation + store lemmas.
-- `SeLe4n/Kernel/IPC/DualQueue.lean` (re-export hub)
-  - `DualQueue/Core.lean` — endpoint operations on the wait ring (`sendDual`, `receiveDual`, `call`, `reply`, `replyRecv`; the directory keeps its historical name),
+- `SeLe4n/Kernel/IPC/EndpointQueue.lean` (re-export hub)
+  - `EndpointQueue/Core.lean` — endpoint operations on the wait ring (`endpointSend`, `endpointReceive`, `call`, `reply`, `replyRecv`),
     ring infrastructure (`endpointQueuePopHead`, `endpointQueueEnqueue`, `endpointQueueRemoveStep`),
     `blockedOnCall` state for call/reply semantics (WS-H1),
     reply-target scoping in `endpointReply`/`endpointReplyRecv` (WS-H1/M-02).
-  - `DualQueue/Transport.lean` — transport/preservation theorems for the endpoint operations.
+  - `EndpointQueue/Transport.lean` — transport/preservation theorems for the endpoint operations.
 - `SeLe4n/Kernel/IPC/Invariant.lean` (re-export hub)
   - `Invariant/Defs.lean` — endpoint + IPC invariant definitions,
     5-conjunct scheduler-coherence contract predicates (`ipcSchedulerContractPredicates`),
@@ -367,7 +367,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
 ### Lifecycle subsystem
 
 - `SeLe4n/Kernel/Lifecycle/Operations.lean` — thin re-export hub after AN4-G.5 split (~54 LOC).
-  - `Operations/Cleanup.lean` — cleanup primitives (`lifecycleRetypeAuthority`, `removeThreadFromQueue`, `spliceOutMidQueueNode`, `removeFromAll{Endpoint,Notification}Queues`, `cleanupDonatedSchedContext`, `cleanupTcbReferences`, and since `v0.35.164` the per-core donation-cancellation arms `cancelBoundDonationOnCore` / `cancelDonatedDonationOnCore` with their dispatcher `cancelDonationArmOnCore`, run by the destroy path and pinned to the suspend's G3).
+  - `Operations/Cleanup.lean` — cleanup primitives (`untypedRetypeAuthority`, `removeThreadFromQueue`, `spliceOutMidQueueNode`, `removeFromAll{Endpoint,Notification}Queues`, `cleanupDonatedSchedContext`, `cleanupTcbReferences`, and since `v0.35.164` the per-core donation-cancellation arms `cancelBoundDonationOnCore` / `cancelDonatedDonationOnCore` with their dispatcher `cancelDonationArmOnCore`, run by the destroy path and pinned to the suspend's G3).
   - `Operations/CleanupPreservation.lean` — cleanup preservation theorems, `detachCNodeSlots`, `lifecyclePreRetypeCleanup` (the destroy cleanup, kept with no live caller since `v0.36.125`), AN4-G.2 `lifecycleCleanupPipeline` wrapper.
   - `Operations/ScrubAndUntyped.lean` — `CarveRequest` (every object kind, at seL4's size and alignment), `UntypedStage`, `untypedRetypeObject` + capacity / freshness / alignment / per-kind / authority-first theorems.
   - `Operations/RetypeWrappers.lean` — the ASID shootdown round fold and the carve-scrub cache-maintenance discharge (the in-place retype's production wrappers were deleted at `v0.36.125`).
@@ -390,7 +390,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
     ASID root resolution via O(1) `asidTable` HashMap lookup (WS-G3), and page-table management.
 - `SeLe4n/Kernel/Architecture/VSpaceBackend.lean` *(H3-prep)*
   - `VSpaceBackend` typeclass abstracting page map/unmap/lookup with round-trip obligations,
-  - `hashMapVSpaceBackend` instance: the current `HashMap`-backed `VSpaceRoot` satisfying the interface.
+  - `translationViewVSpaceBackend` instance: the current `HashMap`-backed `VSpaceRoot` satisfying the interface.
 - `SeLe4n/Kernel/Architecture/VSpaceInvariant.lean`
   - VSpace invariant bundle (5-conjunct: `vspaceAsidRootsUnique`, `vspaceRootNonOverlap`, `asidBindingsConsistent`, `wxExclusiveInvariant`, `boundedAddressTranslation`),
     success-path and error-path preservation theorems,
@@ -422,7 +422,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
     `.restart frame` or `.abandon`.
 - `SeLe4n/Kernel/Architecture/RegisterDecode.lean` *(WS-J1-B v0.15.5; extended WS-K-A v0.16.0, WS-K-E v0.16.4, WS-K-F v0.16.5, AK4-A v0.29.8)*
   - Total, deterministic decode functions from raw register words to typed kernel
-    references (`decodeCapPtr`, `decodeMsgInfo`, `decodeSyscallId`,
+    references (`decodeCapPtr`, `decodeMsgInfo`, `decodeOperationId`,
     `decodeSyscallArgs`), round-trip lemmas, determinism theorem.
   - WS-K-A: `decodeSyscallArgs` populates `SyscallDecodeResult.msgRegs` from
     layout's message registers via `Array.mapM`;
@@ -436,7 +436,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
     around `decodeSyscallArgs` that merges IPC-buffer overflow slots into
     `msgRegs` when `msgInfo.length > inlineCount`. Substantive preservation
     theorems: `decodeSyscallArgsFromState_header_preserved` (capAddr, msgInfo,
-    syscallId), `decodeSyscallArgsFromState_size_invariant` (msgRegs.size =
+    operation), `decodeSyscallArgsFromState_size_invariant` (msgRegs.size =
     inlineCount + overflowCount). `syscallEntryChecked` uses the state-aware
     decoder to unblock 5-arg syscalls.
 - `SeLe4n/Kernel/Architecture/SyscallArgDecode.lean` *(WS-K-B v0.16.1; extended WS-K-F v0.16.5)*
@@ -499,7 +499,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
     the `lowEquivalent` relation scaffold with refl/symm/trans.
 - `SeLe4n/Kernel/InformationFlow/Enforcement.lean` (re-export hub)
   - `Enforcement/Wrappers.lean` — the policy-checked wrappers (among them
-    `endpointSendDualChecked`, `endpointReceiveDualChecked`, `cspaceMintChecked`,
+    `endpointSendChecked`, `endpointReceiveChecked`, `cspaceMintChecked`,
     `cspaceCopyChecked`, `cspaceMoveChecked` and `notificationSignalChecked`)
     wiring `securityFlowsTo` policy into enforcement boundaries.
   - `Enforcement/Soundness.lean` — correctness theorems, soundness proofs,
@@ -530,7 +530,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
 - `SeLe4n/Kernel/API.lean`
   - Unified public API with two layers: (1) raw internal kernel operations
     for trusted kernel paths, and (2) the capability-gated dispatch pipeline
-    (`SyscallGate` → `syscallResolveCap` → `syscallInvokeTyped` → `dispatchWithCapChecked`)
+    (`SyscallGate` → `syscallResolveCap` → `operationInvokeTyped` → `dispatchWithCapChecked`)
     that models the seL4 CSpace-lookup + rights-check pattern for user-space
     invocations, with 3 soundness theorems. (The WS-H15c-era `api*` wrapper
     layer was removed in S5-A; the pipeline is the single dispatch surface.)

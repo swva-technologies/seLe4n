@@ -1056,7 +1056,7 @@ theorem auditTrail_capabilities_not_null :
 
 /-- WS-ZA ZA6.4: **core `core`'s scheduling-control capability**, as the boot
 hands it to the root task: the `.write` right a configure requires
-(`syscallRequiredRight .schedContextConfigure`) and nothing else. -/
+(`operationRequiredRight .schedContextConfigure`) and nothing else. -/
 def schedControlOf (core : UInt64) : Capability :=
   (Capability.of (.schedControl core) (AccessRightSet.ofList [.write]))
 
@@ -1067,7 +1067,7 @@ theorem schedControlOf_not_null (core : UInt64) : (Capability.schedControlOf cor
 
 /-- WS-ZA ZA6.32: **the interrupt-control capability**, as the boot hands it to
 the root task: the `.write` right `seL4_IRQControl_Get` requires
-(`syscallRequiredRight .irqControlGet`) and nothing else. -/
+(`operationRequiredRight .irqControlGet`) and nothing else. -/
 def irqControl : Capability :=
   (Capability.of (.irqControl CapTarget.authorityCode) (AccessRightSet.ofList [.write]))
 
@@ -1091,7 +1091,7 @@ def asidPoolOf (pool : SeLe4n.ObjId) : Capability :=
 set_option compiler.extract_closed false in
 /-- WS-ZA ZA6.32: **interrupt line `irq`'s handler capability**, as
 `seL4_IRQControl_Get` issues it: the `.write` right the handler invocations
-require (`syscallRequiredRight .irqHandlerAck`) and nothing else. -/
+require (`operationRequiredRight .irqHandlerAck`) and nothing else. -/
 @[inline] def irqHandlerOf (irq : UInt64) : Capability :=
   (Capability.of (.irqHandler irq) (AccessRightSet.ofList [.write]))
 

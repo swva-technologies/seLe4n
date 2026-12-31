@@ -24,7 +24,7 @@
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
 import SeLe4n.Kernel.Concurrency.Locks.Serializability
-import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
+import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
 
 /-!
@@ -70,7 +70,7 @@ other, which is what makes the wider footprint affordable.
 
 ## Why nothing is owed at the live seam
 
-`lockSetForSyscall`'s arms name the root alone, and that is **complete** rather
+`lockSetForOperation`'s arms name the root alone, and that is **complete** rather
 than approximate — §3b proves it.  RR7.12's `abiEntryGate` admits a resolution
 only when the root capability's guard size plus the root CNode's radix is 64
 (`rootCapGuardSize`), so the root consumes every address bit and `resolveAddressBits` reaches its leaf arm on the
@@ -508,7 +508,7 @@ and the read locks it declares are there for the conflict with a structural
 writer (`cspaceWalk_conflicts_with_delete`, §3), not for a write of its own.
 
 This is the mechanism a CPtr-resolving footprint adopts to cover its interior; it
-is not yet what `lockSetForSyscall`'s arms run, which still name the root alone
+is not yet what `lockSetForOperation`'s arms run, which still name the root alone
 and whose ABI seam refuses a multi-level walk outright. -/
 noncomputable def cspaceWalkBracket (root : Capability) (addr : SeLe4n.CPtr) (nBits : Nat) :
     Concurrency.BracketSpec (Except LookupFault (SlotRef × Nat)) where

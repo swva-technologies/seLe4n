@@ -13,7 +13,7 @@
 //! Lean: `SeLe4n/Kernel/API.lean` — `dispatchSyscallChecked` → `dispatchWithCapChecked`.
 
 use sele4n_abi::{invoke_syscall, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{Badge, CPtr, KernelResult, SyscallId};
+use sele4n_types::{Badge, CPtr, KernelResult, OperationId};
 
 /// Maximum number of inline message registers (seL4_MsgMaxLength).
 pub const MAX_MSG_REGS: usize = 120;
@@ -105,7 +105,7 @@ pub fn endpoint_send(dest: CPtr, msg: &IpcMessage) -> KernelResult<()> {
         cap_addr: dest,
         msg_info,
         msg_regs: msg.regs,
-        syscall_id: SyscallId::Send,
+        operation: OperationId::Send,
         reply_cap: CPtr::NULL,
     })
     .map(|_| ())
@@ -134,8 +134,8 @@ pub fn endpoint_receive(src: CPtr) -> KernelResult<(Badge, SyscallResponse)> {
         cap_addr: src,
         msg_info,
         msg_regs: [0; 4],
-        // The operation whose syscall is `Wait` (`SyscallId::syscall`).
-        syscall_id: SyscallId::NotificationWait,
+        // The operation whose syscall is `Wait` (`OperationId::syscall`).
+        operation: OperationId::NotificationWait,
         reply_cap: CPtr::NULL,
     })?;
     Ok((resp.badge(), resp))
@@ -164,7 +164,7 @@ pub fn endpoint_receive_with_reply(
         cap_addr: recv_cap,
         msg_info,
         msg_regs: [0; 4],
-        syscall_id: SyscallId::Receive,
+        operation: OperationId::Receive,
         reply_cap,
     })?;
     Ok((resp.badge(), resp))
@@ -188,7 +188,7 @@ pub fn endpoint_call(dest: CPtr, msg: &IpcMessage) -> KernelResult<(Badge, Sysca
         cap_addr: dest,
         msg_info,
         msg_regs: msg.regs,
-        syscall_id: SyscallId::Call,
+        operation: OperationId::Call,
         reply_cap: CPtr::NULL,
     })?;
     Ok((resp.badge(), resp))
@@ -208,7 +208,7 @@ pub fn endpoint_reply(reply_cap: CPtr, msg: &IpcMessage) -> KernelResult<()> {
         cap_addr: reply_cap,
         msg_info,
         msg_regs: msg.regs,
-        syscall_id: SyscallId::Reply,
+        operation: OperationId::Reply,
         reply_cap: CPtr::NULL,
     })
     .map(|_| ())
@@ -238,7 +238,7 @@ pub fn notification_signal(ntfn: CPtr) -> KernelResult<()> {
         cap_addr: ntfn,
         msg_info,
         msg_regs: [0; 4],
-        syscall_id: SyscallId::NotificationSignal,
+        operation: OperationId::NotificationSignal,
         reply_cap: CPtr::NULL,
     })
     .map(|_| ())
@@ -260,7 +260,7 @@ pub fn notification_wait(ntfn: CPtr) -> KernelResult<Badge> {
         cap_addr: ntfn,
         msg_info,
         msg_regs: [0; 4],
-        syscall_id: SyscallId::NotificationWait,
+        operation: OperationId::NotificationWait,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.badge())
@@ -291,7 +291,7 @@ pub fn endpoint_reply_recv(
         cap_addr: recv_cap,
         msg_info,
         msg_regs: msg.regs,
-        syscall_id: SyscallId::ReplyRecv,
+        operation: OperationId::ReplyRecv,
         reply_cap,
     })?;
     Ok((resp.badge(), resp))

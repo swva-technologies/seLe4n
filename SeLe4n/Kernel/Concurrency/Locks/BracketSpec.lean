@@ -83,7 +83,7 @@ it, so the generalisation is what lets one predicate serve both and keeps
 "what does covering mean" a single question.
 
 Every `BracketSpec` carries this as its `covers` field; the object-domain
-members' by-membership statements (`LockSetForSyscall.lean`) are lemmas
+members' by-membership statements (`LockSetForOperation.lean`) are lemmas
 feeding it. -/
 def footprintCoversWrites (S : LockSet) (st st' : SystemState) : Prop :=
   ((LockKey.objStore, AccessMode.write) ∉ S.pairs →
@@ -153,7 +153,7 @@ widening the footprint only ever discharges more of those antecedents.
 
 This is what lets a per-arm coverage theorem, stated over the arm's own
 scheduler footprint, reach the **unified** footprint the syscall seam actually
-acquires (`unifiedLockSetForSyscall`, which merges the object domain's members
+acquires (`unifiedLockSetForOperation`, which merges the object domain's members
 in).  Without it the family would have to be restated at the unified
 footprint, which is one question with two answers.  **WS-LS LS1.2**: the
 inclusion is over the **write** members, because a merge keeps a write a write

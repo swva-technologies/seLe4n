@@ -12,7 +12,7 @@
 -- is the consumer; since WS-LS LS2.4 the bracket that runs the dispatch inside
 -- the footprint is the seam's `BracketSpec` there (`syscallDispatchBracket`).
 
-import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
+import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 import SeLe4n.Platform.FFI
 
 /-!
@@ -92,7 +92,7 @@ namespace SeLe4n.Kernel
 
 open SeLe4n
 open SeLe4n.Model
-open SeLe4n.Kernel.Concurrency (CoreId LockSet lockSetForSyscall SyscallLockOperands)
+open SeLe4n.Kernel.Concurrency (CoreId LockSet lockSetForOperation SyscallLockOperands)
 
 -- ============================================================================
 -- §1  The entry's own decode, named once
@@ -109,7 +109,7 @@ The point of naming it is `abiEntryPlan_dispatches` below: a footprint resolved
 from a decode the dispatch does not use is a footprint for a different
 operation. -/
 noncomputable def abiEntryPlan (ctx : LabelingContext) (executingCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option (SeLe4n.ThreadId × SyscallDecodeResult × SystemState) :=
   if isInsecureDefaultContext ctx then none
   else
@@ -117,7 +117,7 @@ noncomputable def abiEntryPlan (ctx : LabelingContext) (executingCore : CoreId)
     | none => none
     | some tid =>
       if isIdleThreadId tid then none else
-      let stRegs := Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+      let stRegs := Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
       match lookupThreadRegisterContext tid stRegs with
       | .error _ => none
       | .ok (regs, _) =>
@@ -137,64 +137,64 @@ operation the kernel executes.  A new validation step in the prefix, or a
 normalisation applied to the decode, stops this elaborating rather than silently
 leaving the bracket around a different syscall. -/
 theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (stSpilled : SystemState)
-    (h : abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st
+    (h : abiEntryPlan ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st
           = some (tid, decoded, stSpilled)) :
-    Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallId
+    Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
       = (match dispatchSyscallChecked ctx decoded tid executingCore stSpilled with
          | .error ke =>
              match Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
                  (cancelReceiveBusyReply ctx executingCore
-                   (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+                   (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
                  tid ke with
              | some fault =>
-                 if Platform.FFI.syscallDropsFault syscallId fault then
+                 if Platform.FFI.syscallDropsFault syscallNum fault then
                    .ok (.resumes, Platform.FFI.recordDroppedFault ctx executingCore
                      (Platform.FFI.seamOperationCode
-                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
                      tid x0 fault
                      (cancelReceiveBusyReply ctx executingCore
-                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
+                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
                  else
                  .ok (.faulted,
                       Platform.FFI.deliverSyscallCapFault ctx executingCore
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                         tid fault
-                        (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5
+                        (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5
                           x6 spEl0 x30) elr spsr)
              | none =>
-                 if syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
+                 if syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
                  .ok (Architecture.SyscallOutcome.ofRefusal ke (.returns (Architecture.errorFrameFor
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                         tid ke.abi)),
                       Platform.FFI.recordSyscallRefusal ctx executingCore
                         (Platform.FFI.seamOperationCode
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
                         tid ke x0
                         (Architecture.recordErrorOverflow
                           (cancelReceiveBusyReply ctx executingCore
-                            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+                            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                           tid ke.abi))
                  else
                  .ok (Architecture.SyscallOutcome.ofRefusal ke .resumes,
                       Platform.FFI.recordSyscallRefusal ctx executingCore
                         (Platform.FFI.seamOperationCode
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
                         tid ke x0
                         (cancelReceiveBusyReply ctx executingCore
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
+                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
          | .ok ((), st') =>
-             .ok (Platform.FFI.syscallOkOutcome syscallId
+             .ok (Platform.FFI.syscallOkOutcome syscallNum
                (Platform.FFI.seamOperationCode
-                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
                st'.popEntryReport tid (Platform.FFI.syscallEntryInternalCode ctx executingCore
-                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport)) := by
+                 (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport)) := by
   unfold abiEntryPlan at h
   unfold Platform.FFI.syscallDispatchFromAbi
   by_cases hCtx : isInsecureDefaultContext ctx
@@ -209,7 +209,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
       · rw [ite_eq_left hI] at h; exact absurd h (by simp)
       rw [ite_eq_right hI] at h
       cases hRegs : lookupThreadRegisterContext tid'
-          (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6) with
       | error e => rw [hRegs] at h; exact absurd h (by simp)
       | ok regsPair =>
         obtain ⟨regs, _⟩ := regsPair
@@ -217,9 +217,9 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
         simp only at h
         cases hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
             (threadOperationCode
-              (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6)
+              (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6)
               tid' SeLe4n.arm64DefaultLayout regs)
-            (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6)
+            (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6)
             tid' SeLe4n.arm64DefaultLayout regs 32 with
         | error e => rw [hDec] at h; exact absurd h (by simp)
         | ok decoded' =>
@@ -230,7 +230,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
           -- `syscallEntryChecked` reads the caller off the **spilled** state;
           -- the spill frames the scheduler, so it reads the same caller.
           have hSched := Platform.FFI.writeFfiRegistersToTcb_scheduler st tid'
-            syscallId x0 x1 x2 x3 x4 x5 x6
+            syscallNum x0 x1 x2 x3 x4 x5 x6
           simp only [syscallEntryChecked, hCtx, hSched, hCur, hI, hRegs, hDec,
             Bool.false_eq_true, ite_false]
           rfl
@@ -241,21 +241,21 @@ file at the spilled state, and the state the dispatch runs on is that spilled
 state.  What the seam coverage proof
 reads to carry a claim from the dispatch state back to the entry state. -/
 theorem abiEntryPlan_components (ctx : LabelingContext) (executingCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (stSpilled : SystemState)
-    (h : abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st
+    (h : abiEntryPlan ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st
           = some (tid, decoded, stSpilled)) :
     st.scheduler.currentOnCore executingCore = some tid ∧
       ∃ tcb : TCB,
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).getObject?
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).getObject?
             tid.toObjId = some (.tcb tcb) ∧
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
           (threadOperationCode
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid
             SeLe4n.arm64DefaultLayout tcb.registerContext)
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid
           SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
-        stSpilled = Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6 := by
+        stSpilled = Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6 := by
   unfold abiEntryPlan at h
   by_cases hCtx : isInsecureDefaultContext ctx
   · rw [ite_eq_left hCtx] at h; exact absurd h (by simp)
@@ -269,7 +269,7 @@ theorem abiEntryPlan_components (ctx : LabelingContext) (executingCore : CoreId)
       · rw [ite_eq_left hI] at h; exact absurd h (by simp)
       rw [ite_eq_right hI] at h
       cases hRegs : lookupThreadRegisterContext tid'
-          (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6) with
       | error e => rw [hRegs] at h; exact absurd h (by simp)
       | ok regsPair =>
         obtain ⟨regs, _⟩ := regsPair
@@ -277,9 +277,9 @@ theorem abiEntryPlan_components (ctx : LabelingContext) (executingCore : CoreId)
         simp only at h
         cases hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
             (threadOperationCode
-              (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6)
+              (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6)
               tid' SeLe4n.arm64DefaultLayout regs)
-            (Platform.FFI.writeFfiRegistersToTcb st tid' syscallId x0 x1 x2 x3 x4 x5 x6)
+            (Platform.FFI.writeFfiRegistersToTcb st tid' syscallNum x0 x1 x2 x3 x4 x5 x6)
             tid' SeLe4n.arm64DefaultLayout regs 32 with
         | error e => rw [hDec] at h; exact absurd h (by simp)
         | ok decoded' =>
@@ -342,7 +342,7 @@ noncomputable def abiEntryGate (decoded : SyscallDecodeResult) (tid : SeLe4n.Thr
             some (tcb,
               { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                 capAddr := decoded.capAddr,
-                requiredRight := syscallRequiredRight decoded.syscallId })
+                requiredRight := operationRequiredRight decoded.operation })
 
 /-- **WS-RR RR8.12 Cut C4b**: the gate's CSpace root is the caller's own, and the
 TCB it returns is the one the state holds at the caller.
@@ -431,7 +431,7 @@ theorem abiEntryGate_components (decoded : SyscallDecodeResult) (tid : SeLe4n.Th
       ∃ rootCn : CNode, s.getCNode? tcb.cspaceRoot = some rootCn ∧
         gate = { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                  capAddr := decoded.capAddr,
-                 requiredRight := syscallRequiredRight decoded.syscallId } := by
+                 requiredRight := operationRequiredRight decoded.operation } := by
   unfold abiEntryGate at h
   cases hTcb : s.getTcb? tid with
   | none => rw [hTcb] at h; exact absurd h (by simp)
@@ -487,9 +487,9 @@ reply answers no caller: `doReplyTransfer` returns), which runs the receive
 alone and so declares the receive's footprint, the busy reply's holder included
 (`receivesWithoutReply`, `replyRecvSkipsReply`). -/
 noncomputable def abiEntryFootprintId (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (s : SystemState) : SyscallId :=
-  if decoded.syscallId = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true then .receive
-  else decoded.syscallId
+    (s : SystemState) : OperationId :=
+  if decoded.operation = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true then .receive
+  else decoded.operation
 
 /-- The footprint is the receive's exactly when the dispatch runs the receive
 arm with no reply leg. -/
@@ -497,7 +497,7 @@ theorem abiEntryFootprintId_eq_receive_iff (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) :
     abiEntryFootprintId decoded tid s = .receive ↔ receivesWithoutReply decoded tid s := by
   unfold abiEntryFootprintId receivesWithoutReply
-  by_cases h : decoded.syscallId = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true
+  by_cases h : decoded.operation = .replyRecv ∧ replyRecvSkipsReply decoded tid s = true
   · simp only [h, and_self, ↓reduceIte, or_true]
   · rw [ite_eq_right h]
     constructor
@@ -509,8 +509,8 @@ theorem abiEntryFootprintId_eq_receive_iff (decoded : SyscallDecodeResult)
 /-- Every entry but a skipped reply-receive declares its decoded syscall's
 footprint. -/
 theorem abiEntryFootprintId_of_not_replyRecv (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (s : SystemState) (h : decoded.syscallId ≠ .replyRecv) :
-    abiEntryFootprintId decoded tid s = decoded.syscallId := by
+    (tid : SeLe4n.ThreadId) (s : SystemState) (h : decoded.operation ≠ .replyRecv) :
+    abiEntryFootprintId decoded tid s = decoded.operation := by
   unfold abiEntryFootprintId
   rw [ite_eq_right (fun h' => h h'.1)]
 
@@ -555,7 +555,7 @@ with the reply capability's own badge, and `.tcbSetAffinity` the destination cor
 — whose own `Option` is the unpin request, so it must not be collapsed with "not
 supplied".  And eight arms the object domain declares nothing for are here
 because the scheduler domain declares for them: the five TCB-directed ones and the
-three SchedContext ones.  `lockSetForSyscall` answers `none` at
+three SchedContext ones.  `lockSetForOperation` answers `none` at
 every one of those whatever these fields hold, so adding them left the object
 domain untouched.
 
@@ -570,12 +570,12 @@ alone, answered before the gate rather than through a lookup the yield never
 makes. -/
 noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) : Option SyscallLockOperands :=
-  if decoded.syscallId = .yield then some { caller := tid } else
+  if decoded.operation = .yield then some { caller := tid } else
   -- an extra capability whose lookup fails faults before the invocation's
   -- decode (seL4 `lookupExtraCaps`), so it declares no operands, as a failed
   -- lookup of the operand does
   if (callerExtraCapsFault? s tid
-      (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)).isSome then none else
+      (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps)).isSome then none else
   match abiEntryGate decoded tid s with
   | none => none
   | some (_, gate) =>
@@ -584,8 +584,8 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
     | .ok (cap, _) =>
       -- a receive refused at its type or its right faults on its lookup
       -- (seL4 `handleRecv`), so it declares no operands, as a failed lookup
-      if receiveGateRefuses decoded.syscallId tid s cap then none else
-      match decoded.syscallId, cap.target with
+      if receiveGateRefuses decoded.operation tid s cap then none else
+      match decoded.operation, cap.target with
       | .tcbSuspend, .object objId =>
           match (⟨objId.word⟩ : SeLe4n.ThreadId).toValid? with
           | none => none
@@ -654,7 +654,7 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
       -- the SAME resolver the live arm binds through
       -- (`resolveSchedContextBindThread`, `v0.35.204`: a TCB capability, extra cap 0,
       -- in the caller's CSpace, where a raw thread id used to be read).
-      -- `lockSetForSyscall` answers `none` at every one of them whatever these
+      -- `lockSetForOperation` answers `none` at every one of them whatever these
       -- fields hold, so the object domain is untouched.
       | .tcbResume, .object objId =>
           some (.ofThreadTarget tid (⟨objId.word⟩ : SeLe4n.ThreadId))
@@ -722,40 +722,40 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
 
 /-- **WS-RR RR7.12**: the footprint the live ABI seam declares.
 
-`lockSetForSyscall` at the syscall the decode runs (`abiEntryFootprintId`: the
+`lockSetForOperation` at the syscall the decode runs (`abiEntryFootprintId`: the
 decoded syscall id, or the receive for a reply-receive whose reply is skipped),
 the caller the executing core is running, and the operands that caller's
 capability names — every input derived from the entry's own resolution rather
 than supplied alongside it.  A caller cannot bracket one syscall's footprint
 around another's. -/
 noncomputable def declaredLockSetForAbiEntry (ctx : LabelingContext) (executingCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (st : SystemState) :
     Option LockSet :=
-  match abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with
+  match abiEntryPlan ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st with
   | none => none
   | some (tid, decoded, stSpilled) =>
     (abiEntryLockOperands ctx decoded tid stSpilled).bind
-      (fun ops => lockSetForSyscall (abiEntryFootprintId decoded tid stSpilled) ops stSpilled)
+      (fun ops => lockSetForOperation (abiEntryFootprintId decoded tid stSpilled) ops stSpilled)
 
 /-- **WS-RR RR7.12 (the binding, as a theorem)**: a declared footprint is
-`lockSetForSyscall`'s output at the decode the dispatch runs, the caller the
+`lockSetForOperation`'s output at the decode the dispatch runs, the caller the
 executing core is running, and that caller's own operands — at the state the
 dispatch runs on.
 
 Stated rather than left to a reader of the definition, so a future cut that
 reintroduces an independent argument has to break a proof to do it. -/
 theorem declaredLockSetForAbiEntry_binds_decode (ctx : LabelingContext)
-    (executingCore : CoreId) (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64)
+    (executingCore : CoreId) (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64)
     (st : SystemState) (S : LockSet)
-    (h : declaredLockSetForAbiEntry ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st
+    (h : declaredLockSetForAbiEntry ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st
           = some S) :
     ∃ tid decoded stSpilled ops,
-      abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st
+      abiEntryPlan ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st
         = some (tid, decoded, stSpilled) ∧
       abiEntryLockOperands ctx decoded tid stSpilled = some ops ∧
-      lockSetForSyscall (abiEntryFootprintId decoded tid stSpilled) ops stSpilled = some S := by
+      lockSetForOperation (abiEntryFootprintId decoded tid stSpilled) ops stSpilled = some S := by
   unfold declaredLockSetForAbiEntry at h
-  cases hPlan : abiEntryPlan ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 st with
+  cases hPlan : abiEntryPlan ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 st with
   | none => rw [hPlan] at h; exact absurd h (by simp)
   | some triple =>
     obtain ⟨tid, decoded, stSpilled⟩ := triple
@@ -773,7 +773,7 @@ sentinel thread yields no operands, so no footprint is declared for it. -/
 theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) (ops : SyscallLockOperands)
     (t : SeLe4n.ThreadId)
-    (hSid : decoded.syscallId = .tcbSuspend)
+    (hSid : decoded.operation = .tcbSuspend)
     (h : abiEntryLockOperands ctx decoded tid s = some ops)
     (hT : ops.targetThread = some t) :
     t ≠ SeLe4n.ThreadId.sentinel := by
@@ -792,7 +792,7 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
     | ok capPair =>
       obtain ⟨cap, _⟩ := capPair
       rw [hLk, hSid] at h
-      simp only [receiveGateRefuses, syscallReceivesOnCap, Bool.false_and, Bool.false_eq_true,
+      simp only [receiveGateRefuses, operationReceivesOnCap, Bool.false_and, Bool.false_eq_true,
         ↓reduceIte] at h
       -- Only the `.object` arm survives: a suspend names a TCB object, and the
       -- guard is `ThreadId.toValid?`, whose witness carries the refusal.
@@ -880,9 +880,9 @@ theorem receiveLockOperands_congr_names (gate : SyscallGate) {d d' : SyscallDeco
 /-- A reply-receive names its reply capability's address as a receive that
 can reply does: both read the reply register (`receiveReplyAddr?`). -/
 theorem receiveReplyFault?_replyRecv (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (s : SystemState) (hS : decoded.syscallId = .replyRecv) :
+    (s : SystemState) (hS : decoded.operation = .replyRecv) :
     receiveReplyFault? gate decoded s =
-      receiveReplyFault? gate { decoded with syscallId := .receive, canReply := true } s := by
+      receiveReplyFault? gate { decoded with operation := .receive, canReply := true } s := by
   unfold receiveReplyFault? receiveReplyAddr?
   rw [hS]
   rfl
@@ -911,12 +911,12 @@ very state the operands are read at (the lookup is read-only) — for every
 syscall but the capability-free yield. -/
 theorem abiEntryLockOperands_gate_lookup {ctx : LabelingContext} (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) (ops : SyscallLockOperands)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (h : abiEntryLockOperands ctx decoded tid s = some ops) :
     ∃ (tcb : TCB) (gate : SyscallGate) (cap : Capability),
       abiEntryGate decoded tid s = some (tcb, gate) ∧
       syscallLookupCap gate s = .ok (cap, s) ∧
-      receiveGateRefuses decoded.syscallId tid s cap = false ∧
+      receiveGateRefuses decoded.operation tid s cap = false ∧
       receiveReplyFault? gate decoded s = none := by
   unfold abiEntryLockOperands at h
   rw [ite_eq_right hNotYield] at h
@@ -936,14 +936,14 @@ theorem abiEntryLockOperands_gate_lookup {ctx : LabelingContext} (decoded : Sysc
       subst s'
       rw [hLk] at h
       simp only at h
-      cases hG : receiveGateRefuses decoded.syscallId tid s cap
+      cases hG : receiveGateRefuses decoded.operation tid s cap
       · refine ⟨tcb, gate, cap, rfl, hLk, hG, ?_⟩
         rw [hG] at h
         simp only [Bool.false_eq_true, ↓reduceIte] at h
-        cases hN : syscallNamesReply decoded.syscallId
+        cases hN : operationNamesReply decoded.operation
         · simp only [receiveReplyFault?, receiveReplyAddr?_none_of_namesReply decoded hN]
-        · have hS : decoded.syscallId = .receive ∨ decoded.syscallId = .replyRecv := by
-            revert hN; cases decoded.syscallId <;> simp [syscallNamesReply]
+        · have hS : decoded.operation = .receive ∨ decoded.operation = .replyRecv := by
+            revert hN; cases decoded.operation <;> simp [operationNamesReply]
           rcases hS with hS | hS <;> rw [hS] at h <;> cases hT : cap.target <;>
             simp only [hT] at h <;> (try (simp at h; done))
           · exact receiveLockOperands_receiveReplyFault? gate decoded tid _ s ops h
@@ -952,7 +952,7 @@ theorem abiEntryLockOperands_gate_lookup {ctx : LabelingContext} (decoded : Sysc
                   receiveReplyFault? gate decoded s = none := fun epId h => by
               rw [receiveReplyFault?_replyRecv gate decoded s hS]
               rw [receiveLockOperands_congr_names gate tid epId s
-                (d' := { decoded with syscallId := .receive, canReply := true })
+                (d' := { decoded with operation := .receive, canReply := true })
                 (by rw [receiveReplyAddr?_of_replyRecv' hS]; rfl)] at h
               exact receiveLockOperands_receiveReplyFault? gate _ tid _ s ops h
             split at h
@@ -970,10 +970,10 @@ lookups fails (`callerExtraCapsFault?`), the failure seL4's `lookupExtraCaps`
 raises as a fault before the invocation's decode. -/
 theorem abiEntryLockOperands_extraCaps {ctx : LabelingContext} (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (s : SystemState) (ops : SyscallLockOperands)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (h : abiEntryLockOperands ctx decoded tid s = some ops) :
     callerExtraCapsFault? s tid
-      (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) = none := by
+      (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) = none := by
   unfold abiEntryLockOperands at h
   rw [ite_eq_right hNotYield] at h
   split at h

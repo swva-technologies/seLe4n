@@ -7,9 +7,9 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.DualQueue.Core
-import SeLe4n.Kernel.IPC.DualQueue.Transport
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.Operations.Selection
@@ -39,6 +39,6 @@ donation wrappers (`endpointReplyWithDonation`, etc.) must import
 `SeLe4n.Kernel.IPC.Operations.Donation` directly — this is a
 prescriptive policy, not an accidental omission.  New IPC modules
 must honour the hub symmetry by exporting their primitives through
-`Operations` (if transport-independent) or through `DualQueue` /
+`Operations` (if transport-independent) or through `EndpointQueue` /
 direct import (if transport-dependent).
 -/

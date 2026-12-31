@@ -196,7 +196,7 @@ private def witnessState : SystemState :=
 /-- Drive the full FFI dispatch seam exactly as the export does: caller
 resolved via `currentOnCore`, args staged by `writeFfiRegistersToTcb`, the
 checked entry, and the WS-RA outcome exit (`syscallReturnOutcome`). -/
-private def dispatchFromAbi (sid : SyscallId) (msgInfoRaw : UInt64)
+private def dispatchFromAbi (sid : OperationId) (msgInfoRaw : UInt64)
     (x2 : UInt64) (st : SystemState) :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling
@@ -357,13 +357,13 @@ private def replyCapabilityNoGrant : Capability :=
 operation whose syscall is `Wait` is `.notificationWait`; on an endpoint
 capability the kernel selects the receive (`receiveOperation`).  A `Recv`
 names its reply capability in x6 and faults on an empty one. -/
-private abbrev endpointWait : SyscallId := .notificationWait
+private abbrev endpointWait : OperationId := .notificationWait
 
 /-- The `dispatchFromAbi` driver generalised to an executing core and the
 full inline register window — the RA.B.5b scenarios interleave syscalls
 from two cores. -/
 private def dispatchFromAbiOn (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (sid : SyscallId) (msgInfoRaw : UInt64) (capPtr : UInt64)
+    (sid : OperationId) (msgInfoRaw : UInt64) (capPtr : UInt64)
     (x2 x3 x4 : UInt64) (st : SystemState) :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling core
@@ -390,7 +390,7 @@ private def dispatchSignalWith (w : Syscall) (msgInfoRaw x2 : UInt64) (st : Syst
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchFromAbi trustedLabeling SeLe4n.Kernel.Concurrency.bootCoreId
     w.number.toUInt32 capPtrValue.toUInt64
-    (SyscallId.notificationSignal.msgInfoWithLabel msgInfoRaw) x2 0 0 0
+    (OperationId.notificationSignal.msgInfoWithLabel msgInfoRaw) x2 0 0 0
     0 0 0 0 0 st
 
 /-- `.notificationSignal` (a `Unit`-returning invocation) through the live
@@ -440,7 +440,7 @@ private def runUnitReturnWitness : IO Unit := do
   | .ok (.returns frame, st') =>
       assertBool "a Send's signal hands back the caller's own registers, written by none"
         (frame.x0 == capPtrValue.toUInt64 &&
-          frame.x1 == SyscallId.notificationSignal.msgInfoWithLabel msgInfoRaw &&
+          frame.x1 == OperationId.notificationSignal.msgInfoWithLabel msgInfoRaw &&
           frame.x2 == forgedBadge.toUInt64 && frame.x3 == 0 && frame.x4 == 0 && frame.x5 == 0 &&
           (match st'.getNotification? ntfnId with
             | some n => n.pendingBadge == some (Badge.ofNatMasked signalledBadge)
@@ -451,12 +451,12 @@ private def runUnitReturnWitness : IO Unit := do
   match dispatchSignalWith .send msgInfoRaw forgedBadge.toUInt64 witnessState with
   | .ok (_, stS) =>
       match SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling
-          SeLe4n.Kernel.Concurrency.bootCoreId SyscallId.notificationWait
+          SeLe4n.Kernel.Concurrency.bootCoreId OperationId.notificationWait
           capPtrValue.toUInt64 0 0x77 0x78 0 0 0 0 0 0 0 stS with
       | .ok (.returns frame, _) =>
           assertBool "a consuming Wait writes x0 (the badge) and leaves x1-x5 as trapped"
             (frame.x0 == signalledBadge.toUInt64 &&
-              frame.x1 == SyscallId.notificationWait.msgInfoWithLabel 0 &&
+              frame.x1 == OperationId.notificationWait.msgInfoWithLabel 0 &&
               frame.x2 == 0x77 && frame.x3 == 0x78 && frame.x4 == 0 && frame.x5 == 0)
       | _ => assertBool "a Wait on an active notification returns a frame" false
   | _ => assertBool "the sent signal reaches the FFI seam" false
@@ -473,13 +473,13 @@ back, and `badge()` — reading `x0` — hands back exactly 42. -/
 private def runBadgeDeliveryWitness : IO Unit := do
   IO.println "-- §5 inverted witness B: the signal-before-wait badge round trip DELIVERS"
   let msgInfoRaw : UInt64 := 1
-  match dispatchFromAbi SyscallId.notificationSignal msgInfoRaw
+  match dispatchFromAbi OperationId.notificationSignal msgInfoRaw
       forgedBadge.toUInt64 witnessState with
   | .error e =>
       assertBool s!"the signal leg dispatches (got .error {reprStr e})" false
   | .ok (_, stSignalled) => do
       -- The wait leg: msgInfo {length := 0} encodes to 0.
-      match dispatchFromAbi SyscallId.notificationWait 0 0 stSignalled with
+      match dispatchFromAbi OperationId.notificationWait 0 0 stSignalled with
       | .error e =>
           assertBool s!"the wait leg dispatches (got .error {reprStr e})" false
       | .ok (outcome, st') => do
@@ -547,7 +547,7 @@ frame is the unblocking transition's to write with delivery at the
 SM10.1 context restore (plan §3.5). -/
 private def runBlockedOutcomeWitness : IO Unit := do
   IO.println "-- §7 the blocked outcome: a wait with no pending badge blocks, no frame"
-  match dispatchFromAbi SyscallId.notificationWait 0 0 witnessState with
+  match dispatchFromAbi OperationId.notificationWait 0 0 witnessState with
   | .error e =>
       assertBool s!"the blocking wait dispatches (got .error {reprStr e})" false
   | .ok (outcome, st') => do
@@ -573,11 +573,11 @@ the badge frame.  Returns (pre-signal staged x0, post-signal frame). -/
 private def waitThenSignalScenario :
     Except KernelError (UInt64 × Kernel.Architecture.SyscallReturnFrame) := do
   let (out1, st1) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 0 0 twoThreadState
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 0 0 twoThreadState
   if out1 != .blocks then throw .illegalState
   let preStagedX0 := (stagedFrame st1 callerTid).x0
   let (_, st2) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal 1 capPtrValue.toUInt64
+    OperationId.notificationSignal 1 capPtrValue.toUInt64
     forgedBadge.toUInt64 0 0 st1
   pure (preStagedX0, stagedFrame st2 callerTid)
 
@@ -588,12 +588,12 @@ notification's pending word after a second, unwaited signal. -/
 private def badgeFromCapScenario (sigCap : Nat) (len x2 : UInt64) :
     Except KernelError (Kernel.Architecture.SyscallReturnFrame × Option Badge) := do
   let (out1, st1) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 0 0 twoThreadState
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 0 0 twoThreadState
   if out1 != .blocks then throw .illegalState
   let (_, st2) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal len sigCap.toUInt64 x2 0 0 st1
+    OperationId.notificationSignal len sigCap.toUInt64 x2 0 0 st1
   let (_, st3) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal len sigCap.toUInt64 x2 0 0 st2
+    OperationId.notificationSignal len sigCap.toUInt64 x2 0 0 st2
   pure (stagedFrame st2 callerTid,
     (st3.getNotification? ntfnId).bind (·.pendingBadge))
 
@@ -606,7 +606,7 @@ private def receiveThenSendScenario :
     endpointWait 0 epCapPtr.toUInt64 0 0 0 twoThreadState
   if out1 != .blocks then throw .illegalState
   let (_, st2) ← dispatchFromAbiOn core1
-    SyscallId.send 2 epCapPtr.toUInt64 7 8 0 st1
+    OperationId.send 2 epCapPtr.toUInt64 7 8 0 st1
   pure (stagedFrame st2 callerTid)
 
 /-- 9c: blocked plain sender.  The peer's send parks (no receiver, core 1);
@@ -620,7 +620,7 @@ private def sendThenReceiveScenario :
     Except KernelError (Kernel.Architecture.SyscallReturnFrame ×
       Kernel.Architecture.SyscallOutcome × Kernel.Architecture.SyscallReturnFrame) := do
   let (out1, st1) ← dispatchFromAbiOn core1
-    SyscallId.send 2 epCapPtr.toUInt64 7 8 0 twoThreadState
+    OperationId.send 2 epCapPtr.toUInt64 7 8 0 twoThreadState
   if out1 != .blocks then throw .illegalState
   let preFrame := stagedFrame st1 peerTid
   let (out2, st2) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
@@ -640,7 +640,7 @@ private def callNoLinkThenReceiveScenario :
       Kernel.Architecture.SyscallOutcome × Kernel.Architecture.SyscallReturnFrame ×
       SystemState) := do
   let (out1, st1) ← dispatchFromAbiOn core1
-    SyscallId.call 2 epCapNoGrantPtr.toUInt64 7 8 0 twoThreadState
+    OperationId.call 2 epCapNoGrantPtr.toUInt64 7 8 0 twoThreadState
   if out1 != .blocks then throw .illegalState
   let guard := match st1.getTcb? peerTid with
     | some t => Kernel.receiveCallNoLinkTakesInPlace st1 epId callerTid peerTid t false
@@ -659,7 +659,7 @@ frame is the reply message frame.  Returns (the caller's post ipcState is
 private def replyDeliveryScenario :
     Except KernelError (Bool × Kernel.Architecture.SyscallReturnFrame) := do
   let (_, st1) ← dispatchFromAbiOn core1
-    SyscallId.reply 2 replyCapPtr.toUInt64 21 22 0 replyPendingState
+    OperationId.reply 2 replyCapPtr.toUInt64 21 22 0 replyPendingState
   let ready := match st1.getTcb? callerTid with
     | some tcb => tcb.ipcState == .ready
     | none => false
@@ -675,7 +675,7 @@ private def replyKeepsUnwrittenScenario :
   let st0 := replyPendingState.updateTcb callerTid fun t =>
     { t with registerContext := { t.registerContext with x4 := 0x44, x5 := 0x55 } }
   let (_, st1) ← dispatchFromAbiOn core1
-    SyscallId.reply 2 replyCapPtr.toUInt64 21 22 0 st0
+    OperationId.reply 2 replyCapPtr.toUInt64 21 22 0 st0
   pure (stagedFrame st1 callerTid)
 
 /-- 9i: a reply transfers capabilities as seL4's `doReplyTransfer`.  The peer
@@ -690,7 +690,7 @@ private def replyCapsScenario (cn : SeLe4n.Model.CNode) (withSlot : Bool) :
   let st0 := SeLe4n.Testing.withSenderCapAddrs st0 peerTid #[SeLe4n.CPtr.ofNat payloadCapPtr]
   let msgInfoRaw : UInt64 := (2 + (1 <<< 7) : Nat).toUInt64
   let (_, st1) ← dispatchFromAbiOn core1
-    SyscallId.reply msgInfoRaw replyCapPtr.toUInt64 21 22 0 st0
+    OperationId.reply msgInfoRaw replyCapPtr.toUInt64 21 22 0 st0
   let slot0Occupied := match st1.objects[callerCn]? with
     | some (.cnode c) => ((c.lookup (SeLe4n.Slot.ofNat 0))).isSome
     | _ => false
@@ -737,7 +737,7 @@ nothing — seL4's `handleInvocation` writes the reply only to a caller left
 private def selfSuspendScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.tcbSuspend 0 selfTcbCapPtr.toUInt64 0 0 0 twoThreadState
+    OperationId.tcbSuspend 0 selfTcbCapPtr.toUInt64 0 0 0 twoThreadState
 
 /-- 9g': a `Call` that **delivers and links no reply**: the boot-core thread
 waits on the endpoint, then the peer calls it on core 1 through the capability
@@ -753,7 +753,7 @@ private def callNoReplyDeliversScenario :
   if out1 != .blocks then throw .illegalState
   let preFrame := stagedFrame st1 peerTid
   let (out2, st2) ← dispatchFromAbiOn core1
-    SyscallId.call 2 epCapNoGrantPtr.toUInt64 7 8 0 st1
+    OperationId.call 2 epCapNoGrantPtr.toUInt64 7 8 0 st1
   pure (out2, preFrame, stagedFrame st2 peerTid, st2)
 
 /-- 9h: capability-transfer honesty (PR #866 round-2).  The caller blocks
@@ -778,7 +778,7 @@ private def capsSendScenario (epPtr : Nat) :
   let msgInfoRaw : UInt64 := (1 + (1 <<< 7) : Nat).toUInt64
   let st1 := SeLe4n.Testing.withSenderCapAddrs st1 peerTid #[SeLe4n.CPtr.ofNat payloadCapPtr]
   let (_, st2) ← dispatchFromAbiOn core1
-    SyscallId.send msgInfoRaw epPtr.toUInt64 7 0 0 st1
+    OperationId.send msgInfoRaw epPtr.toUInt64 7 0 0 st1
   let slot0Occupied := match st2.objects[callerCn]? with
     | some (.cnode c) => ((c.lookup (SeLe4n.Slot.ofNat 0))).isSome
     | _ => false
@@ -824,25 +824,25 @@ subject at `kernelTrusted`, which embeds to domain 3, so the caller dominates th
 configured clearance and qualifies. -/
 private def auditLabeling : LabelingContext :=
   { trustedLabeling with
-    auditMonitorClearance := some (embedLegacyLabel SecurityLabel.kernelTrusted) }
+    auditMonitorClearance := some (embedSecurityLabel SecurityLabel.kernelTrusted) }
 
 /-- The same deployment with no monitor named — the fail-closed default. -/
 private def auditUnconfiguredLabeling : LabelingContext := trustedLabeling
 
 /-- Two recorded downgrades, well-formed at epoch 0. -/
 private def auditTrailFixture : SeLe4n.Kernel.DeclassificationAuditLog :=
-  [ { srcDomain := embedLegacyLabel SecurityLabel.kernelTrusted
-      dstDomain := embedLegacyLabel SecurityLabel.publicLabel
+  [ { srcDomain := embedSecurityLabel SecurityLabel.kernelTrusted
+      dstDomain := embedSecurityLabel SecurityLabel.publicLabel
       targetObject := ntfnId, authorizationBasis := .policyRule
       stamp := 0, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
-      actor := { subject := callerTid, domain := embedLegacyLabel SecurityLabel.kernelTrusted }
+      actor := { subject := callerTid, domain := embedSecurityLabel SecurityLabel.kernelTrusted }
       predecessorWords := {} }
-  , { srcDomain := embedLegacyLabel SecurityLabel.kernelTrusted
-      dstDomain := embedLegacyLabel SecurityLabel.publicLabel
+  , { srcDomain := embedSecurityLabel SecurityLabel.kernelTrusted
+      dstDomain := embedSecurityLabel SecurityLabel.publicLabel
       targetObject := callerVsp, authorizationBasis := .policyRule
       stamp := 1, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
       actor := { subject := callerTid,
-                 domain := embedLegacyLabel SecurityLabel.kernelTrusted }
+                 domain := embedSecurityLabel SecurityLabel.kernelTrusted }
       predecessorWords := (SeLe4n.Kernel.DeclassificationTaint.singleton 0).toWords } ]
 
 /-- `witnessState` with the audit capability minted, an ordinary all-rights
@@ -873,7 +873,7 @@ private def auditWitnessState : SystemState :=
 
 /-- Drive the FFI seam with three inline message registers and a chosen
 capability pointer — the audit reads' operand shape. -/
-private def dispatchAudit (ctx : LabelingContext) (sid : SyscallId) (capPtr : Nat)
+private def dispatchAudit (ctx : LabelingContext) (sid : OperationId) (capPtr : Nat)
     (regCount : Nat) (r0 r1 r2 : Nat) (st : SystemState) :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   -- `MessageInfo {length, extraCaps := 0, label := 0}` encodes to `length`
@@ -948,11 +948,11 @@ pin, so any change in the return convention diverges the fixture. -/
 private def returnAbiTraceLines : List String :=
   let signalMsgInfo : UInt64 := 1
   let signalled :=
-    dispatchFromAbi SyscallId.notificationSignal signalMsgInfo
+    dispatchFromAbi OperationId.notificationSignal signalMsgInfo
       forgedBadge.toUInt64 witnessState
   let waitAfterSignal :=
     match signalled with
-    | .ok (_, st) => dispatchFromAbi SyscallId.notificationWait 0 0 st
+    | .ok (_, st) => dispatchFromAbi OperationId.notificationWait 0 0 st
     | e => e
   -- `KernelError.kernelErrorAbiBound` = one past the largest discriminant the
   -- ABI carries (the newest being `.failedLookup` at 60); every
@@ -985,7 +985,7 @@ private def returnAbiTraceLines : List String :=
   , outcomeLine "signal by Send (cap ptr 5, no register written)" signalled
   , outcomeLine "badge wait after signal 42" waitAfterSignal
   , outcomeLine "blocking wait (idle notification)"
-      (dispatchFromAbi SyscallId.notificationWait 0 0 witnessState)
+      (dispatchFromAbi OperationId.notificationWait 0 0 witnessState)
   , s!"[ret-abi] error labels: every discriminant below {errorCount} round-trips or is retired = {labelRoundtrips}; retired {retired} unassigned = {retiredUnassigned}; {errorCount} unassigned = {labelBoundary}"
   , s!"[ret-abi] full-width badge frame: " ++
       frameCells (badgeOnlyFrame
@@ -1007,10 +1007,10 @@ private def returnAbiTraceLines : List String :=
   -- because "the reader hands back a word it computed rather than the caller's
   -- own `x0`" is exactly the kind of claim a fixture makes checkable in a diff.
   , outcomeLine "audit status (visible length 2, monitor)"
-      (dispatchAudit auditLabeling SyscallId.auditRead auditCapPtr 3
+      (dispatchAudit auditLabeling OperationId.auditRead auditCapPtr 3
         (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState)
   , outcomeLine "audit drain of one entry (new visible length 1)"
-      (dispatchAudit auditLabeling SyscallId.auditDrain auditCapPtr 1
+      (dispatchAudit auditLabeling OperationId.auditDrain auditCapPtr 1
         1 0 0 auditWitnessState)
   -- PR #866 round-2: the transfer-honesty observable — a grant-denied
   -- transfer's staged frame reports extraCaps 0 (x1 = 1, length only),
@@ -1200,7 +1200,7 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
   -- deleted) has no context to answer: no frame, whatever it issued
   assertBool "9g'': a caller with no TCB left is answered nothing (.blocks, no frame)"
     (SeLe4n.Platform.FFI.syscallSuccessOutcome Syscall.call.number.toUInt32
-        SyscallId.cspaceDelete.toNat.toUInt32 twoThreadState ⟨999⟩ == .blocks)
+        OperationId.cspaceDelete.toNat.toUInt32 twoThreadState ⟨999⟩ == .blocks)
   -- 9g' — a Call that delivers and links no reply is answered nothing
   match callNoReplyDeliversScenario with
   | .error e => assertBool s!"9g' dispatches (got .error {reprStr e})" false
@@ -1302,7 +1302,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- 10a — `status`: the visible length, through the real boundary.  The caller is
   -- the configured monitor, so its view is the whole two-entry trail.
   let statusResult := dispatchAudit auditLabeling
-    SyscallId.auditRead auditCapPtr 3
+    OperationId.auditRead auditCapPtr 3
     (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState
   assertBool "10a: `status` returns the visible length (2), not the caller's own x0"
     (match auditReturnedWord statusResult with
@@ -1318,7 +1318,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- kernel selected, not the operand the caller supplied.
   let (fieldOp, fieldIdx, fieldChunk) := Kernel.encodeAuditReadOp (.field 1 .targetObject 0)
   let fieldResult := dispatchAudit auditLabeling
-    SyscallId.auditRead auditCapPtr 3 fieldOp fieldIdx fieldChunk auditWitnessState
+    OperationId.auditRead auditCapPtr 3 fieldOp fieldIdx fieldChunk auditWitnessState
   assertBool "10b: a field read returns the SELECTED entry's value"
     (match auditReturnedWord fieldResult with
      | none => false
@@ -1329,7 +1329,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- (`decodeInvocation`): a `Call` on a notification capability signals it
   -- whatever the label, and the caller gets seL4's empty reply
   -- (`replyFromKernel_success_empty`: x0 = 0, x1 = 0), never a trail word.
-  let ordinaryResult := dispatchAudit auditLabeling SyscallId.auditRead ordinaryCapPtr 3
+  let ordinaryResult := dispatchAudit auditLabeling OperationId.auditRead ordinaryCapPtr 3
       (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState
   assertBool "10c: NEGATIVE — an all-rights notification capability signals; the trail is not read"
     (match ordinaryResult with
@@ -1341,7 +1341,7 @@ private def runAuditReadEndToEnd : IO Unit := do
      | _ => false)
   -- 10d — the drain returns the new visible length, and the trail really shrank.
   let drainResult := dispatchAudit auditLabeling
-    SyscallId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState
+    OperationId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState
   assertBool "10d: the drain returns the new visible length (1)"
     (match auditReturnedWord drainResult with
      | none => false
@@ -1356,7 +1356,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- monitor the same call fails closed, and the trail is untouched.
   assertBool "10e: NEGATIVE — an unconfigured deployment cannot drain"
     (match dispatchAudit auditUnconfiguredLabeling
-        SyscallId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState with
+        OperationId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState with
      | .ok (.returns f, st) =>
          f.x1 != 0 && st.declassificationAuditLog.length == 2
      | _ => false)
@@ -1369,7 +1369,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- audit reader" in the deployment shape that provisions a capability.
   assertBool "10f: NEGATIVE — an unconfigured deployment cannot read, even holding the audit capability"
     (match dispatchAudit auditUnconfiguredLabeling
-        SyscallId.auditRead auditCapPtr 3
+        OperationId.auditRead auditCapPtr 3
         (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState with
      | .ok (.returns f, st) =>
          f.x1 != 0 && st.declassificationAuditLog.length == 2 &&
@@ -1382,7 +1382,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- call answered `.illegalAuthority`; the load-bearing negative pins that
   -- error out.
   assertBool "10g: a both-axes-wrong capability is refused for its TARGET — invalidCapability, not illegalAuthority"
-    (match dispatchAudit auditLabeling SyscallId.auditRead rightlessCapPtr 3
+    (match dispatchAudit auditLabeling OperationId.auditRead rightlessCapPtr 3
         (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState with
      | .ok (.returns f, _) =>
          f.x1 == (Kernel.Architecture.errorFrame (KernelError.invalidCapability 0) false).x1 &&
@@ -1392,7 +1392,7 @@ private def runAuditReadEndToEnd : IO Unit := do
   -- passes the target gate and is refused by the ARM's rights check on a
   -- drain — `.illegalAuthority`, from the second gate, with the trail intact.
   assertBool "10h: a read-only audit capability passes the target gate and fails the drain's rights gate"
-    (match dispatchAudit auditLabeling SyscallId.auditDrain readOnlyAuditCapPtr 1
+    (match dispatchAudit auditLabeling OperationId.auditDrain readOnlyAuditCapPtr 1
         1 0 0 auditWitnessState with
      | .ok (.returns f, st) =>
          f.x1 == (Kernel.Architecture.errorFrame KernelError.illegalAuthority false).x1 &&
@@ -1401,8 +1401,8 @@ private def runAuditReadEndToEnd : IO Unit := do
 
 /-- **WS-RR RR7.17: the Lean⇄Rust return-shape cross-check.**
 
-`Architecture.syscallReturnShape` is total by construction — an exhaustive
-match with no wildcard, so a new `SyscallId` is a missing case at elaboration.
+`Architecture.operationReturnShape` is total by construction — an exhaustive
+match with no wildcard, so a new `OperationId` is a missing case at elaboration.
 The Rust mirror in `rust/sele4n-abi/tests/conformance.rs` had no such property:
 it was a hand-written match ending in `_ => ReturnShape::Unit`, so a new
 value-returning syscall would have been silently `Unit` on the Rust side while
@@ -1417,7 +1417,7 @@ that side and the mismatch names the id.  Keyed by the numeric id rather than
 by the constructor name because the two languages spell the names differently
 (`notificationWait` / `NotificationWait`) and the id is what actually crosses
 the ABI; the name correspondence is already pinned by the `xval_*` conformance
-tests and by `syscall_id_variant_count`. -/
+tests and by `operation_id_variant_count`. -/
 private def shapeName : Kernel.Architecture.ReturnShape → String
   | .unit    => "unit"
   | .badge   => "badge"
@@ -1426,9 +1426,9 @@ private def shapeName : Kernel.Architecture.ReturnShape → String
 
 private def returnShapeTableLines : List String :=
   ("# syscall return shapes: <id> <shape> (Lean/Rust cross-check)")
-    :: s!"count {SyscallId.count}"
-    :: SyscallId.all.map (fun sid =>
-        s!"{sid.toNat} {shapeName (Kernel.Architecture.syscallReturnShape sid)}")
+    :: s!"count {OperationId.count}"
+    :: OperationId.all.map (fun sid =>
+        s!"{sid.toNat} {shapeName (Kernel.Architecture.operationReturnShape sid)}")
 
 private def returnShapeFixturePath : String :=
   "tests/fixtures/syscall_return_shape.expected"
@@ -1499,7 +1499,7 @@ capability 0, no word. -/
 private def cnodeMintWordLines : List String :=
   let stub : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := { length := 6, extraCaps := 1, label := 0 },
-      syscallId := .cspaceMint, msgRegs := #[⟨1⟩, ⟨2⟩, ⟨3⟩, ⟨4⟩, ⟨5⟩, ⟨6⟩] }
+      operation := .cspaceMint, msgRegs := #[⟨1⟩, ⟨2⟩, ⟨3⟩, ⟨4⟩, ⟨5⟩, ⟨6⟩] }
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs stub with
   | .error _ => ["cnodeMintWord refused"]
   | .ok a =>
@@ -1619,8 +1619,8 @@ private def declassLabeling : LabelingContext :=
         else trustedLabeling.objectLabelOf o,
       endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
         if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
-      declassMask := SeLe4n.Kernel.legacyMaskOf (fun s d =>
-        decide (s = embedLegacyLabel declassHigh) && decide (d = embedLegacyLabel declassLow)) }
+      declassMask := SeLe4n.Kernel.securityLabelMaskOf (fun s d =>
+        decide (s = embedSecurityLabel declassHigh) && decide (d = embedSecurityLabel declassLow)) }
 
 /-- The same labelling under the deny-all policy an unconfigured deployment
 carries — the control that shows the badge is delivered BECAUSE the policy
@@ -1632,7 +1632,7 @@ private def declassDeniedLabeling : LabelingContext :=
 dispatch, the caller's return staging, the local scheduling point and the
 restore target, exactly as `syscallDispatchCrossCoreEntry` commits them. -/
 private def entryStepOn (ctx : LabelingContext) (core : SeLe4n.Kernel.Concurrency.CoreId)
-    (sid : SyscallId) (msgInfoRaw capPtr x2 : UInt64) (st : SystemState) :=
+    (sid : OperationId) (msgInfoRaw capPtr x2 : UInt64) (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreBracketedStep ctx core
     (.ofRegisterFile { (default : SeLe4n.RegisterFile) with
       x0 := capPtr, x1 := sid.msgInfoWithLabel msgInfoRaw, x2 := x2, x7 := sid.syscall.word })
@@ -1647,11 +1647,11 @@ private def declassifiedBadgeRun (ctx : LabelingContext) :
       List (SeLe4n.Kernel.Concurrency.CoreId × SeLe4n.Kernel.Concurrency.SgiKind) ×
       List DeclassificationEvent × Option Kernel.Architecture.SyscallReturnFrame :=
   let (r1, st1) := entryStepOn ctx SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 twoThreadState
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 twoThreadState
   -- The audit-trail capability invoked, the notification named as extra
   -- capability 0 (message info: one word, one extra capability).
   let st1 := SeLe4n.Testing.withSenderCapAddrs st1 peerTid #[SeLe4n.CPtr.ofNat declassCapPtr]
-  let (r2, st2) := entryStepOn ctx core1 SyscallId.declassifySignal
+  let (r2, st2) := entryStepOn ctx core1 OperationId.declassifySignal
     (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64)
     declassAuditCapPtr.toUInt64 forgedBadge.toUInt64 st1
   let st3 := ((SeLe4n.Kernel.rescheduleBracket 0).run st2).2
@@ -1679,8 +1679,8 @@ private def runDeclassifiedBadgeDeliveryWitnesses : IO Unit := do
     (sgis == [(SeLe4n.Kernel.Concurrency.bootCoreId, .reschedule)])
   assertBool "11: the trail carries exactly one record: high → low at the notification, by the signaller"
     (match trail with
-     | [e] => decide (e.srcDomain = embedLegacyLabel declassHigh) &&
-              decide (e.dstDomain = embedLegacyLabel declassLow) &&
+     | [e] => decide (e.srcDomain = embedSecurityLabel declassHigh) &&
+              decide (e.dstDomain = embedSecurityLabel declassLow) &&
               decide (e.targetObject = ntfnId) &&
               decide (e.actor.subject = peerTid)
      | _ => false)
@@ -1786,7 +1786,7 @@ private def overflowSendRun (rxWrite sync : Bool) :
   let addrs := Kernel.Architecture.IpcBufferRead.callerOverflowAddrs st1 peerTid sevenRegisters
   let stS := if sync then syncSenderOverflow st1 sevenRegisters else st1
   let (_, st2) ← SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling core1
-    SyscallId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
+    OperationId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
     0 0 0 0 stS
   pure (stagedFrame st2 callerTid, SeLe4n.Testing.pendingWrites st2, addrs)
 
@@ -1806,12 +1806,12 @@ private def blockedSenderReceiveRun (senderToo : Bool) :
     Except KernelError (List Kernel.Architecture.PhysicalWrite × List SeLe4n.PAddr) := do
   let st0 := mappedBuffersState true
   let (out1, st1) ← SeLe4n.Testing.dispatchOperationFromAbi trustedLabeling core1
-    SyscallId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
+    OperationId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
     0 0 0 0 (syncSenderOverflow st0 sevenRegisters)
   if out1 != .blocks then throw .illegalState
   let addrs := Kernel.Architecture.IpcBufferRead.callerOverflowAddrs st1 callerTid 0 ++
     (if senderToo then
-      Kernel.rendezvousSenderOverflowAddrs st1 callerTid SyscallId.receive.toNat.toUInt32
+      Kernel.rendezvousSenderOverflowAddrs st1 callerTid OperationId.receive.toNat.toUInt32
         epCapPtr.toUInt64
     else [])
   let pairs := addrs.map fun pa => (pa, senderRamWordAt pa)
@@ -1853,7 +1853,7 @@ private def runOverflowDeliveryWitnesses : IO Unit := do
   | .error e => assertBool s!"12 SEAM: the receive runs (got .error {reprStr e})" false
   | .ok (_, st1) => do
       let (r, stC) := SeLe4n.Testing.dispatchOperationCrossCoreStep trustedLabeling core1
-        SyscallId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
+        OperationId.send epCapPtr.toUInt64 sevenRegisters 1 2 3 4 0
         0 0 0 0 (syncSenderOverflow st1 sevenRegisters)
       assertBool "12 SEAM: the step hands the runtime the three user-word stores"
         (SeLe4n.Testing.ledgerWrites r.2.2.2.1 == [.storeUserWord (SeLe4n.PAddr.ofNat rxOverflowPA) 0x55,
@@ -2028,10 +2028,10 @@ peer's signal wakes it and donates the notification's context. -/
 private def donateOnSignalScenario : Except KernelError (SystemState × SystemState) := do
   let st0 := withNotificationContext twoThreadState callerTid false
   let (out1, st1) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 0 0 st0
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 0 0 st0
   if out1 != .blocks then throw .illegalState
   let (_, st2) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st1
+    OperationId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st1
   pure (st1, st2)
 
 /-- Donation on `completeSignal` (a `Wait` finding a word): the peer signals
@@ -2040,16 +2040,16 @@ private def donateOnWaitScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
   let st0 := withNotificationContext twoThreadState callerTid false
   let (_, st1) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st0
+    OperationId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st0
   dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 0 0 st1
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 0 0 st1
 
 /-- Return on `receiveSignal`'s block: the caller holds the notification's
 context and waits on the idle notification. -/
 private def returnOnWaitScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
   dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.notificationWait 0 capPtrValue.toUInt64 0 0 0
+    OperationId.notificationWait 0 capPtrValue.toUInt64 0 0 0
     (withNotificationContext twoThreadState callerTid true)
 
 /-- Donation on a receive completing its bound notification (`receiveIPC`'s
@@ -2059,7 +2059,7 @@ private def donateOnReceiveScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
   let st0 := withNotificationContext twoThreadState callerTid false
   let (_, st1) ← dispatchFromAbiOn core1
-    SyscallId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st0
+    OperationId.notificationSignal 1 capPtrValue.toUInt64 0 0 0 st0
   dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
     endpointWait 0 epCapPtr.toUInt64 0 0 0 st1
 
@@ -2077,7 +2077,7 @@ private def returnOnReceiveTakeScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
   let st0 := withNotificationContext twoThreadState callerTid true
   let (out1, st1) ← dispatchFromAbiOn core1
-    SyscallId.send 2 epCapPtr.toUInt64 7 8 0 st0
+    OperationId.send 2 epCapPtr.toUInt64 7 8 0 st0
   if out1 != .blocks then throw .illegalState
   dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
     endpointWait 0 epCapPtr.toUInt64 0 0 0 st1
@@ -2095,7 +2095,7 @@ private def replyRecvReturnTakeScenario :
     Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) := do
   let st0 := withNotificationContext twoThreadReplyState peerTid true
   let (out1, st1) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.send 2 epCapPtr.toUInt64 7 8 0 st0
+    OperationId.send 2 epCapPtr.toUInt64 7 8 0 st0
   if out1 != .blocks then throw .illegalState
   dispatchReplyRecvOn core1 0 epCapPtr.toUInt64 replyCapPtr.toUInt64 0 0 st1
 
@@ -2107,7 +2107,7 @@ private def replyRecvReturnCallTakeScenario :
   let st0 := withOwnContext (withNotificationContext twoThreadReplyState peerTid true)
     callerTid callerOwnScId
   let (out1, st1) ← dispatchFromAbiOn SeLe4n.Kernel.Concurrency.bootCoreId
-    SyscallId.call 2 epCapPtr.toUInt64 7 8 0 st0
+    OperationId.call 2 epCapPtr.toUInt64 7 8 0 st0
   if out1 != .blocks then throw .illegalState
   dispatchReplyRecvOn core1 0 epCapPtr.toUInt64 replyCapPtr.toUInt64 0 0 st1
 

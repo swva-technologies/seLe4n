@@ -323,7 +323,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       exact hW ((w0.trans (savedRegsWrittenFree.receiveReturn _ stC tid hIC)).trans
         (receiveArm_savedRegsWrittenFree _ hIR hHR hFr hRecv hHand))
     · cases h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -627,7 +627,7 @@ theorem dispatchSyscallChecked_savedRegsKeptOffCore {ctx : LabelingContext}
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h
@@ -822,13 +822,13 @@ writes no object.  The coverage frames are the dispatch's own
 that wrote the saved registers of a thread current or resident on another core
 would break the remote stall's rule; none does. -/
 theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (E : EntryPremises st) (hReady : st.retypeReady) (hRT : st.residentsHaveTcbs) (hN : st.currentNotResidentElsewhere)
     (hB : finalisingDeleteBundle st) (hBNR : st.blockedNotResident) (hYA : st.yieldLinksAgree)
     (hYN : st.yieldLinkedNotResident) (hPlaced : placedThreadsHaveTcbs st)
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     savedRegsKeptOffCore e st st' := by
   have hInv := E.objInv
@@ -843,11 +843,11 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
   rename_i hIdle
   have hNI : isIdleThreadId tid = false := by simpa using hIdle
   have hFr : offCoreFree e st tid := offCoreFree_of_current hCur hU hN
-  have hEq := Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
-  have iW : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects.invExt
+  have hEq := Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
+  have iW : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects.invExt
     := by rw [hEq]; exact SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv
   have hW1 : savedRegsKeptExcept (· = tid) st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     rw [hEq]; exact .updateTcb_written _ _ _ hInv rfl
   dsimp only at h
   split at h
@@ -857,32 +857,32 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
     -- cancel, so blocked at the spill.
     rename_i ke hE
     have hS : SystemState.RunQueueStage st
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
       rw [hEq]; exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
     have E1 := E.of_ipcFrame hS (by rw [hEq]; exact IpcFrame.updateTcb _ _ fun _ => rfl)
-    have hRT1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hRT1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
         ).residentsHaveTcbs := by
       rw [hEq]; exact residentsHaveTcbs_updateTcb hInv hRT
-    have hBNR1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hBNR1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
         ).blockedNotResident := by
       rw [hEq]; exact blockedNotResident_updateTcb hInv (fun _ => rfl) hBNR
     have hBase : ∀ t, offCoreFree e
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) t →
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) t →
         offCoreFree e st t := fun _ =>
       offCoreFree_of_frame (fun _ => by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler])
         (by rw [hEq, SystemState.updateTcb_machine])
-    have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
         ).scheduler.currentOnCore e = some tid := by
       rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur
     have hSC : savedRegsWrittenFree e st
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) ∧
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) ∧
         (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           ).objects.invExt := by
       rcases cancelReceiveBusyReply_cases_holder ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
         hX | ⟨_, hd, -, -, hX⟩ | hA | hB
       · rw [hX]; exact ⟨.refl _, iW⟩
       · rw [hX]
@@ -895,7 +895,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         rw [hX]
         refine replyRecvEntryRefusalTaint_induct
           (fun x => savedRegsWrittenFree e st
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x ∧
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
             x.objects.invExt)
           (fun _ _ x hx => ⟨hx.1.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
               (savedRegsKeptExcept.of_objectsAgreeOffTaint
@@ -911,7 +911,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         rw [hX]
         refine replyRecvAfterReplyRefusalTaint_induct
           (fun x => savedRegsWrittenFree e st
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x ∧
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
             x.objects.invExt)
           (fun _ _ x hx => ⟨hx.1.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
               (savedRegsKeptExcept.of_objectsAgreeOffTaint
@@ -931,12 +931,12 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
     -- reply-receive's stopped state raises a fault only where it stopped where
     -- it started (`cancelReceiveBusyReply_cases_of_fault`)
     have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke =
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke =
           some f →
         ∀ ep t, ((cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           ).getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e st t := by
       intro f hF
       rcases cancelReceiveBusyReply_cases_of_fault iW hCur1 hE hF with
@@ -952,7 +952,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
       -- arm's reply or the nothing-received state, whose endpoints are all the
       -- entry state's
       have hBack : ∀ s : SystemState, (∀ (x : SeLe4n.ObjId) (ep : Endpoint), s.objects[x]? = some (.endpoint ep) →
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects[x]? =
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects[x]? =
               some (.endpoint ep)) →
           ∀ ep t, (s.getEndpoint? ep).bind (·.recvHead) = some t → offCoreFree e st t := by
         intro s hEB ep t ht
@@ -978,7 +978,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
     have w1 := (savedRegsWrittenFree.of_kept hW1 fun _ e => e ▸ hFr).trans w0
     clear hS E1 hRT1 hBNR1 hBase w0
     generalize cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = stR
       at h w1 iR hFF
     -- the entry clears the report slot, which writes no object
     replace w1 := w1.trans (.of_kept (W := fun _ => False)
@@ -998,10 +998,10 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         dsimp only
         have hW2 : savedRegsKeptExcept (· = tid) stR.popEntryReport
               (writeFaultRegistersToTcb stR.popEntryReport tid
-              (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
+              (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
           unfold writeFaultRegistersToTcb; exact .updateTcb_written _ _ _ iR rfl
         have iW2 : (writeFaultRegistersToTcb stR.popEntryReport tid
-            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+            (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
             ).objects.invExt := by
           unfold writeFaultRegistersToTcb; exact SystemState.updateTcb_preserves_objects_invExt _ _ _ iR
         refine (w1.trans (.of_kept hW2 fun _ e => e ▸ hFr)).trans
@@ -1021,32 +1021,32 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
             fun _ h => h.elim)) hC.currentKept hC.residentKept
   · rename_i hE
     cases h
-    have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hB
+    have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hB
     have hPl : placedThreadsHaveTcbs
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
       rw [hEq]; exact placedThreadsHaveTcbs_updateTcb hInv hPlaced
-    have hAwayW : ∀ t, (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hAwayW : ∀ t, (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
         ).scheduler.currentOnCore e = some t → ∀ c,
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).queuedOn c t =
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).queuedOn c t =
           false := by
       intro t ht c
       rw [Platform.FFI.writeFfiRegistersToTcb_scheduler] at ht
       rw [hEq, (SystemState.RunCoresAgree.updateTcb
-        (f := Platform.FFI.ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6) hInv fun _ => rfl).queuedOn c t]
+        (f := Platform.FFI.ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6) hInv fun _ => rfl).queuedOn c t]
       exact hAwayCur t ht c
     have hS : SystemState.RunQueueStage st
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
       rw [hEq]; exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
     have E1 := E.of_ipcFrame hS (by rw [hEq]; exact IpcFrame.updateTcb _ _ fun _ => rfl)
-    have hC2 := (syscallEntryChecked_stepCovers iW hB' hPl (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE).1
+    have hC2 := (syscallEntryChecked_stepCovers iW hB' hPl (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE).1
     -- the entry clears the report slot, which writes no object and no slot
     have hPopK : ∀ s : SystemState, savedRegsKeptOffCore e s s.popEntryReport := fun _ =>
       savedRegsKeptOffCore_of_savedRegs_eq fun _ => rfl
     refine savedRegsKeptOffCore_trans ?_ (hPopK _) (fun _ _ _ h => h) (fun _ _ _ h => h)
     refine savedRegsKeptOffCore_trans_stepCovers
-      (writeFfiRegistersToTcb_savedRegsKeptOffCore syscallId x0 x1 x2 x3 x4 x5 x6 hInv hCur hU hN)
+      (writeFfiRegistersToTcb_savedRegsKeptOffCore syscallNum x0 x1 x2 x3 x4 x5 x6 hInv hCur hU hN)
       (syscallEntryChecked_savedRegsKeptOffCore E1
-        (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) (fun t ht => ?_) ?_ ?_ hB' ?_ ?_ ?_ hPl hAwayW
+        (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady) (fun t ht => ?_) ?_ ?_ hB' ?_ ?_ ?_ hPl hAwayW
         hE) hC2
     · rw [Platform.FFI.writeFfiRegistersToTcb_scheduler, hCur] at ht
       cases ht; exact hNI

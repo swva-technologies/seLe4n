@@ -59,7 +59,7 @@ against a base that already carries them describe the state the action saw.
 Inlined into the entry (WS-ZA ZA3.2), so the entry reads each component of the
 result where it is computed and the nested tuple is never built. -/
 @[inline] noncomputable def syscallDispatchCrossCoreStep (ctx : LabelingContext) (execCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
@@ -74,8 +74,8 @@ result where it is computed and the nested tuple is never built. -/
   let pending0 := reschedulePendingSnapshot st
   -- WS-SX SX36.2: whether the reply step may return the caller's lent context
   -- (a ReplyRecv by a caller on loan), read before the dispatch consumes `st`.
-  let returnable := contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st caller?
-  match hD : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
+  let returnable := contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st caller?
+  match hD : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st with
   | Except.ok (outcome, st') =>
       -- WS-BP BP7.4: the returning caller's result is in its saved context and
@@ -102,22 +102,22 @@ result where it is computed and the nested tuple is never built. -/
   | Except.error e =>
       -- Unreachable (`syscallDispatchFromAbi_ne_error`); discharged rather than
       -- answered from `st`, which would keep the pre-state alive.
-      absurd hD (Platform.FFI.syscallDispatchFromAbi_ne_error ctx execCore syscallId
+      absurd hD (Platform.FFI.syscallDispatchFromAbi_ne_error ctx execCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st e)
 
 /-- **The step, on the dispatch's result**: the committed state and the result
 tuple, every pre-state read being one of the two captures. -/
 theorem syscallDispatchCrossCoreStep_of_ok {ctx : LabelingContext} {execCore : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
-    (h : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = Except.ok (outcome, st')) :
-    syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st =
       let st'' := activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
           (dropReturnedContextCaller
-            (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+            (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
               (st.scheduler.currentOnCore execCore))
             (st.scheduler.currentOnCore execCore)
             (Architecture.stageCallerReturnFor (st.scheduler.currentOnCore execCore) st' execCore
@@ -145,14 +145,14 @@ core's current thread while it holds no context
 (`dropReturnedContextCaller_not_current_unbound`). -/
 theorem syscallDispatchCrossCoreStep_schedulingPoint_not_current_unbound
     {ctx : LabelingContext} {execCore : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} {caller : SeLe4n.ThreadId}
-    (h : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx execCore syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = Except.ok (outcome, st'))
     (hCur : st.scheduler.currentOnCore execCore = some caller)
-    (hGate : contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (some caller) = true) :
+    (hGate : contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st (some caller) = true) :
     ∃ X : SystemState,
-      (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+      (syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2 =
         Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance
           (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
@@ -170,25 +170,25 @@ commits owes no physical write, and the writes it hands the runtime are the ones
 the committed transition recorded.  So a write is performed once — by the seam
 this commit returns to — and none is stranded into the next syscall. -/
 theorem syscallDispatchCrossCoreStep_drains_physicalWrites (ctx : LabelingContext)
-    (execCore : CoreId) (syscallId : UInt32)
+    (execCore : CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     ∃ outcome st',
-      Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
+      Platform.FFI.syscallDispatchFromAbi ctx execCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st = Except.ok (outcome, st') ∧
-      (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+      (syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2.pendingPhysicalWrites = [] ∧
-      (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+      (syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList =
         (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
           (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore execCore)
             (dropReturnedContextCaller
-              (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+              (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
                 (st.scheduler.currentOnCore execCore))
               (st.scheduler.currentOnCore execCore)
               (Architecture.stageCallerReturnFor (st.scheduler.currentOnCore execCore) st' execCore
                 outcome) execCore) execCore)
           execCore) execCore).pendingPhysicalWrites := by
-  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallId
+  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   refine ⟨outcome, st', h, ?_, ?_⟩ <;> rw [syscallDispatchCrossCoreStep_of_ok h]
   · exact Architecture.clearPhysicalWrites_pending _
@@ -200,14 +200,14 @@ The commit drains two ledgers the target never reads, so an entry may read the
 target's parts off the committed state instead of carrying the target across
 the commit. -/
 theorem syscallDispatchCrossCoreStep_restoreTarget (ctx : LabelingContext)
-    (execCore : CoreId) (syscallId : UInt32)
+    (execCore : CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
-    (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    (syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).1.2.2.2.2.1 =
       Architecture.restoreTargetOnCore
-        (syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+        (syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st).2 execCore := by
-  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallId
+  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok h]
   dsimp only
@@ -250,7 +250,7 @@ Inlined into the entry, each dispatch branch hands its words on as scalars and
 the caller's frame is staged from them (`stageCallerReturnWords`), so a
 value-returning syscall builds neither its outcome nor its frame. -/
 @[inline] def syscallDispatchCrossCoreStepWords (ctx : LabelingContext) (execCore : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 : UInt64)
     (x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags ×
@@ -258,9 +258,9 @@ value-returning syscall builds neither its outcome nor its frame. -/
       Architecture.RestoreTarget × UInt64) × SystemState :=
   let callerCode := st.scheduler.currentCode.get execCore
   let pending0 := reschedulePendingSnapshot st
-  let returnable := contextReturnableAtEntryOfCode (syscallNumberIsReplyRecv syscallId) st
+  let returnable := contextReturnableAtEntryOfCode (syscallNumberIsReplyRecv syscallNum) st
     callerCode
-  match Platform.FFI.syscallDispatchFromAbiWords ctx execCore syscallId x0 x1 x2 x3 x4 x5
+  match Platform.FFI.syscallDispatchFromAbiWords ctx execCore syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st with
   | ((tag, w0, w1, w2, w3, w4, w5), st') =>
       let stR := Architecture.stageCallerReturnWords callerCode st' execCore tag w0 w1 w2 w3 w4 w5
@@ -277,20 +277,20 @@ value-returning syscall builds neither its outcome nor its frame. -/
        Architecture.clearPhysicalWrites (Architecture.clearIcacheMaintenance st''))
 
 theorem syscallDispatchCrossCoreStepWords_eq (ctx : LabelingContext)
-    (execCore : CoreId) (syscallId : UInt32)
+    (execCore : CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) :
-    syscallDispatchCrossCoreStepWords ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    syscallDispatchCrossCoreStepWords ctx execCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st =
-      let r := syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+      let r := syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st
       ((r.1.1.words.1, r.1.1.words.2.1, r.1.1.words.2.2.1, r.1.1.words.2.2.2.1,
         r.1.1.words.2.2.2.2.1, r.1.1.words.2.2.2.2.2.1, r.1.1.words.2.2.2.2.2.2,
         currentAsCode r.1.2), r.2) := by
-  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallId
+  obtain ⟨outcome, st', h⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx execCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok h]
   unfold syscallDispatchCrossCoreStepWords
-  rw [Platform.FFI.syscallDispatchFromAbiWords_eq ctx execCore syscallId x0 x1 x2 x3 x4 x5
+  rw [Platform.FFI.syscallDispatchFromAbiWords_eq ctx execCore syscallNum x0 x1 x2 x3 x4 x5
     x6 elr spsr spEl0 x30 st st' outcome h]
   simp only [dropReturnedContextCallerOfCode_eq, contextReturnableAtEntryOfCode_eq,
     scheduleLocalSuccessorFromCode_eq,

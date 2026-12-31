@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Scheduler.Operations
-import SeLe4n.Kernel.IPC.DualQueue
+import SeLe4n.Kernel.IPC.EndpointQueue
 import SeLe4n.Kernel.IPC.WaitRing.Held
 
 namespace SeLe4n.Kernel
@@ -56,7 +56,7 @@ def ipcInvariant (st : SystemState) : Prop :=
 
 /-- WS-H12d/A-09: All pending IPC messages stored in TCBs satisfy payload bounds.
 This is a system-level invariant maintained by the bounds checks at every IPC
-send boundary (`endpointSendDual`, `endpointCall`, `endpointReply`,
+send boundary (`endpointSend`, `endpointCall`, `endpointReply`,
 `endpointReplyRecv`).
 
 **AN3-E.4 (IPC-M08) scope note.** This predicate quantifies over _every_
@@ -1256,7 +1256,7 @@ def blockedOnReplyHasReplyObject (st : SystemState) : Prop :=
 (`replyCallerLinkageReciprocal`) **plus** the forward guarantee that every
 `.blockedOnReply` caller already carries a `replyObject` (`blockedOnReplyHasReplyObject`).
 The #7 D6 fold links the caller's reply object **atomically** with the blocking store
-(inside `endpointCall` / `endpointCallOnCore` / `endpointReceiveDual{,OnCore}`), so
+(inside `endpointCall` / `endpointCallOnCore` / `endpointReceive{,OnCore}`), so
 `blockedOnReply ⇒ replyObject` now holds at the **transition boundary**, not merely at
 syscall boundaries — closing the false-assurance gap where `ipcInvariantFull` (whose
 14th conjunct this is) admitted a `.blockedOnReply` caller with no Reply object to answer
@@ -1574,13 +1574,13 @@ theorem schedulerInvariantBundle_of_objectsAgreeOffRunLinks {st st' : SystemStat
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 fold): upstream reply-link / server-first-stash frames.
 --
--- The #7 receive fold folds reply-linking into `endpointReceiveDual`: the Call
+-- The #7 receive fold folds reply-linking into `endpointReceive`: the Call
 -- branch threads `SystemState.linkCallerReply` (a `.reply` write then a `.tcb`
 -- `replyObject` write) and the no-sender branch writes the server-first stash
 -- (a `.tcb` `pendingReceiveReply` write).  None of those fields is read by any
 -- *structural* conjunct, so each new store frames every structural conjunct.
 -- These bare frames live here (upstream of every per-conjunct preservation file)
--- so each consumer re-points its `endpointReceiveDual` proof to a named frame
+-- so each consumer re-points its `endpointReceive` proof to a named frame
 -- rather than re-deriving the store semantics inline.
 -- ============================================================================
 
@@ -4348,7 +4348,7 @@ back to the pre-state) and frames the SchedContext/owner side **forward**
 (`hFrame : donationOwnerFrame`).
 
 Binding-free, SchedContext-free, owner-non-waking transitions (the notification pair,
-`endpointSendDual`) discharge `hBind` from the existing `sameSchedContextBindings`
+`endpointSend`) discharge `hBind` from the existing `sameSchedContextBindings`
 frame and `hFrame` because the only TCBs they rewrite are the running caller / a
 freshly-woken `.blockedOnReceive`|`.blockedOnNotification` thread — never a
 `.blockedOnReply` donation owner — and they store no SchedContext object.  The
@@ -7241,7 +7241,7 @@ theorem returnDonatedSchedContext_ok_under_invariants
 
     This is the formal discharge of the "unreachable under invariants" claim
     cited at the `cleanupPreReceiveDonationChecked` call site in
-    `endpointReceiveDual` (`IPC/DualQueue/Transport.lean`). The lemma
+    `endpointReceive` (`IPC/EndpointQueue/Transport.lean`). The lemma
     dispatches by receiver binding:
 
     - `none` / `.unbound` / `.bound _`: structurally `.ok st` (discharged

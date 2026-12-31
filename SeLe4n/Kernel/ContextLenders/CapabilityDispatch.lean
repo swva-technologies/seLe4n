@@ -130,21 +130,21 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hInv : st.objects.invExt) (hReady : st.retypeReady) (hStep : k st = .ok ((), st'))
-    (hBT : decoded.syscallId = .schedContextBind → ∀ scId vScId vTid,
+    (hBT : decoded.operation = .schedContextBind → ∀ scId vScId vTid,
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = 0 →
       resolveSchedContextBindThread tid (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st
         = .ok vTid →
       ctx.threadLabelOf vTid.val = ctx.objectLabelOf vScId.val)
-    (hBN : decoded.syscallId = .schedContextBind → ∀ scId vScId k,
+    (hBN : decoded.operation = .schedContextBind → ∀ scId vScId k,
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = k + 1 →
       ctx.objectLabelOf (SeLe4n.ObjId.ofNat k) = ctx.objectLabelOf vScId.val) :
     LendersStep ctx st st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object cnodeId =>
@@ -209,7 +209,7 @@ theorem dispatchCapabilityOnly_lendersStep (ctx : LabelingContext)
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -720,17 +720,17 @@ resolution answers only when it is labelled as the context. -/
 theorem dispatchCapabilityOnlyChecked_bindLabels {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {cap : Capability} {k : Kernel Unit}
     {st : SystemState} {r : Unit × SystemState}
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+    (h : dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap
       (tcbRegistersArgsOk decoded tid) k st
       = .ok r) :
-    (decoded.syscallId = .schedContextBind → ∀ scId vScId vTid,
+    (decoded.operation = .schedContextBind → ∀ scId vScId vTid,
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = 0 →
       resolveSchedContextBindThread tid (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st
         = .ok vTid →
       ctx.threadLabelOf vTid.val = ctx.objectLabelOf vScId.val) ∧
-    (decoded.syscallId = .schedContextBind → ∀ scId vScId n,
+    (decoded.operation = .schedContextBind → ∀ scId vScId n,
       cap.target = .object scId → validateObjIdArg scId = .ok vScId →
       resolveSchedContextBindNotificationCode tid
         (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = n + 1 →
@@ -752,7 +752,7 @@ theorem dispatchCapabilityOnlyChecked_lendersStep (ctx : LabelingContext)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hInv : st.objects.invExt) (hReady : st.retypeReady)
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+    (h : dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap
       (tcbRegistersArgsOk decoded tid) k st
       = .ok ((), st')) :
     LendersStep ctx st st' :=
@@ -781,7 +781,7 @@ theorem dispatchSyscallChecked_lendersStage (ctx : LabelingContext) (decoded : S
     (P : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid ec
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId } cap st)
+          requiredRight := operationRequiredRight decoded.operation } cap st)
     (hCaller : CallerReady st tid) (hD : st.currentDequeuedUnique)
     (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)

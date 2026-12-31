@@ -117,13 +117,13 @@ theorem replyStashValid_of_kept {s' s : SystemState} (hR : receiveReadsKept s' s
 /-- **The receive refuses on the returned state as on the state it is handed,
 the receiver read as holding no context**: the two states agree on what the
 receive reads, and the returned receiver holds none. -/
-theorem dualReceiveRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
+theorem endpointReceiveRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
     (hP : replyReadsKept R S) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hU : ∀ u, lookupTcb R receiver = some u → u.schedContextBinding = .unbound) :
-    dualReceiveRefusal? endpointId receiver replyId R =
-      dualReceiveRefusal? endpointId receiver replyId S true := by
-  unfold dualReceiveRefusal?
+    endpointReceiveRefusal? endpointId receiver replyId R =
+      endpointReceiveRefusal? endpointId receiver replyId S true := by
+  unfold endpointReceiveRefusal?
   rw [hR.getEndpoint? endpointId]
   cases S.getEndpoint? endpointId with
   | none =>
@@ -502,7 +502,7 @@ theorem receiveLegRefusal?_returned (blocks : Bool) (endpointId : SeLe4n.ObjId)
   have hSS : (st.getSchedContext? (SeLe4n.SchedContextId.ofObjId vS.val)).map (·.boundThread) =
       some (some receiver) := by rw [hS, Option.map_some, hSB]
   unfold receiveLegRefusal?
-  rw [dualReceiveRefusal?_returned hR hP endpointId receiver replyId hU,
+  rw [endpointReceiveRefusal?_returned hR hP endpointId receiver replyId hU,
     handoffRefusal?_returned hR hP endpointId receiver replyId hU hB hSC hSR hSS]
 
 end SeLe4n.Kernel

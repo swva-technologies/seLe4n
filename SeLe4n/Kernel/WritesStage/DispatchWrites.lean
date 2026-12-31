@@ -343,7 +343,7 @@ theorem dispatchWithCapChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
   | none =>
     rw [hk] at h
     dsimp only at h
-    revert h; cases decoded.syscallId <;> intro h <;> dsimp only at h <;>
+    revert h; cases decoded.operation <;> intro h <;> dsimp only at h <;>
       (try (revert h; cases cap.target <;> intro h)) <;> (try dsimp only at h) <;>
       (repeat' split at h) <;> (try dsimp only at h) <;> first
       | arm_leaf h
@@ -377,7 +377,7 @@ theorem dispatchSyscallArmChecked {ctx : LabelingContext} {decoded : SyscallDeco
   split at h
   · exact (dispatchReplyRecvAfterReply_writes badgeAny stageAny
       (fun hD => dispatchWithCapChecked hW hD) h).mono (by decide)
-  · exact syscallInvokeTyped (fun hD => dispatchWithCapChecked hW hD) h
+  · exact operationInvokeTyped (fun hD => dispatchWithCapChecked hW hD) h
 
 /-- **The checked dispatch appends at most `armWriteBound` physical writes.** -/
 theorem dispatchSyscallChecked {ctx : LabelingContext} {decoded : SyscallDecodeResult}

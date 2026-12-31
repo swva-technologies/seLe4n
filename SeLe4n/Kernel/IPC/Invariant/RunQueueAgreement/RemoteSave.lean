@@ -266,11 +266,11 @@ theorem syscallDispatchEntryState_holdsOnlyCurrentOn (ctx : LabelingContext)
     (by unfold Architecture.IpcBufferRead.clearUserWords
         rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
     (syncUserWords_residentCode _ _ _) ?_
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
-  show (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  show (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)

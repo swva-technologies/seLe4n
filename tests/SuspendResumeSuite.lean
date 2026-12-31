@@ -356,7 +356,7 @@ private def restartOfBlockedThreadResumesAtSvc : IO Unit := do
 private def resumeInvocation : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 0, extraCaps := 0, label := 0 },
-    syscallId := .tcbResume, msgRegs := #[] }
+    operation := .tcbResume, msgRegs := #[] }
 
 /-- SR-020e (seL4-MCS `restart`, the compiled `.tcbResume` arm): **the arm the
 kernel runs restarts the target from every state `isStopped` names, and leaves

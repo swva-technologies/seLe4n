@@ -53,7 +53,7 @@ refuse the rest.
 **Is every footprint consumed, and is every exemption real?**  A footprint the
 syscall resolver never names is a footprint nobody acquires — the "silently
 deletable" half of the finding above.  The consumed set is derived from
-`schedLockSetForSyscall`'s own elaborated value (closing over the compiler's
+`schedLockSetForOperation`'s own elaborated value (closing over the compiler's
 auxiliaries for that definition, since a `match` puts its arms in an auxiliary's
 application), and reconciled against `resolverExemptions` in **both** directions:
 an unconsumed footprint that is not registered fails, and a registered footprint
@@ -63,7 +63,7 @@ coverage.
 ## What is outside this census, and why that is a decision
 
 The universe is the `schedLockSet_`-prefixed definitions, which is the family
-`schedLockSetForSyscall` dispatches to.  The RR2.4 / RR2.10 **parametric**
+`schedLockSetForOperation` dispatches to.  The RR2.4 / RR2.10 **parametric**
 footprints (`wakeThreadLockSet`, `descheduleThreadLockSet`,
 `suspendThreadOnCoreLockSet`, …) are deliberately outside it: their cores
 are *parameters* rather than values resolved from a state, several are literal
@@ -195,7 +195,7 @@ def shapeViolation (env : Environment) (n : Name) : MetaM (Option String) := do
 elaborated value, and no further.
 
 *Names*, not *reaches*: the claim this census makes is that an arm of
-`schedLockSetForSyscall` dispatches to the footprint, and a transitive closure
+`schedLockSetForOperation` dispatches to the footprint, and a transitive closure
 answers a weaker question — a footprint mentioned by some other footprint's
 write-set helper would count as consumed while no arm names it, which is the
 presence-for-relation substitution one level down.  The planted pair below
@@ -216,7 +216,7 @@ def namedBy (env : Environment) (root : Name) : NameSet :=
 
 /-- The footprints the syscall resolver dispatches to. -/
 def resolverConsumed (env : Environment) : NameSet :=
-  namedBy env ``SeLe4n.Kernel.schedLockSetForSyscall
+  namedBy env ``SeLe4n.Kernel.schedLockSetForOperation
 
 run_cmd Command.liftTermElabM do
   let env ← getEnv
@@ -242,7 +242,7 @@ run_cmd Command.liftTermElabM do
       unconsumed := unconsumed.push n
       if !resolverExemptions.any (fun p => p.1 == n) then
         violations := violations.push s!"  {n}: is named by no arm of \
-          `schedLockSetForSyscall`, so it is a footprint nobody acquires — declare the arm \
+          `schedLockSetForOperation`, so it is a footprint nobody acquires — declare the arm \
           that needs it, or register it in `resolverExemptions` with the reason"
   -- (3) ...and every registered exemption is really unconsumed, because a stale
   -- exemption reads exactly like coverage.
@@ -259,7 +259,7 @@ run_cmd Command.liftTermElabM do
       {sorted.size} declared footprints:\n{String.intercalate "\n" violations.toList}"
   logInfo s!"scheduler-footprint census: {sorted.size} declared LockKey footprints, \
     every one the canonical `schedFootprintOfCores` ladder at its full arity; \
-    {sorted.size - unconsumed.size} consumed by `schedLockSetForSyscall`, \
+    {sorted.size - unconsumed.size} consumed by `schedLockSetForOperation`, \
     {unconsumed.size} registered as superseded"
 
 -- ============================================================================
@@ -334,7 +334,7 @@ run_cmd Command.liftTermElabM do
   let consumed := resolverConsumed env
   if !consumed.contains ``SeLe4n.Kernel.schedLockSet_endpointCallOnCore then
     failures := failures.push "`schedLockSet_endpointCallOnCore` is not in the consumed set, \
-      though `schedLockSetForSyscall`'s `.call` arm names it — the derivation is too narrow"
+      though `schedLockSetForOperation`'s `.call` arm names it — the derivation is too narrow"
   if consumed.contains ``SeLe4n.Kernel.schedLockSet_endpointReplyOnCore then
     failures := failures.push "`schedLockSet_endpointReplyOnCore` is in the consumed set, \
       though no arm names it — the derivation is too wide, and every exemption would then \
