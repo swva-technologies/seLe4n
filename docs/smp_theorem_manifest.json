@@ -51,7 +51,7 @@
         {
           "name": "lockSetTheorems",
           "module": "SeLe4n/Kernel/Concurrency/Locks/LockSetInventory.lean",
-          "count": 113
+          "count": 117
         },
         {
           "name": "deadlockTheorems",
@@ -64,8 +64,8 @@
           "count": 96
         }
       ],
-      "entryCount": 275,
-      "theoremCount": 168
+      "entryCount": 279,
+      "theoremCount": 170
     },
     {
       "phase": "SM4",
@@ -173,10 +173,10 @@
       "theoremCount": 0
     }
   ],
-  "entryTotal": 831,
-  "theoremTotal": 667,
+  "entryTotal": 835,
+  "theoremTotal": 669,
   "ledgerEntryTotal": 14,
-  "registeredEntryTotal": 845,
+  "registeredEntryTotal": 849,
   "theoremInventoryCount": 11,
   "ledgerInventoryCount": 2
 }
