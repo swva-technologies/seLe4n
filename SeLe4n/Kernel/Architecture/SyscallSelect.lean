@@ -301,50 +301,13 @@ noncomputable def selectionCode (sys : Syscall) (ty : Option CapType) (label : N
   | none => OperationId.encodingBound
 
 /-- The code a label selects on a capability of type `t`. -/
-def labelCode (t : CapType) (label : Nat) : Nat :=
+noncomputable def labelCode (t : CapType) (label : Nat) : Nat :=
   match OperationId.ofLabel? label with
   | some op => if labelledOperationTakes op t then op.toNat else OperationId.encodingBound
   | none => OperationId.encodingBound
 
-/-- `invocationOperation`'s code. -/
-def invocationCode (base : OperationId) (ty : Option CapType) (label : Nat) : Nat :=
-  match ty with
-  | none => base.toNat
-  | some .replyCap => OperationId.reply.toNat
-  | some (.object (some .endpoint)) => base.toNat
-  | some (.object (some .notification)) => OperationId.notificationSignal.toNat
-  | some t => labelCode t label
-
-/-- **`selectionCode` written over codes**, so no `Option` is built. -/
-def selectionCodeImpl (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
-  match sys with
-  | .yield => OperationId.yield.toNat
-  | .call => invocationCode .call ty label
-  | .send | .nbSend => invocationCode .send ty label
-  | .recv | .nbRecv | .wait | .nbWait | .nbSendRecv | .nbSendWait =>
-      (receiveOperation ty).toNat
-  | .replyRecv =>
-      match receiveOperation ty with
-      | .receive => OperationId.replyRecv.toNat
-      | op => op.toNat
-
-theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat) :
-    selectionCodeImpl sys ty label = selectionCode sys ty label := by
-  have hInv : ∀ base, invocationCode base ty label =
-      match invocationOperation base ty label with
-      | some op => op.toNat
-      | none => OperationId.encodingBound := by
-    intro base
-    unfold invocationCode invocationOperation labelCode
-    split <;> try rfl
-    split <;> try rfl
-    split <;> rfl
-  unfold selectionCode selectionCodeImpl Syscall.selectOperation
-  cases sys <;> simp only [hInv]
-  split <;> rfl
-
 /-- The code a label selects on an object of kind `k`. -/
-def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
+noncomputable def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
   match OperationId.ofLabel? label with
   | some op => if kindTakesLabel op k then op.toNat else OperationId.encodingBound
   | none => OperationId.encodingBound
@@ -562,6 +525,43 @@ def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
     | some op =>
       have hl := OperationId.label?_ofLabel? h
       cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> rfl
+
+/-- `invocationOperation`'s code. -/
+def invocationCode (base : OperationId) (ty : Option CapType) (label : Nat) : Nat :=
+  match ty with
+  | none => base.toNat
+  | some .replyCap => OperationId.reply.toNat
+  | some (.object (some .endpoint)) => base.toNat
+  | some (.object (some .notification)) => OperationId.notificationSignal.toNat
+  | some t => labelCode t label
+
+/-- **`selectionCode` written over codes**, so no `Option` is built. -/
+def selectionCodeImpl (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
+  match sys with
+  | .yield => OperationId.yield.toNat
+  | .call => invocationCode .call ty label
+  | .send | .nbSend => invocationCode .send ty label
+  | .recv | .nbRecv | .wait | .nbWait | .nbSendRecv | .nbSendWait =>
+      (receiveOperation ty).toNat
+  | .replyRecv =>
+      match receiveOperation ty with
+      | .receive => OperationId.replyRecv.toNat
+      | op => op.toNat
+
+theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat) :
+    selectionCodeImpl sys ty label = selectionCode sys ty label := by
+  have hInv : ∀ base, invocationCode base ty label =
+      match invocationOperation base ty label with
+      | some op => op.toNat
+      | none => OperationId.encodingBound := by
+    intro base
+    unfold invocationCode invocationOperation labelCode
+    split <;> try rfl
+    split <;> try rfl
+    split <;> rfl
+  unfold selectionCode selectionCodeImpl Syscall.selectOperation
+  cases sys <;> simp only [hInv]
+  split <;> rfl
 
 /-- `invocationCode` on an object of kind `k`, the kind passed alone. -/
 def invocationCodeOfKind (base : OperationId) (k : KernelObjectType) (label : Nat) : Nat :=
