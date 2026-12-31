@@ -118,7 +118,7 @@ leaves the view as it was, so no refill invariant reads it. -/
 it adds to the consumed count is outside it. -/
 theorem SchedContext.chargeBudget_refillView (sc : SchedContext) (start usage now : UInt64) :
     (sc.chargeBudget start usage now).refillView =
-      (((sc.refillUnblockCheck start).refillBudgetCheck usage).releaseReadyHead now).refillView :=
+      (((sc.refillUnblockCheck start).chargeRefills usage).releaseReadyHead now).refillView :=
   rfl
 
 /-- WS-ZA ZA6.33: what the refill invariants read of a thread: whether it is
