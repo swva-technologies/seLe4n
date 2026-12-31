@@ -7461,7 +7461,14 @@ Every kernel object has a decidable well-formedness predicate:
     (`refill_budget_check`), `scheduleUsed` merging into the tail refill at
     capacity, so no budget is dropped (`schedule_used`), and
     `refillUnblockCheck` / `releaseReadyHead` (`refill_unblock_check`).  A
-    configure is head-only: `refillUpdate` for a context in use (configured
+    round-robin context (budget equal to period, seL4's `isRoundRobin`, period
+    0) is charged by seL4's round-robin branch instead (`roundRobinCharge`,
+    through `chargeRefills`): a partial charge moves the time from the head to
+    a tail refill at the head's release time (`commitTime`), and the charge
+    that uses the head up folds the tail back (`chargeBudget`), so the thread
+    is appended to its run queue with its whole budget and never postponed;
+    `refill_unblock_check` leaves it alone and its timeslice end raises no
+    timeout fault (`endTimeslice`).  A configure is head-only: `refillUpdate` for a context in use (configured
     before, its bound thread runnable, not round robin) and `refillNew` for any
     other (`refill_update` / `refill_new`, `configureKeepsHead`,
     `configuredSchedContext`), so the budget is held once.  A configure tests
@@ -10667,7 +10674,9 @@ budget management operations with machine-checked invariants:
 
 - **The charge**: `refillBudgetCheck` (seL4-MCS's `refill_budget_check`) takes a
   thread's usage off its context's refills and schedules the used part one
-  period on; `chargeBudget` is the form the timer tick and the yield run.
+  period on; a round-robin context's charge moves the time to its tail and
+  folds it back at the timeslice's end (`roundRobinCharge`, `chargeRefills`);
+  `chargeBudget` is the form the timer tick and the yield run.
 - **The release**: `releaseReadyHead` merges the refills whose time has come
   into the head, and `refillUnblockCheck` is seL4-MCS's `refill_unblock_check`.
 - **The configure**: `refillNew` and `refillUpdate` (seL4-MCS's `refill_new` and
