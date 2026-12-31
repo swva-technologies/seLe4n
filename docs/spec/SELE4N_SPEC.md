@@ -1664,9 +1664,10 @@ internal; nothing a thread writes names one.
     either; the message info's refusal still answers first.
   - The compiled selection decodes a label per capability type, as seL4's
     `decode*Invocation` does: the type, then the label, each a jump table
-    (`labelCodeOfKindDirect`, `labelCodeDirect`). Each is proved equal to the
-    global decode through `OperationId.ofLabel?` by an `@[csimp]` theorem, so
-    the proofs read the global form and the kernel reads no `Option` cell.
+    (`labelCodeOfKind`, `labelCode`). It is the kernel's only label decode.
+    `OperationId.ofLabel?` and `labelledOperationTakes` say what each label
+    means; they are specification only, and `labelCodeOfKind_eq` and
+    `labelCode_eq` prove the tables against them.
   - The untyped reset is retired, and its code 37 is reserved beside 8 and 34
     (`OperationId.retiredNumbers`). A retype through a capability with no
     derivation child resets the untyped (§8.6).
