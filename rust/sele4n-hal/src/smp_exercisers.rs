@@ -1692,6 +1692,46 @@ fn lean_object_kind_word(id: u64) -> u64 {
     }
 }
 
+/// WS-SX SX61.1: the answer of [`lean_running_context_word`] for a core that
+/// runs no thread (`FFI.noRunningThreadWord`).
+#[cfg(feature = "hw_target")]
+const NO_RUNNING_THREAD: u64 = 0xFFFF_FFFF_FFFF_FFFE;
+
+/// WS-SX SX61.1: the scheduling context the thread running on core `core`
+/// holds, as its binding's context code, `0` where it holds none, or
+/// [`NO_RUNNING_THREAD`] (`FFI.runningContextExport`).  Behind the readiness
+/// gate and the kernel-entry bracket as [`lean_object_kind_word`] is.
+#[cfg(feature = "hw_target")]
+fn lean_running_context_word(core: u64) -> u64 {
+    let core_id = crate::per_cpu::current_core_id_from_tpidr();
+    if crate::lean_ready::lean_ready(core_id as usize) {
+        extern "C" {
+            /// # Safety
+            ///
+            /// Sound only on a core whose Lean runtime is initialised —
+            /// `lean_ready(current_core_id_from_tpidr())` must have returned
+            /// `true` on *this* PE, which the enclosing branch has just
+            /// checked.  It reads the kernel state through the Lean state
+            /// holder and commits nothing.
+            fn lean_running_context(core: u64) -> u64;
+        }
+        let saved_daif = crate::interrupts::disable_interrupts();
+        let word = crate::kernel_entry::with_kernel_entry(core_id as usize, PROBE, || {
+            // SAFETY: `lean_running_context` is the C-callable wrapper the
+            // Lean compiler emits for `FFI.runningContextExport`: a `u64` in,
+            // a `u64` out, reading the kernel state and writing none of it;
+            // this core's Lean runtime is initialised — the `lean_ready` gate
+            // just checked — and no other core runs Lean while this one holds
+            // the kernel-entry lock.
+            unsafe { lean_running_context(core) }
+        });
+        crate::interrupts::restore_interrupts(saved_daif);
+        word
+    } else {
+        RETYPED_OBJECT_ID_REFUSED
+    }
+}
+
 /// WS-BP BP8.5: read every core's counters through the Lean seam on the booted
 /// machine and hold them to what the counters were declared for.  `Some(pass)`
 /// on an image that links the kernel.
@@ -8670,23 +8710,84 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             FRAME_CAP,
             FRAME_VADDR,
         ),
-        // The same with the partner holding the image's scheduling context, so its
-        // call donates the context to the root task: the suspend's reply arm takes
-        // the reply off the context's reply stack and leaves the context with the
-        // server, now its bound holder (seL4 returns no loan on a suspend).  The
-        // context's real unbind then takes it from the root task, issued by the
-        // partner, resumed, while the root task waits on the notification
-        // (seL4-MCS refuses the unbind of the current thread's own context);
-        // the partner then wakes the root task and suspends itself.  The timer
-        // is masked across the sequence, so no tick switches the threads
-        // between steps.
+        // The same with the partner holding the image's scheduling context, so
+        // its call lends the context to a passive server: the suspend's reply
+        // arm takes the reply off the context's reply stack and leaves the
+        // context with the server, now its bound holder (seL4 returns no loan
+        // on a suspend).  The root task, bound to its own context throughout
+        // (WS-SX SX61.1), carves the server and runs it to its receive on the
+        // image's context, then unbinds it there, so it holds none when the
+        // partner calls; the server's suspend of the partner keeps the
+        // context, and once the server waits the root task takes the context
+        // from it with the real unbind and deletes it.  Every thread that runs
+        // holds a context.  The timer is masked across the sequence, so no
+        // tick switches the threads between steps.
         kernel_step("mask-ticks", MASK_TICKS_STEP),
+        retype(
+            "untyped-retype-suspend-donated-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "suspend-donated-server-set-space",
+            CHAIN_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "suspend-donated-server-set-priority",
+            TCB_SET_PRIORITY,
+            CHAIN_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
         configure(
             "suspend-donated-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "suspend-donated-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "suspend-donated-resume-server",
+            TCB_RESUME,
+            CHAIN_TCB_CAP,
+            [0; 4],
+        ),
+        partner_step(
+            "suspend-donated-root-waits",
+            WAIT,
+            NOTIFICATION_CAP,
+            0,
+            [0, 0],
+            true,
+        ),
+        signal("suspend-donated-server-wakes-root"),
+        with_reply(
+            partner_step(
+                "suspend-donated-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "suspend-donated-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "suspend-donated-bind-partner",
@@ -8701,16 +8802,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "suspend-donated-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
+        partner_step(
+            "suspend-donated-root-waits-for-call",
+            WAIT,
+            NOTIFICATION_CAP,
+            0,
+            [0, 0],
+            true,
         ),
         partner_step(
             "suspend-donated-partner-calls",
@@ -8726,14 +8824,9 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        invocation(
-            "suspend-donated-resume-partner",
-            TCB_RESUME,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        ),
+        signal("suspend-donated-server-wakes-root-again"),
         partner_step(
-            "suspend-donated-root-waits",
+            "suspend-donated-server-waits",
             WAIT,
             NOTIFICATION_CAP,
             0,
@@ -8746,13 +8839,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("suspend-donated-partner-wakes-root"),
-        self_suspend(invocation(
-            "suspend-donated-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "suspend-donated-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
         // seL4-MCS's `reply_pop` where the answered caller holds a context of
         // its own (WS-SX SX8, the held arm): the partner, holding the image's
         // scheduling context, calls and lends it to the root task; the root
@@ -23287,6 +23379,11 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     if !stale_root_after_pool_delete() {
         return Some(false);
     }
+    // WS-SX SX61.1: every step left a thread holding a scheduling context
+    // running, or none (each offender was named as it ran).
+    if UNBOUND_RUNNERS.load(Ordering::Relaxed) != 0 {
+        return Some(false);
+    }
     Some(true)
 }
 
@@ -30360,6 +30457,11 @@ fn busy_and_stashed_reply_scenarios(suspend: &RoundTrip) -> bool {
     true
 }
 
+/// WS-SX SX61.1: the steps that left a thread with no scheduling context
+/// running ([`heap_allocations_round_trip_at`]).
+#[cfg(feature = "hw_target")]
+static UNBOUND_RUNNERS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
 #[cfg(feature = "hw_target")]
 fn heap_allocations_round_trip(trip: &RoundTrip, which: &str) -> Option<bool> {
     heap_allocations_round_trip_resuming(trip, which, None)
@@ -30408,6 +30510,16 @@ fn heap_allocations_round_trip_at(
     // so one reading across every call.  The restarts are printed, and the
     // gate holds a range carve whose one-chunk reset cleared bytes to one.
     let (outcome, before, after, resumed) = dispatch_round_trip_at(trip, pc);
+    // WS-SX SX61.1: seL4-MCS runs no thread without a scheduling context, so
+    // the thread the step leaves running on core 0 holds one, its own or a
+    // lent one, or the core runs none.
+    if lean_running_context_word(core as u64) == 0 {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: {name}: core {core}{which}: \
+             leaves a thread with no scheduling context running"
+        );
+        UNBOUND_RUNNERS.fetch_add(1, Ordering::Relaxed);
+    }
     let restarts = LAST_ROUND_TRIP_CALLS
         .load(Ordering::Relaxed)
         .saturating_sub(1);
