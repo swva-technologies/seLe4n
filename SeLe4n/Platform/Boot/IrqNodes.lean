@@ -338,7 +338,7 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
     (hFresh : irqNodesFresh n ist.state = true) (h : bootStartShape ist) :
     bootStartShape (installIrqNodes n ist) := by
   obtain ⟨hShape, hFields, hAsidShape, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBind,
-    hMaps⟩ := h
+    hMaps, hSCB⟩ := h
   have hTcb := installIrqNodes_getTcb? hFresh
   have hRootB : ∀ (id : SeLe4n.ObjId) (r' : VSpaceRoot),
       (installIrqNodes n ist).state.objects[id]? = some (KernelObject.vspaceRoot r') →
@@ -388,7 +388,8 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
           (installIrqNodes_asidPoolAt? hFresh)))
       (fun hT => SeLe4n.Kernel.Architecture.tableRefsRecorded_of_objectsFall hT hOF
         fun _ pt hp => ⟨pt, installIrqNodes_objects_of_some hFresh hp, rfl⟩)
-      (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps⟩
+      (fun hC => SeLe4n.Kernel.Architecture.clearTablesInvalid_of_tablesKept hC hPtB) hMaps,
+    schedContextBindingConsistent_of_bindingKept (fun k hk => ?_) (fun k o hO => ?_) hSCB⟩
   · rcases installIrqNodes_objects_cases hFresh oid with e | ⟨-, e⟩
     · rw [e] at hObj; exact hShape oid obj hObj
     · rw [e] at hObj; cases hObj; exact irqNodeCNode_bootObjectShape
@@ -410,6 +411,14 @@ theorem installIrqNodes_bootStartShape {n : Nat} {ist : IntermediateState}
   · have hB := fun k => installIrqNodes_reader SeLe4n.Kernel.notificationBindingCodes rfl hFresh k
     simp only [hB]
     exact hBind k
+  · rcases installIrqNodes_objects_cases hFresh k with e | ⟨-, e⟩
+    · rw [e]; exact hk
+    · rw [e]; simp
+  · rcases installIrqNodes_objects_cases hFresh k with e | ⟨e0, e⟩
+    · exact .inl (e ▸ hO)
+    · rw [e] at hO; cases hO
+      exact .inr (.inr ⟨fun _ e => (by cases e), fun _ e => (by cases e),
+        fun o₀ h₀ => (by rw [e0] at h₀; cases h₀)⟩)
 
 /-- **The install keeps what the linking reads of the slots**: every slot's
 capability, every untyped record, and every named object's presence. -/

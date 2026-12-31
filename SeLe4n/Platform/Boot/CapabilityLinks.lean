@@ -792,6 +792,22 @@ theorem getTcb?_map_of_agree {st st' : SystemState}
   have e := congrArg (Option.map f) (hA.getTcb? t)
   simpa only [Option.map_map, Function.comp_def, hf] using e
 
+/-- A context reads the same after link writes: it holds no slot. -/
+theorem getSchedContext?_of_agree {st st' : SystemState}
+    (hA : SystemState.objectsAgreeOffDerivationLinks st' st) (scId : SeLe4n.SchedContextId) :
+    st'.getSchedContext? scId = st.getSchedContext? scId := by
+  cases h : st.getSchedContext? scId with
+  | some sc =>
+    exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
+      ((hA.obj_iff (fun _ e => by cases e)).mpr ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h))
+  | none =>
+    cases h' : st'.getSchedContext? scId with
+    | none => rfl
+    | some sc =>
+      rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr ((hA.obj_iff (fun _ e => by cases e)).mp
+        ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h'))] at h
+      cases h
+
 theorem runLinkOn_of_agree {st st' : SystemState}
     (hA : SystemState.objectsAgreeOffDerivationLinks st' st)
     (c : SeLe4n.Kernel.Concurrency.CoreId) (t : SeLe4n.ThreadId) :
@@ -850,7 +866,7 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     (hZ : (linkBootCapabilities config ist).state.nullFree) :
     bootLinkedShape (linkBootCapabilities config ist) := by
   obtain ⟨hShape, ⟨hCdt, hF⟩, ⟨hA1, hA3, hA4⟩, hUnt, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩,
-    hBindings, hMaps⟩ := h
+    hBindings, hMaps, hSCB⟩ := h
   have hInv₀ := ist.hAllTables.objects.1
   have hE : ist.state.cdt = CapDerivationTree.empty := hCdt
   have hK : (linkBootCapabilities config ist).state.cdt.carves = CarveRecords.empty := by
@@ -908,7 +924,9 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
     .of_codes (.of_objectsAgreeOffDerivationLinks hA) hBindings,
     (have h := SystemState.liveMappingsRecorded.of_linkReach
       (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)) hInv₀ hMaps
-     h)⟩
+     h),
+    schedContextBindingConsistent_transfer (getTcb?_map_of_agree hA _ (fun _ => rfl))
+      (fun scId => congrArg (Option.map _) (getSchedContext?_of_agree hA scId)) hSCB⟩
   · have e := (hA oid).map_withoutLinks
     rw [hO] at e
     cases h0 : ist.state.objects[oid]? with

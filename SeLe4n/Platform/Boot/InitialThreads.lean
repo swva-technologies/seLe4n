@@ -13,6 +13,7 @@ import SeLe4n.Platform.Boot.IrqNodes
 import SeLe4n.Platform.Boot.RootServer
 import SeLe4n.Platform.Boot.UntypedsFull
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement
+import SeLe4n.Kernel.SchedContext.InitialContext
 
 /-!
 # WS-BP BP7.11 — the boot starts its designated threads
@@ -64,7 +65,7 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 /-- **WS-BP BP7.11**: start `tid` on a boot `IntermediateState` — the kernel
 model's start on the state, and its four structural witnesses carried by that
 operation's own preservation theorems (the shape `storeIdleThread` takes). -/
-def startInitialThread (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
+def startInitialThreadUnbound (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
     IntermediateState where
   state := startInitialThreadOnCore ist.state tid
   hAllTables := startInitialThreadOnCore_preserves_allTablesInvExtK ist.state tid ist.hAllTables
@@ -73,24 +74,302 @@ def startInitialThread (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
   hLifecycleConsistent := startInitialThreadOnCore_preserves_bookkeepingAgreesUnbounded
     ist.state tid ist.hAllTables.objects.1 ist.hLifecycleConsistent
 
+/-- **WS-SX SX62.1**: configure initial thread `tid`'s context `scId` and bind
+the two on a boot `IntermediateState` (`Kernel.bindInitialContextOnCore`,
+seL4-MCS's `configure_sched_context`), with its witnesses. -/
+def bindInitialContext (ist : IntermediateState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) : IntermediateState where
+  state := bindInitialContextOnCore ist.state tid scId
+  hAllTables := bindInitialContextOnCore_preserves_allTablesInvExtK ist.state tid scId ist.hAllTables
+  hPerObjectSlots := perObjectSlotsInvariant_holds _
+  hLifecycleConsistent := bindInitialContextOnCore_preserves_bookkeepingAgreesUnbounded
+    ist.state tid scId ist.hAllTables.objects.1 ist.hLifecycleConsistent
+
+/-- **WS-SX SX62.1**: start initial thread `it` on a boot `IntermediateState`:
+its context configured and bound to it, then the kernel model's start
+(`Kernel.startInitialThreadBoundOnCore`), as seL4-MCS's
+`create_initial_thread` configures `rootserver.sc` before the thread runs. -/
+def startInitialThread (ist : IntermediateState) (it : InitialThread) : IntermediateState :=
+  startInitialThreadUnbound (bindInitialContext ist it.thread it.context) it.thread
+
 /-- **WS-BP BP7.11** (the derivation, pinned): the boot's start *is* the kernel
 model's, on the intermediate state's `state`. -/
-theorem startInitialThread_state (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
-    (startInitialThread ist tid).state = startInitialThreadOnCore ist.state tid := rfl
+theorem startInitialThread_state (ist : IntermediateState) (it : InitialThread) :
+    (startInitialThread ist it).state =
+      startInitialThreadBoundOnCore ist.state it.thread it.context := rfl
+
+/-- The unbound start's state is the kernel model's start. -/
+theorem startInitialThreadUnbound_state (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
+    (startInitialThreadUnbound ist tid).state = startInitialThreadOnCore ist.state tid := rfl
+
+/-- The bind's state is the kernel model's bind. -/
+theorem bindInitialContext_state (ist : IntermediateState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    (bindInitialContext ist tid scId).state = bindInitialContextOnCore ist.state tid scId := rfl
+
+-- ----------------------------------------------------------------------------
+-- The bind's frame (WS-SX SX62.1)
+-- ----------------------------------------------------------------------------
+
+/-- **WS-SX SX62.1**: the bind adds no object. -/
+theorem bindInitialContextOnCore_objects_none (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
+    (hk : st.objects[k]? = none) : (bindInitialContextOnCore st tid scId).objects[k]? = none := by
+  cases hO : (bindInitialContextOnCore st tid scId).objects[k]? with
+  | none => rfl
+  | some o =>
+    exfalso
+    rcases bindInitialContextOnCore_objects_cases st tid scId hInv k o hO with
+      e | ⟨_, _, e, _⟩ | ⟨_, _, e, _⟩ <;> rw [hk] at e <;> cases e
+
+/-- **WS-SX SX62.1**: any reading of an object that cannot tell a thread from
+its bound copy, nor one context from another, reads the same after the bind. -/
+theorem bindInitialContextOnCore_objects_bind_eq {α : Type} (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    (F : KernelObject → Option α)
+    (hT : ∀ t, F (.tcb (boundToInitialContext scId t)) = F (.tcb t))
+    (hS : ∀ a b, F (.schedContext a) = F (.schedContext b)) (k : SeLe4n.ObjId) :
+    ((bindInitialContextOnCore st tid scId).objects[k]?).bind F = (st.objects[k]?).bind F := by
+  cases hO : (bindInitialContextOnCore st tid scId).objects[k]? with
+  | none =>
+    cases hP : st.objects[k]? with
+    | none => rfl
+    | some o =>
+      exact absurd hO (bindInitialContextOnCore_objects_ne_none st tid scId hInv k
+        (by rw [hP]; simp))
+  | some o =>
+    rcases bindInitialContextOnCore_objects_cases st tid scId hInv k o hO with
+      e | ⟨t, _, e, rfl⟩ | ⟨sc, _, e, rfl⟩
+    · rw [e]
+    · rw [e]; exact hT t
+    · rw [e]; exact hS _ _
+
+/-- **WS-SX SX62.1**: the bind writes no capability slot. -/
+theorem bindInitialContextOnCore_slotCapAt (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
+    (bindInitialContextOnCore st tid scId).slotCapAt = st.slotCapAt := by
+  funext r
+  rw [SystemState.slotCapAt_eq_bind, SystemState.slotCapAt_eq_bind]
+  exact bindInitialContextOnCore_objects_bind_eq st tid scId hInv _
+    (fun _ => rfl) (fun _ _ => rfl) r.cnode
+
+/-- **WS-SX SX62.1**: the bind writes no untyped. -/
+theorem bindInitialContextOnCore_getUntyped? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
+    (bindInitialContextOnCore st tid scId).getUntyped? = st.getUntyped? := by
+  funext k
+  rw [SystemState.getUntyped?_eq_bind, SystemState.getUntyped?_eq_bind]
+  exact bindInitialContextOnCore_objects_bind_eq st tid scId hInv _
+    (fun _ => rfl) (fun _ _ => rfl) k
+
+/-- **WS-SX SX62.1**: the bind keeps every non-object field. -/
+theorem bindInitialContextOnCore_cdt (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) : (bindInitialContextOnCore st tid scId).cdt = st.cdt :=
+  (congrArg SystemState.cdt (bindInitialContextOnCore_frame st tid scId)).trans rfl
+
+theorem bindInitialContextOnCore_machine (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    (bindInitialContextOnCore st tid scId).machine = st.machine :=
+  (congrArg SystemState.machine (bindInitialContextOnCore_frame st tid scId)).trans rfl
+
+theorem bindInitialContextOnCore_scheduler (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    (bindInitialContextOnCore st tid scId).scheduler = st.scheduler :=
+  (congrArg SystemState.scheduler (bindInitialContextOnCore_frame st tid scId)).trans rfl
+
+theorem bindInitialContextOnCore_asidPools (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    (bindInitialContextOnCore st tid scId).asidPools = st.asidPools :=
+  (congrArg SystemState.asidPools (bindInitialContextOnCore_frame st tid scId)).trans rfl
+
+theorem bindInitialContextOnCore_idPools (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) :
+    (bindInitialContextOnCore st tid scId).idPools = st.idPools :=
+  (congrArg SystemState.idPools (bindInitialContextOnCore_frame st tid scId)).trans rfl
+
+/-- **WS-SX SX62.1**: the bind removes no object. -/
+theorem bindInitialContextOnCore_objectPresent (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
+    (h : st.objectPresent k) : (bindInitialContextOnCore st tid scId).objectPresent k :=
+  ⟨bindInitialContextOnCore_objects_ne_none st tid scId hInv k h.1,
+    SystemState.irqNodeIssued_of_lines (SystemState.irqSignalLines_of_cdt
+      (bindInitialContextOnCore_cdt st tid scId)) k h.2⟩
+
+/-- **WS-SX SX62.1**: the bind's change to each thread: `tid`'s record gains its
+binding, every other is unchanged. -/
+def boundAt (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId)
+    (x : TCB) : TCB :=
+  if t = tid then boundToInitialContext scId x else x
+
+/-- **WS-SX SX62.1**: the threads after the bind. -/
+theorem bindInitialContextOnCore_getTcb? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    (bindInitialContextOnCore st tid scId).getTcb? t = (st.getTcb? t).map (boundAt tid scId t) := by
+  have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    (initialContextOf st.scheduler.configDefaultTimeSlice st.machine.timer tid) hInv
+  show ((st.updateSchedContext scId _).updateTcb tid _).getTcb? t = _
+  by_cases hEq : t = tid
+  · subst hEq
+    rw [SystemState.updateTcb_getTcb?_self _ _ _ hInv1, SystemState.updateSchedContext_getTcb? _ _ _ hInv]
+    cases st.getTcb? t <;> simp [boundAt, boundToInitialContext]
+  · rw [SystemState.updateTcb_getTcb?_ne _ _ _ hInv1 t
+      (fun h => hEq (SeLe4n.ThreadId.toObjId_injective _ _ h).symm),
+      SystemState.updateSchedContext_getTcb? _ _ _ hInv]
+    cases st.getTcb? t <;> simp [boundAt, hEq]
+
+/-- **WS-SX SX62.1**: a reading of a thread that ignores its binding is unchanged. -/
+theorem bindInitialContextOnCore_getTcb?_map {β : Type} (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    (g : TCB → β) (hg : ∀ x, g (boundToInitialContext scId x) = g x) (t : SeLe4n.ThreadId) :
+    ((bindInitialContextOnCore st tid scId).getTcb? t).map g = (st.getTcb? t).map g := by
+  rw [bindInitialContextOnCore_getTcb? st tid scId hInv, Option.map_map]
+  congr 1; funext x; simp only [Function.comp, boundAt]; split <;> simp [hg]
+
+theorem bindInitialContextOnCore_runLinkOn (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (c : SeLe4n.Kernel.Concurrency.CoreId)
+    (t : SeLe4n.ThreadId) :
+    (bindInitialContextOnCore st tid scId).runLinkOn c t = st.runLinkOn c t := by
+  unfold SystemState.runLinkOn
+  rw [bindInitialContextOnCore_getTcb? st tid scId hInv]
+  cases st.getTcb? t <;> simp only [Option.map] <;> (try rfl)
+  unfold boundAt; split <;> rfl
+
+theorem bindInitialContextOnCore_queuedOn (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (c : SeLe4n.Kernel.Concurrency.CoreId)
+    (t : SeLe4n.ThreadId) :
+    (bindInitialContextOnCore st tid scId).queuedOn c t = st.queuedOn c t := by
+  rw [SystemState.queuedOn_eq_runLinkOn, SystemState.queuedOn_eq_runLinkOn,
+    bindInitialContextOnCore_runLinkOn st tid scId hInv]
+
+theorem bindInitialContextOnCore_runnableOnSomeCore (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    runnableOnSomeCore (bindInitialContextOnCore st tid scId) t = runnableOnSomeCore st t := by
+  unfold runnableOnSomeCore; simp only [bindInitialContextOnCore_queuedOn st tid scId hInv]
+
+theorem bindInitialContextOnCore_getTcb?_isSome (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId)
+    (h : (st.getTcb? t).isSome = true) :
+    ((bindInitialContextOnCore st tid scId).getTcb? t).isSome = true := by
+  rw [bindInitialContextOnCore_getTcb? st tid scId hInv]; cases hT : st.getTcb? t
+  · rw [hT] at h; cases h
+  · rfl
+
+theorem bindInitialContextOnCore_preserves_threadStarted (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    {t : SeLe4n.ThreadId} (h : threadStarted st t) :
+    threadStarted (bindInitialContextOnCore st tid scId) t := by
+  obtain ⟨hR, x, hx, hs⟩ := h
+  refine ⟨(bindInitialContextOnCore_runnableOnSomeCore st tid scId hInv t).trans hR,
+    boundAt tid scId t x, by rw [bindInitialContextOnCore_getTcb? st tid scId hInv, hx]; rfl, ?_⟩
+  unfold boundAt; split <;> exact hs
+
+theorem bindInitialContextOnCore_preserves_threadStateConsistent (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    (h : threadStateConsistent st) :
+    threadStateConsistent (bindInitialContextOnCore st tid scId) := by
+  intro oid tcb' hO
+  have hT' : (bindInitialContextOnCore st tid scId).getTcb? ⟨oid.word⟩ = some tcb' :=
+    (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO
+  rw [bindInitialContextOnCore_getTcb? st tid scId hInv] at hT'
+  cases hT : st.getTcb? ⟨oid.word⟩ with
+  | none => rw [hT] at hT'; cases hT'
+  | some x =>
+    rw [hT] at hT'
+    cases hT'
+    have hE : inferThreadState (bindInitialContextOnCore st tid scId) ⟨oid.word⟩
+        (boundAt tid scId ⟨oid.word⟩ x) = inferThreadState st ⟨oid.word⟩ x := by
+      have hI : (boundAt tid scId ⟨oid.word⟩ x).ipcState = x.ipcState := by
+        unfold boundAt; split <;> rfl
+      unfold inferThreadState threadQueuedOnSomeCore threadRunningOnSomeCore
+      rw [bindInitialContextOnCore_runnableOnSomeCore st tid scId hInv, hI]
+      simp only [runningOnSomeCore, bindInitialContextOnCore_scheduler] <;> rfl
+    have hS : (boundAt tid scId ⟨oid.word⟩ x).threadState = x.threadState := by
+      unfold boundAt; split <;> rfl
+    rw [hE, hS]
+    exact h oid x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
+
+/-- **WS-SX SX62.1**: an object that is neither a thread nor a context is
+where it was (`Kernel.bindInitialContextOnCore_objects_of_other`). -/
+theorem bindInitialContextOnCore_getCNode? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (cn : CNode)
+    (h : (bindInitialContextOnCore st tid scId).getCNode? k = some cn) :
+    st.getCNode? k = some cn := by
+  have hO := (SystemState.getCNode?_eq_some_iff _ _ _).mp h
+  rcases bindInitialContextOnCore_objects_cases st tid scId hInv k _ hO with
+    e | ⟨_, _, _, e⟩ | ⟨_, _, _, e⟩
+  · exact (SystemState.getCNode?_eq_some_iff _ _ _).mpr e
+  · cases e
+  · cases e
+
+theorem bindInitialContextOnCore_capTargetKindBacked (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (h : capTargetKindBacked st) :
+    capTargetKindBacked (bindInitialContextOnCore st tid scId) := by
+  intro oid o slot c hO hc
+  have hS : (bindInitialContextOnCore st tid scId).slotCapAt ⟨oid, slot⟩ = some c := by
+    rw [SystemState.slotCapAt_of_object hO]; exact hc
+  rw [bindInitialContextOnCore_slotCapAt st tid scId hInv] at hS
+  refine capTargetKindBackedAt_mono (fun rid hR => ?_) _ (h.slotCapAt hS)
+  unfold SystemState.getReply? at hR ⊢
+  cases e : st.objects[rid.toObjId]? with
+  | none => rw [e] at hR; exact absurd rfl hR
+  | some o0 =>
+    cases o0 with
+    | reply r =>
+      rw [bindInitialContextOnCore_objects_of_other st tid scId hInv _ _
+        (fun _ h => by cases h) (fun _ h => by cases h) e]; simp
+    | _ => rw [e] at hR; exact absurd rfl hR
+
+theorem bindInitialContextOnCore_cnodeCapGeometry (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (h : cnodeCapGeometry st) :
+    cnodeCapGeometry (bindInitialContextOnCore st tid scId) := by
+  intro oid o slot c hO hc
+  have hS : (bindInitialContextOnCore st tid scId).slotCapAt ⟨oid, slot⟩ = some c := by
+    rw [SystemState.slotCapAt_of_object hO]; exact hc
+  rw [bindInitialContextOnCore_slotCapAt st tid scId hInv] at hS
+  exact cnodeCapGeometryAt_mono (fun k cn' hC =>
+    ⟨cn', bindInitialContextOnCore_getCNode? st tid scId hInv k cn' hC, rfl⟩) _ (h.slotCapAt hS)
+
+theorem bindInitialContextOnCore_runQueueRefined (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (h : st.runQueueRefined) :
+    (bindInitialContextOnCore st tid scId).runQueueRefined :=
+  SystemState.runQueueRefined_of_frame (bindInitialContextOnCore_runLinkOn st tid scId hInv)
+    (by rw [bindInitialContextOnCore_scheduler]) (by rw [bindInitialContextOnCore_scheduler]) h
+
+theorem bindInitialContextOnCore_stateMono (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
+    SystemState.StateMono st (bindInitialContextOnCore st tid scId) :=
+  SystemState.StateMono.of_map (f := boundAt tid scId)
+    (bindInitialContextOnCore_getTcb? st tid scId hInv)
+    (fun t x => by unfold boundAt; split <;> exact ⟨id, id, rfl⟩)
+
+theorem bindInitialContextOnCore_currentDequeuedUnique (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    (h : st.currentDequeuedUnique) : (bindInitialContextOnCore st tid scId).currentDequeuedUnique :=
+  SystemState.currentDequeuedUniqueExcept_of_eq (by rw [bindInitialContextOnCore_scheduler])
+    (bindInitialContextOnCore_runLinkOn st tid scId hInv)
+    (bindInitialContextOnCore_stateMono st tid scId hInv) h
 
 /-- **WS-BP BP7.11**: the boot error for a named thread the boot cannot start. -/
 def unstartableInitialThreadBootError : String :=
   "boot: a designated initial thread is not a stored, inactive, unqueued thread " ++
-  "with a positive time slice (WS-BP BP7.11)"
+  "with a positive time slice on a stored, unbound scheduling context (WS-BP BP7.11, " ++
+  "WS-SX SX62.1)"
+
+/-- **WS-SX SX62.1**: may the boot start `it`?  Its context may be bound to it
+(`initialContextBindable`), and the thread, so bound, may be started
+(`initialThreadStartable`). -/
+def initialThreadAdmitted (st : SystemState) (it : InitialThread) : Bool :=
+  initialContextBindable st it.thread it.context &&
+    initialThreadStartable (bindInitialContextOnCore st it.thread it.context) it.thread
 
 /-- **WS-BP BP7.11**: start each named thread in order, refusing the boot at the
-first that `initialThreadStartable` does not admit. -/
-def startInitialThreads : List SeLe4n.ThreadId → IntermediateState →
+first that `initialThreadAdmitted` does not admit. -/
+def startInitialThreads : List InitialThread → IntermediateState →
     Except String IntermediateState
   | [], ist => .ok ist
-  | tid :: rest, ist =>
-      if initialThreadStartable ist.state tid then
-        startInitialThreads rest (startInitialThread ist tid)
+  | it :: rest, ist =>
+      if initialThreadAdmitted ist.state it then
+        startInitialThreads rest (startInitialThread ist it)
       else
         .error unstartableInitialThreadBootError
 
@@ -119,19 +398,32 @@ def bootFromPlatformCheckedStartedFor
 
 /-- **WS-BP BP7.11**: a property every start keeps is a property of the stage. -/
 theorem startInitialThreads_induct (P : IntermediateState → Prop)
-    (hStep : ∀ ist tid, initialThreadStartable ist.state tid = true → P ist →
-      P (startInitialThread ist tid)) :
-    ∀ (L : List SeLe4n.ThreadId) (ist ist' : IntermediateState),
+    (hStep : ∀ ist it, initialThreadAdmitted ist.state it = true → P ist →
+      P (startInitialThread ist it)) :
+    ∀ (L : List InitialThread) (ist ist' : IntermediateState),
       startInitialThreads L ist = .ok ist' → P ist → P ist' := by
   intro L
   induction L with
   | nil => intro ist ist' h hP; cases h; exact hP
-  | cons tid rest ih =>
+  | cons it rest ih =>
     intro ist ist' h hP
     unfold startInitialThreads at h
     split at h
-    · exact ih _ _ h (hStep ist tid (by assumption) hP)
+    · exact ih _ _ h (hStep ist it (by assumption) hP)
     · cases h
+
+/-- **WS-SX SX62.1**: a property the bind and the unbound start each keep is a
+property of the stage. -/
+theorem startInitialThreads_induct₂ (P : IntermediateState → Prop)
+    (hBind : ∀ ist tid scId, initialContextBindable ist.state tid scId = true → P ist →
+      P (bindInitialContext ist tid scId))
+    (hStart : ∀ ist tid, initialThreadStartable ist.state tid = true → P ist →
+      P (startInitialThreadUnbound ist tid)) :
+    ∀ (L : List InitialThread) (ist ist' : IntermediateState),
+      startInitialThreads L ist = .ok ist' → P ist → P ist' :=
+  startInitialThreads_induct P fun ist it hA hP => by
+    rw [initialThreadAdmitted, Bool.and_eq_true] at hA
+    exact hStart _ it.thread hA.2 (hBind ist it.thread it.context hA.1 hP)
 
 /-- **WS-BP BP7.11**: with no named thread the stage is the idle boot with the
 interrupt nodes installed and its capabilities linked. -/
@@ -197,10 +489,12 @@ theorem bootFromPlatformCheckedStartedFor_ok
 
 /-- **The starts store no object where the idle boot stored none**: each
 writes only at a key that held a thread. -/
-theorem startInitialThreads_objects_none (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_objects_none (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (k : SeLe4n.ObjId) (hk : ist.state.objects[k]? = none) : ist'.state.objects[k]? = none :=
-  startInitialThreads_induct (fun i => i.state.objects[k]? = none)
+  startInitialThreads_induct₂ (fun i => i.state.objects[k]? = none)
+    (fun i tid scId _ hP => bindInitialContextOnCore_objects_none i.state tid scId
+      i.hAllTables.objects.1 k hP)
     (fun i tid _ hP => by
       cases hO : (startInitialThreadOnCore i.state tid).objects[k]? with
       | none => exact hO
@@ -299,6 +593,20 @@ theorem startInitialThreadOnCore_mappingFactsKept (st : SystemState) (tid : SeLe
           TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinks hw⟩
       simp only [KernelObject.tcbSlots, hc.1, hc.2]
 
+/-- **WS-SX SX62.1: an unbound start keeps the binding reciprocity**: it moves
+one thread's state, IPC state and run links, never its binding. -/
+theorem startInitialThreadOnCore_schedContextBindingConsistent (st : SystemState)
+    (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (h : schedContextBindingConsistent st) :
+    schedContextBindingConsistent (startInitialThreadOnCore st tid) :=
+  schedContextBindingConsistent_of_bindingKept
+    (startInitialThreadOnCore_objects_ne_none st tid hInv)
+    (fun k o hO => by
+      rcases startInitialThreadOnCore_objects_cases st tid hInv k o hO with hB | ⟨t, t', hT, rfl, he⟩
+      · exact .inl hB
+      · refine .inr (.inl ⟨t, t', hT, rfl, ?_⟩)
+        rcases he with he | he | he <;>
+        exact TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he) h
+
 /-- **WS-BP BP7.11**: **a start keeps the boot shape.**  The written TCB was
 boot-shaped and the start moves only its flag and its IPC state to `.ready`;
 nothing else in the object store moves, so the ASID table, the untypeds and
@@ -307,10 +615,10 @@ member; and the boot core's queue stays boot-sound
 (`Kernel.startInitialThreadOnCore_preserves_runQueueBootSound`). -/
 theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
     (tid : SeLe4n.ThreadId) (hStart : initialThreadStartable ist.state tid = true)
-    (h : bootStartShape ist) : bootStartShape (startInitialThread ist tid) := by
+    (h : bootStartShape ist) : bootStartShape (startInitialThreadUnbound ist tid) := by
   have hInv := ist.hAllTables.objects.1
   obtain ⟨hShape, hFields, hAsid, hUntyped, ⟨rq, re, rp, hSch⟩, hRun, hQueue, hBindings,
-    hMaps⟩ := h
+    hMaps, hSCB⟩ := h
   have hFrame := startInitialThreadOnCore_frame ist.state tid
   refine ⟨?_, ?_, ?_, ?_, ?_, startInitialThreadOnCore_runQueueRefined ist.state tid hInv hRun, ?_,
     .of_codes (startInitialThreadOnCore_sameNotificationBindings ist.state tid hInv) hBindings,
@@ -318,7 +626,8 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       (startInitialThreadOnCore_mappingFactsKept ist.state tid hInv)
       (.of_pools_eq (startInitialThreadOnCore_asidPools ist.state tid)
         (SystemState.asidPoolView_congr (startInitialThreadOnCore_asidPools ist.state tid)
-          (startInitialThreadOnCore_asidPoolAt? ist.state tid hInv))) hMaps⟩
+          (startInitialThreadOnCore_asidPoolAt? ist.state tid hInv))) hMaps,
+    startInitialThreadOnCore_schedContextBindingConsistent ist.state tid hInv hSCB⟩
   · have hStep := startInitialThreadOnCore_objectsRunStep ist.state tid hInv hRun
       (fun x hx => ((hShape _ _ hx).1.2.2.2.1 x rfl).2.1)
     intro oid obj hObj
@@ -350,7 +659,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
       rcases he with he | he | he <;>
       exact ⟨(TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingMessage he).trans t1,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState he).trans (by first | exact t2 | rfl),
-        (TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).trans t7,
+        fun s o hb => t7 s o ((TCB.proj_eq_of_withoutRunLinks_eq TCB.schedContextBinding he).symm.trans hb),
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.replyObject he).trans t8,
         (TCB.proj_eq_of_withoutRunLinks_eq TCB.pendingReceiveReply he).trans t9,
         hPair,
@@ -380,6 +689,260 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
     show (startInitialThreadOnCore ist.state tid).scheduler = _
     rw [hrq', hSch]
   · exact startInitialThreadOnCore_preserves_runQueueBootSound hStart hInv hRun bootCoreId hQueue
+
+/-- **WS-SX SX62.1**: the configured context a bind leaves is boot-shaped: well
+formed, its whole budget positive, bound to its thread, and every link word the
+boot shape reads kept from the stored context. -/
+theorem initialContextOf_shape (slice now : UInt64) (tid : SeLe4n.ThreadId) (sc : SchedContext)
+    (hS : 0 < slice.toNat) (hT : tid.word ≠ 0) :
+    let sc' := initialContextOf slice now tid sc
+    schedContextWellFormed sc' ∧ 0 < sc'.budgetRemaining.val ∧ sc'.boundThread = some tid ∧
+      sc'.scReply = sc.scReply ∧ sc'.releaseCoreCode = noReleaseCoreWord ∧
+      sc'.consumed = sc.consumed ∧ sc'.yieldFromCode = sc.yieldFromCode ∧
+      sc'.notificationCode = sc.notificationCode := by
+  refine ⟨?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
+  · exact refillNew_schedContextWellFormed _ now (by exact hS) (Nat.le_refl _)
+  · exact hS
+  · simp only [initialContextOf, SchedContext.boundThread]
+    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (fun h => hT (by cases h; rfl))
+
+/-- **WS-SX SX62.1**: a thread the bind writes holds `scId`, bound. -/
+theorem boundToInitialContext_binding (scId : SeLe4n.SchedContextId) (t : TCB)
+    (h : scId.word ≠ 0) : (boundToInitialContext scId t).schedContextBinding = .bound scId := by
+  show SchedContextBinding.ofCodes scId.word 0 = _
+  unfold SchedContextBinding.ofCodes
+  simp [h]
+
+/-- **WS-SX SX62.1**: the contexts after the bind: `scId` configured for `tid`,
+every other unchanged. -/
+theorem bindInitialContextOnCore_getSchedContext? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (s : SeLe4n.SchedContextId) :
+    (bindInitialContextOnCore st tid scId).getSchedContext? s =
+      if s = scId then (st.getSchedContext? s).map
+        (initialContextOf st.scheduler.configDefaultTimeSlice st.machine.timer tid)
+      else st.getSchedContext? s := by
+  have hInv1 := SystemState.updateSchedContext_preserves_objects_invExt st scId
+    (initialContextOf st.scheduler.configDefaultTimeSlice st.machine.timer tid) hInv
+  show ((st.updateSchedContext scId _).updateTcb tid _).getSchedContext? s = _
+  rw [SystemState.updateTcb_getSchedContext? _ _ _ hInv1]
+  split
+  · subst s; exact SystemState.updateSchedContext_getSchedContext?_self _ _ _ hInv
+  · exact SystemState.updateSchedContext_getSchedContext?_ne _ _ _ hInv _
+      (fun h => ‹¬ s = scId› (SeLe4n.SchedContextId.toObjId_injective _ _ h).symm)
+
+/-- **WS-SX SX62.1**: a reading of an object that cannot tell a thread from its
+bound copy, nor one context from another, reads the same after the bind. -/
+theorem bindInitialContextOnCore_reader {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (F : Option KernelObject → α)
+    (hT : ∀ t, F (some (.tcb (boundToInitialContext scId t))) = F (some (.tcb t)))
+    (hS : ∀ a b, F (some (.schedContext a)) = F (some (.schedContext b))) (k : SeLe4n.ObjId) :
+    F ((bindInitialContextOnCore st tid scId).objects[k]?) = F (st.objects[k]?) := by
+  cases hO : (bindInitialContextOnCore st tid scId).objects[k]? with
+  | none =>
+    cases hP : st.objects[k]? with
+    | none => rfl
+    | some o =>
+      exact absurd hO (bindInitialContextOnCore_objects_ne_none st tid scId hInv k
+        (by rw [hP]; simp))
+  | some o =>
+    rcases bindInitialContextOnCore_objects_cases st tid scId hInv k o hO with
+      e | ⟨t, _, e, rfl⟩ | ⟨sc, _, e, rfl⟩
+    · rw [e]
+    · rw [e]; exact hT t
+    · rw [e]; exact hS _ _
+
+theorem bindInitialContextOnCore_asidPoolAt? (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) :
+    (bindInitialContextOnCore st tid scId).asidPoolAt? oid = st.asidPoolAt? oid := by
+  unfold SystemState.asidPoolAt?
+  exact bindInitialContextOnCore_reader st tid scId hInv
+    (fun o => match o with | some (.asidPool p) => some p | _ => none) (fun _ => rfl) (fun _ _ => rfl) oid
+
+theorem bindInitialContextOnCore_asidLookup (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
+    (bindInitialContextOnCore st tid scId).asidLookup = st.asidLookup :=
+  SystemState.asidLookup_congr (SystemState.asidPoolView_congr
+    (bindInitialContextOnCore_asidPools st tid scId)
+    (bindInitialContextOnCore_asidPoolAt? st tid scId hInv))
+
+/-- **WS-SX SX62.1**: the bind keeps every object's mapping facts. -/
+theorem bindInitialContextOnCore_mappingFactsKept (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
+    st.mappingFactsKept (bindInitialContextOnCore st tid scId) := fun oid => by
+  cases hO : (bindInitialContextOnCore st tid scId).objects[oid]? with
+  | none =>
+    left
+    cases hP : st.objects[oid]? with
+    | none => rfl
+    | some o =>
+      exact absurd hO (bindInitialContextOnCore_objects_ne_none st tid scId hInv oid
+        (by rw [hP]; simp))
+  | some o =>
+    rcases bindInitialContextOnCore_objects_cases st tid scId hInv oid o hO with
+      e | ⟨t, _, e, rfl⟩ | ⟨sc, _, e, rfl⟩
+    · exact .inl e.symm
+    · exact .inr ⟨_, _, e, rfl, rfl, by simp [KernelObject.objectType], rfl, rfl⟩
+    · exact .inr ⟨_, _, e, rfl, rfl, by simp [KernelObject.objectType], rfl, rfl⟩
+
+/-- **WS-SX SX62.1: the bind writes both ends of one binding pair**: the thread
+and the context, each bound to nothing before, now name each other. -/
+theorem bindInitialContextOnCore_schedContextBindingConsistent (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
+    {sc₀ : SchedContext} {t₀ : TCB}
+    (hSc : st.getSchedContext? scId = some sc₀) (hScU : sc₀.boundThread = none)
+    (hT : st.getTcb? tid = some t₀) (hTU : t₀.schedContextBinding = .unbound)
+    (hScNz : scId.word ≠ 0) (hTNz : tid.word ≠ 0) (hSlice : 0 < st.scheduler.configDefaultTimeSlice.toNat)
+    (h : schedContextBindingConsistent st) :
+    schedContextBindingConsistent (bindInitialContextOnCore st tid scId) := by
+  have hNew := (initialContextOf_shape st.scheduler.configDefaultTimeSlice st.machine.timer tid sc₀
+    hSlice hTNz).2.2.1
+  have hScNew : (bindInitialContextOnCore st tid scId).getSchedContext? scId =
+      some (initialContextOf st.scheduler.configDefaultTimeSlice st.machine.timer tid sc₀) := by
+    rw [bindInitialContextOnCore_getSchedContext? st tid scId hInv, hSc]; simp
+  constructor
+  · intro t tcb' hO s hB
+    have hG := bindInitialContextOnCore_getTcb? st tid scId hInv t
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hO] at hG
+    cases hPre : st.getTcb? t with
+    | none => rw [hPre] at hG; cases hG
+    | some tcb =>
+      rw [hPre] at hG
+      simp only [Option.map, Option.some.injEq] at hG
+      by_cases hE : t = tid
+      · subst hE
+        rw [hT] at hPre; cases hPre
+        simp only [boundAt, ↓reduceIte] at hG
+        rw [hG, boundToInitialContext_binding _ _ hScNz] at hB
+        cases hB
+        exact ⟨_, (SystemState.getSchedContext?_eq_some_iff _ _ _).mp hScNew, hNew⟩
+      · simp only [boundAt, hE, ↓reduceIte] at hG
+        subst hG
+        obtain ⟨sc, hS, hBT⟩ := h.1 _ _ ((SystemState.getTcb?_eq_some_iff _ _ _).mp hPre) s hB
+        have hNe : s ≠ scId := fun e => by
+          subst e
+          rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hS] at hSc
+          cases hSc; rw [hScU] at hBT; cases hBT
+        refine ⟨sc, (SystemState.getSchedContext?_eq_some_iff _ _ _).mp ?_, hBT⟩
+        rw [bindInitialContextOnCore_getSchedContext? st tid scId hInv, ite_eq_right hNe]
+        exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hS
+  · intro s sc' hO t hBT
+    have hG := bindInitialContextOnCore_getSchedContext? st tid scId hInv s
+    rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hO] at hG
+    by_cases hE : s = scId
+    · subst hE
+      simp only [↓reduceIte, hSc] at hG
+      simp only [Option.map, Option.some.injEq] at hG
+      rw [hG, hNew] at hBT; cases hBT
+      refine ⟨boundToInitialContext s t₀, (SystemState.getTcb?_eq_some_iff _ _ _).mp ?_,
+        .inl (boundToInitialContext_binding _ _ hScNz)⟩
+      rw [bindInitialContextOnCore_getTcb? st _ s hInv, hT]
+      simp [boundAt]
+    · rw [ite_eq_right hE] at hG
+      obtain ⟨tcb, hTc, hB⟩ := h.2 s sc' ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hG.symm) t hBT
+      have hNe : t ≠ tid := fun e => by
+        subst e
+        rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hTc] at hT
+        cases hT
+        rcases hB with hB | ⟨o, hB⟩ <;> rw [hTU] at hB <;> cases hB
+      refine ⟨tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp ?_, hB⟩
+      rw [bindInitialContextOnCore_getTcb? st tid scId hInv,
+        (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTc]
+      simp [boundAt, hNe]
+
+/-- **WS-SX SX62.1**: **a bind keeps the boot shape.**  The thread keeps every
+field the shape reads but its binding, now bound rather than lent; the context
+is configured with its whole budget (`initialContextOf_shape`); nothing else in
+the object store moves, and the two ends of the new binding name each other. -/
+theorem bindInitialContext_preserves_bootStartShape (ist : IntermediateState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
+    (hBind : initialContextBindable ist.state tid scId = true)
+    (h : bootStartShape ist) : bootStartShape (bindInitialContext ist tid scId) := by
+  have hInv := ist.hAllTables.objects.1
+  obtain ⟨hShape, hFields, hAsid, hUntyped, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQ⟩, hBindings,
+    hMaps, hSCB⟩ := h
+  unfold initialContextBindable at hBind
+  simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, decide_eq_true_eq] at hBind
+  obtain ⟨⟨⟨⟨hScNz, hTNz⟩, hSlice⟩, hScM⟩, hTM⟩ := hBind
+  have hScNz' : scId.word ≠ 0 := fun e => hScNz (by simp [SeLe4n.SchedContextId.val, e])
+  obtain ⟨sc₀, hSc₀, hScU⟩ : ∃ sc, ist.state.getSchedContext? scId = some sc ∧
+      sc.boundThread = none := by
+    revert hScM; cases ist.state.getSchedContext? scId with
+    | none => intro hh; cases hh
+    | some sc =>
+      intro hh
+      refine ⟨sc, rfl, ?_⟩
+      have h0 : sc.boundThreadCode = 0 := by simpa using hh
+      simp [SchedContext.boundThread, SeLe4n.ThreadId.ofLinkCode, h0]
+  obtain ⟨t₀, hT₀, hTU⟩ : ∃ t, ist.state.getTcb? tid = some t ∧
+      t.schedContextBinding = .unbound := by
+    revert hTM; cases ist.state.getTcb? tid with
+    | none => intro hh; cases hh
+    | some t =>
+      intro hh
+      exact ⟨t, rfl, (SchedContextBinding.ofCodes_eq_unbound_iff _ _).mpr (by simpa using hh)⟩
+  have hFrame := bindInitialContextOnCore_frame ist.state tid scId
+  have hSchB := bindInitialContextOnCore_scheduler ist.state tid scId
+  have hSlot := bindInitialContextOnCore_asidPools ist.state tid scId
+  refine ⟨fun oid obj hObj => ?_, ?_, ?_, ?_, ⟨rq, re, rp, hSchB.trans hSch⟩,
+    bindInitialContextOnCore_runQueueRefined ist.state tid scId hInv hRun,
+    ⟨by rw [bindInitialContext_state, hSchB]; exact hNodup, fun t hm => ?_⟩,
+    notificationBindingReciprocal.of_codes (fun k => bindInitialContextOnCore_reader ist.state tid
+      scId hInv notificationBindingCodes (fun _ => rfl) (fun _ _ => rfl) k) hBindings,
+    SystemState.liveMappingsRecorded.of_mappingFactsKept
+      (bindInitialContextOnCore_mappingFactsKept ist.state tid scId hInv)
+      (.of_pools_eq hSlot (SystemState.asidPoolView_congr hSlot
+        (bindInitialContextOnCore_asidPoolAt? ist.state tid scId hInv))) hMaps,
+    bindInitialContextOnCore_schedContextBindingConsistent ist.state tid scId hInv hSc₀ hScU hT₀
+      hTU hScNz' hTNz hSlice hSCB⟩
+  · rcases bindInitialContextOnCore_objects_cases ist.state tid scId hInv oid obj hObj with
+      e | ⟨t, -, e, rfl⟩ | ⟨sc, -, e, rfl⟩
+    · exact hShape oid obj e
+    · obtain ⟨⟨-, -, -, h4, -, -, -, -, -⟩, hL⟩ := hShape oid _ e
+      obtain ⟨t1, t2, -, t8, t9, tP, t12⟩ := h4 t rfl
+      refine ⟨⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
+        fun x hx => ?_, fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
+        fun _ e => (by cases e), fun _ e => (by cases e)⟩,
+        fun _ e => (by cases e), fun x hx => ?_⟩ <;> cases hx
+      · refine ⟨t1, t2, fun s o hb => ?_, t8, t9, tP, t12⟩
+        rw [boundToInitialContext_binding _ _ hScNz'] at hb; cases hb
+      · exact hL.2 t rfl
+    · obtain ⟨⟨-, -, -, -, -, h6, -, -, -⟩, -⟩ := hShape oid _ e
+      obtain ⟨-, -, r1, r2, r3, r4, r5⟩ := h6 sc rfl
+      obtain ⟨w, b, -, e1, e2, e3, e4, e5⟩ := initialContextOf_shape
+        ist.state.scheduler.configDefaultTimeSlice ist.state.machine.timer tid sc hSlice hTNz
+      exact ⟨⟨fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e),
+        fun _ e => (by cases e), fun _ e => (by cases e),
+        fun x hx => by cases hx; exact ⟨w, .inr b, e1.trans r1, e2, e3.trans r3, e4.trans r4,
+          e5.trans r5⟩,
+        fun _ e => (by cases e), fun _ e => (by cases e), fun _ e => (by cases e)⟩,
+        fun _ e => (by cases e), fun _ e => (by cases e)⟩
+  · show bootQuiescentFields (bindInitialContextOnCore ist.state tid scId)
+    rw [hFrame]; exact hFields
+  · show Architecture.asidBindingsConsistent (bindInitialContextOnCore ist.state tid scId)
+    refine asidShape_of_rootsKept (bindInitialContextOnCore_asidLookup ist.state tid scId hInv)
+      (fun oid root hRoot => bindInitialContextOnCore_objects_of_other _ _ _ hInv _ _
+        (fun _ e => by cases e) (fun _ e => by cases e) hRoot) (fun oid root hRoot => ?_) hAsid
+    rcases bindInitialContextOnCore_objects_cases ist.state tid scId hInv oid _ hRoot with
+      e | ⟨_, -, -, e⟩ | ⟨_, -, -, e⟩
+    · exact e
+    · cases e
+    · cases e
+  · show Kernel.untypedRegionsDisjoint (bindInitialContextOnCore ist.state tid scId)
+    refine untypedRegionsDisjoint_of_untyped_subset hUntyped
+      (by rw [bindInitialContextOnCore_cdt]) fun oid ut hObj => ?_
+    rcases bindInitialContextOnCore_objects_cases ist.state tid scId hInv oid _ hObj with
+      e | ⟨_, -, -, e⟩ | ⟨_, -, -, e⟩
+    · exact e
+    · cases e
+    · cases e
+  · change t ∈ (bindInitialContextOnCore ist.state tid scId).scheduler.runQueueOnCore _ at hm
+    rw [hSchB] at hm
+    obtain ⟨tcb, ht, hpos, hpr⟩ := hQ t hm
+    have hG := bindInitialContextOnCore_getTcb? ist.state tid scId hInv t
+    rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr ht] at hG
+    refine ⟨boundAt tid scId t tcb, (SystemState.getTcb?_eq_some_iff _ _ _).mp hG, ?_, ?_⟩
+    · unfold boundAt; split <;> exact hpos
+    · rw [bindInitialContext_state, hSchB]; unfold boundAt; split <;> exact hpr
 
 /-- **WS-ZA ZA5.4**: a start writes no capability slot: the thread it writes
 keeps its space slots, so a slot holding a capability after it held the same
@@ -425,15 +988,20 @@ theorem startInitialThreadOnCore_objectPresent (st : SystemState) (tid : SeLe4n.
 
 /-- **WS-ZA ZA5.4 part 18**: the starts keep every capability naming a live
 object: they write no capability slot and remove no object. -/
-theorem startInitialThreads_capabilitiesLive (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_capabilitiesLive (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hL : ∀ r o, SystemState.namesAt ist.state.slotCapAt r o → ist.state.objectPresent o) :
     ∀ r o, SystemState.namesAt ist'.state.slotCapAt r o → ist'.state.objectPresent o :=
-  startInitialThreads_induct
+  startInitialThreads_induct₂
     (fun i => ∀ r o, SystemState.namesAt i.state.slotCapAt r o → i.state.objectPresent o)
+    (fun i tid scId _ hP r o hN => by
+      have hInv := i.hAllTables.objects.1
+      rw [bindInitialContext_state, bindInitialContextOnCore_slotCapAt _ _ _ hInv] at hN
+      rw [bindInitialContext_state]
+      exact bindInitialContextOnCore_objectPresent i.state tid scId hInv o (hP r o hN))
     (fun i tid _ hP r o hN => by
       have hInv := i.hAllTables.objects.1
-      rw [startInitialThread_state] at hN ⊢
+      rw [startInitialThreadUnbound_state] at hN ⊢
       rw [SystemState.namesAt_of_eq (startInitialThreadOnCore_slotCapAt_of_ne_none i.state tid
         hInv r (SystemState.namesAt_occupied hN))] at hN
       exact startInitialThreadOnCore_objectPresent i.state tid hInv o (hP r o hN))
@@ -468,13 +1036,15 @@ theorem startInitialThreadOnCore_capTargetKindBacked (st : SystemState) (tid : S
     | _ => rw [e] at hR; exact absurd rfl hR
 
 /-- The starts keep every capability's target kind backed. -/
-theorem startInitialThreads_capTargetKindBacked (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_capTargetKindBacked (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hK : capTargetKindBacked ist.state) : capTargetKindBacked ist'.state :=
-  startInitialThreads_induct (fun i => capTargetKindBacked i.state)
+  startInitialThreads_induct₂ (fun i => capTargetKindBacked i.state)
+    (fun i tid scId _ hP => bindInitialContextOnCore_capTargetKindBacked i.state tid scId
+      i.hAllTables.objects.1 hP)
     (fun i tid _ hP => by
-      show capTargetKindBacked (startInitialThread i tid).state
-      rw [startInitialThread_state]
+      show capTargetKindBacked (startInitialThreadUnbound i tid).state
+      rw [startInitialThreadUnbound_state]
       exact startInitialThreadOnCore_capTargetKindBacked i.state tid i.hAllTables.objects.1 hP)
     L ist ist' h hK
 
@@ -496,13 +1066,15 @@ theorem startInitialThreadOnCore_cnodeCapGeometry (st : SystemState) (tid : SeLe
   · cases hT
 
 /-- The starts keep every capability's CNode geometry. -/
-theorem startInitialThreads_cnodeCapGeometry (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_cnodeCapGeometry (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hK : cnodeCapGeometry ist.state) : cnodeCapGeometry ist'.state :=
-  startInitialThreads_induct (fun i => cnodeCapGeometry i.state)
+  startInitialThreads_induct₂ (fun i => cnodeCapGeometry i.state)
+    (fun i tid scId _ hP => bindInitialContextOnCore_cnodeCapGeometry i.state tid scId
+      i.hAllTables.objects.1 hP)
     (fun i tid _ hP => by
-      show cnodeCapGeometry (startInitialThread i tid).state
-      rw [startInitialThread_state]
+      show cnodeCapGeometry (startInitialThreadUnbound i tid).state
+      rw [startInitialThreadUnbound_state]
       exact startInitialThreadOnCore_cnodeCapGeometry i.state tid i.hAllTables.objects.1 hP)
     L ist ist' h hK
 
@@ -527,15 +1099,23 @@ theorem startInitialThreadOnCore_getUntyped? (st : SystemState) (tid : SeLe4n.Th
 
 /-- **WS-ZA ZA5.4 part 19**: the starts keep each untyped named from one slot at
 most: they write no capability slot and no untyped. -/
-theorem startInitialThreads_untypedCapUnique (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_untypedCapUnique (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hL : ∀ u r r', SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u →
         SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r' u → r = r') :
     ∀ u r r', SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r u →
         SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r' u → r = r' :=
-  startInitialThreads_induct
+  startInitialThreads_induct₂
     (fun i => ∀ u r r', SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r u →
         SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r' u → r = r')
+    (fun i tid scId _ hP => by
+      have hInv := i.hAllTables.objects.1
+      show ∀ u r r', SystemState.untypedCapAt (bindInitialContextOnCore i.state tid scId).slotCapAt
+          (bindInitialContextOnCore i.state tid scId).getUntyped? r u →
+          SystemState.untypedCapAt (bindInitialContextOnCore i.state tid scId).slotCapAt
+          (bindInitialContextOnCore i.state tid scId).getUntyped? r' u → r = r'
+      rw [bindInitialContextOnCore_slotCapAt _ _ _ hInv, bindInitialContextOnCore_getUntyped? _ _ _ hInv]
+      exact hP)
     (fun i tid _ hP => by
       have hInv := i.hAllTables.objects.1
       show ∀ u r r', SystemState.untypedCapAt (startInitialThreadOnCore i.state tid).slotCapAt
@@ -552,15 +1132,23 @@ theorem startInitialThreads_untypedCapUnique (L : List SeLe4n.ThreadId)
 
 /-- **WS-ZA ZA5.4 part 20**: the starts keep every capability naming an untyped
 an untyped capability: they write no capability slot and no untyped. -/
-theorem startInitialThreads_untypedNamed (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_untypedNamed (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hL : ∀ r u, SystemState.namesAt ist.state.slotCapAt r u → ist.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist.state.slotCapAt ist.state.getUntyped? r u) :
     ∀ r u, SystemState.namesAt ist'.state.slotCapAt r u → ist'.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt ist'.state.slotCapAt ist'.state.getUntyped? r u :=
-  startInitialThreads_induct
+  startInitialThreads_induct₂
     (fun i => ∀ r u, SystemState.namesAt i.state.slotCapAt r u → i.state.getUntyped? u ≠ none →
       SystemState.untypedCapAt i.state.slotCapAt i.state.getUntyped? r u)
+    (fun i tid scId _ hP => by
+      have hInv := i.hAllTables.objects.1
+      show ∀ r u, SystemState.namesAt (bindInitialContextOnCore i.state tid scId).slotCapAt r u →
+          (bindInitialContextOnCore i.state tid scId).getUntyped? u ≠ none →
+          SystemState.untypedCapAt (bindInitialContextOnCore i.state tid scId).slotCapAt
+            (bindInitialContextOnCore i.state tid scId).getUntyped? r u
+      rw [bindInitialContextOnCore_slotCapAt _ _ _ hInv, bindInitialContextOnCore_getUntyped? _ _ _ hInv]
+      exact hP)
     (fun i tid _ hP => by
       have hInv := i.hAllTables.objects.1
       show ∀ r u, SystemState.namesAt (startInitialThreadOnCore i.state tid).slotCapAt r u →
@@ -596,10 +1184,13 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootSlotsListed
     exact hm
 
 /-- **WS-ZA ZA5.4**: the starts keep every capability slot listed. -/
-theorem startInitialThreads_bootSlotsListed (rs : List SlotRef) (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_bootSlotsListed (rs : List SlotRef) (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hL : bootSlotsListed rs ist.state) : bootSlotsListed rs ist'.state :=
-  startInitialThreads_induct (fun i => bootSlotsListed rs i.state)
+  startInitialThreads_induct₂ (fun i => bootSlotsListed rs i.state)
+    (fun i tid scId _ hP r hr => hP r (by
+      rw [bindInitialContext_state, bindInitialContextOnCore_slotCapAt _ _ _ i.hAllTables.objects.1] at hr
+      exact hr))
     (fun i tid _ hP r hr => hP r
       (startInitialThreadOnCore_slotCapAt_ne_none i.state tid i.hAllTables.objects.1 r hr))
     L ist ist' h hL
@@ -622,7 +1213,11 @@ theorem bootFromPlatformCheckedStartedFor_objectIndex_length_le
   have hRoom := bootFromPlatformCheckedWithIdleThreadsFor_objectIndex_room cores config base
     hCores hBase
   have hS : started.state.objectIndex = base.state.objectIndex :=
-    startInitialThreads_induct (fun i => i.state.objectIndex = base.state.objectIndex)
+    startInitialThreads_induct₂ (fun i => i.state.objectIndex = base.state.objectIndex)
+      (fun i tid scId _ hP => by
+        show (bindInitialContextOnCore i.state tid scId).objectIndex = _
+        rw [bindInitialContextOnCore_frame i.state tid scId]
+        exact hP)
       (fun i tid _ hP => by
         show (startInitialThreadOnCore i.state tid).objectIndex = _
         rw [startInitialThreadOnCore_frame i.state tid]
@@ -703,7 +1298,10 @@ theorem bootFromPlatformCheckedStartedFor_asidsPooled
   have hP := bootAsidsPooled_sound (config.wellFormed_bootAsidsPooled
     (bootFromPlatformCheckedWithIdleThreadsFor_wellFormed cores config base hBase))
   have hS : started.state.asidPools = base.state.asidPools :=
-    startInitialThreads_induct (fun i => i.state.asidPools = base.state.asidPools)
+    startInitialThreads_induct₂ (fun i => i.state.asidPools = base.state.asidPools)
+      (fun i tid scId _ hQ => by
+        show (bindInitialContextOnCore i.state tid scId).asidPools = _
+        rw [bindInitialContextOnCore_asidPools]; exact hQ)
       (fun i tid _ hQ => by
         show (startInitialThreadOnCore i.state tid).asidPools = _
         rw [startInitialThreadOnCore_asidPools]; exact hQ) _ _ _ hStart rfl
@@ -890,7 +1488,11 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
       simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq ⊢
       omega
     · have hS : started.state.objectIndex = base.state.objectIndex :=
-        startInitialThreads_induct (fun i => i.state.objectIndex = base.state.objectIndex)
+        startInitialThreads_induct₂ (fun i => i.state.objectIndex = base.state.objectIndex)
+          (fun i tid scId _ hP => by
+            show (bindInitialContextOnCore i.state tid scId).objectIndex = _
+            rw [bindInitialContextOnCore_frame i.state tid scId]
+            exact hP)
           (fun i tid _ hP => by
             show (startInitialThreadOnCore i.state tid).objectIndex = _
             rw [startInitialThreadOnCore_frame i.state tid]
@@ -1092,7 +1694,8 @@ theorem bootFromPlatformCheckedStartedFor_bootLinkedShape
     (installRootServer config (installIrqNodes (irqNodeLineCount config) started))
   exact linkBootCapabilities_bootLinkedShape config _
     (markBootUntypedsFull_bootStartShape config _ (installRootServer_bootStartShape config _
-      (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct bootStartShape
+      (installIrqNodes_bootStartShape hFresh (startInitialThreads_induct₂ bootStartShape
+        (fun ist tid scId hb hP => bindInitialContext_preserves_bootStartShape ist tid scId hb hP)
         (fun ist tid hs hP => startInitialThread_preserves_bootStartShape ist tid hs hP)
         _ _ _ hStart
         (bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores config base hBase)))))
@@ -1159,43 +1762,163 @@ theorem bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle
     (bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h)
     (bootFromPlatformCheckedStartedFor_objectIndexBounded cores config ist h)
 
-/-- **An object of boot shape holds no binding word**: a boot thread is unbound,
-a boot context bound to no thread and a boot notification to no context. -/
-theorem bindingFreeObject_of_bootObjectShapeOffLinks {o : KernelObject}
-    (h : bootObjectShapeOffLinks o) : bindingFreeObject o := by
-  cases o with
-  | tcb t =>
-    have hU := ((h.2.2.2.1 t rfl).2.2.1 : t.schedContextBinding = .unbound)
-    show t.scBindingScCode = 0
-    unfold TCB.schedContextBinding SchedContextBinding.ofCodes at hU
-    split at hU
-    · assumption
-    · split at hU <;> cases hU
-  | schedContext sc =>
-    have hB := ((h.2.2.2.2.2.1 sc rfl).2.1 : sc.boundThread = none)
-    show sc.boundThreadCode = 0
-    unfold SchedContext.boundThread SeLe4n.ThreadId.ofLinkCode at hB
-    split at hB
-    · assumption
-    · cases hB
-  | notification n => exact (h.2.1 n rfl).2.2.2
-  | _ => trivial
+/-! ### WS-SX SX62.1: every boot binding is a configured pair
 
-/-- WS-SX SX10.1: **the state the started boot installs has equal binding
-labels under every labelling** — the base case of the equal-binding-labels
-invariant.  The checked boot refuses a configured thread bound or lent a
-context, a configured context bound to a thread and a configured notification
-bound to a context (`bootSafeObjectCheck`), and builds none of the three: the
-idle threads, the started threads, the interrupt nodes and the root server
-are unbound.  So the installed state holds no binding pair, and no labelling
-can make one unequal. -/
+The boot binds each initial thread to its context and nothing else: every
+context bound after the boot is bound to the thread the configuration pairs it
+with (`bootContextsListed`).  The idle boot binds nothing, the starts bind the
+listed pairs, and every stage after them writes no context. -/
+
+/-- Every context the state holds that is bound to a thread is bound to the
+thread `L` pairs it with. -/
+def bootContextsListed (L : List InitialThread) (st : SystemState) : Prop :=
+  ∀ (s : SeLe4n.SchedContextId) (sc : SchedContext),
+    st.objects[s.toObjId]? = some (.schedContext sc) →
+      ∀ t, sc.boundThread = some t → (⟨t, s⟩ : InitialThread) ∈ L
+
+/-- A step that writes no context keeps the pairs listed. -/
+theorem bootContextsListed.of_contextsKept {L : List InitialThread} {st st' : SystemState}
+    (hK : ∀ (k : SeLe4n.ObjId) (sc : SchedContext), st'.objects[k]? = some (.schedContext sc) →
+      st.objects[k]? = some (.schedContext sc))
+    (h : bootContextsListed L st) : bootContextsListed L st' :=
+  fun s sc hS t hB => h s sc (hK _ _ hS) t hB
+
+/-- **The starts list what they bind**: a bind of a listed pair writes that
+pair's context, and an unbound start writes no context. -/
+theorem startInitialThreads_contextsListed (L₀ : List InitialThread) :
+    ∀ (L : List InitialThread), (∀ it ∈ L, it ∈ L₀) → ∀ (ist ist' : IntermediateState),
+      startInitialThreads L ist = .ok ist' → bootContextsListed L₀ ist.state →
+        bootContextsListed L₀ ist'.state := by
+  intro L
+  induction L with
+  | nil => intro _ ist ist' h hP; cases h; exact hP
+  | cons it rest ih =>
+    intro hSub ist ist' h hP
+    unfold startInitialThreads at h
+    split at h
+    · refine ih (fun x hx => hSub x (List.mem_cons_of_mem _ hx)) _ _ h ?_
+      have hInv := ist.hAllTables.objects.1
+      have hInv1 := bindInitialContextOnCore_preserves_objects_invExt ist.state it.thread it.context hInv
+      show bootContextsListed L₀ (startInitialThreadOnCore
+        (bindInitialContextOnCore ist.state it.thread it.context) it.thread)
+      refine bootContextsListed.of_contextsKept
+        (st := bindInitialContextOnCore ist.state it.thread it.context) (fun k sc hS => ?_) ?_
+      · rcases startInitialThreadOnCore_objects_cases _ _ hInv1 k _ hS with e | ⟨_, _, _, e, _⟩
+        · exact e
+        · cases e
+      · intro s sc hS t hB
+        rcases bindInitialContextOnCore_objects_cases ist.state it.thread it.context hInv _ _ hS with
+          e | ⟨_, _, _, e⟩ | ⟨sc₀, hk, -, e⟩
+        · exact hP s sc e t hB
+        · cases e
+        · cases e
+          have hs : s = it.context := SeLe4n.SchedContextId.toObjId_injective _ _ hk
+          subst hs
+          rw [(initialContextOf_shape _ _ it.thread sc₀ (by
+              rename_i hA
+              unfold initialThreadAdmitted initialContextBindable at hA
+              simp only [Bool.and_eq_true, decide_eq_true_eq] at hA
+              exact hA.1.1.1.2)
+            (by
+              rename_i hA
+              unfold initialThreadAdmitted initialContextBindable at hA
+              simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
+              exact hA.1.1.1.1.2)).2.2.1] at hB
+          cases hB
+          exact hSub it (List.mem_cons_self ..)
+    · cases h
+
+/-- **WS-SX SX62.1: every context the started boot leaves bound is bound to
+the thread the configuration pairs it with.** -/
+theorem bootFromPlatformCheckedStartedFor_contextsListed
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId)
+    (config : PlatformConfig) (ist : IntermediateState)
+    (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
+    bootContextsListed config.initialThreads ist.state := by
+  obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
+  have hFresh := bootFromPlatformCheckedStartedFor_irqNodesFresh cores config base started hBase hStart
+  have h0 : bootContextsListed config.initialThreads started.state :=
+    startInitialThreads_contextsListed config.initialThreads _ (fun _ h => h) _ _ hStart
+      (fun s sc hS t hB => by
+        rw [bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound cores config base hBase
+          _ sc hS] at hB
+        cases hB)
+  have h1 : bootContextsListed config.initialThreads
+      (installIrqNodes (irqNodeLineCount config) started).state :=
+    h0.of_contextsKept fun k sc hS => by
+      rcases installIrqNodes_objects_cases hFresh k with e | ⟨-, e⟩
+      · exact e ▸ hS
+      · rw [e] at hS; cases hS
+  have h2 : bootContextsListed config.initialThreads (installRootServer config
+      (installIrqNodes (irqNodeLineCount config) started)).state :=
+    h1.of_contextsKept fun k sc hS => by
+      rcases installRootServer_objects_cases config _ k with e | ⟨r', -, h⟩
+      · exact e ▸ hS
+      · rcases h with ⟨-, h1 | ⟨_, _, h1⟩⟩ | ⟨_, -, h1⟩ | ⟨_, _, -, h1⟩ | ⟨_, -, -, h1⟩ <;>
+          (rw [h1] at hS; cases hS)
+  have h3 : bootContextsListed config.initialThreads (markBootUntypedsFull config
+      (installRootServer config (installIrqNodes (irqNodeLineCount config) started))).state :=
+    h2.of_contextsKept fun k sc hS =>
+      ((markBootUntypedsFull_frame config _).other _ _ (fun _ e => by cases e)).mp hS
+  exact h3.of_contextsKept fun k sc hS =>
+    ((linkBootCapabilities_agree config _).obj_iff (fun _ e => by cases e)).mp hS
+
+/-- WS-SX SX10.1, SX62.1: **the state the started boot installs has equal
+binding labels under every labelling that labels each configured thread as its
+context** — the base case of the equal-binding-labels invariant.  The boot
+binds each initial thread to its own context and nothing else
+(`bootFromPlatformCheckedStartedFor_contextsListed`); every binding is the
+reciprocal one (`schedContextBindingConsistent`), none is lent and no
+notification is bound to a context (`bootObjectShapeOffLinks`). -/
 theorem bootFromPlatformCheckedStartedFor_bindingLabelsEqual
     (cores : List SeLe4n.Kernel.Concurrency.CoreId)
     (config : PlatformConfig) (ist : IntermediateState)
-    (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) (ctx : LabelingContext) :
-    bindingLabelsEqual ctx ist.state :=
-  bindingLabelsEqual_of_unbound (fun k o hk => bindingFreeObject_of_bootObjectShapeOffLinks
-    ((bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h).1 k o hk)) ctx
+    (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) (ctx : LabelingContext)
+    (hLab : ∀ it ∈ config.initialThreads,
+      ctx.threadLabelOf it.thread = ctx.objectLabelOf it.context.toObjId) :
+    bindingLabelsEqual ctx ist.state := by
+  obtain ⟨hShape, -, -, -, -, -, -, -, -, -, hSCB⟩ :=
+    bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
+  have hList := bootFromPlatformCheckedStartedFor_contextsListed cores config ist h
+  -- a context bound to a thread pairs it as configured
+  have hCtx : ∀ (s : SeLe4n.SchedContextId) (sc : SchedContext) (t : SeLe4n.ThreadId),
+      ist.state.objects[s.toObjId]? = some (.schedContext sc) → sc.boundThread = some t →
+        ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId :=
+    fun s sc t hS hB => hLab ⟨t, s⟩ (hList s sc hS t hB)
+  -- a thread holding a context's word holds it bound
+  have hBound : ∀ (t : SeLe4n.ThreadId) (tcb : TCB) (s : SeLe4n.SchedContextId),
+      ist.state.objects[t.toObjId]? = some (.tcb tcb) →
+        SeLe4n.SchedContextId.linkIs tcb.scBindingScCode s = true →
+          tcb.schedContextBinding = .bound s := fun t tcb s hT hC => by
+    have hND := ((hShape _ _ hT).2.2.2.1 tcb rfl).2.2.1
+    simp only [SeLe4n.SchedContextId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq,
+      beq_iff_eq] at hC
+    obtain ⟨hNz, hEq⟩ := hC
+    show SchedContextBinding.ofCodes _ _ = _
+    unfold SchedContextBinding.ofCodes
+    rw [ite_eq_right hNz]
+    split
+    · rw [hEq]
+    · rename_i hO
+      exact absurd (show tcb.schedContextBinding = .donated ⟨tcb.scBindingScCode⟩
+        ⟨tcb.scBindingOwnerCode⟩ by
+          show SchedContextBinding.ofCodes _ _ = _
+          unfold SchedContextBinding.ofCodes; rw [ite_eq_right hNz, ite_eq_right hO]) (hND _ _)
+  refine ⟨fun t tcb s hT hC => ?_, fun s sc t hS hC => ?_, fun n ntfn s hN hC => ?_,
+    fun t tcb s o hT hC hO => ?_⟩
+  · obtain ⟨sc, hS, hB⟩ := hSCB.1 t tcb hT s (hBound t tcb s hT hC)
+    exact hCtx s sc t hS hB
+  · exact hCtx s sc t hS ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hC)
+  · have h0 := ((hShape _ _ hN).2.1 ntfn rfl).2.2.2
+    simp [h0, SeLe4n.SchedContextId.linkIs] at hC
+  · have hB := hBound t tcb s hT hC
+    simp only [SeLe4n.ThreadId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq] at hO
+    exact absurd hB (by
+      show SchedContextBinding.ofCodes _ _ ≠ _
+      have hNz : tcb.scBindingScCode ≠ 0 := by
+        simp only [SeLe4n.SchedContextId.linkIs, Bool.and_eq_true, bne_iff_ne, ne_eq] at hC
+        exact hC.1
+      unfold SchedContextBinding.ofCodes; rw [ite_eq_right hNz, ite_eq_right hO.1]; simp)
 
 /-- WS-SX SX11.1: **the state the started boot installs blocks no thread**, so
 under every labelling each thread blocked on an endpoint has the endpoint's
@@ -1346,7 +2069,15 @@ theorem bootFromPlatformCheckedStartedFor_untypedCapsFull
   obtain ⟨hListed1, -, -, -⟩ :=
     installRootServer_linkInputs config _ hListed0 hLive0 hUnique0 hNamedU0
   have hCN : ∀ r, untypedCapInCNode started.state r :=
-    startInitialThreads_induct (fun i => ∀ r, untypedCapInCNode i.state r)
+    startInitialThreads_induct₂ (fun i => ∀ r, untypedCapInCNode i.state r)
+      (fun i tid scId _ hP r => by
+        have hInv := i.hAllTables.objects.1
+        intro c u ut hc ht hu
+        rw [bindInitialContext_state, bindInitialContextOnCore_getUntyped? _ _ _ hInv] at hu
+        rw [bindInitialContext_state, bindInitialContextOnCore_slotCapAt _ _ _ hInv] at hc
+        obtain ⟨cn, hO⟩ := hP r c u ut hc ht hu
+        exact ⟨cn, bindInitialContextOnCore_objects_of_other _ _ _ hInv _ _ (fun _ e => by cases e)
+          (fun _ e => by cases e) hO⟩)
       (fun i tid _ hP r => startInitialThreadOnCore_untypedCapInCNode i.state tid
         i.hAllTables.objects.1 (hP r))
       _ _ _ hStart (untypedCapInCNode_of_threadSlots
@@ -1426,10 +2157,12 @@ theorem untypedRegionsFit_of_getUntyped {st st' : SystemState}
 
 /-- **WS-UC UC8**: the starts keep every region inside the address space: they
 keep every untyped record. -/
-theorem startInitialThreads_untypedRegionsFit (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_untypedRegionsFit (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (hL : untypedRegionsFit ist.state) : untypedRegionsFit ist'.state :=
-  startInitialThreads_induct (fun i => untypedRegionsFit i.state)
+  startInitialThreads_induct₂ (fun i => untypedRegionsFit i.state)
+    (fun i tid scId _ hP => untypedRegionsFit_of_getUntyped
+      (bindInitialContextOnCore_getUntyped? i.state tid scId i.hAllTables.objects.1) hP)
     (fun i tid _ hP => by
       show untypedRegionsFit (startInitialThreadOnCore i.state tid)
       exact untypedRegionsFit_of_getUntyped
@@ -1492,22 +2225,28 @@ starts its own thread (`Kernel.startInitialThreadOnCore_threadStarted`) and
 leaves every earlier one started
 (`Kernel.startInitialThreadOnCore_preserves_threadStarted`). -/
 theorem startInitialThreads_ok_started :
-    ∀ (L : List SeLe4n.ThreadId) (ist ist' : IntermediateState),
+    ∀ (L : List InitialThread) (ist ist' : IntermediateState),
       ist.state.runQueueRefined →
-      startInitialThreads L ist = .ok ist' → ∀ tid ∈ L, threadStarted ist'.state tid := by
+      startInitialThreads L ist = .ok ist' → ∀ it ∈ L, threadStarted ist'.state it.thread := by
   intro L
   induction L with
-  | nil => intro _ _ _ _ tid hMem; cases hMem
-  | cons tid rest ih =>
-    intro ist ist' hR h tid' hMem
+  | nil => intro _ _ _ _ it hMem; cases hMem
+  | cons it rest ih =>
+    intro ist ist' hR h it' hMem
     unfold startInitialThreads at h
     split at h
-    · rename_i hStart
+    · rename_i hA
+      rw [initialThreadAdmitted, Bool.and_eq_true] at hA
+      have hInvB := (bindInitialContext ist it.thread it.context).hAllTables.objects.1
+      have hRB := bindInitialContextOnCore_runQueueRefined ist.state it.thread it.context
+        ist.hAllTables.objects.1 hR
       rcases List.mem_cons.mp hMem with rfl | hRest
-      · exact startInitialThreads_induct (fun i => threadStarted i.state tid')
+      · exact startInitialThreads_induct₂ (fun i => threadStarted i.state it'.thread)
+          (fun i t sc _ hP => bindInitialContextOnCore_preserves_threadStarted _ t sc
+            i.hAllTables.objects.1 hP)
           (fun i t hs hP => startInitialThreadOnCore_preserves_threadStarted hs i.hAllTables.objects.1 hP)
-          rest _ _ h (startInitialThreadOnCore_threadStarted hStart ist.hAllTables.objects.1 hR)
-      · exact ih _ _ (startInitialThreadOnCore_runQueueRefined _ _ ist.hAllTables.objects.1 hR) h tid' hRest
+          rest _ _ h (startInitialThreadOnCore_threadStarted hA.2 hInvB hRB)
+      · exact ih _ _ (startInitialThreadOnCore_runQueueRefined _ _ hInvB hRB) h it' hRest
     · cases h
 
 /-- **WS-BP BP7.11**: ...on the started boot, every thread the configuration
@@ -1516,7 +2255,7 @@ theorem bootFromPlatformCheckedStartedFor_started
     (cores : List SeLe4n.Kernel.Concurrency.CoreId) (config : PlatformConfig)
     (ist : IntermediateState)
     (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) :
-    ∀ tid ∈ config.initialThreads, threadStarted ist.state tid := by
+    ∀ it ∈ config.initialThreads, threadStarted ist.state it.thread := by
   obtain ⟨base, started, hBase, hStart, rfl⟩ := bootFromPlatformCheckedStartedFor_ok cores config ist h
   obtain ⟨_, _, _, _, _, hRun, _⟩ := bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape cores
     config base hBase
@@ -1542,7 +2281,9 @@ theorem bootFromPlatformCheckedStartedFor_allCores_threadStateConsistent
     (linkBootCapabilities_scheduler config _)
     (markBootUntypedsFull_threadStateConsistent config _
       (installRootServer_threadStateConsistent (installIrqNodes_threadStateConsistent hFresh ?_)))
-  exact (startInitialThreads_induct (fun i => i.state.runQueueRefined ∧ threadStateConsistent i.state)
+  exact (startInitialThreads_induct₂ (fun i => i.state.runQueueRefined ∧ threadStateConsistent i.state)
+    (fun i t sc _ hP => ⟨bindInitialContextOnCore_runQueueRefined _ _ _ i.hAllTables.objects.1 hP.1,
+      bindInitialContextOnCore_preserves_threadStateConsistent _ _ _ i.hAllTables.objects.1 hP.2⟩)
     (fun i t hs hP => ⟨startInitialThreadOnCore_runQueueRefined _ _ i.hAllTables.objects.1 hP.1,
       startInitialThreadOnCore_preserves_threadStateConsistent hs i.hAllTables.objects.1 hP.1 hP.2⟩)
     _ _ _ hStart ⟨hRun, bootFromPlatformCheckedWithIdleThreads_threadStateConsistent config base hBase⟩).2
@@ -1614,8 +2355,10 @@ theorem bootFromPlatformCheckedStartedFor_allCores_currentDequeuedUnique
      SystemState.currentDequeuedUniqueExcept_of_eq (by rw [hSch]) hRL
       ((((SystemState.StateMono.of_getTcb hTcb).trans (installRootServer_stateMono _ _)).trans
         (markBootUntypedsFull_stateMono _ _)).trans (stateMono_of_agree hA)) hP.2⟩
-  exact startInitialThreads_induct
+  exact startInitialThreads_induct₂
     (fun i => i.state.runQueueRefined ∧ i.state.currentDequeuedUnique)
+    (fun i t sc _ hP => ⟨bindInitialContextOnCore_runQueueRefined _ _ _ i.hAllTables.objects.1 hP.1,
+      bindInitialContextOnCore_currentDequeuedUnique _ _ _ i.hAllTables.objects.1 hP.2⟩)
     (fun i t hs hP => by
       have hS := startInitialThreadOnCore_runQueueStage _ _ hs
       have hR' := (hS.1.links i.hAllTables.objects.1 hP.1).2
@@ -1627,38 +2370,45 @@ theorem bootFromPlatformCheckedStartedFor_allCores_currentDequeuedUnique
 scheduler, and nothing else — the machine the boot configured is the machine it
 installs. -/
 theorem startInitialThreads_machine :
-    ∀ (L : List SeLe4n.ThreadId) (ist ist' : IntermediateState),
+    ∀ (L : List InitialThread) (ist ist' : IntermediateState),
       startInitialThreads L ist = .ok ist' → ist'.state.machine = ist.state.machine := by
   intro L ist ist' h
-  exact startInitialThreads_induct (fun i => i.state.machine = ist.state.machine)
+  exact startInitialThreads_induct₂ (fun i => i.state.machine = ist.state.machine)
+    (fun i tid scId _ hP => by
+      show (bindInitialContextOnCore i.state tid scId).machine = _
+      rw [bindInitialContextOnCore_machine]; exact hP)
     (fun i t _ hP => by
       show (startInitialThreadOnCore i.state t).machine = _
       rw [startInitialThreadOnCore_frame i.state t]; exact hP)
     L ist ist' h rfl
 
-/-- **WS-BP BP7.11** (frame): every object that is not a TCB is where the idle
-boot put it. -/
-theorem startInitialThreads_objects_of_nonTcb (L : List SeLe4n.ThreadId)
+/-- **WS-BP BP7.11** (frame): every object that is neither a TCB nor a
+scheduling context is where the idle boot put it. -/
+theorem startInitialThreads_objects_of_nonTcb (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (k : SeLe4n.ObjId) (obj : KernelObject) (hNot : ∀ t, obj ≠ .tcb t)
+    (hNotSc : ∀ sc, obj ≠ .schedContext sc)
     (hObj : ist.state.objects[k]? = some obj) :
     ist'.state.objects[k]? = some obj :=
-  startInitialThreads_induct (fun i => i.state.objects[k]? = some obj)
+  startInitialThreads_induct₂ (fun i => i.state.objects[k]? = some obj)
+    (fun i _ _ _ hP => bindInitialContextOnCore_objects_of_other _ _ _ i.hAllTables.objects.1 _ _
+      hNot hNotSc hP)
     (fun i _ _ hP => startInitialThreadOnCore_objects_of_nonTcb _ _ i.hAllTables.objects.1 _ _ hNot hP)
     L ist ist' h hObj
 
 /-- **WS-BP BP7.11** (frame): every thread that resolved still resolves. -/
-theorem startInitialThreads_getTcb?_isSome (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_getTcb?_isSome (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (t : SeLe4n.ThreadId) (hT : (ist.state.getTcb? t).isSome = true) :
     (ist'.state.getTcb? t).isSome = true :=
-  startInitialThreads_induct (fun i => (i.state.getTcb? t).isSome = true)
+  startInitialThreads_induct₂ (fun i => (i.state.getTcb? t).isSome = true)
+    (fun i _ _ _ hP => bindInitialContextOnCore_getTcb?_isSome _ _ _ i.hAllTables.objects.1 _ hP)
     (fun i _ _ hP => startInitialThreadOnCore_getTcb?_isSome _ _ _ i.hAllTables.objects.1 hP)
     L ist ist' h hT
 
 /-- **WS-BP BP7.11**: the labeling's declared witnesses, installed on the idle
 boot, are installed on the started one. -/
-theorem startInitialThreads_preserves_declaredWitnessesInstalled (L : List SeLe4n.ThreadId)
+theorem startInitialThreads_preserves_declaredWitnessesInstalled (L : List InitialThread)
     (ist ist' : IntermediateState) (h : startInitialThreads L ist = .ok ist')
     (ctx : LabelingContext) (hW : declaredWitnessesInstalled ist.state ctx = true) :
     declaredWitnessesInstalled ist'.state ctx = true := by
@@ -1671,26 +2421,119 @@ theorem startInitialThreads_preserves_declaredWitnessesInstalled (L : List SeLe4
     exact ⟨startInitialThreads_getTcb?_isSome L ist ist' h _ hW.1,
       startInitialThreads_getTcb?_isSome L ist ist' h _ hW.2⟩
 
-/-- **WS-BP BP7.11**: a list of distinct threads, each startable on the state
-the stage begins from, is started in full — the stage is the fold of the start,
-with no refusal. -/
+/-- **WS-SX SX62.1**: a reading of an object that cannot tell a thread from the
+thread a start leaves reads the same after the start. -/
+theorem startInitialThreadOnCore_reader {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
+    (hInv : st.objects.invExt) (F : Option KernelObject → α)
+    (hT : ∀ t t' : TCB, (t'.withoutRunLinks = t.withoutRunLinks ∨
+       t'.withoutRunLinks = ({ t with threadState := .Ready } : TCB).withoutRunLinks ∨
+       t'.withoutRunLinks = (startedThread t).withoutRunLinks) →
+      F (some (.tcb t')) = F (some (.tcb t))) (k : SeLe4n.ObjId) :
+    F ((startInitialThreadOnCore st tid).objects[k]?) = F (st.objects[k]?) := by
+  cases hO : (startInitialThreadOnCore st tid).objects[k]? with
+  | none =>
+    cases hP : st.objects[k]? with
+    | none => rfl
+    | some o =>
+      exact absurd hO (startInitialThreadOnCore_objects_ne_none st tid hInv k (by rw [hP]; simp))
+  | some o =>
+    rcases startInitialThreadOnCore_objects_cases st tid hInv k o hO with e | ⟨t, t', e, rfl, hw⟩
+    · rw [e]
+    · rw [e]; exact hT t t' hw
+
+/-- A thread's word read through the store. -/
+theorem getTcb?_map_eq_objects {β : Type} (st : SystemState) (t : SeLe4n.ThreadId) (f : TCB → β) :
+    (st.getTcb? t).map f =
+      (match st.objects[t.toObjId]? with | some (.tcb x) => some (f x) | _ => none) := by
+  unfold SystemState.getTcb?
+  cases st.objects[t.toObjId]? with
+  | none => rfl
+  | some o => cases o <;> rfl
+
+/-- **WS-SX SX62.1**: the bind moves nothing a start asks of a thread: its
+state, its time slice, its queues and the current slots. -/
+theorem initialThreadStartable_bind (st : SystemState) (tid : SeLe4n.ThreadId)
+    (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
+    initialThreadStartable (bindInitialContextOnCore st tid scId) t = initialThreadStartable st t := by
+  unfold initialThreadStartable runningOnSomeCore
+  rw [bindInitialContextOnCore_runnableOnSomeCore st tid scId hInv,
+    bindInitialContextOnCore_scheduler, bindInitialContextOnCore_getTcb? st tid scId hInv]
+  cases st.getTcb? t with
+  | none => rfl
+  | some x => simp only [Option.map, boundAt]; split <;> rfl
+
+/-- **WS-SX SX62.1**: a start of one pair leaves another pair, of another thread
+and another context, admitted: the bind writes only its own thread and
+context, and the start only its own thread off its binding. -/
+theorem initialThreadAdmitted_of_start_ne (ist : IntermediateState) {it it' : InitialThread}
+    (hT : it'.thread ≠ it.thread) (hC : it'.context ≠ it.context)
+    (h : initialThreadAdmitted ist.state it' = true) :
+    initialThreadAdmitted (startInitialThread ist it).state it' = true := by
+  have hInv := ist.hAllTables.objects.1
+  have hInv1 := bindInitialContextOnCore_preserves_objects_invExt ist.state it.thread it.context hInv
+  have hInv2 := startInitialThreadOnCore_preserves_objects_invExt _ it.thread hInv1
+  rw [startInitialThread_state]
+  unfold initialThreadAdmitted at h ⊢
+  unfold startInitialThreadBoundOnCore
+  obtain ⟨hB, hS⟩ := (Bool.and_eq_true _ _).mp h
+  rw [initialThreadStartable_bind _ _ _ hInv] at hS
+  rw [Bool.and_eq_true, initialThreadStartable_bind _ _ _ hInv2]
+  refine ⟨?_, initialThreadStartable_of_start_ne hT hInv1
+    (by rw [initialThreadStartable_bind _ _ _ hInv]; exact hS)⟩
+  -- the bind's own question: the slice, the context's word and the thread's
+  let S := startInitialThreadOnCore (bindInitialContextOnCore ist.state it.thread it.context) it.thread
+  obtain ⟨rq, re, rp, hSch⟩ := startInitialThreadOnCore_scheduler_runQueueOnly
+    (bindInitialContextOnCore ist.state it.thread it.context) it.thread
+  have hSl : S.scheduler.configDefaultTimeSlice = ist.state.scheduler.configDefaultTimeSlice := by
+    show (startInitialThreadOnCore _ _).scheduler.configDefaultTimeSlice = _
+    rw [hSch, bindInitialContextOnCore_scheduler]
+  have hSc : S.getSchedContext? it'.context = ist.state.getSchedContext? it'.context := by
+    have e := bindInitialContextOnCore_getSchedContext? ist.state it.thread it.context hInv it'.context
+    rw [ite_eq_right hC] at e
+    rw [← e]
+    unfold SystemState.getSchedContext?
+    exact startInitialThreadOnCore_reader _ it.thread hInv1
+      (fun o => match o with | some (.schedContext sc) => some sc | _ => none) (fun _ _ _ => rfl) _
+  have hTc : (S.getTcb? it'.thread).map (·.scBindingScCode) =
+      (ist.state.getTcb? it'.thread).map (·.scBindingScCode) := by
+    have e1 : (S.getTcb? it'.thread).map (·.scBindingScCode) =
+        ((bindInitialContextOnCore ist.state it.thread it.context).getTcb? it'.thread).map
+          (·.scBindingScCode) := by
+      rw [getTcb?_map_eq_objects, getTcb?_map_eq_objects]
+      exact startInitialThreadOnCore_reader _ it.thread hInv1
+        (fun o => match o with | some (.tcb x) => some x.scBindingScCode | _ => none)
+        (fun t t' hw => by
+          show some t'.scBindingScCode = some t.scBindingScCode
+          rcases hw with hw | hw | hw <;>
+          exact congrArg some (TCB.proj_eq_of_withoutRunLinks_eq TCB.scBindingScCode hw)) _
+    rw [e1, bindInitialContextOnCore_getTcb? _ _ _ hInv, Option.map_map]
+    congr 1; funext x; simp [boundAt, hT]
+  unfold initialContextBindable at hB ⊢
+  rw [hSl, hSc, hTc]
+  exact hB
+
+/-- **WS-BP BP7.11, WS-SX SX62.1**: a list of pairs of distinct threads and
+distinct contexts, each admitted on the state the stage begins from, is started
+in full — the stage is the fold of the start, with no refusal. -/
 theorem startInitialThreads_eq_foldl :
-    ∀ (L : List SeLe4n.ThreadId) (ist : IntermediateState), L.Nodup →
-      (∀ tid ∈ L, initialThreadStartable ist.state tid = true) →
+    ∀ (L : List InitialThread) (ist : IntermediateState), (L.map (·.thread)).Nodup →
+      (L.map (·.context)).Nodup →
+      (∀ it ∈ L, initialThreadAdmitted ist.state it = true) →
       startInitialThreads L ist = .ok (L.foldl startInitialThread ist) := by
   intro L
   induction L with
-  | nil => intro _ _ _; rfl
-  | cons tid rest ih =>
-    intro ist hNodup hAll
-    have hHead := hAll tid (List.mem_cons_self ..)
+  | nil => intro _ _ _ _; rfl
+  | cons it rest ih =>
+    intro ist hNT hNC hAll
+    have hHead := hAll it (List.mem_cons_self ..)
     unfold startInitialThreads
     rw [ite_eq_left hHead, List.foldl_cons]
-    apply ih _ (List.nodup_cons.mp hNodup).2
-    intro tid' hMem
-    have hNe : tid' ≠ tid := fun hEq => (List.nodup_cons.mp hNodup).1 (hEq ▸ hMem)
-    exact initialThreadStartable_of_start_ne hNe ist.hAllTables.objects.1
-      (hAll tid' (List.mem_cons_of_mem _ hMem))
+    simp only [List.map_cons, List.nodup_cons, List.mem_map] at hNT hNC
+    apply ih _ hNT.2 hNC.2
+    intro it' hMem
+    exact initialThreadAdmitted_of_start_ne ist
+      (fun e => hNT.1 ⟨it', hMem, e⟩) (fun e => hNC.1 ⟨it', hMem, e⟩)
+      (hAll it' (List.mem_cons_of_mem _ hMem))
 
 /-- **WS-BP BP7.11**: **on the all-cores idle boot, a configured thread is
 startable** exactly when its own record allows it — a positive time

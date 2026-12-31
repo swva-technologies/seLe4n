@@ -191,6 +191,16 @@ structure BootVSpaceRootEntry where
   hWindow : ∀ (v : SeLe4n.VAddr) (p : SeLe4n.PAddr) (perms : PagePermissions),
     root.mappings.get? v = some (p, perms) → p ∈ window
 
+/-- **WS-SX SX62.1**: a thread the boot starts and the configured scheduling
+    context it starts it on: seL4-MCS's initial thread and its
+    `rootserver.sc`.  The configuration allocates the context (an unbound
+    configured object); the boot configures it with the boot time slice and
+    binds the two (`Kernel.bindInitialContextOnCore`). -/
+structure InitialThread where
+  thread : SeLe4n.ThreadId
+  context : SeLe4n.SchedContextId
+deriving DecidableEq
+
 /-- A complete platform binding bundles all architecture-boundary contracts
     together with the platform's machine configuration.
 
@@ -241,6 +251,13 @@ class PlatformBinding (platform : Type) where
       label's quota of objects.  Empty by default: a binding without ranges
       admits no retype. -/
   objIdRanges : List (Nat × Nat) := []
+  /-- **WS-SX SX62.1**: the configured scheduling contexts the boot starts the
+      labeling's two separation witnesses on, lower's then upper's
+      (`PlatformBinding.initialThreads`).  Each must be a configured context of
+      its thread's label.  The reserved id `0` by default, which names no
+      context, so a binding that names none boots no thread
+      (`Kernel.initialContextBindable` refuses it). -/
+  initialContexts : SeLe4n.SchedContextId × SeLe4n.SchedContextId := (⟨0⟩, ⟨0⟩)
   /-- **WS-SX SX53.1 (D87)**: the memory of each label on a board account, by
       the index of its id range (`PlatformConfig.memoryPartitions`, which
       `bindPlatformConfig` sets from this): the extents its boot untypeds may
@@ -432,9 +449,11 @@ theorem PlatformBinding.labeling_admitted [PlatformBinding platform] :
     them a capability to the other — keeps every capability inside its own
     domain, which is what the confined labeling states. -/
 @[inline] def PlatformBinding.initialThreads [PlatformBinding platform] :
-    List SeLe4n.ThreadId :=
-  [(PlatformBinding.deploymentLabeling (platform := platform)).separatedLower,
-   (PlatformBinding.deploymentLabeling (platform := platform)).separatedUpper]
+    List InitialThread :=
+  [⟨(PlatformBinding.deploymentLabeling (platform := platform)).separatedLower,
+    (PlatformBinding.initialContexts (platform := platform)).1⟩,
+   ⟨(PlatformBinding.deploymentLabeling (platform := platform)).separatedUpper,
+    (PlatformBinding.initialContexts (platform := platform)).2⟩]
 
 /-- **WS-BP BP7.11**: the started threads are exactly the labeling's declared
     separation witnesses — definitional. -/
@@ -442,7 +461,7 @@ theorem PlatformBinding.labeling_separatedThreads_initialThreads [PlatformBindin
     (PlatformBinding.labeling (platform := platform)).separatedThreads =
       some ((PlatformBinding.deploymentLabeling (platform := platform)).separatedLower,
         (PlatformBinding.deploymentLabeling (platform := platform)).separatedUpper) ∧
-    PlatformBinding.initialThreads (platform := platform) =
+    (PlatformBinding.initialThreads (platform := platform)).map (·.thread) =
       [(PlatformBinding.deploymentLabeling (platform := platform)).separatedLower,
        (PlatformBinding.deploymentLabeling (platform := platform)).separatedUpper] :=
   ⟨rfl, rfl⟩

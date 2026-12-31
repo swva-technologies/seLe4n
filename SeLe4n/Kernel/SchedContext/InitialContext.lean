@@ -38,18 +38,15 @@ sporadic — and bound to `tid`. -/
     boundThreadCode := SeLe4n.ThreadId.linkCode (some tid) }
 
 /-- **WS-SX SX62.1**: may the boot bind context `scId` to initial thread
-`tid`?  The context is stored and bound to no thread, the thread is stored and
-holds no context, and the boot time slice is positive (a context with no
+`tid`?  Neither is the reserved id, the context is stored and bound to no
+thread, the thread is stored and holds no context, and the boot time slice is
+positive (a context with no
 budget would never run its thread). -/
 def initialContextBindable (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : Bool :=
-  scId.val != 0 && decide (0 < st.scheduler.configDefaultTimeSlice.toNat) &&
-  (match st.getSchedContext? scId with
-   | some sc => sc.boundThread.isNone
-   | none => false) &&
-  (match st.getTcb? tid with
-   | some tcb => tcb.schedContextBinding == .unbound
-   | none => false)
+  scId.val != 0 && tid.word != 0 && decide (0 < st.scheduler.configDefaultTimeSlice.toNat) &&
+  (st.getSchedContext? scId).map (·.boundThreadCode) == some 0 &&
+  (st.getTcb? tid).map (·.scBindingScCode) == some 0
 
 /-- **WS-SX SX62.1**: configure context `scId` for initial thread `tid` and
 bind the two, as `configure_sched_context` does at seL4-MCS's boot: the context

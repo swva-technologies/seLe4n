@@ -20,10 +20,10 @@ holder is (`bindingLabelsEqual`).
 
 The predicate reads three words of the object store and nothing else: a TCB's
 `scBindingScCode`, a context's `boundThreadCode` and a notification's
-`schedContextCode`.  A state that holds no binding word satisfies it outright
-(`bindingLabelsEqual_of_unbound`): that is every booted state, because the
-checked boot refuses a configured object carrying any of the three words
-(`bootSafeObjectCheck`) and builds none (the boot base case,
+`schedContextCode`.  The checked boot refuses a configured object carrying any
+of the three words (`bootSafeObjectCheck`) and binds only each initial thread to
+its own context, so a booted state satisfies it under every labelling that
+labels each configured thread as its context (the boot base case,
 `bootFromPlatformCheckedStartedFor_bindingLabelsEqual`).
 -/
 
@@ -51,31 +51,6 @@ def bindingLabelsEqual (ctx : LabelingContext) (st : SystemState) : Prop :=
   (∀ (t : SeLe4n.ThreadId) (tcb : TCB) (s : SeLe4n.SchedContextId) (o : SeLe4n.ThreadId),
     st.objects[t.toObjId]? = some (.tcb tcb) → SeLe4n.SchedContextId.linkIs tcb.scBindingScCode s = true →
     SeLe4n.ThreadId.linkIs tcb.scBindingOwnerCode o = true → ctx.threadLabelOf o = ctx.objectLabelOf s.toObjId)
-
-/-- **An object holding no binding word**: a thread bound or lent no context, a
-context bound to no thread, a notification bound to no context, or any other
-kind of object. -/
-def bindingFreeObject : KernelObject → Prop
-  | .tcb t => t.scBindingScCode = 0
-  | .schedContext sc => sc.boundThreadCode = 0
-  | .notification n => n.schedContextCode = 0
-  | _ => True
-
-/-- **A state holding no binding word has equal binding labels**, under every
-labelling: there is no pair to compare. -/
-theorem bindingLabelsEqual_of_unbound {st : SystemState}
-    (h : ∀ (k : SeLe4n.ObjId) (o : KernelObject), st.objects[k]? = some o → bindingFreeObject o)
-    (ctx : LabelingContext) : bindingLabelsEqual ctx st := by
-  refine ⟨fun t tcb s hT hC => ?_, fun s sc t hS hC => ?_, fun n ntfn s hN hC => ?_,
-    fun t tcb s o hT hC _ => ?_⟩
-  · have := h _ _ hT; simp only [bindingFreeObject] at this
-    simp [this, SeLe4n.SchedContextId.linkIs] at hC
-  · have := h _ _ hS; simp only [bindingFreeObject] at this
-    simp [this, SeLe4n.ThreadId.linkIs] at hC
-  · have := h _ _ hN; simp only [bindingFreeObject] at this
-    simp [this, SeLe4n.SchedContextId.linkIs] at hC
-  · have := h _ _ hT; simp only [bindingFreeObject] at this
-    simp [this, SeLe4n.SchedContextId.linkIs] at hC
 
 /-- **A lent binding's holder and owner carry the context's label.** -/
 theorem bindingLabelsEqual.donated {ctx : LabelingContext} {st : SystemState}

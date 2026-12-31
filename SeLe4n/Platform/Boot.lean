@@ -118,12 +118,16 @@ structure PlatformConfig where
       Every configured thread is installed `.Inactive` (`bootSafeTcbCheck`); a
       thread named here is the one the first scheduling point of its core may
       dispatch.  A name that is not a stored, inactive, unqueued thread with a
-      positive time slice refuses the boot.  Empty by
+      positive time slice refuses the boot.  (WS-SX SX62.1) Each is started on
+      its configured scheduling context, which the boot configures with the
+      boot time slice and binds to it first (`InitialThread`,
+      `Kernel.startInitialThreadBoundOnCore`); a context that is not a stored,
+      unbound context refuses the boot too.  Empty by
       default, so every configuration that predates the field boots exactly as
       it did.  A platform binding supplies its own
       (`Platform.FFI.bindPlatformConfig`: the labeling's two separation
       witnesses), as it supplies the boot VSpace root. -/
-  initialThreads : List SeLe4n.ThreadId := []
+  initialThreads : List InitialThread := []
   /-- **WS-SX SX5.1**: the root server's reservation, from which the boot builds
       the root task's IPC buffer (`Boot.installRootServer`).  `none` by default,
       so every configuration that predates the field boots exactly as it did. -/
@@ -6033,7 +6037,9 @@ def bootCNodeShape (cn : CNode) : Prop :=
     and safe space-slot capabilities. -/
 def bootTcbShape (tcb : TCB) : Prop :=
   tcb.pendingMessage = none ∧ tcb.ipcState = .ready ∧
-  tcb.schedContextBinding = .unbound ∧
+  -- WS-SX SX62.1: an initial thread holds its own context, bound by the
+  -- start; no boot thread holds a donated one.
+  (∀ scId owner, tcb.schedContextBinding ≠ .donated scId owner) ∧
   tcb.replyObject = none ∧
   tcb.pendingReceiveReply = none ∧
   -- WS-WQ WQ3.3: a thread on no run queue holds no link of the shared pair
@@ -6055,8 +6061,11 @@ def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
   (∀ tcb, obj = .tcb tcb → bootTcbShape tcb) ∧
   (∀ vs, obj = .vspaceRoot vs →
     SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs) ∧
+  -- WS-SX SX62.1: an initial thread's context, bound by the start, has its
+  -- whole budget (`refill_new`).
   (∀ sc, obj = .schedContext sc →
-    schedContextWellFormed sc ∧ sc.boundThread = none ∧ sc.scReply = none ∧
+    schedContextWellFormed sc ∧ (sc.boundThread = none ∨ 0 < sc.budgetRemaining.val) ∧
+      sc.scReply = none ∧
       sc.releaseCoreCode = noReleaseCoreWord ∧ sc.consumed = 0 ∧
       sc.yieldFromCode = 0 ∧ sc.notificationCode = 0) ∧
   (∀ r, obj = .reply r →
@@ -6126,11 +6135,12 @@ theorem bootSafeObject_bootObjectShape {obj : KernelObject} (h : bootSafeObject 
     fun tcb hEq =>
       let t := h.2.2.2.1 tcb hEq
       let r := t.2.2.2.2.2.2.2.2.2
-      ⟨t.1, t.2.1, t.2.2.1, t.2.2.2.1, t.2.2.2.2.1,
+      ⟨t.1, t.2.1, (fun _ _ e => by rw [t.2.2.1] at e; cases e), t.2.2.2.1, t.2.2.2.2.1,
        fun _ => ⟨t.2.2.2.2.2.2.2.1, t.2.2.2.2.2.2.2.2.1⟩, r.1.1, r.2⟩,
     fun vs hEq =>
       SeLe4n.Platform.RPi5.VSpaceBoot.bootSafeUserVSpaceRoot_mappingsSafe (hMappings vs hEq),
-    h.2.2.2.2.2.1, h.2.2.2.2.2.2.1,
+    fun sc hEq => let c := h.2.2.2.2.2.1 sc hEq; ⟨c.1, Or.inl c.2.1, c.2.2⟩,
+    h.2.2.2.2.2.2.1,
     fun f e => absurd e (h.2.2.2.2.2.2.2.1 f), fun p e => absurd e (h.2.2.2.2.2.2.2.2 p)⟩,
    fun cn hEq => (h.2.2.1 cn hEq).2.2.2,
    fun tcb hEq => (h.2.2.2.1 tcb hEq).2.2.2.2.2.2.2.2.2.1.2⟩
@@ -6171,7 +6181,7 @@ theorem readyIdleThread_spaceSlotCaps_safe (c : SeLe4n.Kernel.Concurrency.CoreId
 theorem readyIdleThread_bootObjectShape (c : SeLe4n.Kernel.Concurrency.CoreId) :
     bootObjectShape (.tcb (readyIdleThread c)) := by
   refine ⟨⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩, ?_, ?_⟩ <;> intro x hx <;> cases hx
-  · exact ⟨rfl, rfl, rfl, rfl, rfl, fun _ => ⟨rfl, rfl⟩,
+  · exact ⟨rfl, rfl, (fun _ _ e => by cases e), rfl, rfl, fun _ => ⟨rfl, rfl⟩,
       (bootSpaceSlotsSafe_of_check (readyIdleThread_spaceSlotCaps_safe c) (by simp [TCB.spaceLinksClear, readyIdleThread,
         createIdleThread])).1, rfl, rfl⟩
   · simp [TCB.spaceLinksClear, readyIdleThread, createIdleThread]
@@ -6433,6 +6443,29 @@ theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
     | tcb t => exact TCB.spaceLinkAt_of_spaceLinksClear ((hClear _ _ hO).2 t rfl) r.slot f
     | _ => rfl
 
+/-- **WS-SX SX62.1**: in a boot-shaped state whose threads and contexts name
+each other, a thread naming a context holds it bound, and the context names it
+back with budget left (`refill_new`'s whole budget). -/
+theorem bootShape_boundContext {st : SystemState}
+    (hBS : ∀ (oid : SeLe4n.ObjId) (obj : KernelObject),
+      st.objects[oid]? = some obj → bootObjectShapeOffLinks obj)
+    (hSCB : schedContextBindingConsistent st) {tid : SeLe4n.ThreadId} {tcb : TCB}
+    {scId : SeLe4n.SchedContextId} (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
+    (hS : tcb.schedContextBinding.scId? = some scId) :
+    tcb.schedContextBinding = .bound scId ∧ ∃ sc, st.objects[scId.toObjId]? = some (.schedContext sc) ∧
+      sc.boundThread = some tid ∧ 0 < sc.budgetRemaining.val := by
+  have hND := ((hBS _ _ hT).2.2.2.1 tcb rfl).2.2.1
+  cases hb : tcb.schedContextBinding with
+  | unbound => rw [hb] at hS; cases hS
+  | donated s o => exact absurd hb (hND s o)
+  | bound s =>
+    rw [hb] at hS; cases hS
+    obtain ⟨sc, hSc, hBt⟩ := hSCB.1 tid tcb hT scId hb
+    refine ⟨rfl, sc, hSc, hBt, ?_⟩
+    rcases ((hBS _ _ hSc).2.2.2.2.2.1 sc rfl).2.1 with h | h
+    · rw [hBt] at h; cases h
+    · exact h
+
 /-- **WS-BP BP3.5**: **the proof-layer invariant bundle of any boot-shaped
     state** — one argument for every boot this tree has, stated over what a
     boot leaves rather than over one boot's construction.
@@ -6470,7 +6503,8 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     (hRefill : ist.state.refillsSound)
     (hFresh : ist.state.idPoolsFresh) (hPlaced : idPoolsPlaced ist.state.idPools)
     (hCounted : ist.state.idPoolsCounted) (hIndexed : ist.state.objectIndexBounded)
-    (hMappings : ist.state.liveMappingsRecorded) :
+    (hMappings : ist.state.liveMappingsRecorded)
+    (hSCB : schedContextBindingConsistent ist.state) :
     Architecture.proofLayerInvariantBundle ist.state := by
   obtain ⟨hTlb, hShoot, hPerCoreTlb, hPerCoreICache, hAudit⟩ := hFields
   obtain ⟨hComp, hAcyc, hLinks, hTreeShape, hKinds, hGeom, hCarves⟩ := hTree
@@ -6523,15 +6557,18 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · -- Z7: donationChainAcyclic (vacuous: boot TCBs have .unbound binding)
       intro tid1 _ tcb1 _ _ _ h1 _ hB1 _
       have hTcb1 := (hBS tid1.toObjId _ h1).2.2.2.1 tcb1 rfl
-      rw [hTcb1.2.2.1] at hB1; cases hB1
+      exact absurd hB1 (hTcb1.2.2.1 _ _)
     · -- Z7: donationOwnerValid (vacuous: no donated bindings at boot)
       intro tid tcb _ _ h hBinding
       have hTcb := (hBS tid.toObjId _ h).2.2.2.1 tcb rfl
-      rw [hTcb.2.2.1] at hBinding; cases hBinding
+      exact absurd hBinding (hTcb.2.2.1 _ _)
     · -- Z7: donationBudgetTransfer (vacuous: all TCBs have .unbound → scId? = none)
-      intro tid1 _ tcb1 _ _ h1 _ _ hB1 _
-      have hTcb1 := (hBS tid1.toObjId _ h1).2.2.2.1 tcb1 rfl
-      simp [hTcb1.2.2.1, SchedContextBinding.scId?] at hB1
+      intro tid1 tid2 tcb1 tcb2 _ h1 h2 hNe hB1 hB2
+      obtain ⟨-, sc1, hSc1, hBt1, -⟩ := bootShape_boundContext hBS hSCB h1 hB1
+      obtain ⟨-, sc2, hSc2, hBt2, -⟩ := bootShape_boundContext hBS hSCB h2 hB2
+      rw [hSc1] at hSc2; cases hSc2
+      rw [hBt1] at hBt2; cases hBt2
+      exact hNe rfl
     · -- WS-SM SM6.D (PR #822): replyCallerLinkage (vacuous — boot TCBs have
       -- replyObject = none, boot Replies have caller = none and boot TCBs are
       -- ready).
@@ -6559,7 +6596,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     · -- IPC de-threading D6: donationOwnerUnique (vacuous — boot TCBs are .unbound).
       intro tidA _ tcbA _ _ _ _ hA _ hBA _
       have hTcb := (hBS tidA.toObjId _ hA).2.2.2.1 tcbA rfl
-      rw [hTcb.2.2.1] at hBA; cases hBA
+      exact absurd hBA (hTcb.2.2.1 _ _)
   -- 4. ipcSchedulerCouplingInvariantBundle
   have hCouplingBundle : ipcSchedulerCouplingInvariantBundle
       ist.state := by
@@ -6615,19 +6652,19 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       cases hMem
     · -- Z9-A: schedContextStoreConsistent — all TCBs have .unbound binding at boot
       intro tid tcb hObj scId hBinding
-      have hTcbProps := (hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl
-      rw [hTcbProps.2.2.1] at hBinding
-      simp [SchedContextBinding.scId?] at hBinding
+      obtain ⟨-, sc, hSc, -, -⟩ := bootShape_boundContext hBS hSCB hObj hBinding
+      exact ⟨sc, hSc⟩
     · -- Z9-B: schedContextNotDualBound — all TCBs have .unbound at boot, so no scId matches
       intro tid₁ tid₂ tcb₁ tcb₂ scId h₁ h₂ hB₁ hB₂
-      have hTcb₁ := (hBS tid₁.toObjId _ h₁).2.2.2.1 tcb₁ rfl
-      rw [hTcb₁.2.2.1] at hB₁
-      simp [SchedContextBinding.scId?] at hB₁
+      obtain ⟨-, sc1, hSc1, hBt1, -⟩ := bootShape_boundContext hBS hSCB h₁ hB₁
+      obtain ⟨-, sc2, hSc2, hBt2, -⟩ := bootShape_boundContext hBS hSCB h₂ hB₂
+      rw [hSc1] at hSc2; cases hSc2
+      rw [hBt1] at hBt2; cases hBt2; rfl
     · -- Z9-C: schedContextRunQueueConsistent — every boot TCB is `.unbound`,
       -- so no runnable thread names a scheduling context.
       intro tid _ tcb hObj scId hBinding
-      rw [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.2.1] at hBinding
-      simp [SchedContextBinding.scId?] at hBinding
+      obtain ⟨-, sc, hSc, -, hPos⟩ := bootShape_boundContext hBS hSCB hObj hBinding
+      exact ⟨sc, hSc, hPos⟩
     · -- AM4-F (AL6-C.hygiene): lifecycleObjectTypeLockstep at boot.
       -- The builder's `hLifecycleConsistent` already witnesses
       -- `objectTypeMetadataConsistent`, which is semantically stronger
@@ -6659,22 +6696,28 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       | none => trivial
       | some tcb =>
         have hObj := (SystemState.getTcb?_eq_some_iff _ tid tcb).mp hGet
-        simp only [((hBS tid.toObjId _ hObj).2.2.2.1 tcb rfl).2.2.1]
+        show match tcb.schedContextBinding with
+          | .unbound => True
+          | .bound scId | .donated scId _ =>
+            match ist.state.getSchedContext? scId with
+            | some sc => sc.budgetRemaining.val > 0
+            | none => True
+        cases hb : tcb.schedContextBinding with
+        | unbound => trivial
+        | bound s =>
+          obtain ⟨-, sc, hSc, -, hPos⟩ := bootShape_boundContext hBS hSCB hObj (by rw [hb]; rfl)
+          dsimp only
+          rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hSc]; exact hPos
+        | donated s o => exact absurd hb (((hBS _ _ hObj).2.2.2.1 tcb rfl).2.2.1 s o)
     · -- currentBudgetPositive: current = none at boot
       simp [currentBudgetPositive, hCur]
     · -- schedContextsWellFormed: boot-safe SchedContexts are well-formed (Z9-I)
       intro oid sc hObj
       exact ((hBS oid _ hObj).2.2.2.2.2.1 sc rfl).1
     · exact hReplenish
-    · -- schedContextBindingConsistent: all TCBs have .unbound at boot
-      constructor
-      · intro tid tcb hTcb scId hBound
-        have hTcbProps := (hBS tid.toObjId _ hTcb).2.2.2.1 tcb rfl
-        rw [hTcbProps.2.2.1] at hBound; cases hBound
-      · intro scId sc hSc tid hBound
-        -- At boot, all SchedContexts have boundThread = none (Z9-I bootSafeObject)
-        have hNone := ((hBS scId.toObjId _ hSc).2.2.2.2.2.1 sc rfl).2.1
-        rw [hNone] at hBound; cases hBound
+    · -- schedContextBindingConsistent: WS-SX SX62.1, each initial thread and its
+      -- context name each other
+      exact hSCB
     · exact hEffective
   -- AG7-D, WS-ZA ZA4.4: waitRingsConsistent — boot notifications
   -- have empty queues, no boot TCB is blocked on anything, and no boot TCB
@@ -7155,6 +7198,39 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
   · have hCheck : bootSafeObjectCheck e.obj = true := List.all_eq_true.mp hSafe e hMem
     rw [hEObj] at hCheck
     exact (bootSafeObjectCheck_sound _ hCheck).2.2.2.1 tcb rfl
+  · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
+      exact bootInitial_objects_getElem? _ _
+    rw [hEmpty] at hBase
+    simp at hBase
+
+/-- **WS-SX SX62.1**: every scheduling context a successful checked boot
+    installs is unbound: a configured one passed `bootSafeObjectCheck`. -/
+theorem bootFromPlatformChecked_ok_schedContext_unbound (config : PlatformConfig)
+    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
+    (oid : SeLe4n.ObjId) (sc : SchedContext)
+    (hObj : ist.state.objects[oid]? = some (KernelObject.schedContext sc)) :
+    sc.boundThread = none := by
+  obtain ⟨_, hSafe, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
+  have hPlain : (bootFromPlatform config).state.objects[oid]? =
+      some (KernelObject.schedContext sc) := by
+    rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
+    · rwa [bootEnableInterruptsOp_objects_eq] at hObj
+    · rw [bootEnableInterruptsOp_objects_eq] at hObj
+      by_cases hEq : entry.id = oid
+      · subst hEq
+        rw [installBootVSpaceRoot_objects_lookup] at hObj
+        exact absurd hObj (by simp)
+      · rwa [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj
+  have hLook' : (foldObjects config.initialObjects
+      (bootInitial config)).state.objects[oid]? =
+        some (KernelObject.schedContext sc) := by
+    unfold bootFromPlatform at hPlain
+    rwa [applyMachineConfig_objects_eq] at hPlain
+  rcases foldObjects_objects_reachable config.initialObjects _ _ _ hLook' with
+    ⟨e, hMem, _, hEObj⟩ | hBase
+  · have hCheck : bootSafeObjectCheck e.obj = true := List.all_eq_true.mp hSafe e hMem
+    rw [hEObj] at hCheck
+    exact ((bootSafeObjectCheck_sound _ hCheck).2.2.2.2.2.1 sc rfl).2.1
   · have hEmpty : (bootInitial config).state.objects[oid]? = none := by
       exact bootInitial_objects_getElem? _ _
     rw [hEmpty] at hBase
@@ -9388,6 +9464,49 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     rw [hObj] at hCheck
     exact bootSafeObjectCheck_slotCap_freeIndex hCheck hc
 
+
+/-- **WS-SX SX62.1: a step that keeps every object, rewrites a thread past its
+binding, or writes an object that is neither a thread nor a context where none
+was, keeps the binding reciprocity** — the frame each boot stage after the
+starts is. -/
+theorem schedContextBindingConsistent_of_bindingKept {st st' : SystemState}
+    (hNe : ∀ k : SeLe4n.ObjId, st.objects[k]? ≠ none → st'.objects[k]? ≠ none)
+    (hC : ∀ (k : SeLe4n.ObjId) (o : KernelObject), st'.objects[k]? = some o →
+      st.objects[k]? = some o ∨
+      (∃ t t' : TCB, st.objects[k]? = some (.tcb t) ∧ o = .tcb t' ∧
+        t'.schedContextBinding = t.schedContextBinding) ∨
+      ((∀ t, o ≠ .tcb t) ∧ (∀ sc, o ≠ .schedContext sc) ∧
+        ∀ o₀ : KernelObject, st.objects[k]? = some o₀ →
+          (∀ t, o₀ ≠ .tcb t) ∧ ∀ sc, o₀ ≠ .schedContext sc))
+    (h : schedContextBindingConsistent st) : schedContextBindingConsistent st' := by
+  constructor
+  · intro tid tcb' hT' scId hB'
+    have hPre : ∃ tcb, st.objects[tid.toObjId]? = some (.tcb tcb) ∧
+        tcb.schedContextBinding = .bound scId := by
+      rcases hC _ _ hT' with hS | ⟨t, t', hT, he, hb⟩ | ⟨hn, -, -⟩
+      · exact ⟨tcb', hS, hB'⟩
+      · cases he; exact ⟨t, hT, hb ▸ hB'⟩
+      · exact absurd rfl (hn tcb')
+    obtain ⟨tcb, hT, hB⟩ := hPre
+    obtain ⟨sc, hS, hBT⟩ := h.1 tid tcb hT scId hB
+    obtain ⟨o, hO⟩ := Option.ne_none_iff_exists'.mp (hNe _ (by rw [hS]; simp))
+    rcases hC _ _ hO with hS' | ⟨t, t', hT2, _, _⟩ | ⟨-, -, h0⟩
+    · rw [hS] at hS'; cases hS'; exact ⟨sc, hO, hBT⟩
+    · rw [hS] at hT2; cases hT2
+    · exact absurd rfl ((h0 _ hS).2 sc)
+  · intro scId sc hS' tid hBT
+    have hS : st.objects[scId.toObjId]? = some (.schedContext sc) := by
+      rcases hC _ _ hS' with hS | ⟨t, t', _, he, _⟩ | ⟨-, hn, -⟩
+      · exact hS
+      · cases he
+      · exact absurd rfl (hn sc)
+    obtain ⟨tcb, hT, hB⟩ := h.2 scId sc hS tid hBT
+    obtain ⟨o, hO⟩ := Option.ne_none_iff_exists'.mp (hNe _ (by rw [hT]; simp))
+    rcases hC _ _ hO with hT' | ⟨t, t', hT2, rfl, hb⟩ | ⟨-, -, h0⟩
+    · rw [hT] at hT'; cases hT'; exact ⟨tcb, hO, hB⟩
+    · rw [hT] at hT2; cases hT2; exact ⟨t', hO, hb ▸ hB⟩
+    · exact absurd rfl ((h0 _ hT).1 tcb)
+
 /-- **WS-BP BP7.11**: **what a boot leaves, for the bundle to be read off** —
     every object boot-shaped, the untouched fields their defaults, the ASID
     table consistent, the untypeds disjoint, the scheduler the default one but
@@ -9417,7 +9536,9 @@ noncomputable def bootStartShape (ist : IntermediateState) : Prop :=
   notificationBindingReciprocal ist.state ∧
   -- WS-SX SX5.3: every mapping made under an epoch — the root task's IPC
   -- buffer — recorded on a capability, and no thread slot recording one.
-  ist.state.liveMappingsRecorded
+  ist.state.liveMappingsRecorded ∧
+  -- WS-SX SX62.1: each initial thread and its context name each other.
+  schedContextBindingConsistent ist.state
 
 /-- **WS-ZA ZA5.4**: **what the linked boot leaves** — `bootStartShape` with
     the objects read off their derivation links and the empty tree replaced by
@@ -9436,7 +9557,8 @@ noncomputable def bootLinkedShape (ist : IntermediateState) : Prop :=
   Kernel.runQueueBootSound ist.state bootCoreId ∧
   bootDerivationTreeSound ist.state ∧
   notificationBindingReciprocal ist.state ∧
-  ist.state.liveMappingsRecorded
+  ist.state.liveMappingsRecorded ∧
+  schedContextBindingConsistent ist.state
 
 /-- **WS-BP BP7.11**: **the proof-layer bundle of any state of linked boot
     shape.**  The scheduler half of `proofLayerInvariantBundle_of_bootShape`'s
@@ -9448,7 +9570,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     (hIndexed : ist.state.objectIndexBounded) :
     Architecture.proofLayerInvariantBundle ist.state := by
   obtain ⟨hShape, hFields, hAsid, hUntyped, ⟨rq, re, rp, hSch⟩, hRun, ⟨hNodup, hQueue⟩,
-    hTree, hBindings, hMaps⟩ := h
+    hTree, hBindings, hMaps, hSCB⟩ := h
   have hCur : ist.state.scheduler.currentOnCore bootCoreId = none := by
     rw [hSch]; exact (default_state_perCoreInitialized bootCoreId).1
   have hRunnableTcb : ∀ tid, tid ∈ ist.state.scheduler.runnable →
@@ -9506,7 +9628,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
         | _ => rfl)
   -- WS-ZA ZA6.4: no boot context is bound, every one is well formed, and the
   -- default release slots queue nothing, so the refill state is sound.
-  have hRefill : ist.state.refillsSound := SystemState.refillsSound_of_empty
+  have hRefill : ist.state.refillsSound := SystemState.refillsSound_of_empty_or_budget
     (fun c => by
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
@@ -9514,7 +9636,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
     (fun oid sc hO => ⟨((hShape _ _ hO).2.2.2.2.2.1 sc rfl).1,
       ((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.1⟩)
   refine proofLayerInvariantBundle_of_bootShape ist hShape hFields hTree hAsid hUntyped hSched hCur
-    ?_ ?_ hRun hBindings hRel hRefill hFresh hPlaced hCounted hIndexed hMaps
+    ?_ ?_ hRun hBindings hRel hRefill hFresh hPlaced hCounted hIndexed hMaps hSCB
   · have hE : ist.state.scheduler.replenishQueueOnCore bootCoreId = ReplenishQueue.empty := by
       rw [hSch]; exact (default_state_perCoreInitialized bootCoreId).2.2.1
     simp only [replenishQueueValid, hE]
@@ -9567,10 +9689,11 @@ theorem emptyBoot_bootLinkedShape :
       emptyBoot_asidLookup_none _, fun oid _ h => (by rw [hO] at h; cases h)⟩,
     fun o₁ _ _ _ h => (by rw [hO] at h; cases h),
     ⟨_, _, _, rfl⟩, ?_, ⟨?_, fun tid hMem => ?_⟩, ?_, fun k => ?_,
-    fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
+    ⟨fun _ _ _ _ _ _ h => (by rw [hO] at h; cases h), fun _ _ _ _ h => (by rw [hO] at h; cases h),
     fun r l i h => absurd (SeLe4n.Kernel.Architecture.walkTable_of_root_none
       (by unfold SystemState.getVSpaceRoot?; rw [hO]) l i) h,
-    fun _ _ h => (by rw [hO] at h; cases h)⟩
+    fun _ _ h => (by rw [hO] at h; cases h)⟩,
+    fun _ _ h => (by rw [hO] at h; cases h), fun _ _ h => (by rw [hO] at h; cases h)⟩
   · intro c
     refine SystemState.runQueueRefinedOnCore_of_empty (default_state_perCoreInitialized c).2.1
       (PerCoreVector.replicate_get _ _ c) (fun t => ?_)
@@ -9738,6 +9861,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
     rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
     cases h
   | ok base =>
+    have hTq := bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent cores config ist h
     have hNd := bootFromPlatformCheckedWithIdleThreadsFor_ok_nodup cores config ist h
     rw [bootFromPlatformCheckedWithIdleThreadsFor_map_ok cores config base hChecked
       (bootFromPlatformCheckedWithIdleThreadsFor_ok_affinitiesDeclared cores config ist h)
@@ -9762,7 +9886,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
       foldl_storeIdleThread_runQueueRefined cores base
         (bootFromPlatformChecked_ok_runQueueRefined config base hChecked) (fun c _ c' => ?_),
       ⟨?_, ?_⟩, foldl_storeIdleThread_notificationBindingReciprocal cores base hFresh
-        (bootFromPlatformChecked_ok_notificationBindingReciprocal config base hChecked), ?_⟩
+        (bootFromPlatformChecked_ok_notificationBindingReciprocal config base hChecked), ?_, ?_⟩
     · -- Every object: the checked boot's, or an idle TCB.
       intro oid obj hObj
       rcases foldl_storeIdleThread_objects_cases cores base oid obj hObj with
@@ -9826,4 +9950,38 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
           exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.1.2.2
             sl cap hc
 
+    · -- WS-SX SX62.1: no boot thread or context is bound yet: the configured ones
+      -- passed `bootSafeObjectCheck`, and an idle thread is unbound.
+      constructor
+      · intro tid tcb hT scId hB
+        rw [(hTq _ tcb hT).2] at hB; cases hB
+      · intro scId sc hS tid hB
+        rcases foldl_storeIdleThread_objects_cases cores base _ _ hS with hS0 | ⟨c, _, hEq⟩
+        · rw [bootFromPlatformChecked_ok_schedContext_unbound config base hChecked _ sc hS0] at hB
+          cases hB
+        · cases hEq
+
+/-- **WS-SX SX62.1**: every scheduling context the idle boot holds is unbound:
+a configured one passed `bootSafeObjectCheck`, and the idle store adds none. -/
+theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId)
+    (config : PlatformConfig) (ist : IntermediateState)
+    (h : bootFromPlatformCheckedWithIdleThreadsFor cores config = .ok ist)
+    (oid : SeLe4n.ObjId) (sc : SchedContext)
+    (hS : ist.state.objects[oid]? = some (KernelObject.schedContext sc)) :
+    sc.boundThread = none := by
+  cases hChecked : bootFromPlatformChecked config with
+  | error e =>
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_rejects_invalid cores config e hChecked] at h
+    cases h
+  | ok base =>
+    have hNd := bootFromPlatformCheckedWithIdleThreadsFor_ok_nodup cores config ist h
+    rw [bootFromPlatformCheckedWithIdleThreadsFor_map_ok cores config base hChecked
+      (bootFromPlatformCheckedWithIdleThreadsFor_ok_affinitiesDeclared cores config ist h)
+      hNd] at h
+    injection h with h
+    subst h
+    rcases foldl_storeIdleThread_objects_cases cores base _ _ hS with hS0 | ⟨c, _, hEq⟩
+    · exact bootFromPlatformChecked_ok_schedContext_unbound config base hChecked _ sc hS0
+    · cases hEq
 end SeLe4n.Platform.Boot
