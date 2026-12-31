@@ -912,10 +912,10 @@ readiness gate and inside the kernel-entry bracket
 def objectKindExport (id : UInt64) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
 
-/-- WS-SX SX61.1: **the scheduling context the thread running on core `c`
-holds**, as its binding's context code (its own or one lent to it), `0` where
-the running thread holds none, or `noRunningThreadWord` where the core runs no
-thread.  seL4-MCS never runs a thread without a scheduling context, and the
+/-- WS-SX SX61.1: **the thread running on core `c` and the scheduling context
+it holds**: the thread's id in the high half and its binding's context code
+(its own or one lent to it) in the low half, `0` there where the running thread
+holds none; `noRunningThreadWord` where the core runs no thread.  seL4-MCS never runs a thread without a scheduling context, and the
 heap exerciser reads this after every step to hold each of its threads to
 that.  A plain word: it builds nothing. -/
 def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId) : UInt64 :=
@@ -923,7 +923,7 @@ def runningContextWord (st : SystemState) (c : SeLe4n.Kernel.Concurrency.CoreId)
   | none => noRunningThreadWord
   | some t =>
     match st.getObject? t.toObjId with
-    | some (.tcb tcb) => tcb.scBindingScCode
+    | some (.tcb tcb) => (t.toObjId.word <<< 32) ||| tcb.scBindingScCode
     | _ => retypedObjectIdRefused
 
 /-- WS-SX SX61.1: **the scheduling context of the thread running on a core, on
