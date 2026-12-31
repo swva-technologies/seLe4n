@@ -7,7 +7,7 @@
 //!
 //! # Why two syscalls
 //!
-//! Authority is keyed on the `SyscallId`, so splitting read from drain lets a
+//! Authority is keyed on the `OperationId`, so splitting read from drain lets a
 //! monitoring deployment mint a **read-only** audit capability that provably
 //! cannot remove evidence (Lean: `auditTrailRead_cannot_drain`).
 //!
@@ -41,7 +41,7 @@
 //! truncated.
 
 use sele4n_abi::{invoke_syscall, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Number of `audit_read` sub-operation opcodes.  Mirrors Lean's
 /// `auditReadOpcodeCount`; a divergence would surface as
@@ -309,7 +309,7 @@ pub const fn refusal_counters_decode(word: u64) -> (u64, u64) {
 }
 
 /// WS-SM SM9.B.10: decode a `RefusalSlotTags` word into
-/// `(core, syscall_id, error_discriminant)`.
+/// `(core, operation, error_discriminant)`.
 ///
 /// The error discriminant is WS-RA's `KernelError` numbering — the same value
 /// the refused caller received in its return frame's `x1` label, offset by one
@@ -386,7 +386,7 @@ pub fn audit_read(
         cap_addr: audit_cap,
         msg_info: MessageInfo::new_const(3, 0, 0),
         msg_regs: [opcode.to_u64(), index, chunk, 0],
-        syscall_id: SyscallId::AuditRead,
+        operation: OperationId::AuditRead,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.value())
@@ -491,7 +491,7 @@ pub fn audit_drain(audit_cap: CPtr, count: u64) -> KernelResult<u64> {
         cap_addr: audit_cap,
         msg_info: MessageInfo::new_const(1, 0, 0),
         msg_regs: [count, 0, 0, 0],
-        syscall_id: SyscallId::AuditDrain,
+        operation: OperationId::AuditDrain,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.value())
@@ -517,7 +517,7 @@ pub fn audit_read_raw(
         cap_addr: audit_cap,
         msg_info: MessageInfo::new_const(3, 0, 0),
         msg_regs: [opcode.to_u64(), index, chunk, 0],
-        syscall_id: SyscallId::AuditRead,
+        operation: OperationId::AuditRead,
         reply_cap: CPtr::NULL,
     })
 }
@@ -723,11 +723,11 @@ mod tests {
     fn read_and_drain_require_different_rights() {
         use sele4n_types::AccessRight;
         assert_eq!(
-            SyscallId::AuditRead.required_right(),
+            OperationId::AuditRead.required_right(),
             Some(AccessRight::Read)
         );
         assert_eq!(
-            SyscallId::AuditDrain.required_right(),
+            OperationId::AuditDrain.required_right(),
             Some(AccessRight::Write)
         );
     }

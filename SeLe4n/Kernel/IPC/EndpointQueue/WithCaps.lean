@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.DualQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 import SeLe4n.Kernel.IPC.Operations.CapTransfer
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
@@ -182,7 +182,7 @@ theorem replyTransferCaps_of_inert (pre : SystemState) (replier caller : SeLe4n.
 
 /-- M-D01: Extended send with capability transfer.
 
-- Sends via `endpointSendDual`.
+- Sends via `endpointSend`.
 - If a receiver was waiting (immediate rendezvous): resolves the capabilities
   the sender's frame asks to transfer (`sendCapRequest`, under its capability's
   grant right) in its CSpace now, and transfers them to the receiver
@@ -193,14 +193,14 @@ theorem replyTransferCaps_of_inert (pre : SystemState) (replier caller : SeLe4n.
   capability addresses then.
 
 Returns the transfer summary (empty when nothing is transferred). -/
-noncomputable def endpointSendDualWithCaps
+noncomputable def endpointSendWithCaps
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel CapTransferSummary :=
   fun st =>
     let req := sendCapRequest st endpointId sender payload
     let recv? := (st.getEndpoint? endpointId).bind (·.recvHead)
     let target? := recv?.bind (receiverCapTarget? st)
-    match endpointSendDual endpointId sender payload st with
+    match endpointSend endpointId sender payload st with
     | .error e => .error e
     | .ok ((), st') =>
         match req with
@@ -217,13 +217,13 @@ side is read from the pre-state (`receiveTransferCaps`).
 
 When no sender is waiting (receiver enqueues), no transfer occurs — the
 receiver will get capabilities when a sender later arrives via
-`endpointSendDualWithCaps`. -/
-noncomputable def endpointReceiveDualWithCaps
+`endpointSendWithCaps`. -/
+noncomputable def endpointReceiveWithCaps
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) : Kernel (SeLe4n.ThreadId × CapTransferSummary) :=
   fun st =>
     -- PR #873 round 8: **did this receive dequeue anything?** Read before the
-    -- transition, exactly as `endpointSendDualWithCaps` reads its receiver
+    -- transition, exactly as `endpointSendWithCaps` reads its receiver
     -- before the send: the blocking branch returns the receiver's own id, so
     -- only a rendezvous may transfer anything.
     let rendezvous := (receiveRendezvousSender? st endpointId).isSome
@@ -231,7 +231,7 @@ noncomputable def endpointReceiveDualWithCaps
     -- same pre-state (its registers and grant right), with the receiver's side.
     let req := receiveCapRequest st endpointId
     let target? := receiverCapTarget? st receiver
-    match endpointReceiveDual endpointId receiver replyId st with
+    match endpointReceive endpointId receiver replyId st with
     | .error e => .error e
     | .ok (senderId, st') =>
         if !rendezvous then .ok ((senderId, { results := #[] }), st') else
@@ -242,22 +242,22 @@ noncomputable def endpointReceiveDualWithCaps
 /-- **M-D01 (PR #873 round 8): a receive that dequeued nothing transfers
 nothing.**
 
-`endpointReceiveDual`'s blocking branch returns the receiver's own id and leaves
+`endpointReceive`'s blocking branch returns the receiver's own id and leaves
 `pendingMessage` untouched, so deciding by that field alone re-transferred a
 message the receiver had been holding since a previous receive — an extra copy
 of authority installed with no sender. The gate is the endpoint's pre-state send
 queue, which is what the bare transition itself branches on. -/
-theorem endpointReceiveDualWithCaps_blocked_installs_nothing
+theorem endpointReceiveWithCaps_blocked_installs_nothing
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st st' : SystemState) (senderId : SeLe4n.ThreadId)
     (hBlocked : receiveRendezvousSender? st endpointId = none)
-    (hRecv : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
-    endpointReceiveDualWithCaps endpointId receiver replyId st
+    (hRecv : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
+    endpointReceiveWithCaps endpointId receiver replyId st
       = .ok ((senderId, { results := #[] }), st') := by
-  simp [endpointReceiveDualWithCaps, hRecv, hBlocked]
+  simp [endpointReceiveWithCaps, hRecv, hBlocked]
 
 /-- M-D01: Extended call with capability transfer. Same structure as
-`endpointSendDualWithCaps` but using `endpointCall` as the base operation. -/
+`endpointSendWithCaps` but using `endpointCall` as the base operation. -/
 noncomputable def endpointCallWithCaps
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel CapTransferSummary :=
@@ -322,15 +322,15 @@ theorem receiveTransferCaps_objBindingWords
 /-- **WS-RR RR7.8**: the CNode a send's transfer writes is the one its lock
 footprint names: when the pre-state names a destination, the transfer writes
 nothing but that CNode (up to derivation metadata). -/
-theorem endpointSendDualWithCaps_writes_destination
+theorem endpointSendWithCaps_writes_destination
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st stMid st' : SystemState) (summary : CapTransferSummary) (oid : SeLe4n.ObjId)
-    (hSend : endpointSendDual endpointId sender payload st = .ok ((), stMid))
+    (hSend : endpointSend endpointId sender payload st = .ok ((), stMid))
     (hObjInv : stMid.objects.invExt)
-    (hStep : endpointSendDualWithCaps endpointId sender payload st = .ok (summary, st'))
+    (hStep : endpointSendWithCaps endpointId sender payload st = .ok (summary, st'))
     (hNe : rendezvousCapsDestination? st endpointId sender payload ≠ some oid) :
     SystemState.objectAgreesOffDerivationMetadataAt st' stMid oid := by
-  unfold endpointSendDualWithCaps at hStep
+  unfold endpointSendWithCaps at hStep
   simp only [hSend] at hStep
   cases hReq : sendCapRequest st endpointId sender payload with
   | none =>
@@ -350,7 +350,7 @@ theorem endpointSendDualWithCaps_writes_destination
           receiverCapSlot?]
         rw [hD]; simp [hO]
 
-/-- **WS-RR RR7.8**: the call's twin of `endpointSendDualWithCaps_writes_destination`. -/
+/-- **WS-RR RR7.8**: the call's twin of `endpointSendWithCaps_writes_destination`. -/
 theorem endpointCallWithCaps_writes_destination
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (st stMid st' : SystemState) (summary : CapTransferSummary) (oid : SeLe4n.ObjId)
@@ -380,17 +380,17 @@ theorem endpointCallWithCaps_writes_destination
         rw [hD]; simp [hO]
 
 /-- WS-ZA ZA4.7: **a WithCaps send is its send and then one transfer**: a
-successful `endpointSendDualWithCaps` is the base send followed by
+successful `endpointSendWithCaps` is the base send followed by
 `receiveTransferCaps` of the sender's request at the receiver's side read from
 the pre-state. -/
-theorem endpointSendDualWithCaps_transfer_of
+theorem endpointSendWithCaps_transfer_of
     {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId} {payload : SendPayload}
     {st stMid st' : SystemState} {summary : CapTransferSummary}
-    (hSend : endpointSendDual endpointId sender payload st = .ok ((), stMid))
-    (hStep : endpointSendDualWithCaps endpointId sender payload st = .ok (summary, st')) :
+    (hSend : endpointSend endpointId sender payload st = .ok ((), stMid))
+    (hStep : endpointSendWithCaps endpointId sender payload st = .ok (summary, st')) :
     ∃ target?, receiveTransferCaps (sendCapRequest st endpointId sender payload) endpointId
       target? stMid = .ok (summary, st') := by
-  unfold endpointSendDualWithCaps at hStep
+  unfold endpointSendWithCaps at hStep
   simp only [hSend] at hStep
   cases hReq : sendCapRequest st endpointId sender payload with
   | none =>
@@ -402,7 +402,7 @@ theorem endpointSendDualWithCaps_transfer_of
     · exact ⟨_, hStep⟩
     · cases hStep
 
-/-- WS-ZA ZA4.7: the call's twin of `endpointSendDualWithCaps_transfer_of`. -/
+/-- WS-ZA ZA4.7: the call's twin of `endpointSendWithCaps_transfer_of`. -/
 theorem endpointCallWithCaps_transfer_of
     {endpointId : SeLe4n.ObjId} {caller : SeLe4n.ThreadId} {payload : SendPayload}
     {st stMid st' : SystemState} {summary : CapTransferSummary}

@@ -11,7 +11,7 @@ import SeLe4n.Kernel.Architecture.RoutedRegisterDecode
 WS-ZA ZA4.7.  A receive that finds a sender blocked on the endpoint pops it off
 the send queue, makes it ready, wakes it on its home core, and hands the
 receiver the message the sender kept in its registers
-(`endpointReceiveDualOnCore`).  When every write stays in its slot
+(`endpointReceiveOnCore`).  When every write stays in its slot
 (`receiveTakesInPlace`), those writes are the in-place pop (`storePopHead`)
 and two TCB writes (`receiveTake_inPlace`); the delivered frame is read
 straight from the sender's saved registers (`performReceiveDelivered`).
@@ -51,7 +51,7 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveTakesInPlace st endpointId receiver s sTcb = true) :
-    endpointReceiveDualOnCore endpointId receiver replyId core st =
+    endpointReceiveOnCore endpointId receiver replyId core st =
       ((wakeThread ((storePopHead st endpointId s).updateTcb s
           receiverReady) s core).1.updateTcb receiver
           (callReceiverTcb (blockedSenderMessage
@@ -76,7 +76,7 @@ theorem receiveTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (ep :
     rcases hFr.other _ hNeER with e | ⟨_, t', _, h2, _⟩
     · exact ⟨rt, e.trans hRo⟩
     · exact ⟨t', h2⟩
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hPop]
   rw [ite_eq_right (by revert hNC; cases sTcb.ipcState <;> simp)]
   have hM2 : storeTcbIpcStateAndMessage (storePopHead st endpointId s) s
@@ -255,13 +255,13 @@ one (`callDonatesNothing`). -/
 
 /-- **A receive that succeeds on a waiting sender found it a thread**: the pop
 of the send queue's head looks its TCB up, so a head naming no thread refuses. -/
-theorem receiveDual_ok_senderTcb {st S : SystemState} {endpointId : SeLe4n.ObjId}
+theorem endpointReceive_ok_senderTcb {st S : SystemState} {endpointId : SeLe4n.ObjId}
     {ep : Endpoint} {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
     {core : CoreId} {s d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)}
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendHead = some s)
-    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    (h : endpointReceiveOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     ∃ t, st.getTcb? s = some t ∧ s.isReserved = false := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   simp only [hE, hH] at h
   split at h
   · simp at h
@@ -279,12 +279,12 @@ theorem receiveDual_ok_senderTcb {st S : SystemState} {endpointId : SeLe4n.ObjId
     · intro _; rfl
 
 /-- **A receive on no endpoint refuses**. -/
-theorem receiveDual_ok_endpoint {st S : SystemState} {endpointId : SeLe4n.ObjId}
+theorem endpointReceive_ok_endpoint {st S : SystemState} {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
     {core : CoreId} {d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)}
-    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    (h : endpointReceiveOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     ∃ ep, st.getEndpoint? endpointId = some ep := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   split at h
   · exact ⟨_, by assumption⟩
   · split at h <;> simp at h
@@ -301,14 +301,14 @@ theorem receiveTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId} {ep :
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendHead = some s)
     (hT : st.getTcb? s = some sTcb)
     (hNC : senderNotCaller sTcb = true)
-    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    (h : endpointReceiveOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     let P := storePopHead st endpointId s
     let W := wakeThread (P.updateTcb s receiverReady) s core
     d = s ∧ sgi = W.2 ∧
       S = W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb)) ∧
       (∃ t, lookupTcb P s = some t) ∧ (∃ rt, lookupTcb W.1 receiver = some rt) := by
   intro P W
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   rw [hE] at h
   simp only [hH] at h
   split at h
@@ -537,7 +537,7 @@ theorem receiveTake_delivered_of_message (st : SystemState) (endpointId : SeLe4n
     let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       mi.length sTcb.ipcBadgeView
-    endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
+    endpointReceiveOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
       applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
@@ -638,7 +638,7 @@ theorem receiveTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId) (ep
     let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       mi.length sTcb.ipcBadgeView
-    endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
         (S4, .ok (s, { results := #[] }, W.2)) ∧
       applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
@@ -658,7 +658,7 @@ theorem receiveTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId) (ep
     rw [hSnd]
     simp only [(SystemState.getTcb?_eq_some_iff _ _ _).mpr hT]
     exact (blockedSender_of_routedSend st s sTcb capAddr mi hR hF).1
-  unfold endpointReceiveDualWithCapsOnCore
+  unfold endpointReceiveWithCapsOnCore
   rw [hTake]
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
   rfl
@@ -676,7 +676,7 @@ theorem receiveTake_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjI
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
     (hS : BlockedSenderShort st endpointId s sTcb len)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       len sTcb.ipcBadgeView
@@ -695,7 +695,7 @@ theorem receiveTake_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.ObjI
     rw [hSnd]
     simp only [hTs]
     exact hS.1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -784,11 +784,11 @@ theorem receiveTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
-    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
+    (hD : endpointReceiveOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
     let P := storePopHead st endpointId s
     let W := wakeThread (P.updateTcb s receiverReady) s core
     let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
-    endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
+    endpointReceiveOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
       rendezvousDequeuedCall S4 s = false ∧ ∃ rt, W.1.getTcb? receiver = some rt := by
   intro P W S4
   have hEp : st.getEndpoint? endpointId = some ep :=
@@ -842,7 +842,7 @@ theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : 
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
-    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
+    (hD : endpointReceiveOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0)))
     (hMsg : blockedSenderMessage (storePopHead st endpointId s) s sTcb =
       { registers := Architecture.regMessageBody SeLe4n.arm64DefaultLayout
           sTcb.registerContext len,
@@ -852,7 +852,7 @@ theorem receiveTake_delivered_of_message_ok (st S0 : SystemState) (endpointId : 
     let S4 := W.1.updateTcb receiver (callReceiverTcb (blockedSenderMessage P s sTcb))
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       len sTcb.ipcBadgeView
-    endpointReceiveDualOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
+    endpointReceiveOnCore endpointId receiver replyId core st = (S4, .ok (s, W.2)) ∧
       applyReceiveRendezvousDonation S4 receiver s = .ok S4 ∧
       Architecture.stageDeliveredMessage S4
           receiver 0 =
@@ -958,11 +958,11 @@ theorem receiveCallTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.ObjId}
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendHead = some s)
     (hT : st.getTcb? s = some sTcb)
     (hNC : callerLinksReply sTcb true = true)
-    (h : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S, .ok (d, sgi))) :
+    (h : endpointReceiveOnCore endpointId receiver (some rid) core st = (S, .ok (d, sgi))) :
     d = s ∧ sgi = none ∧ S = receiveCallTakeState st endpointId s sTcb receiver rid ∧
       (∃ t, lookupTcb (storePopHead st endpointId s) s = some t) ∧
       receiver.isReserved = false ∧ receiver ≠ s := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   rw [hE] at h
   simp only [hH] at h
   split at h
@@ -1091,9 +1091,9 @@ theorem receiveCallTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n.ObjId
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksReply sTcb true = true)
-    (hD : endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0))) :
+    (hD : endpointReceiveOnCore endpointId receiver (some rid) core st = (S0, .ok (d0, sgi0))) :
     let S4 := receiveCallTakeState st endpointId s sTcb receiver rid
-    endpointReceiveDualOnCore endpointId receiver (some rid) core st = (S4, .ok (s, none)) ∧
+    endpointReceiveOnCore endpointId receiver (some rid) core st = (S4, .ok (s, none)) ∧
       (S4.getTcb? s).map TCB.ipcState = some (.blockedOnReply endpointId) ∧
       (S4.getTcb? s).map TCB.schedContextBinding = (st.getTcb? s).map TCB.schedContextBinding ∧
       (S4.getTcb? receiver).map TCB.schedContextBinding =
@@ -1124,7 +1124,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallTakesReplyInPlace st endpointId receiver s sTcb rid = true) :
-    endpointReceiveDualOnCore endpointId receiver (some rid) core st =
+    endpointReceiveOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid, .ok (s, none)) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
         some (.blockedOnReply endpointId) ∧
@@ -1200,7 +1200,7 @@ theorem receiveCallTake_inPlace_facts (st : SystemState) (endpointId : SeLe4n.Ob
       .ok ((storePopHead st endpointId s).updateTcb s
         (callCallerTcb endpointId)) :=
     modifyTcb_eq_updateTcb (callCallerTcb endpointId) hSRes hFr.head_tcb (storeLeavesIndexAndTypes_of_getTcb? hFr.head_tcb)
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   simp only [hEp, hH, hPop]
   rw [ite_eq_left (by revert hCall; cases sTcb.ipcState <;> simp)]
   rw [ite_eq_left (by revert hCall; cases sTcb.ipcState <;> simp)]
@@ -1373,7 +1373,7 @@ theorem receiveCallTake_inPlace (st : SystemState) (endpointId : SeLe4n.ObjId) (
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallTakesReplyInPlace st endpointId receiver s sTcb rid = true) :
-    endpointReceiveDualOnCore endpointId receiver (some rid) core st =
+    endpointReceiveOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid, .ok (s, none)) ∧
       ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? s).map TCB.ipcState =
         some (.blockedOnReply endpointId) ∧
@@ -1421,12 +1421,12 @@ theorem receiveCallNoLinkTake_ok_eq {st S : SystemState} {endpointId : SeLe4n.Ob
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.sendHead = some s)
     (hT : st.getTcb? s = some sTcb)
     (hNC : callerLinksNoReply sTcb replyId.isSome = true)
-    (h : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    (h : endpointReceiveOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     d = s ∧ sgi = none ∧ S = receiveCallNoLinkTakeState st endpointId s sTcb receiver ∧
       (∃ t, lookupTcb (storePopHead st endpointId s) s = some t) ∧
       (∃ rt, lookupTcb (((storePopHead st endpointId s).updateTcb s
         receiverReady).updateTcb s (TCB.inactiveAfterCall true)) receiver = some rt) := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   rw [hE] at h
   simp only [hH] at h
   split at h

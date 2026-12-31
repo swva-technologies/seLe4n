@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: MIT
-//! Syscall identifier enumeration — 1:1 mapping from `SeLe4n.Model.SyscallId`.
+//! Syscall identifier enumeration — 1:1 mapping from `SeLe4n.Model.OperationId`.
 //!
 //! Lean source: `SeLe4n/Model/Object/Types.lean` lines 601–710.
 
 use crate::rights::AccessRight;
 
-/// Syscall identifier. 53 variants matching the Lean `SyscallId` inductive.
+/// Syscall identifier. 53 variants matching the Lean `OperationId` inductive.
 ///
 /// The `toNat` encoding from Lean is reflected in the `#[repr(u64)]` discriminants.
 /// Numbers 8, the retired in-place `lifecycleRetype`, 34, the retired
 /// `tcbSetFaultHandler`, and 37, the retired untyped reset, are reserved: no
 /// variant carries them and they are never reassigned (see
-/// [`SyscallId::RETIRED`]).
+/// [`OperationId::RETIRED`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u64)]
-pub enum SyscallId {
+pub enum OperationId {
     // IPC
     Send = 0,
     Receive = 1,
@@ -69,7 +69,7 @@ pub enum SyscallId {
     Declassify = 30,
     // Audit-trail access (WS-SM SM9.A.6).  Two syscalls rather than one with a
     // mode operand, so authority stays per-operation: `required_right` is keyed
-    // on the `SyscallId`, and a monitoring deployment can therefore hand out a
+    // on the `OperationId`, and a monitoring deployment can therefore hand out a
     // read-only audit capability that provably cannot drain.
     //
     // Both are gated first on the capability *targeting* the audit trail
@@ -248,7 +248,7 @@ pub enum SyscallId {
     TcbCopyRegisters = 62,
 }
 
-impl SyscallId {
+impl OperationId {
     /// Total number of modeled syscalls (variants).
     pub const COUNT: usize = 57;
 
@@ -268,7 +268,7 @@ impl SyscallId {
     pub const RETIRED: [u64; 6] = [8, 11, 12, 13, 34, 37];
 
     /// Convert from a raw `u64` value. Returns `None` for out-of-range.
-    /// Lean: `SyscallId.ofNat?`
+    /// Lean: `OperationId.ofNat?`
     pub const fn from_u64(v: u64) -> Option<Self> {
         match v {
             0 => Some(Self::Send),
@@ -332,7 +332,7 @@ impl SyscallId {
         }
     }
 
-    /// Convert to raw `u64`. Lean: `SyscallId.toNat`.
+    /// Convert to raw `u64`. Lean: `OperationId.toNat`.
     #[inline]
     pub const fn to_u64(self) -> u64 {
         self as u64
@@ -342,7 +342,7 @@ impl SyscallId {
     /// of the type it takes (seL4's `invocation_label`, aarch64 with MCS and
     /// SMP; the model-only operations after seL4's last, 56).  `None` for the
     /// operations the capability's type selects (the IPC operations) and the
-    /// yield.  Lean: `SyscallId.label?`.
+    /// yield.  Lean: `OperationId.label?`.
     pub const fn label(self) -> Option<u64> {
         match self {
             Self::UntypedRetype => Some(1),
@@ -422,7 +422,7 @@ impl SyscallId {
 
     /// **The right the invoked capability must carry**, or `None` where seL4
     /// asks none (the capability's type is the authority, or the operation
-    /// invokes no capability).  Lean: `syscallRequiredRight`, entry for entry.
+    /// invokes no capability).  Lean: `operationRequiredRight`, entry for entry.
     pub const fn required_right(self) -> Option<AccessRight> {
         match self {
             Self::Send | Self::Call | Self::Reply => Some(AccessRight::Write),
@@ -607,36 +607,36 @@ mod tests {
     #[test]
     fn from_u64_roundtrip() {
         let mut variants = 0;
-        for i in 0..SyscallId::ENCODING_BOUND {
-            if SyscallId::RETIRED.contains(&i) {
-                assert!(SyscallId::from_u64(i).is_none());
+        for i in 0..OperationId::ENCODING_BOUND {
+            if OperationId::RETIRED.contains(&i) {
+                assert!(OperationId::from_u64(i).is_none());
                 continue;
             }
-            let sid = SyscallId::from_u64(i).unwrap();
+            let sid = OperationId::from_u64(i).unwrap();
             assert_eq!(sid.to_u64(), i);
             variants += 1;
         }
-        assert_eq!(variants, SyscallId::COUNT);
+        assert_eq!(variants, OperationId::COUNT);
     }
 
     #[test]
     fn from_u64_out_of_range() {
-        assert!(SyscallId::from_u64(SyscallId::ENCODING_BOUND).is_none());
-        assert!(SyscallId::from_u64(255).is_none());
+        assert!(OperationId::from_u64(OperationId::ENCODING_BOUND).is_none());
+        assert!(OperationId::from_u64(255).is_none());
     }
 
     #[test]
     fn retired_lifecycle_retype_number_is_reserved() {
-        assert_eq!(SyscallId::RETIRED, [8, 11, 12, 13, 34, 37]);
-        assert!(SyscallId::from_u64(8).is_none());
+        assert_eq!(OperationId::RETIRED, [8, 11, 12, 13, 34, 37]);
+        assert!(OperationId::from_u64(8).is_none());
     }
 
     #[test]
     fn injective() {
         // All variants produce distinct values
-        let mut seen = [false; SyscallId::ENCODING_BOUND as usize];
-        for i in 0..SyscallId::ENCODING_BOUND {
-            let Some(sid) = SyscallId::from_u64(i) else {
+        let mut seen = [false; OperationId::ENCODING_BOUND as usize];
+        for i in 0..OperationId::ENCODING_BOUND {
+            let Some(sid) = OperationId::from_u64(i) else {
                 continue;
             };
             let idx = sid.to_u64() as usize;
@@ -647,28 +647,34 @@ mod tests {
 
     #[test]
     fn required_right_ipc() {
-        assert_eq!(SyscallId::Send.required_right(), Some(AccessRight::Write));
-        assert_eq!(SyscallId::Receive.required_right(), Some(AccessRight::Read));
-        assert_eq!(SyscallId::Call.required_right(), Some(AccessRight::Write));
-        assert_eq!(SyscallId::Reply.required_right(), Some(AccessRight::Write));
+        assert_eq!(OperationId::Send.required_right(), Some(AccessRight::Write));
+        assert_eq!(
+            OperationId::Receive.required_right(),
+            Some(AccessRight::Read)
+        );
+        assert_eq!(OperationId::Call.required_right(), Some(AccessRight::Write));
+        assert_eq!(
+            OperationId::Reply.required_right(),
+            Some(AccessRight::Write)
+        );
     }
 
     #[test]
     fn required_right_cspace() {
         assert_eq!(
-            SyscallId::CSpaceMint.required_right(),
+            OperationId::CSpaceMint.required_right(),
             Some(AccessRight::Grant)
         );
         assert_eq!(
-            SyscallId::CSpaceCopy.required_right(),
+            OperationId::CSpaceCopy.required_right(),
             Some(AccessRight::Grant)
         );
         assert_eq!(
-            SyscallId::CSpaceMove.required_right(),
+            OperationId::CSpaceMove.required_right(),
             Some(AccessRight::Grant)
         );
         assert_eq!(
-            SyscallId::CSpaceDelete.required_right(),
+            OperationId::CSpaceDelete.required_right(),
             Some(AccessRight::Write)
         );
     }
@@ -678,17 +684,17 @@ mod tests {
         // seL4 reads a frame capability's rights as the mapping's, not as a
         // gate; its cache maintenance asks none either (WS-SX SX77.1).
         for sid in [
-            SyscallId::VSpaceMap,
-            SyscallId::VSpaceUnmap,
-            SyscallId::VSpaceUnifyInstruction,
-            SyscallId::VSpaceCleanData,
-            SyscallId::VSpaceInvalidateData,
-            SyscallId::VSpaceCleanInvalidateData,
-            SyscallId::PageCleanData,
-            SyscallId::PageInvalidateData,
-            SyscallId::PageCleanInvalidateData,
-            SyscallId::PageUnifyInstruction,
-            SyscallId::PageGetAddress,
+            OperationId::VSpaceMap,
+            OperationId::VSpaceUnmap,
+            OperationId::VSpaceUnifyInstruction,
+            OperationId::VSpaceCleanData,
+            OperationId::VSpaceInvalidateData,
+            OperationId::VSpaceCleanInvalidateData,
+            OperationId::PageCleanData,
+            OperationId::PageInvalidateData,
+            OperationId::PageCleanInvalidateData,
+            OperationId::PageUnifyInstruction,
+            OperationId::PageGetAddress,
         ] {
             assert_eq!(sid.required_right(), None);
         }
@@ -698,32 +704,32 @@ mod tests {
     fn cache_maintenance_discriminants_and_labels() {
         // WS-SX SX77.1: appended at 51-58, each at seL4's invocation label.
         for (sid, n, label) in [
-            (SyscallId::VSpaceCleanData, 51, 39),
-            (SyscallId::VSpaceInvalidateData, 52, 40),
-            (SyscallId::VSpaceCleanInvalidateData, 53, 41),
-            (SyscallId::PageCleanData, 54, 48),
-            (SyscallId::PageInvalidateData, 55, 49),
-            (SyscallId::PageCleanInvalidateData, 56, 50),
-            (SyscallId::PageUnifyInstruction, 57, 51),
-            (SyscallId::PageGetAddress, 58, 52),
+            (OperationId::VSpaceCleanData, 51, 39),
+            (OperationId::VSpaceInvalidateData, 52, 40),
+            (OperationId::VSpaceCleanInvalidateData, 53, 41),
+            (OperationId::PageCleanData, 54, 48),
+            (OperationId::PageInvalidateData, 55, 49),
+            (OperationId::PageCleanInvalidateData, 56, 50),
+            (OperationId::PageUnifyInstruction, 57, 51),
+            (OperationId::PageGetAddress, 58, 52),
         ] {
             assert_eq!(sid.to_u64(), n);
-            assert_eq!(SyscallId::from_u64(n), Some(sid));
+            assert_eq!(OperationId::from_u64(n), Some(sid));
             assert_eq!(sid.label(), Some(label));
         }
-        assert_eq!(SyscallId::VSpaceUnifyInstruction.label(), Some(42));
+        assert_eq!(OperationId::VSpaceUnifyInstruction.label(), Some(42));
     }
 
     #[test]
     fn register_operations_discriminants_labels_and_rights() {
         // WS-SX SX74.1: appended at 60-62, at seL4's labels 2-4.
         for (sid, n, label, right) in [
-            (SyscallId::TcbReadRegisters, 60, 2, AccessRight::Read),
-            (SyscallId::TcbWriteRegisters, 61, 3, AccessRight::Write),
-            (SyscallId::TcbCopyRegisters, 62, 4, AccessRight::Write),
+            (OperationId::TcbReadRegisters, 60, 2, AccessRight::Read),
+            (OperationId::TcbWriteRegisters, 61, 3, AccessRight::Write),
+            (OperationId::TcbCopyRegisters, 62, 4, AccessRight::Write),
         ] {
             assert_eq!(sid.to_u64(), n);
-            assert_eq!(SyscallId::from_u64(n), Some(sid));
+            assert_eq!(OperationId::from_u64(n), Some(sid));
             assert_eq!(sid.label(), Some(label));
             assert_eq!(sid.required_right(), Some(right));
         }
@@ -732,11 +738,11 @@ mod tests {
     #[test]
     fn required_right_notification() {
         assert_eq!(
-            SyscallId::NotificationSignal.required_right(),
+            OperationId::NotificationSignal.required_right(),
             Some(AccessRight::Write)
         );
         assert_eq!(
-            SyscallId::NotificationWait.required_right(),
+            OperationId::NotificationWait.required_right(),
             Some(AccessRight::Read)
         );
     }
@@ -744,7 +750,7 @@ mod tests {
     #[test]
     fn required_right_reply_recv() {
         assert_eq!(
-            SyscallId::ReplyRecv.required_right(),
+            OperationId::ReplyRecv.required_right(),
             Some(AccessRight::Read)
         );
     }
@@ -752,62 +758,62 @@ mod tests {
     #[test]
     fn required_right_sched_context() {
         assert_eq!(
-            SyscallId::SchedContextConfigure.required_right(),
+            OperationId::SchedContextConfigure.required_right(),
             Some(AccessRight::Write)
         );
         // seL4's `SchedContext_Bind` asks no right of the capability.
-        assert_eq!(SyscallId::SchedContextBind.required_right(), None);
+        assert_eq!(OperationId::SchedContextBind.required_right(), None);
         assert_eq!(
-            SyscallId::SchedContextUnbind.required_right(),
+            OperationId::SchedContextUnbind.required_right(),
             Some(AccessRight::Write)
         );
     }
 
     #[test]
     fn sched_context_discriminants() {
-        assert_eq!(SyscallId::SchedContextConfigure.to_u64(), 17);
-        assert_eq!(SyscallId::SchedContextBind.to_u64(), 18);
-        assert_eq!(SyscallId::SchedContextUnbind.to_u64(), 19);
+        assert_eq!(OperationId::SchedContextConfigure.to_u64(), 17);
+        assert_eq!(OperationId::SchedContextBind.to_u64(), 18);
+        assert_eq!(OperationId::SchedContextUnbind.to_u64(), 19);
     }
 
     #[test]
     fn tcb_lifecycle_discriminants() {
-        assert_eq!(SyscallId::TcbSuspend.to_u64(), 20);
-        assert_eq!(SyscallId::TcbResume.to_u64(), 21);
+        assert_eq!(OperationId::TcbSuspend.to_u64(), 20);
+        assert_eq!(OperationId::TcbResume.to_u64(), 21);
     }
 
     #[test]
     fn tcb_priority_discriminants() {
-        assert_eq!(SyscallId::TcbSetPriority.to_u64(), 22);
-        assert_eq!(SyscallId::TcbSetMCPriority.to_u64(), 23);
+        assert_eq!(OperationId::TcbSetPriority.to_u64(), 22);
+        assert_eq!(OperationId::TcbSetMCPriority.to_u64(), 23);
     }
 
     #[test]
     fn tcb_ipc_buffer_discriminant() {
-        assert_eq!(SyscallId::TcbSetIPCBuffer.to_u64(), 24);
+        assert_eq!(OperationId::TcbSetIPCBuffer.to_u64(), 24);
     }
 
     #[test]
     fn tcb_affinity_discriminant() {
         // WS-SM SM5.H.4: CPU-affinity configuration
-        assert_eq!(SyscallId::TcbSetAffinity.to_u64(), 25);
+        assert_eq!(OperationId::TcbSetAffinity.to_u64(), 25);
     }
 
     #[test]
     fn retired_tcb_set_fault_handler_number_is_reserved() {
         // WS-SX SX6.5: the fault endpoint is TcbSetSpace's extra capability 0.
-        assert!(SyscallId::RETIRED.contains(&34));
-        assert!(SyscallId::from_u64(34).is_none());
+        assert!(OperationId::RETIRED.contains(&34));
+        assert!(OperationId::from_u64(34).is_none());
     }
 
     #[test]
     fn cspace_revoke_discriminant() {
         // WS-RR RR8.16 (`v0.35.190`): `seL4_CNode_Revoke`, appended so every
         // earlier discriminant is unchanged.
-        assert_eq!(SyscallId::CspaceRevoke.to_u64(), 35);
-        assert_eq!(SyscallId::from_u64(35), Some(SyscallId::CspaceRevoke));
+        assert_eq!(OperationId::CspaceRevoke.to_u64(), 35);
+        assert_eq!(OperationId::from_u64(35), Some(OperationId::CspaceRevoke));
         assert_eq!(
-            SyscallId::CspaceRevoke.required_right(),
+            OperationId::CspaceRevoke.required_right(),
             Some(AccessRight::Write)
         );
     }
@@ -816,103 +822,106 @@ mod tests {
     fn untyped_retype_discriminant() {
         // WS-BP BP7.1 (`v0.36.5`): `seL4_Untyped_Retype`, appended so every
         // earlier discriminant is unchanged.
-        assert_eq!(SyscallId::UntypedRetype.to_u64(), 36);
-        assert_eq!(SyscallId::from_u64(36), Some(SyscallId::UntypedRetype));
+        assert_eq!(OperationId::UntypedRetype.to_u64(), 36);
+        assert_eq!(OperationId::from_u64(36), Some(OperationId::UntypedRetype));
         // seL4 asks no right of an untyped capability.
-        assert_eq!(SyscallId::UntypedRetype.required_right(), None);
+        assert_eq!(OperationId::UntypedRetype.required_right(), None);
     }
 
     #[test]
     fn retired_reset_discriminant() {
         // WS-SX SX7.1: 37, the untyped reset, is retired (seL4 resets inside
         // Untyped_Retype); every other discriminant is unchanged.
-        assert_eq!(SyscallId::from_u64(37), None);
-        assert_eq!(SyscallId::from_u64(38), Some(SyscallId::TcbSetSpace));
-        assert_eq!(SyscallId::from_u64(39), Some(SyscallId::PageTableMap));
-        assert_eq!(SyscallId::from_u64(40), Some(SyscallId::PageTableUnmap));
+        assert_eq!(OperationId::from_u64(37), None);
+        assert_eq!(OperationId::from_u64(38), Some(OperationId::TcbSetSpace));
+        assert_eq!(OperationId::from_u64(39), Some(OperationId::PageTableMap));
+        assert_eq!(OperationId::from_u64(40), Some(OperationId::PageTableUnmap));
         // WS-ZA ZA4.3: the yield, appended the same way.
-        assert_eq!(SyscallId::from_u64(41), Some(SyscallId::Yield));
+        assert_eq!(OperationId::from_u64(41), Some(OperationId::Yield));
         // WS-ZA ZA6.9: the Consumed invocation, appended the same way.
         assert_eq!(
-            SyscallId::from_u64(42),
-            Some(SyscallId::SchedContextConsumed)
+            OperationId::from_u64(42),
+            Some(OperationId::SchedContextConsumed)
         );
         // WS-ZA ZA6.29: the yieldTo invocation, appended the same way.
         assert_eq!(
-            SyscallId::from_u64(43),
-            Some(SyscallId::SchedContextYieldTo)
+            OperationId::from_u64(43),
+            Some(OperationId::SchedContextYieldTo)
         );
         // WS-ZA ZA6.32: the interrupt acknowledge, appended the same way.
-        assert_eq!(SyscallId::from_u64(44), Some(SyscallId::IrqHandlerAck));
+        assert_eq!(OperationId::from_u64(44), Some(OperationId::IrqHandlerAck));
         assert_eq!(
-            SyscallId::IrqHandlerAck.required_right(),
+            OperationId::IrqHandlerAck.required_right(),
             Some(AccessRight::Write)
         );
         // WS-ZA ZA6.32: the handler issue, bind and unbind, appended the same way.
-        assert_eq!(SyscallId::from_u64(45), Some(SyscallId::IrqControlGet));
+        assert_eq!(OperationId::from_u64(45), Some(OperationId::IrqControlGet));
         assert_eq!(
-            SyscallId::from_u64(46),
-            Some(SyscallId::IrqHandlerSetNotification)
+            OperationId::from_u64(46),
+            Some(OperationId::IrqHandlerSetNotification)
         );
-        assert_eq!(SyscallId::from_u64(47), Some(SyscallId::IrqHandlerClear));
+        assert_eq!(
+            OperationId::from_u64(47),
+            Some(OperationId::IrqHandlerClear)
+        );
         for sid in [
-            SyscallId::IrqControlGet,
-            SyscallId::IrqHandlerSetNotification,
-            SyscallId::IrqHandlerClear,
+            OperationId::IrqControlGet,
+            OperationId::IrqHandlerSetNotification,
+            OperationId::IrqHandlerClear,
         ] {
             assert_eq!(sid.required_right(), Some(AccessRight::Write));
         }
         // WS-SX SX8.3: the unbind-object invocation, appended the same way.
         assert_eq!(
-            SyscallId::from_u64(48),
-            Some(SyscallId::SchedContextUnbindObject)
+            OperationId::from_u64(48),
+            Some(OperationId::SchedContextUnbindObject)
         );
         assert_eq!(
-            SyscallId::SchedContextUnbindObject.required_right(),
+            OperationId::SchedContextUnbindObject.required_right(),
             Some(AccessRight::Write)
         );
-        assert_eq!(SyscallId::SchedContextUnbindObject.label(), Some(36));
+        assert_eq!(OperationId::SchedContextUnbindObject.label(), Some(36));
         // WS-SX SX53.2 part 3: the pool assign, appended the same way.
-        assert_eq!(SyscallId::from_u64(49), Some(SyscallId::AsidPoolAssign));
+        assert_eq!(OperationId::from_u64(49), Some(OperationId::AsidPoolAssign));
         assert_eq!(
-            SyscallId::AsidPoolAssign.required_right(),
+            OperationId::AsidPoolAssign.required_right(),
             Some(AccessRight::Write)
         );
-        assert_eq!(SyscallId::AsidPoolAssign.label(), Some(54));
+        assert_eq!(OperationId::AsidPoolAssign.label(), Some(54));
         // WS-SX SX53.2 part 6: the MakePool, appended the same way.
         assert_eq!(
-            SyscallId::from_u64(50),
-            Some(SyscallId::AsidControlMakePool)
+            OperationId::from_u64(50),
+            Some(OperationId::AsidControlMakePool)
         );
         assert_eq!(
-            SyscallId::AsidControlMakePool.required_right(),
+            OperationId::AsidControlMakePool.required_right(),
             Some(AccessRight::Write)
         );
-        assert_eq!(SyscallId::AsidControlMakePool.label(), Some(53));
+        assert_eq!(OperationId::AsidControlMakePool.label(), Some(53));
         // WS-SX SX68.1: the timeout-endpoint invocation, appended the same way.
         assert_eq!(
-            SyscallId::from_u64(59),
-            Some(SyscallId::TcbSetTimeoutEndpoint)
+            OperationId::from_u64(59),
+            Some(OperationId::TcbSetTimeoutEndpoint)
         );
         assert_eq!(
-            SyscallId::TcbSetTimeoutEndpoint.required_right(),
+            OperationId::TcbSetTimeoutEndpoint.required_right(),
             Some(AccessRight::Write)
         );
-        assert_eq!(SyscallId::TcbSetTimeoutEndpoint.label(), Some(9));
-        assert_eq!(SyscallId::from_u64(63), None);
-        assert_eq!(SyscallId::COUNT, 57);
-        assert_eq!(SyscallId::ENCODING_BOUND, 63);
+        assert_eq!(OperationId::TcbSetTimeoutEndpoint.label(), Some(9));
+        assert_eq!(OperationId::from_u64(63), None);
+        assert_eq!(OperationId::COUNT, 57);
+        assert_eq!(OperationId::ENCODING_BOUND, 63);
     }
 
     #[test]
     fn required_right_tcb_lifecycle() {
         // D1: Suspend/Resume require Write (API.lean:387-388)
         assert_eq!(
-            SyscallId::TcbSuspend.required_right(),
+            OperationId::TcbSuspend.required_right(),
             Some(AccessRight::Write)
         );
         assert_eq!(
-            SyscallId::TcbResume.required_right(),
+            OperationId::TcbResume.required_right(),
             Some(AccessRight::Write)
         );
     }
@@ -921,11 +930,11 @@ mod tests {
     fn required_right_tcb_priority() {
         // D2: Priority management requires Write (API.lean:389-390)
         assert_eq!(
-            SyscallId::TcbSetPriority.required_right(),
+            OperationId::TcbSetPriority.required_right(),
             Some(AccessRight::Write)
         );
         assert_eq!(
-            SyscallId::TcbSetMCPriority.required_right(),
+            OperationId::TcbSetMCPriority.required_right(),
             Some(AccessRight::Write)
         );
     }
@@ -934,7 +943,7 @@ mod tests {
     fn required_right_tcb_ipc_buffer() {
         // D3: IPC buffer configuration requires Write (API.lean:391)
         assert_eq!(
-            SyscallId::TcbSetIPCBuffer.required_right(),
+            OperationId::TcbSetIPCBuffer.required_right(),
             Some(AccessRight::Write)
         );
     }
@@ -943,7 +952,7 @@ mod tests {
     fn required_right_tcb_affinity() {
         // WS-SM SM5.H.4: CPU-affinity configuration requires Write
         assert_eq!(
-            SyscallId::TcbSetAffinity.required_right(),
+            OperationId::TcbSetAffinity.required_right(),
             Some(AccessRight::Write)
         );
     }

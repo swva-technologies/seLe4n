@@ -101,7 +101,7 @@ open SeLe4n.Testing
 #check @endpointCallWithCapsOnCore
 #check @endpointCallCrossCoreDispatch
 #check @endpointCallCrossCoreDispatchChecked
-#check @endpointReceiveDualOnCore
+#check @endpointReceiveOnCore
 #check @endpointReplyOnCore
 #check @endpointReplyRecvOnCore
 #check @endpointReplyCrossCoreDispatch
@@ -150,8 +150,8 @@ open SeLe4n.Testing
 #check @endpointReplyOnCore_atomic_under_lockSet
 #check @endpointReplyRecv_lockSet_correct
 -- SM6.D.2: the six IPC operations preserve every core's bundle view (production):
-#check @endpointSendDual_preserves_ipcInvariantFull_perCore
-#check @endpointReceiveDual_preserves_ipcInvariantFull_perCore
+#check @endpointSend_preserves_ipcInvariantFull_perCore
+#check @endpointReceive_preserves_ipcInvariantFull_perCore
 #check @endpointCall_preserves_ipcInvariantFull_perCore
 #check @endpointReply_preserves_ipcInvariantFull_perCore
 #check @endpointReplyRecv_preserves_ipcInvariantFull_perCore
@@ -1450,7 +1450,7 @@ private def apiWrongKindCap : Capability :=
 private def apiCallDecoded (capSlot : Nat) : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat capSlot,
     msgInfo := { length := 0, extraCaps := 0, label := 0 },
-    syscallId := .call, msgRegs := #[] }
+    operation := .call, msgRegs := #[] }
 
 private def stApi (slots : List (SeLe4n.Slot × Capability)) : SystemState :=
   (BootstrapBuilder.empty
@@ -1498,7 +1498,7 @@ private def runLiveApiChecks : IO Unit := do
   -- NO CAP (empty slot 0): the CSpace lookup fails closed.
   assertBool "live .call with no cap at the CPtr fails with invalidCapability"
     (match apiDispatch [] 0 with | .error (.invalidCapability 0) => true | _ => false)
-  -- READ-ONLY cap (no `.write`): the authority gate rejects (syscallRequiredRight .call = .write),
+  -- READ-ONLY cap (no `.write`): the authority gate rejects (operationRequiredRight .call = .write),
   -- with seL4's answer for an endpoint cap without CanSend, InvalidCapability.
   assertBool "live .call with a read-only endpoint cap fails with invalidCapability"
     (match apiDispatch [(SeLe4n.Slot.ofNat 0, apiEpCapRO)] 0 with
@@ -1741,8 +1741,8 @@ private def payloadLabel (st : SystemState) (tid : SeLe4n.ThreadId) : String :=
   | none => "absent"
 
 /-- The deterministic 4-core IPC trace — each line is COMPUTED from the live
-`endpointReceiveDualOnCore` / `endpointCallOnCore` / `handleRescheduleSgiOnCore`
-/ `endpointReplyOnCore` / `endpointSendDual` decisions on the fixture, so an
+`endpointReceiveOnCore` / `endpointCallOnCore` / `handleRescheduleSgiOnCore`
+/ `endpointReplyOnCore` / `endpointSend` decisions on the fixture, so an
 IPC-logic regression diverges the golden fixture. Every line carries the
 `[smp-ipc-4core]` prefix (the fixture extraction key). -/
 private def ipcFourCoreTraceLines : List String :=
@@ -3657,7 +3657,7 @@ pop bare: `boundThread` moved to the owner and the reservation's replenishments
 stayed on the receiver's home core, so `replenishQueueAffinityConsistent_smp` was
 false on a state three ordinary operations reach.  What the theorems now say
 (`cleanupPreReceiveDonationMigrated_preserves_replenishQueueAffinityConsistent_smp`,
-`endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp`) is that
+`endpointReceiveOnCore_preserves_replenishQueueAffinityConsistent_smp`) is that
 the migrated return preserves the invariant; what no theorem states is that the
 invariant is *falsifiable* by the bare pop on a reachable state — which is the
 whole content of the defect, and this section's subject.

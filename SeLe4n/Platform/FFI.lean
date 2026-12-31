@@ -693,7 +693,7 @@ opaque ffiSwitchToThread : (tid : UInt64) → (coreId : UInt64) → BaseIO UInt6
 The discriminants 0..54 mirror `rust/sele4n-types/src/error.rs` exactly.
 A regression that adds a Lean variant without updating the Rust enum (or
 vice versa) is caught by `tests/SyscallDispatchSuite.lean`'s round-trip
-check (`KernelError.toUInt32` ∘ `SyscallId.toNat` matches the documented
+check (`KernelError.toUInt32` ∘ `OperationId.toNat` matches the documented
 table in `rust/sele4n-types/src/error.rs`).
 
 Discriminant 17 (`notImplemented`) is the historical "stub" return; per
@@ -2038,7 +2038,7 @@ the witnessed lookup around `rewriteObject`, so the spill rewrites the one TCB
 the seam resolved and touches no bookkeeping, and is the identity on a miss. -/
 noncomputable def writeFfiRegistersToTcb
     (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64) : SystemState :=
   st.updateTcb tid fun tcb =>
     let layout := SeLe4n.arm64DefaultLayout
@@ -2053,13 +2053,13 @@ noncomputable def writeFfiRegistersToTcb
     let rf := writeReg rf ⟨5⟩                  x5
     -- x6 → replyReg (= ⟨6⟩), seL4-MCS `replyRegister`.
     let rf := writeReg rf layout.replyReg      x6
-    let rf := writeReg rf layout.syscallNumReg (Syscall.wordOfNumber syscallId)
+    let rf := writeReg rf layout.syscallNumReg (Syscall.wordOfNumber syscallNum)
     { tcb with registerContext := rf }
 
 /-- WS-ZA: the argument spill as a TCB update — `writeFfiRegistersToTcb`'s
 function, named so its compiled form can apply it without calling the
 definition it replaces. -/
-def ffiRegisterSpill (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (tcb : TCB) : TCB :=
+def ffiRegisterSpill (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (tcb : TCB) : TCB :=
   let layout := SeLe4n.arm64DefaultLayout
   let rf := tcb.registerContext
   let rf := writeReg rf layout.capPtrReg     x0
@@ -2069,26 +2069,26 @@ def ffiRegisterSpill (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (tcb :
   let rf := writeReg rf ⟨4⟩                  x4
   let rf := writeReg rf ⟨5⟩                  x5
   let rf := writeReg rf layout.replyReg      x6
-  let rf := writeReg rf layout.syscallNumReg (Syscall.wordOfNumber syscallId)
+  let rf := writeReg rf layout.syscallNumReg (Syscall.wordOfNumber syscallNum)
   { tcb with registerContext := rf }
 
 theorem writeFfiRegistersToTcb_eq_updateTcb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) :
-    writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6 =
-      st.updateTcb tid (ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6) := rfl
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) :
+    writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6 =
+      st.updateTcb tid (ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6) := rfl
 
 /-- WS-ZA: the register file already holds the spill — `x0`–`x5`, the reply
 register `x6` and the syscall's word in `x7` (seL4's negated number, WS-SX
 SX7.2), read by field. -/
-@[inline] def ffiRegistersHeld (rf : SeLe4n.RegisterFile) (syscallId : UInt32)
+@[inline] def ffiRegistersHeld (rf : SeLe4n.RegisterFile) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64) : Bool :=
   rf.x0 == x0 && rf.x1 == x1 && rf.x2 == x2 && rf.x3 == x3 && rf.x4 == x4 &&
-    rf.x5 == x5 && rf.x6 == x6 && rf.x7 == Syscall.wordOfNumber syscallId
+    rf.x5 == x5 && rf.x6 == x6 && rf.x7 == Syscall.wordOfNumber syscallNum
 
 /-- A spill the context already holds leaves the TCB as it is. -/
-theorem ffiRegisterSpill_of_held (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64)
-    (tcb : TCB) (h : ffiRegistersHeld tcb.registerContext syscallId x0 x1 x2 x3 x4 x5 x6 = true) :
-    ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6 tcb = tcb := by
+theorem ffiRegisterSpill_of_held (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64)
+    (tcb : TCB) (h : ffiRegistersHeld tcb.registerContext syscallNum x0 x1 x2 x3 x4 x5 x6 = true) :
+    ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6 tcb = tcb := by
   simp only [ffiRegistersHeld, Bool.and_eq_true, beq_iff_eq] at h
   obtain ⟨⟨⟨⟨⟨⟨⟨h0, h1⟩, h2⟩, h3⟩, h4⟩, h5⟩, h6⟩, h7⟩ := h
   have hw : ∀ (rf : SeLe4n.RegisterFile) (r : RegName) (v : UInt64),
@@ -2108,16 +2108,16 @@ specifies rewrites a present key with its own value, the identity at any load):
 no register file is copied and no slot rewritten.  Otherwise the spill runs as
 specified. -/
 def writeFfiRegistersToTcbImpl (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) : SystemState :=
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) : SystemState :=
   match st.getTcb? tid with
   | some t =>
-    if ffiRegistersHeld t.registerContext syscallId x0 x1 x2 x3 x4 x5 x6 then st
-    else st.updateTcb tid (ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6)
-  | none => st.updateTcb tid (ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6)
+    if ffiRegistersHeld t.registerContext syscallNum x0 x1 x2 x3 x4 x5 x6 then st
+    else st.updateTcb tid (ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6)
+  | none => st.updateTcb tid (ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6)
 
 @[csimp] theorem writeFfiRegistersToTcb_eq_impl :
     @writeFfiRegistersToTcb = @writeFfiRegistersToTcbImpl := by
-  funext st tid syscallId x0 x1 x2 x3 x4 x5 x6
+  funext st tid syscallNum x0 x1 x2 x3 x4 x5 x6
   rw [writeFfiRegistersToTcb_eq_updateTcb]
   unfold writeFfiRegistersToTcbImpl
   split
@@ -2138,11 +2138,11 @@ fill.  The syscall entry's save puts the trapped frame in the caller's context
 and the entry hands the spill that frame's own words, so this is the spill at
 the entry (`syscallEntrySpill_getTcb?`). -/
 theorem writeFfiRegistersToTcb_getTcb?_of_held (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt)
     (hHeld : ∀ tcb, st.getTcb? tid = some tcb →
-      ffiRegistersHeld tcb.registerContext syscallId x0 x1 x2 x3 x4 x5 x6 = true)
+      ffiRegistersHeld tcb.registerContext syscallNum x0 x1 x2 x3 x4 x5 x6 = true)
     (t : SeLe4n.ThreadId) :
-    (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).getTcb? t = st.getTcb? t := by
+    (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).getTcb? t = st.getTcb? t := by
   rw [writeFfiRegistersToTcb_eq_updateTcb]
   by_cases hk : tid.toObjId = t.toObjId
   · have hSame : ∀ s : SystemState, s.getTcb? t = s.getTcb? tid := fun s => by
@@ -2156,8 +2156,8 @@ theorem writeFfiRegistersToTcb_getTcb?_of_held (st : SystemState) (tid : SeLe4n.
 
 /-- The spill writes no machine state: the register banks are the input's. -/
 theorem writeFfiRegistersToTcb_machine (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) :
-    (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).machine = st.machine :=
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) :
+    (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).machine = st.machine :=
   SystemState.updateTcb_machine st tid _
 
 /-- WS-RC R2.B.1 helper: Read the syscall return value from a thread's
@@ -2217,7 +2217,7 @@ theorem readReturnValue_eq_readReturnFrame_x0
 decided from the caller's **post-state** (plan §3.5 — outcome is
 state-dependent, not id-dependent): a caller the syscall left with no reply has
 no frame (`.blocks`); an answered caller's frame is composed per
-`syscallReturnShape` — constructed for `.unit` shapes, read from the staged
+`operationReturnShape` — constructed for `.unit` shapes, read from the staged
 registers for value shapes (§3.3's shape-driven read).
 
 **Who is answered is seL4's `handleInvocation` test**: the reply is written
@@ -2231,7 +2231,7 @@ no frame, nothing is staged into their saved context, and the core resumes
 whichever thread the committed state runs on it, or the idle loop
 (`Architecture.restoreTargetOnCore`).  An unresolvable syscall id fails closed
 to the unit frame. -/
-noncomputable def syscallReturnOutcome (syscallId : UInt32) (st : SystemState)
+noncomputable def syscallReturnOutcome (opCode : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Architecture.SyscallOutcome :=
   let withheld :=
     match st.getTcb? tid with
@@ -2241,7 +2241,7 @@ noncomputable def syscallReturnOutcome (syscallId : UInt32) (st : SystemState)
     .blocks
   else
     let shape :=
-      ((SyscallId.ofNat? syscallId.toNat).map Architecture.syscallReturnShape).getD .unit
+      ((OperationId.ofNat? opCode.toNat).map Architecture.operationReturnShape).getD .unit
     .returns (Architecture.frameForShape shape (Architecture.readReturnFrame st tid))
 
 /-! ### WS-RA RA.B.5a — an unanswered caller gets no frame (plan §10)
@@ -2253,7 +2253,7 @@ definition would break:
 
 * the decision is **state-dependent, not id-dependent** (§3.5): a `.send` that
   found a waiting receiver returns while a `.send` that parked does not, so
-  the characterisation is stated `∀ syscallId`;
+  the characterisation is stated `∀ opCode`;
 * it reads the caller's **whole run state**, not its IPC state alone: a caller
   left IPC-`.ready` but `Inactive` is answered nothing, as in seL4, so a frame
   never reaches a thread the model has taken off its core;
@@ -2266,23 +2266,23 @@ definition would break:
 raised by `syscallDispatchFromAbi`'s cap-fault arm, which never reaches the
 outcome composition (PR #887 review round 5). -/
 
-/-- The frame an *answered* caller gets: the shape `syscallReturnShape` assigns
+/-- The frame an *answered* caller gets: the shape `operationReturnShape` assigns
 the id, applied to the staged registers (`.unit` discards them, §3.3).  Named so
 the reductions below and their callers read one expression rather than three
 copies of it. -/
-noncomputable def syscallReturnOutcomeFrame (syscallId : UInt32) (st : SystemState)
+noncomputable def syscallReturnOutcomeFrame (opCode : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : Architecture.SyscallReturnFrame :=
   Architecture.frameForShape
-    (((SyscallId.ofNat? syscallId.toNat).map Architecture.syscallReturnShape).getD .unit)
+    (((OperationId.ofNat? opCode.toNat).map Architecture.operationReturnShape).getD .unit)
     (Architecture.readReturnFrame st tid)
 
 /-- The reduction at a resolvable caller — the shape every proof below rewrites
 with, so none of them has to unfold the `let`-bound `match`. -/
 theorem syscallReturnOutcome_of_getTcb?
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) :
-    syscallReturnOutcome syscallId st tid =
-      if tcb.isRunnable then .returns (syscallReturnOutcomeFrame syscallId st tid)
+    syscallReturnOutcome opCode st tid =
+      if tcb.isRunnable then .returns (syscallReturnOutcomeFrame opCode st tid)
       else .blocks := by
   unfold syscallReturnOutcome syscallReturnOutcomeFrame
   rw [hTcb]
@@ -2294,9 +2294,9 @@ theorem syscallReturnOutcome_of_getTcb?
 deleted): **no frame**.  There is no saved context left to take one, the thread
 is current on no core, and the core resumes the successor or the idle loop. -/
 theorem syscallReturnOutcome_of_getTcb?_none
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId)
     (hTcb : st.getTcb? tid = none) :
-    syscallReturnOutcome syscallId st tid = .blocks := by
+    syscallReturnOutcome opCode st tid = .blocks := by
   unfold syscallReturnOutcome
   rw [hTcb]
   rfl
@@ -2305,21 +2305,21 @@ theorem syscallReturnOutcome_of_getTcb?_none
 direction.**  A caller the dispatch left not runnable — blocked in IPC or
 suspended — gets `.blocks`, whatever syscall it issued. -/
 theorem syscallReturnOutcome_blocks_of_not_runnable
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) (hStop : tcb.isRunnable = false) :
-    syscallReturnOutcome syscallId st tid = .blocks := by
-  rw [syscallReturnOutcome_of_getTcb? syscallId st tid tcb hTcb, hStop]
+    syscallReturnOutcome opCode st tid = .blocks := by
+  rw [syscallReturnOutcome_of_getTcb? opCode st tid tcb hTcb, hStop]
   rfl
 
 /-- **…and the converse.**  A runnable caller is answered.  Stated as the
 `.returns` witness rather than as `≠ .blocks`, so it cannot be satisfied by a
 third outcome. -/
 theorem syscallReturnOutcome_returns_of_runnable
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) (hRun : tcb.isRunnable = true) :
-    syscallReturnOutcome syscallId st tid
-      = .returns (syscallReturnOutcomeFrame syscallId st tid) := by
-  rw [syscallReturnOutcome_of_getTcb? syscallId st tid tcb hTcb, hRun]
+    syscallReturnOutcome opCode st tid
+      = .returns (syscallReturnOutcomeFrame opCode st tid) := by
+  rw [syscallReturnOutcome_of_getTcb? opCode st tid tcb hTcb, hRun]
   rfl
 
 /-- **The characterisation, both directions at once.**  `.blocks` happens
@@ -2327,39 +2327,39 @@ exactly when the caller's **post-state** leaves it unanswered — no TCB, or a
 TCB that is not runnable — so neither the syscall id nor the staged registers
 enter the decision. -/
 theorem syscallReturnOutcome_blocks_iff
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) :
-    syscallReturnOutcome syscallId st tid = .blocks
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) :
+    syscallReturnOutcome opCode st tid = .blocks
       ↔ ∀ tcb : TCB, st.getTcb? tid = some tcb → tcb.isRunnable = false := by
   constructor
   · intro h tcb hTcb
     cases hR : tcb.isRunnable with
     | false => rfl
     | true =>
-        rw [syscallReturnOutcome_returns_of_runnable syscallId st tid tcb hTcb hR] at h
+        rw [syscallReturnOutcome_returns_of_runnable opCode st tid tcb hTcb hR] at h
         cases h
   · intro h
     cases hTcb : st.getTcb? tid with
-    | none => exact syscallReturnOutcome_of_getTcb?_none syscallId st tid hTcb
+    | none => exact syscallReturnOutcome_of_getTcb?_none opCode st tid hTcb
     | some tcb =>
-        exact syscallReturnOutcome_blocks_of_not_runnable syscallId st tid tcb hTcb (h tcb hTcb)
+        exact syscallReturnOutcome_blocks_of_not_runnable opCode st tid tcb hTcb (h tcb hTcb)
 
 /-- **An answered caller is runnable**: a `.returns` outcome names a caller
 with a TCB that is IPC-`.ready` and not `Inactive` (`TCB.Runnable`).  So a
 frame never reaches a thread the syscall blocked, suspended or destroyed — the
 caller seL4's `handleInvocation` leaves unanswered. -/
 theorem syscallReturnOutcome_returns_runnable
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : Architecture.SyscallReturnFrame)
-    (h : syscallReturnOutcome syscallId st tid = .returns f) :
+    (h : syscallReturnOutcome opCode st tid = .returns f) :
     ∃ tcb : TCB, st.getTcb? tid = some tcb ∧
       tcb.ipcState = .ready ∧ tcb.threadState ≠ .Inactive := by
   cases hTcb : st.getTcb? tid with
   | none =>
-      rw [syscallReturnOutcome_of_getTcb?_none syscallId st tid hTcb] at h; cases h
+      rw [syscallReturnOutcome_of_getTcb?_none opCode st tid hTcb] at h; cases h
   | some tcb =>
       cases hR : tcb.isRunnable with
       | false =>
-          rw [syscallReturnOutcome_blocks_of_not_runnable syscallId st tid tcb hTcb hR] at h
+          rw [syscallReturnOutcome_blocks_of_not_runnable opCode st tid tcb hTcb hR] at h
           cases h
       | true => exact ⟨tcb, rfl, (Architecture.isRunnable_eq_true_iff tcb).mp hR⟩
 
@@ -2367,12 +2367,12 @@ theorem syscallReturnOutcome_returns_runnable
 caller is handed **no frame**.  Not a zero frame and not a stale one — there is
 no `SyscallReturnFrame` the boundary hands back. -/
 theorem blockingArm_returns_no_frame
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (hTcb : st.getTcb? tid = some tcb) (hStop : tcb.isRunnable = false) :
     ∀ frame : Architecture.SyscallReturnFrame,
-      syscallReturnOutcome syscallId st tid ≠ .returns frame := by
+      syscallReturnOutcome opCode st tid ≠ .returns frame := by
   intro frame h
-  rw [syscallReturnOutcome_blocks_of_not_runnable syscallId st tid tcb hTcb hStop] at h
+  rw [syscallReturnOutcome_blocks_of_not_runnable opCode st tid tcb hTcb hStop] at h
   exact absurd h (by simp)
 
 /-- **The id-independence half, stated on its own** (§3.5): two *different*
@@ -2390,32 +2390,32 @@ same.  Stated by *varying the register context* and fixing everything else,
 which is the token-preserving mutation: a definition that read the registers on
 this arm keeps every identifier and fails this. -/
 theorem syscallReturnOutcome_blocked_ignores_staged_registers
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (frame : Architecture.SyscallReturnFrame)
     (hTcb : st.getTcb? tid = some tcb) (hStop : tcb.isRunnable = false)
     (hObjInv : st.objects.invExt) :
-    syscallReturnOutcome syscallId (Architecture.writeReturnFrameToTcb st tid frame) tid
-      = syscallReturnOutcome syscallId st tid := by
+    syscallReturnOutcome opCode (Architecture.writeReturnFrameToTcb st tid frame) tid
+      = syscallReturnOutcome opCode st tid := by
   have hTcb' : (Architecture.writeReturnFrameToTcb st tid frame).getTcb? tid
       = some (tcb.withReturnFrame frame) := by
     unfold Architecture.writeReturnFrameToTcb
     rw [SystemState.updateTcb_getTcb?_self st tid _ hObjInv, hTcb]
     rfl
-  rw [syscallReturnOutcome_blocks_of_not_runnable syscallId _ tid _ hTcb' hStop,
-      syscallReturnOutcome_blocks_of_not_runnable syscallId st tid tcb hTcb hStop]
+  rw [syscallReturnOutcome_blocks_of_not_runnable opCode _ tid _ hTcb' hStop,
+      syscallReturnOutcome_blocks_of_not_runnable opCode st tid tcb hTcb hStop]
 
 /-- **`.faulted` is outside this function's range.**  A seam fault is raised by
 `syscallDispatchFromAbi`'s cap-fault arm, which returns before the outcome is
 composed; a reader that sees `.faulted` therefore knows it came from there and
 not from an unanswered or returning caller. -/
 theorem syscallReturnOutcome_ne_faulted
-    (syscallId : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) :
-    syscallReturnOutcome syscallId st tid ≠ .faulted := by
+    (opCode : UInt32) (st : SystemState) (tid : SeLe4n.ThreadId) :
+    syscallReturnOutcome opCode st tid ≠ .faulted := by
   cases hTcb : st.getTcb? tid with
   | none =>
-      rw [syscallReturnOutcome_of_getTcb?_none syscallId st tid hTcb]; simp
+      rw [syscallReturnOutcome_of_getTcb?_none opCode st tid hTcb]; simp
   | some tcb =>
-      rw [syscallReturnOutcome_of_getTcb? syscallId st tid tcb hTcb]
+      rw [syscallReturnOutcome_of_getTcb? opCode st tid tcb hTcb]
       split <;> simp
 
 /-- **What a completed syscall writes into its caller's registers**, keyed on
@@ -2573,7 +2573,7 @@ declassification path — `syscallEntryChecked` rejects it with
 `.invalidSyscallNumber` before any transition runs.
 
 The subject's domain is resolved **here**, from the dispatch's own context, and
-stored: `(liftLegacyContext ctx).threadDomainOf tid` is definitionally the
+stored: `(liftLabelingContext ctx).threadDomainOf tid` is definitionally the
 domain the live declassification path assigns that subject, so a refusal and a
 success name the same subject the same way.  Recomputing it later is not
 available — `LabelingContext` is an argument to this function, not persistent
@@ -2581,9 +2581,9 @@ state (`refusalRecord_domain_is_seam_resolved_at_seam`). -/
 noncomputable def recordSyscallRefusal
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) : SystemState :=
-  match SyscallId.ofNat? syscallId.toNat with
+  match OperationId.ofNat? opCode.toNat with
   | none => st
   | some sid =>
       match refusalSeamClass sid with
@@ -2597,8 +2597,8 @@ noncomputable def recordSyscallRefusal
               recordRefusal st.declassificationRefusals
                 { originatingCore := executingCore
                   subject := tid
-                  subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-                  syscall := sid
+                  subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+                  operation := sid
                   reason := ke
                   requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                   refusedReceiver := none } }
@@ -2610,18 +2610,18 @@ the specification (`recordSyscallRefusal_eq_impl`). -/
 @[inline] def recordSyscallRefusalImpl
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) : SystemState :=
-  match SyscallId.ofNat? syscallId.toNat with
+  match OperationId.ofNat? opCode.toNat with
   | none => st
   | some sid =>
       match refusalSeamClass sid with
       | .exempt => st
       | .records =>
           -- The lifted context's thread domain, read without building the
-          -- lifted context (`liftLegacyContext` holds three closures).
+          -- lifted context (`liftLabelingContext` holds three closures).
           if ke.isInternal then st else
-          let domain := embedLegacyLabel (ctx.threadLabelOf tid)
+          let domain := embedSecurityLabel (ctx.threadLabelOf tid)
           { st with
             declassificationRefusals :=
               recordRefusalWords st.declassificationRefusals executingCore tid domain sid
@@ -2631,7 +2631,7 @@ the specification (`recordSyscallRefusal_eq_impl`). -/
 /-- The refused syscall recorded as words is the specification's record. -/
 @[csimp] theorem recordSyscallRefusal_eq_impl :
     @recordSyscallRefusal = @recordSyscallRefusalImpl := by
-  funext ctx executingCore syscallId tid ke x0 st
+  funext ctx executingCore opCode tid ke x0 st
   unfold recordSyscallRefusal recordSyscallRefusalImpl
   have hT : SeLe4n.CPtr.ofNat x0.toNat = SeLe4n.CPtr.ofWord x0 :=
     SeLe4n.CPtr.ofNat_toNat (SeLe4n.CPtr.ofWord x0)
@@ -2652,16 +2652,16 @@ the ledger's write, and the decode, in each. -/
 @[noinline] def recordSyscallRefusalW
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
     (x0 : UInt64) (st : SystemState) : SystemState :=
-  match SyscallId.ofNat? syscallId.toNat with
+  match OperationId.ofNat? opCode.toNat with
   | none => st
   | some sid =>
       match refusalSeamClass sid with
       | .exempt => st
       | .records =>
           if KernelError.kernelErrorAbiBound ≤ d then st else
-          let domain := embedLegacyLabel (ctx.threadLabelOf tid)
+          let domain := embedSecurityLabel (ctx.threadLabelOf tid)
           { st with
             declassificationRefusals :=
               recordRefusalWords st.declassificationRefusals executingCore tid domain sid
@@ -2672,11 +2672,11 @@ record** of the error those words are (`KernelError.ofPayloadWords_payloadWord`)
 neither the error nor the record is built. -/
 theorem recordSyscallRefusalW_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError)
     (x0 : UInt64) (st : SystemState) :
-    recordSyscallRefusalW ctx executingCore syscallId tid ke.toDiscriminant (ke.payloadWord 0)
+    recordSyscallRefusalW ctx executingCore opCode tid ke.toDiscriminant (ke.payloadWord 0)
         (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) x0 st =
-      recordSyscallRefusal ctx executingCore syscallId tid ke x0 st := by
+      recordSyscallRefusal ctx executingCore opCode tid ke x0 st := by
   rw [recordSyscallRefusal_eq_impl]
   unfold recordSyscallRefusalW recordSyscallRefusalImpl KernelError.isInternal
   split
@@ -2689,11 +2689,11 @@ theorem recordSyscallRefusalW_eq
 a declassification audit, not a general syscall-failure log. -/
 theorem recordSyscallRefusal_exempt
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
-    (st : SystemState) (sid : SyscallId)
-    (hDecode : SyscallId.ofNat? syscallId.toNat = some sid)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (st : SystemState) (sid : OperationId)
+    (hDecode : OperationId.ofNat? opCode.toNat = some sid)
     (hExempt : refusalSeamClass sid = .exempt) :
-    recordSyscallRefusal ctx executingCore syscallId tid ke x0 st = st := by
+    recordSyscallRefusal ctx executingCore opCode tid ke x0 st = st := by
   simp only [recordSyscallRefusal, hDecode, hExempt]
 
 /-- WS-SM SM9.B.9 (**fail-closed**): a syscall number the kernel cannot decode
@@ -2701,10 +2701,10 @@ records nothing.  There is no classification to consult, and no declassification
 was attempted — `syscallEntryChecked` rejects such a call outright. -/
 theorem recordSyscallRefusal_undecodable
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState)
-    (hDecode : SyscallId.ofNat? syscallId.toNat = none) :
-    recordSyscallRefusal ctx executingCore syscallId tid ke x0 st = st := by
+    (hDecode : OperationId.ofNat? opCode.toNat = none) :
+    recordSyscallRefusal ctx executingCore opCode tid ke x0 st = st := by
   unfold recordSyscallRefusal
   rw [hDecode]
 
@@ -2712,16 +2712,16 @@ theorem recordSyscallRefusal_undecodable
 slot, attributed — the positive half of the classification. -/
 theorem recordSyscallRefusal_records
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
-    (st : SystemState) (sid : SyscallId)
-    (hDecode : SyscallId.ofNat? syscallId.toNat = some sid)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (st : SystemState) (sid : OperationId)
+    (hDecode : OperationId.ofNat? opCode.toNat = some sid)
     (hRecords : refusalSeamClass sid = .records) (hNI : ke.isInternal = false) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).declassificationRefusals
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).declassificationRefusals
       = recordRefusal st.declassificationRefusals
           { originatingCore := executingCore
             subject := tid
-            subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-            syscall := sid
+            subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+            operation := sid
             reason := ke
             requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
             refusedReceiver := none } := by
@@ -2736,10 +2736,10 @@ object store, the scheduler, the machine, and in particular the audit trail —
 is carried through by construction. -/
 theorem recordSyscallRefusal_frame
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
     ∃ L : RefusalLedger,
-      recordSyscallRefusal ctx executingCore syscallId tid ke x0 st =
+      recordSyscallRefusal ctx executingCore opCode tid ke x0 st =
         { st with declassificationRefusals := L } := by
   unfold recordSyscallRefusal
   split
@@ -2766,13 +2766,13 @@ reasons (v0.32.151), which is why the write is routed through
 closed by `rfl`. -/
 theorem recordSyscallRefusal_preserves_proofLayerInvariantBundle
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState)
     (hInv : SeLe4n.Kernel.Architecture.proofLayerInvariantBundle st) :
     SeLe4n.Kernel.Architecture.proofLayerInvariantBundle
-      (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st) := by
+      (recordSyscallRefusal ctx executingCore opCode tid ke x0 st) := by
   obtain ⟨L, hEq⟩ :=
-    recordSyscallRefusal_frame ctx executingCore syscallId tid ke x0 st
+    recordSyscallRefusal_frame ctx executingCore opCode tid ke x0 st
   rw [hEq]
   exact SeLe4n.Kernel.Architecture.proofLayerInvariantBundle_setDeclassificationRefusals st L hInv
 
@@ -2780,9 +2780,9 @@ theorem recordSyscallRefusal_preserves_proofLayerInvariantBundle
 frame the "an error stages no return frame" statement rides. -/
 theorem recordSyscallRefusal_objects_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).objects = st.objects := by
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).objects = st.objects := by
   unfold recordSyscallRefusal
   split
   · rfl
@@ -2791,9 +2791,9 @@ theorem recordSyscallRefusal_objects_eq
 /-- A refusal write writes no ASID pool slot. -/
 @[simp] theorem recordSyscallRefusal_asidPools
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).asidPools = st.asidPools := by
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).asidPools = st.asidPools := by
   unfold recordSyscallRefusal
   split
   · rfl
@@ -2802,9 +2802,9 @@ theorem recordSyscallRefusal_objects_eq
 /-- WS-SM SM9.B.9: the scheduler is untouched by a refusal write. -/
 theorem recordSyscallRefusal_scheduler_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).scheduler = st.scheduler := by
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).scheduler = st.scheduler := by
   unfold recordSyscallRefusal
   split
   · rfl
@@ -2813,9 +2813,9 @@ theorem recordSyscallRefusal_scheduler_eq
 /-- WS-SM SM9.B.9: the machine is untouched by a refusal write. -/
 theorem recordSyscallRefusal_machine_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).machine = st.machine := by
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).machine = st.machine := by
   unfold recordSyscallRefusal
   split
   · rfl
@@ -2829,10 +2829,10 @@ exactly the one the argument spill left, which is what keeps WS-RA's RA.B.4
 contract ("an error stages nothing") true of the committed state. -/
 theorem recordSyscallRefusal_readReturnFrame_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) (t : SeLe4n.ThreadId) :
     Architecture.readReturnFrame
-        (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st) t
+        (recordSyscallRefusal ctx executingCore opCode tid ke x0 st) t
       = Architecture.readReturnFrame st t := by
   unfold Architecture.readReturnFrame SystemState.getTcb?
   rw [recordSyscallRefusal_objects_eq]
@@ -2848,29 +2848,29 @@ later reader can consult determines which domain the subject held when it was
 refused. -/
 theorem refusalRecord_domain_is_seam_resolved_at_seam
     (ctx₁ ctx₂ : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
-    (st : SystemState) (sid : SyscallId)
-    (hDecode : SyscallId.ofNat? syscallId.toNat = some sid)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (st : SystemState) (sid : OperationId)
+    (hDecode : OperationId.ofNat? opCode.toNat = some sid)
     (hRecords : refusalSeamClass sid = .records)
     (hNI : ke.isInternal = false)
     (hDiffer : ctx₁.threadLabelOf tid ≠ ctx₂.threadLabelOf tid)
     (r₁ r₂ : DeclassificationRefusal)
-    (hRec₁ : (recordSyscallRefusal ctx₁ executingCore syscallId tid ke x0 st).declassificationRefusals.recent.get
+    (hRec₁ : (recordSyscallRefusal ctx₁ executingCore opCode tid ke x0 st).declassificationRefusals.recent.get
       st.declassificationRefusals.nextSlot = some r₁)
-    (hRec₂ : (recordSyscallRefusal ctx₂ executingCore syscallId tid ke x0 st).declassificationRefusals.recent.get
+    (hRec₂ : (recordSyscallRefusal ctx₂ executingCore opCode tid ke x0 st).declassificationRefusals.recent.get
       st.declassificationRefusals.nextSlot = some r₂) :
     r₁.subjectDomain ≠ r₂.subjectDomain := by
-  rw [recordSyscallRefusal_records ctx₁ executingCore syscallId tid ke x0 st sid hDecode hRecords hNI,
+  rw [recordSyscallRefusal_records ctx₁ executingCore opCode tid ke x0 st sid hDecode hRecords hNI,
       recordRefusal_writes_selected_slot] at hRec₁
-  rw [recordSyscallRefusal_records ctx₂ executingCore syscallId tid ke x0 st sid hDecode hRecords hNI,
+  rw [recordSyscallRefusal_records ctx₂ executingCore opCode tid ke x0 st sid hDecode hRecords hNI,
       recordRefusal_writes_selected_slot] at hRec₂
   obtain rfl := Option.some.inj hRec₁
   obtain rfl := Option.some.inj hRec₂
   intro hEq
   apply hDiffer
-  have h : unembedLegacyDomain (embedLegacyLabel (ctx₁.threadLabelOf tid))
-      = unembedLegacyDomain (embedLegacyLabel (ctx₂.threadLabelOf tid)) :=
-    congrArg unembedLegacyDomain hEq
+  have h : unembedSecurityLabel (embedSecurityLabel (ctx₁.threadLabelOf tid))
+      = unembedSecurityLabel (embedSecurityLabel (ctx₂.threadLabelOf tid)) :=
+    congrArg unembedSecurityLabel hEq
   simpa using h
 
 /-- WS-SM SM9.B.10 (**the ledger congruence**): the recorded ledger depends on
@@ -2882,12 +2882,12 @@ refusal write a congruence for SM9.A.4a's observation relation — the §3.7
 obligation every writer of a readable structure owes. -/
 theorem recordSyscallRefusal_ledger_congr
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (s₁ s₂ : SystemState)
     (h : s₁.declassificationRefusals = s₂.declassificationRefusals) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 s₁).declassificationRefusals
-      = (recordSyscallRefusal ctx executingCore syscallId tid ke x0 s₂).declassificationRefusals := by
-  cases hD : SyscallId.ofNat? syscallId.toNat with
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 s₁).declassificationRefusals
+      = (recordSyscallRefusal ctx executingCore opCode tid ke x0 s₂).declassificationRefusals := by
+  cases hD : OperationId.ofNat? opCode.toNat with
   | none =>
       simp only [recordSyscallRefusal, hD]
       exact h
@@ -2902,8 +2902,8 @@ theorem recordSyscallRefusal_ledger_congr
               simp only [recordSyscallRefusal, hD, hC, hI, ite_true]
               exact h
           | false =>
-              rw [recordSyscallRefusal_records ctx executingCore syscallId tid ke x0 s₁ sid hD hC hI,
-                  recordSyscallRefusal_records ctx executingCore syscallId tid ke x0 s₂ sid hD hC hI,
+              rw [recordSyscallRefusal_records ctx executingCore opCode tid ke x0 s₁ sid hD hC hI,
+                  recordSyscallRefusal_records ctx executingCore opCode tid ke x0 s₂ sid hD hC hI,
                   h]
 
 /-- WS-SM SM9.B.9 (**the security theorem the plan names**): a refusal write
@@ -2917,11 +2917,11 @@ subsequent *authorized* declassification.  It cannot, because refusals go to a
 different structure. -/
 theorem refusalWrite_declassificationAuditLog_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) :
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).declassificationAuditLog
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).declassificationAuditLog
       = st.declassificationAuditLog ∧
-    (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).declassificationAuditEpoch
+    (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).declassificationAuditEpoch
       = st.declassificationAuditEpoch := by
   unfold recordSyscallRefusal
   split
@@ -2938,10 +2938,10 @@ capacity, so no volume of refused attempts can push an authorized downgrade
 into `.auditLogCapacityExceeded`. -/
 theorem refusalWrite_cannot_exhaust_trail
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
+    (opCode : UInt32) (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (st : SystemState) (e : DeclassificationEvent) :
     (recordDeclassificationChecked
-        (recordSyscallRefusal ctx executingCore syscallId tid ke x0 st).declassificationAudit
+        (recordSyscallRefusal ctx executingCore opCode tid ke x0 st).declassificationAudit
         e).isSome
       = (recordDeclassificationChecked st.declassificationAudit e).isSome := by
   unfold recordSyscallRefusal
@@ -2956,10 +2956,10 @@ syscall's word (seL4's negated number), and `SP_EL0` / `x30` cross with the roun
 the same nine registers the abort entry spills, so a capability fault's
 context is built from what the thread held at the `SVC`, never from the
 mirror's stale last-syscall contents. -/
-@[inline] def syscallWindow (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 : UInt64) :
+@[inline] def syscallWindow (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 : UInt64) :
     FaultRegisterWindow :=
   { x0 := x0, x1 := x1, x2 := x2, x3 := x3, x4 := x4, x5 := x5, x6 := x6,
-    x7 := Syscall.wordOfNumber syscallId, sp := spEl0, lr := x30 }
+    x7 := Syscall.wordOfNumber syscallNum, sp := spEl0, lr := x30 }
 
 /-- seL4's `FaultIP` on the syscall path: the `SVC` instruction itself, one
 instruction before the return address `ELR_EL1` holds, so a payload-free
@@ -2994,7 +2994,7 @@ ledger.  The one other `none` is the yield (WS-ZA ZA4.3), which looks up no
 capability: a refused yield (no current thread, a missing SchedContext) returns
 its error, and its unused capability-address register can never turn that
 refusal into a fault. -/
-def capFaultReceivePhase? : SyscallId → Option Bool
+def capFaultReceivePhase? : OperationId → Option Bool
   | .send                   => some false
   | .receive                => some true
   | .call                   => some false
@@ -3058,7 +3058,7 @@ syscall that looks up a capability returns its lookup failure exactly when the
 refusal seam records it, and the capability-free yield has none to deliver.
 A third recording syscall, or a fault arm given to a declassifying one or to
 the yield, fails here. -/
-theorem capFaultReceivePhase?_none_iff_records_or_capabilityFree (sid : SyscallId) :
+theorem capFaultReceivePhase?_none_iff_records_or_capabilityFree (sid : OperationId) :
     (capFaultReceivePhase? sid).isNone =
       (decide (refusalSeamClass sid = .records) || decide (sid = .yield)) := by
   cases sid <;> rfl
@@ -3068,7 +3068,7 @@ having refused the operation code `e`: seL4's `handleInvocation` finds the
 operand (`lookupCapAndSlot`) and looks the message's extra capabilities up
 (`lookupExtraCaps`) before `decodeInvocation` refuses the label, and a lookup
 that fails there is a capability fault in the send phase at the address
-whose lookup failed (`syscallOperandLookup` of a send), raised when it fails
+whose lookup failed (`operationOperandLookup` of a send), raised when it fails
 with the very error the entry returned.  Only a number that names a syscall
 looks anything up (one that names none is seL4's `UnknownSyscall`, which the
 HAL raises before the entry), and only under a labelling context the entry
@@ -3080,10 +3080,10 @@ noncomputable def unselectedLabelFault (ctx : LabelingContext) (layout : SeLe4n.
   | .invalidSyscallNumber =>
     if !isInsecureDefaultContext ctx &&
         Syscall.wordNames (SeLe4n.readRegWord tcb.registerContext layout.syscallNumReg) then
-      match syscallOperandLookup .send
+      match operationOperandLookup .send
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
             capAddr := SeLe4n.CPtr.ofWord (SeLe4n.readRegWord tcb.registerContext layout.capPtrReg),
-            requiredRight := syscallRequiredRight .send }
+            requiredRight := operationRequiredRight .send }
           (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext layout.msgInfoReg)) st with
       | .error (a, e') => if e' = ke then some (.capFault a.word false e'.capFaultLookup) else none
       | .ok _ => none
@@ -3095,7 +3095,7 @@ ran** (WS-SX SX4, SX6.1): the decode, the operand's resolution and, on a
 syscall that does not receive on its capability, its extra capabilities'
 lookups (seL4's `lookupExtraCaps`), on the state the entry was handed, `st`,
 which is where the entry ran them, the fault raised at the address whose
-lookup failed (`syscallOperandLookup`); the reply
+lookup failed (`operationOperandLookup`); the reply
 capability's lookup on the state the refusal hands back, `s`, from that state's
 own CSpace root, which is where the receive re-reads it once its busy reply's
 cancel is committed (`replyLookupRefusal`).  A refusal that writes nothing
@@ -3109,22 +3109,22 @@ noncomputable def syscallCapFaultAt (ctx : LabelingContext) (layout : SeLe4n.Sys
         st tid layout tcb.registerContext 32 with
     | .error e => unselectedLabelFault ctx layout st tid tcb e ke
     | .ok decoded =>
-      match capFaultReceivePhase? decoded.syscallId with
+      match capFaultReceivePhase? decoded.operation with
       | none => none
       | some inRecv =>
         let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
         let replyFault : Option Fault :=
           match receiveReplyFaults { gate with cspaceRootCap := callerCspaceRoot s tid }
               decoded s ke with
           | some (replyAddr, lf) => some (.capFault replyAddr.word true lf)
           | none => none
-        match syscallOperandLookup decoded.syscallId gate
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+        match operationOperandLookup decoded.operation gate
+            (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
         | .error (a, e) =>
             if replyRecvLooksUpAfterReply ctx decoded tid st then
-              match syscallOperandLookup decoded.syscallId gate
-                  (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s with
+              match operationOperandLookup decoded.operation gate
+                  (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) s with
               | .error (a', e') =>
                   if e' = ke then some (.capFault a'.word inRecv e'.capFaultLookup)
                   else replyFault
@@ -3144,7 +3144,7 @@ The decision re-runs the dispatcher's own prologue on the same state: decode
 the arguments from the spilled registers, build the gate
 `dispatchSyscallChecked` builds (the caller's CSpace root, the root's depth,
 the syscall's required right), and run the lookup a fault reads,
-`syscallOperandLookup`: the **resolution half** of the lookup,
+`operationOperandLookup`: the **resolution half** of the lookup,
 `syscallResolveCap`, and, on a syscall that receives on its capability, the
 capability's type and its right, as seL4's `handleRecv` checks them before it
 raises the fault, and on every other syscall the extra capabilities' lookups
@@ -3186,18 +3186,18 @@ noncomputable def syscallCapFaultOf (layout : SeLe4n.SyscallRegisterLayout) (st 
         st tid layout tcb.registerContext 32 with
     | .error _ => none
     | .ok decoded =>
-      match capFaultReceivePhase? decoded.syscallId with
+      match capFaultReceivePhase? decoded.operation with
       | none => none
       | some inRecv =>
         let gate : SyscallGate :=
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
         let replyFault : Option Fault :=
           match receiveReplyFaults { gate with cspaceRootCap := callerCspaceRoot st tid }
               decoded st ke with
           | some (replyAddr, lf) => some (.capFault replyAddr.word true lf)
           | none => none
-        match syscallOperandLookup decoded.syscallId gate
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+        match operationOperandLookup decoded.operation gate
+            (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
         | .error (a, e) =>
             if e = ke then some (.capFault a.word inRecv e.capFaultLookup)
             else replyFault
@@ -3260,14 +3260,14 @@ word, so no IPC-buffer word is read (`mergeOverflowWords_head`). -/
         layout tcb.registerContext 32 with
     | .error _ => miss
     | .ok decoded =>
-      match capFaultReceivePhase? decoded.syscallId with
+      match capFaultReceivePhase? decoded.operation with
       | none => miss
       | some inRecv =>
         let replyFault : α :=
           receiveReplyFaultsTcbW tcb decoded st d w0 w1 w2 w3 w4
             (fun addr _ _ _ _ => hit addr.word true) miss
-        syscallOperandLookupK decoded.syscallId tid tcb decoded.capAddr
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st
+        operationOperandLookupK decoded.operation tid tcb decoded.capAddr
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st
           (fun addr t a b c =>
             if KernelError.lookupRefusalMatches t a b c d w0 w1 w2 w3 w4 then
               hit addr.word inRecv
@@ -3298,14 +3298,14 @@ theorem receiveReplyFaultsTcbW_map {α β : Type} (f : α → β) (tcb : TCB)
       | ok ref => dsimp only; split <;> (try split) <;> rfl
   · rfl
 
-/-- `syscallOperandLookupK` commutes with any function of its answer. -/
-theorem syscallOperandLookupK_map {α β : Type} (f : α → β) (sid : SyscallId)
+/-- `operationOperandLookupK` commutes with any function of its answer. -/
+theorem operationOperandLookupK_map {α β : Type} (f : α → β) (sid : OperationId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState)
     (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onGate onOk : Unit → α) :
-    f (syscallOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk) =
-      syscallOperandLookupK sid tid tcb capAddr xc st (fun a t b c e => f (onFail a t b c e))
+    f (operationOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk) =
+      operationOperandLookupK sid tid tcb capAddr xc st (fun a t b c e => f (onFail a t b c e))
         (fun u => f (onGate u)) (fun u => f (onOk u)) := by
-  unfold syscallOperandLookupK
+  unfold operationOperandLookupK
   rw [lookupSlotK_eq, lookupSlotK_eq]
   cases lookupSlot tcb capAddr st with
   | error _ => rfl
@@ -3329,7 +3329,7 @@ theorem syscallCapFaultWith_map {α β : Type} (f : α → β) (layout : SeLe4n.
     · split
       · rfl
       · dsimp only
-        rw [syscallOperandLookupK_map f]
+        rw [operationOperandLookupK_map f]
         congr 1
         · funext a t b c e
           split
@@ -3383,7 +3383,7 @@ theorem syscallCapFaultOf_eq_with (layout : SeLe4n.SyscallRegisterLayout) (st : 
       obtain ⟨d, hd, hCap, hSid, hXc, hCan, hRep⟩ :
           ∃ d, (if decoded.msgInfo.length ≤ decoded.msgRegs.size then Except.ok decoded
               else SeLe4n.Kernel.Architecture.RegisterDecode.mergeOverflowWords st tid decoded) =
-              .ok d ∧ d.capAddr = decoded.capAddr ∧ d.syscallId = decoded.syscallId ∧
+              .ok d ∧ d.capAddr = decoded.capAddr ∧ d.operation = decoded.operation ∧
               d.msgInfo.extraCaps = decoded.msgInfo.extraCaps ∧ d.canReply = decoded.canReply ∧
               d.replyCPtr = decoded.replyCPtr := by
         split
@@ -3413,13 +3413,13 @@ theorem syscallCapFaultOf_eq_with (layout : SeLe4n.SyscallRegisterLayout) (st : 
             rfl
         let replyFault := fun (_ : Unit) =>
           match receiveReplyFaults ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-              syscallRequiredRight decoded.syscallId⟩ decoded st ke with
+              operationRequiredRight decoded.operation⟩ decoded st ke with
           | some (replyAddr, lf) => some (Fault.capFault replyAddr.word true lf)
           | none => none
-        rw [receiveReplyFaultsTcbW_eq tid tcb decoded.capAddr (syscallRequiredRight decoded.syscallId),
+        rw [receiveReplyFaultsTcbW_eq tid tcb decoded.capAddr (operationRequiredRight decoded.operation),
           ← hReply]
-        refine (syscallOperandLookupK_eq decoded.syscallId tid tcb decoded.capAddr
-          (syscallRequiredRight decoded.syscallId) _ st _ _ _
+        refine (operationOperandLookupK_eq decoded.operation tid tcb decoded.capAddr
+          (operationRequiredRight decoded.operation) _ st _ _ _
           (fun r => match r with
             | .error (a, e) =>
                 if e = ke then some (Fault.capFault a.word inRecv e.capFaultLookup)
@@ -3490,10 +3490,10 @@ theorem syscallCapFaultOf_match {β : Type} (layout : SeLe4n.SyscallRegisterLayo
 
 /-- An operand lookup refuses only with a failed lookup or an invalid
 capability, never an internal code. -/
-theorem syscallOperandLookup_error_not_internal {sid : SyscallId} {gate : SyscallGate} {xc : Nat}
+theorem operationOperandLookup_error_not_internal {sid : OperationId} {gate : SyscallGate} {xc : Nat}
     {st : SystemState} {a : SeLe4n.CPtr} {e : KernelError}
-    (h : syscallOperandLookup sid gate xc st = .error (a, e)) : e.isInternal = false := by
-  rcases syscallOperandLookup_error_cases sid gate xc st a e h with ⟨-, hR | rfl⟩ | ⟨f, rfl, -⟩
+    (h : operationOperandLookup sid gate xc st = .error (a, e)) : e.isInternal = false := by
+  rcases operationOperandLookup_error_cases sid gate xc st a e h with ⟨-, hR | rfl⟩ | ⟨f, rfl, -⟩
   · unfold syscallResolveCap at hR
     split at hR
     · cases hR; rfl
@@ -3526,7 +3526,7 @@ theorem unselectedLabelFault_internal (ctx : LabelingContext)
   · split
     · split
       · next a e' hL =>
-        have hE := syscallOperandLookup_error_not_internal hL
+        have hE := operationOperandLookup_error_not_internal hL
         have hNe : e' ≠ ke := fun h => by rw [h, hI] at hE; cases hE
         simp [hNe]
       · rfl
@@ -3546,12 +3546,12 @@ theorem syscallCapFaultAt_internal (ctx : LabelingContext) (layout : SeLe4n.Sysc
         rw [receiveReplyFaults_internal _ _ _ hI]
         split
         · next a e hL =>
-          have hE := syscallOperandLookup_error_not_internal hL
+          have hE := operationOperandLookup_error_not_internal hL
           have hNe : e ≠ ke := fun h => by rw [h, hI] at hE; cases hE
           split
           · split
             · next a' e' hL' =>
-              have hE' := syscallOperandLookup_error_not_internal hL'
+              have hE' := operationOperandLookup_error_not_internal hL'
               have hNe' : e' ≠ ke := fun h => by rw [h, hI] at hE'; cases hE'
               simp [hNe']
             · rfl
@@ -3572,7 +3572,7 @@ theorem syscallCapFaultOf_internal (layout : SeLe4n.SyscallRegisterLayout) (st :
         rw [receiveReplyFaults_internal _ _ _ hI]
         split
         · next a e hL =>
-          have hE := syscallOperandLookup_error_not_internal hL
+          have hE := operationOperandLookup_error_not_internal hL
           have hNe : e ≠ ke := fun h => by rw [h, hI] at hE; cases hE
           simp [hNe]
         · rfl
@@ -3610,14 +3610,14 @@ theorem syscallCapFaultAt_self (ctx : LabelingContext) (layout : SeLe4n.SyscallR
       · rfl
     | ok decoded =>
       dsimp only
-      cases capFaultReceivePhase? decoded.syscallId with
+      cases capFaultReceivePhase? decoded.operation with
       | none => rfl
       | some inRecv =>
         dsimp only
-        cases syscallOperandLookup decoded.syscallId
+        cases operationOperandLookup decoded.operation
             { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-              requiredRight := syscallRequiredRight decoded.syscallId }
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+              requiredRight := operationRequiredRight decoded.operation }
+            (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
         | ok _ => rfl
         | error p =>
           obtain ⟨a, e⟩ := p
@@ -3671,7 +3671,7 @@ theorem syscallCapFaultAt_none_of_no_fault_phase (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 = .ok decoded)
-    (hNot : capFaultReceivePhase? decoded.syscallId = none) :
+    (hNot : capFaultReceivePhase? decoded.operation = none) :
     syscallCapFaultAt ctx layout st s tid ke = none := by
   simp [syscallCapFaultAt, hTcb, hDec, hNot]
 
@@ -3686,22 +3686,22 @@ theorem syscallCapFaultAt_none_of_lookup_ok (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout tcb.registerContext)
         st tid layout tcb.registerContext 32 = .ok decoded)
-    (hIpc : capFaultReceivePhase? decoded.syscallId = some inRecv)
-    (hLookup : syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .ok ())
+    (hIpc : capFaultReceivePhase? decoded.operation = some inRecv)
+    (hLookup : operationOperandLookup decoded.operation
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st = .ok ())
     (hReply : receiveReplyFault?
-        { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+        { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
         decoded s = none) :
     syscallCapFaultAt ctx layout st s tid ke = none := by
   simp at hLookup
   simp [syscallCapFaultAt, receiveReplyFaults, hTcb, hDec, hIpc, hLookup, hReply]
 
 /-- The syscalls whose type and right the fault's lookup checks are the ones
-that fault in the receive phase: `syscallReceivesOnCap` and
+that fault in the receive phase: `operationReceivesOnCap` and
 `capFaultReceivePhase?` answer one question. -/
-theorem syscallReceivesOnCap_iff_receivePhase (sid : SyscallId) :
-    syscallReceivesOnCap sid = true ↔ capFaultReceivePhase? sid = some true := by
+theorem operationReceivesOnCap_iff_receivePhase (sid : OperationId) :
+    operationReceivesOnCap sid = true ↔ capFaultReceivePhase? sid = some true := by
   cases sid <;> decide
 
 /-- **The operation the spilled frame selects, as the seam reads it** (WS-SX
@@ -3709,27 +3709,27 @@ SX7.2): the seam takes seL4's syscall number, and the operation the
 refusal record and the return shape are keyed on is the one the selection
 answers for the caller's trapped registers on the spilled state
 (`selectedOperationCode`, the code the entry's own decode routes on);
-`SyscallId.encodingBound`, which names no operation, for a caller with no
+`OperationId.encodingBound`, which names no operation, for a caller with no
 TCB. -/
 @[inline] def seamOperationCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt32 :=
   match st.getTcb? tid with
   | some tcb =>
     (selectedOperationCode st tcb SeLe4n.arm64DefaultLayout tcb.registerContext).toUInt32
-  | none => SyscallId.encodingBound.toUInt32
+  | none => OperationId.encodingBound.toUInt32
 
 /-- **seL4's fault drop for a capability fault in phase `inRecv`** raised by
-the syscall numbered `syscallId`: dropped exactly when it is raised in the
+the syscall numbered `syscallNum`: dropped exactly when it is raised in the
 invoke phase of a non-blocking invocation (`handleInvocation` with
 `isBlocking = false`: `NBSend`, and the invoke phase of `ReplyRecv`,
 `NBSendRecv` and `NBSendWait`, `Syscall.dropsInvocationFault`); a
 receive-phase fault is always delivered (`handleRecv`). -/
-@[inline] def syscallDropsCapFault (syscallId : UInt32) (inRecv : Bool) : Bool :=
-  !inRecv && Syscall.numberDropsInvocationFault syscallId
+@[inline] def syscallDropsCapFault (syscallNum : UInt32) (inRecv : Bool) : Bool :=
+  !inRecv && Syscall.numberDropsInvocationFault syscallNum
 
 /-- `syscallDropsCapFault` on a fault the seam raised: a capability fault's
 phase is its `InRecvPhase` word; no other fault is dropped. -/
-@[inline] def syscallDropsFault (syscallId : UInt32) : Fault → Bool
-  | .capFault _ inRecv _ => syscallDropsCapFault syscallId inRecv
+@[inline] def syscallDropsFault (syscallNum : UInt32) : Fault → Bool
+  | .capFault _ inRecv _ => syscallDropsCapFault syscallNum inRecv
   | _ => false
 
 /-- **A dropped capability fault, recorded in the refusal ledger.**  seL4
@@ -3810,8 +3810,8 @@ theorem recordDroppedLookupW_eq (ctx : LabelingContext)
   | _ => simp [KernelError.toDiscriminant, KernelError.capFaultLookup, KernelError.payloadWord]
 
 /-- A receive-phase fault is never dropped, whatever the syscall. -/
-theorem syscallDropsCapFault_recv (syscallId : UInt32) :
-    syscallDropsCapFault syscallId true = false := rfl
+theorem syscallDropsCapFault_recv (syscallNum : UInt32) :
+    syscallDropsCapFault syscallNum true = false := rfl
 
 /-- A blocking invocation's fault is never dropped: `Call` and `Send` run
 `handleInvocation` with `isBlocking`. -/
@@ -3853,9 +3853,9 @@ noncomputable def syscallOkOutcome (syscallNum opCode : UInt32) (st : SystemStat
 
 /-- The ledger records no internal code. -/
 theorem recordSyscallRefusal_internal (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
     {ke : KernelError} (x0 : UInt64) (st : SystemState) (hI : ke.isInternal = true) :
-    recordSyscallRefusal ctx executingCore syscallId tid ke x0 st = st := by
+    recordSyscallRefusal ctx executingCore opCode tid ke x0 st = st := by
   unfold recordSyscallRefusal
   split
   · rfl
@@ -3867,7 +3867,7 @@ theorem recordSyscallRefusal_internal (ctx : LabelingContext)
     point behind the `lean_syscall_dispatch_cross_core` export
     (`Kernel/SyscallDispatchEntry.lean`).
 
-`syscallId` is **seL4's syscall number** (WS-SX SX7.2): `1` (`Call`) to `11`
+`syscallNum` is **seL4's syscall number** (WS-SX SX7.2): `1` (`Call`) to `11`
 (`Yield`), the trapped `x7` negated (`Syscall.numberOfWord`), never an
 operation.  The spill writes its word back into `x7` (`Syscall.wordOfNumber`),
 and the operation the syscall invokes is selected on the spilled state from
@@ -3932,7 +3932,7 @@ context carries what the thread held at the `SVC`.  The IPC buffer is `tcb.ipcBu
 noncomputable def syscallDispatchFromAbi
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64)
     (elr spsr spEl0 x30 : UInt64) : Kernel Architecture.SyscallOutcome :=
   fun st =>
@@ -3953,7 +3953,7 @@ noncomputable def syscallDispatchFromAbi
       -- model attributes to one is refused as on a core with no thread.
       if SeLe4n.Kernel.isIdleThreadId tid then
         .ok (.returns (Architecture.errorFrame .illegalState false), st) else
-      let stRegs := writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+      let stRegs := writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
       let layout := SeLe4n.arm64DefaultLayout
       match syscallEntryChecked ctx layout executingCore 32 stRegs with
       | .error ke =>
@@ -3982,12 +3982,12 @@ noncomputable def syscallDispatchFromAbi
               -- receive-phase fault is always delivered (`syscallDropsFault`).
               -- The dropped fault is recorded in the refusal ledger as the
               -- refusal it was (`recordDroppedFault`), invisible to the caller.
-              if syscallDropsFault syscallId fault then
+              if syscallDropsFault syscallNum fault then
                 .ok (.resumes, recordDroppedFault ctx executingCore (seamOperationCode stRegs tid)
                   tid x0 fault stC) else
               .ok (.faulted,
                    deliverSyscallCapFault ctx executingCore stC tid fault
-                     (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+                     (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
                      elr spsr)
           | none =>
               -- WS-SM SM9.B.9: the refusal seam.  The outcome is the error
@@ -4011,7 +4011,7 @@ noncomputable def syscallDispatchFromAbi
               -- internal code, and `preempted` restarts the syscall instead; an
               -- internal code is answered as a `Call`'s refusal on any syscall, so
               -- a stuck delete is answered `illegalState` rather than resumed.
-              if syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
+              if syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
                 .ok (Architecture.SyscallOutcome.ofRefusal ke
                        (.returns (Architecture.errorFrameFor stC tid ke.abi)),
                      recordSyscallRefusal ctx executingCore (seamOperationCode stRegs tid) tid ke x0
@@ -4025,7 +4025,7 @@ noncomputable def syscallDispatchFromAbi
           -- WS-SX SX53.3 part 2 (D94): the specification commits a stopped
           -- delete's state; the arm's own answer says whether it stopped
           -- (`syscallEntryInternalCode`), and the seam restarts the syscall.
-          .ok (syscallOkOutcome syscallId (seamOperationCode stRegs tid) st' tid
+          .ok (syscallOkOutcome syscallNum (seamOperationCode stRegs tid) st' tid
                 (syscallEntryInternalCode ctx executingCore stRegs), st')
 
 /-- **WS-RR RR7.3**: the FFI argument spill leaves the scheduler untouched.
@@ -4034,9 +4034,9 @@ noncomputable def syscallDispatchFromAbi
 and nothing else, so the thread the entry finds on the executing core is the one
 the seam resolved before spilling. -/
 theorem writeFfiRegistersToTcb_scheduler
-    (st : SystemState) (tid : SeLe4n.ThreadId) (syscallId : UInt32)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64) :
-    (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler = st.scheduler := by
+    (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler = st.scheduler := by
   unfold writeFfiRegistersToTcb
   exact SystemState.updateTcb_scheduler st tid _
 
@@ -4083,7 +4083,7 @@ word, the syscall's phase and the resolution's error, handed to
 `onLookupFault` as those words; otherwise the refusal. -/
 @[inline] def syscallLookupOutcome {β : Type}
     (onLookupFault : SystemState → UInt64 → Bool → KernelError → β)
-    (onRefuse : KernelError → SystemState → β) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+    (onRefuse : KernelError → SystemState → β) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (e : KernelError) (s : SystemState) : β :=
   match capFaultReceivePhase? sid with
   | some inRecv => onLookupFault s capAddr.word inRecv e
@@ -4095,14 +4095,14 @@ theorem capFaultReceivePhase?_of_receiveReplyFaults (gate : SyscallGate)
     (decoded : SeLe4n.Model.SyscallDecodeResult) (st : SystemState)
     (ke : KernelError) (replyAddr : SeLe4n.CPtr) (lf : LookupFault)
     (h : receiveReplyFaults gate decoded st ke = some (replyAddr, lf)) :
-    capFaultReceivePhase? decoded.syscallId = some true := by
-  have hN : syscallNamesReply decoded.syscallId = true := by
-    cases hX : syscallNamesReply decoded.syscallId
+    capFaultReceivePhase? decoded.operation = some true := by
+  have hN : operationNamesReply decoded.operation = true := by
+    cases hX : operationNamesReply decoded.operation
     · rw [receiveReplyFaults_none_of_namesReply gate decoded st ke hX] at h
       cases h
     · rfl
   revert hN
-  cases decoded.syscallId <;> simp [syscallNamesReply, capFaultReceivePhase?]
+  cases decoded.operation <;> simp [operationNamesReply, capFaultReceivePhase?]
 
 /-- `syscallEntryCheckedK_outcome_eq` where a reply-receive's receive
 capability was looked up after its reply (WS-SX SX36.1): the after-reply
@@ -4126,7 +4126,7 @@ theorem syscallEntryCheckedK_outcome_eq_afterReply {β : Type} (ctx : LabelingCo
   cases hT
   subst hG
   have hFlT := replyRecvLooksUpAfterReply_of_some hRR hRo
-  have hPh : capFaultReceivePhase? decoded.syscallId = some true := by rw [hRR]; rfl
+  have hPh : capFaultReceivePhase? decoded.operation = some true := by rw [hRR]; rfl
   have hRFn : ∀ g s ke, receiveReplyFaults g (replyRecvDecodeNorm decoded) s ke =
       receiveReplyFaults g decoded s ke := by
     intro g s ke
@@ -4143,29 +4143,29 @@ theorem syscallEntryCheckedK_outcome_eq_afterReply {β : Type} (ctx : LabelingCo
     simp only [hRFn]
     unfold syscallRefusalOutcomeAt syscallCapFaultAt replyRecvCallerGate
     simp only [hObj, hDec, hPh, hFlT, ↓reduceIte, replyRecvDecodeNorm]
-    cases syscallOperandLookup decoded.syscallId
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+    cases operationOperandLookup decoded.operation
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
     | ok _ =>
-      cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+      cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
           decoded s ke with
       | none => rfl
       | some p => obtain ⟨ra, lf⟩ := p; simp only [hLO]; rfl
     | error p0 =>
-      cases syscallOperandLookup decoded.syscallId
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s with
+      cases operationOperandLookup decoded.operation
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) s with
       | error p1 =>
         obtain ⟨a, e⟩ := p1
         by_cases hE : e = ke
         · simp only [hE, ↓reduceIte, hLO]
         · simp only [hE, ↓reduceIte]
-          cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
               decoded s ke with
           | none => rfl
           | some p => obtain ⟨ra, lf⟩ := p; simp only [hLO]; rfl
       | ok _ =>
-        cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+        cases receiveReplyFaults { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
             decoded s ke with
         | none => rfl
         | some p => obtain ⟨ra, lf⟩ := p; simp only [hLO]; rfl
@@ -4223,7 +4223,7 @@ theorem syscallEntryCheckedK_outcome_eq_unselected {β : Type} (ctx : LabelingCo
     (msgInfoWordExtraCaps (SeLe4n.readRegWord tcb.registerContext
       SeLe4n.arm64DefaultLayout.msgInfoReg)) (labelOperandArmR .send true) st
     (syscallRefusalOutcome tid onFault onRefuse onOk) (syscallArmOutcome onRefuse onOk)
-    (syscallLookupOutcome onLookupFault onRefuse .send) (syscallRequiredRight .send) with
+    (syscallLookupOutcome onLookupFault onRefuse .send) (operationRequiredRight .send) with
     ⟨-, hNo⟩ | ⟨tcb', hObj', h⟩
   · exact absurd hObj (hNo tcb hCur)
   rw [hObj] at hObj'
@@ -4323,13 +4323,13 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
       have hNone : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st s tid ke = none := by
         unfold syscallCapFaultAt
         simp only [hObj, hDec]
-        cases capFaultReceivePhase? decoded.syscallId with
+        cases capFaultReceivePhase? decoded.operation with
         | none => rfl
         | some inRecv =>
           simp only
-          cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap,
-              decoded.capAddr, syscallRequiredRight decoded.syscallId⟩
-              (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+          cases hG : operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap,
+              decoded.capAddr, operationRequiredRight decoded.operation⟩
+              (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
           | ok _ => simp only [hRF]
           | error p =>
             obtain ⟨a, e⟩ := p
@@ -4339,7 +4339,7 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
     simp only [syscallLookupOutcome, syscallRefusalOutcomeAt]
     unfold syscallCapFaultAt
     simp only [hObj, hDec]
-    cases capFaultReceivePhase? decoded.syscallId with
+    cases capFaultReceivePhase? decoded.operation with
     | none => rfl
     | some inRecv => simp only [hRes, hFl, Bool.false_eq_true, ↓reduceIte, hF]
   · rw [hK, hE]
@@ -4347,9 +4347,9 @@ theorem syscallEntryCheckedK_outcome_eq {β : Type} (ctx : LabelingContext)
     simp only [syscallLookupOutcome, syscallRefusalOutcomeAt, hPhase]
     unfold syscallCapFaultAt
     simp only [hObj, hDec, hPhase]
-    cases hG : syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap,
-        decoded.capAddr, syscallRequiredRight decoded.syscallId⟩
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+    cases hG : operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap,
+        decoded.capAddr, operationRequiredRight decoded.operation⟩
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
     | ok _ => simp only [hRF, hF]; rfl
     | error p =>
       obtain ⟨a, e⟩ := p
@@ -4384,9 +4384,9 @@ theorem callerExtraCapsFault?_popEntryReport (st : SystemState) (tid : SeLe4n.Th
   rw [SystemState.popEntryReport_getObject?]
   split <;> simp only [lookupExtraCaps_popEntryReport]
 /-- Clearing the report slot changes no read here. -/
-theorem syscallOperandLookup_popEntryReport (sid gate xc) (st : SystemState) :
-    syscallOperandLookup sid gate xc st.popEntryReport = syscallOperandLookup sid gate xc st := by
-  unfold syscallOperandLookup syscallResolveCap
+theorem operationOperandLookup_popEntryReport (sid gate xc) (st : SystemState) :
+    operationOperandLookup sid gate xc st.popEntryReport = operationOperandLookup sid gate xc st := by
+  unfold operationOperandLookup syscallResolveCap
   rw [SyscallGate.lookupSlot_congr_objects gate st.popEntryReport st rfl]
   simp only [callerExtraCapsFault?_popEntryReport,
     show ∀ r, st.popEntryReport.lookupSlotCap r = st.lookupSlotCap r from fun _ => rfl,
@@ -4410,7 +4410,7 @@ theorem syscallCapFaultOf_popEntryReport (layout : SeLe4n.SyscallRegisterLayout)
     syscallCapFaultOf layout s.popEntryReport tid ke = syscallCapFaultOf layout s tid ke := by
   unfold syscallCapFaultOf
   simp only [SystemState.popEntryReport_getObject?, threadOperationCode_popEntryReport,
-    receiveReplyFaults_popEntryReport, syscallOperandLookup_popEntryReport,
+    receiveReplyFaults_popEntryReport, operationOperandLookup_popEntryReport,
     show ∀ op regs, SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState op
       s.popEntryReport tid layout regs 32 =
       SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState op s tid layout regs 32
@@ -4466,14 +4466,14 @@ is `deliverSyscallCapFault` of the fault the refusal names. -/
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (inRecv : Bool) (d : Nat)
     (w1 w2 w3 w4 : UInt64)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr : UInt64) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr : UInt64) :
     SystemState :=
   let failed := d = (KernelError.failedLookup false .invalidRoot).toDiscriminant
   faultDeliveredWords ctx st (Fault.capFault 0 false .invalidRoot).kindCode inRecv capWord
     (if failed then LookupFault.guardWordOfWords w1 w3 else 0)
     (if failed then LookupFault.storedWordOfWords w1 w2 w3 w4
      else (LookupFault.missingCapability 0).storedWord)
-    (svcFaultIP elr) spsr (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+    (svcFaultIP elr) spsr (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
     executingCore tid
 
 /-- **The lookup fault delivered from a refusal's words is the capability
@@ -4481,12 +4481,12 @@ fault the refusal names.** -/
 theorem deliverSyscallLookupFault_eq (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (inRecv : Bool) (e : KernelError)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr : UInt64) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr : UInt64) :
     deliverSyscallLookupFault ctx executingCore st tid capWord inRecv e.toDiscriminant
         (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3) (e.payloadWord 4)
-        syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr =
+        syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr =
       deliverSyscallCapFault ctx executingCore st tid (.capFault capWord inRecv e.capFaultLookup)
-        (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr := by
+        (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr := by
   rw [deliverSyscallCapFault_eq_impl]
   unfold deliverSyscallLookupFault deliverSyscallCapFaultImpl
   have hw : (if e.toDiscriminant = (KernelError.failedLookup false .invalidRoot).toDiscriminant
@@ -4512,7 +4512,7 @@ theorem deliverSyscallLookupFault_eq (ctx : LabelingContext)
 frame read register by register, so neither the frame nor the outcome is
 built.  A `Send`, `NBSend` or `Yield` answers the caller's own `x0`-`x5`, a
 `.unit` operation the empty reply over the caller's own `x2`-`x5`. -/
-@[inline] def returnOutcomeWords (syscallNum syscallId : UInt32) (st : SystemState)
+@[inline] def returnOutcomeWords (syscallNum opCode : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) : UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 :=
   match st.getTcb? tid with
   | some tcb =>
@@ -4521,7 +4521,7 @@ built.  A `Send`, `NBSend` or `Yield` answers the caller's own `x0`-`x5`, a
         (0, tcb.registerContext.x0, tcb.registerContext.x1, tcb.registerContext.x2,
          tcb.registerContext.x3, tcb.registerContext.x4, tcb.registerContext.x5)
       else
-        match ((SyscallId.ofNat? syscallId.toNat).map Architecture.syscallReturnShape).getD
+        match ((OperationId.ofNat? opCode.toNat).map Architecture.operationReturnShape).getD
             .unit with
         | .unit =>
             (0, 0, 0, tcb.registerContext.x2, tcb.registerContext.x3, tcb.registerContext.x4,
@@ -4531,13 +4531,13 @@ built.  A `Send`, `NBSend` or `Yield` answers the caller's own `x0`-`x5`, a
              tcb.registerContext.x3, tcb.registerContext.x4, tcb.registerContext.x5)
   | none => (1, 0, 0, 0, 0, 0, 0)
 
-theorem returnOutcomeWords_eq (syscallNum syscallId : UInt32) (st : SystemState)
+theorem returnOutcomeWords_eq (syscallNum opCode : UInt32) (st : SystemState)
     (tid : SeLe4n.ThreadId) :
-    (syscallSuccessOutcome syscallNum syscallId st tid).words =
-      returnOutcomeWords syscallNum syscallId st tid := by
+    (syscallSuccessOutcome syscallNum opCode st tid).words =
+      returnOutcomeWords syscallNum opCode st tid := by
   unfold syscallSuccessOutcome syscallReturnOutcome returnOutcomeWords
   simp only [Architecture.tcbWithholdsReply_eq]
-  generalize ((SyscallId.ofNat? syscallId.toNat).map Architecture.syscallReturnShape).getD
+  generalize ((OperationId.ofNat? opCode.toNat).map Architecture.operationReturnShape).getD
     .unit = shape
   cases hT : st.getTcb? tid with
   | none =>
@@ -4578,7 +4578,7 @@ theorem errorOutcomeWords_eq (ke : KernelError) (w : Bool) :
       (Architecture.SyscallOutcome.returns (Architecture.errorFrame ke w)).words :=
   rfl
 
-/-- A refusal answered to `tid` in `s`: on a `Call` (`syscallId`, seL4's
+/-- A refusal answered to `tid` in `s`: on a `Call` (`syscallNum`, seL4's
 number), its words, with the fifth payload word written to the caller's IPC
 buffer where it has one (`recordErrorOverflow`); on any other syscall an
 unchanged resume and nothing written (WS-SX SX7.2, seL4's `handleInvocation`
@@ -4588,10 +4588,10 @@ replies only `if (isCall)`); either way the refusal of the selected operation
 syscall instead, on any syscall, with no frame (WS-SX SX53.3 part 2, D94); the
 ledger records no internal code (`recordSyscallRefusal`). -/
 @[inline] noncomputable def errorRefusalWords (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 : UInt64) (ke : KernelError) (s : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64) × SystemState :=
-  if syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
+  if syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true then
     (if ke.toDiscriminant = KernelError.preempted.toDiscriminant then
         Architecture.SyscallOutcome.restarts.words
       else errorOutcomeWords ke.abi (Architecture.errorOverflowPAddr? s tid ke.abi).isSome,
@@ -4604,14 +4604,14 @@ ledger records no internal code (`recordSyscallRefusal`). -/
 /-- **No refusal's words encode an internal code**: they are a restart's, an
 unchanged resume's, or the error frame of an error inside the ABI. -/
 theorem errorRefusalWords_frame_abi (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 : UInt64) (ke : KernelError) (s : SystemState) :
-    (errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s).1 =
+    (errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s).1 =
         Architecture.SyscallOutcome.restarts.words ∨
-      (errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s).1 =
+      (errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s).1 =
         Architecture.SyscallOutcome.resumes.words ∨
       ∃ ke' w, ke'.isInternal = false ∧
-        (errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s).1 =
+        (errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s).1 =
           (Architecture.SyscallOutcome.returns (Architecture.errorFrame ke' w)).words := by
   unfold errorRefusalWords Architecture.SyscallOutcome.ofRefusal
   split
@@ -4626,11 +4626,11 @@ theorem errorRefusalWords_frame_abi (ctx : LabelingContext)
 refusal handed on as its discriminant `d` and payload words `w0`–`w4`, so the
 answer builds no error (`errorRefusalWordsW_eq`). -/
 @[inline] def errorRefusalWordsW (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 : UInt64) (d : Nat) (w0 w1 w2 w3 w4 : UInt64)
     (s : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64) × SystemState :=
-  if syscallId = Syscall.call.number.toUInt32 ∨ KernelError.kernelErrorAbiBound ≤ d then
+  if syscallNum = Syscall.call.number.toUInt32 ∨ KernelError.kernelErrorAbiBound ≤ d then
     let da := KernelError.abiDiscriminant d
     let len := KernelError.payloadLengthOfWords da w1
     let msgLen :=
@@ -4648,17 +4648,17 @@ answer builds no error (`errorRefusalWordsW_eq`). -/
     else ((3, 0, 0, 0, 0, 0, 0), s')
 
 theorem errorRefusalWordsW_eq (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 : UInt64) (ke : KernelError) (s : SystemState) :
-    errorRefusalWordsW ctx executingCore syscallId opCode tid x0 ke.toDiscriminant (ke.payloadWord 0)
+    errorRefusalWordsW ctx executingCore syscallNum opCode tid x0 ke.toDiscriminant (ke.payloadWord 0)
         (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) s =
-      errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s := by
+      errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s := by
   unfold errorRefusalWordsW errorRefusalWords
   rw [KernelError.abiDiscriminant_toDiscriminant]
   have hI : (ke.isInternal = true) = (KernelError.kernelErrorAbiBound ≤ ke.toDiscriminant) := by
     simp [KernelError.isInternal]
   simp only [hI]
-  by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨
+  by_cases hC : syscallNum = Syscall.call.number.toUInt32 ∨
     KernelError.kernelErrorAbiBound ≤ ke.toDiscriminant
   case neg =>
     simp only [hC, ↓reduceIte, recordSyscallRefusalW_eq, Architecture.SyscallOutcome.ofRefusal]
@@ -4692,86 +4692,86 @@ handed on with each refusal as its discriminant and payload words
 caller's frame.  The continued entry's continuations, as the words entry hands
 them (`abiEntryRoutedWith_eq`). -/
 @[inline] def abiEntryFinishW (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
-    (sid : SyscallId) (capWord : UInt64) (s : SystemState) :
+    (sid : OperationId) (capWord : UInt64) (s : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64) × SystemState :=
   SeLe4n.Kernel.entryReportOutcomeW
-    (fun st' => (returnOutcomeWords syscallId opCode st' tid, st'))
-    (fun st' => (returnOutcomeWords syscallId opCode st' tid, st'))
+    (fun st' => (returnOutcomeWords syscallNum opCode st' tid, st'))
+    (fun st' => (returnOutcomeWords syscallNum opCode st' tid, st'))
     (fun d w0 w1 w2 w3 w4 s =>
       if syscallCapFaultCodeW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4 = 0 then
-        errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s
+        errorRefusalWordsW ctx executingCore syscallNum opCode tid x0 d w0 w1 w2 w3 w4 s
       else
         let inRecv := syscallCapFaultCodeW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4 != 1
-        if syscallDropsCapFault syscallId inRecv then
+        if syscallDropsCapFault syscallNum inRecv then
           (Architecture.SyscallOutcome.resumes.words,
             recordDroppedLookupW ctx executingCore opCode tid x0 d w1 w2 w3 w4 s) else
         (Architecture.SyscallOutcome.faulted.words,
         deliverSyscallLookupFault ctx executingCore s tid
           (syscallCapFaultAddrW SeLe4n.arm64DefaultLayout s tid d w0 w1 w2 w3 w4) inRecv
-          d w1 w2 w3 w4 syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr))
-    (fun d w0 w1 w2 w3 w4 s => errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s)
+          d w1 w2 w3 w4 syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr))
+    (fun d w0 w1 w2 w3 w4 s => errorRefusalWordsW ctx executingCore syscallNum opCode tid x0 d w0 w1 w2 w3 w4 s)
     (fun d w0 w1 w2 w3 w4 s =>
       match capFaultReceivePhase? sid with
       | some inRecv =>
-          if syscallDropsCapFault syscallId inRecv then
+          if syscallDropsCapFault syscallNum inRecv then
             (Architecture.SyscallOutcome.resumes.words,
               recordDroppedLookupW ctx executingCore opCode tid x0 d w1 w2 w3 w4 s) else
           (Architecture.SyscallOutcome.faulted.words,
           deliverSyscallLookupFault ctx executingCore s tid capWord inRecv d w1 w2 w3 w4
-            syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr)
-      | none => errorRefusalWordsW ctx executingCore syscallId opCode tid x0 d w0 w1 w2 w3 w4 s)
+            syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr)
+      | none => errorRefusalWordsW ctx executingCore syscallNum opCode tid x0 d w0 w1 w2 w3 w4 s)
     -- a receive's reply capability's failed lookup (seL4-MCS `lookupReply`):
     -- the fault raised at the reply capability's address, from its words
     (fun replyWord w1 w2 w3 w4 s =>
       match capFaultReceivePhase? sid with
       | some inRecv =>
-          if syscallDropsCapFault syscallId inRecv then
+          if syscallDropsCapFault syscallNum inRecv then
             (Architecture.SyscallOutcome.resumes.words,
               recordSyscallRefusalW ctx executingCore opCode tid
                 (KernelError.failedLookup false .invalidRoot).toDiscriminant 0 w1 w2 w3 w4 x0 s) else
           (Architecture.SyscallOutcome.faulted.words,
           deliverSyscallLookupFault ctx executingCore s tid replyWord inRecv
             (KernelError.failedLookup false .invalidRoot).toDiscriminant w1 w2 w3 w4
-            syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr)
-      | none => errorRefusalWordsW ctx executingCore syscallId opCode tid x0
+            syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30 elr spsr)
+      | none => errorRefusalWordsW ctx executingCore syscallNum opCode tid x0
           (KernelError.failedLookup false .invalidRoot).toDiscriminant 0 w1 w2 w3 w4 s)
     s
 
 /-- The routed entry joined at `abiEntryFinishW` is the continued entry into the
 words entry's continuations. -/
 theorem abiEntryRoutedWith_eq (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId opCode : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum opCode : UInt32)
     (tid : SeLe4n.ThreadId) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
     SeLe4n.Kernel.syscallEntryRoutedWith ctx executingCore st
-        (abiEntryFinishW ctx executingCore syscallId opCode tid x0 x1 x2 x3 x4 x5 x6 elr spsr
+        (abiEntryFinishW ctx executingCore syscallNum opCode tid x0 x1 x2 x3 x4 x5 x6 elr spsr
           spEl0 x30) =
       syscallEntryCheckedK ctx executingCore st
         (syscallRefusalOutcome tid
           (fun s fault =>
-            if syscallDropsFault syscallId fault then
+            if syscallDropsFault syscallNum fault then
               (Architecture.SyscallOutcome.resumes.words,
                 recordDroppedFault ctx executingCore opCode tid x0 fault s) else
             (Architecture.SyscallOutcome.faulted.words,
             deliverSyscallCapFault ctx executingCore s tid fault
-              (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr))
-          (fun ke s => errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s)
-          (fun st' => (returnOutcomeWords syscallId opCode st' tid, st')))
+              (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr))
+          (fun ke s => errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s)
+          (fun st' => (returnOutcomeWords syscallNum opCode st' tid, st')))
         (syscallArmOutcome
-          (fun ke s => errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s)
-          (fun st' => (returnOutcomeWords syscallId opCode st' tid, st')))
+          (fun ke s => errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s)
+          (fun st' => (returnOutcomeWords syscallNum opCode st' tid, st')))
         (syscallLookupOutcome
           (fun s w b e =>
-            if syscallDropsCapFault syscallId b then
+            if syscallDropsCapFault syscallNum b then
               (Architecture.SyscallOutcome.resumes.words,
                 recordDroppedFault ctx executingCore opCode tid x0 (.capFault w b e.capFaultLookup) s)
             else
             (Architecture.SyscallOutcome.faulted.words,
             deliverSyscallCapFault ctx executingCore s tid (.capFault w b e.capFaultLookup)
-              (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr))
-          (fun ke s => errorRefusalWords ctx executingCore syscallId opCode tid x0 ke s)) := by
+              (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr))
+          (fun ke s => errorRefusalWords ctx executingCore syscallNum opCode tid x0 ke s)) := by
   unfold syscallEntryCheckedK
   apply SeLe4n.Kernel.syscallEntryRoutedWith_eq
   · intro sid w r
@@ -4808,10 +4808,10 @@ theorem abiEntryRoutedWith_eq (ctx : LabelingContext)
       split
       · rfl
       · exact congrArg (Prod.mk _) (deliverSyscallLookupFault_eq ctx executingCore
-          s.popEntryReport tid rw inRecv (.failedLookup false lf) syscallId x0 x1 x2 x3 x4 x5 x6
+          s.popEntryReport tid rw inRecv (.failedLookup false lf) syscallNum x0 x1 x2 x3 x4 x5 x6
           spEl0 x30 elr spsr)
     | none =>
-      exact errorRefusalWordsW_eq ctx executingCore syscallId opCode tid x0 (.failedLookup false lf)
+      exact errorRefusalWordsW_eq ctx executingCore syscallNum opCode tid x0 (.failedLookup false lf)
         s.popEntryReport
 
 /-- The words the entry answers when the executing core has no caller it may
@@ -4829,7 +4829,7 @@ its words on as scalars, so no outcome is built. -/
 @[inline] def syscallDispatchFromAbiWords
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64)
     (elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64) × SystemState :=
@@ -4838,21 +4838,21 @@ its words on as scalars, so no outcome is built. -/
     | some tid =>
       if SeLe4n.Kernel.isIdleThreadId tid then (noCallerReturnWords, st)
       else
-      let stRegs := writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+      let stRegs := writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
       -- the selected operation, read before the entry takes the state, so the
       -- continuation holds a code and never the spilled state (KSC-1)
       let opCode := seamOperationCode stRegs tid
       SeLe4n.Kernel.syscallEntryRoutedWith ctx executingCore stRegs
-        (fun sid capWord s => abiEntryFinishW ctx executingCore syscallId opCode tid
+        (fun sid capWord s => abiEntryFinishW ctx executingCore syscallNum opCode tid
           x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 sid capWord s)
 
 theorem syscallDispatchFromAbiWords_eq
     (ctx : LabelingContext) (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st st' : SystemState) (o : Architecture.SyscallOutcome)
-    (h : syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6
+    (h : syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6
       elr spsr spEl0 x30 st = .ok (o, st')) :
-    syscallDispatchFromAbiWords ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6
+    syscallDispatchFromAbiWords ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6
       elr spsr spEl0 x30 st = (o.words, st') := by
   unfold syscallDispatchFromAbi at h
   unfold syscallDispatchFromAbiWords
@@ -4864,17 +4864,17 @@ theorem syscallDispatchFromAbiWords_eq
     by_cases hI : SeLe4n.Kernel.isIdleThreadId tid = true
     · simp only [hI, ↓reduceIte] at h ⊢; cases h; rfl
     · simp only [hI, Bool.false_eq_true, ↓reduceIte] at h ⊢
-      have hCR : (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore
+      have hCR : (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore
           executingCore = some tid := by rw [writeFfiRegistersToTcb_scheduler]; exact hC
       rw [abiEntryRoutedWith_eq, syscallEntryCheckedK_outcome_eq_cleared ctx executingCore _ tid hCR]
       rotate_left
       · intros; rfl
       have hA := syscallEntryCheckedR_agrees ctx executingCore
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
       unfold syscallRefusalOutcomeAt
       unfold syscallEntryInternalCode at h
       cases hR : syscallEntryCheckedR ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
       | ok v =>
         obtain ⟨⟨⟩, st''⟩ := v
         rw [hR] at h
@@ -4888,25 +4888,25 @@ theorem syscallDispatchFromAbiWords_eq
         rcases hA with hL | ⟨c, s', hc, hR', hK⟩
         · rw [hR] at hL
           cases hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
           | ok v => rw [hE] at hL; cases hL
           | error ke' =>
             rw [hE] at hL
             cases hL
             simp only [hE] at h ⊢
             cases hF : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-                (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+                (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
                 (cancelReceiveBusyReply ctx executingCore
-                  (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke with
+                  (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke with
             | some fault =>
               simp only [hF] at h ⊢
-              cases hN : syscallDropsFault syscallId fault
+              cases hN : syscallDropsFault syscallNum fault
               · simp only [hN, Bool.false_eq_true, ↓reduceIte] at h ⊢; cases h; rfl
               · simp only [hN, ↓reduceIte] at h ⊢; cases h; rfl
             | none =>
               simp only [hF] at h ⊢
               unfold errorRefusalWords
-              by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
+              by_cases hC : syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
               · rw [ite_eq_left hC] at h ⊢; cases h
                 simp only [Architecture.SyscallOutcome.ofRefusal]
                 split <;> rfl
@@ -4942,11 +4942,11 @@ every branch produces an `.ok` value. -/
 theorem syscallDispatchFromAbi_total
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
     ∃ (outcome : Architecture.SyscallOutcome) (st' : SystemState),
-      syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+      syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
         = Except.ok (outcome, st') := by
   unfold syscallDispatchFromAbi
   -- The function case-splits on `(st.scheduler.currentOnCore executingCore)`,
@@ -4959,20 +4959,20 @@ theorem syscallDispatchFromAbi_total
       · exact ⟨.returns (Architecture.errorFrame .illegalState false), st, by simp [hI]⟩
       simp only [hI]
       cases hSyscall : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
       | error ke =>
           cases hCap : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
               (cancelReceiveBusyReply ctx executingCore
-                (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke with
+                (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke with
           | some fault =>
               simp only [hCap, ↓reduceIte, Bool.false_eq_true]
-              by_cases hN : syscallDropsFault syscallId fault = true
+              by_cases hN : syscallDropsFault syscallNum fault = true
               · rw [ite_eq_left hN]; exact ⟨_, _, rfl⟩
               · rw [ite_eq_right hN]; exact ⟨_, _, rfl⟩
           | none =>
               simp only [hCap, ↓reduceIte, Bool.false_eq_true]
-              by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
+              by_cases hC : syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
               · rw [ite_eq_left hC]; exact ⟨_, _, rfl⟩
               · rw [ite_eq_right hC]; exact ⟨_, _, rfl⟩
       | ok r =>
@@ -4990,22 +4990,22 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
 @[inline] def syscallDispatchFromAbiImpl
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64)
     (elr spsr spEl0 x30 : UInt64) : Kernel Architecture.SyscallOutcome :=
   fun st =>
-    match syscallDispatchFromAbiWords ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+    match syscallDispatchFromAbiWords ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st with
     | (w, st') => .ok (Architecture.SyscallOutcome.ofWords w, st')
 
 @[csimp] theorem syscallDispatchFromAbi_eq_impl :
     @syscallDispatchFromAbi = @syscallDispatchFromAbiImpl := by
-  funext ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
-  obtain ⟨o, st', h⟩ := syscallDispatchFromAbi_total ctx executingCore syscallId
+  funext ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+  obtain ⟨o, st', h⟩ := syscallDispatchFromAbi_total ctx executingCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [h]
   unfold syscallDispatchFromAbiImpl
-  rw [syscallDispatchFromAbiWords_eq ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+  rw [syscallDispatchFromAbiWords_eq ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
     x6 elr spsr spEl0 x30 st st' o h]
   simp only [Architecture.SyscallOutcome.ofWords_words]
 
@@ -5546,18 +5546,18 @@ to return on it (KSC-1). -/
 theorem syscallDispatchFromAbi_ne_error
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (e : KernelError) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr
       spEl0 x30 st ≠ Except.error e := by
-  obtain ⟨_, _, h⟩ := syscallDispatchFromAbi_total ctx executingCore syscallId
+  obtain ⟨_, _, h⟩ := syscallDispatchFromAbi_total ctx executingCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [h]; intro h'; cases h'
 
 /-- WS-RC R2.B.5 (restated at the WS-RA type): When `syscallEntryChecked`
     succeeds on the register-spilled state, `syscallDispatchFromAbi`
-    returns `(syscallSuccessOutcome syscallId opCode st' tid, st')`, `opCode`
+    returns `(syscallSuccessOutcome syscallNum opCode st' tid, st')`, `opCode`
     the operation the spilled frame selects (`seamOperationCode`) — the
     outcome decided from the caller's post-state (blocked or suspended ⇒ `.blocks`; a
     `Send`, `NBSend` or `Yield` ⇒ `.resumes`; otherwise the shape-driven
@@ -5569,20 +5569,20 @@ source of success outcomes. -/
 theorem syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (st' : SystemState)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.ok ((), st')) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
-      = Except.ok (syscallOkOutcome syscallId
-          (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+      = Except.ok (syscallOkOutcome syscallNum
+          (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
           st'.popEntryReport tid (syscallEntryInternalCode ctx executingCore
-            (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport) := by
+            (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport) := by
   unfold syscallDispatchFromAbi
   simp [hCur, hNI, hSyscall]
 
@@ -5592,22 +5592,22 @@ syscall's success outcome. -/
 theorem syscallDispatchFromAbi_success_of_syscallEntryChecked_ok
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (st' : SystemState)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.ok ((), st'))
     (hRan : syscallEntryInternalCode ctx executingCore
-      (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = none) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
-      = Except.ok (syscallSuccessOutcome syscallId
-          (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+      (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = none) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+      = Except.ok (syscallSuccessOutcome syscallNum
+          (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
           st'.popEntryReport tid, st'.popEntryReport) := by
-  rw [syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok ctx executingCore syscallId
+  rw [syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok ctx executingCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid st' hCur hNI hSyscall, hRan]
   rfl
 
@@ -5625,22 +5625,22 @@ than writing a return frame into a thread that has not been answered. -/
 theorem syscallDispatchFromAbi_blocks_of_not_runnable
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (st' : SystemState) (tcb : TCB)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.ok ((), st'))
     (hRan : syscallEntryInternalCode ctx executingCore
-      (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = none)
+      (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = none)
     (hTcb : st'.getTcb? tid = some tcb) (hStop : tcb.isRunnable = false) :
-    syscallDispatchFromAbi ctx executingCore syscallId
+    syscallDispatchFromAbi ctx executingCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
       = Except.ok (.blocks, st'.popEntryReport) := by
-  rw [syscallDispatchFromAbi_success_of_syscallEntryChecked_ok ctx executingCore syscallId
+  rw [syscallDispatchFromAbi_success_of_syscallEntryChecked_ok ctx executingCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid st' hCur hNI hSyscall hRan,
       syscallSuccessOutcome_blocks_of_not_runnable _ _ st'.popEntryReport tid tcb hTcb hStop]
 
@@ -5649,24 +5649,24 @@ boundary for such a caller. -/
 theorem syscallDispatchFromAbi_blocked_returns_no_frame
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (st' : SystemState) (tcb : TCB)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.ok ((), st'))
     (hRan : syscallEntryInternalCode ctx executingCore
-      (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = none)
+      (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = none)
     (hTcb : st'.getTcb? tid = some tcb) (hStop : tcb.isRunnable = false) :
     ∀ (frame : Architecture.SyscallReturnFrame) (stAny : SystemState),
-      syscallDispatchFromAbi ctx executingCore syscallId
+      syscallDispatchFromAbi ctx executingCore syscallNum
           x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
         ≠ Except.ok (.returns frame, stAny) := by
   intro frame stAny h
-  rw [syscallDispatchFromAbi_blocks_of_not_runnable ctx executingCore syscallId
+  rw [syscallDispatchFromAbi_blocks_of_not_runnable ctx executingCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid st' tcb
         hCur hNI hSyscall hRan hTcb hStop] at h
   exact absurd h (by simp)
@@ -5699,44 +5699,44 @@ nothing else, so this is the same CSpace the trapping thread had. -/
 theorem syscallDispatchFromAbi_implies_capability_held
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (st' : SystemState)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.ok ((), st')) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st
-      = Except.ok (syscallOkOutcome syscallId
-          (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+      = Except.ok (syscallOkOutcome syscallNum
+          (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
           st'.popEntryReport tid (syscallEntryInternalCode ctx executingCore
-            (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport) ∧
+            (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)), st'.popEntryReport) ∧
     isInsecureDefaultContext ctx = false ∧
     ∃ regs decoded,
       SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
-        (threadOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid
+        (threadOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid
           SeLe4n.arm64DefaultLayout regs)
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         tid SeLe4n.arm64DefaultLayout regs 32 = Except.ok decoded ∧
-      (decoded.syscallId ≠ .yield →
-      ∃ tcb, (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).getTcb? tid
+      (decoded.operation ≠ .yield →
+      ∃ tcb, (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).getTcb? tid
           = some tcb ∧
           ∃ (s : SystemState), ∃ cap ref,
-            (decoded.syscallId ≠ .replyRecv ∨
+            (decoded.operation ≠ .replyRecv ∨
                 replyRecvAnsweringReply? ctx
                     { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                       capAddr := decoded.capAddr,
-                      requiredRight := syscallRequiredRight decoded.syscallId }
-                    decoded tid (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) =
+                      requiredRight := operationRequiredRight decoded.operation }
+                    decoded tid (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) =
                   none →
-              s = writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) ∧
+              s = writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) ∧
             lookupSlot tcb decoded.capAddr s = Except.ok ref ∧
             SystemState.lookupSlotCap s ref = some cap ∧
-            cap.admitsRight (syscallRequiredRight decoded.syscallId) = true) := by
-  refine ⟨syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok ctx executingCore syscallId
+            cap.admitsRight (operationRequiredRight decoded.operation) = true) := by
+  refine ⟨syscallDispatchFromAbi_ok_of_syscallEntryChecked_ok ctx executingCore syscallNum
             x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid st'
             hCur hNI hSyscall, ?_⟩
   obtain ⟨hCtx, tid', regs, decoded, hCurrent', hLookup, hDecode, hHeld⟩ :=
@@ -5745,8 +5745,8 @@ theorem syscallDispatchFromAbi_implies_capability_held
   -- The spill leaves the scheduler untouched, so the thread the entry found on
   -- the executing core is the one this seam resolved.
   have hTidEq : tid' = tid := by
-    have hSched : (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler
-        = st.scheduler := writeFfiRegistersToTcb_scheduler st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hSched : (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler
+        = st.scheduler := writeFfiRegistersToTcb_scheduler st tid syscallNum x0 x1 x2 x3 x4 x5 x6
     rw [hSched, hCur] at hCurrent'
     exact (Option.some.inj hCurrent').symm
   subst hTidEq
@@ -5769,29 +5769,29 @@ scheduler, object-store and bundle frames say what it costs (nothing). -/
 theorem syscallDispatchFromAbi_error_of_syscallEntryChecked_error
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
       = Except.ok (.returns (Architecture.errorFrameFor
                      (cancelReceiveBusyReply ctx executingCore
-                       (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke),
-                   recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
+                       (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke),
+                   recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
                      (Architecture.recordErrorOverflow
                        (cancelReceiveBusyReply ctx executingCore
-                         (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) := by
+                         (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) := by
   unfold syscallDispatchFromAbi
   simp [hCur, hNI, hSyscall, hNoCapFault, KernelError.abi_of_not_internal hKe, hKe]
   simp [hCall]
@@ -5807,27 +5807,27 @@ refusal path. -/
 theorem syscallDispatchFromAbi_capFault_faulted
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (fault : Fault)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hCap : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = some fault)
-    (hDelivered : syscallDropsFault syscallId fault = false) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = some fault)
+    (hDelivered : syscallDropsFault syscallNum fault = false) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6
         elr spsr spEl0 x30 st
       = Except.ok (.faulted,
           deliverSyscallCapFault ctx executingCore
             (cancelReceiveBusyReply ctx executingCore
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid fault
-            (syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr) := by
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid fault
+            (syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) elr spsr) := by
   unfold syscallDispatchFromAbi
   simp [hCur, hNI, hSyscall, hCap, hDelivered]
 
@@ -5841,28 +5841,28 @@ and `.resumes` stages nothing (`stageCallerReturn_resumes`). -/
 theorem syscallDispatchFromAbi_error_resumes_of_not_call
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hNotCall : syscallId ≠ Syscall.call.number.toUInt32) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hNotCall : syscallNum ≠ Syscall.call.number.toUInt32) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
       = Except.ok (.resumes,
           recordSyscallRefusal ctx executingCore
-            (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+            (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
             tid ke x0
             (cancelReceiveBusyReply ctx executingCore
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport) := by
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport) := by
   unfold syscallDispatchFromAbi
   simp [hCur, hNI, hSyscall, hNoCapFault, hNotCall, hKe]
 
@@ -5878,29 +5878,29 @@ caller cannot observe (`syscallDispatchFromAbi_invokeFault_dropped_frame`). -/
 theorem syscallDispatchFromAbi_invokeFault_dropped
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (fault : Fault)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hCap : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
           tid ke = some fault)
-    (hDrop : syscallDropsFault syscallId fault = true) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+    (hDrop : syscallDropsFault syscallNum fault = true) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st
       = Except.ok (.resumes,
           recordDroppedFault ctx executingCore
-            (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+            (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
             tid x0 fault
             (cancelReceiveBusyReply ctx executingCore
-              (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport) := by
+              (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport) := by
   unfold syscallDispatchFromAbi
   simp [hCur, hNI, hSyscall, hCap, hDrop]
 
@@ -5924,34 +5924,34 @@ leaves them, though the refusal is recorded in the ledger. -/
 theorem syscallDispatchFromAbi_invokeFault_dropped_frame
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (fault : Fault)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hCap : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
           tid ke = some fault)
-    (hDrop : syscallDropsFault syscallId fault = true) :
+    (hDrop : syscallDropsFault syscallNum fault = true) :
     ∃ post : SystemState,
-      syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+      syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
           x6 elr spsr spEl0 x30 st = Except.ok (.resumes, post) ∧
       (∀ t, Architecture.readReturnFrame post t =
         Architecture.readReturnFrame (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) t) := by
-  refine ⟨_, syscallDispatchFromAbi_invokeFault_dropped ctx executingCore syscallId
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) t) := by
+  refine ⟨_, syscallDispatchFromAbi_invokeFault_dropped ctx executingCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke fault hCur hNI hSyscall hCap hDrop, ?_⟩
   intro t
   obtain ⟨L, hL⟩ := recordDroppedFault_frame ctx executingCore
-    (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+    (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
     tid x0 fault (cancelReceiveBusyReply ctx executingCore
-      (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+      (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
   rw [hL]
   rfl
 
@@ -5961,41 +5961,41 @@ and, as its reason, seL4's failed lookup carrying the fault's lookup fault. -/
 theorem syscallDispatchFromAbi_invokeFault_dropped_records
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : SyscallId)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : OperationId)
     (capAddress : UInt64) (inRecv : Bool) (lf : LookupFault)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
-    (hDecode : SyscallId.ofNat? (seamOperationCode
-      (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
+    (hDecode : OperationId.ofNat? (seamOperationCode
+      (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
     (hRecords : refusalSeamClass sid = .records)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hCap : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
           tid ke = some (.capFault capAddress inRecv lf))
-    (hDrop : syscallDropsFault syscallId (.capFault capAddress inRecv lf) = true) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+    (hDrop : syscallDropsFault syscallNum (.capFault capAddress inRecv lf) = true) :
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st =
       Except.ok (.resumes,
         { (cancelReceiveBusyReply ctx executingCore
-            (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport with
+            (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport with
           declassificationRefusals :=
             recordRefusal (cancelReceiveBusyReply ctx executingCore
-                (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport.declassificationRefusals
+                (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport.declassificationRefusals
               { originatingCore := executingCore
                 subject := tid
-                subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-                syscall := sid
+                subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+                operation := sid
                 reason := .failedLookup false lf
                 requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                 refusedReceiver := none } }) := by
-  rw [syscallDispatchFromAbi_invokeFault_dropped ctx executingCore syscallId
+  rw [syscallDispatchFromAbi_invokeFault_dropped ctx executingCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke _ hCur hNI hSyscall hCap hDrop,
     recordDroppedFault_capFault]
   simp [recordSyscallRefusal, hDecode, hRecords, KernelError.isInternal, KernelError.toDiscriminant,
@@ -6007,9 +6007,9 @@ context, so its staged return frame reads them back
 (`Architecture.readReturnFrame`), and a `.resumes` outcome stages nothing over
 them (`stageCallerReturn_resumes`). -/
 theorem syscallDispatchFromAbi_resumes_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (tcb : TCB)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (tcb : TCB)
     (hInv : st.objects.invExt) (hT : st.getTcb? tid = some tcb) :
-    Architecture.readReturnFrame (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid =
+    Architecture.readReturnFrame (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid =
       { x0 := x0, x1 := x1, x2 := x2, x3 := x3, x4 := x4, x5 := x5 } := by
   rw [writeFfiRegistersToTcb_eq_updateTcb]
   unfold Architecture.readReturnFrame
@@ -6036,40 +6036,40 @@ registers); that write is to user memory, and no return frame moves with it. -/
 theorem syscallDispatchFromAbi_error_stages_no_frame
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
-    (syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
+    (syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).map (·.2)
-      = Except.ok (recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
+      = Except.ok (recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
           (Architecture.recordErrorOverflow
             (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) ∧
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) ∧
     Architecture.readReturnFrame
-        (recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
+        (recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
           (Architecture.recordErrorOverflow
             (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) tid
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke)) tid
       = Architecture.readReturnFrame
           (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid := by
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid := by
   refine ⟨?_, by
     rw [recordSyscallRefusal_readReturnFrame_eq ctx executingCore _ tid ke x0 _ tid,
       Architecture.readReturnFrame_recordErrorOverflow]⟩
   rw [syscallDispatchFromAbi_error_of_syscallEntryChecked_error ctx executingCore
-    syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
+    syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
   rfl
 
 /-- WS-SM SM9.B.9 (**the caller learns exactly what it learned before**): on
@@ -6089,28 +6089,28 @@ discarding the evidence. -/
 theorem refusalLedger_write_is_caller_invisible
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
-    (syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
+    (syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).map (·.1)
       = Except.ok (.returns (Architecture.errorFrameFor
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke)) := by
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke)) := by
   rw [syscallDispatchFromAbi_error_of_syscallEntryChecked_error ctx executingCore
-    syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
+    syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
   rfl
 
 /-- WS-SM SM9.B.9 (**the seam records, end to end**): a refused declassification
@@ -6123,42 +6123,42 @@ gap said could not be had. -/
 theorem syscallDispatchFromAbi_records_refusal
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : SyscallId)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : OperationId)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
-    (hDecode : SyscallId.ofNat? (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
+    (hDecode : OperationId.ofNat? (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
     (hRecords : refusalSeamClass sid = .records)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
     ∃ post : SystemState,
-      (syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+      (syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).map (·.2) = Except.ok post ∧
       post.declassificationRefusals.recent.get
           (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).declassificationRefusals.nextSlot
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).declassificationRefusals.nextSlot
         = some { originatingCore := executingCore
                  subject := tid
-                 subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-                 syscall := sid
+                 subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+                 operation := sid
                  reason := ke
                  requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                  refusedReceiver := none } := by
-  refine ⟨recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
+  refine ⟨recordSyscallRefusal ctx executingCore (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid) tid ke x0
       (Architecture.recordErrorOverflow
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke), ?_, ?_⟩
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke), ?_, ?_⟩
   · rw [syscallDispatchFromAbi_error_of_syscallEntryChecked_error ctx executingCore
-      syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
+      syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall]
     rfl
   · rw [recordSyscallRefusal_records ctx executingCore _ tid ke x0 _ sid hDecode hRecords hKe]
     simp only [Architecture.recordErrorOverflow_declassificationRefusals]
@@ -6177,30 +6177,30 @@ the ledger (`Architecture.recordErrorOverflow_declassificationRefusals`). -/
 theorem syscallDispatchFromAbi_exempt_refusal_frames_ledger
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
-    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : SyscallId)
+    (st : SystemState) (tid : SeLe4n.ThreadId) (ke : KernelError) (sid : OperationId)
     (hCur : (st.scheduler.currentOnCore executingCore) = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
-    (hDecode : SyscallId.ofNat? (seamOperationCode (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
+    (hDecode : OperationId.ofNat? (seamOperationCode (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid).toNat = some sid)
     (hExempt : refusalSeamClass sid = .exempt)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     (hNoCapFault : syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
-    (syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke = none)
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
+    (syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).map (·.2)
       = Except.ok (Architecture.recordErrorOverflow
           (cancelReceiveBusyReply ctx executingCore
-          (writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke) := by
+          (writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid ke) := by
   rw [syscallDispatchFromAbi_error_of_syscallEntryChecked_error ctx executingCore
-    syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall,
+    syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI hSyscall hKe hNoCapFault hCall,
     recordSyscallRefusal_exempt ctx executingCore _ tid ke x0 _ sid hDecode hExempt]
   rfl
 
@@ -6213,11 +6213,11 @@ thread).  No state is mutated. -/
 theorem syscallDispatchFromAbi_illegalState_when_no_current
     (ctx : LabelingContext)
     (executingCore : SeLe4n.Kernel.Concurrency.CoreId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState)
     (hCur : (st.scheduler.currentOnCore executingCore) = none) :
-    syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
+    syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
       = Except.ok (.returns (Architecture.errorFrame .illegalState false), st) := by
   unfold syscallDispatchFromAbi
   simp [hCur]
@@ -6231,10 +6231,10 @@ The proof is a definitional unfolding — the `match` arm for
 non-TCB / missing objects returns `st` unchanged. -/
 theorem writeFfiRegistersToTcb_id_when_not_tcb
     (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 : UInt64)
     (hNotTcb : ∀ tcb : TCB, st.objects[tid.toObjId]? ≠ some (.tcb tcb)) :
-    writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6 = st := by
+    writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6 = st := by
   have hNone : st.getTcb? tid = none := by
     unfold SystemState.getTcb?
     cases h : st.objects[tid.toObjId]? with

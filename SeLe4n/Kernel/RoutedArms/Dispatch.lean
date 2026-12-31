@@ -49,7 +49,7 @@ point (`finish`).  The entry's own refusals are reported the same way, so the
 continuations are compiled once. -/
 @[inline] def syscallEntryRoutedWith {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (finish : SyscallId → UInt64 → SystemState → β) : β :=
+    (finish : OperationId → UInt64 → SystemState → β) : β :=
   if isInsecureDefaultContext ctx then
     finish .yield 0 (entryReportGeneral (.error (.policyDenied, st)))
   else
@@ -60,7 +60,7 @@ continuations are compiled once. -/
     | some (.tcb tcb) =>
       -- one call of the short-arguments arm, shared by the short route and
       -- a label nothing selects
-      let shortArm := fun (sid : SyscallId) (w : UInt64) (unselected : Bool) =>
+      let shortArm := fun (sid : OperationId) (w : UInt64) (unselected : Bool) =>
         finish sid w (shortArgsRoutedArm executingCore tid sid w
           (routedExtraCapCount sid tcb.registerContext) st unselected)
       match hRt : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
@@ -74,20 +74,20 @@ continuations are compiled once. -/
       | .yield => finish .yield 0 (yieldRoutedArm executingCore st)
       | .send capAddr msgInfo =>
         finish .send capAddr.word
-          (sendRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .send msgInfo.extraCaps) msgInfo.length st)
+          (sendRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .send msgInfo.extraCaps) msgInfo.length st)
       | .call capAddr msgInfo =>
         finish .call capAddr.word
-          (callRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .call msgInfo.extraCaps) msgInfo.length st)
+          (callRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .call msgInfo.extraCaps) msgInfo.length st)
       | .reply capAddr msgInfo =>
         finish .reply capAddr.word
-          (replyRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .reply msgInfo.extraCaps) msgInfo.length msgInfo.extraCaps
+          (replyRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .reply msgInfo.extraCaps) msgInfo.length msgInfo.extraCaps
             msgInfo.label st)
       | .receive capAddr canReply replyAddr =>
         finish .receive capAddr.word
           (receiveRoutedArm ctx executingCore tid capAddr.word (routedExtraCapCount .receive tcb.registerContext) canReply replyAddr.word st)
       | .replyRecv capAddr msgInfo =>
         finish .replyRecv capAddr.word
-          (replyRecvRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .replyRecv msgInfo.extraCaps) msgInfo.length
+          (replyRecvRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .replyRecv msgInfo.extraCaps) msgInfo.length
             msgInfo.extraCaps msgInfo.label st)
       | .invoke sid capAddr =>
         finish sid capAddr.word (invocationRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) st)
@@ -95,21 +95,21 @@ continuations are compiled once. -/
         finish sid capAddr.word (overflowOneRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) st)
       | .sendLong capAddr msgInfo =>
         finish .send capAddr.word
-          (sendLongRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .send msgInfo.extraCaps) msgInfo.length st)
+          (sendLongRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .send msgInfo.extraCaps) msgInfo.length st)
       | .callLong capAddr msgInfo =>
         finish .call capAddr.word
-          (callLongRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .call msgInfo.extraCaps) msgInfo.length st)
+          (callLongRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .call msgInfo.extraCaps) msgInfo.length st)
       | .replyLong capAddr msgInfo =>
         finish .reply capAddr.word
-          (replyLongRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .reply msgInfo.extraCaps) msgInfo.length msgInfo.extraCaps
+          (replyLongRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .reply msgInfo.extraCaps) msgInfo.length msgInfo.extraCaps
             msgInfo.label st)
       | .replyRecvLong capAddr msgInfo =>
         finish .replyRecv capAddr.word
-          (replyRecvLongRoutedArm ctx executingCore tid capAddr.word (syscallExtraCapCount .replyRecv msgInfo.extraCaps) msgInfo.length
+          (replyRecvLongRoutedArm ctx executingCore tid capAddr.word (operationExtraCapCount .replyRecv msgInfo.extraCaps) msgInfo.length
             msgInfo.extraCaps msgInfo.label st)
       | .transferring sid capAddr msgInfo =>
         finish sid capAddr.word
-          (transferringRoutedArm ctx executingCore tid sid capAddr.word (syscallExtraCapCount sid msgInfo.extraCaps) msgInfo.length st)
+          (transferringRoutedArm ctx executingCore tid sid capAddr.word (operationExtraCapCount sid msgInfo.extraCaps) msgInfo.length st)
       | .audited sid capAddr =>
         finish sid capAddr.word (auditedRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) st)
       | .overflowed sid capAddr len =>
@@ -138,7 +138,7 @@ continuations on results. -/
 @[inline] noncomputable def syscallEntryRoutedK {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
   syscallEntryRoutedWith ctx executingCore st fun sid capWord s =>
     entryReportOutcome kGen kRes (kLook sid (SeLe4n.CPtr.ofWord capWord))
       (fun w e s => kLook sid (SeLe4n.CPtr.ofWord w) e s) s
@@ -146,12 +146,12 @@ continuations on results. -/
 /-- The lookup report handed on by a `finish` that hands each report to its
 continuation answers the operand dispatch's two lookup questions as the lookup
 continuation at the address it names does (`dispatchOperandCheckedK_congr_lookup`). -/
-private theorem finish_lookupFor {β : Type} (finish : SyscallId → UInt64 → SystemState → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+private theorem finish_lookupFor {β : Type} (finish : OperationId → UInt64 → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
       kLook sid (SeLe4n.CPtr.ofWord rw) (.failedLookup false lf) s)
-    (sid : SyscallId) (w : UInt64) :
+    (sid : OperationId) (w : UInt64) :
     (∀ s, finish sid w (entryReportLookupFor (SeLe4n.CPtr.ofWord w) (.invalidCapability 0) s) =
       kLook sid (SeLe4n.CPtr.ofWord w) (.invalidCapability 0) s) ∧
     (∀ a lf s, finish sid w (entryReportLookupFor a (.failedLookup false lf) s) =
@@ -161,15 +161,15 @@ private theorem finish_lookupFor {β : Type} (finish : SyscallId → UInt64 → 
 /-- An operand route's arm, reported and handed on by any `finish` that hands
 each report to its continuation, is the continued entry's operand dispatch into
 those continuations. -/
-private theorem finish_operand {β : Type} (finish : SyscallId → UInt64 → SystemState → β)
+private theorem finish_operand {β : Type} (finish : OperationId → UInt64 → SystemState → β)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hG : ∀ sid w r, finish sid w (entryReportGeneral r) = kGen r)
     (hR : ∀ sid w r, finish sid w (entryReportResolved r) = kRes r)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
       kLook sid (SeLe4n.CPtr.ofWord rw) (.failedLookup false lf) s)
-    (sid sid' : SyscallId) (w : UInt64) (tid : SeLe4n.ThreadId)
+    (sid sid' : OperationId) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState) :
     finish sid w
@@ -186,15 +186,15 @@ private theorem finish_operand {β : Type} (finish : SyscallId → UInt64 → Sy
 kind `3`, reported and handed on, is the continued entry's operand dispatch with
 that failure handed to the lookup continuation at the reply capability's
 address. -/
-private theorem finish_operandReply {β : Type} (finish : SyscallId → UInt64 → SystemState → β)
+private theorem finish_operandReply {β : Type} (finish : OperationId → UInt64 → SystemState → β)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hG : ∀ sid w r, finish sid w (entryReportGeneral r) = kGen r)
     (hR : ∀ sid w r, finish sid w (entryReportResolved r) = kRes r)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
       kLook sid (SeLe4n.CPtr.ofWord rw) (.failedLookup false lf) s)
-    (sid sid' : SyscallId) (w : UInt64) (tid : SeLe4n.ThreadId)
+    (sid sid' : OperationId) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit)
     (st : SystemState) (names : Bool) (replyAddr : SeLe4n.CPtr) (replyWord : UInt64) :
@@ -215,12 +215,12 @@ private theorem finish_operandReply {β : Type} (finish : SyscallId → UInt64 �
 /-- A lookup report at an address the operand dispatch may name -- the
 operand's own, or any address with a failed lookup -- handed on by a `finish`
 that hands each report to its continuation. -/
-private theorem finish_lookupFor_at {β : Type} (finish : SyscallId → UInt64 → SystemState → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+private theorem finish_lookupFor_at {β : Type} (finish : OperationId → UInt64 → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
       kLook sid (SeLe4n.CPtr.ofWord rw) (.failedLookup false lf) s)
-    (sid : SyscallId) (w : UInt64) (a : SeLe4n.CPtr) (e : KernelError) (s : SystemState)
+    (sid : OperationId) (w : UInt64) (a : SeLe4n.CPtr) (e : KernelError) (s : SystemState)
     (h : a = SeLe4n.CPtr.ofWord w ∨ ∃ lf, e = .failedLookup false lf) :
     finish sid w (entryReportLookupFor a e s) = kLook sid a e s := by
   rcases h with rfl | ⟨lf, rfl⟩
@@ -236,9 +236,9 @@ private theorem finish_lookupFor_at {β : Type} (finish : SyscallId → UInt64 �
 /-- The routed reply-receive's after-reply outcome, reported and handed on by a
 `finish` that hands each report to its continuation, is the outcome into those
 continuations (`replyRecvRoutedK`). -/
-private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt64 → SystemState → β)
+private theorem finish_replyRecvRoutedK {β : Type} (finish : OperationId → UInt64 → SystemState → β)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hR : ∀ sid w r, finish sid w (entryReportResolved r) = kRes r)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
     (hRL : ∀ sid w rw lf s, finish sid w (entryReportLookupAt rw lf s) =
@@ -270,7 +270,7 @@ private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt
       have hX : (replyRecvRoutedDecode (SeLe4n.CPtr.ofWord w) msgRegs replyCPtr len extraCaps
           label).msgInfo.extraCaps = extraCaps := rfl
       have hI : (replyRecvRoutedDecode (SeLe4n.CPtr.ofWord w) msgRegs replyCPtr len extraCaps
-          label).syscallId = .replyRecv := rfl
+          label).operation = .replyRecv := rfl
       simp only [hX, hI]
       have hRF : ∀ (o : Option (SeLe4n.CPtr × LookupFault)),
           finish .replyRecv w (match o with
@@ -283,13 +283,13 @@ private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt
         cases o with
         | none => exact hR _ _ _
         | some p => obtain ⟨ra, lf⟩ := p; exact hRL _ _ ra.word lf s
-      cases syscallOperandLookup SyscallId.replyRecv gate
-          (syscallExtraCapCount SyscallId.replyRecv extraCaps) st with
+      cases operationOperandLookup OperationId.replyRecv gate
+          (operationExtraCapCount OperationId.replyRecv extraCaps) st with
       | ok _ => exact hRF _
       | error _ =>
         dsimp only
-        cases hS : syscallOperandLookup SyscallId.replyRecv gate
-            (syscallExtraCapCount SyscallId.replyRecv extraCaps) s with
+        cases hS : operationOperandLookup OperationId.replyRecv gate
+            (operationExtraCapCount OperationId.replyRecv extraCaps) s with
         | ok _ => exact hRF _
         | error p =>
           obtain ⟨a, e'⟩ := p
@@ -297,7 +297,7 @@ private theorem finish_replyRecvRoutedK {β : Type} (finish : SyscallId → UInt
           by_cases hE : e' = ke
           · rw [ite_eq_left hE, ite_eq_left hE]
             apply finish_lookupFor_at finish kLook hL hRL
-            rcases syscallOperandLookup_error_cases _ _ _ _ _ _ hS with ⟨ha, -⟩ | ⟨f, hf, -⟩
+            rcases operationOperandLookup_error_cases _ _ _ _ _ _ hS with ⟨ha, -⟩ | ⟨f, hf, -⟩
             · exact .inl (ha.trans hGa)
             · exact .inr ⟨f, hf⟩
           · rw [ite_eq_right hE, ite_eq_right hE]
@@ -311,9 +311,9 @@ is the continued entry's body into those continuations
 result's report slot cleared, as `finish` clears it). -/
 theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
-    (finish : SyscallId → UInt64 → SystemState → β)
+    (finish : OperationId → UInt64 → SystemState → β)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (hG : ∀ sid w r, finish sid w (entryReportGeneral r) = kGen r)
     (hR : ∀ sid w r, finish sid w (entryReportResolved r) = kRes r)
     (hL : ∀ sid w e s, finish sid w (entryReportLookup e s) = kLook sid (SeLe4n.CPtr.ofWord w) e s)
@@ -372,7 +372,7 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
     next capAddr msgInfo hRt =>
       rw [hRt]; symm
       simp only [show routedExtraCapCount .replyRecv tcb.registerContext = 0 from rfl,
-        show syscallExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
+        show operationExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
       rw [replyRecvRoutedArm_eq ctx executingCore tid capAddr.word _ _ _ st hC
         (replyFrameCounted_of_routedReplyRecv hO hRt)]
       simp only [hO, finish_replyRecvRoutedK finish kRes kLook hR hL hRL,
@@ -413,7 +413,7 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
     next capAddr msgInfo hRt =>
       rw [hRt]; symm
       simp only [show routedExtraCapCount .replyRecv tcb.registerContext = 0 from rfl,
-        show syscallExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
+        show operationExtraCapCount .replyRecv msgInfo.extraCaps = 0 from rfl]
       have hRq := replyFrameCounted_of_routedReplyRecvLong hO hRt
       obtain ⟨hGt, hMax, -⟩ :=
         Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReplyRecvLong st tid _ _ _

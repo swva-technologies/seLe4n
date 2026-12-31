@@ -1243,44 +1243,44 @@ private def runSchedContextFootprintScenarios : IO Unit := do
 
 /-- §4.7 **WS-RR RR8.12 Cut C4 — the syscall-level scheduler resolver.**
 
-`schedLockSetForSyscall` is the scheduler domain's `lockSetForSyscall`.  It is
+`schedLockSetForOperation` is the scheduler domain's `lockSetForOperation`.  It is
 proof-only: its receive and reply-receive arms re-run the receive's
 specification, which the compiled kernel never runs, so no executable can call
 it.  What this group once read off one state is stated here for every state:
 a declared arm answers that arm's own footprint at the operand the caller
 supplied (not a neighbouring arm's), and an arm whose operand is missing
 answers nothing.  The per-arm operand conditions are the `_isSome_iff` family
-(`schedLockSetForSyscall_priority_isSome_iff`,
-`schedLockSetForSyscall_tcbSetAffinity_isSome_iff`,
-`schedLockSetForSyscall_cspaceDelete_isSome_iff`, …), and every undeclared arm
-answers `none` by `schedLockSetForSyscall_undeclared_none`. -/
+(`schedLockSetForOperation_priority_isSome_iff`,
+`schedLockSetForOperation_tcbSetAffinity_isSome_iff`,
+`schedLockSetForOperation_cspaceDelete_isSome_iff`, …), and every undeclared arm
+answers `none` by `schedLockSetForOperation_undeclared_none`. -/
 theorem syscallSchedResolver_priority_arm (ops : Concurrency.SyscallLockOperands)
     (t : SeLe4n.ThreadId) (c : CoreId) (st : SystemState) (h : ops.targetThread = some t) :
-    schedLockSetForSyscall .tcbSetPriority ops c st =
+    schedLockSetForOperation .tcbSetPriority ops c st =
       LockSet.ofList? (schedLockSet_priorityControlOnCore st t c) := by
-  simp only [schedLockSetForSyscall, h, Option.bind_some]
+  simp only [schedLockSetForOperation, h, Option.bind_some]
 
 /-- ...and `.schedContextUnbind` answers the unbind's, at its own operand. -/
 theorem syscallSchedResolver_unbind_arm (ops : Concurrency.SyscallLockOperands)
     (o : SeLe4n.ObjId) (c : CoreId) (st : SystemState) (h : ops.targetObject = some o) :
-    schedLockSetForSyscall .schedContextUnbind ops c st =
+    schedLockSetForOperation .schedContextUnbind ops c st =
       LockSet.ofList? (schedLockSet_schedContextUnbindOnCore st o) := by
-  simp only [schedLockSetForSyscall, h, Option.bind_some]
+  simp only [schedLockSetForOperation, h, Option.bind_some]
 
 /-- ...and `.notificationWait` answers the wait's, at its own operands. -/
 theorem syscallSchedResolver_wait_arm (ops : Concurrency.SyscallLockOperands)
     (c : CoreId) (st : SystemState) :
-    schedLockSetForSyscall .notificationWait ops c st =
+    schedLockSetForOperation .notificationWait ops c st =
       LockSet.ofList? (schedLockSet_notificationWaitOnCore st ops.targetObject ops.caller c) := by
-  simp only [schedLockSetForSyscall]
+  simp only [schedLockSetForOperation]
 
 /-- The destination core is a second operand, and its own `none` is an unpin
 request, so an unsupplied operand must not read as one: `.tcbSetAffinity`
 refuses on the thread operand alone. -/
 theorem syscallSchedResolver_affinity_needs_core (ops : Concurrency.SyscallLockOperands)
     (c : CoreId) (st : SystemState) (h : ops.affinity = none) :
-    schedLockSetForSyscall .tcbSetAffinity ops c st = none := by
-  cases ht : ops.targetThread <;> simp [schedLockSetForSyscall, ht, h]
+    schedLockSetForOperation .tcbSetAffinity ops c st = none := by
+  cases ht : ops.targetThread <;> simp [schedLockSetForOperation, ht, h]
 
 /-- WS-ZA ZA6.4: **the no-stranded-refill check bites**.  The check reads the
 links: a bound context with its head used up must be on a core's chain at its

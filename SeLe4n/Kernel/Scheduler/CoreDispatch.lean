@@ -264,8 +264,8 @@ noncomputable def localSuccessorNeeded (pre post : SystemState) (execCore : Core
 /-- WS-SM SM8.B (PR #861 review round 17): **run the executing core's scheduler
 when the transition vacated it.**
 
-Every blocking leg of the IPC surface — `endpointSendDualOnCore` on the block
-path, `endpointReceiveDualOnCore`, `endpointCallOnCore`,
+Every blocking leg of the IPC surface — `endpointSendOnCore` on the block
+path, `endpointReceiveOnCore`, `endpointCallOnCore`,
 `notificationWaitOnCore` — clears the caller's `current` slot and stops.
 Nothing then selects a successor: the timer tick cannot
 (`timerTickOnCore_eq_prepared`'s `none` arm returns the prepared state

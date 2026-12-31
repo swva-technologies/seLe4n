@@ -84,7 +84,7 @@ the notification and the thread's identity are hidden with the context. -/
 theorem schedContextBindLabelGate_preserves_projection {st st' : SystemState}
     {decoded : SyscallDecodeResult} {cap : Capability} {tid : SeLe4n.ThreadId}
     {e : CoreId} {k : Kernel Unit} {scId : SeLe4n.ObjId}
-    (hSid : decoded.syscallId = .schedContextBind)
+    (hSid : decoded.operation = .schedContextBind)
     (hTarget : cap.target = .object scId)
     (hC : dispatchCapabilityOnly decoded cap tid e = some k)
     (hScHigh : objectObservable ctx observer scId = false)

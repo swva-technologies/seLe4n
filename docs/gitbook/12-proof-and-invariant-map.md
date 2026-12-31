@@ -193,7 +193,7 @@ the untyped carve included (`untypedRetypeObject_preserves_capabilityInvariantBu
 see `SELE4N_SPEC.md` §8.6).
 
 Since `v0.35.190` (WS-RR RR8.16) a thread can actually *reach* that machinery:
-`seL4_CNode_Revoke` has a dispatch arm (`SyscallId.cspaceRevoke`), which
+`seL4_CNode_Revoke` has a dispatch arm (`OperationId.cspaceRevoke`), which
 destroys the source's CDT descendants across arbitrary CSpaces, not only the
 invoked CNode the local `cspaceRevoke` reaches.  Since `v0.36.1` a revocation
 destroys exactly those descendants, and since `v0.36.111` (WS-ZA ZA5.3 part 8)
@@ -731,7 +731,7 @@ platform rather than with the lock.
 > fine locks remain a model-level discipline there. Both are registered debt
 > with closure targets.
 >
-> `lockSetForSyscall` answers `some` for eight of the thirty-five syscalls since
+> `lockSetForOperation` answers `some` for eight of the thirty-five syscalls since
 > WS-RR RR7.11 — the suspend arm plus the seven IPC hot-path arms — each with its
 > coverage proof (`.replyRecv` declares for a **delegated** reply too since WS-OD
 > OD3.5: the transition returns the *recorded* server's donation, and that

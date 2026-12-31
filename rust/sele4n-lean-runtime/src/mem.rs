@@ -17,20 +17,20 @@
 const ALIGN: usize = 8;
 
 /// `size` bytes, word-aligned, or `None` when the heap cannot serve them.
-pub fn alloc(size: usize) -> Option<usize> {
+pub(crate) fn alloc(size: usize) -> Option<usize> {
     crate::platform::alloc(size.max(1), ALIGN)
 }
 
 /// Returns `addr` to the heap.  `false` when `addr` is not a live allocation —
 /// a lifetime error the caller must not continue past.
 #[must_use]
-pub fn free(addr: usize) -> bool {
+pub(crate) fn free(addr: usize) -> bool {
     crate::platform::free(addr)
 }
 
 /// The usable size of the live allocation at `addr` — for a small object its
 /// class size, which is what upstream's `lean_small_object_size` reports.
 #[must_use]
-pub fn usable_size(addr: usize) -> Option<usize> {
+pub(crate) fn usable_size(addr: usize) -> Option<usize> {
     crate::platform::usable_size(addr)
 }

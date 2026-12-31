@@ -482,13 +482,13 @@ theorem endpointQueueEnqueue_answerReadsKept (c : SeLe4n.ThreadId) (Z Z' : Syste
             rfl
     | _ => cases h
 
-theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId) (Z : SystemState)
+theorem endpointReceiveOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId) (Z : SystemState)
     (k : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId) (ep : Endpoint)
     (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendHead = some s)
     (hs : s ≠ c) (ht : tid ≠ c) :
-    answerReadsKept c Z (endpointReceiveDualOnCore k tid rid ec Z).1 := by
+    answerReadsKept c Z (endpointReceiveOnCore k tid rid ec Z).1 := by
   have hk : Z.objects[k]? = some (.endpoint ep) := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hE]
   dsimp only
   rw [hS]
@@ -550,13 +550,13 @@ theorem endpointReceiveDualOnCore_answerReadsKept_of_sender (c : SeLe4n.ThreadId
 
 /-- **The receive body keeps what the stage reads off a thread that is neither
 the receiver nor its send queue's head.** -/
-theorem endpointReceiveDualOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (k : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (k : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId)
     (hHead : receiveRendezvousSender? Z k ≠ some c) (ht : tid ≠ c) :
-    answerReadsKept c Z (endpointReceiveDualOnCore k tid rid ec Z).1 := by
+    answerReadsKept c Z (endpointReceiveOnCore k tid rid ec Z).1 := by
   cases hE : Z.getEndpoint? k with
   | none =>
-    unfold endpointReceiveDualOnCore
+    unfold endpointReceiveOnCore
     rw [hE]
     dsimp only
     split <;> exact .refl _
@@ -564,9 +564,9 @@ theorem endpointReceiveDualOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : Sys
     cases hS : ep.sendHead with
     | some s =>
       have hs : s ≠ c := fun e => hHead (by unfold receiveRendezvousSender?; rw [hE]; simp [hS, e])
-      exact endpointReceiveDualOnCore_answerReadsKept_of_sender c Z k tid rid ec ep s hE hS hs ht
+      exact endpointReceiveOnCore_answerReadsKept_of_sender c Z k tid rid ec ep s hE hS hs ht
     | none =>
-      unfold endpointReceiveDualOnCore
+      unfold endpointReceiveOnCore
       rw [hE]
       dsimp only
       rw [hS]
@@ -694,14 +694,14 @@ theorem receiveTransferCaps_answerReadsKept (c : SeLe4n.ThreadId)
 
 /-- **The capability-carrying receive keeps what the stage reads off a thread
 that is neither the receiver nor its send queue's head.** -/
-theorem endpointReceiveDualWithCapsOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState)
+theorem endpointReceiveWithCapsOnCore_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState)
     (k : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId)
     (hHead : receiveRendezvousSender? Z k ≠ some c) (ht : tid ≠ c) :
-    answerReadsKept c Z (endpointReceiveDualWithCapsOnCore k tid rid ec Z).1 := by
-  have hF := endpointReceiveDualOnCore_answerReadsKept c Z k tid rid ec hHead ht
-  unfold endpointReceiveDualWithCapsOnCore
+    answerReadsKept c Z (endpointReceiveWithCapsOnCore k tid rid ec Z).1 := by
+  have hF := endpointReceiveOnCore_answerReadsKept c Z k tid rid ec hHead ht
+  unfold endpointReceiveWithCapsOnCore
   dsimp only
-  cases hR : endpointReceiveDualOnCore k tid rid ec Z with
+  cases hR : endpointReceiveOnCore k tid rid ec Z with
   | mk Za res =>
     rw [hR] at hF
     cases res with

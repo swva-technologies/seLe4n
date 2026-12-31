@@ -272,9 +272,9 @@ def chainNeutralConstructors : List (Name × String) :=
       "WS-ZA ZA6.31: `receiveCallTakeState` with the receiver woken holding no message; the same `Reply.caller` write (`replyWithCaller`) on a reply `receiveCallTakesInPlace` checks `isFree`; no link field")
   , (`SeLe4n.Model.SystemState.linkServerStashedReplyCore,
       "`linkCallerReply` plus the server TCB's `pendingReceiveReply`; no chain field (`linkServerStashedReply` refuses a caller that is its own server, then runs it)")
-  , (`SeLe4n.Kernel.endpointReceiveDual,
+  , (`SeLe4n.Kernel.endpointReceive,
       "links a dequeued caller through `linkCallerReply`; writes no chain field itself")
-  , (`SeLe4n.Kernel.endpointReceiveDualOnCore,
+  , (`SeLe4n.Kernel.endpointReceiveOnCore,
       "the per-core spelling of the same receive; same reason")
     -- ---------------------------------------------------------------------
     -- Inventories of THEOREMS.  Their values embed theorem statements, and a
@@ -1160,10 +1160,10 @@ def neutralLenderRecords : List (Name × LenderRecord) :=
       .results [`SeLe4n.Kernel.receiveCallTakeState_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.storeReceiveCallReady,
       .results [`SeLe4n.Kernel.storeReceiveCallReady_preserves_lendingLabelsEqual])
-  , (`SeLe4n.Kernel.endpointReceiveDual,
-      .results [`SeLe4n.Kernel.endpointReceiveDual_preserves_lendingLabelsEqual])
-  , (`SeLe4n.Kernel.endpointReceiveDualOnCore,
-      .results [`SeLe4n.Kernel.endpointReceiveDualOnCore_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Kernel.endpointReceive,
+      .results [`SeLe4n.Kernel.endpointReceive_preserves_lendingLabelsEqual])
+  , (`SeLe4n.Kernel.endpointReceiveOnCore,
+      .results [`SeLe4n.Kernel.endpointReceiveOnCore_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointCall,
       .results [`SeLe4n.Kernel.endpointCall_preserves_lendingLabelsEqual])
   , (`SeLe4n.Kernel.endpointCallOnCore,

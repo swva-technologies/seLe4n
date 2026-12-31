@@ -9,7 +9,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.IPC.CrossCore.CancellationNI
 import SeLe4n.Platform.DeviceTree
 import SeLe4n.Kernel.Capability.CSpaceWalkFootprint
-import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
+import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
 import SeLe4n.Kernel.SyscallSeamCoverage
 import SeLe4n.Kernel.KernelRecords.Dispatch
@@ -171,17 +171,17 @@ end ChainFootprint
 section CSpaceWalkFootprint
 end CSpaceWalkFootprint
 
-/-! ## `LockSetForSyscallOperands` -/
-section LockSetForSyscallOperands
+/-! ## `LockSetForOperationOperands` -/
+section LockSetForOperationOperands
 open SeLe4n.Kernel.Concurrency
 #check @SyscallLockOperands
 #check @SyscallLockOperands.ofThreadTarget
 #check @SyscallLockOperands.ofObjectTarget
-#check @lockSetForSyscall
-#check @lockSetForSyscall_tcbSuspend
-#check @lockSetForSyscall_tcbSuspend_ofThreadTarget
-#check @lockSetForSyscall_undeclared_none
-end LockSetForSyscallOperands
+#check @lockSetForOperation
+#check @lockSetForOperation_tcbSuspend
+#check @lockSetForOperation_tcbSuspend_ofThreadTarget
+#check @lockSetForOperation_undeclared_none
+end LockSetForOperationOperands
 
 /-! ## `LockSetTransitions` -/
 section LockSetTransitions
@@ -196,16 +196,16 @@ end LockSetTransitions
 section IpcHotPathFootprints
 open SeLe4n.Kernel.Concurrency
 open SeLe4n.Kernel
-#check @declaredFootprintSyscall
-#check @declaredFootprintSyscall_declared_set
-#check @lockSetForSyscall_ofThreadTarget_undeclared
-#check @lockSetForSyscall_send
-#check @lockSetForSyscall_call
-#check @lockSetForSyscall_receive
-#check @lockSetForSyscall_reply
-#check @lockSetForSyscall_replyRecv
-#check @lockSetForSyscall_notificationSignal
-#check @lockSetForSyscall_notificationWait
+#check @declaredFootprintOperation
+#check @declaredFootprintOperation_declared_set
+#check @lockSetForOperation_ofThreadTarget_undeclared
+#check @lockSetForOperation_send
+#check @lockSetForOperation_call
+#check @lockSetForOperation_receive
+#check @lockSetForOperation_reply
+#check @lockSetForOperation_replyRecv
+#check @lockSetForOperation_notificationSignal
+#check @lockSetForOperation_notificationWait
 #check @lockSet_endpointReceiveOnCore
 #check @replyAnsweredCaller?
 end IpcHotPathFootprints
@@ -291,8 +291,8 @@ open SeLe4n.Kernel.Concurrency
 #check @receiveCallTakeState_preserves_lendingLabelsEqual
 #check @endpointCall_preserves_lendingLabelsEqual
 #check @endpointCallOnCore_preserves_lendingLabelsEqual
-#check @endpointReceiveDual_preserves_lendingLabelsEqual
-#check @endpointReceiveDualOnCore_preserves_lendingLabelsEqual
+#check @endpointReceive_preserves_lendingLabelsEqual
+#check @endpointReceiveOnCore_preserves_lendingLabelsEqual
 #check @cleanupPreReceiveDonationMigrated_preserves_lendingLabelsEqual
 #check @LendersStage
 #check @LendersPremises
@@ -307,8 +307,8 @@ open SeLe4n.Kernel.Concurrency
 #check @endpointCallCrossCoreDispatch_preserves_lendingLabelsEqual
 #check @endpointCallCrossCoreDispatchChecked_preserves_lendingLabelsEqual
 #check @FaultLendPremises
-#check @endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual
-#check @chainObjectsKept.endpointSendDualOnCore
+#check @endpointReceiveWithCapsOnCore_preserves_lendingLabelsEqual
+#check @chainObjectsKept.endpointSendOnCore
 #check @endpointSendCrossCoreDispatchChecked_lendersStage
 #check @LendersStep.notificationSignalBoundCrossCoreDispatchChecked
 #check @LendersStep.notificationSignalDeclassifiedCrossCoreDispatch
@@ -471,8 +471,8 @@ open SeLe4n.Kernel.Concurrency
 #check @LendersStep.maybeDonateSchedContext
 #check @LendersStep.keepDonatedSchedContextResolved
 #check @LendersStep.returnDonatedSchedContextResolved
-#check @endpointReceiveDualWithCapsOnCore_dequeued_cases
-#check @endpointReceiveDualWithCapsOnCore_dequeued_labelEq
+#check @endpointReceiveWithCapsOnCore_dequeued_cases
+#check @endpointReceiveWithCapsOnCore_dequeued_labelEq
 #check @dispatchCapabilityOnlyChecked_bindLabels
 #check @dispatchCapabilityOnlyChecked_lendersStep
 end ReplyRecvBoundNotification
@@ -497,14 +497,14 @@ end SyscallSeamBracket
 section CapsTransferFootprintClosure
 open SeLe4n.Kernel
 #check @rendezvousCapsDestination?
-#check @endpointSendDualWithCaps_writes_destination
+#check @endpointSendWithCaps_writes_destination
 #check @endpointCallWithCaps_writes_destination
 #check @lockSet_endpointSendOnCore
 #check @lockSet_endpointSendOnCore_covers_capsDestination
 #check @lockSet_endpointSendOnCore_covers_cdt
 #check @lockSet_endpointCallOnCore_covers_capsDestination
 #check @lockSet_endpointCallOnCore_covers_cdt
-#check @endpointSendDualWithCaps_object_writes_declared
+#check @endpointSendWithCaps_object_writes_declared
 #check @endpointCallWithCaps_object_writes_declared
 end CapsTransferFootprintClosure
 
@@ -513,7 +513,7 @@ section CoreInvariantSurface
 #check @SeLe4n.Kernel.cspaceMint_preserves_capabilityBundleOffCoverage
 #check @SeLe4n.Kernel.untypedRetypeObject_preserves_capabilityInvariantBundle
 #check @SeLe4n.Kernel.untypedRetypeFromCap_preserves_capabilityInvariantBundle
-#check @SeLe4n.Kernel.endpointSendDual_preserves_ipcInvariant
+#check @SeLe4n.Kernel.endpointSend_preserves_ipcInvariant
 #check @SeLe4n.Kernel.Architecture.vspaceMapPage_success_preserves_vspaceInvariantBundle
 #check @SeLe4n.Kernel.step_preserves_projection
 #check @SeLe4n.Kernel.composedNonInterference_step
@@ -544,7 +544,7 @@ section CoreInvariantSurface
 -- W3: objectOfTypeTag_type and objectOfTypeTag_error_iff removed (dead code)
 #check @SeLe4n.Model.PagePermissions.ofNat
 #check @SeLe4n.Model.PagePermissions.toNat
-#check @SeLe4n.Kernel.lifecycleRetypeAuthority_of_target
+#check @SeLe4n.Kernel.untypedRetypeAuthority_of_target
 #check @SeLe4n.Kernel.dispatchWithCapChecked_untypedRetype_delegates
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceMap_delegates
 #check @SeLe4n.Kernel.dispatchWithCapChecked_vspaceUnmap_delegates
@@ -2306,8 +2306,8 @@ open SeLe4n.Kernel.Architecture
 #check @registerDecodeConsistent_smp_of_singleCore_and_idle
 #check @schedContextRunQueueConsistent_smp_of_singleCore_and_idle
 #check @cleanupNoStaleSchedRef_smp_of_singleCore_and_idle
-#check @endpointSendDual_preserves_ipcSchedulerContractPredicates_smp
-#check @endpointReceiveDual_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointSend_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointReceive_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointCall_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointReply_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointReplyRecv_preserves_ipcSchedulerContractPredicates_smp

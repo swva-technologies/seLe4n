@@ -258,7 +258,7 @@ it):
   that keeps the entry's CNodes (`capTransferHidden`), and the caller's answer
   (its staged message, or the fault outcome, writes of the hidden caller);
 - seL4-MCS's return, then the receive leg with its transfer
-  (`endpointReceiveDualWithCapsOnCore_preserves_projection`), its queue
+  (`endpointReceiveWithCapsOnCore_preserves_projection`), its queue
   neighbours hidden under the endpoint queues' labels carried by the reply
   step's frames (`receiveLegNeighboursHidden`), and what it reads beyond them
   `replyRecvReceiveLegHidden`;
@@ -381,21 +381,21 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   split at h
   · cases h
   rename_i st2 nextThread summ sgi' hRecv
-  have hP2 := endpointReceiveDualWithCapsOnCore_preserves_projection hValid hEpHigh hReceiverHigh
+  have hP2 := endpointReceiveWithCapsOnCore_preserves_projection hValid hEpHigh hReceiverHigh
     hHd hNx hTl hTrL hInvL hRingsL hIdxL hLendL.2 hRecv
   have hInv2 : st2.objects.invExt := by
-    have := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid) c L hInvL
+    have := endpointReceiveWithCapsOnCore_preserves_objects_invExt epId tid (some rid) c L hInvL
     rw [hRecv] at this; exact this
   have hDeq : threadObservable ctx observer nextThread = false ∧
       ∀ s, callDonationSchedContext? st2 nextThread tid = some s →
         objectObservable ctx observer s.toObjId = false := by
-    rcases endpointReceiveDualWithCapsOnCore_dequeued_cases hRecv with rfl | ⟨ep, _, hEp, hH, _⟩
+    rcases endpointReceiveWithCapsOnCore_dequeued_cases hRecv with rfl | ⟨ep, _, hEp, hH, _⟩
     · refine ⟨hReceiverHigh, fun s hS => ?_⟩
       rw [callDonationSchedContext?_self] at hS
       cases hS
     · have hDH := hHd ep nextThread hEp hH
       refine ⟨hDH, fun s hS => ?_⟩
-      have hSame := endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous
+      have hSame := endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous
         epId tid (some rid) c L ep nextThread hInvL
         ((SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hEp) hH
       rw [hRecv] at hSame
@@ -518,7 +518,7 @@ caller is hidden with the receiver. -/
 theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {ec : CoreId} {gate : SyscallGate} {cap : Capability}
     {epId : SeLe4n.ObjId} {st st' : SystemState} (hValid : LabelingContextValid ctx)
-    (hId : decoded.syscallId = .replyRecv) (hT : cap.target = .object epId)
+    (hId : decoded.operation = .replyRecv) (hT : cap.target = .object epId)
     (hReceiverHigh : threadObservable ctx observer tid = false)
     (H : ReplyRecvArmHidden ctx observer decoded gate tid epId ec st)
     (hQ : endpointQueueLabelsAgree ctx st) (hN : notificationLabelsAgree ctx st)

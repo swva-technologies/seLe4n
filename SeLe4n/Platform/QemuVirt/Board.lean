@@ -228,4 +228,31 @@ theorem qemuVirtBootRamExtensions_aligned :
       e.1 % 0x20_0000 == 0 && (e.1 + e.2) % 0x20_0000 == 0) = true := by
   decide
 
+/-! ## The cores the boot starts
+
+QEMU's `virt` numbers its cores in Aff0: core `i`'s affinity is `i`, the
+`reg` of the device tree's `cpu@` nodes.
+The HAL starts core `i` with PSCI `CPU_ON` at `qemuVirtCoreAffinity i` (`smp.rs`).
+These are the binding's cores until the device-tree list replaces them. -/
+
+/-- How many cores the boot runs the kernel on: the model's width, which the
+binding declares (`coreCount`). -/
+def qemuVirtCoreCount : UInt64 := SeLe4n.Kernel.Concurrency.numCores.toUInt64
+
+/-- Core `i`'s PSCI target affinity, for `i < qemuVirtCoreCount`; `UInt64.max`
+for any other `i`, which names no core. -/
+@[inline] def qemuVirtCoreAffinity (i : UInt64) : UInt64 :=
+  if i < qemuVirtCoreCount then i <<< 0 else 0xFFFFFFFFFFFFFFFF
+
+/-- The boot core's affinity is zero. -/
+theorem qemuVirtCoreAffinity_zero : qemuVirtCoreAffinity 0 = 0 := by decide
+
+/-- `qemuVirtCoreCount`, for the HAL, which calls it once boot has returned. -/
+@[export lean_core_count_qemu_virt]
+def qemuVirtCoreCountExport : BaseIO UInt64 := pure qemuVirtCoreCount
+
+/-- `qemuVirtCoreAffinity`, for the HAL. -/
+@[export lean_core_mpidr_qemu_virt]
+def qemuVirtCoreAffinityExport (i : UInt64) : BaseIO UInt64 := pure (qemuVirtCoreAffinity i)
+
 end SeLe4n.Platform.QemuVirt

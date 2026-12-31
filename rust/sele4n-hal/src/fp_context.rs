@@ -37,6 +37,7 @@
 //! registers to move, so the routines are absent and the buffers are the whole
 //! observable — which is what the host tests drive.
 
+use crate::core_block::{CoreTable, PerCore};
 use core::cell::UnsafeCell;
 
 /// **WS-BP BP7.9**: the words a thread's FP/SIMD context occupies — `v0`–`v31`
@@ -93,17 +94,47 @@ impl Default for FpBuffer {
     }
 }
 
-/// **WS-BP BP7.9**: per core, the buffer [`capture`] fills.
-pub type FpBuffers = [FpBuffer; crate::svc_dispatch::RETURN_FRAME_CORES];
+/// **WS-BP BP7.9**: a fixed table of buffers, one per core, the shape the
+/// tests hand the testable forms in place of the block fields.
+pub type FpBuffers = [FpBuffer; crate::core_block::FIXED_CORES];
 
-static CAPTURE: FpBuffers = [const { FpBuffer::new() }; crate::svc_dispatch::RETURN_FRAME_CORES];
-static LOAD: FpBuffers = [const { FpBuffer::new() }; crate::svc_dispatch::RETURN_FRAME_CORES];
+/// **A core's FP/SIMD buffers**, a field of its block.
+pub struct CoreState {
+    /// The buffer [`capture`] fills.
+    capture: FpBuffer,
+    /// The buffer [`load_commit`] loads.
+    load: FpBuffer,
+    /// How many contexts [`load_commit`] has loaded.
+    load_commits: core::sync::atomic::AtomicU64,
+}
+
+impl CoreState {
+    /// Both buffers zero, nothing loaded.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            capture: FpBuffer::new(),
+            load: FpBuffer::new(),
+            load_commits: core::sync::atomic::AtomicU64::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Per core, the buffer [`capture`] fills.
+static CAPTURE: PerCore<FpBuffer> = PerCore::new(|b| &b.fp.capture);
+/// Per core, the buffer [`load_commit`] loads.
+static LOAD: PerCore<FpBuffer> = PerCore::new(|b| &b.fp.load);
 
 /// Per core, how many contexts [`load_commit`] has loaded: an FP/SIMD access
 /// the Lean kernel answered `.load`.  Read by the exercisers to tell a load from
 /// a `.retry`, which loads nothing ([`load_commits_on`]).
-static LOAD_COMMITS: [core::sync::atomic::AtomicU64; crate::svc_dispatch::RETURN_FRAME_CORES] =
-    [const { core::sync::atomic::AtomicU64::new(0) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+static LOAD_COMMITS: PerCore<core::sync::atomic::AtomicU64> = PerCore::new(|b| &b.fp.load_commits);
 
 /// How many contexts `core` has loaded ([`load_commit`]); `0` past the cores.
 #[must_use]
@@ -116,7 +147,7 @@ pub fn load_commits_on(core: usize) -> u64 {
 /// **WS-BP BP7.9**: per core, the buffer [`load_commit`] loads — what
 /// `ffi::ffi_fp_stage_context` stages into.
 #[must_use]
-pub fn load_buffers() -> &'static FpBuffers {
+pub fn load_buffers() -> &'static PerCore<FpBuffer> {
     &LOAD
 }
 
@@ -173,7 +204,11 @@ pub fn capture() -> FpContextWords {
 /// **WS-BP BP7.9**: stage the context the executing PE loads, whole (the
 /// testable form takes the buffers and the core).  `false` past the core
 /// array, with nothing written.
-pub fn stage_context_in(buffers: &FpBuffers, core: usize, words: &FpContextWords) -> bool {
+pub fn stage_context_in(
+    buffers: &(impl CoreTable<FpBuffer> + ?Sized),
+    core: usize,
+    words: &FpContextWords,
+) -> bool {
     match buffers.get(core) {
         Some(buf) => {
             buf.set_words(words);
@@ -247,8 +282,7 @@ mod tests {
     /// own position (the words are distinct), and in no other core's.
     #[test]
     fn a_staged_context_lands_in_its_core_and_nowhere_else() {
-        let buffers: FpBuffers =
-            [const { FpBuffer::new() }; crate::svc_dispatch::RETURN_FRAME_CORES];
+        let buffers: FpBuffers = [const { FpBuffer::new() }; crate::core_block::FIXED_CORES];
         let words: FpContextWords = core::array::from_fn(|i| 0xF0C4_0000 + i as u64);
         assert!(stage_context_in(&buffers, 1, &words));
         assert_eq!(buffers[1].words(), words);
@@ -258,12 +292,11 @@ mod tests {
     /// A core past the buffers is refused, with nothing written anywhere.
     #[test]
     fn a_core_past_the_buffers_is_refused() {
-        let buffers: FpBuffers =
-            [const { FpBuffer::new() }; crate::svc_dispatch::RETURN_FRAME_CORES];
+        let buffers: FpBuffers = [const { FpBuffer::new() }; crate::core_block::FIXED_CORES];
         let words: FpContextWords = [1; FP_CONTEXT_WORDS];
         assert!(!stage_context_in(
             &buffers,
-            crate::svc_dispatch::RETURN_FRAME_CORES,
+            crate::core_block::FIXED_CORES,
             &words
         ));
         for buf in &buffers {

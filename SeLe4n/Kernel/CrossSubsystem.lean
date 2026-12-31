@@ -702,8 +702,8 @@ theorem crossSubsystem_pairwise_coverage_complete :
 noncomputable def storeObject_modifiedFields : List StateField :=
   [.objects, .objectIndex, .objectIndexSet, .lifecycle]
 
-/-- W2-A1: Fields modified by IPC endpoint operations (`endpointSendDual`,
-    `endpointReceiveDual`, etc.).
+/-- W2-A1: Fields modified by IPC endpoint operations (`endpointSend`,
+    `endpointReceive`, etc.).
 
     **`storeObject`'s set, plus `.scheduler`** (WS-RR RR7 audit round,
     v0.34.109).  RR7.19 widened this list from a narrow object-only set to
@@ -714,8 +714,8 @@ noncomputable def storeObject_modifiedFields : List StateField :=
     the parking arm deschedules the sender.  (The list also carried the
     SchedContext → threads index, which the donation return rewrote, until
     WS-ZA ZA5.2 retired the index: a context's bound thread is its own
-    `boundThread` word, as seL4's `scTcb`.)  The list is proved at: `endpointSendDual_preservesFieldsOutside` and
-    `endpointReceiveDual_preservesFieldsOutside`, composed from one lemma per
+    `boundThread` word, as seL4's `scTcb`.)  The list is proved at: `endpointSend_preservesFieldsOutside` and
+    `endpointReceive_preservesFieldsOutside`, composed from one lemma per
     primitive the two operations are built from.
 
     Over-declaring is the safe direction (`preservesFieldsOutside_mono`): it
@@ -1367,12 +1367,12 @@ theorem cleanupPreReceiveDonationChecked_preservesFieldsOutside
     · cases hStep
       exact preservesFieldsOutside_refl _ _
 
-theorem endpointSendDual_preservesFieldsOutside
+theorem endpointSend_preservesFieldsOutside
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' : SystemState)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   split at hStep
   · split at hStep
     · split at hStep
@@ -1409,12 +1409,12 @@ theorem endpointSendDual_preservesFieldsOutside
   · cases hStep
   · cases hStep
 
-theorem endpointReceiveDual_preservesFieldsOutside
+theorem endpointReceive_preservesFieldsOutside
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState) (sender : SeLe4n.ThreadId)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (sender, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (sender, st')) :
     preservesFieldsOutside ipcEndpointOp_modifiedFields st st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   dsimp only at hStep
   split at hStep
   · split at hStep

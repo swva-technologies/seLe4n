@@ -168,8 +168,8 @@ Delivered anchors (WS-E5 closeout):
 - `DomainFlowPolicy` with `canFlow` predicate, `linearOrder`, `allowAll` constructors,
 - `GenericLabelingContext` — per-object/thread/endpoint/service domain assignment,
 - `EndpointFlowPolicy` — per-endpoint flow policy overrides,
-- `embedLegacyLabel` — embedding from legacy 2×2 lattice into N-domain system,
-- `embedLegacyLabel_preserves_flow` — correctness proof for legacy embedding,
+- `embedSecurityLabel` — embedding from legacy 2×2 lattice into N-domain system,
+- `embedSecurityLabel_preserves_flow` — correctness proof for legacy embedding,
 - `threeDomain_kernel_not_to_userland` — 3-domain policy example with proof.
 
 **H-05 — Composed bundle non-interference** (`Invariant.lean`):
@@ -239,7 +239,7 @@ Delivered (WS-F3 closeout):
 
 - 5 enforcement soundness meta-theorems connecting `securityFlowsTo` to NI.
 - 4 new policy-checked wrappers: `notificationSignalChecked`, `cspaceCopyChecked`,
-  `cspaceMoveChecked`, `endpointReceiveDualChecked`.
+  `cspaceMoveChecked`, `endpointReceiveChecked`.
 - `ObservableState` extended with domain timing metadata (`domainTimeRemaining`,
   `domainSchedule`, `domainScheduleIndex`).
 - NI bridge theorems for all new wrappers.

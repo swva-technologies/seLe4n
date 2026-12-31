@@ -169,10 +169,10 @@
 //             PSCI CPU_ON for AN9-J SMP bring-up).
 // - R-HAL-L13 TLB maintenance granularity: AG6-E/G already emits DSB
 //             ISH + ISB after TLBI. No tightening needed.
-// - R-HAL-L14 SVC `_syscall_id` FFI wiring: CLOSED at AN9-F
+// - R-HAL-L14 SVC `_syscall_num` FFI wiring: CLOSED at AN9-F
 //             (DEF-R-HAL-L14).  The new `svc_dispatch` module owns
 //             typed argument marshalling (`SyscallArgs`,
-//             `SyscallId`, `dispatch_svc`); `trap.rs::handle_svc`
+//             `OperationId`, `dispatch_svc`); `trap.rs::handle_svc`
 //             routes through it instead of the previous
 //             NotImplemented stub.
 // - R-HAL-L15 MPIDR mask: handled by AK5-I.
@@ -247,6 +247,10 @@ pub mod smp;
 // names against this module's `#[no_mangle] static` items.  See the
 // module docstring in `per_cpu.rs` for the boot-ordering contract.
 pub mod per_cpu;
+
+// Each core's block: every piece of per-core state, sized at boot for the
+// cores the boot starts (`core_block.rs`).
+pub mod core_block;
 // WS-SM SM1.D: DTB `/chosen/bootargs` parser + Phase 5 helpers.
 // Provides `CmdlineConfig` (typed cmdline options), `parse_cmdline`
 // (string → config), the self-contained DTB walker

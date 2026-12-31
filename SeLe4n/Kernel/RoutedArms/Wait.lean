@@ -26,7 +26,7 @@ arm and taint step (`waitOperandArmThenTaintR`), its results reported. -/
 @[noinline] def waitRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (xc : Nat) (st : SystemState) : SystemState :=
   dispatchOperandCheckedKW .notificationWait (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-    (waitOperandArmThenTaintR ctx tid executingCore (syscallRequiredRight .notificationWait))
+    (waitOperandArmThenTaintR ctx tid executingCore (operationRequiredRight .notificationWait))
     st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
     entryReportLookup entryReportLookupAtW
 

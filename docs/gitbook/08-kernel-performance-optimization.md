@@ -135,7 +135,7 @@ Migrated `VSpaceRoot.mappings` from `List (VAddr × PAddr)` to
 
 The `noVirtualOverlap` property is now trivially true for all VSpaceRoots
 (HashMap key uniqueness guarantees no duplicate virtual addresses).
-`hashMapVSpaceBackend` replaces `listVSpaceBackend` as the canonical backend
+`translationViewVSpaceBackend` replaces `listVSpaceBackend` as the canonical backend
 instance. Round-trip theorems re-proved with HashMap bridge lemmas.
 Closes F-P05.
 
@@ -148,7 +148,7 @@ in WS-H12a v0.13.8).
 `notificationWait` O(n) duplicate check replaced with O(1) TCB `ipcState`
 inspection. O(n) append replaced with O(1) prepend. New
 `notificationWaiterConsistent` invariant bridges TCB state to queue
-membership. `endpointSendDualChecked` enforcement wrapper added.
+membership. `endpointSendChecked` enforcement wrapper added.
 Closes F-P04, F-P11.
 
 ### WS-G8: Graph traversal optimization (v0.12.13)

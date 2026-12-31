@@ -267,11 +267,11 @@ MACHINERY_PINS = {
     # mints no declaration.
     ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "macro_rules"): 1,
     ("SeLe4n/Kernel/Architecture/BootTranslation.lean", "syntax"): 1,
-    # The boot-table audit's three `run_cmd` blocks read the environment (the
-    # planted cases, then the boot-table export's compiled closure, then the
-    # timer-line export's) and fail the build on a finding; none declares
-    # anything.
-    ("tests/BootTranslationAudit.lean", "run_cmd"): 3,
+    # The boot-table audit's four `run_cmd` blocks read the environment (the
+    # planted cases, then the compiled closures of the boot-table export, the
+    # timer-line export and the per-core layout exports) and fail the build on
+    # a finding; none declares anything.
+    ("tests/BootTranslationAudit.lean", "run_cmd"): 4,
     # The compiled-reach gate's planted tactic syntax, a witness that Lean marks
     # compile-time code; it declares a parser and no command.
     ("SeLe4n/Testing/CompiledReachWitnesses.lean", "syntax"): 1,
@@ -418,7 +418,7 @@ MACHINERY_PINS = {
     # WS-ZA ZA6.37: the `transfer_off_run_links` tactic, which carries one
     # receive-leg precondition of `endpointReplyRecv` across the reply-waiter
     # unlink its reply leg ends with; a tactic macro mints no declaration.
-    ("SeLe4n/Kernel/IPC/Invariant/Structural/DualQueueMembership.lean", "macro"): 1,
+    ("SeLe4n/Kernel/IPC/Invariant/Structural/EndpointQueueMembership.lean", "macro"): 1,
     # PR #932 review: the `ntfn_links_back` / `ntfn_links_fwd` tactics, which
     # swap a TCB across a notification-link rewrite; neither mints a declaration.
     ("SeLe4n/Kernel/IPC/Operations/Endpoint.lean", "macro_rules"): 2,
@@ -502,11 +502,6 @@ MACHINERY_PINS = {
     # reconciliation and the per-entry discipline check; it mints no
     # declaration.
     ("SeLe4n/Testing/ExportCommitDisciplineCensus.lean", "run_cmd"): 1,
-    # WS-BP BP2.2: the runtime-environment census, decided over the elaborated
-    # environment.  One `run_cmd` -- the witnesses and the walk from every
-    # production `@[export]` through bodies and `implemented_by`; it mints no
-    # declaration.
-    ("SeLe4n/Testing/RuntimeEnvironmentCensus.lean", "run_cmd"): 1,
     # WS-UC UC10.3: the carve fit check, decided over the compiled IR.  One
     # `run_cmd` -- it runs the record and range builders' IR, sizes their
     # cells against each place and range, and runs the planted witnesses; it
@@ -3988,10 +3983,10 @@ def ipcInvariantFull (st : SystemState) : Prop :=
 end SeLe4n.Kernel
 '''
 
-CLEAN_BUNDLE = '''theorem endpointSendDual_preserves_ipcInvariantFull
+CLEAN_BUNDLE = '''theorem endpointSend_preserves_ipcInvariantFull
     (st st' : SystemState)
     (hInv : ipcInvariantFull st)
-    (hStep : endpointSendDual st = .ok ((), st')) :
+    (hStep : endpointSend st = .ok ((), st')) :
     ipcInvariantFull st' := by
   exact sample st st' hInv hStep
 '''
@@ -4262,8 +4257,8 @@ def self_test() -> int:
     attributed = _fixture()
     attributed["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
-            "@[simp] @[grind] theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
+            "@[simp] @[grind] theorem endpointSend_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
             "    (hInv : ipcInvariantFull st)\n"
@@ -4697,7 +4692,7 @@ end Shadow""",
         "    (st st' : SystemState)\n"
         "    (hInv : ipcInvariantFull st)\n"
         "    (hT : blockedThreadsPendingMessageConsistent st')\n"
-        "    (hStep : endpointSendDual st = .ok ((), st')) :\n"
+        "    (hStep : endpointSend st = .ok ((), st')) :\n"
         "    ipcInvariantFull st' := by\n"
         "  exact sample st st' hInv hT hStep\n"
     )
@@ -4741,11 +4736,11 @@ end Shadow""",
     # to `ctx` -- the threaded conjunct then compared equal to the pre-state.
     named_projection = _fixture()
     named_projection["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
-        "theorem endpointSendDual_preserves_ipcInvariantFull\n"
+        "theorem endpointSend_preserves_ipcInvariantFull\n"
         "    (ctx : SendContext) (st' : SystemState)\n"
         "    (hInv : ipcInvariantFull ctx.input)\n"
         "    (hT : blockedThreadsPendingMessageConsistent ctx.output)\n"
-        "    (hStep : endpointSendDual ctx.input = .ok ((), st')) :\n"
+        "    (hStep : endpointSend ctx.input = .ok ((), st')) :\n"
         "    ipcInvariantFull st' := by\n"
         "  exact sample ctx st' hInv hT hStep\n"
     )
@@ -4971,7 +4966,7 @@ end Shadow""",
         'def bundleCatalogueNote : String :=\n'
         '  "theorem stringOnly_preserves_ipcInvariantFull\n'
         '    (st st\' : SystemState) (hInv : ipcInvariantFull st)\n'
-        '    (hStep : endpointSendDual st = .ok ((), st\')) :\n'
+        '    (hStep : endpointSend st = .ok ((), st\')) :\n'
         '    ipcInvariantFull st\' := by exact sample st st\' hInv hStep"\n'
     )
     cases.append(
@@ -5050,8 +5045,8 @@ end σ""",
         "def quoteCharacter : Char := '\"'\n"
         "\n"
         + CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
-            "theorem endpointReceiveDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
+            "theorem endpointReceive_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
             "    (hInv : ipcInvariantFull st)\n"
@@ -5180,11 +5175,11 @@ end σ""",
     # the binding is on the same `.1` projection the conclusion uses.
     projected = _fixture()
     projected["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
-        "theorem endpointSendDualOnCore_preserves_ipcInvariantFull\n"
+        "theorem endpointSendOnCore_preserves_ipcInvariantFull\n"
         "    (st : SystemState) (c : CoreId)\n"
         "    (hInv : ipcInvariantFull st)\n"
-        "    (h : blockedThreadsPendingMessageConsistent (endpointSendDualOnCore c st).1) :\n"
-        "    ipcInvariantFull (endpointSendDualOnCore c st).1 := by\n"
+        "    (h : blockedThreadsPendingMessageConsistent (endpointSendOnCore c st).1) :\n"
+        "    ipcInvariantFull (endpointSendOnCore c st).1 := by\n"
         "  exact sample st c hInv h\n"
     )
     cases.append(
@@ -5297,8 +5292,8 @@ end σ""",
     renamed_family = _fixture()
     renamed_family["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "endpointSendDual_preserves_ipcInvariantFull",
-            "endpointSendDual_maintains_theInvariant",
+            "endpointSend_preserves_ipcInvariantFull",
+            "endpointSend_maintains_theInvariant",
         )
     )
     renamed_family["SeLe4n/Kernel/API.lean"] = CLEAN_PAYOFF.replace(
@@ -5453,7 +5448,7 @@ end σ""",
     )[0]
     dangling_registration[PENDING_FILE] = (
         "dispatchSyscallChecked_preserves_ipcInvariantFull | WS-RR RR3.16 | blocked\n"
-        "endpointSendDual_preserves_ipcInvariantFull | WS-RR RR3.16 | not a payoff\n"
+        "endpointSend_preserves_ipcInvariantFull | WS-RR RR3.16 | not a payoff\n"
     )
     cases.append(
         _Case(
@@ -5727,7 +5722,7 @@ end «shadow»""",
         'def «a"b» : Nat := 0\n'
         "\n"
         + CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
             "theorem endpointStashDual_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
@@ -6040,8 +6035,8 @@ end «shadow»""",
     nonrec_bundle = _fixture()
     nonrec_bundle["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
-            "nonrec theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
+            "nonrec theorem endpointSend_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
             "    (hInv : ipcInvariantFull st)\n"
@@ -6204,7 +6199,7 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
         "def «harmless`(unclosed» : Nat := 0\n"
         "\n"
         + CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
             "theorem endpointGuillemetDual_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
@@ -6338,8 +6333,8 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
     inline_composite = _fixture()
     inline_composite["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
-            "open Nat in theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
+            "open Nat in theorem endpointSend_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
             "    (hInv : ipcInvariantFull st)\n"
@@ -6361,8 +6356,8 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
     unseal_composite = _fixture()
     unseal_composite["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull",
-            "unseal Nat.add in theorem endpointSendDual_preserves_ipcInvariantFull",
+            "theorem endpointSend_preserves_ipcInvariantFull",
+            "unseal Nat.add in theorem endpointSend_preserves_ipcInvariantFull",
         ).replace(
             "    (hInv : ipcInvariantFull st)\n",
             "    (hInv : ipcInvariantFull st)\n"
@@ -6573,10 +6568,10 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
     quotation_census = _fixture()
     quotation_census["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         'macro "declareSendBundle" : command => `(\n'
-        "theorem endpointSendDual_preserves_ipcInvariantFull\n"
+        "theorem endpointSend_preserves_ipcInvariantFull\n"
         "    (st st' : SystemState)\n"
         "    (hInv : ipcInvariantFull st)\n"
-        "    (hStep : endpointSendDual st = .ok ((), st')) :\n"
+        "    (hStep : endpointSend st = .ok ((), st')) :\n"
         "    ipcInvariantFull st' := by\n"
         "  exact sample st st' hInv hStep\n"
         ")\n"
@@ -6668,10 +6663,10 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
     quoted_attribute = _fixture()
     quoted_attribute["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         'macro "declareSendBundle" : command => `(\n'
-        "@[«x)»] theorem endpointSendDual_preserves_ipcInvariantFull\n"
+        "@[«x)»] theorem endpointSend_preserves_ipcInvariantFull\n"
         "    (st st' : SystemState)\n"
         "    (hInv : ipcInvariantFull st)\n"
-        "    (hStep : endpointSendDual st = .ok ((), st')) :\n"
+        "    (hStep : endpointSend st = .ok ((), st')) :\n"
         "    ipcInvariantFull st' := by\n"
         "  exact sample st st' hInv hStep\n"
         ")\n"
@@ -6710,8 +6705,8 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
     guillemet_name = _fixture()
     guillemet_name["SeLe4n/Kernel/IPC/Invariant/Structural/Bundles.lean"] = (
         CLEAN_BUNDLE.replace(
-            "theorem endpointSendDual_preserves_ipcInvariantFull\n",
-            "theorem «endpointSendDual_preserves_ipcInvariantFull»\n",
+            "theorem endpointSend_preserves_ipcInvariantFull\n",
+            "theorem «endpointSend_preserves_ipcInvariantFull»\n",
         )
     )
     cases.append(

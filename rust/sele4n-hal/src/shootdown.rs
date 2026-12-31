@@ -143,7 +143,7 @@
 
 use core::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-use crate::smp::MAX_SECONDARY_CORES;
+use crate::core_block::{CoreTable, PerCore};
 
 /// **WS-SM SM7.A.3 + SM7.F.3**: one core's shootdown acknowledgment —
 /// the **highest round generation** that core has serviced — padded to
@@ -197,22 +197,13 @@ impl ShootdownAckSlot {
     }
 }
 
+/// A core's shootdown state, a field of its block: its acknowledgment slot.
+pub type CoreState = ShootdownAckSlot;
+
 /// **WS-SM SM7.A.3 + SM7.F.3**: the per-core shootdown acknowledgment
-/// slots, one cache-line-aligned slot per core, indexed by `core_id`
-/// (0..=`MAX_SECONDARY_CORES`).  All slots boot at generation `0`
-/// (quiescent).
-///
-/// `#[no_mangle]` + `#[used]` preserve the symbol so a hardware-side
-/// debug probe can resolve it via the linker map, mirroring
-/// [`crate::per_cpu_stats::PER_CPU_STATS`].
-#[no_mangle]
-#[used]
-pub static SHOOTDOWN_ACK: [ShootdownAckSlot; MAX_SECONDARY_CORES + 1] = [
-    ShootdownAckSlot::quiescent_at_boot(),
-    ShootdownAckSlot::quiescent_at_boot(),
-    ShootdownAckSlot::quiescent_at_boot(),
-    ShootdownAckSlot::quiescent_at_boot(),
-];
+/// slots, one cache-line-aligned slot in each core's block.  Every slot boots
+/// at generation `0` (quiescent).
+pub static SHOOTDOWN_ACK: PerCore<ShootdownAckSlot> = PerCore::new(|b| &b.shootdown);
 
 // Compile-time pin: each slot owns exactly one cache line.  Growing the
 // struct past 64 bytes (e.g. adding a field without shrinking the
@@ -258,14 +249,20 @@ const _: () = assert!(
 /// Lean side pass a `CoreId = Fin numCores`, so the panic arm is
 /// structurally unreachable from well-typed kernel code.
 #[inline]
-pub fn ack_round_in_slice(slots: &[ShootdownAckSlot], core_id: usize, gen: u64) {
+pub fn ack_round_in_slice(
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
+    core_id: usize,
+    gen: u64,
+) {
     assert!(
         core_id < slots.len(),
         "WS-SM SM7.F.3: ack_round_in_slice: core_id {} out of range (expected < {})",
         core_id,
         slots.len()
     );
-    slots[core_id].acked_gen.fetch_max(gen, Ordering::Release);
+    if let Some(slot) = slots.get(core_id) {
+        slot.acked_gen.fetch_max(gen, Ordering::Release);
+    }
 }
 
 /// **WS-SM SM7.F.3** (testable inner form): acquire-load the highest
@@ -274,14 +271,19 @@ pub fn ack_round_in_slice(slots: &[ShootdownAckSlot], core_id: usize, gen: u64) 
 /// Panics on out-of-range `core_id` (fail-closed; see
 /// [`ack_round_in_slice`]).
 #[inline]
-pub fn acked_gen_in_slice(slots: &[ShootdownAckSlot], core_id: usize) -> u64 {
+pub fn acked_gen_in_slice(
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
+    core_id: usize,
+) -> u64 {
     assert!(
         core_id < slots.len(),
         "WS-SM SM7.F.3: acked_gen_in_slice: core_id {} out of range (expected < {})",
         core_id,
         slots.len()
     );
-    slots[core_id].acked_gen.load(Ordering::Acquire)
+    slots
+        .get(core_id)
+        .map_or(0, |slot| slot.acked_gen.load(Ordering::Acquire))
 }
 
 /// **WS-SM SM7.F.3** (testable inner form): has every core that can
@@ -312,21 +314,24 @@ pub fn acked_gen_in_slice(slots: &[ShootdownAckSlot], core_id: usize) -> u64 {
 /// Panics on a mask/slot length mismatch (fail-closed).
 #[inline]
 pub fn all_acked_for_round_in_slice(
-    slots: &[ShootdownAckSlot],
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
     gen: u64,
     initiator: usize,
     online: &[bool],
 ) -> bool {
     assert!(
-        online.len() == slots.len(),
-        "WS-SM SM7.F.3: all_acked_for_round_in_slice: online mask length {} != slot count {}",
+        online.len() >= slots.len(),
+        "WS-SM SM7.F.3: all_acked_for_round_in_slice: online mask length {} < slot count {}",
         online.len(),
         slots.len()
     );
-    slots
-        .iter()
-        .enumerate()
-        .all(|(i, s)| i == initiator || !online[i] || s.acked_gen.load(Ordering::Acquire) >= gen)
+    (0..slots.len()).all(|i| {
+        i == initiator
+            || !online[i]
+            || slots
+                .get(i)
+                .is_some_and(|s| s.acked_gen.load(Ordering::Acquire) >= gen)
+    })
 }
 
 // ============================================================================
@@ -349,14 +354,21 @@ pub fn acked_gen(core_id: usize) -> u64 {
 /// (the SM7.A P1 contract forbids a round concurrent with bring-up, so
 /// the set does not move underfoot within a round).
 #[inline]
-fn irq_ready_online() -> [bool; MAX_SECONDARY_CORES + 1] {
-    [
-        crate::smp::CORE_IRQ_READY[0].load(Ordering::Acquire),
-        crate::smp::CORE_IRQ_READY[1].load(Ordering::Acquire),
-        crate::smp::CORE_IRQ_READY[2].load(Ordering::Acquire),
-        crate::smp::CORE_IRQ_READY[3].load(Ordering::Acquire),
-    ]
+fn irq_ready_online() -> [bool; ONLINE_CORES] {
+    let mut online = [false; ONLINE_CORES];
+    for (core, flag) in crate::smp::CORE_IRQ_READY
+        .iter()
+        .enumerate()
+        .take(ONLINE_CORES)
+    {
+        online[core] = flag.load(Ordering::Acquire);
+    }
+    online
 }
+
+/// The cores an online mask can name: one bit each of a `u64`.  The boot
+/// starts at most `smp::GIC_INTERFACE_LIMIT` cores, which is fewer.
+pub const ONLINE_CORES: usize = 64;
 
 // ============================================================================
 // Tests
@@ -1083,7 +1095,7 @@ pub fn retire_round_in(mb: &ShootdownOpMailbox, expected_gen: u64) -> RoundRetir
 /// after their release-store — free, and it keeps any future
 /// event-paced waiter honest.)
 pub fn wait_all_acked_bounded_in<C: FnMut() -> u64>(
-    slots: &[ShootdownAckSlot],
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
     gen: u64,
     initiator: usize,
     online: &[bool],
@@ -1202,7 +1214,10 @@ pub fn tlb_shootdown_req_handler(_intid: u8, _source_cpu: u8) {
 /// SM7.B test-hardening cut closed exactly that vacuity, and SM7.F.3
 /// re-based it from flags onto generations).
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
-pub fn tlb_shootdown_req_handler_in(slots: &[ShootdownAckSlot], core_id: usize) -> bool {
+pub fn tlb_shootdown_req_handler_in(
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
+    core_id: usize,
+) -> bool {
     if core_id >= slots.len() {
         // Fail closed: no ack (see docstring).  Unreachable on
         // correctly-initialised hardware (TPIDR_EL1 is set to the
@@ -1243,7 +1258,7 @@ pub fn tlb_shootdown_req_handler_in(slots: &[ShootdownAckSlot], core_id: usize) 
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
 pub fn tlb_shootdown_req_service_in(
     mb: &ShootdownOpMailbox,
-    slots: &[ShootdownAckSlot],
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
     core_id: usize,
 ) -> bool {
     if core_id >= slots.len() {
@@ -1286,7 +1301,7 @@ pub fn tlb_shootdown_req_service_in(
 /// round happens to be in flight.
 pub fn self_service_round_in(
     mb: &ShootdownOpMailbox,
-    slots: &[ShootdownAckSlot],
+    slots: &(impl CoreTable<ShootdownAckSlot> + ?Sized),
     core_id: usize,
 ) -> bool {
     if core_id >= slots.len() {
@@ -1377,8 +1392,8 @@ pub fn online_mask() -> u64 {
 /// returns after its `CPU_ON` calls without waiting for secondaries to
 /// publish, so the window is reachable during ordinary boot.
 #[inline]
-pub fn online_from_mask(mask: u64) -> [bool; MAX_SECONDARY_CORES + 1] {
-    let mut online = [false; MAX_SECONDARY_CORES + 1];
+pub fn online_from_mask(mask: u64) -> [bool; ONLINE_CORES] {
+    let mut online = [false; ONLINE_CORES];
     for (i, slot) in online.iter_mut().enumerate() {
         *slot = mask & (1u64 << i) != 0;
     }
@@ -1547,8 +1562,8 @@ mod tests {
 
     #[test]
     fn shootdown_ack_array_has_one_slot_per_core() {
-        assert_eq!(SHOOTDOWN_ACK.len(), MAX_SECONDARY_CORES + 1);
-        assert_eq!(SHOOTDOWN_ACK.len(), 4);
+        assert_eq!(SHOOTDOWN_ACK.len(), crate::core_block::core_count());
+        assert_eq!(SHOOTDOWN_ACK.len(), crate::core_block::FIXED_CORES);
     }
 
     #[test]
@@ -1597,25 +1612,6 @@ mod tests {
                     i, j
                 );
             }
-        }
-    }
-
-    #[test]
-    fn shootdown_ack_array_stride_matches_struct_size() {
-        let addrs: [usize; 4] = [
-            &SHOOTDOWN_ACK[0] as *const ShootdownAckSlot as usize,
-            &SHOOTDOWN_ACK[1] as *const ShootdownAckSlot as usize,
-            &SHOOTDOWN_ACK[2] as *const ShootdownAckSlot as usize,
-            &SHOOTDOWN_ACK[3] as *const ShootdownAckSlot as usize,
-        ];
-        for (i, w) in addrs.windows(2).enumerate() {
-            assert_eq!(
-                w[1] - w[0],
-                core::mem::size_of::<ShootdownAckSlot>(),
-                "SHOOTDOWN_ACK stride between slots {} and {}",
-                i,
-                i + 1
-            );
         }
     }
 
@@ -1820,7 +1816,7 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "online mask length 3 != slot count 4")]
+    #[should_panic(expected = "online mask length 3 < slot count 4")]
     fn wait_panics_on_mask_length_mismatch() {
         let slots = fresh_boot_slots();
         let _ = all_acked_for_round_in_slice(&slots, 1, 0, &[true, true, false]);

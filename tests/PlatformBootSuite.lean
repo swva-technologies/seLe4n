@@ -2528,9 +2528,9 @@ private def bootMapTableLines : List String :=
     -- `scripts/check_link_script.py` against `link.ld`'s `.boot_table_pool`.
     ++ [s!"tablePool {bootMapHex rpi5BootTablePoolBase} {bootMapHex rpi5BootTablePoolPages}"]
     -- ...and the PE count the binding declares, as `declaredCores <n>` — read
-    -- back by `boot.rs`'s `lean_declared_core_count_matches_the_rpi5_binding`,
-    -- so the handoff's `LEAN_DECLARED_CORE_COUNT` is the binding's `coreCount`
-    -- rather than a literal beside a comment naming it.
+    -- back by `boot.rs`'s `the_fixed_cores_are_the_lean_bindings`, so the
+    -- cores a fixed build starts are the binding's `coreCount` rather than a
+    -- literal beside a comment naming it.
     ++ [s!"declaredCores {bootMapHex (SeLe4n.Platform.PlatformBinding.coreCount (platform := SeLe4n.Platform.RPi5.RPi5Platform))}"]
     -- ...and the interrupt lines the binding supports (SGIs and PPIs plus
     -- `gicSpiCount` SPIs), as `gicIntIds <n>` — read back by `gic.rs`'s

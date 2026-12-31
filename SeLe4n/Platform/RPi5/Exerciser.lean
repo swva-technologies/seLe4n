@@ -153,13 +153,13 @@ theorem rpi5_shippedLabeling_denies :
     (PlatformBinding.labeling (platform := RPi5Platform)).auditMonitorClearance = none ∧
     SeLe4n.Kernel.validatedAuditMonitorClearance
         (PlatformBinding.labeling (platform := RPi5Platform)) = none :=
-  ⟨fun a b => SeLe4n.Kernel.legacyMaskAllows_zero a b, rfl, rfl⟩
+  ⟨fun a b => SeLe4n.Kernel.securityLabelMaskAllows_zero a b, rfl, rfl⟩
 
 /-- The exerciser's monitor clearance validates on the Pi 5. -/
 theorem rpi5Exerciser_validatedAuditMonitorClearance :
     SeLe4n.Kernel.validatedAuditMonitorClearance
         (PlatformBinding.labeling (platform := RPi5ExerciserPlatform)) =
-      some (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted) :=
+      some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) :=
   Exerciser.validatedAuditMonitorClearance_eq
 
 /-- The exerciser's labeling declares the shipped witnesses, so its boot starts

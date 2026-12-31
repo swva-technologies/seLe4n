@@ -19,7 +19,7 @@ WS-ZA ZA6.31.  A thread that faults while its handler is not waiting is queued
 on the handler's endpoint as a caller holding its fault (`ipcFaultSend`), as
 seL4's `sendFaultIPC` queues it.  The handler's receive pops it, blocks it on
 the reply, links it to the handler's reply object, and hands the handler the fault's message
-(`endpointReceiveDualOnCore`'s call branch); the dispatch then
+(`endpointReceiveOnCore`'s call branch); the dispatch then
 stages the message.  When every write stays in its
 slot (`receiveCallTakesInPlace`), those writes are the in-place pop and four
 slot writes (`storeReceiveCallReady`), and the message is written straight
@@ -221,7 +221,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     (hLT : sTcb.lendsOnTake = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -240,7 +240,7 @@ theorem receiveFaultTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeL
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -315,7 +315,7 @@ theorem receiveFaultTakeTimeout_delivered_ok (st S1 : SystemState) (endpointId :
     (hTO : sTcb.lendsOnTake = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {dn : Bool} {holder : SeLe4n.ThreadId} :
     rendezvousDequeuedCall S1 d = false ∧
@@ -334,7 +334,7 @@ theorem receiveFaultTakeTimeout_delivered_ok (st S1 : SystemState) (endpointId :
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -400,7 +400,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : senderNotCaller sTcb = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     rendezvousDequeuedCall S1 d = false ∧
       Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
@@ -418,7 +418,7 @@ theorem receiveFaultSenderTake_delivered_ok (st S1 : SystemState)
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1

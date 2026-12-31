@@ -58,13 +58,13 @@ theorem endpointSendCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId
 /-- **The receive keeps the records**, its receiver the running thread.  It
 reads the endpoint heads blocked and nothing else of the IPC bundle: the head
 it wakes is a sender, which neither is the receiver nor waits on a reply. -/
-theorem endpointReceiveDualWithCapsOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
+theorem endpointReceiveWithCapsOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId} {c : CoreId}
     {st : SystemState} (hInv : st.objects.invExt) (hQ : queueHeadBlockedConsistent st)
     (hC : CallerReady st receiver) :
-    RecordsStage st (_root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore endpointId receiver
+    RecordsStage st (_root_.SeLe4n.Kernel.endpointReceiveWithCapsOnCore endpointId receiver
       replyId c st).1 :=
-  RecordsStage.of_step (RecordsStep.endpointReceiveDualWithCapsOnCore hInv hQ hC.notParked)
+  RecordsStage.of_step (RecordsStep.endpointReceiveWithCapsOnCore hInv hQ hC.notParked)
 
 /-- **The checked call keeps the records**, its caller the running thread. -/
 theorem endpointCallCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId : SeLe4n.ObjId}

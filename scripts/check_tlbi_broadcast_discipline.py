@@ -522,6 +522,48 @@ def read(root: str, rel: str) -> str:
         return handle.read()
 
 
+#: The one `tlbi` an assembly source may emit: a starting secondary's own
+#: flush before it turns translation on.  It cannot go through `tlb.rs`: the
+#: core runs with its caches off and may read nothing the boot core did not
+#: clean, so it calls no Rust, and nothing but this core can hold an entry in
+#: its TLB, so the flush is local by its nature, not by choice.  The relation
+#: is checked, not the token: `reset_flush_offset` admits exactly one
+#: `tlbi vmalle1` in `secondary_entry`, before that routine's first
+#: `msr sctlr_el1`, followed there by a `dsb` and then an `isb`.  Any other
+#: `tlbi` in the file, or this one moved or unbracketed, is refused.
+RESET_FLUSH_SOURCE = f"{RUST_SRC}/boot.S"
+_RESET_FLUSH_LABEL_RE = re.compile(r"^secondary_entry:", re.MULTILINE)
+_SCTLR_WRITE_RE = re.compile(_MNEMONIC_START + r"msr\s+sctlr_el1\b", re.IGNORECASE)
+_ASM_DSB_RE = re.compile(_MNEMONIC_START + r"dsb\s+(?:nsh|ish|sy)\b", re.IGNORECASE)
+_ASM_ISB_RE = re.compile(_MNEMONIC_START + r"isb\b", re.IGNORECASE)
+
+
+def reset_flush_offset(code: str) -> int | None:
+    """The offset of the admitted reset flush in `code`, or None.
+
+    `code` is the comment-blanked view of `RESET_FLUSH_SOURCE`.  The window
+    runs from the `secondary_entry:` label to the first `msr sctlr_el1`
+    after it; the window must hold exactly one `tlbi`, it must be
+    `vmalle1`, and a `dsb` and then an `isb` must follow it inside the
+    window.  Anything else admits nothing, so containment reports every
+    `tlbi` in the file."""
+    label = _RESET_FLUSH_LABEL_RE.search(code)
+    if label is None:
+        return None
+    sctlr = _SCTLR_WRITE_RE.search(code, label.end())
+    if sctlr is None:
+        return None
+    window = code[label.end():sctlr.start()]
+    flushes = list(TLBI_OPERATION_RE.finditer(window))
+    if len(flushes) != 1 or flushes[0].group(1).lower() != "vmalle1":
+        return None
+    dsb = _ASM_DSB_RE.search(window, flushes[0].end())
+    if dsb is None or _ASM_ISB_RE.search(window, dsb.end()) is None:
+        return None
+    start = flushes[0].start()
+    return label.end() + start + window[start:].lower().index("tlbi")
+
+
 def check_containment(root: str) -> list[str]:
     """Only `tlb.rs` and the primitives header may emit a `tlbi` instruction.
 
@@ -550,7 +592,10 @@ def check_containment(root: str) -> list[str]:
         for rel in walk(root, base, (".lean",)):
             sources.append((rel, lean_code_view.strip(read(root, rel))))
     for rel, code in sources:
+        reset_flush = reset_flush_offset(code) if rel == RESET_FLUSH_SOURCE else None
         for match in TLBI_MNEMONIC_RE.finditer(code):
+            if reset_flush is not None and match.start() <= reset_flush < match.end():
+                continue
             lineno = code.count("\n", 0, match.start()) + 1
             problems.append(
                 f"{rel}:{lineno}: emits a `tlbi` instruction outside "
@@ -1607,6 +1652,43 @@ def self_test_cases() -> int:
     raw_asm_s = fixture()
     raw_asm_s[f"{RUST_SRC}/boot.S"] = "_start:\n    tlbi vmalle1\n    nop\n"
     cases.append(Case("raw `tlbi` in a .S source", raw_asm_s, True, check="containment"))
+
+    reset_ok_text = (
+        "secondary_entry:\n    ldr x1, [x0, #8]\n    tlbi    vmalle1\n"
+        "    ic iallu\n    dsb     nsh\n    isb\n    msr ttbr0_el1, x8\n"
+        "    dsb ish\n    isb\n    msr     sctlr_el1, x11\n    isb\n"
+    )
+    reset_ok = fixture()
+    reset_ok[f"{RUST_SRC}/boot.S"] = reset_ok_text
+    cases.append(Case("a secondary's bracketed reset flush before SCTLR", reset_ok, False, check="containment", mutation="none"))
+
+    reset_late = fixture()
+    reset_late[f"{RUST_SRC}/boot.S"] = reset_ok_text.replace(
+        "    tlbi    vmalle1\n", "").replace(
+        "    msr     sctlr_el1, x11\n    isb\n",
+        "    msr     sctlr_el1, x11\n    isb\n    tlbi    vmalle1\n    dsb nsh\n    isb\n")
+    cases.append(Case("the reset flush moved after the SCTLR write", reset_late, True, check="containment", mutation="preserving"))
+
+    reset_unbracketed = fixture()
+    reset_unbracketed[f"{RUST_SRC}/boot.S"] = (
+        "secondary_entry:\n    tlbi    vmalle1\n    msr ttbr0_el1, x8\n"
+        "    msr     sctlr_el1, x11\n    isb\n    dsb nsh\n    isb\n"
+    )
+    cases.append(Case("the reset flush without its DSB/ISB before SCTLR", reset_unbracketed, True, check="containment", mutation="preserving"))
+
+    reset_other_routine = fixture()
+    reset_other_routine[f"{RUST_SRC}/boot.S"] = reset_ok_text.replace(
+        "secondary_entry:", "other_entry:")
+    cases.append(Case("the same bracketed flush outside secondary_entry", reset_other_routine, True, check="containment", mutation="preserving"))
+
+    reset_entry_flush = fixture()
+    reset_entry_flush[f"{RUST_SRC}/boot.S"] = reset_ok_text.replace(
+        "tlbi    vmalle1", "tlbi    vae1, x1")
+    cases.append(Case("a by-address flush in the reset window", reset_entry_flush, True, check="containment", mutation="preserving"))
+
+    reset_second = fixture()
+    reset_second[f"{RUST_SRC}/boot.S"] = reset_ok_text + "_start:\n    tlbi vmalle1\n"
+    cases.append(Case("a second tlbi beside the admitted reset flush", reset_second, True, check="containment", mutation="preserving"))
 
     asm_prose = fixture()
     asm_prose[f"{RUST_SRC}/boot.S"] = (

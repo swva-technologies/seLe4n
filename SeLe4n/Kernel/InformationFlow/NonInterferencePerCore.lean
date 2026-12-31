@@ -805,12 +805,12 @@ theorem notificationWait_confinedToBootCore (st st' : SystemState)
       (notificationWaitPark_confinedToBootCore st stP _ _ _ hP)
       (linkNtfnWaiter_confinedToCore bootCoreId hL)
 
-/-- SM8.B.3: `endpointSendDual` writes only the boot core. -/
-theorem endpointSendDual_confinedToBootCore (st st' : SystemState)
+/-- SM8.B.3: `endpointSend` writes only the boot core. -/
+theorem endpointSend_confinedToBootCore (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     observableSlotsConfinedToCore st st' bootCoreId := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj =>
@@ -907,19 +907,19 @@ theorem cleanupPreReceiveDonationChecked_confinedToCore (st st' : SystemState)
       simp only [hBind, Except.ok.injEq] at hStep
       exact observableSlotsConfinedToCore_of_eq c₀ hStep.symm
 
-/-- SM8.B.3: `endpointReceiveDual` writes only the boot core.
+/-- SM8.B.3: `endpointReceive` writes only the boot core.
 
 The rendezvous leg branches on the dequeued sender's `ipcState` (the `Call`
 arm links a reply object, every other arm is a plain `Send`), so the case
 analysis is over `ThreadIpcState` rather than over the `if` — the `if`'s
 condition *is* that match, and splitting the `if` directly leaves the two
 paths interleaved with unreachable arms. -/
-theorem endpointReceiveDual_confinedToBootCore (st st' : SystemState)
+theorem endpointReceive_confinedToBootCore (st st' : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     observableSlotsConfinedToCore st st' bootCoreId := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj =>
@@ -1240,7 +1240,7 @@ theorem endpointReplyRecv_confinedToBootCore (st st' : SystemState)
             refine observableSlotsConfinedToCore_trans hStoreC ?_
             refine observableSlotsConfinedToCore_trans hRunC ?_
             refine observableSlotsConfinedToCore_trans hConsumeC ?_
-            exact endpointReceiveDual_confinedToBootCore _ _ endpointId receiver _ replyId hRecv
+            exact endpointReceive_confinedToBootCore _ _ endpointId receiver _ replyId hRecv
     · simp at hStep
 
 /-! #### CDT and capability-store steps
@@ -1473,7 +1473,7 @@ prove the corresponding cross-core statements directly
 (`endpointCallOnCore_call_path_NI_smp`, `notificationSignalOnCore_signal_path_NI_smp`,
 `endpointReplyOnCore_reply_path_NI_smp`), and §5 records the split as a checked fact. -/
 
-theorem nonInterference_perCore_endpointSendDual (ctx : LabelingContext) (observer : IfObserver)
+theorem nonInterference_perCore_endpointSend (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (eid : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
     (hBind : bindingLabelsEqual ctx st)
@@ -1482,7 +1482,7 @@ theorem nonInterference_perCore_endpointSendDual (ctx : LabelingContext) (observ
     (hSenderObjHigh : objectObservable ctx observer sender.toObjId = false)
     (hCoherent : ∀ tid : SeLe4n.ThreadId, threadObservable ctx observer tid = false →
       objectObservable ctx observer tid.toObjId = false)
-    (hStep : endpointSendDual eid sender payload st = .ok ((), st'))
+    (hStep : endpointSend eid sender payload st = .ok ((), st'))
     (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[eid]? = some (.endpoint ep) →
       ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
     (hRecvRingHigh : ∀ ep receiver recvTcb t,
@@ -1493,9 +1493,9 @@ theorem nonInterference_perCore_endpointSendDual (ctx : LabelingContext) (observ
       objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.endpointSendDual eid sender payload hEndpointHigh hSenderHigh hSenderObjHigh hCoherent hStep
+    (.endpointSend eid sender payload hEndpointHigh hSenderHigh hSenderObjHigh hCoherent hStep
       hRecvQueueHeadHigh hRecvRingHigh hSendJoinHigh)
-    (endpointSendDual_confinedToBootCore st st' eid sender payload hStep)
+    (endpointSend_confinedToBootCore st st' eid sender payload hStep)
 
 theorem nonInterference_perCore_cspaceMint (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (src dst : CSpaceAddr) (rights : AccessRightSet)
@@ -1652,7 +1652,7 @@ theorem nonInterference_perCore_endpointReply (ctx : LabelingContext) (observer 
     (.endpointReply replier target msg hTargetHigh hTargetObjHigh hStep)
     (endpointReply_confinedToBootCore st st' replier target msg hStep)
 
-theorem nonInterference_perCore_endpointReceiveDual (ctx : LabelingContext)
+theorem nonInterference_perCore_endpointReceive (ctx : LabelingContext)
     (observer : IfObserver) (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver sender : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt) (hIdxComplete : objectIndexSetComplete st)
@@ -1662,7 +1662,7 @@ theorem nonInterference_perCore_endpointReceiveDual (ctx : LabelingContext)
     (hReceiverObjHigh : objectObservable ctx observer receiver.toObjId = false)
     (hCoherent : ∀ tid : SeLe4n.ThreadId, threadObservable ctx observer tid = false →
       objectObservable ctx observer tid.toObjId = false)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (sender, st'))
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (sender, st'))
     (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
       ep.sendHead = some sender → threadObservable ctx observer sender = false)
     (hSendRingHigh : ∀ ep sender senderTcb t,
@@ -1673,9 +1673,9 @@ theorem nonInterference_perCore_endpointReceiveDual (ctx : LabelingContext)
       objectObservable ctx observer t.toObjId = false) :
     lowEquivalent_smp ctx observer st' st :=
   nonInterference_perCore ctx observer st st' hObjInv hIdxComplete hBind
-    (.endpointReceiveDualHigh endpointId receiver sender replyId hEndpointHigh hReceiverHigh
+    (.endpointReceiveHigh endpointId receiver sender replyId hEndpointHigh hReceiverHigh
       hReceiverObjHigh hCoherent hStep hSendQueueHeadHigh hSendRingHigh hRecvJoinHigh)
-    (endpointReceiveDual_confinedToBootCore st st' endpointId receiver sender replyId hStep)
+    (endpointReceive_confinedToBootCore st st' endpointId receiver sender replyId hStep)
 
 theorem nonInterference_perCore_endpointCall (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId)
@@ -1910,7 +1910,7 @@ twenty-seven and the per-core scheduler steps beside them, is
 `niStepCoverage_perCore_count` in `PerCoreSchedulerNonInterference.lean`
 (WS-ZA ZA6.30). -/
 noncomputable def kernelOperationPerCoreNiTheorem : KernelOperation → String
-  | .endpointSendDual               => niName! nonInterference_perCore_endpointSendDual
+  | .endpointSend               => niName! nonInterference_perCore_endpointSend
   | .cspaceMint                     => niName! nonInterference_perCore_cspaceMint
   | .cspaceRevoke                   => niName! nonInterference_perCore_cspaceRevoke
   | .notificationSignal             => niName! nonInterference_perCore_notificationSignal
@@ -1923,7 +1923,7 @@ noncomputable def kernelOperationPerCoreNiTheorem : KernelOperation → String
   | .cspaceMove                     => niName! nonInterference_perCore_cspaceMove
   | .cspaceDeleteSlot               => niName! nonInterference_perCore_cspaceDeleteSlot
   | .endpointReply                  => niName! nonInterference_perCore_endpointReply
-  | .endpointReceiveDualHigh        => niName! nonInterference_perCore_endpointReceiveDual
+  | .endpointReceiveHigh        => niName! nonInterference_perCore_endpointReceive
   | .endpointCallHigh               => niName! nonInterference_perCore_endpointCall
   | .endpointReplyRecvHigh          => niName! nonInterference_perCore_endpointReplyRecv
   | .storeObjectHigh                => niName! nonInterference_perCore_storeObject
@@ -1961,11 +1961,11 @@ removed from the cause.  Spelling all twenty-seven arms out makes a new variant 
 noncomputable def perCoreConfinementDerived : KernelOperation → Bool
   | .syscallDispatchHigh | .endpointCallWithDonationHigh
   | .endpointReplyWithReversionHigh | .handleInterrupt => false
-  | .endpointSendDual | .cspaceMint | .cspaceRevoke
+  | .endpointSend | .cspaceMint | .cspaceRevoke
   | .notificationSignal
   | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
   | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
-  | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
+  | .cspaceDeleteSlot | .endpointReply | .endpointReceiveHigh
   | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
   | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
   | .storeTcbIpcStateAndMessageHigh
@@ -2008,11 +2008,11 @@ theorem niStepCoverage_perCore (ctx : LabelingContext) (observer : IfObserver)
       (st.objects.invExt → objectIndexSetComplete st →
         bindingLabelsEqual ctx st → lowEquivalent_smp ctx observer st' st) := by
   intro
-    | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSend | .cspaceMint | .cspaceRevoke
     | .notificationSignal
     | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
-    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
+    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh

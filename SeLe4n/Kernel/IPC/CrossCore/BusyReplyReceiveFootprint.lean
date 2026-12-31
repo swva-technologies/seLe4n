@@ -38,7 +38,7 @@ noncomputable def endpointReceiveLegReplenishCores (st : SystemState) (endpointI
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) :
     List CoreId :=
   receivePreReturnReplenishCores st endpointId receiver ++
-    match endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st with
+    match endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st with
     | (_, .error _) => []
     | (st1, .ok (dequeued, _, _)) => rendezvousCallDonationReplenishCores st1 receiver dequeued
 
@@ -88,7 +88,7 @@ noncomputable def schedLockSet_receiveCancellingHolderOnCore (st : SystemState) 
   -- cores appended.
   schedFootprintOfCores
     ((match busyReplyHolder? st receiver replyId with
-      | none => endpointReceiveDualWriteSet (receiveLegState st receiver) endpointId executingCore
+      | none => endpointReceiveWriteSet (receiveLegState st receiver) endpointId executingCore
       | some _ => Concurrency.allCores) ++ receiveDonationCores st receiver replyId)
     ((match busyReplyHolder? st receiver replyId with
       | none => endpointReceiveHandoffReplenishCores (receiveLegState st receiver) endpointId

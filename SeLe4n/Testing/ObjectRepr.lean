@@ -352,13 +352,13 @@ deriving instance Repr for SeLe4n.Model.Notification
 
 deriving instance Repr for SeLe4n.Model.UntypedObject
 
-deriving instance Repr for SeLe4n.Model.SyscallId
+deriving instance Repr for SeLe4n.Model.OperationId
 
 end SeLe4n.Testing
 
-namespace SeLe4n.Model.SyscallId
+namespace SeLe4n.Model.OperationId
 
-instance : ToString SyscallId where
+instance : ToString OperationId where
   toString
     | .send            => "send"
     | .receive         => "receive"
@@ -418,7 +418,7 @@ instance : ToString SyscallId where
     | .asidPoolAssign        => "asidPoolAssign"
     | .asidControlMakePool   => "asidControlMakePool"
 
-end SeLe4n.Model.SyscallId
+end SeLe4n.Model.OperationId
 
 namespace SeLe4n.Testing
 

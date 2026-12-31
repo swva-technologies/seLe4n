@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.23"
+version = "0.38.24"
 defaultTargets = ["sele4n"]
 
 # The AArch64 primitives' bodies (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`

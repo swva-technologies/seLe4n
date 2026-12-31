@@ -48,13 +48,13 @@ verified** on every CI commit and **do not need hardware**:
 | **AN9-C**    | `BarrierKind.subsumes` partial order, page-table sequence, MMIO sequence | `lake build SeLe4n.Kernel.Architecture.BarrierComposition` |
 | **AN9-D**    | `suspendThreadOnCore_total`: no step of a suspend refuses         | `lake exe suspend_resume_suite` |
 | **AN9-E**    | VSpaceRoot boot exclusion cross-references AN7-D.2 closure       | docs cross-reference, `lake build` |
-| **AN9-F**    | SVC dispatcher routes through typed `SyscallId` decode           | `cargo test -p sele4n-hal --lib svc_dispatch` |
+| **AN9-F**    | SVC dispatcher routes through typed `OperationId` decode           | `cargo test -p sele4n-hal --lib svc_dispatch` |
 | **AN9-G**    | `wfe_bounded` compiles + behaves correctly on host               | `cargo test -p sele4n-hal --lib cpu` |
 | **AN9-H**    | `BarrierKind::emit()` covers every Lean variant (parity test)    | `cargo test -p sele4n-hal --lib barriers` |
 | **AN9-I**    | `dsb_osh()`, `dsb_oshst()` callable; OSH algebra closed          | `cargo test -p sele4n-hal --lib barriers` |
 | **AN9-J**    | PSCI `cpu_on` round-trip, SMP table, `bring_up_secondaries`      | `cargo test -p sele4n-hal --lib smp` |
 | **WS-SM SM1.A** | PSCI full DEN0022D §5 surface — `cpu_off`, `affinity_info`, `psci_version`, `migrate_info_type`, `system_off`, `system_reset` | `cargo test -p sele4n-hal --lib psci` |
-| **WS-SM SM1.B** | `PerCpuData` struct (`core_id` first field), `PER_CPU_DATA` static array, `current_per_cpu()` + `current_core_id_from_tpidr()` accessors via TPIDR_EL1, `check_per_cpu_invariants()` boot gate, FFI export `ffi_current_core_id` | `cargo test -p sele4n-hal --lib per_cpu` + `lake exe smp_foundations_suite` |
+| **WS-SM SM1.B** | `PerCpuData` struct (`core_id` first field), each core's block (`core_block.rs`, carved at boot on the Lean-linked image), `current_per_cpu()` + `current_core_id_from_tpidr()` accessors via TPIDR_EL1, `check_per_cpu_invariants()` boot gate, FFI export `ffi_current_core_id` | `cargo test -p sele4n-hal --lib per_cpu` + `lake exe smp_foundations_suite` |
 | **All AN9**  | 15 Lean surface-anchor tests + 36 Rust unit tests                | `lake exe hardware_binding_suite`, `cargo test --workspace` |
 
 The Lean theorems above are machine-checked at build time with zero
@@ -322,22 +322,22 @@ cargo test --manifest-path rust/Cargo.toml -p sele4n-hal svc_dispatch
 > **Planned** — the QEMU userspace round-trip script
 > (`scripts/test_qemu_svc_roundtrip.sh`) is registered SM10.3 debt
 > (see `docs/planning/SMP_RELEASE_CLOSURE_PLAN.md`); it drives the
-> userspace program below through every `SyscallId` variant.
+> userspace program below through every `OperationId` variant.
 
 The userspace test program (built with `aarch64-linux-gnu-gcc`):
 
 ```c
 #include <stdint.h>
 
-uint64_t do_svc(uint32_t syscall_id, uint64_t arg0) {
+uint64_t do_svc(uint32_t syscall_num, uint64_t arg0) {
     register uint64_t x0 asm("x0") = arg0;
-    register uint64_t x7 asm("x7") = syscall_id;
+    register uint64_t x7 asm("x7") = syscall_num;
     asm volatile("svc #0" : "+r"(x0) : "r"(x7) : "memory");
     return x0;
 }
 
 int main(void) {
-    // Each SyscallId variant 0..33 (COUNT = 34 in both Rust mirrors)
+    // Each OperationId variant 0..33 (COUNT = 34 in both Rust mirrors)
     for (uint32_t id = 0; id < 34; id++) {
         uint64_t ret = do_svc(id, 0);
         // Expect either Ok(0) or specific kernel error.
@@ -346,12 +346,12 @@ int main(void) {
 }
 ```
 
-**Expected output:** `[PASS] 34 SyscallId variants, dispatch routes
+**Expected output:** `[PASS] 34 OperationId variants, dispatch routes
 correctly`.
 
 **Failure diagnostic:** if a syscall routes to the wrong handler,
-check `rust/sele4n-hal/src/svc_dispatch.rs::SyscallId::from_u32`
-matches `sele4n-types::SyscallId` discriminants.  The
+check `rust/sele4n-hal/src/svc_dispatch.rs::OperationId::from_u32`
+matches `sele4n-types::OperationId` discriminants.  The
 `barrier_kind_lean_parity` test catches this at unit-test time but
 hardware can detect a mismatch in the trap-frame extraction logic.
 
@@ -498,8 +498,12 @@ EL2 or enable PSCI in the firmware build.
 ### 4.9 WS-SM SM1.B — Per-CPU data + TPIDR_EL1 (closes SMP-M4)
 
 **What we're checking:** every core's `TPIDR_EL1` points at its own
-`PerCpuData` slot in the `PER_CPU_DATA` array, so a per-core
-identifier lookup is a single `mrs xN, tpidr_el1` instruction.
+core block (`rust/sele4n-hal/src/core_block.rs`), whose first field is its
+`PerCpuData`, so a per-core identifier lookup is a single
+`mrs xN, tpidr_el1` instruction.  The boot core's block is in the image; on
+the Lean-linked image the other cores' blocks are carved at boot in the
+per-core range (v0.38.24), and in the build without the Lean kernel they are
+the image's four fixed blocks.
 
 **Boot core (always reachable on the HAL-only image, even with
 `smp_enabled=false` on the kernel command line; on the Lean-linked image
@@ -531,7 +535,7 @@ The kernel boot log on the primary core MUST contain:
 
 ```
 [boot] Timer initialized (<CNTFRQ_EL0> Hz counter, 1ms ticks)
-[boot] TPIDR_EL1 set early (Phase 1) to PER_CPU_DATA[0] = 0x<addr>
+[boot] TPIDR_EL1 set early (Phase 1) to the boot core's block = 0x<addr>
 [boot] current_core_id_from_tpidr() = 0
 [boot] IRQ delivery enabled
 ```
@@ -539,11 +543,10 @@ The kernel boot log on the primary core MUST contain:
 (the TPIDR_EL1 write moved to Phase 1 in audit-pass-4; a
 `[boot] TPIDR_EL1 re-confirmed at Phase 4: …` line follows later).
 
-The `PER_CPU_DATA[0]` address must be 64-byte aligned (verified by
-the runtime `check_per_cpu_invariants()` immediately before the
-TPIDR_EL1 write; a misaligned address would have aborted boot before
-this line was emitted).  The `current_core_id_from_tpidr()` value
-must equal `0` (boot core's `core_id` field).
+The block is 64-byte aligned by its type, and the runtime
+`check_per_cpu_invariants()` checks that every block names its own core.
+The `current_core_id_from_tpidr()` value must equal `0` (the boot core's
+`core_id` field).
 
 **Secondary cores (require SMP enabled — the default):**
 
@@ -552,12 +555,12 @@ must equal `0` (boot core's `core_id` field).
 ./scripts/test_qemu_smp_bringup.sh
 ```
 
-Each secondary core MUST emit its own `core_id = N` log line where
-`N == context_id` (1, 2, or 3).  This implicitly verifies that
-`boot.S::secondary_entry` correctly computed
-`TPIDR_EL1 = PER_CPU_DATA + context_id * PER_CPU_DATA_SLOT_SIZE`
-(the `madd` stride against the asm-visible
-`PER_CPU_DATA_SLOT_SIZE_SYM` symbol).
+Each secondary core MUST emit its own `[smp] core N: entering per-core
+init` line.  Each is started with its block's address as the PSCI context,
+and `boot.S::secondary_entry` sets `TPIDR_EL1`, SP and SP_EL0 from the block
+only after checking the address is inside the published `CORE_RANGE`, at a
+block's alignment and carrying its own address; `rust_secondary_main` then
+takes its core number from the block.
 
 **Host coverage (no QEMU required):**
 
@@ -565,12 +568,8 @@ Each secondary core MUST emit its own `core_id = N` log line where
 cargo test -p sele4n-hal --lib per_cpu
 ```
 
-Runs 30 unit tests in `per_cpu::tests` exercising the host stubs
-(struct alignment, const-constructor semantics, layout invariants,
-panic on out-of-range `context_id`, `check_per_cpu_invariants`
-happy path on the production static AND on well-formed / empty
-test slices, panic path on three distinct mis-population
-patterns via the inner `check_per_cpu_invariants_in` form).
+Runs the `per_cpu::tests` unit tests over the host's fixed blocks (struct
+layout, each block naming its core, the entry words).
 
 ```bash
 lake exe smp_foundations_suite
@@ -581,12 +580,9 @@ surface (`Concurrency.currentCoreId : BaseIO CoreId`,
 `currentCoreId_in_range_marker`, `Inhabited CoreId` default).
 
 **Failure diagnostic:** if `check_per_cpu_invariants()` panics at
-boot, the panic message identifies which slot's `core_id` field
-diverges from its index (e.g.,
-`"PER_CPU_DATA[2].core_id = 99 ≠ 2"`).  This indicates a
-const-initialiser regression in `per_cpu.rs::PER_CPU_DATA`; revert
-the offending change and ensure each slot is populated with
-`PerCpuData::new(i)` where `i` matches the array index.
+boot, the message names the block whose `core_id` differs from its core
+(`"per-core block 2 names core 99"`): a block written for the wrong core,
+by `CoreBlock::new` or `core_block::install_block`.
 
 ---
 

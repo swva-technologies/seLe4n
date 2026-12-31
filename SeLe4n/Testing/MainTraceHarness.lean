@@ -355,7 +355,7 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   let dualEp : KernelObject := .endpoint (({} : Endpoint))
   let stDual : SystemState := st1.withObjectStored dualEpId dualEp
   match SeLe4n.Testing.ipcSendKernel .send dualEpId ⟨1⟩ (.frame none false true) stDual with
-  | .error err => IO.println s!"[CIC-006] endpointSendDual error: {reprStr err}"
+  | .error err => IO.println s!"[CIC-006] endpointSend error: {reprStr err}"
   | .ok (_, stSent) =>
       match stSent.getEndpoint? dualEpId with
       | some ep =>
@@ -365,7 +365,7 @@ private def runCapabilityIpcTrace (counter : IO.Ref Nat) (st1 : SystemState) : I
   match SeLe4n.Kernel.cspaceCopy rootSlot copyDst .full st1 with
   | .ok (_, stCopyMut) => checkInvariants counter "post-cspaceCopy-mutated" stCopyMut
   | .error _ => pure ()
-  checkInvariants counter "post-cspaceCopy-dualQueue-send" st1
+  checkInvariants counter "post-cspaceCopy-endpointQueue-send" st1
   -- M-12: Reply operation
   -- Create a state with a thread blocked on reply
   -- The reply capability is the authority (seL4-MCS): whoever holds a capability
@@ -577,7 +577,7 @@ private def runIpcMessageTransferTrace (counter : IO.Ref Nat) (st1 : SystemState
   let serverId : SeLe4n.ThreadId := receiverId  -- reuse thread 12
   -- WS-SM SM6.D (#7.1 fold): the server supplies a Reply object on its receive
   -- (seL4-MCS `Recv(ep, reply)`); a Call rendezvous links the dequeued caller to
-  -- it atomically inside `endpointReceiveDual`.  Free reply (`caller := none`).
+  -- it atomically inside `endpointReceive`.  Free reply (`caller := none`).
   let h1ReplyId : SeLe4n.ReplyId := ⟨9001⟩
   let h1Reply : KernelObject := .reply { replyId := h1ReplyId }
   let stH1 : SystemState :=
@@ -1002,7 +1002,7 @@ private def runBoundedMessageExtendedTrace (counter : IO.Ref Nat) (st1 : SystemS
 -- S2-J: Migrated from deprecated api* wrappers to the syscall gate.
 /-- WS-H15e: Exercise the capability-gated syscall path:
 1. Build a state with a CNode containing a `.write`-only capability.
-2. Invoke `syscallInvokeTyped .send` + `endpointSendDual` with correct gate → expect success.
+2. Invoke `operationInvokeTyped .send` + `endpointSend` with correct gate → expect success.
 3. Invoke with wrong CSpace root → expect `objectNotFound`.
 4. Invoke with insufficient rights (`.read`) → expect `illegalAuthority`. -/
 private def runSyscallGateTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO Unit := do
@@ -1031,7 +1031,7 @@ private def runSyscallGateTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO 
   let msg : IpcMessage := { registers := #[⟨42⟩], badge := none }
   -- S2-J: the typed gate directly instead of deprecated apiEndpointSend
   let sendViaGate (gate : SeLe4n.Kernel.SyscallGate) (st : SystemState) :=
-    SeLe4n.Kernel.syscallInvokeTyped .send { gate with requiredRight := some .write } none
+    SeLe4n.Kernel.operationInvokeTyped .send { gate with requiredRight := some .write } none
       (fun cap => if cap.target ≠ .object epId then fun _ => .error (.invalidCapability 0)
         else SeLe4n.Testing.ipcSendKernel .send epId gate.callerId (.frame msg.badge false true)) st
   match sendViaGate goodGate stLocal with
@@ -1064,14 +1064,14 @@ private def runSyscallGateTrace (counter : IO.Ref Nat) (st1 : SystemState) : IO 
   -- Case 5: a carve through the gate — the capability in slot 2 names the demo
   -- untyped, and an endpoint is carved from it into slot 3, its id the kernel's
   -- (`untypedRetypeWindow`, the trace's id range).  The gate asks no
-  -- right of it (`syscallRequiredRight .untypedRetype = none`, as seL4).
+  -- right of it (`operationRequiredRight .untypedRetype = none`, as seL4).
   let retypeGate : SeLe4n.Kernel.SyscallGate := {
     callerId := callerId, cspaceRootCap := some (cnodeCapOf cnodeId 0 60),
     capAddr := SeLe4n.CPtr.ofNat 2, requiredRight := none
   }
   let authSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := cnodeId, slot := SeLe4n.Slot.ofNat 2 }
   let dstSlot : SeLe4n.Kernel.CSpaceAddr := { cnode := cnodeId, slot := SeLe4n.Slot.ofNat 3 }
-  match SeLe4n.Kernel.syscallInvokeTyped .untypedRetype { retypeGate with requiredRight := some .retype } none
+  match SeLe4n.Kernel.operationInvokeTyped .untypedRetype { retypeGate with requiredRight := some .retype } none
       (fun cap => match cap.target with
         | .object _ => SeLe4n.Kernel.untypedRetypeWindow authSlot dstSlot .endpoint 1
         | _ => fun _ => .error (.invalidCapability 0)) (withTraceIdRange stLocal) with
@@ -1131,11 +1131,11 @@ private def runRegisterDecodeTrace (counter : IO.Ref Nat) (st1 : SystemState) : 
   -- x0=0 (capPtr), x1=0 (msgInfo: len=0, caps=0, label=0), x7=seL4's `Send` word.
   let validRegs : SeLe4n.RegisterFile := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r =>
       if r == 7 then Syscall.send.word else 0)
-  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout validRegs 32 with
+  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout validRegs 32 with
   | .error err =>
       IO.println s!"[RDT-001] register decode unexpected error: {reprStr err}"
   | .ok decoded =>
-      IO.println s!"[RDT-002] register decode success: syscall={reprStr decoded.syscallId}, capAddr={decoded.capAddr.toNat}, msgRegs={decoded.msgRegs.size}"
+      IO.println s!"[RDT-002] register decode success: syscall={reprStr decoded.operation}, capAddr={decoded.capAddr.toNat}, msgRegs={decoded.msgRegs.size}"
 
   -- RDT-003: Full syscallEntryChecked with valid registers (send to endpoint).
   -- Build a self-contained state with a properly configured CNode (depth=4, radixWidth=4)
@@ -1292,7 +1292,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
   let mintDecoded : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 6, extraCaps := 1, label := 0 }
-    syscallId := .cspaceMint
+    operation := .cspaceMint
     msgRegs := #[⟨1⟩, SeLe4n.RegValue.ofNat ksdWidth, ⟨0⟩, SeLe4n.RegValue.ofNat ksdWidth,
       ⟨1⟩, ⟨42⟩]
   }
@@ -1317,7 +1317,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
   let copyDecoded : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 5, extraCaps := 1, label := 0 }
-    syscallId := .cspaceCopy
+    operation := .cspaceCopy
     -- destIndex=1, srcIndex=0, both depths the CNode's width, the mask 31
     msgRegs := #[⟨1⟩, SeLe4n.RegValue.ofNat ksdWidth, ⟨0⟩, SeLe4n.RegValue.ofNat ksdWidth, ⟨31⟩]
   }
@@ -1345,7 +1345,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
     let deleteDecoded : SyscallDecodeResult := {
       capAddr := SeLe4n.CPtr.ofNat 0
       msgInfo := { length := 1, extraCaps := 0, label := 0 }
-      syscallId := .cspaceDelete
+      operation := .cspaceDelete
       msgRegs := #[⟨1⟩]  -- targetSlot=1
     }
     match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceDeleteArgs deleteDecoded with
@@ -1368,7 +1368,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
   let carveDecoded : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 6
     msgInfo := { length := 6, extraCaps := 1, label := 0 }
-    syscallId := .untypedRetype
+    operation := .untypedRetype
     msgRegs := #[⟨2⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨3⟩, ⟨1⟩]
   }
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs carveDecoded with
@@ -1415,7 +1415,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
   let vspaceDecoded : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 3, extraCaps := 0, label := 0 }
-    syscallId := .vspaceMap
+    operation := .vspaceMap
     -- WS-SX SX6.3 (D6): seL4's words — vaddr one page into the user window
     -- (WS-BP BP7.2), rights CanRead (2), attributes PageCacheable |
     -- ExecuteNever (5): a RAM frame maps cacheable or not at all since
@@ -1455,7 +1455,7 @@ private def runSyscallDispatchTrace (counter : IO.Ref Nat) (st1 : SystemState) :
       else if r == 5 then 40 -- msgReg[3]
       else if r == 7 then Syscall.send.word  -- seL4's `Send`
       else 0)
-  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout regsForRoundtrip 32 with
+  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout regsForRoundtrip 32 with
   | .error e => IO.println s!"[KSD-008] round-trip decode error: {reprStr e}"
   | .ok decoded =>
     let msgRegsSize := decoded.msgRegs.size
@@ -1519,10 +1519,10 @@ private def runCheckedPipelineTrace (counter : IO.Ref Nat) (_st1 : SystemState) 
       |>.buildChecked)
 
   -- A2: Verify register decode extracts correct typed IDs
-  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout pipeRegs 32 with
+  match SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout pipeRegs 32 with
   | .error e => IO.println s!"[PIP-001] A2 register decode error: {reprStr e}"
   | .ok decoded =>
-    let decodeOk := decoded.syscallId == .send && decoded.capAddr.toNat == 0 && decoded.msgRegs.size == 4
+    let decodeOk := decoded.operation == .send && decoded.capAddr.toNat == 0 && decoded.msgRegs.size == 4
     IO.println s!"[PIP-001] A2 register decode correct (send, cap=0, msgRegs=4): {decodeOk}"
 
     -- A3: For send, no separate arg decode — message is extracted from msgRegs.
@@ -1584,7 +1584,7 @@ private def runCspaceMoveTrace (counter : IO.Ref Nat) (_st1 : SystemState) : IO 
   let moveDecoded : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 4, extraCaps := 1, label := 0 }
-    syscallId := .cspaceMove
+    operation := .cspaceMove
     msgRegs := #[⟨2⟩, ⟨2⟩, ⟨0⟩, ⟨2⟩]
   }
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMoveArgs moveDecoded with
@@ -2779,18 +2779,18 @@ private def runRustXvalVectors : IO Unit := do
       throw <| IO.userError "[XVAL-001] MessageInfo roundtrip FAILED"
   | none => throw <| IO.userError "[XVAL-001] MessageInfo decode returned none"
 
-  -- RUST-XVAL: SyscallId roundtrip over the canonical `SyscallId.all` (drift-proof —
+  -- RUST-XVAL: OperationId roundtrip over the canonical `OperationId.all` (drift-proof —
   -- auto-covers every variant, incl. WS-SM SM5.H.4 `tcbSetAffinity`; the count printed
-  -- is `SyscallId.count`, so a new syscall never silently escapes the roundtrip).
+  -- is `OperationId.count`, so a new syscall never silently escapes the roundtrip).
   let mut syscallOk := true
-  for s in SyscallId.all do
-    match SyscallId.ofNat? s.toNat with
+  for s in OperationId.all do
+    match OperationId.ofNat? s.toNat with
     | some s' => if s != s' then syscallOk := false
     | none => syscallOk := false
-  if syscallOk && SyscallId.all.length == SyscallId.count then
-    IO.println s!"[XVAL-002] SyscallId roundtrip ok: all {SyscallId.count} variants"
+  if syscallOk && OperationId.all.length == OperationId.count then
+    IO.println s!"[XVAL-002] OperationId roundtrip ok: all {OperationId.count} variants"
   else
-    throw <| IO.userError "[XVAL-002] SyscallId roundtrip FAILED"
+    throw <| IO.userError "[XVAL-002] OperationId roundtrip FAILED"
 
   -- RUST-XVAL: CSpaceMintArgs encode/decode
   let mintArgs : SeLe4n.Kernel.Architecture.SyscallArgDecode.CSpaceMintArgs :=
@@ -2801,7 +2801,7 @@ private def runRustXvalVectors : IO Unit := do
   let mintStub : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := mintEncoded.size, extraCaps := 0, label := 0 },
-      syscallId := .send, msgRegs := mintEncoded }
+      operation := .send, msgRegs := mintEncoded }
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs mintStub with
   | .ok decoded =>
     if decoded == mintArgs then
@@ -2827,7 +2827,7 @@ private def runRustXvalVectors : IO Unit := do
   let ibStub : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := ibEncoded.size, extraCaps := 1, label := 0 },
-      syscallId := .tcbSetIPCBuffer, msgRegs := ibEncoded }
+      operation := .tcbSetIPCBuffer, msgRegs := ibEncoded }
   match SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSetIPCBufferArgs ibStub with
   | .ok decoded =>
     if decoded == ibArgs then

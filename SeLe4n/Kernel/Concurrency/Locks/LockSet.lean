@@ -948,7 +948,7 @@ TCB — the popped thread's successor promoted to head, or the queue's old tail
 (`receiveSideQueueStructureNeighbor?`).  `.replyRecv` was at thirteen of
 thirteen, so the object its receive leg writes had nowhere to go.  A footprint
 that omits a written object is **false**, and every statement built on
-`lockSetForSyscall` was silent about that TCB rather than conservative; two
+`lockSetForOperation` was silent about that TCB rather than conservative; two
 microseconds of admissible critical section is what the true footprint costs.
 With this raise all eight declared syscall arms name every object they write.
 
@@ -980,7 +980,7 @@ whatever `.donated` binding it entered with.  On a non-delegated reply the
 context holder *is* the invoker and the reply leg has just made it `.unbound`,
 so that second pop is inert; **delegation is exactly what breaks the
 coincidence**, and WS-OD OD3.5 retired the refusal
-(`lockSetForSyscall_replyRecv_delegated`) that used to keep the delegated shape
+(`lockSetForOperation_replyRecv_delegated`) that used to keep the delegated shape
 out of the declared set altogether.  Two threads cannot be bound to one
 scheduling context, so the context holder's five members provably never alias
 the invoker's: a delegated `.replyRecv` wrote a SchedContext, the previous

@@ -238,11 +238,11 @@ theorem endpointQueueRemoveStep_savedRegsUnwritten {st st' : SystemState} {endpo
 receiver, hands it the message as a pending message and wakes it; the block
 appends the sender, stores its state, deschedules it and records its
 capability's bits. -/
-theorem endpointSendDualOnCore_savedRegsUnwritten (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_savedRegsUnwritten (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (c : CoreId) {st : SystemState}
     (hInv : st.objects.invExt) :
-    savedRegsUnwritten st (endpointSendDualOnCore endpointId sender payload c st).1 := by
-  unfold endpointSendDualOnCore
+    savedRegsUnwritten st (endpointSendOnCore endpointId sender payload c st).1 := by
+  unfold endpointSendOnCore
   split
   · split
     · split
@@ -285,14 +285,14 @@ theorem receiveTransferCaps_savedRegsUnwritten
       ipcUnwrapCaps_preserves_objects_invExt _ _ _ _ _ _ _ h1.2 hU⟩
 
 /-- The send with capability transfer writes no saved register. -/
-theorem endpointSendDualWithCapsOnCore_savedRegsUnwritten (endpointId : SeLe4n.ObjId)
+theorem endpointSendWithCapsOnCore_savedRegsUnwritten (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (c : CoreId)
     {st : SystemState} (hInv : st.objects.invExt) :
     savedRegsUnwritten st
-      (endpointSendDualWithCapsOnCore endpointId sender payload c st).1 := by
-  have h0 := endpointSendDualOnCore_savedRegsUnwritten endpointId sender payload c hInv
-  unfold endpointSendDualWithCapsOnCore
-  generalize endpointSendDualOnCore endpointId sender payload c st = r at h0
+      (endpointSendWithCapsOnCore endpointId sender payload c st).1 := by
+  have h0 := endpointSendOnCore_savedRegsUnwritten endpointId sender payload c hInv
+  unfold endpointSendWithCapsOnCore
+  generalize endpointSendOnCore endpointId sender payload c st = r at h0
   obtain ⟨st1, r⟩ := r
   cases r with
   | error _ => exact h0
@@ -311,7 +311,7 @@ theorem endpointSendCrossCoreDispatchChecked_savedRegsUnwritten (ctx : LabelingC
       (endpointSendCrossCoreDispatchChecked ctx endpointId sender payload c st).1 := by
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore_savedRegsUnwritten _ _ _ _ hInv
+  · exact endpointSendWithCapsOnCore_savedRegsUnwritten _ _ _ _ hInv
   · exact .refl hInv
 
 /-! ### The notifications -/

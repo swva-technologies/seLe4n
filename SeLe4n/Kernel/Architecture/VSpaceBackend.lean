@@ -47,7 +47,7 @@ System-level invariants (e.g., cross-root ASID uniqueness, within-root
 no-virtual-overlap) are enforced by `SeLe4n/Kernel/Architecture/VSpace.lean`
 and `VSpaceInvariant.lean`, not by the backend itself.
 
-The current `hashMapVSpaceBackend` instance inherits all obligations from
+The current `translationViewVSpaceBackend` instance inherits all obligations from
 the existing `VSpaceRoot` lemmas in `SeLe4n/Model/Object.lean`.
 
 ## Status
@@ -84,7 +84,7 @@ open SeLe4n.Model
     **H3 preparation:** This typeclass is currently unused — `VSpace.lean`
     operates on the concrete `VSpaceRoot` directly. When hierarchical page
     tables are implemented for ARM64, this typeclass will be instantiated
-    with the hardware-specific representation. The `hashMapVSpaceBackend`
+    with the hardware-specific representation. The `translationViewVSpaceBackend`
     instance below demonstrates that the current model satisfies all
     obligations. -/
 class VSpaceBackend (Root : Type) where
@@ -150,7 +150,7 @@ class VSpaceBackend (Root : Type) where
 
     This instance serves as the specification against which the ARMv8
     hierarchical page-table instance (AG6) will be proven to refine. -/
-noncomputable instance hashMapVSpaceBackend : VSpaceBackend VSpaceRoot where
+noncomputable instance translationViewVSpaceBackend : VSpaceBackend VSpaceRoot where
   mapPage := fun root vaddr paddr perms => root.mapPage vaddr paddr perms
   unmapPage := fun root vaddr => some (root.unmapPage vaddr)
   lookupPage := fun root vaddr => root.lookup vaddr

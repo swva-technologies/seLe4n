@@ -333,13 +333,13 @@ theorem storeTcbPendingMessage_preserves_blockedThreadsPendingMessageConsistent
 -- ============================================================================
 -- WS-RR RR3.2: `consumeCallerReply` primitive preservation, relocated here.
 --
--- This theorem used to live in `Structural/DualQueueMembership.lean`, and it
+-- This theorem used to live in `Structural/EndpointQueueMembership.lean`, and it
 -- was the ONLY name that module supplied to `Structural/PerOperation.lean`.
 -- That single edge pinned `PerOperation` downstream of the `ipcInvariantFull`
 -- bundles, which is why the bundles could not call `PerOperation`'s own
 -- per-transition `blockedThreadsPendingMessageConsistent` establishers and
 -- threaded the conjunct as a post-state hypothesis instead.  Sitting upstream
--- of both, it reverses the edge: `DualQueueMembership` now imports
+-- of both, it reverses the edge: `EndpointQueueMembership` now imports
 -- `PerOperation` and calls the establishers.
 --
 -- The home is the right one on merit, not just for ordering: this file is the
@@ -367,13 +367,13 @@ theorem consumeCallerReply_preserves_blockedThreadsPendingMessageConsistent
 -- ============================================================================
 -- WS-RR RR3.2: `consumeCallerReply` primitive preservation, relocated here.
 --
--- This theorem used to live in `Structural/DualQueueMembership.lean`, and it
+-- This theorem used to live in `Structural/EndpointQueueMembership.lean`, and it
 -- was the ONLY name that module supplied to `Structural/PerOperation.lean`.
 -- That single edge pinned `PerOperation` downstream of the `ipcInvariantFull`
 -- bundles, which is why the bundles could not call `PerOperation`'s own
 -- per-transition `blockedThreadsPendingMessageConsistent` establishers and
 -- threaded the conjunct as a post-state hypothesis instead.  Sitting upstream
--- of both, it reverses the edge: `DualQueueMembership` now imports
+-- of both, it reverses the edge: `EndpointQueueMembership` now imports
 -- `PerOperation` and calls the establishers.
 --
 -- The home is the right one on merit, not just for ordering: this file is the

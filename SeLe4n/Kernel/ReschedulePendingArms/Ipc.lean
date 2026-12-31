@@ -237,12 +237,12 @@ theorem recordSendCap_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- The per-core send covers on every outcome: an error returns the pre-state,
 the rendezvous wakes the receiver, and the block takes the sender off the
 executing core. -/
-theorem endpointSendDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
+theorem endpointSendOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload} {executingCore : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) :
-    stepCovers e st (endpointSendDualOnCore endpointId sender payload executingCore st).1 ∧
-      (endpointSendDualOnCore endpointId sender payload executingCore st).1.objects.invExt := by
-  unfold endpointSendDualOnCore
+    stepCovers e st (endpointSendOnCore endpointId sender payload executingCore st).1 ∧
+      (endpointSendOnCore endpointId sender payload executingCore st).1.objects.invExt := by
+  unfold endpointSendOnCore
   split
   · rename_i ep _
     split
@@ -312,20 +312,20 @@ theorem receiveTransferCaps_keyFrame
   · exact h1.trans (ipcUnwrapCaps_keyFrame h1.2.2 hU)
 
 /-- The send with capability transfer covers on every outcome. -/
-theorem endpointSendDualWithCapsOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
+theorem endpointSendWithCapsOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload}
     {executingCore : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) :
-    stepCovers e st (endpointSendDualWithCapsOnCore endpointId sender payload
+    stepCovers e st (endpointSendWithCapsOnCore endpointId sender payload
       executingCore st).1 ∧
-    (endpointSendDualWithCapsOnCore endpointId sender payload
+    (endpointSendWithCapsOnCore endpointId sender payload
       executingCore st).1.objects.invExt := by
-  unfold endpointSendDualWithCapsOnCore
-  obtain ⟨hSend, hSendInv⟩ := endpointSendDualOnCore_stepCovers e
+  unfold endpointSendWithCapsOnCore
+  obtain ⟨hSend, hSendInv⟩ := endpointSendOnCore_stepCovers e
     (endpointId := endpointId) (sender := sender)
     (payload := payload)
     (executingCore := executingCore) hInv
-  generalize endpointSendDualOnCore endpointId sender
+  generalize endpointSendOnCore endpointId sender
     payload executingCore st = r at hSend hSendInv
   obtain ⟨st1, res⟩ := r
   dsimp only at hSend hSendInv ⊢
@@ -352,7 +352,7 @@ theorem endpointSendCrossCoreDispatchChecked_stepCovers (e : CoreId) {ctx : Labe
       executingCore st).1.objects.invExt := by
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore_stepCovers e hInv
+  · exact endpointSendWithCapsOnCore_stepCovers e hInv
   · exact ⟨stepCovers_refl e st, hInv⟩
 
 /-! ### Receive -/
@@ -427,13 +427,13 @@ theorem cleanupPreReceiveDonationMigrated_stepCovers (e : CoreId) {st st' : Syst
 /-- The per-core receive covers on every outcome: a call rendezvous moves no key
 and no slot, a send rendezvous wakes the sender, and the block runs the
 pre-receive cleanup and takes the receiver off the executing core. -/
-theorem endpointReceiveDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : CoreId}
     {st : SystemState} (hInv : st.objects.invExt) :
-    stepCovers e st (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 ∧
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
+    stepCovers e st (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 ∧
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
   have hRefl : stepCovers e st st ∧ st.objects.invExt := ⟨stepCovers_refl e st, hInv⟩
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   split
   · split
     · -- a sender is waiting
@@ -515,17 +515,17 @@ theorem endpointReceiveDualOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.O
   · split <;> exact hRefl
 
 /-- The receive with capability transfer covers on every outcome. -/
-theorem endpointReceiveDualWithCapsOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore_stepCovers (e : CoreId) {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
 
     {executingCore : CoreId} {st : SystemState} (hInv : st.objects.invExt) :
-    stepCovers e st (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 ∧
-    (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
-  unfold endpointReceiveDualWithCapsOnCore
-  obtain ⟨hRcv, hRcvInv⟩ := endpointReceiveDualOnCore_stepCovers e
+    stepCovers e st (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 ∧
+    (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
+  unfold endpointReceiveWithCapsOnCore
+  obtain ⟨hRcv, hRcvInv⟩ := endpointReceiveOnCore_stepCovers e
     (endpointId := endpointId) (receiver := receiver) (replyId := replyId)
     (executingCore := executingCore) hInv
-  generalize endpointReceiveDualOnCore endpointId receiver replyId executingCore st = r
+  generalize endpointReceiveOnCore endpointId receiver replyId executingCore st = r
     at hRcv hRcvInv
   obtain ⟨st1, res⟩ := r
   dsimp only at hRcv hRcvInv ⊢

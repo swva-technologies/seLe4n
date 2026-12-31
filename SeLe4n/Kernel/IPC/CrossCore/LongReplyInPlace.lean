@@ -31,16 +31,16 @@ open Architecture.SyscallArgDecode
 /-- The decode a long message's frame reads to: the inline words and then its
 overflow slots' words, as `sid` (a reply, a reply-receive, or a send or a call
 transferring capabilities). -/
-noncomputable def longMessageDecode (sid : SyscallId) (st : SystemState) (tid : SeLe4n.ThreadId)
+noncomputable def longMessageDecode (sid : OperationId) (st : SystemState) (tid : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
-  { capAddr, msgInfo := mi, syscallId := sid,
+  { capAddr, msgInfo := mi, operation := sid,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
       (overflowRegsFrom st tid 0 (mi.length - 4)).toArray,
     inlineCount := 4, overflowCount := mi.length - 4 ,
     canReply := Syscall.wordCanReply (readRegWord rf SeLe4n.arm64DefaultLayout.syscallNumReg),
     replyCPtr := SeLe4n.CPtr.ofWord (readRegWord rf SeLe4n.arm64DefaultLayout.replyReg)}
 
-@[simp] theorem longMessageDecode_overflowCount (sid : SyscallId) (st : SystemState)
+@[simp] theorem longMessageDecode_overflowCount (sid : OperationId) (st : SystemState)
     (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr)
     (mi : MessageInfo) : (longMessageDecode sid st tid rf capAddr mi).overflowCount = mi.length - 4 :=
   rfl
@@ -49,7 +49,7 @@ noncomputable def longMessageDecode (sid : SyscallId) (st : SystemState) (tid : 
 about the decode, any of the routes. -/
 theorem decodeSyscallArgsFromState_of_routedReplyLongAny (st : SystemState)
     (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (sid : SyscallId)
+    (sid : OperationId)
     (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
         sid = .reply) ∨
       (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyRecvLong capAddr mi ∧
@@ -59,7 +59,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLongAny (st : SystemState)
     SeLe4n.arm64DefaultLayout.msgRegs.size < mi.length ∧ mi.length ≤ maxMessageRegisters ∧
     decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout rf 32 =
       mergeOverflowWords st tid
-        { capAddr, msgInfo := mi, syscallId := sid,
+        { capAddr, msgInfo := mi, operation := sid,
           msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf),
           inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 0 ,
           canReply := Syscall.wordCanReply (readRegWord rf SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -75,7 +75,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLongAny (st : SystemState)
 inline words and then those slots' words (`longMessageDecode`). -/
 theorem decodeSyscallArgsFromState_of_routedReplyLong_ok (st : SystemState)
     (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (sid : SyscallId)
+    (sid : OperationId)
     (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
         sid = .reply) ∨
       (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyRecvLong capAddr mi ∧
@@ -87,7 +87,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong_ok (st : SystemState)
     decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout rf 32 =
       .ok (longMessageDecode sid st tid rf capAddr mi) := by
   obtain ⟨_, _, hDec⟩ := decodeSyscallArgsFromState_of_routedReplyLongAny st tid rf capAddr mi sid hR
-  have hRd : syscallReadsOverflow sid = true := by
+  have hRd : operationReadsOverflow sid = true := by
     rcases hR with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨hR, -⟩
     · rfl
     · rfl
@@ -107,7 +107,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong_ok (st : SystemState)
 words (`clampedFrameDecode`), as seL4 clamps a message with no IPC buffer. -/
 theorem decodeSyscallArgsFromState_of_routedReplyLong_clamped (st : SystemState)
     (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (sid : SyscallId)
+    (sid : OperationId)
     (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
         sid = .reply) ∨
       (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyRecvLong capAddr mi ∧
@@ -119,7 +119,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong_clamped (st : SystemState)
     decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout rf 32 =
       .ok (clampedFrameDecode sid rf capAddr mi) := by
   obtain ⟨hGt, _, hDec⟩ := decodeSyscallArgsFromState_of_routedReplyLongAny st tid rf capAddr mi sid hR
-  have hRd : syscallReadsOverflow sid = true := by
+  have hRd : operationReadsOverflow sid = true := by
     rcases hR with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨hR, -⟩
     · rfl
     · rfl
@@ -135,7 +135,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong_clamped (st : SystemState)
 
 /-- A long reply's message, read as the decode reads it, is its inline words
 and then the words its IPC buffer holds (`longSendMessage`). -/
-theorem longMessageDecode_message (sid : SyscallId) (st : SystemState) (tid : SeLe4n.ThreadId)
+theorem longMessageDecode_message (sid : OperationId) (st : SystemState) (tid : SeLe4n.ThreadId)
     (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (badge : Option SeLe4n.Badge) (hGt : 4 ≤ mi.length) (hLen : mi.length ≤ maxMessageRegisters) :
     ({ registers := extractMessageRegisters (longMessageDecode sid st tid rf capAddr mi).msgRegs mi,

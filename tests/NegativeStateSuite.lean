@@ -1607,10 +1607,10 @@ private def runWSH15Checks : IO Unit := do
 
   -- H15-NEG-05: S2-J: Replaced deprecated apiEndpointSend with the typed gate.
   -- An endpoint capability without the send right answers seL4's
-  -- `InvalidCapability` (`syscallMissingRightError .send`).
+  -- `InvalidCapability` (`operationMissingRightError .send`).
   let msg : IpcMessage := { registers := #[⟨42⟩], badge := none }
   expectErr "H15 syscall endpoint send insufficient rights"
-    (SeLe4n.Kernel.syscallInvokeTyped .send { wrongRightGate with requiredRight := some .write } none (fun cap =>
+    (SeLe4n.Kernel.operationInvokeTyped .send { wrongRightGate with requiredRight := some .write } none (fun cap =>
       if cap.target ≠ .object epId then fun _ => .error (.invalidCapability 0)
       else SeLe4n.Testing.ipcSendKernel .send epId wrongRightGate.callerId (.frame msg.badge false true)) st)
     (.invalidCapability 0)
@@ -2169,8 +2169,8 @@ def runWSJ1DecodeChecks : IO Unit := do
   let _ ← expectOkVal "J1 validateRegBound boundary (31 < 32)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.validateRegBound ⟨31⟩ 32)
 
-  -- J1-NEG-04: decodeSyscallCode with value beyond modeled set → invalidSyscallNumber
-  -- WS-RR RR8.16 (`v0.35.190`): SyscallId now covers 0..35 (count=36,
+  -- J1-NEG-04: decodeOperationCode with value beyond modeled set → invalidSyscallNumber
+  -- WS-RR RR8.16 (`v0.35.190`): OperationId now covers 0..35 (count=36,
   -- +cspaceRevoke — `seL4_CNode_Revoke`, the arm the revocation family had never
   -- had — on top of PR #887's +tcbSetFaultHandler, WS-SM SM9.C.8's
   -- +declassifySignal, SM9.A.6's +auditRead/+auditDrain, SM8.C.9's +declassify,
@@ -2178,65 +2178,65 @@ def runWSJ1DecodeChecks : IO Unit := do
   -- 36 is the first invalid number.  The six most recent additions are each
   -- checked as VALID, so the boundary is pinned from both sides and a future
   -- off-by-one in `ofNat?` cannot pass silently.
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (30 = declassify)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 30)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (31 = auditRead)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 31)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (32 = auditDrain)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 32)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (33 = declassifySignal)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 33)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (30 = declassify)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 30)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (31 = auditRead)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 31)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (32 = auditDrain)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 32)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (33 = declassifySignal)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 33)
   -- WS-SX SX6.5: 34, the retired tcbSetFaultHandler, names no syscall.
-  expectErr "J1 decodeSyscallCode retired (34)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 34)
+  expectErr "J1 decodeOperationCode retired (34)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 34)
     .invalidSyscallNumber
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (35 = cspaceRevoke)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 35)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (36 = untypedRetype)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 36)
-  expectErr "J1 decodeSyscallCode retired code (37, the untyped reset)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 37) .invalidSyscallNumber
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (38 = tcbSetSpace)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 38)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (40 = pageTableUnmap)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 40)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (41 = yield)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 41)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (42 = schedContextConsumed)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 42)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (43 = schedContextYieldTo)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 43)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (44 = irqHandlerAck)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 44)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (47 = irqHandlerClear)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 47)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (48 = schedContextUnbindObject)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 48)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (49 = asidPoolAssign)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 49)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (50 = asidControlMakePool)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 50)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (58 = pageGetAddress)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 58)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (59 = tcbSetTimeoutEndpoint)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 59)
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (62 = tcbCopyRegisters)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 62)
-  expectErr "J1 decodeSyscallCode invalid (63)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 63)
-    .invalidSyscallNumber
-
-  -- J1-NEG-05: decodeSyscallCode with large invalid number → invalidSyscallNumber
-  expectErr "J1 decodeSyscallCode invalid (9999)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 9999)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (35 = cspaceRevoke)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 35)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (36 = untypedRetype)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 36)
+  expectErr "J1 decodeOperationCode retired code (37, the untyped reset)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 37) .invalidSyscallNumber
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (38 = tcbSetSpace)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 38)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (40 = pageTableUnmap)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 40)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (41 = yield)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 41)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (42 = schedContextConsumed)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 42)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (43 = schedContextYieldTo)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 43)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (44 = irqHandlerAck)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 44)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (47 = irqHandlerClear)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 47)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (48 = schedContextUnbindObject)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 48)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (49 = asidPoolAssign)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 49)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (50 = asidControlMakePool)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 50)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (58 = pageGetAddress)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 58)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (59 = tcbSetTimeoutEndpoint)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 59)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (62 = tcbCopyRegisters)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 62)
+  expectErr "J1 decodeOperationCode invalid (63)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 63)
     .invalidSyscallNumber
 
-  -- J1-NEG-06: decodeSyscallCode at a valid number past the retired gap
+  -- J1-NEG-05: decodeOperationCode with large invalid number → invalidSyscallNumber
+  expectErr "J1 decodeOperationCode invalid (9999)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 9999)
+    .invalidSyscallNumber
+
+  -- J1-NEG-06: decodeOperationCode at a valid number past the retired gap
   -- (14 = notificationSignal) → success, and a retired number (12) → refused
-  let _ ← expectOkVal "J1 decodeSyscallCode valid boundary (14)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 14)
-  expectErr "J1 decodeSyscallCode retired number (12)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 12)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (14)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 14)
+  expectErr "J1 decodeOperationCode retired number (12)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 12)
     .invalidSyscallNumber
 
   -- J1-NEG-07/08 (WS-SX SX8.1): a length field past 120 is clamped to 120, as
@@ -2257,9 +2257,9 @@ def runWSJ1DecodeChecks : IO Unit := do
   let _ ← expectOkVal "J1 decodeCapPtr zero-valued register"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeCapPtr ⟨0⟩)
 
-  -- J1-NEG-11: decodeSyscallCode with zero → valid (SyscallId.send = 0)
-  let _ ← expectOkVal "J1 decodeSyscallCode zero-valued register (send)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 0)
+  -- J1-NEG-11: decodeOperationCode with zero → valid (OperationId.send = 0)
+  let _ ← expectOkVal "J1 decodeOperationCode zero-valued register (send)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 0)
 
   -- J1-NEG-12: decodeMsgInfo with zero → valid (length=0, extraCaps=0, label=0)
   let _ ← expectOkVal "J1 decodeMsgInfo zero-valued register"
@@ -2276,7 +2276,7 @@ def runWSJ1DecodeChecks : IO Unit := do
   }
   let defaultRegs : SeLe4n.RegisterFile := default
   expectErr "J1 decodeSyscallArgs out-of-bounds layout register"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat badLayout defaultRegs 32)
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat badLayout defaultRegs 32)
     .invalidRegister
 
   -- J1-NEG-14: decodeSyscallArgs with out-of-bounds msgReg → invalidRegister
@@ -2288,18 +2288,18 @@ def runWSJ1DecodeChecks : IO Unit := do
     syscallNumReg := ⟨7⟩
   }
   expectErr "J1 decodeSyscallArgs out-of-bounds msgReg"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat badMsgRegLayout defaultRegs 32)
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat badMsgRegLayout defaultRegs 32)
     .invalidRegister
 
   -- J1-NEG-15: decodeSyscallArgs under a code naming no operation → invalidSyscallNumber.
   -- x7 holds 99, a word naming none of seL4's eleven syscalls, so the selection
-  -- answers `SyscallId.encodingBound` (`selectedOperationCode`), which the decode refuses.
+  -- answers `OperationId.encodingBound` (`selectedOperationCode`), which the decode refuses.
   let regsInvalidSyscall : SeLe4n.RegisterFile :=
     SeLe4n.RegisterFile.withGprs 0 0 (fun r =>
         if r == 7 then 99  -- no seL4 syscall
         else 0)
   expectErr "J1 decodeSyscallArgs invalid syscall in register"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.encodingBound SeLe4n.arm64DefaultLayout regsInvalidSyscall 32)
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.encodingBound SeLe4n.arm64DefaultLayout regsInvalidSyscall 32)
     .invalidSyscallNumber
 
   -- J1-NEG-16 (WS-SX SX8.1): a message-info register with length 127 decodes,
@@ -2310,15 +2310,15 @@ def runWSJ1DecodeChecks : IO Unit := do
         else if r == 7 then 0
         else 0)
   let dLong ← expectOkVal "J1 decodeSyscallArgs long msgInfo clamps"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout regsLongMsgInfo 32)
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout regsLongMsgInfo 32)
   unless dLong.msgInfo.length == 120 do
     throw <| IO.userError "J1 decodeSyscallArgs long msgInfo: expected length 120"
 
   -- J1-NEG-17: decodeSyscallArgs with all-zero registers → valid decode
-  -- Zero registers: capPtr=0, msgInfo=(len=0,caps=0,label=0), syscallId=send
+  -- Zero registers: capPtr=0, msgInfo=(len=0,caps=0,label=0), operation=send
   -- K-A: Also verify msgRegs are populated with correct count (4 for ARM64 layout).
   let decoded ← expectOkVal "J1 decodeSyscallArgs all-zero registers (valid)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout default 32)
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout default 32)
   unless decoded.msgRegs.size == 4 do
     throw <| IO.userError s!"K-A: expected msgRegs.size = 4 (ARM64 layout), got {decoded.msgRegs.size}"
 
@@ -2342,7 +2342,7 @@ private def runWSKGCSpaceChecks : IO Unit := do
   let shortDecode : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 6, extraCaps := 0, label := 0 }
-    syscallId := .cspaceMint
+    operation := .cspaceMint
     msgRegs := #[⟨10⟩, ⟨20⟩]  -- only 2, need 6
   }
   expectErr "K-G-NEG-01 cspaceMint decode insufficient msgRegs"
@@ -2353,7 +2353,7 @@ private def runWSKGCSpaceChecks : IO Unit := do
   let oneRegDecode : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 5, extraCaps := 0, label := 0 }
-    syscallId := .cspaceCopy
+    operation := .cspaceCopy
     msgRegs := #[⟨10⟩]  -- only 1, need 5
   }
   expectErr "K-G-NEG-02 cspaceCopy decode insufficient msgRegs"
@@ -2369,7 +2369,7 @@ private def runWSKGCSpaceChecks : IO Unit := do
   let emptyDecode : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 1, extraCaps := 0, label := 0 }
-    syscallId := .cspaceDelete
+    operation := .cspaceDelete
     msgRegs := #[]  -- empty
   }
   expectErr "K-G-NEG-04 cspaceDelete decode empty msgRegs"
@@ -2420,7 +2420,7 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
   let threeRegCarve : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 6, extraCaps := 1, label := 0 }
-    syscallId := .untypedRetype
+    operation := .untypedRetype
     msgRegs := #[⟨1⟩, ⟨2⟩, ⟨3⟩]  -- only 3, need 6
   }
   expectErr "K-G-NEG-07 untypedRetype decode insufficient msgRegs"
@@ -2465,7 +2465,7 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
   let twoRegDecode : SyscallDecodeResult := {
     capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := 3, extraCaps := 0, label := 0 }
-    syscallId := .vspaceMap
+    operation := .vspaceMap
     msgRegs := #[⟨1⟩, ⟨2⟩]  -- only 2, need 3
   }
   expectErr "K-G-NEG-11 vspaceMap decode insufficient msgRegs"
@@ -2531,8 +2531,8 @@ private def runWSKGDeterminismChecks : IO Unit := do
 
   -- K-G-DET-01: Layer 1+2 decode determinism (double invocation)
   let detRegs : SeLe4n.RegisterFile := default
-  let r1 := SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout detRegs 32
-  let r2 := SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout detRegs 32
+  let r1 := SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout detRegs 32
+  let r2 := SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout detRegs 32
   -- S2-A: Determinism checks use structural equality via DecidableEq.
   -- Except ε α gets DecidableEq from the instance above when both ε and α have it.
   unless r1 == r2 do
@@ -2586,7 +2586,7 @@ private def runWSKGDeterminismChecks : IO Unit := do
     let carveDecoded : SyscallDecodeResult := {
       capAddr := SeLe4n.CPtr.ofNat 0
       msgInfo := { length := 6, extraCaps := 1, label := 0 }
-      syscallId := .untypedRetype
+      operation := .untypedRetype
       msgRegs := #[⟨tag⟩, ⟨1⟩, ⟨0⟩, ⟨0⟩, ⟨2⟩, ⟨1⟩] }
     let o1 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs carveDecoded
     let o2 := SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeUntypedRetypeArgs carveDecoded
@@ -3089,11 +3089,11 @@ def runThreadSlotInvocationRefusalChecks : IO Unit := do
   -- The CNode arm handed a thread capability (`invokeWithCapAsCurrent`): through
   -- the entry a thread capability never selects a CNode invocation (the label
   -- selects among the TCB's own), so the arm's refusal is reached here directly.
-  for (sid, name) in [(SyscallId.cspaceDelete, "CNode_Delete"), (SyscallId.cspaceRevoke, "CNode_Revoke")] do
+  for (sid, name) in [(OperationId.cspaceDelete, "CNode_Delete"), (OperationId.cspaceRevoke, "CNode_Revoke")] do
     for slot in [0, 1] do
       let decoded : SyscallDecodeResult :=
         { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := { length := 1, extraCaps := 0, label := 0 },
-          syscallId := sid, msgRegs := #[SeLe4n.RegValue.ofNat slot] }
+          operation := sid, msgRegs := #[SeLe4n.RegValue.ofNat slot] }
       expectErr s!"{name} on a thread capability, space slot {slot}"
         (invokeWithCapAsCurrent SeLe4n.Kernel.harnessLabelingContext decoded ⟨6⟩ bootCoreId
           threadCap st)
@@ -3735,8 +3735,8 @@ private def r1CheckFaultyState (stFaulty : SystemState) : IO Unit := do
         "negative check passed [R1-NEG-02 SeLe4n.Testing.ipcSendKernelSummary .call fail-closed on missing-TCB receiver]"
 
 /-- WS-RC R1 (DEEP-IPC-03): Confirm `endpointCallWithCaps` fails closed on a
-structural fault of its receiver, as `endpointSendDualWithCaps` and
-`endpointReceiveDualWithCaps` do.
+structural fault of its receiver, as `endpointSendWithCaps` and
+`endpointReceiveWithCaps` do.
 
 The call path once returned `.ok ({ results := #[] }, st')` there, giving a
 per-domain covert channel via `KernelError`.  This test exercises the invariant

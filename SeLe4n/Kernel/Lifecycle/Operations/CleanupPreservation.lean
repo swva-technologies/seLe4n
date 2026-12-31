@@ -1750,7 +1750,7 @@ theorem detachTcbSlots_tlbShootdown_eq (st : SystemState) (tcbId : SeLe4n.ObjId)
 -- WS-SM SM6.D (PR #827 review #6): `replyIsStashed` (the server-first stash query —
 -- "does any blocked receiver reserve `rid`?") moved down to
 -- `SeLe4n.Model.SystemState` (a Model-level object-store fold), so the
--- `endpointReceiveDual` stash guard (`replyStashValid`, below Lifecycle in the
+-- `endpointReceive` stash guard (`replyStashValid`, below Lifecycle in the
 -- import DAG) can reuse it without an IPC→Lifecycle import cycle.  Call it here as
 -- `st.replyIsStashed rid` via the `SystemState` namespace.
 

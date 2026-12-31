@@ -439,7 +439,7 @@ syscall return path: `dispatchWithCapChecked` was `Kernel Unit` over a return
 register no transition wrote, so both would have computed the right answer
 and handed the caller back its own preloaded `x0`.  The return path now
 exists (arm-level staging via `writeReturnFrameToTcb`, the total
-`syscallReturnShape` both SM9 syscalls must extend, the full seL4 frame at
+`operationReturnShape` both SM9 syscalls must extend, the full seL4 frame at
 the boundary); WS-RA's remaining blocked-waiter half (RA.B.5b) rides SM10.1's
 context restore and does not gate SM9's immediate value returns.
 

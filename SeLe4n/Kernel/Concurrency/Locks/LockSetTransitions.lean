@@ -15,7 +15,7 @@ import SeLe4n.Kernel.Concurrency.Locks.LockSet
 # WS-SM SM3.B.3 / B.4 — Per-transition `lockSet` declarations + `lockSet_consistent`
 
 For each of seLe4n's 25 kernel syscall transitions (mirroring the
-`SyscallId` enumeration in `Model/Object/Types.lean`), this module
+`OperationId` enumeration in `Model/Object/Types.lean`), this module
 declares the static `LockSet` describing the upper-bound footprint
 of the transition's per-object lock acquisitions.
 
@@ -61,7 +61,7 @@ the per-object lock-set, then `withLockSet` to acquire.
 ## Naming convention
 
 `lockSet_<syscallName>` where `<syscallName>` matches the
-`SyscallId` variant (camelCase).  The argument order is:
+`OperationId` variant (camelCase).  The argument order is:
 
   callerTid : ThreadId    -- the calling thread (always present)
   <required ObjIds>       -- transition-specific resolved ObjIds
@@ -1055,7 +1055,7 @@ noncomputable def lockSet_replyRecv (callerTid : ThreadId)
     -- **PR #894 review — the INVOKING receiver's own pre-receive return.**  The
     -- receive leg is `.receive`'s transition, so when the endpoint has no queued
     -- sender it runs `cleanupPreReceiveDonationChecked` on the **invoker**
-    -- (`endpointReceiveDualOnCore`'s `none` arm), and the donation *return* runs
+    -- (`endpointReceiveOnCore`'s `none` arm), and the donation *return* runs
     -- after it -- so the invoker still carries whatever `.donated` binding it
     -- entered with.  On a non-delegated reply the context holder *is* the
     -- invoker and the reply leg has just made it `.unbound`, so that pop is
@@ -1636,7 +1636,7 @@ syscall genuinely writes objects too, so the state-level member is an
 *addition* to a non-trivial footprint rather than the whole of it.
 
 The caller TCB stays **read**: the syscall is `.unit`-shaped
-(`syscallReturnShape .declassifySignal = .unit`), so unlike the audit pair
+(`operationReturnShape .declassifySignal = .unit`), so unlike the audit pair
 there is no `writeReturnFrameToTcb` staging write at the committed dispatch —
 the badge this transition moves is delivered to the *receiver*, not returned
 to the signaller. -/
@@ -1692,7 +1692,7 @@ breaking the exactly-one-record guarantee — with every pairwise footprint
 provably disjoint.
 
 The drain additionally requires the `.write` *right* on the audit capability —
-a separate gate (`syscallRequiredRight`) and deliberately so: rights bound what
+a separate gate (`operationRequiredRight`) and deliberately so: rights bound what
 a capability holder may do, lock sets bound what the committed dispatch
 touches, and conflating them is how a footprint stops being honest. -/
 
@@ -3680,7 +3680,7 @@ theorem lockSet_refusalSeam_writer_declares_stateLevel_write
     (callerTid : ThreadId) (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
     (waiterTid : Option ThreadId) (boundEndpoint : Option ObjId)
     (boundTcb : Option ThreadId) :
-    (∀ sid : SeLe4n.Model.SyscallId,
+    (∀ sid : SeLe4n.Model.OperationId,
       SeLe4n.Kernel.refusalSeamClass sid = .records →
         sid = .declassify ∨ sid = .declassifySignal) ∧
     (stateLevelLock, AccessMode.write) ∈ (lockSet_declassify callerTid cnodeRootObjId).pairs ∧
@@ -4208,7 +4208,7 @@ this for every declared `lockSet_<τ>`.
 Returns the list of kinds that *could* appear in the transition's
 lockSet (over all argument values, including all possible
 `Option` cases). -/
-noncomputable def permittedKinds (sid : SyscallId) : List LockKind :=
+noncomputable def permittedKinds (sid : OperationId) : List LockKind :=
   match sid with
   -- IPC syscalls.  `.call`, `.reply`, `.replyRecv` may traverse a
   -- SchedContext-donation path (per audit-pass-3 extension).
@@ -4494,13 +4494,13 @@ above says which kinds a future declaration may contain.
 Total, with no wildcard, so a new syscall decides this at elaboration rather
 than inheriting a default; and it is what `lockSet_consistent_aggregate_covers_every_syscall`
 is stated over, so the inventory's coverage claim names the set it actually
-covers instead of an off-by-one against `SyscallId.count`. -/
-noncomputable def declaresStaticLockFootprint : SyscallId → Bool
+covers instead of an off-by-one against `OperationId.count`. -/
+noncomputable def declaresStaticLockFootprint : OperationId → Bool
   | .cspaceRevoke => false
   -- **WS-ZA ZA4.3**: a yield charges and re-places the caller's SchedContext,
   -- through the timer tick's own charge (`spendBudgetOnCore`), so its writes follow the state as
   -- the tick's do.  Its scheduler-domain footprint is
-  -- declared (`schedLockSetForSyscall`), and that footprint holds the
+  -- declared (`schedLockSetForOperation`), and that footprint holds the
   -- object-store write lock, which covers every object it writes.
   | .yield => false
   -- **WS-SX SX74.1**: the register operations run seL4's `suspend` and
@@ -4532,7 +4532,7 @@ operation itself produces.  A sixth undeclared syscall is a decision somebody
 has to write down rather than a number that quietly moves.  The untyped
 reset left the exemption in WS-ZA ZA5.4, when it became seL4's one free-index
 write, and the model in WS-SX SX7.1, when the carve took it over. -/
-theorem declaresStaticLockFootprint_false_iff (sid : SyscallId) :
+theorem declaresStaticLockFootprint_false_iff (sid : OperationId) :
     declaresStaticLockFootprint sid = false ↔
       sid = .cspaceRevoke ∨ sid = .yield ∨ sid = .tcbReadRegisters ∨
         sid = .tcbWriteRegisters ∨ sid = .tcbCopyRegisters := by
@@ -4551,7 +4551,7 @@ theorem permittedKinds_declassify_admits_every_kind (k : LockKind)
   cases k <;> first | decide | exact absurd hObj (by decide)
 
 /-- WS-SM SM3.B.4 helper: `Decidable` `kind ∈ permittedKinds τ`. -/
-noncomputable instance (k : LockKind) (sid : SyscallId) :
+noncomputable instance (k : LockKind) (sid : OperationId) :
     Decidable (k ∈ permittedKinds sid) := by
   unfold permittedKinds
   cases sid <;> exact inferInstance

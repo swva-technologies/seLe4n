@@ -42,7 +42,7 @@ namespace SeLe4n.Testing.DecodeValidation
 def stubOf (vals : Array Nat) : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0
     msgInfo := { length := vals.size, extraCaps := 0, label := 0 }
-    syscallId := .send
+    operation := .send
     msgRegs := vals.map (fun v => SeLe4n.RegValue.ofNat v) }
 
 /-- T01: WS-SX SX6.3 (D6) — the map's words are seL4's address, rights and

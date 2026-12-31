@@ -44,7 +44,7 @@ fn svc_unknown_word_halts_before_the_prefilter() {
     // PR #889 review: the readiness gate is consulted before the prefilter
     // (WS-SX SX7.2: `Syscall::from_word`), so a word that names no syscall on
     // a not-ready core halts rather than being handed back as an
-    // `InvalidSyscallId` the thread would resume on.
+    // `UnknownSyscall` the thread would resume on.
     let outcome = std::panic::catch_unwind(|| dispatch_svc(0));
     assert!(
         outcome.is_err(),

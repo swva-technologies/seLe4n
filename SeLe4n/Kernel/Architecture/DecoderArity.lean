@@ -192,7 +192,7 @@ syntax (name := assertDecoderArities)
   "#assert_decoder_arities " ident ident ident ident ident ident
     " [" sepBy(("(" term ", " ident ")"), ", ") "]" : command
 
-/-- `#assert_decoder_arities minimum check read msgRegs syscallId dispatcher
+/-- `#assert_decoder_arities minimum check read msgRegs operation dispatcher
 [(sid, decoder), …]`: the table, the truncation check, the word read, the
 record's message-register and syscall fields, and the dispatcher whose arms
 the pairing is pinned against. -/

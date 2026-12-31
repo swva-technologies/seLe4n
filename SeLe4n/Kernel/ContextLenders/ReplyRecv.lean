@@ -19,7 +19,7 @@ lend of the dequeued `Call`'s context).  WS-SX SX16: the pop is a labelled step
 lending labels give at the pre-reply state and the reply leg's links shrink
 carries (`calledFrame_labelEq`); the lend is a creating site whose label
 equation the receive leg's gate and the dequeued caller's wait give (WS-SX
-SX17, `endpointReceiveDualWithCapsOnCore_dequeued_labelEq`), the waiters and
+SX17, `endpointReceiveWithCapsOnCore_dequeued_labelEq`), the waiters and
 the queue heads carried from the reply-receive's state to the receive leg's.  The chain facts the dispatch reads are premises
 (`docs/REGISTERED_DEBT.md` table C, "`ipcReachable` is not carried across a trace
 of kernel entries", owner WS-PK).
@@ -201,7 +201,7 @@ def ReplyRecvLendersPremises (st : SystemState)
     ∀ xs st1p, replyRecvReplyTransfer answer st tid prevCaller grant st1q = .ok (xs, st1p) →
       donationChainWellFormed
           (receiveReturnSchedContext true (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) tid) ∧
-      ∀ st2 res, endpointReceiveDualWithCapsOnCore epId tid (some rid) c
+      ∀ st2 res, endpointReceiveWithCapsOnCore epId tid (some rid) c
           (receiveReturnSchedContext true (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo)
             tid) = (st2, res) →
         LendersPremises st2 ∧
@@ -271,7 +271,7 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
     (FWA.waiters hW)
   have hQR := (receiveReturnSchedContext_receiveLegFacts true st1a tid FWA.invExt hQa hRa).1
   revert h
-  cases hRecv : endpointReceiveDualWithCapsOnCore epId tid (some rid) c
+  cases hRecv : endpointReceiveWithCapsOnCore epId tid (some rid) c
       (receiveReturnSchedContext true st1a tid) with
   | mk st2 res2 =>
   cases res2 with
@@ -285,8 +285,8 @@ theorem endpointReplyRecvAnsweringOnCore_lendersStage {ctx : LabelingContext}
   rename_i st3 hPost
   cases h
   obtain ⟨hP3, hPH⟩ := hP2 st2 _ hRecv
-  have hEq := endpointReceiveDualWithCapsOnCore_dequeued_labelEq hQR hWR.1 hG hRecv
-  have h1 := endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual epId tid (some rid) c
+  have hEq := endpointReceiveWithCapsOnCore_dequeued_labelEq hQR hWR.1 hG hRecv
+  have h1 := endpointReceiveWithCapsOnCore_preserves_lendingLabelsEqual epId tid (some rid) c
     _ FR.invExt hChainR S1
   rw [hRecv] at h1
   have h2 := replyRecvPostReceiveDonation_preserves_lendingLabelsEqual hP3 hPH h1

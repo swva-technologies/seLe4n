@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.IPC.Operations.Endpoint
-import SeLe4n.Kernel.IPC.DualQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 
 /-!
 # WS-SM SM6.B — Bound notifications (`NotificationBind`)

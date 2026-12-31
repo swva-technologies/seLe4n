@@ -9,16 +9,16 @@
 
 -- WS-SM SM6: PRODUCTION. The cross-core `Send` transition. Enters the
 -- production import closure through the live `.send` dispatch arm
--- (`API.dispatchWithCapChecked` via `endpointSendDualWithCaps`).
+-- (`API.dispatchWithCapChecked` via `endpointSendWithCaps`).
 
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointEnqueueInPlace
-import SeLe4n.Kernel.IPC.DualQueue.PopInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.PopInPlace
 
 /-!
 # WS-SM SM6 — the cross-core `Send`
 
-`endpointSendDual` (`IPC/DualQueue/Transport.lean`) is the single-core send. It
+`endpointSend` (`IPC/EndpointQueue/Transport.lean`) is the single-core send. It
 has two scheduling effects, and **both were boot-pinned**:
 
 * on a **rendezvous** it wakes the dequeued receiver with `ensureRunnable`,
@@ -33,8 +33,8 @@ dispatches from, and a sender that blocks on a secondary core **remains current
 and runnable on that core** — it should have stopped, and instead keeps being a
 candidate for dispatch.
 
-`endpointSendDualOnCore` is the per-core form, built exactly like its SM6.A/SM6.C
-siblings (`endpointCallOnCore`, `endpointReceiveDualOnCore`): the receiver is
+`endpointSendOnCore` is the per-core form, built exactly like its SM6.A/SM6.C
+siblings (`endpointCallOnCore`, `endpointReceiveOnCore`): the receiver is
 woken on **its own home core** via the SM5.C `wakeThread`, which returns the
 `.reschedule` SGI that core must receive, and the sender is descheduled on the
 **executing** core via `removeRunnableOnCore`. Every non-scheduling step is
@@ -50,7 +50,7 @@ open SeLe4n.Kernel.Concurrency
 
 /-- WS-SM SM6 (operation): the cross-core `Send`.
 
-Mirrors `endpointSendDual` step for step, replacing its two boot-pinned
+Mirrors `endpointSend` step for step, replacing its two boot-pinned
 scheduling calls with their per-core forms:
 
 * **rendezvous** — `wakeThread st'' receiver executingCore` routes the wake to
@@ -61,7 +61,7 @@ scheduling calls with their per-core forms:
 
 Fail-closed on every error arm: the **pre-state** is returned, so a rejected
 send leaves neither the endpoint queues nor the scheduler touched. -/
-noncomputable def endpointSendDualOnCore (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendOnCore (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
@@ -69,8 +69,8 @@ noncomputable def endpointSendDualOnCore (endpointId : SeLe4n.ObjId) (sender : S
       match ep.recvHead with
       | some _ =>
           -- PR #873 round 17: the sender has to exist. In lockstep with
-          -- `endpointSendDual`, which is what
-          -- `endpointSendDualOnCore_eq_single_on_bootCore` ties the two to.
+          -- `endpointSend`, which is what
+          -- `endpointSendOnCore_eq_single_on_bootCore` ties the two to.
           -- WS-ZA ZA4.7: its words are read from its frame, where the receive
           -- that takes a blocked sender reads them (`sendPayloadMessage`).
           match st.getTcb? sender with
@@ -157,12 +157,12 @@ theorem sendRendezvous_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
   rw [storeTcbReceiveComplete_of_getTcb? msg hRes hFr.head_tcb]
   rfl
 
-/-- WS-ZA ZA4.7: the compiled `endpointSendDualOnCore`.  A rendezvous whose
+/-- WS-ZA ZA4.7: the compiled `endpointSendOnCore`.  A rendezvous whose
 writes stay in their slots (`sendWakesInPlace`) makes them in place
 (`storeSendRendezvous`, `sendRendezvous_inPlace_eq`) and holds no pre-state
 for a refusal that cannot happen (WS-ZA D1);
 otherwise the specification's body. -/
-noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSendOnCoreImpl (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (Option (CoreId × SgiKind)) :=
   match st.getEndpoint? endpointId with
@@ -210,10 +210,10 @@ noncomputable def endpointSendDualOnCoreImpl (endpointId : SeLe4n.ObjId) (sender
       if (st.getObject? endpointId).isSome then (st, .error (.invalidCapability 0))
       else (st, .error .objectNotFound)
 
-@[csimp] theorem endpointSendDualOnCore_eq_impl :
-    @endpointSendDualOnCore = @endpointSendDualOnCoreImpl := by
+@[csimp] theorem endpointSendOnCore_eq_impl :
+    @endpointSendOnCore = @endpointSendOnCoreImpl := by
   funext endpointId sender payload executingCore st
-  unfold endpointSendDualOnCore endpointSendDualOnCoreImpl
+  unfold endpointSendOnCore endpointSendOnCoreImpl
   cases hEp : st.getEndpoint? endpointId with
   | none => rfl
   | some ep =>
@@ -263,20 +263,20 @@ is specialised in. -/
 returned untouched.
 
 This used to be called `…_bootCore_state` and to claim, in its docstring, that
-"the per-core send agrees with the single-core `endpointSendDual` on the
+"the per-core send agrees with the single-core `endpointSend` on the
 resulting state". It proved no such thing: `hNoEndpoint` and `hAbsent` together
 pin it to the `.objectNotFound` arm, where the transition trivially returns the
-pre-state, and the statement never mentioned `endpointSendDual` at all
+pre-state, and the statement never mentioned `endpointSend` at all
 (PR #861 review round 15). The real bridges are the two theorems below, one per
 success path; this one is renamed to say what it actually checks. -/
-theorem endpointSendDualOnCore_absent_endpoint (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_absent_endpoint (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (executingCore : CoreId)
     (st : SystemState)
     (hNoEndpoint : st.getEndpoint? endpointId = none)
     (hAbsent : (st.objects[endpointId]?).isSome = false) :
-    endpointSendDualOnCore endpointId sender payload executingCore st
+    endpointSendOnCore endpointId sender payload executingCore st
       = (st, .error .objectNotFound) := by
-  simp [endpointSendDualOnCore, hNoEndpoint, hAbsent]
+  simp [endpointSendOnCore, hNoEndpoint, hAbsent]
 
 /-- WS-SM SM6 (**the wake bridge**): on the boot core, the per-core wake commits
 exactly what the single-core `ensureRunnable` commits.
@@ -344,33 +344,33 @@ theorem wakeThread_bootCore_eq_ensureRunnable (st : SystemState) (tid : SeLe4n.T
 
 /-- WS-SM SM6 (**the blocking leg's bootCore bridge**): with no receiver waiting,
 the per-core send on the boot core commits **exactly** the single-core
-`endpointSendDual`'s state.
+`endpointSend`'s state.
 
 Unconditional on this path, and the reason is one `rfl`: the two transitions run
 the same enqueue and the same TCB store, and differ only in the final
 deschedule — `removeRunnableOnCore … bootCoreId` *is* `removeRunnable`
 (`removeRunnableOnCore_bootCoreId`). This is the refinement claim the old
 `…_bootCore_state` docstring wanted and did not make. -/
-theorem endpointSendDualOnCore_bootCore_block_eq_single (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_bootCore_block_eq_single (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (st st' : SystemState) (ep : Endpoint)
     (hEp : st.getEndpoint? endpointId = some ep)
     (hNoReceiver : ep.recvHead = none)
-    (hSingle : endpointSendDual endpointId sender payload st = .ok ((), st')) :
-    (endpointSendDualOnCore endpointId sender payload bootCoreId st).1 = st' := by
+    (hSingle : endpointSend endpointId sender payload st = .ok ((), st')) :
+    (endpointSendOnCore endpointId sender payload bootCoreId st).1 = st' := by
   -- The single-core form matches the object store directly while the per-core
   -- one goes through `getEndpoint?` (the AK7 typed-accessor discipline), so the
   -- raw form is *recovered here* rather than demanded of the caller — stating it
   -- as a hypothesis would put a raw object-store pattern on the public surface.
   have hRaw := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-  unfold endpointSendDualOnCore
-  unfold endpointSendDual SystemState.getObject? at hSingle
+  unfold endpointSendOnCore
+  unfold endpointSend SystemState.getObject? at hSingle
   simp only [hRaw, hEp, hNoReceiver] at hSingle ⊢
   repeat' split at hSingle
   all_goals simp_all [removeRunnableOnCore_bootCoreId]
 
 /-- WS-SM SM6 (**the rendezvous leg's bootCore bridge**): with a receiver
 waiting whose home is the boot core, the per-core send on the boot core commits
-**exactly** the single-core `endpointSendDual`'s state.
+**exactly** the single-core `endpointSend`'s state.
 
 This is the leg that needed real work. The two transitions run the same pop and
 the same receive-complete store, and then diverge: the single-core one calls
@@ -384,7 +384,7 @@ The mid-states are named by the theorem, as everywhere else on this surface: the
 wake's four side conditions are conditions on the state the wake actually sees,
 and inventing a pre-state form for them would mean asserting frame lemmas this
 module cannot see. -/
-theorem endpointSendDualOnCore_bootCore_rendezvous_eq_single (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_bootCore_rendezvous_eq_single (endpointId : SeLe4n.ObjId)
     (sender receiver : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' stPop stRecv : SystemState) (ep : Endpoint) (headTcb rTcb : TCB)
     (hEp : st.getEndpoint? endpointId = some ep)
@@ -395,11 +395,11 @@ theorem endpointSendDualOnCore_bootCore_rendezvous_eq_single (endpointId : SeLe4
     (hHome : determineTargetCore stRecv receiver = bootCoreId)
     (hNotElsewhere : ∀ c : CoreId, c ≠ bootCoreId → stRecv.queuedOn c receiver = false)
     (hReady : rTcb.ipcState = .ready)
-    (hSingle : endpointSendDual endpointId sender payload st = .ok ((), st')) :
-    (endpointSendDualOnCore endpointId sender payload bootCoreId st).1 = st' := by
+    (hSingle : endpointSend endpointId sender payload st = .ok ((), st')) :
+    (endpointSendOnCore endpointId sender payload bootCoreId st).1 = st' := by
   have hRaw := (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-  unfold endpointSendDualOnCore
-  unfold endpointSendDual SystemState.getObject? at hSingle
+  unfold endpointSendOnCore
+  unfold endpointSend SystemState.getObject? at hSingle
   -- PR #873 round 17: both sides now resolve the sender first, so the split is
   -- shared. The declining arm cannot be this `.ok`, which is what discharges it
   -- without adding a hypothesis to the statement.
@@ -417,22 +417,22 @@ theorem endpointSendDualOnCore_bootCore_rendezvous_eq_single (endpointId : SeLe4
     hNotElsewhere hReady
 
 -- ============================================================================
--- §2 Cross-core `endpointSendDualWithCaps`
+-- §2 Cross-core `endpointSendWithCaps`
 -- ============================================================================
 
 /-- WS-SM SM6 (operation): endpoint send with capability transfer, across cores.
 
 The exact shape of its SM6.A sibling `endpointCallWithCapsOnCore`: the cross-core
-`endpointSendDualOnCore` rendezvous (which surfaces the receiver-wake SGI), then —
+`endpointSendOnCore` rendezvous (which surfaces the receiver-wake SGI), then —
 on an immediate rendezvous whose sender asks to transfer capabilities under the
 grant right (`sendCapRequest`) — `receiveTransferCaps` resolves them in the
 sender's CSpace and installs them into the receiver's. Returns the post-state, the capability-transfer summary, and the
 optional cross-core SGI.
 
-Capability-transfer behaviour is unchanged from `endpointSendDualWithCaps`,
+Capability-transfer behaviour is unchanged from `endpointSendWithCaps`,
 including the AK1-I fail-closed `.invalidCapability` on a receiver with no CSpace
 root (the NI-symmetry fix shared by all three transfer paths). -/
-noncomputable def endpointSendDualWithCapsOnCore
+noncomputable def endpointSendWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
@@ -446,7 +446,7 @@ noncomputable def endpointSendDualWithCapsOnCore
   -- The receiver's side of the transfer (its IPC buffer and the receive slot
   -- the buffer names), read from the pre-state as the specification reads it.
   let target? := receiver?.bind (receiverCapTarget? st)
-  match endpointSendDualOnCore endpointId sender payload executingCore st with
+  match endpointSendOnCore endpointId sender payload executingCore st with
   | (st', .error e) => (st', .error e)
   | (st', .ok sgi) =>
       if req.isNone then (st', .ok ({ results := #[] }, sgi))
@@ -461,16 +461,16 @@ noncomputable def endpointSendDualWithCapsOnCore
 /-- WS-SM SM6: with no capabilities to transfer, the WithCaps cross-core send is
 exactly the bare cross-core send (empty transfer summary), so its surfaced SGI is
 the bare send's. -/
-theorem endpointSendDualWithCapsOnCore_no_caps
+theorem endpointSendWithCapsOnCore_no_caps
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hCaps : sendCapRequest st endpointId sender payload = none) :
-    endpointSendDualWithCapsOnCore endpointId sender payload executingCore st
-      = ((endpointSendDualOnCore endpointId sender payload executingCore st).1,
-         (endpointSendDualOnCore endpointId sender payload executingCore st).2.map
+    endpointSendWithCapsOnCore endpointId sender payload executingCore st
+      = ((endpointSendOnCore endpointId sender payload executingCore st).1,
+         (endpointSendOnCore endpointId sender payload executingCore st).2.map
            (fun sgi => ({ results := #[] }, sgi))) := by
-  unfold endpointSendDualWithCapsOnCore
-  cases h : endpointSendDualOnCore endpointId sender payload executingCore st with
+  unfold endpointSendWithCapsOnCore
+  cases h : endpointSendOnCore endpointId sender payload executingCore st with
   | mk st' res => cases res with
     | error e => simp [Except.map]
     | ok sgi => simp [hCaps, Except.map]
@@ -480,12 +480,12 @@ theorem endpointSendDualWithCapsOnCore_no_caps
 -- ============================================================================
 
 /-- WS-SM SM6 (live `.send` enforcement): the **information-flow-checked**
-cross-core send — the cross-core analogue of `endpointSendDualChecked`. Mirrors
+cross-core send — the cross-core analogue of `endpointSendChecked`. Mirrors
 the single-core checked `.send` arm exactly: the SM-IF guard
 `securityFlowsTo senderLabel endpointLabel` rejecting with `.flowDenied`, then the
 cross-core WithCaps send.  It checks no message bound: the message is read from
 the sender's frame and is bounded by construction (`sendPayloadMessage_bounded`). This is the operation the live `dispatchWithCapChecked`
-`.send` arm routes through, replacing the boot-pinned `endpointSendDualChecked`. -/
+`.send` arm routes through, replacing the boot-pinned `endpointSendChecked`. -/
 noncomputable def endpointSendCrossCoreDispatchChecked
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
@@ -494,7 +494,7 @@ noncomputable def endpointSendCrossCoreDispatchChecked
   -- WS-SM SM8.C: global lattice check AND this endpoint's configured override.
   if endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
       (ctx.endpointLabelOf endpointId) then
-    endpointSendDualWithCapsOnCore endpointId sender payload executingCore st
+    endpointSendWithCapsOnCore endpointId sender payload executingCore st
   else
     (st, .error .flowDenied)
 
@@ -525,19 +525,19 @@ theorem endpointSendCrossCoreDispatchChecked_flow_allowed
       (ctx.endpointLabelOf endpointId) = true) :
     endpointSendCrossCoreDispatchChecked ctx endpointId sender payload
         executingCore st
-      = endpointSendDualWithCapsOnCore endpointId sender payload
+      = endpointSendWithCapsOnCore endpointId sender payload
           executingCore st := by
   simp [endpointSendCrossCoreDispatchChecked,
     endpointFlowGate_of ctx endpointId _ _ hAllow hOverride]
 
 /-- WS-ZA ZA4.7: the cross-core send answers a refusal with the state it was
 handed: every refusal precedes its first write or returns the pre-state. -/
-theorem endpointSendDualOnCore_error_state (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_error_state (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (executingCore : CoreId)
     (st : SystemState) (e : KernelError)
-    (h : (endpointSendDualOnCore endpointId sender payload executingCore st).2 = .error e) :
-    (endpointSendDualOnCore endpointId sender payload executingCore st).1 = st := by
-  unfold endpointSendDualOnCore at h ⊢
+    (h : (endpointSendOnCore endpointId sender payload executingCore st).2 = .error e) :
+    (endpointSendOnCore endpointId sender payload executingCore st).1 = st := by
+  unfold endpointSendOnCore at h ⊢
   repeat' split at h <;> (try simp only at h ⊢) <;> (try split) <;> (try rfl) <;>
     (try simp_all)
 
@@ -556,11 +556,11 @@ theorem endpointSendCrossCoreDispatchChecked_error_state
   split
   · next hG =>
     rw [ite_eq_left hG] at h
-    rw [endpointSendDualWithCapsOnCore_no_caps _ _ _ _ _ hCaps] at h ⊢
+    rw [endpointSendWithCapsOnCore_no_caps _ _ _ _ _ hCaps] at h ⊢
     simp only at h ⊢
-    apply endpointSendDualOnCore_error_state _ _ _ _ _ e
+    apply endpointSendOnCore_error_state _ _ _ _ _ e
     revert h
-    cases endpointSendDualOnCore endpointId sender payload executingCore st with
+    cases endpointSendOnCore endpointId sender payload executingCore st with
     | mk s r => cases r <;> simp [Except.map]
   · rfl
 
@@ -574,12 +574,12 @@ writes a run queue alone (the rendezvous' `wakeThread`, the block's
 `removeRunnableOnCore`).  A plain send carries no scheduling context — only
 `.call` donates — so there is nothing in the replenishment domain for it to
 move. -/
-theorem endpointSendDualOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
+theorem endpointSendOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (ec : CoreId) (st : SystemState)
     (c : CoreId) :
-    (endpointSendDualOnCore epId sender payload ec st).1.scheduler.replenishQueueOnCore c
+    (endpointSendOnCore epId sender payload ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  unfold endpointSendDualOnCore
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? epId with
   | none => simp only; split <;> rfl
   | some ep =>
@@ -620,15 +620,15 @@ theorem endpointSendDualOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
 /-- **WS-RR RR8.12 (frame)**: and neither does the caps-carrying form — the
 capability transfer writes CNodes and the CDT, never the scheduler
 (`receiveTransferCaps_scheduler_eq`). -/
-theorem endpointSendDualWithCapsOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
+theorem endpointSendWithCapsOnCore_replenishQueueOnCore (epId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (ec : CoreId) (st st' : SystemState) (c : CoreId)
-    (h : (endpointSendDualWithCapsOnCore epId sender payload ec st).1 = st') :
+    (h : (endpointSendWithCapsOnCore epId sender payload ec st).1 = st') :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   subst h
-  unfold endpointSendDualWithCapsOnCore
-  have hBare := endpointSendDualOnCore_replenishQueueOnCore epId sender payload ec st c
-  cases hSend : endpointSendDualOnCore epId sender payload ec st with
+  unfold endpointSendWithCapsOnCore
+  have hBare := endpointSendOnCore_replenishQueueOnCore epId sender payload ec st c
+  cases hSend : endpointSendOnCore epId sender payload ec st with
   | mk st1 res =>
     rw [hSend] at hBare
     cases res with
@@ -655,7 +655,7 @@ theorem endpointSendCrossCoreDispatchChecked_replenishQueueOnCore (ctx : Labelin
   subst h
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore_replenishQueueOnCore epId sender payload
+  · exact endpointSendWithCapsOnCore_replenishQueueOnCore epId sender payload
       ec st _ c rfl
   · rfl
 

@@ -45,7 +45,7 @@ apart, a result under the first. -/
         (fun _ => sendRoutedArm ctx executingCore tid capWord xc 4 st)
         (fun _ => dispatchOperandCheckedKW .send (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
                   (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-                    length tid executingCore (syscallRequiredRight .send))
+                    length tid executingCore (operationRequiredRight .send))
                   st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
                   entryReportLookup entryReportLookupAtW)
   | _ => entryReportGeneral (.error (.illegalState, st))

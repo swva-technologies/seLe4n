@@ -418,7 +418,7 @@ private def chain9LifecycleCascadingRevokeAndAttenuation : IO Unit := do
   -- its type before its right (spec §8.10.5b); the missing grant right is the
   -- lookup's refusal above.
   expectErr "chain9: grandchild cannot mint via syscall gate without grant"
-    (SeLe4n.Kernel.syscallInvokeTyped .cspaceMint { noGrantGate with requiredRight := some .grant } none (fun cap =>
+    (SeLe4n.Kernel.operationInvokeTyped .cspaceMint { noGrantGate with requiredRight := some .grant } none (fun cap =>
       if cap.target ≠ .object grandSlot.cnode then fun _ => .error (.invalidCapability 0)
       else SeLe4n.Kernel.cspaceMint grandSlot { cnode := grandCNode, slot := (SeLe4n.Slot.ofNat 1) }
         (AccessRightSet.ofList [.read]) none) st2)
@@ -1012,14 +1012,14 @@ transfer must not depend on which side reached the endpoint first.**
 The two orderings of one rendezvous:
 
 * the receiver arrives first and blocks, then the sender sends — the send finds
-  a waiting receiver and transfers through `endpointSendDualWithCaps`;
+  a waiting receiver and transfers through `endpointSendWithCaps`;
 * the sender arrives first and parks with the message in its own TCB, then the
   receiver receives — the receive dequeues the parked sender and must install
   what it was carrying.
 
 The second one installed nothing.  The live `.receive` ran the bare per-core
 receive, which moves the parked sender's `pendingMessage` across wholesale, and
-`endpointReceiveDualWithCaps` — the transition that does the install — had no
+`endpointReceiveWithCaps` — the transition that does the install — had no
 live caller.  So the same two threads, the same endpoint, the same capability
 produced a transfer or no transfer depending on scheduling.
 
@@ -1330,7 +1330,7 @@ private def replyRecvReturnsNotificationContext : IO Unit := do
 /-- SCN-IPC-CAP-TRANSFER-NO-DUPLICATE (PR #873 round 8): **a receive that
 dequeues nothing installs nothing.**
 
-The security regression.  `endpointReceiveDual*`'s blocking branch returns the
+The security regression.  `endpointReceive*`'s blocking branch returns the
 receiver's *own* id and leaves `pendingMessage` untouched, so a wrapper deciding
 by that field alone could not tell a fresh delivery from one the receiver had
 been holding since its last receive.  While the live `.receive` installed nothing
@@ -2474,12 +2474,12 @@ private def chain26BootSequence : IO Unit := do
 
 /-- Helper: build a state with a single current thread whose registers issue
 operation `op` as a user does (`x7` the word of the seL4 syscall it is issued
-with, its invocation label in `x1`'s label field, `SyscallId.syscall` /
-`SyscallId.msgInfoWithLabel`), capAddr, and per-syscall arguments in x2-x5.
+with, its invocation label in `x1`'s label field, `OperationId.syscall` /
+`OperationId.msgInfoWithLabel`), capAddr, and per-syscall arguments in x2-x5.
 `msgLabel` replaces the operation's label in `x1` (an invocation under a label
 the capability's type does not take).
 The CNode at cnodeId contains a cap at slot `capAddr` targeting `targetId`. -/
-private def buildSyscallState (op : SyscallId) (capAddr : Nat)
+private def buildSyscallState (op : OperationId) (capAddr : Nat)
     (targetId : SeLe4n.ObjId) (capRights : AccessRightSet)
     (extraObjects : List (SeLe4n.ObjId × SeLe4n.Model.KernelObject))
     (args : List (Nat × Nat))  -- (register index, value) for x2-x5
@@ -2572,7 +2572,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
   let cnode : SeLe4n.Model.CNode := (SeLe4n.Model.CNode.ofSlots 4 ([
       ((SeLe4n.Slot.ofNat 0), (Capability.of (.object epId) (AccessRightSet.ofList [.read, .write, .grant])))
     ]))
-  -- === cspaceMint (syscallId=4), seL4's words: x2=destIndex(1), x3=its
+  -- === cspaceMint (operation=4), seL4's words: x2=destIndex(1), x3=its
   -- depth 4, x4=srcIndex(0), x5=its depth 4, then rights 3 (read|write) and
   -- the badge (42) in the IPC buffer's overflow slots 0 and 1; the source root
   -- is extra capability 0, the caller's address 0 ===
@@ -2599,7 +2599,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
       | none => pure ()
     | _ => throw <| IO.userError "chain27: target CNode not found after mint"
   | .error err => throw <| IO.userError s!"chain27: cspaceMint syscall failed: {toString err}"
-  -- === cspaceDelete (syscallId=7): x2=targetSlot(0) ===
+  -- === cspaceDelete (operation=7): x2=targetSlot(0) ===
   let stDel := buildSyscallState .cspaceDelete 0 cnodeTarget
     (AccessRightSet.ofList [.read, .write, .grant])
     [(cnodeTarget, .cnode cnode), (epId, .endpoint {})]
@@ -2612,7 +2612,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
       expect "chain27: cspaceDelete dispatch clears slot 0" ((cn.lookup (((SeLe4n.Slot.ofNat 0) : SeLe4n.Slot))).isNone)
     | _ => throw <| IO.userError "chain27: CNode not found after delete"
   | .error err => throw <| IO.userError s!"chain27: cspaceDelete syscall failed: {toString err}"
-  -- === cspaceCopy (syscallId=5), seL4's words: x2=destIndex(2), x3=its depth
+  -- === cspaceCopy (operation=5), seL4's words: x2=destIndex(2), x3=its depth
   -- 4 (the CNode's 4-bit radix, no guard), x4=srcIndex(0), x5=its depth 4, the
   -- rights 7 in overflow slot 0; the source root is extra capability 0, the
   -- caller's address 0, its capability to the target CNode ===
@@ -2629,7 +2629,7 @@ private def chain27SyscallCSpaceOps : IO Unit := do
       expect "chain27: cspaceCopy dispatch populates slot 2" ((cn.lookup (((SeLe4n.Slot.ofNat 2) : SeLe4n.Slot))).isSome)
     | _ => throw <| IO.userError "chain27: CNode not found after copy"
   | .error err => throw <| IO.userError s!"chain27: cspaceCopy syscall failed: {toString err}"
-  -- === cspaceMove (syscallId=6), seL4's words: x2=destIndex(3), x3=its depth
+  -- === cspaceMove (operation=6), seL4's words: x2=destIndex(3), x3=its depth
   -- 4, x4=srcIndex(0), x5=its depth 4; the source root is extra capability 0 ===
   let stMove := buildSyscallState .cspaceMove 0 cnodeTarget
     (AccessRightSet.ofList [.read, .write, .grant])
@@ -2694,7 +2694,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
   let vsId : SeLe4n.ObjId := ⟨700⟩
   -- Distinct from the `⟨502⟩` root `buildSyscallState` always installs at ASID 1.
   let chainAsid : SeLe4n.ASID := ⟨2⟩
-  -- === vspaceMap (syscallId=9), seL4's `ARMPageMap` shape: the invoked
+  -- === vspaceMap (operation=9), seL4's `ARMPageMap` shape: the invoked
   -- capability (x0, slot 0) is the frame; x2 = vaddr (user window + 0x2000),
   -- x3 = rights (2 = CanRead), x4 = VM attributes (5 = cacheable | execute-never);
   -- the VSpace root is extra capability 0 (slot 1), whose own ASID names the
@@ -2718,7 +2718,7 @@ private def chain28SyscallVSpaceOps : IO Unit := do
     | .error _ => throw <| IO.userError "chain28: lookup after vspaceMap failed"
   | .error err =>
     throw <| IO.userError s!"chain28: vspaceMap dispatch failed ({toString err})"
-  -- === vspaceUnmap (syscallId=10), seL4's `ARMPageUnmap` shape: the invoked
+  -- === vspaceUnmap (operation=10), seL4's `ARMPageUnmap` shape: the invoked
   -- capability (x0, slot 0) is the frame capability that made the mapping, and
   -- no message word follows (`performPageInvocationUnmap` reads the address
   -- space and the address off the capability's own record).
@@ -2830,7 +2830,7 @@ private def chain29SyscallCarve : IO Unit := do
   | .error _ => IO.println "operation-chain check passed [chain29: untyped invoked under a label other than Retype refused]"
   | .ok _ => throw <| IO.userError "chain29: an untyped capability invoked under label 8 dispatched"
 
-/-- T7-C: IPC reply via syscallEntryChecked (syscallId=3).
+/-- T7-C: IPC reply via syscallEntryChecked (operation=3).
 Requires a blocked caller to reply to. -/
 private def chain31SyscallReply : IO Unit := do
   -- Set up: sender 503 is blockedOnCall, current thread 500 has a reply cap
@@ -2891,11 +2891,11 @@ private def chain31SyscallReply : IO Unit := do
     -- Reply may fail if state setup is imperfect — dispatch path still exercised
     IO.println s!"operation-chain check passed [chain31: reply dispatch reached ({toString err})]"
 
-/-- T7-C: IPC call via syscallEntryChecked (syscallId=2).
+/-- T7-C: IPC call via syscallEntryChecked (operation=2).
 Call is like send but marks the caller as blockedOnCall for reply. -/
 private def chain32SyscallCall : IO Unit := do
   let epId : SeLe4n.ObjId := ⟨950⟩
-  -- call (syscallId=2): targets an endpoint, no receiver → caller should block
+  -- call (operation=2): targets an endpoint, no receiver → caller should block
   let st0 := buildSyscallState .call 0 epId
     (AccessRightSet.ofList [.read, .write])
     [(epId, .endpoint {})]

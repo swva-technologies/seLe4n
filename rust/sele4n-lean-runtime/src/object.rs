@@ -6,9 +6,9 @@
 //! upstream function it is and where it departs, if it does.
 
 use super::{
-    dec, diagnostic, fatal, header, inc, is_scalar, mem, tag, ArrayObject, ClosureObject,
-    ExternalObject, LeanObject, Obj, RefObject, ThunkObject, MAX_CTOR_TAG, TAG_ARRAY, TAG_CLOSURE,
-    TAG_EXTERNAL, TAG_MPZ, TAG_REF, TAG_SCALAR_ARRAY, TAG_STRING, TAG_THUNK,
+    dec, fatal, header, inc, is_scalar, mem, tag, ArrayObject, ClosureObject, ExternalObject,
+    LeanObject, Obj, RefObject, ThunkObject, MAX_CTOR_TAG, TAG_ARRAY, TAG_CLOSURE, TAG_EXTERNAL,
+    TAG_MPZ, TAG_REF, TAG_SCALAR_ARRAY, TAG_STRING, TAG_THUNK,
 };
 
 // ==========================================================================
@@ -403,49 +403,9 @@ pub unsafe fn mark_persistent(o: Obj) {
 // Panics
 // ==========================================================================
 
-/// `lean_panic_fn(default, msg)`: reports `msg` and returns `default`.
-///
-/// This is what upstream does — and it is what the kernel's proofs describe:
-/// `panic! msg : α` is `default` by its reference implementation, so every
-/// theorem about a function containing one is a theorem about the function
-/// returning `default` there.  Halting instead would make the running kernel
-/// diverge from its own model on exactly the paths the model covers.  The
-/// report goes to the boot UART.
-///
-/// # Safety
-///
-/// `msg` must be a live string whose reference this call consumes.
-pub unsafe fn panic_fn(default: Obj, msg: Obj) -> Obj {
-    // SAFETY: forwarded from the caller.
-    diagnostic("PANIC: ", unsafe { super::string::bytes(msg) });
-    // SAFETY: forwarded from the caller.
-    unsafe { dec(msg) };
-    default
-}
-
-/// `lean_panic_fn_borrowed(default, msg)`: [`panic_fn`] over a borrowed
-/// `default`, which it takes a reference to first.
-///
-/// # Safety
-///
-/// `default` must be a live object or scalar the caller keeps; `msg` a live
-/// string whose reference this call consumes.
-pub unsafe fn panic_fn_borrowed(default: Obj, msg: Obj) -> Obj {
-    // SAFETY: `default` is live; the reference taken is the one returned.
-    unsafe {
-        inc(default);
-        panic_fn(default, msg)
-    }
-}
-
 /// `lean_internal_panic_out_of_memory`.
 pub fn internal_panic_out_of_memory() -> ! {
     fatal("out of memory")
-}
-
-/// `lean_internal_panic_unreachable`.
-pub fn internal_panic_unreachable() -> ! {
-    fatal("unreachable code has been reached")
 }
 
 // ==========================================================================
@@ -570,191 +530,9 @@ pub unsafe fn st_ref_swap(r: Obj, a: Obj) -> Obj {
 // Hashing
 // ==========================================================================
 
-const MURMUR_M: u64 = 0xc6a4_a793_5bd1_e995;
-
-/// `hash(h, k)` of `hash.h` — `lean_uint64_mix_hash`.  The second step is
-/// `k ^= m`, not `k *= m`: that is upstream's function, and every hash table the
-/// kernel's Lean code builds depends on it.
-#[must_use]
-pub fn mix_hash(h: u64, k: u64) -> u64 {
-    let mut k = k.wrapping_mul(MURMUR_M);
-    k ^= k >> 47;
-    k ^= MURMUR_M;
-    (h ^ k).wrapping_mul(MURMUR_M)
-}
-
-/// `hash_str` of `hash.cpp`: MurmurHash64A over `bytes` with `seed`.
-#[must_use]
-pub fn hash_bytes(bytes: &[u8], seed: u64) -> u64 {
-    let len = bytes.len() as u64;
-    let mut h = seed ^ len.wrapping_mul(MURMUR_M);
-    let mut chunks = bytes.chunks_exact(8);
-    for chunk in &mut chunks {
-        let mut word = [0u8; 8];
-        word.copy_from_slice(chunk);
-        let mut k = u64::from_le_bytes(word).wrapping_mul(MURMUR_M);
-        k ^= k >> 47;
-        k = k.wrapping_mul(MURMUR_M);
-        h ^= k;
-        h = h.wrapping_mul(MURMUR_M);
-    }
-    let tail = chunks.remainder();
-    if !tail.is_empty() {
-        for (i, &b) in tail.iter().enumerate() {
-            h ^= u64::from(b) << (8 * i);
-        }
-        h = h.wrapping_mul(MURMUR_M);
-    }
-    h ^= h >> 47;
-    h = h.wrapping_mul(MURMUR_M);
-    h ^ (h >> 47)
-}
-
 // ==========================================================================
 // Names and structural sharing
 // ==========================================================================
-
-/// `lean_name_eq(n1, n2)`: `Name` equality, short-cut by the hash each name
-/// cell caches after its two object fields.
-///
-/// # Safety
-///
-/// Both must be `Name`s (a scalar for the anonymous name), borrowed.
-#[must_use]
-pub unsafe fn name_eq(mut n1: Obj, mut n2: Obj) -> bool {
-    if n1 == n2 {
-        return true;
-    }
-    if is_scalar(n1) != is_scalar(n2) {
-        return false;
-    }
-    // SAFETY: both are name cells (the scalar case returned above); the cached
-    // hash is the scalar field at offset 16.
-    if unsafe { super::ctor_get_u64(n1, 16) != super::ctor_get_u64(n2, 16) } {
-        return false;
-    }
-    loop {
-        // SAFETY: both are live name cells: `str p s` (tag 1) or `num p k`.
-        unsafe {
-            if tag(n1) != tag(n2) {
-                return false;
-            }
-            let (f1, f2) = (super::ctor_get(n1, 1), super::ctor_get(n2, 1));
-            let same = if tag(n1) == 1 {
-                f1 == f2
-                    || (super::string::bytes(f1).len() == super::string::bytes(f2).len()
-                        && super::string::eq_cold(f1, f2))
-            } else {
-                (is_scalar(f1) && is_scalar(f2) && f1 == f2)
-                    || (!(is_scalar(f1) && is_scalar(f2))
-                        && super::nat::nat_big_cmp(f1, f2) == core::cmp::Ordering::Equal)
-            };
-            if !same {
-                return false;
-            }
-            n1 = super::ctor_get(n1, 0);
-            n2 = super::ctor_get(n2, 0);
-        }
-        if n1 == n2 {
-            return true;
-        }
-        if is_scalar(n1) != is_scalar(n2) {
-            return false;
-        }
-    }
-}
-
-/// `lean_object_data_byte_size(o)`: the bytes of `o` that carry its value.
-///
-/// # Safety
-///
-/// `o` must be a live heap object.
-unsafe fn data_byte_size(o: Obj) -> usize {
-    // SAFETY: forwarded from the caller; each arm reads the kind it matched.
-    unsafe {
-        match tag(o) {
-            TAG_ARRAY => super::ARRAY_BYTES + 8 * (*o.cast::<ArrayObject>()).size,
-            TAG_SCALAR_ARRAY => {
-                let a = &*o.cast::<super::SArrayObject>();
-                core::mem::size_of::<super::SArrayObject>() + a.size * super::array::elem_size(o)
-            }
-            TAG_STRING => super::STRING_BYTES + (*o.cast::<super::StringObject>()).size,
-            TAG_CLOSURE => {
-                super::CLOSURE_BYTES + 8 * usize::from((*o.cast::<ClosureObject>()).num_fixed)
-            }
-            _ => mem::usable_size(o as usize)
-                .unwrap_or_else(|| fatal("lean_object_data_byte_size: not a live object")),
-        }
-    }
-}
-
-/// `lean_sharecommon_eq(o1, o2)`: whether two objects have the same kind and
-/// the same bytes (for a big number, the same value).  `ShareCommon` uses it to
-/// merge structurally equal objects.
-///
-/// # Safety
-///
-/// Both must be live heap objects, borrowed.
-#[must_use]
-pub unsafe fn sharecommon_eq(o1: Obj, o2: Obj) -> bool {
-    // SAFETY: forwarded from the caller.
-    unsafe {
-        if tag(o1) != tag(o2) || header(o1).other != header(o2).other {
-            return false;
-        }
-        // The v0.36.2 audit: a big number is compared by VALUE before any
-        // size is read.  `data_byte_size` answers a number's allocation class,
-        // and `Building::new` sizes a number by the *capacity* its producer
-        // could need (`nat_big_shiftl`, `nat_pow`, `divrem`, `cstr_to_nat` all
-        // over-reserve), so two equal values routinely live in different
-        // classes and a size test first answered `false` for them.
-        if tag(o1) == TAG_MPZ {
-            return super::nat::nat_big_cmp(o1, o2) == core::cmp::Ordering::Equal
-                && super::nat::int_big_nonneg(o1) == super::nat::int_big_nonneg(o2);
-        }
-        let (sz1, sz2) = (data_byte_size(o1), data_byte_size(o2));
-        if sz1 != sz2 {
-            return false;
-        }
-        let h = super::HEADER_BYTES;
-        let b1 = core::slice::from_raw_parts(o1.cast::<u8>().add(h), sz1 - h);
-        let b2 = core::slice::from_raw_parts(o2.cast::<u8>().add(h), sz2 - h);
-        b1 == b2
-    }
-}
-
-/// `lean_sharecommon_hash(o)`: a hash consistent with [`sharecommon_eq`].  A big
-/// number hashes its sign and its `size` limbs — the value, never the
-/// capacity limbs behind it (the v0.36.2 audit: hashing the whole allocation
-/// gave equal values different hashes whenever their producers reserved
-/// differently); upstream hashes GMP's representation, which no two builds
-/// need agree on, so only consistency is owed here.
-///
-/// # Safety
-///
-/// `o` must be a live heap object, borrowed.
-#[must_use]
-pub unsafe fn sharecommon_hash(o: Obj) -> u64 {
-    // SAFETY: forwarded from the caller.
-    unsafe {
-        let t = tag(o);
-        if t == TAG_MPZ {
-            let (neg, limbs) = super::nat::mpz_parts(o);
-            return limbs
-                .iter()
-                .fold(mix_hash(u64::from(t), u64::from(neg)), |h, &limb| {
-                    mix_hash(h, limb)
-                });
-        }
-        let sz = data_byte_size(o);
-        let init = mix_hash(u64::from(t), u64::from(header(o).other));
-        let h = super::HEADER_BYTES;
-        hash_bytes(
-            core::slice::from_raw_parts(o.cast::<u8>().add(h), sz - h),
-            init & 0xffff_ffff,
-        )
-    }
-}
 
 // ==========================================================================
 // The exported names
@@ -803,46 +581,10 @@ mod exports {
         unsafe { mark_persistent(o) }
     }
 
-    /// `lean_panic_fn`.
-    ///
-    /// # Safety
-    ///
-    /// `default` is an owned object and `msg` an owned live string, as the compiled `panic!` passes them.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_panic_fn(default: Obj, msg: Obj) -> Obj {
-        // SAFETY: the compiled `panic!` passes an owned message string.
-        unsafe { panic_fn(default, msg) }
-    }
-
-    /// `lean_internal_panic`.
-    ///
-    /// # Safety
-    ///
-    /// `msg` must point to a zero-terminated string.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_internal_panic(msg: *const u8) -> ! {
-        // SAFETY: forwarded from the caller.
-        let text = unsafe { core::ffi::CStr::from_ptr(msg.cast()) };
-        diagnostic("INTERNAL PANIC: ", text.to_bytes());
-        fatal("lean_internal_panic")
-    }
-
     /// `lean_internal_panic_out_of_memory`.
     #[no_mangle]
     pub extern "C" fn lean_internal_panic_out_of_memory() -> ! {
         internal_panic_out_of_memory()
-    }
-
-    /// `lean_internal_panic_unreachable`.
-    #[no_mangle]
-    pub extern "C" fn lean_internal_panic_unreachable() -> ! {
-        internal_panic_unreachable()
-    }
-
-    /// `lean_internal_panic_rc_overflow`.
-    #[no_mangle]
-    pub extern "C" fn lean_internal_panic_rc_overflow() -> ! {
-        fatal("reference count overflow")
     }
 
     /// `lean_internal_panic_overflow`: an integer overflow in a runtime
@@ -850,17 +592,6 @@ mod exports {
     #[no_mangle]
     pub extern "C" fn lean_internal_panic_overflow() -> ! {
         fatal("integer overflow in runtime computation")
-    }
-
-    /// `lean_panic_fn_borrowed`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes a borrowed default and an owned message string.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_panic_fn_borrowed(default: Obj, msg: Obj) -> Obj {
-        // SAFETY: a borrowed default and an owned message.
-        unsafe { panic_fn_borrowed(default, msg) }
     }
 
     /// `lean_st_mk_ref`.
@@ -911,38 +642,5 @@ mod exports {
     pub unsafe extern "C" fn lean_st_ref_swap(r: Obj, a: Obj) -> Obj {
         // SAFETY: a borrowed reference cell and an owned value.
         unsafe { st_ref_swap(r, a) }
-    }
-
-    /// `lean_name_eq`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes two borrowed names.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_name_eq(n1: Obj, n2: Obj) -> u8 {
-        // SAFETY: two borrowed names.
-        u8::from(unsafe { name_eq(n1, n2) })
-    }
-
-    /// `lean_sharecommon_eq`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes two borrowed objects.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_sharecommon_eq(o1: Obj, o2: Obj) -> u8 {
-        // SAFETY: two borrowed objects.
-        u8::from(unsafe { sharecommon_eq(o1, o2) })
-    }
-
-    /// `lean_sharecommon_hash`.
-    ///
-    /// # Safety
-    ///
-    /// The caller passes a borrowed object.
-    #[no_mangle]
-    pub unsafe extern "C" fn lean_sharecommon_hash(o: Obj) -> u64 {
-        // SAFETY: a borrowed object.
-        unsafe { sharecommon_hash(o) }
     }
 }

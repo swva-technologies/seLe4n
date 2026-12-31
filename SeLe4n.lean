@@ -151,7 +151,7 @@ import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 -- `.tcbSuspend` cross-core dispatch wiring (the phase's tracked follow-on).
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 -- WS-RR RR7.22 (residual): the cancellation sweep's queue shape — the
--- `dualQueueSystemInvariant` carriage across `removeFromAllEndpointQueues`
+-- `endpointQueueSystemInvariant` carriage across `removeFromAllEndpointQueues`
 -- followed by the field clear, together with the one queue-shape fact
 -- `ipcInvariantFull` does not entail (`sweptThreadBoundaryCoherent`, stated
 -- rather than assumed, the way RR7.22 stated `splicePredecessorBlocked`).
@@ -226,6 +226,7 @@ import SeLe4n.Kernel.Architecture.TlbShootdownLockSet
 import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 import SeLe4n.Kernel.Architecture.TableWalk
 import SeLe4n.Kernel.Architecture.BootTranslation
+import SeLe4n.Kernel.Architecture.PerCoreLayout
 import SeLe4n.Kernel.Architecture.ExceptionLevel
 import SeLe4n.Kernel.Architecture.TableReferences
 -- WS-SM SM7.D: the per-core **instruction-cache** model — the cache-side

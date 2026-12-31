@@ -566,6 +566,15 @@ fn check_interrupt_lines(base: usize) {
     }
 }
 
+/// **The executing PE's own target bits**: the low byte of its banked
+/// `GICD_ITARGETSR0`, whose SGI fields read as the reading PE's CPU
+/// interface bit (GIC-400 TRM §4.3.12), or zero on a uniprocessor GIC.
+/// `smp::record_own_interface_or_halt` turns it into the interface number.
+#[must_use]
+pub fn read_own_targets() -> u8 {
+    (read_distributor_register(GICD_BASE, gicd::ITARGETSR_BASE) & 0xFF) as u8
+}
+
 /// AN8-D (RUST-M05): boot-time GICD_ITARGETSR readback self-check.
 ///
 /// `init_distributor` writes `0x0101_0101` to all SPI ITARGETSR registers

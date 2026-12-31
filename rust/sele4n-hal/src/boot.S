@@ -286,19 +286,19 @@ _start:
 // the primary issues `hvc #0` with PSCI function id 0xC4000003.  The
 // firmware sets up x0 = context_id (passed as the third PSCI argument).
 //
+// x0 is the core's block (`core_block`): the boot core wrote it, with the
+// stacks this core runs on, before `CPU_ON`.
+//
 // Responsibilities:
 //   1. Mask interrupts (DAIF = 0xF) so the secondary cannot take an
 //      asynchronous trap before its trap-frame storage is set up.
-//   2. Set up a per-core stack.  At v1.0.0 with SMP_ENABLED=false this
-//      symbol is never reached at runtime; we still need to provide a
-//      working stack so that the linker resolves the address and so
-//      that opting into SMP at deployment time does not require an
-//      assembly rebuild.  Per-core stack regions are allocated in the
-//      `.bss.smp_stacks` section by `smp.rs` and selected by
-//      `(context_id - 1) * SECONDARY_STACK_STRIDE` (128 KiB per
-//      secondary, its lowest page an unmapped guard — PR #904).
-//   3. Branch to `rust_secondary_main(context_id)` which performs the
-//      remaining per-core initialisation (MMU, GIC, ready-flag spin).
+//   2. Check the block (Step 1.5), then take its kernel stack, fault stack
+//      and TPIDR_EL1 from it (Step 2).  The stacks are a slot of the
+//      per-core range on the Lean-linked image, and the `.smp_stacks` slots
+//      in a build without the Lean kernel; the entry reads either the same
+//      way.
+//   3. Branch to `rust_secondary_main(block)` which performs the remaining
+//      per-core initialisation (MMU, GIC, ready-flag spin).
 //
 // Each secondary core is responsible for its own MMU + GIC bring-up
 // inside `rust_secondary_main`; this assembly stub is purely the
@@ -335,106 +335,73 @@ secondary_entry:
     msr     daifset, #0xf
 
     // =====================================================================
-    // Step 1.5: WS-SM SM1.C audit-pass-2 defense-in-depth — validate the
-    // PSCI context_id BEFORE the per-core stack and TPIDR_EL1 setup.
-    //
-    // The Step 2 SP arithmetic uses `context_id` directly:
-    //   SP = __smp_secondary_stack_top - (context_id - 1) * 128 KiB
-    // For `context_id == 0` the offset wraps around (effectively
-    // +64 KiB above stack_top, into adjacent kernel memory); for
-    // `context_id >= 4` (= MAX_SECONDARY_CORES + 1 on RPi5) the SP
-    // falls inside or before the boot core's `.stack` region, so a
-    // subsequent push from `rust_secondary_main`'s prologue would
-    // corrupt the boot core's stack.
-    //
-    // The Rust-side `validate_secondary_context_id` (smp.rs) catches
-    // the same conditions, but only AFTER the prologue runs — too late
-    // to prevent the corruption.  This asm-level gate halts the
-    // offending core in `.L_secondary_invalid` before any SP /
-    // TPIDR_EL1 write that uses `context_id`.
-    //
-    // The bound is read from the Rust `MAX_CORE_COUNT_SYM` `.rodata`
-    // symbol (not a literal) so a future PR bumping
-    // `MAX_SECONDARY_CORES` automatically updates the asm-side bound
-    // — same single-source-of-truth pattern as
-    // `PER_CPU_DATA_SLOT_SIZE_SYM` (SM1.B) and `MPIDR_CORE_ID_MASK_SYM`
-    // (AN8-B).
-    //
-    // x3 = MAX_CORE_COUNT_SYM value (= MAX_SECONDARY_CORES + 1 = 4)
+    // Step 1.5: the PSCI context is this core's block, which the boot core
+    // wrote before `CPU_ON` and cleaned to the point of coherency (this PE
+    // reads it with its MMU off).  Checked BEFORE anything is loaded from it:
+    // inside the range the boot set up (`core_block::CORE_RANGE`: `[base,
+    // base + bytes)`, base 0 while there is none), on the block's 64-byte
+    // alignment, and naming itself (`PerCpuData.block_self`, offset 8).  A
+    // context that fails any of them parks this PE in `.L_secondary_invalid`
+    // before it writes SP, SP_EL0 or TPIDR_EL1 — the entry no longer
+    // computes a stack from the context, so no context can steer one onto
+    // another core's memory.  `smp::validate_secondary_context_id` checks it
+    // again in Rust.
     // =====================================================================
-    cbz     x0, .L_secondary_invalid  // reject context_id == 0 (boot slot)
-    adrp    x3, MAX_CORE_COUNT_SYM
-    ldr     x3, [x3, :lo12:MAX_CORE_COUNT_SYM]
-    cmp     x0, x3
-    b.hs    .L_secondary_invalid      // reject context_id >= total core count
+    adrp    x3, CORE_RANGE
+    add     x3, x3, :lo12:CORE_RANGE
+    ldr     x4, [x3]                 // range base
+    ldr     x5, [x3, #8]             // range bytes
+    cbz     x4, .L_secondary_invalid // no range: nothing was started
+    subs    x6, x0, x4
+    b.lo    .L_secondary_invalid     // below the range
+    cmp     x6, x5
+    b.hs    .L_secondary_invalid     // at or past its end
+    tst     x0, #63
+    b.ne    .L_secondary_invalid     // not a block's alignment
+    ldr     x7, [x0, #8]             // PerCpuData.block_self
+    cmp     x7, x0
+    b.ne    .L_secondary_invalid     // not a block the boot wrote
+    // Translation on before any other read and before any store: with its
+    // caches off this core reads memory, not the boot core's cache, and the
+    // boot core cleaned exactly two things there before CPU_ON
+    // (`core_block::make_visible_to_starting_cores`): the range record, whose
+    // last four words are the boot core's translation, and this block's entry
+    // words.  The build script refuses any other read on this path.
+    ldp     x8, x9, [x3, #32]        // TTBR0, TCR
+    ldp     x10, x11, [x3, #48]      // MAIR, SCTLR
+    mrs     x12, s3_0_c0_c7_0        // ID_AA64MMFR0_EL1
+    and     x12, x12, #0xF           // this PE's PARange
+    ubfx    x13, x9, #32, #3         // the recorded TCR.IPS
+    cmp     x12, x13
+    b.lo    .L_secondary_invalid     // the tables name addresses this PE cannot
+    tlbi    vmalle1                  // no translation left from before reset
+    ic      iallu                    // nor an instruction line
+    dsb     nsh
+    isb
+    msr     mair_el1, x10
+    msr     tcr_el1, x9
+    msr     ttbr0_el1, x8
+    msr     ttbr1_el1, xzr
+    dsb     ish
+    isb
+    msr     sctlr_el1, x11
+    isb
 
-    // Step 2: per-core stack.  Use `__smp_secondary_stack_top` defined
-    // by the linker script + offset by (context_id - 1) * 128 KiB.
-    // Since context_id is in x0, offset = (x0 - 1) * 0x20000.
-    // Step 1.5 has rejected `context_id == 0` and `context_id >= 4`,
-    // so `context_id` is in `[1, 3]` here and the SP arithmetic is
-    // structurally safe.
-    sub     x1, x0, #1               // x1 = secondary index (0..=2)
-    lsl     x1, x1, #17              // x1 = index * SECONDARY_STACK_STRIDE (128 KiB)
-    adrp    x2, __smp_secondary_stack_top
-    add     x2, x2, :lo12:__smp_secondary_stack_top
-    sub     x2, x2, x1               // x2 = stack_top - offset
+    // Step 2: the stacks and TPIDR_EL1 the block names: SP = its kernel
+    // stack top (offset 16), SP_EL0 = its fault stack top (offset 24) — every
+    // PE holds SP_EL0 there while it runs at the kernel's level, so a fault
+    // the kernel takes has a stack (PR #904) — and TPIDR_EL1 = the block, so
+    // `mrs xN, tpidr_el1` names this core from the first Rust instruction.
+    ldr     x2, [x0, #16]
     // Align in the general register before the value reaches SP: `AND
-    // (immediate)` cannot take SP as its source operand, and an
-    // intermediate misaligned SP would fault on the first SP-relative
-    // access.  See the primary path above.
-    and     x2, x2, #~0xF            // ensure 16-byte alignment
-    mov     sp, x2                   // sp = aligned per-core stack top
-
-    // PR #904 (`v0.36.41`): SP_EL0 = this PE's fault stack top,
-    // `__fault_stacks_bottom + (context_id + 1) * FAULT_STACK_SIZE` — see the
-    // primary path.  context_id is in [1, 3] here (Step 1.5).
-    add     x1, x0, #1
-    lsl     x1, x1, #14              // x1 = (context_id + 1) * FAULT_STACK_SIZE (16 KiB)
-    adrp    x2, __fault_stacks_bottom
-    add     x2, x2, :lo12:__fault_stacks_bottom
-    add     x2, x2, x1
+    // (immediate)` cannot take SP as its source operand.
+    and     x2, x2, #~0xF
+    mov     sp, x2
+    ldr     x2, [x0, #24]
     msr     sp_el0, x2
+    msr     tpidr_el1, x0
 
-    // =====================================================================
-    // WS-SM SM0.N / SM1.B (closes SMP-M4): set TPIDR_EL1 to per-CPU data base.
-    //
-    // ARMv8-A reserves TPIDR_EL1 as the kernel's per-core scratch
-    // register (ARM ARM D17.2.139).  At kernel-mode entry, every core
-    // expects TPIDR_EL1 to point at its own `PerCpuData` slot in the
-    // `PER_CPU_DATA` array (per_cpu.rs — moved from smp.rs at SM1.B;
-    // the symbol name is unchanged thanks to `#[no_mangle]`).  Loading
-    // the slot address here (before any Rust code executes on this
-    // core) gives `mrs xN, tpidr_el1` a defined value from the very
-    // first instruction of `rust_secondary_main`.
-    //
-    // Slot offset = context_id * sizeof(PerCpuData) where the layout
-    // is PER_CPU_DATA[0] = boot core, PER_CPU_DATA[1..3] = secondaries.
-    // x0 already holds context_id from the PSCI calling convention.
-    //
-    // The slot stride is the Rust constant `PER_CPU_DATA_SLOT_SIZE`
-    // (per_cpu.rs).  Rather than hard-code the literal here (which
-    // would silently drift if the Rust struct grew without updating
-    // the asm), the slot stride is read from the `.rodata` symbol
-    // `PER_CPU_DATA_SLOT_SIZE_SYM` via the same `adrp`+`ldr` pattern
-    // AN8-B uses for `MPIDR_CORE_ID_MASK_SYM`.  This makes the Rust
-    // constant the single source of truth — any inconsistency between
-    // the struct size and the asm-observed stride is structurally
-    // impossible because there is no asm-observed stride independent
-    // of the symbol.
-    //
-    // x4 = address of PER_CPU_DATA[0]
-    // x5 = PER_CPU_DATA_SLOT_SIZE = sizeof(PerCpuData)
-    // x6 = TPIDR_EL1 = PER_CPU_DATA + context_id * PER_CPU_DATA_SLOT_SIZE
-    // =====================================================================
-    adrp    x4, PER_CPU_DATA
-    add     x4, x4, :lo12:PER_CPU_DATA
-    adrp    x5, PER_CPU_DATA_SLOT_SIZE_SYM
-    ldr     x5, [x5, :lo12:PER_CPU_DATA_SLOT_SIZE_SYM]
-    madd    x6, x0, x5, x4           // x6 = x0 * stride + x4
-    msr     tpidr_el1, x6
-
-    // Step 3: jump to Rust per-core init with the original context_id.
+    // Step 3: jump to Rust per-core init with the block address.
     //
     // Note: x0 already holds context_id from the PSCI calling
     // convention (DEN0022D §5.1.7), so no register reshuffle is
@@ -446,22 +413,9 @@ secondary_entry:
     b       .L_secondary_spin
 
 // =========================================================================
-// WS-SM SM1.C audit-pass-2: invalid PSCI context_id halt.
-//
-// Reached only when the PSCI firmware passes an out-of-range context_id
-// (== 0 or >= MAX_CORE_COUNT_SYM).  DAIF was masked at the top of
-// `secondary_entry`, so this loop runs uninterruptible.  We never wrote
-// SP or TPIDR_EL1 (the validation runs BEFORE those steps), so no
-// per-core state has been corrupted on this core.  The primary core and
-// any already-initialised secondaries continue running unaffected.
-//
-// This is the asm-layer companion to Rust-side
-// `validate_secondary_context_id`; both layers reject the same
-// conditions, but the asm layer catches them BEFORE the SP / TPIDR_EL1
-// arithmetic uses `context_id`, preventing boot-core stack corruption
-// (which would otherwise happen for context_id == 4 — the resulting SP
-// would land at __smp_secondary_stacks_bottom, adjacent to the boot
-// core's stack).
+// A PSCI context that is no core's block: park.  DAIF was masked at the top
+// of `secondary_entry`, and nothing was written from the context, so this PE
+// left no state behind; the boot core's readiness wait counts it short.
 // =========================================================================
 .L_secondary_invalid:
     wfe

@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.23` (`lakefile.toml`) |
+| **Package version** | `0.38.24` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -88,7 +88,7 @@ security model while introducing improvements that the Lean 4 proof framework en
 | **Information flow** | Binary high/low partition | Parameterized N-domain labels with per-endpoint flow policies |
 | **Scheduling** | Priority-based round-robin | Priority + EDF scheduling with dequeue-on-dispatch semantics, per-TCB register context with inline context switch, and domain-aware partitioning; the per-core run queue links through TCB fields as seL4's does, with the abstract queue kept as an erased ghost and proven to agree with the links on every reachable state (`runQueueRefined`) |
 | **Revocation** | Silent error swallowing | seL4's `cteRevoke` loop (`cspaceRevokeCdtFinalising`, `v0.36.111`): the source's first CDT child is deleted and finalised until it has none, each delete admitted by a check read before its writes, so a revoke never refuses after it has written (§8.10) |
-| **Syscall boundary** *(WS-J1-A/B/C/D completed; WS-V V2 complete)* | C code extracts args from registers | Typed register wrappers (J1-A) + total decode layer with `RegisterDecode.lean`, complete round-trip proof surface for all 3 decode components (`decodeCapPtr_roundtrip`, `decodeSyscallId_roundtrip`, `decodeMsgInfo_roundtrip` with bitwise `Nat.testBit` extensionality, plus composite `decode_components_roundtrip`), determinism proof, and error exclusivity (J1-B) + `syscallEntryChecked` register-sourced, flow-checked entry point with capability-gated dispatch to all 17 kernel operations of the V2 era (13 original + `notificationSignal`/`notificationWait`/`replyRecv` added in V2; the dispatch surface has since grown to all 34 `SyscallId` variants — see §8.10), soundness theorems (J1-C) + invariant preservation and NI coverage for decode/dispatch path with `registerDecodeConsistent` predicate and 2 new `NonInterferenceStep` constructors (J1-D); `MessageInfo` label field is seL4's 52 bits (bits 12-63); cap transfer into the one receive slot the receiver's IPC buffer names (`receiveSlot?`, seL4's `getReceiveSlots`; the V2-F/V2-G `capRecvSlot` base is retired) |
+| **Syscall boundary** *(WS-J1-A/B/C/D completed; WS-V V2 complete)* | C code extracts args from registers | Typed register wrappers (J1-A) + total decode layer with `RegisterDecode.lean`, complete round-trip proof surface for all 3 decode components (`decodeCapPtr_roundtrip`, `decodeOperationId_roundtrip`, `decodeMsgInfo_roundtrip` with bitwise `Nat.testBit` extensionality, plus composite `decode_components_roundtrip`), determinism proof, and error exclusivity (J1-B) + `syscallEntryChecked` register-sourced, flow-checked entry point with capability-gated dispatch to all 17 kernel operations of the V2 era (13 original + `notificationSignal`/`notificationWait`/`replyRecv` added in V2; the dispatch surface has since grown to all 34 `OperationId` variants — see §8.10), soundness theorems (J1-C) + invariant preservation and NI coverage for decode/dispatch path with `registerDecodeConsistent` predicate and 2 new `NonInterferenceStep` constructors (J1-D); `MessageInfo` label field is seL4's 52 bits (bits 12-63); cap transfer into the one receive slot the receiver's IPC buffer names (`receiveSlot?`, seL4's `getReceiveSlots`; the V2-F/V2-G `capRecvSlot` base is retired) |
 
 These are not abstract research extensions — they are design decisions that will be
 carried forward into the production kernel.
@@ -136,7 +136,7 @@ organizational foundation for hardware binding:
   `applyMachineConfig` as its final step, ensuring machine state fields
   (register width, address widths, page size, ASID limit, memory map) are
   always set from platform configuration (AH2-F, M-03/L-16 fix)
-- `VSpaceBackend` abstraction with permissions-enriched `hashMapVSpaceBackend` instance (WS-G6/WS-H11)
+- `VSpaceBackend` abstraction with permissions-enriched `translationViewVSpaceBackend` instance (WS-G6/WS-H11)
 - Boot/runtime/interrupt boundary contracts (`BootBoundaryContract`,
   `RuntimeBoundaryContract`, `InterruptBoundaryContract` in
   `Kernel/Architecture/Assumptions.lean`) with platform boot fields
@@ -345,29 +345,27 @@ its C entry points compile only under its `exports` feature, which the HAL's
   runtime's symbols) or of `compiler_builtins`.  At v0.36.2 that is 145 symbols, 118 of them the
   runtime's (144 until BP4.6's `ffi_extend_boot_ram_map`).  The 111 upstream functions it omits are unreachable by that link,
   so the image link (BP5.2) uses `--gc-sections` over the same roots.
-- **Three kinds of symbol.**  *Faithful* ones are ported from `lean4` at the
-  toolchain's commit: reference counting with an iterative release, persistence,
-  closure application at every arity, arrays and byte arrays, UTF-8 strings,
-  `ST.Ref`, name and sharing hashes, and arbitrary-precision `Nat`/`Int` (Knuth's
-  Algorithm D for division).  *Environmental* ones answer for a machine with no
-  operating system: platform queries, `Lean.githash` (held equal to the
-  toolchain's), zero-byte entropy, temporary files refused with
-  `unsupportedOperation`.  *Fail-closed* ones halt: `Float` formatting, `scaleB`,
-  `pow`/`powf`.
+- **Only what an image reaches** (since v0.38.24).  The lane also holds the
+  other direction: every C entry point the runtime crate defines is one the
+  kernel's or the exerciser's reachable link needs
+  (`check_runtime_exports_reached`).  Each is ported from `lean4` at the
+  toolchain's commit: reference counting with an iterative release,
+  persistence, closure application (`lean_apply_1`/`_2`, over closures of any
+  arity), arrays and byte arrays, string building and comparison, `ST.Ref`, and
+  arbitrary-precision `Nat` (Knuth's Algorithm D for division).  `Int`,
+  `Float`, string appending and number printing, UTF-8 positions, hashing, `Name`, `sharecommon`, `panic!` and every
+  operating-system entry point (entropy, files, the git hash) are not ported:
+  an image that came to reach one would fail the lane's first direction on the
+  day it was written.
 - **Checked against upstream.**  `tests/LeanRuntimeConformanceSuite.lean`
   computes 9 215 results on upstream's runtime and holds
   `tests/fixtures/lean_runtime_conformance.expected` to them;
-  the runtime crate's `conformance` tests recompute every line with the kernel's runtime,
-  on exclusive and shared arguments, checks each result canonical, and ends
-  leak-free.
-- **What the environmental answers rest on is proved.**
-  `SeLe4n/Testing/RuntimeEnvironmentCensus.lean` walks everything every
-  production `@[export]` reaches, through bodies and `implemented_by`, and fails
-  the build if it meets `IO.stdGenRef` or a constant implemented by an
-  environmental or fail-closed symbol.
+  the runtime crate's `conformance` tests recompute every line for an
+  operation the runtime provides, check each result canonical, and end leak-free; lines for the operations it no
+  longer provides are named (`RETIRED_KINDS`) and skipped, and an unknown kind
+  fails.
 - **Single-threaded by construction.**  No object is marked multi-threaded and
-  no task or promise exists; a path that would meet one halts.  `panic!`
-  returns `default` and reports, as the proofs describe.
+  no task or promise exists; a path that would meet one halts.
 
 ### 6.2.6 Entering the Lean kernel (WS-BP BP2.3/BP2.4, v0.36.2)
 
@@ -483,6 +481,37 @@ no size.
   builder remains for the HAL-only image, which links no Lean, and as the
   boot-table oracle's other half (`scripts/test_boot_table_oracle.sh`), which
   holds the two equal word for word on both boards.
+- **The Lean-linked image starts the cores the Lean kernel picks, and sizes
+  their storage at boot** (v0.38.24).  Every per-core datum of the HAL is a
+  field of one 64-byte-aligned core block (`rust/sele4n-hal/src/core_block.rs`),
+  which `TPIDR_EL1` addresses; a module reads its field through a
+  `PerCore<T>` table, so no per-core array has a fixed length.  The boot core's
+  block is in the image.  In boot Phase 6 the boot core asks the board for its
+  chosen cores (`lean_core_count_<board>`, `lean_core_mpidr_<board>`), then
+  sets up the per-core range for them (`mmu::set_up_core_range`): whole 2 MiB
+  blocks just below the boot table pool, one slot per secondary of an
+  unmapped guard page, a stack, a fault stack and the block, laid out by
+  `SeLe4n.Kernel.Architecture.PerCoreLayout`, whose exports are words in and a
+  word out (`tests/BootTranslationAudit.lean` audits them as it audits the
+  boot tables).  The range's level-3 tables are its own last pages, installed
+  break-before-make over the boot map's 2 MiB entries, which must be the
+  blocks of their own addresses.  Each core is started with its block's
+  address as the PSCI context; `boot.S::secondary_entry` takes its stacks and
+  `TPIDR_EL1` from the block only once the address is inside the published
+  range, at a block's alignment and carrying its own address.  A secondary
+  starts with its caches off and reads memory, so before anything else it
+  turns translation and caches on from the boot core's TTBR0, TCR, MAIR and
+  SCTLR words, which share the range record's cache line; the boot core cleans
+  that line and each block's entry words to the point of coherency before the
+  first `CPU_ON` (`core_block::make_visible_to_starting_cores`), and the HAL
+  build script refuses any other read, any store, any call and any use of the
+  stack before the `SCTLR` write
+  (`scan_boot_s_secondary_reads_only_cleaned_words`).  A chosen core
+  whose `CPU_ON` is refused halts the boot naming its cpu node, and so does a
+  core whose GIC CPU interface number another core holds or GICv2's eight
+  targets cannot name; nothing is renumbered.  More than eight cores is
+  refused (the GICv2 limit).  The build without the Lean kernel keeps its
+  four fixed blocks in the image.
 - **Cache maintenance.**  `is_boot_cacheable_range` is `[IMAGE_ORIGIN, KERNEL_RESERVED_END)`
   together with the RAM BP4.6 maps after the verified parse (§6.2.12).  An
   operand outside that union fails closed.
@@ -624,7 +653,7 @@ object, under that pool hidden (`retiredRootPoolHidden`, derived from the
 root's being hidden and the bindings' labels by
 `retiredRootPoolHidden_of_bindings`).
 
-**The assign (`seL4_ARM_ASIDPool_Assign`, since v0.37.107).**  `SyscallId`
+**The assign (`seL4_ARM_ASIDPool_Assign`, since v0.37.107).**  `OperationId`
 49, label 54, invoked on a pool capability with the write right and the VSpace
 root's capability (write right) as extra capability 0, with no message word
 (`asidPoolAssignFromCap`, `Architecture.asidPoolAssign`).  seL4's checks, in
@@ -647,7 +676,7 @@ sees neither
 `asidPoolAssign_preserves_projection`).
 
 **The make-pool (`seL4_ARM_ASIDControl_MakePool`, since v0.37.110).**
-`SyscallId` 50, label 53, invoked on the ASID-control capability with the write
+`OperationId` 50, label 53, invoked on the ASID-control capability with the write
 right, an 8 KiB untyped as extra capability 0 and a CNode root as extra
 capability 1, the destination's index and depth in MR0 and MR1
 (`asidControlMakePoolFromCap`, `Architecture.asidControlMakePool`).  Another
@@ -1634,7 +1663,7 @@ internal; nothing a thread writes names one.
     message info, so a label that selects no operation allocates nothing
     either; the message info's refusal still answers first.
   - The untyped reset is retired, and its code 37 is reserved beside 8 and 34
-    (`SyscallId.retiredNumbers`). A retype through a capability with no
+    (`OperationId.retiredNumbers`). A retype through a capability with no
     derivation child resets the untyped (§8.6).
 - **The answer.** Only a Call is answered with an error frame. Any other
   refused syscall resumes with the registers it trapped with
@@ -2069,7 +2098,8 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    `affinity_info`, `system_off`, `system_reset`, `psci_version`,
    `migrate_info_type`).  WS-SM Phase SM1.B (closes SMP-M4) populates
    the per-CPU data block (`PerCpuData` in
-   `rust/sele4n-hal/src/per_cpu.rs`) and exposes
+   `rust/sele4n-hal/src/per_cpu.rs`, the first field of each core's block
+   since v0.38.24) and exposes
    `current_core_id_from_tpidr()` for the HAL; the Lean kernel reads the
    same word in place through the AArch64 primitive
    `Architecture.AArch64.currentCoreIndex` (since v0.38.15), and wraps it as
@@ -3116,7 +3146,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    **SM3.B.3 — Per-transition `lockSet_<τ>` declarations**:
    25 functions in
    `SeLe4n/Kernel/Concurrency/Locks/LockSetTransitions.lean`, one
-   per `SyscallId` variant (`lockSet_endpointSend`,
+   per `OperationId` variant (`lockSet_endpointSend`,
    `lockSet_endpointReceive`, `lockSet_endpointCall`,
    `lockSet_endpointReply`, `lockSet_replyRecv`,
    `lockSet_notificationSignal`, `lockSet_notificationWait`,
@@ -3132,7 +3162,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    endpoint/notification).
 
    **SM3.B.4 — `permittedKinds` + per-transition consistency**:
-   - `permittedKinds (sid : SyscallId) : List LockKind` —
+   - `permittedKinds (sid : OperationId) : List LockKind` —
      declarative upper-bound on which `LockKind`s a transition may
      declare.  Per-syscall pattern match with `Decidable` instance.
    - 25 per-transition `lockSet_consistent_<τ>` theorems witness
@@ -3175,7 +3205,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    coverage theorem `lockSet_consistent_aggregate_covers_every_syscall`
    pinning `consistency category count` to the syscalls that declare a
    **static** footprint (`declaresStaticLockFootprint`, `v0.35.190`).
-   Stated over that classification rather than against `SyscallId.count`
+   Stated over that classification rather than against `OperationId.count`
    because `.cspaceRevoke` declares none: `cspaceRevokeCdtFinalising` walks the CDT
    across arbitrary CNodes, a set the state discovers and nothing bounds,
    while a `LockSet` is capped at `maxLockSetSize` — so a static footprint
@@ -3446,14 +3476,14 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    the three per-core scheduler entries do too since WS-RR RR7.39, which
    gave the `SchedLockId` domain a runtime.  The *syscall* seam's own
    scheduler writes — `UncoveredLockDomain.syscallSeamSchedulerDomain`,
-   since `lockSetForSyscall` returns a `LockSet` whose `LockId` cannot
+   since `lockSetForOperation` returns a `LockSet` whose `LockId` cannot
    name a run-queue lock — closed at WS-RR RR8.12 Cut C6h (`v0.35.181`),
    which brackets that seam over one unified footprint spanning both
    domains.  `ExportCommitDisciplineCensus` measures which is which:
    seven seams commit, five bracket.)*
 
    *Progress.*  The piece that connects the SM3 footprints to a
-   running syscall is `lockSetForSyscall : SyscallId →
+   running syscall is `lockSetForOperation : OperationId →
    SyscallLockOperands → SystemState → Option LockSet`, and it
    **declares eight of the thirty-five arms** as of WS-RR RR7.11
    (v0.34.64): `.tcbSuspend` plus the seven IPC hot-path arms
@@ -3472,7 +3502,7 @@ The H3 hardware binding targets **single-core operation** on Raspberry Pi 5:
    delegated one, so the refusal is retired rather than merely
    relaxed.  The
    remaining twenty-seven answer `none`
-   (`declaredFootprintSyscall`, `lockSetForSyscall_undeclared_none`),
+   (`declaredFootprintOperation`, `lockSetForOperation_undeclared_none`),
    which is the fail-closed direction: a declared footprint that does
    not cover a write is not a smaller optimisation but a false
    footprint, and a caller reading `none` keeps whatever coarser
@@ -5616,7 +5646,7 @@ The Lean model bridges abstract `Nat` semantics to 64-bit hardware:
   the word back as a `Nat` for the specifications.  A decode tests a bound on
   the word (`wordLtNat`) before it makes a `Nat`, and the syscall number, message
   info and capability address are decoded from the word (`@[csimp]`
-  `decodeSyscallId_eq_word`, `decodeMsgInfo_eq_word`; `decodeCapPtr` reads the
+  `decodeOperationId_eq_word`, `decodeMsgInfo_eq_word`; `decodeCapPtr` reads the
   word as the address, `decodeCapPtr_readReg`), so
   a register word `≥ 2^63` costs no heap number on those paths.
 - **Badges**: `Badge` holds a `UInt64` word (since v0.36.77), so every badge is
@@ -5798,7 +5828,7 @@ ARM64 hardware:
 Every object is made by the untyped carve (`.untypedRetype`, syscall 36,
 `untypedRetypeObject` over a `CarveRequest`); WS-ZA ZA5.4 part 14 retired the
 in-place retype (`.lifecycleRetype`, syscall 8, whose number stays reserved —
-`SyscallId.retiredNumbers`), together with its abstract-extent scrub
+`OperationId.retiredNumbers`), together with its abstract-extent scrub
 (`scrubObjectMemory`, `scrubExtent`).  Memory returns to its untyped through
 the retype's reset (a carve through a capability with no derivation child
 starts at free index 0, once every carved object has left the store by its
@@ -6077,7 +6107,7 @@ core, for the retire of a root and its acknowledged ASID round, and is a
 cross-core inventory entry that writes no core
 (`copyThreadSpaces_crossCoreNonInterference`, through
 `copyThreadSpaces_confinedToCores`), delegation-backed by
-`syscallDelegates_tcbSetSpace`.
+`operationDelegates_tcbSetSpace`.
 
 The retire keeps the reachable IPC state (`retireFinalObject_preserves_ipcReachable`):
 it keeps every thread and scheduling context, and erases no notification a
@@ -6456,8 +6486,8 @@ refusing (WS-SX SX29): the reply (`endpointReplyOnCoreChecked`), the splice
 (`cutReplyFrameOutOrSelfChecked`), the pop (`replyRecvPopDonationChecked`),
 the receive's three steps (`cleanupPreReceiveDonationMigratedChecked`,
 `applyReceiveRendezvousDonationChecked`,
-`endpointReceiveDualWithCapsOnCoreChecked`) and the receive body
-(`endpointReceiveDualOnCoreChecked`, taking a plain sender, a call sender and
+`endpointReceiveWithCapsOnCoreChecked`) and the receive body
+(`endpointReceiveOnCoreChecked`, taking a plain sender, a call sender and
 a blocking receiver in place, and running the specification where its check
 fails), each under an unconditional `@[csimp]` equality to its specification.
 Since `v0.37.156` (SX53.3) the receive arm never runs the receive's
@@ -6675,7 +6705,7 @@ before they write, through out-of-line reads (`occupiedAt`, `fillOccOf`,
 ### 8.6.1 Carve Refusal Order (`v0.36.125`)
 
 `untypedRetypeObject` resolves the untyped capability and asks
-`lifecycleRetypeAuthority` — the capability names the untyped and carries
+`untypedRetypeAuthority` — the capability names the untyped and carries
 `.retype` — **before** it reads the child id, the destination or the untyped's
 contents, so an admissible request through a capability without `.retype` is
 `.illegalAuthority` whatever the object, the child id and the destination are
@@ -6907,7 +6937,7 @@ Every kernel object has a decidable well-formedness predicate:
   `securityFlowsTo` wrappers at runtime (among them endpointSend/Receive/Call/Reply/ReplyRecv,
   cspaceMint/Copy/Move and notificationSignal/Wait).
   `checkedDispatch_flowDenied_preserves_state` proves state preservation on flow
-  denial. AH1: Checked `.send` now delegates to `endpointSendDualWithCaps`
+  denial. AH1: Checked `.send` now delegates to `endpointSendWithCaps`
   (capability transfer) matching the unchecked path.
 - **The executing core is a parameter, not a derivation** (v0.36.46).
   `syscallEntryChecked` receives the core the syscall trapped on and threads it
@@ -7535,7 +7565,7 @@ Every kernel object has a decidable well-formedness predicate:
     the file is not copied.
   - **Lock coverage.**  Every footprint the kernel declares names the table
     write lock (`schedFootprintOfCores`,
-    `mem_unifiedLockSetForSyscall_objStore`), which covers every object at
+    `mem_unifiedLockSetForOperation_objStore`), which covers every object at
     once, and the step writes no scheduler state, so the footprint each entry
     declared from its pre-state covers the thread and context it writes
     although the thread is chosen after the footprint was computed
@@ -7864,7 +7894,7 @@ Every kernel object has a decidable well-formedness predicate:
   `declassifySignalBoundPerform`) by the written removal (`storeQueueRemove`,
   `queueRemove_written`), which writes every queue shape as the specification
   does and refuses as `queueRemoveRefusal` reads off the entry state, its check
-  read off the queue's end codes (`dualQueueRemovalEnabledCode`); no shape runs
+  read off the queue's end codes (`endpointQueueRemovalEnabledCode`); no shape runs
   the specification's removal.  A downgrade writes its record over the trail
   (`declassifySignalRecord`), the labels and the downgrade read off the
   labelling context's tables.
@@ -8497,13 +8527,13 @@ Every kernel object has a decidable well-formedness predicate:
 
 ### 8.10.1 Checked Send Capability Transfer (AH1 / H-01)
 
-Prior to AH1, the checked `.send` path (`endpointSendDualChecked`) delegated to
-`endpointSendDual` (without capability transfer), while the unchecked path
-correctly used `endpointSendDualWithCaps`. This meant IPC messages sent through
+Prior to AH1, the checked `.send` path (`endpointSendChecked`) delegated to
+`endpointSend` (without capability transfer), while the unchecked path
+correctly used `endpointSendWithCaps`. This meant IPC messages sent through
 the information-flow enforcement layer silently dropped capability transfer on
 rendezvous.
 
-**Fix**: `endpointSendDualChecked` now delegates to `endpointSendDualWithCaps`,
+**Fix**: `endpointSendChecked` now delegates to `endpointSendWithCaps`,
 adding three parameters (`endpointRights`, `senderCspaceRoot`, `receiverSlotBase`)
 and changing the return type to `Kernel CapTransferSummary`. Both checked and
 unchecked `.send` paths now perform identical capability transfer semantics.
@@ -8559,7 +8589,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   whose mapping is live answers `.invalidCapability 1` for another address
   space and `.invalidArgument 0` for another address (`vspaceRemapRefusal`).
 - **Rights**: neither Page_Map nor Page_Unmap asks a right of the frame
-  capability (`syscallRequiredRight` is `none` for both, as seL4); the mask
+  capability (`operationRequiredRight` is `none` for both, as seL4); the mask
   above bounds the mapping by the capability's rights, so a writable mapping
   is made only through a capability with `.write`
   (`maskedPageMapRights_write`; `frameMappingAdmissible`'s own write check is
@@ -8687,7 +8717,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   37) is retired at `v0.37.33` (WS-SX SX7.1). seL4 has no separate reset
   invocation: `Untyped_Retype` through a capability with no derivation child
   resets the untyped (`resetUntypedCap`), as the carve below does. Code 37 is
-  reserved (`SyscallId.retiredNumbers`).
+  reserved (`OperationId.retiredNumbers`).
 - **The retype resets a childless capability** (`v0.36.154`, WS-ZA ZA5.4
   part 41): seL4's `decodeUntypedInvocation`, where a capability whose
   `ensureNoChildren` succeeds is carved from free index 0.  The carve starts at
@@ -9145,7 +9175,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   The forfeit times out no IPC: a server yielding on a client's donated budget
   leaves the client's call standing, and only a budget that runs out on the
   timer aborts the calls it bounded.  Both dispatchers run the yield from a
-  guard ahead of the caller's CSpace lookup (`syscallDelegates_yield`), so a
+  guard ahead of the caller's CSpace lookup (`operationDelegates_yield`), so a
   yield never raises a capability fault.  A refused yield (no current thread,
   or a binding to a missing SchedContext) reports the state it was handed
   (`yieldOnCoreR`, proven equal to `yieldOnCore`); the re-selection cannot
@@ -9169,7 +9199,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `schedContextConsumedOnCore_stepCovers`,
   `schedContextConsumedOnCore_confinedToCores`,
   `schedContextConsumedOnCore_crossCoreNonInterference`
-  (`syscallDelegates_schedContextConsumed`), `lockSet_schedContextConsumed`.
+  (`operationDelegates_schedContextConsumed`), `lockSet_schedContextConsumed`.
   The exerciser's `sched-context-consumed` scenario checks the call succeeded
   with the consumed-info word in `x1`, and `sched-context-consumed-reset`
   checks that a second call reads 0; both read 0 allocations.
@@ -9209,7 +9239,7 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `schedContextYieldToOnCore_savedRegsWrittenFree`,
   `schedContextYieldToOnCore_bankAgree`,
   `schedContextYieldToOnCore_crossCoreNonInterference`
-  (`syscallDelegates_schedContextYieldTo`), `lockSet_schedContextYieldTo`.
+  (`operationDelegates_schedContextYieldTo`), `lockSet_schedContextYieldTo`.
   The requeue's guard compares the home core's `current` slot as its code
   (`yieldToRequeueImpl`, the `@[csimp]` form, `yieldToRequeue_eq_impl`), so it
   builds no `some` cell.  The exerciser's `sched-context-yield-to` scenario,
@@ -9621,7 +9651,7 @@ length-0 signal is accepted) and `tests/DecodingSuite.lean` SAD-013.
 
 A sender names its extra capabilities in its IPC buffer: the first
 `extraCaps` words of `caps_or_badges` (words 122-124, seL4's `getExtraCPtr`;
-`senderExtraCapAddrs` in `IPC/DualQueue/SenderMessage.lean`), read where the
+`senderExtraCapAddrs` in `IPC/EndpointQueue/SenderMessage.lean`), read where the
 kernel may read the sender's buffer.  A sender without one names none.  No
 message register carries a capability address.
 
@@ -9762,7 +9792,7 @@ removed):
    - If `length ≤ 4`, no overflow is consulted. `inlineCount = 4`,
      `overflowCount = 0`.
    - If `length > 4` and the syscall uses the words past the inline
-     registers (`syscallReadsOverflow`: an IPC send, call, reply or
+     registers (`operationReadsOverflow`: an IPC send, call, reply or
      reply-receive, whose transfer copies them, and the two five-word
      invocations), `length − 4` additional slots are read via
      `ipcBufferReadMr` from the caller's IPC buffer. The overflow results
@@ -9810,7 +9840,7 @@ channel.
 only where a syscall's decoder or its transfer uses it: `seL4_Signal` reads no
 message at all (the badge is the capability's, §8.10.3b), a receive, a wait
 and a yield read none, and an invocation's decoder reads only its own
-arguments.  `syscallReadsOverflow` (`RegisterDecode`, every kind named, no
+arguments.  `operationReadsOverflow` (`RegisterDecode`, every kind named, no
 wildcard) is the one owner: it is true for `send`, `call`, `reply`,
 `replyRecv`, `schedContextConfigure`, `cspaceMint`, `cspaceCopy` and
 `untypedRetype` and false for every
@@ -9924,7 +9954,7 @@ The compiled routed arms are tied to that dispatch by their equality proofs
 
 ### 8.10.5b The order of the checks on the invoked capability
 
-Every syscall that invokes a capability runs one gate, `syscallInvokeTyped`
+Every syscall that invokes a capability runs one gate, `operationInvokeTyped`
 (`API.lean`), in every dispatcher and in every compiled routed arm.  It checks,
 in order:
 
@@ -9954,7 +9984,7 @@ in order:
    receive-phase syscall raises the receive-phase capability fault for it
    instead, as seL4's `handleRecv` does.
 4. **Type.**  The capability is of the type the syscall invokes
-   (`syscallTargetAccepted`): its `CapTarget` constructor and, for an
+   (`operationTargetAccepted`): its `CapTarget` constructor and, for an
    `.object` capability, the kind of the object it names, read in place with
    no allocation.  A capability of the wrong type answers
    `.invalidCapability` whatever rights it carries, as seL4's
@@ -9965,18 +9995,18 @@ in order:
    because `capabilityInvariantBundle_objectCapsBacked` backs every `.object`
    capability a slot holds with a present object (and `capTargetKindBacked`
    types a kind-typed capability's target).
-5. **Right.**  The syscall's right (`syscallRequiredRight :
-   SyscallId → Option AccessRight`, WS-SX SX44), answered by
-   `syscallMissingRightError` (`dispatchSyscallChecked_right_after_type`).  The
+5. **Right.**  The syscall's right (`operationRequiredRight :
+   OperationId → Option AccessRight`, WS-SX SX44), answered by
+   `operationMissingRightError` (`dispatchSyscallChecked_right_after_type`).  The
    right is optional: `none` where seL4 checks no right of the invoked
    capability — Untyped_Retype, Page_Map, Page_Unmap and SchedContext_Bind,
-   with the yield, which invokes none (`syscallRequiredRight_eq_none_iff`) —
+   with the yield, which invokes none (`operationRequiredRight_eq_none_iff`) —
    and a gate asking `none` is the resolution alone
    (`syscallLookupCap_of_requiredRight_none`; `Capability.admitsRight`).  Every
    `some` entry where seL4 checks no right is seLe4n hardening, kept; the
    conformance table's `sel4RightRows` names, per syscall, seL4's function and
    whether the right is seL4's, hardening or model-only, and
-   `sel4RightRows_agree` decides that it matches `syscallRequiredRight`.
+   `sel4RightRows_agree` decides that it matches `operationRequiredRight`.
 6. **Length**, then the arguments, in the arm (§8.10.5a).
 
 A declared lock footprint covers every lookup in steps 1 and 2: the entry
@@ -9997,7 +10027,7 @@ seLe4n extension: it sits after the type and before the length.
 | `replyRecv` | MCS `handleSyscall` `SysReplyRecv`: `handleInvocation` on the reply, then `handleRecv` | lookup, type, CanReceive on the endpoint | capability fault, receive phase, as `receive` |
 | `reply` | no MCS counterpart (MCS replies through the reply object) | lookup, type, right (extension) | `.illegalAuthority` |
 | `cspaceMint`, `cspaceCopy`, `cspaceMove`, `cspaceDelete`, `cspaceRevoke`, `mintReplyCap` | `decodeCNodeInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
-| `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `lifecycleRetypeAuthority` asks only that the capability name the untyped) | none |
+| `untypedRetype` | `decodeUntypedInvocation` | lookup, type, length (no right, as seL4; `untypedRetypeAuthority` asks only that the capability name the untyped) | none |
 | `vspaceMap`, `vspaceUnmap` | `decodeARMFrameInvocation` | lookup, type, length (no right, as seL4); Page_Map masks the requested rights and attributes by the frame capability's (`maskedPageMapRights`, `maskedPageMapAttr`: seL4's `maskVMRights` and `makeUserPagePTE`'s `cap_read`) before this kernel's W^X check | none |
 | the four VSpace root flushes | `decodeARMVSpaceRootInvocation` | lookup, type, length (no right, as seL4) | none |
 | the four frame flushes, `pageGetAddress` | `decodeARMFrameInvocation` | lookup, type, length for a flush (no right, as seL4) | none |
@@ -10025,7 +10055,7 @@ thread waits on, is refused the same (`bindNotification`).
 fault in the receive phase when the lookup fails, when the capability is not
 an endpoint or notification, or when it lacks CanReceive, and delivers it to
 the thread's fault handler.  The model does the same for `receive`,
-`notificationWait` and `replyRecv`'s receive half: `syscallOperandLookup` is
+`notificationWait` and `replyRecv`'s receive half: `operationOperandLookup` is
 the lookup the fault reads, the resolution and then, for a receive-phase
 syscall, the type and the right, and `syscallCapFaultOf` and the compiled entry
 deliver its failure as `.capFault cptr true e`.  With no fault handler the
@@ -10048,8 +10078,8 @@ place (`lookupReplyCapK`) before it reports the fault.
 
 ### 8.10.6 IPC Capability-Transfer NI Symmetry
 The three IPC capability-transfer wrappers in
-`SeLe4n/Kernel/IPC/DualQueue/WithCaps.lean` —
-`endpointSendDualWithCaps`, `endpointReceiveDualWithCaps`, and
+`SeLe4n/Kernel/IPC/EndpointQueue/WithCaps.lean` —
+`endpointSendWithCaps`, `endpointReceiveWithCaps`, and
 `endpointCallWithCaps` — read the receiver's side of the transfer once,
 from the pre-state, through one function, `receiverCapTarget?`: the
 receiver's TCB and its receive slot when it has an IPC buffer the kernel
@@ -10086,7 +10116,7 @@ no write; a missing receiver TCB has no target and its send errors);
 Since `v0.36.49` every IPC writer of a single TCB field group —
 `storeTcbIpcState`, `storeTcbPendingMessage`, `storeTcbIpcStateAndMessage`,
 `storeTcbReceiveComplete` (`IPC/Operations/Endpoint.lean`) and
-`storeTcbQueueLinks` (`IPC/DualQueue/Core.lean`) — is `modifyTcb st tid f` with
+`storeTcbQueueLinks` (`IPC/EndpointQueue/Core.lean`) — is `modifyTcb st tid f` with
 a field update for `f`: look the thread up (`.objectNotFound` if it is absent or
 reserved), store `f tcb` at the same key.  Behaviour is unchanged.  The frame
 facts are proved once for every `f` (`modifyTcb_ok_decompose`,
@@ -10271,7 +10301,7 @@ All test states use `BootstrapBuilder.buildChecked` instead of `build`:
 
 ### 8.11.1 Capability Revocation (`seL4_CNode_Revoke`, WS-RR RR8.16)
 
-`SyscallId.cspaceRevoke` (discriminant 35) revokes every capability derived
+`OperationId.cspaceRevoke` (discriminant 35) revokes every capability derived
 from the one in the named slot of the invoked CNode.  It was added at
 `v0.35.190`: the revocation family was verified machinery with **no ABI path**
 — `API.lean` carried no revocation arm at all, so no capability a thread could
@@ -10578,7 +10608,7 @@ never exhausted first.  Three things that chain records:
   capped at `maxLockSetSize`, so a footprint naming only the source CNode would
   be *false* of the transition.  `declaresStaticLockFootprint` is the total
   classification that records it, and the SM3.B inventory's coverage theorem is
-  stated over that rather than against `SyscallId.count`.
+  stated over that rather than against `OperationId.count`.
 
 **Information flow.**  Classified `.inert`, on the *scope* ground
 `.cspaceMint` rests on rather than the self-loop ground its CSpace siblings do.
@@ -10669,7 +10699,7 @@ when it has no budget to run), and `timerTickBudgetOnCore`
 bundle: `schedulerInvariantBundleExtended` (16-tuple: original 9 + 7 new).
 
 #### 8.12.4 Capability-Controlled Thread Binding
-3 new `SyscallId` variants: `.schedContextConfigure` (17), `.schedContextBind`
+3 new `OperationId` variants: `.schedContextConfigure` (17), `.schedContextBind`
 (18), `.schedContextUnbind` (19). Capability-gated operations:
 `validateSchedContextParams`, `schedContextConfigure` (validate + admit + store),
 `schedContextBind` (bidirectional TCB↔SchedContext binding + RunQueue
@@ -11012,7 +11042,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   segment is the arm's SM8.B write set, as above, and the replenish segment is
   `endpointReceiveHandoffReplenishCores`, read on the **pre**-state.  That reading
   is licensed rather than assumed —
-  `endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous` says the
+  `endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous` says the
   receive leg moves no thread's home core (`determineTargetCore` reads
   `cpuAffinity`, and only `.tcbSetAffinity` writes it), and
   `endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous` (re-keyed at Cut
@@ -11039,7 +11069,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   answer `false` for exactly the sender that *will* donate, and a footprint that
   omits a written lock is false where one wider than its operation is merely
   expensive.  The licence is
-  `endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend` (the leg
+  `endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend` (the leg
   leaves the dequeued sender `.ready`, so the post-state guard is false), the payoffs
   are `applyReceiveRendezvousDonation_eq_self_of_blockedOnSend` and
   `…_no_replenishQueue_of_blockedOnSend`, and `tests/SmpIpcSuite.lean` §3.26
@@ -11049,7 +11079,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `receiveRendezvousDonatingSender?`, the `Call`-narrowed resolver narrowed once more
   by `callDonationSchedContext?` asked on the pre-state, and what licenses reading the
   transition's post-state resolver off the pre-state is the receive leg's binding
-  frame (`endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous`,
+  frame (`endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous`,
   extracted from the two invariant theorems that had inlined it) composed with the
   bridge `callDonationSchedContext?_some_of_sameSchedContextBindings` — a post-state
   `some` pulls back to a pre-state `some`, which is the one direction a footprint
@@ -11065,7 +11095,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `schedLockSet_endpointReceiveOnCore_covers_donation` covers the donation's own
   footprint member for member — at the donation's own resolver on its own state,
   since Cut C1 — hence the SM5.H migration's two slots, while
-  `endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous` and its WithCaps
+  `endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous` and its WithCaps
   sibling say the receive **leg** writes no replenish queue on a rendezvous —
   and, since `v0.35.161`, `…_of_blocked` says a block writes exactly what the
   migrated pre-receive return writes, the whole-leg frame that claimed *none on
@@ -11458,10 +11488,10 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   — and `maxLockSetSize` is unmoved.
 
   **And the sixteen declared arms have one resolver** (WS-RR RR8.12 Cut C4,
-  `v0.35.171`).  `schedLockSetForSyscall` is the scheduler domain's
-  `lockSetForSyscall`: a `match` over `SyscallId` dispatching to the arm's own
-  resolved footprint, `declaredSchedFootprintSyscall` as the inventory of which
-  arms declare, and `schedLockSetForSyscall_undeclared_none` over that inventory
+  `v0.35.171`).  `schedLockSetForOperation` is the scheduler domain's
+  `lockSetForOperation`: a `match` over `OperationId` dispatching to the arm's own
+  resolved footprint, `declaredSchedFootprintOperation` as the inventory of which
+  arms declare, and `schedLockSetForOperation_undeclared_none` over that inventory
   — the load-bearing direction, since a caller reading `some S` treats `S` as the
   complete set of cores the transition writes.  The other drift direction is
   closed by the per-arm `_isSome_iff` family.  `SyscallLockOperands` gains the
@@ -11487,7 +11517,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   that both footprints are functions of one `(tid, decoded, stFilled)` and one
   operand record, and a negative refuses the resolver re-deriving the gate or the
   capability lookup.  What one record costs is a congruence the object domain
-  must satisfy, and `lockSetForSyscall_ignores_sched_operands` is it — stated
+  must satisfy, and `lockSetForOperation_ignores_sched_operands` is it — stated
   over all five fields at once, so a sixth added without extending it is a field
   nothing has checked.  Four arms grew the operands their scheduler footprint
   refuses without, each naming what its own live dispatch arm names (the
@@ -11518,7 +11548,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   and leave the arm undeclared.  The question goes to the elaborator, reducing
   *towards* the constant (`Meta.whnfUntil`) rather than to weak head normal form,
   which would run past it into the `List.cons` the body builds.  **And every
-  footprint is NAMED by `schedLockSetForSyscall` or registered with a reason** —
+  footprint is NAMED by `schedLockSetForOperation` or registered with a reason** —
   named rather than reached, since a transitive closure would count a footprint
   as consumed because a reachable helper mentions it; the register holds the bare
   notification signal and the dispatch-level reply footprint, both superseded by
@@ -11622,7 +11652,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `v0.35.179`).  `schedLockSet_endpointReceiveOnCore_coversWrites` is stated at
   the receive leg composed with WS-OD OD3.6's donation, the whole hand-off the
   arm runs.  What made the leg statable is
-  `endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head` and its block-path
+  `endpointReceiveWithCapsOnCore_ok_dequeued_eq_head` and its block-path
   sibling: the thread the leg reports is decided by the *pre-state* send queue, so
   a footprint resolved before the transition and a donation resolved after it name
   the same two threads.  The block path needs no post-state guard at all
@@ -11641,11 +11671,11 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   spilled state, `syscallResolveCap_congr_objects`) and the wrapper's own writes
   (`stageCallerReturnFor`, `scheduleLocalSuccessorFrom`, `settleResidencyOnCore`,
   framed on the executing core, whose run-queue write the unified footprint always
-  names — `mem_unifiedLockSetForSyscall_executingCore`), under
+  names — `mem_unifiedLockSetForOperation_executingCore`), under
   `st.objects.invExt ∧ queueHeadBlockedConsistent st`.
   `suspendSeamAction_coversWrites` says the unified `.tcbSuspend` footprint covers
   the suspend seam's action.  Neither takes coverage as a hypothesis:
-  `unifiedLockSetForSyscall_coversWrites`'s `hCover` is discharged at the seam.
+  `unifiedLockSetForOperation_coversWrites`'s `hCover` is discharged at the seam.
   The wrapper's tail lemmas need no `invExt` — confinement to the executing core
   plus the replenish frames suffice — which is what let the SM8.B confinement
   family be promoted without the staged reschedule-pending lemmas.  LS2.4 makes
@@ -11668,7 +11698,7 @@ by the intrusive notification queue's links, `notificationWaiterConsistent`):
   `tcbEPDequeue` does (PR #932 review); boot refuses a TCB carrying one.
 
 **Production receive cleanup** (AI4-A, v0.27.11): `cleanupPreReceiveDonation` is
-wired into the `endpointReceiveDual` no-sender branch (Transport.lean). When a
+wired into the `endpointReceive` no-sender branch (Transport.lean). When a
 server blocks on `.receive` without having replied to a prior `.call`, the stale
 donated SchedContext is returned to the original owner before blocking. This
 prevents SchedContext leaks on the abnormal receive-without-reply path. The
@@ -13110,7 +13140,7 @@ Unless a PR explicitly proposes spec-level change control, preserve:
 6. fixture-backed executable evidence (`Main.lean` + trace fixture),
 7. tiered validation command behavior (`test_fast`/`smoke`/`full`/`nightly`),
 8. top-level import hygiene: `SeLe4n/Kernel/API.lean` is the canonical aggregate API surface.
-9. syscall capability-checking: `SyscallGate` + `syscallLookupCap` model the seL4 CSpace-lookup + rights-check pattern; production path `syscallEntryChecked` -> `dispatchSyscallChecked` -> `syscallInvokeTyped` -> `dispatchWithCapChecked` (S5-A: deprecated `api*` wrappers removed; the unchecked `syscallEntry` -> `dispatchSyscall` route retired at `v0.37.22`); 3 soundness theorems prove capability requirements; the operations are the constructors of `SyscallId` (listed by `SyscallId.all`), selected by the trap and the invocation label (`Syscall.selectOperation`); `MessageInfo` label is seL4's 52-bit field (bits 12-63).
+9. syscall capability-checking: `SyscallGate` + `syscallLookupCap` model the seL4 CSpace-lookup + rights-check pattern; production path `syscallEntryChecked` -> `dispatchSyscallChecked` -> `operationInvokeTyped` -> `dispatchWithCapChecked` (S5-A: deprecated `api*` wrappers removed; the unchecked `syscallEntry` -> `dispatchSyscall` route retired at `v0.37.22`); 3 soundness theorems prove capability requirements; the operations are the constructors of `OperationId` (listed by `OperationId.all`), selected by the trap and the invocation label (`Syscall.selectOperation`); `MessageInfo` label is seL4's 52-bit field (bits 12-63).
 10. Kernel state holds no hash table: the object store is an array indexed by object id, a CNode a flat array of `2^radix` slots (its equality compares geometry and slot arrays), and an address space's mappings live in its translation tables; the Robin Hood table library was deleted at `v0.37.198`.
 
 ---
@@ -13456,7 +13486,7 @@ each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,
 capability-only for the same reason `storeObject` is — at 53 entries, with
-`SyscallId` coverage re-checked against the extended list; the SM9 growth
+`OperationId` coverage re-checked against the extended list; the SM9 growth
 and the PR #887 review round's fault-handler configuration entry have since
 taken it to 59 (`enforcementBoundaryPerCore_count`, §2).
 
@@ -13566,7 +13596,7 @@ which the syscall and fault entries take at their own state beside the
 records.  The gate at a Call or receive-take lend checks one side of the
 endpoint, and the other side was checked when the waiting thread blocked: the
 receive leg dequeues the receiver itself or its send queue's head, which is
-blocked on the endpoint (`endpointReceiveDualWithCapsOnCore_dequeued_labelEq`).
+blocked on the endpoint (`endpointReceiveWithCapsOnCore_dequeued_labelEq`).
 SchedContext_Bind reads its label gate.  The Call lend's refusal was unreachable under the
 invariant (the caller carries the context's label), and SX19 (`v0.37.48`)
 deleted it with the `lend` argument it fed: every Call, fault and receive-take

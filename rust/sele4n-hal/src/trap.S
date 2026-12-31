@@ -174,21 +174,16 @@
 // set_fault_stack macro — PR #904 (`v0.36.41`)
 //
 // After an EL0 entry has saved the thread's SP_EL0 into the frame, point SP_EL0
-// at this PE's fault stack top, `__fault_stacks_bottom + (core + 1) *
-// FAULT_STACK_SIZE`, with the core read from `PerCpuData.core_id` at offset 0
-// of the slot TPIDR_EL1 names.  Every PE holds SP_EL0 there while it runs at
-// EL1, so an EL1-origin fault (`vectors.S` 0x200 / 0x380) has a stack; the
-// thread's own value comes back from the frame in `restore_context`.
-// Clobbers x1 and x2 only — both already saved — and preserves x0 (the frame).
+// at this PE's fault stack top, the word at offset 24 of the core block
+// TPIDR_EL1 names (`PerCpuData.fault_top`, written before the core ran).
+// Every PE holds SP_EL0 there while it runs at EL1, so an EL1-origin fault
+// (`vectors.S` 0x200 / 0x380) has a stack; the thread's own value comes back
+// from the frame in `restore_context`.
+// Clobbers x1 only — already saved — and preserves x0 (the frame).
 // =========================================================================
 .macro set_fault_stack
     mrs     x1, tpidr_el1
-    ldr     x1, [x1]                 // PerCpuData.core_id
-    add     x1, x1, #1
-    lsl     x1, x1, #14              // (core + 1) * FAULT_STACK_SIZE (16 KiB)
-    adrp    x2, __fault_stacks_bottom
-    add     x2, x2, :lo12:__fault_stacks_bottom
-    add     x1, x1, x2
+    ldr     x1, [x1, #24]            // PerCpuData.fault_top
     msr     sp_el0, x1
 .endm
 

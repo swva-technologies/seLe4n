@@ -199,7 +199,7 @@ in the RR2 surface that did not take a pre-state bundle, asymmetric with its own
 `.send` sibling — and the rule for two paths handling the same condition
 asymmetrically is to make them symmetric, not to document the asymmetry. The
 rendezvous' obligations are therefore threaded and discharged here, exactly as
-`endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull` does.
+`endpointSendWithCapsOnCore_preserves_ipcInvariantFull` does.
 
 `hWtpmn'` / `hRCLRecip'` remain post-rendezvous hypotheses: they are the two
 conjuncts the whole `ipcInvariantFull` surface still threads (WS-DT, closure
@@ -208,7 +208,7 @@ target RR3), and this theorem inherits that debt rather than adding to it.
 WS-ZA ZA4.7: the transfer takes no input condition: the capabilities it installs
 are resolved from the caller's CSpace at the rendezvous, whose badges the bundle
 already makes valid -- as on the `.send` side
-(`endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull`). -/
+(`endpointSendWithCapsOnCore_preserves_ipcInvariantFull`). -/
 theorem endpointCallWithCapsOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (caller : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)

@@ -76,7 +76,6 @@ pub(crate) mod tests;
 use core::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 use self::map::{MapRefusal, Range, RangeMap};
-use crate::lean_heap::HEAP_COUNTED_CORES;
 use crate::ticket_lock::TicketLock;
 
 /// Every cell starts at a multiple of this, and every cell's size is one.
@@ -656,10 +655,31 @@ static SEGMENT_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// range and admitting a zero.  A leaf lock that frees never take.
 static CHANGE_LOCK: TicketLock = TicketLock::new();
 
+/// **A core's region context**, a field of its block: the base of the range
+/// its allocations go to, or `0`.
+pub struct CoreState {
+    context: AtomicUsize,
+}
+
+impl CoreState {
+    /// No range.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            context: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Per core, the base of the range its allocations go to, or `0`.
-#[allow(clippy::declare_interior_mutable_const)]
-const NO_CONTEXT: AtomicUsize = AtomicUsize::new(0);
-static CONTEXT: [AtomicUsize; HEAP_COUNTED_CORES] = [NO_CONTEXT; HEAP_COUNTED_CORES];
+static CONTEXT: crate::core_block::PerCore<AtomicUsize> =
+    crate::core_block::PerCore::new(|b| &b.region.context);
 
 /// The kernel region over segment `i`, which is published.
 fn segment(i: usize) -> Option<Region<'static>> {
@@ -997,7 +1017,10 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
 
 /// This core's slot of [`CONTEXT`].
 fn this_core_context() -> Option<&'static AtomicUsize> {
-    CONTEXT.get(crate::per_cpu::current_core_id_from_tpidr() as usize)
+    crate::core_block::CoreTable::get(
+        &CONTEXT,
+        crate::per_cpu::current_core_id_from_tpidr() as usize,
+    )
 }
 
 /// A core's allocation context while it is held: this core's allocations go

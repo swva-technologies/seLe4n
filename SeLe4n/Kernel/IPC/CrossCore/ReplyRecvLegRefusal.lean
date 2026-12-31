@@ -55,16 +55,16 @@ theorem receiveRendezvousHandoffG_refusal (rr dn : Bool) (holder : SeLe4n.Thread
 theorem receiveLegG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId) (st : SystemState) :
-    refusalOf (match endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st with
+    refusalOf (match endpointReceiveWithCapsOnCore endpointId receiver replyId c st with
       | (st', .ok (dequeued, summary, _sgi)) =>
           match receiveRendezvousHandoffG rr dn holder st' receiver dequeued with
           | .error e => .error e
           | .ok stDon => .ok ((), Architecture.stageDeliveredMessage stDon receiver summary.capInfo)
       | (_, .error e) => .error e) = receiveLegRefusal? endpointId receiver replyId st := by
-  have hR := endpointReceiveDualOnCore_refusal endpointId receiver replyId c st
+  have hR := endpointReceiveOnCore_refusal endpointId receiver replyId c st
   unfold receiveLegRefusal?
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hD : endpointReceiveDualOnCore endpointId receiver replyId c st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hD : endpointReceiveOnCore endpointId receiver replyId c st with
   | mk st' r =>
   rw [hD] at hR
   cases r with
@@ -75,7 +75,7 @@ theorem receiveLegG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
     rw [← hR]
     dsimp only
     have hDon := fun (sF : SystemState) (hF : handoffReadsKept sF st') =>
-      endpointReceiveDualOnCore_donationRefusal endpointId receiver replyId c hD hF
+      endpointReceiveOnCore_donationRefusal endpointId receiver replyId c hD hF
     have hKeep := fun (X : SystemState) => handoffReadsKept_of_offRunLinks
       (receiveLegDeschedule_agree (rr && dn && !decide (holder = receiver)) holder X)
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
@@ -94,12 +94,12 @@ theorem receiveLegG_refusal (rr dn : Bool) (holder : SeLe4n.ThreadId)
 /-- **A receive given the reserved reply id succeeds only as the receive given
 none**: the reserved id is refused wherever the receive would link or stash
 it (`linkReply`, `replyStashValid`), and is read nowhere else. -/
-theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {c : Concurrency.CoreId}
     {st s : SystemState} {v : SeLe4n.ThreadId × Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (h0 : rid.val = 0)
-    (h : endpointReceiveDualOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
-    endpointReceiveDualOnCore endpointId receiver none c st = (s, .ok v) := by
+    (h : endpointReceiveOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
+    endpointReceiveOnCore endpointId receiver none c st = (s, .ok v) := by
   obtain ⟨n⟩ := rid
   obtain rfl : n = 0 := SeLe4n.word_toNat_eq_zero_iff.mp h0
   have hLink : ∀ (t : SeLe4n.ThreadId) (X : SystemState),
@@ -115,7 +115,7 @@ theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
       | some r => r.isFree && !(SeLe4n.ReplyId.isReserved ⟨0⟩) && !st.replyStashedAt ⟨0⟩ r
       | none => false) = false
     cases st.getReply? ⟨0⟩ <;> simp [SeLe4n.ReplyId.isReserved]
-  unfold endpointReceiveDualOnCore at h ⊢
+  unfold endpointReceiveOnCore at h ⊢
   cases hE : st.getEndpoint? endpointId with
   | none => rw [hE] at h; dsimp only at h; split at h <;> cases h
   | some ep =>
@@ -170,20 +170,20 @@ theorem endpointReceiveDualOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
 
 /-- The capability-transferring receive given the reserved reply id succeeds
 only as the one given none. -/
-theorem endpointReceiveDualWithCapsOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {c : Concurrency.CoreId}
     {st s : SystemState}
     {v : SeLe4n.ThreadId × CapTransferSummary × Option (Concurrency.CoreId × Concurrency.SgiKind)}
     (h0 : rid.val = 0)
-    (h : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
-    endpointReceiveDualWithCapsOnCore endpointId receiver none c st = (s, .ok v) := by
-  unfold endpointReceiveDualWithCapsOnCore at h ⊢
+    (h : endpointReceiveWithCapsOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
+    endpointReceiveWithCapsOnCore endpointId receiver none c st = (s, .ok v) := by
+  unfold endpointReceiveWithCapsOnCore at h ⊢
   dsimp only at h ⊢
-  cases hD : endpointReceiveDualOnCore endpointId receiver (some rid) c st with
+  cases hD : endpointReceiveOnCore endpointId receiver (some rid) c st with
   | mk s1 r =>
     rw [hD] at h
     cases r with
     | error e => simp at h
-    | ok w => rw [endpointReceiveDualOnCore_reserved_ok h0 hD]; exact h
+    | ok w => rw [endpointReceiveOnCore_reserved_ok h0 hD]; exact h
 
 end SeLe4n.Kernel

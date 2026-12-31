@@ -230,7 +230,7 @@ pub unsafe fn raw_syscall(regs: &mut [u64; 8]) {
 #[allow(unsafe_code)]
 pub fn invoke_syscall(req: SyscallRequest) -> KernelResult<SyscallResponse> {
     // The syscall the trap issues: the one the encoder writes the word of.
-    let issued = req.syscall_id.syscall();
+    let issued = req.operation.syscall();
     let mut regs = encode_syscall(&req);
     // SAFETY: `encode_syscall` produces a valid register array from a typed
     // `SyscallRequest`. The kernel validates all parameters on entry. This is
@@ -247,14 +247,14 @@ pub fn invoke_syscall(req: SyscallRequest) -> KernelResult<SyscallResponse> {
 mod tests {
     use super::*;
     use crate::message_info::MessageInfo;
-    use sele4n_types::{CPtr, SyscallId};
+    use sele4n_types::{CPtr, OperationId};
 
-    fn request(syscall_id: SyscallId, label: u64) -> SyscallRequest {
+    fn request(operation: OperationId, label: u64) -> SyscallRequest {
         SyscallRequest {
             cap_addr: CPtr::from(9u64),
             msg_info: MessageInfo::new(1, 0, label).unwrap(),
             msg_regs: [11, 0, 0, 0],
-            syscall_id,
+            operation,
             reply_cap: CPtr::NULL,
         }
     }
@@ -269,7 +269,7 @@ mod tests {
     #[test]
     #[cfg(not(target_arch = "aarch64"))]
     fn mock_call_returns_invalid_syscall_number() {
-        for sid in [SyscallId::Call, SyscallId::CSpaceMint] {
+        for sid in [OperationId::Call, OperationId::CSpaceMint] {
             assert_eq!(sid.syscall(), Syscall::Call);
             assert_eq!(
                 invoke_syscall(request(sid, 0)),
@@ -290,10 +290,10 @@ mod tests {
     #[cfg(not(target_arch = "aarch64"))]
     fn send_with_a_status_range_label_returns_ok() {
         for sid in [
-            SyscallId::Send,
-            SyscallId::Reply,
-            SyscallId::NotificationSignal,
-            SyscallId::Yield,
+            OperationId::Send,
+            OperationId::Reply,
+            OperationId::NotificationSignal,
+            OperationId::Yield,
         ] {
             assert!(sid.syscall().returns_nothing(), "{sid:?}");
             let req = request(sid, STATUS_RANGE_LABEL);
@@ -319,9 +319,9 @@ mod tests {
     #[cfg(not(target_arch = "aarch64"))]
     fn receive_returns_a_status_range_label_as_data() {
         for sid in [
-            SyscallId::Receive,
-            SyscallId::NotificationWait,
-            SyscallId::ReplyRecv,
+            OperationId::Receive,
+            OperationId::NotificationWait,
+            OperationId::ReplyRecv,
         ] {
             let issued = sid.syscall();
             assert!(issued != Syscall::Call && !issued.returns_nothing());

@@ -707,10 +707,10 @@ capability fault's delivery (past its own gate) or the refusal's record.  The
 run queues' agreement and the dequeued current threads reach the fault's
 delivery through the run-queue twin's stages. -/
 theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (E : EntryPremises st)
     (hReady : st.retypeReady) (PR : RecordsArmPremises st) (hCR : CurrentReady st)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     QueueLabelsStage ctx st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
@@ -722,18 +722,18 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
   rename_i hIdle
   have hNI : isIdleThreadId tid = false := by simpa using hIdle
   have F1 : QueueLabelsFrame st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact QueueLabelsFrame.updateTcb st tid E.objInv fun _ => TcbWaitsKept.of_ipc rfl
   have hW : SystemState.RunQueueStage st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
-  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     E.of_ipcFrame hW (by
       unfold Platform.FFI.writeFfiRegistersToTcb
       exact IpcFrame.updateTcb _ _ fun _ => rfl)
-  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e
+  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e
       = some tid := by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur
   dsimp only at h
   split at h
@@ -746,7 +746,7 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
       E1.dequeued).1
     have FSt := F1.stage.trans FS
     generalize _root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = stR
       at h hS hFF hIR hRR hDR FSt
     -- the entry clears the report slot, which writes no object and no queue
     have hP : SystemState.RunQueueStage stR stR.popEntryReport :=
@@ -763,13 +763,13 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have W := QueueLabelsFrame.writeFaultRegistersToTcb stR.popEntryReport tid
-          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hIR
+          (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hIR
         have hW2 := writeFaultRegistersToTcb_runQueueStage stR.popEntryReport tid
-          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+          (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
         obtain ⟨-, hR2⟩ := hW2.1.links hIR hRR
         have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 (hP.entry.2 hIR hRR hRR hDR)
         have hCur2 : (writeFaultRegistersToTcb stR.popEntryReport tid
-            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
+            (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
         exact (FSt.trans W.stage).trans (QueueLabelsStage.faultDeliverOnCoreChecked W.invExt
           (waitRingsConsistent_updateTcb_keeping hIR
@@ -790,10 +790,10 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
   · rename_i hE
     cases h
     exact F1.stage.trans (syscallEntryChecked_queueLabelsStage E1
-      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady)
+      (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady)
       (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI)
-      (PR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6).deletes
-      (hCR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 E.objInv) hE)
+      (PR.writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6).deletes
+      (hCR.writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 E.objInv) hE)
       |>.trans (QueueLabelsStage.of_objects_eq (st' := SystemState.popEntryReport _) rfl rfl)
 
 /-- **The syscall step keeps the endpoint waiters' labels**: the ABI dispatch,
@@ -802,12 +802,12 @@ settlement, the activation and the ledger drains, each a records' frame.  The
 run queues' agreement and the dequeued current threads after the dispatch are
 the run-queue twin's (`syscallDispatchFromAbi_runQueueEntryStage`). -/
 theorem syscallDispatchCrossCoreStep_queueLabelsStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (E : EntryPremises st) (hReady : st.retypeReady)
     (PR : RecordsArmPremises st) (hCR : CurrentReady st) :
-    QueueLabelsStage ctx st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    QueueLabelsStage ctx st (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   have S := syscallDispatchFromAbi_runQueueEntryStage E hReady hD
@@ -817,10 +817,10 @@ theorem syscallDispatchCrossCoreStep_queueLabelsStage {ctx : LabelingContext} {e
   have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
   obtain ⟨-, hR1⟩ := S0.1.links hI hR0
   have S1 := S0.entry.trans (dropReturnedContextCaller_runQueueStage
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st (st.scheduler.currentOnCore e))
     (st.scheduler.currentOnCore e) _ e).entry
   have F1 := F0.trans (RecordsFrame.dropReturnedContextCaller
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st (st.scheduler.currentOnCore e))
     (st.scheduler.currentOnCore e) _ e hR1 F0.invExt)
   obtain ⟨-, hR2⟩ := S1.1.links hI hR0
   have S2 := S1.trans (scheduleLocalSuccessorFrom_runQueueEntryStage (st.scheduler.currentOnCore e) _ e)

@@ -328,14 +328,14 @@ fn core_index() -> u64 {
     }
 }
 
-/// The index of the `PER_CPU_DATA` slot at address `tpidr`, or 0 when
-/// `tpidr` is no slot's address (the register before the boot sets it).
+/// The index of the core whose block is at address `tpidr`, or 0 when
+/// `tpidr` is no block's address (the register before the boot sets it).
 #[cfg(any(target_arch = "aarch64", test))]
 fn core_index_of(tpidr: u64) -> u64 {
-    crate::per_cpu::PER_CPU_DATA
-        .iter()
-        .find(|slot| core::ptr::from_ref(*slot) as u64 == tpidr)
-        .map_or(0, |slot| slot.core_id)
+    (0..crate::core_block::core_count())
+        .filter_map(crate::core_block::block)
+        .find(|block| core::ptr::from_ref(*block) as u64 == tpidr)
+        .map_or(0, |block| block.per_cpu.core_id)
 }
 
 /// Record a fatal error at `location`, unless a core already recorded one
@@ -421,17 +421,16 @@ mod tests {
     /// included, reads as core 0 and is never dereferenced.
     #[test]
     fn core_index_of_reads_only_slot_addresses() {
-        for slot in crate::per_cpu::PER_CPU_DATA.iter() {
+        let blocks = || (0..crate::core_block::core_count()).filter_map(crate::core_block::block);
+        for block in blocks() {
             assert_eq!(
-                core_index_of(core::ptr::from_ref(slot) as u64),
-                slot.core_id
+                core_index_of(core::ptr::from_ref(block) as u64),
+                block.per_cpu.core_id
             );
         }
         assert_eq!(core_index_of(0), 0);
         assert_eq!(core_index_of(0xdead_beef_0000_0001), 0);
-        let last = crate::per_cpu::PER_CPU_DATA
-            .last()
-            .expect("at least one slot");
+        let last = blocks().next_back().expect("at least one block");
         assert_eq!(core_index_of(core::ptr::from_ref(last) as u64 + 8), 0);
     }
 

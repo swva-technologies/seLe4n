@@ -34,7 +34,7 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 --
 -- Architecture: endpointCall = endpointQueuePopHead + storeTcbIpcStateAndMessage
 -- + ensureRunnable + storeTcbIpcState + removeRunnable. endpointReplyRecv =
--- storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual.
+-- storeTcbIpcStateAndMessage + ensureRunnable + endpointReceive.
 --
 -- The preservation argument decomposes into the already-proven sub-operation
 -- preservation lemmas. endpointReply (fully proved above) serves as the model.
@@ -603,7 +603,7 @@ theorem endpointCall_preserves_ipcSchedulerContractPredicates
                     · exact hBlockNotif' tid tcb' nid hTcbPre hIpcState' (show tid ∈ pair.2.2.scheduler.runnable by rwa [← hSchedMsg])
                     · exact absurd hEq hNeTid
       | none =>
-        -- Blocking: Enqueue → storeTcbIpcStateAndMessage → removeRunnable (same as SendDual blocking)
+        -- Blocking: Enqueue → storeTcbIpcStateAndMessage → removeRunnable (same as an endpoint send that blocks)
         cases hEnq : endpointQueueEnqueue endpointId false caller st with
         | error e => simp [hHead, hEnq] at hStep
         | ok st1 =>

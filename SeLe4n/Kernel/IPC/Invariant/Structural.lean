@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.IPC.Invariant.Structural.StoreObjectFrame
-import SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership
+import SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership
 import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
 
 /-! # IPC Structural Preservation — Re-Export Hub (AN3-C)
@@ -19,7 +19,7 @@ three child modules under `SeLe4n.Kernel.IPC.Invariant.Structural.*`
 
 * `StoreObjectFrame` — per-op `contextMatchesCurrent` and
   `allPendingMessagesBounded` frames
-* `DualQueueMembership` — composed `ipcInvariantFull` witnesses and
+* `EndpointQueueMembership` — composed `ipcInvariantFull` witnesses and
   WithCaps `ipcInvariantFull` (the file keeps its historical name; the
   dual queue it once covered is gone, WS-WQ WQ2.1)
 * `PerOperation` — V3-G/V3-G4 per-operation preservation witnesses

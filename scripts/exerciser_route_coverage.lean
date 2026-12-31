@@ -18,7 +18,7 @@ import SeLe4n.Testing.ObjectRepr
 
 The heap gate's coverage check (`scripts/qemu_exerciser_lib.sh`, run by `lake env lean --run`).  The set of
 arms is derived from the kernel's own router, never from a list: every syscall
-number the ABI decodes (`SyscallId.all`, complete by `SyscallId.all_complete`)
+number the ABI decodes (`OperationId.all`, complete by `OperationId.all_complete`)
 and every message-info shape the router distinguishes (the length and
 capability-count bits, every value of each) is routed by
 `registerRoutedSyscall` on the default layout, as the routed entry
@@ -53,7 +53,7 @@ open SeLe4n.Kernel.Architecture.RegisterDecode
 
 /-- The arm a route takes: its constructor, and the syscall the routed entry
 hands that arm when the constructor carries one. -/
-def routeArm : RegisterRoutedSyscall → String × Option SyscallId
+def routeArm : RegisterRoutedSyscall → String × Option OperationId
   | .signal .. => ("signal", none)
   | .wait .. => ("wait", none)
   | .yield => ("yield", none)
@@ -76,7 +76,7 @@ def routeArm : RegisterRoutedSyscall → String × Option SyscallId
   | .viaDecode => ("viaDecode", none)
 
 /-- An arm's printed name. -/
-def armName : String × Option SyscallId → String
+def armName : String × Option OperationId → String
   | (k, none) => k
   | (k, some sid) => s!"{k}/{toString sid}"
 
@@ -87,7 +87,7 @@ def trapFile (x7 x1 : UInt64) : RegisterFile :=
   RegisterFile.ofWords fun i => if i = 7 then x7 else if i = 1 then x1 else 0
 
 /-- The arm the routed entry takes for a round trip's operation, `x7` and `x1`. -/
-def armOf (op : Nat) (x7 x1 : UInt64) : String × Option SyscallId :=
+def armOf (op : Nat) (x7 x1 : UInt64) : String × Option OperationId :=
   routeArm (registerRoutedSyscall op arm64DefaultLayout (trapFile x7 x1) 32)
 
 /-- Every capability type the selection distinguishes, and no capability
@@ -116,16 +116,16 @@ theorem capTypes_complete (t : CapType) : some t ∈ capTypes := by
 
 /-- Do `x7` and `x1` select operation `op`: does the syscall `x7` names, at
 `x1`'s label, select `op` on some capability type (`Syscall.selectOperation`)?
-The code past the last operation (`SyscallId.encodingBound`, no operation
+The code past the last operation (`OperationId.encodingBound`, no operation
 selected) is a syscall whose selection is `none` on some capability type. -/
 def wordsMatch (op : Nat) (x7 x1 : UInt64) : Bool :=
   match Syscall.ofWord? x7 with
   | none => false
   | some sys =>
       let selected := capTypes.map fun ty => sys.selectOperation ty (msgInfoWordLabel x1)
-      match SyscallId.ofNat? op with
+      match OperationId.ofNat? op with
       | some sid => selected.contains (some sid)
-      | none => op == SyscallId.encodingBound && selected.contains none
+      | none => op == OperationId.encodingBound && selected.contains none
 
 /-- The message-info words the enumeration routes: every length and
 capability-count field value (the low nine bits), the capabilities-unwrapped
@@ -136,14 +136,14 @@ def infoWords : List UInt64 :=
 /-- **The arms**: every operation the kernel selects, and the code past the
 last (no operation), routed at the words a user issues it with and every
 message-info word of the enumeration. -/
-def requiredArms : List (String × Option SyscallId) :=
-  let ops := (SyscallId.all.map fun s => (s.toNat, s.syscall.word, s.msgInfoWithLabel)) ++
-    [(SyscallId.encodingBound, Syscall.call.word, id)]
+def requiredArms : List (String × Option OperationId) :=
+  let ops := (OperationId.all.map fun s => (s.toNat, s.syscall.word, s.msgInfoWithLabel)) ++
+    [(OperationId.encodingBound, Syscall.call.word, id)]
   (ops.flatMap fun (op, x7, info) => infoWords.map fun w => armOf op x7 (info w)).eraseDups
 
 /-- The syscalls whose refusals the seam records. -/
-def recordingSyscalls : List SyscallId :=
-  SyscallId.all.filter fun s => refusalSeamClass s == .records
+def recordingSyscalls : List OperationId :=
+  OperationId.all.filter fun s => refusalSeamClass s == .records
 
 /-- One round trip of the evidence. -/
 structure Trip where

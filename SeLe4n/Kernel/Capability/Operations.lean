@@ -2343,7 +2343,7 @@ seLe4n has two revocations:
 - **`cspaceRevokeCdtFinalising`** (`Capability/FrameFinalise.lean`): seL4's
   `cteRevoke`, revocation of exactly the source slot's CDT descendants, in every
   CNode including the source's own: the source's first child deleted and
-  finalised until it has none.  `SyscallId.cspaceRevoke` dispatches it.
+  finalised until it has none.  `OperationId.cspaceRevoke` dispatches it.
 
 Revoke capabilities with the same target as the source in the containing CNode.
 
@@ -2791,7 +2791,7 @@ noncomputable def mintReplyCap (src dst : CSpaceAddr) : Kernel Unit :=
             | some _ =>
                 -- The minted reply cap conveys single-use reply authority, which the
                 -- live lookup paths model as the `.write` right
-                -- (`syscallRequiredRight .reply = .write`; `resolveRecvReplyId` /
+                -- (`operationRequiredRight .reply = .write`; `resolveRecvReplyId` /
                 -- `resolveReplyRecvReply` gate on `.write`), and the reply's grant
                 -- (seL4 MCS `capReplyCanGrant`) as `.grant`, kept only where the
                 -- parent carries it (`replyCapRightsFrom`).

@@ -390,7 +390,7 @@ theorem dispatchCapabilityOnly_mappingStage
     (P : MappingArmPremises st) (hH : H → retypePagePremises st) (hStep : k st = .ok ((), st')) :
     MappingStage H st st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object cnodeId =>
@@ -455,7 +455,7 @@ theorem dispatchCapabilityOnly_mappingStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -1061,11 +1061,11 @@ theorem endpointReplyRecvOnCore_mappingStage {answer : Option Architecture.Fault
   have hA : MappingStage H _ _ := replyRecvAnswerCaller_mappingStage answer st1p prevCaller xs.capInfo
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at h hA
   have hRet : MappingStage H _ _ := receiveReturnSchedContext_mappingStage true st1a tid
-  have hV : MappingStage H _ _ := endpointReceiveDualWithCapsOnCore_mappingStage (endpointId := epId)
+  have hV : MappingStage H _ _ := endpointReceiveWithCapsOnCore_mappingStage (endpointId := epId)
     (receiver := tid) (replyId := some rid)
     (executingCore := executingCore) (st := receiveReturnSchedContext true st1a tid)
   revert h hV
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+  generalize endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
     (receiveReturnSchedContext true st1a tid) = r2
   obtain ⟨st2, res2⟩ := r2
   cases res2 with
@@ -1160,7 +1160,7 @@ theorem receiveResolvedArm_mappingStage {ctx : LabelingContext} {decoded : Sysca
   rename_i summ _ hRecv _ stDon hHand
   cases h
   exact (receiveReturnSchedContext_mappingStage _ _ _).trans
-    ((MappingStage.of_fst_eq endpointReceiveDualWithCapsOnCore_mappingStage hRecv).trans
+    ((MappingStage.of_fst_eq endpointReceiveWithCapsOnCore_mappingStage hRecv).trans
     ((applyReceiveRendezvousDonation_mappingStage hHand).trans
       (stageDeliveredMessage_mappingStage _ _ _)))
 
@@ -1182,7 +1182,7 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -1315,7 +1315,7 @@ theorem dispatchSyscallChecked_mappingStage (ctx : LabelingContext)
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

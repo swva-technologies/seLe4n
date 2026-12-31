@@ -8,8 +8,8 @@ import SeLe4n.Kernel.IPC.Operations.DonationRefusal
 /-!
 # The per-core receive's refusal, read before it writes
 
-WS-SX SX53.3 (checks-first): the refusal `endpointReceiveDualOnCore` answers,
-read off the state it is handed (`dualReceiveRefusal?`).  Every read the
+WS-SX SX53.3 (checks-first): the refusal `endpointReceiveOnCore` answers,
+read off the state it is handed (`endpointReceiveRefusal?`).  Every read the
 receive makes after one of its own writes asks of an object a write left as it
 was: an id's kind, a reply object, a thread's reply link, or (after the
 pre-receive cleanup) an endpoint and a thread's IPC state and queue links.
@@ -326,7 +326,7 @@ theorem storeTcbIpcStateAndMessage_refusal_of_kinds {sx st : SystemState} (k : k
 -- Its closed terms belong to the compiled reader it is inlined into, so the
 -- image holds none under this name.
 set_option compiler.extract_closed false in
-/-- **The refusal `endpointReceiveDualOnCore` answers**, read off the state it
+/-- **The refusal `endpointReceiveOnCore` answers**, read off the state it
 is handed.  The rendezvous: the pop's refusal, then (a granting caller and a
 supplied reply) whether the caller is the receiver itself, the reply link's,
 then whether the receiver is a thread.  The
@@ -335,7 +335,7 @@ read after a write asks what that write kept (`replyReadsKept`, `kindsAgree`,
 `receiveReadsKept`).  With `unbound` the receiver is read as holding no
 context, as it is after seL4's return (`maybeReturnSchedContext`), so its
 cleanup refuses nothing. -/
-@[inline] def dualReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+@[inline] def endpointReceiveRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with
@@ -370,9 +370,9 @@ cleanup refuses nothing. -/
   | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
 
 set_option compiler.extract_closed false in
-/-- `dualReceiveRefusal?` with the reply object as its code (`0` for none), so no
+/-- `endpointReceiveRefusal?` with the reply object as its code (`0` for none), so no
 `some` cell is built for it. -/
-@[inline] def dualReceiveRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+@[inline] def endpointReceiveRefusalW? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyCode : UInt64) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
   match st.getEndpoint? endpointId with
@@ -404,24 +404,24 @@ set_option compiler.extract_closed false in
               | none => if replyStashValidCode st replyCode then none else some .replyCapInvalid
   | none => some (if (st.getObject? endpointId).isSome then .invalidCapability 0 else .objectNotFound)
 
-theorem dualReceiveRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+theorem endpointReceiveRefusalW?_eq (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyCode : UInt64) (st : SystemState) (unbound : Bool) :
-    dualReceiveRefusalW? endpointId receiver replyCode st unbound =
-      dualReceiveRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
-  unfold dualReceiveRefusalW? dualReceiveRefusal?
+    endpointReceiveRefusalW? endpointId receiver replyCode st unbound =
+      endpointReceiveRefusal? endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) st unbound := by
+  unfold endpointReceiveRefusalW? endpointReceiveRefusal?
   rw [replyStashValidCode_eq]
   by_cases h : replyCode = 0
   · simp [h]
   · simp [h, SeLe4n.ReplyId.ofLinkCode]
 
-/-- **The per-core receive refuses exactly as `dualReceiveRefusal?` reads**, on
+/-- **The per-core receive refuses exactly as `endpointReceiveRefusal?` reads**, on
 any state. -/
-theorem endpointReceiveDualOnCore_refusal (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_refusal (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (c : CoreId)
     (st : SystemState) :
-    refusalOf (endpointReceiveDualOnCore endpointId receiver replyId c st).2 =
-      dualReceiveRefusal? endpointId receiver replyId st := by
-  unfold endpointReceiveDualOnCore dualReceiveRefusal?
+    refusalOf (endpointReceiveOnCore endpointId receiver replyId c st).2 =
+      endpointReceiveRefusal? endpointId receiver replyId st := by
+  unfold endpointReceiveOnCore endpointReceiveRefusal?
   cases hE : st.getEndpoint? endpointId with
   | none => dsimp only; split <;> rfl
   | some ep =>

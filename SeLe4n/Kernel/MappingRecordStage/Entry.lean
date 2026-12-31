@@ -406,10 +406,10 @@ theorem recordErrorOverflow_pageStep (s : SystemState) (t : SeLe4n.ThreadId) (k 
 register write, which keeps the premises), then the checked entry, a
 capability-fault delivery, or a refusal record. -/
 theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)
     (hH : H → retypePagePremises st)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     MappingStage H st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
@@ -419,11 +419,11 @@ theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} 
   split at h
   · cases h; exact MappingStage.refl _
   have hW : MappingStage H st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact updateTcb_mappingStage _ _ _
   have P1 : MappingArmPremises
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact P.updateTcb _ _
   -- the refusal's reported state: the spill, or its busy reply's holder
@@ -433,7 +433,7 @@ theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} 
       ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
       (.of_objects_eq (SystemState.popEntryReport_objects s) rfl)
   have hC : MappingStage H st (cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
     (hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)).trans (hPop _)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
       MappingStage H s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
@@ -483,9 +483,9 @@ theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} 
 /-- **The ABI dispatch keeps the mappings recorded**, the page invariant asked
 of none of it. -/
 theorem syscallDispatchFromAbi_mappingStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (P : MappingArmPremises st)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     MappingStage False st st' :=
   syscallDispatchFromAbi_mappingStage_of_premises P False.elim h
@@ -530,11 +530,11 @@ theorem dropReturnedContextCaller_mappingStage (returnable : Bool)
 caller's return staging, the scheduling point's drop, the local scheduling point, the residency settlement
 and the ledger drains. -/
 theorem syscallDispatchCrossCoreStep_mappingStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (P : MappingArmPremises st) :
-    MappingStage False st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    MappingStage False st (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   exact (syscallDispatchFromAbi_mappingStage P hD).trans
@@ -608,11 +608,11 @@ drain of a state the ABI dispatch, the return staging, the scheduling point and
 the activation reach as a stage, the page invariant carried from the retype's
 page premises of the state it starts from. -/
 theorem syscallDispatchCrossCoreStep_mappingStage_of_premises {ctx : LabelingContext}
-    {e : CoreId} {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {e : CoreId} {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (P : MappingArmPremises st) (hH : H → retypePagePremises st) :
-    ∃ s, (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    ∃ s, (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 = Architecture.clearPhysicalWrites s ∧ MappingStage H st s := by
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   exact ⟨_, rfl, (syscallDispatchFromAbi_mappingStage_of_premises P hH hD).trans
@@ -653,7 +653,7 @@ theorem syscallDispatchEntryState_mappingStage_of_premises (ctx : LabelingContex
       (Architecture.IpcBufferRead.syncUserWords_objects _ _ _)
       (by unfold Architecture.IpcBufferRead.syncUserWords; split <;> rfl)
   obtain ⟨s, hE, hSt⟩ := syscallDispatchCrossCoreStep_mappingStage_of_premises
-    (ctx := ctx) (e := e) (syscallId := trapped.syscallId) (x0 := trapped.x0)
+    (ctx := ctx) (e := e) (syscallNum := trapped.syscallNum) (x0 := trapped.x0)
     (x1 := trapped.x1) (x2 := trapped.x2) (x3 := trapped.x3) (x4 := trapped.x4)
     (x5 := trapped.x5) (x6 := trapped.x6) (elr := trapped.pc) (spsr := trapped.pstate)
     (spEl0 := trapped.sp) (x30 := trapped.x30) P1 hH1
@@ -662,7 +662,7 @@ theorem syscallDispatchEntryState_mappingStage_of_premises (ctx : LabelingContex
       (by unfold Architecture.IpcBufferRead.clearUserWords Architecture.IpcBufferRead.syncUserWords
           exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
       (by unfold Architecture.IpcBufferRead.clearUserWords Architecture.IpcBufferRead.syncUserWords; rfl)))⟩
-  show Architecture.IpcBufferRead.clearUserWords (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  show Architecture.IpcBufferRead.clearUserWords (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30 _).2 = _
   rw [hE]; rfl

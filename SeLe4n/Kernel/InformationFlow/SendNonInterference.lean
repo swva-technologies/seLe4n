@@ -30,12 +30,12 @@ open SeLe4n.Kernel.Concurrency
 /-- **The per-core send is a kind-preserving write**: a rendezvous pops the
 receiver, completes its receive and wakes it; a block enqueues the sender,
 writes its state, removes it from the core and records its send capability. -/
-theorem endpointSendDualOnCore_kindPreservingWrite
+theorem endpointSendOnCore_kindPreservingWrite
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt) :
-    kindPreservingWrite st (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
-  unfold endpointSendDualOnCore
+    kindPreservingWrite st (endpointSendOnCore endpointId sender payload executingCore st).1 := by
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact kindPreservingWrite.refl st
   | some ep =>
@@ -85,14 +85,14 @@ section SendProjection
 
 variable {ctx : LabelingContext} {observer : IfObserver}
 
-/-- **The per-core send (`endpointSendDualOnCore`) is invisible** at a hidden
+/-- **The per-core send (`endpointSendOnCore`) is invisible** at a hidden
 sender the endpoint admitted (`hG`, the gate's label equation), under the
 endpoint queues' labels: the endpoint is hidden through its object coherence,
 and the receiver a rendezvous pops (with its successor) and the send queue's
 tail carry the endpoint's label.  A rendezvous pops the receiver, completes its
 receive and wakes it; a block enqueues the sender, writes its state, removes it
 from the executing core and records its send capability. -/
-theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
+theorem endpointSendOnCore_preserves_projection {epId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {sgi : Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
@@ -101,7 +101,7 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
     (hQ : endpointQueueLabelsAgree ctx st)
     (hN : notificationLabelsAgree ctx st) (hRings : waitRingsConsistent st)
     (hObjInv : st.objects.invExt)
-    (h : endpointSendDualOnCore epId sender payload ec st = (st', .ok sgi)) :
+    (h : endpointSendOnCore epId sender payload ec st = (st', .ok sgi)) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hSO := hValid.coherenceImpliesObjectHigh observer sender hSenderHigh
   have hEpHigh : objectObservable ctx observer epId = false :=
@@ -112,7 +112,7 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
     fun t ht => threadHigh_of_labelEq (ht.trans hG.symm) hSenderHigh
   cases hEp : st.getEndpoint? epId with
   | none =>
-    unfold endpointSendDualOnCore at h
+    unfold endpointSendOnCore at h
     rw [hEp] at h
     dsimp only at h
     split at h <;> cases h
@@ -120,7 +120,7 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
     have hObj := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
     have hEnds := hQ epId _ hObj
     simp only [endpointQueueEntryLabelsAgree] at hEnds
-    unfold endpointSendDualOnCore at h
+    unfold endpointSendOnCore at h
     rw [hEp] at h
     dsimp only at h
     cases hHead : ep.recvHead with
@@ -193,13 +193,13 @@ theorem endpointSendDualOnCore_preserves_projection {epId : SeLe4n.ObjId}
                 hEpHigh hRO hNb hObjInv hPop]
 
 /-- **The per-core send with its capability transfer
-(`endpointSendDualWithCapsOnCore`) is invisible**, and keeps the object table
-well formed: the send (`endpointSendDualOnCore_preserves_projection`), then, on
+(`endpointSendWithCapsOnCore`) is invisible**, and keeps the object table
+well formed: the send (`endpointSendOnCore_preserves_projection`), then, on
 a rendezvous that transfers, `receiveTransferCaps_preserves_projection` at the
 state the send leaves, whose CNodes are the pre-state's (the send is a
 kind-preserving write).  The transfer's CNodes are taken hidden
 (`capTransferHidden`, the hidden-target kind the authority policy derives). -/
-theorem endpointSendDualWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId}
+theorem endpointSendWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {r : CapTransferSummary × Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
@@ -211,19 +211,19 @@ theorem endpointSendDualWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId
       (sendCapRequest st epId sender payload)
       (((st.getEndpoint? epId).bind (·.recvHead)).bind (receiverCapTarget? st)) s)
     (hObjInv : st.objects.invExt)
-    (h : endpointSendDualWithCapsOnCore epId sender payload ec st = (st', .ok r)) :
+    (h : endpointSendWithCapsOnCore epId sender payload ec st = (st', .ok r)) :
     projectState ctx observer st' = projectState ctx observer st ∧ st'.objects.invExt := by
-  unfold endpointSendDualWithCapsOnCore at h
+  unfold endpointSendWithCapsOnCore at h
   dsimp only at h
   have hK := CNodeSlotsKept.of_kindPreservingWrite
-    (endpointSendDualOnCore_kindPreservingWrite epId sender payload ec st hObjInv)
-  have hInv1 := endpointSendDualOnCore_preserves_objects_invExt epId sender payload ec st hObjInv
-  generalize hC : endpointSendDualOnCore epId sender payload ec st = c at h hK hInv1
+    (endpointSendOnCore_kindPreservingWrite epId sender payload ec st hObjInv)
+  have hInv1 := endpointSendOnCore_preserves_objects_invExt epId sender payload ec st hObjInv
+  generalize hC : endpointSendOnCore epId sender payload ec st = c at h hK hInv1
   obtain ⟨s1, res⟩ := c
   cases res with
   | error e => cases h
   | ok sgi =>
-    have hP1 := endpointSendDualOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hObjInv hC
+    have hP1 := endpointSendOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hObjInv hC
     dsimp only at h hK hInv1
     split at h
     · cases h; exact ⟨hP1, hInv1⟩
@@ -239,7 +239,7 @@ theorem endpointSendDualWithCapsOnCore_preserves_projection {epId : SeLe4n.ObjId
 /-- **The checked cross-core send (`endpointSendCrossCoreDispatchChecked`) is
 invisible** at a hidden sender: the gate admits only an endpoint carrying the
 sender's label (two-way), and the admitted send is
-`endpointSendDualWithCapsOnCore_preserves_projection`. -/
+`endpointSendWithCapsOnCore_preserves_projection`. -/
 theorem endpointSendCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload} {ec : CoreId}
     {st st' : SystemState} {r : CapTransferSummary × Option (CoreId × SgiKind)}
@@ -258,7 +258,7 @@ theorem endpointSendCrossCoreDispatchChecked_preserves_projection {epId : SeLe4n
   · rename_i hGate
     have hG : ctx.threadLabelOf sender = ctx.endpointLabelOf epId :=
       (twoWayLabelGate_iff_eq _ _).mp (endpointFlowGate_implies_twoWay ctx epId _ _ hGate)
-    exact endpointSendDualWithCapsOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hTransfer
+    exact endpointSendWithCapsOnCore_preserves_projection hValid hSenderHigh hG hQ hN hRings hTransfer
       hObjInv h
   · cases h
 

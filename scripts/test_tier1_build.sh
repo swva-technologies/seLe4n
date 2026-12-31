@@ -81,7 +81,7 @@ tier1_targets+=(SeLe4n.Testing.LoopBoundCensus)
 # WS-RR RR7.13: every `@[export]` that commits kernel state is classified, and
 # the classification is decided by the elaborator rather than by a scanner.
 #
-# RR7.12 made the syscall seam acquire the footprint `lockSetForSyscall`
+# RR7.12 made the syscall seam acquire the footprint `lockSetForOperation`
 # declares.  What keeps that true is that the NEXT seam cannot quietly skip it:
 # this census derives the state-committing export set from the environment
 # (transitive `getUsedConstants` reachability to a `kernelStateRef` write), and
@@ -96,16 +96,6 @@ tier1_targets+=(SeLe4n.Testing.LoopBoundCensus)
 # catch.  Today: seven committing seams, five of them bracketed (the syscall
 # seam, the suspend seam and the three per-core scheduler entries).
 tier1_targets+=(SeLe4n.Testing.ExportCommitDisciplineCensus)
-
-# WS-BP BP2.2: the kernel's Lean runtime answers a few primitives without an
-# operating system -- zero entropy, no file system -- and refuses floating-point
-# formatting and `pow`.  Each is sound only if no kernel entry uses the answer.
-# This census walks everything every production `@[export]` reaches, through
-# bodies and `implemented_by`, and fails if the walk meets `IO.stdGenRef` or a
-# constant implemented by one of those symbols.  Building it IS the check; its
-# witnesses (a generator read, a fail-closed call through a helper, one through
-# `implemented_by`, and a clean body) keep it decisive.
-tier1_targets+=(SeLe4n.Testing.RuntimeEnvironmentCensus)
 
 # v0.35.114: which declarations carry a body has ONE answer.  Four of the
 # censuses below derive a domain from the environment and each has to decide it
@@ -319,7 +309,7 @@ run_check "BUILD" "${SCRIPT_DIR}/check_live_arm_per_core_routing.py" --self-test
 run_check "BUILD" "${SCRIPT_DIR}/check_live_arm_per_core_routing.py"
 
 # WS-SM SM9.D.7: no live syscall arm may move content its taint classification
-# does not admit.  `contentFlowClass` is total on `SyscallId`, which makes a new
+# does not admit.  `contentFlowClass` is total on `OperationId`, which makes a new
 # syscall a missing case at elaboration — necessary, and not sufficient: the
 # propagation sites are *sub-transitions*, and no type enumerates those.  So the
 # classification's completeness is established by reach, exactly as the

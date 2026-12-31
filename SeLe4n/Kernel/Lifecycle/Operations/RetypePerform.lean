@@ -716,7 +716,7 @@ def untypedRetypePerformCode (srcCnode : SeLe4n.ObjId) (srcSlot : SeLe4n.Slot)
       match st.getUntyped? untypedId with
       | some ut =>
         cspaceDstAdmitted dst st &&
-        untypedStageAdmittedW st src.cnode src.slot (lifecycleRetypeAuthority utCap untypedId)
+        untypedStageAdmittedW st src.cnode src.slot (untypedRetypeAuthority utCap untypedId)
           utCap.freeIndexWord untypedId childId (CarveRequest.objectTypeW k)
           (CarveRequest.sizeFitsW k n) (CarveRequest.sizeWordW k n) ut
       | none => false
