@@ -70,7 +70,7 @@ inductive CapType where
 
 /-- The operations a label selects on an object of kind `k` (seL4's per-object
 `decode*Invocation`). -/
-def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
+noncomputable def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
   | .cnode => sid == .cspaceMint || sid == .cspaceCopy || sid == .cspaceMove ||
       sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap ||
       -- WS-SX SX77.2: the slot query, a seLe4n extension, on the CNode
@@ -113,7 +113,7 @@ def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
 /-- The object kind each labelled operation invokes, by capability type: the
 operation a label names is selected only on a capability of the type it takes
 (seL4's per-object `decode*Invocation`). -/
-def labelledOperationTakes (sid : OperationId) : CapType → Bool
+noncomputable def labelledOperationTakes (sid : OperationId) : CapType → Bool
   | .object (some k) => kindTakesLabel sid k
   | .object none => true
   | .replyCap => false
@@ -138,7 +138,7 @@ receiver reads; a reply
 capability is replied through; a failed lookup and an empty slot select
 `base`, whose gate refuses them; every other type is decoded
 by the label. -/
-@[inline] def invocationOperation (base : OperationId) (ty : Option CapType) (label : Nat) :
+noncomputable def invocationOperation (base : OperationId) (ty : Option CapType) (label : Nat) :
     Option OperationId :=
   match ty with
   | none => some base
@@ -184,7 +184,7 @@ compound syscalls select their receive phase here; their invoking phase is
 a `ReplyRecv` whose reply register names a reply capability (or none the
 lookup finds) and whose capability register names an endpoint, which is the
 model's fused reply-receive. -/
-@[inline] def Syscall.selectOperation (sys : Syscall) (ty : Option CapType) (label : Nat) :
+noncomputable def Syscall.selectOperation (sys : Syscall) (ty : Option CapType) (label : Nat) :
     Option OperationId :=
   match sys with
   | .yield => some .yield
@@ -249,7 +249,7 @@ set_option compiler.extract_closed false in
 the type of the capability `x0` names, and the label `x1` carries.  `none`
 when `x7` names none of the eleven syscalls or the label names no operation of
 the capability's type. -/
-@[inline] def selectedOperation (st : SystemState) (tcb : TCB)
+noncomputable def selectedOperation (st : SystemState) (tcb : TCB)
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Option OperationId :=
   match Syscall.ofWord? (SeLe4n.readRegWord regs layout.syscallNumReg) with
   | none => none
@@ -265,7 +265,7 @@ the decode branch on (`OperationId.toNat`); `OperationId.encodingBound`, which n
 no operation, when nothing is selected, so the decode refuses the call
 `invalidSyscallNumber`, as seL4's `decodeInvocation` refuses a label its
 object does not take (`seL4_IllegalOperation`). -/
-@[inline] def selectedOperationCode (st : SystemState) (tcb : TCB)
+noncomputable def selectedOperationCode (st : SystemState) (tcb : TCB)
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Nat :=
   match selectedOperation st tcb layout regs with
   | some op => op.toNat
@@ -298,18 +298,6 @@ code, `OperationId.encodingBound` when it selects none. -/
 noncomputable def selectionCode (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
   match sys.selectOperation ty label with
   | some op => op.toNat
-  | none => OperationId.encodingBound
-
-/-- The code a label selects on a capability of type `t`. -/
-noncomputable def labelCode (t : CapType) (label : Nat) : Nat :=
-  match OperationId.ofLabel? label with
-  | some op => if labelledOperationTakes op t then op.toNat else OperationId.encodingBound
-  | none => OperationId.encodingBound
-
-/-- The code a label selects on an object of kind `k`. -/
-noncomputable def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
-  match OperationId.ofLabel? label with
-  | some op => if kindTakesLabel op k then op.toNat else OperationId.encodingBound
   | none => OperationId.encodingBound
 
 /-- **The code a label names, read straight off the label**: `ofLabel?`'s
@@ -383,12 +371,11 @@ theorem labelOperationCode_eq (label : Nat) :
     have hl := OperationId.label?_ofLabel? h
     cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> rfl
 
-/-- **`labelCodeOfKind` as compiled**: seL4's per-object `decode*Invocation`
-switch, the kind first and then the label, each arm a jump on the label alone
-(`labelCodeOfKind_eq_direct`).  The global form reads the label through
-`OperationId.ofLabel?`, an `Option` cell, and then tests the kind; this one
-reads no memory but the jump table. -/
-def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
+/-- **The code a label selects on an object of kind `k`**: seL4's per-object
+`decode*Invocation` switch, the kind first and then the label, each a jump
+table.  The one decode the kernel runs; `labelCodeOfKind_eq` proves it against
+the meaning `OperationId.ofLabel?` gives the label. -/
+def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
   match k with
   | .tcb =>
     match label with
@@ -453,24 +440,28 @@ def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
     | _ => OperationId.encodingBound
   | .endpoint | .notification | .reply | .asidPool => OperationId.encodingBound
 
-@[csimp] theorem labelCodeOfKind_eq_direct : @labelCodeOfKind = @labelCodeOfKindDirect := by
-  funext k label
-  unfold labelCodeOfKind
+/-- The kind's table is the label's meaning: the operation `ofLabel?` names,
+where the kind takes it (`kindTakesLabel`). -/
+theorem labelCodeOfKind_eq (k : KernelObjectType) (label : Nat) :
+    labelCodeOfKind k label =
+      match OperationId.ofLabel? label with
+      | some op => if kindTakesLabel op k then op.toNat else OperationId.encodingBound
+      | none => OperationId.encodingBound := by
   cases h : OperationId.ofLabel? label with
   | none =>
-    unfold labelCodeOfKindDirect
+    unfold labelCodeOfKind
     cases k <;> simp only <;>
       (split <;> first | rfl | (exfalso; simp_all [OperationId.ofLabel?]))
   | some op =>
     have hl := OperationId.label?_ofLabel? h
     cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> cases k <;> rfl
 
-/-- **`labelCode` as compiled**, the capability's type first and then the label
-(`labelCode_eq_direct`); an object capability whose object is gone takes every
-label, as `labelledOperationTakes` says. -/
-def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
+/-- **The code a label selects on a capability of type `t`**, the type first
+and then the label (`labelCode_eq`); an object capability whose object is gone
+takes every label, as `labelledOperationTakes` says. -/
+def labelCode (t : CapType) (label : Nat) : Nat :=
   match t with
-  | .object (some k) => labelCodeOfKindDirect k label
+  | .object (some k) => labelCodeOfKind k label
   | .object none => labelOperationCode label
   | .replyCap => OperationId.encodingBound
   | .auditTrail =>
@@ -503,23 +494,25 @@ def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
     | 54 => OperationId.asidPoolAssign.toNat
     | _ => OperationId.encodingBound
 
-@[csimp] theorem labelCode_eq_direct : @labelCode = @labelCodeDirect := by
-  funext t label
+/-- The type's table is the label's meaning: the operation `ofLabel?` names,
+where the type takes it (`labelledOperationTakes`). -/
+theorem labelCode_eq (t : CapType) (label : Nat) :
+    labelCode t label =
+      match OperationId.ofLabel? label with
+      | some op => if labelledOperationTakes op t then op.toNat else OperationId.encodingBound
+      | none => OperationId.encodingBound := by
   cases t with
   | object k =>
     cases k with
-    | some k =>
-      show labelCodeOfKind k label = _
-      rw [labelCodeOfKind_eq_direct]; rfl
+    | some k => exact labelCodeOfKind_eq k label
     | none =>
-      unfold labelCode labelCodeDirect
+      show labelOperationCode label = _
       rw [labelOperationCode_eq]
       cases OperationId.ofLabel? label <;> rfl
   | _ =>
-    unfold labelCode
     cases h : OperationId.ofLabel? label with
     | none =>
-      unfold labelCodeDirect
+      unfold labelCode
       try simp only
       all_goals first | rfl | (split <;> first | rfl | (exfalso; simp_all [OperationId.ofLabel?]))
     | some op =>
@@ -555,7 +548,8 @@ theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat)
       | some op => op.toNat
       | none => OperationId.encodingBound := by
     intro base
-    unfold invocationCode invocationOperation labelCode
+    unfold invocationCode invocationOperation
+    simp only [labelCode_eq]
     split <;> try rfl
     split <;> try rfl
     split <;> rfl
@@ -626,14 +620,14 @@ noncomputable def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord c
 theorem selectionCodeImpl_congr_label (sys : Syscall) (ty : Option CapType) {a b : Nat}
     (h : OperationId.ofLabel? a = OperationId.ofLabel? b) :
     selectionCodeImpl sys ty a = selectionCodeImpl sys ty b := by
-  unfold selectionCodeImpl invocationCode labelCode
-  cases sys <;> simp only [h]
+  unfold selectionCodeImpl invocationCode
+  cases sys <;> simp only [labelCode_eq, h]
 
 theorem selectionCodeOfKind_congr_label (sys : Syscall) (k : KernelObjectType) {a b : Nat}
     (h : OperationId.ofLabel? a = OperationId.ofLabel? b) :
     selectionCodeOfKind sys k a = selectionCodeOfKind sys k b := by
-  unfold selectionCodeOfKind invocationCodeOfKind labelCodeOfKind
-  cases sys <;> simp only [h]
+  unfold selectionCodeOfKind invocationCodeOfKind
+  cases sys <;> simp only [labelCodeOfKind_eq, h]
 
 /-- `operationCodeOfWords` with the label read through `labelOfWordSmall`, so
 no full-width word becomes a `Nat` (`operationCodeOfWords_eq_impl`). -/
