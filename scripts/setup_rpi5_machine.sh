@@ -59,8 +59,9 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 # The binary is written last, after the build passed, so its presence means a
-# finished build at this pin.
-if [[ -x "${MACHINE_BIN}" ]]; then
+# finished build at this pin; an install made before the plugin header was kept
+# (WS-PF PF1) lacks it, and is rebuilt rather than accepted.
+if [[ -x "${MACHINE_BIN}" && -f "${MACHINE_ROOT}/qemu-plugin.h" ]]; then
     echo "${MACHINE_BIN}"
     exit 0
 fi

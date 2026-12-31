@@ -28682,6 +28682,9 @@ fn dispatch_round_trip_at(
 ) -> (Dispatched, Option<u64>, Option<u64>, Resumed) {
     let (mut outcome, before, mut after, mut resumed) = dispatch_round_trip_once(trip, pc);
     let mut calls = 1u64;
+    // A restarted retype's cost is every call's: the resets as well as the
+    // carve that finishes it (WS-PF PF1).
+    let mut instructions = LAST_DISPATCH_CYCLES.load(Ordering::Relaxed);
     while trip.syscall == UNTYPED_RETYPE
         && matches!(outcome, Dispatched::Restarted)
         && calls < RETYPE_RESET_CALLS
@@ -28691,7 +28694,9 @@ fn dispatch_round_trip_at(
         after = if after.is_some() { last } else { None };
         resumed = restored;
         calls += 1;
+        instructions = instructions.wrapping_add(LAST_DISPATCH_CYCLES.load(Ordering::Relaxed));
     }
+    LAST_DISPATCH_CYCLES.store(instructions, Ordering::Relaxed);
     LAST_ROUND_TRIP_CALLS.store(calls, Ordering::Relaxed);
     (outcome, before, after, resumed)
 }
@@ -28709,7 +28714,7 @@ static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic
 const RETYPE_RESET_CALLS: u64 = 1 << 16;
 
 /// The cycles of the last `dispatch_svc` call [`dispatch_round_trip_once`]
-/// made, read off the PE's cycle counter (`PMCCNTR_EL0`) on either side of the
+/// made (summed over a restarted retype's calls by [`dispatch_round_trip_at`]), read off the PE's cycle counter (`PMCCNTR_EL0`) on either side of the
 /// call with interrupts masked.  Under QEMU's `-icount shift=0` the counter
 /// advances one per instruction retired by any PE; the cost gate's plugin
 /// (`scripts/qemu_plugin_vcpu_instructions.c`) replaces each reading with this

@@ -22,7 +22,12 @@ the median of every steady-state round trip.  This check fails when:
   file has not locked in: run with `--update`, which only lowers);
 - a named scenario was not measured, or a routed line carries no count;
 - with `--base REV`, a ceiling is higher than at REV and its entry carries no
-  `raised` reason (raising a ceiling is a deliberate, explained edit).
+  `raised` reason (raising a ceiling is a deliberate, explained edit), or an
+  entry at REV is gone and the board's `removed` list gives no reason for it
+  (entries are matched by their `operation` name, which therefore stays fixed);
+- two entries share one `operation` name.
+
+A restarted retype's reading is the sum over every call of its round trip.
 
 seL4's figures for the same operations, measured with sel4bench on the same
 emulator under the same counter (the file's `sel4` block), print beside them.
@@ -116,9 +121,17 @@ def check(args: argparse.Namespace) -> int:
             else:
                 failures.append(f"{entry['operation']} ({scenario or 'all round trips'}): {reading} is below its ceiling {ceiling}: lower it (--update)")
         rows.append((entry["operation"], reading, ceiling, sel4.get(entry.get("sel4", ""), None)))
+    names = [e["operation"] for e in entries(board)]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        failures.append(f"{name}: two entries share this operation name")
     if args.base:
-        old = {e["operation"]: e["ceiling"]
-               for e in entries(base_budget(args.base)["boards"].get(args.board, {"operations": [], "median": {"operation": "median", "ceiling": 1 << 62}}))}
+        base_board = base_budget(args.base)["boards"].get(args.board)
+        old = {} if base_board is None else {e["operation"]: e["ceiling"] for e in entries(base_board)}
+        removed = {r["operation"] for r in board.get("removed", []) if str(r.get("reason", "")).strip()}
+        # An entry is the same entry under the same name: a renamed or deleted
+        # one drops its ceiling, so it needs a reason in the board's 'removed'.
+        for name in sorted(set(old) - set(names) - removed):
+            failures.append(f"{name}: in the budget at {args.base} but not here, with no reason in 'removed'")
         for entry in entries(board):
             before = old.get(entry["operation"])
             if before is not None and entry["ceiling"] > before and not str(entry.get("raised", "")).strip():
