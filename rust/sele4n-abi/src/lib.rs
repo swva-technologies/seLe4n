@@ -51,6 +51,7 @@ extern crate std;
 pub mod args;
 pub mod decode;
 pub mod encode;
+pub mod exit;
 pub mod ipc_buffer;
 pub mod message_info;
 pub mod trap;

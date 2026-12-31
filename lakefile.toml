@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.25"
+version = "0.38.26"
 defaultTargets = ["sele4n"]
 
 # The AArch64 primitives' bodies (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`
@@ -581,6 +581,13 @@ root = "tests.VSpaceCapabilityBindingSuite"
 [[lean_exe]]
 name = "syscall_return_abi_suite"
 root = "tests.SyscallReturnAbiSuite"
+
+# WS-VZ VZ2: the hypervisor interface (types only) rendered as one table that
+# must equal tests/fixtures/hypervisor_interface.expected, which the Rust
+# mirror's test (rust/sele4n-abi/tests/hypervisor_interface.rs) reads too.
+[[lean_exe]]
+name = "hypervisor_interface_suite"
+root = "tests.HypervisorInterfaceSuite"
 
 # WS-SM SM8.A: per-core observable state suite — the SMP information-flow
 # observer `(core, label)` and the state it observes.  Runs a four-thread /

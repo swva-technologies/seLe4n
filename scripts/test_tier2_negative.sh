@@ -117,6 +117,10 @@ run_check_with_timeout "TRACE" lake exe syscall_dispatch_suite
 # See `tests/SyscallReturnAbiSuite.lean`.
 run_check_with_timeout "TRACE" lake exe syscall_return_abi_suite
 
+# WS-VZ VZ2: the hypervisor interface's table, held to the fixture the Rust
+# mirror reads (see `tests/HypervisorInterfaceSuite.lean`).
+run_check_with_timeout "TRACE" lake exe hypervisor_interface_suite
+
 # WS-BP BP2.2: the kernel's Rust Lean runtime is held to upstream's by a shared
 # fixture.  This suite runs on upstream's runtime and checks every line of
 # `tests/fixtures/lean_runtime_conformance.expected` is what upstream computes;

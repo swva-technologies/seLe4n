@@ -637,6 +637,16 @@ lock.
 
 #### 6.1 The interface, and how it compares with seL4's
 
+The interface is the units `SeLe4n/Kernel/Hypervisor/Interface/` (VZ2.1,
+VZ2.4) and `SeLe4n/Kernel/Hypervisor/ExitMessage/` (VZ2.2), mirrored by
+`rust/sele4n-types/src/hypervisor.rs` and `rust/sele4n-abi/src/exit.rs`, the
+two held to one table, `tests/fixtures/hypervisor_interface.expected`. Until
+the object kinds join the kernel's types, the theorems hold the numbering
+apart: no label is one `OperationId.label?` answers
+(`HypervisorOp.label_ne_operationLabel`), and every tag is past
+`KernelObjectType`'s and `CapTarget`'s. The conformance table records every
+label below as seLe4n's own (`hypervisorLabelRows`).
+
 seL4's nearest is its aarch64 interface with `CONFIG_ARM_HYPERVISOR_SUPPORT`
 (the VCPU invocations, a VSpace whose root is a stage-2 table, the fault tags
 7 to 9) and, for device spaces, its SMMUv2 interface (`CONFIG_ARM_SMMU`).

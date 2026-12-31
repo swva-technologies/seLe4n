@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.25` (`lakefile.toml`) |
+| **Package version** | `0.38.26` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -1662,9 +1662,22 @@ internal; nothing a thread writes names one.
     The compiled frame decode asks the operation code before it builds the
     message info, so a label that selects no operation allocates nothing
     either; the message info's refusal still answers first.
+  - The compiled selection decodes a label per capability type, as seL4's
+    `decode*Invocation` does: the type, then the label, each a jump table
+    (`labelCodeOfKind`, `labelCode`). It is the kernel's only label decode.
+    `OperationId.ofLabel?` and `labelledOperationTakes` say what each label
+    means; they are specification only, and `labelCodeOfKind_eq` and
+    `labelCode_eq` prove the tables against them.
   - The untyped reset is retired, and its code 37 is reserved beside 8 and 34
     (`OperationId.retiredNumbers`). A retype through a capability with no
     derivation child resets the untyped (§8.6).
+  - Labels 67 to 90 and 93 to 97 are the hypervisor's (WS-VZ VZ2,
+    v0.38.26): the interface `HypervisorOp`
+    (`SeLe4n/Kernel/Hypervisor/Interface/`), with its exit message
+    (`SeLe4n/Kernel/Hypervisor/ExitMessage/`, tags 10 to 15), is types and
+    theorems only. No syscall selects any of them yet, so each is
+    refused as above (`hypervisorLabelRows_agree`). The plan's §6.1 compares
+    them with seL4's VCPU and SMMU invocations.
 - **The answer.** Only a Call is answered with an error frame. Any other
   refused syscall resumes with the registers it trapped with
   (`SyscallOutcome.resumes`). The HAL's `SvcOutcome::Resumed` restores them.

@@ -673,7 +673,7 @@ instruction-count timing pairs (AS3, AS4), flow gates derived from footprints
 hardware litmus tests on the Pi 5 (AS8). Plan:
 [`BELOW_THE_PROOFS_ASSURANCE_PLAN.md`](../planning/BELOW_THE_PROOFS_ASSURANCE_PLAN.md).
 
-### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
+### WS-VZ Hypervisor support, the kernel side of Odo — IN PROGRESS (registered v0.37.77; VZ1.1 landed v0.37.195; VZ3.1 v0.38.3; VZ2, the interface as types, v0.38.26; a track of its own beside WS-PK, WS-CB, WS-UR and WS-ET since the owner's card of 2026-12-29, replacing the end of the queue; VZ1 lands inside the hardware layer rewrite; placement in the plan's §4)
 
 Since `v0.38.18` the kernel stays at EL2 with the host extensions on a core that
 has them (VZ1.4, VZ1.6, VZ1.8; an EL1 entry or a core without them keeps the

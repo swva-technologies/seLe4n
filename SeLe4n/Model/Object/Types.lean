@@ -2893,7 +2893,7 @@ noncomputable def msgInfoWithLabel (sid : OperationId) (msgInfo : UInt64) : UInt
   | none => msgInfo
 
 /-- The operation an invocation label names, `label?`'s inverse. -/
-def ofLabel? : Nat → Option OperationId
+noncomputable def ofLabel? : Nat → Option OperationId
   | 1 => some .untypedRetype
   | 2 => some .tcbReadRegisters
   | 3 => some .tcbWriteRegisters

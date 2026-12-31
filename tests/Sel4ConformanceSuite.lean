@@ -50,6 +50,28 @@ def runLabelRows : IO Unit := do
     | .absent owner => IO.println s!"{tag}:   absent label {r.label} {r.name} (owner {owner})"
     | _ => pure ()
 
+/-- WS-VZ VZ2.3: every hypervisor label is seLe4n's own, past seL4's and the
+model's, and selects nothing until its phase dispatches it. -/
+def runHypervisorLabelRows : IO Unit := do
+  for r in hypervisorLabelRows do
+    expect s!"hypervisor label {r.label} {r.name}" (hypervisorLabelRowAgrees r)
+  expect "no seL4 hypervisor label is a row"
+    (sel4LabelRows.all (fun r => !sel4HypervisorLabelNames.contains r.name))
+
+/-- **The kernel's own label tables, run**: every invoking syscall on every
+capability type, at every label up to the first past the encoding's end
+(256), selects what the specification selects (`selectionCode`, run as a
+copy).  The table above reads the specification alone. -/
+def runLabelTables : IO Unit := do
+  for t in capTypesAll do
+    for sys in [Syscall.call, .send, .nbSend] do
+      let wrong := (List.range 257).filter fun l =>
+        selectionCodeImpl sys (some t) l != selectionCode sys (some t) l ||
+          (match t with
+            | .object (some k) => selectionCodeOfKind sys k l != selectionCode sys (some t) l
+            | _ => false)
+      expect s!"the label tables of {reprStr t} under {reprStr sys} (wrong: {wrong})" wrong.isEmpty
+
 /-- A frame whose registers x0–x8 hold distinct words, x7 the syscall's. -/
 def frameFor (sys : Syscall) : RegisterFile :=
   (List.range 9).foldl (fun rf i =>
@@ -507,6 +529,8 @@ end SeLe4n.Testing.Sel4ConformanceSuite
 def main : IO Unit := do
   IO.println "=== Sel4ConformanceSuite (WS-SX SX8.1) ==="
   SeLe4n.Testing.Sel4ConformanceSuite.runLabelRows
+  SeLe4n.Testing.Sel4ConformanceSuite.runHypervisorLabelRows
+  SeLe4n.Testing.Sel4ConformanceSuite.runLabelTables
   SeLe4n.Testing.Sel4ConformanceSuite.runSyscallRows
   SeLe4n.Testing.Sel4ConformanceSuite.runRightRows
   SeLe4n.Testing.Sel4ConformanceSuite.runErrors

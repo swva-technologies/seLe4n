@@ -11,6 +11,8 @@
 //!   (plus the `UnknownKernelError` sentinel at 255)
 //! - **`AccessRight` / `AccessRights`**: Capability rights with bitmask operations
 //! - **`OperationId`**: 34-variant syscall identifier enum
+//! - **`hypervisor`**: the hypervisor interface's operations, object tags,
+//!   capability targets, VCPU registers and capacities (WS-VZ VZ2; types only)
 //!
 //! # Safety
 //!
@@ -42,6 +44,7 @@
 extern crate std;
 
 pub mod error;
+pub mod hypervisor;
 pub mod identifiers;
 pub mod rights;
 pub mod syscall;
