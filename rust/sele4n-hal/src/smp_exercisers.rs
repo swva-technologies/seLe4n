@@ -2285,6 +2285,10 @@ const fn kernel_step(name: &'static str, syscall: u64) -> RoundTrip {
 const REFILL_BUDGET: u64 = 1;
 #[cfg(feature = "hw_target")]
 const REFILL_PERIOD: u64 = 2;
+/// The root task's timeslice: the budget and period of the round-robin
+/// context the boot binds it to (`SchedulerState.configDefaultTimeSlice`).
+#[cfg(feature = "hw_target")]
+const ROOT_TIMESLICE: u64 = 5;
 /// The declassification and audit calls (WS-ZA ZA5.13), by `OperationId`.
 #[cfg(feature = "hw_target")]
 const DECLASSIFY: u64 = 30;
@@ -2732,6 +2736,11 @@ const PAGE_TABLE_SLOTS: [u64; 3] = [14, 15, COPY_SLOT];
 /// sixteen no other object or scenario uses.
 #[cfg(feature = "hw_target")]
 const SCHED_CONTEXT_SLOT: u64 = 0;
+/// The root task's own scheduling context's slot (`Exerciser.rootTaskSchedContextSlot`,
+/// seL4-MCS's `seL4_CapInitThreadSC`, WS-SX SX60.1): the context the boot binds
+/// the root task to, configured round robin with the boot's timeslice.
+#[cfg(feature = "hw_target")]
+const ROOT_SCHED_CONTEXT_SLOT: u64 = 31;
 /// The slot of core 0's scheduling-control capability
 /// (`Exerciser.schedControlSlotBase`, WS-ZA ZA6.4): the authority every configure
 /// round trip invokes, the context it configures named at MR0.
@@ -2823,6 +2832,8 @@ const CNODE_CAP: u64 = cap_address(CNODE_SLOT);
 const SCHED_CONTEXT_CAP: u64 = cap_address(SCHED_CONTEXT_SLOT);
 #[cfg(feature = "hw_target")]
 const SCHED_CONTROL_CAP: u64 = cap_address(SCHED_CONTROL_SLOT);
+#[cfg(feature = "hw_target")]
+const ROOT_SCHED_CONTEXT_CAP: u64 = cap_address(ROOT_SCHED_CONTEXT_SLOT);
 #[cfg(feature = "hw_target")]
 const IRQ_CONTROL_CAP: u64 = cap_address(IRQ_CONTROL_SLOT);
 #[cfg(feature = "hw_target")]
@@ -5542,30 +5553,23 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             FRAME_CAP,
             ROOT_IPC_BUFFER,
         ),
-        // WS-ZA ZA6.2: a tick that drains a due refill.  The context is
-        // configured to a one-tick budget every two ticks and bound to the
-        // root task, which yields: the forfeit spends the budget and queues
-        // its refill two ticks on, the yield returns its frame to the root
-        // task (ready, but ineligible), and core 0 runs its idle thread.  The
-        // first tick finds nothing due; the second drains the refill, which
-        // makes the root task eligible again, and the tick's own decision
-        // (the flag the refill raised) switches back to it, which the unbind
-        // then runs as.  No real tick may come between the bind and the
-        // drain, so the timer is masked across them.
+        // WS-ZA ZA6.2: a tick that drains a due refill.  The root task's own
+        // context (WS-SX SX60.1, round robin since boot) is configured to a
+        // one-tick budget every two ticks, and the root task yields: the
+        // forfeit spends the budget and queues its refill two ticks on, the
+        // yield returns its frame to the root task (ready, but ineligible),
+        // and core 0 runs its idle thread.  The first tick finds nothing due;
+        // the second drains the refill, which makes the root task eligible
+        // again, and the tick's own decision (the flag the refill raised)
+        // switches back to it.  No real tick may come between the configure
+        // and the drain, so the timer is masked across them.
         kernel_step("mask-ticks", MASK_TICKS_STEP),
         configure(
             "refill-configure",
             FRAME_VADDR,
-            SCHED_CONTEXT_CAP,
+            ROOT_SCHED_CONTEXT_CAP,
             REFILL_BUDGET,
             REFILL_PERIOD,
-        ),
-        cap_argument(
-            "refill-bind-root",
-            SCHED_CONTEXT_BIND,
-            SCHED_CONTEXT_CAP,
-            ROOT_TCB_CAP,
-            FRAME_VADDR,
         ),
         RoundTrip {
             name: "refill-yield",
@@ -5594,28 +5598,16 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // drains it and switches back to the root task, as above.
         kernel_step("exhaust-tick", TIMER_TICK_STEP),
         kernel_step("exhaust-drain-tick", TIMER_TICK_STEP),
-        kernel_step("unmask-ticks", UNMASK_TICKS_STEP),
-        // seL4-MCS refuses SchedContext_Unbind of the current thread's own
-        // context (D18), so the root task's context is unbound by the partner:
-        // resumed, it runs while the root task waits on the notification, its
-        // unbind takes the context off the blocked root task, its signal wakes
-        // the root task, and its suspend of itself leaves the root task
-        // current again.
-        invocation("refill-resume-partner", TCB_RESUME, PARTNER_TCB_CAP, [0; 4]),
-        partner_step("refill-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
-        invocation(
-            "refill-unbind-root",
-            SCHED_CONTEXT_UNBIND,
-            SCHED_CONTEXT_CAP,
-            [0; 4],
+        // The root task's context back to round robin at the boot's
+        // timeslice, budget equal to period (`refill_new`, seL4's period 0).
+        configure(
+            "refill-root-round-robin",
+            FRAME_VADDR,
+            ROOT_SCHED_CONTEXT_CAP,
+            ROOT_TIMESLICE,
+            ROOT_TIMESLICE,
         ),
-        signal("refill-partner-wakes-root"),
-        self_suspend(invocation(
-            "refill-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        kernel_step("unmask-ticks", UNMASK_TICKS_STEP),
         configure(
             "sched-context-configure",
             FRAME_VADDR,
@@ -16461,33 +16453,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [CHAIN_TCB_SLOT, 0, 0, 0],
         ),
         // WS-SX SX28: a server bound to its own scheduling context taking a
-        // queued Call on the rendezvous arm.  The root task, bound to a carved
-        // context, receives the partner's Call (which lends nothing: the
-        // partner holds no context), the chain thread, bound to the image's
-        // context, queues a Call, and the root task's reply-receive answers the
-        // partner and takes the queued Call in place lending nothing, as
-        // seL4-MCS's `reply_push` lends only to a server holding no context
-        // (selector code 6, `performReplyRecvArmCallTakeDelivered` at no lend).
-        retype(
-            "untyped-retype-own-context-call-take-context",
-            UNTYPED_CAP,
-            [SCHED_CONTEXT_TYPE, CNODE_CAP, MINT_SLOT],
-            FRAME_VADDR,
-        ),
-        configure(
-            "own-context-call-take-configure",
-            FRAME_VADDR,
-            MINT_CAP,
-            SCHED_CONTEXT_BUDGET,
-            SCHED_CONTEXT_PERIOD,
-        ),
-        cap_argument(
-            "own-context-call-take-bind-root",
-            SCHED_CONTEXT_BIND,
-            MINT_CAP,
-            ROOT_TCB_CAP,
-            FRAME_VADDR,
-        ),
+        // queued Call on the rendezvous arm.  The root task, bound to its own
+        // context since boot (WS-SX SX60.1), receives the partner's Call
+        // (which lends nothing: the partner holds no context), the chain
+        // thread, bound to the image's context, queues a Call, and the root
+        // task's reply-receive answers the partner and takes the queued Call
+        // in place lending nothing, as seL4-MCS's `reply_push` lends only to a
+        // server holding no context (selector code 6,
+        // `performReplyRecvArmCallTakeDelivered` at no lend).
         retype(
             "untyped-retype-own-context-call-take-caller",
             UNTYPED_CAP,
@@ -16595,18 +16568,6 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             0,
             [0, 0],
             true,
-        ),
-        invocation(
-            "own-context-call-take-unbind-root",
-            SCHED_CONTEXT_UNBIND,
-            MINT_CAP,
-            [0; 4],
-        ),
-        invocation(
-            "own-context-call-take-context-delete",
-            CSPACE_DELETE,
-            CNODE_CAP,
-            [MINT_SLOT, 0, 0, 0],
         ),
         signal("own-context-call-take-caller-wakes-root-again"),
         self_suspend(invocation(
@@ -22051,6 +22012,17 @@ fn timeout_kernel_tick(name: &'static str, which: &str) -> bool {
     heap_allocations_kernel_entry(&entry, which) == Some(true)
 }
 
+/// The round-robin client's yield, measured: it returns to the client.
+#[cfg(feature = "hw_target")]
+const TIMEOUT_ROUND_ROBIN_YIELD: RoundTrip = partner_step(
+    "timeout-round-robin-yield-not-postponed",
+    YIELD,
+    0,
+    0,
+    [0, 0],
+    false,
+);
+
 /// **WS-SX SX69.1: a round-robin context's use-up raises no timeout fault**
 /// (seL4's `endTimeslice` faults only when the budget is not the whole
 /// period).  The client, with a timeout handler, runs on a context whose
@@ -22090,6 +22062,14 @@ fn timeout_round_robin_overrun(which: &str) -> bool {
             );
             return false;
         }
+    }
+    // The client's yield: its tail folds back into its head
+    // (`chargeBudget`'s round-robin branch) and it is appended to its run
+    // queue, alone at its priority, so it keeps the core and the teardown
+    // runs as it.  Charged as a sporadic context, the yield would postpone
+    // it to its refill and leave the core idle.
+    if heap_allocations_round_trip(&TIMEOUT_ROUND_ROBIN_YIELD, which) != Some(true) {
+        return false;
     }
     unmeasured_all(
         &TIMEOUT_TEARDOWN,
@@ -24077,9 +24057,11 @@ const fn unknown_syscall(name: &'static str) -> TrapTrip {
     }
 }
 
-/// An empty slot of the root CNode: its capability address is `2^63 + 31`.
+/// An empty slot of the root CNode: the empty-source slot, which no scenario
+/// leaves filled (slot 31 holds the root task's own scheduling context,
+/// [`ROOT_SCHED_CONTEXT_SLOT`]).
 #[cfg(feature = "hw_target")]
-const EMPTY_SLOT: u64 = 31;
+const EMPTY_SLOT: u64 = EMPTY_SOURCE_SLOT;
 /// An address that misses the root CNode's guard: the empty slot's index
 /// without the guard bit, so its lookup stops at the root with
 /// `seL4_GuardMismatch` (as `REPLY_CAP_SLOT` does for a reply capability).

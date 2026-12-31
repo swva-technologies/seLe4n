@@ -272,9 +272,10 @@ def schedControlSlotBase : Nat := 16
 def irqControlSlot : Nat := 20
 
 /-- **WS-SX SX60.1**: the root CNode slot of the root task's own scheduling
-    context (seL4-MCS's `seL4_CapInitThreadSC`): a slot no scenario names,
-    beside the ones it copies and carves into. -/
-def rootTaskSchedContextSlot : Nat := 14
+    context (seL4-MCS's `seL4_CapInitThreadSC`): the slot after the reply-stack
+    scenarios' three, below the root server's four.
+    `rust/sele4n-hal/src/smp_exercisers.rs` names it `ROOT_SCHED_CONTEXT_SLOT`. -/
+def rootTaskSchedContextSlot : Nat := 31
 
 /-- **WS-SX SX53.2 part 3**: the root CNode slot of the root task's capability
     to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), the slot after the
