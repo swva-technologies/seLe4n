@@ -136,11 +136,25 @@ def rpi5RamOrigin : Nat := 0x8_0000
     the boot map can describe as RAM and no byte beyond it. -/
 def rpi5LowRamGranule : Nat := 0x20_0000
 
+/-- **WS-UC UC10**: the granules a first-gigabyte extension needs past the
+    kernel's reserved extent when it is the last extension the boot maps: the
+    record table's reservation (`recordTableReserveBytes`, rounded down to
+    granules), and two granules more for the root server's pages, the region
+    map and a nonempty untyped (`rootServerFits_of_floor_size`). -/
+def rpi5LowRamFloorGranules : Nat := recordTableReserveBytes / rpi5LowRamGranule + 2
+
 /-- **WS-BP BP7.10**: the least first-gigabyte RAM top the deployment admits —
-    the kernel's reserved extent and one granule for the root task.  An account
-    that does not reach it does not have the RAM the image already occupies,
-    and is refused. -/
-def rpi5LowRamTopFloor : Nat := rpi5KernelReservedEnd + rpi5LowRamGranule
+    the kernel's reserved extent and the granules the root task's extension
+    needs (WS-UC UC10: the record table, the root server's pages, the region
+    map and a nonempty untyped, `rpi5LowRamFloorGranules`).  An account that
+    does not reach it does not have the RAM the image already occupies and the
+    boot reserves, and is refused. -/
+def rpi5LowRamTopFloor : Nat := rpi5KernelReservedEnd + rpi5LowRamGranule * rpi5LowRamFloorGranules
+
+/-- The floor leaves at least one granule past the kernel's reserved extent. -/
+theorem rpi5LowRamTopFloor_ge : rpi5KernelReservedEnd + rpi5LowRamGranule ≤ rpi5LowRamTopFloor := by
+  unfold rpi5LowRamTopFloor rpi5LowRamFloorGranules rpi5LowRamGranule
+  omega
 
 /-- **WS-BP BP7.10**: a first-gigabyte RAM top the deployment can boot on — at
     least the floor (the kernel's extent lies inside the account's RAM, and the
@@ -171,7 +185,8 @@ theorem rpi5FirstGigabyteTop_admissible :
 theorem rpi5KernelReservedEnd_lt_of_admissible (t : Nat)
     (h : rpi5LowRamTopAdmissible t = true) : rpi5KernelReservedEnd < t := by
   have := ((rpi5LowRamTopAdmissible_iff t).mp h).1
-  unfold rpi5LowRamTopFloor rpi5LowRamGranule at this
+  have hF := rpi5LowRamTopFloor_ge
+  unfold rpi5LowRamGranule at hF
   omega
 
 /- **Tombstone (WS-BP BP7.10)**: `rpi5KernelReservedEnd_le_guaranteedRam` is
@@ -856,7 +871,8 @@ theorem rpi5LowRamTop_covered (board : SeLe4n.MachineConfig)
   have hLe := rpi5LowRamTopFor_le_prefix board h
   have hAdm := (rpi5LowRamTopAdmissible_iff _).mp (rpi5LowRamTopFor_admissible board)
   unfold SeLe4n.Platform.Boot.ramReachFrom at hLe
-  unfold rpi5LowRamTopFloor rpi5KernelReservedEnd rpi5LowRamGranule at hAdm
+  have hF := rpi5LowRamTopFloor_ge
+  unfold rpi5KernelReservedEnd rpi5LowRamGranule at hAdm hF
   simp only [SeLe4n.MemoryRegion.endAddr, SeLe4n.PAddr.ofNat, SeLe4n.PAddr.toNat, SeLe4n.PAddr.val,
     UInt64.toNat_ofNat', rpi5RamOrigin, Nat.reducePow, Nat.reduceMod] at hLe ⊢
   omega
@@ -1351,7 +1367,8 @@ theorem rpi5BootRamExtensions_admissible (v : BCM2712Config) (hv : v.Admissible)
   obtain ⟨_, hLe, hMod⟩ := (rpi5LowRamTopAdmissible_iff _).mp hTop
   have hLow : rpi5BootRamExtensionAccepted
       (rpi5KernelReservedEnd, v.lowRamTop - rpi5KernelReservedEnd) = true := by
-    unfold rpi5BootRamExtensionAccepted rpi5LowRamTopFloor rpi5LowRamGranule
+    have hF := rpi5LowRamTopFloor_ge
+    unfold rpi5BootRamExtensionAccepted rpi5LowRamGranule
       rpi5KernelReservedEnd rpi5FirstGigabyteTop at *
     simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq, and_true,
       Nat.reducePow]
@@ -1378,24 +1395,46 @@ theorem regionMapFits_of_accepted (e : Nat × Nat)
   unfold SeLe4n.pageBytes
   omega
 
-/-- **WS-SX SX5.1**: an extension the HAL accepts also holds the root server's
-    four pages below its region map and a nonempty untyped below them. -/
-theorem rootServerFits_of_accepted (e : Nat × Nat)
-    (h : rpi5BootRamExtensionAccepted e = true) : rootServerFits e = true := by
-  unfold rpi5BootRamExtensionAccepted at h
-  simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq, decide_eq_true_eq] at h
-  obtain ⟨⟨⟨⟨⟨hPos, hBase⟩, hEnd⟩, _⟩, _⟩, _⟩ := h
+/-- **WS-SX SX5.1, WS-UC UC10**: an extension at least as large as the floor
+    leaves past the kernel's extent holds the record table, the root server's
+    four pages below its region map, and a nonempty untyped below them. -/
+theorem rootServerFits_of_floor_size (e : Nat × Nat)
+    (h : rpi5LowRamTopFloor - rpi5KernelReservedEnd ≤ e.2) : rootServerFits e = true := by
+  unfold rpi5LowRamTopFloor rpi5LowRamFloorGranules rpi5LowRamGranule at h
   unfold rootServerFits regionMapReserveBytes regionMapGranuleBytes rootServerReserveBytes
-    rootServerPages SeLe4n.pageBytes
+    rootServerPages
+  simp only [recordTableReserveBytes, recordTablePlaces, SeLe4n.Model.maxObjects,
+    recordPlaceBytes, recordStateBytes, SeLe4n.pageBytes, Nat.reduceMul, Nat.reduceAdd,
+    Nat.reduceSub, Nat.reduceDiv] at h ⊢
   exact decide_eq_true (by omega)
 
-/-- **WS-SX SX5.1**: every extension of every admissible configuration holds the
-    root server's reservation. -/
+/-- **WS-SX SX5.1, WS-UC UC10**: every extension of every admissible
+    configuration holds the record table and the root server's reservation:
+    the first-gigabyte one reaches at least the floor, the other is whole
+    gigabytes. -/
 theorem rpi5BootRamExtensions_rootServerFit (v : BCM2712Config) (hv : v.Admissible) :
     (rpi5BootRamExtensions v).all rootServerFits = true := by
-  have h := rpi5BootRamExtensions_admissible v hv
-  simp only [List.all_eq_true] at h ⊢
-  exact fun e he => rootServerFits_of_accepted e (h e he)
+  have hAdm := (rpi5LowRamTopAdmissible_iff _).mp hv.2
+  have hKre : rpi5KernelReservedEnd < v.lowRamTop :=
+    rpi5KernelReservedEnd_lt_of_admissible _ hv.2
+  rw [rpi5BootRamExtensions_eq v hKre]
+  have hFloor : rpi5LowRamTopFloor - rpi5KernelReservedEnd ≤ rpi5FirstGigabyteTop := by
+    have hF := hAdm.2.1
+    have := hAdm.1
+    omega
+  simp only [List.all_append, List.all_cons, List.all_nil, Bool.and_true,
+    Bool.and_eq_true]
+  refine ⟨rootServerFits_of_floor_size _ (by simp only; omega), ?_⟩
+  split
+  · rename_i hG
+    simp only [List.all_cons, List.all_nil, Bool.and_true]
+    have hSize : v.ramSize = v.uncut.ramSize := rfl
+    have hMem := hv.1
+    rw [hSize] at hG ⊢
+    simp only [rpi5Variants, List.mem_cons, List.not_mem_nil, or_false] at hMem
+    rcases hMem with h | h | h | h | h <;> rw [h] at hG ⊢ <;>
+      first | decide | exact absurd hG (by decide)
+  · rfl
 
 /-- **WS-UC UC5**: every extension of every admissible configuration holds the
     region map's reservation, so the boot never hands the HAL a truncated

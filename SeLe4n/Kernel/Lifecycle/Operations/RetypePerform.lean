@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.Lifecycle.Operations.ScrubAndUntyped
 import SeLe4n.Kernel.Lifecycle.Operations.CarveRegion
+import SeLe4n.Kernel.Lifecycle.Operations.CarveObjectRecord
 
 /-!
 # The carve split into its checks and its writes
@@ -34,6 +35,17 @@ theorem untypedRetypeAdmittedAt_heapRefused {src dst : CSpaceAddr} {childId : Se
   unfold untypedRetypeAdmittedAt
   simp only [hHeap, Bool.false_and]
 
+/-- WS-UC UC10: **the page a table carved at `base` walks**: the top page of its
+range (`tablePageOffset`).  A table's cells are built from `base` up, below it. -/
+@[inline] def tablePageAt (base : SeLe4n.PAddr) : SeLe4n.PAddr :=
+  SeLe4n.PAddr.ofWord (base.word + tablePageOffsetWord)
+
+/-- The carved frame's table page is the frame builder's page at the offset. -/
+theorem tablePageAt_untypedNextFrame (ut : UntypedObject) (idx : Nat) :
+    tablePageAt (untypedNextFrame ut idx).base = (untypedNextFrame ut (idx + tablePageOffset)).base := by
+  simp only [tablePageAt, untypedNextFrame, SeLe4n.PAddr.word_ofWord,
+    toUInt64_add_tablePageOffset_nat, UInt64.add_assoc]
+
 /-- WS-ZA ZA5.4: `CarveRequest.scrub` with the carved page's base and memory
 kind read as words, so the scrub builds no frame record. -/
 @[inline] def CarveRequest.scrubAt (st : SystemState) (base : SeLe4n.PAddr) (isDevice : Bool) :
@@ -48,15 +60,15 @@ kind read as words, so the scrub builds no frame record. -/
   | .untyped _ => st
   | .vspaceRoot =>
       { st with
-          machine := SeLe4n.zeroMemoryRange st.machine base SeLe4n.pageBytes
+          machine := SeLe4n.zeroMemoryRange st.machine (tablePageAt base) SeLe4n.pageBytes
           physicalWrites := st.physicalWrites.pushAfter st.physicalWritesDrained
-            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage base)
+            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (tablePageAt base))
           physicalWritesDrained := false }
   | .pageTable =>
       { st with
-          machine := SeLe4n.zeroMemoryRange st.machine base SeLe4n.pageBytes
+          machine := SeLe4n.zeroMemoryRange st.machine (tablePageAt base) SeLe4n.pageBytes
           physicalWrites := st.physicalWrites.pushAfter st.physicalWritesDrained
-            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage base)
+            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (tablePageAt base))
           physicalWritesDrained := false }
   | .tcb _ _ | .endpoint | .notification | .cnode _ _ | .reply | .schedContext _ => st
   | .asidPool _ => st
@@ -79,7 +91,10 @@ theorem CarveRequest.insertCap_eq (req : CarveRequest) (cn : CNode) (slot : SeLe
 theorem CarveRequest.scrub_eq_scrubAt (st : SystemState) (ut : UntypedObject) (idx : Nat)
     (req : CarveRequest) :
     req.scrub st ut idx = req.scrubAt st (untypedNextFrame ut idx).base ut.isDevice := by
-  cases req <;> rfl
+  cases req with
+  | vspaceRoot | pageTable =>
+      simp only [CarveRequest.scrub, CarveRequest.scrubAt, tablePageAt_untypedNextFrame]
+  | _ => rfl
 
 /-- WS-ZA ZA5.4: `untypedRetypePerformAt` as compiled.  Everything the carve
 reads of the untyped and of the invoked capability — the free index, the new
@@ -306,9 +321,9 @@ theorem CarveRequest.sizeWordW_eq_ofNat {k n : Nat} (h : CarveRequest.sizeW k n 
 
 /-- `CarveRequest.objectImpl` of the words: the object a carve makes, which the
 proofs read.  Since WS-UC UC9 no compiled carve builds it: a kind carved outside
-its range is built by `CarveRequest.objectPageW` and one carved into it by
-`buildCarvedObject`, each proved equal to this (`CarveRequest.objectPageW_eq`,
-`carvedRegionObject_eq_objectW`). -/
+its range is built in the record table by `buildObjectRecord` (WS-UC UC10) and
+one carved into it by `buildCarvedObject`, each proved equal to this
+(`carvedObjectRecord_eq_objectW`, `carvedRegionObject_eq_objectW`). -/
 noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObject)
     (idx : UInt64) (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId) :
     KernelObject :=
@@ -325,37 +340,33 @@ noncomputable def CarveRequest.objectW (childId : SeLe4n.ObjId) (ut : UntypedObj
   | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
   | _ => .schedContext (SeLe4n.Kernel.SchedContext.empty (SeLe4n.SchedContextId.ofObjId childId))
 
-/-- WS-UC UC9: **`CarveRequest.objectW` of the kinds carved outside their
-range**: a frame, a child untyped, a VSpace root, a page table and an ASID pool,
-whose records the heap still holds until UC10.  The kinds a carve builds in its
-range (`carvesIntoRange`) are never asked of it; its last arm answers them with
-a frame record, which no carve reads (`CarveRequest.objectPageW_eq`). -/
-@[noinline] def CarveRequest.objectPageW (ut : UntypedObject) (idx : UInt64) (k n : Nat) :
-    KernelObject :=
-  match k with
-  | 1 => .untyped (untypedNextChildW ut idx n)
-  | 2 => (KernelObject.vspaceRoot (untypedNextVSpaceRootW ut idx)).unshareFresh
-  | 3 => .pageTable (untypedNextPageTableW ut idx)
-  | 10 => .asidPool { slot := n, entries := AsidPoolTable.freshPool asidPoolSize (SeLe4n.WordVec.fits_of_le (by decide)) }
-  | _ => .frame (untypedNextFrameW ut idx)
-
-/-- `objectPageW` is `objectW` at every kind carved outside its range. -/
-theorem CarveRequest.objectPageW_eq {k : Nat} (hk : carvesIntoRange k = false)
+/-- WS-UC UC10: **the record builder's object is `objectW`'s** at every kind
+carved outside its range: a frame and a child untyped, whose memory is handed
+out as memory, so their records live in the record table
+(`buildObjectRecord`). -/
+theorem carvedObjectRecord_eq_objectW {k : Nat} (hk : carvesIntoRange k = false)
     (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) :
-    CarveRequest.objectPageW ut idx k n = CarveRequest.objectW childId ut idx k n dom core := by
+    carvedObjectRecord (ut.regionBase.word + idx) ut.isDevice k n =
+      some (CarveRequest.objectW childId ut idx k n dom core) := by
   unfold carvesIntoRange at hk
   match k, hk with
-  | 0, _ | 1, _ | 2, _ | 3, _ | 10, _ => rfl
+  | 0, _ | 1, _ => rfl
 
-/-- The region builder's object is `objectW`'s at every kind carved in its range. -/
+/-- The region builder's object is `objectW`'s at every kind carved in its
+range, built at the range's base `regionBase + idx`. -/
 theorem carvedRegionObject_eq_objectW {k : Nat} (hk : carvesIntoRange k = true)
     (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64) (n : Nat) (dom : SeLe4n.DomainId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) :
-    carvedRegionObject childId k n dom core = some (CarveRequest.objectW childId ut idx k n dom core) := by
+    carvedRegionObject childId (ut.regionBase.word + idx) k n dom core =
+      some (CarveRequest.objectW childId ut idx k n dom core) := by
   unfold carvesIntoRange at hk
   match k, hk with
-  | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ => rfl
+  | 2, _ => simp only [carvedRegionObject, carvedVSpaceRootAt, CarveRequest.objectW, untypedNextVSpaceRootW,
+      untypedNextFrameW, SeLe4n.PAddr.word_ofWord, UInt64.add_assoc]
+  | 3, _ => simp only [carvedRegionObject, carvedPageTableAt, CarveRequest.objectW, untypedNextPageTableW,
+      untypedNextFrameW, UInt64.add_assoc]
+  | 4, _ | 5, _ | 6, _ | 7, _ | 8, _ | 9, _ | 10, _ => rfl
   | m + 11, _ => rfl
 
 /-- WS-UC UC9: **the size bits of a carve built in its range**: the range the
@@ -363,23 +374,27 @@ region allocator begins is the carve's own, `2 ^ bits` bytes
 (`CarveRequest.sizeWordW`). -/
 @[inline] def CarveRequest.regionLog2W (k n : Nat) : UInt8 :=
   match k with
+  | 2 => 14 | 3 => 14 | 10 => 13
   | 4 => 11 | 5 => 9 | 6 => 9 | 8 => 9
   | 7 => UInt8.ofNat (min n maxCSpaceDepth) + 8
   | _ => UInt8.ofNat n
 
 /-- WS-UC UC9: **the carve's object stored**: a kind carved in its range is
 built there by the region extern, at the base its admission's index word
-places, and its cell stored as it is (`storedCellStateRoom`); any other kind's
-record is built here and stored (`storedStateRoom`).  Both are the store of
-`objectW`'s object (`CarveRequest.storedW_eq`). -/
+places, and its cell stored as it is (`storedCellStateRoom`).  WS-UC UC10: a
+frame's or a child untyped's record, RAM or device alike, is built in the child
+id's place of the record table by the record extern (`buildObjectRecord`), and
+its cell stored as it is.  Both are the store of `objectW`'s object
+(`CarveRequest.storedW_eq`). -/
 @[inline] def CarveRequest.storedW (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
     (k n : Nat) (dom : SeLe4n.DomainId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (st : SystemState) (hRoom : childId.val < st.objects.capacity) : SystemState :=
   if carvesIntoRange k then
     storedCellStateRoom childId
       (buildCarvedObject (ut.regionBase.word + idx) (CarveRequest.regionLog2W k n) childId k n dom
-        core) st hRoom
-  else storedStateRoom childId (CarveRequest.objectPageW ut idx k n) st hRoom
+        core (regionPageW k)) st hRoom
+  else storedCellStateRoom childId
+      (buildObjectRecord childId (ut.regionBase.word + idx) ut.isDevice k n) st hRoom
 
 /-- The carve's store is the store of `objectW`'s object. -/
 theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (idx : UInt64)
@@ -390,7 +405,8 @@ theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (i
   unfold CarveRequest.storedW
   cases hk : carvesIntoRange k
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    rw [CarveRequest.objectPageW_eq hk childId ut idx n dom core]
+    rw [buildObjectRecord_eq, carvedObjectRecord_eq_objectW hk childId ut idx n dom core,
+      storedCellStateRoom_some]
   · simp only [↓reduceIte]
     rw [buildCarvedObject_eq, carvedRegionObject_eq_objectW hk childId ut idx n dom core,
       storedCellStateRoom_some]
@@ -408,9 +424,9 @@ theorem CarveRequest.storedW_eq (childId : SeLe4n.ObjId) (ut : UntypedObject) (i
               physicalWritesDrained := false }
   | 2 | 3 =>
       { st with
-          machine := SeLe4n.zeroMemoryRange st.machine base SeLe4n.pageBytes
+          machine := SeLe4n.zeroMemoryRange st.machine (tablePageAt base) SeLe4n.pageBytes
           physicalWrites := st.physicalWrites.pushAfter st.physicalWritesDrained
-            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage base)
+            (SeLe4n.Kernel.Architecture.PhysicalWrite.zeroPage (tablePageAt base))
           physicalWritesDrained := false }
   | _ => st
 

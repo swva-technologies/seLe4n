@@ -190,11 +190,14 @@ structure SenderWordsKept (t' t : TCB) : Prop where
   faultSend : t'.ipcFaultSend = t.ipcFaultSend
   canGrant : t'.ipcCanGrant = t.ipcCanGrant
   canGrantReply : t'.ipcCanGrantReply = t.ipcCanGrantReply
+  /-- WS-SX SX69.1: the recorded fault kind, which decides whether the take
+  lends (`TCB.lendsOnTake`). -/
+  faultKind : t'.faultKind = t.faultKind
 
 theorem SenderWordsKept.trans {a b c : TCB} (h₂ : SenderWordsKept c b) (h₁ : SenderWordsKept b a) :
     SenderWordsKept c a :=
   ⟨h₂.1.trans h₁.1, h₂.2.trans h₁.2, h₂.3.trans h₁.3, h₂.4.trans h₁.4, h₂.5.trans h₁.5,
-    h₂.6.trans h₁.6, h₂.7.trans h₁.7⟩
+    h₂.6.trans h₁.6, h₂.7.trans h₁.7, h₂.8.trans h₁.8⟩
 
 /-- Two TCBs that agree off the run-queue links and on their send-capability
 words keep every word a take reads. -/
@@ -205,7 +208,7 @@ theorem SenderWordsKept.of_withoutRunLinks {t t' : TCB}
   simp only [TCB.sendCapWords, Prod.mk.injEq] at hw
   obtain ⟨h1, h2, h3, h4, h5⟩ := hw
   rw [e]
-  exact ⟨rfl, rfl, h1, h2, h4, h3, h5⟩
+  exact ⟨rfl, rfl, h1, h2, h4, h3, h5, rfl⟩
 
 /-- Two TCBs that agree off their derivation links keep every word a take
 reads. -/
@@ -216,7 +219,8 @@ theorem SenderWordsKept.of_withoutLinks {t t' : TCB} (h : t'.withoutLinks = t.wi
   exact ⟨f TCB.ipcState (fun _ => rfl),
     f TCB.registerContext (fun _ => rfl), f TCB.ipcBadge (fun _ => rfl),
     f TCB.ipcBadged (fun _ => rfl), f TCB.ipcFaultSend (fun _ => rfl),
-    f TCB.ipcCanGrant (fun _ => rfl), f TCB.ipcCanGrantReply (fun _ => rfl)⟩
+    f TCB.ipcCanGrant (fun _ => rfl), f TCB.ipcCanGrantReply (fun _ => rfl),
+    f TCB.faultKind (fun _ => rfl)⟩
 
 /-! ### The take's guard across a frame -/
 
@@ -402,7 +406,7 @@ theorem receiveReturnSchedContext_takeGuard (blocks : Bool) (S : SystemState)
       · cases e1
   obtain ⟨t', h1, e⟩ := hTcb sid sTcb hS
   have hK : SenderWordsKept t' sTcb := by
-    rcases e with rfl | rfl <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+    rcases e with rfl | rfl <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨hEp, t', h1, hK, receiveTakesInPlace_of_frame epId tid sid sTcb t' hKF hV ?_
     hK.ipcState hG⟩
   intro p hp
@@ -432,6 +436,11 @@ theorem deliverReplyRecvCapsFrame_getTcb?_ne (capInfo : Nat) (Y : SystemState)
     · exact SystemState.mapTcbInPlace_getTcb?_ne _ _ _ _ hNe
     · rfl
   · rfl
+
+/-- WS-SX SX69.1: a take whose sender's words are kept lends as it did. -/
+theorem SenderWordsKept.lendsOnTake {t' t : TCB} (h : SenderWordsKept t' t) :
+    t'.lendsOnTake = t.lendsOnTake := by
+  unfold TCB.lendsOnTake; rw [h.faultKind]
 
 theorem SenderWordsKept.ipcBadgeView {t' t : TCB} (h : SenderWordsKept t' t) :
     t'.ipcBadgeView = t.ipcBadgeView := by

@@ -115,6 +115,8 @@ run_cmd Command.liftTermElabM do
   -- the region builder is read off the extern's body, and only off an extern's
   unless regionBuilderOf env `SeLe4n.Kernel.buildCarvedObject == some `SeLe4n.Kernel.carvedRegionObject do
     failures := failures.push "region extern `buildCarvedObject`: its builder was not read as `carvedRegionObject`"
+  unless regionBuilderOf env `SeLe4n.Kernel.buildObjectRecord == some `SeLe4n.Kernel.carvedObjectRecord do
+    failures := failures.push "region extern `buildObjectRecord`: its builder was not read as `carvedObjectRecord`"
   unless (regionBuilderOf env `SeLe4n.Testing.NoAllocationWitnesses.regionNotExternWitness).isNone do
     failures := failures.push "witness regionNotExternWitness: a plain definition was read as a region extern"
   -- the reconciliation, on planted rows

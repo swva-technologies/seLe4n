@@ -298,7 +298,9 @@ theorem handoffRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
   have e3 : t'.ipcCanGrantReply = t.ipcCanGrantReply :=
     (congrArg TCB.ipcCanGrantReply hT :
       (tcbOffBinding t').ipcCanGrantReply = (tcbOffBinding t).ipcCanGrantReply)
-  rw [e1, e2, e3]
+  have e4 : t'.lendsOnTake = t.lendsOnTake :=
+    (congrArg TCB.lendsOnTake hT : (tcbOffBinding t').lendsOnTake = (tcbOffBinding t).lendsOnTake)
+  rw [e1, e2, e3, e4]
   by_cases hG : (ipcStateIsCall t.ipcState && (t.ipcCanGrant || t.ipcCanGrantReply) &&
       replyId.isSome && sender != receiver) = true
   · rw [ite_eq_left hG, ite_eq_left hG]
@@ -307,7 +309,10 @@ theorem handoffRefusal?_returned {R S : SystemState} (hR : receiveReadsKept R S)
     cases replyId with
     | none => rfl
     | some rid =>
-      exact linkedDonationRefusal?_returned hR hP rid hNe hU (hB sender hNe) hSC hSR hSS
+      dsimp only
+      cases t.lendsOnTake
+      · rfl
+      · exact linkedDonationRefusal?_returned hR hP rid hNe hU (hB sender hNe) hSC hSR hSS
   · rw [ite_eq_right hG, ite_eq_right hG]
 
 /-- **seL4's three writes, object by object**, on any state: the context with

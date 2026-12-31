@@ -66,6 +66,13 @@ tier1_targets+=(SeLe4n.Testing.BootEntryContract)
 # count, on a pin row that no longer holds, or on a callee it cannot classify.
 tier1_targets+=(SeLe4n.Testing.NoAllocationCensus)
 
+# WS-UC UC10 (D1): a frame's or a child untyped's record fits one place of the
+# record table.  The module's `run_cmd` sizes every path through the record
+# extern's builder off the compiled IR and fails its own elaboration on a path
+# above `Platform.recordPlaceBytes`, on IR it cannot size, or when its planted
+# oversized and out-of-line witnesses are not refused.
+tier1_targets+=(SeLe4n.Testing.CarveFit)
+
 # Every loop a kernel entry reaches states its bound.  The module's `run_cmd`
 # finds the loops of the compiled IR and fails its own elaboration on one that
 # `LoopBounds` does not list, or on a listed one that is no longer a loop.

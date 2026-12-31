@@ -480,7 +480,8 @@ pub enum LedgerEntry {
     UnknownSyscall,
     /// `interruptEntry`: at most one (`interruptBracket_ledger`).
     Interrupt,
-    /// `perCoreTimerTickEntry`: none (`timerTickBracket_ledger`).
+    /// `perCoreTimerTickEntry`: at most one timeout-fault delivery's
+    /// `maxExtraCaps + maxOverflowSlots` (`timerTickTimeoutBracket_ledger`).
     TimerTick,
     /// `perCoreRescheduleEntry` and `secondaryKernelMain`: none
     /// (`rescheduleBracket_ledger`).

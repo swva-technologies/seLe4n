@@ -83,8 +83,8 @@ pointers into it.
   [`SeLe4n/Testing/Sel4ConformanceTable.lean`](SeLe4n/Testing/Sel4ConformanceTable.lean),
   checked against the kernel by `sel4LabelRows_agree`
 - The rest of the seL4 ABI work is the active WS-SX workstream: seL4's thread
-  states, timeout fault delivery (the timeout handler slot and
-  `TCB_SetTimeoutEndpoint` are in), the error label as seL4's code, and the
+  states, the timeout fault's re-raise on a reply (timeout fault delivery, the
+  timeout handler slot and `TCB_SetTimeoutEndpoint` are in), the error label as seL4's code, and the
   remaining TCB and domain invocations. Its rows are in
   [`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`](docs/planning/SEL4_ABI_FIDELITY_PLAN.md)
 

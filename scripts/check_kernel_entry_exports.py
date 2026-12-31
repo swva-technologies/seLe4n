@@ -464,12 +464,13 @@ C_TO_RUST_TYPE: dict[str, str | None] = {
 }
 
 
-#: WS-UC UC9: the one export whose value is a boxed object, not `Unit`: the
+#: WS-UC UC9: the exports whose value is a boxed object, not `Unit`: the
 #: region builder, whose object the HAL hands straight back to Lean as
-#: `buildCarvedObject`'s result.  `ExportCommitDisciplineCensus`'s
-#: `boxedResultExports` admits it, by name and at one result type, and nothing
-#: else; a closed list of one here too, spelled `Obj`.
-BOXED_OBJECT_EXPORTS = frozenset({"sele4n_carved_region_object"})
+#: `buildCarvedObject`'s result, and (WS-UC UC10) the record table's builder,
+#: handed back as `buildObjectRecord`'s.  `ExportCommitDisciplineCensus`'s
+#: `boxedResultExports` admits them, by name and at one result type, and nothing
+#: else; a closed list here too, spelled `Obj`.
+BOXED_OBJECT_EXPORTS = frozenset({"sele4n_carved_region_object", "sele4n_carved_object_record"})
 
 
 def export_return_spelling(symbol: str, c_ret: str) -> str | None:

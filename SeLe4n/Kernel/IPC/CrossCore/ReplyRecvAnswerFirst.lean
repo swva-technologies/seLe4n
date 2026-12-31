@@ -59,15 +59,31 @@ theorem replyRecvReceiveTail_answer (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
         (p.1, p.2.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ))) := by
   rw [receiveReturnSchedContext_answer r ρ μ κ true Z tid hR,
     endpointReceiveDualWithCapsOnCore_answer r ρ μ κ _ epId tid (some rid) ec hHead (Ne.symm hR)]
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
-    (receiveReturnSchedContext true Z tid) = p at ⊢
-  obtain ⟨st2, res⟩ := p
+  cases hp : endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
+    (receiveReturnSchedContext true Z tid) with
+  | mk st2 res =>
   cases res with
   | error e => rfl
   | ok v =>
     obtain ⟨nt, summary, x⟩ := v
     dsimp only at ⊢
-    rw [replyRecvPostReceiveDonation_answer r ρ μ κ tid nt ret? st2]
+    -- the dequeued thread is the receiver or the send queue's head, neither `r`
+    have hrn : r ≠ nt := by
+      cases hS : receiveRendezvousSender? (receiveReturnSchedContext true Z tid) epId with
+      | none =>
+        rw [endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked _ _ _ _ _ _ _ _ _
+          hS hp]
+        exact hR
+      | some s0 =>
+        simp only [receiveRendezvousSender?] at hS
+        cases hE : (receiveReturnSchedContext true Z tid).getEndpoint? epId with
+        | none => rw [hE] at hS; cases hS
+        | some ep =>
+          rw [hE] at hS
+          rw [endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head _ _ _ _ _ _ _ _ _ ep s0 hE hS hp]
+          intro h; subst h
+          exact hHead (by simp only [receiveRendezvousSender?, hE]; exact hS)
+    rw [replyRecvPostReceiveDonation_answer r ρ μ κ tid nt ret? st2 hrn]
     cases hP : replyRecvPostReceiveDonation tid nt ret? st2 with
     | error e => rfl
     | ok w =>

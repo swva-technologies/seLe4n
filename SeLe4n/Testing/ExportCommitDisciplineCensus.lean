@@ -90,7 +90,7 @@ LS2.2): a seam that reaches it runs a `BracketSpec`, which cannot be built
 without the proof that its declared footprint covers its step's writes, so the
 type answers "is a footprint declared" and "is it proved to cover" by
 construction — the three per-core scheduler entries reach it through
-`timerTickBracket` / `rescheduleBracket` and the syscall seam through
+`timerTickTimeoutBracket` / `rescheduleBracket` and the syscall seam through
 `syscallDispatchBracket` (WS-LS LS2.4).  It is the only form: the two word-level
 brackets the syscall seams ran until LS2.4 (`runUnderDeclaredLockSet`, RR7.12's
 revalidated bracket over `Concurrency.runBracketed`, and SM3's plain
@@ -234,7 +234,7 @@ def commitDisciplineRegistry : List (Name × CommitDiscipline) :=
     -- and replenish-queue state, which lives in the `LockKey` domain rather
     -- than the object-lock domain a `LockSet` names — so RR7.39 gave that domain
     -- a runtime and an instance of the shared bracket, and WS-LS LS2.2 made each
-    -- a `BracketSpec` (`timerTickBracket`, `rescheduleBracket`) whose proof
+    -- a `BracketSpec` (`timerTickTimeoutBracket`, `rescheduleBracket`) whose proof
     -- field is the footprint's coverage; the entries run `BracketSpec.run`.
   , (`SeLe4n.Kernel.perCoreTimerTickEntry, .bracketed)
   , (`SeLe4n.Kernel.perCoreRescheduleEntry, .bracketed)
@@ -396,7 +396,7 @@ seam that starts running a step no constructor covers, fails here. -/
 /-- Each counted commit: the constructor that states it, and the step it is
 written over. -/
 def ledgerCommitForms : List (Name × Name) :=
-  [ (``SeLe4n.Platform.LedgerCommit.timer, ``SeLe4n.Kernel.timerTickBracket)
+  [ (``SeLe4n.Platform.LedgerCommit.timer, ``SeLe4n.Kernel.timerTickTimeoutBracket)
   , (``SeLe4n.Platform.LedgerCommit.reschedule, ``SeLe4n.Kernel.rescheduleBracket)
   , (``SeLe4n.Platform.LedgerCommit.interrupt, ``SeLe4n.Kernel.interruptBracket)
   , (``SeLe4n.Platform.LedgerCommit.fault, ``SeLe4n.Kernel.faultEntryStepState)
@@ -493,15 +493,19 @@ def exportResultViolation (n : Name) (ty : Expr) : MetaM (Option String) :=
         every `@[export]` of this kernel returns `Unit` or a C scalar, inside `BaseIO` or \
         bare")
 
-/-- WS-UC UC9: **the one export whose result is a boxed object**, and the type it
+/-- WS-UC UC9: **the exports whose result is a boxed object**, and the type each
 must have.  `carvedRegionObject` is the region builder (`sele4n_carved_region_object`):
 the HAL calls it only from `sele4n_build_carved_object`, with its allocator
 confined to the object's range, and hands the object it returns straight back to
 the Lean code as `buildCarvedObject`'s result, so the HAL never discharges it.
-A closed list of one: any other boxed result, and this one at any other type,
-is refused. -/
+WS-UC UC10: `carvedObjectRecord` (`sele4n_carved_object_record`) is the same for a
+frame's or a child untyped's record, called from `sele4n_build_object_record`
+with its allocator confined to the child id's record place.  A closed list: any
+other boxed result, and these at any other type, is refused. -/
 def boxedResultExports : List (Name × Expr) :=
   [(``SeLe4n.Kernel.carvedRegionObject,
+    .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject [])),
+   (``SeLe4n.Kernel.carvedObjectRecord,
     .app (.const ``Option [.zero]) (.const ``SeLe4n.Model.KernelObject []))]
 
 /-- `exportResultViolation`, admitting the listed boxed export at its listed

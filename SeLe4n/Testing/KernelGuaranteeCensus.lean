@@ -96,7 +96,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.HeadFrameExcept.refl,
   ``SeLe4n.Kernel.IpcInvariantStage.of_objects_eq,
   ``SeLe4n.Kernel.LendersFrame.budgetExhaustOnCore,
-  ``SeLe4n.Kernel.LendersFrame.perCoreTimerTickStep,
+  ``SeLe4n.Kernel.LendersStage.perCoreTimerTickTimeoutStep,
   ``SeLe4n.Kernel.LendersFrame.processOneReplenishmentOnCore,
   ``SeLe4n.Kernel.LendersFrame.processReplenishmentsDueOnCore,
   ``SeLe4n.Kernel.LendersFrame.scheduleDomainOnCore,
@@ -845,6 +845,13 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.replyTransferReplenishCores_of_no_fault,
   ``SeLe4n.Kernel.resolveFaultHandler_none_of_noThread,
   ``SeLe4n.Kernel.resolveFaultHandler_readOnly,
+  -- WS-SX SX69.1: seL4-MCS timeout faults — a timeout handler is an
+  -- authorised endpoint capability, an empty slot delivers nothing, the
+  -- delivery never donates, and a tick with no fault due is the plain tick.
+  ``SeLe4n.Kernel.resolveTimeoutHandler_none_of_noHandler,
+  ``SeLe4n.Kernel.resolveTimeoutHandler_ok_inv,
+  ``SeLe4n.Kernel.timeoutFaultDeliverOnCore_delivered_eq,
+  ``SeLe4n.Kernel.timerTickTimeoutOnCore_of_notDue,
   ``SeLe4n.Kernel.resolveRecvReplyIdR_eq,
   ``SeLe4n.Kernel.resolveRecvReplyId_cancelRecvBusyReply,
   ``SeLe4n.Kernel.resolveRecvReplyK_eq,
@@ -1373,11 +1380,12 @@ def schedulerGuarantees : List Name := [
   ``SeLe4n.Kernel.objBindingWords_storeObject_ne,
   ``SeLe4n.Kernel.objRefillView_addConsumed,
   ``SeLe4n.Kernel.objRefillView_updateConsumed,
-  ``SeLe4n.Kernel.perCoreTimerTickStep_establishes_replenishmentPipelineOrderOnCore_self,
+  ``SeLe4n.Kernel.perCoreTimerTickTimeoutStep_establishes_replenishmentPipelineOrderOnCore_self,
+  ``SeLe4n.Kernel.timerTickTimeoutOnCore_establishes_replenishmentPipelineOrderOnCore_self,
   ``SeLe4n.Kernel.parkUnfundedHeadOnCore_reschedulePendingOnCore_self,
   ``SeLe4n.Kernel.rescheduleEntryPokes_self,
-  ``SeLe4n.Kernel.perCoreTimerTickStep_sgis_complete,
-  ``SeLe4n.Kernel.perCoreTimerTickStep_sgis_cover_diff,
+  ``SeLe4n.Kernel.perCoreTimerTickTimeoutStep_sgis_complete,
+  ``SeLe4n.Kernel.perCoreTimerTickTimeoutStep_sgis_cover_diff,
   ``SeLe4n.Kernel.preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive,
   ``SeLe4n.Kernel.priorityRescheduleOnCore_invExt,
   ``SeLe4n.Kernel.processOneReplenishmentOnCore_preserves_allThreadsTimeSlicePositive,
@@ -1846,8 +1854,8 @@ def concurrencyGuarantees : List Name := [
   ``SeLe4n.Kernel.schedLockSetForSyscall_tcbSetAffinity_isSome_iff,
   ``SeLe4n.Kernel.schedLockSetForSyscall_undeclared_none,
   ``SeLe4n.Kernel.schedLockSetForSyscall_yield_isSome,
-  ``SeLe4n.Kernel.timerTickBracket_runGhost_locks,
-  ``SeLe4n.Kernel.timerTickBracket_runGhost_locks_invalid_core,
+  ``SeLe4n.Kernel.timerTickTimeoutBracket_runGhost_locks,
+  ``SeLe4n.Kernel.timerTickTimeoutBracket_runGhost_locks_invalid_core,
   ``SeLe4n.Kernel.unifiedLockSetForSyscall_sched_only,
   ``SeLe4n.Kernel.unifiedLockSetForSyscall_undeclared]
 
@@ -1983,7 +1991,7 @@ def architectureGuarantees : List Name := [
   -- cleared bytes; the syscall entry, which can retype, takes the retype's
   -- page premises.
   ``SeLe4n.Kernel.syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex,
-  ``SeLe4n.Kernel.timerTickBracket_pagesBelowFreeIndex,
+  ``SeLe4n.Kernel.timerTickTimeoutBracket_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.rescheduleBracket_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.interruptEntryStep_pagesBelowFreeIndex,
   ``SeLe4n.Kernel.faultEntryStep_pagesBelowFreeIndex,
@@ -2652,6 +2660,7 @@ def lifecycleGuarantees : List Name := [
   ``SeLe4n.Kernel.untypedRetypePerformCode_eq,
   ``SeLe4n.Kernel.untypedRetypeRefusalCode_eq,
   ``SeLe4n.Kernel.untypedRetypeWindow_admitsEveryCarve,
+  ``SeLe4n.Kernel.windowObjId_recordPlace_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_fresh,
   ``SeLe4n.Kernel.untypedStage_childId_notIrqNode,
   ``SeLe4n.Kernel.untypedStage_ok_aligned,
@@ -2765,8 +2774,8 @@ def dispatchGuarantees : List Name := [
   ``SeLe4n.Kernel.waitFindsNothing_blocking,
   ``SeLe4n.Kernel.waitFrame.refl,
   ``SeLe4n.Kernel.WritesStage.syscallDispatchCrossCoreBracketedStepWords_ledger,
+  ``SeLe4n.Kernel.WritesStage.timerTickTimeoutBracket_ledger,
   ``SeLe4n.Kernel.syscallDispatchCrossCoreStep_retype_region,
-  ``SeLe4n.Kernel.WritesStage.timerTickBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.rescheduleBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.interruptBracket_ledger,
   ``SeLe4n.Kernel.WritesStage.faultEntryStepState_ledger,
@@ -2794,7 +2803,7 @@ def recordsGuarantees : List Name := [
   ``SeLe4n.Kernel.RecordsFrame.storeNotification,
   ``SeLe4n.Kernel.RecordsFrame.storeObject_tcbView,
   ``SeLe4n.Kernel.RecordsStage.budgetExhaustOnCore,
-  ``SeLe4n.Kernel.RecordsStage.perCoreTimerTickStep,
+  ``SeLe4n.Kernel.RecordsStage.perCoreTimerTickTimeoutStep,
   ``SeLe4n.Kernel.RecordsStage.timerTickBudgetOnCore,
   ``SeLe4n.Kernel.RecordsStage.timerTickOnCore,
   ``SeLe4n.Kernel.RecordsStage.unknownSyscallEntryStep,
@@ -3122,6 +3131,7 @@ def platformGuarantees : List Name := [
   ``SeLe4n.Platform.readCStringChecked_rejects_oob,
   ``SeLe4n.Platform.regionMap_clear_of_untyped,
   ``SeLe4n.Platform.regionMap_fits_reserve,
+  ``SeLe4n.Platform.recordTable_fits_reserve,
   ``SeLe4n.Platform.untypedSizeOf_tiles]
 
 /-- Model and machine: the object store, its tables and the machine state. -/
@@ -3238,6 +3248,8 @@ def modelGuarantees : List Name := [
   ``SeLe4n.Model.Fault.constructors_pairwise_distinct,
   ``SeLe4n.Model.Fault.unknownSyscall_inj,
   ``SeLe4n.Model.Fault.userException_inj,
+  ``SeLe4n.Model.Fault.timeout_distinct,
+  ``SeLe4n.Model.Fault.timeout_inj,
   ``SeLe4n.Model.Fault.vmFault_inj,
   ``SeLe4n.Model.FaultContext.ofRegisterFile_gprAt,
   ``SeLe4n.Model.FaultRegisterWindow.ofRegisterFile_spill_gprAt,

@@ -24,9 +24,9 @@ open SeLe4n.Model
 /-- The part of an object the hand-off reads: a thread's IPC state, binding and
 reply link, a scheduling context or reply whole, anything else by kind. -/
 noncomputable def handoffView : KernelObject →
-    ((ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId) ⊕ SchedContext ⊕ Reply) ⊕
+    ((ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId × Bool) ⊕ SchedContext ⊕ Reply) ⊕
       KernelObjectType
-  | .tcb t => .inl (.inl (t.ipcState, t.schedContextBinding, t.replyObject))
+  | .tcb t => .inl (.inl (t.ipcState, t.schedContextBinding, t.replyObject, t.lendsOnTake))
   | .schedContext sc => .inl (.inr (.inl sc))
   | .reply r => .inl (.inr (.inr r))
   | o => .inr o.objectType
@@ -222,10 +222,9 @@ def linkedDonationRefusal? (st : SystemState) (sender receiver : SeLe4n.ThreadId
 /-- **The donation refuses as `linkedDonationRefusal?` reads**, on any state
 whose reads are the entry state's, the caller blocked on its reply and linked
 to the free reply object `rid`. -/
-theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
+theorem rendezvousCallDonationRefusal?_of_linked {sF st : SystemState}
     {sender receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {tS cT : TCB} {r : Reply}
     (hS : lookupTcb sF sender = some tS) (hSc : lookupTcb st sender = some cT)
-    (hSI : ∃ e, tS.ipcState = .blockedOnReply e)
     (hSB : tS.schedContextBinding = cT.schedContextBinding) (hSR : tS.replyObject = some rid)
     (hR : ∀ rT, lookupTcb st receiver = some rT →
       ∃ rT', lookupTcb sF receiver = some rT' ∧ rT'.schedContextBinding = rT.schedContextBinding)
@@ -233,14 +232,10 @@ theorem receiveRendezvousDonationRefusal?_of_linked {sF st : SystemState}
     (hRid : sF.getReply? rid = some r) (hRf : r.prev = none ∧ r.next = none ∧ r.caller.isSome)
     (hRk : ∀ x, (sF.getReply? x).isSome = (st.getReply? x).isSome)
     (hTk : ∀ t, (lookupTcb sF t).isSome = (lookupTcb st t).isSome) :
-    receiveRendezvousDonationRefusal? sF receiver sender =
+    rendezvousCallDonationRefusal? sF receiver sender =
       linkedDonationRefusal? st sender receiver rid := by
-  obtain ⟨e, hI⟩ := hSI
-  unfold receiveRendezvousDonationRefusal? linkedDonationRefusal?
+  unfold rendezvousCallDonationRefusal? linkedDonationRefusal?
   simp only [not_isEqSome_eq_bne]
-  have hCall : rendezvousDequeuedCall sF sender = true := by
-    unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI]
-  rw [ite_eq_left hCall]
   cases hSV : sender.toValid? with
   | none => rfl
   | some sV =>
@@ -321,7 +316,8 @@ theorem handoffReadsKept_of_offRunLinks {s' s : SystemState}
         (simp only [KernelObject.withoutRunLinks] at hx; cases hx; rfl) | skip
       case tcb.tcb t' t =>
         simp only [KernelObject.withoutRunLinks, KernelObject.tcb.injEq] at hx
-        have := congrArg (fun t : TCB => (t.ipcState, t.schedContextBinding, t.replyObject)) hx
+        have := congrArg (fun t : TCB => (t.ipcState, t.schedContextBinding, t.replyObject,
+          t.lendsOnTake)) hx
         exact congrArg (fun p => Sum.inl (Sum.inl p)) this
 
 /-- **A wake of a thread already ready keeps what the hand-off reads**: it marks
@@ -352,8 +348,9 @@ theorem wakeThread_handoffReadsKept_of_ready (st : SystemState) (tid : SeLe4n.Th
   · exact .refl _
 
 /-- What the hand-off reads of a thread. -/
-@[inline] def tcbHandoffReads (t : TCB) : ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId :=
-  (t.ipcState, t.schedContextBinding, t.replyObject)
+@[inline] def tcbHandoffReads (t : TCB) :
+    ThreadIpcState × SchedContextBinding × Option SeLe4n.ReplyId × Bool :=
+  (t.ipcState, t.schedContextBinding, t.replyObject, t.lendsOnTake)
 
 namespace handoffReadsKept
 variable {s' s : SystemState}
@@ -433,7 +430,9 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
                   (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome &&
                   sender != receiver then
                 match replyId with
-                | some rid => linkedDonationRefusal? st sender receiver rid unbound
+                | some rid =>
+                    if senderTcb.lendsOnTake then linkedDonationRefusal? st sender receiver rid unbound
+                    else none
                 | none => none
               else none
           | none => none
@@ -453,7 +452,9 @@ dequeued thread off a reply, and the hand-off refuses nothing. -/
               if ipcStateIsCall senderTcb.ipcState &&
                   (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyCode != 0 &&
                   sender != receiver then
-                linkedDonationRefusal? st sender receiver ⟨replyCode⟩ unbound
+                if senderTcb.lendsOnTake then
+                  linkedDonationRefusal? st sender receiver ⟨replyCode⟩ unbound
+                else none
               else none
           | none => none
       | none => none
@@ -691,12 +692,13 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
     (hT1 : lookupTcb st1 sender = some t1)
     (hT1I : ∃ e, T1.ipcState = .blockedOnReply e)
     (hT1B : T1.schedContextBinding = t1.schedContextBinding)
+    (hT1L : T1.lendsOnTake = t1.lendsOnTake)
     (hLk : SystemState.linkCallerReply sender rid
       (storedState sender.toObjId (.tcb T1) st1) = .ok ((), stL))
     (h3 : storeTcbIpcStateAndMessage stL receiver .ready msg = .ok st3)
     (hF : handoffReadsKept sF (st3)) (hNe : sender ≠ receiver) :
     receiveRendezvousDonationRefusal? sF receiver sender =
-      linkedDonationRefusal? st sender receiver rid := by
+      if sTcb.lendsOnTake then linkedDonationRefusal? st sender receiver rid else none := by
   have kL := linkCallerReply_kindsAgree hLk
   have hO1 := lookupTcb_some_objects _ _ _ hT1
   have hSr := isReserved_of_lookupTcb hT1
@@ -728,7 +730,7 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
   | some tS =>
   rw [hS] at eS
   simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at eS
-  obtain ⟨eI, eB, eR⟩ := eS
+  obtain ⟨eI, eB, eR, eL⟩ := eS
   have ePop := kPop.lookupTcb sender
   rw [hT1, hL] at ePop
   simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at ePop
@@ -775,14 +777,20 @@ theorem linkedHandoff_donationRefusal {st st1 stL st3 sF : SystemState}
     refine hFW.kinds.trans ((kindsAgree_storedState hUO ?_).trans (kL.trans
       ((kindsAgree_storedState hO1 ?_).trans kPop.kinds))) <;> rfl
   obtain ⟨e, hTI⟩ := hT1I
-  refine receiveRendezvousDonationRefusal?_of_linked hS hL ⟨e, ?_⟩ ?_ ?_ hRcv
+  have hTL : tS.lendsOnTake = sTcb.lendsOnTake := eL.trans (hT1L.trans ePop.2.2.2)
+  have hCall : rendezvousDequeuedCall sF sender = sTcb.lendsOnTake := by
+    unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [eI, hTI]; exact hTL
+  unfold receiveRendezvousDonationRefusal?
+  rw [hCall]
+  cases sTcb.lendsOnTake
+  · rfl
+  refine rendezvousCallDonationRefusal?_of_linked hS hL ?_ ?_ hRcv
     (agreeUnder_scView.getSchedContext? aSC) hRid
     ⟨hPv, hNx, by
       show (SeLe4n.ThreadId.ofLinkCode (SeLe4n.ThreadId.linkCode (some sender))).isSome = true
       rw [SeLe4n.ThreadId.ofLinkCode_linkCode _
         (fun e => by cases e; simp [SeLe4n.ThreadId.isReserved] at hSr)]; rfl⟩
     kAll.getReply? kAll.lookupTcb
-  · rw [eI]; exact hTI
   · rw [eB, ← ePop.2.1, ← hT1B]
   · rw [eR]
     exact SeLe4n.ReplyId.ofLinkCode_linkCode (some rid)
@@ -857,7 +865,7 @@ theorem endpointReceiveDualOnCore_donationRefusal (endpointId : SeLe4n.ObjId)
                   · rw [ite_eq_left (by simpa using hNe)]
                     exact linkedHandoff_donationRefusal (T1 := TCB.setIpcState
                       { t1 with pendingMessage := none } (.blockedOnReply endpointId))
-                      kPop hL hT1 ⟨_, TCB.ipcState_setIpcState _ _⟩ rfl hLk h3 hF hNe
+                      kPop hL hT1 ⟨_, TCB.ipcState_setIpcState _ _⟩ rfl rfl hLk h3 hF hNe
                 · cases h
           · next hG =>
             rw [ite_eq_right (by simp only [Bool.not_eq_true] at hG; simp [hG])]

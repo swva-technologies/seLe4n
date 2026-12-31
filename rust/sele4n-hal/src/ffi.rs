@@ -88,7 +88,7 @@ compile_error!(
 /// **iff** the just-committed step advanced the model clock
 /// (`machine.timer`) — the boot core's committed success arm and nothing
 /// else; the flag the entry branches on is definitionally the committed
-/// state's clock delta (`perCoreTimerTickStepWithClockAdvance_flag_def`),
+/// state's clock delta (`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`),
 /// computed inside the same atomic state commit (`modifyGetKernelState`),
 /// under the kernel-entry lock the ISR already holds around the Lean call.
 /// The shadow therefore tracks the model clock exactly on every arm:
@@ -381,6 +381,56 @@ pub extern "C" fn ffi_reserve_region_map(
             crate::uart::hex(covered_size),
             ") with its map at ",
             crate::uart::hex(map_base),
+            ": ",
+            fault
+        );
+        crate::gic::halt_all();
+    }
+    crate::lean_runtime::base_io_unit()
+}
+
+/// Reserve the kernel's record table from physical RAM
+/// ([`crate::region::register_reserved_map`]'s sibling,
+/// [`crate::record_table::register_table`]): `places` places of
+/// [`crate::record_table::PLACE_BYTES`] bytes from `base`, one per object id
+/// below the kernel's object limit, then their state words (WS-UC UC10,
+/// decision D1).  The layout is the verified boot's
+/// (`Platform.Boot.RecordTableReservation`); this checks it rather than
+/// trusting it.
+///
+/// The verified Lean boot calls it once, after every RAM extension's region
+/// map is reserved and before any untyped exists.  A table that does not fit
+/// (not page aligned, outside the mapped RAM, meeting RAM an untyped covers or
+/// a region map), or a place or state-word size other than the HAL's
+/// ([`crate::record_table::PLACE_BYTES`], [`crate::record_table::STATE_BYTES`]),
+/// halts the system: a retype would have nowhere to build a frame's record.
+///
+/// Lean binding: `SeLe4n.Platform.FFI.ffiReserveRecordTable`
+#[no_mangle]
+pub extern "C" fn ffi_reserve_record_table(
+    base: u64,
+    places: u64,
+    place_bytes: u64,
+    state_bytes: u64,
+) -> crate::lean_runtime::Obj {
+    // SAFETY: the boot calls this once, before any untyped exists and before
+    // any secondary runs; `register_table` checks the sizes, and that the
+    // reservation is mapped RAM no untyped or region map covers, before it
+    // writes it.
+    let reserved = unsafe {
+        crate::record_table::register_table(
+            base as usize,
+            places as usize,
+            place_bytes as usize,
+            state_bytes as usize,
+        )
+    };
+    if let Err(fault) = reserved {
+        crate::kprintln!(
+            "[boot] FATAL: the record table refuses ",
+            places,
+            " places at ",
+            crate::uart::hex(base),
             ": ",
             fault
         );

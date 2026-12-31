@@ -41,7 +41,8 @@ theorem receiveCallTake_lendsNothing (st : SystemState) (endpointId : SeLe4n.Obj
     (s : SeLe4n.ThreadId) (sTcb : TCB)
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
-    (hG : receiveCallTakesInPlace st endpointId receiver s sTcb rid = true) :
+    (hG : receiveCallTakesInPlace st endpointId receiver s sTcb rid = true)
+    (hLT : sTcb.lendsOnTake = true) :
     rendezvousDequeuedCall (receiveCallTakeState st endpointId s sTcb receiver rid) s = true ∧
       applyRendezvousCallDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
         receiver s = .ok (receiveCallTakeState st endpointId s sTcb receiver rid) := by
@@ -63,6 +64,7 @@ theorem receiveCallTake_lendsNothing (st : SystemState) (endpointId : SeLe4n.Obj
       s = true := by
     unfold rendezvousDequeuedCall
     simp only [lookupTcb, hSRes, Bool.false_eq_true, ↓reduceIte, hx, hxI]
+    exact (receiveCallTakeState_lendsOnTake (t := sTcb) rfl hx hTs).trans hLT
   obtain ⟨sv, hsv⟩ := Option.isSome_iff_exists.mp
     ((SeLe4n.ThreadId.toValid?_isSome_iff s).mpr hSRes)
   obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
@@ -96,8 +98,11 @@ take and the donation (`receiveCallDonatesInPlace`) where the arm lends, the
 take lending nothing (`receiveCallTakesInPlace`) where it does not. -/
 def CallReady (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
     (tid s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Prop :=
-  if lends then receiveCallDonatesInPlace Q epId tid s sTcb rid = true
-  else receiveCallTakesInPlace Q epId tid s sTcb rid = true
+  (if lends then receiveCallDonatesInPlace Q epId tid s sTcb rid = true
+   else receiveCallTakesInPlace Q epId tid s sTcb rid = true) ∧
+  -- WS-SX SX69.1: and the caller is not delivering a timeout fault, so its
+  -- take lends as a call's does.
+  sTcb.lendsOnTake = true
 
 /-- **The take's guard leaves the server ready**: the guard asks that the
 server is a thread, and the take makes it ready. -/
@@ -107,6 +112,7 @@ theorem CallReady.receiverReady {lends : Bool} {Q : SystemState} {epId : SeLe4n.
     ipcStateHolds (storeReceiveCallReady Q epId s tid rid) tid (· = .ready) := by
   have hTR : receiveCallTakesReplyInPlace Q epId tid s sTcb rid = true := by
     unfold CallReady at hG
+    obtain ⟨hG, -⟩ := hG
     cases lends
     · exact receiveCallTakesReplyInPlace_of_inPlace hG
     · simp only [↓reduceIte, receiveCallDonatesInPlace, Bool.and_eq_true] at hG
@@ -124,6 +130,7 @@ theorem CallReady.receiverReady_of_hold {lends : Bool} {Q : SystemState} {epId :
     ipcStateHolds (storeReceiveCallReady Q epId s tid rid) tid (· = .ready) := by
   have hTR : receiveCallTakesReplyInPlace (Q.mapTcbInPlace c g) epId tid s sTcb rid = true := by
     unfold CallReady at hG
+    obtain ⟨hG, -⟩ := hG
     cases lends
     · exact receiveCallTakesReplyInPlace_of_inPlace hG
     · simp only [↓reduceIte, receiveCallDonatesInPlace, Bool.and_eq_true] at hG
@@ -171,15 +178,16 @@ theorem callTake_receive (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
         .ok (ReplyRecvArm.callLend lends (receiveCallTakeState Q epId s sTcb tid rid) s tid
           ⟨sTcb.scBindingScCode⟩ (determineTargetCore Q s) (determineTargetCore Q tid)) := by
   unfold CallReady at hG
+  obtain ⟨hG, hLT⟩ := hG
   unfold callLend
   cases lends
   · simp only [Bool.false_eq_true, ↓reduceIte] at hG ⊢
     obtain ⟨hRecv, -, -⟩ := receiveCallTake_delivered Q epId ep tid rid core s sTcb capAddr mi
-      hE hH hT hG hF hR
-    exact ⟨hRecv, receiveCallTake_lendsNothing Q epId ep tid rid core s sTcb hE hH hT hG⟩
+      hE hH hT hG hLT hF hR
+    exact ⟨hRecv, receiveCallTake_lendsNothing Q epId ep tid rid core s sTcb hE hH hT hG hLT⟩
   · simp only [↓reduceIte] at hG ⊢
     obtain ⟨hRecv, -, -, hCallT, hDonE⟩ := receiveCallDonatingTake_delivered Q epId ep tid rid
-      core s sTcb _ hE hH hT hG (BlockedSenderShort.of_routedCall hR hF)
+      core s sTcb _ hE hH hT hG hLT (BlockedSenderShort.of_routedCall hR hF)
     exact ⟨hRecv, hCallT, applyRendezvousCallDonation_lendInPlace hDonE⟩
 
 end ReplyRecvArm
@@ -945,8 +953,11 @@ the take lends as the arm does (`CallAdmits`), the own-context guard where it
 does not (`CallAdmitsOwn`). -/
 def ReplyRecvArm.CallAdmitsAt (arm : ReplyRecvArm) (lends : Bool) (st : SystemState)
     (epId : SeLe4n.ObjId) (tid s : SeLe4n.ThreadId) (sTcb : TCB) (rid : SeLe4n.ReplyId) : Prop :=
-  if lends = arm.callLends then arm.CallAdmits st epId tid s sTcb rid
-  else arm.CallAdmitsOwn st epId tid s sTcb
+  (if lends = arm.callLends then arm.CallAdmits st epId tid s sTcb rid
+   else arm.CallAdmitsOwn st epId tid s sTcb) ∧
+  -- WS-SX SX69.1: and the caller lends as a call's take does (it is not
+  -- delivering a timeout fault).
+  sTcb.lendsOnTake = true
 
 /-- A take's reply-slot guard is its no-lend guard where the server is bound
 to a context (`callDonatesNothing_of_bound`). -/
@@ -974,7 +985,7 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     (epId : SeLe4n.ObjId) (ep : Endpoint) (s : SeLe4n.ThreadId) (sTcb : TCB)
     (hLx : ¬ lends = arm.callLends)
     (hAd : arm.LegAdmits scId home st tid c rid ct)
-    (hCA : arm.CallAdmitsOwn st epId tid s sTcb)
+    (hCA : arm.CallAdmitsOwn st epId tid s sTcb) (hLT : sTcb.lendsOnTake = true)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hRp : st.objects[rid.toObjId]? = some (.reply rp)) (hRid : rid ≠ ⟨0⟩)
     (hE : st.objects[epId]? = some (.endpoint ep))
@@ -1014,7 +1025,8 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     intro P hF hEP ⟨sTcb1, hSP, hK, hB, hDs, hDt, hTk, _, rt1, hRt1, hB1, hNF⟩
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ := callTakeGuard_through hF hEP hSP
       (receiveCallTakesInPlace_of_takesReply hTk hRt1 hB1) hNF answer hTC hSC
-    exact ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt, hGQ⟩
+    exact ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt,
+      hGQ, (hKQ.trans hK).lendsOnTake.trans hLT⟩
   have hU := hAd.uncut msg hT
   cases arm with
   | rendezvous =>
@@ -1051,7 +1063,8 @@ theorem ReplyRecvArm.callTakeGuardOwn (arm : ReplyRecvArm) (lends : Bool)
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ :=
       callTakeGuard_through hFr hE1 hSP hGP (receiveReturnFires_of_unbound hRtP (hBNP.trans hBN0))
         answer hTC hSC
-    exact ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt, hGQ⟩
+    exact ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt,
+      hGQ, (hKQ.trans hK).lendsOnTake.trans hLT⟩
   | donated => exact hCA.elim
   | held => exact hCA.elim
 
@@ -1087,11 +1100,12 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
         determineTargetCore st tid ∧
       ReplyRecvArm.CallReady lends (receiveReturnSchedContext true (replyRecvFaultFirst answer S2 c) tid) epId tid s sTcb2 rid := by
   unfold CallAdmitsAt at hCA
+  obtain ⟨hCA, hLT⟩ := hCA
   by_cases hLx : lends = arm.callLends
   case neg =>
     rw [ite_eq_right hLx] at hCA
-    exact arm.callTakeGuardOwn lends st c tid rid msg ct rp epId ep s sTcb hLx hAd hCA hT hRp hRid hE hS
-      hSC hFr answer hTC
+    exact arm.callTakeGuardOwn lends st c tid rid msg ct rp epId ep s sTcb hLx hAd hCA hLT hT hRp
+      hRid hE hS hSC hFr answer hTC
   rw [ite_eq_left hLx] at hCA
   -- every lending arm, once its carry across the reply leg and pop is read
   have lend : ∀ {P : SystemState}, transferFrame S2 P →
@@ -1116,7 +1130,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
     obtain ⟨sTcb2, hEQ, hSQ, hKQ, hBQ, hDsQ, hDtQ, hGQ⟩ :=
       callDonationGuard_through hF hEP hSP hTk hCx hRt hOr answer hTC hSC
     refine ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt, ?_⟩
-    unfold CallReady; rw [hL]; exact hGQ
+    exact ⟨by rw [hL]; exact hGQ, (hKQ.trans hK).lendsOnTake.trans hLT⟩
   have ofDonates : ∀ {P : SystemState},
       (∃ sTcbP, P.objects[s.toObjId]? = some (.tcb sTcbP) ∧ SenderWordsKept sTcbP sTcb ∧
         sTcbP.scBindingScCode = sTcb.scBindingScCode ∧
@@ -1201,7 +1215,7 @@ theorem ReplyRecvArm.callTakeGuard (arm : ReplyRecvArm) (lends : Bool)
       callTakeGuard_through hFr hE1 hSP hGP (receiveReturnFires_of_unbound hRtP (hBNP.trans hBN0))
         answer hTC hSC
     refine ⟨sTcb2, hEQ, hSQ, hKQ.trans hK, hBQ.trans hB, hDsQ.trans hDs, hDtQ.trans hDt, ?_⟩
-    unfold CallReady; rw [hLx]; exact hGQ
+    exact ⟨by rw [hLx]; exact hGQ, (hKQ.trans hK).lendsOnTake.trans hLT⟩
 
 /-- **The reply-receive meeting a queued caller, over every arm and answer**:
 under the arm's reply-leg guard and its Call-take guard (`CallAdmits`), a caller
@@ -1383,11 +1397,19 @@ replier's register file. -/
         x2 := faultReplyWordW n 2 x2 m0 m1 m2 m3, x3 := faultReplyWordW n 3 x3 m0 m1 m2 m3,
         x4 := faultReplyWordW n 4 x4 m0 m1 m2 m3, x5 := faultReplyWordW n 5 x5 m0 m1 m2 m3,
         x6 := faultReplyWordW n 6 x6 m0 m1 m2 m3, x7 := faultReplyWordW n 7 x7 m0 m1 m2 m3 }
-  else
+  else if kind == 4 then
     applyFaultRestart X c
       { pc := faultReplyWordW n 0 ip m0 m1 m2 m3, sp := faultReplyWordW n 1 sp m0 m1 m2 m3,
         lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
         x4 := x4, x5 := x5, x6 := x6, x7 := x7 }
+  else
+    applyFaultRestart X c
+      { pc := faultReplyWordW n 0 ip m0 m1 m2 m3, sp := faultReplyWordW n 1 sp m0 m1 m2 m3,
+        lr := lr,
+        x0 := faultReplyWordW n 3 x0 m0 m1 m2 m3, x1 := faultReplyWordW n 4 x1 m0 m1 m2 m3,
+        x2 := faultReplyWordW n 5 x2 m0 m1 m2 m3, x3 := faultReplyWordW n 6 x3 m0 m1 m2 m3,
+        x4 := faultReplyWordW n 7 x4 m0 m1 m2 m3, x5 := faultReplyWordW n 8 x5 m0 m1 m2 m3,
+        x6 := faultReplyWordW n 9 x6 m0 m1 m2 m3, x7 := faultReplyWordW n 10 x7 m0 m1 m2 m3 }
 
 theorem performFaultAnswerW_eq (X : SystemState) (c : SeLe4n.ThreadId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (layout : SeLe4n.SyscallRegisterLayout)
@@ -1460,12 +1482,25 @@ theorem faultReplyWordLongW_eq (X : SystemState) (s : SeLe4n.ThreadId)
         x5 := faultReplyWordLongW X s len 5 x5 m0 m1 m2 m3,
         x6 := faultReplyWordLongW X s len 6 x6 m0 m1 m2 m3,
         x7 := faultReplyWordLongW X s len 7 x7 m0 m1 m2 m3 }
-  else
+  else if kind == 4 then
     applyFaultRestart X c
       { pc := faultReplyWordLongW X s len 0 ip m0 m1 m2 m3,
         sp := faultReplyWordLongW X s len 1 sp m0 m1 m2 m3,
         lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
         x4 := x4, x5 := x5, x6 := x6, x7 := x7 }
+  else
+    applyFaultRestart X c
+      { pc := faultReplyWordLongW X s len 0 ip m0 m1 m2 m3,
+        sp := faultReplyWordLongW X s len 1 sp m0 m1 m2 m3,
+        lr := lr,
+        x0 := faultReplyWordLongW X s len 3 x0 m0 m1 m2 m3,
+        x1 := faultReplyWordLongW X s len 4 x1 m0 m1 m2 m3,
+        x2 := faultReplyWordLongW X s len 5 x2 m0 m1 m2 m3,
+        x3 := faultReplyWordLongW X s len 6 x3 m0 m1 m2 m3,
+        x4 := faultReplyWordLongW X s len 7 x4 m0 m1 m2 m3,
+        x5 := faultReplyWordLongW X s len 8 x5 m0 m1 m2 m3,
+        x6 := faultReplyWordLongW X s len 9 x6 m0 m1 m2 m3,
+        x7 := faultReplyWordLongW X s len 10 x7 m0 m1 m2 m3 }
 
 theorem performFaultAnswerLongW_eq (X : SystemState) (c : SeLe4n.ThreadId) (kind label : Nat)
     (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64) (s : SeLe4n.ThreadId)
@@ -1651,6 +1686,7 @@ theorem ReplyRecvArm.CallReady.takesReply {lends : Bool} {Q : SystemState}
     (h : ReplyRecvArm.CallReady lends Q epId tid s sTcb rid) :
     receiveCallTakesReplyInPlace Q epId tid s sTcb rid = true := by
   unfold ReplyRecvArm.CallReady at h
+  obtain ⟨h, -⟩ := h
   split at h
   · simp only [receiveCallDonatesInPlace, Bool.and_eq_true] at h; exact h.1
   · exact receiveCallTakesReplyInPlace_of_inPlace h
