@@ -206,10 +206,17 @@ def qemuVirtRootCNodeOf (slots : List (SeLe4n.Slot × Capability)) : CNode :=
 def qemuVirtIrqControlSlot : Nat := 20
 
 /-- **WS-SX SX53.1 (D87)**: the root task's slot of its untrusted-domain
-    untyped, above the interrupt control (slot 21 is free).  The root task holds both domains'
+    untyped, above the interrupt control and the root task's scheduling
+    context.  The root task holds both domains'
     untypeds, as seL4's initial thread holds every untyped, and hands them out
     at user level. -/
 def qemuVirtUpperUntypedSlot : Nat := 22
+
+/-- **WS-SX SX62.1**: the root task's slot of its own scheduling context
+    (seL4-MCS's `seL4_CapInitThreadSC`), the first slot of the root CNode the
+    deployment leaves free (slots 9 to 15 are the exerciser's, 16 to 19 the
+    scheduling controls', 20 the interrupt control's). -/
+def qemuVirtRootTaskSchedContextSlot : Nat := 21
 
 /-- **WS-SX SX53.2 (D84)**: the root task's ASID-control slot, above the
     untrusted domain's untyped — seL4's boot info `seL4_CapASIDControl`. -/
@@ -253,7 +260,9 @@ def qemuVirtConsoleKeptRootTaskCNodeSlots : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat qemuVirtUpperUntypedSlot,
       rpi5InitialCap qemuVirtUpperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat qemuVirtAsidControlSlot, Capability.asidControl)
-  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId) ]
+  , (SeLe4n.Slot.ofNat qemuVirtAsidPoolSlot, Capability.asidPoolOf qemuVirtBootAsidPoolId)
+  , (SeLe4n.Slot.ofNat qemuVirtRootTaskSchedContextSlot,
+      rpi5InitialCap qemuVirtRootTaskSchedContextId [.read, .write]) ]
 
 /-- **The shipped root task's boot capabilities**: the debug build's
     (`qemuVirtConsoleKeptRootTaskCNodeSlots`) and the console's device untyped
@@ -279,7 +288,9 @@ def qemuVirtUntrustedCNode : CNode :=
     [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap qemuVirtUntrustedTcbId [.read, .write, .grant, .grantReply])
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap qemuVirtUntrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
-    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap qemuVirtUntrustedVSpaceId [.read, .write]) ]
+    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap qemuVirtUntrustedVSpaceId [.read, .write])
+      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+    , (SeLe4n.Slot.ofNat 4, rpi5InitialCap qemuVirtUntrustedSchedContextId [.read, .write]) ]
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id, obj := .tcb tcb

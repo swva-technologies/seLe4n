@@ -271,6 +271,11 @@ def schedControlSlotBase : Nat := 16
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def irqControlSlot : Nat := 20
 
+/-- **WS-SX SX62.1**: the root CNode slot of the root task's own scheduling
+    context (seL4-MCS's `seL4_CapInitThreadSC`): a slot no scenario names,
+    beside the ones it copies and carves into. -/
+def rootTaskSchedContextSlot : Nat := 14
+
 /-- **WS-SX SX53.2 part 3**: the root CNode slot of the root task's capability
     to ASID pool 0 (seL4's `seL4_CapInitThreadASIDPool`), the slot after the
     root server's four, below the retype windows' slots.  The exerciser
@@ -411,7 +416,8 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
       rpi5InitialCap upperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat deviceUntypedSlot,
       rpi5InitialCap deviceUntypedId [.read, .write, .retype]),
-    (auditSlot, Capability.auditTrailManage) ] ++
+    (auditSlot, Capability.auditTrailManage),
+    (SeLe4n.Slot.ofNat rootTaskSchedContextSlot, rpi5InitialCap rootTaskSchedContextId [.read, .write]) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])
@@ -428,7 +434,9 @@ def untrustedCNode : CNode :=
     [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap untrustedTcbId [.read, .write, .grant, .grantReply])
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap untrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
-    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap untrustedVSpaceId [.read, .write]) ]
+    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap untrustedVSpaceId [.read, .write])
+      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+    , (SeLe4n.Slot.ofNat 4, rpi5InitialCap untrustedSchedContextId [.read, .write]) ]
 
 -- ============================================================================
 -- Objects, over a board's memory

@@ -179,6 +179,13 @@ def rpi5ConsoleUntypedId : SeLe4n.ObjId := ⟨12⟩
 /-- The root task's slot of the console's device untyped. -/
 def rpi5ConsoleUntypedSlot : Nat := 19
 
+/-- **WS-SX SX62.1**: the root task's slot of its own scheduling context
+    (seL4-MCS's `seL4_CapInitThreadSC`), the first slot of the root CNode the
+    deployment leaves free, after the console's untyped.  seL4 puts it at 14,
+    which the Pi 5 deployment gives the scheduling controls (WS-SX SX81 moves
+    them, with boot info, to seL4's numbering). -/
+def rpi5RootTaskSchedContextSlot : Nat := 20
+
 /-- **The device untyped over the console's page**, whole: the PL011's
     registers and its identity block at `0xFE0`–`0xFEC` share it, and a mapping
     is a page.  A device untyped is never scrubbed: its frames are mapped as
@@ -360,7 +367,9 @@ def rpi5RootTaskCNodeSlotsKeptOfCount (n : Nat) : List (SeLe4n.Slot × Capabilit
       rpi5InitialCap rpi5UpperUntypedId [.read, .write, .retype]),
    (SeLe4n.Slot.ofNat rpi5IrqControlSlot, Capability.irqControl),
    (SeLe4n.Slot.ofNat rpi5AsidControlSlot, Capability.asidControl),
-   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId)]
+   (SeLe4n.Slot.ofNat rpi5AsidPoolSlot, Capability.asidPoolOf rpi5BootAsidPoolId),
+   (SeLe4n.Slot.ofNat rpi5RootTaskSchedContextSlot,
+      rpi5InitialCap rpi5RootTaskSchedContextId [.read, .write])]
 
 /-- **The shipped root task's CNode slots for `n` untypeds**: the debug
     build's (`rpi5RootTaskCNodeSlotsKeptOfCount`), and the console's device
@@ -412,7 +421,9 @@ def rpi5UntrustedCNode : CNode :=
     [ (SeLe4n.Slot.ofNat 1, rpi5InitialCap rpi5UntrustedTcbId [.read, .write, .grant, .grantReply])
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap rpi5UntrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
-    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap rpi5UntrustedVSpaceId [.read, .write]) ]
+    , (SeLe4n.Slot.ofNat 3, rpi5InitialCap rpi5UntrustedVSpaceId [.read, .write])
+      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+    , (SeLe4n.Slot.ofNat 4, rpi5InitialCap rpi5UntrustedSchedContextId [.read, .write]) ]
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
   { id := id
