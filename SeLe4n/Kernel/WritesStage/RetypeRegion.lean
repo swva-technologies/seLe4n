@@ -8,7 +8,7 @@
 
 import SeLe4n.Kernel.WritesStage.EntryWrites
 
-/-! # A syscall that builds objects in their range records no physical write
+/-! # A syscall that builds objects in their range writes only their declared pages
 
 WS-UC UC9: a retype of a kind built in its range (`carvesIntoRange`) has each
 object built inside the untyped's range by the region extern, and its cells hold
@@ -16,13 +16,14 @@ the object from the build on.  The ledger's writes reach memory at the entry's
 commit, after the build, so one landing in such a range would overwrite an object
 built in the same entry.  None does: a syscall whose checked dispatch runs a
 retype that builds in its range, read from the state the dispatch was handed,
-hands the commit nothing beyond what was owed before it
-(`dispatchSyscallChecked_retype_region`), and the checked syscall entry, whose
-register and decode reads record nothing, likewise
+hands the commit nothing beyond what was owed before it but the zero of each
+table range's declared page (`CarveRequest.regionWrite`, WS-UC UC10), which
+holds no cell (`dispatchSyscallChecked_retype_region`); the checked syscall
+entry, whose register and decode reads record nothing, likewise
 (`syscallEntryChecked_retype_region`).  The arm's half is
 `WritesStage.untypedRetypeInvoke_region`: such a call owes no clearing reset (it
-stops after one instead, `untypedRetypeStops`) and carves kinds that scrub
-nothing.
+stops after one instead, `untypedRetypeStops`) and carves kinds whose only
+scrub is that zero.
 -/
 
 namespace SeLe4n.Kernel
@@ -31,7 +32,7 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Architecture
 
 /-- WS-UC UC9: **the checked dispatch of a retype that builds in its range
-records no physical write**: the retype the dispatch runs, its operands read
+records only its declared pages' zeroes**: the retype the dispatch runs, its operands read
 from the state it was handed, carves a kind built in its range without
 stopping; everything the dispatch records up to its return is then what was
 owed before it. -/
@@ -48,7 +49,7 @@ theorem dispatchSyscallChecked_retype_region {ctx : LabelingContext}
     (hK : carvesIntoRange req.kindWord = true)
     (hNS : untypedRetypeStops src req st = false)
     (h : dispatchSyscallChecked ctx decoded tid c st = .ok (u, st')) :
-    st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+    ∃ k, WritesStage req.regionWrite k st st' := by
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
@@ -66,7 +67,6 @@ theorem dispatchSyscallChecked_retype_region {ctx : LabelingContext}
         (gate := { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
                    capAddr := decoded.capAddr,
                    requiredRight := operationRequiredRight .untypedRetype })
-      rw [WritesStage.pending_eq_of_false hT]
       unfold dispatchSyscallArmChecked at hArm
       simp only [hId, reduceCtorEq, ↓reduceIte] at hArm
       unfold operationInvokeTyped at hArm
@@ -104,16 +104,16 @@ theorem dispatchSyscallChecked_retype_region {ctx : LabelingContext}
           dsimp only at hArm
           rcases WritesStage.untypedRetypeInvoke_region hArm hK with ⟨hS, -⟩ | hP
           · rw [hS] at hNS; cases hNS
-          · exact hP
+          · exact ⟨_, hP.trans (hT.weaken fun _ hF => hF.elim)⟩
         | _ => rw [hTg] at hArm; cases hArm
       · cases hArm
   all_goals cases h
 
 /-- WS-UC UC9: **the checked syscall entry of a retype that builds in its
-range records no physical write**: the entry's caller, register and decode
+range records only its declared pages' zeroes**: the entry's caller, register and decode
 reads change no state, so the dispatch runs on the entry's own state
 (`dispatchSyscallChecked_retype_region`), and the whole entry, up to the
-commit, hands the commit only what was owed before it. -/
+commit, hands the commit only what was owed before it and those zeroes. -/
 theorem syscallEntryChecked_retype_region {ctx : LabelingContext}
     {layout : SeLe4n.SyscallRegisterLayout} {e : Concurrency.CoreId} {regCount : Nat}
     {st st' : SystemState} {tid : SeLe4n.ThreadId} {regs : RegisterFile}
@@ -132,7 +132,7 @@ theorem syscallEntryChecked_retype_region {ctx : LabelingContext}
     (hK : carvesIntoRange req.kindWord = true)
     (hNS : untypedRetypeStops src req st = false)
     (h : syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
-    st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+    ∃ k, WritesStage req.regionWrite k st st' := by
   obtain ⟨x, hR⟩ := hRegs
   unfold syscallEntryChecked at h
   split at h
@@ -145,12 +145,12 @@ theorem syscallEntryChecked_retype_region {ctx : LabelingContext}
   dsimp only at h
   exact dispatchSyscallChecked_retype_region hId hRoot hArgs hReq hSlots hK hNS h
 
-/-- WS-UC UC9: **the ABI seam of a retype that builds in its range records no
-physical write**: the argument spill writes a register file and nothing else
-(`writeFfiRegistersToTcb`), the checked entry records nothing
+/-- WS-UC UC9: **the ABI seam of a retype that builds in its range records only
+its declared pages' zeroes**: the argument spill writes a register file and nothing else
+(`writeFfiRegistersToTcb`), the checked entry records only those zeroes
 (`syscallEntryChecked_retype_region`, its operands read from the spilled
 state), and the report pop records nothing; so everything the seam hands the
-commit is what was owed before the syscall. -/
+commit is what was owed before the syscall and those zeroes. -/
 theorem syscallDispatchFromAbi_retype_region {ctx : LabelingContext} {e : Concurrency.CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' sE : SystemState} {outcome : Architecture.SyscallOutcome} {tid : SeLe4n.ThreadId}
@@ -175,7 +175,7 @@ theorem syscallDispatchFromAbi_retype_region {ctx : LabelingContext} {e : Concur
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = .ok ((), sE))
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
+    ∃ k, WritesStage req.regionWrite k st st' := by
   have hRegion := syscallEntryChecked_retype_region hCurS hRegs hDec hId hRoot
     hArgs hReq hSlots hK hNS hE
   have hWr : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5
@@ -187,17 +187,17 @@ theorem syscallDispatchFromAbi_retype_region {ctx : LabelingContext} {e : Concur
   rw [hCur] at h
   dsimp only at h
   split at h
-  · cases h; rfl
+  · cases h; exact ⟨0, WritesStage.of_pending_eq rfl⟩
   rw [hE] at h
   dsimp only at h
   cases h
-  rw [← hWr, ← hRegion]
-  exact WritesStage.pending_eq_of_false (k := 0)
-    (WritesStage.of_ledger_eq (by ledger_close) (by ledger_close))
+  obtain ⟨k, hRg⟩ := hRegion
+  refine ⟨0 + k + 0, ((WritesStage.of_pending_eq (k := 0) hWr).trans hRg).trans
+    (WritesStage.of_ledger_eq (k := 0) ?_ ?_)⟩ <;> ledger_close
 
 /-- WS-UC UC9: **the syscall step of a retype that builds in its range hands
-the commit no physical write** from a drained start: the seam records nothing
-(`syscallDispatchFromAbi_retype_region`), and the return staging, the
+the commit only its declared pages' zeroes** from a drained start: the seam
+records only those (`syscallDispatchFromAbi_retype_region`), and the return staging, the
 scheduling point and the activation write none. -/
 theorem syscallDispatchCrossCoreStep_retype_region {ctx : LabelingContext} {e : Concurrency.CoreId}
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
@@ -224,8 +224,8 @@ theorem syscallDispatchCrossCoreStep_retype_region {ctx : LabelingContext} {e : 
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = .ok ((), sE))
     (hA : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
-      x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList = [] := by
+    ∀ w ∈ (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
+      x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList, req.regionWrite w := by
   rw [syscallDispatchCrossCoreStep_of_ok hA]
   dsimp only
   rw [SystemState.toList_drainedPhysicalWrites]
@@ -243,6 +243,8 @@ theorem syscallDispatchCrossCoreStep_retype_region {ctx : LabelingContext} {e : 
         e)
       e) :=
     WritesStage.of_ledger_eq (by ledger_close) (by ledger_close)
-  rw [WritesStage.pending_eq_of_false hK, hS, hD]
+  obtain ⟨_, ws, hWritten, -, hP⟩ := hS
+  rw [WritesStage.pending_eq_of_false hK, hWritten, hD, List.nil_append]
+  exact hP
 
 end SeLe4n.Kernel

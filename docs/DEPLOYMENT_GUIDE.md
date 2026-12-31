@@ -29,7 +29,7 @@ The kernel enforces non-interference (NI) across the following subsystems:
 The NI model uses 31 `NonInterferenceStep` constructors
 (`SeLe4n/Kernel/InformationFlow/Invariant/Composition.lean`) covering the
 kernel-primitive transitions, and `PerCoreNonInterferenceStep`
-(`PerCoreSchedulerNonInterference.lean`) adds the 16 per-core scheduler
+(`PerCoreNonInterferenceStep.lean`) adds the 16 per-core scheduler
 operations, with per-step and trace-level NI proofs.
 
 **What NI does NOT cover** (see Section 3):

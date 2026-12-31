@@ -30,7 +30,8 @@
 > names those it consumes beyond the row above it. No two rows run in
 > parallel, with stated exceptions (VZ1.1, VZ8.1, VZ8.2; §4).
 > **Decisions**: D1–D12 are the owner's (2026-11-30; D5 amended by the owner on
-> 2026-12-23), D13–D17 the owner's for the SMMU phase (2026-12-28), and none is
+> 2026-12-23), D13–D17 the owner's for the SMMU phase (2026-12-28; D15 amended by the
+> owner on 2026-12-29), and none is
 > reopened by any row. P1–P11 are this plan's choices inside them; each says what an
 > overrule would move.
 > **Axioms and `sorry`**: none. Hardware behaviour a proof rests on is a
@@ -317,11 +318,19 @@ it.
   zero or one instruction. *Revised by the owner, 2026-12-27 (Odo's test
   bench, Odo D8):* an `HVC` or `SMC` exit also carries the call's arguments
   `X0`–`X3`, and its reply may set `X0`, where a power call returns its
-  result.
+  result. *Revised by the owner, 2026-12-30:* a call's reply may set any of
+  `X0`–`X3`, since the SMC Calling Convention returns up to four values (the
+  random number service returns its entropy in `X1`–`X3`); a call exit
+  carries the four arguments and no syndrome, its tag saying which
+  instruction it was.
 - **D8. I/O shortcuts, built up front.** A **doorbell**: a guest space holds a
   fixed-capacity table of guest address ranges, each bound to a notification
   and badge by a capability-checked operation; a guest write to a registered
-  range signals the notification and resumes the guest with no exit. A
+  range signals the notification and resumes the guest with no exit.
+  *Refined, 2026-12-30 (the owner's review of the interface):* an entry is
+  an address and an access width, and may also name the value written, so
+  the queues of one virtio-mmio device, which share one notify address, each
+  have a doorbell of their own (§6.1). A
   **virtual interrupt line capability**: names one VM and one virtual
   interrupt, is minted only by the holder of that VM's VCPUs, and its single
   operation raises or lowers that interrupt and nothing else.
@@ -341,7 +350,8 @@ it.
   VCPUs of different domains; the SMCCC architecture-workaround calls answered
   in the kernel.
 - **D12. Dependencies.** None added: no crate, no tool. *Amended by the owner
-  (2026-12-28, D15):* the Lean library `OdoDrive`, pinned, for the SMMU phase.
+  (2026-12-28, D15; restated 2026-12-29):* the Lean library `DmaIsolation` of the
+  package `dma-isolation`, pinned, for the SMMU phase.
 
 ### 3.2 This plan's choices
 
@@ -365,7 +375,10 @@ names.
   of the frame's sticky mode beside write and execute (F5): set by the first
   guest mapping, refusing every native executable mapping and every second
   guest space without a shared-region capability, cleared only by a retype.
-  *Moves:* VZ3.5, VZ3.6.
+  The frame's holder issues a shared-region capability with the grant right
+  (VZ2.1's guest frame share); it owns the one mapping made through it, and
+  deleting it removes that mapping.
+  *Moves:* VZ2.1, VZ3.5, VZ3.6.
 - **P5. Lock kinds.** `vcpu` sits after `tcb` and `guestSpace` after
   `vspaceRoot` in `LockKind` (F3); a virtual interrupt line capability names
   no object and takes no lock. The relative order of the existing kinds is
@@ -418,12 +431,22 @@ VZ7.2–VZ7.3 as restated, and VZ8.
      frame, so there is no peer-to-peer access through a device space), and
      never of kernel memory. Rules 6 and 7 are a device space's; a guest
      space follows D4 and D17.
-- **D15. odo-drive's model is a pinned Lean dependency.** seLe4n requires the
-  `OdoDrive` library alone (no Rust crate) at one commit, which Odo pins too,
-  for the hardware model (F19), the closing and whatever else of it fits
-  (VZ8.3 says which). This amends D12 for this one library. What the kernel
-  needs added to the model is added in odo-drive first (VZ8.2), so both
-  owners of an SMMU rest on one model.
+- **D15. The SMMU's model is its own pinned Lean package.** *Amended by the
+  owner on 2026-12-29 ("its own small package"); it first named odo-drive's
+  library.* The hardware description, odo-drive's `Hardware/Bus/Spec.lean`
+  and `Hardware/Smmu/Spec.lean` of F19 as extended by VZ8.2, lives in
+  `swva-technologies/arm-smmu-model` (package `dma-isolation`, library `DmaIsolation`: the shared, vendor-neutral `DmaIsolation.Bus` and the SMMU's own `DmaIsolation.Arm.SmmuV3`; MIT, Lean core
+  only, no code that runs, every fact cited to its section of Arm's standard
+  in its `docs/SOURCES.md`). seLe4n requires it alone (no Rust crate) at one
+  commit, and odo-drive requires the same one in place of its own copy, so
+  both owners of an SMMU rest on one model. The kernel runs only its own
+  code: its shutdown is its own (VZ8.6), and odo-drive's `close` and request
+  machine stay in odo-drive. This amends D12 for this one library. What the
+  kernel needs added to the model is added in the package first. The package
+  is for any hardware that limits which memory a device reaches by DMA: one
+  shared part and one folder per hardware (today Arm SMMUv3, version 0.2.0),
+  so a later kernel port can add, say, the RISC-V IOMMU without touching the
+  Arm model.
 - **D16. No confirmation is never success.** While no invalidation of a
   translation is confirmed, the memory behind it stays held, for good if need
   be; the SMMU is given no new memory, and the call answers an error.
@@ -470,9 +493,16 @@ Phases run in order, rows in order within a phase.
 
 **Placement beside the other work (the owner's card, 2026-12-29).** VZ2 and
 VZ3.1 are types and a model with no kernel-wide edit, and start at once.
-VZ1.3, VZ1.6 and VZ1.8 land in the hardware layer's interface step, VZ1.7 in
-its primitive step, VZ1.4 just before its entry-and-exit step, and VZ1.5 and
-VZ1.9 in that step, so the one entry is written and tested at EL2 once;
+VZ1.3's model half, VZ1.4, VZ1.6 and VZ1.8 landed together at `v0.38.18`, after
+the hardware layer's primitive step; VZ1.3's second half (the level the kernel
+runs at, read off `CurrentEL` after the boot sequence, recorded in the installed
+boot state, with the install theorems restated; the host-extension bit needs no
+record of its own, since the running level is EL2 exactly when the entry was
+EL2 and the core has them) landed next at `v0.38.19`, before the entry-and-exit
+step, so that the entry is written against a state that records the level it
+runs at; VZ1.7 lands with the primitive and shootdown rows it re-reads, and
+VZ1.5 and VZ1.9 in the entry-and-exit step, so the one entry is written and
+tested at EL2 once;
 VZ1.10 follows it (Odo M1). Under the host extensions every native register
 name the kernel uses reaches the EL2 register unchanged, so the layer has no
 build-time level: the level is VZ1.3's boot fact, read by the boot sequence,
@@ -497,8 +527,9 @@ The stated exceptions to phase order:
 **VZ1.1 may land at any time before the workstream opens**, because Odo's
 VM2.3 needs it early and it changes no kernel behaviour; its acceptance is
 the kernel image's own pins unchanged. **VZ8.1 and VZ8.2 may also land at any
-time**: they change only odo-drive, which the user program of D13 uses
-today, so an early comparison with Arm's standard serves it too.
+time**: they change only the package of D15 and odo-drive, which the user
+program of D13 uses today, so an early comparison with Arm's standard serves
+it too.
 
 | Need | From | Consumed by | State at baseline |
 |------|------|-------------|-------------------|
@@ -507,7 +538,7 @@ today, so an early comparison with Arm's standard serves it too.
 | Odo X3: SMP closure, for guests on more than one core | WS-SM | VZ4.10, VZ6.20 | in flight |
 | Odo X6: the Lean runtime as a crate a user program links | VZ1.1 | Odo VM2.3 | landed at `v0.37.195`: the crate `sele4n-lean-runtime` (F9) |
 | rpi5_machine's virtualisation fidelity tests (Odo VM4.1–VM4.7) | rpi5_machine | **VZ1.2**, which moves seLe4n's pin (the seLe4n half of Odo VM4.8) | VM4.1–VM4.6 met at the pin `6c97138` (its suite's stage-2, VMID, trap, virtual GIC and host-extension tests, and `1d0ec36`'s virtual-interface fix); VM4.7 needs the board; VM4.1 on `virt` open (Odo's debt register) |
-| odo-drive's SMMU model, compared with Arm's standard and extended (D15) | odo-drive | VZ8.3 | 0.1.19 at `8a55946` (F19); VZ8.1 and VZ8.2 not started |
+| The SMMU's model, compared with Arm's standard and extended (D15) | `dma-isolation` | VZ8.3 | VZ8.1 and VZ8.2 done in `dma-isolation` 0.1.0 to 0.2.0 (its PRs 1 to 4); odo-drive moves onto it in its own pull request |
 | Odo's benchmark profile (Odo VM19.1) | Odo | VZ10.1–VZ10.3 | not started |
 
 What Odo needs from the kernel beyond this plan's rows (Odo's §7; the owner's
@@ -522,7 +553,7 @@ list of 2026-12-26). Each is one row, which names the Odo item back:
 | X16: cleaning a page to the point of coherency; a cleared frame cleaned before a guest gets it | WS-SX SX77.1; WS-UC UC8 |
 | X17: a call that describes an untyped and tells an empty slot from a full one | WS-SX SX77.2 |
 | X18: uncached RAM for devices that do not snoop the caches | WS-UR (`docs/REGISTERED_DEBT.md`, "Uncached RAM for non-coherent DMA"), after WS-CB and before WS-ET |
-| Test bench item 10: an `HVC` exit's arguments and its reply's `X0` | VZ2.2 (D7 as revised) |
+| Test bench item 10: an `HVC` exit's arguments and its reply's `X0` (`X0`–`X3` since the owner's revision of 2026-12-30) | VZ2.2 (D7 as revised) |
 | Test bench item 11: asking after and withdrawing an injected interrupt | VZ6.3, VZ6.4 |
 
 **Every row's gate runs on `raspi5b` and on `virt` with and without
@@ -599,30 +630,71 @@ lock.
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ2.1 | Every operation as a `OperationId` constructor with its label (after the last label when the row lands, 66 at baseline, F4), its invoked capability, its required right, its arguments and its extra capabilities; the two object type tags (`guestSpace`, `vcpu`), the guest space's creation-time debugged flag (D10 as revised, Odo X12), and the capability target of a virtual interrupt line; the capacities of P6; all mirrored in `sele4n-abi` / `sele4n-types`. The starting design is §6.1 below | VZ1 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | M |
-| VZ2.2 | Exit and reply messages (D7, P1). One exit layout: syndrome, guest physical address (0 where the exit has none), the value of the register the syndrome names (0 where it names none); an `HVC` or `SMC` exit carries `X0`–`X3` in place of that value (D7 as revised, Odo item 10 of 2026-12-26). Tags: guest-memory exit 10, guest-instruction exit 11, maintenance exit 12, virtual private-interrupt event 13. An `HVC` or `SMC` names no register, so its exit carries the arguments instead and its reply may write `X0`, the result of a power call; no second kernel call per argument. The reply: at most the named register's value (`X0` for an `HVC` or `SMC`) and a program-counter advance of 0 or 1. Each layout is one definition the model and `sele4n-abi` both read | VZ2.1 | encode and decode round-trip in Lean and in Rust, and agree with each other | M |
-| VZ2.3 | The comparison table, each operation and tag against seL4's nearest (`seL4_ARM_VCPU_*`, `seL4_ARM_VSpace`/`Page_Map` on a stage-2 root, `VGICMaintenance`, `VCPUFault`, `VPPIEvent`) with why it differs; the conformance table records every new label as seLe4n's own (F3) and seL4's hypervisor labels stay absent | VZ2.2 | the owner has reviewed the table; the conformance suite passes | S |
-| VZ2.4 | Device spaces, shared by VZ7 and VZ8 (D13), types only. A **translation unit** is a root complex's inbound windows (VZ7) or an SMMU (VZ8). The object type tag `deviceSpace`: what the devices bound to it may reach, frames at device addresses (D14, D17). Two capability targets: `deviceControl`, minted once per translation unit at boot and held by the root task, as `IRQControl` is; and `deviceGroup`, naming one unit and one group of requesters the unit cannot tell apart (P11). Operations, each a `OperationId` with its label after the last: issue a group (on `deviceControl`, into an empty slot); bind and unbind a group (on a device space or a guest space, with the group capability); map and unmap a frame (on the frame, with the device space). What a unit can express is the unit's property, so a map the unit cannot express is refused (an SMMU takes any 4 KiB frame; a window takes what VZ7.1 measures). Nothing here reads VZ7.1's result | VZ2.3 | the definitions build; `label?` stays injective by `decide`; the Lean and Rust encodings agree by the existing boundary test | S |
+| VZ2.1 | Every operation of §6.1 with its label (labels 67 to 90 and 93 to 97, after the last label in use, 66, F4; 91 and 92 go to WS-SX SX77.2's untyped description and slot query, which land first), the capability it is invoked on, the right that capability must carry, its argument words, its extra capabilities and the right each of those must carry; the object type tags (`guestSpace` 11, `vcpu` 12); the guest space's creation-time debugged flag (D10 as revised, Odo X12); the capability targets of a virtual interrupt line and a shared region (D4, P4); the doorbell's match word (D8 as refined), the injection flags and the interrupt state the query answers; the capacities of P6; all mirrored in `sele4n-abi` / `sele4n-types`. The operations, kinds and targets are enumerations of their own beside `OperationId`, `KernelObjectType` and `CapTarget` until VZ3.2 and VZ4.1 add the object kinds, after the 32-bit object id window, so the kernel's matches are edited once; theorems keep the numbers apart until then | VZ1 | the definitions build; each label, tag and word decodes back to what encoded it, and none is one the kernel already uses; the Lean and Rust encodings agree through one shared fixture | M |
+| VZ2.2 | Exit and reply messages (D7, P1). Tags: guest-memory exit 10 (syndrome, guest physical address, the value of the register the syndrome names, 0 where it names none), guest-instruction exit 11 (syndrome and that value), maintenance exit 12 (the interrupt the guest ended), virtual private-interrupt event 13 (the interrupt), `HVC #0` 14 and `SMC #0` 15 (the arguments `X0`–`X3`). No exit carries a constant word, so every exit is at most four words and travels in message registers alone. A call with a nonzero immediate is an instruction exit with its whole syndrome, since the SMC Calling Convention issues every call with immediate 0. The reply: a flags word (advance the program counter by 0 or 1 instruction; write `X0`, `X1`, `X2`, `X3`) and one word per register written. A memory or instruction exit's reply writes at most the named register; a call's any of `X0`–`X3` (D7 as revised on 2026-12-30). Each layout is one definition the model and `sele4n-abi` both read | VZ2.1 | encode and decode round-trip in Lean and in Rust, and agree with each other | M |
+| VZ2.3 | The comparison table, each operation and tag against seL4's nearest (`seL4_ARM_VCPU_*`, `seL4_ARM_VSpace`/`Page_Map` on a stage-2 root, `VGICMaintenance`, `VCPUFault`, `VPPIEvent`, the SMMUv2 invocations) with why it differs; the conformance table records every new label as seLe4n's own (F3) and seL4's hypervisor labels stay absent | VZ2.2 | the owner has reviewed the table; the conformance suite passes | S |
+| VZ2.4 | Device spaces, shared by VZ7 and VZ8 (D13), types only. A **translation unit** is a root complex's inbound windows (VZ7) or an SMMU (VZ8). The object type tag `deviceSpace` (13): what the devices bound to it may reach, frames at device addresses (D14, D17). Two capability targets: `deviceControl`, minted once per translation unit at boot and held by the root task, as `IRQControl` is; and `deviceGroup`, naming one unit and one group of requesters the unit cannot tell apart (P11). Operations, with labels in VZ2.1's range: issue a group (on `deviceControl`, into an empty slot); bind a group (on a device space or a guest space, with the group capability; binding a group that is bound elsewhere moves it, cut off first, VZ8.7) and unbind it; map a frame (on the frame, with the device space; device address, rights and an attributes word, 0 in this version) and unmap it (on the frame). What a unit can express is the unit's property, so a map the unit cannot express is refused (an SMMU takes any 4 KiB frame; a window takes what VZ7.1 measures). Nothing here reads VZ7.1's result | VZ2.3 | as VZ2.1 | S |
 
-#### 6.1 The interface's starting design (VZ2.1 refines it)
+#### 6.1 The interface, and how it compares with seL4's
 
-| Operation | Invoked on | Extra capabilities | What it does | seL4's nearest |
-|-----------|------------|--------------------|--------------|----------------|
-| Guest table map / unmap | page table | guest space | installs or removes a stage-2 intermediate table at a guest address | `ARMPageTableMap` on a stage-2 VSpace |
-| Guest frame map | frame | guest space | maps a 4 KiB frame at a guest address with stage-2 rights and attributes (D4, P4) | `ARMPageMap` on a stage-2 VSpace |
-| Guest unmap | guest space | — | removes the mapping at a guest address | `ARMPageUnmap` |
-| Doorbell register / unregister | guest space | notification (send right) | binds or frees a guest address range to a notification and badge (D8) | none |
-| Interrupt route set | guest space | VCPU | records the VCPU a virtual interrupt line targets | none (the VGIC is in the kernel's VCPU only) |
-| VCPU bind / unbind | VCPU | thread, guest space | binds the three in one step | `ARMVCPUSetTCB` (and the TCB's VSpace) |
-| VCPU registers read / write | VCPU | — | a batch named by a mask, validated (VZ4.6) | `ARMVCPUReadReg` / `WriteRegs`, one register each |
-| VCPU inject | VCPU | — | places a virtual interrupt (identifier, priority, group) | `ARMVCPUInjectIRQ` (which names a list register) |
-| VCPU link interrupt | VCPU | IRQ handler | injects a physical line hardware-linked (D9) | none |
-| VCPU deadline set | VCPU | — | the one settable deadline of D6 | none |
-| VCPU event acknowledge | VCPU | — | re-arms a virtual private interrupt a monitor asked to see | `ARMVCPUAckVPPI` |
-| Interrupt line mint | VCPU | destination slot | mints a line capability for one virtual interrupt of the VCPU's VM (D8) | none |
-| Interrupt line set | interrupt line | — | raises or lowers its one interrupt | none |
+seL4's nearest is its aarch64 interface with `CONFIG_ARM_HYPERVISOR_SUPPORT`
+(the VCPU invocations, a VSpace whose root is a stage-2 table, the fault tags
+7 to 9) and, for device spaces, its SMMUv2 interface (`CONFIG_ARM_SMMU`).
+Every label below is seLe4n's own; none of seL4's hypervisor or SMMU labels is
+used. Rights are those of the capability an operation is invoked on, by the
+kernel's rule (`operationRequiredRight`): write for an operation that changes
+kernel state, read for the register read and the interrupt query, and none
+for the frame maps and unmaps (the frame's rights mask the mapping's, as
+`Page_Map` and `Page_Unmap` ask none) and for the reclaim (an untyped
+capability carries none, as `Untyped_Retype` asks none). The right each extra
+capability must carry is in its column; a destination CNode and an IRQ
+handler need none, as in seL4.
 
-The exit reply is the ordinary reply of a fault message; it takes no label.
+| Label | Operation | Invoked on (right) | Extra capabilities (right) | Words | seL4's nearest | Why it differs |
+|-------|-----------|--------------------|----------------------------|-------|----------------|----------------|
+| 67 | guest table map | page table (write) | guest space (write) | guest address | `ARMPageTableMap` into a stage-2 VSpace | A guest space is its own kind (D3), so the map names it; the native label keeps its meaning |
+| 68 | guest table unmap | page table (write) | — | — | `ARMPageTableUnmap` | Each arm's footprint and proofs are the guest space's |
+| 69 | guest frame map | frame or shared region (none) | guest space (write) | guest address, rights, attributes | `ARMPageMap` into a stage-2 VSpace | Execute is a right of its own, since a guest page may be writable and executable (D4); the memory type follows the frame; the attributes word is 0, reserved for WS-UR |
+| 70 | guest frame unmap | frame or shared region (none) | — | — | `ARMPageUnmap` | Invoked on the capability that owns the mapping, as seL4 and the native unmap are, so only its holder can remove it |
+| 71 | guest frame share | frame (grant) | destination CNode | index, depth | none | D4 and P4: a frame that is guest memory maps into a second guest space only through a shared-region capability, which owns that one mapping |
+| 72, 73 | doorbell register, unregister | guest space (write) | notification (write) / — | index, address, width and match, match value / index | none | D8: a guest write to a registered address signals with no exit; seL4 sends every such write to the monitor. An entry may match the value written, so the queues of one virtio-mmio device, which share one notify address, each have their own doorbell (Linux's `ioeventfd` with `DATAMATCH`). The caller names the entry, so nothing searches the table (P6: 32) |
+| 74, 75 | interrupt route set, clear | guest space (write) | VCPU (write) / — | index, interrupt / index | none | seL4's monitor picks the VCPU for every shared interrupt; a route lets a line capability raise one without the monitor (P6: 64) |
+| 76 | VCPU bind | VCPU (write) | thread (write), guest space (write) | — | `ARMVCPUSetTCB` | The three are bound in one step, so no thread runs a VCPU against a space it was not bound with |
+| 77 | VCPU unbind | VCPU (write) | — | — | none (seL4 unbinds by deletion or rebinding) | An explicit teardown path with its own preservation theorem (VZ4.3) |
+| 78, 79 | VCPU read, write registers | VCPU (read / write) | — | mask (and values) | `ARMVCPUReadReg`, `ARMVCPUWriteReg` | A batch named by a mask, not one register per call. Registers 0 to 23 are seL4's `seL4_VCPUReg` numbers, then `PAR_EL1` and `CSSELR_EL1`, which a guest changes and seL4 does not switch; `ISR_EL1` is read only; a write is validated (VZ4.6) |
+| 80 | VCPU inject | VCPU (write) | — | interrupt, priority, group, flags | `ARMVCPUInjectIRQ` | The kernel places it, in a list register or the overflow set (D6, P6: 32), so the monitor never manages list registers. The flags ask for a maintenance exit when the guest ends it (VZ6.4) and give a software-generated interrupt's source VCPU, which a GICv2 list register carries |
+| 81, 82 | VCPU query, withdraw interrupt | VCPU (read / write) | — | interrupt | none (seL4's monitor reads its own list-register copy) | VZ6.3, for a monitor that emulates the distributor (Odo item 11): the query answers absent, pending, active or active and pending; the withdrawal takes back an interrupt still pending, so a level line lowered before the guest acknowledged it disappears (Odo VM13.2) |
+| 83, 84 | VCPU link, unlink interrupt | VCPU (write) | IRQ handler | interrupt, priority / — | none | Hardware-linked list registers for passthrough (D9): the guest's end of interrupt reaches the physical line with no exit |
+| 85 | VCPU set deadline | VCPU (write) | — | counter value | none | D6: a `WFI` blocks in the kernel until an interrupt is deliverable or the deadline passes |
+| 86 | VCPU watch private interrupt | VCPU (write) | — | interrupt, on or off | none (seL4 always reports its virtual PPIs) | VZ6.6: the monitor says which private interrupts it wants as events; the rest stay in the kernel |
+| 87 | VCPU acknowledge event | VCPU (write) | — | interrupt | `ARMVCPUAckVPPI` | Same meaning |
+| 88, 89 | interrupt line mint, set | VCPU / line (write) | destination CNode / — | interrupt, index, depth / level | none | D8: a capability that raises or lowers one interrupt of one VM and nothing else, minted only by the holder of the VM's VCPUs |
+| 90 | device group issue | translation unit control (write) | destination CNode | group, index, depth | `ARMSIDControlGetSID` | A group is the requesters the unit cannot tell apart, issued whole from boot data (P11) |
+| 93, 94 | device group bind, unbind | device space or guest space (write) | group (write) | — | `ARMSIDBindCB`, `ARMSIDUnbindCB` | A device space is apart from every address space (D14.3), and a guest space may own devices (D17); binding a bound group moves it; no context-bank capability |
+| 95, 96 | device frame map, unmap | frame (none) | device space (write) / — | device address, rights, attributes / — | `ARMPageMap`, `ARMPageUnmap` into an assigned VSpace | The frame capability owns its one device mapping: read-only or read-write, never executable, RAM only (D14); the attributes word matches the guest map's |
+| 97 | untyped reclaim | untyped (none) | — | — | none | VZ5.22's reclaim-if-empty, numbered here so the workstream's labels are assigned in one place |
+
+| Exit or object | seLe4n | seL4's nearest | Why it differs |
+|----------------|--------|----------------|----------------|
+| Guest-memory exit | tag 10: syndrome, guest physical address, the named register's value | `VMFault` (6): address, instruction pointer, prefetch flag, status | One message per exit (D7); the monitor gets the value a store writes without a second call |
+| Guest-instruction exit | tag 11: syndrome, the named register's value | `VCPUFault` (8): the syndrome | The value comes with it |
+| Call exits | tag 14 (`HVC #0`), 15 (`SMC #0`): `X0`–`X3` | `VCPUFault` (8), then a register read per argument | The arguments come with it, and the tag says which instruction, so no word is spent on the syndrome |
+| Maintenance exit | tag 12: the virtual interrupt the guest ended | `VGICMaintenance` (7): the list register's index | The list registers are the kernel's (D6), so the monitor is told the interrupt, not a slot |
+| Private interrupt event | tag 13: the interrupt | `VPPIEvent` (9): the interrupt | Same content; seL4's numbers 7 to 9 stay reserved with seL4's meaning (P1) |
+| Exit reply | flags and up to four values | a fault reply resumes; registers and the program counter are written by separate calls | One reply writes the named register, or `X0`–`X3` after a call (the SMC Calling Convention returns up to four values, such as the random number service), and advances by zero or one instruction |
+| Guest space | object tag 11; creation flags in the retype's size word, bit 0 debugged (D10 as revised) | a VSpace in the stage-2 format | Its own kind with its own invariants and VMIDs (D3) |
+| VCPU | object tag 12 | `seL4_ARM_VCPUObject` | — |
+| Device space | object tag 13 | none (SMMUv2 reuses a VSpace) | D14.3 |
+| Line, unit control, group, shared region | capability target words 8, 9, 10, 11 | none; SMMUv2's stream id and its control | D8, P11, D4 |
+
+**The doorbell's match.** An entry names an address, an access width of 1,
+2, 4 or 8 bytes, aligned to it, and optionally a value. A guest store matches
+it when it writes that address with that width and, if the entry has a value,
+writes that value; any other store there is an ordinary guest-memory exit.
+Two entries conflict, and the second registration is refused, when their
+byte ranges overlap, unless both name the same address and width and each
+matches a different value. A registration over a mapped page is refused, as
+before (VZ5.5).
 
 ### VZ3 — Guest address spaces
 
@@ -635,7 +707,7 @@ the existing `pageTable` object (D3).
 | VZ3.2 | Model: the guest space object (D3): its root table (one 4 KiB level-1 table, D5), its VMID as a word, its mapping records, its doorbell and route tables (empty until VZ5, VZ6); the `guestSpace` kind and type tag; its lock kind (P5); its carve size; the walk shared with the native one by taking the start level as an argument | VZ3.1 | the retype model builds one from an untyped; the native walk's theorems hold at start level 0 unchanged | M |
 | VZ3.3 | VMIDs: a fixed pool sized from `ID_AA64MMFR1_EL1.VMIDBits` as a boot fact (65,535 usable on the board, F14; 0 reserved for no guest), taken when a guest space is carved and returned when it is retired; an empty pool refuses the carve; no rollover | VZ3.2 | `vmidUnique` | M |
 | VZ3.4 | Operations (not dispatched): map and unmap a stage-2 intermediate table, total, refusals in seL4's error terms | VZ3.3 | each is a total function; every refusal is checked before the first write | M |
-| VZ3.5 | Operations (not dispatched): map and unmap a 4 KiB frame at a guest address with `guestMappingAdmissible`: RAM maps Normal write-back with any of read, write, execute; a device frame only with device attributes and never executable (D4); the frame's mode becomes guest memory (P4), and a frame in any other mode is refused | VZ3.4 | each is total; the native `frameMappingAdmissible` refuses an executable mapping of guest memory | M |
+| VZ3.5 | Operations (not dispatched): map and unmap a 4 KiB frame at a guest address with `guestMappingAdmissible`: RAM maps Normal write-back with any of read, write, execute; a device frame only with device attributes and never executable (D4); the frame's mode becomes guest memory (P4), and a frame in any other mode is refused; the unmap is invoked on the frame or shared-region capability that owns the mapping. A shared region (P4) issued from a guest-memory frame, mapped into a second guest space and removed with its capability | VZ3.4 | each is total; the native `frameMappingAdmissible` refuses an executable mapping of guest memory | M |
 | VZ3.6 | Invariants with their preservation by VZ3.4–VZ3.5: `guestSpaceWellFormed`, `guestMemoryExclusive` (D4, P4), `guestSpaceExcludesKernelMemory`; `liveMappingsRecorded` extended to stage-2 records | VZ3.5 | each invariant has a preservation theorem for every operation that can touch it | M |
 | VZ3.7 | Teardown: delete and revoke of a guest space, a stage-2 table and a frame, and an untyped reset over any of them, leave no stale stage-2 mapping record and return the VMID | VZ3.6 | one preservation theorem per path | M |
 | VZ3.8 | TLB model: entries tagged by VMID; `tlbConsistent` restated over native and stage-2 entries; invalidation of one guest address and of one VMID on one core | VZ3.7 | the TLB coherence theorems hold with the new entries | M |
@@ -685,10 +757,10 @@ they consume VZ3 and VZ5.16 only.
 |-----|------|-------|-----------|------|
 | VZ5.1 | Model: the classification of an exception taken from a guest, total over every `ESR_EL2` exception class, with one arm for what the kernel does not recognise carrying the raw syndrome | VZ4 | `guestExitClass_total` | M |
 | VZ5.2 | A stage-2 abort as a guest-memory exit (VZ2.2): the guest physical address from `HPFAR_EL2` and the fault address's page offset; the named register's value when the syndrome is valid | VZ5.1 | the layout is VZ2.2's one definition | M |
-| VZ5.3 | A trapped instruction (system register access, `HVC`, `SMC` other than the calls of VZ6.13, the unrecognised arm) as a guest-instruction exit | VZ5.1 | as VZ5.2 | M |
-| VZ5.4 | The reply: at most the register the pending exit's own syndrome names, never one the reply names, and a program-counter advance of 0 or 1 instruction | VZ5.2, VZ5.3 | `exitReply_writesOnlyNamedRegister`; `noReturnToHypervisorLevel` preserved by the reply | M |
-| VZ5.5 | The doorbell table (D8, P6): register and unregister, each capability-checked (the notification's send right; a range overlapping a mapped page or another entry is refused); the lookup | VZ5.1 | `doorbellLookup_bounded`: the lookup's steps are bounded by the capacity; each refusal is checked before the first write | M |
-| VZ5.6 | Doorbell delivery: a guest write abort inside a registered range signals the entry's notification with its badge, advances the guest one instruction and resumes it, with no exit; a read, or a write the flow policy refuses for that pair of domains, is an ordinary guest-memory exit | VZ5.5 | the delivery is the existing signal (`notificationSignal`, `SeLe4n/Kernel/IPC/Operations/Endpoint.lean:10376`) composed with the advance | M |
+| VZ5.3 | A trapped instruction (system register access, `HVC`, `SMC` other than the calls of VZ6.13, the unrecognised arm) as a guest-instruction exit; an `HVC #0` or `SMC #0` as a call exit carrying `X0`–`X3` (VZ2.2), a call with a nonzero immediate as an instruction exit | VZ5.1 | as VZ5.2 | M |
+| VZ5.4 | The reply: at most the register the pending exit's own syndrome names, or any of `X0`–`X3` after a call exit (D7 as revised), never one the reply names, and a program-counter advance of 0 or 1 instruction | VZ5.2, VZ5.3 | `exitReply_writesOnlyNamedRegister`; `noReturnToHypervisorLevel` preserved by the reply | M |
+| VZ5.5 | The doorbell table (D8, P6): register and unregister, each capability-checked (the notification's send right; an address not aligned to its width, an entry over a mapped page, or one conflicting with another entry by §6.1's rule is refused); the lookup matches a store by address, width and, where the entry names one, the value written | VZ5.1 | `doorbellLookup_bounded`: the lookup's steps are bounded by the capacity; each refusal is checked before the first write | M |
+| VZ5.6 | Doorbell delivery: a guest write abort that matches a registered entry signals the entry's notification with its badge, advances the guest one instruction and resumes it, with no exit; a read, a write that matches no entry, or a write the flow policy refuses for that pair of domains, is an ordinary guest-memory exit | VZ5.5 | the delivery is the existing signal (`notificationSignal`, `SeLe4n/Kernel/IPC/Operations/Endpoint.lean:10376`) composed with the advance | M |
 | VZ5.7 | Preservation of the bundle by exit delivery and reply, reusing the fault IPC theorems, all in place | VZ5.4 | the theorems; the state-hold and allocation gates pass on the compiled forms | M |
 | VZ5.8 | Preservation by doorbell registration, unregistration and delivery; teardown: deleting the guest space or the notification, or revoking the capability a doorbell was registered with, leaves no stale entry | VZ5.6, VZ5.7 | one preservation theorem per operation and path | M |
 | VZ5.9 | Non-interference for exit delivery, reply and the doorbell: a doorbell is a signal from the guest's domain to the notification's, admitted only where the flow policy permits it | VZ5.8 | one constructor per step, each proved | M |
@@ -705,7 +777,7 @@ they consume VZ3 and VZ5.16 only.
 | VZ5.20 | **Done ahead in WS-UC UC8** (moved 2026-12-26, since the untyped-backed cells need cleared ranges first); this row checks that the 2 MiB frames of VZ3 are cleared by it. What UC8 took: clearing as seL4 does it: an untyped reset clears the part below its free index in fixed chunks with a preemption point after each (seL4 `resetUntypedCap`, `src/object/untyped.c`); the boot hands out untypeds marked fully used, so their first retype clears them (seL4 `src/kernel/boot.c`); a carve no longer zeroes a frame, page table or VSpace root (`CarveRequest.scrubAt`, `SeLe4n/Kernel/Lifecycle/Operations/RetypePerform.lean:38`), and a frame's creation only cleans the cache, as seL4's does. The preemption follows WS-ET's contract | VZ5.19 | `frameCleared_before_capability`: every byte a new object or frame covers is zero; the longest stretch with interrupts masked is one chunk, under WS-ET's bound | M |
 | VZ5.21 | 2 MiB frames go live: decode, dispatch, conformance rows, HAL, wrappers, and a QEMU gate that maps 1 GiB into one guest space | VZ3.16, VZ5.20 | passes on `raspi5b` and `virt` (EL2) with 512 frames; the heap gate reads 0 outside the carve, and the carve reads its object's cells | M |
 | VZ5.22 | Reclaim-if-empty: an untyped operation that refuses unless every descendant of the untyped is a child untyped with no descendant of its own, and otherwise deletes those children and resets the untyped, as one bounded step. It is the merge of two buddy blocks that Odo's grant core (the block tree of [Cada](https://github.com/swva-technologies/cada), Odo MM6) needs: a grant core whose tree is stale gets a refusal instead of revoking a running VM's objects. seL4 has only revoke, which deletes every descendant. Model, preservation and non-interference; not dispatched | VZ5.21 | `reclaimIfEmpty_refuses_live`: the operation refuses whenever any descendant is not an empty child untyped, and then changes nothing; `reclaimIfEmpty_resets`: otherwise the untyped's free index is 0 and no capability to its bytes survives; one `NonInterferenceStep` constructor, proved | M |
-| VZ5.23 | Reclaim-if-empty goes live: its label (seLe4n's own, after the last), decode, conformance row, `sele4n-sys` wrapper and a QEMU scenario that splits an untyped into two children, carves into one and is refused, deletes the object and then merges | VZ5.22 | the scenario passes on `raspi5b` and `virt`; the refusal changes nothing; the heap gate reads 0 | S |
+| VZ5.23 | Reclaim-if-empty goes live: its label (97, assigned by VZ2.1), decode, conformance row, `sele4n-sys` wrapper and a QEMU scenario that splits an untyped into two children, carves into one and is refused, deletes the object and then merges | VZ5.22 | the scenario passes on `raspi5b` and `virt`; the refusal changes nothing; the heap gate reads 0 | S |
 | VZ5.24 | Object capacity, measured: Odo's demand for its reference manifest (Odo MM2.5) against `maxObjects` (`SeLe4n/Model/State.lean:2695`). If the demand exceeds it, the object table's size becomes a boot fact computed from the RAM the untypeds cover, so the object count follows memory as in seL4, and every theorem citing the constant is restated over the boot fact (WS-UC's D4 is revisited with the owner first) | VZ5.21, Odo MM2.5 | a recorded measurement; if the limit moved, the boot sizes the table on QEMU's 1 GiB and the board's 16 GiB configurations and every bound over `maxObjects` holds over the boot fact | M |
 
 ### VZ6 — Virtual interrupts and time, the line capability, speculation, closure
@@ -714,10 +786,10 @@ they consume VZ3 and VZ5.16 only.
 |-----|------|-------|-----------|------|
 | VZ6.1 | Model: the virtual interface state in the VCPU (list registers, their count a boot fact read from `GICH_VTR`, F14; priority mask; active priorities) and the list-register encoding (virtual and physical identifier, priority, state, group, hardware bit) | VZ5 | `listRegister_roundTrip` | M |
 | VZ6.2 | The overflow set (D6, P6): bounded, ordered by priority, refilled into free list registers on entry; injection past capacity is an explicit refusal | VZ6.1 | `listRegistersWellFormed` (no virtual interrupt present twice across the registers and the set); `overflowRefill_bounded` | M |
-| VZ6.3 | Injection (identifier, priority, group) with explicit refusals; into a VCPU loaded on another core through the existing cross-core seam. Beside it, for a monitor that emulates the distributor (Odo item 11 of 2026-12-26), two operations naming an interrupt by its identifier, which is never present twice: a **query** answering its state (absent, pending, active, or active and pending) from the list registers and the overflow set, and a **withdrawal** of an interrupt still pending, refused once the guest has acknowledged it | VZ6.2 | `listRegistersWellFormed` preserved by all three; a withdrawn interrupt is in neither the registers nor the set; the query changes nothing; the cross-core case delivers before the target next enters its guest | M |
-| VZ6.4 | The maintenance interrupt (INTID 25) as an exit to the VCPU's handler only for the conditions the refill cannot serve, enumerated in the row (an end of interrupt on an entry the monitor asked to be told of; the third need of Odo item 11) | VZ6.3 | each condition is listed; each has a negative test | M |
+| VZ6.3 | Injection (identifier, priority, group and VZ2.1's flags: whether the monitor is told when the guest ends it, and a software-generated interrupt's source VCPU, which a GICv2 list register carries) with explicit refusals; into a VCPU loaded on another core through the existing cross-core seam. Beside it, for a monitor that emulates the distributor (Odo item 11 of 2026-12-26), two operations naming an interrupt by its identifier, which is never present twice: a **query** answering its state (absent, pending, active, or active and pending) from the list registers and the overflow set, and a **withdrawal** of an interrupt still pending, refused once the guest has acknowledged it | VZ6.2 | `listRegistersWellFormed` preserved by all three; a withdrawn interrupt is in neither the registers nor the set; the query changes nothing; the cross-core case delivers before the target next enters its guest | M |
+| VZ6.4 | The maintenance interrupt (INTID 25) as an exit to the VCPU's handler only for the conditions the refill cannot serve, enumerated in the row (an end of interrupt on an entry injected with the notify flag, VZ6.3; the third need of Odo item 11) | VZ6.3 | each condition is listed; each has a negative test | M |
 | VZ6.5 | The virtual timer: control, compare value and counter offset are VCPU state switched with it; its interrupt (INTID 27) is delivered to the loaded VCPU in the kernel (D6) | VZ6.3 | `virtualTimer_delivered`: an enabled, unmasked timer whose deadline passed has its interrupt pending | M |
-| VZ6.6 | The virtual private-interrupt event exit (VZ2.2) for a private interrupt the monitor asked to see, and its acknowledgement | VZ6.5 | the event is delivered once until acknowledged | S |
+| VZ6.6 | The virtual private-interrupt event exit (VZ2.2) for a private interrupt the monitor asked to see with VZ2.1's watch operation, and its acknowledgement; an unwatched private interrupt stays in the kernel | VZ6.5 | the event is delivered once until acknowledged | S |
 | VZ6.7 | `WFI`: a guest that waits is blocked in the kernel until a virtual interrupt is deliverable or its deadline passes | VZ6.5 | `waitingVcpu_wakes`: a blocked VCPU with a deliverable interrupt is runnable | M |
 | VZ6.8 | The per-VCPU deadline: one settable deadline serves the virtual timer and a monitor's emulated timer, held in the existing timeout machinery; the core's idle counter advances while a guest waits | VZ6.7 | the deadline wakes the VCPU at the computed tick; the idle counter's theorem holds | M |
 | VZ6.9 | Hardware-linked interrupts (D9): a physical line whose handler capability the monitor holds is injected linked, so the guest's completion deactivates it without a trap; the deactivation is a named field of the interrupt boundary contract (F10) | VZ6.3 | `hardwareLinkAgrees`: the IRQ node (F6) and the list register name each other | M |
@@ -848,14 +920,14 @@ phase exists to rule out. What follows from the choice:
 
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
-| VZ8.1 | **The standard first.** Every hardware fact this phase relies on, compared with IHI 0070 H.a itself, before any proof rests on it: each item of F20, the stream table entry and stage-2 descriptor fields of odo-drive's `Plain` and `Walk`, `CMD_SYNC`'s completion, the handshakes and guarded registers, the stage-2 attributes, ATS checking, and the questions F20 leaves open: whether `CMD_TLBI_NSNH_ALL` with `CMD_CFGI_ALL` removes everything firmware's `EL2` stream worlds left, what bounds a stalled or interconnect-buffered transaction when stall is never enabled (P8), and the shareability under which the kernel's reuse of a frame observes a device's last write. Done in odo-drive's `Hardware/Smmu/Spec.lean` and `docs/SOURCES.md` (the citation of F20 corrected), as an odo-drive pull request | — (§4) | odo-drive's main carries a table from every fact the model states to its section of the issue; every disagreement found is fixed in the model and its proofs, or reported to the owner first if a proof does not survive; a second reader has checked the table | M |
-| VZ8.2 | **The model extended, in odo-drive** (D15): the commands the kernel issues, `CMD_CFGI_STE`, `CMD_TLBI_S2_IPA` and `CMD_TLBI_S12_VMALL` (and `CMD_TLBI_EL2_ALL` if VZ8.1 needs it), each with what it lets the SMMU forget; guarded-register writes and the `GBPA` handshake as `Strange` settings; the stream table's size from `STRTAB_BASE_CFG.LOG2SIZE` up to `IDR1.SIDSIZE`; device addresses that need not map to themselves (D17). Each new command is held to VZ8.1's table | VZ8.1 | odo-drive's proofs are re-proved over the extended model; a lemma says a confirmed `CMD_TLBI_S2_IPA` of one address leaves no stream reaching through it (`Reaches`); a `Strange`-free example of each command; the pin of VZ8.3 names the merged commit | M |
-| VZ8.3 | **The dependency and the contract.** `lakefile.toml` requires `OdoDrive` at VZ8.2's commit (D15), and Odo pins the same; no Rust crate. The kernel's SMMU actions, register writes and reads and the ledger's table writes (F18), read as an odo-drive trace (`smmuTraceOf`); a named field of the platform boundary contract (F10), `smmuFollowsModel`, says the SMMU follows `OdoDrive.Smmu.hardware` over that trace, beside four more fields: what a completed `CMD_SYNC` says of writes already on their way (`smmuSyncDrains`, 3.21.1 as VZ8.1 records it), Secure streams are firmware's (F20), stated groups are closed under peer-to-peer reach (P11), and a device writes only where `Reaches` lets it. `modeledCoherentAgents_no_dma_master` stays until VZ8.12 replaces it. Which odo-drive parts the kernel uses is recorded here: the hardware model, `close`, the table and descriptor lemmas that fit D14; not the request machine (F19) | VZ8.2 | the library builds against the pinned commit; `lake-manifest.json` names one package; `#print axioms` of every theorem shows only `propext`, `Classical.choice`, `Quot.sound`; a planted trace that breaks `Hasty` falsifies the contract; `THIRD_PARTY_LICENSES.md` carries odo-drive's MIT notice if any of its code is compiled into the image | M |
+| VZ8.1 | **The standard first.** Every hardware fact this phase relies on, compared with IHI 0070 H.a itself, before any proof rests on it: each item of F20, the stream table entry and stage-2 descriptor fields of odo-drive's `Plain` and `Walk`, `CMD_SYNC`'s completion, the handshakes and guarded registers, the stage-2 attributes, ATS checking, and the questions F20 leaves open: whether `CMD_TLBI_NSNH_ALL` with `CMD_CFGI_ALL` removes everything firmware's `EL2` stream worlds left, what bounds a stalled or interconnect-buffered transaction when stall is never enabled (P8), and the shareability under which the kernel's reuse of a frame observes a device's last write. Done in the package of D15, `dma-isolation`: its `docs/SOURCES.md` holds the table, the citation of F20 corrected, and its section *Questions VZ8.1 settled* answers the three questions: `CMD_TLBI_EL2_ALL` is not needed for streams that translate at stage 2 alone (3.17, 5.2) and raises `CERROR_ILL` unless `IDR0.S1P` and `IDR0.Hyp` (4.4.2.7); nothing stalls, and a transaction already translated is bounded by the `CMD_SYNC` after its invalidation (3.21.1, 4.7.3); stage-2 descriptors written Outer Shareable make every device write visible in that domain after the sync (13.1.4, 13.1.5, 13.1.7) **Done in `dma-isolation` 0.1.0 to 0.2.0 (its PRs 1 to 4).** | — (§4) | the package's main carries a table from every fact the model states to its section of the issue; every disagreement found is fixed in the model and its proofs, or reported to the owner first if a proof does not survive; a second reader has checked the table | M |
+| VZ8.2 | **The model extended, in the package** (D15): the commands the kernel issues, `CMD_CFGI_STE`, `CMD_TLBI_S2_IPA` and `CMD_TLBI_S12_VMALL` (`CMD_TLBI_EL2_ALL` is not needed, VZ8.1), each with what it lets the SMMU forget; guarded-register writes, the `GBPA` handshake and `CMDQ_PROD` writes that do not add orders in order as `Strange` settings, which stay strange once they held; the stream table's size from `STRTAB_BASE_CFG.LOG2SIZE` up to `IDR1.SIDSIZE`; device addresses that need not map to themselves (D17). Each new command is held to VZ8.1's table **Done in `dma-isolation` 0.1.0 to 0.2.0 (its PRs 1 to 4).** | VZ8.1 | odo-drive's proofs are re-proved over the extended model, in the odo-drive pull request that drops its own copy; a lemma says a confirmed `CMD_TLBI_S2_IPA` of one address leaves no stream reaching through it (`forgotten_unreached`); a `Strange`-free example of each command; the pin of VZ8.3 names the merged commit | M |
+| VZ8.3 | **The dependency and the contract.** `lakefile.toml` requires `DmaIsolation` at the commit odo-drive pins (D15), and odo-drive and Odo pin the same; no Rust crate. The kernel's SMMU actions, register writes and reads and the ledger's table writes (F18), read as a trace of the package (`smmuTraceOf`); a named field of the platform boundary contract (F10), `smmuFollowsModel`, says the SMMU follows `DmaIsolation.Arm.SmmuV3.hardware` over that trace, beside four more fields: what a completed `CMD_SYNC` says of writes already on their way (`smmuSyncDrains`, 3.21.1 as VZ8.1 records it), Secure streams are firmware's (F20), stated groups are closed under peer-to-peer reach (P11), and a device writes only where `Reaches` lets it. `modeledCoherentAgents_no_dma_master` stays until VZ8.12 replaces it. The kernel uses the package alone, nothing of odo-drive. What the model asks of the kernel's code, recorded in the package's `docs/SOURCES.md`, binds VZ8.6–VZ8.10: all four places of the queue hold described orders before `CMDQEN` is set; `CMDQ_PROD` moves one to four places from an index the SMMU has confirmed; a change of a stream's root table or translation settings is followed by an invalidation by VMID, not `CMD_CFGI_STE` alone (3.21.1); `CMD_TLBI_S2_IPA` with Leaf 0 and no range; stage-2 descriptors Outer Shareable; `CMD_TLBI_EL2_ALL` only when `IDR0.S1P` and `IDR0.Hyp`; no guarded register written while it is guarded The kernel's own IOMMU interface (its register writes, reads and barriers for the SMMU) is listed with the other hardware interfaces of the no-Rust plan, not as a separate Rust surface. | VZ8.2 | the library builds against the pinned commit; `lake-manifest.json` names one package; `#print axioms` of every theorem shows only `propext`, `Classical.choice`, `Quot.sound`; a planted trace that breaks `Hasty` falsifies the contract; nothing of the package is compiled into the image, which holds no code of it | M |
 | VZ8.4 | Model: the kernel's SMMU state, in kernel memory no device space can name (the stream table, the command queue, the last issued and the last confirmed flush generation); the device space object (D14) with its root table, its VMID from the device pool (P9) and its mapping records; `deviceGroup` and `deviceControl` per VZ2.4; lock kinds per P10; the carve size | VZ8.3 | the retype model builds a device space; the native and guest walks' theorems hold unchanged; the lock order's theorems are re-derived | M |
 | VZ8.5 | Boot model: the SMMU and the map from devices to streams read from the device tree (`compatible = "arm,smmu-v3"`, `reg`, `iommu-map`, `iommus`) and checked (one SMMU per register block, every stream below `2^SIDSIZE`, groups disjoint, P11); the registers added to `kernelDevices` when the owner field is set; `IDR0`–`IDR5` read as boot facts (stage 2, 16-bit VMIDs, output size, `COHACC`, `ATS`, `BTM`, `SIDSIZE`); an SMMU without stage 2 or 4 KiB granules is refused | VZ8.4 | `smmuRegistersWithheld`: with the field set, no untyped the boot hands out covers the SMMU's registers, tables or queue; a device tree whose groups overlap is refused | M |
-| VZ8.6 | Boot shutdown (P7), when the kernel owns an SMMU, also when no driver will use it: `close` (F19), waiting for firmware's last change to be acknowledged before each write; every stream refused; then a confirmed flush with `SMMUEN` 0 and `CMDQEN` 1 before any memory counts as free; translation then enabled over a stream table that refuses every stream, as 3.11's order says | VZ8.5 | `bootSmmuShut`: if the boot hands out an untyped, the SMMU's last flush is confirmed, every stream is refused, and no `CR0` or `IRQ_CTRL` field was written before its previous change was acknowledged; otherwise the boot halted before the first user program | M |
+| VZ8.6 | Boot shutdown (P7), when the kernel owns an SMMU, also when no driver will use it: the kernel's own closing, in the order of odo-drive's `close` (F19) and held to the package's model, waiting for firmware's last change to be acknowledged before each write; every stream refused; then a confirmed flush with `SMMUEN` 0 and `CMDQEN` 1 before any memory counts as free; translation then enabled over a stream table that refuses every stream, as 3.11's order says | VZ8.5 | `bootSmmuShut`: if the boot hands out an untyped, the SMMU's last flush is confirmed, every stream is refused, and no `CR0` or `IRQ_CTRL` field was written before its previous change was acknowledged; otherwise the boot halted before the first user program | M |
 | VZ8.7 | **The flush protocol.** A step that removes a translation issues its invalidation and a `CMD_SYNC` and records the flush generation on the space; the bytes behind it stay held until the confirmed generation reaches it. No kernel entry spins on the SMMU with a lock held: an entry that finds the sync unfinished stops at a preemption point (ET4's contract, `invocationPreemptible`, F18), and the repeated call goes on once `CMDQ_CONS` shows it. An SMMU that never confirms leaves the memory held and the call answering an error (D16) | VZ8.6 | `smmuFlushPending_holdsMemory`: no byte behind an unconfirmed invalidation is reusable; the loop census names each new loop under a constant; the time of one call is under WS-ET's bound | M |
-| VZ8.8 | Operations, not dispatched: bind a group to a device space (each stream's entry written while invalid, flushed, then made valid, F20); unbind and move a group (cut off first, VZ8.7); map and unmap a frame (VZ3.1's and VZ5.18's descriptors, 4 KiB or 2 MiB, D14's seven rules: an empty entry only, a mapping record per capability, read-only or read-write RAM, the frame's sticky mode set to write by a writable mapping); when `COHACC` is 0, each table write cleaned to the point of coherency before its invalidation (WS-SX SX77.1's primitive); P8's settings in every entry | VZ8.7 | each is total; every refusal is checked before the first write; the commands each emits are VZ8.2's | M |
+| VZ8.8 | Operations, not dispatched: bind a group to a device space (each stream's entry written while invalid, flushed, then made valid, F20); unbind and move a group (a bind of a group that is bound elsewhere moves it, cut off first, VZ8.7); map and unmap a frame (the unmap invoked on the frame; VZ3.1's and VZ5.18's descriptors, 4 KiB or 2 MiB, D14's seven rules: an empty entry only, a mapping record per capability, read-only or read-write RAM, the frame's sticky mode set to write by a writable mapping); when `COHACC` is 0, each table write cleaned to the point of coherency before its invalidation (WS-SX SX77.1's primitive); P8's settings in every entry | VZ8.7 | each is total; every refusal is checked before the first write; the commands each emits are VZ8.2's | M |
 | VZ8.9 | Teardown through VZ8.7 on every path: unmap, delete of the frame capability, revoke, untyped reset (before its clearing, WS-UC UC8: a device's late write must not land after the zeroes), delete of the device space (its VMID returned only after the confirmed `CMD_TLBI_S12_VMALL`), unbind, and moving a group to another space | VZ8.7 | `deviceCutOff_before_reuse`, one theorem per path: the SMMU has confirmed an invalidation covering the translation before the bytes can be reused; that the SMMU reports it is off is never a premise | M |
 | VZ8.10 | **Guest-owned devices** (D17): binding a group to a guest space, its stream entries pointing at the guest space's root table and carrying a device-pool VMID; the guest space's stage-2 format checked against the SMMU's boot facts (output size, start level, granule) before the first bind, and every guest descriptor written with its access flag set (the SMMU updates no flags); each guest-translation removal (VZ3.4, VZ3.5, VZ3.7, VZ5.18) runs VZ8.7 while a group is bound; deleting a guest space with groups bound unbinds each through VZ8.9 first; `maxGroupsPerSpace` bounds the groups per space (§VZ8, *Guest-owned devices*) | VZ8.9 | `deviceCutOff_before_reuse` on each guest path; `guestDeviceReachesOnlyGuestSpace`: a group bound to a guest space reaches exactly what that space maps; the native guest-space theorems of VZ3 hold unchanged with no group bound | M |
 | VZ8.11 | Invariants with preservation by VZ8.7–VZ8.10 and every existing kernel step: `deviceSpaceWellFormed`; `deviceSpaceExcludesKernelMemory` (no kernel object, table or queue reachable by any device); `deviceSpaceWithinHolderMemory` (what a device reaches was mapped with capabilities still live, or is held by VZ8.7); `smmuTablesAgree` (the kernel's view equals what the trace wrote); `unissuedStreamsRefused`; device VMIDs unique | VZ8.9 | each invariant has a preservation theorem for every step that can touch it | M |
@@ -968,10 +1040,11 @@ lands; read the right column to find what an HV row implements.
 4. **A guest's first instruction waits for its exits** (P3): binding goes
    live in VZ5.13, not with Odo's VM7.10.
 5. **Exit tags start at 10** (P1); Odo leaves the numbers to VM5.10.
-6. **An `HVC` exit carries its arguments and its reply writes `X0`.** The
-   owner's revision of D7 (2026-12-27), from Odo's test bench: without it a
-   power call's result has no register to land in, and each argument costs a
-   second kernel call.
+6. **A call exit carries its arguments and its reply writes `X0`–`X3`.**
+   The owner's revisions of D7 (2026-12-27, from Odo's test bench, and
+   2026-12-30): without them a power call's result has no register to land
+   in, a call returning four values needs four more kernel calls, and each
+   argument costs a second kernel call.
 7. **Overflow before injection.** VZ6.2 (Odo VM9.3) precedes VZ6.3 (Odo
    VM9.2), so the injection is written once over the bounded set.
 8. **No row larger than a week.** Odo's L rows are split (the owner's rule),
@@ -1000,6 +1073,8 @@ lands; read the right column to find what an HV row implements.
     user program with odo-drive's driver until VZ8 lands; VZ8 moves that
     authority into the kernel, shares VZ7's interface through VZ2.4, and
     lets guests own devices through their own stage-2 tables (D17), and
-    takes odo-drive's hardware model and closing as a pinned dependency
-    (D15), not its request machine, which lends two ranges per device and
-    serves one request at a time (F19). Old VZ8 and VZ9 became VZ9 and VZ10.
+    takes the SMMU's hardware model as a pinned dependency (D15), first
+    from odo-drive and, by the owner's amendment of 2026-12-29, from its own
+    package `dma-isolation`; not odo-drive's closing or request machine,
+    which lends two ranges per device and serves one request at a time
+    (F19). Old VZ8 and VZ9 became VZ9 and VZ10.

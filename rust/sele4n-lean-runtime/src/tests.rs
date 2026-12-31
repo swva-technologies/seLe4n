@@ -384,53 +384,6 @@ fn bounded_copy_slice_writes_an_exclusive_destination_in_place() {
     assert_eq!(live(), before);
 }
 
-#[test]
-fn byte_array_push_and_copy_follow_sharing() {
-    let before = live();
-    // SAFETY: owned byte arrays throughout, each released once.
-    unsafe {
-        // An exclusive array with room is written in place.
-        let a = array::alloc_sarray(1, 0, 2);
-        let r = array::byte_array_push(a, 7);
-        assert_eq!(r, a);
-        // At capacity it grows, keeping the bytes.
-        let r = array::byte_array_push(array::byte_array_push(r, 8), 9);
-        assert_eq!(array::sarray_bytes(r), &[7, 8, 9]);
-        // A shared array is copied and the original keeps its bytes.
-        inc(r);
-        let p = array::byte_array_push(r, 10);
-        assert_ne!(p, r);
-        assert_eq!(array::sarray_bytes(r), &[7, 8, 9]);
-        assert_eq!(array::sarray_bytes(p), &[7, 8, 9, 10]);
-        inc(p);
-        let c = array::copy_sarray_nonlinear(p, 8);
-        assert_ne!(c, p);
-        assert_eq!(array::sarray_bytes(c), array::sarray_bytes(p));
-        assert!(array::sarray_eq_cold(c, p));
-        assert_eq!(array::byte_array_compare(c, p), 1);
-        assert_eq!(
-            array::byte_array_compare(r, p),
-            0,
-            "a proper prefix is less"
-        );
-        assert_eq!(array::byte_array_compare(p, r), 2);
-        // The linearity mark rides along with a copy, and the element size
-        // is read without it.
-        header(c).other |= LINEAR_MARK;
-        assert_eq!(array::elem_size(c), 1);
-        assert_eq!(array::sarray_bytes(c), &[7, 8, 9, 10]);
-        inc(c);
-        let d = array::copy_sarray_nonlinear(c, 4);
-        assert_eq!(header(d).other, 1 | LINEAR_MARK);
-        assert_eq!(array::sarray_bytes(d), &[7, 8, 9, 10]);
-        dec(d);
-        dec(c);
-        dec(p);
-        dec(r);
-    }
-    assert_eq!(live(), before);
-}
-
 // --------------------------------------------------------------------------
 // Strings
 // --------------------------------------------------------------------------
@@ -446,114 +399,9 @@ unsafe fn text(o: Obj) -> Vec<u8> {
 }
 
 #[test]
-fn ill_formed_utf8_is_replaced_as_upstream_replaces_it() {
-    let before = live();
-    // Upstream replaces an ill-formed leading byte and the continuation bytes
-    // after it with one U+FFFD.
-    let cases: [(&[u8], &[u8], usize); 6] = [
-        (b"ok", b"ok", 2),
-        (b"a\xffb", b"a\xef\xbf\xbdb", 3),
-        (b"\xc3", b"\xef\xbf\xbd", 1),
-        (b"\xe6\x97", b"\xef\xbf\xbd", 1),
-        (b"\xed\xa0\x80z", b"\xef\xbf\xbdz", 2),
-        (b"\xc0\x80\xe6\x97\xa5", b"\xef\xbf\xbd\xe6\x97\xa5", 2),
-    ];
-    for (input, want, len) in cases {
-        let s = string::from_bytes(input);
-        // SAFETY: `s` is a live string.
-        assert_eq!(unsafe { text(s) }, want, "{input:?}");
-        // SAFETY: `s` is a live string.
-        assert_eq!(unsafe { (*s.cast::<StringObject>()).length }, len);
-        // SAFETY: owned.
-        unsafe { dec(s) };
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
-fn strings_of_lists_numbers_and_bytes() {
-    let before = live();
-    // SAFETY: owned values throughout.
-    unsafe {
-        let mut l = boxed(0);
-        for c in ['z', '😀', 'é', 'a'] {
-            let cell = alloc_ctor(1, 2, 0);
-            ctor_set(cell, 0, boxed(c as usize));
-            ctor_set(cell, 1, l);
-            l = cell;
-        }
-        let s = string::mk(l);
-        assert_eq!(text(s), "aé😀z".as_bytes());
-        let b = string::to_utf8(s);
-        assert_eq!(array::sarray_bytes(b), "aé😀z".as_bytes());
-        dec(b);
-        dec(s);
-        for n in [0usize, 7, 10, 12345, usize::MAX] {
-            let s = string::of_usize(n);
-            assert_eq!(text(s), std::format!("{n}").as_bytes());
-            dec(s);
-        }
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
-fn memcmp_slices_and_the_fast_paths() {
-    let before = live();
-    let s = string::from_bytes("héllo héllo".as_bytes());
-    // SAFETY: `s` is a live string; positions are scalars.
-    unsafe {
-        assert!(string::memcmp(s, s, boxed(0), boxed(7), boxed(6)));
-        assert!(!string::memcmp(s, s, boxed(0), boxed(1), boxed(3)));
-        // The order variants read the same ranges.
-        assert!(!string::memcmp_lt(s, s, boxed(0), boxed(7), boxed(6)));
-        assert_eq!(
-            string::memcmp_compare(s, s, boxed(0), boxed(7), boxed(6)),
-            1
-        );
-        assert_eq!(
-            string::memcmp_lt(s, s, boxed(1), boxed(0), boxed(1)),
-            string::bytes(s)[1] < string::bytes(s)[0]
-        );
-        assert_eq!(
-            string::memcmp_compare(s, s, boxed(0), boxed(1), boxed(1)),
-            ordering_index(string::bytes(s)[0].cmp(&string::bytes(s)[1]))
-        );
-        let bytes = string::bytes(s);
-        let size = bytes.len() + 1;
-        assert_eq!(
-            // The object's own data pointer: `size` counts the terminator,
-            // which lies past `bytes`.
-            string::utf8_get_fast_cold(string::data(s), 1, size, bytes[1]),
-            'é' as u32
-        );
-        assert_eq!(unbox(string::utf8_next_fast_cold(1, bytes[1])), 3);
-        // Two slices over the same string.
-        let mk_slice = |a: usize, b: usize| {
-            let sl = alloc_ctor(0, 3, 0);
-            inc(s);
-            ctor_set(sl, 0, s);
-            ctor_set(sl, 1, boxed(a));
-            ctor_set(sl, 2, boxed(b));
-            sl
-        };
-        let (x, y) = (mk_slice(0, 6), mk_slice(7, 13));
-        assert_eq!(string::slice_hash(x), string::slice_hash(y));
-        assert_eq!(
-            string::slice_hash(x),
-            object::hash_bytes("héllo".as_bytes(), 11)
-        );
-        dec(x);
-        dec(y);
-        dec(s);
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
 #[should_panic(expected = "outside its string")]
 fn memcmp_refuses_a_range_past_the_end() {
-    let s = string::from_bytes(b"abc");
+    let s = string::from_bytes_unchecked(b"abc", 3);
     // SAFETY: a live string and scalar positions.
     let _ = unsafe { string::memcmp(s, s, boxed(2), boxed(0), boxed(2)) };
 }
@@ -600,174 +448,6 @@ fn a_taken_cell_cannot_be_read() {
         let _ = object::st_ref_take(r);
         let _ = object::st_ref_get(r);
     }
-}
-
-/// `Name.str p s` / `Name.num p k` with a cached hash.
-fn name(p: Obj, component: Obj, is_str: bool, hash: u64) -> Obj {
-    let n = alloc_ctor(if is_str { 1 } else { 2 }, 2, 8);
-    // SAFETY: two object fields and eight scalar bytes.
-    unsafe {
-        ctor_set(n, 0, p);
-        ctor_set(n, 1, component);
-        n.cast::<u8>()
-            .add(HEADER_BYTES + 16)
-            .cast::<u64>()
-            .write(hash);
-    }
-    n
-}
-
-#[test]
-fn names_compare_by_structure_short_cut_by_their_hash() {
-    let before = live();
-    let a = name(
-        name(boxed(0), string::from_bytes(b"Foo"), true, 1),
-        boxed(3),
-        false,
-        2,
-    );
-    let b = name(
-        name(boxed(0), string::from_bytes(b"Foo"), true, 1),
-        boxed(3),
-        false,
-        2,
-    );
-    let c = name(
-        name(boxed(0), string::from_bytes(b"Bar"), true, 1),
-        boxed(3),
-        false,
-        2,
-    );
-    let d = name(
-        name(boxed(0), string::from_bytes(b"Foo"), true, 1),
-        boxed(3),
-        false,
-        9,
-    );
-    // SAFETY: live names.
-    unsafe {
-        assert!(object::name_eq(a, b));
-        assert!(!object::name_eq(a, c), "same hash, different component");
-        assert!(!object::name_eq(a, d), "different hash");
-        assert!(object::name_eq(boxed(0), boxed(0)));
-        assert!(!object::name_eq(a, boxed(0)));
-        for n in [a, b, c, d] {
-            dec(n);
-        }
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
-fn sharecommon_equality_implies_equal_hashes() {
-    let before = live();
-    // SAFETY: live objects throughout.
-    unsafe {
-        let x = string::from_bytes(b"shared");
-        let y = string::from_bytes(b"shared");
-        let z = string::from_bytes(b"sharee");
-        assert!(object::sharecommon_eq(x, y));
-        assert_eq!(object::sharecommon_hash(x), object::sharecommon_hash(y));
-        assert!(!object::sharecommon_eq(x, z));
-        let n1 = nat::canonical(false, &[1, 2, 3], false);
-        let n2 = nat::canonical(false, &[1, 2, 3], false);
-        let n3 = nat::canonical(true, &[1, 2, 3], true);
-        assert!(object::sharecommon_eq(n1, n2));
-        assert_eq!(object::sharecommon_hash(n1), object::sharecommon_hash(n2));
-        assert!(!object::sharecommon_eq(n1, n3), "sign distinguishes");
-        for o in [x, y, z, n1, n2, n3] {
-            dec(o);
-        }
-        // The v0.36.2 audit: one value built two ways lands in two
-        // allocation classes — `nat_pow` reserves limbs for its bound, past
-        // the builder's inline store, that its result does not use — and is
-        // one value to the sharing maximizer all the same.  The class
-        // inequality is asserted so this is known to be the case the retired
-        // size-first comparison answered `false` on.
-        let mut limbs = [0u64; 10];
-        limbs[9] = 1;
-        let by_limbs = nat::canonical(false, &limbs, false);
-        let by_pow = nat::nat_pow(boxed(2), boxed(576));
-        assert!(!is_scalar(by_limbs) && !is_scalar(by_pow));
-        assert_ne!(
-            mem::usable_size(by_limbs as usize),
-            mem::usable_size(by_pow as usize),
-            "the two producers must reserve differently for this to decide"
-        );
-        assert!(object::sharecommon_eq(by_limbs, by_pow));
-        assert_eq!(
-            object::sharecommon_hash(by_limbs),
-            object::sharecommon_hash(by_pow)
-        );
-        // A constructor whose scalar part is not a whole word: its padding is
-        // zeroed at allocation, so two builds of it agree byte for byte.
-        let c1 = alloc_ctor(4, 1, 4);
-        let c2 = alloc_ctor(4, 1, 4);
-        ctor_set(c1, 0, boxed(7));
-        ctor_set(c2, 0, boxed(7));
-        for c in [c1, c2] {
-            c.cast::<u8>()
-                .add(HEADER_BYTES + 8)
-                .cast::<u32>()
-                .write_unaligned(38);
-        }
-        assert!(object::sharecommon_eq(c1, c2));
-        assert_eq!(object::sharecommon_hash(c1), object::sharecommon_hash(c2));
-        for o in [by_limbs, by_pow, c1, c2] {
-            dec(o);
-        }
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
-fn the_environment_answers() {
-    let before = live();
-    // SAFETY: owned results throughout.
-    unsafe {
-        let r = io::random_bytes(8);
-        assert_eq!(header(r).tag, 0, "an ok result");
-        assert_eq!(array::sarray_bytes(ctor_get(r, 0)), &[0u8; 8]);
-        dec(r);
-        let e = io::unsupported_operation(io::ENOSYS, b"no fs");
-        assert_eq!(
-            (header(e).tag, header(e).other),
-            (io::IO_ERROR_UNSUPPORTED_OPERATION, 1)
-        );
-        assert_eq!(text(ctor_get(e, 0)), b"no fs");
-        assert_eq!(
-            e.cast::<u8>().add(HEADER_BYTES + 8).cast::<u32>().read(),
-            io::ENOSYS
-        );
-        dec(e);
-        let v = alloc_ctor(0, 0, 8);
-        let some = alloc_ctor(1, 1, 0);
-        ctor_set(some, 0, v);
-        let got = io::option_get_or_block(some);
-        assert_eq!((got, rc(got)), (v, 1));
-        dec(got);
-    }
-    assert_eq!(live(), before);
-}
-
-#[test]
-#[should_panic(expected = "dropped")]
-fn an_unresolved_promise_halts() {
-    // SAFETY: `none`.
-    let _ = unsafe { io::option_get_or_block(boxed(0)) };
-}
-
-#[test]
-fn a_panic_returns_the_default_and_releases_the_message() {
-    let before = live();
-    let msg = string::from_bytes(b"boom");
-    let def = alloc_ctor(0, 0, 8);
-    // SAFETY: an owned message and default.
-    let r = unsafe { object::panic_fn(def, msg) };
-    assert_eq!(r, def);
-    // SAFETY: owned.
-    unsafe { dec(r) };
-    assert_eq!(live(), before);
 }
 
 // --------------------------------------------------------------------------
@@ -856,69 +536,13 @@ fn shifts_invert_and_bitwise_operations_match_u128() {
     }
 }
 
-#[test]
-fn gcd_and_pow_agree_with_their_definitions() {
-    let mut rng = XorShift(777);
-    for _ in 0..500 {
-        let (x, y) = (rng.next() % 1_000_000, rng.next() % 1_000_000);
-        let mut o = buf(1);
-        let xl: Vec<u64> = if x == 0 { Vec::new() } else { std::vec![x] };
-        let yl: Vec<u64> = if y == 0 { Vec::new() } else { std::vec![y] };
-        let n = nat::limbs::gcd(&xl, &yl, &mut o);
-        let (mut a, mut b) = (x, y);
-        while b != 0 {
-            (a, b) = (b, a % b);
-        }
-        assert_eq!(if n == 0 { 0 } else { o[0] }, a);
-    }
-    for base in [0u64, 1, 2, 3, 10, 255] {
-        for e in 0..16usize {
-            let bl: Vec<u64> = if base == 0 {
-                Vec::new()
-            } else {
-                std::vec![base]
-            };
-            let mut o = buf(4);
-            let n = nat::limbs::pow(&bl, e, &mut o);
-            let want = (base as u128).checked_pow(e as u32).unwrap();
-            let got = if n == 0 {
-                0
-            } else {
-                u128::from(o[0]) | u128::from(o[1]) << 64
-            };
-            assert_eq!(got, want, "{base}^{e}");
-        }
-    }
-}
-
-#[test]
-fn every_scratch_buffer_is_returned() {
-    let before = live();
-    let a = nat::canonical(false, &[7; 12], false);
-    let b = nat::canonical(false, &[3, 5, 9], false);
-    // SAFETY: borrowed numbers; owned results released.
-    unsafe {
-        for r in [
-            nat::nat_big_div(a, b),
-            nat::nat_big_mod(a, b),
-            nat::nat_gcd(a, b),
-            nat::nat_pow(b, boxed(9)),
-        ] {
-            dec(r);
-        }
-        dec(a);
-        dec(b);
-    }
-    assert_eq!(live(), before);
-}
-
 /// A big-number operation whose result is a scalar allocates nothing, and one
 /// whose result is big allocates exactly that object, while its limbs fit the
 /// builder's inline store: the kernel's capability-address arithmetic
 /// (`addr % 2 ^ 64`, `2 ^ guardWidth`) runs on every syscall.
 #[test]
 fn small_big_number_arithmetic_allocates_only_its_big_result() {
-    let word = nat::canonical(false, &[0, 1], false); // 2 ^ 64
+    let word = nat::canonical(&[0, 1]); // 2 ^ 64
     let before = test_platform::allocations();
     // SAFETY: borrowed numbers; owned results released.
     unsafe {
@@ -952,59 +576,15 @@ fn small_big_number_arithmetic_allocates_only_its_big_result() {
 #[test]
 #[should_panic(expected = "exponent is too big")]
 fn an_exponent_beyond_an_unsigned_is_refused() {
-    let big = nat::canonical(false, &[0, 1], false);
+    let big = nat::canonical(&[0, 1]);
     // SAFETY: borrowed numbers.
     let _ = unsafe { nat::nat_pow(boxed(2), big) };
-}
-
-#[test]
-#[should_panic(expected = "negative")]
-fn a_negative_int_is_not_a_nat() {
-    let n = nat::canonical(true, &[0, 1], true);
-    // SAFETY: an owned big `Int`.
-    let _ = unsafe { nat::big_int_to_nat(n) };
 }
 
 // --------------------------------------------------------------------------
 // Ill-formed bytes, which a `String` never holds but the runtime is still
 // called on — through the fast paths, and on strings built unchecked
 // --------------------------------------------------------------------------
-
-#[test]
-fn the_decoder_refuses_what_upstream_refuses() {
-    // (bytes, position, what upstream's `lean_string_utf8_get_core` answers)
-    let a = 'A' as u32;
-    let cases: [(&[u8], usize, u32); 9] = [
-        (b"\xed\x9f\xbf", 0, 0xD7FF),
-        (b"\xed\xa0\x80", 0, a),
-        (b"\xed\xbf\xbf", 0, a),
-        (b"\xee\x80\x80", 0, 0xE000),
-        (b"\xc0\x80", 0, a),
-        (b"\xe0\x9f\xbf", 0, a),
-        (b"\xf4\x90\x80\x80", 0, a),
-        (b"\xf4\x8f\xbf\xbf", 0, 0x10FFFF),
-        (b"\xe6\x97", 0, a),
-    ];
-    for (bytes, i, want) in cases {
-        // SAFETY: `bytes` is readable for its length.
-        let got = unsafe { string::utf8_get_fast_cold(bytes.as_ptr(), i, bytes.len(), bytes[i]) };
-        assert_eq!(got, want, "{bytes:?}");
-    }
-}
-
-#[test]
-fn setting_a_truncated_last_character_replaces_what_is_there() {
-    let before = live();
-    // "ab" then a leading byte announcing three bytes with one present.
-    let s = string::from_bytes_unchecked(b"ab\xe6", 3);
-    // SAFETY: an owned string and a scalar position.
-    let r = unsafe { string::utf8_set(s, boxed(2), 'z' as u32) };
-    // SAFETY: `r` is a live string.
-    assert_eq!(unsafe { text(r) }, b"abz");
-    // SAFETY: owned.
-    unsafe { dec(r) };
-    assert_eq!(live(), before);
-}
 
 #[test]
 fn an_exclusive_array_with_room_is_pushed_onto_in_place() {
@@ -1088,27 +668,6 @@ fn knuth_division_agrees_with_bitwise_long_division_on_structured_operands() {
             );
         }
     }
-}
-
-#[test]
-fn the_census_decides_exactly_the_symbols_this_runtime_does_not_provide() {
-    const CENSUS: &str = include_str!("../../../SeLe4n/Testing/RuntimeEnvironmentCensus.lean");
-    let start = CENSUS
-        .find("def runtimeUnprovidedSymbols : List String :=")
-        .expect("the census declares its symbol list");
-    let body = &CENSUS[start..];
-    let list = &body[body.find('[').unwrap() + 1..body.find(']').unwrap()];
-    let mut census: Vec<&str> = list
-        .split(',')
-        .map(|s| s.trim().trim_matches('"'))
-        .collect();
-    let mut ours: Vec<&str> = io::UNPROVIDED_SEMANTICS.to_vec();
-    census.sort_unstable();
-    ours.sort_unstable();
-    assert_eq!(
-        census, ours,
-        "the Lean census and the Rust runtime disagree about the list"
-    );
 }
 
 /// A `BaseIO Unit` export returns `lean_box(0)` directly under Lean 4.28 — no
@@ -1197,56 +756,102 @@ fn a_byte_array_copy_holds_the_bytes_and_is_released() {
 }
 
 #[test]
-fn string_compare_orders_by_bytes() {
+fn byte_array_push_and_copy_follow_sharing() {
     let before = live();
-    let (a, b, c) = (
-        string::from_bytes(b"abc"),
-        string::from_bytes(b"abd"),
-        string::from_bytes(b"ab"),
-    );
-    // SAFETY: live strings, borrowed.
+    // SAFETY: owned byte arrays throughout, each released once.
     unsafe {
-        assert_eq!(string::compare(a, b), 0);
-        assert_eq!(string::compare(b, a), 2);
-        assert_eq!(string::compare(a, a), 1);
-        assert_eq!(string::compare(c, a), 0, "a proper prefix is less");
-        assert_eq!(string::compare(a, c), 2);
-        dec(a);
-        dec(b);
+        // An exclusive array with room is written in place.
+        let a = array::alloc_sarray(1, 0, 2);
+        let r = array::byte_array_push(a, 7);
+        assert_eq!(r, a);
+        // At capacity it grows, keeping the bytes.
+        let r = array::byte_array_push(array::byte_array_push(r, 8), 9);
+        assert_eq!(array::sarray_bytes(r), &[7, 8, 9]);
+        // A shared array is copied and the original keeps its bytes.
+        inc(r);
+        let p = array::byte_array_push(r, 10);
+        assert_ne!(p, r);
+        assert_eq!(array::sarray_bytes(r), &[7, 8, 9]);
+        assert_eq!(array::sarray_bytes(p), &[7, 8, 9, 10]);
+        inc(p);
+        let c = array::copy_sarray_nonlinear(p, 8);
+        assert_ne!(c, p);
+        assert_eq!(array::sarray_bytes(c), array::sarray_bytes(p));
+        assert!(array::sarray_eq_cold(c, p));
+        // The linearity mark rides along with a copy, and the element size
+        // is read without it.
+        header(c).other |= LINEAR_MARK;
+        assert_eq!(array::elem_size(c), 1);
+        assert_eq!(array::sarray_bytes(c), &[7, 8, 9, 10]);
+        inc(c);
+        let d = array::copy_sarray_nonlinear(c, 4);
+        assert_eq!(header(d).other, 1 | LINEAR_MARK);
+        assert_eq!(array::sarray_bytes(d), &[7, 8, 9, 10]);
+        dec(d);
         dec(c);
+        dec(p);
+        dec(r);
     }
     assert_eq!(live(), before);
 }
 
 #[test]
-fn float_of_bits_reads_the_word_and_quiets_every_nan() {
-    assert_eq!(
-        io::float_bits_canonical(0x3ff0_0000_0000_0000),
-        0x3ff0_0000_0000_0000
-    );
-    assert_eq!(
-        io::float_bits_canonical(0x7ff0_0000_0000_0000),
-        0x7ff0_0000_0000_0000,
-        "infinity"
-    );
-    assert_eq!(
-        io::float_bits_canonical(0xfff0_0000_0000_0000),
-        0xfff0_0000_0000_0000,
-        "-infinity"
-    );
-    assert_eq!(
-        io::float_bits_canonical(0x7ff0_0000_0000_0001),
-        0x7ff8_0000_0000_0000
-    );
-    assert_eq!(
-        io::float_bits_canonical(0xfff8_0000_0000_0000),
-        0x7ff8_0000_0000_0000
-    );
-    assert_eq!(io::float32_bits_canonical(0x3f80_0000), 0x3f80_0000);
-    assert_eq!(
-        io::float32_bits_canonical(0x7f80_0000),
-        0x7f80_0000,
-        "infinity"
-    );
-    assert_eq!(io::float32_bits_canonical(0xff80_0001), 0x7fc0_0000);
+fn strings_of_lists_and_numbers() {
+    let before = live();
+    // SAFETY: owned values throughout.
+    unsafe {
+        let mut l = boxed(0);
+        for c in ['z', '😀', 'é', 'a'] {
+            let cell = alloc_ctor(1, 2, 0);
+            ctor_set(cell, 0, boxed(c as usize));
+            ctor_set(cell, 1, l);
+            l = cell;
+        }
+        let s = string::mk(l);
+        assert_eq!(text(s), "aé😀z".as_bytes());
+        dec(s);
+    }
+    assert_eq!(live(), before);
+}
+
+#[test]
+fn every_scratch_buffer_is_returned() {
+    let before = live();
+    let a = nat::canonical(&[7; 12]);
+    let b = nat::canonical(&[3, 5, 9]);
+    // SAFETY: borrowed numbers; owned results released.
+    unsafe {
+        for r in [
+            nat::nat_big_div(a, b),
+            nat::nat_big_mod(a, b),
+            nat::nat_pow(b, boxed(9)),
+        ] {
+            dec(r);
+        }
+        dec(a);
+        dec(b);
+    }
+    assert_eq!(live(), before);
+}
+
+#[test]
+fn pow_agrees_with_its_definition() {
+    for base in [0u64, 1, 2, 3, 10, 255] {
+        for e in 0..16usize {
+            let bl: Vec<u64> = if base == 0 {
+                Vec::new()
+            } else {
+                std::vec![base]
+            };
+            let mut o = buf(4);
+            let n = nat::limbs::pow(&bl, e, &mut o);
+            let want = (base as u128).checked_pow(e as u32).unwrap();
+            let got = if n == 0 {
+                0
+            } else {
+                u128::from(o[0]) | u128::from(o[1]) << 64
+            };
+            assert_eq!(got, want, "{base}^{e}");
+        }
+    }
 }

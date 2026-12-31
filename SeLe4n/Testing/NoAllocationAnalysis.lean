@@ -105,6 +105,7 @@ def ffiClass (n : Name) : Option (List SiteClass) :=
   | `SeLe4n.Platform.FFI.ffiSyscallReturnFrame | `SeLe4n.Platform.FFI.ffiTimerAdvanceTickCount
   | `SeLe4n.Kernel.Architecture.AArch64.currentCoreIndex
   | `SeLe4n.Kernel.Architecture.AArch64.readInstructionSetAttributes0
+  | `SeLe4n.Kernel.Architecture.AArch64.readCurrentLevel
   | `SeLe4n.Kernel.Architecture.AArch64.dsbIsh | `SeLe4n.Kernel.Architecture.AArch64.dsbOsh
   | `SeLe4n.Kernel.Architecture.AArch64.isb
   | `SeLe4n.Kernel.Architecture.AArch64.tlbiVmalle1is
@@ -122,7 +123,7 @@ sending this core's allocations to an object's untyped range around one
 `@[export]`ed builder, which builds the object's cells there.  A call to one is
 a `regionCell` site.  The builder each one runs is read off its Lean body
 (`regionBuilderOf`), never listed. -/
-def regionExterns : List Name := [`SeLe4n.Kernel.buildCarvedObject]
+def regionExterns : List Name := [`SeLe4n.Kernel.buildCarvedObject, `SeLe4n.Kernel.buildObjectRecord]
 
 /-- The callees whose code the IR does not carry, classified by the classes of
 site a call can make: `some []` allocates nothing, `none` is not classified

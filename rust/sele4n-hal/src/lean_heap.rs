@@ -106,9 +106,6 @@ pub const PAGE_SIZE: usize = 4096;
 pub const OBJECT_SIZE_DELTA: usize = 8;
 /// `LEAN_MAX_SMALL_OBJECT_SIZE` in `lean.h`: the largest small object.
 pub const MAX_SMALL_OBJECT_SIZE: usize = 4096;
-/// The cores whose allocations the heap counts apart: one slot per core the
-/// kernel serves (`smp::MAX_SECONDARY_CORES` secondaries and the boot core).
-pub const HEAP_COUNTED_CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
 /// The number of small size classes, which is `lean_get_slot_idx`'s range.
 pub const SLOT_COUNT: usize = MAX_SMALL_OBJECT_SIZE / OBJECT_SIZE_DELTA;
 /// The allocations each core's size record holds: its latest this many, by
@@ -313,24 +310,65 @@ pub struct HeapStats {
     pub pages: usize,
     /// Data pages no allocation owns.
     pub free_pages: usize,
-    /// Successful allocations since the heap was taken into service, per
-    /// allocating core — monotone, never decremented by a free, so a reading
-    /// taken before and after some code counts every allocation it made, even
-    /// one freed before it returned.  One heap serves every core, so a reader
-    /// measuring its own code reads its own core's slot.
-    pub allocations_by_core: [u64; HEAP_COUNTED_CORES],
-    /// The bytes of those allocations, per allocating core: each one's class
-    /// size, or its run's whole pages, summed — monotone too, so two readings
-    /// give the bytes of every allocation between them, however many there
-    /// were, where the size record holds only the latest
-    /// [`RECORDED_ALLOCATIONS`].
-    pub allocated_bytes_by_core: [u64; HEAP_COUNTED_CORES],
-    /// Frees since the heap was taken into service, per freeing core: a small
-    /// object or a whole run each — monotone, so a reading taken before and
-    /// after some code counts the cells it returned, the measure of a retire
-    /// against the cells its carve made.
-    pub frees_by_core: [u64; HEAP_COUNTED_CORES],
 }
+
+/// **What the heap has counted for one core**: its allocations, the bytes
+/// they took and its frees, each since boot and never decremented.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct HeapCounts {
+    /// Successful allocations.
+    pub allocations: u64,
+    /// The bytes those allocations took (a small object's class size, a
+    /// run's whole pages).
+    pub allocated_bytes: u64,
+    /// Successful frees.
+    pub frees: u64,
+}
+
+/// **A core's heap counters**, a field of its block: written only under the
+/// heap's lock, by an allocation or free the core makes.
+pub struct CoreState {
+    allocations: core::sync::atomic::AtomicU64,
+    allocated_bytes: core::sync::atomic::AtomicU64,
+    frees: core::sync::atomic::AtomicU64,
+    recent_sizes: [core::sync::atomic::AtomicU32; RECORDED_ALLOCATIONS],
+}
+
+impl CoreState {
+    /// Nothing counted.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            allocations: core::sync::atomic::AtomicU64::new(0),
+            allocated_bytes: core::sync::atomic::AtomicU64::new(0),
+            frees: core::sync::atomic::AtomicU64::new(0),
+            recent_sizes: [const { core::sync::atomic::AtomicU32::new(0) }; RECORDED_ALLOCATIONS],
+        }
+    }
+
+    fn counts(&self) -> HeapCounts {
+        HeapCounts {
+            allocations: self.allocations.load(core::sync::atomic::Ordering::Relaxed),
+            allocated_bytes: self
+                .allocated_bytes
+                .load(core::sync::atomic::Ordering::Relaxed),
+            frees: self.frees.load(core::sync::atomic::Ordering::Relaxed),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A heap that counts for no core.
+static NO_COUNTERS: [CoreState; 0] = [];
+
+/// The kernel heap's counters: every core's block.
+static KERNEL_HEAP_COUNTERS: crate::core_block::PerCore<CoreState> =
+    crate::core_block::PerCore::new(|b| &b.heap);
 
 /// The bytes of a window of one core's allocations, in allocation order
 /// ([`Heap::allocation_sizes`]): what each cell a measured round trip
@@ -375,15 +413,6 @@ impl AllocationSizes {
     }
 }
 
-impl HeapStats {
-    /// Successful allocations on every core (the host tests' total).
-    #[cfg(test)]
-    #[must_use]
-    pub(crate) fn allocations(&self) -> u64 {
-        self.allocations_by_core.iter().sum()
-    }
-}
-
 /// The allocator over one arena.  `'a` is the lifetime of its metadata.
 pub struct Heap<'a> {
     /// The address of data page 0.
@@ -396,16 +425,8 @@ pub struct Heap<'a> {
     free_pages: usize,
     /// Per size class: the first small page with an allocatable object.
     partial: [u32; SLOT_COUNT],
-    /// `HeapStats::allocations_by_core`.
-    allocations_by_core: [u64; HEAP_COUNTED_CORES],
-    /// `HeapStats::allocated_bytes_by_core`.
-    allocated_bytes_by_core: [u64; HEAP_COUNTED_CORES],
-    /// `HeapStats::frees_by_core`.
-    frees_by_core: [u64; HEAP_COUNTED_CORES],
-    /// Per core, the bytes of its latest [`RECORDED_ALLOCATIONS`]
-    /// allocations: allocation `n` (counted from 0) at index
-    /// `n % RECORDED_ALLOCATIONS`.
-    recent_sizes_by_core: [[u32; RECORDED_ALLOCATIONS]; HEAP_COUNTED_CORES],
+    /// The table each allocation and free is counted in, by core.
+    counters: &'a (dyn crate::core_block::CoreTable<CoreState> + Sync),
     /// The core the next allocation is counted to ([`Heap::set_allocating_core`]).
     allocating_core: usize,
 }
@@ -472,10 +493,7 @@ impl<'a> Heap<'a> {
             free_hint: 0,
             free_pages: pages,
             partial: [NO_PAGE; SLOT_COUNT],
-            allocations_by_core: [0; HEAP_COUNTED_CORES],
-            allocated_bytes_by_core: [0; HEAP_COUNTED_CORES],
-            frees_by_core: [0; HEAP_COUNTED_CORES],
-            recent_sizes_by_core: [[0; RECORDED_ALLOCATIONS]; HEAP_COUNTED_CORES],
+            counters: &NO_COUNTERS,
             allocating_core: 0,
         })
     }
@@ -523,17 +541,34 @@ impl<'a> Heap<'a> {
         HeapStats {
             pages: self.meta.len(),
             free_pages: self.free_pages,
-            allocations_by_core: self.allocations_by_core,
-            allocated_bytes_by_core: self.allocated_bytes_by_core,
-            frees_by_core: self.frees_by_core,
         }
     }
 
     /// Count the allocations that follow to `core`, until the next call.  The
     /// kernel heap sets it to the executing core on every access, under its
-    /// lock; a core outside [`HEAP_COUNTED_CORES`] is counted nowhere, which
+    /// lock; a core outside [`crate::core_block::FIXED_CORES`] is counted nowhere, which
     /// no core the kernel serves is (`per_cpu`'s boot check holds every core
     /// id below the core count).
+    /// Count this heap's allocations and frees in `counters`, by core.
+    #[must_use]
+    pub fn counting_into(
+        mut self,
+        counters: &'a (dyn crate::core_block::CoreTable<CoreState> + Sync),
+    ) -> Self {
+        self.counters = counters;
+        self
+    }
+
+    /// What the heap has counted for `core`: zeros for a core it counts
+    /// nowhere.
+    #[must_use]
+    pub fn counts(&self, core: usize) -> HeapCounts {
+        self.counters
+            .get(core)
+            .map(CoreState::counts)
+            .unwrap_or_default()
+    }
+
     pub fn set_allocating_core(&mut self, core: usize) {
         self.allocating_core = core;
     }
@@ -544,42 +579,39 @@ impl<'a> Heap<'a> {
     /// `alloc_small`, and `alloc` only on the arm it serves itself (it
     /// forwards every small request to `alloc_small`, which counts it).
     fn count_allocation(&mut self, bytes: usize) {
-        let core = self.allocating_core;
-        if let (Some(n), Some(record)) = (
-            self.allocations_by_core.get_mut(core),
-            self.recent_sizes_by_core.get_mut(core),
-        ) {
+        use core::sync::atomic::Ordering::Relaxed;
+        if let Some(c) = self.counters.get(self.allocating_core) {
+            let n = c.allocations.load(Relaxed);
             // The index is below `RECORDED_ALLOCATIONS`, so the cast is exact;
             // a size beyond `u32` (a run of 4 GiB or more) is recorded as
             // `u32::MAX`, which no gated reading equals.
-            record[(*n % RECORDED_ALLOCATIONS as u64) as usize] =
-                u32::try_from(bytes).unwrap_or(u32::MAX);
-            *n = n.wrapping_add(1);
-        }
-        if let Some(total) = self.allocated_bytes_by_core.get_mut(core) {
-            *total = total.wrapping_add(bytes as u64);
+            c.recent_sizes[(n % RECORDED_ALLOCATIONS as u64) as usize]
+                .store(u32::try_from(bytes).unwrap_or(u32::MAX), Relaxed);
+            c.allocations.store(n.wrapping_add(1), Relaxed);
+            c.allocated_bytes.store(
+                c.allocated_bytes.load(Relaxed).wrapping_add(bytes as u64),
+                Relaxed,
+            );
         }
     }
 
-    /// One free, counted to the core the heap was last set to — the executing
-    /// core, as for an allocation.  Called at exactly one point per free:
-    /// `free_small`, and `free` only on the arm it serves itself (it forwards
-    /// every small object to `free_small`, which counts it).
     fn count_free(&mut self) {
-        if let Some(n) = self.frees_by_core.get_mut(self.allocating_core) {
-            *n = n.wrapping_add(1);
+        use core::sync::atomic::Ordering::Relaxed;
+        if let Some(c) = self.counters.get(self.allocating_core) {
+            c.frees
+                .store(c.frees.load(Relaxed).wrapping_add(1), Relaxed);
         }
     }
 
     /// The bytes of `core`'s allocations numbered `from` to `to` (exclusive,
-    /// as [`HeapStats::allocations_by_core`] read before and after the code
+    /// as [`HeapCounts::allocations`] read before and after the code
     /// measured), in allocation order.  `None` unless the size record still
     /// holds every one of them: `from ≤ to ≤` the core's count, and none older
     /// than its latest [`RECORDED_ALLOCATIONS`].  A core outside
-    /// [`HEAP_COUNTED_CORES`] records nothing, so only its empty window reads.
+    /// [`crate::core_block::FIXED_CORES`] records nothing, so only its empty window reads.
     #[must_use]
     pub fn allocation_sizes(&self, core: usize, from: u64, to: u64) -> Option<AllocationSizes> {
-        let now = self.allocations_by_core.get(core).copied().unwrap_or(0);
+        let now = self.counts(core).allocations;
         if from > to || to > now || now - from > RECORDED_ALLOCATIONS as u64 {
             return None;
         }
@@ -587,9 +619,10 @@ impl<'a> Heap<'a> {
             sizes: [0; RECORDED_ALLOCATIONS],
             len: 0,
         };
-        if let Some(record) = self.recent_sizes_by_core.get(core) {
+        if let Some(c) = self.counters.get(core) {
             for n in from..to {
-                sizes.sizes[sizes.len] = record[(n % RECORDED_ALLOCATIONS as u64) as usize];
+                sizes.sizes[sizes.len] = c.recent_sizes[(n % RECORDED_ALLOCATIONS as u64) as usize]
+                    .load(core::sync::atomic::Ordering::Relaxed);
                 sizes.len += 1;
             }
         }
@@ -1069,6 +1102,9 @@ pub enum KernelHeapError {
     /// The address, or this core's allocation context, is the region
     /// allocator's, and it refused ([`crate::region`]).
     Region(crate::region::RegionFault),
+    /// The address, or this core's place, is the record table's, and it
+    /// refused ([`crate::record_table`]).
+    Record(crate::record_table::RecordFault),
 }
 
 impl crate::uart::ConsoleWrite for KernelHeapError {
@@ -1078,6 +1114,7 @@ impl crate::uart::ConsoleWrite for KernelHeapError {
             Self::Fault(why) => crate::kwrite!(uart, "Fault(", why, ")"),
             Self::Exhausted => uart.puts(b"Exhausted"),
             Self::Region(why) => crate::kwrite!(uart, "Region(", why, ")"),
+            Self::Record(why) => crate::kwrite!(uart, "Record(", why, ")"),
         }
     }
 }
@@ -1177,7 +1214,7 @@ fn take_arena_into_service() -> Result<Heap<'static>, HeapInitError> {
     // test build, the static buffer standing in for it): memory no other code
     // in the image names, taken into service exactly once because the caller
     // stores the result in `KERNEL_HEAP.heap` under its lock.
-    unsafe { Heap::from_arena(start, len) }
+    unsafe { Heap::from_arena(start, len) }.map(|heap| heap.counting_into(&KERNEL_HEAP_COUNTERS))
 }
 
 /// [`with_kernel_heap`]'s body, run with interrupts masked.
@@ -1220,6 +1257,9 @@ fn in_arena(addr: usize) -> bool {
 /// `Region` when this core's context range refuses the cell.
 pub fn kernel_alloc_small(size: u32) -> Result<usize, KernelHeapError> {
     let slot = small_slot(size).ok_or(KernelHeapError::Fault(HeapFault::SlotMismatch))?;
+    if let Some(cell) = crate::record_table::context_alloc(size as usize, OBJECT_SIZE_DELTA) {
+        return cell.map_err(KernelHeapError::Record);
+    }
     if let Some(cell) = crate::region::context_alloc(size as usize, OBJECT_SIZE_DELTA) {
         return cell.map_err(KernelHeapError::Region);
     }
@@ -1248,6 +1288,9 @@ fn small_slot(size: u32) -> Option<usize> {
 /// `Region` when this core's context range refuses the cell, or the
 /// alignment is beyond [`crate::region::CELL_ALIGN`].
 pub fn kernel_alloc(size: usize, align: usize) -> Result<usize, KernelHeapError> {
+    if let Some(cell) = crate::record_table::context_alloc(size, align) {
+        return cell.map_err(KernelHeapError::Record);
+    }
     if let Some(cell) = crate::region::context_alloc(size, align) {
         return cell.map_err(KernelHeapError::Region);
     }
@@ -1266,6 +1309,9 @@ pub fn kernel_free(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
         #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
         crate::carve::note_region_free();
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_free(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free(addr))?.map_err(KernelHeapError::Fault)
@@ -1281,6 +1327,9 @@ pub fn kernel_free(addr: usize) -> Result<(), KernelHeapError> {
 /// cell.
 pub fn kernel_usable_size(addr: usize) -> Result<usize, KernelHeapError> {
     if !in_arena(addr) {
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_cell_size(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_cell_size(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.usable_size(addr))?.map_err(KernelHeapError::Fault)
@@ -1298,6 +1347,9 @@ pub fn kernel_free_small(addr: usize) -> Result<(), KernelHeapError> {
     if !in_arena(addr) {
         #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
         crate::carve::note_region_free();
+        if crate::record_table::holds(addr) {
+            return crate::record_table::kernel_free(addr).map_err(KernelHeapError::Record);
+        }
         return crate::region::kernel_free(addr).map_err(KernelHeapError::Region);
     }
     with_kernel_heap(|heap| heap.free_small(addr))?.map_err(KernelHeapError::Fault)
@@ -1338,56 +1390,43 @@ pub fn kernel_heap_census() -> Result<KernelHeapCensus, KernelHeapError> {
 }
 
 /// The kernel heap's allocations on `core` since it was taken into service
-/// ([`HeapStats::allocations_by_core`]): the reading the
+/// ([`HeapCounts::allocations`]): the reading the
 /// `heap_allocations_per_syscall` exerciser takes before and after one syscall
-/// round trip.  `0` for a core outside [`HEAP_COUNTED_CORES`].
+/// round trip.  `0` for a core past the cores.
 ///
 /// # Errors
 ///
 /// `Init` if the arena cannot be taken into service.
 pub fn kernel_allocations_on(core: usize) -> Result<u64, KernelHeapError> {
-    with_kernel_heap(|heap| {
-        heap.stats()
-            .allocations_by_core
-            .get(core)
-            .copied()
-            .unwrap_or(0)
-    })
+    with_kernel_heap(|heap| heap.counts(core).allocations)
 }
 
 /// The kernel heap's allocation count and allocated bytes on `core`
-/// ([`HeapStats::allocations_by_core`], [`HeapStats::allocated_bytes_by_core`]),
+/// ([`HeapCounts::allocations`], [`HeapCounts::allocated_bytes`]),
 /// read under one lock: two readings give the cells and the bytes of every
 /// allocation between them, a window longer than the size record included.
-/// `(0, 0)` for a core outside [`HEAP_COUNTED_CORES`].
+/// `(0, 0)` for a core past the cores.
 ///
 /// # Errors
 ///
 /// `Init` if the arena cannot be taken into service.
 pub fn kernel_allocation_totals_on(core: usize) -> Result<(u64, u64), KernelHeapError> {
     with_kernel_heap(|heap| {
-        let stats = heap.stats();
-        (
-            stats.allocations_by_core.get(core).copied().unwrap_or(0),
-            stats
-                .allocated_bytes_by_core
-                .get(core)
-                .copied()
-                .unwrap_or(0),
-        )
+        let counts = heap.counts(core);
+        (counts.allocations, counts.allocated_bytes)
     })
 }
 
 /// The kernel heap's frees on `core` since it was taken into service
-/// ([`HeapStats::frees_by_core`]): read before and after a retire, the cells
+/// ([`HeapCounts::frees`]): read before and after a retire, the cells
 /// it returned, which the `heap_allocations_per_syscall` exerciser holds to
-/// the cells the carve made.  `0` for a core outside [`HEAP_COUNTED_CORES`].
+/// the cells the carve made.  `0` for a core past the cores.
 ///
 /// # Errors
 ///
 /// `Init` if the arena cannot be taken into service.
 pub fn kernel_frees_on(core: usize) -> Result<u64, KernelHeapError> {
-    with_kernel_heap(|heap| heap.stats().frees_by_core.get(core).copied().unwrap_or(0))
+    with_kernel_heap(|heap| heap.counts(core).frees)
 }
 
 /// The bytes of the kernel heap's allocations on `core` numbered `from` to
@@ -1540,8 +1579,32 @@ mod tests {
         )
     }
 
+    /// A fresh table of counters, one per fixed core, for one test's heap.
+    fn counters() -> &'static [CoreState; crate::core_block::FIXED_CORES] {
+        std::boxed::Box::leak(std::boxed::Box::new(
+            [const { CoreState::new() }; crate::core_block::FIXED_CORES],
+        ))
+    }
+
+    /// Every fixed core's allocations.
+    fn allocations_by_core(heap: &Heap<'_>) -> [u64; crate::core_block::FIXED_CORES] {
+        core::array::from_fn(|core| heap.counts(core).allocations)
+    }
+
+    /// Every fixed core's frees.
+    fn frees_by_core(heap: &Heap<'_>) -> [u64; crate::core_block::FIXED_CORES] {
+        core::array::from_fn(|core| heap.counts(core).frees)
+    }
+
+    /// Every fixed core's allocated bytes.
+    fn bytes_by_core(heap: &Heap<'_>) -> [u64; crate::core_block::FIXED_CORES] {
+        core::array::from_fn(|core| heap.counts(core).allocated_bytes)
+    }
+
     fn heap<'a>(meta: &'a mut [PageMeta], bits: &'a mut [u64]) -> Heap<'a> {
-        let heap = Heap::new(BASE, meta, bits).expect("fixture heap");
+        let heap = Heap::new(BASE, meta, bits)
+            .expect("fixture heap")
+            .counting_into(counters());
         heap.check_invariants()
             .expect("a fresh heap satisfies the invariant");
         heap
@@ -2023,10 +2086,14 @@ mod tests {
     fn every_successful_allocation_is_counted_once_to_its_core() {
         let (mut meta, mut bits) = metadata(16);
         let mut heap = heap(&mut meta, &mut bits);
-        let count = |h: &Heap<'_>| h.stats().allocations_by_core;
-        assert_eq!(count(&heap), [0; HEAP_COUNTED_CORES]);
+        let count = allocations_by_core;
+        assert_eq!(count(&heap), [0; crate::core_block::FIXED_CORES]);
         let a = heap.alloc_small(40, 4).unwrap().unwrap();
-        assert_eq!(heap.stats().allocations(), 1, "a small allocation");
+        assert_eq!(
+            allocations_by_core(&heap).iter().sum::<u64>(),
+            1,
+            "a small allocation"
+        );
         // `alloc` forwards a small request to `alloc_small`: counted once,
         // not twice.
         heap.set_allocating_core(2);
@@ -2044,31 +2111,34 @@ mod tests {
         }
         ok(&heap);
         assert_eq!(count(&heap), [1, 0, 2, 0]);
-        assert_eq!(heap.stats().allocations(), 3);
+        assert_eq!(allocations_by_core(&heap).iter().sum::<u64>(), 3);
         // A core outside the counted range is counted nowhere.
-        heap.set_allocating_core(HEAP_COUNTED_CORES);
+        heap.set_allocating_core(crate::core_block::FIXED_CORES);
         let c = heap.alloc_small(8, 0).unwrap().unwrap();
-        assert_eq!(heap.stats().allocations(), 3);
+        assert_eq!(allocations_by_core(&heap).iter().sum::<u64>(), 3);
         heap.free_small(c).unwrap();
         assert_eq!(
-            heap.allocation_sizes(HEAP_COUNTED_CORES, 0, 0)
+            heap.allocation_sizes(crate::core_block::FIXED_CORES, 0, 0)
                 .map(|w| w.bytes()),
             Some(0)
         );
-        assert_eq!(heap.allocation_sizes(HEAP_COUNTED_CORES, 0, 1), None);
+        assert_eq!(
+            heap.allocation_sizes(crate::core_block::FIXED_CORES, 0, 1),
+            None
+        );
     }
 
     #[test]
     fn every_successful_free_is_counted_once_to_its_core() {
         let (mut meta, mut bits) = metadata(16);
         let mut heap = heap(&mut meta, &mut bits);
-        let frees = |h: &Heap<'_>| h.stats().frees_by_core;
+        let frees = frees_by_core;
         let a = heap.alloc_small(40, 4).unwrap().unwrap();
         let b = heap.alloc(40, 8).unwrap();
         let run = heap.alloc(3 * PAGE_SIZE, PAGE_SIZE).unwrap();
         assert_eq!(
             frees(&heap),
-            [0; HEAP_COUNTED_CORES],
+            [0; crate::core_block::FIXED_CORES],
             "an allocation frees nothing"
         );
         // The freeing core is counted, not the allocating one; `free`
@@ -2093,7 +2163,7 @@ mod tests {
         heap.free(run).unwrap();
         assert_eq!(frees(&heap), [0, 2, 0, 2]);
         // A core outside the counted range is counted nowhere.
-        heap.set_allocating_core(HEAP_COUNTED_CORES);
+        heap.set_allocating_core(crate::core_block::FIXED_CORES);
         let c = heap.alloc_small(8, 0).unwrap().unwrap();
         heap.free_small(c).unwrap();
         assert_eq!(frees(&heap), [0, 2, 0, 2]);
@@ -2146,13 +2216,13 @@ mod tests {
         assert_eq!(&groups[..n], &[(16, RECORDED_ALLOCATIONS as u32)]);
         // The byte totals hold every allocation, the window the record no
         // longer holds included; a free never decrements them.
-        let bytes = heap.stats().allocated_bytes_by_core;
+        let bytes = bytes_by_core(&heap);
         assert_eq!(bytes[0], 40 + 16 * RECORDED_ALLOCATIONS as u64);
         assert_eq!(bytes[2], 40 + 3 * PAGE_SIZE as u64 + 24);
         for addr in live {
             heap.free_small(addr).unwrap();
         }
-        assert_eq!(heap.stats().allocated_bytes_by_core, bytes);
+        assert_eq!(bytes_by_core(&heap), bytes);
         ok(&heap);
     }
 
@@ -2205,7 +2275,10 @@ mod tests {
             Some(80),
             "the two allocations' bytes, by number"
         );
-        assert_eq!(kernel_allocations_on(HEAP_COUNTED_CORES).unwrap(), 0);
+        assert_eq!(
+            kernel_allocations_on(crate::core_block::FIXED_CORES).unwrap(),
+            0
+        );
         for size in [0, 4, 41, 4104] {
             assert_eq!(
                 kernel_alloc_small(size),

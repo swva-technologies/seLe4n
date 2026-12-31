@@ -484,7 +484,7 @@ theorem noCurrentThreadHw_not_writable_as_thread (tid : SeLe4n.ThreadId)
 with into a typed `CoreId`, or `none` when it names no core the model has.
 
 The same guard the verified steps make (`perCoreRescheduleStep`,
-`perCoreTimerTickStep`), lifted so the entry's *effects* can be gated by it too:
+`perCoreTimerTickTimeoutStep`), lifted so the entry's *effects* can be gated by it too:
 an entry called with an out-of-range id commits nothing, and must therefore
 record nothing on the HAL either.  Inlined (WS-ZA ZA6.1), so an entry that
 matches on it never builds the `some`. -/

@@ -162,7 +162,7 @@ instance : Nonempty LabelingContext := ⟨Kernel.defaultLabelingContext⟩
     `perCoreTimerTickEntry` **iff** the just-committed run-loop step
     advanced the model clock (`machine.timer` — the boot core's committed
     success arm, `tickClockedState`; the flag is definitionally the clock
-    delta, `perCoreTimerTickStepWithClockAdvance_flag_def`), so the HAL
+    delta, `perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`), so the HAL
     shadow tracks the model clock exactly on every arm: pre-readiness
     ticks, non-boot cores and fail-closed entries advance neither clock.
     The sole live-path incrementer of `TICK_COUNT` (AI1-C / M-26 single
@@ -428,6 +428,22 @@ opaque ffiExtendBootRamMap (base size : UInt64) : BaseIO Unit
     Rust: `ffi_reserve_region_map` in `sele4n-hal/src/ffi.rs` -/
 @[extern "ffi_reserve_region_map"]
 opaque ffiReserveRegionMap (coveredBase coveredSize mapBase : UInt64) : BaseIO Unit
+
+/-- **WS-UC UC10 (decision D1)**: reserve the kernel's record table at `base`:
+    `places` places of `recordPlaceBytes` bytes, one per object id below
+    `SeLe4n.Model.maxObjects`, then their state words
+    (`Platform.recordTableBaseOf`, `Platform.recordTableReserveBytes`).  Every
+    frame's and child untyped's record is built in its id's place.  The HAL
+    checks the reservation: page aligned, inside the mapped RAM, clear of every
+    region map and of the RAM they cover.  A table it refuses **halts the
+    system**.  Called only by `extendBootRamMap`, once, after every extension's
+    region map.  It also hands over the place and state-word sizes the boot
+    laid the table out with, and the HAL refuses sizes other than its own, so
+    the two sides cannot disagree on where a place starts.
+
+    Rust: `ffi_reserve_record_table` in `sele4n-hal/src/ffi.rs` -/
+@[extern "ffi_reserve_record_table"]
+opaque ffiReserveRecordTable (base places placeBytes stateBytes : UInt64) : BaseIO Unit
 
 /-- **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded acquire-poll for round
     generation `gen` acknowledged — spins up to `timeoutTicks`
@@ -1069,7 +1085,11 @@ task's first instruction finds its buffer mapped and the first syscall's
 commit starts from an empty ledger.  A fifth refusal: a boot that owes writes
 on a machine that performs none (`machine = none`, the host and simulation
 entries) is refused (`unperformedBootPhysicalWritesBootError`), never
-installed with its writes dropped.  Inlined, with `bootAndInitialisePlatform`,
+installed with its writes dropped.  WS-VZ VZ1.3: a hardware entry installs
+the state with the level the kernel runs at recorded
+(`SystemState.withKernelLevel`), read off `CurrentEL` after the writes
+(`Architecture.AArch64.readCurrentLevel`): EL2 with the host extensions, EL1
+after the drop or an EL1 entry.  Inlined, with `bootAndInitialisePlatform`,
 so each caller's `machine` is a constructor the match reduces at compile time:
 a hardware entry calls the HAL's performer directly, and a host or simulation
 entry links no HAL symbol. -/
@@ -1090,7 +1110,11 @@ entry links no HAL symbol. -/
           match machine with
           | some perform =>
             perform ist.state.drainedPhysicalWrites
-            let st := (drainBootPhysicalWrites ist).state
+            -- WS-VZ VZ1.3: the level the kernel runs at, read once `boot.S`
+            -- has chosen it, recorded in the state the hardware boot installs.
+            let level ← Architecture.AArch64.readCurrentLevel
+            let st := (drainBootPhysicalWrites ist).state.withKernelLevel
+              (Architecture.ExceptionLevel.ofRunningLevelWord level)
             initialiseKernelState st
             initialiseKernelLabelingContext ctx
             pure (Except.ok st)
@@ -1454,11 +1478,14 @@ def bootAndInitialiseRPi5OrHalt (config : PlatformConfig) : BaseIO Unit := do
   | .error _ => ffiFatalHaltAll FatalCode.bootRefused
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
-    its commit.  Stated over the commit's three steps as variables, so a
-    deployment instantiates it without the kernel evaluating its boot state. -/
-theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a b c : BaseIO Unit}
-    {z : SystemState} (h : bootAndInitialiseRPi5 config = (do a; b; c; pure (Except.ok z))) :
-    bootAndInitialiseRPi5OrHalt config = (do a; b; c) := by
+    its commit.  Stated over the commit's steps as variables — the writes, the
+    level read, the two installs at that level (WS-VZ VZ1.3) — so a deployment
+    instantiates it without the kernel evaluating its boot state. -/
+theorem bootAndInitialiseRPi5OrHalt_of_ok {config : PlatformConfig} {a c : BaseIO Unit}
+    {r : BaseIO UInt64} {b : UInt64 → BaseIO Unit} {z : UInt64 → SystemState}
+    (h : bootAndInitialiseRPi5 config =
+      (do a; let w ← r; b w; c; pure (Except.ok (z w)))) :
+    bootAndInitialiseRPi5OrHalt config = (do a; let w ← r; b w; c) := by
   unfold bootAndInitialiseRPi5OrHalt
   rw [h]
   rfl
@@ -1578,12 +1605,22 @@ that every RAM address of it outside the kernel's extent is in some extension;
 (`ffiReserveRegionMap`).  Its untyped covers the rest (`untypedExtentsOf`: the
 last extension's untyped stops below the root server's reservation too, WS-SX
 SX5.1), so the map lies in mapped RAM that no capability names, and the map
-describes exactly the RAM the untypeds cover. -/
-def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit :=
+describes exactly the RAM the untypeds cover.
+
+**WS-UC UC10 (decision D1)**: the record table is then reserved from the last
+extension, below the root server's reservation (`recordTableBaseOf`), where its
+untyped stops (`untypedExtentsOf`), sized for every object id the kernel can
+hold (`recordTablePlaces`). -/
+def extendBootRamMap (extensions : List (Nat × Nat)) : BaseIO Unit := do
   (extensions.zip (untypedExtentsOf extensions)).forM fun (e, u) => do
     ffiExtendBootRamMap (UInt64.ofNat e.1) (UInt64.ofNat e.2)
     ffiReserveRegionMap (UInt64.ofNat u.1) (UInt64.ofNat u.2)
       (UInt64.ofNat (regionMapBaseOf e))
+  match extensions.getLast? with
+  | some e =>
+    ffiReserveRecordTable (UInt64.ofNat (recordTableBaseOf e)) (UInt64.ofNat recordTablePlaces)
+      (UInt64.ofNat recordPlaceBytes) (UInt64.ofNat recordStateBytes)
+  | none => pure ()
 
 /-- **WS-RR RR7.27**: the DTB-driven hardware boot, with its failure handled.
 
@@ -1898,9 +1935,12 @@ theorem bootAndInitialisePlatform_eq_checked_boot (platform : Type) [PlatformBin
             if declaredWitnessesInstalled ist.state (PlatformBinding.labeling (platform := platform)) then
               if notificationLabelsCoherent ist.state (PlatformBinding.labeling (platform := platform)) then do
                 perform ist.state.drainedPhysicalWrites
-                initialiseKernelState (drainBootPhysicalWrites ist).state
+                let level ← Architecture.AArch64.readCurrentLevel
+                initialiseKernelState ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level))
                 initialiseKernelLabelingContext (PlatformBinding.labeling (platform := platform))
-                pure (Except.ok (drainBootPhysicalWrites ist).state)
+                pure (Except.ok ((drainBootPhysicalWrites ist).state.withKernelLevel
+                  (Architecture.ExceptionLevel.ofRunningLevelWord level)))
               else
                 pure (Except.error incoherentNotificationLabelsBootError)
             else

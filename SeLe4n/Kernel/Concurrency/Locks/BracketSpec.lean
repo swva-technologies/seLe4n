@@ -42,7 +42,7 @@ into a kernel object on the executed path.
   `runGhost_locks_of_unheld` (O3), `guard` (O4, Track D's hypothesis).
 
 Nothing executes against the ghost table here: the seams run `run`, the
-kernel projection (the scheduler seams since LS2.2 through `timerTickBracket`
+kernel projection (the scheduler seams since LS2.2 through `timerTickTimeoutBracket`
 and `rescheduleBracket` in `SchedLockBracket.lean`; the syscall seams at LS2.4).
 -/
 
@@ -325,8 +325,8 @@ pre-state invariant the coverage proof may assume (`fun _ => True` for the
 scheduler seams, the object-store invariant and the queue-head consistency
 for the syscall seam, whose arms' confinement theorems are stated under them);
 `covers` is the obligation every seam's spec discharges with its own coverage
-theorem (`perCoreTimerTickStep_coversWrites` and
-`perCoreRescheduleStep_coversWrites` for `timerTickBracket` /
+theorem (`perCoreTimerTickTimeoutStep_coversWrites` and
+`perCoreRescheduleStep_coversWrites` for `timerTickTimeoutBracket` /
 `rescheduleBracket` since LS2.2; `syscallDispatchCrossCoreStep_coversWrites`
 for the syscall seam since LS2.3, and LS2.4 builds its spec and points the
 exported body at `run`).

@@ -521,6 +521,7 @@ theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : OperationId
     | exact hk (Kernel.tcbRegistersLabelGate_ok h)
     | exact hk (Kernel.objectReadLabelGate_ok h)
     | exact hk (Kernel.objectReadLabelGateAfter_ok h)
+    | exact hk (Kernel.objectLabelGate_ok h)
 
 end WritesStage
 

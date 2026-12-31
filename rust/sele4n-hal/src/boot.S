@@ -9,9 +9,11 @@
 //   x1-x3 = reserved (zero)
 //
 // Boot sequence:
-//   0. Trap FP/SIMD at EL0 and EL1 (CPACR_EL1 := 0)
-//   0.5 Reach EL1: the firmware enters at EL2 on the RPi5, so drop to
-//       EL1h (`.L_enter_el1`); an entry at EL3 or any other level halts
+//   0. Reach the kernel's level (`.L_enter_el1`): an EL1 entry stays at
+//       EL1; an EL2 entry (the RPi5 firmware's) stays at EL2 as the host
+//       when the core has the Virtualization Host Extensions and drops to
+//       EL1h when it has not; an entry at EL3 or any other level halts
+//   0.5 Trap FP/SIMD at EL0 and the kernel's level (CPACR_EL1 := 0)
 //   1. Read MPIDR_EL1 — park all cores except core 0
 //   2. Save DTB pointer in callee-saved register (x19)
 //   3. Zero the BSS section
@@ -50,11 +52,14 @@ _start:
     .word   0                       // res5
 .L_image_body:
     // =====================================================================
-    // Step 0: reach EL1 before anything else runs.  The Raspberry Pi 5
-    // firmware enters a 64-bit kernel at EL2; QEMU's `virt` machine enters
-    // at EL1.  `.L_enter_el1` returns at EL1 either way, with x0 (the DTB
-    // pointer) intact and the entry level in x9, or halts this PE if it
-    // was entered at EL3 or an unrecognised level.
+    // Step 0: reach the kernel's level before anything else runs.  The
+    // Raspberry Pi 5 firmware enters a 64-bit kernel at EL2; QEMU's `virt`
+    // machine enters at EL1, or at EL2 with `virtualization=on`.
+    // `.L_enter_el1` returns at EL2 (an EL2 entry on a core with the
+    // Virtualization Host Extensions, HCR_EL2.{E2H,TGE} = {1,1}) or at EL1
+    // (every other entry), with x0 (the DTB pointer) intact and the entry
+    // level in x9, or halts this PE if it was entered at EL3 or an
+    // unrecognised level.
     //
     // It runs FIRST because the FP trap below is written to a register
     // whose NAME depends on the level: at EL2 with HCR_EL2.E2H = 1 an
@@ -63,18 +68,23 @@ _start:
     // architecturally UNKNOWN value — so a write made before the drop
     // could land in the very register `.L_enter_el1` then overwrites,
     // leaving CPACR_EL1 at its UNKNOWN reset value and FP untrapped at
-    // EL1 (the v0.36.2 audit).  `build.rs` (`scan_el1_entry`) requires
+    // EL1 (the v0.36.2 audit).  After the routine E2H is known: 0 at EL1,
+    // 1 at EL2.  `build.rs` (`scan_el1_entry`) requires
     // this call to be the first item of both entries and pins the
     // routine's body.
     // =====================================================================
     bl      .L_enter_el1
 
     // =====================================================================
-    // Step 0.5: trap FP/SIMD at EL0 and EL1 — now at EL1, where
-    // `cpacr_el1` names CPACR_EL1 unconditionally.
+    // Step 0.5: trap FP/SIMD at EL0 and the kernel's level.  At EL1
+    // `cpacr_el1` names CPACR_EL1; at EL2 the routine has set E2H, so it
+    // names CPTR_EL2, whose FPEN field has CPACR_EL1's layout and meaning
+    // for EL0 and EL2 (ARM ARM D19.2.30, D19.2.32) — the same write traps
+    // the same accesses at either level.
     //
     // CPACR_EL1 := 0 sets FPEN (and ZEN / SMEN) to 0b00: every FP, SIMD,
-    // SVE and SME access at EL0 or EL1 traps (ARM ARM D19.2.30).  The
+    // SVE and SME access at EL0 or the kernel's level traps (ARM ARM
+    // D19.2.30; CPTR_EL2.FPEN under E2H, D19.2.32).  The
     // kernel is built FP-free (aarch64-unknown-none-softfloat), so the
     // trap costs it nothing, and a stray FP instruction becomes a halt
     // (`halt_if_kernel_origin`) instead of a silent clobber of the
@@ -220,10 +230,10 @@ _start:
     mov     sp, x0                  // SP = top of kernel stack
 
     // PR #904 (`v0.36.41`): SP_EL0 = this PE's fault stack top (core 0's is
-    // the first slot's top), held there for as long as the PE runs at EL1, so
-    // an EL1-origin synchronous exception or SError — the kernel's own fault,
-    // a stack overflow into the guard page below included — has a stack to
-    // halt on (`vectors.S` switches to it with `msr spsel, #0`).
+    // the first slot's top), held there for as long as the PE runs in the
+    // kernel, so a kernel-origin synchronous exception or SError — the
+    // kernel's own fault, a stack overflow into the guard page below
+    // included — has a stack to halt on (`vectors.S` switches to it with `msr spsel, #0`).
     adrp    x10, __fault_stacks_bottom
     add     x10, x10, :lo12:__fault_stacks_bottom
     add     x10, x10, #0x4000       // + (core 0 + 1) * FAULT_STACK_SIZE
@@ -276,19 +286,19 @@ _start:
 // the primary issues `hvc #0` with PSCI function id 0xC4000003.  The
 // firmware sets up x0 = context_id (passed as the third PSCI argument).
 //
+// x0 is the core's block (`core_block`): the boot core wrote it, with the
+// stacks this core runs on, before `CPU_ON`.
+//
 // Responsibilities:
 //   1. Mask interrupts (DAIF = 0xF) so the secondary cannot take an
 //      asynchronous trap before its trap-frame storage is set up.
-//   2. Set up a per-core stack.  At v1.0.0 with SMP_ENABLED=false this
-//      symbol is never reached at runtime; we still need to provide a
-//      working stack so that the linker resolves the address and so
-//      that opting into SMP at deployment time does not require an
-//      assembly rebuild.  Per-core stack regions are allocated in the
-//      `.bss.smp_stacks` section by `smp.rs` and selected by
-//      `(context_id - 1) * SECONDARY_STACK_STRIDE` (128 KiB per
-//      secondary, its lowest page an unmapped guard — PR #904).
-//   3. Branch to `rust_secondary_main(context_id)` which performs the
-//      remaining per-core initialisation (MMU, GIC, ready-flag spin).
+//   2. Check the block (Step 1.5), then take its kernel stack, fault stack
+//      and TPIDR_EL1 from it (Step 2).  The stacks are a slot of the
+//      per-core range on the Lean-linked image, and the `.smp_stacks` slots
+//      in a build without the Lean kernel; the entry reads either the same
+//      way.
+//   3. Branch to `rust_secondary_main(block)` which performs the remaining
+//      per-core initialisation (MMU, GIC, ready-flag spin).
 //
 // Each secondary core is responsible for its own MMU + GIC bring-up
 // inside `rust_secondary_main`; this assembly stub is purely the
@@ -300,17 +310,19 @@ _start:
 // PSCI HVC path on aarch64 firmware.
 // =========================================================================
 secondary_entry:
-    // Step 0: reach EL1 before anything else runs on this PE.  PSCI
-    // CPU_ON enters the target at the level of the CPU_ON caller
-    // (DEN0022D), which is EL1 once the boot core has dropped, and an EL1
-    // entry leaves this PE's EL2 state to the firmware as it does on the
-    // boot core.  A firmware that enters a secondary at EL2 regardless is
-    // not excluded, so every PE takes the same routine as the boot core —
-    // and takes it first, for the reason `_start`'s Step 0 gives.
+    // Step 0: reach the kernel's level before anything else runs on this
+    // PE.  PSCI CPU_ON enters the target at the level of the CPU_ON
+    // caller (DEN0022D): EL2 when the boot core stayed at EL2, EL1 when it
+    // runs at EL1, and an EL1 entry leaves this PE's EL2 state to the
+    // firmware as it does on the boot core.  Every PE takes the same
+    // routine as the boot core, so a secondary entered at EL2 configures
+    // its own EL2 exactly as the boot core did — and takes it first, for
+    // the reason `_start`'s Step 0 gives.
     // x0 (the PSCI context_id) survives it.
     bl      .L_enter_el1
 
-    // Step 0.5: trap FP/SIMD at EL0 and EL1.  CPACR_EL1 is per-PE and
+    // Step 0.5: trap FP/SIMD at EL0 and the kernel's level.  The
+    // register is per-PE and
     // PSCI CPU_ON gives no guarantee about its value; see `_start`'s
     // Step 0.5.
     msr     cpacr_el1, xzr
@@ -323,106 +335,73 @@ secondary_entry:
     msr     daifset, #0xf
 
     // =====================================================================
-    // Step 1.5: WS-SM SM1.C audit-pass-2 defense-in-depth — validate the
-    // PSCI context_id BEFORE the per-core stack and TPIDR_EL1 setup.
-    //
-    // The Step 2 SP arithmetic uses `context_id` directly:
-    //   SP = __smp_secondary_stack_top - (context_id - 1) * 128 KiB
-    // For `context_id == 0` the offset wraps around (effectively
-    // +64 KiB above stack_top, into adjacent kernel memory); for
-    // `context_id >= 4` (= MAX_SECONDARY_CORES + 1 on RPi5) the SP
-    // falls inside or before the boot core's `.stack` region, so a
-    // subsequent push from `rust_secondary_main`'s prologue would
-    // corrupt the boot core's stack.
-    //
-    // The Rust-side `validate_secondary_context_id` (smp.rs) catches
-    // the same conditions, but only AFTER the prologue runs — too late
-    // to prevent the corruption.  This asm-level gate halts the
-    // offending core in `.L_secondary_invalid` before any SP /
-    // TPIDR_EL1 write that uses `context_id`.
-    //
-    // The bound is read from the Rust `MAX_CORE_COUNT_SYM` `.rodata`
-    // symbol (not a literal) so a future PR bumping
-    // `MAX_SECONDARY_CORES` automatically updates the asm-side bound
-    // — same single-source-of-truth pattern as
-    // `PER_CPU_DATA_SLOT_SIZE_SYM` (SM1.B) and `MPIDR_CORE_ID_MASK_SYM`
-    // (AN8-B).
-    //
-    // x3 = MAX_CORE_COUNT_SYM value (= MAX_SECONDARY_CORES + 1 = 4)
+    // Step 1.5: the PSCI context is this core's block, which the boot core
+    // wrote before `CPU_ON` and cleaned to the point of coherency (this PE
+    // reads it with its MMU off).  Checked BEFORE anything is loaded from it:
+    // inside the range the boot set up (`core_block::CORE_RANGE`: `[base,
+    // base + bytes)`, base 0 while there is none), on the block's 64-byte
+    // alignment, and naming itself (`PerCpuData.block_self`, offset 8).  A
+    // context that fails any of them parks this PE in `.L_secondary_invalid`
+    // before it writes SP, SP_EL0 or TPIDR_EL1 — the entry no longer
+    // computes a stack from the context, so no context can steer one onto
+    // another core's memory.  `smp::validate_secondary_context_id` checks it
+    // again in Rust.
     // =====================================================================
-    cbz     x0, .L_secondary_invalid  // reject context_id == 0 (boot slot)
-    adrp    x3, MAX_CORE_COUNT_SYM
-    ldr     x3, [x3, :lo12:MAX_CORE_COUNT_SYM]
-    cmp     x0, x3
-    b.hs    .L_secondary_invalid      // reject context_id >= total core count
+    adrp    x3, CORE_RANGE
+    add     x3, x3, :lo12:CORE_RANGE
+    ldr     x4, [x3]                 // range base
+    ldr     x5, [x3, #8]             // range bytes
+    cbz     x4, .L_secondary_invalid // no range: nothing was started
+    subs    x6, x0, x4
+    b.lo    .L_secondary_invalid     // below the range
+    cmp     x6, x5
+    b.hs    .L_secondary_invalid     // at or past its end
+    tst     x0, #63
+    b.ne    .L_secondary_invalid     // not a block's alignment
+    ldr     x7, [x0, #8]             // PerCpuData.block_self
+    cmp     x7, x0
+    b.ne    .L_secondary_invalid     // not a block the boot wrote
+    // Translation on before any other read and before any store: with its
+    // caches off this core reads memory, not the boot core's cache, and the
+    // boot core cleaned exactly two things there before CPU_ON
+    // (`core_block::make_visible_to_starting_cores`): the range record, whose
+    // last four words are the boot core's translation, and this block's entry
+    // words.  The build script refuses any other read on this path.
+    ldp     x8, x9, [x3, #32]        // TTBR0, TCR
+    ldp     x10, x11, [x3, #48]      // MAIR, SCTLR
+    mrs     x12, s3_0_c0_c7_0        // ID_AA64MMFR0_EL1
+    and     x12, x12, #0xF           // this PE's PARange
+    ubfx    x13, x9, #32, #3         // the recorded TCR.IPS
+    cmp     x12, x13
+    b.lo    .L_secondary_invalid     // the tables name addresses this PE cannot
+    tlbi    vmalle1                  // no translation left from before reset
+    ic      iallu                    // nor an instruction line
+    dsb     nsh
+    isb
+    msr     mair_el1, x10
+    msr     tcr_el1, x9
+    msr     ttbr0_el1, x8
+    msr     ttbr1_el1, xzr
+    dsb     ish
+    isb
+    msr     sctlr_el1, x11
+    isb
 
-    // Step 2: per-core stack.  Use `__smp_secondary_stack_top` defined
-    // by the linker script + offset by (context_id - 1) * 128 KiB.
-    // Since context_id is in x0, offset = (x0 - 1) * 0x20000.
-    // Step 1.5 has rejected `context_id == 0` and `context_id >= 4`,
-    // so `context_id` is in `[1, 3]` here and the SP arithmetic is
-    // structurally safe.
-    sub     x1, x0, #1               // x1 = secondary index (0..=2)
-    lsl     x1, x1, #17              // x1 = index * SECONDARY_STACK_STRIDE (128 KiB)
-    adrp    x2, __smp_secondary_stack_top
-    add     x2, x2, :lo12:__smp_secondary_stack_top
-    sub     x2, x2, x1               // x2 = stack_top - offset
+    // Step 2: the stacks and TPIDR_EL1 the block names: SP = its kernel
+    // stack top (offset 16), SP_EL0 = its fault stack top (offset 24) — every
+    // PE holds SP_EL0 there while it runs at the kernel's level, so a fault
+    // the kernel takes has a stack (PR #904) — and TPIDR_EL1 = the block, so
+    // `mrs xN, tpidr_el1` names this core from the first Rust instruction.
+    ldr     x2, [x0, #16]
     // Align in the general register before the value reaches SP: `AND
-    // (immediate)` cannot take SP as its source operand, and an
-    // intermediate misaligned SP would fault on the first SP-relative
-    // access.  See the primary path above.
-    and     x2, x2, #~0xF            // ensure 16-byte alignment
-    mov     sp, x2                   // sp = aligned per-core stack top
-
-    // PR #904 (`v0.36.41`): SP_EL0 = this PE's fault stack top,
-    // `__fault_stacks_bottom + (context_id + 1) * FAULT_STACK_SIZE` — see the
-    // primary path.  context_id is in [1, 3] here (Step 1.5).
-    add     x1, x0, #1
-    lsl     x1, x1, #14              // x1 = (context_id + 1) * FAULT_STACK_SIZE (16 KiB)
-    adrp    x2, __fault_stacks_bottom
-    add     x2, x2, :lo12:__fault_stacks_bottom
-    add     x2, x2, x1
+    // (immediate)` cannot take SP as its source operand.
+    and     x2, x2, #~0xF
+    mov     sp, x2
+    ldr     x2, [x0, #24]
     msr     sp_el0, x2
+    msr     tpidr_el1, x0
 
-    // =====================================================================
-    // WS-SM SM0.N / SM1.B (closes SMP-M4): set TPIDR_EL1 to per-CPU data base.
-    //
-    // ARMv8-A reserves TPIDR_EL1 as the kernel's per-core scratch
-    // register (ARM ARM D17.2.139).  At kernel-mode entry, every core
-    // expects TPIDR_EL1 to point at its own `PerCpuData` slot in the
-    // `PER_CPU_DATA` array (per_cpu.rs — moved from smp.rs at SM1.B;
-    // the symbol name is unchanged thanks to `#[no_mangle]`).  Loading
-    // the slot address here (before any Rust code executes on this
-    // core) gives `mrs xN, tpidr_el1` a defined value from the very
-    // first instruction of `rust_secondary_main`.
-    //
-    // Slot offset = context_id * sizeof(PerCpuData) where the layout
-    // is PER_CPU_DATA[0] = boot core, PER_CPU_DATA[1..3] = secondaries.
-    // x0 already holds context_id from the PSCI calling convention.
-    //
-    // The slot stride is the Rust constant `PER_CPU_DATA_SLOT_SIZE`
-    // (per_cpu.rs).  Rather than hard-code the literal here (which
-    // would silently drift if the Rust struct grew without updating
-    // the asm), the slot stride is read from the `.rodata` symbol
-    // `PER_CPU_DATA_SLOT_SIZE_SYM` via the same `adrp`+`ldr` pattern
-    // AN8-B uses for `MPIDR_CORE_ID_MASK_SYM`.  This makes the Rust
-    // constant the single source of truth — any inconsistency between
-    // the struct size and the asm-observed stride is structurally
-    // impossible because there is no asm-observed stride independent
-    // of the symbol.
-    //
-    // x4 = address of PER_CPU_DATA[0]
-    // x5 = PER_CPU_DATA_SLOT_SIZE = sizeof(PerCpuData)
-    // x6 = TPIDR_EL1 = PER_CPU_DATA + context_id * PER_CPU_DATA_SLOT_SIZE
-    // =====================================================================
-    adrp    x4, PER_CPU_DATA
-    add     x4, x4, :lo12:PER_CPU_DATA
-    adrp    x5, PER_CPU_DATA_SLOT_SIZE_SYM
-    ldr     x5, [x5, :lo12:PER_CPU_DATA_SLOT_SIZE_SYM]
-    madd    x6, x0, x5, x4           // x6 = x0 * stride + x4
-    msr     tpidr_el1, x6
-
-    // Step 3: jump to Rust per-core init with the original context_id.
+    // Step 3: jump to Rust per-core init with the block address.
     //
     // Note: x0 already holds context_id from the PSCI calling
     // convention (DEN0022D §5.1.7), so no register reshuffle is
@@ -434,50 +413,59 @@ secondary_entry:
     b       .L_secondary_spin
 
 // =========================================================================
-// WS-SM SM1.C audit-pass-2: invalid PSCI context_id halt.
-//
-// Reached only when the PSCI firmware passes an out-of-range context_id
-// (== 0 or >= MAX_CORE_COUNT_SYM).  DAIF was masked at the top of
-// `secondary_entry`, so this loop runs uninterruptible.  We never wrote
-// SP or TPIDR_EL1 (the validation runs BEFORE those steps), so no
-// per-core state has been corrupted on this core.  The primary core and
-// any already-initialised secondaries continue running unaffected.
-//
-// This is the asm-layer companion to Rust-side
-// `validate_secondary_context_id`; both layers reject the same
-// conditions, but the asm layer catches them BEFORE the SP / TPIDR_EL1
-// arithmetic uses `context_id`, preventing boot-core stack corruption
-// (which would otherwise happen for context_id == 4 — the resulting SP
-// would land at __smp_secondary_stacks_bottom, adjacent to the boot
-// core's stack).
+// A PSCI context that is no core's block: park.  DAIF was masked at the top
+// of `secondary_entry`, and nothing was written from the context, so this PE
+// left no state behind; the boot core's readiness wait counts it short.
 // =========================================================================
 .L_secondary_invalid:
     wfe
     b       .L_secondary_invalid
 
 // =========================================================================
-// WS-BP BP5.5: enter EL1 from whichever level the firmware chose.
+// WS-BP BP5.5 / WS-VZ VZ1.4: reach the kernel's level from whichever
+// level the firmware chose.
 //
 // Called by `bl` as each entry's first action, ahead of the FP prologue (a
 // `cpacr_el1` write at EL2 may denote CPTR_EL2 — see `_start`'s Step 0), with
-// no stack (SP_EL1 is UNKNOWN on an EL2 entry until the caller sets it).
-// Clobbers x9, x10 and x30; preserves every other general register, so
-// x0 — the DTB pointer on `_start`, the PSCI context_id on
-// `secondary_entry` — reaches the caller unchanged.  `eret` writes no
-// general register.  Returns in x9 the CurrentEL value it was entered at
-// (#0x4 or #0x8): once EL2 is vacated nothing can service an `hvc`, so
-// the PSCI conduit depends on it (`psci::select_conduit`).
+// no stack (the stack pointer of the level it returns at is UNKNOWN until
+// the caller sets it).  Clobbers x9, x10 and x30; preserves every other
+// general register, so x0 — the DTB pointer on `_start`, the PSCI
+// context_id on `secondary_entry` — reaches the caller unchanged.  `eret`
+// writes no general register.  Returns in x9 the CurrentEL value it was
+// entered at (#0x4 or #0x8): the PSCI conduit depends on it
+// (`psci::select_conduit`) — an EL1 entry calls the EL2 firmware by `hvc`,
+// an EL2 entry calls EL3 by `smc` whichever level it then runs at.
 //
 // CurrentEL[3:2] is the level (ARM ARM D19.2.29):
-//   0b01 (#0x4) EL1 — return;
-//   0b10 (#0x8) EL2 — configure EL2 for a non-virtualised EL1 and `eret`
-//                     to the caller at EL1h;
+//   0b01 (#0x4) EL1 — return, at EL1;
+//   0b10 (#0x8) EL2 — the registers every EL2 path writes, then:
+//       ID_AA64MMFR1_EL1.VH (bits 11:8) not 0 — the core has the
+//           Virtualization Host Extensions: stay at EL2 as the host
+//           (HCR_EL2.{E2H,TGE} = {1,1}) and return there;
+//       otherwise — configure EL2 for a non-virtualised EL1 and `eret` to
+//           the caller at EL1h;
 //   otherwise       — EL3 (or a value no architecture defines): halt.
-// Interrupts are masked first, at every level: nothing below installs an
-// EL2 vector table, so an exception taken at EL2 here would have nowhere
-// to go.
+// Interrupts are masked first, at every level: nothing below installs a
+// vector table, so an exception taken here would have nowhere to go.
 //
-// What the EL2 path writes, and why each one:
+// Written on every EL2 entry (their layouts do not depend on E2H):
+//   CNTVOFF_EL2 := 0: the virtual counter equals the physical one.  Under
+//                  E2H/TGE the offset is not applied to EL2&0 reads at all
+//                  (ARM ARM D11.1.2); it is zeroed for the EL1 a later
+//                  guest runs at.
+//   VPIDR_EL2 / VMPIDR_EL2 := MIDR_EL1 / MPIDR_EL1: an EL1 read of MIDR or
+//                  MPIDR returns these when EL2 exists, and their reset
+//                  values are UNKNOWN — the core-id check in `_start` and
+//                  every `current_core_id` read depend on the real MPIDR
+//                  when the kernel runs at EL1.  At EL2 the reads return
+//                  the real registers.
+//   MDCR_EL2    := HPMN = PMCR_EL0.N when a PMU is implemented
+//                  (ID_AA64DFR0_EL1.PMUVer not 0 or 0xF), else 0; every
+//                  trap bit 0, so the kernel's PMU (`profiling.rs`) and
+//                  debug accesses are not trapped, and every counter is
+//                  the kernel's at either level.
+//
+// The EL1 path (no host extensions), each register in its non-VHE layout:
 //   HCR_EL2     := RW (bit 31) alone.  EL1 is AArch64; TSC = 0, so an
 //                  EL1 `smc` reaches the EL3 firmware; E2H = 0 (the
 //                  non-VHE layout every register below is written in, made
@@ -493,16 +481,6 @@ secondary_entry:
 //                  are RES1 with the rest.
 //   CNTHCTL_EL2 := EL1PCTEN | EL1PCEN (0x3): EL1 reads the physical counter
 //                  and owns the physical timer (`timer.rs`), untrapped.
-//   CNTVOFF_EL2 := 0: the virtual counter equals the physical one.
-//   VPIDR_EL2 / VMPIDR_EL2 := MIDR_EL1 / MPIDR_EL1: an EL1 read of MIDR or
-//                  MPIDR returns these when EL2 exists, and their reset
-//                  values are UNKNOWN — the core-id check in `_start` and
-//                  every `current_core_id` read depend on the real MPIDR.
-//   MDCR_EL2    := HPMN = PMCR_EL0.N when a PMU is implemented
-//                  (ID_AA64DFR0_EL1.PMUVer not 0 or 0xF), else 0; every
-//                  trap bit 0, so EL1's PMU (`profiling.rs`) and debug
-//                  accesses are not trapped to EL2, and every counter is
-//                  EL1's.
 //   SCTLR_EL1   := 0x30D00800: its RES1 bits, MMU and caches off,
 //                  little-endian (EE = E0E = 0).  Its reset value is
 //                  UNKNOWN on an EL2 entry and the kernel runs with
@@ -512,7 +490,32 @@ secondary_entry:
 //   ELR_EL2     := x30: the `eret` returns to the instruction after the
 //                  caller's `bl`, now at EL1.
 //
-// `build.rs` (`scan_el1_entry`) pins this sequence item for item and
+// The EL2 path (host extensions present), each register in its E2H layout:
+//   HCR_EL2     := E2H (bit 34) | RW (bit 31) | TGE (bit 27).  E2H puts the
+//                  EL2&0 translation regime (two ranges, ASIDs) in place of
+//                  EL2's own and redirects the EL1 register names the
+//                  kernel uses to their EL2 registers (ARM ARM D8.2.30:
+//                  SCTLR, TCR, TTBR0/1, MAIR, VBAR, ESR, ELR, SPSR, FAR,
+//                  CPACR -> CPTR_EL2, CNTKCTL -> CNTHCTL_EL2, the
+//                  physical timer -> CNTHP, INTID 26); TGE routes every
+//                  EL0 exception and every interrupt to EL2 and makes the
+//                  EL1 TLB operations act on the EL2&0 regime.  VM = 0 (no
+//                  stage 2).  The `isb` makes E2H effective before the
+//                  writes below, which are in its layouts.
+//   CPTR_EL2    := 0: FPEN (bits 21:20) = 0b00 traps FP/SIMD at EL0 and
+//                  EL2, as CPACR_EL1 := 0 does at EL1 (the prologue's
+//                  `cpacr_el1` write reaches this register again); ZEN,
+//                  SMEN, TTA, TAM and TCPAC are 0.
+//   CNTHCTL_EL2 := 0: EL0 reads no counter and owns no timer, as
+//                  CNTKCTL_EL1 := 0 says at EL1 (`cpu.rs` writes it again
+//                  through `cntkctl_el1`); the EL2 kernel's own accesses
+//                  are never trapped.
+//   SCTLR_EL2   := 0x30D00800: its E2H-layout RES1 bits, MMU and caches
+//                  off, little-endian, as SCTLR_EL1 above.
+//   No `eret`: the routine returns at EL2 by `ret`.  The kernel sets
+//   VBAR_EL2 through the `vbar_el1` name when it installs its vectors.
+//
+// `build.rs` (`scan_el1_entry`) pins both sequences item for item and
 // refuses a write to any EL2 register anywhere else.
 // =========================================================================
 .L_enter_el1:
@@ -524,13 +527,6 @@ secondary_entry:
 .L_enter_el1_from_el2:
     cmp     x9, #0x8
     b.ne    .L_unsupported_el
-    mov     x9, #0x80000000
-    msr     hcr_el2, x9
-    isb
-    mov     x9, #0x33ff
-    msr     cptr_el2, x9
-    mov     x9, #0x3
-    msr     cnthctl_el2, x9
     msr     cntvoff_el2, xzr
     mrs     x9, midr_el1
     msr     vpidr_el2, x9
@@ -546,6 +542,16 @@ secondary_entry:
     ubfx    x10, x10, #11, #5
 .L_enter_el1_mdcr:
     msr     mdcr_el2, x10
+    mrs     x9, s3_0_c0_c7_1         // ID_AA64MMFR1_EL1 (op0 3, op1 0, CRn 0, CRm 7, op2 1)
+    ubfx    x9, x9, #8, #4
+    cbnz    x9, .L_enter_el1_stay_el2
+    mov     x9, #0x80000000
+    msr     hcr_el2, x9
+    isb
+    mov     x9, #0x33ff
+    msr     cptr_el2, x9
+    mov     x9, #0x3
+    msr     cnthctl_el2, x9
     mov     x9, #0x0800
     movk    x9, #0x30d0, lsl #16
     msr     sctlr_el1, x9
@@ -554,6 +560,19 @@ secondary_entry:
     msr     elr_el2, x30
     mov     x9, #0x8
     eret
+.L_enter_el1_stay_el2:
+    mov     x9, #0x88000000
+    movk    x9, #0x4, lsl #32
+    msr     hcr_el2, x9
+    isb
+    msr     cptr_el2, xzr
+    msr     cnthctl_el2, xzr
+    mov     x9, #0x0800
+    movk    x9, #0x30d0, lsl #16
+    msr     sctlr_el2, x9
+    isb
+    mov     x9, #0x8
+    ret
 
 // Entered at EL3 or an unrecognised level: this kernel neither runs at EL3
 // nor knows how to leave it, so the PE halts here with interrupts masked.

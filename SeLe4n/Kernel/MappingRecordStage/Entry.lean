@@ -79,20 +79,6 @@ theorem scheduleDomainOnCore_mappingStage {st st' : SystemState} {c : CoreId}
     · cases h
       exact MappingStage.of_objects_eq rfl
 
-/-- The per-core timer step: the boot core's clock, the tick, the domain
-accounting. -/
-theorem perCoreTimerTickStep_mappingStage (st : SystemState) (coreId : UInt64) :
-    MappingStage H st (perCoreTimerTickStep st coreId).1 := by
-  by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClk : MappingStage H st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
-      MappingStage.of_objects_eq (tickClockedState_objects _ _)
-        (by unfold tickClockedState; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-    exact (hClk.trans (timerTickOnCore_mappingStage _ _)).trans
-      (scheduleDomainOnCore_mappingStage (scheduleDomainOnCore_eq_state _ _))
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
-    exact MappingStage.refl _
-
 /-- The reschedule interrupt's step. -/
 theorem perCoreRescheduleStep_mappingStage (st : SystemState) (coreId : UInt64) :
     MappingStage H st (perCoreRescheduleStep st coreId) := by
@@ -698,19 +684,64 @@ theorem syscallDispatchEntryState_preserves_liveMappingsRecorded (ctx : Labeling
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1)
     hB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
+/-- **The timeout fault's delivery keeps the mappings recorded**: the charge
+and placement, the Call, the woken handler's frame and the fault record. -/
+theorem timeoutTickDelivered?_mappingStage {st st2 : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutTickDelivered? st c tid scId = some st2) : MappingStage H st st2 := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have h0 : MappingStage H st (timeoutChargeState st c scId) := by
+    unfold timeoutChargeState
+    split
+    · exact MappingStage.refl _
+    · rename_i sc hSc
+      exact (MappingStage.rewriteObject_schedContext hSc _ _).trans
+        (releasePlace_mappingStage _ c scId)
+  have h1 : MappingStage H _ _ := endpointCallWithCapsOnCore_mappingStage (H := H)
+    (endpointId := tgt.endpoint) (caller := tid)
+    (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (executingCore := c)
+    (st := timeoutChargeState st c scId)
+  rw [hC] at h1
+  exact ((h0.trans h1).trans (stageWokenDelivery_mappingStage _ _ _)).trans
+    (recordPendingFault_mappingStage _ _ _)
+
+/-- The tick with the timeout fault: the plain tick, or the delivery, the drain
+and the core's successor. -/
+theorem timerTickTimeoutOnCore_mappingStage (ctx : LabelingContext) (st : SystemState)
+    (c : CoreId) : MappingStage H st (timerTickTimeoutOnCore ctx st c) := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, -, hT, hE⟩ <;> rw [hE]
+  · exact timerTickOnCore_mappingStage st c
+  · exact ((timeoutTickDelivered?_mappingStage hT).trans
+      (processReplenishmentsDueOnCore_mappingStage st2 c _)).trans
+      (scheduleLocalSuccessorFrom_mappingStage _ _ c)
+
+/-- The per-core timer step with the timeout fault: the boot core's clock, the
+tick, the domain accounting. -/
+theorem perCoreTimerTickTimeoutStep_mappingStage (ctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) : MappingStage H st (perCoreTimerTickTimeoutStep ctx st coreId).1 := by
+  by_cases hc : coreId.toNat < Concurrency.numCores
+  · rw [perCoreTimerTickTimeoutStep_state ctx st coreId hc]
+    have hClk : MappingStage H st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
+      MappingStage.of_objects_eq (tickClockedState_objects _ _)
+        (by unfold tickClockedState; split <;> exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
+    exact (hClk.trans (timerTickTimeoutOnCore_mappingStage ctx _ _)).trans
+      (scheduleDomainOnCore_mappingStage (scheduleDomainOnCore_eq_state _ _))
+  · rw [perCoreTimerTickTimeoutStep_invalid_core ctx st coreId hc]
+    exact MappingStage.refl _
+
 /-! ### The timer, reschedule, fault and FP/SIMD entries -/
 
 /-- **The timer entry's committed state keeps the mappings recorded**: the
 trap-frame save, the tick, the residency settlement, the activation and the
 ledger drains. -/
-theorem perCoreTimerTickEntryState_mappingStage (coreId : UInt64)
+theorem perCoreTimerTickEntryState_mappingStage (lctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState) :
     MappingStage False st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
-    (perCoreTimerTickStep_mappingStage _ coreId)).trans
+    (perCoreTimerTickTimeoutStep_mappingStage lctx _ coreId)).trans
     (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
       (clearLedgers_mappingStage _))
 
@@ -903,17 +934,17 @@ theorem syscallDispatchCrossCoreBracketedStepWords_pagesBelowFreeIndex (ctx : La
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hPg⟩
 
 /-- **The timer entry keeps the page invariant.** -/
-theorem timerTickBracket_pagesBelowFreeIndex (coreId : UInt64)
+theorem timerTickTimeoutBracket_pagesBelowFreeIndex (lctx : LabelingContext) (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hI : st.objects.invExt) (hPg : pagesBelowFreeIndex st) :
     ∃ s, Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId)) =
         Architecture.clearPhysicalWrites s ∧ EntryPageStep st s :=
   ⟨Architecture.clearIcacheMaintenance _, rfl, pageInvariant_of_mappingStage
     (((saveCapturedTrapFrameAt_mappingStage st coreId frame).trans
-      (perCoreTimerTickStep_mappingStage _ coreId)).trans
+      (perCoreTimerTickTimeoutStep_mappingStage lctx _ coreId)).trans
       (((settleResidencyAt_mappingStage _ coreId).trans (activateThreadAt_mappingStage _ coreId)).trans
         (MappingStage.of_objects_eq rfl))) hI hPg⟩
 
@@ -1026,14 +1057,14 @@ theorem syscallDispatchEntryState_preserves_bookkeepingAgrees (ctx : LabelingCon
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hB.bookkeepingAgrees
 
 /-- **The timer entry keeps the bookkeeping in agreement with the objects.** -/
-theorem perCoreTimerTickEntryState_preserves_bookkeepingAgrees (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
+theorem perCoreTimerTickEntryState_preserves_bookkeepingAgrees (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
     (hB : Architecture.proofLayerInvariantBundle st) :
     (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).bookkeepingAgrees :=
-  (perCoreTimerTickEntryState_mappingStage coreId frame st).bookkeeping
+  (perCoreTimerTickEntryState_mappingStage lctx coreId frame st).bookkeeping
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1) hB.bookkeepingAgrees
 
 /-- **The reschedule entry keeps the bookkeeping in agreement with the objects.** -/

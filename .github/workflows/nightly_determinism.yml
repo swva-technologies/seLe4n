@@ -205,3 +205,61 @@ jobs:
           name: ci-telemetry-nightly
           path: .ci-artifacts/telemetry/
           if-no-files-found: ignore
+
+  # A failed nightly shows only on main's run list, which no PR shows, so it
+  # once failed for a month unseen.  This job opens one issue, assigned to the
+  # maintainer, when a nightly on main fails, and closes it when one passes
+  # again.  An issue already open is left alone, so a broken nightly notifies
+  # once, not every night.  It is a job of its own so `issues: write` reaches
+  # nothing else: it checks nothing out, runs no repository code and reads
+  # event data only through the environment.  A cancelled run opens and
+  # closes nothing.
+  nightly-failure-issue:
+    name: Open or close the nightly failure issue
+    needs: nightly-tier4
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.nightly-tier4.result == 'success' || needs.nightly-tier4.result == 'failure') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Open the issue on a failure, close it on a pass
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RESULT: ${{ needs.nightly-tier4.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          SHA: ${{ github.sha }}
+          ASSIGNEE: hatter6822
+          TITLE: Nightly Determinism is failing on main
+        run: |
+          set -euo pipefail
+          # The open issue this job filed, found by its exact title among the
+          # issues the workflow's own bot opened (pull requests excluded).
+          open=$(gh api "repos/${REPO}/issues?state=open&creator=github-actions%5Bbot%5D&per_page=100" \
+            --jq "[.[] | select(.pull_request == null and .title == env.TITLE) | .number] | first // empty")
+          case "${RESULT}" in
+            failure)
+              if [[ -n "${open}" ]]; then
+                echo "issue #${open} is already open; leaving it alone"
+                exit 0
+              fi
+              body="The scheduled nightly failed on ${SHA}: ${RUN_URL}"$'\n\n'"This issue closes itself when a nightly on main passes again."
+              gh api -X POST "repos/${REPO}/issues" -f title="${TITLE}" -f body="${body}" \
+                -f "assignees[]=${ASSIGNEE}" --jq '"opened issue #\(.number)"'
+              ;;
+            success)
+              if [[ -z "${open}" ]]; then
+                echo "no open issue; nothing to close"
+                exit 0
+              fi
+              gh api -X POST "repos/${REPO}/issues/${open}/comments" \
+                -f body="The nightly passed again on ${SHA}: ${RUN_URL}" --jq '"commented on #\(.issue_url | split("/") | last)"'
+              gh api -X PATCH "repos/${REPO}/issues/${open}" -f state=closed -f state_reason=completed \
+                --jq '"closed issue #\(.number)"'
+              ;;
+            *)
+              echo "unexpected result '${RESULT}'" >&2
+              exit 1
+              ;;
+          esac

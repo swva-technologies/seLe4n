@@ -258,14 +258,16 @@ theorem stageWokenDelivery_performCallRendezvous_held (st : SystemState)
   | 1 => 4
   | 2 => 3 + LookupFault.storedWordCount lk
   | 3 => 13
-  | _ => 5
+  | 4 => 5
+  | _ => 2
 
 /-- The label of the fault a kind code names (`faultLabel`). -/
 @[inline] def faultLabelOfKind : Nat → Nat
   | 1 => FaultLabel.vmFault
   | 2 => FaultLabel.capFault
   | 3 => FaultLabel.unknownSyscall
-  | _ => FaultLabel.userException
+  | 4 => FaultLabel.userException
+  | _ => FaultLabel.timeout
 
 /-- The message-info word a delivered fault's frame carries, `overflow` words
 written past the frame.  Out of line, as `regMessageInfoWord`, so the
@@ -287,14 +289,16 @@ written past the frame.  Out of line, as `regMessageInfoWord`, so the
   | 1 => 4
   | 2 => 3 + storedWordCountW lk
   | 3 => 13
-  | _ => 5
+  | 4 => 5
+  | _ => 2
 
 /-- `faultLabelOfKind` as a word. -/
 @[inline] def faultLabelOfKindW : Nat → UInt64
   | 1 => 6
   | 2 => 1
   | 3 => 2
-  | _ => 3
+  | 4 => 3
+  | _ => 5
 
 /-- `faultInfoWord` on words (`faultInfoWord_eq_word`). -/
 @[noinline] def faultInfoWordW (k : Nat) (lk : UInt64) (overflow : Nat) : UInt64 :=
@@ -325,7 +329,7 @@ theorem faultLengthOfKindW_eq (k : Nat) (lk : UInt64) :
   unfold faultLengthOfKindW faultLengthOfKind storedWordCountW
     LookupFault.storedWordCount
   match k with
-  | 0 | 1 | 3 | _ + 4 => exact ⟨rfl, by simp⟩
+  | 0 | 1 | 3 | 4 | _ + 5 => exact ⟨rfl, by simp⟩
   | 2 =>
     simp only
     by_cases h2 : LookupFault.storedType lk = 2 <;> by_cases h3 : LookupFault.storedType lk = 3 <;>
@@ -335,9 +339,9 @@ theorem faultLabelOfKindW_eq (k : Nat) :
     faultLabelOfKindW k = UInt64.ofNat (min (faultLabelOfKind k) (errorLabelBase - 1)) ∧
       min (faultLabelOfKind k) (errorLabelBase - 1) < 8 := by
   match k with
-  | 0 | 1 | 2 | 3 | _ + 4 => exact ⟨rfl, Nat.lt_of_le_of_lt (Nat.min_le_left _ _)
+  | 0 | 1 | 2 | 3 | 4 | _ + 5 => exact ⟨rfl, Nat.lt_of_le_of_lt (Nat.min_le_left _ _)
       (by simp [faultLabelOfKind, FaultLabel.vmFault, FaultLabel.capFault,
-        FaultLabel.unknownSyscall, FaultLabel.userException])⟩
+        FaultLabel.unknownSyscall, FaultLabel.userException, FaultLabel.timeout])⟩
 
 @[csimp] theorem faultInfoWord_eq_word : @faultInfoWord = @faultInfoWordW := by
   funext k lk o
@@ -368,23 +372,24 @@ theorem faultLabelOfKindW_eq (k : Nat) :
 
 /-- The frame's `MR0` for a fault of kind `k`.  Each register word is chosen
 out of line, so the frame is a straight run of words and never built. -/
-@[noinline] def faultFrameMR0 (k : Nat) (ip x0 : UInt64) : UInt64 :=
-  if k == 3 then x0 else ip
+@[noinline] def faultFrameMR0 (k : Nat) (ip x0 w0 : UInt64) : UInt64 :=
+  if k == 3 then x0 else if k == 1 || k == 2 || k == 4 then ip else w0
 
 /-- The frame's `MR1` for a fault of kind `k`. -/
-@[noinline] def faultFrameMR1 (k : Nat) (w0 x1 sp : UInt64) : UInt64 :=
-  if k == 1 || k == 2 then w0 else if k == 3 then x1 else sp
+@[noinline] def faultFrameMR1 (k : Nat) (w0 w1 x1 sp : UInt64) : UInt64 :=
+  if k == 1 || k == 2 then w0 else if k == 3 then x1 else if k == 4 then sp else w1
 
 /-- The frame's `MR2` for a fault of kind `k`. -/
 @[noinline] def faultFrameMR2 (k : Nat) (flag : Bool) (x2 spsr : UInt64) : UInt64 :=
-  if k == 1 || k == 2 then encodeFlag flag else if k == 3 then x2 else spsr
+  if k == 1 || k == 2 then encodeFlag flag else if k == 3 then x2 else if k == 4 then spsr
+  else 0
 
 /-- The frame's `MR3` for a fault of kind `k`. -/
 @[noinline] def faultFrameMR3 (k : Nat) (w0 w1 : UInt64) (lk : UInt64) (x3 : UInt64) :
     UInt64 :=
   if k == 1 then w1
   else if k == 2 then LookupFault.storedMessageWord lk w1 0
-  else if k == 3 then x3 else w0
+  else if k == 3 then x3 else if k == 4 then w0 else 0
 
 /-- **The frame a delivered fault writes**, word by word from the fault's words
 (`encodeFault`'s layout: `MR0`-`MR3` in `x2`-`x5`), the badge in `x0`
@@ -394,8 +399,8 @@ out of line, so the frame is a straight run of words and never built. -/
     (badged : Bool) : SyscallReturnFrame :=
   { x0 := badgeWordIf badgeWord badged
     x1 := faultInfoWord k lk overflow
-    x2 := faultFrameMR0 k ip x0
-    x3 := faultFrameMR1 k w0 x1 sp
+    x2 := faultFrameMR0 k ip x0 w0
+    x3 := faultFrameMR1 k w0 w1 x1 sp
     x4 := faultFrameMR2 k flag x2 spsr
     x5 := faultFrameMR3 k w0 w1 lk x3 }
 
@@ -688,11 +693,11 @@ theorem overflowSlotsFrom_overflowWordsOf (S : SystemState) (r : SeLe4n.ThreadId
 
 /-- The number of message registers past the fourth a fault of kind `k`
 carries (`encodeFault`'s layout): nine for an unknown syscall, one for a user
-exception, none for a VM fault, and a capability fault's lookup-failure words
-past its type word (none to three). -/
+exception, none for a VM fault or a timeout, and a capability fault's
+lookup-failure words past its type word (none to three). -/
 @[inline] def faultOverflowLength (k : Nat) (lk : UInt64) : Nat :=
   if k == 1 then 0 else if k == 2 then LookupFault.storedWordCount lk - 1
-  else if k == 3 then 9 else 1
+  else if k == 3 then 9 else if k == 4 then 1 else 0
 
 /-- Overflow word `i` of a fault of kind `k` (`encodeFault`'s `MR4` on): a
 capability fault's lookup-failure fields, an unknown syscall's `x4`-`x7`,
@@ -1000,37 +1005,39 @@ writes. -/
     let n := overflowSlotsFrom X r 0 (faultOverflowLength k lk)
     faultOverflowStore
       (X.mapTcbInPlace r (withFrameWords (badgeWordIf badgeWord badged)
-        (faultInfoWord k lk n) (faultFrameMR0 k ip x0) (faultFrameMR1 k w0 x1 sp)
+        (faultInfoWord k lk n) (faultFrameMR0 k ip x0 w0) (faultFrameMR1 k w0 w1 x1 sp)
         (faultFrameMR2 k flag x2 spsr) (faultFrameMR3 k w0 w1 lk x3)))
       r k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 0 (faultOverflowLength k lk)
   | none => X
 
-/-- Every kind code from `4` up names a user exception's frame. -/
-theorem faultFrameW_of_user (k : Nat) (h1 : k ≠ 1) (h2 : k ≠ 2) (h3 : k ≠ 3) (flag : Bool)
-    (w0 w1 : UInt64) (lk : UInt64) (ip sp spsr x0 x1 x2 x3 : UInt64) (overflow : Nat)
-    (badgeWord : SeLe4n.Badge) (badged : Bool) :
+/-- Every kind code from `5` up names a timeout's frame. -/
+theorem faultFrameW_of_timeout (k : Nat) (h1 : k ≠ 1) (h2 : k ≠ 2) (h3 : k ≠ 3) (h4 : k ≠ 4)
+    (flag : Bool) (w0 w1 : UInt64) (lk : UInt64) (ip sp spsr x0 x1 x2 x3 : UInt64)
+    (overflow : Nat) (badgeWord : SeLe4n.Badge) (badged : Bool) :
     faultFrameW k flag w0 w1 lk ip sp spsr x0 x1 x2 x3 overflow badgeWord badged =
-      faultFrameW 4 flag w0 w1 lk ip sp spsr x0 x1 x2 x3 overflow badgeWord badged := by
+      faultFrameW 5 flag w0 w1 lk ip sp spsr x0 x1 x2 x3 overflow badgeWord badged := by
   have e1 : (k == 1) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h1
   have e2 : (k == 2) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h2
   have e3 : (k == 3) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h3
-  have hl : faultLengthOfKind k = faultLengthOfKind 4 := by
+  have e4 : (k == 4) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h4
+  have hl : faultLengthOfKind k = faultLengthOfKind 5 := by
     unfold faultLengthOfKind; split <;> simp_all
-  have hb : faultLabelOfKind k = faultLabelOfKind 4 := by
+  have hb : faultLabelOfKind k = faultLabelOfKind 5 := by
     unfold faultLabelOfKind; split <;> simp_all
   simp only [faultFrameW, faultFrameMR0, faultFrameMR1, faultFrameMR2, faultFrameMR3,
-    faultInfoWord, hl, hb, e1, e2, e3, Nat.reduceBEq, Bool.or_false, Bool.false_eq_true,
+    faultInfoWord, hl, hb, e1, e2, e3, e4, Nat.reduceBEq, Bool.or_false, Bool.false_eq_true,
     ↓reduceIte]
 
-/-- And its words past the fourth. -/
-theorem faultOverflowRegs_of_user (k : Nat) (h1 : k ≠ 1) (h2 : k ≠ 2) (h3 : k ≠ 3)
-    (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
+/-- And its words past the fourth: none. -/
+theorem faultOverflowRegs_of_timeout (k : Nat) (h1 : k ≠ 1) (h2 : k ≠ 2) (h3 : k ≠ 3)
+    (h4 : k ≠ 4) (w0 w1 lk ip sp lr spsr x4 x5 x6 x7 : UInt64) :
     faultOverflowRegs k w0 w1 lk ip sp lr spsr x4 x5 x6 x7 0 (faultOverflowLength k lk) =
-      faultOverflowRegs 4 w0 w1 lk ip sp lr spsr x4 x5 x6 x7 0 (faultOverflowLength 4 lk) := by
+      faultOverflowRegs 5 w0 w1 lk ip sp lr spsr x4 x5 x6 x7 0 (faultOverflowLength 5 lk) := by
   have e1 : (k == 1) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h1
   have e2 : (k == 2) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h2
   have e3 : (k == 3) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h3
-  simp only [faultOverflowLength, faultOverflowRegs, faultOverflowWord, e1, e2, e3,
+  have e4 : (k == 4) = false := by simp only [beq_eq_false_iff_ne, ne_eq]; exact h4
+  simp only [faultOverflowLength, faultOverflowRegs, e1, e2, e3, e4,
     Nat.reduceBEq, Bool.false_eq_true, ↓reduceIte]
 
 section
@@ -1053,13 +1060,14 @@ theorem faultFrameW_eq_words (w : ThreadFaultWords) (f : Fault) (hf : w.fault? =
       unfold faultLengthOfKind; split <;> simp_all
     simp only [faultFrameW, faultFrameMR3, faultInfoWord, hl, e2, Bool.false_eq_true,
       ↓reduceIte]
-  rcases hk : w.kind with _ | _ | _ | _ | n <;>
+  rcases hk : w.kind with _ | _ | _ | _ | _ | n <;>
     simp only [ThreadFaultWords.fault?, hk, reduceCtorEq, Option.some.injEq] at hf <;> subst hf
   · rw [hLk 1 (by decide)]; exact faultFrameW_eq (.vmFault _ _ _) w.context _ _ _
   · exact faultFrameW_capFault w.flag w.word0 w.word1 w.lookup w.context overflow badgeWord badged
   · rw [hLk 3 (by decide)]; exact faultFrameW_eq (.unknownSyscall _) w.context _ _ _
-  · rw [hLk _ (by omega), faultFrameW_of_user _ (by omega) (by omega) (by omega)]
-    exact faultFrameW_eq (.userException _ _) w.context _ _ _
+  · rw [hLk 4 (by decide)]; exact faultFrameW_eq (.userException _ _) w.context _ _ _
+  · rw [hLk _ (by omega), faultFrameW_of_timeout _ (by omega) (by omega) (by omega) (by omega)]
+    exact faultFrameW_eq (.timeout _ _) w.context _ _ _
 
 /-- And its words past the fourth are the message's. -/
 theorem faultMessage_overflowRegs_words (w : ThreadFaultWords) (f : Fault)
@@ -1067,13 +1075,14 @@ theorem faultMessage_overflowRegs_words (w : ThreadFaultWords) (f : Fault)
     (faultMessage f w.context b).registers.toList.drop 4 =
       faultOverflowRegs w.kind w.word0 w.word1 w.lookup w.ip w.sp w.lr w.spsr w.x4 w.x5 w.x6 w.x7 0
         (faultOverflowLength w.kind w.lookup) := by
-  rcases hk : w.kind with _ | _ | _ | _ | n <;>
+  rcases hk : w.kind with _ | _ | _ | _ | _ | n <;>
     simp only [ThreadFaultWords.fault?, hk, reduceCtorEq, Option.some.injEq] at hf <;> subst hf
   · exact faultMessage_overflowRegs (.vmFault _ _ _) w.context b
   · exact faultMessage_overflowRegs_capFault w.flag w.word0 w.word1 w.lookup w.context b
   · exact faultMessage_overflowRegs (.unknownSyscall _) w.context b
-  · rw [faultOverflowRegs_of_user _ (by omega) (by omega) (by omega)]
-    exact faultMessage_overflowRegs (.userException _ _) w.context b
+  · exact faultMessage_overflowRegs (.userException _ _) w.context b
+  · rw [faultOverflowRegs_of_timeout _ (by omega) (by omega) (by omega) (by omega)]
+    exact faultMessage_overflowRegs (.timeout _ _) w.context b
 
 end
 
@@ -1420,11 +1429,21 @@ fault record, message, outcome or frame record is built. -/
         x2 := faultReplyWord layout rf n 2 x2, x3 := faultReplyWord layout rf n 3 x3,
         x4 := faultReplyWord layout rf n 4 x4, x5 := faultReplyWord layout rf n 5 x5,
         x6 := faultReplyWord layout rf n 6 x6, x7 := faultReplyWord layout rf n 7 x7 }
-  else
+  else if kind == 4 then
     applyFaultRestart X c
       { pc := faultReplyWord layout rf n 0 ip, sp := faultReplyWord layout rf n 1 sp,
         lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
         x4 := x4, x5 := x5, x6 := x6, x7 := x7 }
+  else
+    -- WS-SX SX69.1: the timeout reply (`seL4_TimeoutReply_*`): the restart pc
+    -- at word 0, the stack pointer at 1, `x0`..`x7` at words 3..10.
+    applyFaultRestart X c
+      { pc := faultReplyWord layout rf n 0 ip, sp := faultReplyWord layout rf n 1 sp,
+        lr := lr,
+        x0 := faultReplyWord layout rf n 3 x0, x1 := faultReplyWord layout rf n 4 x1,
+        x2 := faultReplyWord layout rf n 5 x2, x3 := faultReplyWord layout rf n 6 x3,
+        x4 := faultReplyWord layout rf n 7 x4, x5 := faultReplyWord layout rf n 8 x5,
+        x6 := faultReplyWord layout rf n 9 x6, x7 := faultReplyWord layout rf n 10 x7 }
 
 /-- **The fault answer read from words is the decoded one**: for a caller `ct`
 carrying fault `tf`, and a reply whose first `n` supplied words are the layout's, applying the decoded outcome is `performFaultAnswer` of the
@@ -1451,7 +1470,7 @@ theorem faultReplyApplyOnCore_decode_eq_performFaultAnswer (X : SystemState)
   subst hC
   simp only [TCB.pendingFault, ThreadFaultWords.decode, ThreadFaultWords.fault?] at hPF
   unfold performFaultAnswer
-  rcases hk : ct.faultKind with _ | _ | _ | _ | k
+  rcases hk : ct.faultKind with _ | _ | _ | _ | _ | k
   · simp only [TCB.faultWords, hk] at hPF; cases hPF
   · simp only [TCB.faultWords, hk] at hPF
     cases hPF
@@ -1466,6 +1485,16 @@ theorem faultReplyApplyOnCore_decode_eq_performFaultAnswer (X : SystemState)
         faultReplyApplyOnCore, faultRestartFrameOfContext, ThreadFaultWords.context,
         FaultContext.gprAt]
       rfl
+    · simp only [decodeFaultReply, hl, ne_eq, not_false_eq_true, ↓reduceIte,
+        faultReplyApplyOnCore]
+      simp [hl]
+  · simp only [TCB.faultWords, hk] at hPF
+    cases hPF
+    by_cases hl : mi.label = 0
+    · simp only [decodeFaultReply, hl, ne_eq, not_true_eq_false, ↓reduceIte, hR,
+        faultReplyApplyOnCore, faultRestartFrameOfContext, ThreadFaultWords.context,
+        FaultContext.gprAt]
+      simp
     · simp only [decodeFaultReply, hl, ne_eq, not_false_eq_true, ↓reduceIte,
         faultReplyApplyOnCore]
       simp [hl]

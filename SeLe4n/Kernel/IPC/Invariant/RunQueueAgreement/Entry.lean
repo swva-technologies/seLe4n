@@ -117,41 +117,6 @@ theorem scheduleDomainOnCore_runQueueEntryStage {st st' : SystemState} {c : Core
     · cases h
       exact RunQueueStage.entry (RunQueueStage.of_frame rfl rfl rfl)
 
-/-- The per-core timer step: the boot core's clock, the tick, the domain
-accounting.  The tick's postpone reads the kernel's placement invariants at the
-step's state (`timerTickOnCorePrepared_currentContextPlaceableOnCore`), as the
-step's reschedule coverage does (`perCoreTimerTickStep_stepCovers`). -/
-theorem perCoreTimerTickStep_runQueueEntryStage (st : SystemState) (coreId : UInt64)
-    (hInv : st.objects.invExt) (hRef : st.releaseQueueRefined) (hD : st.currentDequeuedUnique)
-    (hBi : schedContextBindingBidirectional st)
-    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
-    SystemState.RunQueueEntryStage st (perCoreTimerTickStep st coreId).1 := by
-  by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClk : RunQueueStage st (tickClockedState st ⟨coreId.toNat, hc⟩) := by
-      unfold tickClockedState; split
-      · exact RunQueueStage.of_frame rfl rfl rfl
-      · exact RunQueueStage.refl _
-    have hCInv : (tickClockedState st ⟨coreId.toNat, hc⟩).objects.invExt := by
-      rw [tickClockedState_objects]; exact hInv
-    have hCRef : (tickClockedState st ⟨coreId.toNat, hc⟩).releaseQueueRefined := by
-      unfold tickClockedState; split <;> exact hRef
-    have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, hc⟩) := by
-      unfold tickClockedState; split <;> exact hBi
-    have hCAff : ∀ d, replenishQueueAffinityConsistentOnCore
-        (tickClockedState st ⟨coreId.toNat, hc⟩) d := by
-      unfold tickClockedState; split <;> exact hAff
-    have hCD : (tickClockedState st ⟨coreId.toNat, hc⟩).currentDequeuedUnique :=
-      SystemState.currentDequeuedUniqueExcept_of_eq (st := st)
-        (by rw [tickClockedState_scheduler])
-        (fun c t => by unfold SystemState.runLinkOn SystemState.getTcb?; rw [tickClockedState_objects])
-        (SystemState.StateMono.of_objects (tickClockedState_objects _ _)) hD
-    exact (hClk.entry.trans (timerTickOnCore_runQueueEntryStage _ _
-      (timerTickOnCorePrepared_currentContextPlaceableOnCore _ _ hCInv hCRef hCD hCBi hCAff))).trans
-      (scheduleDomainOnCore_runQueueEntryStage (scheduleDomainOnCore_eq_state _ _))
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
-    exact (RunQueueStage.refl _).entry
-
 /-- The reschedule interrupt's step. -/
 theorem perCoreRescheduleStep_runQueueEntryStage (st : SystemState) (coreId : UInt64) :
     SystemState.RunQueueEntryStage st (perCoreRescheduleStep st coreId) := by
@@ -1237,25 +1202,6 @@ theorem syscallDispatchEntryState_runQueueEntryStage (ctx : LabelingContext) (e 
 
 /-! ### The timer, reschedule, fault and FP/SIMD entries -/
 
-/-- **The timer entry's committed state keeps the agreement**: the trap-frame
-save, the tick, the residency settlement and the ledger drains.  The tick reads
-the placement invariants at the state it runs from, the saved one. -/
-theorem perCoreTimerTickEntryState_runQueueEntryStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
-    (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
-    (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
-    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
-    SystemState.RunQueueEntryStage st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
-  ((saveCapturedTrapFrameAt_runQueueStage st coreId frame).entry.trans
-    (perCoreTimerTickStep_runQueueEntryStage _ coreId hInv hRef hD hBi hAff)).trans
-    ((settleThenActivateAt_runQueueEntryStage _ coreId).trans (clearLedgers_runQueueStage _).entry)
-
 /-- **The reschedule entry's committed state keeps the agreement** (the
 secondary core's first entry is this one). -/
 theorem perCoreRescheduleEntryState_runQueueEntryStage (coreId : UInt64)
@@ -1417,25 +1363,6 @@ theorem syscallDispatchEntryState_preserves_refillsSound (ctx : LabelingContext)
   (syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady).refillsSound
     E.objInv E.refined hRel hS
 
-/-- **The timer entry keeps the refill state sound** — the drain's refills and
-re-placements, and the charge with its postpone. -/
-theorem perCoreTimerTickEntryState_preserves_refillsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRel : st.releaseQueueRefined)
-    (hS : st.refillsSound)
-    (hInv' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
-    (hRef' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
-    (hBi' : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
-    (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).refillsSound :=
-  (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff').refillsSound
-    hInv hR hRel hS
-
 /-- **The reschedule entry keeps the refill state sound.** -/
 theorem perCoreRescheduleEntryState_preserves_refillsSound (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
@@ -1511,23 +1438,6 @@ theorem syscallDispatchEntryState_preserves_yieldLinksAgree (ctx : LabelingConte
   (syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady
     ).yieldLinksAgree E.objInv E.refined hY
 
-/-- **The timer entry keeps the yield link in agreement.** -/
-theorem perCoreTimerTickEntryState_preserves_yieldLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hY : st.yieldLinksAgree)
-    (hInv' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
-    (hRef' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
-    (hBi' : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
-    (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).yieldLinksAgree :=
-  (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff'
-    ).yieldLinksAgree hInv hR hY
-
 /-- **The reschedule entry keeps the yield link in agreement.** -/
 theorem perCoreRescheduleEntryState_preserves_yieldLinksAgree (coreId : UInt64)
     (frame : Option Architecture.InFlightContext) (st : SystemState)
@@ -1600,23 +1510,6 @@ theorem syscallDispatchEntryState_preserves_notificationLinksAgree (ctx : Labeli
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2) :=
   (syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady
     ).notificationLinksAgree E.objInv E.refined hY
-
-/-- **The timer entry keeps the notification link in agreement.** -/
-theorem perCoreTimerTickEntryState_preserves_notificationLinksAgree (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hY : notificationLinksAgree st)
-    (hInv' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
-    (hRef' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD' : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
-    (hBi' : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
-    (hAff' : ∀ d, replenishQueueAffinityConsistentOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d) :
-    notificationLinksAgree (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
-  (perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv' hRef' hD' hBi' hAff'
-    ).notificationLinksAgree hInv hR hY
 
 /-- **The reschedule entry keeps the notification link in agreement.** -/
 theorem perCoreRescheduleEntryState_preserves_notificationLinksAgree (coreId : UInt64)

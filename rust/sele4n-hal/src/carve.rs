@@ -3,7 +3,8 @@
 //!
 //! `SeLe4n.Kernel.buildCarvedObject` is the one Lean extern a retype calls to
 //! build a carved object of a kind whose cells live in its untyped's range
-//! (TCB, endpoint, notification, CNode, reply, scheduling context).  Its
+//! (TCB, endpoint, notification, CNode, reply, scheduling context, and since
+//! UC10 VSpace root, page table and ASID pool).  Its
 //! body is the builder `carvedRegionObject`, exported as
 //! `sele4n_carved_region_object`; this module is the extern's definition on
 //! the image.  It begins the object's range as this core's allocation
@@ -65,6 +66,23 @@ pub fn last_built_base() -> u64 {
     LAST_BUILT_BASE.load(core::sync::atomic::Ordering::Relaxed)
 }
 
+/// Counts one object built in its own cells at `base`, holding `cells` once
+/// built ([`BUILT`], [`BUILT_CELLS`]): a range's build here, and (WS-UC UC10)
+/// a record's build in its record table place
+/// ([`crate::record_table::sele4n_build_object_record`]).  `u64::MAX` cells
+/// for a count that could not be read, which no pin meets.
+#[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
+pub fn note_built(base: u64, cells: u64) {
+    use core::sync::atomic::Ordering;
+    BUILT.fetch_add(1, Ordering::Relaxed);
+    LAST_BUILT_BASE.store(base, Ordering::Relaxed);
+    BUILT_CELLS
+        .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| {
+            Some(c.saturating_add(cells))
+        })
+        .ok();
+}
+
 /// The objects built in their range since the start, and the cells their
 /// ranges held once built; a reader takes the difference of two readings.
 #[cfg(all(feature = "hw_target", feature = "smp_exercisers"))]
@@ -84,11 +102,22 @@ extern "C" {
     /// reference to each object argument and returns one reference to an
     /// `Option KernelObject`.  It must run inside a kernel entry, like every
     /// Lean definition the kernel reaches.
-    fn sele4n_carved_region_object(child: u64, k: Obj, n: Obj, dom: Obj, core: Obj) -> Obj;
+    fn sele4n_carved_region_object(
+        child: u64,
+        base: u64,
+        k: Obj,
+        n: Obj,
+        dom: Obj,
+        core: Obj,
+    ) -> Obj;
 }
 
 /// `SeLe4n.Kernel.buildCarvedObject` on the image: the builder, with this
 /// core's allocations sent to the `2^log2` bytes at `base` while it runs.
+/// `page` is the range's declared hardware page (`regionPageW` in Lean: a
+/// table's top page, `0` for every other kind): no cell is built on it, and
+/// the carve's own zero of it is the one zero the backstop admits while the
+/// range is live ([`crate::region::admit_page_zero`]).
 ///
 /// Lean calls it from inside a retype, which runs inside a kernel entry, so
 /// the kernel-entry lock is held and only this core runs Lean.  The
@@ -111,26 +140,20 @@ pub unsafe extern "C" fn sele4n_build_carved_object(
     n: Obj,
     dom: Obj,
     core: Obj,
+    page: u64,
 ) -> Obj {
-    let guard = match crate::region::enter_context(base as usize, u32::from(log2)) {
+    let guard = match crate::region::enter_context(base as usize, u32::from(log2), page as usize) {
         Ok(guard) => guard,
         Err(fault) => crate::region::halt(fault),
     };
     // SAFETY: forwarded from the caller: the references are owned and passed
     // on exactly once, and the entry lock makes the Lean runtime this core's.
-    let built = unsafe { sele4n_carved_region_object(child, k, n, dom, core) };
+    let built = unsafe { sele4n_carved_region_object(child, base, k, n, dom, core) };
     drop(guard);
     #[cfg(feature = "smp_exercisers")]
-    {
-        use core::sync::atomic::Ordering;
-        let cells = crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX);
-        BUILT.fetch_add(1, Ordering::Relaxed);
-        LAST_BUILT_BASE.store(base, Ordering::Relaxed);
-        BUILT_CELLS
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |c| {
-                Some(c.saturating_add(cells))
-            })
-            .ok();
-    }
+    note_built(
+        base,
+        crate::region::kernel_live_count(base as usize).unwrap_or(u64::MAX),
+    );
     built
 }

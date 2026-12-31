@@ -312,7 +312,14 @@ qemu_build_image() {
         fi
         # WS-SX SX40, WS-KI KI1: this image carries none of the Lean kernel's
         # compiled code outside its roots' call graph, and nothing the HAL
-        # references is left undefined.
+        # references is left undefined.  The check builds the compiled-reach
+        # gate with `lake`, so the toolchain is put on `PATH` here rather
+        # than left to whichever caller happened to source the elan env (the
+        # nightly's tier 4 reached this with none, and failed on a missing
+        # `lake`).
+        if [[ "${lean}" -eq 1 && "${exercisers}" -ne 1 && "${probe}" -ne 1 ]]; then
+            ensure_lake_available
+        fi
         if [[ "${lean}" -eq 1 && "${exercisers}" -ne 1 && "${probe}" -ne 1 ]] \
             && ! python3 "${REPO_ROOT}/scripts/check_kernel_image_survivors.py" \
                 --platform "${QEMU_BOARD}" "${KERNEL_BIN}"; then

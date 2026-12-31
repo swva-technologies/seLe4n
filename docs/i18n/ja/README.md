@@ -51,8 +51,9 @@
 seLe4n は Lean 4 でゼロから構築されたマイクロカーネルです。カーネルのすべての
 遷移は実行可能な純粋関数であり、すべての不変条件は Lean のカーネルが検査しま
 す。本番の証明面には `sorry` も `axiom` もありません。同じ Lean コードがネイティ
-ブコードにコンパイルされ、小さな Rust のハードウェア層とともに、ターゲット上で
-起動するカーネルイメージにリンクされます。
+ブコードにコンパイルされ、小さなハードウェア層とともに、ターゲット上で起動する
+カーネルイメージにリンクされます。この層は現在 Rust で書かれており、Lean へ移行
+中です（下の「進行中の作業」を参照）。
 
 本プロジェクトは seL4 のケイパビリティベースのセキュリティモデルと、ますます
 seL4 のユーザーから見える ABI そのものを保ちながら、Lean を使ってより多くを証明
@@ -67,11 +68,22 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   したケイパビリティの型、メッセージラベルから選ばれます
   （`Syscall.selectOperation`）。seL4 と同じです
 - **seL4 のエラーとフォールトのペイロード** — `LookupFault`、seL4 のメッセージ
-  レジスタ順のエラーフレーム、受信側のケイパビリティフォールト、`Restart` 状態、
-  追加ケイパビリティとして渡されるケイパビリティ引数、そしてケイパビリティ内に
-  保持されるガードと単一の `resolveAddressBits`
-- seL4 ABI の残りの作業（残りの呼び出し、タイムアウトフォールト、呼び出しごとの
-  権限、コアごとの Running 状態）は進行中のワークストリーム WS-SX です。その行は
+  レジスタ順に並ぶエラーフレームのペイロードワード、受信側のケイパビリティフォー
+  ルト、`Restart` 状態、追加ケイパビリティとして渡されるケイパビリティ引数、そし
+  てケイパビリティ内に保持されるガードと単一の `resolveAddressBits`
+- **seL4 の呼び出し** — CNode、untyped の retype とリセット、フレームとページテ
+  ーブル、ASID の制御と ASID プール（プールの削除を含む）、キャッシュ保守と
+  `GetAddress`、IRQ、スケジューリングコンテキストの呼び出し、そして優先度、アドレ
+  ス空間、IPC バッファ、サスペンド、レジューム、通知、タイムアウトエンドポイントの
+  TCB 呼び出しを、seL4 のラベルで提供します。各呼び出しは seL4 が検査する権限を検
+  査します（seL4 が検査しない場合は検査しません）。適合表
+  [`SeLe4n/Testing/Sel4ConformanceTable.lean`](../../../SeLe4n/Testing/Sel4ConformanceTable.lean)
+  は seL4 のシステムコールと呼び出しラベルごとに 1 行を持ち、seLe4n での状態を記し
+  ます。`sel4LabelRows_agree` がそれをカーネルと照合します
+- seL4 ABI の残りの作業は進行中のワークストリーム WS-SX です。seL4 のスレッド状
+  態、タイムアウトフォールトの配送（タイムアウトハンドラのスロットと
+  `TCB_SetTimeoutEndpoint` はすでにあります）、seL4 のコードとしてのエラーラベル、
+  残りの TCB とドメインの呼び出しです。その行は
   [`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`](../../../docs/planning/SEL4_ABI_FIDELITY_PLAN.md)
   にあります
 
@@ -100,20 +112,31 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 ### カーネルオブジェクトとメモリ
 
 - **untyped メモリから切り出されるオブジェクト** — retype は untyped ケイパビリ
-  ティの領域からオブジェクトを切り出し、untyped のリセットは seL4 と同じです。切
-  り出した各オブジェクトのセルをその untyped 自身のメモリへ移すことは、進行中の
-  ワークストリーム WS-UC です
+  ティの領域からオブジェクトを切り出し、untyped のリセットは seL4 と同じです（子を
+  持たないケイパビリティの次の retype の前に、領域をプリエンプト可能に消去しま
+  す）。スレッド、エンドポイント、通知、応答、スケジューリングコンテキスト、CNode
+  はその untyped 自身の範囲内に構築されるため（`carvesIntoRange`）、切り出しにカ
+  ーネルヒープは不要です。残りの種類もそこへ移し、カーネルのヒープ検査
+  （`CarveRequest.heapAdmitted`）を廃止することが、進行中のワークストリーム WS-UC
+  の残りです
 - **カーネルエントリは何も割り当てない** — コンパイルされたシステムコール、フォ
-  ールト、割り込みのエントリはヒープ割り当てを行いません。retype の切り出しが割
-  り当てるのは新しいオブジェクト自身のセルだけです。QEMU のヒープゲート
+  ールト、割り込みのエントリはヒープ割り当てを行いません。retype の切り出しが割り
+  当てるのは多くても新しいオブジェクト自身のセルだけで、untyped の範囲内に構築さ
+  れる種類では何も割り当てません。QEMU のヒープゲート
   （`scripts/test_qemu_heap_allocations_per_syscall.sh`）は起動したイメージ上で全
   エントリを計測し、それ以外の値で失敗します
 - **データ構造** — オブジェクトストアはオブジェクト ID で添字付けされた配列
   （`ObjectStore`）で、参照も書き込みも 1 セルに触れるだけです。各アドレス空間の
-  マッピングはその変換テーブルにあり、カーネルがそれを辿りその場で書き込みます。CNode は seL4 と同じく `2^radix` 個のスロット
-  の平坦な配列です。実行キュー、エンドポイントと通知のキュー、応答待ちは TCB を
-  通じて連結され、それぞれに、リンクとの一致が証明されたゴーストの抽象キューがあ
-  ります
+  マッピングはその変換テーブルにあり、カーネルがそれを辿りその場で書き込みます。
+  CNode は seL4 と同じく `2^radix` 個のスロットの平坦な配列です。実行キュー、エン
+  ドポイントと通知のキュー、応答待ちは TCB を通じて連結されたリングで、それぞれに、
+  リンクとの一致が証明されたゴーストの抽象キューがあります。エンドポイントは 1 つ
+  の待ちリングと seL4 の状態ビット（送信側と受信側のどちらが待っているか）で、待ち
+  手は seL4-MCS と同じく優先度順に並びます（`WaitRing.insertByPriority`）
+- **書き込みの前に検査** — カーネルの操作は最初の書き込みの前にすべての拒否を決
+  めるため、拒否された呼び出しは何も変えません。コンパイルされたカーネルは書き込み
+  をまたいで古い状態を保持することがなく、状態保持ゲート
+  （`tests/StateHoldGate.lean`）がそのような保持をすべて拒否します
 - **スロットで連結されたケイパビリティ導出木** — 各スロットは親、最初の子、兄弟
   へのリンク（seL4 のマッピングデータベース）を持ち、木との一致が証明されていま
   す。削除、取り消し（seL4 の `cteRevoke` ループ）、スロットの転送はリンクをたど
@@ -123,35 +146,76 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
 
 ### セキュリティと検証
 
-- **N ドメインの情報フロー** — seL4 の 2 ドメイン分割を一般化した、パラメータ化
-  されたフローポリシー。長さが `enforcementBoundaryExtended_count`（コアごとの境
-  界は `enforcementBoundaryPerCore_count`）で固定される強制境界。
-  `NonInterferenceStep` の各コンストラクタに対する非干渉定理。そして
-  `auditTrail` ケイパビリティを通じて読む、有界でフェイルクローズドな機密解除の
-  監査証跡
+- **N ドメインの情報フロー** — 任意の数のセキュリティドメインにわたるパラメータ
+  化されたフローポリシー。長さを `enforcementBoundaryExtended_count` が固定する強
+  制境界（コアごとの境界は `enforcementBoundaryPerCore_count`）。
+  `NonInterferenceStep` の各コンストラクタに対する非干渉定理（カーネルによる IPC
+  バッファへの書き込みを通るフローはまだ対象外です。
+  [`docs/CLAIM_EVIDENCE_INDEX.md`](../../../docs/CLAIM_EVIDENCE_INDEX.md) §4 を参照）。
+  そして `auditTrail` ケイパビリティで読む、有界でフェイルクローズドな機密解除の監
+  査記録
 - **合成された証明層** — `proofLayerInvariantBundle`
   （`SeLe4n/Kernel/Architecture/Invariant.lean`）は、各サブシステムの不変条件の束
   （スケジューラ、ケイパビリティ、IPC とそのスケジューラとの結合、ライフサイク
   ル、VSpace、サブシステム横断、TLB と命令キャッシュの一貫
   性、TLB シュートダウン、機密解除の監査ログ、そして連結構造それぞれとそのゴース
   トの一致）を一つの義務にまとめ、起動からすべての操作を通じて保ちます
-- **マルチコア** — コアごとのスケジューリング、コア間 IPC と起床、TLB シュート
-  ダウンを備えた 4 コア。SMP 完成のワークストリーム（WS-SM）は進行中です
-- **3 段階の状態** — 不変条件の証拠を持つビルダー段階が、検索の同値性が証明され
-  た不変の表現へ凍結されます。凍結された操作は `frozenOpCoverage` が列挙するシス
-  テムコールをカバーし、`frozenOpCoverage_count` で固定されます
+- **マルチコア** — コアごとのスケジューリング、コア間の IPC と起床、そして起動元
+  ごとのレーンで行う TLB シュートダウン。seL4 の SMP カーネルが大きなロックの下で
+  動くように、すべてのカーネルエントリは 1 つのチケットロックの下で動きます。証明
+  は `maxCoreCount` までの任意のコア数で成り立ち（`numCores_pos`、
+  `numCores_le_max`）、両方のデプロイメントは 4 コアで動きます。SMP の仕上げのワ
+  ークストリーム（WS-SM）が進行中です
+- **検査済みのビルダーからの起動** — 起動は `IntermediateState` 上の `Builder`
+  操作で初期状態を組み立てます。各操作は状態の不変条件の証拠を伴い、その後で組み立
+  てた状態を導入します。起動時の検査は、それを破るプラットフォーム設定を拒否します
+
+## 進行中の作業
+
+以下の各項目は、この README が述べている内容の一部を変えます。状態は
+[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)
+と [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) にあります。
+
+- **ハードウェア層の Lean への移行** — カーネルのシステム命令は、Lean が生成する C
+  コードのインラインプリミティブになります
+  （`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`。これまでに TLB 保守とコ
+  ア番号）。起動は変換テーブルを Lean で計算します（`BootTranslation.lean`）。目標
+  は、アーキテクチャ、割り込みコントローラ、タイマ、ボードのインタフェースの背後に
+  ある Rust を含まないカーネルイメージで、カーネルを他のハードウェアへ移せるように
+  します。Rust はユーザー空間のラッパークレートに残ります。インタフェースは
+  [`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](../../../docs/planning/HYPERVISOR_SUPPORT_PLAN.md) §4
+  にあります
+- **すべてのオブジェクトを untyped メモリに**（WS-UC）— 残りの種類は untyped の範
+  囲に移り、オブジェクト ID は 32 ビットのワードになり、カーネルのヒープ検査はなく
+  なります
+  （[`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`](../../../docs/planning/UNTYPED_BACKED_CELLS_PLAN.md)）
+- **seL4 ABI の残り**（WS-SX）— タイムアウトフォールトの配送、seL4 のスレッド状態、
+  seL4 のコードとしてのエラーラベル、レジスタと設定の TCB 呼び出し、ドメインの呼び
+  出し。その後ワークストリームを閉じます
+- **Odo のための仮想化**（WS-VZ）— EL2 で動くカーネル（ホスト拡張を持つコアでは v0.38.18 から実現済み）、ステージ 2 変換の下のゲストアドレス空間（記述子は
+  `SeLe4n/Kernel/Architecture/Stage2Descriptor/` でモデル化済み）、仮想 CPU、ゲス
+  トの退出、仮想割り込みと時間、そしてカーネルが所有する Arm SMMUv3 の背後のデバ
+  イス
+  （[`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](../../../docs/planning/HYPERVISOR_SUPPORT_PLAN.md)）
+- **コア数を起動時に読む** — 証明はすでに任意の数で成り立ちます。デプロイメントは
+  まだ 4 に固定しています
+- **その後、この順で** — エントリをまたいで保たれる不変条件（WS-PK、
+  [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](../../../docs/planning/INVARIANT_ACROSS_ENTRIES_PLAN.md)）、
+  階層型の定帯域サーバー（WS-CB）、キャッシュを観測しないデバイスのための非キャッ
+  シュ RAM（WS-UR）、そしてすべてのカーネルエントリの証明済みの時間上界（WS-ET、
+  [`ENTRY_TIME_BOUND_PLAN.md`](../../../docs/planning/ENTRY_TIME_BOUND_PLAN.md)）
 
 ## 現在の状態
 
 | 項目 | 値 |
 |------|-----|
 | **Lean ツールチェーン** | `v4.37.1` |
-| **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層）、`sele4n-lean-runtime`（カーネルとユーザープログラムがリンクする Lean ランタイム）、およびホストテスト `sele4n-lean-boundary` |
+| **Rust クレート** | `sele4n-types`、`sele4n-abi`、`sele4n-sys`（ユーザー空間ラッパー）、`sele4n-hal`（カーネルのハードウェア層とイメージ）、`sele4n-lean-runtime`（Lean でコンパイルしたコードがリンクする独立ランタイム）、そしてホストテスト `sele4n-lean-boundary` |
 | **ターゲットハードウェア** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
-| **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/hatter6822/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します |
+| **起動レーン** | すべての QEMU レーンは、まず [rpi5_machine](https://github.com/swva-technologies/rpi5_machine) の `raspi5b` マシンで Raspberry Pi 5 イメージを起動し、次に QEMU の `virt` で `virt` イメージを起動します。`scripts/rpi5_bench.sh` は CI が作ったイメージを実機のボードで起動します |
 | **ワークストリーム** | 開いている各ワークストリームの状態：[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](../../../docs/agent_guide/WORKSTREAM_CONTEXT.md)。索引と負債台帳：[`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) |
 | **監査** | [`docs/audits/`](../../../docs/audits/README.md) — 現在の監査の成果物。以前の監査はアーカイブ済み |
-| **コードベースマップ** | `docs/codebase_map.json` (generated) — 機械可読な宣言インベントリ |
+| **コードベースマップ** | `codebase_map.json`、機械可読な宣言インベントリ。コミットはされません。CI が `main` へのプッシュごとに `codebase-map` アーティファクトとして公開します |
 
 現在のバージョンとコードの数値は[英語版 README](../../../README.md#current-state)にあります。
 
@@ -177,8 +241,8 @@ lake exe sele4n                # run the trace harness
 |--------------|------|
 | [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) — 作業手順、検証、PR チェックリスト | [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md) — 仕様とマイルストーン |
 | [`docs/gitbook/README.md`](../../../docs/gitbook/README.md) — ハンドブック全体 | [`docs/spec/SEL4_SPEC.md`](../../../docs/spec/SEL4_SPEC.md) — seL4 の参照意味論 |
-| `docs/codebase_map.json` (generated) — 機械可読なインベントリ | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 担当者付きの、すべての先送り項目 |
-| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 貢献の手順 | [`CHANGELOG.md`](../../../CHANGELOG.md) — バージョン履歴 |
+| [`docs/CLAIM_EVIDENCE_INDEX.md`](../../../docs/CLAIM_EVIDENCE_INDEX.md) — 公開された各主張と、それを支える検査 | [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) — 先送りされた各項目とその担当者 |
+| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) — 貢献の手順 | [`CHANGELOG.md`](../../../CHANGELOG.md) — [`docs/changelog/`](../../../docs/changelog/) にあるバージョンごとの項目の索引 |
 
 ## 検証コマンド
 
@@ -193,6 +257,9 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4: nightly det
 
 ./scripts/test_qemu.sh                 # boot the image on raspi5b, then on virt
 ./scripts/test_qemu.sh --lean-kernel   # the Lean-linked images, on four cores
+./scripts/test_qemu_release_console.sh # the silent release image hands its console over
+
+./scripts/rpi5_bench.sh boot           # a real Raspberry Pi 5, from the computer beside it
 ```
 
 PR の前には少なくとも `test_smoke.sh` を、定理・不変条件・Tier 3 アンカーを変更
@@ -211,6 +278,14 @@ QEMU レーンは初回に `scripts/setup_rpi5_machine.sh` で固定されたコ
 rpi5_machine をビルドします。前提条件が欠けたレーンは成功ではなく NOT RUN と報告
 されます。完全な一覧は [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) にあります。
 
+テストベンチは実機のボードを操作します。ボードは隣のコンピュータからネットワーク
+で起動し、デバッグ UART に出力し、スマートプラグから給電されるため、実行に人がボ
+ードのそばにいる必要はありません。`scripts/rpi5_bench_host_setup.sh` がそのコンピ
+ュータを一度だけ設定し、`scripts/rpi5_bench_eeprom.sh` がボードのブートローダを設
+定します。使い方は `scripts/rpi5_bench.sh` の冒頭にあります。リリースビルド（HAL の
+機能 `kernel_console` なし）は何も出力せず、ボードのデバッグポートをユーザープログ
+ラムに渡します。テストイメージはすべて、そのポートを保持するデバッグビルドです。
+
 ## アーキテクチャ
 
 seLe4n は層状の契約として構成され、それぞれが実行可能な遷移と、機械検査された
@@ -227,7 +302,7 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
-│  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
+│ Architecture (VSpace, tables, TLB/cache, decode, AArch64 primitives) │
 ├──────────────────────────────────────────────────────────────────────┤
 │         Concurrency  (locks, memory model, per-core state)           │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -235,9 +310,9 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 ├──────────────────────────────────────────────────────────────────────┤
 │             Foundations  (Prelude, Machine, MachineConfig)           │
 ├──────────────────────────────────────────────────────────────────────┤
-│    Platform  (Contract, Boot, Sim, RPi5, QemuVirt)  ← bindings       │
+│ Platform (Contract, Boot, Console, Sim, RPi5, QemuVirt)  ← bindings  │
 ├──────────────────────────────────────────────────────────────────────┤
-│        Rust HAL  (rust/sele4n-hal: boot, traps, GIC, MMU, SMP)       │
+│  Hardware layer (rust/sele4n-hal: boot, traps, GIC, MMU, SMP, image) │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -247,16 +322,16 @@ seLe4n は層状の契約として構成され、それぞれが実行可能な�
 SeLe4n/
 ├── Prelude.lean                 Typed identifiers, KernelM monad
 ├── Machine.lean                 Register file, memory, timer
-├── Model/                       Object types, SystemState, slot links, builder/freeze phases
+├── Model/                       Object types, SystemState, object store, slot links, boot builder
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
 │   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
-│   ├── IPC/                     Dual-queue endpoints, donation, timeouts, cross-core IPC
-│   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
+│   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
+│   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
+│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -264,6 +339,8 @@ SeLe4n/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts
 │   ├── Boot.lean, Boot/         Boot sequence: root server, initial threads, IRQ nodes
 │   ├── FFI.lean                 The Lean side of the HAL boundary
+│   ├── Console.lean             Console binding: kept (debug build) or handed over (release)
+│   ├── Exerciser.lean, Exerciser/  The allocation exerciser's deployment (QEMU heap gate)
 │   ├── Sim/                     Simulation platform (permissive contracts for testing)
 │   ├── RPi5/                    Raspberry Pi 5 (BCM2712, GIC-400, MMIO, boot VSpace)
 │   └── QemuVirt/                QEMU `virt` binding and boot entry
@@ -278,22 +355,22 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 `apiInvariantBundle` が、すべてのサブシステムの不変条件を一つの証明義務にまとめ
 ます。サブシステムの地図は [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) §5、
 ファイル単位の完全なインベントリは
-`docs/codebase_map.json` (generated) を参照してください。
+コードベースマップ を参照してください。
 
 ## seL4 との比較
 
 | 機能 | seL4 | seLe4n |
 |------|------|--------|
-| **システムコール ABI** | MCS のシステムコール、呼び出しラベル、エラーとフォールトのペイロード | 同じです。seL4-MCS の 11 個のシステムコールとその番号、ラベルで選ぶ呼び出し、seL4 のエラーペイロード。残りの呼び出しは WS-SX の行です |
+| **システムコール ABI** | MCS のシステムコール、呼び出しラベル、エラーとフォールトのペイロード | 同じシステムコール、同じ番号、ラベルで選ぶ呼び出し。適合表が 1 行ずつ seL4 17.0.0 と照合し、seL4 のエラーのペイロードワードも同じです。seL4 のコードとしてのエラーラベルと残りの呼び出しは WS-SX の行です |
 | **スケジューリング** | 散発サーバーのリフィルを持つ MCS スケジューリングコンテキスト | 同じリフィル機構。保存の不変条件と、一窓あたり一予算の上界（`refill_window_bound`）が証明済み。EDF ルートを持つ階層型 CBS を計画中（WS-CB） |
 | **パッシブサーバー** | SchedContext の提供 | 不変条件 `donationChainAcyclic` を持つ検証済みの提供 |
-| **IPC** | エンドポイントごとに 1 本のキュー、TCB を通じて連結 | エンドポイントごとに送信キューと受信キュー。どちらも TCB を通じて連結され、任意の位置から O(1) で除去可能。予算に基づくタイムアウト |
-| **情報フロー** | 二値の high/low 分割 | 設定可能な N ドメインポリシー、`enforcementBoundaryExtended_count` で固定される強制境界、ステップごとの非干渉定理、承認された各機密解除に対するケイパビリティ制御の監査証跡 |
+| **IPC** | エンドポイントごとに 1 本のキュー、TCB を通じて連結 | 同じ形です。エンドポイントごとに seL4 の状態ビットを持つ 1 つの待ちリングがあり、TCB を通じて連結され、seL4-MCS と同じく優先度順で、任意の位置から O(1) で除去でき、ゴーストキューとのリンクの一致が証明済みです |
+| **情報フロー** | 設定されたシステムのパーティション間の非推移的な非干渉 | 設定可能な N ドメインポリシー、`enforcementBoundaryExtended_count` で固定される強制境界、ステップごとの非干渉定理、承認された各機密解除に対するケイパビリティ制御の監査記録 |
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
-| **オブジェクトストア** | 物理アドレス上のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列 |
+| **オブジェクトストア** | 物理アドレス上、その untyped のメモリ内のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列。スレッド、エンドポイント、通知、応答、スケジューリングコンテキスト、CNode は untyped の範囲内に構築され、残りの種類は WS-UC で続きます |
 | **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |
 | **証明** | Isabelle/HOL、C に対する詳細化 | Lean 4、実行可能な遷移と同じ場所。sorry/axiom ゼロ（件数は上の表） |
-| **プラットフォーム** | C レベルの HAL | 型付き境界契約を持つ `PlatformBinding` 型クラスと Rust の HAL |
+| **プラットフォーム** | C レベルの HAL | 型付き境界契約を持つ `PlatformBinding` 型クラス。命令が Lean へ移行中の Rust のハードウェア層（`AArch64Primitives`） |
 
 ## ライセンスとサードパーティの帰属表示
 

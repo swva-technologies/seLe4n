@@ -30,17 +30,9 @@ const LEAN_ARCHIVE_ROOTS: &str = "libsele4n.roots.ld";
 const LEAN_EXERCISER_ARCHIVE: &str = "libsele4n_exerciser.a";
 const LEAN_EXERCISER_ARCHIVE_ROOTS: &str = "libsele4n_exerciser.roots.ld";
 
-/// WS-SM SM1.B regression guard: every build re-reads `src/boot.S` and
-/// verifies the `secondary_entry` block continues to reach the per-CPU
-/// data block via the symbol-based `adrp`+`add` / `adrp`+`ldr` pattern
-/// (against `PER_CPU_DATA` and `PER_CPU_DATA_SLOT_SIZE_SYM`).  If
-/// either symbol reference disappears from `boot.S` while the
-/// `msr tpidr_el1` write remains, the per-CPU base register would be
-/// set to a stale or literal value at runtime — silently breaking
-/// every secondary core's per-CPU lookup.  Catching this at
-/// elaboration time (vs. link time) means the contributor sees the
-/// diagnostic during `cargo build`, not during a downstream binary
-/// link or QEMU boot.
+/// Every build re-reads the sources it holds to their contracts; see each
+/// scanner below.  Catching a regression here means the contributor sees it
+/// during `cargo build`, not at a downstream link or a QEMU boot.
 fn main() {
     // WS-RR RR6.20: declare the `loom` cfg so `--check-cfg` (on by
     // default since Rust 1.80) does not warn on the atomics alias in
@@ -62,11 +54,14 @@ fn main() {
     verify_library_test_halt_scanner();
     scan_library_tests_avoid_halting_seams();
 
-    // WS-SM SM1.B: verify the symbol-based PER_CPU_DATA setup is intact
-    // in boot.S::secondary_entry. Runs on every target so the regression
-    // check fires even in host test builds (the asm file is read, not
-    // assembled, on non-aarch64).
-    scan_boot_s_for_per_cpu_data_setup();
+    // A secondary takes its stacks and TPIDR_EL1 from its core block only
+    // after `boot.S::secondary_entry` has checked the PSCI context against
+    // the published core range.  Runs on every target (the asm file is
+    // read, not assembled, off aarch64).
+    scan_boot_s_secondary_entry_checks_its_block();
+    // Until it turns translation on, a starting secondary reads only what the
+    // boot core cleaned to memory before CPU_ON.
+    scan_boot_s_secondary_reads_only_cleaned_words();
 
     // WS-SM SM1.C.2 (closes SMP-C2 VBAR step): verify `boot.rs` and
     // `smp.rs` both route through the shared `install_exception_vectors`
@@ -84,14 +79,6 @@ fn main() {
     // a partial-init secondary that silently violates the SMP-C2
     // contract.
     scan_smp_rs_invokes_secondary_init_helpers();
-
-    // WS-SM SM1.C audit-pass-2: verify the asm-level context_id
-    // defense in `boot.S::secondary_entry` is intact.  The asm
-    // rejects out-of-range PSCI context_ids BEFORE the SP and
-    // TPIDR_EL1 arithmetic uses them, preventing boot-core stack
-    // corruption that the Rust-level validator alone cannot
-    // prevent (the Rust validator runs after the function prologue).
-    scan_boot_s_for_secondary_entry_context_id_validation();
 
     // WS-SM SM1.D (closes the DTB-cmdline / Phase-5 contract): verify
     // `boot.rs::rust_boot_main` actually invokes the SM1.D Phase-6
@@ -352,16 +339,30 @@ fn board_link_lines(ram_base: u64, end: u64) -> [String; 3] {
     ]
 }
 
+/// The two `link.ld` lines that state how many secondary stacks and fault
+/// stacks the image holds, for an image that holds `secondary` and `fault` of
+/// them.  `link.ld` states the build without the Lean kernel's: three and four.
+fn image_link_lines(secondary: u64, fault: u64) -> [String; 2] {
+    [
+        format!("SECONDARY_STACK_SLOTS = {secondary};"),
+        format!("FAULT_STACK_SLOTS = {fault};"),
+    ]
+}
+
 /// **WS-BP BP8.1**: the linker script the kernel image links under.
 ///
-/// `link.ld` is the Raspberry Pi 5's, and it must state `src/board.rs`'s
-/// `RPI5` numbers in its three board lines — the build stops otherwise, for
-/// either board.  For QEMU's `virt` (`board_qemu_virt`) the script is
-/// `link.ld` with exactly those three lines rewritten to `QEMU_VIRT`'s,
-/// written to `OUT_DIR`; every section, symbol and `ASSERT` is `link.ld`'s,
-/// so the two images cannot be laid out by two scripts that drift.  A board
-/// line that does not occur exactly once is a script this derivation cannot
-/// read, and stops the build rather than linking an image at the wrong base.
+/// `link.ld` is the Raspberry Pi 5's, for the build without the Lean kernel,
+/// and it must state `src/board.rs`'s `RPI5` numbers in its three board lines
+/// and three secondary stacks and four fault stacks in its two slot lines —
+/// the build stops otherwise.  Every other image links under `link.ld` with
+/// exactly those lines rewritten, written to `OUT_DIR`: `QEMU_VIRT`'s numbers
+/// for `virt` (`board_qemu_virt`), and no secondary stack and one fault stack
+/// for the Lean-linked image (`hw_target`), which starts its cores on slots
+/// of a range set up at boot (`core_block`).  Every section, symbol and
+/// `ASSERT` is `link.ld`'s, so the images cannot be laid out by scripts that
+/// drift.  A line that does not occur exactly once is a script this
+/// derivation cannot read, and stops the build rather than linking an image
+/// at the wrong base or with the wrong stacks.
 fn board_link_script(manifest_dir: &str) -> String {
     let link_ld = format!("{manifest_dir}/link.ld");
     let text =
@@ -369,33 +370,43 @@ fn board_link_script(manifest_dir: &str) -> String {
     let board_rs = std::fs::read_to_string(format!("{manifest_dir}/src/board.rs"))
         .unwrap_or_else(|e| panic!("cannot read src/board.rs: {e}"));
     let (rpi5_base, rpi5_end) = board_ram_extent(&board_rs, "RPI5");
-    let rpi5 = board_link_lines(rpi5_base, rpi5_end);
-    for line in &rpi5 {
+    let mut stated: Vec<String> = board_link_lines(rpi5_base, rpi5_end).to_vec();
+    stated.extend(image_link_lines(3, 4));
+    for line in &stated {
         let count = text
             .lines()
             .filter(|l| l.trim_end() == line.as_str())
             .count();
         assert!(
             count == 1,
-            "link.ld must state `{line}` exactly once (src/board.rs's RPI5); it does {count} times"
+            "link.ld must state `{line}` exactly once (src/board.rs's RPI5, the fixed build's stacks); it does {count} times"
         );
     }
-    if std::env::var_os("CARGO_FEATURE_BOARD_QEMU_VIRT").is_none() {
+    let virt = std::env::var_os("CARGO_FEATURE_BOARD_QEMU_VIRT").is_some();
+    let lean_image = std::env::var_os("CARGO_FEATURE_HW_TARGET").is_some()
+        && std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("none");
+    if !virt && !lean_image {
         return link_ld;
     }
-    let (base, end) = board_ram_extent(&board_rs, "QEMU_VIRT");
-    let virt = board_link_lines(base, end);
+    let mut wanted = stated.clone();
+    if virt {
+        let (base, end) = board_ram_extent(&board_rs, "QEMU_VIRT");
+        wanted[..3].clone_from_slice(&board_link_lines(base, end));
+    }
+    if lean_image {
+        wanted[3..].clone_from_slice(&image_link_lines(0, 1));
+    }
     let derived: Vec<String> = text
         .lines()
         .map(
-            |l| match rpi5.iter().position(|r| l.trim_end() == r.as_str()) {
-                Some(i) => virt[i].clone(),
+            |l| match stated.iter().position(|r| l.trim_end() == r.as_str()) {
+                Some(i) => wanted[i].clone(),
                 None => l.to_string(),
             },
         )
         .collect();
     let out_dir = std::env::var("OUT_DIR").expect("cargo sets OUT_DIR for every build script");
-    let path = format!("{out_dir}/link_qemu_virt.ld");
+    let path = format!("{out_dir}/link_derived.ld");
     std::fs::write(&path, derived.join("\n") + "\n")
         .unwrap_or_else(|e| panic!("cannot write {path}: {e}"));
     path
@@ -479,81 +490,275 @@ fn scan_boot_s_for_legacy_mpidr_literal() {
     }
 }
 
-/// **WS-SM SM1.B** regression guard: verify `boot.S::secondary_entry`
-/// continues to reach the per-CPU data block through the symbol-based
-/// `adrp`/`add`/`ldr` pattern.
+/// `boot.S::secondary_entry` uses the PSCI context (x0) as the core's block
+/// address only after checking it: inside the published `CORE_RANGE`, at a
+/// block's alignment, and carrying its own address in `PerCpuData.block_self`
+/// (offset 8), which only the boot core writes.  A context failing any check
+/// parks at `.L_secondary_invalid` before SP, SP_EL0 or TPIDR_EL1 is set.
 ///
-/// The SM0.N+SM1.B contract is:
-///   1. `adrp` against `PER_CPU_DATA`   (load slot-zero page address)
-///   2. `add` `:lo12:PER_CPU_DATA`      (resolve full address)
-///   3. `adrp` against `PER_CPU_DATA_SLOT_SIZE_SYM` (load stride symbol)
-///   4. `ldr [:lo12:PER_CPU_DATA_SLOT_SIZE_SYM]`   (resolve stride value)
-///   5. `madd` to compute `slot_addr = PER_CPU_DATA + context_id * stride`
-///   6. `msr tpidr_el1, ...`            (commit per-core base register)
-///
-/// If any of (1)..(4) disappear from `boot.S` while `tpidr_el1` is
-/// still written, the per-CPU base would point at a stale / wrong
-/// slot — every secondary core would dereference the same slot or
-/// fault on a non-existent address.
-///
-/// The scanner is positive-existence: it verifies the symbol-based
-/// pattern is present, not that no literal pattern exists.  This is
-/// the strongest check that doesn't false-positive on benign asm
-/// (e.g., `mov x5, #64` could appear in unrelated code).
-fn scan_boot_s_for_per_cpu_data_setup() {
+/// The scanner resolves the order, not only the tokens: within
+/// `secondary_entry`, the `CORE_RANGE` load, the self-word read `[x0, #8]`
+/// and a branch to `.L_secondary_invalid` must each come before the first
+/// `msr tpidr_el1` and the first `mov sp`, and the halt label must exist.
+fn scan_boot_s_secondary_entry_checks_its_block() {
     let path = "src/boot.S";
-    // Re-run hook already emitted by the AN8-B.5 scanner above; do
-    // not double-emit (cargo allows it, but keeping the directives in
-    // one place is cleaner).
-    let contents = match std::fs::read_to_string(path) {
-        Ok(s) => s,
-        Err(e) => {
-            panic!("WS-SM SM1.B scanner: failed to read {path}: {e}");
-        }
-    };
-
-    // Strip `//` line comments before scanning so docstring mentions of
-    // the symbol names do not satisfy the check spuriously.
-    // Assembly grammar: `//` AND `/* */`, since the `.S` sources go
-    // through the C preprocessor. See `asm_code_view`.
-    let stripped = asm_code_view(&contents);
-
-    // Whitespace-tolerant lowercase substring match.  We do NOT collapse
-    // adjacent spaces here (unlike the MPIDR scanner) because the
-    // patterns we match are single tokens (`PER_CPU_DATA`,
-    // `PER_CPU_DATA_SLOT_SIZE_SYM`) that are not whitespace-sensitive.
-    let normalised = stripped.to_ascii_lowercase();
-
-    // The two symbol references we require in boot.S.  Lowercase form
-    // because asm files are case-insensitive on symbol names by GAS
-    // convention (Rust links against the mangled-case form; `adrp`
-    // matches case-sensitively, but the scanner is forgiving).
-    let per_cpu_data_ref = "per_cpu_data";
-    let slot_size_sym_ref = "per_cpu_data_slot_size_sym";
-    let tpidr_write = "tpidr_el1, x"; // `msr tpidr_el1, xN` form
-
-    let has_per_cpu_data = normalised.contains(per_cpu_data_ref);
-    let has_slot_size_sym = normalised.contains(slot_size_sym_ref);
-    let has_tpidr_write = normalised.contains(tpidr_write);
-
-    // If `tpidr_el1` is written somewhere in boot.S but the symbol-based
-    // setup is missing, that's a regression: the write would set
-    // TPIDR_EL1 to whatever stale value happens to be in the source
-    // register, silently breaking per-CPU lookups.
-    if has_tpidr_write && (!has_per_cpu_data || !has_slot_size_sym) {
+    let contents = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("secondary-entry scanner: failed to read {path}: {e}"));
+    let code = asm_code_view(&contents).to_ascii_lowercase();
+    verify_secondary_entry_block_check();
+    if let Err(why) = secondary_entry_block_check_status(&code) {
         panic!(
-            "WS-SM SM1.B regression: `{path}` writes `tpidr_el1` but is \
-             missing the symbol-based per-CPU data setup. \
-             Expected `adrp`+`add` against `PER_CPU_DATA` (found: {pcd}) \
-             and `adrp`+`ldr` against `PER_CPU_DATA_SLOT_SIZE_SYM` \
-             (found: {sym}).  These references are required so the asm \
-             reads the slot stride from `.rodata` (Rust constant) rather \
-             than a hardcoded literal.  See WS-SM SM1.B (per_cpu.rs \
-             module docstring; closes SMP-M4).",
-            pcd = if has_per_cpu_data { "yes" } else { "MISSING" },
-            sym = if has_slot_size_sym { "yes" } else { "MISSING" },
+            "`{path}::secondary_entry` must check the PSCI context against \
+             the core range before using it as a block: {why}"
         );
     }
+}
+
+/// Break the relation, keep the tokens: the scanner must refuse a check
+/// that comes after the use.
+fn verify_secondary_entry_block_check() {
+    let good = "secondary_entry:\n adrp x3, core_range\n ldr x7, [x0, #8]\n \
+                cmp x7, x0\n b.ne .l_secondary_invalid\n mov sp, x2\n \
+                msr tpidr_el1, x0\n.l_secondary_invalid:\n wfe\n";
+    assert!(secondary_entry_block_check_status(good).is_ok());
+    let late = "secondary_entry:\n adrp x3, core_range\n msr tpidr_el1, x0\n \
+                ldr x7, [x0, #8]\n cmp x7, x0\n b.ne .l_secondary_invalid\n \
+                mov sp, x2\n.l_secondary_invalid:\n wfe\n";
+    assert!(secondary_entry_block_check_status(late).is_err());
+    let no_label = good.replace(".l_secondary_invalid:", "spin:");
+    assert!(secondary_entry_block_check_status(&no_label).is_err());
+}
+
+/// The ordering question [`scan_boot_s_secondary_entry_checks_its_block`]
+/// asks, over the lowercased code view of `boot.S`.
+fn secondary_entry_block_check_status(code: &str) -> Result<(), String> {
+    let start = code
+        .find("secondary_entry:")
+        .ok_or("no `secondary_entry:` label")?;
+    let body_end = code[start..]
+        .find(".l_secondary_invalid:")
+        .map(|at| start + at)
+        .ok_or("no `.L_secondary_invalid:` halt label after the entry")?;
+    let body = collapse_whitespace(&code[start..body_end]);
+    let first = |needle: &str| body.find(needle);
+    let use_at = [first("msr tpidr_el1"), first("mov sp,")]
+        .into_iter()
+        .flatten()
+        .min()
+        .ok_or("the entry sets neither TPIDR_EL1 nor SP")?;
+    for (needle, what) in [
+        ("core_range", "the `CORE_RANGE` load"),
+        ("[x0, #8]", "the block's self-word read"),
+        ("b.ne .l_secondary_invalid", "a refusal branch"),
+    ] {
+        match first(needle) {
+            Some(at) if at < use_at => {}
+            Some(_) => return Err(format!("{what} comes after the context is used")),
+            None => return Err(format!("{what} is missing")),
+        }
+    }
+    Ok(())
+}
+
+/// **What a starting secondary reads with its caches off.**  Until
+/// `boot.S::secondary_entry` writes `SCTLR` (translation and caches on), the
+/// core reads memory, not the boot core's cache, so it may read only what the
+/// boot core cleaned there before CPU_ON
+/// (`core_block::make_visible_to_starting_cores`): the range record
+/// (`CORE_RANGE`, 64 bytes) and its own block's entry words (`PerCpuData`, at
+/// `x0`, 64 bytes).  Over that stretch of the entry, and over `.L_enter_el1`,
+/// which it calls, the scanner refuses any store, any symbol but `CORE_RANGE`,
+/// any load whose base is not `x0` or the register holding `CORE_RANGE` or
+/// whose offset is past the 64 bytes, any load form it cannot read
+/// (a literal, a register offset), and any call but `.L_enter_el1`; and it
+/// requires the `SCTLR` write before the stack, TPIDR_EL1 or Rust are used.
+/// A new read before translation therefore cannot land without its clean.
+/// `.L_enter_el1` is read from its label to the end of the file, not to its
+/// `ret`: a routine placed after it in `boot.S` that touches memory is
+/// refused here too.  That fails closed; put such a routine before
+/// `.L_enter_el1` rather than widen the window's end.
+fn scan_boot_s_secondary_reads_only_cleaned_words() {
+    let path = "src/boot.S";
+    let contents = std::fs::read_to_string(path)
+        .unwrap_or_else(|e| panic!("cache-off read scanner: failed to read {path}: {e}"));
+    let code = asm_code_view(&contents).to_ascii_lowercase();
+    verify_secondary_cache_off_reads();
+    if let Err(why) = secondary_cache_off_reads_status(&code) {
+        panic!(
+            "`{path}::secondary_entry` reads, with its caches off, a word the \
+             boot core does not clean before CPU_ON: {why}"
+        );
+    }
+}
+
+/// Break the relation, keep the tokens: each planted entry keeps the good
+/// one's instructions and moves or widens one of them.
+fn verify_secondary_cache_off_reads() {
+    let good = "secondary_entry:\n bl .l_enter_el1\n adrp x3, core_range\n \
+                add x3, x3, :lo12:core_range\n ldr x4, [x3]\n ldr x7, [x0, #8]\n \
+                ldp x8, x9, [x3, #32]\n msr sctlr_el1, x11\n isb\n ldr x2, [x0, #16]\n \
+                mov sp, x2\n bl rust_secondary_main\n.l_secondary_invalid:\n wfe\n\
+                .l_enter_el1:\n mrs x0, currentel\n ret\n";
+    assert_eq!(secondary_cache_off_reads_status(good), Ok(()));
+    let planted = [
+        // the stack read moved before translation is on
+        good.replace(
+            " msr sctlr_el1, x11\n isb\n ldr x2, [x0, #16]\n mov sp, x2\n",
+            " ldr x2, [x0, #16]\n mov sp, x2\n msr sctlr_el1, x11\n isb\n",
+        ),
+        // a word past the record
+        good.replace("ldp x8, x9, [x3, #32]", "ldp x8, x9, [x3, #64]"),
+        // another symbol
+        good.replace(
+            "ldr x4, [x3]\n",
+            "ldr x4, [x3]\n adrp x5, core_count\n ldr x6, [x5]\n",
+        ),
+        // a store
+        good.replace("ldr x4, [x3]\n", "ldr x4, [x3]\n str x4, [x0, #32]\n"),
+        // a call into Rust before translation
+        good.replace(
+            " msr sctlr_el1, x11\n",
+            " bl rust_secondary_main\n msr sctlr_el1, x11\n",
+        ),
+        // a load inside the called routine
+        good.replace(" mrs x0, currentel\n", " ldr x1, [x0]\n"),
+        // a register offset it cannot bound
+        good.replace("ldr x7, [x0, #8]", "ldr x7, [x0, x1]"),
+        // translation never turned on
+        good.replace(" msr sctlr_el1, x11\n", "\n"),
+        // a branch out of the scanned stretch
+        good.replace("ldr x4, [x3]\n", "ldr x4, [x3]\n cbz x4, elsewhere\n"),
+    ];
+    for (i, bad) in planted.iter().enumerate() {
+        assert!(
+            secondary_cache_off_reads_status(bad).is_err(),
+            "cache-off read scanner self-test: planted case {i} passed"
+        );
+    }
+}
+
+/// The question [`scan_boot_s_secondary_reads_only_cleaned_words`] asks, over
+/// the lowercased code view of `boot.S`.
+fn secondary_cache_off_reads_status(code: &str) -> Result<(), String> {
+    const CLEANED_BYTES: u64 = 64;
+    let start = code
+        .find("secondary_entry:")
+        .ok_or("no `secondary_entry:` label")?;
+    let lines: Vec<&str> = code[start..]
+        .lines()
+        .skip(1)
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect();
+    let on = lines
+        .iter()
+        .position(|l| l.starts_with("msr") && l.contains("sctlr_el1"))
+        .ok_or("the entry never writes SCTLR (translation is never turned on)")?;
+    for line in lines.iter().take(on) {
+        let first = line.split_whitespace().next().unwrap_or("");
+        if first.ends_with(':') {
+            return Err(format!("a label (`{line}`) before translation is on"));
+        }
+        if (first == "mov" && line.contains(" sp,"))
+            || (first == "msr" && line.contains("tpidr_el1"))
+        {
+            return Err(format!("`{line}` comes before translation is on"));
+        }
+        let branch = first == "b"
+            || first.starts_with("b.")
+            || first.starts_with("cb")
+            || first.starts_with("tb");
+        if branch && !line.ends_with(".l_secondary_invalid") {
+            return Err(format!("`{line}` leaves the stretch the scanner reads"));
+        }
+    }
+    let enter = code
+        .find(".l_enter_el1:")
+        .ok_or("no `.L_enter_el1:` routine")?;
+    let routine: Vec<&str> = code[enter..]
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.ends_with(':'))
+        .collect();
+    for line in &routine {
+        let op = line.split_whitespace().next().unwrap_or("");
+        if op.starts_with("ld")
+            || op.starts_with("st")
+            || op.starts_with("dc")
+            || op == "prfm"
+            || op.starts_with("adr")
+        {
+            return Err(format!("`.L_enter_el1` touches memory (`{line}`), and a starting core calls it with its caches off"));
+        }
+    }
+    let mut range_regs: Vec<String> = Vec::new();
+    for line in lines.iter().take(on) {
+        let mut parts = line.splitn(2, char::is_whitespace);
+        let op = parts.next().unwrap_or("");
+        let rest = parts.next().unwrap_or("").trim();
+        let operands: Vec<String> = rest.split(',').map(|o| o.trim().to_string()).collect();
+        if op.starts_with("st") || op.starts_with("dc") || op == "prfm" {
+            return Err(format!(
+                "`{line}` writes or maintains memory before translation is on"
+            ));
+        }
+        if op == "adrp" || op == "adr" {
+            if operands.get(1).map(String::as_str) != Some("core_range") {
+                return Err(format!(
+                    "`{line}` names a symbol the boot core does not clean"
+                ));
+            }
+            range_regs.push(operands[0].clone());
+            continue;
+        }
+        if op == "bl" || op == "blr" || op == "br" {
+            if rest != ".l_enter_el1" {
+                return Err(format!("`{line}` calls code before translation is on"));
+            }
+            continue;
+        }
+        if op.starts_with("ld") {
+            let open = rest
+                .find('[')
+                .ok_or_else(|| format!("`{line}`: a load form the scanner cannot read"))?;
+            let close = rest[open..]
+                .find(']')
+                .ok_or_else(|| format!("`{line}`: no `]`"))?
+                + open;
+            if !rest[close + 1..].trim().is_empty() {
+                return Err(format!(
+                    "`{line}`: a writeback load the scanner does not admit"
+                ));
+            }
+            let inside: Vec<&str> = rest[open + 1..close].split(',').map(str::trim).collect();
+            let base = inside[0];
+            let offset = match inside.get(1) {
+                None => 0,
+                Some(o) => {
+                    let o = o
+                        .strip_prefix('#')
+                        .ok_or_else(|| format!("`{line}`: an offset that is not an immediate"))?;
+                    match o.strip_prefix("0x") {
+                        Some(h) => u64::from_str_radix(h, 16),
+                        None => o.parse::<u64>(),
+                    }
+                    .map_err(|_| format!("`{line}`: an unreadable offset"))?
+                }
+            };
+            let width = if op == "ldp" { 16 } else { 8 };
+            let from_block = base == "x0";
+            let from_range = range_regs.iter().any(|r| r == base);
+            if !(from_block || from_range) {
+                return Err(format!(
+                    "`{line}` reads through a base that is neither the block nor `CORE_RANGE`"
+                ));
+            }
+            if offset + width > CLEANED_BYTES {
+                return Err(format!("`{line}` reads past the cleaned 64 bytes"));
+            }
+        }
+    }
+    Ok(())
 }
 
 /// **WS-SM SM1.C.2** regression guard: verify `boot.rs::rust_boot_main`
@@ -719,77 +924,6 @@ fn scan_smp_rs_invokes_secondary_init_helpers() {
              {missing:?}.  Each step must be invoked by name so a \
              refactor cannot accidentally short-circuit the boot path.  \
              See WS-SM SM1.C.5 (closes SMP-C2 full sequence)."
-        );
-    }
-}
-
-/// **WS-SM SM1.C audit-pass-2** regression guard: verify the
-/// `boot.S::secondary_entry` asm rejects out-of-range PSCI context_ids
-/// BEFORE the SP / TPIDR_EL1 setup uses them.
-///
-/// The audit-pass-2 contract is that every code path in
-/// `secondary_entry` that uses `context_id` (x0) arithmetically must
-/// be guarded by a prior bounds check.  Two textual checks codify
-/// this:
-///
-///   1. The asm must reference `MAX_CORE_COUNT_SYM` (the upper-bound
-///      symbol exposed from `smp.rs`).  Without this, the asm would
-///      use a hardcoded literal `4` that could drift from
-///      `MAX_SECONDARY_CORES + 1`.
-///   2. The asm must contain a `.L_secondary_invalid` halt label
-///      (the target of the rejection branches `cbz` and `b.hs`).
-///
-/// Without these, a malicious PSCI implementation passing
-/// `context_id == 0` or `context_id >= 4` could:
-///   * Alias a secondary's per-core state with the boot core's
-///     `PerCpuData` slot (TPIDR_EL1 = PER_CPU_DATA + 0 = boot slot).
-///   * Corrupt the boot core's stack (SP = stack_top - 3 * 64K =
-///     `__smp_secondary_stacks_bottom`, adjacent to `.stack`).
-///
-/// The Rust-side `validate_secondary_context_id` provides a second
-/// defense layer, but only catches the issue AFTER the function
-/// prologue has run — too late to prevent the SP corruption.
-fn scan_boot_s_for_secondary_entry_context_id_validation() {
-    let path = "src/boot.S";
-    let contents = match std::fs::read_to_string(path) {
-        Ok(s) => s,
-        Err(e) => {
-            panic!("WS-SM SM1.C audit-pass-2 scanner: failed to read {path}: {e}");
-        }
-    };
-
-    // Assembly grammar: `//` AND `/* */`, since the `.S` sources go
-    // through the C preprocessor. See `asm_code_view`.
-    let stripped = asm_code_view(&contents);
-
-    let normalised = stripped.to_ascii_lowercase();
-
-    // We require the symbol reference (case-insensitive per GAS
-    // convention) and the invalid-halt label.  The actual branch
-    // instructions (`cbz`, `b.hs`) are not pinned by name because
-    // alternative encodings (`cmp` + `b.eq` or `tbz`) are also valid;
-    // the SYMBOL reference is the load-bearing structural pin.
-    let max_core_count_ref = "max_core_count_sym";
-    let invalid_label = ".l_secondary_invalid";
-
-    let has_symbol = normalised.contains(max_core_count_ref);
-    let has_label = normalised.contains(invalid_label);
-
-    if !has_symbol || !has_label {
-        panic!(
-            "WS-SM SM1.C audit-pass-2 regression: `{path}::secondary_entry` \
-             is missing the asm-level PSCI context_id defense.\n\
-             Expected:\n\
-             - reference to `MAX_CORE_COUNT_SYM` (Rust-side bound symbol; \
-             found: {sym})\n\
-             - `.L_secondary_invalid` halt label (target of the \
-             rejection branches; found: {lbl})\n\
-             Without these, a malformed `context_id` from PSCI could \
-             corrupt the boot core's stack (the SP arithmetic in Step 2 \
-             produces a SP inside `.stack` for `context_id == 4`).  See \
-             WS-SM SM1.C audit-pass-2 in CHANGELOG.md.",
-            sym = if has_symbol { "yes" } else { "MISSING" },
-            lbl = if has_label { "yes" } else { "MISSING" },
         );
     }
 }
@@ -1064,7 +1198,7 @@ fn scan_trap_rs_handle_irq_per_core_intact() {
              branch no longer calls `crate::timer::per_core_timer_tick_isr(core_id)`. \
              This is the seam that drives the verified Lean per-core scheduler \
              timer tick (`Kernel.timerTickOnCore`).  Restore the call in the \
-             `intid == TIMER_PPI_ID` branch."
+             branch whose INTID is `crate::gic::timer_interrupt_line()`."
         );
     }
 }
@@ -2394,6 +2528,122 @@ const LEAN_READY_GATED_SEAMS: &[(&str, &str, &str)] = &[
 /// the existing debt entry and passed.  Now it is a count mismatch, and the
 /// entry's count has to change in the same diff as the call.
 const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_base",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_bytes",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_blocks",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_stride",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_slot",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_table_address",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_table_word",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_block_descriptor",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core, before any \
+         secondary starts; the export is words in and a word out and reaches no \
+         initializer-set constant, no allocation and no kernel state, which \
+         `tests/BootTranslationAudit.lean` reads off its compiled code",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_count",
+        "lean_core_count_rpi5",
+        1,
+        "the board's chosen cores, asked by the boot core in boot Phase 6, after \
+         Phase 5 made it ready and before any secondary starts; a secondary never \
+         calls it (it reads the MPIDR the boot core recorded for it)",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_count",
+        "lean_core_count_qemu_virt",
+        1,
+        "the board's chosen cores, asked by the boot core in boot Phase 6, after \
+         Phase 5 made it ready and before any secondary starts; a secondary never \
+         calls it (it reads the MPIDR the boot core recorded for it)",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_mpidr",
+        "lean_core_mpidr_rpi5",
+        1,
+        "the board's chosen cores, asked by the boot core in boot Phase 6, after \
+         Phase 5 made it ready and before any secondary starts; a secondary never \
+         calls it (it reads the MPIDR the boot core recorded for it)",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_mpidr",
+        "lean_core_mpidr_qemu_virt",
+        1,
+        "the board's chosen cores, asked by the boot core in boot Phase 6, after \
+         Phase 5 made it ready and before any secondary starts; a secondary never \
+         calls it (it reads the MPIDR the boot core recorded for it)",
+    ),
     // The boot table seam: the boot core fills its translation tables from the
     // Lean specification before translation is on and before Lean is
     // initialized, which only a function of words alone can serve.
@@ -2407,6 +2657,19 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
          words in and a word out and reaches no initializer-set constant, no \
          allocation and no kernel state, which `tests/BootTranslationAudit.lean` \
          reads off its compiled code and refuses otherwise",
+    ),
+    // WS-VZ VZ1.6: the timer's interrupt line, asked on every IRQ and from
+    // the exercisers on any PE, ready or not, from a function of words alone.
+    (
+        "src/gic.rs",
+        "timer_interrupt_line",
+        "lean_timer_interrupt_line",
+        1,
+        "the timer's interrupt line is asked on every IRQ, on a PE that may not \
+         be ready yet (a secondary's first tick); the export is a word in and a \
+         word out and reaches no initializer-set constant, no allocation and no \
+         kernel state, which `tests/BootTranslationAudit.lean` reads off its \
+         compiled code and refuses otherwise",
     ),
     (
         "src/lean_entry.rs",
@@ -2504,6 +2767,17 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
          kernel entry that already passed this core's readiness gate; it wraps \
          the builder in the untyped's allocation context and nothing else",
     ),
+    // WS-UC UC10: the record table's builder, called back the same way.
+    (
+        "src/record_table.rs",
+        "sele4n_build_object_record",
+        "sele4n_carved_object_record",
+        1,
+        "the record table's builder: the enclosing function is the Lean extern \
+         `buildObjectRecord`, which only Lean code calls, from a retype inside a \
+         kernel entry that already passed this core's readiness gate; it wraps \
+         the builder in the child id's record place and nothing else",
+    ),
     // WS-RR RR5.6/RR5.7 shrank this table from three entries to one: the SVC
     // dispatch seam and the cross-core suspend seam (retired since) consulted
     // the gate and moved to `LEAN_READY_GATED_SEAMS`.  What remained was the boot
@@ -2526,12 +2800,124 @@ const LEAN_UPCALLS_OUTSIDE_THE_GATE: &[(&str, &str, &str, usize, &str)] = &[
 const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = &[
     (
         "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_base",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_bytes",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_range_blocks",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_stride",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_slot",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_table_address",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_table_word",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/mmu.rs",
+        "set_up_core_range",
+        "lean_per_core_block_descriptor",
+        1,
+        "the per-core range seam: boot Phase 6 on the boot core alone, before any \
+         secondary exists and with IRQs masked, and the export touches no Lean \
+         runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_count",
+        "lean_core_count_rpi5",
+        1,
+        "the board's chosen cores: boot Phase 6 on the boot core alone, before any \
+         secondary exists, so no other core can be inside the Lean runtime",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_count",
+        "lean_core_count_qemu_virt",
+        1,
+        "the board's chosen cores: boot Phase 6 on the boot core alone, before any \
+         secondary exists, so no other core can be inside the Lean runtime",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_mpidr",
+        "lean_core_mpidr_rpi5",
+        1,
+        "the board's chosen cores: boot Phase 6 on the boot core alone, before any \
+         secondary exists, so no other core can be inside the Lean runtime",
+    ),
+    (
+        "src/smp.rs",
+        "lean_core_mpidr",
+        "lean_core_mpidr_qemu_virt",
+        1,
+        "the board's chosen cores: boot Phase 6 on the boot core alone, before any \
+         secondary exists, so no other core can be inside the Lean runtime",
+    ),
+    (
+        "src/mmu.rs",
         "fill_from_lean",
         "lean_boot_table_word",
         1,
         "the boot table seam: boot Phase 2 on the boot core alone, before any \
          secondary exists and with IRQs masked, and the export touches no Lean \
          runtime state at all (no heap, no kernel state)",
+    ),
+    (
+        "src/gic.rs",
+        "timer_interrupt_line",
+        "lean_timer_interrupt_line",
+        1,
+        "the timer's interrupt line: the export touches no Lean runtime state at \
+         all (no heap, no reference count, no kernel state), so it needs no lock",
     ),
     (
         "src/lean_entry.rs",
@@ -2602,6 +2988,16 @@ const LEAN_UPCALLS_OUTSIDE_THE_ENTRY_LOCK: &[(&str, &str, &str, usize, &str)] = 
          `buildCarvedObject`: only Lean code calls it, from a retype inside a \
          kernel entry, so the entry lock is already held by this core; the \
          region context it takes masks IRQs for the builder's duration",
+    ),
+    (
+        "src/record_table.rs",
+        "sele4n_build_object_record",
+        "sele4n_carved_object_record",
+        1,
+        "the record table's builder, called back from the Lean extern \
+         `buildObjectRecord`: only Lean code calls it, from a retype inside a \
+         kernel entry, so the entry lock is already held by this core; the \
+         record place it enters masks IRQs for the builder's duration",
     ),
     (
         "src/trap.rs",
@@ -9495,8 +9891,12 @@ const FP_TRAPPING_ENTRIES: [&str; 2] = ["_start", "secondary_entry"];
 /// register redirection), and E2H resets to an UNKNOWN value; a write made
 /// before the drop can therefore land in the register `.L_enter_el1` then
 /// overwrites, leaving CPACR_EL1 at its UNKNOWN reset value with FP untrapped
-/// at EL1.  At EL1 the name is unconditional, so the prologue follows the
-/// drop, and both this scanner and `el1_entry_status` pin that order.
+/// at EL1.  After the routine E2H is decided — 0 when it returns at EL1, 1
+/// when it stays at EL2 (WS-VZ VZ1.4) — and the name denotes the register
+/// that traps the level the kernel runs at: CPACR_EL1 at EL1, CPTR_EL2
+/// (whose E2H-layout FPEN has CPACR_EL1's meaning for EL0 and EL2) at EL2.
+/// So the prologue follows the routine, and both this scanner and
+/// `el1_entry_status` pin that order.
 ///
 /// `CPACR_EL1 := 0` sets `FPEN = 0b00` — trap every FP/SIMD access at EL0
 /// **and** EL1 (ARM ARM D19.2.30) — and `ZEN = SMEN = 0b00` besides, so SVE
@@ -10192,16 +10592,28 @@ const START_PASSES_ENTRY_EL: [&str; 2] = ["mov x1, x20", "bl rust_boot_main"];
 /// required exactly and any deviation is refused rather than reasoned
 /// about.  The per-register reasons are in `boot.S` beside the routine.
 ///
-/// The load-bearing values: `HCR_EL2 = RW` (EL1 is AArch64, no stage 2,
-/// interrupts and `smc` not routed to EL2); `CPTR_EL2 = 0x33FF` (TFP = 0:
-/// FP/SIMD is not trapped to EL2, so `CPACR_EL1`'s EL1 trap is the one
-/// that fires); `CNTHCTL_EL2 = 0x3` (EL1 owns the physical counter and
-/// timer); `CNTVOFF_EL2 = 0`; `VPIDR_EL2` / `VMPIDR_EL2` = the real
-/// `MIDR_EL1` / `MPIDR_EL1` (an EL1 read returns these, and every core-id
-/// computation reads MPIDR); `MDCR_EL2` traps nothing; `SCTLR_EL1` a known
-/// MMU-off, little-endian value; `SPSR_EL2 = 0x3C5` (EL1h, DAIF masked);
-/// `ELR_EL2 = x30`; and any level but EL1 or EL2 halts.
-const EL1_ENTRY_ROUTINE: [&str; 43] = [
+/// Two paths leave an EL2 entry, chosen by `ID_AA64MMFR1_EL1.VH` (WS-VZ
+/// VZ1.4); both write `CNTVOFF_EL2 = 0`, `VPIDR_EL2` / `VMPIDR_EL2` = the
+/// real `MIDR_EL1` / `MPIDR_EL1` (an EL1 read returns these, and every
+/// core-id computation reads MPIDR) and an `MDCR_EL2` that traps nothing.
+///
+/// Without the host extensions, the drop to EL1: `HCR_EL2 = RW` (EL1 is
+/// AArch64, no stage 2, interrupts and `smc` not routed to EL2);
+/// `CPTR_EL2 = 0x33FF` (TFP = 0: FP/SIMD is not trapped to EL2, so
+/// `CPACR_EL1`'s EL1 trap is the one that fires); `CNTHCTL_EL2 = 0x3` (EL1
+/// owns the physical counter and timer); `SCTLR_EL1` a known MMU-off,
+/// little-endian value; `SPSR_EL2 = 0x3C5` (EL1h, DAIF masked);
+/// `ELR_EL2 = x30`.
+///
+/// With them, the stay at EL2: `HCR_EL2 = E2H | RW | TGE` (bits 34, 31,
+/// 27: the EL2&0 regime, the EL1 names redirected to EL2's registers,
+/// every EL0 exception and interrupt taken at EL2) written **first** and
+/// followed by `isb`, because the three writes after it are in its
+/// layouts; `CPTR_EL2 = 0` (E2H layout: FPEN = 0b00, FP/SIMD trapped at
+/// EL0 and EL2, as `CPACR_EL1 = 0` at EL1); `CNTHCTL_EL2 = 0` (EL0 owns no
+/// counter or timer); `SCTLR_EL2` the same MMU-off, little-endian value;
+/// then `ret` at EL2, never `eret`.  Any level but EL1 or EL2 halts.
+const EL1_ENTRY_ROUTINE: [&str; 59] = [
     ".l_enter_el1:",
     "msr daifset, #0xf",
     "mrs x9, currentel",
@@ -10211,13 +10623,6 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     ".l_enter_el1_from_el2:",
     "cmp x9, #0x8",
     "b.ne .l_unsupported_el",
-    "mov x9, #0x80000000",
-    "msr hcr_el2, x9",
-    "isb",
-    "mov x9, #0x33ff",
-    "msr cptr_el2, x9",
-    "mov x9, #0x3",
-    "msr cnthctl_el2, x9",
     "msr cntvoff_el2, xzr",
     "mrs x9, midr_el1",
     "msr vpidr_el2, x9",
@@ -10235,6 +10640,18 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     "ubfx x10, x10, #11, #5",
     ".l_enter_el1_mdcr:",
     "msr mdcr_el2, x10",
+    // ID_AA64MMFR1_EL1, by its encoding (as above): VH is bits 11:8.
+    "mrs x9, s3_0_c0_c7_1",
+    "ubfx x9, x9, #8, #4",
+    "cbnz x9, .l_enter_el1_stay_el2",
+    // No host extensions: today's drop to EL1h.
+    "mov x9, #0x80000000",
+    "msr hcr_el2, x9",
+    "isb",
+    "mov x9, #0x33ff",
+    "msr cptr_el2, x9",
+    "mov x9, #0x3",
+    "msr cnthctl_el2, x9",
     "mov x9, #0x0800",
     "movk x9, #0x30d0, lsl #16",
     "msr sctlr_el1, x9",
@@ -10243,6 +10660,20 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
     "msr elr_el2, x30",
     "mov x9, #0x8",
     "eret",
+    // Host extensions: stay at EL2 with HCR_EL2 = E2H | RW | TGE.
+    ".l_enter_el1_stay_el2:",
+    "mov x9, #0x88000000",
+    "movk x9, #0x4, lsl #32",
+    "msr hcr_el2, x9",
+    "isb",
+    "msr cptr_el2, xzr",
+    "msr cnthctl_el2, xzr",
+    "mov x9, #0x0800",
+    "movk x9, #0x30d0, lsl #16",
+    "msr sctlr_el2, x9",
+    "isb",
+    "mov x9, #0x8",
+    "ret",
     ".l_unsupported_el:",
     "wfe",
     "b .l_unsupported_el",
@@ -10257,8 +10688,9 @@ const EL1_ENTRY_ROUTINE: [&str; 43] = [
 /// spelling with `op1 = 4` (`S3_4_C…`) is EL2's system-register space and
 /// is refused too, so a register the list does not name cannot be written
 /// through its encoding.
-const EL2_REGISTERS: [&str; 9] = [
+const EL2_REGISTERS: [&str; 10] = [
     "hcr_el2",
+    "sctlr_el2",
     "cptr_el2",
     "cnthctl_el2",
     "cntvoff_el2",
@@ -10672,7 +11104,77 @@ fn verify_el1_entry_scanner() {
     );
     refuse(
         "no isb after HCR_EL2",
-        &mutate("    msr hcr_el2, x9\n    isb\n", "    msr hcr_el2, x9\n"),
+        &mutate(
+            "    mov x9, #0x80000000\n    msr hcr_el2, x9\n    isb\n",
+            "    mov x9, #0x80000000\n    msr hcr_el2, x9\n",
+        ),
+        &[],
+        &[],
+    );
+    // WS-VZ VZ1.4: the stay-at-EL2 path, relation by relation.
+    refuse(
+        "the host-extension check reads another field",
+        &mutate(
+            "    mrs x9, s3_0_c0_c7_1\n    ubfx x9, x9, #8, #4\n",
+            "    mrs x9, s3_0_c0_c7_1\n    ubfx x9, x9, #4, #4\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the host-extension branch inverted",
+        &mutate(
+            "    cbnz x9, .L_enter_el1_stay_el2\n",
+            "    cbz x9, .L_enter_el1_stay_el2\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path sets HCR_EL2 without TGE",
+        &mutate("    mov x9, #0x88000000\n", "    mov x9, #0x80000000\n"),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path sets HCR_EL2 without E2H",
+        &mutate(
+            "    movk x9, #0x4, lsl #32\n",
+            "    movk x9, #0x0, lsl #32\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path writes CPTR_EL2 before E2H takes effect",
+        &mutate(
+            "    msr hcr_el2, x9\n    isb\n    msr cptr_el2, xzr\n",
+            "    msr cptr_el2, xzr\n    msr hcr_el2, x9\n    isb\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path leaves FP untrapped",
+        &mutate("    msr cptr_el2, xzr\n", "    msr cptr_el2, x9\n"),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path drops to EL1 after all",
+        &mutate(
+            "    msr sctlr_el2, x9\n    isb\n    mov x9, #0x8\n    ret\n",
+            "    msr sctlr_el2, x9\n    isb\n    mov x9, #0x8\n    eret\n",
+        ),
+        &[],
+        &[],
+    );
+    refuse(
+        "the stay path leaves SCTLR_EL2 at its reset value",
+        &mutate(
+            "    movk x9, #0x30d0, lsl #16\n    msr sctlr_el2, x9\n",
+            "    movk x9, #0x30d0, lsl #16\n",
+        ),
         &[],
         &[],
     );
@@ -10891,10 +11393,12 @@ const READINESS_IRQ_UNMASK: &str = "crate::interrupts::enable_irq();";
 /// `rust_boot_main` that follows the bring-up.  Compared with all whitespace
 /// removed and a trailing comma before `)` dropped.
 const READINESS_WAIT: &str = "let running_cores = crate::smp::serving_core_count_within(\
-                              LEAN_DECLARED_CORE_COUNT, SECONDARY_READY_TIMEOUT_TICKS);";
-const READINESS_REFUSAL_CONDITION: &str = "running_cores != LEAN_DECLARED_CORE_COUNT";
+                              lean_declared_core_count, SECONDARY_READY_TIMEOUT_TICKS);";
+const READINESS_REFUSAL_CONDITION: &str = "running_cores != lean_declared_core_count";
 const READINESS_REFUSAL_HALT: &str = "crate::gic::halt_all();";
-const READINESS_BRING_UP: &str = "apply_cmdline_and_start_smp";
+/// The bring-ups: the Lean-linked image starts the cores the Lean kernel
+/// picked, every other build its fixed cores.  The wait follows the last.
+const READINESS_BRING_UP: [&str; 2] = ["start_cores_from_lean", "apply_cmdline_and_start_smp"];
 
 /// Whitespace removed, `,)` read as `)`.
 fn squash(text: &str) -> String {
@@ -11049,8 +11553,10 @@ fn readiness_site_status(
 fn readiness_refusal_status(kept: &str, code: &str) -> Result<(), String> {
     let (open, close) = named_fn_body_span(code, "rust_boot_main")?;
     let stmts = top_level_statements(code, open, close);
-    let bring_up = call_offsets(&code[open..=close], READINESS_BRING_UP)
-        .first()
+    let bring_up = READINESS_BRING_UP
+        .iter()
+        .flat_map(|name| call_offsets(&code[open..=close], name))
+        .max()
         .map(|o| open + o)
         .ok_or("rust_boot_main does not bring up the secondaries")?;
     let mut found = 0usize;
@@ -11195,10 +11701,10 @@ const READINESS_FIXTURE_BOOT: &str = r#"pub extern "C" fn rust_boot_main(dtb_ptr
     #[cfg(feature = "hw_target")]
     {
         let running_cores = crate::smp::serving_core_count_within(
-            LEAN_DECLARED_CORE_COUNT,
+            lean_declared_core_count,
             SECONDARY_READY_TIMEOUT_TICKS,
         );
-        if running_cores != LEAN_DECLARED_CORE_COUNT {
+        if running_cores != lean_declared_core_count {
             crate::kprintln!("[boot] FATAL: {}", running_cores);
             crate::gic::halt_all();
         }
@@ -11338,7 +11844,7 @@ fn verify_readiness_publication_scanner() {
         ),
         (
             "refusal: the condition inverted",
-            once(b, "if running_cores != LEAN", "if running_cores == LEAN"),
+            once(b, "if running_cores != lean", "if running_cores == lean"),
             s.into(),
             r.into(),
         ),

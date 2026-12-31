@@ -13,13 +13,14 @@ import SeLe4n.Model.State
 # Q3-A: IntermediateState — Builder-Phase State with Invariant Witnesses
 
 `IntermediateState` wraps `SystemState` and carries machine-checked proofs that
-the object store and every Robin Hood table satisfy their extended invariant (`invExt`), per-object
-structural invariants hold (CNode `slotsUnique`, VSpaceRoot `mappings.invExt`),
-and lifecycle metadata is consistent.
+the object store satisfies its invariant with room to spare
+(`SystemState.allTablesInvExtK`), every slot store is well formed
+(`perObjectSlotsInvariant`), and the ghost bookkeeping agrees with the object
+store.
 
 This is the formal foundation for the two-phase boot model: builder operations
 construct an `IntermediateState` from `IntermediateState.empty` via a sequence
-of `Builder.*` calls, each of which preserves all four invariant witnesses.
+of `Builder.*` calls, each of which preserves all three invariant witnesses.
 
 ## Design
 
@@ -52,10 +53,10 @@ theorem perObjectSlotsInvariant.cnode {st : SystemState} (h : perObjectSlotsInva
 /-- Q3-A: Builder-phase state: all maps verified, all invariants carried.
 
 The three proof fields guarantee:
-1. **`hAllTables`** — the object table satisfies `invExtK`
-   (invExt ∧ size < capacity ∧ 4 ≤ capacity; `allTablesInvExtK`).
-2. **`hPerObjectSlots`** — for every CNode in the object store, its `slots`
-   RHTable satisfies `slotsUnique` (invExt ∧ size < capacity ∧ 4 ≤ capacity).
+1. **`hAllTables`** — the object store satisfies `ObjectStore.invExtK`
+   (`invExt ∧ size ≤ capacity ∧ 4 ≤ capacity`; `allTablesInvExtK`).
+2. **`hPerObjectSlots`** — every object that holds capability slots (a CNode,
+   a thread) has a well-formed slot store (`KernelObject.slotsUnique`).
 3. **`hLifecycleConsistent`** — the ghost bookkeeping (the object index, the
    index set and the `objectTypes` metadata) agrees with the object store
    (`SystemState.bookkeepingAgrees`, WS-UC UC2). -/

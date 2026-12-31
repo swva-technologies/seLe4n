@@ -17,6 +17,8 @@ import SeLe4n.Kernel.Architecture.ExceptionModel
 import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Testing.StateBuilder
 import SeLe4n.Testing.SpecCopies
+import SeLe4n.Testing.InvariantChecks
+import SeLe4n.Kernel.IPC.CrossCore.Restart
 
 /-!
 # WS-RR RR4.26 — the fault-handling suite
@@ -155,7 +157,7 @@ open SeLe4n.Testing
 #check @faultContextOfThread_writeFaultRegistersToTcb
 #check @errorLabelBase
 #check @faultLabel_lt_errorLabelBase
-#check @faultLabel_ne_timeout
+#check @faultLabel_eq_timeout_iff
 #check @faultLabel_ne_debugException
 -- PR #887 review round: kernel-origin exceptions, the unknown-syscall producer,
 -- the woken handler's staged frame, resume retiring a fault, and (WS-SX
@@ -515,7 +517,8 @@ private def allFaultKinds : List Fault :=
   , .capFault 0x2C false (.depthMismatch 60 4)
   , .capFault 0x2D false (.guardMismatch 64 0xFFFF_FFFF_FFFF_FFFF 58)
   , .unknownSyscall 0xFFFF
-  , .userException 0x22 0x0100_0000 ]
+  , .userException 0x22 0x0100_0000
+  , .timeout 0x5EED 1234 ]
 
 private def runEncodingChecks : IO Unit := do
   IO.println "--- §4 fault wire format (RR4.4-RR4.6) ---"
@@ -528,8 +531,10 @@ private def runEncodingChecks : IO Unit := do
     assertBool s!"carries no capabilities: {repr f}" (mi.extraCaps == 0)
     assertBool s!"label is never the null/success tag: {repr f}"
       (mi.label != FaultLabel.nullFault)
-    assertBool s!"label is neither reserved MCS tag (timeout 5, debug 4): {repr f}"
-      (mi.label != FaultLabel.timeout && mi.label != FaultLabel.debugException)
+    assertBool s!"label is never the reserved debug tag (4): {repr f}"
+      (mi.label != FaultLabel.debugException)
+    assertBool s!"only a timeout carries the timeout tag (5): {repr f}"
+      ((mi.label == FaultLabel.timeout) == (match f with | .timeout _ _ => true | _ => false))
   -- PR #887 review round 2: the tags are seL4's MCS layout — `Timeout` is 5,
   -- `VMFault` 6 — not the non-MCS layout in which the VM fault is 5.
   assertBool "MCS layout: DebugException = 4, Timeout = 5, VMFault = 6"
@@ -541,6 +546,11 @@ private def runEncodingChecks : IO Unit := do
   let (_, vmRegs) := encodeFault (.vmFault 0xDEAD_0000 0x9600_0007 true) sampleCtx
   assertBool "vmFault MR0 is the restart PC" (wordAt vmRegs 0 == sampleCtx.faultIP)
   assertBool "vmFault MR1 is the fault address" (wordAt vmRegs 1 == 0xDEAD_0000)
+  -- seL4-MCS's timeout message: the context's badge, then its consumed time.
+  let (toInfo, toRegs) := encodeFault (.timeout 0x5EED 1234) sampleCtx
+  assertBool "timeout: label 5, two words, MR0 the badge, MR1 the consumed time"
+    (toInfo.label == 5 && toInfo.length == 2 && wordAt toRegs 0 == 0x5EED &&
+      wordAt toRegs 1 == 1234)
   assertBool "vmFault MR2 is the prefetch flag" (wordAt vmRegs 2 == 1)
   assertBool "vmFault MR3 is the syndrome" (wordAt vmRegs 3 == 0x9600_0007)
   -- A capability fault carries its lookup failure at seL4's `seL4_CapFault_*`
@@ -2777,6 +2787,13 @@ private def secretThreadCtx (secret : SeLe4n.ThreadId) : LabelingContext :=
       SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
         if t = secret then SecurityLabel.kernelTrusted else SecurityLabel.publicLabel }
 
+/-- The labelling under which each thread carries `label`'s answer for it, so a
+case can name the direction it refuses. -/
+private def threadLabelCtx (label : SeLe4n.ThreadId → SecurityLabel) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n => label (.ofNat n) }
+
 /-- A TCB register operation by the handler on core 1, on a TCB capability to
 `target` (`msgRegs` its message words, `extraCaps` its extra capability count). -/
 private def registersOp (ctx : LabelingContext) (op : OperationId) (target : SeLe4n.ThreadId)
@@ -2798,6 +2815,14 @@ private def flowDeniedUnchanged
         (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
           (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))
   | _ => false
+
+/-- Not refused `flowDenied` (the operation ran, or was refused by its own
+checks). -/
+private def notFlowDeniedR
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, _) => false
+  | _ => true
 
 /-- WS-SX SX74.1 (PR #1318 review): the TCB register operations keep
 seLe4n's label rule.  Read moves the target's registers to the caller, Write the
@@ -2836,6 +2861,116 @@ private def runRegisterFlowChecks : IO Unit := do
     (match (registersOp entryLabeling .tcbReadRegisters orphan readArgs 0 stFault).2 with
       | .ok _ => true
       | .error _ => false)
+  -- A call is gated in every direction in which it moves contents or writes
+  -- state: the read both ways, the write from the caller to the target, the
+  -- copy from the caller to each thread and from the source to the
+  -- destination.  Each case below refuses or admits one direction alone.
+  assertBool "ReadRegisters of a public thread by a kernel-trusted caller is flowDenied"
+    (flowDeniedUnchanged (registersOp (secretThreadCtx handler) .tcbReadRegisters orphan
+      readArgs 0 stFault))
+  assertBool "WriteRegisters by a public caller to a kernel-trusted thread is not flowDenied"
+    (notFlowDeniedR (registersOp (secretThreadCtx orphan) .tcbWriteRegisters orphan
+      #[SeLe4n.RegValue.ofNat 1, SeLe4n.RegValue.ofNat 0] 0 stFault))
+  -- The source's and the destination's labels admit the copy; only the caller's
+  -- label does not flow to the source.
+  let callerToSrc : SeLe4n.ThreadId → SecurityLabel := fun t =>
+    if t = faulter then SecurityLabel.publicLabel else SecurityLabel.kernelTrusted
+  assertBool "CopyRegisters by a caller whose label does not flow to the source is flowDenied"
+    (flowDeniedUnchanged (registersOp (threadLabelCtx callerToSrc) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
+  -- The caller's label flows to the source's and the source's to the
+  -- destination's; only the caller's does not flow to the destination's.
+  let callerToDst : SeLe4n.ThreadId → SecurityLabel := fun t =>
+    if t = handler then SecurityLabel.lowTrusted
+    else if t = orphan then SecurityLabel.highUntrusted else SecurityLabel.publicLabel
+  assertBool "CopyRegisters by a caller whose label does not flow to the destination is flowDenied"
+    (flowDeniedUnchanged (registersOp (threadLabelCtx callerToDst) .tcbCopyRegisters orphan
+      #[SeLe4n.RegValue.ofNat 0x5] 1 copySt))
+
+/-- The labelling under which the object `secret` is kernel-trusted and every
+thread and other object public, so `secret`'s state may not flow to a thread. -/
+private def secretObjectCtx (secret : SeLe4n.ObjId) : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun _ => SecurityLabel.publicLabel
+    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun n =>
+        if (SeLe4n.ObjId.ofNat n) = secret then SecurityLabel.kernelTrusted
+        else SecurityLabel.publicLabel }
+
+/-- An invocation by the handler on core 1 of a capability to `target`, with no
+message word and no extra capability. -/
+private def objectOp (ctx : LabelingContext) (op : OperationId) (target : SeLe4n.ObjId)
+    (st : SystemState) :
+    SystemState × Except (KernelError × SystemState) (Unit × SystemState) :=
+  SeLe4n.Testing.invokeWithCapAsCurrentRefusing ctx
+    { capAddr := SeLe4n.CPtr.ofNat 0,
+      msgInfo := { length := 0, extraCaps := 0, label := 0 },
+      operation := op, msgRegs := #[] }
+    handler c1 (Capability.of (.object target) (AccessRightSet.ofList [.read, .write])) st
+
+/-- Refused `flowDenied` in the state the invocation was issued in: no object
+changed, so nothing of the target was read into the caller. -/
+private def flowDeniedObjectsUnchanged
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, s) =>
+      [faulter, handler, orphan].all (fun t =>
+        (s.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState)) ==
+          (r.1.getTcb? t).map (fun tcb => (tcb.registerContext, tcb.threadState))) &&
+      (s.getSchedContext? scFaulter).map (fun sc => (sc.consumed, sc.yieldFromCode)) ==
+        (r.1.getSchedContext? scFaulter).map (fun sc => (sc.consumed, sc.yieldFromCode))
+  | _ => false
+
+/-- Not refused `flowDenied` (the invocation ran, or was refused by its own
+checks). -/
+private def notFlowDenied
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : Bool :=
+  match r.2 with
+  | .error (.flowDenied, _) => false
+  | _ => true
+
+/-- The three invocations that answer a word of the object they name (the
+scheduling context's Consumed and YieldTo, the frame's GetAddress) keep
+seLe4n's label rule: the object's label must flow to the caller's, checked
+before any read of the object, so a public caller holding a capability to a
+kernel-trusted context or frame is refused `flowDenied` with nothing changed;
+under a labelling that admits the flow each runs. -/
+private def runObjectReadFlowChecks : IO Unit := do
+  IO.println "--- Consumed, YieldTo and GetAddress are label gated ---"
+  let sc := scFaulter.toObjId
+  assertBool "Consumed of a kernel-trusted context by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx sc) .schedContextConsumed sc
+      stFaultBound))
+  assertBool "YieldTo a kernel-trusted context by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx sc) .schedContextYieldTo sc
+      stFaultBound))
+  assertBool "GetAddress of a kernel-trusted frame by a public caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp (secretObjectCtx orphanOldVs) .pageGetAddress
+      orphanOldVs stFaultBound))
+  assertBool "Consumed under a labelling that admits the flow completes"
+    (match (objectOp entryLabeling .schedContextConsumed sc stFaultBound).2 with
+      | .ok _ => true
+      | .error _ => false)
+  assertBool "YieldTo under a labelling that admits the flow is not flowDenied"
+    (notFlowDenied (objectOp entryLabeling .schedContextYieldTo sc stFaultBound))
+  assertBool "GetAddress under a labelling that admits the flow is not flowDenied"
+    (notFlowDenied (objectOp entryLabeling .pageGetAddress orphanOldVs stFaultBound))
+  assertBool "a public context is not gated for a public caller"
+    (notFlowDenied (objectOp (secretObjectCtx orphanOldVs) .schedContextConsumed sc
+      stFaultBound))
+  -- Consumed and YieldTo write the context too, so they are gated both ways;
+  -- GetAddress only reads its frame, so only from the frame to the caller.
+  -- The handler kernel-trusted, every other thread and every object public.
+  let callerHigh : LabelingContext :=
+    { secretThreadCtx handler with
+      objectLabels := (secretObjectCtx (SeLe4n.ObjId.ofNat (2 ^ 40))).objectLabels }
+  assertBool "Consumed of a public context by a kernel-trusted caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp callerHigh .schedContextConsumed sc stFaultBound))
+  assertBool "YieldTo a public context by a kernel-trusted caller is flowDenied"
+    (flowDeniedObjectsUnchanged (objectOp callerHigh .schedContextYieldTo sc stFaultBound))
+  assertBool "GetAddress of a public frame by a kernel-trusted caller is not flowDenied"
+    (notFlowDenied (objectOp callerHigh .pageGetAddress orphanOldVs stFaultBound))
 
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary
@@ -2914,6 +3049,319 @@ private def runCancelAllFaultedWaiterChecks : IO Unit := do
         (ipcStateOf stNC faulter == some .ready && threadStateOf stNC faulter == some .Restart &&
           anyCore stNC)
 
+-- ============================================================================
+-- §10  Timeout faults (WS-SX SX69.1)
+-- ============================================================================
+
+/-! The tick that uses up a bound context's budget raises a timeout fault to the
+thread's timeout handler (seL4-MCS `endTimeslice` → `handleTimeout`).  One
+core: `toClient` (priority 40) is bound to `toSc` (budget 5 in period 10,
+badge 0x55) and names `toEp` as its timeout handler; `toServer` (priority 30,
+unbound) waits on `toEp` with reply object `toReply`.  The handler's CNode
+`toCn` holds the endpoint, the client's TCB, the context and the reply object,
+so a final delete of each can be driven. -/
+
+private def toCn : SeLe4n.ObjId := ⟨1102⟩
+private def toEp : SeLe4n.ObjId := ⟨1112⟩
+private def toClient : SeLe4n.ThreadId := ⟨1126⟩
+private def toServer : SeLe4n.ThreadId := ⟨1127⟩
+private def toReply : SeLe4n.ReplyId := ⟨1133⟩
+private def toScObj : SeLe4n.ObjId := ⟨1135⟩
+private def toSc : SeLe4n.SchedContextId := SeLe4n.SchedContextId.ofObjId toScObj
+private def toBadge : UInt64 := 0x55
+
+private def toCnode : CNode :=
+  SeLe4n.Model.CNode.ofSlots 3 [
+    (SeLe4n.Slot.ofNat 0,
+      Capability.of (.object toEp) (AccessRightSet.ofList [.read, .write, .grant])),
+    (SeLe4n.Slot.ofNat 1, Capability.of (.object toClient.toObjId) (AccessRightSet.ofList [.write])),
+    (SeLe4n.Slot.ofNat 2, Capability.of (.object toScObj) (AccessRightSet.ofList [.write])),
+    (SeLe4n.Slot.ofNat 3, Capability.of (.replyCap toReply) (AccessRightSet.ofList [.write]))]
+
+/-- A thread on core 0 whose root is `toCn`, with slot 0's endpoint as its
+timeout handler when `timeoutHandler` is set. -/
+private def toTcb (tid prio : Nat) (timeoutHandler : Bool) : TCB :=
+  { tid := (.ofNat tid), priority := .ofNat prio, domain := ⟨0⟩,
+    ipcBuffer := SeLe4n.VAddr.ofNat 4096,
+    spaceCaps := .ofVector ((SeLe4n.Model.TCB.spaceCellsOf toCn vsRoot).set 4
+      (if timeoutHandler then toCnode.lookupCells (SeLe4n.Slot.ofNat 0) else none)),
+    threadState := .Ready, cpuAffinity := some c0,
+    registerContext := SeLe4n.RegisterFile.withGprs 0 0x7000 (fun r => (r * 10).toUInt64) }
+
+/-- The fixture before the server receives: both threads queued on core 0, the
+server current, the client bound to its fresh context. -/
+private def toBase (timeoutHandler : Bool) : SystemState :=
+  let sc := SchedContextOps.configuredSchedContext 5 10 0 toBadge 0 0 false
+    { SeLe4n.Kernel.SchedContext.empty toSc with
+        boundThreadCode := SeLe4n.ThreadId.linkCode (some toClient) }
+  let client : TCB := { toTcb 1126 40 timeoutHandler with
+    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound toSc),
+    scBindingOwnerCode := 0 }
+  let base :=
+    (BootstrapBuilder.empty
+      |>.withObject toCn (.cnode toCnode)
+      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩ })
+      |>.withObject toEp (.endpoint {})
+      |>.withObject toClient.toObjId (.tcb client)
+      |>.withObject toServer.toObjId (.tcb (toTcb 1127 30 false))
+      |>.withObject toReply.toObjId (.reply { replyId := toReply })
+      |>.withObject toScObj (.schedContext sc)
+      |>.build)
+  enqueueAllOnCore base c0 [(toClient, ⟨40⟩), (toServer, ⟨30⟩)]
+
+/-- The server waits on the endpoint with its reply object, and the client runs. -/
+private def toRunning (timeoutHandler : Bool) : SystemState :=
+  let st := SeLe4n.Testing.withCurrentOnCore (toBase timeoutHandler) c0 toServer
+  match SeLe4n.Testing.receiveOnCore toEp toServer (some toReply) c0 st with
+  | (s, _) => SeLe4n.Testing.withCurrentOnCore
+      { s with scheduler := s.scheduler.clearReschedulePendingOnCore c0 } c0 toClient
+
+/-- The timer step on core 0, `n` times. -/
+private def toTicks : Nat → SystemState → SystemState
+  | 0, st => st
+  | n + 1, st => toTicks n (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+
+/-- Ticks until the client stops being core 0's current thread (at most 10). -/
+private def toTickUntilOff : Nat → SystemState → SystemState
+  | 0, st => st
+  | n + 1, st =>
+      if st.scheduler.currentOnCore c0 == some toClient then
+        toTickUntilOff n (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+      else st
+
+private def toScOf (st : SystemState) : Option SchedContext := st.getSchedContext? toSc
+
+private def toFaulted (st : SystemState) : Bool :=
+  (st.getTcb? toClient).any (·.faultKind == 5)
+
+private def toStrandFree (st : SystemState) : Bool :=
+  (SeLe4n.Testing.releaseNoRefillStrandedChecks [toScObj] st).all (·.2)
+
+/-- The state the tick's timeout fault leaves, which the checks below start from. -/
+private def toAfterFault : SystemState := toTickUntilOff 10 (toRunning true)
+
+private def runTimeoutDeliveryChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: delivery, no donation, release queue ---"
+  let st0 := toRunning true
+  assertBool "setup: the client runs on core 0, the server waits on the endpoint"
+    (st0.scheduler.currentOnCore c0 == some toClient &&
+      ipcStateOf st0 toServer == some (.blockedOnReceive toEp))
+  let st := toAfterFault
+  assertBool "the tick that uses up the budget blocks the client on its timeout handler"
+    (toFaulted st && !dispatchableOn st toClient c0)
+  assertBool "the server is woken with the fault and runs"
+    (st.scheduler.currentOnCore c0 == some toServer)
+  match deliveredMessageOf st toServer with
+  | none => assertBool "the server holds the timeout fault message" false
+  | some m =>
+      assertBool "the message is seL4's Timeout fault: label 5, two words, the context's badge"
+        (m.label == FaultLabel.timeout && m.registers.size == 2 &&
+          m.registers[0]?.map (·.word) == some toBadge)
+      assertBool "…and the consumed time, which the delivery resets"
+        (m.registers[1]?.any (·.word > 0) && (toScOf st).any (·.consumed == 0))
+  -- (4) seL4's handleTimeout sends with canDonate = false.
+  assertBool "no donation: the context stays bound to the client, the server holds none"
+    ((toScOf st).any (·.boundThread == some toClient) &&
+      (st.getTcb? toServer).any (·.schedContextBinding == .unbound))
+  assertBool "the used-up context waits on core 0's release queue"
+    (st.releaseQueuedOn c0 toSc && toStrandFree st)
+  -- (5) No timeout handler: no fault is ever due, and the used-up context is
+  -- postponed on the release queue exactly as before.
+  let stN := toRunning false
+  let stNO := toTickUntilOff 10 stN
+  assertBool "no timeout handler: no tick finds a fault due"
+    ((List.range 10).all fun k =>
+      timeoutFaultDueOnCore harnessLabelingContext (toTicks k stN) c0 == none)
+  assertBool "no timeout handler: the client is postponed, not faulted"
+    (!toFaulted stNO && (stNO.getTcb? toClient).any (·.ipcState == .ready) &&
+      stNO.releaseQueuedOn c0 toSc)
+
+/-- Ticks from `st` until the client's context has left every release queue (at
+most `n`), answering the state and whether the client stayed off core 0 the
+whole time. -/
+private def toTickUntilReleased : Nat → SystemState → SystemState × Bool
+  | 0, st => (st, true)
+  | n + 1, st =>
+      if st.releaseQueuedAnywhere toSc then
+        let st' := (perCoreTimerTickTimeoutStep harnessLabelingContext st 0).1
+        let (s, ok) := toTickUntilReleased n st'
+        (s, ok && !dispatchableOn st' toClient c0)
+      else (st, true)
+
+/-- The server answers the timeout fault through its reply object, label 0
+and no words: seL4's `TimeoutReply` that restarts the thread. -/
+private def toReplyRestart (st : SystemState) : SystemState × Bool :=
+  match faultReplyArm toServer toClient { length := 0, extraCaps := 0, label := 0 } #[] c0 st with
+  | (s, .ok _) => (s, true)
+  | (s, .error _) => (s, false)
+
+private def toBudgetLeft (st : SystemState) : Bool :=
+  (toScOf st).any (·.budgetRemaining.word > 0)
+
+private def toVSc : SeLe4n.ValidObjId := ⟨toScObj, by decide⟩
+
+private def runTimeoutRefillChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: the refill while the handler holds the thread ---"
+  -- (3) The refill comes due while the server holds the client: release
+  -- processing takes the context off the queue and neither wakes nor queues
+  -- the blocked client; the later reply runs it at once.
+  let (stR, never) := toTickUntilReleased 30 toAfterFault
+  assertBool "the drain refills the context and takes it off the release queue"
+    (!stR.releaseQueuedAnywhere toSc && toBudgetLeft stR)
+  assertBool "…without waking or queueing the blocked client"
+    (never && toFaulted stR && !dispatchableOn stR toClient c0)
+  let (stA, okA) := toReplyRestart stR
+  assertBool "the reply restarts the client at once: queued, budget ready, core 0 flagged"
+    (okA && dispatchableOn stA toClient c0 && !toFaulted stA && toBudgetLeft stA &&
+      stA.scheduler.reschedulePendingOnCore c0)
+  -- The reply before the refill: the client waits for the refill, which no
+  -- program can tell from seL4's postpone at the reply, and runs the moment it
+  -- lands.
+  let (stE, okE) := toReplyRestart toAfterFault
+  assertBool "a reply before the refill leaves the client unable to run"
+    (okE && !toFaulted stE && stE.scheduler.currentOnCore c0 != some toClient &&
+      stE.releaseQueuedAnywhere toSc)
+  let (stE2, _) := toTickUntilReleased 30 stE
+  let stE3 := (perCoreTimerTickTimeoutStep harnessLabelingContext stE2 0).1
+  assertBool "…and the tick that drains its refill runs it"
+    (stE2.scheduler.currentOnCore c0 == some toClient ||
+      stE3.scheduler.currentOnCore c0 == some toClient)
+
+private def runTimeoutConfigureChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: configure while the context waits ---"
+  -- (1) SchedControl_Configure on the used-up context while it is on the
+  -- release queue: it leaves the queue with fresh refills, and the reply runs
+  -- the client at once.
+  match SchedContextOps.schedControlConfigure c0 toVSc 4 8 0 toBadge 0 toAfterFault with
+  | .error e => assertBool s!"configure through core 0: {repr e}" false
+  | .ok ((), st1) =>
+      assertBool "configure takes the context off the release queue with a ready refill"
+        (!st1.releaseQueuedAnywhere toSc && toBudgetLeft st1 && toFaulted st1 &&
+          !dispatchableOn st1 toClient c0)
+      let (st2, ok) := toReplyRestart st1
+      assertBool "the reply then runs the client at once"
+        (ok && dispatchableOn st2 toClient c0 && st2.scheduler.reschedulePendingOnCore c0)
+  -- …with the context moved to another core: core 1's control moves the client
+  -- there, and the reply queues it on core 1.
+  match SchedContextOps.schedControlConfigure c1 toVSc 4 8 0 toBadge 0 toAfterFault with
+  | .error e => assertBool s!"configure through core 1: {repr e}" false
+  | .ok ((), st1) =>
+      assertBool "configure through core 1 moves the client and frees the context"
+        (!st1.releaseQueuedAnywhere toSc && toBudgetLeft st1 && toFaulted st1 &&
+          determineTargetCore st1 toClient == c1)
+      let (st2, ok) := toReplyRestart st1
+      assertBool "the reply queues the client on core 1 at once"
+        (ok && dispatchableOn st2 toClient c1 && !dispatchableOn st2 toClient c0)
+
+/-- The reply object is gone, or names no caller. -/
+private def toReplyUnlinked (st : SystemState) : Bool :=
+  match st.getObject? toReply.toObjId with
+  | some (.reply r) => r.callerCode == 0
+  | some _ => false
+  | none => true
+
+/-- No thread waits on the endpoint. -/
+private def toEpWaitersEmpty (st : SystemState) : Bool :=
+  match st.getObject? toEp with
+  | some (.endpoint ep) => ep.waitHeadCode == 0
+  | _ => false
+
+private def runTimeoutQueuedContextChecks : IO Unit := do
+  IO.println "--- §10 timeout faults: the queued context's other operations ---"
+  let st := toAfterFault
+  let sane (s : SystemState) : Bool := toStrandFree s && !dispatchableOn s toClient c0
+  -- (2) Unbind, Consumed and YieldTo on the queued context.
+  match SchedContextOps.schedContextUnbindOnCore toVSc c0 st with
+  | .error e => assertBool s!"unbind: {repr e}" false
+  | .ok (s, _) =>
+      assertBool "unbind frees the queued context and leaves the client stopped"
+        (sane s && (toScOf s).any (·.boundThread == none) &&
+          (s.getTcb? toClient).any (·.schedContextBinding == .unbound))
+  match schedContextConsumedOnCore toSc c0 st with
+  | .error e => assertBool s!"consumed: {repr e}" false
+  | .ok s =>
+      assertBool "consumed reads the context and leaves it queued"
+        (sane s && s.releaseQueuedOn c0 toSc)
+  let sY := match SchedContextOps.schedContextYieldToOnCore toSc c0 st with
+    | .ok s => s
+    | .error _ => st
+  assertBool "yieldTo to the stopped client runs nothing and leaves the context queued"
+    (sane sY && sY.releaseQueuedOn c0 toSc && sY.scheduler.currentOnCore c0 == some toServer)
+  -- Deleting the thread, the context or the reply object.
+  let del (slot : Nat) : Except KernelError SystemState :=
+    match cspaceDeleteSlotFinalising c0 { cnode := toCn, slot := SeLe4n.Slot.ofNat slot } st with
+    | .ok ((), s) => .ok s
+    | .error e => .error e
+  match del 1 with
+  | .error e => assertBool s!"delete the client: {repr e}" false
+  | .ok s =>
+      -- The fixture's objects come from no untyped, so the final delete
+      -- finalises the thread without retiring its cells.
+      assertBool "deleting the client finalises it and unbinds its queued context"
+        (toStrandFree s && (toScOf s).any (·.boundThread == none) &&
+          !s.releaseQueuedAnywhere toSc && !dispatchableOn s toClient c0)
+  match del 2 with
+  | .error e => assertBool s!"delete the context: {repr e}" false
+  | .ok s =>
+      assertBool "deleting the queued context takes it off the release queue"
+        ((toScOf s).isNone && s.scheduler.releaseHeadOnCore c0 != toScObj.word &&
+          !dispatchableOn s toClient c0)
+  match del 3 with
+  | .error e => assertBool s!"delete the reply object: {repr e}" false
+  | .ok s =>
+      -- seL4's `reply_remove` then `reply_unlink`: the caller `Inactive`.
+      assertBool "deleting the reply object leaves the client Inactive, its fault cleared"
+        (sane s && threadStateOf s toClient == some .Inactive &&
+          pendingFaultOf s toClient == none && ipcStateOf s toClient == some .ready &&
+          (s.getTcb? toClient).any (·.replyObject.isNone))
+      assertBool "…and no reply link or queue names it"
+        (toReplyUnlinked s && !(s.getTcb? toServer).any (·.pendingReceiveReply.isSome) &&
+          toEpWaitersEmpty s)
+      -- seL4's `restart`: the client resumes, and runs once its refill lands.
+      match SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore s ⟨toClient, by decide⟩ c0 with
+      | .error e => assertBool s!"resume after the reply's deletion: {repr e}" false
+      | .ok (sR, _) =>
+          assertBool "resuming the stopped client restarts it, waiting on its queued refill"
+            (threadStateOf sR toClient == some .Restart && toStrandFree sR &&
+              sR.releaseQueuedAnywhere toSc && !dispatchableOn sR toClient c0)
+          let (sR2, _) := toTickUntilReleased 30 sR
+          assertBool "…and its refill makes it runnable"
+            (dispatchableOn sR2 toClient c0 ||
+              dispatchableOn (perCoreTimerTickTimeoutStep harnessLabelingContext sR2 0).1
+                toClient c0)
+
+/-- The client's Call on the endpoint the server waits on: it lends the server
+its context (seL4-MCS donation on Call). -/
+private def toCallDecoded : SyscallDecodeResult :=
+  { capAddr := SeLe4n.CPtr.ofNat 0,
+    msgInfo := { length := 0, extraCaps := 0, label := 0 },
+    operation := .call, msgRegs := #[] }
+
+private def runReplyDeletionLentChecks : IO Unit := do
+  IO.println "--- §10 reply deletion: the lent context back first, then the caller Inactive ---"
+  match dispatchSyscallAsCurrent toCallDecoded toClient c0 (toRunning true) with
+  | .error e => assertBool s!"the client's Call: {repr e}" false
+  | .ok ((), st) =>
+      assertBool "setup: the Call lends the client's context to the server"
+        ((toScOf st).any (·.boundThread == some toServer) &&
+          ipcStateOf st toClient == some (.blockedOnReply toEp))
+      match cspaceDeleteSlotFinalising c0 { cnode := toCn, slot := SeLe4n.Slot.ofNat 3 } st with
+      | .error e => assertBool s!"delete the reply object: {repr e}" false
+      | .ok ((), s) =>
+          assertBool "deleting the reply object returns the lent context to the client"
+            ((toScOf s).any (·.boundThread == some toClient) &&
+              (s.getTcb? toClient).any (·.schedContextBinding == .bound toSc) &&
+              (s.getTcb? toServer).any (·.schedContextBinding == .unbound))
+          assertBool "…and leaves the client Inactive, linked to nothing"
+            (threadStateOf s toClient == some .Inactive && ipcStateOf s toClient == some .ready &&
+              (s.getTcb? toClient).any (·.replyObject.isNone) && toReplyUnlinked s &&
+              !dispatchableOn s toClient c0 && toStrandFree s)
+          match SeLe4n.Kernel.Lifecycle.Suspend.restartThreadOnCore s ⟨toClient, by decide⟩ c0 with
+          | .error e => assertBool s!"resume after the reply's deletion: {repr e}" false
+          | .ok (sR, _) =>
+              assertBool "resuming it queues it at once on its own context"
+                (threadStateOf sR toClient == some .Restart && dispatchableOn sR toClient c0)
+
 def runFaultHandlingChecks : IO Unit := do
   IO.println "WS-RR RR4.26 — Fault handling suite (fault IPC, resume, restart, progress)"
   IO.println "===================================="
@@ -2939,12 +3387,18 @@ def runFaultHandlingChecks : IO Unit := do
   runAbandonPlacementChecks
   runCancelledFaultChecks
   runRegisterFlowChecks
+  runObjectReadFlowChecks
   runCancelAllFaultedWaiterChecks
   runReplySeamChecks
   runReplyRecvFaultAnswerChecks
   runReplyRecvBoundSignalChecks
   runFaultDonationChecks
   runProgressChecks
+  runTimeoutDeliveryChecks
+  runTimeoutRefillChecks
+  runTimeoutConfigureChecks
+  runTimeoutQueuedContextChecks
+  runReplyDeletionLentChecks
   runTraceFixtureCheck
   IO.println "===================================="
 

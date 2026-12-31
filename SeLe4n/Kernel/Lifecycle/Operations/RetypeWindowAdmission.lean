@@ -116,6 +116,24 @@ theorem windowObjId_admissible {st : SystemState} {U : SeLe4n.ObjId}
     simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, e]
   omega
 
+/-- WS-UC UC10 (decision D1): **a record table place is written only while its
+id is created, and an id is drawn again only once its object is gone.**  A
+frame's or a child untyped's record is built in the place the record table
+keeps for its id (`buildObjectRecord`), by the carve that creates the id, which
+a window draws as `windowObjId`.  On a store whose bookkeeping agrees, every id
+a window can draw names no object (`windowObjId_admissible`), and so does every
+id the pools hold free (`idPoolsFresh`): an id returns to its pool only with its
+object erased, so no store slot names the record its place last held when the
+place is begun again.  That the record's cells were freed is the Lean runtime's
+reference count, and the HAL's per-place live bits halt on the run where they
+were not (`record_table::RecordFault::LivePlace`). -/
+theorem windowObjId_recordPlace_fresh {st : SystemState} (hB : st.bookkeepingAgrees) :
+    (∀ (U : SeLe4n.ObjId) (m : Nat), m < drawableObjIds st.idPools U →
+      st.objects[windowObjId st.idPools U m]? = none) ∧
+    (∀ (k : Nat) (p : ObjIdPool), st.idPools[k]? = some p → ∀ x ∈ p.free.toList,
+      st.objects[x]? = none) :=
+  ⟨fun _ _ h => (windowObjId_admissible hB h).1, hB.poolsFresh⟩
+
 -- ============================================================================
 -- What a carve's writes keep of the tables and the machine's bounds
 -- ============================================================================

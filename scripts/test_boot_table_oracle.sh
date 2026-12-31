@@ -110,6 +110,13 @@ elf_layout() {
         echo "boot-table oracle: FAIL — $elf lacks a layout symbol" >&2
         return 1
     fi
+    # The Lean-linked image holds no secondary stacks (its cores' stacks are
+    # in the per-core range the boot sets up) and builds its tables from the
+    # Lean specification alone: there is no Rust builder to compare.
+    if [ "$b" = "$(sym __smp_secondary_stack_top)" ]; then
+        echo "boot-table oracle: $elf holds no secondary stacks (the Lean-linked image); skipped" >&2
+        return 0
+    fi
     tb="$(awk '$3 ~ /BOOT_TABLES/ { print "0x" $1; exit }' <<< "$syms")"
     printf 'layout %s %s %s %s %s %s\n' "$(hex "$s")" "$(hex "$te")" "$(hex "$re")" "$(hex "$g")" "$(hex "$b")" "$(hex "${tb:-$s}")"
 }
@@ -136,10 +143,15 @@ for board in rpi5 qemu_virt; do
         grep -v '^agree' "$work/$board.verdict" | head -40
         exit 1
     fi
-    total=$((total + $(grep -c '^agree' "$work/$board.verdict")))
+    total=$((total + $(grep -c '^agree  layout' "$work/$board.verdict")))
+    grep -q '^agree  timer lines' "$work/$board.verdict" || {
+        echo "boot-table oracle: FAIL on $board — the timer lines were not compared"
+        exit 1
+    }
 done
 
-# The planted runs: one word altered, one word dropped, an unended layout.
+# The planted runs: one word altered, one word dropped, an unended layout, a
+# wrong timer line.
 # Each MUST fail.
 first_word="$(grep -m1 -n '^word ' "$work/rpi5.rust" | cut -d: -f1)"
 awk -v n="$first_word" 'NR == n { $4 = $4 "0" } { print }' \
@@ -149,7 +161,11 @@ sed "${first_word}d" "$work/rpi5.rust" > "$work/planted-dropped"
 # layout follows an incorrect one that was never compared.
 first_end="$(grep -m1 -n '^end ' "$work/planted-altered" | cut -d: -f1)"
 sed "${first_end}d" "$work/planted-altered" > "$work/planted-unended"
-for planted in planted-altered planted-dropped planted-unended; do
+# WS-VZ VZ1.6: the HAL's timer line at EL2 swapped for the EL1 one.
+sed 's/^timer 2 26$/timer 2 30/' "$work/rpi5.rust" > "$work/planted-timer"
+cmp -s "$work/rpi5.rust" "$work/planted-timer" && {
+    echo "boot-table oracle: FAIL — the planted timer line changed nothing"; exit 1; }
+for planted in planted-altered planted-dropped planted-unended planted-timer; do
     if "$LEAN_ORACLE" < "$work/$planted" > /dev/null; then
         echo "boot-table oracle: FAIL — the $planted output compared equal;"
         echo "boot-table oracle:        the harness is not comparing the two builders."
@@ -158,4 +174,6 @@ for planted in planted-altered planted-dropped planted-unended; do
 done
 
 echo "boot-table oracle: PASS — $total layouts agree word for word across both boards;"
-echo "boot-table oracle:        an altered word, a dropped word and an unended layout were all caught"
+echo "boot-table oracle:        and the HAL's timer line agrees at every level field;"
+echo "boot-table oracle:        an altered word, a dropped word, an unended layout and a"
+echo "boot-table oracle:        wrong timer line were all caught"

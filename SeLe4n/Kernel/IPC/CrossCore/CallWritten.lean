@@ -690,8 +690,7 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
     (hC : lookupTcb st caller = some ct) (hRp : st.getReply? rid = some rp)
     (hFree : rp.isFree = true) (hRidR : rid.isReserved = false) {Z : SystemState}
     (hZ : handoffReadsKept Z (storeCallRendezvous st endpointId caller r rid msg core)) :
-    rendezvousDequeuedCall Z caller = true ∧
-    receiveRendezvousDonationRefusal? Z r caller = linkedDonationRefusal? st caller r rid := by
+    rendezvousCallDonationRefusal? Z r caller = linkedDonationRefusal? st caller r rid := by
   have kAll := (agreeUnder_callDonationView_of_handoff hZ).trans
     (storeCallRendezvous_callDonationView st endpointId caller r rid msg core)
   have hCR := isReserved_of_lookupTcb hC
@@ -742,16 +741,13 @@ theorem storeCallRendezvous_donationRefusal_of_kept (st : SystemState) (endpoint
   | some tS =>
   rw [hS] at eS
   simp only [Option.map_some, Option.some.injEq, tcbHandoffReads, Prod.mk.injEq] at eS
-  obtain ⟨eI, eB, eR⟩ := eS
+  obtain ⟨-, eB, eR, -⟩ := eS
   obtain ⟨-, hPv, hNx⟩ := (Reply.isFree_iff rp).mp hFree
   have hC0 : caller ≠ ⟨0⟩ := fun e => by
     subst e; simp [SeLe4n.ThreadId.isReserved] at hCR
   have hR0 : (some rid : Option SeLe4n.ReplyId) ≠ some ⟨0⟩ := fun e => by
     obtain rfl := Option.some.inj e; exact absurd hRidR (by decide)
-  have hI : tS.ipcState = .blockedOnReply endpointId := by
-    rw [eI]; simp [callCallerTcb]
-  refine ⟨by unfold rendezvousDequeuedCall; rw [hS]; dsimp only; rw [hI], ?_⟩
-  refine receiveRendezvousDonationRefusal?_of_linked hS hC ⟨endpointId, hI⟩ ?_ ?_
+  refine rendezvousCallDonationRefusal?_of_linked hS hC ?_ ?_
     (fun _ h => agreeUnder_callDonationView.lookupTcb kAll h)
     (agreeUnder_scView.getSchedContext? (agreeUnder_scView_of_callDonationView kAll))
     ((kF.getReply? rid).trans hRp6)
@@ -768,9 +764,7 @@ theorem storeCallRendezvous_donationRefusal (st : SystemState) (endpointId : SeL
     (msg : IpcMessage) (core : Concurrency.CoreId) {ct : TCB} {rp : Reply}
     (hC : lookupTcb st caller = some ct) (hRp : st.getReply? rid = some rp)
     (hFree : rp.isFree = true) (hRidR : rid.isReserved = false) :
-    rendezvousDequeuedCall (storeCallRendezvous st endpointId caller r rid msg core)
-        caller = true ∧
-    receiveRendezvousDonationRefusal?
+    rendezvousCallDonationRefusal?
         (storeCallRendezvous st endpointId caller r rid msg core) r caller =
       linkedDonationRefusal? st caller r rid :=
   storeCallRendezvous_donationRefusal_of_kept st endpointId caller r rid msg core hC hRp
@@ -936,10 +930,10 @@ theorem endpointCallCrossCoreDispatch_link_refusal {st : SystemState} {endpointI
       ((SeLe4n.ThreadId.toValid?_isSome_iff caller).mpr hCR)
     obtain ⟨rv, hrv⟩ := Option.isSome_iff_exists.mp
       ((SeLe4n.ThreadId.toValid?_isSome_iff r).mpr hRR)
-    obtain ⟨hCall, hRef⟩ := storeCallRendezvous_donationRefusal st endpointId caller r
+    have hRef := storeCallRendezvous_donationRefusal st endpointId caller r
       rid (sendPayloadMessage st caller payload) core hCt hRp hFree hRidR
-    unfold receiveRendezvousDonationRefusal? at hRef
-    rw [ite_eq_left hCall, hcv, hrv] at hRef
+    unfold rendezvousCallDonationRefusal? at hRef
+    rw [hcv, hrv] at hRef
     dsimp only at hRef
     simp only [Except.map, hE, hH, hLk, ↓reduceIte, hcv, hrv]
     have hA := applyCallDonationOnCore_refusal (storeCallRendezvous st endpointId caller r
@@ -1540,10 +1534,10 @@ theorem endpointCallCrossCoreDispatch_linkCaps_refusal {st : SystemState}
         (receiveTransferCaps_eq_done (sendCapRequest st endpointId caller payload)
           (some endpointId) (receiverCapTarget? st r) (storeCallRendezvous st endpointId caller r
             rid (sendPayloadMessage st caller payload) core))
-    obtain ⟨hCall, hRef⟩ := storeCallRendezvous_donationRefusal_of_kept st endpointId caller r
+    have hRef := storeCallRendezvous_donationRefusal_of_kept st endpointId caller r
       rid (sendPayloadMessage st caller payload) core hCt hRp hFree hRidR hK
-    unfold receiveRendezvousDonationRefusal? at hRef
-    rw [ite_eq_left hCall, hcv, hrv] at hRef
+    unfold rendezvousCallDonationRefusal? at hRef
+    rw [hcv, hrv] at hRef
     dsimp only at hRef
     simp only [hE, hH, hLk, ↓reduceIte, hcv, hrv]
     have hA := applyCallDonationOnCore_refusal (callLinkTransfer st endpointId caller r rid

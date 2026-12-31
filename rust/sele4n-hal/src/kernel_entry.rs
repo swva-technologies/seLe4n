@@ -292,6 +292,44 @@ pub fn release_kernel_entry() {
 /// after it puts it back.
 ///
 /// Only the Lean-linked exerciser image carries it.
+/// **A core's entry counters**, a field of its block: the exercisers'
+/// readings of the kernel's state cell, its entry-site tally and its open
+/// bracket's write count.  Empty outside an exerciser image.
+pub struct CoreState {
+    #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+    state_checked: core::sync::atomic::AtomicU32,
+    #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+    state_shared: core::sync::atomic::AtomicU32,
+    #[cfg(feature = "smp_exercisers")]
+    entered: [core::sync::atomic::AtomicU32; entered_sites::KERNEL_ENTRY_SITE_SLOTS],
+    #[cfg(feature = "smp_exercisers")]
+    ledger_open: core::sync::atomic::AtomicU32,
+}
+
+impl CoreState {
+    /// Every counter zero.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+            state_checked: core::sync::atomic::AtomicU32::new(0),
+            #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+            state_shared: core::sync::atomic::AtomicU32::new(0),
+            #[cfg(feature = "smp_exercisers")]
+            entered: [const { core::sync::atomic::AtomicU32::new(0) };
+                entered_sites::KERNEL_ENTRY_SITE_SLOTS],
+            #[cfg(feature = "smp_exercisers")]
+            ledger_open: core::sync::atomic::AtomicU32::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
 pub mod state_exclusive {
     use core::sync::atomic::{AtomicU32, Ordering};
@@ -304,11 +342,12 @@ pub mod state_exclusive {
         static lp_seLe4n_SeLe4n_Platform_FFI_kernelStateRef: Obj;
     }
 
-    /// The cores counted: every core the heap counts.
-    pub const CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
-
-    static CHECKED: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
-    static SHARED: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
+    /// Every core's readings of the cell.
+    static CHECKED: crate::core_block::PerCore<AtomicU32> =
+        crate::core_block::PerCore::new(|b| &b.kernel_entry.state_checked);
+    /// Every core's readings that found the cell shared or empty.
+    static SHARED: crate::core_block::PerCore<AtomicU32> =
+        crate::core_block::PerCore::new(|b| &b.kernel_entry.state_shared);
 
     /// Read the cell on `core`, inside the kernel-entry lock: count one
     /// reading, and one more if the value is a heap object with any count
@@ -351,18 +390,17 @@ pub mod state_exclusive {
 /// be entered by a measured reading.  Only the exerciser image carries it.
 #[cfg(feature = "smp_exercisers")]
 pub mod entered_sites {
+    use crate::core_block::CoreTable;
     use core::sync::atomic::{AtomicU32, Ordering};
 
     include!(env!("SELE4N_KERNEL_ENTRY_SITES"));
 
-    /// The cores tallied: every core the heap counts.
-    pub const CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
-
     /// The slot counting an entry from a caller the table does not list.
     pub const UNLISTED: usize = KERNEL_ENTRY_SITE_SLOTS - 1;
 
-    static TALLY: [[AtomicU32; KERNEL_ENTRY_SITE_SLOTS]; CORES] =
-        [const { [const { AtomicU32::new(0) }; KERNEL_ENTRY_SITE_SLOTS] }; CORES];
+    /// Every core's tally, a field of its block.
+    static TALLY: crate::core_block::PerCore<[AtomicU32; KERNEL_ENTRY_SITE_SLOTS]> =
+        crate::core_block::PerCore::new(|b| &b.kernel_entry.entered);
 
     /// The table slot of a bracket call at `caller`, or [`UNLISTED`].  The
     /// compiler names a workspace member's file relative to the workspace, so
@@ -442,7 +480,8 @@ pub enum LedgerEntry {
     UnknownSyscall,
     /// `interruptEntry`: at most one (`interruptBracket_ledger`).
     Interrupt,
-    /// `perCoreTimerTickEntry`: none (`timerTickBracket_ledger`).
+    /// `perCoreTimerTickEntry`: at most one timeout-fault delivery's
+    /// `maxExtraCaps + maxOverflowSlots` (`timerTickTimeoutBracket_ledger`).
     TimerTick,
     /// `perCoreRescheduleEntry` and `secondaryKernelMain`: none
     /// (`rescheduleBracket_ledger`).
@@ -507,15 +546,14 @@ pub mod ledger_high_water {
     use super::LedgerEntry;
     use core::sync::atomic::{AtomicU32, Ordering};
 
-    const CORES: usize = crate::smp::MAX_SECONDARY_CORES + 1;
-
     /// Writes performed on each core inside its open bracket.  Each slot has
     /// one writer, its own core, inside the kernel-entry lock.
-    static OPEN: [AtomicU32; CORES] = [const { AtomicU32::new(0) }; CORES];
+    static OPEN: crate::core_block::PerCore<AtomicU32> =
+        crate::core_block::PerCore::new(|b| &b.kernel_entry.ledger_open);
 
     /// The highest count each entry kind's commit has reached.
-    static HIGH: [AtomicU32; LedgerEntry::ALL.len()] =
-        [const { AtomicU32::new(0) }; LedgerEntry::ALL.len()];
+    static HIGH: [AtomicU32; LedgerEntry::ALL.as_slice().len()] =
+        [const { AtomicU32::new(0) }; LedgerEntry::ALL.as_slice().len()];
 
     /// `f`, counting the physical writes it performs on `core` and keeping
     /// `entry`'s highest count.  Run inside the bracket, so the count is one

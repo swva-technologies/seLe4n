@@ -83,14 +83,14 @@ theorem replyStashValid_answer (Z : SystemState) (rid : Option SeLe4n.ReplyId) :
   · rfl
   · simp only [getReply?_answer, replyStashedAt_answer]
 
-theorem rendezvousDequeuedCall_answer (Z : SystemState) (t : SeLe4n.ThreadId) :
+/-- The answer's slot write leaves the guard of every other thread alone (the
+answer may rewrite its own thread's fault kind, which the guard reads, WS-SX
+SX69.1). -/
+theorem rendezvousDequeuedCall_answer (Z : SystemState) (t : SeLe4n.ThreadId) (hrt : r ≠ t) :
     rendezvousDequeuedCall (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) t =
       rendezvousDequeuedCall Z t := by
   unfold rendezvousDequeuedCall
-  rw [lookupTcb_answer]
-  by_cases h : r = t
-  · rw [ite_eq_left h]; cases lookupTcb Z t <;> rfl
-  · rw [ite_eq_right h]
+  rw [lookupTcb_answer, ite_eq_right hrt]
 
 theorem receiveRendezvousSender?_answer (Z : SystemState) (k : SeLe4n.ObjId) :
     receiveRendezvousSender? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) k =

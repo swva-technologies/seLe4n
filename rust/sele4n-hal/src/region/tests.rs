@@ -82,7 +82,13 @@ fn a_range_is_aligned_and_at_least_a_granule() {
     assert!(Range::new(0x1000, 13).is_none());
     assert!(Range::new(usize::MAX & !511, 9).is_none(), "the end wraps");
     assert_eq!(header_bytes(9), 40, "24 + 512 / 32");
+    assert_eq!(
+        header_bytes(11),
+        88,
+        "24 + 2048 / 32: a thread's range, which its 1,960 bytes fill"
+    );
     assert_eq!(header_bytes(12), 152, "24 + 4096 / 32");
+    assert_eq!(header_bytes(14), 536, "24 + 16384 / 32: a table's range");
 }
 
 #[test]
@@ -159,7 +165,7 @@ fn a_cell_is_bumped_sized_by_the_next_start_and_freed_once() {
     let ram = Ram::new(16 * PAGE);
     let region = ram.region();
     let base = ram.base + PAGE;
-    let range = region.begin_range(base, 10).unwrap();
+    let range = region.begin_range(base, 10, 0).unwrap();
     assert_eq!(range, Range::new(base, 10).unwrap());
     assert_eq!(region.live_count(base), Ok(0));
     let first = region.alloc(base, 24).unwrap();
@@ -222,7 +228,7 @@ fn a_bump_may_end_at_the_range_end_and_never_pass_it() {
     let ram = Ram::new(4 * PAGE);
     let region = ram.region();
     let base = ram.base;
-    region.begin_range(base, 9).unwrap();
+    region.begin_range(base, 9, 0).unwrap();
     let room = 512 - header_bytes(9);
     let fault = RegionFault::PastEnd {
         base,
@@ -258,7 +264,7 @@ fn a_zero_over_a_live_count_of_one_halts_and_over_zero_passes() {
     let ram = Ram::new(4 * PAGE);
     let region = ram.region();
     let page = ram.base + PAGE;
-    region.begin_range(page + 1024, 9).unwrap();
+    region.begin_range(page + 1024, 9, 0).unwrap();
     let cell = region.alloc(page + 1024, 32).unwrap();
     let live = RegionFault::LiveRange {
         base: page + 1024,
@@ -285,7 +291,7 @@ fn a_planted_leaked_cell_halts_the_reset_and_the_zero_until_it_is_freed() {
     let ram = Ram::new(16 * PAGE);
     let region = ram.region();
     let base = ram.base + 4 * PAGE;
-    region.begin_range(base, 13).unwrap();
+    region.begin_range(base, 13, 0).unwrap();
     let cells: Vec<_> = (0..5).map(|_| region.alloc(base, 200).unwrap()).collect();
     for &cell in &cells[..4] {
         region.free(cell).unwrap();
@@ -297,17 +303,17 @@ fn a_planted_leaked_cell_halts_the_reset_and_the_zero_until_it_is_freed() {
         live: 1,
     };
     assert_eq!(
-        region.begin_range(base, 13),
+        region.begin_range(base, 13, 0),
         Err(leaked),
         "a reset over the leak"
     );
     assert_eq!(
-        region.begin_range(base + PAGE, 9),
+        region.begin_range(base + PAGE, 9, 0),
         Err(leaked),
         "a smaller carve over it"
     );
     assert_eq!(
-        region.begin_range(ram.base, 15),
+        region.begin_range(ram.base, 15, 0),
         Err(leaked),
         "a larger carve over it"
     );
@@ -324,7 +330,7 @@ fn a_planted_leaked_cell_halts_the_reset_and_the_zero_until_it_is_freed() {
     assert_eq!(region.cell_size(cells[4]), Ok(200));
     region.free(cells[4]).unwrap();
     assert_eq!(
-        region.begin_range(base + PAGE, 9).map(|r| r.base),
+        region.begin_range(base + PAGE, 9, 0).map(|r| r.base),
         Ok(base + PAGE)
     );
     // The dead 8 KiB range is unrecorded whole, not only the granule begun.
@@ -358,12 +364,12 @@ fn the_backstop_query_reads_the_map_not_forged_bytes_in_padding() {
     // A page of mixed sizes, as bump carves leave it: a 512-byte range at +0,
     // padding at +512, a 1 KiB range at +1024 whose cells are all freed,
     // padding at +2048, and a 512-byte range at +3072.
-    let a = region.begin_range(page, 9).unwrap();
+    let a = region.begin_range(page, 9, 0).unwrap();
     region.alloc(a.base, 64).unwrap();
-    let b = region.begin_range(page + 1024, 10).unwrap();
+    let b = region.begin_range(page + 1024, 10, 0).unwrap();
     let dead = region.alloc(b.base, 64).unwrap();
     region.free(dead).unwrap();
-    let c = region.begin_range(page + 3072, 9).unwrap();
+    let c = region.begin_range(page + 3072, 9, 0).unwrap();
     region.alloc(c.base, 16).unwrap();
     region.alloc(c.base, 16).unwrap();
     let mut live = Vec::new();
@@ -389,7 +395,7 @@ fn the_backstop_query_reads_the_map_not_forged_bytes_in_padding() {
     );
     // A carve over forged padding passes: the forged live count is not read.
     assert_eq!(
-        region.begin_range(page + 512, 9),
+        region.begin_range(page + 512, 9, 0),
         Ok(Range::new(page + 512, 9).unwrap())
     );
     assert_eq!(
@@ -398,11 +404,11 @@ fn the_backstop_query_reads_the_map_not_forged_bytes_in_padding() {
         "its header is the begin's own"
     );
     // A carve over the dead 1 KiB range passes and unrecords it whole.
-    assert!(region.begin_range(page + 1536, 9).is_ok());
+    assert!(region.begin_range(page + 1536, 9, 0).is_ok());
     assert_eq!(region.live_count(b.base), Err(RegionFault::NotRegion));
     // A carve meeting a live neighbour's range is refused.
     assert!(matches!(
-        region.begin_range(page + 2048, 11),
+        region.begin_range(page + 2048, 11, 0),
         Err(RegionFault::LiveRange { base, .. }) if base == c.base
     ));
 }
@@ -429,8 +435,11 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
     reservations_are_excluded_and_never_overlap(base, len);
     let counted = lean_heap::kernel_allocations_on(0).unwrap();
     let range = base + 2 * PAGE;
-    let guard = enter_context(range, 10).expect("the range begins");
-    assert_eq!(enter_context(base, 9).err(), Some(RegionFault::ContextBusy));
+    let guard = enter_context(range, 10, 0).expect("the range begins");
+    assert_eq!(
+        enter_context(base, 9, 0).err(),
+        Some(RegionFault::ContextBusy)
+    );
     let cell = lean_heap::kernel_alloc_small(40).unwrap();
     assert_eq!(cell, range + header_bytes(10), "the range's first cell");
     let big = lean_heap::kernel_alloc(100, 8).unwrap();
@@ -486,6 +495,98 @@ pub(crate) fn kernel_entries_route_by_context_and_address() {
         "unrecorded"
     );
     assert_eq!(ram.storage[0].load(Ordering::Relaxed), 0);
+    the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(base + 8 * PAGE);
+}
+
+/// WS-UC UC10: a table's 16 KiB range at `table`, declaring its top page,
+/// with the backstop's every case planted: the header page, a cell page, an
+/// empty page the range did not declare, a part of the declared page, a cell
+/// that would reach the declared page, a zero of that page and the one below
+/// it, the carve's own zero of the declared page (admitted, the range kept,
+/// the owed flag cleared), and a later zero of it, a table's unmap clear
+/// (seL4's `clearMemory`), admitted too.
+/// Called from the routing test, the one test that registers segments.
+fn the_backstop_admits_inside_a_live_range_only_zeros_of_its_declared_page(table: usize) {
+    use crate::lean_heap::{self, KernelHeapError};
+    let declared = 3 * PAGE;
+    let guard = enter_context(table, 14, declared).expect("the table's range begins");
+    let record = lean_heap::kernel_alloc(64, 8).unwrap();
+    assert_eq!(
+        record,
+        table + header_bytes(14),
+        "cells start past the header"
+    );
+    // The table's entries cross into the range's second page.
+    let entries = lean_heap::kernel_alloc(5000, 8).unwrap();
+    assert!(entries + 5000 > table + PAGE);
+    let room = table + declared - (entries + 5000);
+    // A cell may end exactly where the declared page starts, and no further.
+    assert_eq!(
+        lean_heap::kernel_alloc(room + 8, 8),
+        Err(KernelHeapError::Region(RegionFault::OnDeclaredPage {
+            base: table,
+            page: declared,
+            cursor: entries + 5000 - table,
+            size: room + 8,
+        })),
+        "a cell into the declared page"
+    );
+    let last = lean_heap::kernel_alloc(room, 8).unwrap();
+    assert_eq!(last + room, table + declared);
+    drop(guard);
+    let live = RegionFault::LiveRange {
+        base: table,
+        log2: 14,
+        live: 3,
+    };
+    assert_eq!(admit_page_zero(table, PAGE), Err(live), "the header page");
+    assert_eq!(
+        admit_page_zero(table + PAGE, PAGE),
+        Err(live),
+        "a cell page"
+    );
+    assert_eq!(
+        admit_page_zero(table + 2 * PAGE, PAGE),
+        Err(live),
+        "a page the range did not declare"
+    );
+    assert_eq!(
+        admit_page_zero(table + declared, PAGE / 2),
+        Err(live),
+        "part of the declared page"
+    );
+    assert_eq!(
+        admit_page_zero(table + 2 * PAGE, 2 * PAGE),
+        Err(live),
+        "the declared page and the page below it"
+    );
+    assert_eq!(kernel_declared_zero_pending(table), Ok(true));
+    assert_eq!(
+        admit_page_zero(table + declared, PAGE),
+        Ok(()),
+        "the carve's zero"
+    );
+    assert_eq!(kernel_declared_zero_pending(table), Ok(false));
+    assert_eq!(kernel_live_count(table), Ok(3), "the range stays live");
+    assert_eq!(
+        admit_page_zero(table + declared, PAGE),
+        Ok(()),
+        "a table's unmap clear, while it is in use"
+    );
+    assert_eq!(
+        kernel_live_count(table),
+        Ok(3),
+        "the range still stays live"
+    );
+    for cell in [record, entries, last] {
+        assert_eq!(lean_heap::kernel_free(cell), Ok(()));
+    }
+    assert_eq!(
+        admit_page_zero(table, 4 * PAGE),
+        Ok(()),
+        "a dead range retires"
+    );
+    assert_eq!(kernel_live_count(table), Err(RegionFault::NotRegion));
 }
 
 /// A second extent registered as the boot registers one, with its map in a
@@ -542,7 +643,7 @@ fn reservations_are_excluded_and_never_overlap(first: usize, first_len: usize) {
     // The registered map serves the covered RAM's last granule from the
     // reservation's bytes.
     let range = covered + 3 * PAGE - GRANULE;
-    let guard = enter_context(range, 9).expect("the last granule begins");
+    let guard = enter_context(range, 9, 0).expect("the last granule begins");
     drop(guard);
     assert_eq!(kernel_live_count(range), Ok(0));
     // An untyped reset's chunk can start and end anywhere in a page.  One
@@ -553,7 +654,7 @@ fn reservations_are_excluded_and_never_overlap(first: usize, first_len: usize) {
     assert_eq!(admit_page_zero(range - 40, 48), Ok(()));
     assert_eq!(kernel_live_count(range), Err(RegionFault::NotRegion));
     assert_eq!(
-        enter_context(map_base, 9).err(),
+        enter_context(map_base, 9, 0).err(),
         Some(RegionFault::Uncovered)
     );
 }
@@ -656,4 +757,53 @@ fn the_reserved_map_finds_ranges_over_all_covered_ram() {
     assert!(below.iter().all(|&b| b == 0));
     assert_eq!(storage[0].load(Ordering::Relaxed), 9);
     assert_eq!(storage[reserved.storage_len - 1].load(Ordering::Relaxed), 9);
+}
+
+#[test]
+fn a_declared_page_is_a_whole_page_past_the_header_and_inside_the_range() {
+    let ram = Ram::new(16 * PAGE);
+    let region = ram.region();
+    let table = ram.base + 4 * PAGE;
+    for bad in [8, PAGE / 2, 3 * PAGE + 8, 4 * PAGE, 5 * PAGE] {
+        assert_eq!(
+            region.begin_range(table, 14, bad),
+            Err(RegionFault::BadDeclaredPage),
+            "page offset {bad:#x}"
+        );
+        assert_eq!(region.live_count(table), Err(RegionFault::NotRegion));
+    }
+    assert!(!declared_page_fits(12, PAGE), "past a 4 KiB range's end");
+    assert!(!declared_page_fits(9, PAGE));
+    assert!(declared_page_fits(13, PAGE));
+    assert!(declared_page_fits(14, 3 * PAGE));
+    assert!(declared_page_fits(14, 0));
+    region.begin_range(table, 14, 3 * PAGE).unwrap();
+    assert_eq!(region.declared_zero_pending(table), Ok(true));
+    let mut cursor = header_bytes(14);
+    while cursor + 512 <= 3 * PAGE {
+        assert!(region.alloc(table, 512).is_ok());
+        cursor += 512;
+    }
+    assert!(
+        region.alloc(table, 3 * PAGE - cursor).is_ok(),
+        "up to the page"
+    );
+    assert_eq!(
+        region.alloc(table, 8),
+        Err(RegionFault::OnDeclaredPage {
+            base: table,
+            page: 3 * PAGE,
+            cursor: 3 * PAGE,
+            size: 8,
+        })
+    );
+    let undeclared = ram.base + 8 * PAGE;
+    region.begin_range(undeclared, 14, 0).unwrap();
+    assert_eq!(region.declared_zero_pending(undeclared), Ok(false));
+    assert!(
+        region
+            .alloc(undeclared, 4 * PAGE - header_bytes(14))
+            .is_ok(),
+        "no page held back"
+    );
 }

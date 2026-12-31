@@ -371,9 +371,11 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationI
   | .pageGetAddress =>
     match cap.target with
     | .object frameId =>
+      -- The read rule (`objectReadLabelGate`), ahead of every read of the frame.
+      objectReadLabelGate ctx tid frameId (fun st =>
         match Architecture.pageGetAddressOnCore frameId executingCore st with
         | .ok st' => .ok ((), st')
-        | .error e => .error e
+        | .error e => .error e) st
     | _ => .error (.invalidCapability 0)
   -- WS-SX SX77.2: the two object reads, each behind the read of the invoked
   -- object's label rule (the slot query's after its decode).
@@ -503,24 +505,30 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationI
   | .schedContextConsumed =>
     match cap.target with
     | .object scId =>
+      -- The read-and-write rule (`objectReadWriteLabelGate`), ahead of every
+      -- read and write of the context.
+      objectReadWriteLabelGate ctx tid scId (fun st =>
           match validateObjIdArg scId with
           | .error e => .error e
           | .ok vScId =>
               match schedContextConsumedOnCore (SeLe4n.SchedContextId.ofObjId vScId.val)
                   executingCore st with
               | .ok st' => .ok ((), st')
-              | .error e => .error e
+              | .error e => .error e) st
     | _ => .error (.invalidCapability 0)
   | .schedContextYieldTo =>
     match cap.target with
     | .object scId =>
+      -- The read-and-write rule, ahead of every read and write of the context
+      -- and its thread.
+      objectReadWriteLabelGate ctx tid scId (fun st =>
           match validateObjIdArg scId with
           | .error e => .error e
           | .ok vScId =>
               match SchedContextOps.schedContextYieldToOnCore
                   (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore st with
               | .ok st' => .ok ((), st')
-              | .error e => .error e
+              | .error e => .error e) st
     | _ => .error (.invalidCapability 0)
   | .irqHandlerAck =>
     match cap.target with
@@ -1498,6 +1506,9 @@ refusal is read where it is, never rebuilt. -/
   | .schedContextConsumed =>
     match cap.target with
     | .object scObjId =>
+      -- The read-and-write rule (`objectReadWriteLabelGate`), ahead of every
+      -- read and write of the context.
+      if !objectReadWriteLabelAdmits ctx scObjId tid then .error (.flowDenied, st) else
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
@@ -1510,6 +1521,9 @@ refusal is read where it is, never rebuilt. -/
   | .schedContextYieldTo =>
     match cap.target with
     | .object scObjId =>
+      -- The read-and-write rule, ahead of every read and write of the context
+      -- and its thread.
+      if !objectReadWriteLabelAdmits ctx scObjId tid then .error (.flowDenied, st) else
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
@@ -1856,6 +1870,8 @@ refusal is read where it is, never rebuilt. -/
   | .pageGetAddress =>
     match cap.target with
     | .object frameId =>
+      -- The read rule (`objectReadLabelGate`), ahead of every read of the frame.
+      if !objectReadLabelAdmits ctx frameId tid then .error (.flowDenied, st) else
       RefusalCarrying.ofCheckedExact (Architecture.pageGetAddressAdmitted st frameId executingCore)
         (fun st => Architecture.pageGetAddressPerform st frameId executingCore)
         (fun st => Architecture.pageGetAddressRefusal st executingCore) st
@@ -1897,9 +1913,9 @@ refusal is read where it is, never rebuilt. -/
       | .error e => .error (e, st)
       | .ok args =>
         -- The label rule after the decode (`tcbRegistersLabelGate`): the
-        -- target's label flows to the caller's, or the read is refused
-        -- before any check of the threads.
-        if tcbRegistersLabelAdmits ctx ⟨objId.word⟩ tid then
+        -- target's label and the caller's flow both ways, or the read is
+        -- refused before any check of the threads.
+        if tcbReadRegistersLabelAdmits ctx tid ⟨objId.word⟩ then
         match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
         | .error e => .error (e, st)
         | .ok vtid =>
@@ -1942,7 +1958,7 @@ refusal is read where it is, never rebuilt. -/
       resolveCallerCapObjectK tid srcCPtr0 (some .read) st
         (fun _ => copyRegistersArmR xc layout regs tid executingCore objId st)
         (fun _ srcId0 =>
-          if tcbRegistersLabelAdmits ctx ⟨srcId0.word⟩ ⟨objId.word⟩ then
+          if tcbCopyRegistersLabelAdmits ctx tid ⟨srcId0.word⟩ ⟨objId.word⟩ then
             copyRegistersArmR xc layout regs tid executingCore objId st
           else .error (.flowDenied, st))
     | _ => .error (.invalidCapability 0, st)
@@ -2565,30 +2581,42 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
     cases hTgt : cap.target
     case object objId =>
       dsimp only
+      cases hL : objectReadWriteLabelAdmits ctx objId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
         · intro hA
-          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
+            schedContextConsumedOnCore_of_admitted _ _ _ hA]
         · intro hRf
-          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_refused _ _ _ hRf]
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
+            schedContextConsumedOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextYieldTo =>
     cases hTgt : cap.target
     case object objId =>
       dsimp only
+      cases hL : objectReadWriteLabelAdmits ctx objId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
         · intro hA
-          simp only [dispatchInvocationBy, hTgt, hS,
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
             SchedContextOps.schedContextYieldToOnCore_of_admitted _ _ _ hA]
         · intro hRf
-          simp only [dispatchInvocationBy, hTgt, hS,
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
             SchedContextOps.schedContextYieldToOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerAck =>
@@ -2963,12 +2991,17 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
     cases hTgt : cap.target
     case object frameId =>
       dsimp only
+      cases hL : objectReadLabelAdmits ctx frameId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
       · intro hA
-        simp only [dispatchInvocationBy, hTgt,
+        simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
           Architecture.pageGetAddressOnCore_of_admitted _ _ _ hA]
       · intro hRf
-        simp only [dispatchInvocationBy, hTgt,
+        simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
           Architecture.pageGetAddressOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case untypedDescribe =>
@@ -3020,7 +3053,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD]
       | ok args =>
         dsimp only
-        cases hL : tcbRegistersLabelAdmits ctx ⟨objId.word⟩ tid with
+        cases hL : tcbReadRegistersLabelAdmits ctx tid ⟨objId.word⟩ with
         | false =>
           simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD, hL]
         | true =>
@@ -3095,7 +3128,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
       | ok pr0 =>
         obtain ⟨_, srcId0⟩ := pr0
         dsimp only
-        cases hL : tcbRegistersLabelAdmits ctx ⟨srcId0.word⟩ ⟨objId.word⟩ with
+        cases hL : tcbCopyRegistersLabelAdmits ctx tid ⟨srcId0.word⟩ ⟨objId.word⟩ with
         | false =>
           simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hX0,
             hD0, hRs0, hL]

@@ -29,6 +29,7 @@ import SeLe4n.Kernel.IPC.Invariant.SignalDonationFrame
 import SeLe4n.Kernel.IPC.Invariant.ReplySignalFrame
 import SeLe4n.Kernel.IPC.Invariant.ReplyBindingPairFrame
 import SeLe4n.Kernel.ReplyRecvRefusalErrors
+import SeLe4n.Kernel.TimeoutTickBracket
 
 namespace SeLe4n.Kernel
 
@@ -1735,7 +1736,11 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
-    simp only at hDisp
+    try simp only at hDisp
+    -- The read-and-write rule admitted it (`objectReadWriteLabelGate`): the arm
+    -- itself ran.
+    replace hDisp := objectLabelGate_ok hDisp
+    try dsimp only at hDisp
     split at hDisp
     · exact absurd hDisp (by simp)
     · rename_i vScId hV
@@ -2589,13 +2594,13 @@ step alone. -/
 
 /-- **The timer entry's tick, settle and activation are inside its declared
 footprint.** -/
-theorem perCoreTimerTickEntryTail_coversWrites (st : SystemState) (coreId : UInt64)
-    (h : coreId.toNat < Concurrency.numCores) :
+theorem perCoreTimerTickEntryTail_coversWrites (lctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) (h : coreId.toNat < Concurrency.numCores) :
     footprintCoversWrites
       ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
         timerTickOnCoreCompleteLockSet_keys_nodup _⟩
       st (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run st).2 coreId) coreId) := by
+        ((timerTickTimeoutBracket lctx coreId).run st).2 coreId) coreId) := by
   have hTable : (LockKey.objStore, AccessMode.write) ∈
       timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩ := List.mem_cons_self
   have hRun : (LockKey.runQueue ⟨coreId.toNat, h⟩, AccessMode.write) ∈
@@ -2604,7 +2609,7 @@ theorem perCoreTimerTickEntryTail_coversWrites (st : SystemState) (coreId : UInt
   unfold activateThreadAt CoreDispatch.settleResidencyAt
   rw [Concurrency.coreIdOfUInt64?_eq_some coreId h]
   exact footprintCoversWrites_trans _
-    (footprintCoversWrites_trans _ (perCoreTimerTickStepWithClockAdvance_coversWrites st coreId h)
+    (footprintCoversWrites_trans _ (perCoreTimerTickTimeoutStep_coversWrites lctx st coreId h)
       (settleResidencyOnCore_coversWrites _ _ _ hTable hRun))
     (activateThreadOnCore_coversWrites _ _ _ hTable)
 

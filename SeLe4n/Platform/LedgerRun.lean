@@ -44,11 +44,11 @@ noncomputable abbrev drainedInstall (post : SystemState) : SystemState :=
 it: the state read, the ledger handed to the HAL, the state installed. -/
 inductive LedgerCommit : SystemState → Option PhysicalWriteLedger → SystemState → Prop
   /-- `perCoreTimerTickEntry`. -/
-  | timer (coreId : UInt64) (c : Concurrency.CoreId) (frame : Option InFlightContext)
-      (st : SystemState) :
+  | timer (lctx : LabelingContext) (coreId : UInt64) (c : Concurrency.CoreId)
+      (frame : Option InFlightContext) (st : SystemState) :
       LedgerCommit st
-        (some (entryPost ((timerTickBracket coreId).run (saveCapturedTrapFrame st c frame)).2 c).drainedPhysicalWrites)
-        (drainedInstall (entryPost ((timerTickBracket coreId).run (saveCapturedTrapFrame st c frame)).2 c))
+        (some (entryPost ((timerTickTimeoutBracket lctx coreId).run (saveCapturedTrapFrame st c frame)).2 c).drainedPhysicalWrites)
+        (drainedInstall (entryPost ((timerTickTimeoutBracket lctx coreId).run (saveCapturedTrapFrame st c frame)).2 c))
   /-- `perCoreRescheduleEntry`, and `secondaryKernelMain`, which runs the same
   step on a core coming online. -/
   | reschedule (coreId : UInt64) (c : Concurrency.CoreId) (frame : Option InFlightContext)
@@ -163,16 +163,16 @@ theorem LedgerCommit.drained {st st' : SystemState} {w : Option PhysicalWriteLed
     rw [e, List.eq_nil_of_length_eq_zero (Nat.le_zero.mp l), List.append_nil, hD]
 
 /-- **A commit from a drained state hands at most `armWriteBound` writes**:
-the syscall's bound; the fault deliveries hand at most 119, an interrupt one,
-the scheduler entries none. -/
+the syscall's bound; the fault deliveries, the timer's timeout fault among
+them, hand at most 119, an interrupt one, the reschedule entry none. -/
 theorem LedgerCommit.handed_le {st st' : SystemState} {w : PhysicalWriteLedger}
     (h : LedgerCommit st (some w) st') (hD : st.pendingPhysicalWrites = []) :
     w.toList.length ≤ WritesStage.armWriteBound := by
   have hF : maxExtraCaps + IpcBufferRead.maxOverflowSlots ≤ WritesStage.armWriteBound := by
     decide
   cases h with
-  | timer coreId c frame =>
-    rw [WritesStage.timerTickBracket_ledger coreId c frame hD]; exact Nat.zero_le _
+  | timer lctx coreId c frame =>
+    exact Nat.le_trans (WritesStage.timerTickTimeoutBracket_ledger lctx coreId c frame hD) hF
   | reschedule coreId c frame =>
     rw [WritesStage.rescheduleBracket_ledger coreId c frame hD]; exact Nat.zero_le _
   | interrupt coreId intId c frame =>

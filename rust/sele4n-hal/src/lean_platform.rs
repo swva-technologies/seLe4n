@@ -111,7 +111,10 @@ mod backend {
         // SAFETY: `[start, start + PAGES * PAGE_SIZE)` lies inside a buffer that
         // was just leaked, so it is valid for the life of the program and no
         // other code names it.
-        unsafe { Heap::from_arena(start, PAGES * PAGE_SIZE) }.expect("private test heap")
+        let heap = unsafe { Heap::from_arena(start, PAGES * PAGE_SIZE) };
+        let heap = heap.expect("private test heap");
+        // One counter, core 0's, which every allocation of the thread counts in.
+        heap.counting_into(Box::leak(Box::new([crate::lean_heap::CoreState::new()])))
     }
 
     pub fn alloc(size: usize, align: usize) -> Option<usize> {
@@ -129,6 +132,6 @@ mod backend {
     /// Successful allocations in this thread's heap so far, for checks that an
     /// operation allocates nothing (or exactly what it returns).
     pub fn allocations() -> u64 {
-        HEAP.with(|h| h.borrow().stats().allocations())
+        HEAP.with(|h| h.borrow().counts(0).allocations)
     }
 }

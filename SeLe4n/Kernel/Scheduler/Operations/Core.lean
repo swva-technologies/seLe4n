@@ -174,18 +174,9 @@ AK2-L (S-L13..S-L18) — Scheduler LOW-tier documentation batch.
 -- M-04/WS-E6: Time-slice preemption
 -- ============================================================================
 
--- `defaultTimeSlice : Nat := 5` stood here and is **deleted** at `v0.35.103`.
--- It was superseded by the per-instance `SchedulerState.configDefaultTimeSlice`
--- (AC2-C) and retained on a justification that named a consumer which does not
--- exist: *"for use in contexts where no `SchedulerState` is available (e.g.,
--- frozen operations)"*.  A `FrozenSystemState` carries a `FrozenSchedulerState`,
--- so `frozenTimerTick` reads `st.scheduler.configDefaultTimeSlice` like the live
--- tick below, and measurement put the constant's whole-tree reference count at
--- zero.  `frozenDefaultTimeSlice`, which carried the mirror-image false claim
--- (*"retained for backward compatibility in tests that reference this
--- constant"*, referenced by no test), went in the same cut.  A quantum is read
--- from `st.scheduler.configDefaultTimeSlice`; a Tier 3 negative refuses either
--- name coming back.
+-- There is no constant default quantum: a time slice is read from the
+-- per-instance `st.scheduler.configDefaultTimeSlice`, and a Tier 3 negative
+-- refuses a `defaultTimeSlice` constant coming back.
 
 -- ============================================================================
 -- Z4-G: System-level replenishment processing
@@ -1466,7 +1457,7 @@ atomic `scheduleDomainOnCore`.
 
 Returns the post-tick state.  The cross-core `.reschedule` SGIs the tick owes
 are the remote cores whose reschedule flag it raised; the run-loop step reads
-them off the flags (`perCoreTimerTickStep`), as the syscall seam does, and the
+them off the flags (`perCoreTimerTickTimeoutStep`), as the syscall seam does, and the
 runtime ISR (SM5.D.1) fires them after the state write is visible. -/
 def timerTickOnCore (st : SystemState) (c : CoreId) : SystemState :=
   -- SM5.D.4: process core c's due CBS replenishments (+ cross-core wakes).

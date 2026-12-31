@@ -15,7 +15,7 @@
 //! at the first secondary timer tick.
 //!
 //! This module makes the constraint **structural**: a per-core readiness
-//! mask, `false` for every core at boot, consulted by every Rust seam
+//! flag in each core's block, `false` at boot, consulted by every Rust seam
 //! that would call into Lean.  Until a core is marked ready its seams
 //! degrade to their Rust-only halves (the timer ISR records + re-arms,
 //! the reschedule SGI is EOI'd and dropped, the secondary bring-up entry
@@ -65,66 +65,76 @@
 //! that observes `ready` also observes every write the initialization
 //! performed (the Lean runtime structures, the installed kernel state).
 
-use core::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use core::sync::atomic::{AtomicBool, Ordering};
 
-/// Per-core readiness bitmask (bit `n` = core `n`).  `0` at boot: no
-/// core may enter the Lean runtime until its bit is set.
-static LEAN_READY_CORES: AtomicU8 = AtomicU8::new(0);
+use crate::core_block::{CoreTable, PerCore};
+
+/// **A core's readiness**, a field of its block.  Both flags are `false` at
+/// boot: no core may enter the Lean runtime until its `ready` is set.
+pub struct CoreState {
+    /// Set once, `Release`, by [`mark_lean_ready`].
+    ready: AtomicBool,
+    /// The handshake's once-only guard: set when the core's handshake ran.
+    initialised: AtomicBool,
+}
+
+impl CoreState {
+    /// Not ready, no handshake run.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            ready: AtomicBool::new(false),
+            initialised: AtomicBool::new(false),
+        }
+    }
+
+    /// Whether this core is marked ready (`Acquire`, so a set flag carries
+    /// the initialization behind it).
+    #[inline]
+    #[must_use]
+    pub fn is_ready(&self) -> bool {
+        self.ready.load(Ordering::Acquire)
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Every core's readiness.
+pub static LEAN_READY: PerCore<CoreState> = PerCore::new(|b| &b.lean_ready);
 
 /// May `core_id` call into the Lean runtime?
 ///
-/// `false` for out-of-range ids (fail closed — an id the mask cannot
-/// represent is never ready).
+/// `false` for a core with no block (fail closed).
 #[inline]
 pub fn lean_ready(core_id: usize) -> bool {
-    mask_marks(ready_mask(), core_id)
+    LEAN_READY.get(core_id).is_some_and(CoreState::is_ready)
 }
 
-/// The readiness mask as of this read (`Acquire`, so a set bit carries the
-/// initialization behind it).  `smp::core_serves` reads it once per query.
-#[inline]
-pub fn ready_mask() -> u8 {
-    LEAN_READY_CORES.load(Ordering::Acquire)
-}
-
-/// Whether `mask` marks `core_id` ready: the one reading of a bit in the
-/// readiness mask, shared by [`lean_ready`] and `smp::core_serves_in` so the
-/// two cannot decide an out-of-range id differently.
-#[inline]
-#[must_use]
-pub fn mask_marks(mask: u8, core_id: usize) -> bool {
-    core_id < 8 && mask & (1 << core_id) != 0
-}
-
-/// The stride between the `.smp_stacks` slots `boot.S::secondary_entry`
-/// hands a secondary (`__smp_secondary_stack_top - (context_id - 1) * 128
-/// KiB`).  PR #904 (`v0.36.41`): each slot's lowest page is an unmapped guard,
-/// so a secondary's stack is the slot less that page.
-pub const CORE_STACK_BYTES: usize = crate::mmu::SECONDARY_STACK_STRIDE as usize;
+/// The usable bytes of a secondary's stack: its slot's stack part, above the
+/// unmapped guard page (`PerCoreLayout`'s slot, and the HAL-only image's
+/// `.smp_stacks` slot less its guard).
+pub const CORE_STACK_BYTES: usize = crate::core_block::CORE_STACK_BYTES;
 
 /// The stack `core_id` must be running on, as `(lowest, highest)` addresses.
 ///
-/// Core 0 runs on the boot stack `[boot_stack.0, boot_stack.1)`; secondary `c`
-/// on the slot `boot.S` computes, which is the `c`-th 128 KiB region *below*
-/// `secondary_stack_top` above its guard page.  `None` for a core the image has
-/// no stack for.
+/// Core 0 runs on the boot stack `[boot_stack.0, boot_stack.1)`; a secondary
+/// on the stack its block names (`stack_top`, the top the entry stub loaded),
+/// [`CORE_STACK_BYTES`] deep.  `None` for a core with no stack.
 #[must_use]
 pub fn own_stack_extent(
     core_id: usize,
     boot_stack: (usize, usize),
-    secondary_stack_top: usize,
+    block_stack_top: Option<usize>,
 ) -> Option<(usize, usize)> {
-    match core_id {
-        0 => Some(boot_stack),
-        c if c <= crate::smp::MAX_SECONDARY_CORES => {
-            let hi = secondary_stack_top.checked_sub((c - 1) * CORE_STACK_BYTES)?;
-            let lo = hi
-                .checked_sub(CORE_STACK_BYTES)?
-                .checked_add(crate::mmu::STACK_GUARD_SIZE as usize)?;
-            Some((lo, hi))
-        }
-        _ => None,
+    if core_id == 0 {
+        return Some(boot_stack);
     }
+    let hi = block_stack_top.filter(|&top| top != 0)?;
+    Some((hi.checked_sub(CORE_STACK_BYTES)?, hi))
 }
 
 /// What the per-PE handshake reads off the PE it runs on.
@@ -144,7 +154,7 @@ pub struct CorePosture {
 /// Why a PE's per-core runtime handshake was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CoreRuntimeRefused {
-    /// The core id is outside the readiness mask.
+    /// The core id is one with no block.
     OutOfRange,
     /// The handshake for `core` ran on another PE.
     NotTheExecutingCore { core: usize, executing: u64 },
@@ -232,8 +242,9 @@ impl LeanRuntimeReadyOnCore {
 
 /// Run the per-PE handshake for `core_id` and mint its token.
 ///
-/// The checks run in the order the module docs list them.  `guard` is set for
-/// `core_id` before anything past the translation check, so a second
+/// The checks run in the order the module docs list them.  `guards` holds
+/// each core's once-only guard (a core it has no entry for is out of range);
+/// the guard is set for `core_id` before anything past the translation check, so a second
 /// handshake for one core is refused whether the first succeeded or not; the
 /// two checks ahead of it are pure register reads, which is what lets a
 /// refused PE be refused rather than parked on an atomic it cannot complete.
@@ -246,15 +257,15 @@ impl LeanRuntimeReadyOnCore {
 /// handshake stands behind.  [`initialise_core_runtime`] is the caller that
 /// satisfies this on the image.
 pub unsafe fn initialise_core_runtime_with(
-    guard: &AtomicU8,
+    guards: &(impl CoreTable<CoreState> + ?Sized),
     installed: &AtomicBool,
     core_id: usize,
     posture: &CorePosture,
     heap_probe: impl FnOnce() -> bool,
 ) -> Result<LeanRuntimeReadyOnCore, CoreRuntimeRefused> {
-    if core_id >= 8 {
+    let Some(guard) = guards.get(core_id) else {
         return Err(CoreRuntimeRefused::OutOfRange);
-    }
+    };
     if posture.executing_core != core_id as u64 {
         return Err(CoreRuntimeRefused::NotTheExecutingCore {
             core: core_id,
@@ -269,7 +280,7 @@ pub unsafe fn initialise_core_runtime_with(
     if !posture.translation_enabled {
         return Err(CoreRuntimeRefused::TranslationDisabled);
     }
-    if guard.fetch_or(1 << core_id, Ordering::AcqRel) & (1 << core_id) != 0 {
+    if guard.initialised.swap(true, Ordering::AcqRel) {
         return Err(CoreRuntimeRefused::AlreadyInitialised);
     }
     if !installed.load(Ordering::Acquire) {
@@ -295,10 +306,6 @@ pub unsafe fn initialise_core_runtime_with(
 #[cfg(feature = "hw_target")]
 static KERNEL_INSTALLED: AtomicBool = AtomicBool::new(false);
 
-/// The per-core handshake guard: bit `n` set once core `n`'s handshake ran.
-#[cfg(feature = "hw_target")]
-static CORE_RUNTIME_INITIALISED: AtomicU8 = AtomicU8::new(0);
-
 /// Publish that the kernel state is installed.  Called once, by
 /// `lean_entry::enter_lean_kernel`, after `lean_kernel_main` returned and
 /// before the secondaries' release permit exists.
@@ -315,13 +322,13 @@ fn executing_posture(core_id: usize) -> CorePosture {
         extern "C" {
             static __stack_bottom: u8;
             static __stack_top: u8;
-            static __smp_secondary_stack_top: u8;
         }
         let boot_stack = (
             &raw const __stack_bottom as usize,
             &raw const __stack_top as usize,
         );
-        let secondary_top = &raw const __smp_secondary_stack_top as usize;
+        let block_stack_top =
+            crate::core_block::block(core_id).map(|b| b.per_cpu.entry_words().1 as usize);
         let stack_pointer: usize;
         // SAFETY: reads the stack pointer into a register; touches no memory
         // and no flags.
@@ -332,7 +339,7 @@ fn executing_posture(core_id: usize) -> CorePosture {
             executing_core: crate::per_cpu::current_core_id_from_tpidr(),
             translation_enabled: crate::registers::read_sctlr_el1() & 1 != 0,
             stack_pointer,
-            own_stack: own_stack_extent(core_id, boot_stack, secondary_top),
+            own_stack: own_stack_extent(core_id, boot_stack, block_stack_top),
         }
     }
     // A host build with `hw_target` (the clippy lane) never boots; its posture
@@ -365,7 +372,7 @@ pub fn initialise_core_runtime(
     // heap every Lean object lives in.
     unsafe {
         initialise_core_runtime_with(
-            &CORE_RUNTIME_INITIALISED,
+            &LEAN_READY,
             &KERNEL_INSTALLED,
             core_id,
             &posture,
@@ -405,74 +412,82 @@ pub fn become_ready_or_halt(core_id: usize, halt: fn() -> !) {
 /// The token is the promise `mark_lean_ready` used to take as an `unsafe`
 /// contract: the per-PE handshake ran on that core and succeeded (or, in a host
 /// test, the promise is vacuous).  Release ordering publishes the handshake's
-/// writes to every core that acquires the mask.  An out-of-range core — only
+/// writes to every core that acquires the flag.  An out-of-range core — only
 /// reachable through `assume_initialised` — sets nothing.
 #[inline]
 pub fn mark_lean_ready(ready: LeanRuntimeReadyOnCore) {
     let LeanRuntimeReadyOnCore { core } = ready;
-    if core >= 8 {
-        return;
+    if let Some(state) = LEAN_READY.get(core) {
+        state.ready.store(true, Ordering::Release);
     }
-    LEAN_READY_CORES.fetch_or(1 << core, Ordering::Release);
+}
+
+/// Mark `core` ready in a table a test owns.
+#[cfg(test)]
+pub(crate) fn mark_lean_ready_in(table: &[CoreState], core: usize) {
+    table[core].ready.store(true, Ordering::Release);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    // The mask is process-global, so tests use distinct high bits to
-    // stay independent of ordering with each other; bit 0's boot-time
-    // default is asserted first in a dedicated test below (cargo runs
-    // tests in one process, so a test must not clear another's bit).
-
     #[test]
     fn boot_default_no_core_is_ready() {
-        // Cores 4..8 are never marked by any test in this module, so
-        // their boot-time default is observable regardless of test
-        // ordering: not ready.
-        assert!(!lean_ready(4));
-        assert!(!lean_ready(5));
+        // Cores 2 and 3 are never marked by any test in this module, so their
+        // boot-time default is observable regardless of test ordering.
+        assert!(!lean_ready(2));
+        assert!(!lean_ready(3));
     }
 
     #[test]
     fn mark_then_check_roundtrip() {
-        assert!(!lean_ready(6));
         // SAFETY: host-side unit test — no gated seam is compiled to call
         // Lean here (`hw_target` off), so the readiness promise is vacuous.
-        let ready = unsafe { LeanRuntimeReadyOnCore::assume_initialised(6) };
+        let ready = unsafe { LeanRuntimeReadyOnCore::assume_initialised(1) };
         mark_lean_ready(ready);
-        assert!(lean_ready(6));
+        assert!(lean_ready(1));
+        assert!(!lean_ready(2), "marking one core leaves the others");
     }
 
     #[test]
     fn out_of_range_ids_fail_closed() {
+        let past = crate::core_block::core_count();
         // SAFETY: host-side unit test (see above); out-of-range is a no-op.
-        let ready = unsafe { LeanRuntimeReadyOnCore::assume_initialised(99) };
+        let ready = unsafe { LeanRuntimeReadyOnCore::assume_initialised(past) };
         mark_lean_ready(ready); // ignored — nothing to set
-        assert!(!lean_ready(99));
-        assert!(!lean_ready(8));
+        assert!(!lean_ready(past));
         assert!(!lean_ready(usize::MAX));
     }
 
-    #[test]
-    fn marking_one_core_leaves_others_untouched() {
-        // SAFETY: host-side unit test (see above).
-        let ready = unsafe { LeanRuntimeReadyOnCore::assume_initialised(7) };
-        mark_lean_ready(ready);
-        assert!(lean_ready(7));
-        assert!(!lean_ready(5));
-    }
-
     // ---------------------------------------------------------------
-    // WS-BP BP6.1: the per-PE handshake.  Each test owns its guard and
+    // WS-BP BP6.1: the per-PE handshake.  Each test owns its guards and
     // its install flag, so none reads process-global state.
     // ---------------------------------------------------------------
 
     const BOOT_STACK: (usize, usize) = (0x10_0000, 0x11_0000);
     const SECONDARY_TOP: usize = 0x17_0000;
+    const SLOT: usize = 0x2_0000;
+
+    /// The stack top core `core`'s block names, in a layout with four cores.
+    fn stack_top(core: usize) -> Option<usize> {
+        (1..4)
+            .contains(&core)
+            .then(|| SECONDARY_TOP - (core - 1) * SLOT)
+    }
+
+    fn guards() -> [CoreState; 8] {
+        [const { CoreState::new() }; 8]
+    }
+
+    fn untouched(guards: &[CoreState]) -> bool {
+        guards
+            .iter()
+            .all(|g| !g.initialised.load(Ordering::Relaxed))
+    }
 
     fn posture(core: usize) -> CorePosture {
-        let own = own_stack_extent(core, BOOT_STACK, SECONDARY_TOP);
+        let own = own_stack_extent(core, BOOT_STACK, stack_top(core));
         CorePosture {
             executing_core: core as u64,
             translation_enabled: true,
@@ -482,7 +497,7 @@ mod tests {
     }
 
     fn handshake(
-        guard: &AtomicU8,
+        guards: &[CoreState],
         installed: bool,
         core: usize,
         posture: &CorePosture,
@@ -490,128 +505,118 @@ mod tests {
     ) -> Result<LeanRuntimeReadyOnCore, CoreRuntimeRefused> {
         let flag = AtomicBool::new(installed);
         // SAFETY: host-side unit test; the token is inspected, never marked.
-        unsafe { initialise_core_runtime_with(guard, &flag, core, posture, || heap) }
+        unsafe { initialise_core_runtime_with(guards, &flag, core, posture, || heap) }
     }
 
     #[test]
-    fn each_core_owns_the_stack_slot_boot_s_gives_it() {
+    fn each_core_owns_the_stack_its_block_names() {
+        assert_eq!(own_stack_extent(0, BOOT_STACK, None), Some(BOOT_STACK));
         assert_eq!(
-            own_stack_extent(0, BOOT_STACK, SECONDARY_TOP),
-            Some(BOOT_STACK)
+            own_stack_extent(1, BOOT_STACK, stack_top(1)),
+            Some((SECONDARY_TOP - CORE_STACK_BYTES, SECONDARY_TOP))
         );
-        // PR #904: a 128 KiB slot, its lowest page the guard.
-        let guard = crate::mmu::STACK_GUARD_SIZE as usize;
-        assert_eq!(CORE_STACK_BYTES, 0x2_0000);
+        // The usable stack stops above the slot's guard page.
         assert_eq!(
-            own_stack_extent(1, BOOT_STACK, SECONDARY_TOP),
-            Some((SECONDARY_TOP - CORE_STACK_BYTES + guard, SECONDARY_TOP))
+            CORE_STACK_BYTES + crate::mmu::STACK_GUARD_SIZE as usize,
+            SLOT
         );
+        assert_eq!(own_stack_extent(4, BOOT_STACK, None), None);
         assert_eq!(
-            own_stack_extent(3, BOOT_STACK, SECONDARY_TOP),
-            Some((
-                SECONDARY_TOP - 3 * CORE_STACK_BYTES + guard,
-                SECONDARY_TOP - 2 * CORE_STACK_BYTES
-            ))
+            own_stack_extent(2, BOOT_STACK, Some(0)),
+            None,
+            "no stack yet"
         );
-        assert_eq!(own_stack_extent(4, BOOT_STACK, SECONDARY_TOP), None);
     }
 
     #[test]
     fn a_handshake_on_its_own_pe_mints_a_token_for_that_core() {
         for core in 0..4 {
-            let guard = AtomicU8::new(0);
-            let token = handshake(&guard, true, core, &posture(core), true).unwrap();
+            let g = guards();
+            let token = handshake(&g, true, core, &posture(core), true).unwrap();
             assert_eq!(token.core, core);
         }
     }
 
     #[test]
     fn a_handshake_for_another_pe_is_refused() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         let mut p = posture(2);
         p.executing_core = 1;
         assert_eq!(
-            handshake(&guard, true, 2, &p, true).unwrap_err(),
+            handshake(&g, true, 2, &p, true).unwrap_err(),
             CoreRuntimeRefused::NotTheExecutingCore {
                 core: 2,
                 executing: 1
             }
         );
         // The refusal happened before the guard: the right PE may still run it.
-        assert!(handshake(&guard, true, 2, &posture(2), true).is_ok());
+        assert!(handshake(&g, true, 2, &posture(2), true).is_ok());
     }
 
     #[test]
     fn a_second_handshake_is_refused_whatever_the_first_did() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         assert_eq!(
-            handshake(&guard, false, 1, &posture(1), true).unwrap_err(),
+            handshake(&g, false, 1, &posture(1), true).unwrap_err(),
             CoreRuntimeRefused::KernelNotInstalled
         );
         assert_eq!(
-            handshake(&guard, true, 1, &posture(1), true).unwrap_err(),
+            handshake(&g, true, 1, &posture(1), true).unwrap_err(),
             CoreRuntimeRefused::AlreadyInitialised
         );
-        // Another core's bit is untouched.
-        assert!(handshake(&guard, true, 3, &posture(3), true).is_ok());
+        // Another core's guard is untouched.
+        assert!(handshake(&g, true, 3, &posture(3), true).is_ok());
     }
 
     #[test]
     fn the_install_must_happen_before_the_handshake() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         assert_eq!(
-            handshake(&guard, false, 0, &posture(0), true).unwrap_err(),
+            handshake(&g, false, 0, &posture(0), true).unwrap_err(),
             CoreRuntimeRefused::KernelNotInstalled
         );
     }
 
     #[test]
     fn a_pe_without_translation_is_refused() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         let mut p = posture(1);
         p.translation_enabled = false;
         assert_eq!(
-            handshake(&guard, true, 1, &p, true).unwrap_err(),
+            handshake(&g, true, 1, &p, true).unwrap_err(),
             CoreRuntimeRefused::TranslationDisabled
         );
         // The v0.36.2 audit: the refusal came before the guard was touched —
         // on the board the guard is an exclusive-monitor access that a PE
-        // without translation cannot complete, so the check must not reach
-        // it.  The retired order (guard first) leaves bit 1 set here.
-        assert_eq!(guard.load(Ordering::Relaxed), 0, "the guard is untouched");
-        assert!(handshake(&guard, true, 1, &posture(1), true).is_ok());
+        // without translation cannot complete, so the check must not reach it.
+        assert!(untouched(&g), "the guard is untouched");
+        assert!(handshake(&g, true, 1, &posture(1), true).is_ok());
     }
 
     #[test]
     fn a_pe_on_another_cores_stack_is_refused() {
-        // Core 2 running on core 1's slot — what a firmware that woke the
-        // wrong PE with a valid context id would produce.
-        let guard = AtomicU8::new(0);
+        // Core 2 running on core 1's stack — what a firmware that woke the
+        // wrong PE with a valid context would produce.
+        let g = guards();
         let mut p = posture(2);
         p.stack_pointer = posture(1).stack_pointer;
         assert!(matches!(
-            handshake(&guard, true, 2, &p, true).unwrap_err(),
+            handshake(&g, true, 2, &p, true).unwrap_err(),
             CoreRuntimeRefused::StackNotOwnSlot { .. }
         ));
-        // The slot's own top is inside it; its bottom, and one past its top,
+        // The stack's own top is inside it; its bottom, and one past its top,
         // are not (the stack grows down from the top).
         let (lo, hi) = posture(3).own_stack.unwrap();
         for (sp, ok) in [(hi, true), (lo + 16, true), (lo, false), (hi + 16, false)] {
-            let guard = AtomicU8::new(0);
+            let g = guards();
             let mut p = posture(3);
             p.stack_pointer = sp;
-            assert_eq!(
-                handshake(&guard, true, 3, &p, true).is_ok(),
-                ok,
-                "sp {sp:#x}"
-            );
+            assert_eq!(handshake(&g, true, 3, &p, true).is_ok(), ok, "sp {sp:#x}");
         }
-        // A core the image has no stack for cannot be on its own stack.
-        let guard = AtomicU8::new(0);
-        let mut p = posture(5);
-        p.executing_core = 5;
+        // A core whose block names no stack cannot be on its own stack.
+        let g = guards();
         assert!(matches!(
-            handshake(&guard, true, 5, &p, true).unwrap_err(),
+            handshake(&g, true, 5, &posture(5), true).unwrap_err(),
             CoreRuntimeRefused::StackNotOwnSlot {
                 own_stack: None,
                 ..
@@ -621,22 +626,22 @@ mod tests {
 
     #[test]
     fn an_unreachable_heap_is_refused() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         assert_eq!(
-            handshake(&guard, true, 0, &posture(0), false).unwrap_err(),
+            handshake(&g, true, 0, &posture(0), false).unwrap_err(),
             CoreRuntimeRefused::HeapUnreachable
         );
     }
 
     #[test]
     fn an_out_of_range_core_is_refused_before_anything_else() {
-        let guard = AtomicU8::new(0);
+        let g = guards();
         let mut p = posture(0);
         p.executing_core = 8;
         assert_eq!(
-            handshake(&guard, true, 8, &p, true).unwrap_err(),
+            handshake(&g, true, 8, &p, true).unwrap_err(),
             CoreRuntimeRefused::OutOfRange
         );
-        assert_eq!(guard.load(Ordering::Relaxed), 0);
+        assert!(untouched(&g));
     }
 }

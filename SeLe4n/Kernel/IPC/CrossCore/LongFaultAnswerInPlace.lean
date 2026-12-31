@@ -100,11 +100,20 @@ word read by `faultReplyWordLong`. -/
         x2 := faultReplyWordLong X s rf len 2 x2, x3 := faultReplyWordLong X s rf len 3 x3,
         x4 := faultReplyWordLong X s rf len 4 x4, x5 := faultReplyWordLong X s rf len 5 x5,
         x6 := faultReplyWordLong X s rf len 6 x6, x7 := faultReplyWordLong X s rf len 7 x7 }
-  else
+  else if kind == 4 then
     applyFaultRestart X c
       { pc := faultReplyWordLong X s rf len 0 ip, sp := faultReplyWordLong X s rf len 1 sp,
         lr := lr, x0 := x0, x1 := x1, x2 := x2, x3 := x3,
         x4 := x4, x5 := x5, x6 := x6, x7 := x7 }
+  else
+    -- WS-SX SX69.1: the timeout reply, as `performFaultAnswer`'s.
+    applyFaultRestart X c
+      { pc := faultReplyWordLong X s rf len 0 ip, sp := faultReplyWordLong X s rf len 1 sp,
+        lr := lr,
+        x0 := faultReplyWordLong X s rf len 3 x0, x1 := faultReplyWordLong X s rf len 4 x1,
+        x2 := faultReplyWordLong X s rf len 5 x2, x3 := faultReplyWordLong X s rf len 6 x3,
+        x4 := faultReplyWordLong X s rf len 7 x4, x5 := faultReplyWordLong X s rf len 8 x5,
+        x6 := faultReplyWordLong X s rf len 9 x6, x7 := faultReplyWordLong X s rf len 10 x7 }
 
 /-- **The long fault answer read from words is the decoded one**: for a caller
 `ct` carrying fault `tf`, and a reply whose words, past the faulted thread's
@@ -124,7 +133,7 @@ theorem faultReplyApplyOnCore_decode_eq_performFaultAnswerLong (X : SystemState)
   subst hC
   simp only [TCB.pendingFault, ThreadFaultWords.decode, ThreadFaultWords.fault?] at hPF
   unfold performFaultAnswerLong
-  rcases hk : ct.faultKind with _ | _ | _ | _ | k
+  rcases hk : ct.faultKind with _ | _ | _ | _ | _ | k
   · simp only [TCB.faultWords, hk] at hPF; cases hPF
   · simp only [TCB.faultWords, hk] at hPF
     cases hPF
@@ -139,6 +148,16 @@ theorem faultReplyApplyOnCore_decode_eq_performFaultAnswerLong (X : SystemState)
         faultReplyApplyOnCore, Architecture.faultRestartFrameOfContext, ThreadFaultWords.context,
         FaultContext.gprAt]
       rfl
+    · simp only [Architecture.decodeFaultReply, hl, ne_eq, not_false_eq_true, ↓reduceIte,
+        faultReplyApplyOnCore]
+      simp [hl]
+  · simp only [TCB.faultWords, hk] at hPF
+    cases hPF
+    by_cases hl : mi.label = 0
+    · simp only [Architecture.decodeFaultReply, hl, ne_eq, not_true_eq_false, ↓reduceIte, hR,
+        faultReplyApplyOnCore, Architecture.faultRestartFrameOfContext, ThreadFaultWords.context,
+        FaultContext.gprAt]
+      simp
     · simp only [Architecture.decodeFaultReply, hl, ne_eq, not_false_eq_true, ↓reduceIte,
         faultReplyApplyOnCore]
       simp [hl]
