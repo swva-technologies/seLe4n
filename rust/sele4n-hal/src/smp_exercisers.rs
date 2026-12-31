@@ -8718,10 +8718,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // (WS-SX SX61.1), carves the server and runs it to its receive on the
         // image's context, then unbinds it there, so it holds none when the
         // partner calls; the server's suspend of the partner keeps the
-        // context, and once the server waits the root task takes the context
-        // from it with the real unbind and deletes it.  Every thread that runs
-        // holds a context.  The timer is masked across the sequence, so no
-        // tick switches the threads between steps.
+        // context, and the root task, resumed by the server, takes the context
+        // from it with the real unbind and deletes it.  The root task parks
+        // by suspending itself, and the thread that runs resumes it, so no
+        // wait competes with the scenarios' own notification steps.  Every
+        // thread that runs holds a context.  The timer is masked across the
+        // sequence, so no tick switches the threads between steps.
         kernel_step("mask-ticks", MASK_TICKS_STEP),
         retype(
             "untyped-retype-suspend-donated-server",
@@ -8741,6 +8743,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             TCB_SET_PRIORITY,
             CHAIN_TCB_CAP,
             PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "suspend-donated-server-ipc-buffer",
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
             FRAME_VADDR,
         ),
         configure(
@@ -8763,15 +8772,18 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CHAIN_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "suspend-donated-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
+        self_suspend(invocation(
+            "suspend-donated-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "suspend-donated-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
         ),
-        signal("suspend-donated-server-wakes-root"),
         with_reply(
             partner_step(
                 "suspend-donated-server-receives",
@@ -8802,14 +8814,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "suspend-donated-root-waits-for-call",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "suspend-donated-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "suspend-donated-partner-calls",
             CALL,
@@ -8824,15 +8834,18 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        signal("suspend-donated-server-wakes-root-again"),
-        partner_step(
-            "suspend-donated-server-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
+        invocation(
+            "suspend-donated-server-resumes-root-again",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
         ),
+        self_suspend(invocation(
+            "suspend-donated-server-suspends",
+            TCB_SUSPEND,
+            CHAIN_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "suspend-donated-unbind",
             SCHED_CONTEXT_UNBIND,
@@ -8847,19 +8860,86 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         ),
         // seL4-MCS's `reply_pop` where the answered caller holds a context of
         // its own (WS-SX SX8, the held arm): the partner, holding the image's
-        // scheduling context, calls and lends it to the root task; the root
-        // task carves a second context and binds it to the blocked partner (a
-        // lender binds, as `decodeSchedContext_Bind` binds it); the root task's
-        // reply then pops the head and keeps the loaned context, which it now
-        // owns, and wakes the partner on its own.  The partner is suspended,
-        // the carved context's only capability deleted (which unbinds it), and
-        // the image's context taken back from the root task as above.
+        // scheduling context, calls and lends it to a passive server, set up
+        // as the suspended-caller scenario above sets it up (the root task
+        // stays bound to its own context, WS-SX SX61.1); the server carves a
+        // second context and binds it to the blocked partner (a lender binds,
+        // as `decodeSchedContext_Bind` binds it); the server's reply then pops
+        // the head and keeps the loaned context, which it now owns, and wakes
+        // the partner on its own.  The partner is suspended, the carved
+        // context's only capability deleted (which unbinds it), and the
+        // server resumes the root task and suspends itself; the root task
+        // takes the image's context back and deletes it.
+        retype(
+            "untyped-retype-held-pop-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-pop-server-set-space",
+            CHAIN_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-pop-server-set-priority",
+            TCB_SET_PRIORITY,
+            CHAIN_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-pop-server-ipc-buffer",
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-pop-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-pop-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation("held-pop-resume-server", TCB_RESUME, CHAIN_TCB_CAP, [0; 4]),
+        self_suspend(invocation(
+            "held-pop-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-pop-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-pop-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-pop-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-pop-bind-partner",
@@ -8869,17 +8949,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             FRAME_VADDR,
         ),
         invocation("held-pop-resume", TCB_RESUME, PARTNER_TCB_CAP, [0; 4]),
-        with_reply(
-            partner_step(
-                "held-pop-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-pop-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-pop-partner-calls",
             CALL,
@@ -8922,32 +8997,29 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-pop-resume-partner",
+            "held-pop-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-pop-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-pop-server-suspends",
+            TCB_SUSPEND,
+            CHAIN_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-pop-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-pop-partner-wakes-root"),
-        self_suspend(invocation(
-            "held-pop-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-pop-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
         // The held arm under a reply-receive (WS-SX SX25): the held-pop set-up
         // above, then the root task's reply-receive pops the head, keeps the
         // loaned context and blocks on the endpoint with it, the reply leg
