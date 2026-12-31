@@ -202,3 +202,41 @@ pub fn untyped_retype_sched_context(
 ) -> KernelResult<SyscallResponse> {
     untyped_retype(untyped_cap, TypeTag::SchedContext, size_bits, dst, 1, buf)
 }
+
+/// What [`untyped_describe`] answers of an untyped (WS-SX SX77.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UntypedDescription {
+    /// The region's first physical address.
+    pub base: u64,
+    /// The region's size in bytes.
+    pub size: u64,
+    /// Whether the region is device memory, which backs no kernel object.
+    pub is_device: bool,
+    /// The invoked capability's free index: the region's first byte past
+    /// everything carved through it.
+    pub free_index: u64,
+}
+
+/// **WS-SX SX77.2** (a seLe4n extension, label 91): describe the untyped
+/// `untyped_cap` names.  It reads no message register and asks no right (an
+/// untyped capability carries none); the kernel refuses it `flowDenied` unless
+/// the untyped's label flows to the caller's.
+///
+/// Lean: `Lifecycle.ObjectQueries.untypedDescribeOnCore`
+/// (Lifecycle/ObjectQueries/Spec.lean).
+#[inline]
+pub fn untyped_describe(untyped_cap: CPtr) -> KernelResult<UntypedDescription> {
+    let resp = invoke_syscall(SyscallRequest {
+        cap_addr: untyped_cap,
+        msg_info: MessageInfo::new_const(0, 0, 0),
+        msg_regs: [0; 4],
+        operation: OperationId::UntypedDescribe,
+        reply_cap: CPtr::NULL,
+    })?;
+    Ok(UntypedDescription {
+        base: resp.msg_regs[0],
+        size: resp.msg_regs[1],
+        is_device: resp.msg_regs[2] != 0,
+        free_index: resp.msg_regs[3],
+    })
+}

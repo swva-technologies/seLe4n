@@ -55,6 +55,30 @@ theorem pageGetAddressOnCore_bankAgree {e e' : CoreId} {c0 : SeLe4n.ThreadId}
   rw [hCur] at hC; cases hC
   exact (bankFrame.of_maskKept hne C (regsMaskKept.updateTcb_caller _ hInv fun _ => rfl)).bankAgree hA
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_bankAgree`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_bankAgree {qx : UInt64} {e e' : CoreId} {c0 : SeLe4n.ThreadId}
+    {f : SeLe4n.ObjId} {st st' : SystemState} (hne : e ≠ e')
+    (hInv : st.objects.invExt) (hCur : st.scheduler.currentOnCore e = some c0)
+    (hA : bankAgree e c0 st) (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx e st = .ok st') :
+    bankAgree e c0 st' := by
+  have C := (untypedDescribeOnCore_stepCovers e' hInv h).1
+  obtain ⟨caller, w, hC, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  rw [hCur] at hC; cases hC
+  exact (bankFrame.of_maskKept hne C (regsMaskKept.updateTcb_caller _ hInv fun _ => rfl)).bankAgree hA
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_bankAgree`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_bankAgree {qx : SeLe4n.Slot} {e e' : CoreId} {c0 : SeLe4n.ThreadId}
+    {f : SeLe4n.ObjId} {st st' : SystemState} (hne : e ≠ e')
+    (hInv : st.objects.invExt) (hCur : st.scheduler.currentOnCore e = some c0)
+    (hA : bankAgree e c0 st) (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx e st = .ok st') :
+    bankAgree e c0 st' := by
+  have C := (cnodeSlotOccupiedOnCore_stepCovers e' hInv h).1
+  obtain ⟨caller, w, hC, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  rw [hCur] at hC; cases hC
+  exact (bankFrame.of_maskKept hne C (regsMaskKept.updateTcb_caller _ hInv fun _ => rfl)).bankAgree hA
+
 /-- WS-ZA ZA6.29: a step keeping core `e`'s bank and slot and the saved context
 of each thread current on `e` after it. -/
 theorem bankFrame.of_savedRegs {e : CoreId} {c0 : SeLe4n.ThreadId} {pre post : SystemState}
@@ -522,6 +546,8 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
             (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ e' _ hInv hS)
         | exact schedContextConsumedOnCore_bankAgree hne hInv P.current hA hS
         | exact pageGetAddressOnCore_bankAgree hne hInv P.current hA hS
+        | exact untypedDescribeOnCore_bankAgree hne hInv P.current hA hS
+        | exact cnodeSlotOccupiedOnCore_bankAgree hne hInv P.current hA hS
         | exact schedContextYieldToOnCore_bankAgree hne hInv hYA hYN P.current hA hS
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
             ((unbindNotification_keyFrame _ _ _ hInv hS).stepCoversInv (e := e')

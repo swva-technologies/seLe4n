@@ -1966,6 +1966,8 @@ const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
         60 => 2,
         61 => 3,
         62 => 4,
+        63 => 91,
+        64 => 92,
         _ => return None,
     };
     Some((Syscall::Call, label))
@@ -2009,7 +2011,7 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
 /// `invalidSyscallNumber`).  Held to `sele4n_types::OperationId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
-const NO_OPERATION: u64 = 63;
+const NO_OPERATION: u64 = 65;
 
 /// `trip`, trapping as `syscall` ([`RoundTrip::issued`]).
 #[cfg(feature = "hw_target")]
@@ -2101,6 +2103,12 @@ const PAGE_CLEAN_INVALIDATE_DATA: u64 = 56;
 const PAGE_UNIFY_INSTRUCTION: u64 = 57;
 #[cfg(feature = "hw_target")]
 const PAGE_GET_ADDRESS: u64 = 58;
+/// `Untyped_Describe` (`OperationId` 63, WS-SX SX77.2, a seLe4n extension).
+#[cfg(feature = "hw_target")]
+const UNTYPED_DESCRIBE: u64 = 63;
+/// `CNode_SlotOccupied` (`OperationId` 64, WS-SX SX77.2, a seLe4n extension).
+#[cfg(feature = "hw_target")]
+const CNODE_SLOT_OCCUPIED: u64 = 64;
 #[cfg(feature = "hw_target")]
 const CSPACE_REVOKE: u64 = 35;
 #[cfg(feature = "hw_target")]
@@ -5360,6 +5368,22 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0, 64, 0, 0],
         ),
         invocation("page-get-address", PAGE_GET_ADDRESS, FRAME_CAP, [0; 4]),
+        // WS-SX SX77.2: the untyped's description and the slot query, each
+        // a read of the invoked object (the slot query of the frame's slot,
+        // which holds a capability, and of a slot past the root CNode's end).
+        invocation("untyped-describe", UNTYPED_DESCRIBE, UNTYPED_CAP, [0; 4]),
+        invocation(
+            "cnode-slot-occupied",
+            CNODE_SLOT_OCCUPIED,
+            CNODE_CAP,
+            [FRAME_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "cnode-slot-occupied-past-end",
+            CNODE_SLOT_OCCUPIED,
+            CNODE_CAP,
+            [u32::MAX as u64, 0, 0, 0],
+        ),
         // WS-SX SX44: Page_Map masks the mapping's rights by the frame
         // capability's, as seL4's `maskVMRights` does, and refuses none: a
         // read-only copy asked for a writable mapping maps the page read-only,
@@ -5819,6 +5843,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         truncated("cspace-move-short", CSPACE_MOVE, CNODE_CAP, 1),
         truncated("cspace-delete-short", CSPACE_DELETE, CNODE_CAP, 0),
         truncated("cspace-revoke-short", CSPACE_REVOKE, CNODE_CAP, 0),
+        truncated(
+            "cnode-slot-occupied-short",
+            CNODE_SLOT_OCCUPIED,
+            CNODE_CAP,
+            0,
+        ),
         truncated("mint-reply-cap-short", MINT_REPLY_CAP, CNODE_CAP, 1),
         truncated("untyped-retype-short", UNTYPED_RETYPE, UNTYPED_CAP, 3),
         // Five words, one overflow word: the retype's `overflowOne` route

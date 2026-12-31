@@ -33,6 +33,7 @@ import SeLe4n.Kernel.Architecture.AsidPoolAssign
 import SeLe4n.Kernel.Architecture.AsidControlMakePool
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 
 /-!
 # `ipcInvariantFull` bundles for the non-IPC dispatch arms
@@ -4578,6 +4579,24 @@ theorem pageGetAddressOnCore_preserves_ipcInvariantFull {f : SeLe4n.ObjId}
     (hInv : ipcInvariantFull st) (h : Architecture.pageGetAddressOnCore f c st = .ok st') :
     ipcInvariantFull st' := by
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb_yieldWrite_preserves_ipcInvariantFull _ caller _ hObjInv hInv (by intro; rfl)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_preserves_ipcInvariantFull`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_preserves_ipcInvariantFull {qx : UInt64} {f : SeLe4n.ObjId}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hInv : ipcInvariantFull st) (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') :
+    ipcInvariantFull st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact updateTcb_yieldWrite_preserves_ipcInvariantFull _ caller _ hObjInv hInv (by intro; rfl)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_preserves_ipcInvariantFull`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_preserves_ipcInvariantFull {qx : SeLe4n.Slot} {f : SeLe4n.ObjId}
+    {c : Concurrency.CoreId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hInv : ipcInvariantFull st) (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') :
+    ipcInvariantFull st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
   exact updateTcb_yieldWrite_preserves_ipcInvariantFull _ caller _ hObjInv hInv (by intro; rfl)
 
 /-- WS-ZA ZA6.29: the link's set keeps the bundle: two yield codes. -/

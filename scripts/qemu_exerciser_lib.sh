@@ -836,7 +836,8 @@ for driver in drivers:
             "vspace-unify-instruction",
             "vspace-clean-data", "vspace-invalidate-data", "vspace-clean-invalidate-data",
             "page-clean-data", "page-invalidate-data", "page-clean-invalidate-data",
-            "page-unify-instruction", "page-get-address", "vspace-unmap", "vspace-unmap-first",
+            "page-unify-instruction", "page-get-address", "untyped-describe",
+            "cnode-slot-occupied", "cnode-slot-occupied-past-end", "vspace-unmap", "vspace-unmap-first",
             "vspace-root-delete", "vspace-unmap-moved", "vspace-map-beneath", "vspace-unmap-stale", "wait-blocks", "wait-on-carved", "wait-pending",
             "waited-partner-calls", "waited-reply-cap-mint", "waited-root-waits",
             "waited-server-delete", "waited-server-receives", "waited-server-resumes-partner",
@@ -1283,7 +1284,8 @@ for driver in drivers:
             # Every invocation with a truncation minimum, one word short of
             # its arguments: refused TruncatedMessage before any argument read.
             "cspace-mint-short", "cspace-copy-short", "cspace-move-short",
-            "cspace-delete-short", "cspace-revoke-short", "mint-reply-cap-short",
+            "cspace-delete-short", "cspace-revoke-short", "cnode-slot-occupied-short",
+            "mint-reply-cap-short",
             "untyped-retype-short", "untyped-retype-five-words", "vspace-map-short",
             "vspace-unify-instruction-short", "page-table-map-short",
             "vspace-clean-data-short", "vspace-invalidate-data-short",

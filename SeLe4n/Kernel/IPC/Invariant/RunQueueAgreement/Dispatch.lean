@@ -651,6 +651,32 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           cases hStep
           exact pageGetAddressOnCore_runQueueEntryStage hC
     all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact untypedDescribeOnCore_runQueueEntryStage hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact cnodeSlotOccupiedOnCore_runQueueEntryStage hC
+    all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case schedControl core =>

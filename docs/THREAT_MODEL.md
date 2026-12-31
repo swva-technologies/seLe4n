@@ -92,6 +92,21 @@ Security goals:
      that place; it refuses a table whose place or state size differs from
      its own, and halts on a second begin of a live place, the run-time
      backstop beside `windowObjId_recordPlace_fresh`.
+6. **Boundary F: Lean definitions ↔ the code that runs on the board**
+   - Risk: every theorem is about a Lean definition; each part below stands
+     between that definition and the machine and is trusted, not proved.
+   - This is the one list of the trusted base. Each part names what checks it
+     today and the check WS-AS adds
+     ([`BELOW_THE_PROOFS_ASSURANCE_PLAN.md`](planning/BELOW_THE_PROOFS_ASSURANCE_PLAN.md)).
+
+     | Trusted part | Checked today by | Check to add |
+     |---|---|---|
+     | Lean's compiler (Lean to IR to C) | gates over the IR's shape: reach, allocation, loops, state holds | AS1: compiled kernel against the compiled specification copies |
+     | The C compiler and the target | QEMU runs of the cross-built image | AS2: host with UBSan/ASan against the aarch64 image, `-O0` against `-O3` |
+     | The Lean runtime remainder | Rust tests and Miri | bounded model checking, in the minimal trusted Rust plan |
+     | The HAL's Rust and assembly | oracles (boot tables, ticket lock), QEMU gates, Boundaries D and E | AS7: Kani proofs of each primitive's contract |
+     | Hardware facts (caches, TLB, barriers, ordering) | named assumptions; QEMU models no caches | AS8: stress and litmus tests on the Pi 5, one per fact |
+     | The specification's agreement with seL4 | the per-label seL4 conformance table | AS6: one test program on seL4 and seLe4n, answers compared |
 
 ## 5) Implemented WS-B9 controls
 

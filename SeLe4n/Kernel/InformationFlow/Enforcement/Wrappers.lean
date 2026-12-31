@@ -362,6 +362,14 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   , .capabilityOnly "readRegistersOnCore"
   , .capabilityOnly "writeRegistersOnCore"
   , .capabilityOnly "copyRegistersOnCore"
+  -- WS-SX SX77.2: the untyped's description and the slot query, seLe4n
+  -- extensions.  Capability-only as the untyped's and the CNode's other
+  -- invocations; each moves the invoked object's state to its caller, so the
+  -- checked dispatch gates it by the object's label flowing to the caller's
+  -- (`objectReadLabelGate`, the slot query's after its decode), refused
+  -- `flowDenied`.
+  , .capabilityOnly "untypedDescribeOnCore"
+  , .capabilityOnly "cnodeSlotOccupiedOnCore"
   -- WS-SM SM8.C.9: the live declassification. **Policy-gated**, and it is the
   -- one entry whose gate is not `securityFlowsTo`: it runs the two-check
   -- `declassificationDecision` (base policy must *deny*, declassification policy
@@ -490,6 +498,8 @@ noncomputable def operationEnforcementName : OperationId → String
   | .tcbReadRegisters => "readRegistersOnCore"
   | .tcbWriteRegisters => "writeRegistersOnCore"
   | .tcbCopyRegisters => "copyRegistersOnCore"
+  | .untypedDescribe => "untypedDescribeOnCore"
+  | .cnodeSlotOccupied => "cnodeSlotOccupiedOnCore"
   | .declassify => "declassifyObjectFromCore"
   | .declassifySignal => "notificationSignalDeclassifiedCrossCoreDispatch"
   | .auditRead => "auditReadFromCore"

@@ -347,11 +347,15 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     name and write it, are gated by its label and the caller's flowing both
     ways (`objectReadWriteLabelGate`); GetAddress, which only reads its frame,
     by the frame's label flowing to the caller's (`objectReadLabelGate`).
+    WS-SX SX77.2 added the untyped's description and the slot query,
+    `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`, both capability-only
+    reads gated the same way (`objectReadLabelGate`, the slot query behind its
+    decode by `objectReadLabelGateAfter`).
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 59 := by rfl
+    enforcementBoundaryExtended.length = 61 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding

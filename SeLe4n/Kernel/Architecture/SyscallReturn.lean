@@ -149,6 +149,9 @@ def operationReturnShape : OperationId → ReturnShape
   -- return only an error code.
   | .tcbReadRegisters => .message
   | .tcbWriteRegisters | .tcbCopyRegisters => .unit
+  -- WS-SX SX77.2: the untyped's description and the slot query return their
+  -- answers in the message registers, staged as `GetAddress` stages its word.
+  | .untypedDescribe | .cnodeSlotOccupied => .message
   | .declassify            => .unit
   -- WS-SM SM9.A.10: the audit reads are the `.word` syscalls.
   -- `.word` rather than `.badge` for the reason the shape exists: the Rust
@@ -177,14 +180,15 @@ theorem operationReturnShape_total (sid : OperationId) :
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`OperationId.all` (plan §1.3): nine syscalls return a value — the four WS-RA
+`OperationId.all` (plan §1.3): twelve syscalls return a value — the four WS-RA
 classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation,
-WS-ZA ZA6.29's yieldTo invocation and WS-SX SX77.1's GetAddress. -/
+WS-ZA ZA6.29's yieldTo invocation, WS-SX SX77.1's GetAddress, WS-SX SX74.1's
+ReadRegisters and WS-SX SX77.2's two object reads. -/
 theorem operationReturnShape_value_returning :
     OperationId.all.filter (fun sid => operationReturnShape sid != .unit) =
       [.receive, .call, .notificationWait, .replyRecv,
        .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo,
-       .pageGetAddress, .tcbReadRegisters] := by
+       .pageGetAddress, .tcbReadRegisters, .untypedDescribe, .cnodeSlotOccupied] := by
   decide
 
 /-- The refuted design, kept refuted (plan §3.4): a hand-maintained list of

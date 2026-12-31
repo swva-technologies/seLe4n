@@ -397,6 +397,8 @@ instance : ToString OperationId where
     | .tcbReadRegisters      => "tcbReadRegisters"
     | .tcbWriteRegisters     => "tcbWriteRegisters"
     | .tcbCopyRegisters      => "tcbCopyRegisters"
+    | .untypedDescribe       => "untypedDescribe"
+    | .cnodeSlotOccupied     => "cnodeSlotOccupied"
     | .declassify            => "declassify"
     | .auditRead             => "auditRead"
     | .auditDrain            => "auditDrain"

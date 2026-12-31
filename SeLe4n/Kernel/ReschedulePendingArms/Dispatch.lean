@@ -1386,6 +1386,33 @@ theorem pageGetAddressOnCore_stepCovers (e : CoreId) {f : SeLe4n.ObjId}
       (SystemState.updateTcb_scheduler _ _ _),
     SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_stepCovers`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_stepCovers {qx : UInt64} (e : CoreId) {f : SeLe4n.ObjId}
+    {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact ⟨stepCovers_of_keys_sched
+      (keyInputsEq_updateTcb (f := (TCB.withDescribeReply · w.1 w.2.1 w.2.2 qx true)) hInv
+        (fun _ => rfl))
+      (SystemState.updateTcb_scheduler _ _ _),
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_stepCovers`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_stepCovers {qx : SeLe4n.Slot} (e : CoreId) {f : SeLe4n.ObjId}
+    {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') :
+    stepCovers e st st' ∧ st'.objects.invExt := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  exact ⟨stepCovers_of_keys_sched
+      (keyInputsEq_of_objectsAgreeOffYield
+        (SystemState.updateTcb_objectsAgreeOffYield st caller (TCB.withConsumedMsg · w true) hInv
+          (fun _ => rfl)))
+      (SystemState.updateTcb_scheduler _ _ _),
+    SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv⟩
+
 /-- WS-SX SX77.1: **a cache flush is covered at every core**: it writes no
 object, no scheduler field and no machine state. -/
 theorem cacheFlushStep_stepCovers (e : CoreId) {st st' : SystemState}
@@ -1870,6 +1897,8 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
         | exact (schedContextUnbindThreadObjectOnCore_stepCovers _ _ _ _ _ hInv hU)
         | exact (schedContextConsumedOnCore_stepCovers _ hInv hU)
         | exact (pageGetAddressOnCore_stepCovers _ hInv hU)
+        | exact (untypedDescribeOnCore_stepCovers _ hInv hU)
+        | exact (cnodeSlotOccupiedOnCore_stepCovers _ hInv hU)
         | exact (schedContextYieldToOnCore_stepCovers hInv hU)
         | exact (unbindNotification_keyFrame _ _ _ hInv hU).stepCoversInv
             (hRes := by rw [unbindNotification_machine_eq hU]) (hBank := banksKeptOffCore_of_eq (by rw [unbindNotification_machine_eq hU]))

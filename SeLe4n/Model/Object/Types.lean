@@ -2302,6 +2302,11 @@ inductive OperationId where
                            -- (seL4_TCB_WriteRegisters)
   | tcbCopyRegisters       -- WS-SX SX74.1: copy one thread's registers to
                            -- another (seL4_TCB_CopyRegisters)
+  | untypedDescribe        -- WS-SX SX77.2: an untyped's start, size, device
+                           -- flag and whether anything was carved from it (a
+                           -- seLe4n extension)
+  | cnodeSlotOccupied      -- WS-SX SX77.2: whether a slot of the invoked CNode
+                           -- holds a capability (a seLe4n extension)
 deriving DecidableEq
 
 /- The kernel compares `OperationId`s: the derived index comparison is inlined at each
@@ -2378,13 +2383,15 @@ namespace OperationId
   | .tcbReadRegisters => 60
   | .tcbWriteRegisters => 61
   | .tcbCopyRegisters => 62
+  | .untypedDescribe => 63
+  | .cnodeSlotOccupied => 64
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 57
+def count : Nat := 59
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
-def encodingBound : Nat := 63
+def encodingBound : Nat := 65
 
 /-- Retired operation codes, never reassigned: `8`, the in-place lifecycle
     retype (WS-ZA ZA5.4 part 14); `34`, the fault-handler configuration that
@@ -2456,6 +2463,8 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 60 => some .tcbReadRegisters
   | 61 => some .tcbWriteRegisters
   | 62 => some .tcbCopyRegisters
+  | 63 => some .untypedDescribe
+  | 64 => some .cnodeSlotOccupied
   | _  => none
 
 /-- AC4-D/IF-01: Exhaustive list of all OperationId variants. Used by the enforcement
@@ -2481,7 +2490,8 @@ noncomputable def all : List OperationId :=
   , .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData
   , .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData, .pageUnifyInstruction
   , .pageGetAddress, .tcbSetTimeoutEndpoint
-  , .tcbReadRegisters, .tcbWriteRegisters, .tcbCopyRegisters ]
+  , .tcbReadRegisters, .tcbWriteRegisters, .tcbCopyRegisters
+  , .untypedDescribe, .cnodeSlotOccupied ]
 
 /-- AC4-D: Compile-time check — `all` has exactly `count` elements.
     Fails at compile time if a variant is added to the inductive but not to `all`. -/
@@ -2515,9 +2525,9 @@ theorem toNat_ofNat {n : Nat} {s : OperationId} (h : OperationId.ofNat? n = some
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
   | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
-  | 59 | 60 | 61 | 62 =>
+  | 59 | 60 | 61 | 62 | 63 | 64 =>
     intro s h; simp [ofNat?] at h <;> (subst h; rfl)
-  | n + 63 => intro s h; simp [ofNat?] at h
+  | n + 65 => intro s h; simp [ofNat?] at h
 
 /-- Injectivity: the toNat encoding is injective. -/
 theorem toNat_injective {a b : OperationId} (h : a.toNat = b.toNat) : a = b := by
@@ -2539,8 +2549,8 @@ theorem ofNat?_isSome_iff (n : Nat) :
   | 26 | 27 | 28 | 29 | 30
   | 31 | 32 | 33 | 34 | 35 | 36 | 37 | 38 | 39 | 40 | 41 | 42 | 43 | 44
   | 45 | 46 | 47 | 48 | 49 | 50 | 51 | 52 | 53 | 54 | 55 | 56 | 57 | 58
-  | 59 | 60 | 61 | 62 => rfl
-  | n + 63 => unfold encodingBound; simp [ofNat?, retiredNumbers]
+  | 59 | 60 | 61 | 62 | 63 | 64 => rfl
+  | n + 65 => unfold encodingBound; simp [ofNat?, retiredNumbers]
 
 /-- The retired in-place retype's number names no syscall. -/
 theorem ofNat?_retired : ofNat? 8 = none := rfl
@@ -2801,7 +2811,9 @@ hypervisor, no SMMU), from `object-api.xml`, `object-api-sel4-arch.xml` and
 model-only operations take labels after seL4's last (56,
 `ARMIRQIssueIRQHandlerTriggerCore`).  `none` for the operations no label
 selects: the IPC operations, which the capability's type selects, and the
-yield, a syscall of its own.  The VSpace map is invoked on the frame
+yield, a syscall of its own.  Labels 67 to 90 are held for the hypervisor's
+operations (WS-VZ VZ2), so the untyped description and the slot query take
+91 and 92 (WS-SX SX77.2).  The VSpace map is invoked on the frame
 capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
 noncomputable def label? : OperationId → Option Nat
@@ -2854,6 +2866,8 @@ noncomputable def label? : OperationId → Option Nat
   | .auditDrain => some 63
   | .declassifySignal => some 64
   | .tcbSetAffinity => some 66
+  | .untypedDescribe => some 91
+  | .cnodeSlotOccupied => some 92
   | .send | .receive | .call | .reply | .notificationSignal | .notificationWait
   | .replyRecv | .yield => none
 
@@ -2929,6 +2943,8 @@ def ofLabel? : Nat → Option OperationId
   | 63 => some .auditDrain
   | 64 => some .declassifySignal
   | 66 => some .tcbSetAffinity
+  | 91 => some .untypedDescribe
+  | 92 => some .cnodeSlotOccupied
   | _ => none
 
 /-- The label round trip. -/

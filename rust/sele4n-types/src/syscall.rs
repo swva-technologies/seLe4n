@@ -246,15 +246,23 @@ pub enum OperationId {
     /// the flags (bit 0 suspend the source, 1 resume the target, 2 the frame
     /// registers, 3 the integer registers).
     TcbCopyRegisters = 62,
+    /// WS-SX SX77.2 (a seLe4n extension): describe the invoked untyped.  The
+    /// reply carries its start in `x2`, its size in bytes in `x3`, `1` in `x4`
+    /// for device memory, and the invoked capability's free index in `x5`.
+    UntypedDescribe = 63,
+    /// WS-SX SX77.2 (a seLe4n extension): whether a slot of the invoked CNode
+    /// holds a capability.  `x2` names the slot; the reply's `x2` is `1` or
+    /// `0`, and a slot past the CNode's end reads as empty.
+    CNodeSlotOccupied = 64,
 }
 
 impl OperationId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 57;
+    pub const COUNT: usize = 59;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
-    pub const ENCODING_BOUND: u64 = 63;
+    pub const ENCODING_BOUND: u64 = 65;
 
     /// Retired syscall numbers, reserved and never reassigned.  `8` was the
     /// in-place `lifecycleRetype`; since WS-ZA ZA5.4 part 14 every object is
@@ -328,6 +336,8 @@ impl OperationId {
             60 => Some(Self::TcbReadRegisters),
             61 => Some(Self::TcbWriteRegisters),
             62 => Some(Self::TcbCopyRegisters),
+            63 => Some(Self::UntypedDescribe),
+            64 => Some(Self::CNodeSlotOccupied),
             _ => None,
         }
     }
@@ -394,6 +404,9 @@ impl OperationId {
             Self::AuditDrain => Some(63),
             Self::DeclassifySignal => Some(64),
             Self::TcbSetAffinity => Some(66),
+            // WS-SX SX77.2: after 67-90, which the hypervisor's operations hold.
+            Self::UntypedDescribe => Some(91),
+            Self::CNodeSlotOccupied => Some(92),
             Self::Send
             | Self::Receive
             | Self::Call
@@ -484,6 +497,11 @@ impl OperationId {
             | Self::IrqHandlerSetNotification
             | Self::IrqHandlerClear => Some(AccessRight::Write),
             Self::AsidPoolAssign | Self::AsidControlMakePool => Some(AccessRight::Write),
+            // WS-SX SX77.2: an untyped capability carries no right (as for the
+            // retype); the slot query reads the CNode, so it asks the read
+            // right (a seLe4n hardening).
+            Self::UntypedDescribe => None,
+            Self::CNodeSlotOccupied => Some(AccessRight::Read),
         }
     }
 }
@@ -736,6 +754,30 @@ mod tests {
     }
 
     #[test]
+    fn object_reads_discriminants_labels_and_rights() {
+        // WS-SX SX77.2: appended at 63-64, at the seLe4n labels after the
+        // hypervisor's 67-90.
+        assert_eq!(OperationId::UntypedDescribe.to_u64(), 63);
+        assert_eq!(
+            OperationId::from_u64(63),
+            Some(OperationId::UntypedDescribe)
+        );
+        assert_eq!(OperationId::UntypedDescribe.label(), Some(91));
+        assert_eq!(OperationId::UntypedDescribe.required_right(), None);
+        assert_eq!(OperationId::CNodeSlotOccupied.to_u64(), 64);
+        assert_eq!(
+            OperationId::from_u64(64),
+            Some(OperationId::CNodeSlotOccupied)
+        );
+        assert_eq!(OperationId::CNodeSlotOccupied.label(), Some(92));
+        assert_eq!(
+            OperationId::CNodeSlotOccupied.required_right(),
+            Some(AccessRight::Read)
+        );
+        assert_eq!(OperationId::from_u64(65), None);
+    }
+
+    #[test]
     fn required_right_notification() {
         assert_eq!(
             OperationId::NotificationSignal.required_right(),
@@ -908,9 +950,9 @@ mod tests {
             Some(AccessRight::Write)
         );
         assert_eq!(OperationId::TcbSetTimeoutEndpoint.label(), Some(9));
-        assert_eq!(OperationId::from_u64(63), None);
-        assert_eq!(OperationId::COUNT, 57);
-        assert_eq!(OperationId::ENCODING_BOUND, 63);
+        assert_eq!(OperationId::from_u64(65), None);
+        assert_eq!(OperationId::COUNT, 59);
+        assert_eq!(OperationId::ENCODING_BOUND, 65);
     }
 
     #[test]

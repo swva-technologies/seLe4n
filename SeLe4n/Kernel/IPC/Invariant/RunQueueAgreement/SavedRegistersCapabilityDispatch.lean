@@ -901,6 +901,30 @@ theorem pageGetAddressOnCore_savedRegsWrittenFree {e : CoreId} {st st' : SystemS
     (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur)
   exact .updateTcb_written _ caller _ hInv rfl
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_savedRegsWrittenFree`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_savedRegsWrittenFree {qx : UInt64} {e : CoreId} {st st' : SystemState}
+    {f : SeLe4n.ObjId} (hInv : st.objects.invExt) (hU : currentsUnique st)
+    (hN : st.currentNotResidentElsewhere)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  obtain ⟨caller, w, hCur, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  refine savedRegsWrittenFree.of_kept (W := (· = caller)) ?_
+    (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur)
+  exact .updateTcb_written _ caller _ hInv rfl
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_savedRegsWrittenFree`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_savedRegsWrittenFree {qx : SeLe4n.Slot} {e : CoreId} {st st' : SystemState}
+    {f : SeLe4n.ObjId} (hInv : st.objects.invExt) (hU : currentsUnique st)
+    (hN : st.currentNotResidentElsewhere)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx e st = .ok st') :
+    savedRegsWrittenFree e st st st' := by
+  obtain ⟨caller, w, hCur, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  refine savedRegsWrittenFree.of_kept (W := (· = caller)) ?_
+    (fun _ ht => ht ▸ offCoreFree_of_currentOn hU hN caller hCur)
+  exact .updateTcb_written _ caller _ hInv rfl
+
 /-! ### The yieldTo invocation -/
 
 /-- WS-ZA ZA6.29: `setConsumed` writes its thread's saved registers alone. -/
@@ -2068,6 +2092,8 @@ theorem dispatchCapabilityOnly_savedRegsKeptOffCore {decoded : SyscallDecodeResu
         | exact hX (schedContextUnbindThreadObjectOnCore_savedRegsKeptExcept hInv hS)
         | exact hW (schedContextConsumedOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hW (pageGetAddressOnCore_savedRegsWrittenFree hInv hU hN hS)
+        | exact hW (untypedDescribeOnCore_savedRegsWrittenFree hInv hU hN hS)
+        | exact hW (cnodeSlotOccupiedOnCore_savedRegsWrittenFree hInv hU hN hS)
         | exact hW (schedContextYieldToOnCore_savedRegsWrittenFree hInv hU hN hYA hYN hS)
         | exact hX (unbindNotification_savedRegsKeptExcept hInv hS)
         | exact hW (suspendThreadOnCore_savedRegsWrittenFree hInv hU hN P.toEntryPremises.blocked

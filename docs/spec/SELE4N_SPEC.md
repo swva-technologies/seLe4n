@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.24` (`lakefile.toml`) |
+| **Package version** | `0.38.25` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -1785,6 +1785,21 @@ internal; nothing a thread writes names one.
   the caller's flows to the target's, and a copy unless the source's flows to
   the destination's (`tcbRegistersLabelGate`; compiled in
   `dispatchInvocationByR`).
+- **Untyped description and slot query (WS-SX SX77.2, seLe4n extensions).**
+  `Untyped_Describe` (operation 63, label 91) answers, for a caller that
+  trapped with `Call`, the invoked untyped's physical start, its size in
+  bytes, its device flag and the invoked capability's free index in x2–x5
+  (`untypedDescribeOnCore`); it asks no right, as seL4's own untyped
+  invocations ask none. `CNode_SlotOccupied` (operation 64, label 92, the read
+  right) answers 1 in x2 when the named slot of the invoked CNode holds a
+  capability, else 0, a slot past the CNode's end included
+  (`cnodeSlotOccupiedOnCore`). Neither changes anything but the caller's reply
+  registers. Each is refused `flowDenied` on every call unless the invoked
+  object's label flows to the caller's: the describe before anything else
+  (`objectReadLabelGate`), the slot query once its slot word decodes
+  (`objectReadLabelGateAfter`), so a short message is still
+  `seL4_TruncatedMessage`. Compiled through the arms' admitted and perform
+  forms, which allocate nothing.
 - **IPC as seL4 runs it.**
   - A receive, and ReplyRecv's receive, first complete the thread's active
     bound notification (`receiveIPC`).

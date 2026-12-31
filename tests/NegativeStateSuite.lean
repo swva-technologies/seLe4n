@@ -2222,8 +2222,10 @@ def runWSJ1DecodeChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 59)
   let _ ← expectOkVal "J1 decodeOperationCode valid boundary (62 = tcbCopyRegisters)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 62)
-  expectErr "J1 decodeOperationCode invalid (63)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 63)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (64 = cnodeSlotOccupied)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 64)
+  expectErr "J1 decodeOperationCode invalid (65)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 65)
     .invalidSyscallNumber
 
   -- J1-NEG-05: decodeOperationCode with large invalid number → invalidSyscallNumber

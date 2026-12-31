@@ -11,7 +11,7 @@
 > **Baseline**: rows below SX53 were written against `v0.37.18`–`v0.37.84`;
 > each row re-reads its citations and re-measures its estimate at its start
 > (the owner's rule, 2026-12-06).
-> **Rows**: SX1–SX82, numbered in the order they are implemented, one PR each.
+> **Rows**: SX1–SX86, numbered in the order they are implemented, one PR each.
 > Each row consumes only lower-numbered rows. A row that changes a transition
 > carries the proofs that cover it. No two rows run in parallel. SX60, SX61,
 > SX63–SX65 and SX72 rewrite thread states, run queues or endpoint queues, so
@@ -2066,7 +2066,7 @@ Moved out of SX49 (D76), so its scan runs over the deletions as they finally sta
 
 ### SX59 — The largest transport families made generic (D74)
 
-The five largest `<invariant>_of_<agreement>` transport families each restate one fact per invariant: an invariant that reads only what an agreement keeps holds on the agreeing state. This row comes before SX60–SX82 because it lowers their fan-out: each later row that adds or changes an invariant then discharges one reads-only premise under a generic lemma, not one family member per agreement. Measured at `v0.37.75`: `*_of_objectsAgreeOffTaint` 31 members with 37 referrers, `*_of_readViewAgreement` 26 with 102, `*_of_storeAgrees` 24 with 49, `*_of_objectsAgreeOffRunLinks` 30 with 232 (13 modules), and `*_of_ntfnLinksRewritten` 14 with 14. Consumes SX50.1's deletions.
+The five largest `<invariant>_of_<agreement>` transport families each restate one fact per invariant: an invariant that reads only what an agreement keeps holds on the agreeing state. This row comes before SX60–SX86 because it lowers their fan-out: each later row that adds or changes an invariant then discharges one reads-only premise under a generic lemma, not one family member per agreement. Measured at `v0.37.75`: `*_of_objectsAgreeOffTaint` 31 members with 37 referrers, `*_of_readViewAgreement` 26 with 102, `*_of_storeAgrees` 24 with 49, `*_of_objectsAgreeOffRunLinks` 30 with 232 (13 modules), and `*_of_ntfnLinksRewritten` 14 with 14. Consumes SX50.1's deletions.
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
@@ -2225,7 +2225,7 @@ allocation per entry. `ARM_SMC_Call` stays absent, as in seL4's default build
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
 | SX77.1 | `ARM_VSpace_Clean_Data`, `Invalidate_Data` and `CleanInvalidate_Data` (`Unify_Instruction` is implemented already), and the page's `Clean_Data`, `Invalidate_Data`, `CleanInvalidate_Data`, `Unify_Instruction` and `GetAddress`. Odo X16 waits on the page's `Clean_Data` (a guest starts with its MMU off and reads past the cache), and Odo X18's SD card and USB drivers can use `Clean_Data` with `Invalidate_Data` until uncached RAM lands. Landed at `v0.38.12`: the unit `SeLe4n/Kernel/Architecture/CacheFlush/` (`vspaceFlush`, `pageFlush`, `CacheFlushStep`; seL4's check order and errors, no capability right, `Invalidate_Data` refused on a mapping that is not read-write and performed as clean and invalidate, the reasons in its `Spec`), `GetAddress` in `PageGetAddress/Spec.lean` (`pageGetAddressOnCore`, the base in x2), the ledger's tags 8 and 9 with their HAL operations, one write each (`WritesStage.cacheFlushStep`), and the old right-gated `(asid, vaddr)` unify retired. | As SX74.1. | As SX74.1 |
-| SX77.2 | **Describe an untyped, and tell an empty slot from a full one (Odo X17; a seLe4n extension, as seL4 says an untyped's address and size only once, in its boot information).** `Untyped_Describe` answers the invoked untyped's physical start, its size bits, whether it is a device untyped, and whether anything was carved from it (its free index above 0); `CNode_SlotOccupied` answers whether a slot of the invoked CNode holds a capability. Both change nothing and read only the invoked capability's own object, so each answers its holder only about what it holds. Odo's VM manager rebuilds its records with them after a restart | Each is the identity on the state; non-interference by the invoked object's label (a read of the caller's own object) | the conformance suite marks both as extensions; QEMU: each answer and first refusal at 0 |
+| SX77.2 | **Describe an untyped, and tell an empty slot from a full one (Odo X17; a seLe4n extension, as seL4 says an untyped's address and size only once, in its boot information).** `Untyped_Describe` (operation 63, label 91, no right) answers the invoked untyped's physical start, its size in bytes, whether it is a device untyped, and the invoked capability's free index (so its holder sees how much was carved); `CNode_SlotOccupied` (operation 64, label 92, the read right) answers whether a slot of the invoked CNode holds a capability. Both change only the caller's reply registers and read only the invoked capability's own object, so each answers its holder only about what it holds. Each is refused `flowDenied` on every call unless the object's label flows to the caller's, the slot query after its slot word decodes (seL4 checks the length first). Odo's VM manager rebuilds its records with them after a restart. **Landed `v0.38.25`.** | Each writes only the caller's reply registers; non-interference by the invoked object's label gate; the compiled arms allocate nothing | the conformance suite marks both as extensions; QEMU: each answer, the past-the-end slot and the short message, heap at 0 |
 
 ### SX78 — Done in SX53.2
 
@@ -2246,26 +2246,60 @@ allocation per entry. `ARM_SMC_Call` stays absent, as in seL4's default build
 **Acceptance:** the conformance table has no absent row but `ARM_SMC_Call`;
 every new path measured at 0.
 
-### SX81 — The lock-set ceiling set to the kernel's largest footprint
+### SX81 — seL4's boot information frame (BootInfo)
+
+The root task starts today with zeroed registers and nothing to read: its slot
+numbers are compile-time constants shared by the deployments, the exercisers
+and Odo, and an untyped's address and size are learned only by trying retypes.
+seL4 starts its initial thread with x0 the address of `seL4_BootInfo`. The
+owner's card of 2026-12-31 puts SX81–SX84 ahead of the kernel-wide
+core-count change, which then adds its offline cores to this frame; none of
+SX81–SX84 consumes an open row of SX69–SX80.
+
+| Sub-task | Change | Proofs | Gates and fixtures |
+|---|---|---|---|
+| SX81.1 | seL4's initial slots 0–15 (`seL4_NumInitialCaps`): IRQ control, ASID control and the boot ASID pool move to slots 4–6, the IPC buffer frame to 10, the BootInfo frame's capability to 9; slots seL4 leaves null are null; every other boot capability goes in a region after 15, and the root CNode's radix grows until the empty region is not empty | The boot's slot theorems restated at the new slots | Every deployment, boot suite, fixture and exerciser constant moved; Odo moves when it takes the pin |
+| SX81.2 | The frame: one more page of the root server reservation, a read-only, never-executable frame mapped one page above the IPC buffer, filled once at boot from the boot state (header, `empty`, `untyped` and its descriptors, `schedcontrol`, `userImagePaging`, `ipcBuffer`), x0 its address | Decoding the page gives a record each of whose fields equals the boot state's; the regions are disjoint, above 15 and hold what they say; no kernel entry writes the frame | The exerciser reads every field from x0 and checks it against the kernel's behaviour, and its slot constants are deleted; `sele4n-sys` gains the layout, held to a Lean-generated fixture |
+
+### SX82 — The root task from an ELF image
+
+| Sub-task | Change | Proofs | Gates and fixtures |
+|---|---|---|---|
+| SX82.1 | The build packs a separately built ELF beside the kernel image (the Pi firmware loads it as a second file, QEMU with `-device loader`); the boot parses its program headers with a bounded parser, maps each loadable segment as frames with W^X per frame, gives the root task their capabilities (`userImageFrames`), sets the entry point and stack, and makes the thread runnable on the boot core. Kernel and program are linked separately | The parser total and bounded, every refused header named; segments inside the image and the user window, disjoint from the reservation and every untyped; W^X per frame kept | A malformed-image suite (overlapping, writable-and-executable, out-of-window and truncated segments refused); the boot map and image fixtures |
+
+### SX83 — seL4's debug print in debug builds
+
+| Sub-task | Change | Proofs | Gates and fixtures |
+|---|---|---|---|
+| SX83.1 | `seL4_DebugPutChar` on the debug build's console; the release build has no such call (its number answers as seL4's release kernel answers it) | The call writes only the console's state; the release dispatch has no arm for it | The release image's symbol check refuses the call's code |
+
+### SX84 — A test root task
+
+| Sub-task | Change | Proofs | Gates and fixtures |
+|---|---|---|---|
+| SX84.1 | A small Rust root task on `sele4n-sys`, built separately and loaded by SX82: it runs the Tier-4 gates that report NOT RUN for want of a user program, and measures each operation from user to user for WS-PF PF1's budgets | none | The NOT RUN gates run on `raspi5b` and `virt`; PF1's budgets gain entry and exit |
+
+### SX85 — The lock-set ceiling set to the kernel's largest footprint
 
 The owner's request (2026-11-25): "Remember to reduce the max lock set from 32
 to what the max is after all the changes."  The row runs after every
 other WS-SX change has landed, so the footprints it measures are final, and
-before the closure (SX82).
+before the closure (SX86). It runs after the first user program
+(SX81–SX84), whose debug call it measures with the rest.
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
-| SX81.1 | **`Concurrency.maxLockSetSize` lowered from 32** (`SeLe4n/Kernel/Concurrency/Locks/LockSet.lean`) to the largest lock-set footprint the kernel can request with every WS-SX change in place. The value is derived from the code's static size theorems, not estimated: the `_size_le_maxLockSetSize` family (the per-operation lock-set bounds in the IPC, scheduler, CBS, timer and choose-thread footprints) and the CSpace walk's refusal (`declaredLockSetForCSpaceWalk_some_size_le`, the walk refusing a footprint past the ceiling). The largest of them is the new value. `retypeFanOutLimit` is defined from the ceiling (`maxLockSetSize - retypeBaseLocks`), so the row states what the retype fan-out becomes and checks it against the configured fan-out limit (`retypeFanOutLimit`, 26), not seL4's default `CONFIG_RETYPE_FAN_OUT_LIMIT` of 256, which the ceiling already refuses. The widest footprint is already `.replyRecv` at 32 (`maxLockSetSize`'s docstring), and SX66 and SX67's two-phase footprints may widen it, so the ceiling may not drop; it never rises past what the size theorems bound, and the row then records that 32, or the new largest, is the kernel's largest footprint (D74). | Every bound in the family and every consumer of `boundedWait_under_2pl` (`Locks/Deadlock.lean`) and the WCRT results re-proved at the new value. | A Tier 3 anchor pins `maxLockSetSize`'s value; the existing footprint anchors re-read at it |
+| SX85.1 | **`Concurrency.maxLockSetSize` lowered from 32** (`SeLe4n/Kernel/Concurrency/Locks/LockSet.lean`) to the largest lock-set footprint the kernel can request with every WS-SX change in place. The value is derived from the code's static size theorems, not estimated: the `_size_le_maxLockSetSize` family (the per-operation lock-set bounds in the IPC, scheduler, CBS, timer and choose-thread footprints) and the CSpace walk's refusal (`declaredLockSetForCSpaceWalk_some_size_le`, the walk refusing a footprint past the ceiling). The largest of them is the new value. `retypeFanOutLimit` is defined from the ceiling (`maxLockSetSize - retypeBaseLocks`), so the row states what the retype fan-out becomes and checks it against the configured fan-out limit (`retypeFanOutLimit`, 26), not seL4's default `CONFIG_RETYPE_FAN_OUT_LIMIT` of 256, which the ceiling already refuses. The widest footprint is already `.replyRecv` at 32 (`maxLockSetSize`'s docstring), and SX66 and SX67's two-phase footprints may widen it, so the ceiling may not drop; it never rises past what the size theorems bound, and the row then records that 32, or the new largest, is the kernel's largest footprint (D74). | Every bound in the family and every consumer of `boundedWait_under_2pl` (`Locks/Deadlock.lean`) and the WCRT results re-proved at the new value. | A Tier 3 anchor pins `maxLockSetSize`'s value; the existing footprint anchors re-read at it |
 
 **Acceptance:**
 - `maxLockSetSize` equals the largest footprint the size theorems bound, and every bound and bounded-wait consumer is proved at that value.
 
-### SX82 — Closure
+### SX86 — Closure
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
-| SX82.1 | WS-CV's CV1.2, folded into WS-SX (maintainer's decision; WS-CV closes alongside WS-SX, at the minor version WS-SX closes with): the information-flow surface (`ObservableState.machineRegs`, the per-core fragments, `lowEquivalentSliceOnCoreCheckWithRegs`) moves to lawful equality, and `RegisterFile.beq_iff_eq'` / `beq_self` / `beq_symm` / `beq_trans` (`SeLe4n/Machine.lean:528-539`) retire with their last consumer. At `v0.37.75` that is 45 citing sites in 12 files besides the definitions in `Machine.lean` (51 when the row was written), and `beq_iff_eq'` is already `beq_iff_eq`: `RegisterFile`'s `BEq` is lawful, so the row is a mechanical rewrite (D74); the build enumerates the sites when the lemmas are deleted. The spec's information-flow equality passages and the evidence-index rows of the re-proved unwinding relations change in the same row. **Zero allocation**: proofs and the test-side `…CheckWithRegs` comparison only, no compiled entry. | The `machineRegs` unwinding relations re-proved on lawful equality; every `beq_*` citing site rewritten to `beq_iff_eq` / decidable equality before the lemmas are deleted. | Tier 3 anchor `machineRegs_beq_self` retires |
-| SX82.2 | `docs/CLAIM_EVIDENCE_INDEX.md` gets a row per seL4 behaviour this plan follows. The spec's syscall-boundary section is rewritten to the seL4 ABI. The workstream is closed in `docs/REGISTERED_DEBT.md` and `docs/agent_guide/WORKSTREAM_CONTEXT.md`, and this plan moves to `docs/dev_history/planning/`. **Full documentation sweep against the final tree:** the spec, every GitBook chapter on the syscall ABI and CSpace, README metrics, `docs/DEVELOPMENT.md`, `docs/CLAIM_EVIDENCE_INDEX.md`, the `docs/REGISTERED_DEBT.md` index row, and `docs/agent_guide/WORKSTREAM_CONTEXT.md`, whose WS-SX section moves to `docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`. **Refresh every not-yet-started plan** against WS-SX's final tree: the remaining WS-UC rows UC6–UC12, `CONTEXT_BY_VALUE_PLAN.md`, `HIERARCHICAL_CBS_PLAN.md`, `LOCK_STATE_SEPARATION_PLAN.md`, and every other plan under `docs/planning/` — file:line citations, names, rows the new ABI makes obsolete or newly needs, and the decisions it affects. If the refresh is too large for SX82, it is the very next PR, landed before any next-row code. **WS-CV's closure (its CV5.2), in the same row** (consumes SX82.1): the `v0.36.47` register-file debt row is deleted from `docs/REGISTERED_DEBT.md`; the WS-CV section of `docs/agent_guide/WORKSTREAM_CONTEXT.md` moves to `docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`; `CONTEXT_BY_VALUE_PLAN.md` moves to `docs/dev_history/planning/`, every live link to it (a search for `CONTEXT_BY_VALUE_PLAN` outside `docs/dev_history/`) repointed to cite it by workstream ID; and `HIERARCHICAL_CBS_PLAN.md` is re-checked against it, which the plan refresh above covers. | none | `check_claim_evidence_citations.py` |
+| SX86.1 | WS-CV's CV1.2, folded into WS-SX (maintainer's decision; WS-CV closes alongside WS-SX, at the minor version WS-SX closes with): the information-flow surface (`ObservableState.machineRegs`, the per-core fragments, `lowEquivalentSliceOnCoreCheckWithRegs`) moves to lawful equality, and `RegisterFile.beq_iff_eq'` / `beq_self` / `beq_symm` / `beq_trans` (`SeLe4n/Machine.lean:528-539`) retire with their last consumer. At `v0.37.75` that is 45 citing sites in 12 files besides the definitions in `Machine.lean` (51 when the row was written), and `beq_iff_eq'` is already `beq_iff_eq`: `RegisterFile`'s `BEq` is lawful, so the row is a mechanical rewrite (D74); the build enumerates the sites when the lemmas are deleted. The spec's information-flow equality passages and the evidence-index rows of the re-proved unwinding relations change in the same row. **Zero allocation**: proofs and the test-side `…CheckWithRegs` comparison only, no compiled entry. | The `machineRegs` unwinding relations re-proved on lawful equality; every `beq_*` citing site rewritten to `beq_iff_eq` / decidable equality before the lemmas are deleted. | Tier 3 anchor `machineRegs_beq_self` retires |
+| SX86.2 | `docs/CLAIM_EVIDENCE_INDEX.md` gets a row per seL4 behaviour this plan follows. The spec's syscall-boundary section is rewritten to the seL4 ABI. The workstream is closed in `docs/REGISTERED_DEBT.md` and `docs/agent_guide/WORKSTREAM_CONTEXT.md`, and this plan moves to `docs/dev_history/planning/`. **Full documentation sweep against the final tree:** the spec, every GitBook chapter on the syscall ABI and CSpace, README metrics, `docs/DEVELOPMENT.md`, `docs/CLAIM_EVIDENCE_INDEX.md`, the `docs/REGISTERED_DEBT.md` index row, and `docs/agent_guide/WORKSTREAM_CONTEXT.md`, whose WS-SX section moves to `docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`. **Refresh every not-yet-started plan** against WS-SX's final tree: the remaining WS-UC rows UC6–UC12, `CONTEXT_BY_VALUE_PLAN.md`, `HIERARCHICAL_CBS_PLAN.md`, `LOCK_STATE_SEPARATION_PLAN.md`, and every other plan under `docs/planning/` — file:line citations, names, rows the new ABI makes obsolete or newly needs, and the decisions it affects. If the refresh is too large for SX86, it is the very next PR, landed before any next-row code. **WS-CV's closure (its CV5.2), in the same row** (consumes SX86.1): the `v0.36.47` register-file debt row is deleted from `docs/REGISTERED_DEBT.md`; the WS-CV section of `docs/agent_guide/WORKSTREAM_CONTEXT.md` moves to `docs/dev_history/planning/CLOSED_WORKSTREAM_CONTEXT.md`; `CONTEXT_BY_VALUE_PLAN.md` moves to `docs/dev_history/planning/`, every live link to it (a search for `CONTEXT_BY_VALUE_PLAN` outside `docs/dev_history/`) repointed to cite it by workstream ID; and `HIERARCHICAL_CBS_PLAN.md` is re-checked against it, which the plan refresh above covers. | none | `check_claim_evidence_citations.py` |
 
 ## 5. Estimate
 
@@ -2298,10 +2332,11 @@ before the closure (SX82).
 | SX77 | 2.5 (measured, D74) |
 | SX79 | 2 (measured, D74) |
 | SX80 | 3 (measured, D74) |
-| SX81 | 1–1.5 (measured, D74) |
-| SX82 | 2–2.5 (measured, D74) |
+| SX81–SX84 | measured at each row's start |
+| SX85 | 1–1.5 (measured, D74, as SX81) |
+| SX86 | 2–2.5 (measured, D74, as SX82) |
 
-The SX60–SX82 figures are measured at `v0.37.74` (D74) at these rates, fitted
+The SX60–SX80, SX85 and SX86 figures are measured at `v0.37.74` (D74) at these rates, fitted
 to SX41–SX44's own commits: QEMU steps 0.4 sessions per 10 new and 0.1 per 10
 re-encoded; re-proved dependent theorems 1.1 per 100; new theorems 2 per 100; a
 compiled allocation-free form with its `@[csimp]` and heap pin 0.5 each; a new
