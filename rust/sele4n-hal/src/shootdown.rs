@@ -1103,7 +1103,10 @@ pub fn wait_all_acked_bounded_in<C: FnMut() -> u64>(
     mut now: C,
 ) -> bool {
     let start = now();
-    loop {
+    if all_acked_for_round_in_slice(slots, gen, initiator, online) {
+        return true;
+    }
+    crate::kernel_entry::cross_core_wait(|| loop {
         if all_acked_for_round_in_slice(slots, gen, initiator, online) {
             return true;
         }
@@ -1114,7 +1117,7 @@ pub fn wait_all_acked_bounded_in<C: FnMut() -> u64>(
             return all_acked_for_round_in_slice(slots, gen, initiator, online);
         }
         core::hint::spin_loop();
-    }
+    })
 }
 
 /// **WS-SM SM7.B.5 + B.6 + SM7.F.3**: bounded poll for

@@ -424,15 +424,17 @@ pub fn stall_if_changed_in(
         return StallOutcome::NotAtUser;
     }
     poke(target);
-    let mut remaining = fuel;
-    while user.load(Ordering::SeqCst) {
-        if remaining == 0 {
-            return StallOutcome::TimedOut;
+    crate::kernel_entry::cross_core_wait(|| {
+        let mut remaining = fuel;
+        while user.load(Ordering::SeqCst) {
+            if remaining == 0 {
+                return StallOutcome::TimedOut;
+            }
+            remaining -= 1;
+            relax();
         }
-        remaining -= 1;
-        relax();
-    }
-    StallOutcome::Left
+        StallOutcome::Left
+    })
 }
 
 /// A recorded current-thread id (`ffi::NO_CURRENT_THREAD` for none) as the
@@ -550,36 +552,38 @@ pub fn await_remote_saves_in<T: CoreTable<AtomicU64> + ?Sized>(
     if owed_word.load(Ordering::Relaxed) == 0 {
         return SaveWait::NoneOwed;
     }
-    let mut remaining = fuel;
-    loop {
-        // The core's own request first: another core may be waiting on this
-        // core's save, and this core's own request is the entry it waits
-        // for, so it is served before the wait can end.
-        if requested
-            .get(core)
-            .is_some_and(|r| r.load(Ordering::SeqCst))
-        {
-            serve_request(core);
+    crate::kernel_entry::cross_core_wait(|| {
+        let mut remaining = fuel;
+        loop {
+            // The core's own request first: another core may be waiting on this
+            // core's save, and this core's own request is the entry it waits
+            // for, so it is served before the wait can end.
+            if requested
+                .get(core)
+                .is_some_and(|r| r.load(Ordering::SeqCst))
+            {
+                serve_request(core);
+            }
+            // Read what the core owes after serving: the entry `serve_request`
+            // ran may itself have recorded a newer wait (PR #1325 review), and a
+            // wait checked against the older number would let a target that
+            // served between the two end it, and the clear below discard it.
+            let owed = owed_word.load(Ordering::Relaxed);
+            if saves_met(words, core, owed)
+                && owed_word
+                    .compare_exchange(owed, 0, Ordering::Relaxed, Ordering::Relaxed)
+                    .is_ok()
+            {
+                return SaveWait::Saved;
+            }
+            if remaining == 0 {
+                return SaveWait::TimedOut;
+            }
+            remaining -= 1;
+            let _served = serve_round(core);
+            relax();
         }
-        // Read what the core owes after serving: the entry `serve_request`
-        // ran may itself have recorded a newer wait (PR #1325 review), and a
-        // wait checked against the older number would let a target that
-        // served between the two end it, and the clear below discard it.
-        let owed = owed_word.load(Ordering::Relaxed);
-        if saves_met(words, core, owed)
-            && owed_word
-                .compare_exchange(owed, 0, Ordering::Relaxed, Ordering::Relaxed)
-                .is_ok()
-        {
-            return SaveWait::Saved;
-        }
-        if remaining == 0 {
-            return SaveWait::TimedOut;
-        }
-        remaining -= 1;
-        let _served = serve_round(core);
-        relax();
-    }
+    })
 }
 
 /// Record what core `core`'s frame holds (testable form).  The core calls it

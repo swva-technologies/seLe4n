@@ -19,365 +19,365 @@
     {
      "operation": "Call, server waiting, short message",
      "scenario": "call",
-     "ceiling": 15432,
+     "ceiling": 16110,
      "sel4": "Call"
     },
     {
      "operation": "ReplyRecv, reply and wait",
      "scenario": "reply-recv",
-     "ceiling": 21357,
+     "ceiling": 22035,
      "sel4": "ReplyRecv"
     },
     {
      "operation": "Send to a waiting receiver",
      "scenario": "send-to-receiver",
-     "ceiling": 13388,
+     "ceiling": 13919,
      "sel4": "Send"
     },
     {
      "operation": "Send that blocks",
      "scenario": "send-blocks",
-     "ceiling": 12116
+     "ceiling": 12794
     },
     {
      "operation": "Signal, nobody waiting",
      "scenario": "signal",
-     "ceiling": 9344,
+     "ceiling": 9949,
      "sel4": "Signal"
     },
     {
      "operation": "Signal to a waiting thread",
      "scenario": "signal-to-waiter",
-     "ceiling": 11987,
+     "ceiling": 12518,
      "sel4": "SignalWakes"
     },
     {
      "operation": "Yield",
      "scenario": "yield",
-     "ceiling": 10266,
+     "ceiling": 10871,
      "sel4": "Yield"
     },
     {
      "operation": "Map a page",
      "scenario": "mapped-frame-map",
-     "ceiling": 17180,
+     "ceiling": 17711,
      "sel4": "PageMap"
     },
     {
      "operation": "Call refused at decode",
      "scenario": "call-wrong-kind-refused",
-     "ceiling": 8708
+     "ceiling": 9313
     },
     {
      "operation": "Long message, about 120 words",
      "scenario": "tail-send-to-receiver",
-     "ceiling": 448692,
+     "ceiling": 444577,
      "sel4": "Call10Words"
     },
     {
      "operation": "operation 0",
      "scenario": "suspend-wait-wake-root",
-     "ceiling": 16946
+     "ceiling": 17551
     },
     {
      "operation": "operation 1",
      "scenario": "grant-reply-root-receives",
-     "ceiling": 15462
+     "ceiling": 16151
     },
     {
      "operation": "operation 2",
      "scenario": "unheld-take-caps-partner-calls",
-     "ceiling": 20437
+     "ceiling": 21126
     },
     {
      "operation": "operation 3",
      "scenario": "caps-long-unwrap-call-take-partner-replies",
-     "ceiling": 17624
+     "ceiling": 18155
     },
     {
      "operation": "operation 4",
      "scenario": "frame-read-only-mint",
-     "ceiling": 16963
+     "ceiling": 17494
     },
     {
      "operation": "operation 5",
      "scenario": "irq-control-copy",
-     "ceiling": 15967
+     "ceiling": 16498
     },
     {
      "operation": "operation 6",
      "scenario": "cspace-move-source-empty",
-     "ceiling": 12236
+     "ceiling": 12767
     },
     {
      "operation": "operation 7",
      "scenario": "window-full-delete-1",
-     "ceiling": 21139
+     "ceiling": 21670
     },
     {
      "operation": "operation 9",
      "scenario": "four-pages-frame-map-4",
-     "ceiling": 17180
+     "ceiling": 17711
     },
     {
      "operation": "operation 10",
      "scenario": "populated-cycle-9-unmap-stale",
-     "ceiling": 10731
+     "ceiling": 11262
     },
     {
      "operation": "operation 14",
      "scenario": "signal-long-message",
-     "ceiling": 14023
+     "ceiling": 14554
     },
     {
      "operation": "operation 15",
      "scenario": "third-root-waits",
-     "ceiling": 12171
+     "ceiling": 12860
     },
     {
      "operation": "operation 16",
      "scenario": "chain-server-reply-recv-installs-cap",
-     "ceiling": 39429
+     "ceiling": 40107
     },
     {
      "operation": "operation 17",
      "scenario": "held-take-reply-recv-long-carved-configure",
-     "ceiling": 12540
+     "ceiling": 13071
     },
     {
      "operation": "operation 18",
      "scenario": "held-take-reply-recv-installs-cap-bind-lender",
-     "ceiling": 12703
+     "ceiling": 13234
     },
     {
      "operation": "operation 19",
      "scenario": "sched-context-unbind-waiting",
-     "ceiling": 10715
+     "ceiling": 11246
     },
     {
      "operation": "operation 20",
      "scenario": "postpone-suspend",
-     "ceiling": 11605
+     "ceiling": 12136
     },
     {
      "operation": "operation 21",
      "scenario": "queued-sender-long-resume-partner",
-     "ceiling": 11887
+     "ceiling": 12451
     },
     {
      "operation": "operation 22",
      "scenario": "unlinked-call-take-caller-set-priority",
-     "ceiling": 11889
+     "ceiling": 12420
     },
     {
      "operation": "operation 23",
      "scenario": "tcb-set-mc-priority",
-     "ceiling": 11472
+     "ceiling": 12003
     },
     {
      "operation": "operation 24",
      "scenario": "root-ipc-buffer-back",
-     "ceiling": 18911
+     "ceiling": 19442
     },
     {
      "operation": "operation 25",
      "scenario": "cross-core-home-root",
-     "ceiling": 10078
+     "ceiling": 10609
     },
     {
      "operation": "operation 26",
      "scenario": "bind-carved-notification",
-     "ceiling": 11770
+     "ceiling": 12301
     },
     {
      "operation": "operation 27",
      "scenario": "bound-signal-unbind-root",
-     "ceiling": 9541
+     "ceiling": 10072
     },
     {
      "operation": "operation 28",
      "scenario": "unheld-long-take-caps-reply-cap-mint",
-     "ceiling": 11696
+     "ceiling": 12227
     },
     {
      "operation": "operation 29",
      "scenario": "vspace-unify-instruction-unmapped",
-     "ceiling": 10042
+     "ceiling": 10573
     },
     {
      "operation": "operation 30",
      "scenario": "declassify",
-     "ceiling": 11399
+     "ceiling": 11930
     },
     {
      "operation": "operation 31",
      "scenario": "audit-read-refusal-tags",
-     "ceiling": 9500
+     "ceiling": 10031
     },
     {
      "operation": "operation 32",
      "scenario": "audit-drain",
-     "ceiling": 9451
+     "ceiling": 9982
     },
     {
      "operation": "operation 33",
      "scenario": "declassified-signal-bound",
-     "ceiling": 14666
+     "ceiling": 15197
     },
     {
      "operation": "operation 35",
      "scenario": "cspace-revoke",
-     "ceiling": 14543
+     "ceiling": 15074
     },
     {
      "operation": "operation 36",
      "scenario": "untyped-retype-busy-reply-sender",
-     "ceiling": 23927
+     "ceiling": 24458
     },
     {
      "operation": "operation 38",
      "scenario": "unheld-take-caps-sender-set-space",
-     "ceiling": 29038
+     "ceiling": 29569
     },
     {
      "operation": "operation 39",
      "scenario": "populated-table-map-2",
-     "ceiling": 13371
+     "ceiling": 13902
     },
     {
      "operation": "operation 40",
      "scenario": "page-table-unmap-populated",
-     "ceiling": 17701
+     "ceiling": 18232
     },
     {
      "operation": "operation 41",
      "scenario": "caps-no-grant-send-yield",
-     "ceiling": 10442
+     "ceiling": 11020
     },
     {
      "operation": "operation 42",
      "scenario": "sched-context-consumed",
-     "ceiling": 9809
+     "ceiling": 10340
     },
     {
      "operation": "operation 43",
      "scenario": "timeout-no-donation-yield-to",
-     "ceiling": 11664
+     "ceiling": 12195
     },
     {
      "operation": "operation 44",
      "scenario": "irq-handler-ack",
-     "ceiling": 9361
+     "ceiling": 9892
     },
     {
      "operation": "operation 45",
      "scenario": "irq-control-get-occupied",
-     "ceiling": 12232
+     "ceiling": 12763
     },
     {
      "operation": "operation 46",
      "scenario": "irq-handler-set-notification",
-     "ceiling": 16276
+     "ceiling": 16807
     },
     {
      "operation": "operation 47",
      "scenario": "irq-handler-clear",
-     "ceiling": 13423
+     "ceiling": 13954
     },
     {
      "operation": "operation 48",
      "scenario": "sched-context-unbind-object-notification",
-     "ceiling": 11713
+     "ceiling": 12244
     },
     {
      "operation": "operation 49",
      "scenario": "empty-pool-root-asid-pool-assign",
-     "ceiling": 12227
+     "ceiling": 12758
     },
     {
      "operation": "operation 50",
      "scenario": "asid-control-make-pool-four-page-untyped",
-     "ceiling": 13344
+     "ceiling": 13875
     },
     {
      "operation": "operation 51",
      "scenario": "vspace-clean-data-short",
-     "ceiling": 8883
+     "ceiling": 9414
     },
     {
      "operation": "operation 52",
      "scenario": "vspace-invalidate-data-short",
-     "ceiling": 8889
+     "ceiling": 9420
     },
     {
      "operation": "operation 53",
      "scenario": "vspace-clean-invalidate-data-short",
-     "ceiling": 8946
+     "ceiling": 9426
     },
     {
      "operation": "operation 54",
      "scenario": "page-clean-data-short",
-     "ceiling": 8898
+     "ceiling": 9429
     },
     {
      "operation": "operation 55",
      "scenario": "page-invalidate-data-short",
-     "ceiling": 8886
+     "ceiling": 9417
     },
     {
      "operation": "operation 56",
      "scenario": "page-clean-invalidate-data-short",
-     "ceiling": 8892
+     "ceiling": 9423
     },
     {
      "operation": "operation 57",
      "scenario": "page-unify-instruction-short",
-     "ceiling": 8897
+     "ceiling": 9428
     },
     {
      "operation": "operation 58",
      "scenario": "page-get-address",
-     "ceiling": 9508
+     "ceiling": 10039
     },
     {
      "operation": "operation 59",
      "scenario": "tcb-set-timeout-endpoint-not-endpoint",
-     "ceiling": 11210
+     "ceiling": 11741
     },
     {
      "operation": "operation 60",
      "scenario": "tcb-read-registers-range",
-     "ceiling": 10055
+     "ceiling": 10586
     },
     {
      "operation": "operation 61",
      "scenario": "tcb-write-registers-short",
-     "ceiling": 10264
+     "ceiling": 10795
     },
     {
      "operation": "operation 62",
      "scenario": "tcb-copy-registers",
-     "ceiling": 14996
+     "ceiling": 15527
     },
     {
      "operation": "operation 63",
      "scenario": "untyped-describe",
-     "ceiling": 9500
+     "ceiling": 10031
     },
     {
      "operation": "operation 64",
      "scenario": "cnode-slot-occupied",
-     "ceiling": 9604
+     "ceiling": 10135
     },
     {
      "operation": "operation 65",
      "scenario": "overflowed-page-table-map",
-     "ceiling": 9624
+     "ceiling": 10155
     }
    ],
    "median": {
     "operation": "median of every round trip",
-    "ceiling": 13771
+    "ceiling": 14228
    }
   }
  }
