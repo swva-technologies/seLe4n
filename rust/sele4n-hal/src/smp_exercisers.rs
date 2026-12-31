@@ -2835,6 +2835,12 @@ const IRQ_UNBOUND_HANDLER_SLOT: u64 = 25;
 /// server thread, its reply object and that reply's capability into.
 #[cfg(feature = "hw_target")]
 const CHAIN_TCB_SLOT: u64 = 22;
+/// WS-SX SX61.1: the slot of the passive server the donation scenarios carve
+/// (the root task stays bound to its own context, so a context lent by a
+/// call goes to this server): free outside the retype windows, each of which
+/// deletes what it writes, and emptied by every scenario that carves it.
+#[cfg(feature = "hw_target")]
+const SERVER_TCB_SLOT: u64 = 58;
 #[cfg(feature = "hw_target")]
 const CHAIN_REPLY_OBJECT_SLOT: u64 = 23;
 #[cfg(feature = "hw_target")]
@@ -2864,6 +2870,8 @@ const AFFINITY_UNBIND: u64 = 4;
 const ROOT_TCB_CAP: u64 = cap_address(ROOT_TCB_SLOT);
 #[cfg(feature = "hw_target")]
 const CHAIN_TCB_CAP: u64 = cap_address(CHAIN_TCB_SLOT);
+#[cfg(feature = "hw_target")]
+const SERVER_TCB_CAP: u64 = cap_address(SERVER_TCB_SLOT);
 #[cfg(feature = "hw_target")]
 const CHAIN_REPLY_CAP: u64 = cap_address(CHAIN_REPLY_CAP_SLOT);
 #[cfg(feature = "hw_target")]
@@ -8728,12 +8736,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         retype(
             "untyped-retype-suspend-donated-server",
             UNTYPED_CAP,
-            [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
             FRAME_VADDR,
         ),
         set_space(
             "suspend-donated-server-set-space",
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
             0,
             FRAME_VADDR,
@@ -8741,13 +8749,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         set_priority(
             "suspend-donated-server-set-priority",
             TCB_SET_PRIORITY,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
         set_ipc_buffer(
             "suspend-donated-server-ipc-buffer",
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             FRAME_VADDR,
             FRAME_CAP,
             FRAME_VADDR,
@@ -8763,13 +8771,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             "suspend-donated-bind-server",
             SCHED_CONTEXT_BIND,
             SCHED_CONTEXT_CAP,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             FRAME_VADDR,
         ),
         invocation(
             "suspend-donated-resume-server",
             TCB_RESUME,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             [0; 4],
         ),
         self_suspend(invocation(
@@ -8843,7 +8851,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         self_suspend(invocation(
             "suspend-donated-server-suspends",
             TCB_SUSPEND,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             [0; 4],
         )),
         invocation(
@@ -8856,7 +8864,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             "suspend-donated-server-delete",
             CSPACE_DELETE,
             CNODE_CAP,
-            [CHAIN_TCB_SLOT, 0, 0, 0],
+            [SERVER_TCB_SLOT, 0, 0, 0],
         ),
         // seL4-MCS's `reply_pop` where the answered caller holds a context of
         // its own (WS-SX SX8, the held arm): the partner, holding the image's
@@ -8873,12 +8881,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         retype(
             "untyped-retype-held-pop-server",
             UNTYPED_CAP,
-            [TCB_TYPE, CNODE_CAP, CHAIN_TCB_SLOT],
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
             FRAME_VADDR,
         ),
         set_space(
             "held-pop-server-set-space",
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
             0,
             FRAME_VADDR,
@@ -8886,13 +8894,13 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         set_priority(
             "held-pop-server-set-priority",
             TCB_SET_PRIORITY,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
         set_ipc_buffer(
             "held-pop-server-ipc-buffer",
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             FRAME_VADDR,
             FRAME_CAP,
             FRAME_VADDR,
@@ -8908,10 +8916,10 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             "held-pop-bind-server",
             SCHED_CONTEXT_BIND,
             SCHED_CONTEXT_CAP,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             FRAME_VADDR,
         ),
-        invocation("held-pop-resume-server", TCB_RESUME, CHAIN_TCB_CAP, [0; 4]),
+        invocation("held-pop-resume-server", TCB_RESUME, SERVER_TCB_CAP, [0; 4]),
         self_suspend(invocation(
             "held-pop-root-parks-for-server",
             TCB_SUSPEND,
@@ -9005,7 +9013,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         self_suspend(invocation(
             "held-pop-server-suspends",
             TCB_SUSPEND,
-            CHAIN_TCB_CAP,
+            SERVER_TCB_CAP,
             [0; 4],
         )),
         invocation(
@@ -9018,10 +9026,10 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             "held-pop-server-delete",
             CSPACE_DELETE,
             CNODE_CAP,
-            [CHAIN_TCB_SLOT, 0, 0, 0],
+            [SERVER_TCB_SLOT, 0, 0, 0],
         ),
         // The held arm under a reply-receive (WS-SX SX25): the held-pop set-up
-        // above, then the root task's reply-receive pops the head, keeps the
+        // above, then the server's reply-receive pops the head, keeps the
         // loaned context and blocks on the endpoint with it, the reply leg
         // running in place over the arm (`performReplyRecvArmDelivered`,
         // `performReplyRecvArmDeliveredLong`, `performReplyRecvArmCapsDelivered`,
@@ -9030,14 +9038,83 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // capability in the empty slot the partner's buffer names, then the same
         // at 120 words.  The partner, woken on the context it holds, signals
         // through each installed copy, the wait takes its badge and the copy is
-        // deleted; its send wakes the root task and it waits, and the held-pop
+        // deleted; its send wakes the server and it waits, and the held-pop
         // teardown follows.
+        retype(
+            "untyped-retype-held-reply-recv-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-reply-recv-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-reply-recv-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-reply-recv-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-reply-recv-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-reply-recv-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-reply-recv-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-reply-recv-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-reply-recv-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-reply-recv-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-reply-recv-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-reply-recv-bind-partner",
@@ -9052,17 +9129,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-reply-recv-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-reply-recv-partner-calls",
             CALL,
@@ -9103,7 +9175,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-reply-recv-partner-wakes-root",
+            "held-reply-recv-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9131,38 +9203,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-reply-recv-resume-partner",
+            "held-reply-recv-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-reply-recv-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-reply-recv-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-reply-recv-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-reply-recv-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-reply-recv-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-reply-recv-long-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-reply-recv-long-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-reply-recv-long-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-reply-recv-long-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-reply-recv-long-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-reply-recv-long-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-reply-recv-long-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-reply-recv-long-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-reply-recv-long-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-reply-recv-long-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-reply-recv-long-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-reply-recv-long-bind-partner",
@@ -9177,17 +9315,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-reply-recv-long-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-long-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-reply-recv-long-partner-calls",
             CALL,
@@ -9228,7 +9361,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-reply-recv-long-partner-wakes-root",
+            "held-reply-recv-long-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9256,38 +9389,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-reply-recv-long-resume-partner",
+            "held-reply-recv-long-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-reply-recv-long-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-long-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-reply-recv-long-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-reply-recv-long-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-reply-recv-long-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-reply-recv-long-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-reply-recv-installs-cap-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-reply-recv-installs-cap-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-reply-recv-installs-cap-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-reply-recv-installs-cap-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-reply-recv-installs-cap-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-reply-recv-installs-cap-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-reply-recv-installs-cap-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-reply-recv-installs-cap-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-reply-recv-installs-cap-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-reply-recv-installs-cap-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-reply-recv-installs-cap-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-reply-recv-installs-cap-bind-partner",
@@ -9302,17 +9501,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-reply-recv-installs-cap-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-installs-cap-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-reply-recv-installs-cap-partner-calls",
             CALL,
@@ -9393,7 +9587,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 3],
         ),
         partner_step(
-            "held-reply-recv-installs-cap-partner-wakes-root",
+            "held-reply-recv-installs-cap-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9421,38 +9615,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-reply-recv-installs-cap-resume-partner",
+            "held-reply-recv-installs-cap-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-reply-recv-installs-cap-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-reply-recv-installs-cap-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-reply-recv-installs-cap-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-reply-recv-installs-cap-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-reply-recv-installs-cap-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-reply-recv-installs-cap-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-long-reply-recv-installs-cap-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-long-reply-recv-installs-cap-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-long-reply-recv-installs-cap-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-long-reply-recv-installs-cap-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-long-reply-recv-installs-cap-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-long-reply-recv-installs-cap-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-long-reply-recv-installs-cap-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-long-reply-recv-installs-cap-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-long-reply-recv-installs-cap-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-long-reply-recv-installs-cap-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-long-reply-recv-installs-cap-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-long-reply-recv-installs-cap-bind-partner",
@@ -9467,17 +9727,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-long-reply-recv-installs-cap-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-long-reply-recv-installs-cap-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-long-reply-recv-installs-cap-partner-calls",
             CALL,
@@ -9558,7 +9813,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 3],
         ),
         partner_step(
-            "held-long-reply-recv-installs-cap-partner-wakes-root",
+            "held-long-reply-recv-installs-cap-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9586,49 +9841,115 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-long-reply-recv-installs-cap-resume-partner",
+            "held-long-reply-recv-installs-cap-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-long-reply-recv-installs-cap-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-long-reply-recv-installs-cap-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-long-reply-recv-installs-cap-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-long-reply-recv-installs-cap-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-long-reply-recv-installs-cap-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-long-reply-recv-installs-cap-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
         // WS-SX SX26: the held reply-receives above again, each receive leg
         // meeting a sender already queued: a third thread carved in the chain
-        // slot is resumed, the root task waits so it runs, and it wakes the root
-        // task and queues its send on the endpoint.  The root task's
+        // slot is resumed, the server waits so it runs, and it wakes the root
+        // task and queues its send on the endpoint.  The server's
         // reply-receive answers the partner over the held arm and its receive
         // leg takes the queued send in place (`performReplyRecvArmTakeDelivered`,
         // `performReplyRecvArmTakeDeliveredLong`,
         // `performReplyRecvArmTakeCapsDelivered`,
-        // `performReplyRecvArmTakeCapsDeliveredLong`); the root task suspends
+        // `performReplyRecvArmTakeCapsDeliveredLong`); the server suspends
         // and deletes the third thread and receives again, so the scenario's
         // teardown runs as before.
+        retype(
+            "untyped-retype-held-take-reply-recv-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-take-reply-recv-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-take-reply-recv-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-take-reply-recv-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-take-reply-recv-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-take-reply-recv-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-take-reply-recv-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-take-reply-recv-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-take-reply-recv-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-take-reply-recv-bind-partner",
@@ -9643,17 +9964,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-take-reply-recv-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-take-reply-recv-partner-calls",
             CALL,
@@ -9709,14 +10025,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 4],
         ),
         partner_step(
-            "held-take-reply-recv-root-waits-sender",
+            "held-take-reply-recv-server-waits-sender",
             WAIT,
             NOTIFICATION_CAP,
             0,
             [0, 0],
             true,
         ),
-        signal("held-take-reply-recv-sender-wakes-root"),
+        signal("held-take-reply-recv-sender-wakes-server"),
         partner_step(
             "held-take-reply-recv-sender-sends",
             SEND,
@@ -9750,7 +10066,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         ),
         with_reply(
             partner_step(
-                "held-take-reply-recv-root-receives-again",
+                "held-take-reply-recv-server-receives-again",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -9760,7 +10076,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-take-reply-recv-partner-wakes-root",
+            "held-take-reply-recv-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9788,38 +10104,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-take-reply-recv-resume-partner",
+            "held-take-reply-recv-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-take-reply-recv-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-take-reply-recv-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-take-reply-recv-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-take-reply-recv-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-take-reply-recv-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-take-reply-recv-long-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-take-reply-recv-long-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-take-reply-recv-long-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-take-reply-recv-long-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-take-reply-recv-long-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-long-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-take-reply-recv-long-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-long-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-take-reply-recv-long-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-take-reply-recv-long-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-take-reply-recv-long-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-take-reply-recv-long-bind-partner",
@@ -9834,17 +10216,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-take-reply-recv-long-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-long-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-take-reply-recv-long-partner-calls",
             CALL,
@@ -9900,14 +10277,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 4],
         ),
         partner_step(
-            "held-take-reply-recv-long-root-waits-sender",
+            "held-take-reply-recv-long-server-waits-sender",
             WAIT,
             NOTIFICATION_CAP,
             0,
             [0, 0],
             true,
         ),
-        signal("held-take-reply-recv-long-sender-wakes-root"),
+        signal("held-take-reply-recv-long-sender-wakes-server"),
         partner_step(
             "held-take-reply-recv-long-sender-sends",
             SEND,
@@ -9941,7 +10318,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         ),
         with_reply(
             partner_step(
-                "held-take-reply-recv-long-root-receives-again",
+                "held-take-reply-recv-long-server-receives-again",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -9951,7 +10328,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-take-reply-recv-long-partner-wakes-root",
+            "held-take-reply-recv-long-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -9979,38 +10356,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-take-reply-recv-long-resume-partner",
+            "held-take-reply-recv-long-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-take-reply-recv-long-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-long-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-take-reply-recv-long-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-take-reply-recv-long-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-take-reply-recv-long-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-take-reply-recv-long-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-take-reply-recv-installs-cap-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-take-reply-recv-installs-cap-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-take-reply-recv-installs-cap-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-take-reply-recv-installs-cap-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-take-reply-recv-installs-cap-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-installs-cap-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-take-reply-recv-installs-cap-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-installs-cap-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-take-reply-recv-installs-cap-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-take-reply-recv-installs-cap-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-take-reply-recv-installs-cap-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-take-reply-recv-installs-cap-bind-partner",
@@ -10025,17 +10468,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-take-reply-recv-installs-cap-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-installs-cap-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-take-reply-recv-installs-cap-partner-calls",
             CALL,
@@ -10091,14 +10529,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 4],
         ),
         partner_step(
-            "held-take-reply-recv-installs-cap-root-waits-sender",
+            "held-take-reply-recv-installs-cap-server-waits-sender",
             WAIT,
             NOTIFICATION_CAP,
             0,
             [0, 0],
             true,
         ),
-        signal("held-take-reply-recv-installs-cap-sender-wakes-root"),
+        signal("held-take-reply-recv-installs-cap-sender-wakes-server"),
         partner_step(
             "held-take-reply-recv-installs-cap-sender-sends",
             SEND,
@@ -10172,7 +10610,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         ),
         with_reply(
             partner_step(
-                "held-take-reply-recv-installs-cap-root-receives-again",
+                "held-take-reply-recv-installs-cap-server-receives-again",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -10182,7 +10620,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-take-reply-recv-installs-cap-partner-wakes-root",
+            "held-take-reply-recv-installs-cap-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -10210,38 +10648,104 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-take-reply-recv-installs-cap-resume-partner",
+            "held-take-reply-recv-installs-cap-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-take-reply-recv-installs-cap-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-take-reply-recv-installs-cap-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-take-reply-recv-installs-cap-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-take-reply-recv-installs-cap-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-take-reply-recv-installs-cap-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-take-reply-recv-installs-cap-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
+        retype(
+            "untyped-retype-held-take-long-reply-recv-installs-cap-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "held-take-long-reply-recv-installs-cap-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "held-take-long-reply-recv-installs-cap-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "held-take-long-reply-recv-installs-cap-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "held-take-long-reply-recv-installs-cap-configure",
             FRAME_VADDR,
             SCHED_CONTEXT_CAP,
             SCHED_CONTEXT_BUDGET,
             SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-long-reply-recv-installs-cap-bind-server",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "held-take-long-reply-recv-installs-cap-resume-server",
+            TCB_RESUME,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "held-take-long-reply-recv-installs-cap-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "held-take-long-reply-recv-installs-cap-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "held-take-long-reply-recv-installs-cap-server-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "held-take-long-reply-recv-installs-cap-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
         ),
         cap_argument(
             "held-take-long-reply-recv-installs-cap-bind-partner",
@@ -10256,17 +10760,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "held-take-long-reply-recv-installs-cap-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        self_suspend(invocation(
+            "held-take-long-reply-recv-installs-cap-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "held-take-long-reply-recv-installs-cap-partner-calls",
             CALL,
@@ -10322,14 +10821,14 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0; 4],
         ),
         partner_step(
-            "held-take-long-reply-recv-installs-cap-root-waits-sender",
+            "held-take-long-reply-recv-installs-cap-server-waits-sender",
             WAIT,
             NOTIFICATION_CAP,
             0,
             [0, 0],
             true,
         ),
-        signal("held-take-long-reply-recv-installs-cap-sender-wakes-root"),
+        signal("held-take-long-reply-recv-installs-cap-sender-wakes-server"),
         partner_step(
             "held-take-long-reply-recv-installs-cap-sender-sends",
             SEND,
@@ -10403,7 +10902,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         ),
         with_reply(
             partner_step(
-                "held-take-long-reply-recv-installs-cap-root-receives-again",
+                "held-take-long-reply-recv-installs-cap-server-receives-again",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -10413,7 +10912,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         partner_step(
-            "held-take-long-reply-recv-installs-cap-partner-wakes-root",
+            "held-take-long-reply-recv-installs-cap-partner-wakes-server",
             SEND,
             ENDPOINT_CAP,
             1,
@@ -10441,32 +10940,29 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [MINT_SLOT, 0, 0, 0],
         ),
         invocation(
-            "held-take-long-reply-recv-installs-cap-resume-partner",
+            "held-take-long-reply-recv-installs-cap-server-resumes-root-again",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "held-take-long-reply-recv-installs-cap-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "held-take-long-reply-recv-installs-cap-server-suspends",
+            TCB_SUSPEND,
+            SERVER_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
             "held-take-long-reply-recv-installs-cap-unbind",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("held-take-long-reply-recv-installs-cap-partner-wakes-root-again"),
-        self_suspend(invocation(
-            "held-take-long-reply-recv-installs-cap-partner-suspends",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        invocation(
+            "held-take-long-reply-recv-installs-cap-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
+        ),
         // WS-SX SX41: the held arm's Call takes, set up from the takes above
         // ([`reply_recv_call_takes`]).
         RoundTrip {
@@ -10475,13 +10971,43 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         },
         // A granting reply on a donated reply object that installs: the
         // partner, holding the image's scheduling context, calls and lends it
-        // to the root task; the root task's reply, naming the notification
-        // capability, hands the context back down the stack in place, then
-        // installs the capability in the empty slot the partner's buffer names
+        // to a passive server (carved and set up as the held-pop scenario
+        // sets it up; the root task stays bound to its own context, WS-SX
+        // SX61.1); the server's reply, naming the notification capability,
+        // hands the context back down the stack in place, then installs the
+        // capability in the empty slot the partner's buffer names
         // (`performReplyDonatedCapsDelivered`).  A signal through the copy
         // shows it is there, the wait takes its badge, and the copy is
-        // deleted; the partner restarts the root task and suspends itself,
-        // and the root task unbinds the context.
+        // deleted; the partner, running on the context, suspends the server,
+        // resumes the root task and suspends itself, and the root task
+        // unbinds the context and deletes the server.
+        retype(
+            "untyped-retype-donated-reply-caps-server",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "donated-reply-caps-server-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "donated-reply-caps-server-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "donated-reply-caps-server-ipc-buffer",
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         configure(
             "donated-reply-caps-configure",
             FRAME_VADDR,
@@ -10490,26 +11016,33 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_PERIOD,
         ),
         cap_argument(
-            "donated-reply-caps-bind-partner",
+            "donated-reply-caps-bind-server",
             SCHED_CONTEXT_BIND,
             SCHED_CONTEXT_CAP,
-            PARTNER_TCB_CAP,
+            SERVER_TCB_CAP,
             FRAME_VADDR,
-        ),
-        receive_path(
-            "donated-reply-caps-receive-path",
-            FRAME_VADDR,
-            [CNODE_CAP, cap_address(EMPTY_SLOT), 64],
         ),
         invocation(
-            "donated-reply-caps-resume",
+            "donated-reply-caps-resume-server",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            SERVER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "donated-reply-caps-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "donated-reply-caps-server-resumes-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
             partner_step(
-                "donated-reply-caps-root-receives",
+                "donated-reply-caps-server-receives",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -10517,6 +11050,36 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
                 true,
             ),
             REPLY_CAP,
+        ),
+        invocation(
+            "donated-reply-caps-server-made-passive",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
+            [0; 4],
+        ),
+        cap_argument(
+            "donated-reply-caps-bind-partner",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "donated-reply-caps-resume",
+            TCB_RESUME,
+            PARTNER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "donated-reply-caps-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        receive_path(
+            "donated-reply-caps-receive-path",
+            FRAME_VADDR,
+            [CNODE_CAP, cap_address(EMPTY_SLOT), 64],
         ),
         partner_step(
             "donated-reply-caps-partner-calls",
@@ -10564,13 +11127,10 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [EMPTY_SLOT, 0, 0, 0],
         ),
-        // The reply handed the context back and took the root task off its
-        // core, so the partner, running on the context, restarts it before
-        // suspending itself: the root task runs the teardown.
         invocation(
-            "donated-reply-caps-suspend-root",
+            "donated-reply-caps-suspend-server",
             TCB_SUSPEND,
-            ROOT_TCB_CAP,
+            SERVER_TCB_CAP,
             [0; 4],
         ),
         invocation(
@@ -10590,6 +11150,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
+        ),
+        invocation(
+            "donated-reply-caps-server-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
         ),
         receive_path(
             "donated-reply-caps-receive-path-closed",
@@ -25342,13 +25908,13 @@ const CALL_TAKE_FAMILIES: [CallTakeFamily; 5] = [
     CallTakeFamily {
         family: HELD_CALL_TAKES,
         setup: (
-            "held-take-reply-recv-configure",
-            "held-take-reply-recv-sender-wakes-root",
+            "untyped-retype-held-take-reply-recv-server",
+            "held-take-reply-recv-sender-wakes-server",
         ),
         queue: None,
         teardown: (
             "held-take-reply-recv-suspend-sender",
-            "held-take-reply-recv-partner-suspends",
+            "held-take-reply-recv-server-delete",
         ),
         context: CallTakeContext::Kept,
         reply: REPLY_CAP,
