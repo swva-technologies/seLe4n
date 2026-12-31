@@ -12,6 +12,7 @@ import SeLe4n.Kernel.MappingRecordStage.Scheduling
 import SeLe4n.Kernel.MappingRecordStage.Retype
 import SeLe4n.Kernel.MappingRecordStage.Audit
 import SeLe4n.Kernel.MappingRecordStage.Fault
+import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
 /-! # The dispatchers keep the mappings recorded
 
@@ -256,6 +257,129 @@ theorem irqHandlerClear_mappingStage {ec : Concurrency.CoreId} {line : Nat}
   · cases h
   exact cspaceDeleteSlotZombie_mappingStage P h
 
+/-! ### The register operations' steps -/
+
+/-- The optional suspend of a register operation. -/
+theorem suspendIf_mappingStage (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) :
+    MappingStage H st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact MappingStage.refl _
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_mappingStage hSus
+  · exact MappingStage.refl _
+
+/-- The optional restart of a register operation (seL4's `restart`). -/
+theorem restartIf_mappingStage (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) :
+    MappingStage H st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact MappingStage.refl _
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
+        hRes | ⟨tcb, -, -, -, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
+      · exact (retirePendingFaultForResume_mappingStage st vtid.val).trans
+          (resumeThreadOnCore_mappingStage hRes)
+      · exact (restartCancel_mappingStage st vtid tcb).trans
+          ((retirePendingFaultForResume_mappingStage _ vtid.val).trans
+            (resumeThreadOnCore_mappingStage hRes))
+      · exact (restartCancel_mappingStage st vtid tcb).trans
+          (retirePendingFaultForResume_mappingStage _ vtid.val)
+      · exact MappingStage.refl _
+  · exact MappingStage.refl _
+
+/-- The running target's bank written writes no object and no ghost. -/
+theorem writeRunningBank_mappingStage (st : SystemState) (c : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
+    MappingStage H st (Lifecycle.TcbRegisters.writeRunningBank st c tid f) := by
+  rcases Lifecycle.TcbRegisters.writeRunningBank_cases st c tid f with h | ⟨-, h⟩ <;> rw [h]
+  · exact .refl _
+  · exact MappingStage.of_objects_eq rfl
+
+/-- A thread's saved registers rewritten. -/
+theorem writeContext_mappingStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
+    MappingStage H st (Lifecycle.TcbRegisters.writeContext st tid f) :=
+  updateTcb_mappingStage st tid _
+
+/-- **`ReadRegisters`'s reply keeps the mappings recorded**: its overflow words
+land in the caller's IPC buffer frame, then the caller's saved context is
+rewritten. -/
+theorem readRegistersReply_mappingStage (st : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) :
+    MappingStage H st (Lifecycle.TcbRegisters.readRegistersReply st caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes st caller src n with
+    h | ⟨t, g, -, h⟩
+  · rw [h]; exact MappingStage.refl _
+  · rw [h]
+    refine (MappingStage.of_objects_eq_page (Architecture.recordPhysicalWrites_objects _ _)
+      ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
+      (SystemState.PageStep.recordPhysicalWrites fun w hw a hs =>
+        objectPage_of_overflowDeliveryWrites st t
+          (Lifecycle.TcbRegisters.readOverflowValues src 0 (n - 4)) 0 w hw a hs)).trans ?_
+    exact updateTcb_mappingStage _ caller _
+
+/-- A core marked to reschedule, when `p` holds. -/
+theorem markRescheduleIf_mappingStage (p : Prop) [Decidable p] (s : SystemState)
+    (c : Concurrency.CoreId) :
+    MappingStage H s (if p then s.markReschedulePendingOnCore c else s) := by
+  split
+  · exact MappingStage.of_objects_eq (SystemState.markReschedulePendingOnCore_objects _ _)
+  · exact MappingStage.refl _
+
+/-- The three register operations keep the mappings recorded. -/
+theorem readRegistersOnCore_mappingStage {vtid : SeLe4n.ValidThreadId}
+    {args : ReadRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    MappingStage H st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (suspendIf_mappingStage _ _ _ _).trans (readRegistersReply_mappingStage _ _ _ _)
+
+theorem writeRegistersOnCore_mappingStage {vtid : SeLe4n.ValidThreadId}
+    {args : WriteRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    MappingStage H st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (writeContext_mappingStage _ _ _).trans (restartIf_mappingStage _ _ _ _)
+
+theorem copyRegistersOnCore_mappingStage {dest src : SeLe4n.ValidThreadId}
+    {args : CopyRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    MappingStage H st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have h2 := (suspendIf_mappingStage (H := H) args.suspendSource st src c).trans
+    (restartIf_mappingStage args.resumeTarget _ dest c)
+  generalize Lifecycle.TcbRegisters.restartIf args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c = s2 at h2 ⊢
+  have h3 := (h2.trans (writeRunningBank_mappingStage s2 c dest.val fun rf =>
+      Architecture.UserContext.copyUserRegisters (Lifecycle.TcbRegisters.contextOf s2 src.val)
+        rf args.transferFrame args.transferInteger)).trans
+    (writeContext_mappingStage _ dest.val fun rf =>
+      Architecture.UserContext.copyUserRegisters (Lifecycle.TcbRegisters.contextOf s2 src.val)
+        rf args.transferFrame args.transferInteger)
+  try dsimp only
+  exact h3.trans (markRescheduleIf_mappingStage _ _ c)
+
 /-- **The capability-only dispatch keeps the mappings recorded on every arm**:
 the map, unmap, deletes and space set from the premises they read, every
 other arm from the store's table invariant alone. -/
@@ -369,6 +493,32 @@ theorem dispatchCapabilityOnly_mappingStage
           simp only [hC] at hStep
           cases hStep
           exact pageGetAddressOnCore_mappingStage hC
+    all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact untypedDescribeOnCore_mappingStage hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact cnodeSlotOccupiedOnCore_mappingStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -612,6 +762,40 @@ theorem dispatchCapabilityOnly_mappingStage
               · exact (restartCancel_mappingStage st vtid tcb).trans
                   (retirePendingFaultForResume_mappingStage _ vtid.val)
               · exact MappingStage.refl _
+    all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep; exact readRegistersOnCore_mappingStage hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · rename_i hOp; cases hStep; exact writeRegistersOnCore_mappingStage hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · split at hStep
+        · rename_i hOp; cases hStep; exact copyRegistersOnCore_mappingStage hOp
+        · cases hStep
     all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep

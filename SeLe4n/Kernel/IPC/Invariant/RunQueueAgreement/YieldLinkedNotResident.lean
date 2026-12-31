@@ -2,7 +2,8 @@
 Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
-import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.TimeoutTick
+import SeLe4n.Kernel.ReschedulePendingArms.TimeoutTick
 
 /-!
 # No core's current or resident thread holds a yield link, across every entry
@@ -204,35 +205,31 @@ theorem not_lt_of_coreIdOfUInt64?_none {coreId : UInt64}
 /-- **The timer entry keeps no linked thread current or resident.**  The tick
 reads its placement and coverage premises at the saved state, as its stage
 does (`perCoreTimerTickEntryState_runQueueEntryStage`). -/
-theorem perCoreTimerTickEntryState_preserves_yieldLinkedNotResident (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined)
-    (hInv : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
+theorem perCoreTimerTickEntryState_preserves_yieldLinkedNotResident (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (E : EntryPremises st)
     (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (hY : st.yieldLinkedNotResident) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).yieldLinkedNotResident := by
-  have hSv := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
-  have hInvM := ((perCoreTimerTickStep_runQueueEntryStage _ coreId hInv hRef hD hBi hAff).1.links
-    hInv hSv.2).1
+    (timerEntryState lctx coreId frame st).yieldLinkedNotResident := by
+  have hS := saveCapturedTrapFrameAt_runQueueStage st coreId frame
+  have E' := E.of_ipcFrame hS (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
+  have hInvM := ((perCoreTimerTickTimeoutStep_runQueueEntryStage lctx _ coreId E' hRef hBi
+    hAff).1.links E'.objInv E'.refined).1
   refine yieldLinkedNotResident_of_live hY
-    ((perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv hRef hD hBi hAff).1.live
-      hInv0 hR0) ?_
+    ((perCoreTimerTickEntryState_runQueueEntryStage lctx coreId frame st E hRef hBi hAff).1.live
+      E.objInv E.refined) ?_
   refine currentsRecordUnlinked.clearLedgers (settleThenActivateAt_currentsRecordUnlinked hInvM ?_ ?_)
   · intro c hc
     obtain ⟨h, rfl⟩ := coreIdOfUInt64?_some hc
     exact currentKeptOffCore_trans
       (currentKeptOffCore_of_eq fun _ _ => by rw [saveCapturedTrapFrameAt_scheduler])
-      (perCoreTimerTickStep_stepCovers _ coreId h hInv hBi hD).currentKept
+      (perCoreTimerTickTimeoutStep_stepCovers lctx _ coreId h E'.objInv hBi E'.dequeued).currentKept
   · intro hc
-    show (perCoreTimerTickStep _ coreId).1.scheduler = _
-    rw [perCoreTimerTickStep_invalid_core _ coreId (not_lt_of_coreIdOfUInt64?_none hc),
+    show (perCoreTimerTickTimeoutStep lctx _ coreId).1.scheduler = _
+    rw [perCoreTimerTickTimeoutStep_invalid_core lctx _ coreId (not_lt_of_coreIdOfUInt64?_none hc),
       saveCapturedTrapFrameAt_scheduler]
 
 /-- **The reschedule entry keeps no linked thread current or resident** (the

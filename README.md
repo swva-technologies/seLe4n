@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/lean_action_ci.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=CI" alt="CI" /></a>
   <a href="https://github.com/swva-technologies/seLe4n/actions/workflows/platform_security_baseline.yml"><img src="https://img.shields.io/github/check-runs/swva-technologies/seLe4n/main?label=Security&amp;nameFilter=Security%20Signal%20%2F%20Secret%20%2B%20Dependency%20%2B%20CodeQL" alt="Security" /></a>
-  <img src="https://img.shields.io/badge/version-0.38.15-blue" alt="Version" />
+  <img src="https://img.shields.io/badge/version-0.38.26-blue" alt="Version" />
   <img src="https://img.shields.io/badge/Lean-v4.37.1-blueviolet" alt="Lean 4" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPLv3-blue" alt="License" /></a>
 </p>
@@ -52,7 +52,9 @@ seLe4n is a microkernel built from the ground up in Lean 4. Every kernel
 transition is an executable pure function, and every invariant is checked by
 the Lean kernel: the production proof surface has zero `sorry` and zero
 `axiom`. The same Lean code is compiled to native code and linked, with a
-small Rust hardware layer, into the kernel image that boots on the target.
+small hardware layer, into the kernel image that boots on the target. That
+layer is Rust today and is moving into Lean (see
+[Work in flight](#work-in-flight)).
 
 The project keeps seL4's capability-based security model and, increasingly,
 seL4's user-visible ABI, while using Lean to prove more about it and to harden
@@ -66,13 +68,24 @@ pointers into it.
   numbered as seL4 numbers them in `x7`; the operation is chosen from the
   syscall, the invoked capability's type and the message label
   (`Syscall.selectOperation`), as in seL4
-- **seL4's error and fault payloads** — `LookupFault`, the error frame in
-  seL4's message-register order, receive-side capability faults, the
-  `Restart` thread state, capability arguments passed as extra capabilities,
-  and the guard held in the capability with one `resolveAddressBits`
-- The rest of the seL4 ABI work (the remaining invocations, timeout faults,
-  per-invocation rights, the Running state per core) is the active WS-SX
-  workstream; its rows are in
+- **seL4's error and fault payloads** — `LookupFault`, the error frame's
+  payload words in seL4's message-register order, receive-side capability
+  faults, the `Restart` thread state, capability arguments passed as extra
+  capabilities, and the guard held in the capability with one
+  `resolveAddressBits`
+- **seL4's invocations** — CNode, untyped retype and reset, frame and page
+  table, ASID control and pool (pool delete included), cache maintenance and
+  `GetAddress`, IRQ, scheduling-context invocations, and the TCB's priority,
+  space, IPC buffer, suspend, resume, notification and timeout-endpoint
+  invocations, at seL4's labels, each checking the right seL4 checks (or
+  none, where seL4 checks none). One row per seL4 syscall and invocation
+  label, with seLe4n's status, is the conformance table
+  [`SeLe4n/Testing/Sel4ConformanceTable.lean`](SeLe4n/Testing/Sel4ConformanceTable.lean),
+  checked against the kernel by `sel4LabelRows_agree`
+- The rest of the seL4 ABI work is the active WS-SX workstream: seL4's thread
+  states, the timeout fault's re-raise on a reply (timeout fault delivery, the
+  timeout handler slot and `TCB_SetTimeoutEndpoint` are in), the error label as seL4's code, and the
+  remaining TCB and domain invocations. Its rows are in
   [`docs/planning/SEL4_ABI_FIDELITY_PLAN.md`](docs/planning/SEL4_ABI_FIDELITY_PLAN.md)
 
 ### Scheduling and real-time
@@ -101,12 +114,17 @@ pointers into it.
 ### Kernel objects and memory
 
 - **Objects carved from untyped memory** — retype carves an object from an
-  untyped capability's region, and an untyped reset is seL4's. Moving each
-  carved object's cells into its untyped's own memory is the active WS-UC
+  untyped capability's region, and an untyped reset is seL4's (it clears the
+  region preemptibly before a childless capability's next retype). Threads,
+  endpoints, notifications, replies, scheduling contexts and CNodes are built
+  inside their untyped's own range (`carvesIntoRange`), so their carve takes
+  no kernel heap; moving the remaining kinds there and retiring the kernel
+  heap check (`CarveRequest.heapAdmitted`) is the rest of the active WS-UC
   workstream
 - **A kernel entry allocates nothing** — the compiled syscall, fault and
-  interrupt entries make no heap allocation; a retype's carve allocates only
-  the new object's own cells. The QEMU heap gate
+  interrupt entries make no heap allocation; a retype's carve allocates at
+  most the new object's own cells, and none for a kind built in its
+  untyped's range. The QEMU heap gate
   (`scripts/test_qemu_heap_allocations_per_syscall.sh`) reads every entry on
   the booted image and fails on any other count
 - **Data structures** — the object store is an array indexed by object id
@@ -114,8 +132,14 @@ pointers into it.
   space's mappings live in its translation tables, which the kernel walks
   and writes in place; a CNode is a flat array of `2^radix` slots, as in
   seL4; run queues, endpoint and notification queues and reply waiters are
-  linked through the TCBs, each with a ghost abstract queue the links are
-  proven to agree with
+  rings linked through the TCBs, each with a ghost abstract queue the links
+  are proven to agree with. An endpoint is one wait ring and seL4's state
+  bit (senders or receivers wait), and waiters are held by priority as in
+  seL4-MCS (`WaitRing.insertByPriority`)
+- **Checks before writes** — a kernel operation decides every refusal before
+  its first write, so a refused call changes nothing and the compiled kernel
+  never holds the old state across a write; the state-hold gate
+  (`tests/StateHoldGate.lean`) refuses any such hold
 - **Capability derivation tree linked through the slots** — each slot holds
   its parent, first-child and sibling links (seL4's mapping database), proven
   to agree with the tree; delete, revoke (seL4's `cteRevoke` loop) and slot
@@ -125,11 +149,13 @@ pointers into it.
 
 ### Security and verification
 
-- **N-domain information flow** — parameterised flow policies generalising
-  seL4's two-domain partition; an enforcement boundary whose length is pinned
+- **N-domain information flow** — parameterised flow policies over any
+  number of security domains; an enforcement boundary whose length is pinned
   by `enforcementBoundaryExtended_count` (and by
   `enforcementBoundaryPerCore_count` for the per-core boundary); a
-  non-interference theorem for every `NonInterferenceStep` constructor; and a
+  non-interference theorem for every `NonInterferenceStep` constructor (flows
+  through the kernel's IPC-buffer stores are not yet covered: see
+  [`docs/CLAIM_EVIDENCE_INDEX.md`](docs/CLAIM_EVIDENCE_INDEX.md) §4); and a
   bounded, fail-closed declassification audit trail read through an
   `auditTrail` capability
 - **Composed proof layer** — `proofLayerInvariantBundle`
@@ -139,37 +165,80 @@ pointers into it.
   coherence, TLB shootdown, the declassification audit log, and the
   agreement of every linked structure with its ghost) into one obligation
   carried from boot through every operation
-- **Multi-core** — four cores with per-core scheduling, cross-core IPC and
-  wake, and TLB shootdown; the SMP completion workstream (WS-SM) is in flight
-- **Three-phase state** — a builder phase with invariant witnesses freezes to
-  an immutable representation with proven lookup equivalence; the frozen
-  operations cover the syscalls `frozenOpCoverage` lists, pinned by
-  `frozenOpCoverage_count`
+- **Multi-core** — per-core scheduling, cross-core IPC and wake, and TLB
+  shootdown in per-initiator lanes; every kernel entry runs under one
+  kernel-entry ticket lock, as seL4's SMP kernel runs under its big lock. The
+  proofs hold for any core count up to `maxCoreCount` (`numCores_pos`,
+  `numCores_le_max`), and both deployments run four cores; the SMP
+  completion workstream (WS-SM) is in flight
+- **Boot from a checked builder** — boot builds the initial state through
+  `Builder` operations on an `IntermediateState`, each carrying the state's
+  invariant witnesses, then installs the state it built; the boot checks
+  refuse a platform configuration that would break them
+
+## Work in flight
+
+Each item below will change something this README says. Status is in
+[`docs/agent_guide/WORKSTREAM_CONTEXT.md`](docs/agent_guide/WORKSTREAM_CONTEXT.md)
+and [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md).
+
+- **The hardware layer moves into Lean** — the kernel's system instructions
+  become inline primitives of Lean's generated C
+  (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`; TLB maintenance and
+  the core index so far), and boot computes its translation tables in Lean
+  (`BootTranslation.lean`). The aim is a kernel image with no Rust in it,
+  behind architecture, interrupt-controller, timer and board interfaces so
+  the kernel can move to other hardware; Rust stays in the user-space
+  wrapper crates. The interfaces are described in
+  [`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](docs/planning/HYPERVISOR_SUPPORT_PLAN.md) §4
+- **Every object in untyped memory** (WS-UC) — the remaining kinds move into
+  their untyped's range, object ids become 32-bit words, and the kernel heap
+  check retires
+  ([`docs/planning/UNTYPED_BACKED_CELLS_PLAN.md`](docs/planning/UNTYPED_BACKED_CELLS_PLAN.md))
+- **The rest of seL4's ABI** (WS-SX) — timeout fault delivery, seL4's thread
+  states, the error label as seL4's code, the TCB register, configure and
+  domain invocations, then the workstream's close
+- **Virtualization for Odo** (WS-VZ) — the kernel already stays at EL2
+  on a core with the host extensions (since v0.38.18); next come guest
+  address spaces under stage-2 translation (the
+  descriptor is modelled in `SeLe4n/Kernel/Architecture/Stage2Descriptor/`),
+  virtual CPUs, guest exits, virtual interrupts and time, and devices behind
+  a kernel-owned Arm SMMUv3
+  ([`docs/planning/HYPERVISOR_SUPPORT_PLAN.md`](docs/planning/HYPERVISOR_SUPPORT_PLAN.md))
+- **The core count read at boot** — the proofs already hold for any count;
+  the deployments still fix four
+- **Then, in order** — the invariant carried across entries (WS-PK,
+  [`INVARIANT_ACROSS_ENTRIES_PLAN.md`](docs/planning/INVARIANT_ACROSS_ENTRIES_PLAN.md)),
+  hierarchical constant-bandwidth servers (WS-CB), uncached RAM for devices
+  that do not snoop the caches (WS-UR) and a proved time bound on every
+  kernel entry (WS-ET,
+  [`ENTRY_TIME_BOUND_PLAN.md`](docs/planning/ENTRY_TIME_BOUND_PLAN.md))
 
 ## Current state
 
-<!-- Metrics below are synced from docs/codebase_map.json → readme_sync section.
-     Regenerate with: ./scripts/generate_codebase_map.py --pretty
-     Source of truth: docs/codebase_map.json (readme_sync) -->
+<!-- The three code-figure rows below are written by
+     ./scripts/sync_documentation_metrics.sh from the readme_sync section of
+     docs/codebase_map.json, which it generates and git never holds. -->
 
 | Attribute | Value |
 |-----------|-------|
-| **Version** | `0.38.15` |
+| **Version** | `0.38.26` |
 | **Lean toolchain** | `v4.37.1` |
-| **Production Lean LoC** | 695,769 across 831 files |
-| **Test Lean LoC** | 84,865 across 66 test suites |
-| **Proved declarations** | 28,268 theorem/lemma declarations (zero sorry/axiom) |
-| **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer), `sele4n-lean-runtime` (the Lean runtime the kernel and user programs link), and the host test `sele4n-lean-boundary` |
+| **Production Lean LoC** | 709,029 across 857 files |
+| **Test Lean LoC** | 84,943 across 67 test suites |
+| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
+| **Rust crates** | `sele4n-types`, `sele4n-abi`, `sele4n-sys` (user-space wrappers), `sele4n-hal` (the kernel's hardware layer and image), `sele4n-lean-runtime` (the freestanding runtime Lean-compiled code links against), and the host test `sele4n-lean-boundary` |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
-| **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt` |
+| **Boot lanes** | Every QEMU lane boots the Raspberry Pi 5 image on [rpi5_machine](https://github.com/swva-technologies/rpi5_machine)'s `raspi5b` machine first, then the `virt` image on QEMU's `virt`; `scripts/rpi5_bench.sh` boots CI's image on a real board |
 | **Workstreams** | Status of every open workstream: [`docs/agent_guide/WORKSTREAM_CONTEXT.md`](docs/agent_guide/WORKSTREAM_CONTEXT.md); index and debt register: [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) |
 | **Audits** | [`docs/audits/`](docs/audits/README.md) — the active audit's artefacts; earlier audits are archived |
-| **Codebase map** | `docs/codebase_map.json` (generated) — machine-readable declaration inventory |
+| **Codebase map** | `codebase_map.json`, the machine-readable declaration inventory: never committed; CI publishes it for every push to `main` as the `codebase-map` artifact |
 
-Metrics are derived from the codebase by `./scripts/generate_codebase_map.py`
-and stored in `docs/codebase_map.json` (generated) under the
-`readme_sync` key. Update all documentation together with
-`./scripts/sync_documentation_metrics.sh` (verify-only: `--check`);
+The code figures are counted from the tree by
+`./scripts/generate_codebase_map.py` into the map's `readme_sync` key.
+`./scripts/sync_documentation_metrics.sh` generates the map locally and
+writes the figures into this table, the specification and the GitBook
+chapters that quote them (verify-only: `--check`);
 `./scripts/report_current_state.py` remains a manual cross-check.
 
 ## Quick start
@@ -194,13 +263,14 @@ follows are in [`CLAUDE.md`](CLAUDE.md).
 |------------|------|
 | [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) — workflow, validation, PR checklist | [`docs/spec/SELE4N_SPEC.md`](docs/spec/SELE4N_SPEC.md) — specification and milestones |
 | [`docs/gitbook/README.md`](docs/gitbook/README.md) — full handbook | [`docs/spec/SEL4_SPEC.md`](docs/spec/SEL4_SPEC.md) — seL4 reference semantics |
-| `docs/codebase_map.json` (generated) — machine-readable inventory | [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) — every deferred item, with an owner |
-| [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution mechanics | [`CHANGELOG.md`](CHANGELOG.md) — version history |
+| [`docs/CLAIM_EVIDENCE_INDEX.md`](docs/CLAIM_EVIDENCE_INDEX.md) — every public claim, with the check that holds it | [`docs/REGISTERED_DEBT.md`](docs/REGISTERED_DEBT.md) — every deferred item, with an owner |
+| [`CONTRIBUTING.md`](CONTRIBUTING.md) — contribution mechanics | [`CHANGELOG.md`](CHANGELOG.md) — index of the per-version entries in [`docs/changelog/`](docs/changelog/) |
 
-`docs/codebase_map.json` (generated) is the source of truth for
-project metrics. It feeds [seLe4n.org](https://github.com/hatter6822/hatter6822.github.io)
-and is checked against the tree on every merge by CI. Regenerate with
-`./scripts/generate_codebase_map.py --pretty`.
+The codebase map is the source of truth for project metrics. Git never
+holds it: `./scripts/generate_codebase_map.py --pretty` writes it to
+`docs/codebase_map.json` locally, and CI's Tier 0 job publishes it for
+every push to `main` as the `codebase-map` artifact, which feeds
+[seLe4n.org](https://github.com/hatter6822/hatter6822.github.io).
 
 ## Validation commands
 
@@ -215,6 +285,9 @@ NIGHTLY_ENABLE_EXPERIMENTAL=1 ./scripts/test_nightly.sh  # + Tier 4: nightly det
 
 ./scripts/test_qemu.sh                 # boot the image on raspi5b, then on virt
 ./scripts/test_qemu.sh --lean-kernel   # the Lean-linked images, on four cores
+./scripts/test_qemu_release_console.sh # the silent release image hands its console over
+
+./scripts/rpi5_bench.sh boot           # a real Raspberry Pi 5, from the computer beside it
 ```
 
 Run at least `test_smoke.sh` before any PR, and `test_full.sh` when changing
@@ -228,14 +301,22 @@ the cfg-gated blocks, `asm!` sites and `.S` sources that make up most of the
 HAL. The cross lane builds `sele4n-hal` for `aarch64-unknown-none-softfloat`
 in both profiles, verifies the assembly sources really assembled, lints the
 cross target, and disassembles the release objects to prove they use no
-FP/SIMD register (the kernel traps FP/SIMD at EL1 from its first
-instruction). It is a build rather than a `cargo check`, because `check` stops
+FP/SIMD register (the kernel traps its own FP/SIMD use from its first
+instruction, at EL2 or EL1). It is a build rather than a `cargo check`, because `check` stops
 before code generation and never reaches an assembler.
 
 The QEMU lanes build rpi5_machine at the commit pinned in
 `scripts/setup_rpi5_machine.sh` on first use. A lane whose prerequisite is
 missing reports NOT RUN rather than passing. The full list of QEMU gates is
 in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
+
+The bench drives a real board that network-boots from the computer beside it,
+prints on its debug UART and is powered through a smart plug, so a run needs
+nobody at the board. `scripts/rpi5_bench_host_setup.sh` prepares that
+computer once and `scripts/rpi5_bench_eeprom.sh` the board's bootloader; the
+usage is at the top of `scripts/rpi5_bench.sh`. A release build (no HAL
+feature `kernel_console`) prints nothing and hands the board's debug port to a
+user program; every test image is the debug build, which keeps it.
 
 ## Architecture
 
@@ -253,7 +334,7 @@ machine-checked invariant preservation proofs:
 ├──────────────┴─────────────┴────────────┴────────────────────────────┤
 │         Information Flow  (Policy, Projection, Enforcement)          │
 ├──────────────────────────────────────────────────────────────────────┤
-│  Architecture  (VSpace, page tables, TLB/cache, decode, trap frame)  │
+│ Architecture (VSpace, tables, TLB/cache, decode, AArch64 primitives) │
 ├──────────────────────────────────────────────────────────────────────┤
 │         Concurrency  (locks, memory model, per-core state)           │
 ├──────────────────────────────────────────────────────────────────────┤
@@ -261,9 +342,9 @@ machine-checked invariant preservation proofs:
 ├──────────────────────────────────────────────────────────────────────┤
 │             Foundations  (Prelude, Machine, MachineConfig)           │
 ├──────────────────────────────────────────────────────────────────────┤
-│    Platform  (Contract, Boot, Sim, RPi5, QemuVirt)  ← bindings       │
+│ Platform (Contract, Boot, Console, Sim, RPi5, QemuVirt)  ← bindings  │
 ├──────────────────────────────────────────────────────────────────────┤
-│        Rust HAL  (rust/sele4n-hal: boot, traps, GIC, MMU, SMP)       │
+│  Hardware layer (rust/sele4n-hal: boot, traps, GIC, MMU, SMP, image) │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -273,16 +354,16 @@ machine-checked invariant preservation proofs:
 SeLe4n/
 ├── Prelude.lean                 Typed identifiers, KernelM monad
 ├── Machine.lean                 Register file, memory, timer
-├── Model/                       Object types, SystemState, slot links, builder/freeze phases
+├── Model/                       Object types, SystemState, object store, slot links, boot builder
 ├── Kernel/
 │   ├── API.lean                 Unified public API + apiInvariantBundle
 │   ├── *Entry.lean              Compiled syscall, fault, interrupt and per-core timer entries
 │   ├── Scheduler/               Run queues, selection, domains, liveness (WCRT)
 │   ├── SchedContext/            Scheduling contexts, seL4-MCS refills, SchedControl
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
-│   ├── IPC/                     Priority wait rings, donation, timeouts, cross-core IPC
-│   ├── Lifecycle/               Untyped retype and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache models, decode, trap frame
+│   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
+│   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
+│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -290,6 +371,8 @@ SeLe4n/
 │   ├── Contract.lean            PlatformBinding typeclass and boundary contracts
 │   ├── Boot.lean, Boot/         Boot sequence: root server, initial threads, IRQ nodes
 │   ├── FFI.lean                 The Lean side of the HAL boundary
+│   ├── Console.lean             Console binding: kept (debug build) or handed over (release)
+│   ├── Exerciser.lean, Exerciser/  The allocation exerciser's deployment (QEMU heap gate)
 │   ├── Sim/                     Simulation platform (permissive contracts for testing)
 │   ├── RPi5/                    Raspberry Pi 5 (BCM2712, GIC-400, MMIO, boot VSpace)
 │   └── QemuVirt/                QEMU `virt` binding and boot entry
@@ -303,22 +386,22 @@ Each subsystem follows the **Operations/Invariant split**: transitions in
 `Operations.lean`, proofs in `Invariant.lean`. The unified `apiInvariantBundle`
 aggregates all subsystem invariants into a single proof obligation. The
 subsystem map is [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md) §5; for the full
-per-file inventory, see `docs/codebase_map.json` (generated).
+per-file inventory, see the codebase map.
 
 ## Comparison with seL4
 
 | Feature | seL4 | seLe4n |
 |---------|------|--------|
-| **Syscall ABI** | MCS syscall set, invocation labels, error and fault payloads | The same: seL4-MCS's eleven syscalls and seL4's numbering, label-selected invocations and seL4's error payloads; the remaining invocations are WS-SX rows |
+| **Syscall ABI** | MCS syscall set, invocation labels, error and fault payloads | The same syscalls, numbering and label-selected invocations, held to seL4 17.0.0 row by row by the conformance table, and seL4's error payload words; the error label as seL4's code and the remaining invocations are WS-SX rows |
 | **Scheduling** | MCS scheduling contexts with sporadic-server refills | The same refill engine, with its conservation invariant and the one-budget-per-window bound (`refill_window_bound`) proven; a hierarchical CBS with an EDF root is planned (WS-CB) |
 | **Passive servers** | SchedContext donation | Verified donation with the `donationChainAcyclic` invariant |
-| **IPC** | One queue per endpoint, linked through the TCBs | A send queue and a receive queue per endpoint, both linked through the TCBs with O(1) removal from any position; budget-driven timeouts |
-| **Information flow** | Binary high/low partition | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, a non-interference theorem per step, and a capability-gated audit trail for every authorized declassification |
+| **IPC** | One queue per endpoint, linked through the TCBs | The same shape: one wait ring per endpoint with seL4's state bit, linked through the TCBs and held by priority as in seL4-MCS, with O(1) removal from any position and the links proven to agree with a ghost queue |
+| **Information flow** | Intransitive non-interference between the partitions of a configured system | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, a non-interference theorem per step, and a capability-gated audit trail for every authorized declassification |
 | **Bounded latency** | No formal WCRT bound | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, proven over the liveness modules |
-| **Object store** | Objects at physical addresses | An array indexed by object id: a lookup or a write is one cell; CNodes are flat slot arrays as in seL4 |
+| **Object store** | Objects at physical addresses, in their untyped's memory | An array indexed by object id: a lookup or a write is one cell; CNodes are flat slot arrays as in seL4; threads, endpoints, notifications, replies, scheduling contexts and CNodes are built in their untyped's range, and the other kinds follow in WS-UC |
 | **Memory mapping** | W^X not enforced by the kernel | W^X enforced per frame as an invariant; memory-type checks refuse an uncached alias of RAM |
 | **Proofs** | Isabelle/HOL, over C via refinement | Lean 4, co-located with the executable transitions; zero sorry/axiom (count in the [Current state](#current-state) table) |
-| **Platform** | C-level HAL | `PlatformBinding` typeclass with typed boundary contracts and a Rust HAL |
+| **Platform** | C-level HAL | `PlatformBinding` typeclass with typed boundary contracts; a Rust hardware layer, whose instructions are moving into Lean (`AArch64Primitives`) |
 
 
 ## License and third-party attributions

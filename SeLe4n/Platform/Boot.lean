@@ -827,8 +827,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      boundNotificationCode, scBindingScCode, scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, replyObjectCode,
      pendingReceiveReplyCode, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, waitPrevCode, waitNextCode,
+     _fpContext, waitPrevCode, waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
@@ -2612,8 +2611,7 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
+     _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
@@ -3265,7 +3263,7 @@ def bootFromPlatformChecked (config : PlatformConfig) :
             else
               .error "boot: bootVSpaceRoot ObjId collides with an initialObjects entry (WS-RC R3 / DEEP-BOOT-01)"
           else
-            .error s!"boot: MachineConfig.physicalAddressWidth {config.machineConfig.physicalAddressWidth} > 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
+            .error "boot: MachineConfig.physicalAddressWidth exceeds 48 (stage-1 descriptor output address bits) (AK9-F / P-M05)"
         else
           .error "boot: MachineConfig fails well-formedness (AK9-F / P-M05)"
       else
@@ -4493,8 +4491,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _registerContext, _boundNotification, _scBindingScCode, _scBindingOwnerCode,
      _maxControlledPriority, _cpuAffinity, _replyObject,
      _pendingReceiveReply, _faultKind, _faultFlag, _faultWord0, _faultWord1, _faultLookup,
-     _faultIp, _faultSp, _faultLr, _faultSpsr, _faultX0, _faultX1, _faultX2, _faultX3,
-     _faultX4, _faultX5, _faultX6, _faultX7, _fpContext, _waitPrevCode, _waitNextCode,
+     _fpContext, _waitPrevCode, _waitNextCode,
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,

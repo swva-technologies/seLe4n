@@ -298,9 +298,16 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- writes the timer tick makes when that allotment runs out, and carries no
   -- data across a label boundary.
   , .capabilityOnly "yieldOnCore"
-  -- WS-ZA ZA6.9: the Consumed invocation, a SchedContext capability's.
+  -- WS-ZA ZA6.9: the Consumed invocation, a SchedContext capability's.  It
+  -- answers the context's consumed time to the caller and resets it, so it
+  -- moves data both ways: the checked dispatch gates it by the context's label
+  -- and the caller's flowing both ways (`objectReadWriteLabelGate`), before
+  -- any read or write of the context.
   , .capabilityOnly "schedContextConsumedOnCore"
-  -- WS-ZA ZA6.29: the yieldTo invocation, a SchedContext capability's.
+  -- WS-ZA ZA6.29: the yieldTo invocation, a SchedContext capability's, gated
+  -- as the Consumed invocation: it answers the same time, reads the bound
+  -- thread to decide whether the caller keeps its core, requeues that thread
+  -- and sets the caller's yield link.
   , .capabilityOnly "schedContextYieldToOnCore"
   -- WS-SX SX8.3: the unbind-object invocation, a SchedContext capability's.
   , .capabilityOnly "schedContextUnbindThreadObjectOnCore"
@@ -333,14 +340,36 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
   -- WS-SX SX77.1: seL4's cache maintenance, on an address space's range
   -- (VSpace Clean/Invalidate/CleanInvalidate_Data, Unify_Instruction) and on a
   -- frame's (the page's four and GetAddress). Capability-only: a flush modifies
-  -- no page table and carries no message payload, and GetAddress answers the
-  -- frame's own address to the capability's holder. As in seL4 no capability
+  -- no page table and carries no message payload. As in seL4 no capability
   -- right is asked; Invalidate asks the mapping's write right, because it can
-  -- discard stores. No data crosses a label boundary, so there is no policy to
-  -- consult.
+  -- discard stores. GetAddress answers the frame's physical base, which
+  -- reflects where its untyped placed it, so the checked dispatch gates it by
+  -- the frame's label flowing to the caller's (`objectReadLabelGate`).
   , .capabilityOnly "vspaceFlush"
   , .capabilityOnly "pageFlush"
   , .capabilityOnly "pageGetAddressOnCore"
+  -- WS-SX SX74.1: seL4's TCB register access (ReadRegisters, WriteRegisters,
+  -- CopyRegisters). Capability-only in seL4's sense, as the TCB's other
+  -- invocations: the authority over a thread's registers is the capability to
+  -- its TCB (read asks its read right, write and copy its write right).  Each
+  -- moves a thread's registers across threads, so the checked dispatch also
+  -- gates the direction it moves them by the labels
+  -- (`tcbRegistersLabelGate`, after the decode, before any check of the
+  -- threads, any write or any remote stall), as it gates the context bind
+  -- and the pool assign listed here: target to caller for a read, caller to
+  -- target for a write, source to destination for a copy, refused
+  -- `flowDenied`.
+  , .capabilityOnly "readRegistersOnCore"
+  , .capabilityOnly "writeRegistersOnCore"
+  , .capabilityOnly "copyRegistersOnCore"
+  -- WS-SX SX77.2: the untyped's description and the slot query, seLe4n
+  -- extensions.  Capability-only as the untyped's and the CNode's other
+  -- invocations; each moves the invoked object's state to its caller, so the
+  -- checked dispatch gates it by the object's label flowing to the caller's
+  -- (`objectReadLabelGate`, the slot query's after its decode), refused
+  -- `flowDenied`.
+  , .capabilityOnly "untypedDescribeOnCore"
+  , .capabilityOnly "cnodeSlotOccupiedOnCore"
   -- WS-SM SM8.C.9: the live declassification. **Policy-gated**, and it is the
   -- one entry whose gate is not `securityFlowsTo`: it runs the two-check
   -- `declassificationDecision` (base policy must *deny*, declassification policy
@@ -466,6 +495,11 @@ noncomputable def operationEnforcementName : OperationId → String
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData
   | .pageUnifyInstruction => "pageFlush"
   | .pageGetAddress => "pageGetAddressOnCore"
+  | .tcbReadRegisters => "readRegistersOnCore"
+  | .tcbWriteRegisters => "writeRegistersOnCore"
+  | .tcbCopyRegisters => "copyRegistersOnCore"
+  | .untypedDescribe => "untypedDescribeOnCore"
+  | .cnodeSlotOccupied => "cnodeSlotOccupiedOnCore"
   | .declassify => "declassifyObjectFromCore"
   | .declassifySignal => "notificationSignalDeclassifiedCrossCoreDispatch"
   | .auditRead => "auditReadFromCore"

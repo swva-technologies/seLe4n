@@ -132,10 +132,11 @@ theorem GuestExit.exitTag_ne_faultLabel (e : GuestExit) (f : Fault) :
   cases e with
   | call k => cases k <;> cases f <;> simp [GuestExit.encode, ExitTag.hypervisorCall,
       ExitTag.secureCall, faultLabel, FaultLabel.vmFault, FaultLabel.capFault,
-      FaultLabel.unknownSyscall, FaultLabel.userException]
+      FaultLabel.unknownSyscall, FaultLabel.userException, FaultLabel.timeout]
   | _ => cases f <;> simp [GuestExit.encode, ExitTag.guestMemory, ExitTag.guestInstruction,
       ExitTag.maintenance, ExitTag.privateInterrupt, faultLabel, FaultLabel.vmFault,
-      FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException]
+      FaultLabel.capFault, FaultLabel.unknownSyscall, FaultLabel.userException,
+      FaultLabel.timeout]
 
 /-- Every exit tag is between 10 and 15. -/
 theorem GuestExit.exitTag_range (e : GuestExit) : 10 ≤ e.encode.tag ∧ e.encode.tag ≤ 15 := by

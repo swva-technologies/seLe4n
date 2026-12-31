@@ -787,8 +787,9 @@ def runInformationFlowChecks : IO Unit := do
   -- v0.36.198: the read-only `lookupObject` entry left with the deleted
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
-  expect "enforcement boundary: total 56 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 56)
+  -- WS-SX SX77.2: the untyped's description and the slot query, capability-only.
+  expect "enforcement boundary: total 61 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 61)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1322,12 +1323,15 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- WS-SX SX53.2 part 3: 36 → 37, `asidPoolAssignFromCap`.
   -- WS-SX SX53.2 part 6: 37 → 38, `asidControlMakePoolFromCap`.
   -- WS-SX SX68.1: one more, `setTimeoutEndpoint`.
-  expect "enforcement boundary has 41 capability-only"
-    (coCount = 41)
+  -- WS-SX SX74.1: 41 → 44, `readRegistersOnCore`, `writeRegistersOnCore` and
+  -- `copyRegistersOnCore`.
+  -- WS-SX SX77.2: 44 → 46, `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`.
+  expect "enforcement boundary has 46 capability-only"
+    (coCount = 46)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 56"
-    (boundary.length = 56)
+  expect "enforcement boundary total is 61"
+    (boundary.length = 61)
 
   IO.println "enforcement boundary completeness verified"
 
@@ -1426,8 +1430,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 56 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 56)
+  expect "enforcementBoundaryExtended has 61 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 61)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 

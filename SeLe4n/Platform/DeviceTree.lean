@@ -87,8 +87,6 @@ structure InterruptControllerInfo where
   cpuInterfaceBase : PAddr
   /-- Number of supported shared peripheral interrupts (SPIs). -/
   spiCount : Nat
-  /-- Timer PPI (Private Peripheral Interrupt) ID. -/
-  timerPpiId : Irq
 
 /-- S6-F: Platform board configuration parsed from device tree or constants.
 
@@ -100,8 +98,6 @@ structure InterruptControllerInfo where
     **Invariant**: `memoryMap` must satisfy `MachineConfig.wellFormed` when
     combined with `machineConfig`. This is checked by `DeviceTree.validate`. -/
 structure DeviceTree where
-  /-- Platform identification string. -/
-  platformName : String
   /-- Architectural parameters (register width, address widths, page size). -/
   machineConfig : MachineConfig
   /-- Peripheral devices discovered from the device tree. -/
@@ -124,14 +120,12 @@ def DeviceTree.validate (dt : DeviceTree) : Bool :=
     in `RPi5/Board.lean`. The result can be validated at compile time via
     `decide` on `DeviceTree.validate`. -/
 noncomputable def DeviceTree.fromBoardConstants
-    (name : String)
     (config : MachineConfig)
     (peripherals : List DeviceEntry)
     (ic : InterruptControllerInfo)
     (timerHz : Nat)
     (uartBase : Option PAddr := none) : DeviceTree :=
-  { platformName := name
-    machineConfig := config
+  { machineConfig := config
     peripherals := peripherals
     interruptController := ic
     timerFrequencyHz := timerHz
@@ -1526,7 +1520,7 @@ def extractInterruptController (nodes : List FdtNode) : InterruptControllerInfo 
         | some compat => compat == "arm,gic-400" || compat == "arm,cortex-a15-gic"
         | none => c.name == "interrupt-controller" || c.name.startsWith "interrupt-controller@"
     match childResult with
-    | none => { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0, timerPpiId := ⟨0⟩ }
+    | none => { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0 }
     | some gicNode => parseGicRegProperty gicNode
   | some gicNode => parseGicRegProperty gicNode
 where
@@ -1535,18 +1529,17 @@ where
       Assumes 2-cell addresses (64-bit), 2-cell sizes (standard for ARM64). -/
   parseGicRegProperty (node : FdtNode) : InterruptControllerInfo :=
     match node.findProperty "reg" with
-    | none => { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0, timerPpiId := ⟨0⟩ }
+    | none => { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0 }
     | some regBytes =>
       -- GIC reg: [dist_base(8), dist_size(8), cpu_base(8), cpu_size(8)] = 32 bytes minimum
       if regBytes.size < 32 then
-        { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0, timerPpiId := ⟨0⟩ }
+        { distributorBase := (SeLe4n.PAddr.ofNat 0), cpuInterfaceBase := (SeLe4n.PAddr.ofNat 0), spiCount := 0 }
       else
         let distBase := match readBE64 regBytes 0 with | some v => v.toNat | none => 0
         let cpuBase := match readBE64 regBytes 16 with | some v => v.toNat | none => 0
         { distributorBase := (SeLe4n.PAddr.ofNat distBase)
           cpuInterfaceBase := (SeLe4n.PAddr.ofNat cpuBase)
-          spiCount := 0  -- SPI count not in `reg`; from `#interrupt-cells` or board constants
-          timerPpiId := ⟨0⟩ }  -- Timer PPI from /timer node
+          spiCount := 0 }  -- SPI count not in `reg`; from `#interrupt-cells` or board constants
 
 -- ============================================================================
 -- X4-C/H-7: DTB timer frequency extraction
@@ -1809,7 +1802,6 @@ def DeviceTree.fromDtbFull (blob : ByteArray) (physicalAddressWidth : Nat)
             memoryMap := memRegions
           }
           let dt : DeviceTree := {
-            platformName := s!"DTB-parsed (version {hdr.version.toNat})"
             machineConfig := config
             peripherals := extractPeripherals nodes
             interruptController := extractInterruptController nodes

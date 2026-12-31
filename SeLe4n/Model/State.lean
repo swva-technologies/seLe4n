@@ -2054,6 +2054,26 @@ structure SystemState where
       (`refusalLedger_records_gate_unsound`). -/
   declassificationRefusals : SeLe4n.Kernel.RefusalLedger := SeLe4n.Kernel.RefusalLedger.initial
 
+/-- WS-VZ VZ1.3: **the state with the level the kernel runs at recorded**
+(`MachineState.kernelLevel`), and nothing else changed.  The hardware boot
+installs the deployment's state through this, at the level it reads off
+`CurrentEL` once `boot.S` has chosen it
+(`Platform.FFI.bootAndInitialiseFromPlatformOn`); every invariant the
+deployment's state satisfies holds of it too
+(`Architecture.proofLayerInvariantBundle_withKernelLevel`). -/
+@[inline] def SystemState.withKernelLevel (st : SystemState)
+    (level : SeLe4n.Kernel.Architecture.ExceptionLevel) : SystemState :=
+  { st with machine := { st.machine with kernelLevel := level } }
+
+@[simp] theorem SystemState.withKernelLevel_objects (st : SystemState) (l) :
+    (st.withKernelLevel l).objects = st.objects := rfl
+
+@[simp] theorem SystemState.withKernelLevel_scheduler (st : SystemState) (l) :
+    (st.withKernelLevel l).scheduler = st.scheduler := rfl
+
+@[simp] theorem SystemState.withKernelLevel_kernelLevel (st : SystemState) (l) :
+    (st.withKernelLevel l).machine.kernelLevel = l := rfl
+
 /-- **The object index** (WS-UC UC2: a ghost): the stored IDs, newest first.
 Only proofs read it; the kernel reads the object table, which it agrees with on
 every reachable state (`SystemState.bookkeepingAgrees`). -/
@@ -3261,6 +3281,17 @@ is handed over and its table written in place. -/
 @[noinline] def withObjectWritten (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
     SystemState :=
   { st with objects := st.objects.insertNoResize id obj }
+
+/-- WS-UC UC9: the object table with the cell `cell` at `id`, written without
+growing it (`ObjectStore.insertCellNoResize`): a carve's cell, built in its
+untyped's range, is stored as it is. -/
+@[noinline] def withCellWritten (st : SystemState) (id : SeLe4n.ObjId)
+    (cell : Option KernelObject) : SystemState :=
+  { st with objects := st.objects.insertCellNoResize id cell }
+
+/-- A `some` cell's write is the object's. -/
+@[simp] theorem withCellWritten_some (st : SystemState) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    withCellWritten st id (some obj) = withObjectWritten st id obj := rfl
 
 /-- WS-UC UC6: **the type table's record of a store over a present id**, a
 ghost write (`keeps`: the store kept the id's kind, so the record stands).  Out

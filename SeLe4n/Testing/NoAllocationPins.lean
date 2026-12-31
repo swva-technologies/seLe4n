@@ -20,20 +20,10 @@ namespace SeLe4n.Testing.NoAllocationPins
 
 /-- (class, declaration, sites). -/
 def pins : Array (String × String × Nat) := #[
-  ("arrayGrowth", "SeLe4n.WordArray.pushZeros", 1),
   ("bignum", "SeLe4n.Kernel.Architecture.SyscallArgDecode.windowWordOf", 1),
   ("bignum", "SeLe4n.Model.ObjectStore.slotIndex", 1),
-  ("fresh", "SeLe4n.Kernel.CarveRequest.objectW", 15),
-  ("fresh", "SeLe4n.Kernel.Reply.empty", 1),
-  ("fresh", "SeLe4n.Kernel.SchedContext.empty", 1),
-  ("fresh", "SeLe4n.Kernel.carvedCNodeImpl", 3),
-  ("fresh", "SeLe4n.Kernel.carvedTcb", 2),
-  ("fresh", "SeLe4n.Kernel.untypedNextPageTableW", 1),
-  ("fresh", "SeLe4n.Kernel.untypedNextVSpaceRootW", 1),
   ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeCold", 1),
-  ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1),
-  ("fresh", "SeLe4n.Model.TableEntries.zeroBytes", 1),
-  ("fresh", "SeLe4n.WordVec.zero._redArg", 1)
+  ("fresh", "SeLe4n.Model.ObjectStore.insertNoResizeImpl", 1)
 ]
 
 end SeLe4n.Testing.NoAllocationPins

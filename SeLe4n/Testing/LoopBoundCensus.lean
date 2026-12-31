@@ -74,9 +74,17 @@ run_cmd Command.liftTermElabM do
   unless (reconcileLoops #["a", "b"] #["b", "c"]).size == 2 &&
       (reconcileLoops #["a"] #["a", "a"]).size == 1 && (reconcileLoops #["a"] #["a"]).isEmpty do
     failures := failures.push "witness reconcileLoops: a missing, stale or doubled row passed"
-  let roots := kernelEntries env
-  if roots.isEmpty then
+  let entries := kernelEntries env
+  if entries.isEmpty then
     throwError "loop-bound census: no kernel entry was derived; a failed derivation is not an empty one"
+  -- WS-UC UC10: the region externs' builders run inside the entries that call
+  -- the externs, so their loops are the entries' loops.  `kernelEntries` leaves
+  -- the builders out (the allocation census walks them on its own), so they are
+  -- added here, and each must be found.
+  let builders := regionBuilders env
+  unless builders.size == regionExterns.length do
+    throwError "loop-bound census: a region extern's builder was not found; its loops would go unread"
+  let roots := entries ++ builders
   let found := loopsFrom all roots
   if found.isEmpty then
     throwError "loop-bound census: no loop was found; the kernel has loops, so the search is broken"

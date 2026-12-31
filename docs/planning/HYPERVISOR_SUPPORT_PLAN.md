@@ -643,7 +643,7 @@ VZ2.4) and `SeLe4n/Kernel/Hypervisor/ExitMessage/` (VZ2.2), mirrored by
 two held to one table, `tests/fixtures/hypervisor_interface.expected`. Until
 the object kinds join the kernel's types, the theorems hold the numbering
 apart: no label is one `OperationId.label?` answers
-(`HypervisorOp.label_ne_syscallLabel`), and every tag is past
+(`HypervisorOp.label_ne_operationLabel`), and every tag is past
 `KernelObjectType`'s and `CapTarget`'s. The conformance table records every
 label below as seLe4n's own (`hypervisorLabelRows`).
 

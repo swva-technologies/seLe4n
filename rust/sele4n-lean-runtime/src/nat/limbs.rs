@@ -65,18 +65,6 @@ pub fn mul(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
     normalized_len(&out[..a.len() + b.len()])
 }
 
-/// Adds one to the magnitude in `a[..len]` in place.  `a` has room for a carry.
-pub fn increment(a: &mut [u64], len: usize) -> usize {
-    for limb in a.iter_mut() {
-        let (s, c) = limb.overflowing_add(1);
-        *limb = s;
-        if !c {
-            break;
-        }
-    }
-    normalized_len(&a[..(len + 1).min(a.len())])
-}
-
 /// `out = a op b` limb by limb, treating the shorter operand as zero-extended.
 pub fn bitwise(a: &[u64], b: &[u64], out: &mut [u64], op: impl Fn(u64, u64) -> u64) -> usize {
     let n = out.len().min(a.len().max(b.len()));
@@ -214,32 +202,6 @@ pub fn divrem(a: &[u64], b: &[u64], q: &mut [u64], r: &mut [u64]) -> (usize, usi
     // The remainder is un[..n] shifted back.
     let rn = shr(&un[..n], shift, r);
     (normalized_len(&q[..=m]), rn)
-}
-
-/// `out = gcd(a, b)` (`mpz_gcd`: never negative, `gcd(0, b) = b`).  `out`
-/// holds at least `max(|a|, |b|)` limbs.  Euclid's algorithm over [`divrem`].
-pub fn gcd(a: &[u64], b: &[u64], out: &mut [u64]) -> usize {
-    let cap = a.len().max(b.len()).max(1);
-    let mut x_s = super::Scratch::new(cap);
-    let mut y_s = super::Scratch::new(cap);
-    let mut t_s = super::Scratch::new(cap);
-    let mut q_s = super::Scratch::new(cap + 1);
-    let (x, y, t, q) = (x_s.slice(), y_s.slice(), t_s.slice(), q_s.slice());
-    x[..a.len()].copy_from_slice(a);
-    y[..b.len()].copy_from_slice(b);
-    let (mut xn, mut yn) = (a.len(), b.len());
-    while yn != 0 {
-        t.fill(0);
-        q.fill(0);
-        let (_, rn) = divrem(&x[..xn], &y[..yn], q, t);
-        x.copy_from_slice(y);
-        xn = yn;
-        y.fill(0);
-        y[..rn].copy_from_slice(&t[..rn]);
-        yn = rn;
-    }
-    out[..xn].copy_from_slice(&x[..xn]);
-    xn
 }
 
 /// `out = a ^ e` by repeated squaring.  `out` holds enough limbs for the

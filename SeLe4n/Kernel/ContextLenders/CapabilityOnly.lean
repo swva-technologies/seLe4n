@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.ContextLenders.SyscallDispatch
 import SeLe4n.Kernel.Architecture.CacheFlush.Theorems
 import SeLe4n.Kernel.Architecture.PageGetAddress.Spec
+import SeLe4n.Kernel.Lifecycle.ObjectQueries.Spec
 
 /-! # The capability-only arms' writes keep the lenders' flow
 
@@ -247,6 +248,22 @@ theorem pageGetAddressOnCore {f : SeLe4n.ObjId} {c : CoreId}
     {st st' : SystemState} (hInv : st.objects.invExt)
     (h : Architecture.pageGetAddressOnCore f c st = .ok st') : LendersFrame st st' := by
   obtain ⟨caller, w, -, rfl⟩ := Architecture.pageGetAddressOnCore_ok h
+  exact updateTcb _ caller _ hInv
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore {qx : UInt64} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.untypedDescribeOnCore f qx c st = .ok st') : LendersFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  exact updateTcb _ caller _ hInv
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore {qx : SeLe4n.Slot} {f : SeLe4n.ObjId} {c : CoreId}
+    {st st' : SystemState} (hInv : st.objects.invExt)
+    (h : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore f qx c st = .ok st') : LendersFrame st st' := by
+  obtain ⟨caller, w, -, rfl⟩ := Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
   exact updateTcb _ caller _ hInv
 
 theorem setYieldLink (st : SystemState) (s : SeLe4n.SchedContextId) (caller : SeLe4n.ThreadId)
@@ -968,6 +985,7 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
     split at hStep
     case isTrue => cases hStep; exact .refl hInv
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have S1 := LendersStep.cancelIpcKeepingContexts (ctx := ctx) st vtid.val tcb hInv
       have S2 : LendersStep ctx st
           (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
@@ -979,7 +997,7 @@ theorem LendersStep.suspendThreadOnCore {ctx : LabelingContext} {st st' : System
           unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
           exact LendersFrame.updateTcb _ _ _ h)
       have S5 := S4.andThen fun h => LendersStep.of_frame
-        (LendersFrame.updateTcb _ vtid.val (fun t => { t with threadState := .Inactive }) h)
+        (LendersFrame.updateTcb _ vtid.val (TCB.suspended keep) h)
       have S6 := S5.andThen fun h => LendersStep.of_frame (LendersFrame.releaseRemoveThread _ vtid.val h)
       have S7 := S6.andThen fun h => LendersStep.of_frame (LendersFrame.cancelYieldTo _ vtid.val h)
       exact S7.andThen fun h => LendersStep.of_frame (LendersFrame.suspendRescheduleOnCore h hStep)

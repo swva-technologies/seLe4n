@@ -175,3 +175,26 @@ pub fn mint_reply_cap(
         reply_cap: CPtr::NULL,
     })
 }
+
+/// **WS-SX SX77.2** (a seLe4n extension, label 92): whether `target_slot` of
+/// the CNode `cnode_cap` names holds a capability.  A slot past the CNode's
+/// end reads as empty.  It takes the delete's register shape
+/// (`decodeCSpaceDeleteArgs`: targetSlot MR\[0\]) and asks the read right on
+/// `cnode_cap`; the kernel refuses it `flowDenied` unless the CNode's label
+/// flows to the caller's.
+///
+/// Lean: `Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore`
+/// (Lifecycle/ObjectQueries/Spec.lean).
+#[inline]
+pub fn cnode_slot_occupied(cnode_cap: CPtr, target_slot: Slot) -> KernelResult<bool> {
+    let args = CSpaceDeleteArgs { target_slot };
+    let encoded = args.encode();
+    let resp = invoke_syscall(SyscallRequest {
+        cap_addr: cnode_cap,
+        msg_info: MessageInfo::new_const(1, 0, 0),
+        msg_regs: [encoded[0], 0, 0, 0],
+        operation: OperationId::CNodeSlotOccupied,
+        reply_cap: CPtr::NULL,
+    })?;
+    Ok(resp.msg_regs[0] != 0)
+}

@@ -724,7 +724,10 @@ compiled once for every answer and length that reads them. -/
           | some s =>
             match st.getTcb? s with
             | some sTcb =>
-              if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 != 0 then
+              -- WS-SX SX69.1: a caller delivering a timeout fault lends nothing,
+              -- so no lending arm takes it here; the general take does.
+              if !sTcb.lendsOnTake then 0
+              else if replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5 != 0 then
                 replyRecvArmCallCode .rendezvous st epId tid c rid ct s sTcb 1 5
               else if replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0 != 0 then
                 replyRecvArmCallCode .donated st epId tid c rid ct s sTcb 2 0

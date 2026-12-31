@@ -64,6 +64,8 @@ import SeLe4n.Kernel.SecondaryEntry
 -- The per-entry bounds on the physical-write ledger (`WritesStage`), listed
 -- in the kernel-guarantee census.
 import SeLe4n.Kernel.WritesStage.EntryWrites
+-- WS-UC UC9: a retype that builds objects in their range records no write.
+import SeLe4n.Kernel.WritesStage.RetypeRegion
 import SeLe4n.Platform.LedgerRun
 -- WS-SM SM1.E.4: typed `tlbiForSharing` FFI wrapper.
 -- PRODUCTION since SM7.B: `SyscallDispatchEntry.completeShootdownRounds`
@@ -248,6 +250,7 @@ import SeLe4n.Kernel.KernelRecords.SyscallEntry
 import SeLe4n.Kernel.ContextLenders.Stage
 import SeLe4n.Kernel.ContextLenders.Entry
 import SeLe4n.Kernel.ContextLenders.Timer
+import SeLe4n.Kernel.ContextLenders.TimeoutTick
 import SeLe4n.Kernel.ContextLenders.Interrupt
 import SeLe4n.Kernel.ContextLenders.Call
 import SeLe4n.Kernel.ContextLenders.Fault
@@ -381,16 +384,18 @@ import SeLe4n.Kernel.Scheduler.Operations.CrossCoreWakeInventory
 -- production transitions are in `Scheduler.Operations.Core`; SM5.I's per-core
 -- scheduler-tick driver is the first runtime exerciser.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerTick
--- WS-SM SM5.I: the verified per-core run-loop step (`perCoreTimerTickStep`) the
--- per-core timer-tick kernel entry drives — a pure decision core over the verified
--- `timerTickOnCore` transition (fail-closed reductions + objects-`invExt` /
--- current-thread-validity preservation), the SM5.F pattern's verified core.
+-- WS-SM SM5.I: the per-core run-loop pieces — the boot core's clock advance the
+-- timer step runs first (`tickClockedState`) and the reschedule step — the SM5.F
+-- pattern's verified cores.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
+-- WS-SX SX69.1: the timer step with seL4-MCS's timeout fault drains its own
+-- core's release queue (`perCoreTimerTickTimeoutStep_establishes_…`).
+import SeLe4n.Kernel.TimeoutTickPipeline
 -- WS-SM SM5.D.1 / SM5.I: the per-core timer-tick kernel entry seam
 -- (`@[export lean_per_core_timer_tick]`) the Rust per-core CNTP ISR
 -- (`timer::per_core_timer_tick_isr`) resolves against.  SM5.I rewires it from the
 -- SM5.D `pure ()` placeholder into the live driver: atomically run
--- `perCoreTimerTickStep` against the kernel state, then fire the cross-core SGIs.
+-- `perCoreTimerTickTimeoutStep` against the kernel state, then fire the cross-core SGIs.
 import SeLe4n.Kernel.PerCoreTimerEntry
 -- WS-SM SM5.D: the 101-entry per-core-timer theorem inventory (7 categories:
 -- lockSet/domain/replenish/budget/tick/preservation/decidability) with the `pctt!`
@@ -466,8 +471,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbsInventory
 -- WS-SM SM5.I: the live per-core timer tick preserves `perCoreCbsInvariant` —
 -- `timerTickOnCore_preserves_replenishQueueValidOnCore` (validity, unconditional),
 -- `timerTickOnCore_preserves_replenishmentPipelineOrderOnCore` (pipeline-order,
--- unconditional since WS-ZA ZA6.4), the full `timerTickOnCore_machine_timer_eq` machine chain (the
--- tick never advances the global timer).  The SM5.I per-core run loop is the
+-- unconditional since WS-ZA ZA6.4).  The SM5.I per-core run loop is the
 -- runtime exerciser.
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsPreservation
 -- WS-SM SM5.I (affinity discharge): the live per-core timer tick preserves
@@ -642,8 +646,15 @@ import SeLe4n.Kernel.InformationFlow.NonInterferencePerCore
 -- relation — the tick, the release drain, the exhausting and yield charges,
 -- `yieldOnCore`, the consumed-time activation, `seL4_SchedContext_YieldTo`, the
 -- reschedule SGI, the reschedule entry, the secondary-core entry and the
--- residency settle (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
+-- residency settle.
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
+-- WS-SX SX69.1: the tick the timer entry runs (`timerTickTimeoutOnCore`), with
+-- its timeout-fault arm, invisible on every core.
+import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
+-- WS-ZA ZA6.30, WS-SX SX69.1: the per-core step relation over every lifted
+-- single-core step and every per-core scheduler step, the timer entry's tick
+-- among them (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
+import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 -- WS-SX SX52: the per-core priority operations under the projection, their
 -- reschedule discharged from the hidden scheduling point it reads.
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference

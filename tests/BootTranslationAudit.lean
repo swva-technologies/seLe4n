@@ -8,12 +8,15 @@
 -/
 import Lean
 import SeLe4n.Kernel.Architecture.BootTranslation
+import SeLe4n.Kernel.Architecture.PerCoreLayout
+import SeLe4n.Kernel.Architecture.ExceptionLevel
 
 /-!
 # Audit of the boot table seam's compiled code
 
 The HAL calls `lean_boot_table_word` before translation is enabled and before
-Lean's library initialization runs.  So the code it reaches may only be
+Lean's library initialization runs, and `lean_timer_interrupt_line` on every
+interrupt, on a core that may not have initialized Lean yet (WS-VZ VZ1.6).  So the code it reaches may only be
 machine-word arithmetic and calls to more such code: a constant would read the
 0 an initializer has not yet replaced, and an allocation, a boxed value, a
 closure or a reference count would reach a runtime that does not exist yet.
@@ -146,6 +149,43 @@ run_cmd do
   unless why.isEmpty do
     throwError m!"boot table seam audit failed:\n{"\n".intercalate why.toList}"
   logInfo m!"boot table seam audit: {n} functions, words only"
+
+-- WS-VZ VZ1.6: the timer-line seam, which the HAL calls on every interrupt, on
+-- a core that may not have initialized Lean yet, under the same rule.
+run_cmd do
+  let env ← getEnv
+  let home := `SeLe4n.Kernel.Architecture.ExceptionLevel
+  let root := ``SeLe4n.Kernel.Architecture.timerInterruptLineOfField
+  unless isExport env root do throwError m!"{root} is not exported"
+  let (n, why) := audit env home root
+  if n = 0 then throwError m!"the audit read nothing from {root}"
+  unless why.isEmpty do
+    throwError m!"timer line seam audit failed:\n{"\n".intercalate why.toList}"
+  logInfo m!"timer line seam audit: {n} functions, words only"
+
+-- The per-core range seams, which the HAL calls on the boot core after boot and
+-- before it starts any other core, under the same rule: a seam that read a
+-- constant or built an object would tie the range to the Lean runtime's state.
+run_cmd do
+  let env ← getEnv
+  let home := `SeLe4n.Kernel.Architecture.PerCoreLayout
+  let mut total := 0
+  for root in [``SeLe4n.Kernel.Architecture.PerCoreLayout.slotStrideExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.rangeBytesExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.rangeBlocksExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.rangeBaseExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.slotAddressExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.sharedAddressExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.tableAddressExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreTableWordExport,
+      ``SeLe4n.Kernel.Architecture.PerCoreLayout.perCoreBlockDescriptorExport] do
+    unless isExport env root do throwError m!"{root} is not exported"
+    let (n, why) := audit env home root
+    if n = 0 then throwError m!"the audit read nothing from {root}"
+    unless why.isEmpty do
+      throwError m!"per-core range seam audit failed:\n{"\n".intercalate why.toList}"
+    total := total + n
+  logInfo m!"per-core range seam audit: 9 seams, {total} functions, words only"
 
 end SeLe4n.Testing.BootTranslationAudit
 

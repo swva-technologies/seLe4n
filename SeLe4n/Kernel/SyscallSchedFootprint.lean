@@ -238,7 +238,7 @@ noncomputable def schedLockSetForOperation (sid : OperationId) (ops : SyscallLoc
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal
@@ -300,7 +300,7 @@ noncomputable def declaredSchedFootprintOperation : OperationId → Bool
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
   | .declassify | .declassifySignal

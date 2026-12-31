@@ -158,12 +158,8 @@ mod exports {
 
     scalar_once_exports! {
         lean_uint8_once_cold: u8,
-        lean_uint16_once_cold: u16,
         lean_uint32_once_cold: u32,
         lean_uint64_once_cold: u64,
-        lean_usize_once_cold: usize,
-        lean_float_once_cold: f64,
-        lean_float32_once_cold: f32,
     }
 }
 

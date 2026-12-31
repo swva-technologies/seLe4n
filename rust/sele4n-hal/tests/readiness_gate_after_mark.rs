@@ -51,6 +51,8 @@ fn zero_frame() -> TrapFrame {
         esr_el1: 0,
         far_el1: 0,
         tpidr_el0: 0,
+        fault_ip: 0,
+        tpidrro_el0: 0,
         reserved: 0,
     }
 }

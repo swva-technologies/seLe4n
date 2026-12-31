@@ -509,14 +509,15 @@ theorem syscallDispatchEntryState_recordsStage (ctx : LabelingContext) (e : Core
 /-! ### Every committing entry preserves the records -/
 
 /-- **The timer entry preserves the records.** -/
-theorem perCoreTimerTickEntryState_preserves_kernelRecordsSound (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
+theorem perCoreTimerTickEntryState_preserves_kernelRecordsSound (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId frame))
     (hK : st.kernelRecordsSound) :
     (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))).kernelRecordsSound :=
-  perCoreTimerTickEntryState_recordsStage coreId frame st hK
+  perCoreTimerTickEntryState_recordsStage lctx coreId frame st hQ hK
 
 /-- **The reschedule entry preserves the records.** -/
 theorem perCoreRescheduleEntryState_preserves_kernelRecordsSound (coreId : UInt64)

@@ -38,7 +38,7 @@
 
 - **Technical terms** (e.g., "microkernel", "capability", "invariant", "theorem") should remain in English or include the English term in parentheses after the translated term, as these are standard computer science terminology.
 - **Code snippets, file paths, and command-line examples** must remain in English — they are functional and must not be translated.
-- **Project-specific names** (seLe4n, seL4, Lean 4, Lake, Robin Hood hash table) must not be translated.
+- **Project-specific names** (seLe4n, seL4, Lean 4, Lake) must not be translated.
 - Translations should be **natural and idiomatic** in the target language, not word-for-word calques.
 - Each translation should include a link back to the English original for reference.
 
@@ -56,7 +56,7 @@
 All translations are community-maintained. If you find errors or sections that
 need updating, please open a PR or issue.
 
-Last synchronized with English sources: the README translations at v0.36.42 (each re-aligned section by
-section with the English README); the CONTRIBUTING and QUICKSTART translations at v0.34.0. The
+Last synchronized with English sources: the README translations at v0.38.16 (each re-aligned section by
+section with the English README); the QUICKSTART translations at v0.38.16 (rewritten from the English README's quick start and `docs/DEVELOPMENT.md`); the CONTRIBUTING translations at v0.34.0. The
 translations carry no version number or code figures: each README points at the English README's
 current-state table for both.

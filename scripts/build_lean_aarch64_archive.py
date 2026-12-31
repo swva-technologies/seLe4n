@@ -153,11 +153,6 @@ PROVIDERS = (
                     "lowers to, which the kernel's runtime does not define; "
                     "the reachable link proves no initializer or kernel entry names it"),
 )
-# The one upstream runtime entry the kernel's runtime defines that upstream's
-# runtime does not: libm's `pow` / `powf`, which `Float.pow` is.  The kernel's
-# definitions are fail-closed and strong, and override compiler_builtins' weak
-# ones by the linker's own rule.
-LIBM_OVERRIDES = frozenset({"pow", "powf"})
 MIMALLOC_SYMBOL = re.compile(r"^_?mi_")
 
 # Closed terms built on first use (Lean 4.37).  The generator gives each one a
@@ -1492,7 +1487,7 @@ def check_stdlib_fidelity(ours: Symbols, host: Symbols, stdlib: set[str],
 
 
 def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream_runtime: set[str],
-                        builtins: Symbols, builtins_weak: set[str], hal: set[str],
+                        builtins: Symbols, hal: set[str],
                         stdlib_externs: set[str],
                         header_calls: frozenset[str] = frozenset()) -> dict[str, list[str]]:
     """Attribute each unresolved symbol to its provider, or `Refused`.
@@ -1503,9 +1498,8 @@ def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream
     so must be unreachable like any other upstream function.  Three duplicates are refused, because at the
     image link whichever definition the linker prefers would silently decide
     the behaviour: a kernel `@[extern]` a runtime also defines, and a kernel
-    runtime function compiler_builtins defines strongly.  (A weak builtin is
-    overridden by the linker's own rule, and `LIBM_OVERRIDES` names the ones
-    the kernel overrides on purpose.)"""
+    runtime function compiler_builtins also defines, weakly or strongly (the
+    runtime defines no libm override since it stopped porting `Float`)."""
     builtins_defined = set().union(*(d for d, _ in builtins.values())) if builtins else set()
     shadowed = sorted(hal & (upstream_runtime | builtins_defined | ALLOCATOR_API))
     if shadowed:
@@ -1529,17 +1523,10 @@ def classify_unresolved(unresolved: set[str], kernel_runtime: set[str], upstream
         raise Refused(f"{len(unattributed)} unresolved symbol(s) no provider accounts for: "
                       f"{unattributed[:12]}")
     overridden = set(classes["runtime"]) & builtins_defined
-    duplicate = sorted(overridden - (LIBM_OVERRIDES & builtins_weak))
+    duplicate = sorted(overridden)
     if duplicate:
-        raise Refused(f"kernel runtime functions compiler_builtins also defines: {duplicate[:8]} "
-                      f"(only a weak {sorted(LIBM_OVERRIDES)} is overridden, on purpose)")
+        raise Refused(f"kernel runtime functions compiler_builtins also defines: {duplicate[:8]}")
     return classes
-
-
-def weak_definitions(output: str) -> set[str]:
-    """The symbols `llvm-nm -g -P` output defines with a weak binding."""
-    return {f[0] for f in (l.split() for l in output.splitlines())
-            if len(f) >= 2 and f[1] in ("W", "V")}
 
 
 LINK_UNDEFINED = re.compile(r"undefined symbol: (\S+)")
@@ -1633,8 +1620,6 @@ def reachable_unresolved(roots: list[str], extra: list[tuple[Path, list[str], Pa
     return found
 
 
-RUNTIME_ENVIRONMENT = REPO / "rust/sele4n-lean-runtime/src/io.rs"
-GITHASH_CONSTANT = re.compile(r'^pub const LEAN_GITHASH: &str = "([0-9a-f]+)";$', re.MULTILINE)
 
 
 def exerciser_modules(closure: list[str], staged: set[str]) -> list[str]:
@@ -1700,15 +1685,6 @@ def check_exerciser_symbols(units: Symbols, ex_units: Symbols, module_count: int
                         f"defines: {missing[:8]}")
     if problems:
         raise Refused("; ".join(problems[:12]))
-
-
-def check_runtime_githash(source: str, githash: str) -> None:
-    """`Lean.githash` on the kernel is the runtime's `LEAN_GITHASH`, which must
-    be the toolchain's own `lean --githash`: a toolchain bump that forgets the
-    constant is refused here rather than reported by a string nobody reads."""
-    found = GITHASH_CONSTANT.findall(source)
-    if found != [githash]:
-        raise Refused(f"the kernel runtime's LEAN_GITHASH is {found}, the toolchain's is {githash}")
 
 
 def check_reachable_provided(reachable: set[str], classes: dict[str, list[str]]) -> None:
@@ -1836,6 +1812,27 @@ def check_hal_providers(classes: dict[str, list[str]], hal_text: set[str],
     if missing:
         raise Refused(f"{len(missing)} symbol(s) attributed to the Lean runtime that its object "
                       f"code does not define as a function: {missing[:12]}")
+
+
+def runtime_c_exports(runtime_text: set[str]) -> set[str]:
+    """The Lean runtime crate's C entry points: its global functions under an
+    unmangled name.  Rust's own functions are mangled (`_ZN`, `_R`), so the
+    rest are exactly the `#[no_mangle]` symbols Lean-compiled C links against."""
+    return {s for s in runtime_text if not s.startswith(("_ZN", "_R"))}
+
+
+def check_runtime_exports_reached(exports: set[str], reachable: set[str]) -> None:
+    """The other direction of `check_reachable_provided`: every C entry point
+    the Lean runtime crate defines is one the kernel's or the exerciser's
+    reachable link needs.  An entry no image reaches is ported upstream code
+    nothing runs in place, and every such port is trusted code; it is deleted,
+    not kept for a caller that does not exist.  A caller that appears later
+    fails `check_reachable_provided` on the day it is written, which is the
+    moment to port the entry it needs."""
+    unreached = sorted(exports - reachable)
+    if unreached:
+        raise Refused(f"{len(unreached)} Lean runtime C entry point(s) no image's reachable "
+                      f"link needs; delete them from the runtime crate: {unreached[:12]}")
 
 
 def extern_symbols(paths: list[Path]) -> set[str]:
@@ -2041,7 +2038,6 @@ def build(jobs: int) -> int:
         kernel_runtime=runtime_text,
         upstream_runtime=defined_symbols(prefix / "lib/lean/libleanrt.a"),
         builtins=nm(builtins_path),
-        builtins_weak=weak_definitions(run([nm_tool, "-g", "-P", str(builtins_path)]).stdout),
         hal=extern_symbols([REPO / (m.replace(".", "/") + ".lean") for m in package]),
         stdlib_externs=extern_symbols(
             [prefix / "src/lean" / (m.replace(".", "/") + ".lean") for m in stdlib]),
@@ -2090,16 +2086,16 @@ def build(jobs: int) -> int:
     ex_roots = [INIT_ALL[EXERCISER_ROOT_MODULE], FORCE_ALL[EXERCISER_ROOT_MODULE]] + ex_exports
     ex_reachable = reachable_unresolved(roots, [(EXERCISER_ROOTS_SCRIPT, ex_roots, EXERCISER_ARCHIVE)])
     check_reachable_provided(ex_reachable, classes)
+    check_runtime_exports_reached(runtime_c_exports(runtime_text), reachable | ex_reachable)
     print(f"      exerciser: {len(ex_package)} module(s) beyond the kernel's closure "
           f"-> {EXERCISER_ARCHIVE.relative_to(REPO)}, no symbol shared with the kernel's archive; "
           f"its image's link adds its constant initializer, its force function and {len(ex_roots) - 2} export(s) and needs {len(ex_reachable)} "
           f"symbol(s), every one provided; roots -> {EXERCISER_ROOTS_SCRIPT.relative_to(REPO)}")
-    check_runtime_githash(RUNTIME_ENVIRONMENT.read_text(), tc["githash"])
     print(f"[7/8] providers: the HAL's {RUST_TARGET} object code defines every allocator and hal "
           f"symbol ({len(classes['allocator'])} + {len(classes['hal'])}) and the Lean runtime's every "
           f"runtime symbol ({len(classes['runtime'])}); the link rooted at the live-constant initializer, the force function and {len(roots) - 2} "
           f"kernel export(s) needs {len(reachable)} symbol(s), every one provided; "
-          f"the runtime's githash is the toolchain's; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
+          f"every runtime C entry point is one an image reaches; roots -> {ROOTS_SCRIPT.relative_to(REPO)}, "
           f"the file the kernel image links")
     status = fp_gate.check([ARCHIVE, EXERCISER_ARCHIVE], fp_gate.default_objdump())
     print("[8/8] FP/SIMD register operands: " + ("none" if status == 0 else "FOUND"))
@@ -2545,12 +2541,12 @@ def self_test() -> int:
     bi = {"cb": ({"__adddf3", "sin", "pow"}, set())}
     got = classify_unresolved({"lean_alloc_small_object_core", "lean_inc", "__adddf3", "ffi_x", "sin", "lean_io_x"},
                               kernel_runtime={"lean_inc", "ffi_x"}, upstream_runtime={"lean_inc", "lean_io_x"},
-                              builtins=bi, builtins_weak={"pow"}, hal={"ffi_x"},
+                              builtins=bi, hal={"ffi_x"},
                               stdlib_externs={"sin", "cosh"})
     expect("each unresolved symbol goes to its first provider",
            got == {"allocator": ["lean_alloc_small_object_core"], "hal": ["ffi_x"], "runtime": ["lean_inc"],
                    "compiler-builtins": ["__adddf3", "sin"], "unreachable": ["lean_io_x"]})
-    kw = dict(kernel_runtime=set(), upstream_runtime=set(), builtins={}, builtins_weak=set(),
+    kw = dict(kernel_runtime=set(), upstream_runtime=set(), builtins={},
               hal=set(), stdlib_externs=set())
     expect("an unattributed symbol refused", _refused(classify_unresolved, {"memcpy"}, **kw))
     expect("a library call lean.h lowers to is upstream, so unreachable",
@@ -2563,25 +2559,21 @@ def self_test() -> int:
     expect("a HAL symbol compiler_builtins also defines refused",
            _refused(classify_unresolved, {"ffi_x"}, **{**kw, "builtins": {"cb": ({"ffi_x"}, set())},
                                                         "hal": {"ffi_x"}}))
-    pow_kw = {**kw, "kernel_runtime": {"pow"}, "builtins": {"cb": ({"pow"}, set())}}
-    expect("the kernel runtime overrides a weak libm pow",
-           not _refused(classify_unresolved, {"pow"}, **{**pow_kw, "builtins_weak": {"pow"}}))
-    expect("a strong compiler_builtins pow is a duplicate, refused",
-           _refused(classify_unresolved, {"pow"}, **pow_kw))
-    expect("a kernel runtime function compiler_builtins also defines weakly is refused unless named",
-           _refused(classify_unresolved, {"sin"}, **{**kw, "kernel_runtime": {"sin"},
-                                                       "builtins": {"cb": ({"sin"}, set())},
-                                                       "builtins_weak": {"sin"}}))
-    expect("weak bindings are read", weak_definitions("pow W 0 8\nsin T 0 8\nx V 0 8\n") == {"pow", "x"})
+    expect("a kernel runtime function compiler_builtins also defines is refused",
+           _refused(classify_unresolved, {"pow"}, **{**kw, "kernel_runtime": {"pow"},
+                                                       "builtins": {"cb": ({"pow"}, set())}}))
     expect("the link's undefined-symbol report is read",
            LINK_UNDEFINED.findall("ld.lld: error: undefined symbol: lean_apply_1\n>>> referenced by x.o")
            == ["lean_apply_1"])
-    good = 'pub const LEAN_GITHASH: &str = "abc123";\n'
-    expect("the runtime githash matching the toolchain passes",
-           not _refused(check_runtime_githash, good, "abc123"))
-    expect("a stale runtime githash is refused", _refused(check_runtime_githash, good, "def456"))
-    expect("a githash only mentioned in a comment is refused",
-           _refused(check_runtime_githash, '// pub const LEAN_GITHASH: &str = "abc123";\n', "abc123"))
+    exports = runtime_c_exports({"lean_nat_big_add", "lean_apply_1",
+                                 "_ZN19sele4n_lean_runtime5fatal17h0E", "_RNvC1x4fatal"})
+    expect("the runtime's C entry points are its unmangled global functions",
+           exports == {"lean_nat_big_add", "lean_apply_1"})
+    expect("runtime entry points every reachable link needs pass",
+           not _refused(check_runtime_exports_reached, exports, {"lean_nat_big_add", "lean_apply_1", "ffi_x"}))
+    expect("a runtime entry point no image's reachable link needs is refused",
+           _refused(check_runtime_exports_reached, exports | {"lean_int_big_add"},
+                    {"lean_nat_big_add", "lean_apply_1"}))
     expect("a reachable symbol no provider defines is refused",
            _refused(check_reachable_provided, {"lean_io_x"}, got))
     expect("a reachable symbol the census never saw is refused",

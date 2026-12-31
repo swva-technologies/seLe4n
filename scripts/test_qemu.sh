@@ -138,10 +138,13 @@ board_dtb_fixture() {
 #
 # WS-RB RB1: `rpi5` is the Raspberry Pi 5 image -- the board the kernel ships
 # for, built with no board feature -- on rpi5_machine's `raspi5b`, once, at the
-# EL2 entry with PSCI over SMC that the Pi 5's firmware gives it.  `virt` is the
+# EL2 entry with PSCI over SMC that the Pi 5's firmware gives it, where the
+# kernel stays at EL2 as the host (WS-VZ VZ1.4).  `virt` is the
 # second lane (WS-BP BP8.1): the `board_qemu_virt` image on QEMU's `virt`, at
-# QEMU's default EL1 entry (HVC conduit) and with `virtualization=on` (EL2,
-# SMC), so the EL1 entry path keeps running somewhere.
+# QEMU's default EL1 entry (HVC conduit), with `virtualization=on` (EL2, SMC;
+# the kernel stays at EL2 as the host, WS-VZ VZ1.4), and with
+# `virtualization=on` on a Cortex-A57, which lacks the host extensions, so the
+# EL1 entry path and the drop from EL2 to EL1 keep running somewhere.
 boot_board() {
     local board="$1" banner
     qemu_select_board "${board}"
@@ -158,16 +161,16 @@ boot_board() {
             # `raspi5b` device tree as `virt`'s is against its own.
             board_dtb_fixture rpi5 rpi5_machine_dtb.hex
             boot_once "${LEAN_LABEL}Raspberry Pi 5, raspi5b, EL2 entry" "${QEMU_BOARD_MACHINE}" \
-                "${banner}" "Entered at EL2, running at EL1" "PSCI conduit: Smc" "${per_core[@]}"
+                "${banner}" "Entered at EL2, running at EL2" "PSCI conduit: Smc" "${per_core[@]}"
             # WS-RB RB4: the same boot files on an SD card, read by rpi5-boot as
             # the Pi 5's firmware reads one, entered through the firmware's own
             # BL31 and then through TF-A's, whose banner shows it ran.
             qemu_rpi5_card firmware
             boot_once "${LEAN_LABEL}Raspberry Pi 5 SD card, rpi5-boot, the firmware's BL31" "" \
-                "${banner}" "Entered at EL2, running at EL1" "PSCI conduit: Smc" "${per_core[@]}"
+                "${banner}" "Entered at EL2, running at EL2" "PSCI conduit: Smc" "${per_core[@]}"
             qemu_rpi5_card tf-a
             boot_once "${LEAN_LABEL}Raspberry Pi 5 SD card, rpi5-boot, TF-A's BL31" "" \
-                "NOTICE:  BL31: v" "${banner}" "Entered at EL2, running at EL1" "PSCI conduit: Smc" \
+                "NOTICE:  BL31: v" "${banner}" "Entered at EL2, running at EL2" "PSCI conduit: Smc" \
                 "${per_core[@]}"
             qemu_rpi5_card_done
             ;;
@@ -180,6 +183,12 @@ boot_board() {
             boot_once "${LEAN_LABEL}virt, EL1 entry" "virt,gic-version=2" \
                 "${banner}" "Entered at EL1, running at EL1" "PSCI conduit: Hvc" "${per_core[@]}"
             boot_once "${LEAN_LABEL}virt, EL2 entry" "virt,gic-version=2,virtualization=on" \
+                "${banner}" "Entered at EL2, running at EL2" "PSCI conduit: Smc" "${per_core[@]}"
+            # WS-VZ VZ1.4: an EL2 entry on a core without the Virtualization
+            # Host Extensions (the Cortex-A57 is ARMv8.0) drops to EL1 as every
+            # EL2 entry did before; this lane keeps that path running.
+            QEMU_CPU=cortex-a57 boot_once "${LEAN_LABEL}virt, EL2 entry without the host extensions" \
+                "virt,gic-version=2,virtualization=on" \
                 "${banner}" "Entered at EL2, running at EL1" "PSCI conduit: Smc" "${per_core[@]}"
             ;;
     esac

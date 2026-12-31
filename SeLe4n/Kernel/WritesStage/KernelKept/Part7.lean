@@ -95,6 +95,24 @@ theorem pageGetAddressOnCore_physicalWrites {st st' : SystemState} {a0 a1}
   ledger_close
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (pageGetAddressOnCore_physicalWrites (by assumption)) ?_)
 
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_physicalWrites`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_physicalWrites {qx : UInt64} {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Lifecycle.ObjectQueries.untypedDescribeOnCore a0 qx a1 st = .ok st') :
+    st'.physicalWrites = st.physicalWrites := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (untypedDescribeOnCore_physicalWrites (by assumption)) ?_)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_physicalWrites`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_physicalWrites {qx : SeLe4n.Slot} {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore a0 qx a1 st = .ok st') :
+    st'.physicalWrites = st.physicalWrites := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cnodeSlotOccupiedOnCore_physicalWrites (by assumption)) ?_)
+
 /-- WS-SX SX77.1: `GetAddress` keeps the drained flag. -/
 theorem pageGetAddressOnCore_physicalWritesDrained {st st' : SystemState} {a0 a1}
     (h : SeLe4n.Kernel.Architecture.pageGetAddressOnCore a0 a1 st = .ok st') :
@@ -102,6 +120,24 @@ theorem pageGetAddressOnCore_physicalWritesDrained {st st' : SystemState} {a0 a1
   obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Architecture.pageGetAddressOnCore_ok h
   ledger_close
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (pageGetAddressOnCore_physicalWritesDrained (by assumption)) ?_)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_physicalWritesDrained`, for `Untyped_Describe`, which writes its caller's
+reply registers alone. -/
+theorem untypedDescribeOnCore_physicalWritesDrained {qx : UInt64} {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Lifecycle.ObjectQueries.untypedDescribeOnCore a0 qx a1 st = .ok st') :
+    st'.physicalWritesDrained = st.physicalWritesDrained := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Lifecycle.ObjectQueries.untypedDescribeOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (untypedDescribeOnCore_physicalWritesDrained (by assumption)) ?_)
+
+/-- WS-SX SX77.2: as `pageGetAddressOnCore_physicalWritesDrained`, for `CNode_SlotOccupied`, which writes its caller's
+reply registers alone. -/
+theorem cnodeSlotOccupiedOnCore_physicalWritesDrained {qx : SeLe4n.Slot} {st st' : SystemState} {a0 a1}
+    (h : SeLe4n.Kernel.Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore a0 qx a1 st = .ok st') :
+    st'.physicalWritesDrained = st.physicalWritesDrained := by
+  obtain ⟨caller, w, -, rfl⟩ := SeLe4n.Kernel.Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_ok h
+  ledger_close
+macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cnodeSlotOccupiedOnCore_physicalWritesDrained (by assumption)) ?_)
 
 -- SKIP schedContextUnbind ['MISSING']
 

@@ -318,7 +318,7 @@ theorem schedLockSet_suspendThreadOnCore_coversWrites (st st' : SystemState)
       = some S) :
     footprintCoversWrites S st st' :=
   footprintCoversWrites_of_confined S (suspendThreadOnCoreWriteSet st vtid executingCore)
-    (suspendThreadReplenishCores st vtid) st st'
+    (suspendThreadReplenishCores st vtid executingCore) st st'
     (LockSet.ofList?_pairs hS)
     (suspendThreadOnCore_confinedToCores st st' vtid executingCore sgi hStep)
     (fun d hd => suspendThreadOnCore_replenishQueueOnCore_ne st st' vtid executingCore sgi d

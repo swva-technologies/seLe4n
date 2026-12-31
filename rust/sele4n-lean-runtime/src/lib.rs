@@ -24,21 +24,18 @@
 //!
 //! **What "the part the kernel reaches" is, is measured, not chosen.**  The Lean
 //! archive lane links `libsele4n.a` rooted at the library initializer and every
-//! production `@[export]`, and the symbols that link leaves undefined are the
-//! surface this module must provide; `scripts/build_lean_aarch64_archive.py`
-//! holds the provided set to that derivation.  Each symbol is one of three
-//! kinds, and the kind is recorded where it is defined:
-//!
-//! * **faithful** — the upstream semantics, ported from the `lean4` sources at
-//!   the toolchain's own commit and checked against the upstream runtime by a
-//!   shared fixture (`tests/fixtures/lean_runtime_conformance.expected`, which a
-//!   Lean suite running on upstream's runtime and the Rust tests here both read);
-//! * **environmental** — an operation whose upstream answer comes from the
-//!   operating system (the platform queries, the build's git hash, entropy,
-//!   temporary files), answered for the environment the kernel actually runs in;
-//! * **fail-closed** — floating-point formatting and transcendental arithmetic,
-//!   which the kernel never performs and whose upstream results depend on the
-//!   host C library; each halts the core, naming itself, if it is ever called.
+//! production `@[export]` (and, for the exerciser image, the exerciser
+//! archive's), and the symbols those links leave undefined are the surface this
+//! crate must provide; `scripts/build_lean_aarch64_archive.py` holds the
+//! provided set to that derivation **both ways**.  A reached symbol with no
+//! provider fails the build, and so does a C export here that no image reaches:
+//! upstream's `Int`, `Float`, UTF-8 position, hashing, `Name`, `sharecommon`,
+//! panic and operating-system entry points are not ported, because a port
+//! nothing calls is trusted code nothing tests in place.  Each symbol here is
+//! the upstream semantics, ported from the `lean4` sources at the toolchain's
+//! own commit and checked against the upstream runtime by a shared fixture
+//! (`tests/fixtures/lean_runtime_conformance.expected`, which a Lean suite
+//! running on upstream's runtime and the Rust tests here both read).
 //!
 //! **Invariants the runtime keeps, and relies on.**  No object is ever
 //! multi-threaded (`m_rc < 0`): nothing here marks one, the kernel's Lean code
@@ -79,7 +76,6 @@ mod test_platform;
 
 pub mod apply;
 pub mod array;
-pub mod io;
 pub mod nat;
 pub mod object;
 pub mod once;
@@ -310,18 +306,6 @@ pub fn unbox(o: Obj) -> usize {
     (o as usize) >> 1
 }
 
-/// `lean_scalar_to_int` on a 64-bit target: the boxed `Int`'s low 32 bits.
-#[must_use]
-pub fn scalar_to_int(o: Obj) -> i32 {
-    unbox(o) as u32 as i32
-}
-
-/// `lean_box((unsigned)n)`: a boxed `Int`.
-#[must_use]
-pub fn box_int(n: i32) -> Obj {
-    boxed(n as u32 as usize)
-}
-
 // ==========================================================================
 // The fail-closed end
 // ==========================================================================
@@ -329,7 +313,7 @@ pub fn box_int(n: i32) -> Obj {
 /// Writes a diagnostic line through the installed [`Platform`]: the boot UART
 /// on the kernel image, nothing in a host test, where the harness reports the
 /// panic `fatal` raises instead.
-pub fn diagnostic(prefix: &str, message: &[u8]) {
+pub(crate) fn diagnostic(prefix: &str, message: &[u8]) {
     platform::diagnostic(prefix, message);
 }
 
@@ -392,17 +376,6 @@ pub unsafe fn header_ref<'a>(o: Obj) -> &'a LeanObject {
     // SAFETY: the caller guarantees `o` is a live heap object, whose first
     // eight bytes are its header.
     unsafe { &*o }
-}
-
-/// The constructor index of `Ordering` for `o` (lt 0, eq 1, gt 2): the
-/// answer of upstream's `*_compare` functions.
-#[must_use]
-pub fn ordering_index(o: core::cmp::Ordering) -> u8 {
-    match o {
-        core::cmp::Ordering::Less => 0,
-        core::cmp::Ordering::Equal => 1,
-        core::cmp::Ordering::Greater => 2,
-    }
 }
 
 /// `LEAN_LINEAR_MARK_MASK`: the bit of `m_other` that `markLinear` sets on

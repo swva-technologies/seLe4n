@@ -104,17 +104,26 @@ theorem zeroMemoryRange_preserves_projection {s : SystemState} {base : SeLe4n.PA
   · simp [h]
 
 /-- **A carve's scrub is invisible** when the bytes from the carve index to the
-end of the carved object are hidden memory: a frame, a VSpace root and a table
-page zero their page, which is the object, and every other kind writes nothing. -/
+end of the carved object are hidden memory: a frame zeroes its page, which is
+the object, a VSpace root and a table the top page of their range (WS-UC UC10,
+`tablePageOffset`), and every other kind writes nothing. -/
 theorem CarveRequest.scrub_preserves_projection {s : SystemState} {ut : UntypedObject}
-    {idx : Nat} {req : CarveRequest} (hB : ut.regionBase.toNat + idx < 2 ^ 64)
+    {idx : Nat} {req : CarveRequest} (hB : ut.regionBase.toNat + idx + req.size ≤ 2 ^ 64)
     (hMem : ∀ a : SeLe4n.PAddr, ut.regionBase.toNat + idx ≤ a.toNat →
       a.toNat < ut.regionBase.toNat + idx + req.size →
       memoryAddressObservable ctx observer a = false) :
     projectState ctx observer (req.scrub s ut idx) = projectState ctx observer s := by
+  have hPos : 0 < req.size := by
+    cases req <;> simp [CarveRequest.size, objectTypeAllocSize, SeLe4n.pageBytes] <;> exact Nat.two_pow_pos _
   have hBase : (untypedNextFrame ut idx).base.toNat = ut.regionBase.toNat + idx := by
     simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64]
-    exact SeLe4n.PAddr.toNat_ofNat _ hB
+    exact SeLe4n.PAddr.toNat_ofNat _ (by omega)
+  have hO := tablePageOffset_eq
+  have hTab (hSixteen : req.size = 16384) :
+      (untypedNextFrame ut (idx + tablePageOffset)).base.toNat =
+        ut.regionBase.toNat + idx + tablePageOffset := by
+    simp only [untypedNextFrame, SeLe4n.PAddr.ofWord_add_toUInt64]
+    rw [SeLe4n.PAddr.toNat_ofNat _ (by omega)]; omega
   cases req with
   | frame =>
     simp only [CarveRequest.scrub, carveZeroFrame]
@@ -124,14 +133,16 @@ theorem CarveRequest.scrub_preserves_projection {s : SystemState} {ut : UntypedO
         hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; exact h2)
   | vspaceRoot =>
     refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
-    -- The scrub zeroes the walked page, the first of the object's bytes.
-    have hP : SeLe4n.pageBytes ≤ CarveRequest.vspaceRoot.size := by decide
-    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; omega)
+    -- The scrub zeroes the walked page, the last of the object's bytes.
+    have hSixteen : CarveRequest.vspaceRoot.size = 16384 := rfl
+    rw [hTab hSixteen] at h1 h2
+    exact hMem a (by omega) (by simp only [SeLe4n.pageBytes] at h2; omega)
   | pageTable =>
     refine zeroMemoryRange_preserves_projection fun a h1 h2 => ?_
-    -- The scrub zeroes the walked page, the first of the object's bytes.
-    have hP : SeLe4n.pageBytes ≤ CarveRequest.pageTable.size := by decide
-    exact hMem a (by rw [← hBase]; exact h1) (by rw [← hBase]; omega)
+    -- The scrub zeroes the walked page, the last of the object's bytes.
+    have hSixteen : CarveRequest.pageTable.size = 16384 := rfl
+    rw [hTab hSixteen] at h1 h2
+    exact hMem a (by omega) (by simp only [SeLe4n.pageBytes] at h2; omega)
   | _ => rfl
 
 /-- **A store through `storedState` at a hidden object is invisible**, and keeps
@@ -181,7 +192,7 @@ theorem untypedRetypePerformAt_preserves_projection {src dst : CSpaceAddr}
     (hChildHigh : objectObservable ctx observer childId = false)
     (hSrcHigh : objectObservable ctx observer src.cnode = false)
     (hDstHigh : objectObservable ctx observer dst.cnode = false)
-    (hB : ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) < 2 ^ 64)
+    (hB : ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) + req.size ≤ 2 ^ 64)
     (hMem : ∀ a : SeLe4n.PAddr,
       ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) ≤ a.toNat →
       a.toNat < ut.regionBase.toNat + req.carveIndex ut (retypeFreeIndex s src cap) + req.size →

@@ -143,6 +143,138 @@ theorem setTimeoutEndpointArm {ec : Concurrency.CoreId} {st st' : SystemState}
   obtain ⟨t, -, -, rfl⟩ := setTimeoutEndpoint_ok_perform h
   exact (threadSlotSet ec (fun _ _ => trivial) _ _ _ _ _ _ _).mono (by decide)
 
+/-- The optional suspend of a register operation keeps the ledger. -/
+theorem suspendIf_ledger (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) :
+    (Lifecycle.TcbRegisters.suspendIf b st vtid c).physicalWrites = st.physicalWrites ∧
+    (Lifecycle.TcbRegisters.suspendIf b st vtid c).physicalWritesDrained =
+      st.physicalWritesDrained := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact ⟨rfl, rfl⟩
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact ⟨LedgerKept.suspendThreadOnCore_physicalWrites hSus, LedgerKept.suspendThreadOnCore_physicalWritesDrained hSus⟩
+  · exact ⟨rfl, rfl⟩
+
+/-- ...and so does the optional restart. -/
+theorem restartIf_ledger (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) :
+    (Lifecycle.TcbRegisters.restartIf b st vtid c).physicalWrites = st.physicalWrites ∧
+    (Lifecycle.TcbRegisters.restartIf b st vtid c).physicalWritesDrained =
+      st.physicalWritesDrained := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact ⟨rfl, rfl⟩
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact ⟨LedgerKept.restartThreadOnCore_physicalWrites hRes, LedgerKept.restartThreadOnCore_physicalWritesDrained hRes⟩
+  · exact ⟨rfl, rfl⟩
+
+/-- A saved-register write keeps the ledger. -/
+theorem writeContext_ledger (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
+    (Lifecycle.TcbRegisters.writeContext st tid f).physicalWrites = st.physicalWrites ∧
+    (Lifecycle.TcbRegisters.writeContext st tid f).physicalWritesDrained =
+      st.physicalWritesDrained := by
+  unfold Lifecycle.TcbRegisters.writeContext
+  exact ⟨by ledger_close, by ledger_close⟩
+
+/-- The read's overflow values: one per register past the fourth asked for. -/
+theorem readOverflowValues_length (src : SeLe4n.RegisterFile) :
+    ∀ i n, (Lifecycle.TcbRegisters.readOverflowValues src i n).length = n
+  | _, 0 => rfl
+  | i, n + 1 => by
+    simp only [Lifecycle.TcbRegisters.readOverflowValues, List.length_cons,
+      readOverflowValues_length src (i + 1) n]
+
+/-- `ReadRegisters`'s reply of at most 256 registers appends at most the arm
+bound: its overflow words. -/
+theorem readRegistersReplyArm (s : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) (hn : n ≤ 256) :
+    WritesStage anyWrite armWriteBound s
+      (Lifecycle.TcbRegisters.readRegistersReply s caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes s caller src n with
+    e | ⟨t, g, -, e⟩
+  · rw [e]; exact refl _ _ _
+  · rw [e]
+    have hB : (Architecture.overflowDeliveryWrites s t
+        (Lifecycle.TcbRegisters.readOverflowValues src 0 (n - 4)) 0).length
+          ≤ armWriteBound := by
+      refine Nat.le_trans (overflowDeliveryWrites_length_le _ _ _ _) ?_
+      rw [readOverflowValues_length]
+      unfold armWriteBound; omega
+    exact ((recordPhysicalWrites s _ hB (fun _ _ => trivial)).trans
+      (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).mono (by omega)
+
+/-- **`ReadRegisters` appends at most the arm bound**: its reply's overflow
+words, at most 251 (the count is a byte). -/
+theorem readRegistersOnCoreArm {vtid : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.ReadRegistersArgs}
+    {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  have S1 : WritesStage anyWrite 0 st
+      (Lifecycle.TcbRegisters.suspendIf args.suspendSource st vtid c) :=
+    of_ledger_eq (suspendIf_ledger _ _ _ _).1 (suspendIf_ledger _ _ _ _).2
+  exact (S1.trans (readRegistersReplyArm _ _ _ _ (by have := UInt8.toNat_lt args.count; simp at this; omega))).mono
+    (by omega)
+
+/-- `WriteRegisters` and `CopyRegisters` keep the ledger. -/
+theorem writeRegistersOnCoreArm {vtid : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.WriteRegistersArgs}
+    {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact of_ledger_eq
+    (((restartIf_ledger _ _ _ _).1).trans (writeContext_ledger _ _ _).1)
+    (((restartIf_ledger _ _ _ _).2).trans (writeContext_ledger _ _ _).2)
+
+theorem copyRegistersOnCoreArm {dest src : SeLe4n.ValidThreadId} {args : Architecture.SyscallArgDecode.CopyRegistersArgs}
+    {c : Concurrency.CoreId} {st st' : SystemState}
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    WritesStage anyWrite armWriteBound st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  have a1 := (restartIf_ledger args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c).1.trans
+    (suspendIf_ledger args.suspendSource st src c).1
+  have a2 := (restartIf_ledger args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c).2.trans
+    (suspendIf_ledger args.suspendSource st src c).2
+  generalize Lifecycle.TcbRegisters.restartIf args.resumeTarget
+    (Lifecycle.TcbRegisters.suspendIf args.suspendSource st src c) dest c = s2 at a1 a2 ⊢
+  generalize hF : (fun rf => Architecture.UserContext.copyUserRegisters
+    (Lifecycle.TcbRegisters.contextOf s2 src.val) rf args.transferFrame args.transferInteger) = f
+  have b1 : (Lifecycle.TcbRegisters.writeRunningBank s2 c dest.val f).physicalWrites =
+      s2.physicalWrites :=
+    Lifecycle.TcbRegisters.writeRunningBank_induct (fun s => s.physicalWrites = s2.physicalWrites)
+      rfl rfl
+  have b2 : (Lifecycle.TcbRegisters.writeRunningBank s2 c dest.val f).physicalWritesDrained =
+      s2.physicalWritesDrained :=
+    Lifecycle.TcbRegisters.writeRunningBank_induct
+      (fun s => s.physicalWritesDrained = s2.physicalWritesDrained) rfl rfl
+  have e1 := ((writeContext_ledger _ dest.val f).1.trans b1).trans a1
+  have e2 := ((writeContext_ledger _ dest.val f).2.trans b2).trans a2
+  split
+  · exact of_ledger_eq (by rw [← e1]; ledger_close) (by rw [← e2]; ledger_close)
+  · exact of_ledger_eq e1 e2
+
 /-- Closes one leaf of a dispatch arm: a refusal, a step that keeps the ledger,
 or a counted writer. -/
 syntax "arm_leaf " ident : tactic
@@ -176,7 +308,10 @@ macro_rules
     | (exact asidControlMakePoolFromCapArm $h:ident)
     | (exact irqHandlerSetNotificationFromCapArm (by assumption) $h:ident)
     | (cases $h:ident; exact setIPCBufferOpArm (by assumption))
-    | (cases $h:ident; exact setTimeoutEndpointArm (by assumption)))
+    | (cases $h:ident; exact setTimeoutEndpointArm (by assumption))
+    | (cases $h:ident; exact readRegistersOnCoreArm (by assumption))
+    | (cases $h:ident; exact writeRegistersOnCoreArm (by assumption))
+    | (cases $h:ident; exact copyRegistersOnCoreArm (by assumption)))
 
 set_option maxHeartbeats 2000000 in
 theorem dispatchCapabilityOnly {decoded : SyscallDecodeResult} {cap : Capability}

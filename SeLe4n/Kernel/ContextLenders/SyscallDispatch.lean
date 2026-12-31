@@ -93,7 +93,8 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (hDq : st.currentDequeuedUnique) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ k, dispatchCapabilityOnly decoded cap tid ec = some k →
-      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap k st
+      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap
+      (tcbRegistersArgsOk decoded tid) k st
         = .ok ((), st') → LendersStage ctx st st')
     (h : dispatchWithCapChecked ctx decoded tid ec gate cap st = .ok ((), st')) :
     LendersStage ctx st st' := by
@@ -323,7 +324,8 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (hW : endpointWaitersLabelsEqual ctx st) (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ gate cap k st'', LendersDispatchPremises ctx decoded tid ec gate cap st →
       dispatchCapabilityOnly decoded cap tid ec = some k →
-      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap k st
+      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap
+      (tcbRegistersArgsOk decoded tid) k st
         = .ok ((), st'') → LendersStage ctx st st'')
     (h : dispatchSyscallChecked ctx decoded tid ec st = .ok ((), st')) :
     LendersStage ctx st st' := by

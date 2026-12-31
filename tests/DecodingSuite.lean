@@ -108,7 +108,7 @@ private def rd001_decodeOperationCodeValid : IO Unit := do
 
 /-- RD-002: decodeOperationCode — invalid values. -/
 private def rd002_decodeOperationCodeInvalid : IO Unit := do
-  -- First invalid: 60 (WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
+  -- First invalid: 63 (WS-SX SX74.1 added tcbReadRegisters, tcbWriteRegisters and tcbCopyRegisters at 60 to 62; WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
   -- GetAddress at 58; WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
   -- irqControlGet, irqHandlerSetNotification and irqHandlerClear at 45 to 47, ZA6.29
   -- schedContextYieldTo at 43, ZA6.9
@@ -120,14 +120,15 @@ private def rd002_decodeOperationCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r60 := decodeOperationCode 60
-  expect "invalid=60" (isErrEq r60 .invalidSyscallNumber)
+  -- WS-SX SX77.2: untypedDescribe at 63 and cnodeSlotOccupied at 64
+  let r65 := decodeOperationCode 65
+  expect "invalid=65" (isErrEq r65 .invalidSyscallNumber)
   -- Large value
   let rLarge := decodeOperationCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
 
-/-- RD-003: decodeOperationCode — boundary edge 59/60 (WS-SX SX68.1:
-tcbSetTimeoutEndpoint=59 is the last valid). -/
+/-- RD-003: decodeOperationCode — boundary edge 64/65 (WS-SX SX77.2:
+cnodeSlotOccupied=64 is the last valid). -/
 private def rd003_decodeOperationCodeBoundary : IO Unit := do
   let r38 := decodeOperationCode 38
   let r39 := decodeOperationCode 39
@@ -146,6 +147,10 @@ private def rd003_decodeOperationCodeBoundary : IO Unit := do
   let r58 := decodeOperationCode 58
   let r59 := decodeOperationCode 59
   let r60 := decodeOperationCode 60
+  let r62 := decodeOperationCode 62
+  let r63 := decodeOperationCode 63
+  let r64 := decodeOperationCode 64
+  let r65 := decodeOperationCode 65
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   expect "pageTableMap=39" (isOkEq r39 .pageTableMap)
   expect "pageTableUnmap=40" (isOkEq r40 .pageTableUnmap)
@@ -162,7 +167,11 @@ private def rd003_decodeOperationCodeBoundary : IO Unit := do
   expect "vspaceCleanData=51" (isOkEq r51 .vspaceCleanData)
   expect "boundary=58 ok (pageGetAddress)" (isOkEq r58 .pageGetAddress)
   expect "boundary=59 ok (tcbSetTimeoutEndpoint)" (isOkEq r59 .tcbSetTimeoutEndpoint)
-  expect "boundary=60 err" (!r60.isOk)
+  expect "tcbReadRegisters=60" (isOkEq r60 .tcbReadRegisters)
+  expect "boundary=62 ok (tcbCopyRegisters)" (isOkEq r62 .tcbCopyRegisters)
+  expect "untypedDescribe=63" (isOkEq r63 .untypedDescribe)
+  expect "boundary=64 ok (cnodeSlotOccupied)" (isOkEq r64 .cnodeSlotOccupied)
+  expect "boundary=65 err" (!r65.isOk)
 
 /-- RD-004: decodeMsgInfo — valid round-trip. -/
 private def rd004_decodeMsgInfoValid : IO Unit := do

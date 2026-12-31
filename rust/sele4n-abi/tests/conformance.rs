@@ -1070,12 +1070,14 @@ fn kernel_error_variant_count() {
 /// AsidControlMakePool at 50; the service registry's register, revoke and
 /// query retired at 11 to 13; WS-SX SX77.1 added seL4's cache maintenance and
 /// GetAddress at 51 to 58; WS-SX SX68.1 added TcbSetTimeoutEndpoint at 59,
-/// leaving 54 variants under an encoding bound of 60).
+/// leaving 54 variants under an encoding bound of 60; WS-SX SX74.1 added the
+/// register operations at 60 to 62 and WS-SX SX77.2 UntypedDescribe and
+/// CNodeSlotOccupied at 63 and 64, leaving 59 under a bound of 65).
 #[test]
 fn operation_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 54;
+    const SYSCALL_COUNT: u64 = 59;
     assert_eq!(OperationId::COUNT, SYSCALL_COUNT as usize);
-    assert_eq!(OperationId::ENCODING_BOUND, 60);
+    assert_eq!(OperationId::ENCODING_BOUND, 65);
     for i in live_syscall_numbers() {
         assert!(
             OperationId::from_u64(i).is_some(),
@@ -1247,7 +1249,7 @@ fn sched_context_boundary() {
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(OperationId::COUNT, 54);
+    assert_eq!(OperationId::COUNT, 59);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1581,18 +1583,19 @@ fn declassify_roundtrip() {
 /// 48; WS-SX SX8.3 added SchedContextUnbindObject, moving it to 49; WS-SX
 /// SX53.2 part 3 added AsidPoolAssign, moving it to 50, and part 6
 /// AsidControlMakePool, moving it to 51; WS-SX SX68.1 added
-/// TcbSetTimeoutEndpoint, moving it to 52).
+/// TcbSetTimeoutEndpoint, moving it to 52; WS-SX SX74.1 added the three
+/// register operations, numbered 60-62).
 #[test]
 fn syscall_boundary() {
-    assert!(OperationId::from_u64(59).is_some()); // Last valid
-    assert!(OperationId::from_u64(60).is_none()); // First invalid
+    assert!(OperationId::from_u64(64).is_some()); // Last valid
+    assert!(OperationId::from_u64(65).is_none()); // First invalid
     assert!(OperationId::from_u64(8).is_none()); // Retired (WS-ZA ZA5.4 part 14)
     assert!(OperationId::from_u64(34).is_none()); // Retired (WS-SX SX6.5)
     assert!(OperationId::from_u64(37).is_none()); // Retired (WS-SX SX7.1)
     for n in 11..=13 {
         assert!(OperationId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(OperationId::COUNT, 54);
+    assert_eq!(OperationId::COUNT, 59);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -1957,7 +1960,15 @@ fn syscall_return_shape(sid: OperationId) -> ReturnShape {
         | OperationId::SchedContextYieldTo
         // WS-SX SX77.1: GetAddress returns the frame's address in MR0, as
         // seL4's `performPageGetAddress` does.
-        | OperationId::PageGetAddress => ReturnShape::Message,
+        | OperationId::PageGetAddress
+        // WS-SX SX74.1: ReadRegisters returns the registers as a message,
+        // the first four in MR0-MR3 and the rest in the IPC buffer, as seL4's
+        // `invokeTCB_ReadRegisters` does.
+        | OperationId::TcbReadRegisters
+        // WS-SX SX77.2: the untyped's description and the slot query return
+        // their answers in the message registers.
+        | OperationId::UntypedDescribe
+        | OperationId::CNodeSlotOccupied => ReturnShape::Message,
 
         // --- Badge: a full-width badge the *sender* chose. ---
         OperationId::NotificationWait => ReturnShape::Badge,
@@ -2008,6 +2019,9 @@ fn syscall_return_shape(sid: OperationId) -> ReturnShape {
         | OperationId::TcbSetAffinity
         | OperationId::TcbBindNotification
         | OperationId::TcbUnbindNotification
+        // WS-SX SX74.1: a register write or copy returns nothing.
+        | OperationId::TcbWriteRegisters
+        | OperationId::TcbCopyRegisters
         | OperationId::MintReplyCap
         // WS-SX SX77.1: seL4's cache maintenance returns nothing.
         | OperationId::VSpaceUnifyInstruction
@@ -2065,9 +2079,12 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
             OperationId::ReplyRecv,
             OperationId::SchedContextConsumed,
             OperationId::SchedContextYieldTo,
-            OperationId::PageGetAddress
+            OperationId::PageGetAddress,
+            OperationId::TcbReadRegisters,
+            OperationId::UntypedDescribe,
+            OperationId::CNodeSlotOccupied
         ],
-        "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo and GetAddress invocations"
+        "the message-shaped surface is the three rendezvous reads and the Consumed, yieldTo, GetAddress, ReadRegisters, Describe and SlotOccupied invocations"
     );
     assert_eq!(
         badge,
@@ -2083,8 +2100,8 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        OperationId::COUNT - 9,
-        "exactly nine syscalls are value-returning; the rest are Unit"
+        OperationId::COUNT - 12,
+        "exactly twelve syscalls are value-returning; the rest are Unit"
     );
 }
 
@@ -2388,6 +2405,9 @@ fn return_shape_value_returning_surface() {
             OperationId::SchedContextConsumed,
             OperationId::SchedContextYieldTo,
             OperationId::PageGetAddress,
+            OperationId::TcbReadRegisters,
+            OperationId::UntypedDescribe,
+            OperationId::CNodeSlotOccupied,
         ]
     );
 }
@@ -2737,6 +2757,23 @@ fn wrappers_name_their_syscalls() {
         "tcb_set_timeout_endpoint",
         OperationId::TcbSetTimeoutEndpoint,
     );
+    let mut ctx = sele4n_abi::args::tcb::UserContext::zeroed();
+    let _ = sele4n_sys::tcb::tcb_read_registers(cap, false, 36, &mut buf, &mut ctx);
+    assert_names("tcb_read_registers", OperationId::TcbReadRegisters);
+    let _ = sele4n_sys::tcb::tcb_write_registers(cap, false, 36, &ctx, &mut buf);
+    assert_names("tcb_write_registers", OperationId::TcbWriteRegisters);
+    let _ = sele4n_sys::tcb::tcb_copy_registers(
+        cap,
+        cap,
+        sele4n_abi::args::tcb::CopyRegistersArgs::decode(&[0xF]).unwrap(),
+        &mut buf,
+    );
+    assert_names("tcb_copy_registers", OperationId::TcbCopyRegisters);
+
+    let _ = sele4n_sys::lifecycle::untyped_describe(cap);
+    assert_names("untyped_describe", OperationId::UntypedDescribe);
+    let _ = sele4n_sys::cspace::cnode_slot_occupied(cap, Slot::from(0u64));
+    assert_names("cnode_slot_occupied", OperationId::CNodeSlotOccupied);
 
     let _ = sele4n_sys::cspace::mint_reply_cap(cap, Slot::from(0u64), Slot::from(1u64));
     assert_names("mint_reply_cap", OperationId::MintReplyCap);

@@ -64,7 +64,7 @@ write + replenishment migration + run-queue migration), and WS-SM SM6.E's
 per-core donated cancellation arm consumes `migrateSchedContextReplenishment`
 at the cancellation boundary.  This module was staged via `Platform.Staged`
 for its proof-layer surface until **WS-LS LS2.2**, when the timer tick's
-coverage proof (`timerTickBracket`, `SchedLockBracket.lean`) pulled its
+coverage proof (`timerTickTimeoutBracket`, `SchedLockBracket.lean`) pulled its
 replenish frames into the production closure; the operations themselves are
 production (`Scheduler.Operations.Core`).
 

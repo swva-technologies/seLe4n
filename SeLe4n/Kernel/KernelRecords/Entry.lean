@@ -13,6 +13,7 @@ import SeLe4n.Kernel.FaultEntry
 import SeLe4n.Kernel.PerCoreTimerEntry
 import SeLe4n.Kernel.PerCoreRescheduleEntry
 import SeLe4n.Kernel.IPC.CrossCore.InterruptDelivery
+import SeLe4n.Kernel.IPC.CrossCore.TimeoutChargeFrame
 
 /-! # Every committing entry keeps the records
 
@@ -107,20 +108,76 @@ theorem fpAccessOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt
 
 end RecordsFrame
 
+/-- The queue heads read endpoints and threads alone, which a write to
+scheduling contexts keeps. -/
+theorem queueHeadBlockedConsistent_of_agreeOffSchedContexts {st st' : SystemState}
+    (h : queueHeadBlockedConsistent st) (hA : objectsAgreeOffSchedContexts st' st) :
+    queueHeadBlockedConsistent st' := fun epId ep hd tcb hE hT =>
+  h epId ep hd tcb ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hE)
+    ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hT)
+
+/-- **The timeout fault's delivery keeps the records**: the charge writes a
+context's budget and release links, the Call parks its caller, the woken
+handler's frame writes registers, and the fault record lands on the parked
+caller. -/
+theorem RecordsStep.timeoutTickDelivered {st st2 : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId}
+    (h : timeoutTickDelivered? st c tid scId = some st2) (hInv : st.objects.invExt)
+    (hQ : queueHeadBlockedConsistent st) : RecordsStep st st2 := by
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have F0 : RecordsFrame st (timeoutChargeState st c scId) := by
+    unfold timeoutChargeState
+    split
+    · exact RecordsFrame.refl hInv
+    · rename_i sc hSc
+      have F := RecordsFrame.rewriteObject_schedContext hSc _
+        (SystemState.rewriteAdmissible_schedContext hSc (timeoutChargedContext st.machine.timer sc))
+        hInv
+      exact F.trans (RecordsFrame.releasePlace _ c scId F.invExt)
+  have hQ0 := queueHeadBlockedConsistent_of_agreeOffSchedContexts hQ
+    (timeoutChargeState_agreeOffSchedContexts st c scId hInv)
+  have S := RecordsStep.endpointCallWithCapsOnCore (endpointId := tgt.endpoint) (caller := tid)
+    (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) F0.invExt hQ0
+  have P := endpointCallWithCapsOnCore_callerParked (endpointId := tgt.endpoint) (caller := tid)
+    (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) F0.invExt hQ0
+  rw [hC] at S P
+  dsimp only at S P
+  have F2 := RecordsFrame.stageWokenDelivery st'
+    (((timeoutChargeState st c scId).getEndpoint? tgt.endpoint).bind (·.recvHead)) summary.capInfo
+    S.invExt
+  exact ((RecordsStep.of_frame F0).trans (S.trans (RecordsStep.of_frame F2))).trans
+    (RecordsStep.recordPendingFault _ F2.invExt ((P _ rfl).frame F2))
+
 namespace RecordsStage
 
-/-- The per-core timer step: the boot core's clock, the tick, the domain
-accounting. -/
-theorem perCoreTimerTickStep (st : SystemState) (coreId : UInt64) :
-    RecordsStage st (_root_.SeLe4n.Kernel.perCoreTimerTickStep st coreId).1 := by
+/-- **The tick with the timeout fault keeps the records**: the plain tick, or
+the fault's delivery, the drain and the core's successor. -/
+theorem timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemState) (c : CoreId)
+    (hQ : queueHeadBlockedConsistent st) :
+    RecordsStage st (_root_.SeLe4n.Kernel.timerTickTimeoutOnCore ctx st c) := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with hE | ⟨tid, scId, st2, -, hT, hE⟩ <;> rw [hE]
+  · exact timerTickOnCore st c
+  · intro hK
+    have S := RecordsStep.timeoutTickDelivered hT (KernelRecords.objects_invExt hK) hQ
+    exact (((of_step S).trans (of_coreFrameK
+      (RecordsCoreFrame.processReplenishmentsDueOnCore st2 c st2.machine.timer))).trans
+      (of_coreFrameK fun h => RecordsCoreFrame.scheduleLocalSuccessorFrom _ _ c h)) hK
+
+/-- The per-core timer step with the timeout fault: the boot core's clock, the
+tick, the domain accounting. -/
+theorem perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : SystemState) (coreId : UInt64)
+    (hQ : queueHeadBlockedConsistent st) :
+    RecordsStage st (_root_.SeLe4n.Kernel.perCoreTimerTickTimeoutStep ctx st coreId).1 := by
   by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
+  · rw [perCoreTimerTickTimeoutStep_state ctx st coreId hc]
     have hClk : RecordsStage st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
       of_frameK fun h => RecordsFrame.of_objects_eq h (tickClockedState_objects _ _)
         (by unfold tickClockedState; split <;> rfl) (by unfold tickClockedState; split <;> rfl)
-    exact (hClk.trans (timerTickOnCore _ _)).trans
+    have hKQ : queueHeadBlockedConsistent (tickClockedState st ⟨coreId.toNat, hc⟩) := by
+      unfold queueHeadBlockedConsistent; rw [tickClockedState_objects]; exact hQ
+    exact (hClk.trans (timerTickTimeoutOnCore ctx _ _ hKQ)).trans
       (of_coreFrameK fun h => RecordsCoreFrame.scheduleDomainOnCore h (scheduleDomainOnCore_eq_state _ _))
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
+  · rw [perCoreTimerTickTimeoutStep_invalid_core ctx st coreId hc]
     exact refl _
 
 end RecordsStage
@@ -137,15 +194,18 @@ theorem RecordsStage.entryTail (st : SystemState) (coreId : UInt64) :
 /-! ### The timer, reschedule and FP/SIMD entries -/
 
 /-- **The timer entry's committed state keeps the records**: the trap-frame
-save, the tick, the residency settlement, the activation and the ledger drains. -/
-theorem perCoreTimerTickEntryState_recordsStage (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) :
+save, the tick with its timeout fault, the residency settlement, the activation
+and the ledger drains.  The fault's Call reads the queue heads at the state the
+tick runs from, the saved one. -/
+theorem perCoreTimerTickEntryState_recordsStage (lctx : LabelingContext) (coreId : UInt64)
+    (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (hQ : queueHeadBlockedConsistent (Concurrency.saveCapturedTrapFrameAt st coreId frame)) :
     RecordsStage st (Architecture.clearIcacheMaintenance
       (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
+        ((timerTickTimeoutBracket lctx coreId).run
           (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) :=
   ((RecordsStage.of_frameK fun h => RecordsFrame.saveCapturedTrapFrameAt st coreId frame h).trans
-    (RecordsStage.perCoreTimerTickStep _ coreId)).trans (RecordsStage.entryTail _ coreId)
+    (RecordsStage.perCoreTimerTickTimeoutStep lctx _ coreId hQ)).trans (RecordsStage.entryTail _ coreId)
 
 /-- **The reschedule entry's committed state keeps the records** (the secondary
 core's first entry is this one). -/

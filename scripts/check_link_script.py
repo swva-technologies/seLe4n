@@ -153,13 +153,15 @@ ASSERTION_WITNESSES = (
     ),
     (
         "secondary stack slots of the wrong size",
-        (("        . += (3 * SECONDARY_STACK_STRIDE);", "        . += (3 * SECONDARY_STACK_STRIDE) - 4096;"),),
-        "the secondary stack slots must be three page-aligned 128 KiB slots",
+        (("        . += (SECONDARY_STACK_SLOTS * SECONDARY_STACK_STRIDE);",
+          "        . += (SECONDARY_STACK_SLOTS * SECONDARY_STACK_STRIDE) - 4096;"),),
+        "the secondary stack slots must be SECONDARY_STACK_SLOTS page-aligned 128 KiB slots",
     ),
     (
         "fault stacks for fewer PEs than the image has",
-        (("        . += (4 * FAULT_STACK_SIZE);", "        . += (3 * FAULT_STACK_SIZE);"),),
-        "the fault stacks must be four 16 KiB stacks, one per PE",
+        (("        . += (FAULT_STACK_SLOTS * FAULT_STACK_SIZE);",
+          "        . += (FAULT_STACK_SLOTS * FAULT_STACK_SIZE) - 16;"),),
+        "the fault stacks must be FAULT_STACK_SLOTS 16 KiB stacks, one per PE the image holds",
     ),
     (
         "kernel text that starts off a page",

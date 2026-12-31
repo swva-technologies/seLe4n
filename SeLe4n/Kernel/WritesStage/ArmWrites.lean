@@ -501,11 +501,11 @@ to the ledger, and the other two gates are their continuation's.  The ASID
 pool gate's bound is a premise (it is the untyped side's step). -/
 theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : OperationId} {xc : Nat}
     {tid : SeLe4n.ThreadId} {cap : Capability} {k : Kernel Unit} {n : Nat}
-    {st st' : SystemState} {u : Unit}
+    {st st' : SystemState} {u : Unit} {argsOk : SystemState → Bool}
     (hk : ∀ {s'} {v : Unit}, k st = .ok (v, s') → WritesStage P n st s')
     (hA : ∀ {pool s'} {v : Unit}, Kernel.asidPoolAssignLabelGate ctx xc tid pool k st = .ok (v, s') →
       WritesStage P n st s')
-    (h : Kernel.dispatchCapabilityOnlyChecked ctx sid xc tid cap k st = .ok (u, st')) :
+    (h : Kernel.dispatchCapabilityOnlyChecked ctx sid xc tid cap argsOk k st = .ok (u, st')) :
     WritesStage P n st st' := by
   unfold Kernel.dispatchCapabilityOnlyChecked at h
   have hbn : ∀ {nid t s'} {v : Unit}, Kernel.bindNotificationChecked ctx nid t st = .ok (v, s') →
@@ -518,6 +518,10 @@ theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : OperationId
     | exact tcbBindNotificationArm hbn h
     | exact schedContextBindLabelGate hk h
     | exact hA h
+    | exact hk (Kernel.tcbRegistersLabelGate_ok h)
+    | exact hk (Kernel.objectReadLabelGate_ok h)
+    | exact hk (Kernel.objectReadLabelGateAfter_ok h)
+    | exact hk (Kernel.objectLabelGate_ok h)
 
 end WritesStage
 

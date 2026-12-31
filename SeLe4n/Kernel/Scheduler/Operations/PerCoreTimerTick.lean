@@ -665,7 +665,7 @@ theorem processOneReplenishmentOnCore_reschedulePendingOnCore_mono (st : SystemS
 SchedContext's bound thread `tid` to runnable, `tid` resolves to a TCB and it is
 not running on any core, the replenishment raises the reschedule flag of
 `tid`'s target core — a remote core's flag going up is the `.reschedule` SGI
-the tick's seam fires (`perCoreTimerTickStep_remote_flag_sgi`), the executing
+the tick's seam fires (`perCoreTimerTickTimeoutStep_sgis_complete`), the executing
 core's is the local decision the tick runs after the charge.  The flag goes up
 whether the wake placed `tid` or found it already queued: the refill made a
 queued thread eligible, which stales the target core's decision (the case PR
@@ -1590,7 +1590,7 @@ validity outright (`scheduleEffectiveOnCore_establishes_currentThreadValidOnCore
 under `invExt` carried through the switch); the in-domain decrement frames the
 current slot and the store
 (`decrementDomainTimeOnCore_preserves_currentThreadValidOnCore`).  This is the
-composition lemma the live run-loop step (`perCoreTimerTickStep`) consumes now
+composition lemma the live run-loop step (`perCoreTimerTickTimeoutStep`) consumes now
 that the SM5.I run loop genuinely invokes `timerTickOnCore` **then**
 `scheduleDomainOnCore`, as the tick's own docstring always required. -/
 theorem scheduleDomainOnCore_preserves_currentThreadValidOnCore (st : SystemState)

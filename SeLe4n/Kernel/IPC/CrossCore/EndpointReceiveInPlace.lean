@@ -1015,6 +1015,33 @@ theorem receiveCallTakeState_bindings (st : SystemState) (endpointId : SeLe4n.Ob
     getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
   exact getTcb?_storePopHead_map _ _ _ _ _ (by intro _ _ ⟨_, _, _, _, e⟩; rw [e])
 
+/-- **WS-SX SX69.1: the linked take keeps every thread's recorded fault kind**:
+no write of the take touches a fault word, so whether the taken caller lends
+(`TCB.lendsOnTake`) reads the same on the entry state and on the hand-off's. -/
+theorem receiveCallTakeState_faultKind (st : SystemState) (endpointId : SeLe4n.ObjId)
+    (s : SeLe4n.ThreadId) (sTcb : TCB) (receiver : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
+    (r : SeLe4n.ThreadId) :
+    ((receiveCallTakeState st endpointId s sTcb receiver rid).getTcb? r).map
+        TCB.faultKind = (st.getTcb? r).map TCB.faultKind := by
+  unfold receiveCallTakeState
+  rw [getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl), getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl),
+    getTcb?_modifyObject_replyWithCaller, getTcb?_updateTcb_map _ _ _ _ _ (by intro _; rfl)]
+  exact getTcb?_storePopHead_map _ _ _ _ _ (by intro _ _ ⟨_, _, _, _, e⟩; rw [e])
+
+/-- WS-SX SX69.1: so the taken caller lends on the hand-off's state exactly
+when it lent on the entry state. -/
+theorem receiveCallTakeState_lendsOnTake {st : SystemState} {endpointId : SeLe4n.ObjId}
+    {s : SeLe4n.ThreadId} {sTcb : TCB} {receiver : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId}
+    {d : SeLe4n.ThreadId} {x t : TCB} {T : SystemState}
+    (hTd : receiveCallTakeState st endpointId s sTcb receiver rid = T)
+    (hx : T.getTcb? d = some x)
+    (ht : st.getTcb? d = some t) : x.lendsOnTake = t.lendsOnTake := by
+  have hK := receiveCallTakeState_faultKind st endpointId s sTcb receiver rid d
+  rw [hTd, hx, ht] at hK
+  simp only [Option.map_some, Option.some.injEq] at hK
+  unfold TCB.lendsOnTake
+  rw [hK]
+
 /-- **The linked take keeps every thread's home core**: no write of the take
 moves a thread's affinity. -/
 theorem receiveCallTakeState_cpuAffinity (st : SystemState) (endpointId : SeLe4n.ObjId)

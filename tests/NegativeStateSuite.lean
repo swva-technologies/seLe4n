@@ -953,14 +953,14 @@ private def runUntypedF2NegativeChecks : IO Unit := do
       |>.withLifecycleObjectType f2UntypedAuthCnode .cnode
       |>.buildChecked)
   -- WS-ZA ZA5.4 part 14: as seL4's `alignUp(freeRef, objectSize)`, a
-  -- misaligned base is rounded up to the next page, not refused: the root's
-  -- 16 KiB is `[0x11000, 0x15000)`, so the capability's index lands at
-  -- `0x5000 - 1`.
-  expectCond "S5-G" "a misaligned base for a VSpace root is rounded up to the next page"
+  -- misaligned base is rounded up, not refused; WS-UC UC10 aligns a root to
+  -- its size, so its 16 KiB is `[0x14000, 0x18000)` and the capability's
+  -- index lands at `0x8000 - 1`.
+  expectCond "S5-G" "a misaligned base for a VSpace root is rounded up to its size"
     (match SeLe4n.Kernel.untypedRetypeObject f2UntypedAuthSlot f2UntypedChildId f2CarveDst
       .vspaceRoot f2MisalignedState with
      | .ok ((), st') =>
-       (SystemState.lookupSlotCap st' f2UntypedAuthSlot).map (·.freeIndex) == some (0x4FFF)
+       (SystemState.lookupSlotCap st' f2UntypedAuthSlot).map (·.freeIndex) == some (0x7FFF)
      | .error _ => false)
 
   IO.println "untyped memory negative checks passed (incl. S5-G alignment)"
@@ -2220,8 +2220,12 @@ def runWSJ1DecodeChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 58)
   let _ ← expectOkVal "J1 decodeOperationCode valid boundary (59 = tcbSetTimeoutEndpoint)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 59)
-  expectErr "J1 decodeOperationCode invalid (60)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 60)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (62 = tcbCopyRegisters)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 62)
+  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (64 = cnodeSlotOccupied)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 64)
+  expectErr "J1 decodeOperationCode invalid (65)"
+    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 65)
     .invalidSyscallNumber
 
   -- J1-NEG-05: decodeOperationCode with large invalid number → invalidSyscallNumber

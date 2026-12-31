@@ -66,13 +66,20 @@ thread's saved register file and are spliced in by
   registers the emulation produced.
 * `userException` — an alignment fault, an undefined instruction, or any
   synchronous exception the kernel does not model.  `number` is the
-  ESR_EL1 exception class and `code` the whole syndrome word. -/
+  ESR_EL1 exception class and `code` the whole syndrome word.
+* `timeout` — seL4-MCS's `seL4_Fault_Timeout`: a running thread used up the
+  budget of a scheduling context that is not round robin while it had a timeout
+  handler (`endTimeslice`).  `badge` is the context's badge (`scBadge`), and
+  `consumed` the time charged to the context since it was last read
+  (`schedContext_updateConsumed`, read when the fault is raised: the context
+  runs no further while its thread waits for the reply). -/
 inductive Fault where
   | vmFault (address : UInt64) (status : UInt64) (prefetch : Bool)
   | capFault (capAddress : UInt64) (inReceivePhase : Bool)
       (lookupFailure : LookupFault)
   | unknownSyscall (syscallNumber : UInt64)
   | userException (number : UInt64) (code : UInt64)
+  | timeout (badge : UInt64) (consumed : UInt64)
 
 /-- Equality of `Fault`s, for proofs only: no kernel code compares two, so
 none is compiled (the suites run generated copies).  A constructor without
@@ -84,24 +91,35 @@ noncomputable def decEqFault : (a b : Fault) → Decidable (a = b)
     | .capFault _ _ _ => isFalse fun e => by cases e
     | .unknownSyscall _ => isFalse fun e => by cases e
     | .userException _ _ => isFalse fun e => by cases e
+    | .timeout _ _ => isFalse fun e => by cases e
   | .capFault x0 x1 x2, b =>
     match b with
     | .capFault y0 y1 y2 => decidable_of_iff (x0 = y0 ∧ x1 = y1 ∧ x2 = y2) (by simp)
     | .vmFault _ _ _ => isFalse fun e => by cases e
     | .unknownSyscall _ => isFalse fun e => by cases e
     | .userException _ _ => isFalse fun e => by cases e
+    | .timeout _ _ => isFalse fun e => by cases e
   | .unknownSyscall x0, b =>
     match b with
     | .unknownSyscall y0 => decidable_of_iff (x0 = y0) (by simp)
     | .vmFault _ _ _ => isFalse fun e => by cases e
     | .capFault _ _ _ => isFalse fun e => by cases e
     | .userException _ _ => isFalse fun e => by cases e
+    | .timeout _ _ => isFalse fun e => by cases e
   | .userException x0 x1, b =>
     match b with
     | .userException y0 y1 => decidable_of_iff (x0 = y0 ∧ x1 = y1) (by simp)
     | .vmFault _ _ _ => isFalse fun e => by cases e
     | .capFault _ _ _ => isFalse fun e => by cases e
     | .unknownSyscall _ => isFalse fun e => by cases e
+    | .timeout _ _ => isFalse fun e => by cases e
+  | .timeout x0 x1, b =>
+    match b with
+    | .timeout y0 y1 => decidable_of_iff (x0 = y0 ∧ x1 = y1) (by simp)
+    | .vmFault _ _ _ => isFalse fun e => by cases e
+    | .capFault _ _ _ => isFalse fun e => by cases e
+    | .unknownSyscall _ => isFalse fun e => by cases e
+    | .userException _ _ => isFalse fun e => by cases e
 
 /-- `decEqFault` is the equality proofs decide. -/
 noncomputable instance instDecidableEqFault : DecidableEq Fault := decEqFault
@@ -160,6 +178,17 @@ theorem constructors_pairwise_distinct
     Fault.capFault ca rp e ≠ Fault.userException un cd ∧
     Fault.unknownSyscall n ≠ Fault.userException un cd := by
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> intro h <;> cases h
+
+/-- `timeout` injectivity. -/
+@[simp] theorem timeout_inj {b₁ b₂ c₁ c₂ : UInt64} :
+    Fault.timeout b₁ c₁ = Fault.timeout b₂ c₂ ↔ b₁ = b₂ ∧ c₁ = c₂ := by
+  constructor
+  · intro h; cases h; exact ⟨rfl, rfl⟩
+  · rintro ⟨rfl, rfl⟩; rfl
+
+/-- A timeout fault is none of the other four. -/
+theorem timeout_distinct (b c : UInt64) (f : Fault) (h : ∀ b' c', f ≠ .timeout b' c') :
+    Fault.timeout b c ≠ f := fun e => h b c e.symm
 
 end Fault
 
@@ -350,7 +379,7 @@ theorem spill_word (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile) (i : Nat
       else if i = 30 then w.lr
       else if i = SeLe4n.Kernel.Architecture.trapFrameSpWord then w.sp
       else rf.word i := by
-  by_cases hi : i < SeLe4n.Kernel.Architecture.trapFrameWordCount
+  by_cases hi : i < SeLe4n.Kernel.Architecture.contextWordCount
   · match i, hi with
     | 0, _ => rfl
     | 1, _ => rfl
@@ -387,12 +416,14 @@ theorem spill_word (w : FaultRegisterWindow) (rf : SeLe4n.RegisterFile) (i : Nat
     | 32, _ => rfl
     | 33, _ => rfl
     | 34, _ => rfl
-    | n + 35, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount; omega)
+    | 35, _ => rfl
+    | 36, _ => rfl
+    | n + 37, h => exact absurd h (by unfold SeLe4n.Kernel.Architecture.contextWordCount; omega)
   · have hMid : ¬ i < FaultContext.gprWindow := by
-      unfold FaultContext.gprWindow SeLe4n.Kernel.Architecture.trapFrameWordCount at *; omega
-    have hNe30 : i ≠ 30 := by unfold SeLe4n.Kernel.Architecture.trapFrameWordCount at hi; omega
+      unfold FaultContext.gprWindow SeLe4n.Kernel.Architecture.contextWordCount at *; omega
+    have hNe30 : i ≠ 30 := by unfold SeLe4n.Kernel.Architecture.contextWordCount at hi; omega
     have hLt31 : i ≠ SeLe4n.Kernel.Architecture.trapFrameSpWord := by
-      unfold SeLe4n.Kernel.Architecture.trapFrameWordCount SeLe4n.Kernel.Architecture.trapFrameSpWord at *
+      unfold SeLe4n.Kernel.Architecture.contextWordCount SeLe4n.Kernel.Architecture.trapFrameSpWord at *
       omega
     rw [ite_eq_right hMid, ite_eq_right hNe30, ite_eq_right hLt31, SeLe4n.RegisterFile.word_of_ge _ i hi,
       SeLe4n.RegisterFile.word_of_ge _ i hi]
@@ -630,16 +661,16 @@ field (`TCB.faultWords`), and `TCB.pendingFault` is its decoded view
 decodes back to it (`decode_encode`). -/
 structure ThreadFaultWords where
   /-- `0`: no fault; `1` VM fault, `2` capability fault, `3` unknown syscall,
-      `4` user exception (`Fault.kindCode`).  Only the kind says whether a
+      `4` user exception, `5` timeout (`Fault.kindCode`).  Only the kind says whether a
       fault is held: the other words are read only under a nonzero kind. -/
   kind : Nat := 0
   /-- A VM fault's `prefetch`, a capability fault's `inReceivePhase`. -/
   flag : Bool := false
   /-- A VM fault's address, a capability fault's address, an unknown
-      syscall's number, a user exception's number. -/
+      syscall's number, a user exception's number, a timeout's badge. -/
   word0 : UInt64 := 0
-  /-- A VM fault's status, a user exception's code, a capability fault's
-      lookup-failure guard (`LookupFault.guardWord`). -/
+  /-- A VM fault's status, a user exception's code, a timeout's consumed
+      time, a capability fault's lookup-failure guard (`LookupFault.guardWord`). -/
   word1 : UInt64 := 0
   /-- A capability fault's lookup failure: its type word and bit counts
       (`LookupFault.storedWord`).  With `word1` it is the lookup failure's two
@@ -675,6 +706,7 @@ noncomputable instance instDecidableEqThreadFaultWords : DecidableEq ThreadFault
   | .capFault _ _ _ => 2
   | .unknownSyscall _ => 3
   | .userException _ _ => 4
+  | .timeout _ _ => 5
 
 namespace ThreadFaultWords
 
@@ -686,15 +718,16 @@ namespace ThreadFaultWords
 
 /-- The fault the words carry: `none` exactly for kind `0`, so clearing a
 fault is clearing its kind and the other words are then never read
-(`fault?_eq_none_iff`).  Every code from `4` up reads as a user exception,
-which keeps the view total without a second "no fault" code. -/
+(`fault?_eq_none_iff`).  Every code from `5` up reads as a timeout, which
+keeps the view total without a second "no fault" code. -/
 def fault? (w : ThreadFaultWords) : Option Fault :=
   match w.kind with
   | 0 => none
   | 1 => some (.vmFault w.word0 w.word1 w.flag)
   | 2 => some (.capFault w.word0 w.flag (LookupFault.ofStored w.lookup w.word1))
   | 3 => some (.unknownSyscall w.word0)
-  | _ => some (.userException w.word0 w.word1)
+  | 4 => some (.userException w.word0 w.word1)
+  | _ => some (.timeout w.word0 w.word1)
 
 /-- **The decoded view**: the fault and its context, or `none`. -/
 def decode (w : ThreadFaultWords) : Option ThreadFault :=
@@ -717,7 +750,8 @@ theorem decode_isSome (w : ThreadFaultWords) : w.decode.isSome = w.isFault := by
   | 1 => rfl
   | 2 => rfl
   | 3 => rfl
-  | n + 4 => rfl
+  | 4 => rfl
+  | n + 5 => rfl
 
 /-- A decoded record's context is the words' context. -/
 theorem decode_context {w : ThreadFaultWords} {tf : ThreadFault} (h : w.decode = some tf) :
@@ -742,6 +776,7 @@ theorem decode_isNone (w : ThreadFaultWords) : w.decode.isNone = !w.isFault := b
     { base with word0 := a, flag := r, word1 := e.guardWord, lookup := e.storedWord }
   | .unknownSyscall n => { base with word0 := n }
   | .userException n c => { base with word0 := n, word1 := c }
+  | .timeout b c => { base with word0 := b, word1 := c }
 
 
 @[simp] theorem context_ofFault (f : Fault) (ctx : FaultContext) :
@@ -777,7 +812,8 @@ theorem fault?_eq_none_iff (w : ThreadFaultWords) : w.fault? = none ↔ w.kind =
   | 1 => simp
   | 2 => simp
   | 3 => simp
-  | n + 4 => simp
+  | 4 => simp
+  | n + 5 => simp
 
 /-- The decoded view is absent exactly when the kind is `0`. -/
 theorem decode_eq_none_iff_kind (w : ThreadFaultWords) : w.decode = none ↔ w.kind = 0 :=

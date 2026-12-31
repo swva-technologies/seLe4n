@@ -72,9 +72,11 @@ def bootAndInitialiseQemuVirtOrHalt (config : PlatformConfig) : BaseIO Unit := d
 
 /-- **A boot that commits and returns `.ok` never halts**: the halting boot is
     its commit (`Platform.FFI.bootAndInitialiseRPi5OrHalt_of_ok`). -/
-theorem bootAndInitialiseQemuVirtOrHalt_of_ok {config : PlatformConfig} {a b c : BaseIO Unit}
-    {z : SeLe4n.Model.SystemState} (h : bootAndInitialiseQemuVirt config = (do a; b; c; pure (Except.ok z))) :
-    bootAndInitialiseQemuVirtOrHalt config = (do a; b; c) := by
+theorem bootAndInitialiseQemuVirtOrHalt_of_ok {config : PlatformConfig} {a c : BaseIO Unit}
+    {r : BaseIO UInt64} {b : UInt64 → BaseIO Unit} {z : UInt64 → SeLe4n.Model.SystemState}
+    (h : bootAndInitialiseQemuVirt config =
+      (do a; let w ← r; b w; c; pure (Except.ok (z w)))) :
+    bootAndInitialiseQemuVirtOrHalt config = (do a; let w ← r; b w; c) := by
   unfold bootAndInitialiseQemuVirtOrHalt
   rw [h]
   rfl

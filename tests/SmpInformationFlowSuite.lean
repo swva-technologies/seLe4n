@@ -15,6 +15,7 @@ import SeLe4n.Kernel.InformationFlow.NonInterferenceCrossCore
 import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
 import SeLe4n.Kernel.InformationFlow.FineLockFlow
 import SeLe4n.Kernel.InformationFlow.PerCoreSchedulerNonInterference
+import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference
 import SeLe4n.Testing.StateBuilder
 -- WS-SM SM9.B.9: the refusal seam.  §10 exercises `recordSyscallRefusal` and
@@ -341,6 +342,8 @@ set_option maxRecDepth 8192
 #check @niStepCoverage_perCore_injective
 #check @niStepCoverage_perCore_count
 #check @timerTickOnCore_lowEquivalent
+#check @timerTickTimeoutOnCore_lowEquivalent
+#check @endpointCallWithCapsOnCore_fault_lowEquivalent
 #check @processReplenishmentsDueOnCore_lowEquivalent
 #check @budgetExhaustOnCore_lowEquivalent
 #check @timerTickBudgetOnCore_lowEquivalent
@@ -641,7 +644,7 @@ set_option maxRecDepth 8192
 #check @resumeThreadOnCoreWriteSet
 #check @resumeReadyMidState_confinedToCores
 #check @resumeThreadOnCore_confinedToCores
-#check @resumeThreadOnCore_crossCoreNonInterference
+#check @restartThreadOnCore_crossCoreNonInterference
 #check @SeLe4n.Kernel.dispatchWithCapChecked_tcbResume_delegates
 #check @SeLe4n.Kernel.operationDelegates_tcbResume
 #check @crossCoreLiveArmEvidence_syscall_matches
@@ -4698,22 +4701,23 @@ private def runRunQueueComparisonChecks : IO Unit := do
 /-- §5.3  The set-of-cores algebra and its coverage record. -/
 private def runCoreSetAlgebraChecks : IO Unit := do
   IO.println "--- §5.3 the set-of-cores confinement algebra ---"
-  assertBool "forty-three cross-core transitions are covered"
-    (decide (SeLe4n.Kernel.CrossCoreTransition.all.length = 43))
-  assertBool "thirty-one of the forty-three can name a core other than the executing one"
+  assertBool "forty-eight cross-core transitions are covered"
+    (decide (SeLe4n.Kernel.CrossCoreTransition.all.length = 48))
+  assertBool "thirty-four of the forty-eight can name a core other than the executing one"
     (decide ((SeLe4n.Kernel.CrossCoreTransition.all.filter
-      SeLe4n.Kernel.crossCoreTransitionWritesRemote).length = 31))
-  assertBool "…and the wait, the two VSpace arms, the carve, the declassification, the two audit readers, the yield, the Consumed invocation, GetAddress, the buffer change and the timeout-endpoint change are the twelve that cannot"
+      SeLe4n.Kernel.crossCoreTransitionWritesRemote).length = 34))
+  assertBool "…and the wait, the two VSpace arms, the carve, the declassification, the two audit readers, the yield, the Consumed invocation, GetAddress, the untyped description, the slot query, the buffer change and the timeout-endpoint change are the fourteen that cannot"
     ([SeLe4n.Kernel.CrossCoreTransition.notificationWait,
       .vspaceMapDispatch, .vspaceUnmapDispatch,
       .untypedRetypeDispatch, .declassifyDispatch, .setIPCBufferDispatch,
       .setTimeoutEndpointDispatch,
       .auditReadDispatch, .auditDrainDispatch, .yieldDispatch,
-      .schedContextConsumedDispatch, .pageGetAddressDispatch].all (fun t =>
+      .schedContextConsumedDispatch, .pageGetAddressDispatch, .untypedDescribeDispatch,
+      .slotOccupiedDispatch].all (fun t =>
         decide (SeLe4n.Kernel.crossCoreTransitionWritesRemote t = false)))
-  assertBool "thirty-four of the forty-three are the arms the live syscall dispatch reaches"
+  assertBool "thirty-nine of the forty-eight are the arms the live syscall dispatch reaches"
     (decide ((SeLe4n.Kernel.CrossCoreTransition.all.filter
-      SeLe4n.Kernel.crossCoreTransitionIsLiveArm).length = 34))
+      SeLe4n.Kernel.crossCoreTransitionIsLiveArm).length = 39))
   -- WS-SX SX8.3: the UnbindObject invocation's thread path is a live,
   -- delegation-backed arm naming its own syscall, and it writes a remote core:
   -- the core running the unbound thread, whose current slot it clears.
@@ -4841,8 +4845,8 @@ private def runCoreSetAlgebraChecks : IO Unit := do
              ∧ SeLe4n.Kernel.crossCoreTransitionIsLiveArm .endpointSendDispatch = true
              ∧ (SeLe4n.Kernel.crossCoreLiveArmEvidence .endpointSendDispatch).operation?
                  = some SeLe4n.Model.OperationId.send))
-  assertBool "twenty-five live arms are mechanically tied to the dispatch"
-    (decide (SeLe4n.Kernel.crossCoreLiveArmDelegationBacked.length = 26))
+  assertBool "thirty-one live arms are mechanically tied to the dispatch"
+    (decide (SeLe4n.Kernel.crossCoreLiveArmDelegationBacked.length = 31))
   -- The fourth review round's finding, as a checked fact: the three arms it
   -- named are in the inventory and are all classified as live.
   assertBool "the bound signal, the receive dual and replyRecv are all covered"
@@ -5443,9 +5447,9 @@ private def runPerCoreCoverageChecks : IO Unit := do
 /-- §4.7  The per-core enforcement boundary (SM8.B.6 / SM8.B.7). -/
 private def runEnforcementBoundaryChecks : IO Unit := do
   IO.println "--- §4.7 the per-core enforcement boundary ---"
-  assertBool "70 entries: 56 canonical + 14 cross-core wrappers"
-    (decide (enforcementBoundaryPerCore.length = 70) &&
-     decide (enforcementBoundaryExtended.length = 56) &&
+  assertBool "75 entries: 61 canonical + 14 cross-core wrappers"
+    (decide (enforcementBoundaryPerCore.length = 75) &&
+     decide (enforcementBoundaryExtended.length = 61) &&
      decide (crossCoreEnforcementEntries.length = 14))
   assertBool "every OperationId is still covered by the extended boundary (single-core half)"
     (enforcementBoundaryPerCoreComplete)
@@ -9356,7 +9360,7 @@ private def runAuditLiveArmChecks : IO Unit := do
   assertBool "both audit syscalls are in the ABI, with different required rights"
     (decide (OperationId.auditRead.toNat = 31) &&
      decide (OperationId.auditDrain.toNat = 32) &&
-     decide (OperationId.count = 54) &&
+     decide (OperationId.count = 59) &&
      decide (operationRequiredRight .auditRead = AccessRight.read) &&
      decide (operationRequiredRight .auditDrain = AccessRight.write))
   assertBool "both return a WORD, so the boundary reads the staged frame rather than constructing"
@@ -9946,7 +9950,7 @@ private def runDeclassifiedSignalAbiChecks : IO Unit := do
   IO.println "--- §11.6 SM9.C.8 the syscall, end to end ---"
   assertBool "the syscall is in the ABI at 33, count 54, requiring the notification's write right"
     (decide (OperationId.declassifySignal.toNat = 33) &&
-     decide (OperationId.count = 54) &&
+     decide (OperationId.count = 59) &&
      decide (OperationId.ofNat? 33 = some OperationId.declassifySignal) &&
      decide (operationRequiredRight .declassifySignal = AccessRight.write))
   -- The same right the ordinary signal needs: the declassification gates sit

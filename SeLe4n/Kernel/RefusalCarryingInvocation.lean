@@ -11,6 +11,7 @@ import SeLe4n.Kernel.RefusalCarryingDispatch
 import SeLe4n.Kernel.VSpaceRemapPerform
 import SeLe4n.Kernel.IPC.CrossCore.SuspendAdmission
 import SeLe4n.Kernel.RefusalReads.VSpace
+import SeLe4n.Kernel.Lifecycle.TcbRegisters.Refinement
 
 /-!
 # Capability invocations on the register file
@@ -209,6 +210,32 @@ theorem resolveSetTimeoutEndpointK_eq {α : Type} (callerTid : SeLe4n.ThreadId) 
       | error f => simp only [KernelError.lookupRefused_word]
       | ok thSrc => rfl
 
+/-- WS-SX SX74.1: **the copy's arm** — the decode, the source read as extra
+capability 0 and resolved with the read right, refused `.invalidCapability 1`
+when it names no thread, then the copy.  The checked dispatch runs it behind
+the label rule (`tcbRegistersLabelGate`). -/
+noncomputable def copyRegistersArm (xc : Nat) (layout : SyscallRegisterLayout)
+    (regs : RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
+    (objId : SeLe4n.ObjId) : Kernel Unit :=
+  fun st =>
+        match decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args =>
+          match callerExtraCapAddr? st tid xc 0 with
+          | none => .error .truncatedMessage
+          | some srcCPtr =>
+            match resolveCallerCapObject tid srcCPtr (some .read) st with
+            | .error e => .error (e.forArgumentCap 1)
+            | .ok (_, srcId) =>
+              match validateThreadIdArg (⟨objId.word⟩ : ThreadId),
+                  validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+              | .error e, _ => .error e
+              | .ok _, .error _ => .error (.invalidCapability 1)
+              | .ok dest, .ok src =>
+                match Lifecycle.TcbRegisters.copyRegistersOnCore dest src args executingCore st with
+                | .ok st' => .ok ((), st')
+                | .error e => .error e
+
 /-- `dispatchWithCapChecked`'s arm for a routed invocation, its arguments read
 from the register file `regs` through `layout` and its operand address given
 (`dispatchWithCapChecked_eq_invocationBy`).  Each decode reads the file at its
@@ -344,9 +371,86 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationI
   | .pageGetAddress =>
     match cap.target with
     | .object frameId =>
+      -- The read rule (`objectReadLabelGate`), ahead of every read of the frame.
+      objectReadLabelGate ctx tid frameId (fun st =>
         match Architecture.pageGetAddressOnCore frameId executingCore st with
         | .ok st' => .ok ((), st')
+        | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  -- WS-SX SX77.2: the two object reads, each behind the read of the invoked
+  -- object's label rule (the slot query's after its decode).
+  | .untypedDescribe =>
+    match cap.target with
+    | .object utId =>
+      objectReadLabelGate ctx tid utId (fun st =>
+        match Lifecycle.ObjectQueries.untypedDescribeOnCore utId cap.freeIndexWord executingCore st with
+        | .ok st' => .ok ((), st')
+        | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  | .cnodeSlotOccupied =>
+    match cap.target with
+    | .object cnodeId =>
+      objectReadLabelGateAfter ctx tid cnodeId
+        (fun _ => match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+          | .ok _ => true
+          | .error _ => false) (fun st =>
+        match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
         | .error e => .error e
+        | .ok args =>
+          match Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore cnodeId args.targetSlot
+              executingCore st with
+          | .ok st' => .ok ((), st')
+          | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  | .tcbReadRegisters =>
+    match cap.target with
+    | .object objId =>
+      -- WS-SX SX74.1 (PR #1318 review): the label rule, after the decode.
+      tcbRegistersLabelGate ctx .tcbReadRegisters xc tid objId
+        (fun _ => match decodeReadRegistersArgsBy (msgRegOfFile layout regs) with
+          | .ok _ => true
+          | .error _ => false) (fun st =>
+        match decodeReadRegistersArgsBy (msgRegOfFile layout regs) with
+        | .error e => .error e
+        | .ok args =>
+          match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | .error e => .error e
+          | .ok vtid =>
+            match Lifecycle.TcbRegisters.readRegistersOnCore vtid args executingCore st with
+            | .ok st' => .ok ((), st')
+            | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  | .tcbWriteRegisters =>
+    match cap.target with
+    | .object objId =>
+      -- WS-SX SX74.1 (PR #1318 review): the label rule, after the decode.
+      tcbRegistersLabelGate ctx .tcbWriteRegisters xc tid objId
+        (fun st => match decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
+            (Lifecycle.TcbRegisters.messageLengthOf st tid
+              (Architecture.RegisterDecode.msgInfoWordLength (readRegWord regs layout.msgInfoReg))) with
+          | .ok _ => true
+          | .error _ => false) (fun st =>
+        match decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
+            (Lifecycle.TcbRegisters.messageLengthOf st tid
+              (Architecture.RegisterDecode.msgInfoWordLength (readRegWord regs layout.msgInfoReg))) with
+        | .error e => .error e
+        | .ok args =>
+          match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+          | .error e => .error e
+          | .ok vtid =>
+            match Lifecycle.TcbRegisters.writeRegistersOnCore vtid args executingCore st with
+            | .ok st' => .ok ((), st')
+            | .error e => .error e) st
+    | _ => .error (.invalidCapability 0)
+  | .tcbCopyRegisters =>
+    match cap.target with
+    | .object objId =>
+      -- WS-SX SX74.1 (PR #1318 review): the label rule, after the decode.
+      tcbRegistersLabelGate ctx .tcbCopyRegisters xc tid objId
+        (fun _ => match decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+          | .ok _ => true
+          | .error _ => false)
+        (copyRegistersArm xc layout regs tid executingCore objId) st
     | _ => .error (.invalidCapability 0)
   | .schedContextBind =>
     match cap.target with
@@ -401,24 +505,30 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationI
   | .schedContextConsumed =>
     match cap.target with
     | .object scId =>
+      -- The read-and-write rule (`objectReadWriteLabelGate`), ahead of every
+      -- read and write of the context.
+      objectReadWriteLabelGate ctx tid scId (fun st =>
           match validateObjIdArg scId with
           | .error e => .error e
           | .ok vScId =>
               match schedContextConsumedOnCore (SeLe4n.SchedContextId.ofObjId vScId.val)
                   executingCore st with
               | .ok st' => .ok ((), st')
-              | .error e => .error e
+              | .error e => .error e) st
     | _ => .error (.invalidCapability 0)
   | .schedContextYieldTo =>
     match cap.target with
     | .object scId =>
+      -- The read-and-write rule, ahead of every read and write of the context
+      -- and its thread.
+      objectReadWriteLabelGate ctx tid scId (fun st =>
           match validateObjIdArg scId with
           | .error e => .error e
           | .ok vScId =>
               match SchedContextOps.schedContextYieldToOnCore
                   (SeLe4n.SchedContextId.ofObjId vScId.val) executingCore st with
               | .ok st' => .ok ((), st')
-              | .error e => .error e
+              | .error e => .error e) st
     | _ => .error (.invalidCapability 0)
   | .irqHandlerAck =>
     match cap.target with
@@ -649,10 +759,25 @@ theorem dispatchWithCapChecked_eq_invocationBy (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (st : SystemState) (h : routedInvocation decoded.operation = true)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
-    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length) :
+    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length)
+    (hInfo : decoded.operation = .tcbWriteRegisters →
+      decoded.msgInfo.length = Architecture.RegisterDecode.msgInfoWordLength
+        (readRegWord regs layout.msgInfoReg)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       dispatchInvocationBy ctx decoded.operation decoded.capAddr decoded.msgInfo.extraCaps
         layout regs tid executingCore cap st := by
+  have hRdR := decodeReadRegistersArgs_eq_by layout regs decoded hRegs
+  -- Over every state: the write arm decodes under the label gate's binder.
+  have hWrR : ∀ s : SystemState, decoded.operation = .tcbWriteRegisters →
+      decodeWriteRegistersArgs decoded
+        (Lifecycle.TcbRegisters.messageLengthOf s tid decoded.msgInfo.length) =
+      decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
+        (Lifecycle.TcbRegisters.messageLengthOf s tid
+          (Architecture.RegisterDecode.msgInfoWordLength (readRegWord regs layout.msgInfoReg))) := by
+    intro s hW
+    rw [← hInfo hW]
+    exact decodeWriteRegistersArgs_eq_by layout regs decoded _ hRegs (hW ▸ hLen)
+  have hCpR := decodeCopyRegistersArgs_eq_by layout regs decoded hRegs
   have hMove := decodeCSpaceMoveArgs_eq_by layout regs decoded hRegs
   have hReply := decodeMintReplyCapArgs_eq_by layout regs decoded hRegs
   have hDelete := decodeCSpaceDeleteArgs_eq_by layout regs decoded hRegs
@@ -674,8 +799,8 @@ theorem dispatchWithCapChecked_eq_invocationBy (ctx : LabelingContext)
     simp only [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchInvocationBy, hTgt, hLen,
       hMove, hReply, hDelete, hMap, hUnify,
       hPrio, hMcp, hIpcBuf, hAff,
-      hSpace, hPt, hIrqGet, hMakePool,
-      dispatchCapabilityOnlyChecked, tcbBindNotificationArm]
+      hSpace, hPt, hIrqGet, hMakePool, hRdR, hWrR, hCpR,
+      dispatchCapabilityOnlyChecked, tcbBindNotificationArm, tcbRegistersArgsOk_eq]
   all_goals first | rfl | (split <;> rfl)
 
 /-- WS-ZA ZA5.2: answering an admitted resume's pending fault keeps it admitted:
@@ -804,6 +929,291 @@ theorem restartThreadOnCore_of_refused (st : SystemState) (vtid : SeLe4n.ValidTh
   cases hT : st.getTcb? vtid.val with
   | none => rfl
   | some _ => rw [hT] at h; cases h
+
+/-! ## The register operations, checks before writes (WS-SX SX74.1) -/
+
+namespace TcbRegistersChecked
+
+open Lifecycle.TcbRegisters
+
+/-- seL4's `suspend` as an option, once the thread is a thread: the admitted
+suspend's writes (`suspendThreadOnCore_of_admitted`). -/
+theorem suspendIf_eq_perform {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    (b : Bool) (c : Concurrency.CoreId) (h : (st.getTcb? vtid.val).isSome = true) :
+    suspendIf b st vtid c = if b then Lifecycle.Suspend.suspendPerform st vtid c else st := by
+  unfold suspendIf
+  cases b
+  · rfl
+  obtain ⟨sgi, hS⟩ := Lifecycle.Suspend.suspendThreadOnCore_of_admitted st vtid c h
+  simp only [hS, ↓reduceIte]
+
+/-- seL4's `restart` as an option is `restartPerform`'s writes on every state:
+a target that is no thread is refused and left, as `restartPerform` leaves it. -/
+theorem restartIf_eq_perform (b : Bool) (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) :
+    restartIf b st vtid c = if b then restartPerform st vtid c else st := by
+  unfold restartIf
+  cases b
+  · rfl
+  simp only [↓reduceIte]
+  cases hA : Lifecycle.Suspend.suspendAdmitted st vtid.val with
+  | true =>
+    obtain ⟨sgi, hR⟩ := restartThreadOnCore_of_admitted st vtid c hA
+    rw [hR]
+  | false =>
+    rw [restartThreadOnCore_of_refused st vtid c hA]
+    unfold Lifecycle.Suspend.suspendAdmitted at hA
+    unfold restartPerform
+    cases hT : st.getTcb? vtid.val with
+    | none => rfl
+    | some _ => rw [hT] at hA; cases hA
+
+/-- The core's current thread, read off its code. -/
+theorem currentOnCore_of_code {st : SystemState} {c : Concurrency.CoreId}
+    (h : (st.scheduler.currentCode.get c != 0) = true) :
+    st.scheduler.currentOnCore c = some ⟨st.scheduler.currentCode.get c⟩ := by
+  unfold SchedulerState.currentOnCore SeLe4n.ThreadId.ofLinkCode
+  rw [ite_eq_right (by simpa using h)]
+
+theorem currentOnCore_none_of_code {st : SystemState} {c : Concurrency.CoreId}
+    (h : (st.scheduler.currentCode.get c != 0) = false) :
+    st.scheduler.currentOnCore c = none := by
+  unfold SchedulerState.currentOnCore SeLe4n.ThreadId.ofLinkCode
+  rw [ite_eq_left (by simpa using h)]
+
+/-- **A register read or write of `vtid` is admitted** when the core has a
+caller, the target is a thread other than the caller, and no other core holds
+it; read off the core's thread code, so nothing is built. -/
+@[inline] def readWriteAdmitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) : Bool :=
+  let cc := st.scheduler.currentCode.get c
+  cc != 0 && (st.getTcb? vtid.val).isSome && vtid.val.word != cc &&
+    !heldElsewhere st c vtid.val
+
+/-- What a refused read or write answers: `.invalidCapability 0` for a target
+that is no thread on a core with a caller, `.illegalState` otherwise. -/
+@[inline] def readWriteRefusal (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) : KernelError :=
+  if st.scheduler.currentCode.get c != 0 && !(st.getTcb? vtid.val).isSome then
+    .invalidCapability 0
+  else .illegalState
+
+/-- **The admitted `ReadRegisters`**: the optional suspend, then the reply
+from the target's saved context.  Inline, as the write's and the copy's are, so
+the arm passes the decoded fields and builds no argument record. -/
+@[inline] def readRegistersPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (c : Concurrency.CoreId) :
+    SystemState :=
+  let caller : SeLe4n.ThreadId := ⟨st.scheduler.currentCode.get c⟩
+  let st1 := if args.suspendSource then Lifecycle.Suspend.suspendPerform st vtid c else st
+  readRegistersReply st1 caller (contextOf st1 vtid.val) args.count.toNat
+
+/-- **The admitted `WriteRegisters`**: the target's registers written from
+the caller's message, then the optional restart. -/
+@[inline] def writeRegistersPerform (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (c : Concurrency.CoreId) :
+    SystemState :=
+  let caller : SeLe4n.ThreadId := ⟨st.scheduler.currentCode.get c⟩
+  let st1 := writeMessageRegisters st caller vtid.val args.count.toNat
+  if args.resumeTarget then restartPerform st1 vtid c else st1
+
+theorem readWrite_checks_of_admitted {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (h : readWriteAdmitted st vtid c = true) :
+    st.scheduler.currentOnCore c = some ⟨st.scheduler.currentCode.get c⟩ ∧
+      (st.getTcb? vtid.val).isSome = true ∧ vtid.val ≠ ⟨st.scheduler.currentCode.get c⟩ ∧
+      heldElsewhere st c vtid.val = false := by
+  unfold readWriteAdmitted at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨hC, hT⟩, hN⟩, hH⟩ := h
+  refine ⟨currentOnCore_of_code hC, hT, ?_, hH⟩
+  intro e
+  rw [e] at hN
+  simp at hN
+
+theorem readRegistersOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (c : Concurrency.CoreId)
+    (h : readWriteAdmitted st vtid c = true) :
+    readRegistersOnCore vtid args c st = .ok (readRegistersPerform st vtid args c) := by
+  obtain ⟨hC, hT, hN, hH⟩ := readWrite_checks_of_admitted h
+  unfold readRegistersOnCore readRegistersPerform
+  rw [hC]
+  dsimp only
+  cases hG : st.getTcb? vtid.val with
+  | none => rw [hG] at hT; cases hT
+  | some t =>
+    dsimp only
+    rw [ite_eq_right hN, hH, suspendIf_eq_perform _ _ hT]
+    rfl
+
+theorem readRegistersOnCore_of_refused (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (c : Concurrency.CoreId)
+    (h : readWriteAdmitted st vtid c = false) :
+    readRegistersOnCore vtid args c st = .error (readWriteRefusal st vtid c) := by
+  unfold readRegistersOnCore readWriteRefusal
+  unfold readWriteAdmitted at h
+  cases hC : (st.scheduler.currentCode.get c != 0)
+  · rw [currentOnCore_none_of_code hC]; rfl
+  rw [currentOnCore_of_code hC]
+  dsimp only
+  cases hG : st.getTcb? vtid.val with
+  | none => simp
+  | some t =>
+    simp only [hC, hG, Option.isSome_some, Bool.true_and, Bool.and_eq_false_iff,
+      Bool.not_eq_false', bne_eq_false_iff_eq] at h
+    simp only [Option.isSome_some, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    rcases h with hE | hH
+    · have : vtid.val = ⟨st.scheduler.currentCode.get c⟩ := by
+        cases hv : vtid.val; rw [hv] at hE; simp only at hE; rw [hE]
+      rw [ite_eq_left this]
+    · by_cases hE : vtid.val = ⟨st.scheduler.currentCode.get c⟩
+      · rw [ite_eq_left hE]
+      · rw [ite_eq_right hE, ite_eq_left hH]
+
+theorem writeRegistersOnCore_of_admitted (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (c : Concurrency.CoreId)
+    (h : readWriteAdmitted st vtid c = true) :
+    writeRegistersOnCore vtid args c st = .ok (writeRegistersPerform st vtid args c) := by
+  obtain ⟨hC, hT, hN, hH⟩ := readWrite_checks_of_admitted h
+  unfold writeRegistersOnCore writeRegistersPerform
+  rw [hC]
+  dsimp only
+  cases hG : st.getTcb? vtid.val with
+  | none => rw [hG] at hT; cases hT
+  | some t =>
+    dsimp only
+    rw [ite_eq_right hN, hH, restartIf_eq_perform, writeMessageRegisters_eq]
+    rfl
+
+theorem writeRegistersOnCore_of_refused (st : SystemState) (vtid : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (c : Concurrency.CoreId)
+    (h : readWriteAdmitted st vtid c = false) :
+    writeRegistersOnCore vtid args c st = .error (readWriteRefusal st vtid c) := by
+  unfold writeRegistersOnCore readWriteRefusal
+  unfold readWriteAdmitted at h
+  cases hC : (st.scheduler.currentCode.get c != 0)
+  · rw [currentOnCore_none_of_code hC]; rfl
+  rw [currentOnCore_of_code hC]
+  dsimp only
+  cases hG : st.getTcb? vtid.val with
+  | none => simp
+  | some t =>
+    simp only [hC, hG, Option.isSome_some, Bool.true_and, Bool.and_eq_false_iff,
+      Bool.not_eq_false', bne_eq_false_iff_eq] at h
+    simp only [Option.isSome_some, Bool.not_true, Bool.and_false, Bool.false_eq_true, ↓reduceIte]
+    rcases h with hE | hH
+    · have : vtid.val = ⟨st.scheduler.currentCode.get c⟩ := by
+        cases hv : vtid.val; rw [hv] at hE; simp only at hE; rw [hE]
+      rw [ite_eq_left this]
+    · by_cases hE : vtid.val = ⟨st.scheduler.currentCode.get c⟩
+      · rw [ite_eq_left hE]
+      · rw [ite_eq_right hE, ite_eq_left hH]
+
+/-- **A register copy is admitted** when the core has a caller, both threads
+are threads, and no other core holds either. -/
+@[inline] def copyAdmitted (st : SystemState) (dest src : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) : Bool :=
+  st.scheduler.currentCode.get c != 0 && (st.getTcb? dest.val).isSome &&
+    (st.getTcb? src.val).isSome && !heldElsewhere st c src.val && !heldElsewhere st c dest.val
+
+/-- What a refused copy answers, in its checks' order. -/
+@[inline] def copyRefusal (st : SystemState) (dest src : SeLe4n.ValidThreadId)
+    (c : Concurrency.CoreId) : KernelError :=
+  if st.scheduler.currentCode.get c == 0 then .illegalState
+  else if !(st.getTcb? dest.val).isSome then .invalidCapability 0
+  else if !(st.getTcb? src.val).isSome then .invalidCapability 1
+  else .illegalState
+
+/-- **The admitted `CopyRegisters`**: the optional suspend of the source and
+restart of the target, the copy (into the core's bank too while the target runs
+there), and the caller's core flagged when it is the target. -/
+@[inline] def copyRegistersPerform (st : SystemState) (dest src : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (c : Concurrency.CoreId) :
+    SystemState :=
+  let cc := st.scheduler.currentCode.get c
+  let st1 := if args.suspendSource then Lifecycle.Suspend.suspendPerform st src c else st
+  let st2 := if args.resumeTarget then restartPerform st1 dest c else st1
+  let st3 := copyContext
+    (writeRunningBankCopied st2 c dest.val (contextOf st2 src.val) args.transferFrame
+      args.transferInteger) src.val dest.val args.transferFrame args.transferInteger
+  if dest.val.word = cc then st3.markReschedulePendingOnCore c else st3
+
+theorem copyRegistersOnCore_of_admitted (st : SystemState) (dest src : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (c : Concurrency.CoreId)
+    (h : copyAdmitted st dest src c = true) :
+    copyRegistersOnCore dest src args c st = .ok (copyRegistersPerform st dest src args c) := by
+  unfold copyAdmitted at h
+  simp only [Bool.and_eq_true, Bool.not_eq_true'] at h
+  obtain ⟨⟨⟨⟨hC, hD⟩, hS⟩, hHs⟩, hHd⟩ := h
+  unfold copyRegistersOnCore copyRegistersPerform
+  rw [currentOnCore_of_code hC]
+  dsimp only
+  cases hGd : st.getTcb? dest.val with
+  | none => rw [hGd] at hD; cases hD
+  | some td =>
+  cases hGs : st.getTcb? src.val with
+  | none => rw [hGs] at hS; cases hS
+  | some ts =>
+  dsimp only
+  rw [hHs, hHd, Bool.or_false, ite_eq_right (by simp), suspendIf_eq_perform _ _ hS,
+    restartIf_eq_perform, writeRunningBankCopied_eq, copyContext_eq, contextOf_writeRunningBank]
+  have hW : (dest.val = ⟨st.scheduler.currentCode.get c⟩) ↔
+      dest.val.word = st.scheduler.currentCode.get c := by
+    cases dest.val; simp
+  by_cases hE : dest.val.word = st.scheduler.currentCode.get c
+  · rw [ite_eq_left (hW.mpr hE), ite_eq_left hE]
+  · rw [ite_eq_right (fun e => hE (hW.mp e)), ite_eq_right hE]
+
+theorem copyRegistersOnCore_of_refused (st : SystemState) (dest src : SeLe4n.ValidThreadId)
+    (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (c : Concurrency.CoreId)
+    (h : copyAdmitted st dest src c = false) :
+    copyRegistersOnCore dest src args c st = .error (copyRefusal st dest src c) := by
+  unfold copyRegistersOnCore copyRefusal
+  unfold copyAdmitted at h
+  cases hC : (st.scheduler.currentCode.get c != 0)
+  · rw [currentOnCore_none_of_code hC]
+    simp only [bne_eq_false_iff_eq] at hC
+    simp [hC]
+  rw [currentOnCore_of_code hC]
+  have hC' : (st.scheduler.currentCode.get c == 0) = false := by simpa using hC
+  dsimp only
+  cases hGd : st.getTcb? dest.val with
+  | none => simp [hC']
+  | some td =>
+  cases hGs : st.getTcb? src.val with
+  | none => simp [hC']
+  | some ts =>
+  simp only [hC, hGd, hGs, Option.isSome_some, Bool.true_and, Bool.and_eq_false_iff,
+    Bool.not_eq_false'] at h
+  simp only [hC', Option.isSome_some, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+  rw [ite_eq_left (by rcases h with h | h <;> simp [h])]
+
+end TcbRegistersChecked
+
+/-- WS-SX SX74.1: **the copy's arm, refusal-carrying** — the decode, the
+source read as extra capability 0 and resolved in continuation form, so neither
+an `Option` nor a capability pair is built, then the checks read before any
+write (`TcbRegistersChecked`).  The checked dispatch runs it behind the label
+rule (`tcbRegistersLabelGate`). -/
+@[inline] def copyRegistersArmR (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (objId : SeLe4n.ObjId) :
+    RefusalCarrying Unit :=
+  fun st =>
+      match decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        callerExtraCapAddrK st tid xc 0 (fun _ => .error (.truncatedMessage, st)) fun srcCPtr =>
+        resolveCallerCapObjectK tid srcCPtr (some .read) st
+          (KernelError.argumentCapRefusal 1 (fun e => .error (e, st)))
+          (fun _ srcId =>
+            match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+            | .error e => .error (e, st)
+            | .ok dest =>
+              match validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+              | .error _ => .error (.invalidCapability 1, st)
+              | .ok src =>
+                RefusalCarrying.ofCheckedExact (TcbRegistersChecked.copyAdmitted st dest src executingCore)
+                  (fun st => TcbRegistersChecked.copyRegistersPerform st dest src args executingCore)
+                  (fun st => TcbRegistersChecked.copyRefusal st dest src executingCore) st)
 
 /-- WS-ZA ZA5.2: `dispatchInvocationBy`, refusal-carrying, with each arm whose
 write has been split into its checks and its in-slot write
@@ -1096,6 +1506,9 @@ refusal is read where it is, never rebuilt. -/
   | .schedContextConsumed =>
     match cap.target with
     | .object scObjId =>
+      -- The read-and-write rule (`objectReadWriteLabelGate`), ahead of every
+      -- read and write of the context.
+      if !objectReadWriteLabelAdmits ctx scObjId tid then .error (.flowDenied, st) else
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
@@ -1108,6 +1521,9 @@ refusal is read where it is, never rebuilt. -/
   | .schedContextYieldTo =>
     match cap.target with
     | .object scObjId =>
+      -- The read-and-write rule, ahead of every read and write of the context
+      -- and its thread.
+      if !objectReadWriteLabelAdmits ctx scObjId tid then .error (.flowDenied, st) else
       match validateObjIdArg scObjId with
       | .error e => .error (e, st)
       | .ok vScId =>
@@ -1454,9 +1870,97 @@ refusal is read where it is, never rebuilt. -/
   | .pageGetAddress =>
     match cap.target with
     | .object frameId =>
+      -- The read rule (`objectReadLabelGate`), ahead of every read of the frame.
+      if !objectReadLabelAdmits ctx frameId tid then .error (.flowDenied, st) else
       RefusalCarrying.ofCheckedExact (Architecture.pageGetAddressAdmitted st frameId executingCore)
         (fun st => Architecture.pageGetAddressPerform st frameId executingCore)
         (fun st => Architecture.pageGetAddressRefusal st executingCore) st
+    | _ => .error (.invalidCapability 0, st)
+  -- WS-SX SX77.2: the two object reads; the label rule is read before any
+  -- check of the caller or the object (the slot query's after its decode).
+  | .untypedDescribe =>
+    match cap.target with
+    | .object utId =>
+      if objectReadLabelAdmits ctx utId tid then
+        RefusalCarrying.ofCheckedExact
+          (Lifecycle.ObjectQueries.untypedDescribeAdmitted st utId executingCore)
+          (fun st => Lifecycle.ObjectQueries.untypedDescribePerform st utId cap.freeIndexWord
+            executingCore)
+          (fun st => Lifecycle.ObjectQueries.queryRefusal st executingCore) st
+      else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+  | .cnodeSlotOccupied =>
+    match cap.target with
+    | .object cnodeId =>
+      match decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        if objectReadLabelAdmits ctx cnodeId tid then
+          RefusalCarrying.ofCheckedExact
+            (Lifecycle.ObjectQueries.cnodeSlotOccupiedAdmitted st cnodeId executingCore)
+            (fun st => Lifecycle.ObjectQueries.cnodeSlotOccupiedPerform st cnodeId args.targetSlot
+              executingCore)
+            (fun st => Lifecycle.ObjectQueries.queryRefusal st executingCore) st
+        else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+  -- WS-SX SX74.1: the register operations, their checks read before any
+  -- write (`TcbRegistersChecked`); the copy's source resolved in
+  -- continuation form, so neither an `Option` nor a capability pair is built.
+  | .tcbReadRegisters =>
+    match cap.target with
+    | .object objId =>
+      match decodeReadRegistersArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        -- The label rule after the decode (`tcbRegistersLabelGate`): the
+        -- target's label and the caller's flow both ways, or the read is
+        -- refused before any check of the threads.
+        if tcbReadRegistersLabelAdmits ctx tid ⟨objId.word⟩ then
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error (e, st)
+        | .ok vtid =>
+          RefusalCarrying.ofCheckedExact (TcbRegistersChecked.readWriteAdmitted st vtid executingCore)
+            (fun st => TcbRegistersChecked.readRegistersPerform st vtid args executingCore)
+            (fun st => TcbRegistersChecked.readWriteRefusal st vtid executingCore) st
+        else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+  | .tcbWriteRegisters =>
+    match cap.target with
+    | .object objId =>
+      match decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
+          (Lifecycle.TcbRegisters.messageLengthOf st tid
+            (Architecture.RegisterDecode.msgInfoWordLength (readRegWord regs layout.msgInfoReg))) with
+      | .error e => .error (e, st)
+      | .ok args =>
+        -- The label rule after the decode: the caller's label flows to the
+        -- target's.
+        if tcbRegistersLabelAdmits ctx tid ⟨objId.word⟩ then
+        match validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | .error e => .error (e, st)
+        | .ok vtid =>
+          RefusalCarrying.ofCheckedExact (TcbRegistersChecked.readWriteAdmitted st vtid executingCore)
+            (fun st => TcbRegistersChecked.writeRegistersPerform st vtid args executingCore)
+            (fun st => TcbRegistersChecked.readWriteRefusal st vtid executingCore) st
+        else .error (.flowDenied, st)
+    | _ => .error (.invalidCapability 0, st)
+  | .tcbCopyRegisters =>
+    match cap.target with
+    | .object objId =>
+      -- The label rule after the decode, in the gate's order
+      -- (`tcbRegistersLabelGate`): where the source resolves, its label flows
+      -- to the destination's or the copy is refused; every other case is the
+      -- arm's own.
+      match decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+      | .error e => .error (e, st)
+      | .ok _ =>
+      callerExtraCapAddrK st tid xc 0
+        (fun _ => copyRegistersArmR xc layout regs tid executingCore objId st) fun srcCPtr0 =>
+      resolveCallerCapObjectK tid srcCPtr0 (some .read) st
+        (fun _ => copyRegistersArmR xc layout regs tid executingCore objId st)
+        (fun _ srcId0 =>
+          if tcbCopyRegistersLabelAdmits ctx tid ⟨srcId0.word⟩ ⟨objId.word⟩ then
+            copyRegistersArmR xc layout regs tid executingCore objId st
+          else .error (.flowDenied, st))
     | _ => .error (.invalidCapability 0, st)
   | .pageTableMap =>
     match cap.target with
@@ -1573,6 +2077,46 @@ theorem RefusalCarrying.agrees_deleteRun {rep s : SystemState}
     · left; rfl
     · exact .inr ⟨.deleteStuck, s, rfl, rfl, rfl⟩
   · exact .inr ⟨.preempted, s, rfl, rfl, rfl⟩
+
+/-- The copy's refusal-carrying arm is its arm, refusals carrying the state
+they were refused in. -/
+theorem copyRegistersArmR_eq (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
+    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (objId : SeLe4n.ObjId)
+    (st : SystemState) :
+    copyRegistersArmR xc layout regs tid executingCore objId st =
+      RefusalCarrying.ofKernel (copyRegistersArm xc layout regs tid executingCore objId) st := by
+  unfold copyRegistersArmR
+  cases hD : decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+  | error e => simp [RefusalCarrying.ofKernel, copyRegistersArm, hD]
+  | ok args =>
+    dsimp only
+    rw [callerExtraCapAddrK_eq]
+    cases hX : callerExtraCapAddr? st tid xc 0 with
+    | none => simp [RefusalCarrying.ofKernel, copyRegistersArm, hD, hX]
+    | some srcCPtr =>
+    dsimp only
+    rw [resolveCallerCapObjectK_eq]
+    cases hRs : resolveCallerCapObject tid srcCPtr (some .read) st with
+    | error e => simp [RefusalCarrying.ofKernel, copyRegistersArm, hD, hX, hRs,
+        KernelError.argumentCapRefusal]
+    | ok pr =>
+      obtain ⟨_, srcId⟩ := pr
+      dsimp only
+      cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+      | error e => simp [RefusalCarrying.ofKernel, copyRegistersArm, hD, hX, hRs, hT]
+      | ok vD =>
+        dsimp only
+        cases hS : validateThreadIdArg (⟨srcId.word⟩ : ThreadId) with
+        | error e => simp [RefusalCarrying.ofKernel, copyRegistersArm, hD, hX, hRs, hT, hS]
+        | ok vS =>
+          dsimp only
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [copyRegistersArm, hD, hX, hRs, hT, hS,
+              TcbRegistersChecked.copyRegistersOnCore_of_admitted _ _ _ _ _ hA]
+          · intro hRf
+            simp only [copyRegistersArm, hD, hX, hRs, hT, hS,
+              TcbRegistersChecked.copyRegistersOnCore_of_refused _ _ _ _ _ hRf]
 
 /-- The space change's arm agrees with its specification's admitted writes. -/
 theorem copyThreadSpacesZombieRunR_agrees (rep : SystemState) (ec : Concurrency.CoreId)
@@ -2037,30 +2581,42 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
     cases hTgt : cap.target
     case object objId =>
       dsimp only
+      cases hL : objectReadWriteLabelAdmits ctx objId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
         · intro hA
-          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_admitted _ _ _ hA]
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
+            schedContextConsumedOnCore_of_admitted _ _ _ hA]
         · intro hRf
-          simp only [dispatchInvocationBy, hTgt, hS, schedContextConsumedOnCore_of_refused _ _ _ hRf]
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
+            schedContextConsumedOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case schedContextYieldTo =>
     cases hTgt : cap.target
     case object objId =>
       dsimp only
+      cases hL : objectReadWriteLabelAdmits ctx objId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       cases hS : validateObjIdArg objId with
-      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hS]
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, hS]
       | ok vScId =>
         dsimp only
         refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
         · intro hA
-          simp only [dispatchInvocationBy, hTgt, hS,
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
             SchedContextOps.schedContextYieldToOnCore_of_admitted _ _ _ hA]
         · intro hRf
-          simp only [dispatchInvocationBy, hTgt, hS,
+          simp only [dispatchInvocationBy, hTgt, objectReadWriteLabelGate, hL, ↓reduceIte, hS,
             SchedContextOps.schedContextYieldToOnCore_of_refused _ _ _ hRf]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case irqHandlerAck =>
@@ -2435,13 +2991,151 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Oper
     cases hTgt : cap.target
     case object frameId =>
       dsimp only
+      cases hL : objectReadLabelAdmits ctx frameId tid with
+      | false =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGate, hL]
+      | true =>
+      simp only [Bool.not_true, Bool.false_eq_true, ↓reduceIte]
       refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
       · intro hA
-        simp only [dispatchInvocationBy, hTgt,
+        simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
           Architecture.pageGetAddressOnCore_of_admitted _ _ _ hA]
       · intro hRf
-        simp only [dispatchInvocationBy, hTgt,
+        simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
           Architecture.pageGetAddressOnCore_of_refused _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case untypedDescribe =>
+    cases hTgt : cap.target
+    case object utId =>
+      dsimp only
+      cases hL : objectReadLabelAdmits ctx utId tid with
+      | false => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGate, hL]
+      | true =>
+        simp only [ite_true]
+        refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+        · intro hA
+          simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
+            Lifecycle.ObjectQueries.untypedDescribeOnCore_of_admitted _ _ _ _ hA]
+        · intro hRf
+          simp only [dispatchInvocationBy, hTgt, objectReadLabelGate, hL, ↓reduceIte,
+            Lifecycle.ObjectQueries.untypedDescribeOnCore_of_refused _ _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target
+    case object cnodeId =>
+      dsimp only
+      cases hD : decodeCSpaceDeleteArgsBy (msgRegOfFile layout regs) with
+      | error e =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGateAfter, hD]
+      | ok args =>
+        dsimp only
+        cases hL : objectReadLabelAdmits ctx cnodeId tid with
+        | false =>
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, objectReadLabelGateAfter,
+            objectReadLabelGate, hD, hL]
+        | true =>
+          simp only [ite_true]
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [dispatchInvocationBy, hTgt, objectReadLabelGateAfter, objectReadLabelGate,
+              hL, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_of_admitted _ _ _ _ hA]
+          · intro hRf
+            simp only [dispatchInvocationBy, hTgt, objectReadLabelGateAfter, objectReadLabelGate,
+              hL, hD, Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore_of_refused _ _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case tcbReadRegisters =>
+    cases hTgt : cap.target
+    case object objId =>
+      dsimp only
+      cases hD : decodeReadRegistersArgsBy (msgRegOfFile layout regs) with
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD]
+      | ok args =>
+        dsimp only
+        cases hL : tcbReadRegistersLabelAdmits ctx tid ⟨objId.word⟩ with
+        | false =>
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD, hL]
+        | true =>
+        simp only [ite_true]
+        cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT]
+        | ok vT =>
+          dsimp only
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT,
+              Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              TcbRegistersChecked.readRegistersOnCore_of_admitted _ _ _ _ hA]
+          · intro hRf
+            simp only [dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT,
+              Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              TcbRegistersChecked.readRegistersOnCore_of_refused _ _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target
+    case object objId =>
+      dsimp only
+      cases hD : decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
+          (Lifecycle.TcbRegisters.messageLengthOf st tid
+            (Architecture.RegisterDecode.msgInfoWordLength (readRegWord regs layout.msgInfoReg))) with
+      | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD]
+      | ok args =>
+        dsimp only
+        cases hL : tcbRegistersLabelAdmits ctx tid ⟨objId.word⟩ with
+        | false =>
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD, hL]
+        | true =>
+        simp only [ite_true]
+        cases hT : validateThreadIdArg (⟨objId.word⟩ : ThreadId) with
+        | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT]
+        | ok vT =>
+          dsimp only
+          refine RefusalCarrying.ofCheckedExact_eq _ _ _ _ _ ?_ ?_
+          · intro hA
+            simp only [dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT,
+              Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              TcbRegistersChecked.writeRegistersOnCore_of_admitted _ _ _ _ hA]
+          · intro hRf
+            simp only [dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hL, hD, hT,
+              Bool.not_true, Bool.false_eq_true, ↓reduceIte,
+              TcbRegistersChecked.writeRegistersOnCore_of_refused _ _ _ _ hRf]
+    all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target
+    case object objId =>
+      dsimp only
+      cases hD0 : decodeCopyRegistersArgsBy (msgRegOfFile layout regs) with
+      | error e =>
+        simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hD0,
+          copyRegistersArm]
+      | ok args0 =>
+      dsimp only
+      rw [callerExtraCapAddrK_eq]
+      cases hX0 : callerExtraCapAddr? st tid xc 0 with
+      | none =>
+        simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hX0,
+          hD0, copyRegistersArmR_eq,
+            Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      | some srcCPtr0 =>
+      dsimp only
+      rw [resolveCallerCapObjectK_eq]
+      cases hRs0 : resolveCallerCapObject tid srcCPtr0 (some .read) st with
+      | error e =>
+        simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hX0,
+          hD0, hRs0, copyRegistersArmR_eq,
+            Bool.not_true, Bool.false_eq_true, ↓reduceIte]
+      | ok pr0 =>
+        obtain ⟨_, srcId0⟩ := pr0
+        dsimp only
+        cases hL : tcbCopyRegistersLabelAdmits ctx tid ⟨srcId0.word⟩ ⟨objId.word⟩ with
+        | false =>
+          simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, tcbRegistersLabelGate, hX0,
+            hD0, hRs0, hL]
+        | true =>
+          simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt,
+            tcbRegistersLabelGate, hX0, hD0, hRs0, hL, copyRegistersArmR_eq,
+            Bool.not_true, Bool.false_eq_true, ↓reduceIte]
     all_goals simp only [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt]
   case pageTableMap =>
     cases hTgt : cap.target
@@ -2727,7 +3421,10 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
     (hRouted : routedInvocation decoded.operation = true)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
-    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length) (st : SystemState) :
+    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length)
+    (hInfo : decoded.operation = .tcbWriteRegisters →
+      decoded.msgInfo.length = Architecture.RegisterDecode.msgInfoWordLength
+        (readRegWord regs SeLe4n.arm64DefaultLayout.msgInfoReg)) (st : SystemState) :
     RefusalCarrying.Agrees st
       (dispatchInvocationCheckedR ctx decoded.operation decoded.capAddr regs tid executingCore
         (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st)
@@ -2756,7 +3453,7 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
         rw [← dispatchWithCapChecked_eq_invocationBy ctx decoded SeLe4n.arm64DefaultLayout regs
           tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
-          cap st hRouted hRegs hLen] at hA
+          cap st hRouted hRegs hLen hInfo] at hA
         revert hA
         rcases dispatchWithCapChecked ctx decoded tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
@@ -3507,7 +4204,7 @@ specification commits that state (`dispatchRetypeByR_agrees`). -/
                 untypedRetypeResetK
                   (fun st1 => .ok ((), untypedRetypeWindowResultCodeW srcCnode srcSlot dstCnode
                     dstSlot k n dom core args.numObjects (UInt64.ofNat args.numObjects) st1))
-                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ st))
+                  retypeResetPreempted ⟨srcCnode, srcSlot⟩ (carvesIntoRange k) st))
   | _ => .error (.invalidCapability 0, st)
 
 /-- **The retype arm agrees with its specification**: refusals report the state
@@ -3560,15 +4257,31 @@ theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concur
             left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
               hQ, hR, hW]
           | none =>
-            cases hP : untypedResetPending ⟨sc, ss⟩ (untypedRetypeReset ⟨sc, ss⟩ st) with
-            | false =>
-              left; simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
-                hQ, hR, hW, hP]
+            cases hA : (carvesIntoRange req.kindWord && untypedResetClearsRegion ⟨sc, ss⟩ st) with
             | true =>
+              have hP : untypedRetypeStops ⟨sc, ss⟩ req st = true := by
+                unfold untypedRetypeStops; rw [hA]; rfl
               right
-              refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, rfl, by simp, ?_⟩
-              simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX, hQ,
-                hR, hW, hP]
+              refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, ?_, by simp, ?_⟩
+              · simp
+              · simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX, hQ,
+                  hR, hW, hP]
+            | false =>
+              cases hP0 : untypedResetPending ⟨sc, ss⟩ (untypedRetypeReset ⟨sc, ss⟩ st) with
+              | false =>
+                have hP : untypedRetypeStops ⟨sc, ss⟩ req st = false := by
+                  unfold untypedRetypeStops; rw [hA, hP0]; rfl
+                left
+                simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+                  hQ, hR, hW, hP]
+              | true =>
+                have hP : untypedRetypeStops ⟨sc, ss⟩ req st = true := by
+                  unfold untypedRetypeStops; rw [hA, hP0]; rfl
+                right
+                refine ⟨.preempted, untypedRetypeReset ⟨sc, ss⟩ st, ?_, by simp, ?_⟩
+                · simp
+                · simp [dispatchRetypeBy, untypedRetypeFromCap, untypedRetypeInvoke, hT, hD, hX,
+                    hQ, hR, hW, hP]
   | _ => left; simp [dispatchRetypeBy, hT]
 
 /-- An untyped retype's taint step leaves the state as its arm left it. -/

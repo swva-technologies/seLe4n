@@ -1533,6 +1533,24 @@ noncomputable def lockSet_pageGetAddress (callerTid : ThreadId)
      (cnodeLock cnodeRootObjId, .read),
      (pageLock frameObjId, .read)]
 
+/-- WS-SX SX77.2: `lockSet` for `Untyped_Describe`: it reads the untyped and
+writes its description into the caller's return registers. -/
+noncomputable def lockSet_untypedDescribe (callerTid : ThreadId)
+    (cnodeRootObjId : ObjId) (untypedObjId : ObjId) : LockSet :=
+  lockSetOfList
+    [(tcbLock callerTid, .write),
+     (cnodeLock cnodeRootObjId, .read),
+     (untypedLock untypedObjId, .read)]
+
+/-- WS-SX SX77.2: `lockSet` for `CNode_SlotOccupied`: it reads the CNode its
+capability names and writes the answer into the caller's return registers. -/
+noncomputable def lockSet_cnodeSlotOccupied (callerTid : ThreadId)
+    (cnodeRootObjId : ObjId) (cnodeObjId : ObjId) : LockSet :=
+  lockSetOfList
+    [(tcbLock callerTid, .write),
+     (cnodeLock cnodeRootObjId, .read),
+     (cnodeLock cnodeObjId, .read)]
+
 /-! ## Declassification (2 transitions)
 
 `.declassify` is the one syscall whose entire state effect is on a
@@ -4311,6 +4329,17 @@ noncomputable def permittedKinds (sid : OperationId) : List LockKind :=
   -- GetAddress reads the frame and writes the caller.
   | .pageGetAddress =>
       [.tcb, .cnode, .page]
+  -- WS-SX SX77.2: the untyped's description reads the untyped, and the slot
+  -- query the CNode it names; each writes the caller's reply registers.
+  | .untypedDescribe =>
+      [.tcb, .cnode, .untyped]
+  | .cnodeSlotOccupied =>
+      [.tcb, .cnode]
+  -- WS-SX SX74.1: the register operations write the target thread (or the
+  -- bank of the core holding it), the caller's reply registers and IPC
+  -- buffer, and, through the optional suspend and restart, what those write.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters =>
+      [.tcb, .cnode, .page, .endpoint, .notification, .schedContext, .reply, .objStore]
   -- `Page_Unmap` reads the frame its capability names and clears that
   -- capability's mapping record.
   | .vspaceUnmap =>
@@ -4498,6 +4527,12 @@ noncomputable def declaresStaticLockFootprint : OperationId → Bool
   -- declared (`schedLockSetForOperation`), and that footprint holds the
   -- object-store write lock, which covers every object it writes.
   | .yield => false
+  -- **WS-SX SX74.1**: the register operations run seL4's `suspend` and
+  -- `restart` as their flags ask, whose footprints are resolved on the state
+  -- each runs on (the suspend's on the pre-state, the restart's after it), and
+  -- they write the bank of whichever core holds the target.  No static
+  -- footprint names that set; the kernel lock serialises them.
+  | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
   | .send | .receive | .call | .reply | .replyRecv
   | .notificationSignal | .notificationWait
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .mintReplyCap
@@ -4505,7 +4540,7 @@ noncomputable def declaresStaticLockFootprint : OperationId → Bool
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
   | .pageCleanData | .pageInvalidateData | .pageCleanInvalidateData | .pageUnifyInstruction
-  | .pageGetAddress
+  | .pageGetAddress | .untypedDescribe | .cnodeSlotOccupied
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .schedContextConsumed
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
@@ -4513,15 +4548,18 @@ noncomputable def declaresStaticLockFootprint : OperationId → Bool
   | .tcbBindNotification | .tcbUnbindNotification | .asidPoolAssign | .asidControlMakePool
   | .declassify | .declassifySignal | .auditRead | .auditDrain => true
 
-/-- **The exemption is exactly two arms**, each an unbounded state-discovered
-walk — `.cspaceRevoke`'s derivation tree and `.yield`'s timeouts with the
-inheritance chains they release — so a third undeclared syscall is a decision
-somebody has to write down rather than a number that quietly moves.  The untyped
+/-- **The exemption is exactly five arms**: two unbounded state-discovered
+walks — `.cspaceRevoke`'s derivation tree and `.yield`'s timeouts with the
+inheritance chains they release — and the three register operations (WS-SX
+SX74.1), whose suspend and restart resolve their footprints on states the
+operation itself produces.  A sixth undeclared syscall is a decision somebody
+has to write down rather than a number that quietly moves.  The untyped
 reset left the exemption in WS-ZA ZA5.4, when it became seL4's one free-index
 write, and the model in WS-SX SX7.1, when the carve took it over. -/
 theorem declaresStaticLockFootprint_false_iff (sid : OperationId) :
     declaresStaticLockFootprint sid = false ↔
-      sid = .cspaceRevoke ∨ sid = .yield := by
+      sid = .cspaceRevoke ∨ sid = .yield ∨ sid = .tcbReadRegisters ∨
+        sid = .tcbWriteRegisters ∨ sid = .tcbCopyRegisters := by
   cases sid <;> simp [declaresStaticLockFootprint]
 
 /-- WS-SM SM3.B.4 (PR #873 round 6): **the kind inventory admits any target.**
@@ -5960,6 +5998,36 @@ theorem lockSet_consistent_pageGetAddress (callerTid : ThreadId)
         · rw [h]; simp; decide
         rcases List.mem_cons.mp hMem with h | hMem
         · rw [h]; simp [pageLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.2 for `.untypedDescribe`. -/
+theorem lockSet_consistent_untypedDescribe (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_untypedDescribe callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .untypedDescribe :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [untypedLock]; decide
+        exact absurd hMem (by intro h; cases h))
+
+/-- WS-SX SX77.2 for `.cnodeSlotOccupied`. -/
+theorem lockSet_consistent_cnodeSlotOccupied (callerTid : ThreadId)
+    (cnRoot oId : ObjId) :
+    ∀ p ∈ (lockSet_cnodeSlotOccupied callerTid cnRoot oId).pairs,
+      p.fst.kind ∈ permittedKinds .cnodeSlotOccupied :=
+  lockSet_consistent_of_extended_base _ _
+    (by intro p hMem
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp; decide
+        rcases List.mem_cons.mp hMem with h | hMem
+        · rw [h]; simp [cnodeLock]; decide
         exact absurd hMem (by intro h; cases h))
 
 /-- WS-SM SM3.B.4 for `.vspaceUnmap`. -/

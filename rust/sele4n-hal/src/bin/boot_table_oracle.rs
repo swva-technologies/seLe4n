@@ -60,6 +60,15 @@ fn main() {
         BOOT_TABLE_COUNT,
         (sele4n_hal::board::BOARD.uart_base as u64) & !0xFFF
     );
+    // WS-VZ VZ1.6: the HAL's copy of the timer's interrupt line, at every
+    // value of the CurrentEL level field; the Lean half holds each to the
+    // export the kernel image calls (`timerInterruptLineOfField`).
+    for field in 0..4u64 {
+        println!(
+            "timer {field} {}",
+            sele4n_hal::gic::timer_interrupt_line_without_lean(field)
+        );
+    }
     for line in input.lines().map(str::trim).filter(|l| !l.is_empty()) {
         let fields: Vec<&str> = line.split_whitespace().collect();
         let values: Option<Vec<u64>> = fields.iter().skip(1).map(|f| hex(f)).collect();

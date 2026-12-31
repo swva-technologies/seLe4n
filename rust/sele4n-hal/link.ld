@@ -61,6 +61,15 @@ STACK_GUARD_SIZE = 0x1000;
 SECONDARY_STACK_STRIDE = 0x20000;
 FAULT_STACK_SIZE = 0x4000;
 
+/* The secondary stacks and fault stacks the image holds: three and four for
+ * the build without the Lean kernel, which starts the board's four cores.
+ * The Lean-linked image starts whatever cores the Lean kernel picks, each on
+ * a slot of a range set up at boot (`core_block`), so it holds none and the
+ * boot core's fault stack: `build.rs` derives its script from this one with
+ * exactly these two lines rewritten to 0 and 1 (`image_link_lines`). */
+SECONDARY_STACK_SLOTS = 3;
+FAULT_STACK_SLOTS = 4;
+
 /* WS-BP BP5.3: the size of the window the image build places the device tree
  * in (`.dtb_window` below).  It is `cmdline::MAX_DTB_SIZE`, the bound every
  * reader of the blob enforces before it forms a slice and the extent
@@ -185,26 +194,18 @@ SECTIONS
         __stack_top = .;
     } > RAM
 
-    /* AN9-J (DEF-R-HAL-L20): per-core stacks for SMP secondaries.
-     *
-     * Three SECONDARY_STACK_STRIDE (128 KiB) slots, one per secondary
-     * core (BCM2712 has 3 secondaries — 4 cores total, primary uses
-     * `.stack` above).  Each secondary's `secondary_entry` (boot.S)
-     * computes its own stack top via `__smp_secondary_stack_top -
-     * (context_id - 1) * SECONDARY_STACK_STRIDE`.  PR #904 (`v0.36.41`):
-     * the lowest page of every slot is a guard page the boot map leaves
-     * unmapped, so each secondary has 124 KiB of stack and an overflow
-     * faults rather than running into the slot below (or, for core 3,
-     * the top of the boot core's live stack).
-     *
-     * Reachable only when `SMP_ENABLED=true`, which is the default
-     * since SM5.I serialised kernel entry (v0.32.142); the linker keeps
-     * the section present so the symbol resolves in either
-     * configuration.
-     */
+    /* AN9-J (DEF-R-HAL-L20): the secondaries' stacks in a build without
+     * the Lean kernel: SECONDARY_STACK_SLOTS slots of SECONDARY_STACK_STRIDE
+     * (128 KiB), one per secondary.  `core_block::set_up_image_blocks` gives
+     * core `c` the top `__smp_secondary_stack_top - (c - 1) *
+     * SECONDARY_STACK_STRIDE`, and `boot.S::secondary_entry` reads it off the
+     * block.  PR #904 (`v0.36.41`): the lowest page of every slot is a guard
+     * page the boot map leaves unmapped, so each secondary has 124 KiB of
+     * stack and an overflow faults rather than running into the slot below.
+     * Empty on the Lean-linked image. */
     .smp_stacks (NOLOAD) : ALIGN(4096) {
         __smp_secondary_stacks_bottom = .;
-        . += (3 * SECONDARY_STACK_STRIDE);
+        . += (SECONDARY_STACK_SLOTS * SECONDARY_STACK_STRIDE);
         __smp_secondary_stack_top = .;
     } > RAM
 
@@ -214,12 +215,14 @@ SECTIONS
      * holds at its fault stack's top while it runs at EL1 (`boot.S`, and the
      * EL0 entries in `trap.S`), so the halt path has a stack even when the
      * fault is the kernel stack overflowing into its guard.  Core `c`'s top is
-     * `__fault_stacks_bottom + (c + 1) * FAULT_STACK_SIZE`.  The halt path is
+     * `__fault_stacks_bottom + (c + 1) * FAULT_STACK_SIZE`, for each core the
+     * image holds a stack for (FAULT_STACK_SLOTS: the boot core alone on the
+     * Lean-linked image, whose other cores' fault stacks are in their slots).  The halt path is
      * bounded, non-recursive Rust (a diagnostic line and the halt), which is
      * what makes a fixed size sufficient. */
     .fault_stacks (NOLOAD) : ALIGN(4096) {
         __fault_stacks_bottom = .;
-        . += (4 * FAULT_STACK_SIZE);
+        . += (FAULT_STACK_SLOTS * FAULT_STACK_SIZE);
         __fault_stacks_top = .;
     } > RAM
 
@@ -335,8 +338,8 @@ ASSERT(__fatal_record_start % 4096 == 0, "the fatal record must start on a 4 KiB
  * requires — each on a page, the text non-empty and ahead of the read-only
  * data, which starts where the text ends. */
 ASSERT(__stack_guard % 4096 == 0 && __stack_bottom == __stack_guard + STACK_GUARD_SIZE && STACK_GUARD_SIZE == 4096, "the boot stack must sit directly above one 4 KiB guard page")
-ASSERT(__smp_secondary_stacks_bottom % 4096 == 0 && __smp_secondary_stack_top - __smp_secondary_stacks_bottom == 3 * SECONDARY_STACK_STRIDE && SECONDARY_STACK_STRIDE == 0x20000, "the secondary stack slots must be three page-aligned 128 KiB slots, each with its guard at its base")
-ASSERT(__fault_stacks_top - __fault_stacks_bottom == 4 * FAULT_STACK_SIZE && FAULT_STACK_SIZE == 0x4000 && __fault_stacks_top % 16 == 0, "the fault stacks must be four 16 KiB stacks, one per PE")
+ASSERT(__smp_secondary_stacks_bottom % 4096 == 0 && __smp_secondary_stack_top - __smp_secondary_stacks_bottom == SECONDARY_STACK_SLOTS * SECONDARY_STACK_STRIDE && SECONDARY_STACK_STRIDE == 0x20000, "the secondary stack slots must be SECONDARY_STACK_SLOTS page-aligned 128 KiB slots, each with its guard at its base")
+ASSERT(__fault_stacks_top - __fault_stacks_bottom == FAULT_STACK_SLOTS * FAULT_STACK_SIZE && FAULT_STACK_SIZE == 0x4000 && __fault_stacks_top % 16 == 0, "the fault stacks must be FAULT_STACK_SLOTS 16 KiB stacks, one per PE the image holds")
 ASSERT(_start % 4096 == 0, "the kernel text must start on a 4 KiB page")
 ASSERT(__text_end % 4096 == 0 && __text_end > _start, "the kernel text must end on a 4 KiB page after it starts")
 ASSERT(__rodata_start == __text_end, "the read-only data must begin where the kernel text ends")

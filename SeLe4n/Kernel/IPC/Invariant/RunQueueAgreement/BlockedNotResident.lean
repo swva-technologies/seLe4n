@@ -486,85 +486,6 @@ theorem timerTickOnCore_stateMono (st : SystemState) (c : CoreId)
       (scheduleEffectiveOnCore_runQueueDispatchStage (scheduleEffectiveOnCore_eq_state st3 c)) hI hR')
   · exact hRr _ (hP.trans (timerTickBudgetOnCore_runQueueStage_of_not_preempted hB))
 
-/-- The per-core timer step: the boot core's clock, the tick, the domain
-accounting. -/
-theorem perCoreTimerTickStep_stateMono (st : SystemState) (coreId : UInt64)
-    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRef : st.releaseQueueRefined)
-    (hD : st.currentDequeuedUnique) (hBi : schedContextBindingBidirectional st)
-    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
-    SystemState.StateMono st (perCoreTimerTickStep st coreId).1 := by
-  by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClk : SystemState.RunQueueStage st (tickClockedState st ⟨coreId.toNat, hc⟩) := by
-      unfold tickClockedState; split
-      · exact SystemState.RunQueueStage.of_frame rfl rfl rfl
-      · exact SystemState.RunQueueStage.refl _
-    have hCInv : (tickClockedState st ⟨coreId.toNat, hc⟩).objects.invExt := by
-      rw [tickClockedState_objects]; exact hInv
-    have hCRef : (tickClockedState st ⟨coreId.toNat, hc⟩).releaseQueueRefined := by
-      unfold tickClockedState; split <;> exact hRef
-    have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, hc⟩) := by
-      unfold tickClockedState; split <;> exact hBi
-    have hCAff : ∀ d, replenishQueueAffinityConsistentOnCore
-        (tickClockedState st ⟨coreId.toNat, hc⟩) d := by
-      unfold tickClockedState; split <;> exact hAff
-    have hCD : (tickClockedState st ⟨coreId.toNat, hc⟩).currentDequeuedUnique :=
-      SystemState.currentDequeuedUniqueExcept_of_eq (st := st)
-        (by rw [tickClockedState_scheduler])
-        (fun c t => by unfold SystemState.runLinkOn SystemState.getTcb?; rw [tickClockedState_objects])
-        (SystemState.StateMono.of_objects (tickClockedState_objects _ _)) hD
-    have hPl := timerTickOnCorePrepared_currentContextPlaceableOnCore _ ⟨coreId.toNat, hc⟩
-      hCInv hCRef hCD hCBi hCAff
-    obtain ⟨-, hR1⟩ := hClk.1 hInv hR
-    obtain ⟨hI2, hR2⟩ := (timerTickOnCore_runQueueEntryStage _ _ hPl).1 hCInv hR1
-    exact ((hClk.2.2 hInv hR).trans (timerTickOnCore_stateMono _ _ hPl hCInv hR1)).trans
-      (scheduleDomainOnCore_stateMono (scheduleDomainOnCore_eq_state _ _) hI2 hR2)
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
-    exact .refl _
-
-/-- WS-ZA ZA6.19: **the timer entry keeps a thread blocked in IPC resident on
-no core**: it blocks no thread.  The tick reads its placement premises at the
-saved state, as its stage does
-(`perCoreTimerTickEntryState_runQueueEntryStage`). -/
-theorem perCoreTimerTickEntryState_preserves_blockedNotResident (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
-    (hInv : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
-    (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
-    (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
-    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
-    (hC : st.currentNotResidentElsewhere) (hB : st.blockedNotResident) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))
-      ).blockedNotResident := by
-  have S := perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv hRef hD hBi hAff
-  have hDf := S.2 hInv0 hR0 (S.1.links hInv0 hR0).2 hD0
-  have hSv := saveCapturedTrapFrameAt_runQueueStage st coreId frame
-  obtain ⟨hInvS, hRS⟩ := hSv.1.links hInv0 hR0
-  have hM : SystemState.StateMono st (perCoreTimerTickStep
-      (Concurrency.saveCapturedTrapFrameAt st coreId frame) coreId).1 :=
-    (hSv.2.2 hInv0 hR0).trans
-      (perCoreTimerTickStep_stateMono _ coreId hInvS hRS hRef hD hBi hAff)
-  obtain ⟨hInvM, hRM⟩ :=
-    (perCoreTimerTickStep_runQueueEntryStage _ coreId hInv hRef hD hBi hAff).1.links hInvS hRS
-  refine BlockedNotResident.clearLedgers
-    (settleThenActivateAt_blockedNotResident hB hC hInvM hRM ?_ ?_
-      (currentDequeuedUnique_of_clearLedgers hDf))
-  · intro c hc
-    obtain ⟨h, rfl⟩ := coreIdOfUInt64?_some hc
-    exact ⟨(keptOffCore_of_save_stepCovers (saveCapturedTrapFrameAt_scheduler st coreId frame)
-      (saveCapturedTrapFrameAt_residentCode st coreId frame)
-      (perCoreTimerTickStep_stepCovers _ coreId h hInv hBi hD)).2, .of_stateMono hM⟩
-  · intro hc
-    refine ⟨?_, .of_stateMono hM⟩
-    show (perCoreTimerTickStep _ coreId).1.machine.residentCode = _
-    rw [perCoreTimerTickStep_invalid_core _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
-    exact saveCapturedTrapFrameAt_residentCode st coreId frame
-
 /-! ### The fault and unknown-syscall entries
 
 A fault delivery blocks the faulting thread and no other: the handler call
@@ -916,6 +837,129 @@ theorem unknownSyscallEntryState_preserves_blockedNotResident (lctx : LabelingCo
     unfold unknownSyscallEntryStep
     rw [dite_eq_right (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedSyscallFrameAt_residentCode st coreId (some frame), .of_stateMono hSM⟩
+
+/-! ### The timer entry with the timeout fault
+
+The tick's timeout arm blocks only the core's current thread: the charge and
+placement are a run-queue stage, the fault Call blocks its caller alone
+(`endpointCallWithCapsOnCore_readyKeptStage`), and the frame staging, the
+fault record, the drain and the successor block none. -/
+
+/-- **The timeout fault's delivery blocks only the faulting thread.** -/
+theorem timeoutTickDelivered?_readyKeptStage {st st2 : SystemState} {c : Concurrency.CoreId}
+    {tid : SeLe4n.ThreadId} {scId : SchedContextId} {tcb : TCB}
+    (h : timeoutTickDelivered? st c tid scId = some st2) (E : EntryPremises st)
+    (hCur : st.scheduler.currentOnCore c = some tid) (hNI : isIdleThreadId tid = false)
+    (hT : st.getTcb? tid = some tcb) (hB : tcb.schedContextBinding.scId? = some scId) :
+    readyKeptStage (· = tid) st st2 := by
+  obtain ⟨sc, hSc⟩ := timeoutTickDelivered?_schedContext h
+  obtain ⟨f, fctx, tgt, st', summary, sgi?, -, hC, rfl⟩ := timeoutTickDelivered?_some h
+  have hP := E.placeable c tid tcb scId sc hCur hT hB hSc
+  have s1 := timeoutChargeState_runQueueStage hSc (by rw [hP.1]; rfl) hP.2
+  have hA := timeoutChargeState_agreeOffSchedContexts st c scId E.objInv
+  have hCX := fun d => timeoutChargeState_currentOnCore st c d scId
+  have hHeads := endpointHeadsWakeable_of_agreeOffSchedContexts
+    (endpointHeadsWakeable_of E.dequeued E.queueHeads) hA hCX
+  have hRings := waitRingsConsistent_of_agreeOffSchedContexts E.rings hA
+  have hU : ∀ x, (timeoutChargeState st c scId).objects[tid.toObjId]? = some (.tcb x) →
+      Concurrency.numCores ≤ x.runCoreCode := fun x hx =>
+    E.dequeued.unqueued hCur ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hx)
+  have hCur' : (timeoutChargeState st c scId).scheduler.currentOnCore c = some tid := by
+    rw [hCX]; exact hCur
+  have s2 := (endpointCallWithCapsOnCore_runQueueEntryStage tgt.endpoint tid
+    (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c _ hHeads hRings hU hCur'
+    hNI).1
+  have r2 := endpointCallWithCapsOnCore_readyKeptStage tgt.endpoint tid
+    (SendPayload.fault f fctx tgt.cap.badge tgt.cap.canLinkReply) c _ hHeads hRings hU hCur' hNI
+  rw [hC] at s2 r2
+  exact (readyKeptStage.of_stage s1).trans s1.1 (r2.trans s2
+    (.of_stage ((stageWokenDelivery_runQueueStage _ _ _).trans
+      (recordPendingFault_runQueueStage _ _ _))))
+
+/-- **Core `c`'s tick with the timeout fault blocks only its current thread.** -/
+theorem timerTickTimeoutOnCore_readyKeptStage (ctx : LabelingContext) (st : SystemState)
+    (c : Concurrency.CoreId) (E : EntryPremises st) (hRef : st.releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional st)
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
+    readyKeptStage (fun t => st.scheduler.currentOnCore c = some t) st
+      (timerTickTimeoutOnCore ctx st c) := by
+  rcases timerTickTimeoutOnCore_cases ctx st c with h | ⟨tid, scId, st2, hD, hT, h⟩ <;> rw [h]
+  · exact fun hI hR => .of_stateMono (timerTickOnCore_stateMono st c
+      (timerTickOnCorePrepared_currentContextPlaceableOnCore st c E.objInv hRef E.dequeued hBi
+        hAff) hI hR)
+  · obtain ⟨hCur, hNI, tcb, -, hTcb, hB, -⟩ := timeoutFaultDueOnCore_some hD
+    have D := timeoutTickDelivered?_runQueueEntryStage hT E hCur hNI hTcb hB
+    have P := processReplenishmentsDueOnCore_runQueueStage st2 c st2.machine.timer
+    refine ((timeoutTickDelivered?_readyKeptStage hT E hCur hNI hTcb hB).mono
+      (fun t (ht : t = tid) => by subst ht; exact hCur)).trans D.1
+      ((readyKeptStage.of_stage P).trans P.1 fun hI hR => .of_stateMono
+        (scheduleLocalSuccessorFrom_stateMono _ _ c hI hR))
+
+/-- **The per-core timer step with the timeout fault blocks only the executing
+core's current thread**: the clock, the tick, the domain accounting. -/
+theorem perCoreTimerTickTimeoutStep_readyKeptStage (ctx : LabelingContext) (st : SystemState)
+    (coreId : UInt64) (h : coreId.toNat < Concurrency.numCores) (E : EntryPremises st)
+    (hRef : st.releaseQueueRefined) (hBi : schedContextBindingBidirectional st)
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore st d) :
+    readyKeptStage (fun t => st.scheduler.currentOnCore ⟨coreId.toNat, h⟩ = some t) st
+      (perCoreTimerTickTimeoutStep ctx st coreId).1 := by
+  rw [perCoreTimerTickTimeoutStep_state ctx st coreId h]
+  have hClk : SystemState.RunQueueStage st (tickClockedState st ⟨coreId.toNat, h⟩) := by
+    unfold tickClockedState; split
+    · exact SystemState.RunQueueStage.of_frame rfl rfl rfl
+    · exact SystemState.RunQueueStage.refl _
+  have hCRef : (tickClockedState st ⟨coreId.toNat, h⟩).releaseQueueRefined := by
+    unfold tickClockedState; split <;> exact hRef
+  have hCBi : schedContextBindingBidirectional (tickClockedState st ⟨coreId.toNat, h⟩) := by
+    unfold tickClockedState; split <;> exact hBi
+  have hCAff : ∀ d, replenishQueueAffinityConsistentOnCore
+      (tickClockedState st ⟨coreId.toNat, h⟩) d := by
+    unfold tickClockedState; split <;> exact hAff
+  have T := timerTickTimeoutOnCore_runQueueEntryStage ctx _ ⟨coreId.toNat, h⟩
+    (E.clocked _) hCRef hCBi hCAff
+  have r := timerTickTimeoutOnCore_readyKeptStage ctx _ ⟨coreId.toNat, h⟩
+    (E.clocked _) hCRef hCBi hCAff
+  rw [tickClockedState_scheduler] at r
+  exact (readyKeptStage.of_stage hClk).trans hClk.1 (r.trans T.1 fun hI hR => .of_stateMono
+    (scheduleDomainOnCore_stateMono (scheduleDomainOnCore_eq_state _ _) hI hR))
+
+/-- WS-ZA ZA6.19, WS-SX SX69.1: **the timer entry keeps a thread blocked in IPC
+resident on no core**: it blocks at most the executing core's current thread,
+the one its timeout fault sends, and the successor takes that core. -/
+theorem perCoreTimerTickEntryState_preserves_blockedNotResident (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (E : EntryPremises st)
+    (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
+    (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
+    (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
+      (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
+    (hC : st.currentNotResidentElsewhere) (hB : st.blockedNotResident) :
+    (timerEntryState lctx coreId frame st).blockedNotResident := by
+  have St := perCoreTimerTickEntryState_runQueueEntryStage lctx coreId frame st E hRef hBi hAff
+  have hDf := St.2 E.objInv E.refined (St.1.links E.objInv E.refined).2 E.dequeued
+  have hS := saveCapturedTrapFrameAt_runQueueStage st coreId frame
+  obtain ⟨hInvS, hRS⟩ := hS.1.links E.objInv E.refined
+  have ES := E.of_ipcFrame hS (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
+  obtain ⟨hInvM, hRM⟩ :=
+    (perCoreTimerTickTimeoutStep_runQueueEntryStage lctx _ coreId ES hRef hBi hAff).1.links
+      hInvS hRS
+  have hSM := hS.2.2 E.objInv E.refined
+  refine BlockedNotResident.clearLedgers
+    (settleThenActivateAt_blockedNotResident hB hC hInvM hRM ?_ ?_
+      (currentDequeuedUnique_of_clearLedgers hDf))
+  · intro c hc
+    obtain ⟨h, rfl⟩ := coreIdOfUInt64?_some hc
+    refine ⟨(keptOffCore_of_save_stepCovers (saveCapturedTrapFrameAt_scheduler st coreId frame)
+      (saveCapturedTrapFrameAt_residentCode st coreId frame)
+      (perCoreTimerTickTimeoutStep_stepCovers lctx _ coreId h hInvS hBi ES.dequeued)).2,
+      (readyKeptExcept.of_stateMono hSM).trans
+        (((perCoreTimerTickTimeoutStep_readyKeptStage lctx _ coreId h ES hRef hBi hAff).mono
+          fun t ht => by rwa [saveCapturedTrapFrameAt_scheduler] at ht) hInvS hRS)⟩
+  · intro hc
+    show (perCoreTimerTickTimeoutStep lctx _ coreId).1.machine.residentCode = _ ∧
+      readyKeptExcept _ st (perCoreTimerTickTimeoutStep lctx _ coreId).1
+    rw [perCoreTimerTickTimeoutStep_invalid_core lctx _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
+    exact ⟨saveCapturedTrapFrameAt_residentCode st coreId frame, .of_stateMono hSM⟩
 
 end SeLe4n.Kernel
 

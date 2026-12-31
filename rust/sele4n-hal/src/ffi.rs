@@ -88,7 +88,7 @@ compile_error!(
 /// **iff** the just-committed step advanced the model clock
 /// (`machine.timer`) — the boot core's committed success arm and nothing
 /// else; the flag the entry branches on is definitionally the committed
-/// state's clock delta (`perCoreTimerTickStepWithClockAdvance_flag_def`),
+/// state's clock delta (`perCoreTimerTickTimeoutStepWithClockAdvance_flag_def`),
 /// computed inside the same atomic state commit (`modifyGetKernelState`),
 /// under the kernel-entry lock the ISR already holds around the Lean call.
 /// The shadow therefore tracks the model clock exactly on every arm:
@@ -144,11 +144,10 @@ pub extern "C" fn ffi_leave_retired_translation(
 // so prior kernel-state writes are observable on every IS-domain PE
 // before the SGI fires on the receiver.
 
-/// **WS-SM SM1.F.6**: Send an SGI to one or more target CPU
-/// interfaces by explicit bitmask.
+/// **WS-SM SM1.F.6**: Send an SGI to a set of cores.
 ///
-/// `target_mask` — 8-bit bitmask of target CPU interfaces (bit i =
-/// CPU i).  On RPi5 only bits 0..3 are meaningful.
+/// `target_mask` — the cores, bit `c` = core `c`; each is reached through
+/// the GIC CPU interface it recorded (`smp::sgi_targets_of_cores`).
 /// `intid` — SGI INTID (`0..15`).
 ///
 /// Forwards to [`crate::gic::send_sgi`], inheriting the panic-on-
@@ -159,7 +158,10 @@ pub extern "C" fn ffi_leave_retired_translation(
 /// Lean binding: `SeLe4n.Platform.FFI.ffiSendSgi`
 #[no_mangle]
 pub extern "C" fn ffi_send_sgi(target_mask: u8, intid: u8) -> crate::lean_runtime::Obj {
-    crate::gic::send_sgi(target_mask, intid);
+    crate::gic::send_sgi(
+        crate::smp::sgi_targets_of_cores(u64::from(target_mask)),
+        intid,
+    );
     crate::lean_runtime::base_io_unit()
 }
 
@@ -379,6 +381,56 @@ pub extern "C" fn ffi_reserve_region_map(
             crate::uart::hex(covered_size),
             ") with its map at ",
             crate::uart::hex(map_base),
+            ": ",
+            fault
+        );
+        crate::gic::halt_all();
+    }
+    crate::lean_runtime::base_io_unit()
+}
+
+/// Reserve the kernel's record table from physical RAM
+/// ([`crate::region::register_reserved_map`]'s sibling,
+/// [`crate::record_table::register_table`]): `places` places of
+/// [`crate::record_table::PLACE_BYTES`] bytes from `base`, one per object id
+/// below the kernel's object limit, then their state words (WS-UC UC10,
+/// decision D1).  The layout is the verified boot's
+/// (`Platform.Boot.RecordTableReservation`); this checks it rather than
+/// trusting it.
+///
+/// The verified Lean boot calls it once, after every RAM extension's region
+/// map is reserved and before any untyped exists.  A table that does not fit
+/// (not page aligned, outside the mapped RAM, meeting RAM an untyped covers or
+/// a region map), or a place or state-word size other than the HAL's
+/// ([`crate::record_table::PLACE_BYTES`], [`crate::record_table::STATE_BYTES`]),
+/// halts the system: a retype would have nowhere to build a frame's record.
+///
+/// Lean binding: `SeLe4n.Platform.FFI.ffiReserveRecordTable`
+#[no_mangle]
+pub extern "C" fn ffi_reserve_record_table(
+    base: u64,
+    places: u64,
+    place_bytes: u64,
+    state_bytes: u64,
+) -> crate::lean_runtime::Obj {
+    // SAFETY: the boot calls this once, before any untyped exists and before
+    // any secondary runs; `register_table` checks the sizes, and that the
+    // reservation is mapped RAM no untyped or region map covers, before it
+    // writes it.
+    let reserved = unsafe {
+        crate::record_table::register_table(
+            base as usize,
+            places as usize,
+            place_bytes as usize,
+            state_bytes as usize,
+        )
+    };
+    if let Err(fault) = reserved {
+        crate::kprintln!(
+            "[boot] FATAL: the record table refuses ",
+            places,
+            " places at ",
+            crate::uart::hex(base),
             ": ",
             fault
         );
@@ -616,39 +668,38 @@ pub extern "C" fn ffi_per_core_syscall_count(core_id: u64) -> u64 {
 pub const NO_CURRENT_THREAD: u64 = u64::MAX;
 
 /// WS-SM SM5.B.7: per-core current-thread id, as recorded by the most recent
-/// `ffi_switch_to_thread` for that core.  One `AtomicU64` slot per core
-/// (`MAX_SECONDARY_CORES + 1` = `PlatformBinding.coreCount`), initialised to
-/// `NO_CURRENT_THREAD`.
+/// `ffi_switch_to_thread` for that core: one `AtomicU64` in each core's block,
+/// initialised to `NO_CURRENT_THREAD`.
 ///
 /// Relaxed ordering: this is an observability / dispatch pointer, not a
 /// synchronisation primitive — the verified happens-before ordering lives in
 /// the Lean `switchToThreadOnCore` lock-set discipline
-/// (`switchToThreadOnCoreLockSet`), not here.
-///
-/// **Why a separate `AtomicU64` array, not a field in [`crate::per_cpu::PerCpuData`].**
-/// `PerCpuData` is the *owner-accessed* per-CPU block reached via `TPIDR_EL1`:
-/// a core reads/writes only its own slot, non-atomically.  This pointer is
-/// instead **cross-core readable** — `per_core_current_thread(core_id)`
-/// (and SM5.C's dispatch loop) read *other* cores' current-thread slots, which
-/// would race with the owning core's writes.  A dedicated `AtomicU64` array is
-/// the right structure for cross-core reads; `PerCpuData`'s non-atomic
-/// owner-only fields are not.
-static PER_CPU_CURRENT_THREAD: [core::sync::atomic::AtomicU64;
-    crate::smp::MAX_SECONDARY_CORES + 1] = [
-    core::sync::atomic::AtomicU64::new(NO_CURRENT_THREAD),
-    core::sync::atomic::AtomicU64::new(NO_CURRENT_THREAD),
-    core::sync::atomic::AtomicU64::new(NO_CURRENT_THREAD),
-    core::sync::atomic::AtomicU64::new(NO_CURRENT_THREAD),
-];
+/// (`switchToThreadOnCoreLockSet`), not here.  It is atomic, unlike the
+/// owner-only words of [`crate::per_cpu::PerCpuData`], because other cores read
+/// it (`per_core_current_thread`).
+static PER_CPU_CURRENT_THREAD: crate::core_block::PerCore<core::sync::atomic::AtomicU64> =
+    crate::core_block::PerCore::new(|b| &b.ffi.current_thread);
 
-// Compile-time pin: one slot per core (matches the Lean `numCores` topology).
-// The array type `[_; MAX_SECONDARY_CORES + 1]` above already enforces the
-// element count at the literal (a wrong number of `AtomicU64::new` entries is a
-// hard compile error).  We deliberately do NOT write
-// `const _: () = assert!(PER_CPU_CURRENT_THREAD.len() == ...)`: reading a
-// `static` from a const context needs `feature(const_refs_to_statics)`
-// (rust-lang/rust#119618, stabilised in Rust 1.83), and Sele4n's MSRV is 1.82
-// — the same constraint documented in `per_cpu_stats.rs`.
+/// **A core's current-thread record**, a field of its block.
+pub struct CoreState {
+    current_thread: core::sync::atomic::AtomicU64,
+}
+
+impl CoreState {
+    /// No current thread.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            current_thread: core::sync::atomic::AtomicU64::new(NO_CURRENT_THREAD),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 /// WS-SM SM5.B.7: record that core `core_id` is now running thread `tid`.
 ///
@@ -667,7 +718,7 @@ static PER_CPU_CURRENT_THREAD: [core::sync::atomic::AtomicU64;
 /// Lean binding: `SeLe4n.Platform.FFI.ffiSwitchToThread`.
 #[no_mangle]
 pub extern "C" fn ffi_switch_to_thread(tid: u64, core_id: u64) -> u64 {
-    if core_id >= PER_CPU_CURRENT_THREAD.len() as u64 {
+    if core_id >= crate::core_block::core_count() as u64 {
         return 1;
     }
     PER_CPU_CURRENT_THREAD[core_id as usize].store(tid, core::sync::atomic::Ordering::Relaxed);
@@ -683,7 +734,7 @@ pub extern "C" fn ffi_switch_to_thread(tid: u64, core_id: u64) -> u64 {
 /// The register-preservation exerciser reads it to tell which thread a
 /// return resumed; the Lean kernel reads the committed state instead.
 pub fn per_core_current_thread(core_id: u64) -> u64 {
-    if core_id >= PER_CPU_CURRENT_THREAD.len() as u64 {
+    if core_id >= crate::core_block::core_count() as u64 {
         return NO_CURRENT_THREAD;
     }
     PER_CPU_CURRENT_THREAD[core_id as usize].load(core::sync::atomic::Ordering::Relaxed)
@@ -711,7 +762,7 @@ pub extern "C" fn ffi_stall_if_changed(
     committed_code: u64,
 ) -> crate::lean_runtime::Obj {
     let executing = crate::per_cpu::current_core_id_from_tpidr();
-    if core_id != executing && core_id < PER_CPU_CURRENT_THREAD.len() as u64 {
+    if core_id != executing && core_id < crate::core_block::core_count() as u64 {
         let decided = crate::remote_stall::recorded_code(per_core_current_thread(core_id));
         let outcome = crate::remote_stall::stall_if_changed_in(
             &crate::remote_stall::AT_USER,
@@ -720,8 +771,10 @@ pub extern "C" fn ffi_stall_if_changed(
             decided != committed_code,
             crate::remote_stall::STALL_WAIT_FUEL,
             |target| {
-                #[allow(clippy::cast_possible_truncation)]
-                crate::gic::send_sgi(1u8 << (target as u8), crate::trap::RESCHEDULE_INTID);
+                crate::gic::send_sgi(
+                    crate::smp::sgi_target(target),
+                    crate::trap::RESCHEDULE_INTID,
+                )
             },
         );
         if matches!(
@@ -801,7 +854,7 @@ pub extern "C" fn cache_ic_maintenance(
 // scalar offset `8 · i` — the layout the compiled Lean reads with
 // `lean_ctor_get_uint64` and writes with `lean_ctor_set_uint64`.  Two contexts
 // cross the boundary in that shape, the general-purpose
-// `SeLe4n.RegisterFile` (35 words) and the FP/SIMD `FpContext` (66
+// `SeLe4n.RegisterFile` (37 words) and the FP/SIMD `FpContext` (66
 // words), and the question "is this object a constructor of exactly that
 // shape" has the one owner below, `scalar_words_of_lean`.
 
@@ -918,10 +971,10 @@ pub unsafe fn scalar_words_of_lean<const N: usize>(
 /// `UInt64` fields, in the scalar-words shape above.
 pub const TRAP_CONTEXT_SCALAR_BYTES: usize = 8 * crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize;
 // The layout pin on this side, checked by the compiler: eight bytes per word of
-// the 35-word context (`trap.rs` holds `TRAP_FRAME_CONTEXT_WORDS` to 35).
+// the 37-word context (`trap.rs` holds `TRAP_FRAME_CONTEXT_WORDS` to 37).
 const _: () =
     assert!(TRAP_CONTEXT_SCALAR_BYTES == 8 * crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize);
-const _: () = assert!(TRAP_CONTEXT_SCALAR_BYTES == 280);
+const _: () = assert!(TRAP_CONTEXT_SCALAR_BYTES == 296);
 
 /// A Lean `SeLe4n.RegisterFile` holding `words`: the host tests' way to
 /// build the object the kernel hands the restore seam.
@@ -940,19 +993,19 @@ pub(crate) fn trap_context_to_lean(
 /// itself a small-object size class: the heap's classes are the multiples of
 /// [`OBJECT_SIZE_DELTA`](crate::lean_heap::OBJECT_SIZE_DELTA) (8) up to
 /// [`MAX_SMALL_OBJECT_SIZE`](crate::lean_heap::MAX_SMALL_OBJECT_SIZE) (4096),
-/// and `lean_alloc_ctor(0, 0, 280)` asks for exactly 288 bytes, so the
-/// allocator records 288 for a `RegisterFile` and a different class for any
+/// and `lean_alloc_ctor(0, 0, 296)` asks for exactly 304 bytes, so the
+/// allocator records 304 for a `RegisterFile` and a different class for any
 /// object of another size.  The compiler checks the two facts.
 pub const TRAP_CONTEXT_OBJECT_BYTES: usize =
     scalar_words_object_bytes(crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize);
-const _: () = assert!(TRAP_CONTEXT_OBJECT_BYTES == 288);
+const _: () = assert!(TRAP_CONTEXT_OBJECT_BYTES == 304);
 const _: () =
     assert!(TRAP_CONTEXT_OBJECT_BYTES.is_multiple_of(crate::lean_heap::OBJECT_SIZE_DELTA));
 const _: () = assert!(TRAP_CONTEXT_OBJECT_BYTES <= crate::lean_heap::MAX_SMALL_OBJECT_SIZE);
 
 /// The words of the Lean `SeLe4n.RegisterFile` `o`, or `None` when `o` is
 /// not a constructor of that shape — [`scalar_words_of_lean`] at the
-/// context's 35 words, so a `RegisterFile` is refused at any allocated size but
+/// context's 37 words, so a `RegisterFile` is refused at any allocated size but
 /// [`TRAP_CONTEXT_OBJECT_BYTES`].
 ///
 /// # Safety
@@ -982,8 +1035,9 @@ pub unsafe fn trap_context_of_lean(
 /// else uses core `core`'s objects for the duration of the call.
 #[must_use]
 pub unsafe fn ffi_trap_context_in(
-    slots: &crate::trap::InFlightSlots,
-    objects: &crate::trap::InFlightContextObjects,
+    slots: &(impl crate::core_block::CoreTable<core::sync::atomic::AtomicPtr<crate::trap::TrapFrame>>
+          + ?Sized),
+    objects: &(impl crate::trap::ContextObjectTable + ?Sized),
     core: usize,
 ) -> crate::lean_runtime::Obj {
     crate::trap::in_flight_context_in(slots, core)
@@ -1014,6 +1068,80 @@ pub extern "C" fn ffi_trap_context() -> crate::lean_runtime::Obj {
     }
 }
 
+/// The core a core code names (`0` none, `core + 1`), unless it is
+/// `executing` or past the last core.
+fn stalled_core_of_code(code: u64, executing: u64) -> Option<usize> {
+    let core = code.checked_sub(1)?;
+    (core != executing && core < crate::core_block::core_count() as u64).then_some(core as usize)
+}
+
+/// **WS-SX SX74.1: stall core `code - 1` and say what its frame is** (seL4's
+/// `remoteTCBStall`), run by the syscall entry under the kernel-entry lock
+/// before its step ([`crate::remote_stall::stall_and_capture_in`]).  Answers a
+/// `remote_stall::FRAME_KIND_*` word, `0` for nothing captured; halts every
+/// PE when the target never leaves user mode, as the post-commit stall does.
+///
+/// Lean binding: `SeLe4n.Platform.FFI.ffiStallAndCapture`.
+#[no_mangle]
+pub extern "C" fn ffi_stall_and_capture(code: u64) -> u64 {
+    let executing = crate::per_cpu::current_core_id_from_tpidr();
+    let Some(core) = stalled_core_of_code(code, executing) else {
+        return crate::remote_stall::FRAME_KIND_NONE;
+    };
+    let frames = crate::trap::in_flight_frames();
+    match crate::remote_stall::stall_and_capture_in(
+        &crate::remote_stall::AT_USER,
+        &crate::remote_stall::STALL_REQUESTED,
+        &crate::remote_stall::FRAME_KIND,
+        core,
+        crate::remote_stall::STALL_WAIT_FUEL,
+        |target| {
+            crate::gic::send_sgi(
+                crate::smp::sgi_target(target),
+                crate::trap::RESCHEDULE_INTID,
+            )
+        },
+        |target| crate::trap::in_flight_published_in(frames, target),
+    ) {
+        crate::remote_stall::Capture::Frame(kind) => kind,
+        crate::remote_stall::Capture::Nothing => crate::remote_stall::FRAME_KIND_NONE,
+        crate::remote_stall::Capture::TimedOut => {
+            crate::kprintln!(
+                "[FATAL] remote stall: core ",
+                core,
+                " did not leave user mode for a register operation; halting fail-closed"
+            );
+            crate::gic::halt_all()
+        }
+    }
+}
+
+/// **WS-SX SX74.1: the frame of core `code - 1`**, stalled by
+/// [`ffi_stall_and_capture`] — Lean `some` its context, written into the
+/// stalled core's persistent object (`trap::stalled_context_objects`), or
+/// `none` for code `0`, the executing core, a code past the cores, or a core
+/// with no frame published.  Allocates nothing.
+///
+/// Lean binding: `SeLe4n.Platform.FFI.ffiStalledContext`.
+#[no_mangle]
+pub extern "C" fn ffi_stalled_context(code: u64) -> crate::lean_runtime::Obj {
+    let executing = crate::per_cpu::current_core_id_from_tpidr();
+    let Some(core) = stalled_core_of_code(code, executing) else {
+        return crate::lean_runtime::boxed(0);
+    };
+    // SAFETY: the caller holds the kernel-entry lock (the syscall entry runs
+    // under it), so it is the only core writing the stalled objects, and core
+    // `core` waits on that lock with its frame published, so the frame stays
+    // live and unwritten for the read.
+    unsafe {
+        ffi_trap_context_in(
+            crate::trap::in_flight_frames(),
+            crate::trap::stalled_context_objects(),
+            core,
+        )
+    }
+}
+
 /// `ffi_restore_stage_context` over the given staging buffers (the testable
 /// form): stage the Lean `RegisterFile` `context` into `staging[core]`, or
 /// **halt every PE** (`gic::halt_all`) on an object of any other shape or a
@@ -1024,7 +1152,7 @@ pub extern "C" fn ffi_trap_context() -> crate::lean_runtime::Obj {
 /// `context` is handed to [`trap_context_of_lean`] and carries its contract:
 /// any pointer, which must stay live for the call if it is a live heap object.
 pub unsafe fn ffi_restore_stage_context_in(
-    staging: &crate::trap::RestoreStaging,
+    staging: &(impl crate::core_block::CoreTable<crate::trap::StagedContext> + ?Sized),
     core: usize,
     context: crate::lean_runtime::Obj,
 ) -> crate::lean_runtime::Obj {
@@ -1145,7 +1273,7 @@ pub unsafe extern "C" fn ffi_fp_capture_into(
 /// `context` is handed to [`fp_context_of_lean`] and carries its contract:
 /// any pointer, which must stay live for the call if it is a live heap object.
 pub unsafe fn ffi_fp_stage_context_in(
-    buffers: &crate::fp_context::FpBuffers,
+    buffers: &(impl crate::core_block::CoreTable<crate::fp_context::FpBuffer> + ?Sized),
     core: usize,
     context: crate::lean_runtime::Obj,
 ) -> crate::lean_runtime::Obj {
@@ -1290,6 +1418,7 @@ pub fn boot_physical_writes() -> usize {
 #[no_mangle]
 pub extern "C" fn ffi_entry_word_buffer() -> crate::lean_runtime::Obj {
     let core = crate::per_cpu::current_core_id_from_tpidr() as usize;
+    use crate::user_translation::EntryWordTable;
     match crate::user_translation::entry_word_buffers().object(core) {
         Some(o) => o,
         None => crate::gic::halt_all(),
@@ -1314,7 +1443,7 @@ pub extern "C" fn ffi_kernel_heap_free_bytes() -> u64 {
 ///
 /// [`crate::user_translation::EntryWordBuffers::capture`]'s.
 pub unsafe fn capture_user_words_in(
-    buffers: &crate::user_translation::EntryWordBuffers,
+    buffers: &(impl crate::user_translation::EntryWordTable + ?Sized),
     core: usize,
     index: u64,
     base: u64,
@@ -1392,7 +1521,7 @@ mod tests {
     /// The bulk context boundary loses nothing: words marshalled into a Lean
     /// `RegisterFile` read back as the same words, at offsets `8 · i`, and the
     /// object has the constructor shape the compiled Lean allocates
-    /// (`lean_alloc_ctor(0, 0, 280)`).
+    /// (`lean_alloc_ctor(0, 0, 296)`).
     #[test]
     fn a_trap_context_round_trips_through_its_lean_object() {
         let words: crate::trap::TrapContextWords =
@@ -1435,8 +1564,8 @@ mod tests {
     /// A tag-0 constructor with no object fields — the header a `RegisterFile`
     /// carries — but fewer scalar bytes is refused on its allocated size, not
     /// read past its end: the header alone cannot tell the two apart.  The
-    /// one-word-short case is the boundary: a 280-byte object (header plus 272
-    /// scalar bytes) sits in the 280-byte class, one word below
+    /// one-word-short case is the boundary: a 296-byte object (header plus 288
+    /// scalar bytes) sits in the 296-byte class, one word below
     /// `TRAP_CONTEXT_OBJECT_BYTES`.
     #[test]
     fn a_shorter_tag_zero_constructor_is_refused_on_its_size() {
@@ -1478,9 +1607,9 @@ mod tests {
     }
 
     /// A tag-0 constructor with no object fields and **more** scalar bytes is
-    /// refused on its size as a shorter one is: a 36th or 44th `UInt64` field
-    /// added to the Lean structure alone would reach here as a 296- or
-    /// 360-byte object, and reading 35 words from it would be a permuted
+    /// refused on its size as a shorter one is: a 38th or 46th `UInt64` field
+    /// added to the Lean structure alone would reach here as a 312- or
+    /// 376-byte object, and reading 37 words from it would be a permuted
     /// context when the field was not appended last.  Break-the-relation:
     /// with `!=` weakened to `<` the objects below are accepted.
     #[test]
@@ -1513,31 +1642,34 @@ mod tests {
             esr_el1: 0x5600_0000,
             far_el1: 0xDEAD,
             tpidr_el0: 0x1022,
+            fault_ip: 0x1023,
+            tpidrro_el0: 0x1024,
             reserved: 0,
         }
     }
 
     fn fresh_slots() -> crate::trap::InFlightSlots {
         [const { core::sync::atomic::AtomicPtr::new(core::ptr::null_mut()) };
-            crate::svc_dispatch::RETURN_FRAME_CORES]
+            crate::core_block::FIXED_CORES]
     }
 
     fn fresh_staging() -> crate::trap::RestoreStaging {
         [const {
             [const { core::sync::atomic::AtomicU64::new(0) };
                 crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize]
-        }; crate::svc_dispatch::RETURN_FRAME_CORES]
+        }; crate::core_block::FIXED_CORES]
     }
 
     /// WS-ZA ZA5.2: a run of user words lands in the core's persistent
     /// buffer as address/word pairs, and a run the HAL refuses writes nothing.
     #[test]
     fn ffi_capture_user_words_writes_the_cores_buffer() {
+        use crate::user_translation::EntryWordTable;
         const PAGE: u64 = 4096;
         let ram_page = crate::mmu::KERNEL_RESERVED_END + 0x5000;
         let covered =
             |base: u64, size: u64| base >= crate::mmu::KERNEL_RESERVED_END && size <= PAGE;
-        let buffers = crate::user_translation::EntryWordBuffers::new();
+        let buffers = crate::user_translation::fresh_entry_word_buffers();
         // SAFETY: this test is the only user of `buffers`.
         unsafe {
             buffers.install_headers();
@@ -1564,17 +1696,18 @@ mod tests {
     /// `ffi_trap_context`'s `Option` encoding, which the compiled Lean
     /// switches on with `lean_obj_tag`: no published frame is `none`
     /// (`lean_box(0)`); a published frame is `some` — tag `1`, one object
-    /// field — holding the frame's 35 words in layout order, each at its
+    /// field — holding the frame's 37 words in layout order, each at its
     /// own offset (every register of the frame is distinct, so a word read
     /// from the wrong position fails).  **WS-CV CV3.1**: both objects are the
-    /// core's persistent ones — non-heap headers (`m_rc = 0`, `m_cs_sz` 288
+    /// core's persistent ones — non-heap headers (`m_rc = 0`, `m_cs_sz` 304
     /// and 16), unchanged by `lean_dec`, the same two objects on every trap,
     /// and no allocation made (the monotone counter, which an object
     /// allocated and freed inside the call would still advance).
     #[test]
     fn ffi_trap_context_answers_the_cores_persistent_objects() {
         let slots = fresh_slots();
-        let objects = crate::trap::InFlightContextObjects::new();
+        let objects = crate::trap::fresh_context_objects();
+        use crate::trap::ContextObjectTable;
         // SAFETY: this test is the only user of `objects`.
         let none = unsafe { ffi_trap_context_in(&slots, &objects, 1) };
         assert!(crate::lean_runtime::is_scalar(none));
@@ -1606,7 +1739,7 @@ mod tests {
             let header = crate::lean_runtime::header_ref(context);
             assert_eq!(
                 (header.rc, header.cs_sz, header.tag, header.other),
-                (0, 288, 0, 0)
+                (0, 304, 0, 0)
             );
             let words: crate::trap::TrapContextWords =
                 core::array::from_fn(|i| crate::lean_runtime::ctor_get_u64(context, 8 * i));
@@ -1641,10 +1774,7 @@ mod tests {
         let other = unsafe { ffi_trap_context_in(&slots, &objects, 0) };
         assert_eq!(other, crate::lean_runtime::boxed(0));
         assert_ne!(objects.context_object(0), Some(context));
-        assert_eq!(
-            objects.context_object(crate::svc_dispatch::RETURN_FRAME_CORES),
-            None
-        );
+        assert_eq!(objects.context_object(crate::core_block::FIXED_CORES), None);
     }
 
     /// `ffi_restore_stage_context` stages the words of the object it is
@@ -1689,7 +1819,7 @@ mod tests {
         let context = trap_context_to_lean(&[0; crate::trap::TRAP_FRAME_CONTEXT_WORDS as usize]);
         // SAFETY: `context` is the live object just built.
         let _ = unsafe {
-            ffi_restore_stage_context_in(&staging, crate::svc_dispatch::RETURN_FRAME_CORES, context)
+            ffi_restore_stage_context_in(&staging, crate::core_block::FIXED_CORES, context)
         };
     }
 
@@ -1699,7 +1829,7 @@ mod tests {
     }
 
     fn fresh_fp_buffers() -> crate::fp_context::FpBuffers {
-        [const { crate::fp_context::FpBuffer::new() }; crate::svc_dispatch::RETURN_FRAME_CORES]
+        [const { crate::fp_context::FpBuffer::new() }; crate::core_block::FIXED_CORES]
     }
 
     /// The FP/SIMD context boundary loses nothing: 66 words marshalled into a
@@ -1884,10 +2014,9 @@ mod tests {
     fn ffi_fp_stage_context_halts_on_a_refused_core() {
         let buffers = fresh_fp_buffers();
         let context = fp_context_to_lean(&[0; crate::fp_context::FP_CONTEXT_WORDS]);
+        let past = crate::core_block::FIXED_CORES;
         // SAFETY: `context` is the live object just built.
-        let _ = unsafe {
-            ffi_fp_stage_context_in(&buffers, crate::svc_dispatch::RETURN_FRAME_CORES, context)
-        };
+        let _ = unsafe { ffi_fp_stage_context_in(&buffers, past, context) };
     }
 
     // ========================================================================

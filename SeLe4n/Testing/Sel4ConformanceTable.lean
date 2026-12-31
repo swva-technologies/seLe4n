@@ -288,11 +288,11 @@ def sel4LabelRowsCore : List LabelRow := [
     decode := src "decodeReadRegisters" "object/tcb.c" 1001, capType := obj .tcb,
     minLength := 2, extraCaps := 0, returns := .message,
     errors := [truncatedMessage, invalidArgument, rangeError, illegalOperation], blocks := false,
-    status := .absent "SX74.1" },
+    status := .implemented .tcbReadRegisters },
   unitRow 3 "TCBWriteRegisters" (src "decodeWriteRegisters" "object/tcb.c" 1046) (obj .tcb)
-    2 0 [truncatedMessage, invalidArgument, illegalOperation] (.absent "SX74.1"),
+    2 0 [truncatedMessage, invalidArgument, illegalOperation] (.implemented .tcbWriteRegisters),
   unitRow 4 "TCBCopyRegisters" (src "decodeCopyRegisters" "object/tcb.c" 958) (obj .tcb)
-    1 1 [truncatedMessage, invalidArgument, invalidCapability] (.absent "SX74.1"),
+    1 1 [truncatedMessage, invalidArgument, invalidCapability] (.implemented .tcbCopyRegisters),
   unitRow 5 "TCBConfigure" (src "decodeTCBConfigure" "object/tcb.c" 1101) (obj .tcb)
     3 3 [truncatedMessage, illegalOperation, invalidCapability, alignmentError] (.absent "SX75.1"),
   unitRow 6 "TCBSetPriority" (src "decodeSetPriority" "object/tcb.c" 1217) (obj .tcb)
@@ -302,8 +302,8 @@ def sel4LabelRowsCore : List LabelRow := [
   unitRow 8 "TCBSetSchedParams" (src "decodeSetSchedParams" "object/tcb.c" 1338) (obj .tcb)
     2 3 [truncatedMessage, invalidCapability, rangeError, illegalOperation] (.absent "SX68.2"),
   unitRow 9 "TCBSetTimeoutEndpoint" (src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306) (obj .tcb)
-    0 1 [truncatedMessage, invalidCapability] (.deviation .tcbSetTimeoutEndpoint "SX69.1" none
-      "the handler is stored and not yet read: no timeout fault is sent until SX69.1"),
+    0 1 [truncatedMessage, invalidCapability] (.deviation .tcbSetTimeoutEndpoint "SX69.2" none
+      "the handler takes seL4's timeout fault (endTimeslice, handleTimeout without donation); a reply to a thread whose refill is not ready waits for the refill instead of raising a timeout fault (doReplyTransfer's re-fault branch, SX69.2); the used-up context is queued for its refill at the tick, not at the reply, which no program can tell apart: the context runs nothing while its thread waits on the handler, the reply runs the thread at once when the refill is ready, and the one trace is a timer interrupt at the refill time"),
   unitRow 10 "TCBSetIPCBuffer" (src "decodeSetIPCBuffer" "object/tcb.c" 1457) (obj .tcb)
     1 1 [truncatedMessage, alignmentError, illegalOperation, invalidCapability]
     (.implemented .tcbSetIPCBuffer),
@@ -465,14 +465,18 @@ def modelRow (label : Nat) (name : String) (capType : CapType) (minLength : Nat)
     minLength, extraCaps := 0, returns, errors := [], blocks := false, status := .modelOnly op }
 
 /-- The model-only labels, after seL4's last (56): the
-reply-capability mint, the declassification audit and the affinity call. -/
+reply-capability mint, the declassification audit, the affinity call and
+(WS-SX SX77.2, after the labels 67–90 the hypervisor's operations hold) the
+untyped's description and the slot query. -/
 def modelLabelRows : List LabelRow := [
   modelRow 60 "MintReplyCap" (.object (some .cnode)) 2 .unit .mintReplyCap,
   modelRow 61 "Declassify" .auditTrail 0 .unit .declassify,
   modelRow 62 "AuditRead" .auditTrail 3 .word .auditRead,
   modelRow 63 "AuditDrain" .auditTrail 1 .word .auditDrain,
   modelRow 64 "DeclassifySignal" .auditTrail 0 .unit .declassifySignal,
-  modelRow 66 "TCBSetAffinity" (.object (some .tcb)) 1 .unit .tcbSetAffinity ]
+  modelRow 66 "TCBSetAffinity" (.object (some .tcb)) 1 .unit .tcbSetAffinity,
+  modelRow 91 "UntypedDescribe" (.object (some .untyped)) 0 .message .untypedDescribe,
+  modelRow 92 "CNodeSlotOccupied" (.object (some .cnode)) 1 .message .cnodeSlotOccupied ]
 
 /-- Every label row: seL4's 56, then the model's. -/
 def sel4LabelRows : List LabelRow := sel4LabelRowsCore ++ sel4LabelRowsArch ++ modelLabelRows
@@ -737,7 +741,17 @@ def sel4RightRows : List RightRow := [
   { op := .pageGetAddress, source := src "decodeARMFrameInvocation" "arch/arm/64/kernel/vspace.c" 1813, sel4 := none,
     status := .seL4 },
   { op := .tcbSetTimeoutEndpoint, source := src "decodeSetTimeoutEndpoint" "object/tcb.c" 1306, sel4 := none,
-    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" } ]
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .tcbReadRegisters, source := src "decodeReadRegisters" "object/tcb.c" 1001, sel4 := none,
+    status := .hardening .read "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .tcbWriteRegisters, source := src "decodeWriteRegisters" "object/tcb.c" 1046, sel4 := none,
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .tcbCopyRegisters, source := src "decodeCopyRegisters" "object/tcb.c" 958, sel4 := none,
+    status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
+  { op := .untypedDescribe, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
+    status := .modelOnly none },
+  { op := .cnodeSlotOccupied, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
+    status := .modelOnly (some .read) } ]
 
 /-- **The rights table agrees with the kernel**: every syscall has one row, in
 `OperationId.all`'s order, and `SeLe4n.Kernel.operationRequiredRight` asks the row's right. -/

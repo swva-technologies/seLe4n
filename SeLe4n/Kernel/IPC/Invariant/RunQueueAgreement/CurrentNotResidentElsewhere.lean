@@ -257,37 +257,33 @@ theorem keptOffCore_of_save_stepCovers {e : CoreId} {pre S M : SystemState}
 /-- **The timer entry keeps a core's current thread resident on no other
 core.**  The tick reads its placement and coverage premises at the saved state,
 as its stage does (`perCoreTimerTickEntryState_runQueueEntryStage`). -/
-theorem perCoreTimerTickEntryState_preserves_currentNotResidentElsewhere (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState)
-    (hInv0 : st.objects.invExt) (hR0 : st.runQueueRefined) (hD0 : st.currentDequeuedUnique)
-    (hInv : (Concurrency.saveCapturedTrapFrameAt st coreId frame).objects.invExt)
+theorem perCoreTimerTickEntryState_preserves_currentNotResidentElsewhere (lctx : LabelingContext)
+    (coreId : UInt64) (frame : Option Architecture.InFlightContext) (st : SystemState)
+    (E : EntryPremises st)
     (hRef : (Concurrency.saveCapturedTrapFrameAt st coreId frame).releaseQueueRefined)
-    (hD : (Concurrency.saveCapturedTrapFrameAt st coreId frame).currentDequeuedUnique)
     (hBi : schedContextBindingBidirectional (Concurrency.saveCapturedTrapFrameAt st coreId frame))
     (hAff : ∀ d, replenishQueueAffinityConsistentOnCore
       (Concurrency.saveCapturedTrapFrameAt st coreId frame) d)
     (hC : st.currentNotResidentElsewhere) :
-    (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))
-      ).currentNotResidentElsewhere := by
-  have S := perCoreTimerTickEntryState_runQueueEntryStage coreId frame st hInv hRef hD hBi hAff
-  have hU := currentsUnique_of_dequeuedUnique (S.2 hInv0 hR0 (S.1.links hInv0 hR0).2 hD0)
-  have hSv := (saveCapturedTrapFrameAt_runQueueStage st coreId frame).1.links hInv0 hR0
-  have hInvM := ((perCoreTimerTickStep_runQueueEntryStage _ coreId hInv hRef hD hBi hAff).1.links
-    hInv hSv.2).1
+    (timerEntryState lctx coreId frame st).currentNotResidentElsewhere := by
+  have S := perCoreTimerTickEntryState_runQueueEntryStage lctx coreId frame st E hRef hBi hAff
+  have hU := currentsUnique_of_dequeuedUnique
+    (S.2 E.objInv E.refined (S.1.links E.objInv E.refined).2 E.dequeued)
+  have hS := saveCapturedTrapFrameAt_runQueueStage st coreId frame
+  have E' := E.of_ipcFrame hS (saveCapturedTrapFrameAt_ipcFrame st coreId frame)
+  have hInvM := ((perCoreTimerTickTimeoutStep_runQueueEntryStage lctx _ coreId E' hRef hBi
+    hAff).1.links E'.objInv E'.refined).1
   refine CurrentNotResidentElsewhere.of_frame
     (settleThenActivateAt_currentNotResidentElsewhere hC hInvM ?_ ?_ (hU.of_scheduler rfl)) rfl rfl
   · intro c hc
     obtain ⟨h, rfl⟩ := coreIdOfUInt64?_some hc
     exact keptOffCore_of_save_stepCovers (saveCapturedTrapFrameAt_scheduler st coreId frame)
       (saveCapturedTrapFrameAt_residentCode st coreId frame)
-      (perCoreTimerTickStep_stepCovers _ coreId h hInv hBi hD)
+      (perCoreTimerTickTimeoutStep_stepCovers lctx _ coreId h E'.objInv hBi E'.dequeued)
   · intro hc
-    show (perCoreTimerTickStep _ coreId).1.scheduler = _ ∧
-      (perCoreTimerTickStep _ coreId).1.machine.residentCode = _
-    rw [perCoreTimerTickStep_invalid_core _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
+    show (perCoreTimerTickTimeoutStep lctx _ coreId).1.scheduler = _ ∧
+      (perCoreTimerTickTimeoutStep lctx _ coreId).1.machine.residentCode = _
+    rw [perCoreTimerTickTimeoutStep_invalid_core lctx _ coreId (not_lt_of_coreIdOfUInt64?_none hc)]
     exact ⟨saveCapturedTrapFrameAt_scheduler st coreId frame,
       saveCapturedTrapFrameAt_residentCode st coreId frame⟩
 

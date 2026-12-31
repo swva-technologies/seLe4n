@@ -413,6 +413,94 @@ private theorem insertNoResizeImpl_eq_slot (s : ObjectStore) (id : SeLe4n.ObjId)
         split <;> simp_all
   · simp only [dite_eq_right h]
 
+/-- WS-UC UC9: **write the cell `cell` at `id`** without growing the store: the
+slot takes the cell itself, so a cell built elsewhere (a carve's, in its
+untyped's range) is stored without boxing its object again.  `none` writes
+nothing.  Compiled as `insertCellNoResizeImpl`; this form is the
+specification only, and `insertNoResize` is its `some` case
+(`insertCellNoResize_some`). -/
+noncomputable def insertCellNoResize (s : ObjectStore) (id : SeLe4n.ObjId)
+    (cell : Option KernelObject) : ObjectStore :=
+  match cell with
+  | some obj => s.insertNoResize id obj
+  | none => s
+
+/-- A `some` cell's write is the object's. -/
+@[simp] theorem insertCellNoResize_some (s : ObjectStore) (id : SeLe4n.ObjId) (obj : KernelObject) :
+    s.insertCellNoResize id (some obj) = s.insertNoResize id obj := rfl
+
+/-- `insertCellNoResizeImpl`'s write where the id's word is no machine index:
+through the slot number (`slotIndex`), out of line. -/
+@[noinline] def insertCellNoResizeCold (s : ObjectStore) (id : SeLe4n.ObjId)
+    (cell : Option KernelObject) : ObjectStore :=
+  let n := slotIndex id
+  have hv : n < 2 ^ 64 := id.val_lt
+  if h : n < s.slots.size then
+    ⟨s.slots.set n cell h, s.cap, by simp [s.hCap], s.hHigh.set hv _ h⟩
+  else s
+
+/-- **`insertCellNoResize` as compiled**: the slot is set to the cell it is
+handed, which is never rebuilt (`insertCellNoResize_eq_impl`). -/
+@[noinline] def insertCellNoResizeImpl (s : ObjectStore) (id : SeLe4n.ObjId)
+    (cell : Option KernelObject) : ObjectStore :=
+  match cell with
+  | none => s
+  | some _ =>
+    let i := id.word.toUSize
+    if h : i.toUInt64 = id.word ∧ i < s.slots.usize then
+      have hs : i.toNat < s.slots.size := usize_lt_array_size h.2
+      have hv : i.toNat < 2 ^ 64 := usize_toNat_of_toUInt64 h.1 ▸ id.val_lt
+      ⟨s.slots.uset i cell hs, s.cap, by simp [s.hCap], s.hHigh.set hv _ hs⟩
+    else s.insertCellNoResizeCold id cell
+
+@[csimp] theorem insertCellNoResize_eq_impl :
+    @insertCellNoResize = @insertCellNoResizeImpl := by
+  funext s id cell
+  cases cell with
+  | none => rfl
+  | some obj =>
+    show s.insertNoResize id obj = _
+    unfold insertNoResize insertCellNoResizeImpl
+    dsimp only
+    by_cases h : id.word.toUSize.toUInt64 = id.word ∧ id.word.toUSize < s.slots.usize
+    · have hv := usize_toNat_of_toUInt64 h.1
+      have hs : id.val < s.slots.size := hv ▸ usize_lt_array_size h.2
+      rw [dite_eq_left h, dite_eq_left hs]
+      generalize hc : s.slots[id.val] = old
+      cases old with
+      | some o =>
+        dsimp only
+        congr 1
+        apply Array.ext
+        · simp
+        · intro j h1 h2
+          simp only [Array.getElem_modify, Array.uset, Array.getElem_set, hv]
+          split <;> simp_all
+      | none =>
+        dsimp only
+        congr 1
+        apply Array.ext
+        · simp
+        · intro j h1 h2
+          simp only [Array.uset, Array.getElem_set, hv]
+    · rw [dite_eq_right h]
+      unfold insertCellNoResizeCold slotIndex
+      dsimp only
+      by_cases hs : id.val < s.slots.size
+      · rw [dite_eq_left hs, dite_eq_left hs]
+        generalize hc : s.slots[id.val] = old
+        cases old with
+        | some o =>
+          dsimp only
+          congr 1
+          apply Array.ext
+          · simp
+          · intro j h1 h2
+            simp only [Array.getElem_modify, Array.getElem_set]
+            split <;> simp_all
+        | none => rfl
+      · rw [dite_eq_right hs, dite_eq_right hs]
+
 /-- `a` followed by `k` empty slots. -/
 noncomputable def appendNones (a : Array (Option KernelObject)) (k : Nat) : Array (Option KernelObject) :=
   a ++ Array.replicate k none

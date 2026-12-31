@@ -17,20 +17,16 @@
 # * The HAL-only image boots: one secondary comes up, Phase 6 counts exactly
 #   one, and no line names a core that does not exist.  (SM1.H.3's minimal
 #   bring-up, which used to ask for a kernel ELF no target built.)
-# * The Lean-linked image REFUSES: the linked kernel declares four PEs, so
-#   Phase 7 waits its bounded window for the two that never publish, names
-#   each of them with the half of readiness it lacks, and halts the system
-#   before the boot core hands itself to the idle wait — so the boot core,
-#   whose run queues hold every started thread of the deployment, never
-#   dispatches, and nothing is served to user space on a machine one core
-#   cannot serve.  The secondary that DID come up serves the kernel while the
-#   boot core waits: a tick there dispatches that core's own idle thread,
-#   which the log reports (`[sched] core 1: first idle dispatch`) and which
-#   is the kernel idling on a PE that serves it, not a thread being served.
-#   The check therefore forbids the boot core's dispatch and any dispatch on
-#   a PE the machine does not have, and admits the serving secondary's.
-#   That is WS-BP BP6.3's second acceptance box, decided by this run rather
-#   than asserted.
+# * The Lean-linked image REFUSES: the kernel chose the board's four cores,
+#   the firmware refuses CPU_ON for the third, and the start loop halts the
+#   boot naming it (`[smp] FATAL: a core the kernel chose did not start`).
+#   No core is released until every chosen core has started, so the core
+#   that did start never enters its per-core init and nothing dispatches:
+#   nothing is served on a machine that lacks a core the kernel chose.  The
+#   check requires the refusal and the halt, and forbids a boot refusal
+#   beside it, any attempt past the refused core, the started core's init
+#   and any dispatch.  That is WS-BP BP6.3's second acceptance box, decided
+#   by this run rather than asserted.
 #
 # Usage:
 #   ./scripts/test_qemu_smp_minimal.sh                 # HAL-only: boots on two PEs
@@ -71,7 +67,7 @@ DEADLINE="${QEMU_TIMEOUT:-120}"
 BOOT_EXTRA=()
 LABEL="two PEs, HAL-only image, ${QEMU_BOARD_LABEL}, EL2 entry"
 if [[ "${LEAN_KERNEL}" -eq 1 ]]; then
-    UNTIL_FRAGMENT="[boot] FATAL:"
+    UNTIL_FRAGMENT="[smp] FATAL:"
     DEADLINE="${QEMU_TIMEOUT:-300}"
     BOOT_EXTRA=(-icount "shift=0,sleep=off")
     LABEL="two PEs, Lean-linked image, ${QEMU_BOARD_LABEL}, EL2 entry"
@@ -107,24 +103,30 @@ for number, line in enumerate(lines, 1):
         failures.append(f"line {number} reports a fatal condition: {line!r}")
     if re.match(r"\[smp\] core [23]:", line):
         failures.append(f"line {number} names a PE the machine does not have: {line!r}")
-require("[smp] core 1: ready, entering kernel")
 fatal = [line for line in lines if line.startswith("[boot] FATAL:")]
 if lean:
-    # The refusal, naming the count it found and the count the kernel declares.
-    require_prefix("[boot] FATAL: 2 PE(s) serving the kernel but the linked Lean kernel declares 4")
-    for core in (2, 3):
-        require(f"[boot]   PE {core}: IRQ-ready false, Lean-ready false")
-    if any(line.startswith("[boot] FATAL:") and "serving the kernel" not in line for line in lines):
-        failures.append(f"a fatal condition other than the topology refusal: {fatal!r}")
-    # The refusal halts the system before the boot core hands itself to the
-    # idle wait, so the boot core never dispatches; a serving secondary may
-    # dispatch its own idle thread while the boot core waits its window.
+    # The Lean kernel chose the board's four cores; the firmware refuses
+    # CPU_ON for the third, and the start loop halts there, naming it.
+    require_prefix("[smp] core 2 (cpu@0x")
+    if not any(line.startswith("[smp] core 2 (cpu@0x") and ": PSCI CPU_ON refused: " in line
+               for line in lines):
+        failures.append("no line reports core 2's CPU_ON refused")
+    require("[smp] FATAL: a core the kernel chose did not start; halting")
+    if fatal:
+        failures.append(f"a boot refusal beside the start refusal: {fatal!r}")
     for line in lines:
-        if line.startswith("[sched] core 0:"):
-            failures.append(f"the boot core dispatched before the refusal: {line!r}")
-        if re.match(r"\[sched\] core [23]:", line):
-            failures.append(f"a PE the machine does not have dispatched: {line!r}")
+        # The loop stops at the first refusal: the fourth core is never asked.
+        if line.startswith("[smp] core 3 ("):
+            failures.append(f"the start went on past the refusal: {line!r}")
+        # No core is released until every chosen core has started, so the
+        # core that did start never enters its per-core init, and nothing
+        # dispatches.
+        if line.startswith("[smp] core 1: entering per-core init"):
+            failures.append(f"a started core was released after the refusal: {line!r}")
+        if line.startswith("[sched] core "):
+            failures.append(f"a core dispatched in a halted boot: {line!r}")
 else:
+    require("[smp] core 1: ready, entering kernel")
     require("[boot] Phase 6: 1 secondary core(s) online (max requested: 4)")
     require("[boot] Boot complete")
     if fatal:

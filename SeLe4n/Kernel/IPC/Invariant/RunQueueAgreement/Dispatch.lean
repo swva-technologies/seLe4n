@@ -4,6 +4,7 @@ Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Scheduling
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SuspendHolders
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SuspendRings
 import SeLe4n.Kernel.ReschedulePendingArms.Dispatch
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyHolderCancel
 import SeLe4n.Kernel.IPC.Invariant.DeleteReachability
@@ -325,6 +326,174 @@ theorem irqHandlerSetNotification_runQueueEntryStage {ec : Concurrency.CoreId} {
   · exact (cspaceDeleteSlotZombie_runQueueEntryStage hD hRings).trans
       (cspaceCopyPerform_runQueueStage _ _ _ _).entry
 
+/-! ### The register operations (WS-SX SX74.1) -/
+
+/-- The optional suspend of a register operation. -/
+theorem suspendIf_runQueueEntryStage (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hNI : isIdleThreadId vtid.val = false)
+    (hRings : waitRingsConsistent st) :
+    SystemState.RunQueueEntryStage st (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact (RunQueueStage.refl _).entry
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_runQueueEntryStage hNI hRings hSus
+  · exact (RunQueueStage.refl _).entry
+
+/-- ...and keeps the wait rings. -/
+theorem suspendIf_waitRingsConsistent (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hInv : st.objects.invExt) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hNI : isIdleThreadId vtid.val = false)
+    (hRings : waitRingsConsistent st) :
+    waitRingsConsistent (Lifecycle.TcbRegisters.suspendIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact hRings
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_waitRingsConsistent hInv hRQ hD hNI hRings hSus
+  · exact hRings
+
+/-- ...and what the restart after it reads: the store's invariant, every
+context named by its holder and the wait rings. -/
+theorem suspendIf_restartFacts (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hInv : st.objects.invExt) (hRQ : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hNI : isIdleThreadId vtid.val = false)
+    (hH : holdersNameTheirContexts st) (hRings : waitRingsConsistent st) :
+    let s := Lifecycle.TcbRegisters.suspendIf b st vtid c
+    s.objects.invExt ∧ holdersNameTheirContexts s ∧ waitRingsConsistent s := by
+  have hI := ((suspendIf_runQueueEntryStage b (c := c) hNI hRings).1.links hInv hRQ).1
+  refine ⟨hI, ?_, suspendIf_waitRingsConsistent b hInv hRQ hD hNI hRings⟩
+  unfold Lifecycle.TcbRegisters.suspendIf
+  split
+  · cases hSus : Lifecycle.Suspend.suspendThreadOnCore st vtid c with
+    | error e => exact hH
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      exact suspendThreadOnCore_holdersNameTheirContexts hInv hH hSus
+  · exact hH
+
+/-- The optional restart of a register operation (seL4's `restart`). -/
+theorem restartIf_runQueueEntryStage (b : Bool) {st : SystemState} {vtid : SeLe4n.ValidThreadId}
+    {c : Concurrency.CoreId} (hNI : isIdleThreadId vtid.val = false)
+    (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st)
+    (hRings : waitRingsConsistent st) :
+    SystemState.RunQueueEntryStage st (Lifecycle.TcbRegisters.restartIf b st vtid c) := by
+  unfold Lifecycle.TcbRegisters.restartIf
+  split
+  · cases hRes : Lifecycle.Suspend.restartThreadOnCore st vtid c with
+    | error e => exact (RunQueueStage.refl _).entry
+    | ok pair =>
+      obtain ⟨stU, sgiU⟩ := pair
+      dsimp only
+      rcases Lifecycle.Suspend.restartThreadOnCore_cases hRes with
+        hRes | ⟨tcb, hT, hA, hB, hRes | ⟨rfl, -⟩⟩ | ⟨rfl, _⟩
+      · exact (retirePendingFaultForResume_runQueueStage st vtid.val).entry.trans
+          (resumeThreadOnCore_runQueueEntryStage
+            (hH.retirePendingFaultForResume vtid.val hInv) hRes)
+      · exact (restartCancel_runQueueEntryStage hNI hRings hT hA hB).trans
+          ((retirePendingFaultForResume_runQueueStage _ vtid.val).entry.trans
+            (resumeThreadOnCore_runQueueEntryStage
+              ((restartCancel_holdersNameTheirContexts hInv hH).retirePendingFaultForResume
+                vtid.val (Lifecycle.Suspend.restartCancel_preserves_objects_invExt _ _ _ hInv))
+              hRes))
+      · exact (restartCancel_runQueueEntryStage hNI hRings hT hA hB).trans
+          (retirePendingFaultForResume_runQueueStage _ vtid.val).entry
+      · exact (RunQueueStage.refl _).entry
+  · exact (RunQueueStage.refl _).entry
+
+/-- The running target's bank written: no object and no scheduler state. -/
+theorem writeRunningBank_runQueueStage (st : SystemState) (c : Concurrency.CoreId)
+    (tid : SeLe4n.ThreadId) (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
+    RunQueueStage st (Lifecycle.TcbRegisters.writeRunningBank st c tid f) := by
+  rcases Lifecycle.TcbRegisters.writeRunningBank_cases st c tid f with h | ⟨-, h⟩ <;> rw [h]
+  · exact .refl _
+  · exact .of_frame rfl rfl rfl
+
+/-- A thread's saved registers rewritten. -/
+theorem writeContext_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
+    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
+    RunQueueStage st (Lifecycle.TcbRegisters.writeContext st tid f) :=
+  RunQueueStage.updateTcb st tid (fun _ _ => rfl)
+
+/-- `ReadRegisters`'s reply: overflow words recorded in the caller's buffer and
+the caller's saved context rewritten. -/
+theorem readRegistersReply_runQueueStage (st : SystemState) (caller : SeLe4n.ThreadId)
+    (src : SeLe4n.RegisterFile) (n : Nat) :
+    RunQueueStage st (Lifecycle.TcbRegisters.readRegistersReply st caller src n) := by
+  rcases Lifecycle.TcbRegisters.readRegistersReply_cases_writes st caller src n with
+    h | ⟨t, g, -, h⟩
+  · rw [h]; exact RunQueueStage.refl _
+  · rw [h]
+    exact (recordPhysicalWrites_runQueueStage _ _).trans
+      (RunQueueStage.updateTcb _ caller (fun _ _ => rfl))
+
+/-- **The three register operations keep the run queues in agreement with the
+threads' links**: an optional suspend, the reply; the registers written, an
+optional restart; an optional suspend of the source, an optional restart of
+the target on the state the suspend leaves, the copy and the reschedule mark. -/
+theorem readRegistersOnCore_runQueueEntryStage {vtid : SeLe4n.ValidThreadId}
+    {args : ReadRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (hNI : isIdleThreadId vtid.val = false) (hRings : waitRingsConsistent st)
+    (h : Lifecycle.TcbRegisters.readRegistersOnCore vtid args c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  unfold Lifecycle.TcbRegisters.readRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  exact (suspendIf_runQueueEntryStage _ hNI hRings).trans
+    (readRegistersReply_runQueueStage _ _ _ _).entry
+
+theorem writeRegistersOnCore_runQueueEntryStage {vtid : SeLe4n.ValidThreadId}
+    {args : WriteRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (hNI : isIdleThreadId vtid.val = false) (hInv : st.objects.invExt)
+    (hH : holdersNameTheirContexts st) (hRings : waitRingsConsistent st)
+    (h : Lifecycle.TcbRegisters.writeRegistersOnCore vtid args c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  unfold Lifecycle.TcbRegisters.writeRegistersOnCore at h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  split at h; · cases h
+  cases h
+  refine (writeContext_runQueueStage _ _ _).entry.trans
+    (restartIf_runQueueEntryStage _ hNI
+      (SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv)
+      (hH.updateTcb _ _ hInv fun _ => rfl)
+      (waitRingsConsistent_updateTcb_keeping hInv hRings
+        fun _ => ⟨rfl, WaitRing.SameRingFields.refl _, rfl⟩))
+
+theorem copyRegistersOnCore_runQueueEntryStage {dest src : SeLe4n.ValidThreadId}
+    {args : CopyRegistersArgs} {c : Concurrency.CoreId} {st st' : SystemState}
+    (hNId : isIdleThreadId dest.val = false) (hNIs : isIdleThreadId src.val = false)
+    (hH : holdersNameTheirContexts st) (hRings : waitRingsConsistent st)
+    (hD : st.currentDequeuedUnique)
+    (h : Lifecycle.TcbRegisters.copyRegistersOnCore dest src args c st = .ok st') :
+    SystemState.RunQueueEntryStage st st' := by
+  unfold Lifecycle.TcbRegisters.copyRegistersOnCore at h
+  split at h; · cases h
+  split at h <;> try cases h
+  split at h; · cases h
+  cases h
+  refine runQueueEntryStage_trans_of_invExt
+    (suspendIf_runQueueEntryStage args.suspendSource (c := c) hNIs hRings) fun hInv hRQ => ?_
+  obtain ⟨hI1, hH1, hR1⟩ :=
+    suspendIf_restartFacts args.suspendSource (c := c) hInv hRQ hD hNIs hH hRings
+  refine (restartIf_runQueueEntryStage args.resumeTarget (c := c) hNId hI1 hH1 hR1).trans ?_
+  have key : ∀ (p : Prop) [Decidable p] (s : SystemState),
+      RunQueueStage s (if p then s.markReschedulePendingOnCore c else s) := by
+    intro p _ s
+    split
+    · exact RunQueueStage.markReschedulePendingOnCore _ _
+    · exact RunQueueStage.refl _
+  refine (RunQueueStage.trans ?_ (key _ _)).entry
+  exact (writeRunningBank_runQueueStage _ _ _ _).trans (writeContext_runQueueStage _ _ _)
+
 /-- The capability-only dispatch keeps the run queues in agreement with the
 threads' links on every arm but the yieldTo, which links its caller
 (`dispatchCapabilityOnly_runQueueEntryStageOn`). -/
@@ -332,7 +501,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) (hReady : st.retypeReady)
-    (hRings : waitRingsConsistent st)
+    (hRings : waitRingsConsistent st) (hD : st.currentDequeuedUnique)
     (hNY : decoded.operation ≠ .schedContextYieldTo)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
@@ -481,6 +650,32 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
           simp only [hC] at hStep
           cases hStep
           exact pageGetAddressOnCore_runQueueEntryStage hC
+    all_goals try cases hStep
+  case untypedDescribe =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hC : Lifecycle.ObjectQueries.untypedDescribeOnCore oid cap.freeIndexWord executingCore st with
+      | error e => simp only [hC] at hStep; cases hStep
+      | ok stC =>
+          simp only [hC] at hStep
+          cases hStep
+          exact untypedDescribeOnCore_runQueueEntryStage hC
+    all_goals try cases hStep
+  case cnodeSlotOccupied =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object oid =>
+      try dsimp only [] at hStep
+      cases hDec : decodeCSpaceDeleteArgs decoded with
+      | error e => simp only [hDec] at hStep; cases hStep
+      | ok args =>
+        simp only [hDec] at hStep
+        cases hC : Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore oid args.targetSlot executingCore st with
+        | error e => simp only [hC] at hStep; cases hStep
+        | ok stC =>
+            simp only [hC] at hStep
+            cases hStep
+            exact cnodeSlotOccupiedOnCore_runQueueEntryStage hC
     all_goals try cases hStep
   case schedContextConfigure =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
@@ -690,6 +885,49 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
                   (retirePendingFaultForResume_runQueueStage _ vtid.val).entry
               · exact ⟨SystemState.RunQueueLinkStage.refl _, fun _ _ _ d => d⟩
     all_goals try cases hStep
+  case tcbReadRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact readRegistersOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
+          hRings hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbWriteRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      rename_i vtid hVal
+      split at hStep
+      · rename_i hOp; cases hStep
+        exact writeRegistersOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVal)
+          hInv hH hRings hOp
+      · cases hStep
+    all_goals try cases hStep
+  case tcbCopyRegisters =>
+    cases hTgt : cap.target <;> simp only [hTgt] at hStep
+    case object objId =>
+      try dsimp only [] at hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep; · cases hStep
+      split at hStep
+      · cases hStep
+      · cases hStep
+      · rename_i dest src hVd hVs
+        split at hStep
+        · rename_i hOp; cases hStep
+          exact copyRegistersOnCore_runQueueEntryStage (validateThreadIdArg_ok_val_not_idle hVd)
+            (validateThreadIdArg_ok_val_not_idle hVs) hH hRings hD hOp
+        · cases hStep
+    all_goals try cases hStep
   case tcbSetPriority =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object objId =>
@@ -870,7 +1108,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hInv : st.objects.invExt) (hH : holdersNameTheirContexts st) (hReady : st.retypeReady)
-    (hRings : waitRingsConsistent st)
+    (hRings : waitRingsConsistent st) (hD : st.currentDequeuedUnique)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
     SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
@@ -895,7 +1133,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
               exact schedContextYieldToOnCore_runQueueEntryStage hC
     | _ => simp only [hTgt] at hStep; cases hStep
   · exact (dispatchCapabilityOnly_runQueueEntryStage decoded cap tid executingCore k st st' hInv hH
-      hReady hRings hNY hArm hStep).toOn _
+      hReady hRings hD hNY hArm hStep).toOn _
 
 /-- The yieldTo is a capability-only arm: the capability dispatch never falls
 through to the routed arms for it. -/
@@ -1488,7 +1726,7 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
   | some k =>
     rw [hC] at h
     exact dispatchCapabilityOnly_runQueueEntryStage decoded cap tid executingCore k st st'
-      P.objInv P.holders P.ready P.rings hNY hC (dispatchCapabilityOnlyChecked_ok hC h)
+      P.objInv P.holders P.ready P.rings P.dequeued hNY hC (dispatchCapabilityOnlyChecked_ok hC h)
   | none =>
   rw [hC] at h
   dsimp only at h
@@ -1660,7 +1898,7 @@ theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
     | some k =>
       rw [hC] at h
       exact dispatchCapabilityOnly_runQueueEntryStageOn decoded cap tid executingCore k st st'
-        P.objInv P.holders P.ready P.rings hC (dispatchCapabilityOnlyChecked_ok hC h)
+        P.objInv P.holders P.ready P.rings P.dequeued hC (dispatchCapabilityOnlyChecked_ok hC h)
     | none => exact absurd hC (dispatchCapabilityOnly_yieldTo_isSome hNY)
   · exact (dispatchWithCapChecked_runQueueEntryStage ctx decoded tid executingCore gate cap st st'
       P hNY h).toOn _

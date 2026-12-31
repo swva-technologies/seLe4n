@@ -97,9 +97,61 @@ pub const GICD_BASE: usize = crate::board::BOARD.gicd_base;
 /// to it by the fixture's `mmio gicc` line).
 pub const GICC_BASE: usize = crate::board::BOARD.gicc_base;
 
-/// Timer PPI interrupt ID (non-secure physical timer, INTID 30).
-/// Matches Lean `timerPpiId` and `timerInterruptId`.
-pub const TIMER_PPI_ID: u32 = 30;
+/// **WS-VZ VZ1.6: the timer's interrupt line at the level the kernel runs
+/// at** — the line the `cntp_*` names raise on this PE.  At EL1 they name the
+/// EL1 physical timer, INTID 30; at EL2 with `HCR_EL2.E2H` set they are
+/// redirected to the EL2 physical timer (CNTHP), INTID 26 (ARM ARM D11.2.4;
+/// the Arm Base System Architecture's PPI assignment).  The number has one
+/// owner, the Lean export `lean_timer_interrupt_line`
+/// (`Architecture.timerInterruptLineOfField`), which the kernel image calls;
+/// a build without Lean (the host tests, the HAL-only image) uses
+/// [`timer_interrupt_line_without_lean`], which the boot-table oracle holds
+/// equal to the export at every level (`scripts/test_boot_table_oracle.sh`).
+#[inline]
+#[must_use]
+pub fn timer_interrupt_line() -> u32 {
+    let field = crate::registers::read_current_el();
+    #[cfg(feature = "hw_target")]
+    {
+        extern "C" {
+            /// `Architecture.timerInterruptLineOfField`: the CurrentEL level
+            /// field in, the timer's INTID out.
+            ///
+            /// # Safety
+            ///
+            /// None beyond linking the Lean archive: the export takes and
+            /// returns words only, allocates nothing and reads no constant a
+            /// Lean initializer sets (`tests/BootTranslationAudit.lean`
+            /// refuses any), so it may be called before Lean's
+            /// initialization.
+            fn lean_timer_interrupt_line(field: u64) -> u64;
+        }
+        // SAFETY: a plain call into word arithmetic; see the declaration.
+        let line = unsafe { lean_timer_interrupt_line(field) };
+        #[allow(clippy::cast_possible_truncation)]
+        {
+            line as u32
+        }
+    }
+    #[cfg(not(feature = "hw_target"))]
+    {
+        timer_interrupt_line_without_lean(field)
+    }
+}
+
+/// [`timer_interrupt_line`] for a build without the Lean kernel, given the
+/// CurrentEL level field.  Not the owner: the boot-table oracle compares it
+/// with the Lean export at every level and fails on any difference.
+#[cfg(any(not(feature = "hw_target"), test, feature = "host_tools"))]
+#[inline]
+#[must_use]
+pub const fn timer_interrupt_line_without_lean(field: u64) -> u32 {
+    if field == 2 {
+        26
+    } else {
+        30
+    }
+}
 
 /// Spurious interrupt threshold — INTIDs >= 1020 are spurious.
 /// Matches Lean `spuriousInterruptId`.
@@ -512,6 +564,15 @@ fn check_interrupt_lines(base: usize) {
             crate::cpu::fatal_halt();
         }
     }
+}
+
+/// **The executing PE's own target bits**: the low byte of its banked
+/// `GICD_ITARGETSR0`, whose SGI fields read as the reading PE's CPU
+/// interface bit (GIC-400 TRM §4.3.12), or zero on a uniprocessor GIC.
+/// `smp::record_own_interface_or_halt` turns it into the interface number.
+#[must_use]
+pub fn read_own_targets() -> u8 {
+    (read_distributor_register(GICD_BASE, gicd::ITARGETSR_BASE) & 0xFF) as u8
 }
 
 /// AN8-D (RUST-M05): boot-time GICD_ITARGETSR readback self-check.
@@ -1311,9 +1372,13 @@ mod tests {
     }
 
     #[test]
-    fn timer_ppi_matches_lean() {
-        // InterruptDispatch.lean: timerInterruptId : InterruptId := ⟨30, ...⟩
-        assert_eq!(TIMER_PPI_ID, 30);
+    fn the_host_reads_the_el1_timer_line() {
+        // A host build reads CurrentEL as 0 and takes the EL1 line; the EL2
+        // line is the redirected CNTHP's.  The boot-table oracle holds these
+        // to the Lean export.
+        assert_eq!(timer_interrupt_line(), 30);
+        assert_eq!(timer_interrupt_line_without_lean(1), 30);
+        assert_eq!(timer_interrupt_line_without_lean(2), 26);
     }
 
     #[test]
@@ -1720,7 +1785,7 @@ mod tests {
             "0xFFFF_FFFF must enable every SGI INTID (bits 0..15 of bank 0)"
         );
         // Timer PPI = INTID 30 → bit 30 of bank 0 (PPIs occupy bits 16..31).
-        let timer_bit_in_bank0: u32 = 1 << TIMER_PPI_ID;
+        let timer_bit_in_bank0: u32 = 1 << timer_interrupt_line();
         assert_eq!(
             enable_all_mask & timer_bit_in_bank0,
             timer_bit_in_bank0,
@@ -1806,8 +1871,8 @@ mod tests {
         let clear_all_pending: u32 = 0xFFFF_FFFF;
         // Bit 30 (timer PPI) included → clears stale timer pending state.
         assert_eq!(
-            clear_all_pending & (1 << TIMER_PPI_ID),
-            1 << TIMER_PPI_ID,
+            clear_all_pending & (1 << timer_interrupt_line()),
+            1 << timer_interrupt_line(),
             "clear-pending mask covers timer PPI bit"
         );
         // SGI bits 0..15 included.

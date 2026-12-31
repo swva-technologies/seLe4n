@@ -14,7 +14,8 @@ import SeLe4n.Model.Object.Types
 # The context of the trap in flight
 
 The HAL hands every kernel entry the frame the executing core trapped with
-(`Platform.FFI.ffiTrapContext`).  It writes the frame's thirty-five words into
+(`Platform.FFI.ffiTrapContext`).  It writes the frame's thirty-five words, then seL4's `FaultIP` and
+`TPIDRRO_EL0` (thirty-seven in all), into
 the core's **persistent** object — one per core, outside the heap, never freed
 — and answers that object, so a trap allocates nothing to hand its context
 over (WS-CV CV3.1).
@@ -106,13 +107,21 @@ structure InFlightContext where
   pstate : UInt64
   /-- `TPIDR_EL0` (word 34). -/
   tpidr : UInt64
+  /-- seL4's `FaultIP` for an interrupt or an exception (word 35; WS-SX
+  SX74.1): the HAL writes `ELR_EL1` here, as seL4's `traps.S` does on every
+  entry but an `SVC`; the syscall entry's save rewinds it to the `SVC`
+  (`svcEntryContext`). -/
+  faultIp : UInt64
+  /-- `TPIDRRO_EL0` (word 36; WS-SX SX74.1), read by the HAL at entry: EL0
+  cannot write it, so it is the value the core's last restore installed. -/
+  tpidrro : UInt64
 
 namespace InFlightContext
 
 /-- **The words as a register file** — a new object, the specification of
 `snapshotInto`. -/
 noncomputable def snapshot (c : @& InFlightContext) : SeLe4n.RegisterFile :=
-  ⟨c.x0, c.x1, c.x2, c.x3, c.x4, c.x5, c.x6, c.x7, c.x8, c.x9, c.x10, c.x11, c.x12, c.x13, c.x14, c.x15, c.x16, c.x17, c.x18, c.x19, c.x20, c.x21, c.x22, c.x23, c.x24, c.x25, c.x26, c.x27, c.x28, c.x29, c.x30, c.sp, c.pc, c.pstate, c.tpidr⟩
+  ⟨c.x0, c.x1, c.x2, c.x3, c.x4, c.x5, c.x6, c.x7, c.x8, c.x9, c.x10, c.x11, c.x12, c.x13, c.x14, c.x15, c.x16, c.x17, c.x18, c.x19, c.x20, c.x21, c.x22, c.x23, c.x24, c.x25, c.x26, c.x27, c.x28, c.x29, c.x30, c.sp, c.pc, c.pstate, c.tpidr, c.faultIp, c.tpidrro⟩
 
 /-- **The words written into `rf`**: the file `snapshot` answers, built in
 `rf`'s object when `rf` is the only reference to it, so an exclusively owned
@@ -120,8 +129,8 @@ destination is written in place and nothing is allocated.  `rf`'s words are
 all replaced; the test on `x0` only keeps `rf`'s constructor live for the
 compiler to reuse (both branches are `snapshot`, `snapshotInto_eq`). -/
 def snapshotInto (c : @& InFlightContext) (rf : SeLe4n.RegisterFile) : SeLe4n.RegisterFile :=
-  if rf.x0 = c.x0 then { rf with x1 := c.x1, x2 := c.x2, x3 := c.x3, x4 := c.x4, x5 := c.x5, x6 := c.x6, x7 := c.x7, x8 := c.x8, x9 := c.x9, x10 := c.x10, x11 := c.x11, x12 := c.x12, x13 := c.x13, x14 := c.x14, x15 := c.x15, x16 := c.x16, x17 := c.x17, x18 := c.x18, x19 := c.x19, x20 := c.x20, x21 := c.x21, x22 := c.x22, x23 := c.x23, x24 := c.x24, x25 := c.x25, x26 := c.x26, x27 := c.x27, x28 := c.x28, x29 := c.x29, x30 := c.x30, sp := c.sp, pc := c.pc, pstate := c.pstate, tpidr := c.tpidr }
-  else { rf with x0 := c.x0, x1 := c.x1, x2 := c.x2, x3 := c.x3, x4 := c.x4, x5 := c.x5, x6 := c.x6, x7 := c.x7, x8 := c.x8, x9 := c.x9, x10 := c.x10, x11 := c.x11, x12 := c.x12, x13 := c.x13, x14 := c.x14, x15 := c.x15, x16 := c.x16, x17 := c.x17, x18 := c.x18, x19 := c.x19, x20 := c.x20, x21 := c.x21, x22 := c.x22, x23 := c.x23, x24 := c.x24, x25 := c.x25, x26 := c.x26, x27 := c.x27, x28 := c.x28, x29 := c.x29, x30 := c.x30, sp := c.sp, pc := c.pc, pstate := c.pstate, tpidr := c.tpidr }
+  if rf.x0 = c.x0 then { rf with x1 := c.x1, x2 := c.x2, x3 := c.x3, x4 := c.x4, x5 := c.x5, x6 := c.x6, x7 := c.x7, x8 := c.x8, x9 := c.x9, x10 := c.x10, x11 := c.x11, x12 := c.x12, x13 := c.x13, x14 := c.x14, x15 := c.x15, x16 := c.x16, x17 := c.x17, x18 := c.x18, x19 := c.x19, x20 := c.x20, x21 := c.x21, x22 := c.x22, x23 := c.x23, x24 := c.x24, x25 := c.x25, x26 := c.x26, x27 := c.x27, x28 := c.x28, x29 := c.x29, x30 := c.x30, sp := c.sp, pc := c.pc, pstate := c.pstate, tpidr := c.tpidr, faultIp := c.faultIp, tpidrro := c.tpidrro }
+  else { rf with x0 := c.x0, x1 := c.x1, x2 := c.x2, x3 := c.x3, x4 := c.x4, x5 := c.x5, x6 := c.x6, x7 := c.x7, x8 := c.x8, x9 := c.x9, x10 := c.x10, x11 := c.x11, x12 := c.x12, x13 := c.x13, x14 := c.x14, x15 := c.x15, x16 := c.x16, x17 := c.x17, x18 := c.x18, x19 := c.x19, x20 := c.x20, x21 := c.x21, x22 := c.x22, x23 := c.x23, x24 := c.x24, x25 := c.x25, x26 := c.x26, x27 := c.x27, x28 := c.x28, x29 := c.x29, x30 := c.x30, sp := c.sp, pc := c.pc, pstate := c.pstate, tpidr := c.tpidr, faultIp := c.faultIp, tpidrro := c.tpidrro }
 
 /-- `snapshotInto` is `snapshot`, whatever the destination held. -/
 theorem snapshotInto_eq (c : InFlightContext) (rf : SeLe4n.RegisterFile) :
@@ -146,7 +155,7 @@ theorem snapshotInto_word (c : InFlightContext) (rf : SeLe4n.RegisterFile) (i : 
 /-- The context holding a register file's words — the form a test or a probe
 builds an in-flight context from. -/
 noncomputable def ofRegisterFile (rf : SeLe4n.RegisterFile) : InFlightContext :=
-  ⟨rf.x0, rf.x1, rf.x2, rf.x3, rf.x4, rf.x5, rf.x6, rf.x7, rf.x8, rf.x9, rf.x10, rf.x11, rf.x12, rf.x13, rf.x14, rf.x15, rf.x16, rf.x17, rf.x18, rf.x19, rf.x20, rf.x21, rf.x22, rf.x23, rf.x24, rf.x25, rf.x26, rf.x27, rf.x28, rf.x29, rf.x30, rf.sp, rf.pc, rf.pstate, rf.tpidr⟩
+  ⟨rf.x0, rf.x1, rf.x2, rf.x3, rf.x4, rf.x5, rf.x6, rf.x7, rf.x8, rf.x9, rf.x10, rf.x11, rf.x12, rf.x13, rf.x14, rf.x15, rf.x16, rf.x17, rf.x18, rf.x19, rf.x20, rf.x21, rf.x22, rf.x23, rf.x24, rf.x25, rf.x26, rf.x27, rf.x28, rf.x29, rf.x30, rf.sp, rf.pc, rf.pstate, rf.tpidr, rf.faultIp, rf.tpidrro⟩
 
 /-- A context built from a file snapshots back to that file. -/
 @[simp] theorem snapshot_ofRegisterFile (rf : SeLe4n.RegisterFile) :

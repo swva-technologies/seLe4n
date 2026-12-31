@@ -488,34 +488,6 @@ theorem scheduleDomainOnCore {st st' : SystemState} {c : CoreId} (hInv : st.obje
     · cases h
       exact of_kept (chainObjectsKept.of_objects_eq rfl) (RecordsFrame.of_objects_eq hInv rfl rfl)
 
-/-- The per-core timer step: the clock, the tick, the domain accounting. -/
-theorem perCoreTimerTickStep (st : SystemState) (coreId : UInt64) (hInv : st.objects.invExt) :
-    LendersFrame st (_root_.SeLe4n.Kernel.perCoreTimerTickStep st coreId).1 := by
-  by_cases hc : coreId.toNat < Concurrency.numCores
-  · rw [perCoreTimerTickStep_valid_core st coreId hc]
-    have hClk : LendersFrame st (tickClockedState st ⟨coreId.toNat, hc⟩) :=
-      of_kept (chainObjectsKept.of_objects_eq (tickClockedState_objects _ _))
-        (RecordsFrame.of_objects_eq hInv (tickClockedState_objects _ _)
-          (by unfold tickClockedState; split <;> rfl) (by unfold tickClockedState; split <;> rfl))
-    exact (hClk.andThen fun h => timerTickOnCore _ _ h).andThen fun h =>
-      scheduleDomainOnCore h (scheduleDomainOnCore_eq_state _ _)
-  · rw [perCoreTimerTickStep_invalid_core st coreId hc]
-    exact refl hInv
-
 end LendersFrame
-
-/-- **The timer entry's committed state keeps the lenders' flow**: the trap-frame
-save, the tick, the residency settlement, the activation and the ledger drains.
-The only premise is the store's invariant at the state the entry runs from. -/
-theorem perCoreTimerTickEntryState_lendersStage (ctx : LabelingContext) (coreId : UInt64)
-    (frame : Option Architecture.InFlightContext) (st : SystemState) (hInv : st.objects.invExt) :
-    LendersStage ctx st (Architecture.clearIcacheMaintenance
-      (Architecture.clearPhysicalWrites (activateThreadAt (CoreDispatch.settleResidencyAt
-        ((timerTickBracket coreId).run
-          (Concurrency.saveCapturedTrapFrameAt st coreId frame)).2 coreId) coreId))) := by
-  have F1 := RecordsFrame.saveCapturedTrapFrameAt st coreId frame hInv
-  have L := LendersFrame.perCoreTimerTickStep _ coreId F1.invExt
-  exact ((LendersStage.of_kept (chainObjectsKept.saveCapturedTrapFrameAt st coreId frame hInv)).trans
-    L.stage).trans (LendersStage.entryTail _ coreId L.invExt)
 
 end SeLe4n.Kernel

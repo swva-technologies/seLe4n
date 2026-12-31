@@ -15,9 +15,18 @@
 /// - ESR_EL1 at offset 272 (AK5-F — read-only snapshot at exception entry)
 /// - FAR_EL1 at offset 280 (AK5-F — read-only snapshot at exception entry)
 /// - TPIDR_EL0 at offset 288 (v0.36.30 — the thread pointer)
-/// - one padding word at offset 296
+/// - seL4's `FaultIP` at offset 296 (WS-SX SX74.1 — the restart PC)
+/// - TPIDRRO_EL0 at offset 304 (WS-SX SX74.1)
+/// - one padding word at offset 312
 ///
-/// Total size: 38 × 8 = 304 bytes, 16-byte aligned.
+/// Total size: 40 × 8 = 320 bytes, 16-byte aligned.
+///
+/// **`FaultIP` is the kernel's word, as seL4's is** (`traps.S`): `save_context`
+/// writes `ELR_EL1` there, the restart PC of an interrupt or an exception, and
+/// [`handle_synchronous_exception`] rewinds it to the `SVC` itself for a
+/// syscall (seL4's `lel_syscall`, `ELR - 4`).  It is never written to a
+/// register.  `TPIDRRO_EL0`, which EL0 can read but not write, is saved and
+/// restored with the rest of the thread's context.
 ///
 /// **`TPIDR_EL0` is thread context.**  EL0 writes it with no trap, so until
 /// v0.36.30, when nothing saved or restored it, a thread could read the value
@@ -41,6 +50,7 @@
 /// register. A nested exception (e.g., SError during data-abort handling)
 /// would otherwise mutate the live ESR/FAR before the outer handler reads
 /// them, producing incorrect classification and fault-address reports.
+use crate::core_block::{CoreTable, PerCore};
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicPtr, AtomicU64, AtomicU8, Ordering};
 
@@ -63,16 +73,25 @@ pub struct TrapFrame {
     /// v0.36.30: the thread pointer `TPIDR_EL0`, saved at entry and restored
     /// at exit by `trap.S`; word 34 of a thread's context.
     pub tpidr_el0: u64,
+    /// WS-SX SX74.1: seL4's `FaultIP`, the restart PC — `ELR_EL1` written by
+    /// `trap.S:save_context`, rewound to the `SVC` by the synchronous handler
+    /// for a syscall; word 35 of a thread's context.  Never restored to a
+    /// register.
+    pub fault_ip: u64,
+    /// WS-SX SX74.1: the thread pointer `TPIDRRO_EL0`, saved at entry and
+    /// restored at exit by `trap.S`; word 36 of a thread's context.
+    pub tpidrro_el0: u64,
     /// Padding that keeps the frame a multiple of 16 bytes.  Never read.
     pub reserved: u64,
 }
 
 /// Size of TrapFrame in bytes (for assembly offset calculations).
-/// 304 bytes: AK5-F grew it 272 -> 288, v0.36.30 to 304 for `TPIDR_EL0`.
+/// 320 bytes: AK5-F grew it 272 -> 288, v0.36.30 to 304 for `TPIDR_EL0`,
+/// WS-SX SX74.1 to 320 for `FaultIP` and `TPIDRRO_EL0`.
 pub const TRAP_FRAME_SIZE: usize = core::mem::size_of::<TrapFrame>();
 
 // Compile-time layout assertions (AK5-F).
-const _: () = assert!(TRAP_FRAME_SIZE == 304);
+const _: () = assert!(TRAP_FRAME_SIZE == 320);
 const _: () = assert!(core::mem::align_of::<TrapFrame>() == 16);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, gprs) == 0);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, sp_el0) == 248);
@@ -81,22 +100,26 @@ const _: () = assert!(core::mem::offset_of!(TrapFrame, spsr_el1) == 264);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, esr_el1) == 272);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, far_el1) == 280);
 const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidr_el0) == 288);
+const _: () = assert!(core::mem::offset_of!(TrapFrame, fault_ip) == 296);
+const _: () = assert!(core::mem::offset_of!(TrapFrame, tpidrro_el0) == 304);
 
 /// **WS-BP BP7.3: the number of words a thread's context occupies in a trap
-/// frame** — `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`.  The
-/// Lean kernel receives all of them in one call ([`in_flight_context`],
-/// `SeLe4n.RegisterFile`, `trapFrameWordCount`).
-pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 35;
+/// frame** — `x0`–`x30`, `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`, then
+/// seL4's `FaultIP` and `TPIDRRO_EL0` (WS-SX SX74.1).  The Lean kernel
+/// receives all of them in one call ([`in_flight_context`],
+/// `SeLe4n.RegisterFile`, `contextWordCount`).
+pub const TRAP_FRAME_CONTEXT_WORDS: u32 = 37;
 // The Lean `SeLe4n.RegisterFile` has exactly this many `UInt64` fields
-// (`trapFrameWordCount`); the compiler checks the pin, no scanner does.
-const _: () = assert!(TRAP_FRAME_CONTEXT_WORDS == 35);
+// (`contextWordCount`); the compiler checks the pin, no scanner does.
+const _: () = assert!(TRAP_FRAME_CONTEXT_WORDS == 37);
 
 /// A thread's context as it crosses the Lean boundary: the
 /// [`TRAP_FRAME_CONTEXT_WORDS`] words in layout order.
 pub type TrapContextWords = [u64; TRAP_FRAME_CONTEXT_WORDS as usize];
 
 /// **WS-BP BP7.3**: a thread's context in `frame`, in layout order — word `i`
-/// is `x<i>` for `i < 31`, then `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`.
+/// is `x<i>` for `i < 31`, then `SP_EL0`, `ELR_EL1`, `SPSR_EL1`, `TPIDR_EL0`,
+/// `FaultIP` and `TPIDRRO_EL0`.
 /// `ESR_EL1` and `FAR_EL1` are the trap's, not the thread's, and are not part
 /// of it.
 #[must_use]
@@ -107,7 +130,49 @@ pub fn trap_frame_context(frame: &TrapFrame) -> TrapContextWords {
     words[32] = frame.elr_el1;
     words[33] = frame.spsr_el1;
     words[34] = frame.tpidr_el0;
+    words[35] = frame.fault_ip;
+    words[36] = frame.tpidrro_el0;
     words
+}
+
+/// **A core's trap state**, a field of its block.
+pub struct CoreState {
+    /// The frame the core's handler has published, or null.
+    in_flight: AtomicPtr<TrapFrame>,
+    /// The core's in-flight context objects.
+    in_flight_objects: ContextObjects,
+    /// The core's context objects while another core has stalled it.
+    stalled_objects: ContextObjects,
+    /// The context a restore stages and then commits.
+    staging: StagedContext,
+    /// Whether a restore replaced the frame since the handler began.
+    restored: AtomicBool,
+    /// Whether the core has handed itself to the idle wait.
+    idle_handoff: AtomicBool,
+    /// The core's first idle dispatch: none, committed, reported.
+    first_idle: AtomicU8,
+}
+
+impl CoreState {
+    /// Nothing published, staged or restored.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            in_flight: AtomicPtr::new(core::ptr::null_mut()),
+            in_flight_objects: ContextObjects::new(),
+            stalled_objects: ContextObjects::new(),
+            staging: [const { AtomicU64::new(0) }; TRAP_FRAME_CONTEXT_WORDS as usize],
+            restored: AtomicBool::new(false),
+            idle_handoff: AtomicBool::new(false),
+            first_idle: AtomicU8::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 /// **WS-BP BP7.3: the trap frame each PE is handling**, published for the Lean
@@ -115,18 +180,20 @@ pub fn trap_frame_context(frame: &TrapFrame) -> TrapContextWords {
 /// core `c` — on entry to a handler, and restored when it returns — and read
 /// only by core `c`'s own Lean entry inside the same handler, so the accesses
 /// to a slot are same-core program-ordered and `Relaxed` suffices.
-pub type InFlightSlots = [AtomicPtr<TrapFrame>; crate::svc_dispatch::RETURN_FRAME_CORES];
+pub type InFlightSlots = [AtomicPtr<TrapFrame>; crate::core_block::FIXED_CORES];
 
 /// The slots every handler publishes into.
-static IN_FLIGHT_FRAMES: InFlightSlots =
-    [const { AtomicPtr::new(core::ptr::null_mut()) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+static IN_FLIGHT_FRAMES: PerCore<AtomicPtr<TrapFrame>> = PerCore::new(|b| &b.trap.in_flight);
 
 /// **WS-BP BP7.3**: a PE's in-flight frame, published for the duration of a
 /// handler and withdrawn when the guard drops — so a Lean entry never reads a
 /// frame whose stack slot has been popped.  A nested handler restores the frame
 /// it displaced.
-pub struct InFlightFrame<'s> {
-    slots: &'s InFlightSlots,
+pub struct InFlightFrame<
+    's,
+    S: CoreTable<AtomicPtr<TrapFrame>> + ?Sized + 's = PerCore<AtomicPtr<TrapFrame>>,
+> {
+    slots: &'s S,
     core: usize,
     previous: *mut TrapFrame,
 }
@@ -145,14 +212,20 @@ impl InFlightFrame<'static> {
     }
 }
 
-impl<'s> InFlightFrame<'s> {
+impl<'s, S: CoreTable<AtomicPtr<TrapFrame>> + ?Sized> InFlightFrame<'s, S> {
     /// Publish `frame` in `slots[core]` (the testable form).
-    pub fn publish_in(slots: &'s InFlightSlots, core: usize, frame: &mut TrapFrame) -> Self {
+    pub fn publish_in(slots: &'s S, core: usize, frame: &mut TrapFrame) -> Self {
         assert!(
             core < slots.len(),
             "InFlightFrame::publish: core {core} out of range"
         );
-        let previous = slots[core].swap(frame as *mut TrapFrame, Ordering::Relaxed);
+        // `Release`: a core that stalls this one reads the slot from another
+        // core (`in_flight_published_in`), and must see the frame and its
+        // kind (`remote_stall::note_frame_kind`) stored before it.
+        let Some(slot) = slots.get(core) else {
+            unreachable!("checked above")
+        };
+        let previous = slot.swap(frame as *mut TrapFrame, Ordering::Release);
         InFlightFrame {
             slots,
             core,
@@ -161,26 +234,46 @@ impl<'s> InFlightFrame<'s> {
     }
 }
 
-impl Drop for InFlightFrame<'_> {
+impl<S: CoreTable<AtomicPtr<TrapFrame>> + ?Sized> Drop for InFlightFrame<'_, S> {
     fn drop(&mut self) {
-        self.slots[self.core].store(self.previous, Ordering::Relaxed);
+        if let Some(slot) = self.slots.get(self.core) {
+            slot.store(self.previous, Ordering::Relaxed);
+        }
     }
+}
+
+/// **WS-SX SX74.1**: whether core `core` has a frame published in `slots`,
+/// read by a core that stalled it (`remote_stall::stall_and_capture_in`);
+/// `Acquire` pairs with the publication's `Release`.
+#[must_use]
+pub fn in_flight_published_in(
+    slots: &(impl CoreTable<AtomicPtr<TrapFrame>> + ?Sized),
+    core: usize,
+) -> bool {
+    slots
+        .get(core)
+        .is_some_and(|slot| !slot.load(Ordering::Acquire).is_null())
 }
 
 /// **WS-BP BP7.3**: the context of the frame published in `slots[core]`, or
 /// `None` when none is (the testable form).
 #[must_use]
-pub fn in_flight_context_in(slots: &InFlightSlots, core: usize) -> Option<TrapContextWords> {
-    let ptr = slots.get(core)?.load(Ordering::Relaxed);
+pub fn in_flight_context_in(
+    slots: &(impl CoreTable<AtomicPtr<TrapFrame>> + ?Sized),
+    core: usize,
+) -> Option<TrapContextWords> {
+    let ptr = slots.get(core)?.load(Ordering::Acquire);
     if ptr.is_null() {
         return None;
     }
-    // SAFETY: a non-null slot holds the frame a handler on this PE published
-    // through `InFlightFrame::publish_in` and has not yet withdrawn: the guard
-    // lives in that handler's frame, below this call on the same stack, so the
-    // `TrapFrame` it names is live, and the handler is suspended in the call
-    // that reached here, so nothing writes it across this read.  Only core
-    // `core` writes slot `core`.
+    // SAFETY: a non-null slot holds the frame a handler on core `core`
+    // published through `InFlightFrame::publish_in` and has not yet withdrawn:
+    // the guard lives in that handler's frame, so the `TrapFrame` it names is
+    // live.  Either this is core `core` itself, whose handler is suspended in
+    // the call that reached here, or (WS-SX SX74.1) a core that stalled
+    // `core` and holds the kernel-entry lock, on which `core` waits with the
+    // guard alive; either way nothing writes the frame across this read.  Only
+    // core `core` writes slot `core`.
     let frame = unsafe { &*ptr };
     Some(trap_frame_context(frame))
 }
@@ -209,7 +302,7 @@ struct InFlightSomeCell {
 /// (`lean.h` 4.28): `m_rc = 0`, so `lean_inc` and `lean_dec` leave them alone
 /// and `lean_is_exclusive` is false, so compiled Lean never frees them or
 /// writes into them in place; and `m_cs_sz` the object's byte size, which a
-/// non-heap object carries there because no allocator page records it — 288
+/// non-heap object carries there because no allocator page records it — 304
 /// for the context, 16 for the `some`.
 ///
 /// Core `c`'s objects are written only by core `c`, in `publish`, which its
@@ -219,81 +312,94 @@ struct InFlightSomeCell {
 /// kernel-entry lock is not reentrant — so the object is never rewritten while
 /// an entry reads it.  Nothing reads it after its entry returns: the Lean type
 /// keeps it out of the kernel state, whose save copies its words.
-pub struct InFlightContextObjects {
-    contexts: [UnsafeCell<InFlightContextCell>; crate::svc_dispatch::RETURN_FRAME_CORES],
-    somes: [UnsafeCell<InFlightSomeCell>; crate::svc_dispatch::RETURN_FRAME_CORES],
+pub struct ContextObjects {
+    context: UnsafeCell<InFlightContextCell>,
+    some: UnsafeCell<InFlightSomeCell>,
 }
 
-// SAFETY: core `c`'s cells are written and read only by core `c`, inside its
-// own non-nesting kernel entries (the type's documentation); no two cores
-// touch one cell.
-unsafe impl Sync for InFlightContextObjects {}
+// SAFETY: a core's pair is written only by the one core the cell belongs to
+// (or, for a stalled core's pair, by the core holding the kernel-entry lock
+// that stalled it), never by two cores at once; see `ContextObjectTable::publish`.
+unsafe impl Sync for ContextObjects {}
 
-/// The byte size of a core's context object.
+/// A fixed table of context-object pairs, one per core, the shape the tests
+/// hand the testable forms in place of the block fields.
+pub type InFlightContextObjects = [ContextObjects; crate::core_block::FIXED_CORES];
+
+/// The bytes of one context object, as Lean's header records them.
 pub const IN_FLIGHT_CONTEXT_OBJECT_BYTES: usize = core::mem::size_of::<InFlightContextCell>();
-const _: () = assert!(IN_FLIGHT_CONTEXT_OBJECT_BYTES == 288);
-/// The byte size of a core's `some` object.
+const _: () = assert!(IN_FLIGHT_CONTEXT_OBJECT_BYTES == 304);
+/// The bytes of one `Option.some` object, as Lean's header records them.
 pub const IN_FLIGHT_SOME_OBJECT_BYTES: usize = core::mem::size_of::<InFlightSomeCell>();
 const _: () = assert!(IN_FLIGHT_SOME_OBJECT_BYTES == 16);
 
-impl InFlightContextObjects {
-    /// Every core's objects, headers set, words zero.
+impl ContextObjects {
+    /// A pair whose headers are Lean's and whose words are zero.
     #[must_use]
     pub const fn new() -> Self {
-        InFlightContextObjects {
-            contexts: [const {
-                UnsafeCell::new(InFlightContextCell {
-                    header: crate::lean_runtime::LeanObject {
-                        rc: 0,
-                        cs_sz: IN_FLIGHT_CONTEXT_OBJECT_BYTES as u16,
-                        other: 0,
-                        tag: 0,
-                    },
-                    words: [0; TRAP_FRAME_CONTEXT_WORDS as usize],
-                })
-            }; crate::svc_dispatch::RETURN_FRAME_CORES],
-            somes: [const {
-                UnsafeCell::new(InFlightSomeCell {
-                    header: crate::lean_runtime::LeanObject {
-                        rc: 0,
-                        cs_sz: IN_FLIGHT_SOME_OBJECT_BYTES as u16,
-                        other: 1,
-                        tag: 1,
-                    },
-                    context: core::ptr::null_mut(),
-                })
-            }; crate::svc_dispatch::RETURN_FRAME_CORES],
+        ContextObjects {
+            context: UnsafeCell::new(InFlightContextCell {
+                header: crate::lean_runtime::LeanObject {
+                    rc: 0,
+                    cs_sz: IN_FLIGHT_CONTEXT_OBJECT_BYTES as u16,
+                    other: 0,
+                    tag: 0,
+                },
+                words: [0; TRAP_FRAME_CONTEXT_WORDS as usize],
+            }),
+            some: UnsafeCell::new(InFlightSomeCell {
+                header: crate::lean_runtime::LeanObject {
+                    rc: 0,
+                    cs_sz: IN_FLIGHT_SOME_OBJECT_BYTES as u16,
+                    other: 1,
+                    tag: 1,
+                },
+                context: core::ptr::null_mut(),
+            }),
         }
     }
+}
 
-    /// Core `core`'s context object, or `None` past the last core.
+impl Default for ContextObjects {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// A fixed table of fresh pairs.
+#[cfg(test)]
+#[must_use]
+pub(crate) fn fresh_context_objects() -> InFlightContextObjects {
+    [const { ContextObjects::new() }; crate::core_block::FIXED_CORES]
+}
+
+/// **The per-core context objects as a table**: what the FFI entries read
+/// a core's in-flight or stalled context through.
+pub trait ContextObjectTable: CoreTable<ContextObjects> {
+    /// Core `core`'s context object, for a test that reads it back.
     #[cfg(test)]
     #[must_use]
-    pub(crate) fn context_object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
-        Some(self.contexts.get(core)?.get().cast())
+    fn context_object(&self, core: usize) -> Option<crate::lean_runtime::Obj> {
+        Some(self.get(core)?.context.get().cast())
     }
 
-    /// Write `words` into core `core`'s context object and answer the core's
-    /// `some` around it — a Lean `Option InFlightContext` — or `None` past the
-    /// last core.  Allocates nothing.
+    /// Write `words` into core `core`'s context object and answer its
+    /// `Option.some`, or `None` past the cores.
     ///
     /// # Safety
     ///
-    /// The caller is core `core`'s own kernel entry (or a test that is the
-    /// only user of `self`), and nothing reads or writes core `core`'s objects
-    /// for the duration of the call: two concurrent calls for one core would
-    /// race on its cells.  The trap path meets this because an entry runs
-    /// only on its own core, with IRQs masked, and does not nest.
-    pub unsafe fn publish(
+    /// The caller is the one core that writes `core`'s pair (see the `Sync`
+    /// impl), and no Lean value built from an earlier publish of the pair is
+    /// still live.
+    unsafe fn publish(
         &self,
         core: usize,
         words: &TrapContextWords,
     ) -> Option<crate::lean_runtime::Obj> {
-        let context = self.contexts.get(core)?.get();
-        let some = self.somes.get(core)?.get();
-        // SAFETY: the caller is the only user of core `core`'s cells for the
-        // call (this function's contract); the pointers come from `self`'s
-        // live cells.
+        let pair = self.get(core)?;
+        let context = pair.context.get();
+        let some = pair.some.get();
+        // SAFETY: the caller's contract: only this core writes the pair.
         unsafe {
             (*context).words = *words;
             (*some).context = context.cast();
@@ -302,25 +408,33 @@ impl InFlightContextObjects {
     }
 }
 
-impl Default for InFlightContextObjects {
-    fn default() -> Self {
-        Self::new()
-    }
-}
+impl<T: CoreTable<ContextObjects> + ?Sized> ContextObjectTable for T {}
 
-/// Every core's in-flight context objects.
-static IN_FLIGHT_CONTEXT_OBJECTS: InFlightContextObjects = InFlightContextObjects::new();
+static IN_FLIGHT_CONTEXT_OBJECTS: PerCore<ContextObjects> =
+    PerCore::new(|b| &b.trap.in_flight_objects);
+
+/// **WS-SX SX74.1**: a context object per stalled core, for
+/// `ffi::ffi_stalled_context`.  Core `d`'s cells are written only by the core
+/// that stalled `d` and holds the kernel-entry lock, inside that hold, so no
+/// two cores touch one cell at once; `d`'s own objects are left to `d`.
+static STALLED_CONTEXT_OBJECTS: PerCore<ContextObjects> = PerCore::new(|b| &b.trap.stalled_objects);
+
+/// The stalled cores' context objects, for `ffi::ffi_stalled_context`.
+#[must_use]
+pub fn stalled_context_objects() -> &'static PerCore<ContextObjects> {
+    &STALLED_CONTEXT_OBJECTS
+}
 
 /// The per-core in-flight context objects, for `ffi::ffi_trap_context`.
 #[must_use]
-pub fn in_flight_context_objects() -> &'static InFlightContextObjects {
+pub fn in_flight_context_objects() -> &'static PerCore<ContextObjects> {
     &IN_FLIGHT_CONTEXT_OBJECTS
 }
 
 /// The slots every handler publishes into, for the FFI entry that reads the
 /// executing PE's own (`ffi::ffi_trap_context`).
 #[must_use]
-pub fn in_flight_frames() -> &'static InFlightSlots {
+pub fn in_flight_frames() -> &'static PerCore<AtomicPtr<TrapFrame>> {
     &IN_FLIGHT_FRAMES
 }
 
@@ -329,19 +443,22 @@ pub fn in_flight_frames() -> &'static InFlightSlots {
 /// [`trap_frame_context`], then committed into the in-flight frame
 /// by [`restore_commit_in`].  Slot `c` is written and read only by core `c`,
 /// inside one handler, so `Relaxed` suffices.
-pub type RestoreStaging =
-    [[AtomicU64; TRAP_FRAME_CONTEXT_WORDS as usize]; crate::svc_dispatch::RETURN_FRAME_CORES];
+pub type RestoreStaging = [StagedContext; crate::core_block::FIXED_CORES];
+
+/// One core's staged context: the words a restore commits.
+pub type StagedContext = [AtomicU64; TRAP_FRAME_CONTEXT_WORDS as usize];
 
 /// **WS-BP BP7.4**: per core, whether the frame the handler will `eret`
 /// through has been replaced by a restore since the handler began.
-pub type RestoredFlags = [AtomicBool; crate::svc_dispatch::RETURN_FRAME_CORES];
+pub type RestoredFlags = [AtomicBool; crate::core_block::FIXED_CORES];
 
-static RESTORE_STAGING: RestoreStaging =
-    [const { [const { AtomicU64::new(0) }; TRAP_FRAME_CONTEXT_WORDS as usize] };
-        crate::svc_dispatch::RETURN_FRAME_CORES];
+static RESTORE_STAGING: PerCore<StagedContext> = PerCore::new(|b| &b.trap.staging);
 
-static RESTORED: RestoredFlags =
-    [const { AtomicBool::new(false) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+static RESTORED: PerCore<AtomicBool> = PerCore::new(|b| &b.trap.restored);
+
+/// The `ESR_EL1.EC` of an `SVC` from AArch64 (Arm ARM D24.2.40), which
+/// marks a frame taken by a syscall (`remote_stall::FRAME_KIND_SYSCALL`).
+pub const ESR_EC_SVC64: u64 = 0x15;
 
 /// **WS-BP BP7.4**: restore kind `0` — resume a user thread from the staged
 /// context.
@@ -367,12 +484,19 @@ pub const fn sanitise_user_spsr(value: u64) -> u64 {
     value & 0xF000_0000
 }
 
-/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — EL1h (`M = 0b0101`),
-/// DAIF clear, so the idle loop takes the interrupt that ends it.
-pub const IDLE_SPSR: u64 = 0x5;
+/// **WS-BP BP7.4**: `SPSR_EL1` for the idle resume — the kernel's own level
+/// with its own stack pointer (EL1h, `M = 0b0101`, or EL2h, `M = 0b1001`,
+/// when the kernel runs at EL2 as the host — WS-VZ VZ1.4), DAIF clear, so
+/// the idle loop takes the interrupt that ends it.
+#[inline(always)]
+#[must_use]
+pub fn idle_spsr() -> u64 {
+    crate::registers::kernel_handler_mode()
+}
 
 /// **WS-BP BP7.4: the core's wait when no thread is runnable.**  Entered by
-/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at EL1h with IRQs
+/// `eret` from a restore of kind [`RESTORE_KIND_IDLE`], at the kernel's level
+/// ([`idle_spsr`]) with IRQs
 /// unmasked, and by a core's own bring-up through [`enter_idle_wait`]; it keeps
 /// no state, so a later restore may replace its frame outright.
 pub extern "C" fn kernel_idle_loop() -> ! {
@@ -406,10 +530,9 @@ pub extern "C" fn kernel_idle_loop() -> ! {
 /// EL1-origin frame), and the core's first tick after its handoff restores the
 /// same target.  Each flag is written by its own core and read by that core's
 /// own handlers, so program order and the exception entry order it.
-pub type IdleHandoffFlags = [AtomicBool; crate::svc_dispatch::RETURN_FRAME_CORES];
+pub type IdleHandoffFlags = [AtomicBool; crate::core_block::FIXED_CORES];
 
-static IDLE_HANDOFF: IdleHandoffFlags =
-    [const { AtomicBool::new(false) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+static IDLE_HANDOFF: PerCore<AtomicBool> = PerCore::new(|b| &b.trap.idle_handoff);
 
 /// **WS-BP BP8.1: each core's first idle dispatch, and whether it has been
 /// reported.**  `0` none yet, `1` committed and not yet reported, `2`
@@ -423,14 +546,13 @@ static IDLE_HANDOFF: IdleHandoffFlags =
 /// the report the interrupted frame is the idle loop or a thread (a restore
 /// replaced it, so the core had handed off), neither of which holds the
 /// console lock.
-pub type FirstIdleFlags = [AtomicU8; crate::svc_dispatch::RETURN_FRAME_CORES];
+pub type FirstIdleFlags = [AtomicU8; crate::core_block::FIXED_CORES];
 
-static FIRST_IDLE: FirstIdleFlags =
-    [const { AtomicU8::new(0) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+static FIRST_IDLE: PerCore<AtomicU8> = PerCore::new(|b| &b.trap.first_idle);
 
 /// **WS-BP BP8.1**: record that `core`'s frame was replaced by an idle resume
 /// (the testable form); only the first one counts.
-pub fn note_idle_dispatch_in(flags: &FirstIdleFlags, core: usize) {
+pub fn note_idle_dispatch_in(flags: &(impl CoreTable<AtomicU8> + ?Sized), core: usize) {
     if let Some(flag) = flags.get(core) {
         let _ = flag.compare_exchange(0, 1, Ordering::Relaxed, Ordering::Relaxed);
     }
@@ -439,7 +561,7 @@ pub fn note_idle_dispatch_in(flags: &FirstIdleFlags, core: usize) {
 /// **WS-BP BP8.1**: take `core`'s first-idle report (the testable form):
 /// `true` exactly once, after an idle resume was noted.
 #[must_use]
-pub fn take_first_idle_report_in(flags: &FirstIdleFlags, core: usize) -> bool {
+pub fn take_first_idle_report_in(flags: &(impl CoreTable<AtomicU8> + ?Sized), core: usize) -> bool {
     flags.get(core).is_some_and(|flag| {
         flag.compare_exchange(1, 2, Ordering::Relaxed, Ordering::Relaxed)
             .is_ok()
@@ -458,7 +580,7 @@ pub fn report_first_idle_dispatch() {
 /// **WS-BP BP8.1: hand the executing core to the idle wait** (the testable
 /// form): set `core`'s handoff flag, after which a restore may replace an
 /// EL1-origin frame on it.
-pub fn hand_off_to_idle_in(handoff: &IdleHandoffFlags, core: usize) {
+pub fn hand_off_to_idle_in(handoff: &(impl CoreTable<AtomicBool> + ?Sized), core: usize) {
     if let Some(flag) = handoff.get(core) {
         flag.store(true, Ordering::Relaxed);
     }
@@ -485,7 +607,7 @@ pub enum RestoreRefusal {
 
 /// **WS-BP BP7.4**: stage `core`'s whole resume context (the testable form).
 pub fn restore_stage_context_in(
-    staging: &RestoreStaging,
+    staging: &(impl CoreTable<StagedContext> + ?Sized),
     core: usize,
     context: &TrapContextWords,
 ) -> Result<(), RestoreRefusal> {
@@ -518,10 +640,10 @@ pub struct IdleResume {
 /// `ELR_EL1` at `idle.pc`.
 /// The syndrome words are the trap's and are left alone.
 pub fn restore_commit_in(
-    slots: &InFlightSlots,
-    staging: &RestoreStaging,
-    restored: &RestoredFlags,
-    handoff: &IdleHandoffFlags,
+    slots: &(impl CoreTable<AtomicPtr<TrapFrame>> + ?Sized),
+    staging: &(impl CoreTable<StagedContext> + ?Sized),
+    restored: &(impl CoreTable<AtomicBool> + ?Sized),
+    handoff: &(impl CoreTable<AtomicBool> + ?Sized),
     core: usize,
     kind: u32,
     idle: IdleResume,
@@ -558,17 +680,25 @@ pub fn restore_commit_in(
         frame.elr_el1 = word(32);
         frame.spsr_el1 = sanitise_user_spsr(word(33));
         frame.tpidr_el0 = word(34);
+        // WS-SX SX74.1: the restored thread's restart PC, so an entry that
+        // runs on this frame before it returns (the exit gate's refusal)
+        // saves the thread's own, and its `TPIDRRO_EL0`.
+        frame.fault_ip = word(35);
+        frame.tpidrro_el0 = word(36);
     } else {
         frame.gprs = [0; 31];
-        // PR #904 (`v0.36.41`): the idle loop runs at EL1, where every PE
+        // PR #904 (`v0.36.41`): the idle loop runs at the kernel's level (EL1h,
+        // or EL2h with the host extensions: `idle_spsr`), where every PE
         // holds SP_EL0 at its fault stack's top (`vectors.S` 0x200 switches to
         // it), so the idle frame carries that value rather than a thread's.
         frame.sp_el0 = idle.sp_el0;
         frame.elr_el1 = idle.pc;
-        frame.spsr_el1 = IDLE_SPSR;
+        frame.spsr_el1 = idle_spsr();
         // The idle loop reads no thread pointer; clearing it leaves no thread's
         // value in the core while it waits.
         frame.tpidr_el0 = 0;
+        frame.fault_ip = idle.pc;
+        frame.tpidrro_el0 = 0;
     }
     flag.store(true, Ordering::Relaxed);
     Ok(true)
@@ -576,30 +706,19 @@ pub fn restore_commit_in(
 
 /// **PR #904 (`v0.36.41`)**: the top of `core`'s fault stack,
 /// `__fault_stacks_bottom + (core + 1) * FAULT_STACK_SIZE` — the value SP_EL0
-/// holds while the PE runs at EL1 (`boot.S`, `trap.S`'s `set_fault_stack`),
-/// so an idle frame, which resumes at EL1, carries it.  The host has no link
+/// holds while the PE runs at the kernel's level (`boot.S`, `trap.S`'s
+/// `set_fault_stack`), so an idle frame, which resumes there, carries it.  The host has no link
 /// script and answers `0`.
 #[must_use]
 pub fn fault_stack_top(core: usize) -> u64 {
-    #[cfg(target_arch = "aarch64")]
-    {
-        extern "C" {
-            static __fault_stacks_bottom: u8;
-        }
-        (&raw const __fault_stacks_bottom as u64) + (core as u64 + 1) * crate::mmu::FAULT_STACK_SIZE
-    }
-    #[cfg(not(target_arch = "aarch64"))]
-    {
-        let _ = core;
-        0
-    }
+    crate::core_block::block(core).map_or(0, |block| block.per_cpu.entry_words().2)
 }
 
 /// **WS-BP BP7.4**: take (and clear) `core`'s restored flag — whether the
 /// frame the handler is about to `eret` through was replaced by a restore
 /// (the testable form).
 #[must_use]
-pub fn take_restored_in(restored: &RestoredFlags, core: usize) -> bool {
+pub fn take_restored_in(restored: &(impl CoreTable<AtomicBool> + ?Sized), core: usize) -> bool {
     restored
         .get(core)
         .is_some_and(|flag| flag.swap(false, Ordering::Relaxed))
@@ -608,7 +727,7 @@ pub fn take_restored_in(restored: &RestoredFlags, core: usize) -> bool {
 /// The per-core staging buffers, for the FFI entry that stages the executing
 /// PE's own (`ffi::ffi_restore_stage_context`).
 #[must_use]
-pub fn restore_staging() -> &'static RestoreStaging {
+pub fn restore_staging() -> &'static PerCore<StagedContext> {
     &RESTORE_STAGING
 }
 
@@ -646,6 +765,9 @@ pub fn restore_commit(
         },
     )?;
     if replaced {
+        // WS-SX SX74.1: the frame now holds the resumed thread's saved context
+        // (`remote_stall::FRAME_KIND_RESTORED`).
+        crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_RESTORED);
         crate::user_translation::install_translation(translation);
         crate::fp_context::set_trap_for_resume(kind == RESTORE_KIND_USER_FP_LIVE);
         if kind == RESTORE_KIND_IDLE {
@@ -1356,13 +1478,32 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
 /// would otherwise mutate the live ESR/FAR before we inspected them.
 #[no_mangle]
 pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
-    // The remote-core stall: this core is no longer at user, before anything
-    // here can block (`remote_stall`).
-    crate::remote_stall::note_kernel_entry();
     let esr = frame.esr_el1;
+    let from_svc = (esr >> 26) & 0x3f == ESR_EC_SVC64;
+    // WS-SX SX74.1: seL4's `FaultIP` for a syscall is the `SVC` itself
+    // (`traps.S`'s `lel_syscall`, `ELR - 4`); `save_context` wrote `ELR`, the
+    // restart PC of every other entry.  Rewound before the frame is published
+    // and before this core leaves user: from then on a core that stalls this
+    // one may read the frame (`remote_stall::stall_and_capture_in`) and save
+    // its `fault_ip` as the thread's restart PC, which must reissue the call.
+    if from_svc {
+        frame.fault_ip = frame.elr_el1.wrapping_sub(4);
+    }
+    // WS-SX SX74.1: what the frame holds, recorded before it is published, so
+    // a core that stalls this one under the lock reads the kind with the frame:
+    // a syscall's frame is restarted at its `SVC` if that core saves it.
+    crate::remote_stall::note_frame_kind(if from_svc {
+        crate::remote_stall::FRAME_KIND_SYSCALL
+    } else {
+        crate::remote_stall::FRAME_KIND_EXCEPTION
+    });
     // WS-BP BP7.3: the frame is the Lean kernel's to read for the handler's
     // duration, so the whole outgoing context reaches the thread's TCB.
     let _in_flight = InFlightFrame::publish(frame);
+    // The remote-core stall: this core is no longer at user, before anything
+    // here can block (`remote_stall`), and after its frame is published, so a
+    // stalling core that sees it leave finds the frame.
+    crate::remote_stall::note_kernel_entry();
     // PR #887 review: **an exception taken from EL1 is the kernel's own
     // fault**, whatever its syndrome — halt before routing anything.  The
     // `build.rs` scanner pins that this call precedes the classification.
@@ -1575,7 +1716,8 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 /// the full IAR, and preserves the source-CPU bits — the AG5-C sequence).
 /// The dispatch closure routes by INTID:
 ///
-///   * `INTID == TIMER_PPI_ID (30)` →
+///   * `INTID == crate::gic::timer_interrupt_line()` (30 at EL1, 26 at
+///     EL2, WS-VZ VZ1.6) →
 ///     [`crate::timer::per_core_timer_tick_isr`]: records the per-core
 ///     tick, re-arms the per-core comparator, and drives the verified
 ///     Lean per-core scheduler timer tick (`lean_per_core_timer_tick`)
@@ -1618,12 +1760,15 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
 #[no_mangle]
 #[deny(clippy::panic, clippy::unreachable, clippy::todo)]
 pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
-    // The remote-core stall: this core is no longer at user, before anything
-    // here can block (`remote_stall`).
-    crate::remote_stall::note_kernel_entry();
+    // WS-SX SX74.1: the frame's kind, then the frame, then the leave from
+    // user mode, in that order (`remote_stall::stall_and_capture_in`).
+    crate::remote_stall::note_frame_kind(crate::remote_stall::FRAME_KIND_EXCEPTION);
     // WS-BP BP7.3: a preempted thread's whole context is the Lean kernel's to
     // save for the handler's duration.
     let _in_flight = InFlightFrame::publish(frame);
+    // The remote-core stall: this core is no longer at user, before anything
+    // here can block (`remote_stall`).
+    crate::remote_stall::note_kernel_entry();
     // Read the calling core's id from TPIDR_EL1.  On hardware this is
     // pre-set by `boot.rs::rust_boot_main` (boot core) or
     // `boot.S::secondary_entry` (secondaries) before any kernel-mode
@@ -1636,6 +1781,9 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
     // `build.rs::scan_trap_rs_handle_irq_per_core_intact`.)
     let core_id = crate::per_cpu::current_core_id_from_tpidr();
 
+    // WS-VZ VZ1.6: the timer's line at the level this core runs at (30 at
+    // EL1, 26 at EL2), read once per interrupt, before the acknowledge.
+    let timer_line = crate::gic::timer_interrupt_line();
     crate::gic::dispatch_irq_with_iar(|intid, source_cpu| {
         // WS-SM SM1.I.4 audit-pass-1: record the IRQ dispatch only
         // on the non-spurious / non-out-of-range path (inside the
@@ -1649,7 +1797,7 @@ pub extern "C" fn handle_irq_per_core(frame: &mut TrapFrame) {
         // misleading for SM5+ scheduler observability that wants to
         // count actual dispatched IRQs.
         let _ = crate::per_cpu_stats::record_irq_dispatch();
-        if intid == crate::gic::TIMER_PPI_ID {
+        if intid == timer_line {
             // WS-SM SM5.D.1: the per-core CNTP timer ISR.  Records the
             // per-core tick, re-arms the per-core comparator, and drives the
             // verified Lean per-core scheduler timer tick
@@ -1932,9 +2080,17 @@ const SPSR_MODE_MASK: u64 = 0x1F;
 #[no_mangle]
 pub extern "C" fn user_exit_gate(frame: &mut TrapFrame) {
     let core = crate::per_cpu::current_core_id_from_tpidr();
+    // WS-SX SX74.1: the frame this core is about to resume is published for
+    // the whole gate before the gate marks the core at user: a core that
+    // stalls this one and sees it leave (or be turned back here) captures it
+    // (`remote_stall::stall_and_capture_in`).  Its kind is the entry's, a
+    // completed syscall's saved as it is, or restored where a restore
+    // replaced it (PR #1318 review: marking every gate's frame restored
+    // skipped the save of an interrupt no Lean entry answered).
+    crate::remote_stall::settle_frame_kind_for_exit();
+    let _gate_frame = InFlightFrame::publish_in(in_flight_frames(), core as usize, frame);
     let waited = crate::remote_stall::await_remote_saves_in(
-        &crate::remote_stall::SAVE_EPOCH,
-        &crate::remote_stall::PENDING_SAVES,
+        crate::remote_stall::save_words(),
         &crate::remote_stall::STALL_REQUESTED,
         core as usize,
         crate::remote_stall::STALL_WAIT_FUEL,
@@ -2058,8 +2214,8 @@ mod tests {
     /// its own slot.
     #[test]
     fn an_in_flight_frame_is_readable_only_while_published() {
-        let slots: InFlightSlots = [const { AtomicPtr::new(core::ptr::null_mut()) };
-            crate::svc_dispatch::RETURN_FRAME_CORES];
+        let slots: InFlightSlots =
+            [const { AtomicPtr::new(core::ptr::null_mut()) }; crate::core_block::FIXED_CORES];
         let mut outer = zero_frame();
         outer.gprs[6] = 6;
         let mut inner = zero_frame();
@@ -2107,12 +2263,11 @@ mod tests {
         IdleHandoffFlags,
     ) {
         (
-            [const { AtomicPtr::new(core::ptr::null_mut()) };
-                crate::svc_dispatch::RETURN_FRAME_CORES],
+            [const { AtomicPtr::new(core::ptr::null_mut()) }; crate::core_block::FIXED_CORES],
             [const { [const { AtomicU64::new(0) }; TRAP_FRAME_CONTEXT_WORDS as usize] };
-                crate::svc_dispatch::RETURN_FRAME_CORES],
-            [const { AtomicBool::new(false) }; crate::svc_dispatch::RETURN_FRAME_CORES],
-            [const { AtomicBool::new(false) }; crate::svc_dispatch::RETURN_FRAME_CORES],
+                crate::core_block::FIXED_CORES],
+            [const { AtomicBool::new(false) }; crate::core_block::FIXED_CORES],
+            [const { AtomicBool::new(false) }; crate::core_block::FIXED_CORES],
         )
     }
 
@@ -2223,10 +2378,11 @@ mod tests {
             );
         }
         assert_eq!(frame.gprs, [0; 31]);
-        // PR #904: the idle loop runs at EL1 with SP_EL0 at the fault stack.
+        // PR #904: the idle loop runs at the kernel's level with SP_EL0 at the
+        // fault stack.
         assert_eq!(frame.sp_el0, FAULT_STACK_TOP);
         assert_eq!(frame.elr_el1, 0x8_1234);
-        assert_eq!(frame.spsr_el1, IDLE_SPSR);
+        assert_eq!(frame.spsr_el1, 0x5, "EL1h on the host");
         assert_eq!(frame.tpidr_el0, 0, "an idle core keeps no thread's pointer");
         assert!(take_restored_in(&restored, 0));
     }
@@ -2394,8 +2550,7 @@ mod tests {
     /// after an idle resume was noted, and one core's note is not another's.
     #[test]
     fn the_first_idle_dispatch_is_reported_once_per_core() {
-        let flags: FirstIdleFlags =
-            [const { AtomicU8::new(0) }; crate::svc_dispatch::RETURN_FRAME_CORES];
+        let flags: FirstIdleFlags = [const { AtomicU8::new(0) }; crate::core_block::FIXED_CORES];
         assert!(!take_first_idle_report_in(&flags, 1), "nothing noted yet");
         note_idle_dispatch_in(&flags, 1);
         assert!(!take_first_idle_report_in(&flags, 2), "another core's note");
@@ -2428,6 +2583,8 @@ mod tests {
             esr_el1: 0,
             far_el1: 0,
             tpidr_el0: 0,
+            fault_ip: 0,
+            tpidrro_el0: 0,
             reserved: 0,
         }
     }
@@ -2485,11 +2642,12 @@ mod tests {
     }
 
     #[test]
-    fn trap_frame_size_is_304_bytes() {
+    fn trap_frame_size_is_320_bytes() {
         // AK5-F grew TrapFrame 272 -> 288 (ESR_EL1 + FAR_EL1); v0.36.30 to 304
-        // (TPIDR_EL0 + one padding word).
-        assert_eq!(TRAP_FRAME_SIZE, 304);
-        assert_eq!(core::mem::size_of::<TrapFrame>(), 304);
+        // (TPIDR_EL0 + one padding word); WS-SX SX74.1 to 320 (FaultIP in the
+        // old padding word, TPIDRRO_EL0, one padding word).
+        assert_eq!(TRAP_FRAME_SIZE, 320);
+        assert_eq!(core::mem::size_of::<TrapFrame>(), 320);
     }
 
     #[test]
@@ -2509,6 +2667,8 @@ mod tests {
         assert_eq!(core::mem::offset_of!(TrapFrame, esr_el1), 272);
         assert_eq!(core::mem::offset_of!(TrapFrame, far_el1), 280);
         assert_eq!(core::mem::offset_of!(TrapFrame, tpidr_el0), 288);
+        assert_eq!(core::mem::offset_of!(TrapFrame, fault_ip), 296);
+        assert_eq!(core::mem::offset_of!(TrapFrame, tpidrro_el0), 304);
     }
 
     #[test]

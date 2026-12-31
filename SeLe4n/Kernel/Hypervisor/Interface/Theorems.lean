@@ -15,7 +15,7 @@ import SeLe4n.Kernel.Hypervisor.Interface.Spec
 What the interface fixes now is numbering, so these theorems hold it apart
 from what the kernel already uses, and each encoding to its decoding:
 
-- `HypervisorOp.label_ne_syscallLabel`: no label an operation takes is one
+- `HypervisorOp.label_ne_operationLabel`: no label an operation takes is one
   `OperationId.label?` answers, so when the operations join `OperationId` its
   labels stay injective; `HypervisorOp.label_injective` is injectivity among
   the operations themselves.
@@ -71,7 +71,7 @@ theorem OperationId.ofLabel?_label (op : HypervisorOp) : OperationId.ofLabel? op
 
 /-- **No operation's label is a kernel label**, so the two sets are disjoint
 and their union stays injective when the operations join `OperationId`. -/
-theorem HypervisorOp.label_ne_syscallLabel (sid : OperationId) (op : HypervisorOp) :
+theorem HypervisorOp.label_ne_operationLabel (sid : OperationId) (op : HypervisorOp) :
     sid.label? ≠ some op.label := by
   intro h
   have h' := OperationId.ofLabel?_label? h

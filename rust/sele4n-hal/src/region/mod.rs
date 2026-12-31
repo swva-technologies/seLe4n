@@ -8,14 +8,24 @@
 //!
 //! | word | holds |
 //! |------|-------|
-//! | 0 | the range's log2 size |
+//! | 0 | the range's **shape**: its log2 size in bits 0..6, the **declared page** (the offset of the range's hardware page, `0` for none) in bits 12 and up, and bit 6 set while the page's zero is owed |
 //! | 1 | the **live count**: the range's cells not yet freed (atomic) |
 //! | 2 | the **bump cursor**: the offset of the next cell |
 //! | 3 .. 3 + W | the **cell-start bitmap**: bit `i` set when a cell starts at offset `8i` |
 //! | 3 + W .. 3 + 2W | the **live bitmap**: bit `i` set while that cell is live |
 //!
 //! `W` is [`bitmap_words`], one bit per 8 bytes of the range, so the header is
-//! [`header_bytes`] bytes, `24 + size / 32`.  A Lean object's header is no
+//! [`header_bytes`] bytes, `24 + size / 32`.  The declared page is page
+//! aligned, so it shares the shape word with the log2 and its flag and costs a
+//! range no byte: a thread's 2 KiB range holds a 88-byte header and its
+//! 1,960 bytes of cells with nothing to spare.
+//!
+//! **The declared page** (WS-UC UC10).  A range whose object the hardware
+//! reads, a page table or a VSpace root, names that page when it is begun: the
+//! top page of its range (`tablePageOffset` in the Lean carve).  No cell is
+//! bumped onto it ([`RegionFault::OnDeclaredPage`]), and the carve's own zero
+//! of it, which the entry's commit applies after the build, is the one zero
+//! the backstop admits inside a live range ([`admit_page_zero`]).  A Lean object's header is no
 //! record of its size: the deletion list overwrites `m_cs_sz` before the
 //! object is freed, and objects the runtime builds carry `0` there.  So the
 //! start bitmap is the only record of a region cell's size: a cell ends where
@@ -45,8 +55,12 @@
 //! header is initialised over them ([`Region::begin_range`]), or a page is
 //! zeroed for a frame ([`admit_page_zero`]).  Each asks the map for every
 //! recorded range meeting the bytes.  If any of those ranges has a live count
-//! above 0, the request halts.  Otherwise the ranges are unrecorded.  The
-//! carve's design makes this unreachable; the halt is only a backstop.
+//! above 0, the request halts, with one exception: a zero of exactly a live
+//! range's declared page, while the zero it was begun owing is still owed and
+//! no cell meets the page.  That zero is the carve's own; it is admitted once,
+//! and every later zero of the page halts, so no zero ever lands on a table
+//! already in use.  Otherwise the ranges are unrecorded.  The carve's design
+//! makes every halt unreachable; the halt is only a backstop.
 //!
 //! **The allocation context.**  Each core has one word: `0`, or the base of
 //! the range its allocations go to.  `lean_heap`'s allocation entries consult
@@ -62,7 +76,6 @@ pub(crate) mod tests;
 use core::sync::atomic::{AtomicU64, AtomicU8, AtomicUsize, Ordering};
 
 use self::map::{MapRefusal, Range, RangeMap};
-use crate::lean_heap::HEAP_COUNTED_CORES;
 use crate::ticket_lock::TicketLock;
 
 /// Every cell starts at a multiple of this, and every cell's size is one.
@@ -86,10 +99,22 @@ pub const fn header_bytes(log2: u32) -> usize {
     header_words(log2) * 8
 }
 
-const LOG2_WORD: usize = 0;
+const SHAPE_WORD: usize = 0;
 const LIVE_WORD: usize = 1;
 const CURSOR_WORD: usize = 2;
 const STARTS_WORD: usize = 3;
+
+/// The shape word's log2 field.
+const LOG2_MASK: u64 = 0x3F;
+
+/// The bytes of a declared page.
+pub const PAGE_BYTES: usize = 4096;
+
+/// The shape word's flag: the declared page's zero is still owed.
+const ZERO_OWED: u64 = 1 << 6;
+
+/// The shape word's declared-page field: a page-aligned offset.
+const PAGE_MASK: u64 = !(PAGE_BYTES as u64 - 1);
 
 /// Why a region request was refused.  On the image every one halts the
 /// system; the host tests read them.
@@ -129,6 +154,20 @@ pub enum RegionFault {
         /// The bytes asked for.
         size: usize,
     },
+    /// A bump would reach the range's declared page.
+    OnDeclaredPage {
+        /// The range's base.
+        base: usize,
+        /// The declared page's offset.
+        page: usize,
+        /// The cursor before the bump.
+        cursor: usize,
+        /// The bytes asked for.
+        size: usize,
+    },
+    /// The declared page is not a whole page between the header and the
+    /// range's end.
+    BadDeclaredPage,
     /// An alignment beyond [`CELL_ALIGN`] was asked for.
     Alignment,
     /// The core already has an allocation context.
@@ -186,6 +225,27 @@ impl crate::uart::ConsoleWrite for RegionFault {
                 );
                 return;
             }
+            Self::OnDeclaredPage {
+                base,
+                page,
+                cursor,
+                size,
+            } => {
+                crate::kwrite!(
+                    uart,
+                    "OnDeclaredPage { base: ",
+                    hex(base),
+                    ", page: ",
+                    hex(page),
+                    ", cursor: ",
+                    hex(cursor),
+                    ", size: ",
+                    hex(size),
+                    " }"
+                );
+                return;
+            }
+            Self::BadDeclaredPage => "BadDeclaredPage",
             Self::Alignment => "Alignment",
             Self::ContextBusy => "ContextBusy",
             Self::MapFull => "MapFull",
@@ -203,6 +263,24 @@ impl From<MapRefusal> for RegionFault {
             MapRefusal::Overlap | MapRefusal::NotRecorded => Self::Corrupt,
         }
     }
+}
+
+/// Whether `page` is a range of `2^log2` bytes' declared page: `0` (none), or
+/// a whole page, page-aligned, past the header and inside the range.
+#[must_use]
+pub const fn declared_page_fits(log2: u32, page: usize) -> bool {
+    if page == 0 {
+        return true;
+    }
+    if log2 >= usize::BITS {
+        return false;
+    }
+    page.is_multiple_of(PAGE_BYTES)
+        && page >= header_bytes(log2)
+        && match page.checked_add(PAGE_BYTES) {
+            Some(end) => end <= 1usize << log2,
+            None => false,
+        }
 }
 
 /// A recorded range's header, as words.
@@ -230,6 +308,19 @@ impl Header<'_> {
 
     fn live(&self) -> u64 {
         self.words[LIVE_WORD].load(Ordering::Acquire)
+    }
+
+    /// The declared page's offset, `0` for none.
+    fn page(&self) -> usize {
+        (self.words[SHAPE_WORD].load(Ordering::Acquire) & PAGE_MASK) as usize
+    }
+
+    /// The bytes cells may use: up to the declared page, or the whole range.
+    fn cell_limit(&self) -> usize {
+        match self.page() {
+            0 => self.range.size(),
+            page => page,
+        }
     }
 
     fn is_start(&self, index: usize) -> bool {
@@ -322,23 +413,30 @@ impl<'a> Region<'a> {
         refused.map_or(Ok(()), Err)
     }
 
-    /// Begins the range of `2^log2` bytes at `base`.  The backstop runs
-    /// first ([`Region::retire_meeting`]).  Then the header is initialised,
-    /// with a live count of 0, empty bitmaps and the cursor just past the
-    /// header, and the range is recorded.
+    /// Begins the range of `2^log2` bytes at `base`, declaring the hardware
+    /// page at offset `page` (`0` for none).  The backstop runs first
+    /// ([`Region::retire_meeting`]).  Then the header is initialised, with a
+    /// live count of 0, empty bitmaps, the cursor just past the header and the
+    /// declared page owing its zero, and the range is recorded.
     ///
     /// # Errors
     ///
     /// `Misaligned` or `Uncovered` for a range the map cannot hold.
-    /// `LiveRange` from the backstop.  On every error nothing is written.
-    pub fn begin_range(&self, base: usize, log2: u32) -> Result<Range, RegionFault> {
+    /// `BadDeclaredPage` for a page that is not a whole page past the header
+    /// and inside the range.  `LiveRange` from the backstop.  On every error
+    /// nothing is written.
+    pub fn begin_range(&self, base: usize, log2: u32, page: usize) -> Result<Range, RegionFault> {
         let range = Range::new(base, log2).ok_or(RegionFault::Misaligned)?;
         if !self.map.covers(range.base, range.end()) {
             return Err(RegionFault::Uncovered);
         }
+        if !declared_page_fits(log2, page) {
+            return Err(RegionFault::BadDeclaredPage);
+        }
         self.retire_meeting(range.base, range.end())?;
         let header = self.header(range);
-        header.words[LOG2_WORD].store(u64::from(log2), Ordering::Relaxed);
+        let owed = if page == 0 { 0 } else { ZERO_OWED };
+        header.words[SHAPE_WORD].store(page as u64 | owed | u64::from(log2), Ordering::Relaxed);
         header.words[LIVE_WORD].store(0, Ordering::Relaxed);
         for word in &header.words[STARTS_WORD..] {
             word.store(0, Ordering::Relaxed);
@@ -361,13 +459,53 @@ impl<'a> Region<'a> {
     fn checked_header(&self, range: Range) -> Result<Header<'a>, RegionFault> {
         let header = self.header(range);
         let cursor = header.cursor();
-        if header.words[LOG2_WORD].load(Ordering::Relaxed) != u64::from(range.log2)
+        let shape = header.words[SHAPE_WORD].load(Ordering::Relaxed);
+        if shape & LOG2_MASK != u64::from(range.log2)
+            || shape & !(LOG2_MASK | ZERO_OWED | PAGE_MASK) != 0
+            || !declared_page_fits(range.log2, header.page())
             || cursor < header_bytes(range.log2)
-            || cursor > range.size()
+            || cursor > header.cell_limit()
         {
             return Err(RegionFault::Corrupt);
         }
         Ok(header)
+    }
+
+    /// Whether `[page, page + len)` is exactly the declared page of the
+    /// recorded `range`, with no cell meeting it.
+    fn declared_page_exact(&self, range: Range, page: usize, len: usize) -> bool {
+        let Ok(header) = self.checked_header(range) else {
+            return false;
+        };
+        let declared = header.page();
+        declared != 0
+            && len == PAGE_BYTES
+            && range.base.checked_add(declared) == Some(page)
+            && header.cursor() <= declared
+    }
+
+    /// Marks the declared page's zero of the recorded `range` paid: the
+    /// carve's zero clears the flag, and a later zero (a table's unmap clear)
+    /// finds it clear.
+    ///
+    /// # Errors
+    ///
+    /// `Corrupt` when the header no longer reads.
+    fn pay_declared_zero(&self, range: Range) -> Result<(), RegionFault> {
+        let header = self.checked_header(range)?;
+        header.words[SHAPE_WORD].fetch_and(!ZERO_OWED, Ordering::AcqRel);
+        Ok(())
+    }
+
+    /// Whether the declared page of the range recorded at `base` still owes
+    /// its zero.  Test images read it.
+    ///
+    /// # Errors
+    ///
+    /// `NotRegion` when no range is recorded there.
+    pub fn declared_zero_pending(&self, base: usize) -> Result<bool, RegionFault> {
+        let header = self.recorded(base)?;
+        Ok(header.page() != 0 && header.words[SHAPE_WORD].load(Ordering::Acquire) & ZERO_OWED != 0)
     }
 
     /// The live count of the range recorded at `base`.
@@ -387,7 +525,8 @@ impl<'a> Region<'a> {
     ///
     /// `NotRegion` when no range is recorded at `base`.  `PastEnd` when the
     /// cell would pass the range's end; a cell that ends exactly at the end
-    /// is served.
+    /// is served.  `OnDeclaredPage` when it would reach the declared page; a
+    /// cell that ends exactly where the page starts is served.
     pub fn alloc(&self, base: usize, size: usize) -> Result<usize, RegionFault> {
         let header = self.recorded(base)?;
         let cursor = header.cursor();
@@ -404,6 +543,14 @@ impl<'a> Region<'a> {
         let end = cursor.checked_add(bytes).ok_or(past_end)?;
         if end > header.range.size() {
             return Err(past_end);
+        }
+        if end > header.cell_limit() {
+            return Err(RegionFault::OnDeclaredPage {
+                base,
+                page: header.page(),
+                cursor,
+                size,
+            });
         }
         let index = cursor / CELL_ALIGN;
         let bit = 1u64 << (index % 64);
@@ -508,10 +655,31 @@ static SEGMENT_COUNT: AtomicUsize = AtomicUsize::new(0);
 /// range and admitting a zero.  A leaf lock that frees never take.
 static CHANGE_LOCK: TicketLock = TicketLock::new();
 
+/// **A core's region context**, a field of its block: the base of the range
+/// its allocations go to, or `0`.
+pub struct CoreState {
+    context: AtomicUsize,
+}
+
+impl CoreState {
+    /// No range.
+    #[must_use]
+    pub const fn new() -> Self {
+        Self {
+            context: AtomicUsize::new(0),
+        }
+    }
+}
+
+impl Default for CoreState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// Per core, the base of the range its allocations go to, or `0`.
-#[allow(clippy::declare_interior_mutable_const)]
-const NO_CONTEXT: AtomicUsize = AtomicUsize::new(0);
-static CONTEXT: [AtomicUsize; HEAP_COUNTED_CORES] = [NO_CONTEXT; HEAP_COUNTED_CORES];
+static CONTEXT: crate::core_block::PerCore<AtomicUsize> =
+    crate::core_block::PerCore::new(|b| &b.region.context);
 
 /// The kernel region over segment `i`, which is published.
 fn segment(i: usize) -> Option<Region<'static>> {
@@ -731,6 +899,21 @@ fn reservations() -> impl Iterator<Item = (usize, usize)> {
     })
 }
 
+/// Whether `[base, base + len)` meets RAM a registered segment covers.
+#[must_use]
+pub fn meets_covered(base: usize, len: usize) -> bool {
+    let count = SEGMENT_COUNT.load(Ordering::Acquire).min(MAX_SEGMENTS);
+    (0..count).any(|i| {
+        let s = &SEGMENTS[i];
+        meets(
+            base,
+            len,
+            s.base.load(Ordering::Relaxed),
+            s.len.load(Ordering::Relaxed),
+        )
+    })
+}
+
 /// Whether `[base, base + len)` meets a registered map reservation.
 #[must_use]
 pub fn meets_reservation(base: usize, len: usize) -> bool {
@@ -756,7 +939,8 @@ pub fn thread_ram_admitted(
 }
 
 /// **RAM a thread's page may lie in**: RAM the boot map covers
-/// (`mmu::is_boot_cacheable_range`) that meets no region map reservation.
+/// (`mmu::is_boot_cacheable_range`) that meets no region map reservation and
+/// (WS-UC UC10) not the record table's ([`crate::record_table::meets_table`]).
 /// The predicate every thread-memory decode is given, so no page descriptor,
 /// zeroing, user-word access or installed table can name the map.  The root
 /// server's pages (WS-SX SX5.1) lie in mapped RAM between the last untyped
@@ -767,7 +951,7 @@ pub fn thread_ram_covered(base: u64, size: u64) -> bool {
         base,
         size,
         crate::mmu::is_boot_cacheable_range,
-        reservations(),
+        reservations().chain(crate::record_table::reservation()),
     )
 }
 
@@ -776,6 +960,16 @@ pub fn thread_ram_covered(base: u64, size: u64) -> bool {
 /// live count above 0, and otherwise unrecords them, so a frame's contents
 /// can never be read as a range's header.
 ///
+/// WS-UC UC10: the one zero it admits inside a live range is a zero of the
+/// range's declared page: `[page, page + len)` is exactly that page and no
+/// cell meets it.  That is the page the hardware walks, which holds no cell
+/// of any object: the carve zeroes it once at its commit, and seL4's
+/// `PageTable_Unmap` clears it again (`clearMemory`) while the table lives.
+/// The first admitted zero clears the range's owed flag
+/// ([`Region::declared_zero_pending`]).  Nothing is unrecorded: the range
+/// stays live.  Any other page meeting a live range, part of the declared
+/// page included, halts.
+///
 /// # Errors
 ///
 /// `LiveRange` naming the first live range, with nothing changed.
@@ -783,11 +977,17 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
     let hi = page.saturating_add(len);
     with_change_lock(|| {
         let mut first = None;
+        let mut declared: Option<Range> = None;
         let mut meets = false;
         for region in segments() {
             region.for_each_range(page, hi, |range, live| {
                 meets = true;
-                if live > 0 {
+                if live == 0 {
+                    return;
+                }
+                if region.declared_page_exact(range, page, len) {
+                    declared.get_or_insert(range);
+                } else {
                     first.get_or_insert(RegionFault::LiveRange {
                         base: range.base,
                         log2: range.log2,
@@ -798,6 +998,13 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
         }
         if let Some(fault) = first {
             return Err(fault);
+        }
+        // The page is exactly a live range's declared page, so no other range
+        // meets it: pay the zero and leave the range recorded.
+        if let Some(range) = declared {
+            return segment_covering(range.base, range.end())
+                .ok_or(RegionFault::NotRegion)?
+                .pay_declared_zero(range);
         }
         // Nothing recorded meets the page, so there is nothing to retire: the
         // walk just taken is the one `retire_meeting` would repeat twice.
@@ -810,7 +1017,10 @@ pub fn admit_page_zero(page: usize, len: usize) -> Result<(), RegionFault> {
 
 /// This core's slot of [`CONTEXT`].
 fn this_core_context() -> Option<&'static AtomicUsize> {
-    CONTEXT.get(crate::per_cpu::current_core_id_from_tpidr() as usize)
+    crate::core_block::CoreTable::get(
+        &CONTEXT,
+        crate::per_cpu::current_core_id_from_tpidr() as usize,
+    )
 }
 
 /// A core's allocation context while it is held: this core's allocations go
@@ -829,8 +1039,9 @@ impl Drop for ContextGuard {
     }
 }
 
-/// Begins the range of `2^log2` bytes at `base` ([`Region::begin_range`])
-/// and sends this core's allocations to it until the guard is dropped.
+/// Begins the range of `2^log2` bytes at `base`, declaring its hardware page
+/// at offset `page` (`0` for none, [`Region::begin_range`]), and sends this
+/// core's allocations to it until the guard is dropped.
 ///
 /// # Errors
 ///
@@ -838,7 +1049,7 @@ impl Drop for ContextGuard {
 /// [`Region::begin_range`]'s refusals, or `Uncovered` when no segment covers
 /// the range.  On every error the context and the interrupt mask are as
 /// they were.
-pub fn enter_context(base: usize, log2: u32) -> Result<ContextGuard, RegionFault> {
+pub fn enter_context(base: usize, log2: u32, page: usize) -> Result<ContextGuard, RegionFault> {
     let saved_daif = crate::interrupts::disable_interrupts();
     let begun = this_core_context()
         .filter(|slot| slot.load(Ordering::Acquire) == 0)
@@ -848,7 +1059,7 @@ pub fn enter_context(base: usize, log2: u32) -> Result<ContextGuard, RegionFault
             with_change_lock(|| {
                 segment_covering(range.base, range.end())
                     .ok_or(RegionFault::Uncovered)?
-                    .begin_range(base, log2)
+                    .begin_range(base, log2, page)
             })?;
             slot.store(base, Ordering::Release);
             Ok(slot)
@@ -903,6 +1114,17 @@ pub fn kernel_free(addr: usize) -> Result<(), RegionFault> {
 /// As [`Region::cell_size`]; `NotRegion` when no segment covers `addr`.
 pub fn kernel_cell_size(addr: usize) -> Result<usize, RegionFault> {
     holding(addr)?.cell_size(addr)
+}
+
+/// Whether the kernel range recorded at `base` still owes its declared page's
+/// zero ([`Region::declared_zero_pending`]).
+///
+/// # Errors
+///
+/// `NotRegion` when none is recorded there.
+#[cfg(test)]
+pub fn kernel_declared_zero_pending(base: usize) -> Result<bool, RegionFault> {
+    holding(base)?.declared_zero_pending(base)
 }
 
 /// The live count of the kernel range recorded at `base`.

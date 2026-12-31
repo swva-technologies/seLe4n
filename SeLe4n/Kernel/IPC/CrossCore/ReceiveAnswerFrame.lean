@@ -1017,12 +1017,13 @@ theorem replyRecvHolderDeschedule_answer (Z : SystemState) (tid holder : SeLe4n.
 
 /-- **The post-receive donation commutes with the answer.** -/
 theorem replyRecvPostReceiveDonation_answer (tid nt : SeLe4n.ThreadId)
-    (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState) :
+    (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
+    (hrn : r ≠ nt) :
     replyRecvPostReceiveDonation tid nt ret? (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
       (replyRecvPostReceiveDonation tid nt ret? Z).map
         (fun p => (p.1, p.2.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ))) := by
   unfold replyRecvPostReceiveDonation
-  rw [rendezvousDequeuedCall_answer]
+  rw [rendezvousDequeuedCall_answer _ _ _ _ _ _ hrn]
   cases ret? with
   | none =>
     dsimp only

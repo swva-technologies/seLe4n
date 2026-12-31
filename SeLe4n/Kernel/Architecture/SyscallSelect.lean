@@ -72,8 +72,12 @@ inductive CapType where
 `decode*Invocation`). -/
 def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
   | .cnode => sid == .cspaceMint || sid == .cspaceCopy || sid == .cspaceMove ||
-      sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap
-  | .untyped => sid == .untypedRetype
+      sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap ||
+      -- WS-SX SX77.2: the slot query, a seLe4n extension, on the CNode
+      -- capability.
+      sid == .cnodeSlotOccupied
+  -- WS-SX SX77.2: and the untyped's description, a seLe4n extension.
+  | .untyped => sid == .untypedRetype || sid == .untypedDescribe
   -- WS-SX SX77.1: seL4's `decodeARMVSpaceRootInvocation` takes the three data
   -- flushes and the unify on the root capability.
   | .vspaceRoot => sid == .vspaceUnifyInstruction || sid == .vspaceCleanData ||
@@ -84,7 +88,11 @@ def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
   | .tcb => sid == .tcbSuspend || sid == .tcbResume || sid == .tcbSetPriority ||
       sid == .tcbSetMCPriority || sid == .tcbSetIPCBuffer || sid == .tcbSetAffinity ||
       sid == .tcbSetSpace || sid == .tcbBindNotification || sid == .tcbUnbindNotification ||
-      sid == .tcbSetTimeoutEndpoint
+      -- WS-SX SX68.1, SX74.1: seL4's `decodeTCBInvocation` takes the timeout
+      -- endpoint's set and the three register operations on the thread
+      -- capability.
+      sid == .tcbSetTimeoutEndpoint || sid == .tcbReadRegisters ||
+        sid == .tcbWriteRegisters || sid == .tcbCopyRegisters
   | .pageTable => sid == .pageTableMap || sid == .pageTableUnmap
   -- seL4's `seL4_ARM_Page_Map` and `seL4_ARM_Page_Unmap` are invoked on the
   -- frame capability (WS-SX SX6.3, `decodeARMFrameInvocation`).
@@ -347,6 +355,9 @@ read (`labelOperationCode_eq`). -/
 def labelOperationCode (label : Nat) : Nat :=
   match label with
   | 1 => OperationId.untypedRetype.toNat
+  | 2 => OperationId.tcbReadRegisters.toNat
+  | 3 => OperationId.tcbWriteRegisters.toNat
+  | 4 => OperationId.tcbCopyRegisters.toNat
   | 6 => OperationId.tcbSetPriority.toNat
   | 7 => OperationId.tcbSetMCPriority.toNat
   | 9 => OperationId.tcbSetTimeoutEndpoint.toNat
@@ -392,6 +403,8 @@ def labelOperationCode (label : Nat) : Nat :=
   | 63 => OperationId.auditDrain.toNat
   | 64 => OperationId.declassifySignal.toNat
   | 66 => OperationId.tcbSetAffinity.toNat
+  | 91 => OperationId.untypedDescribe.toNat
+  | 92 => OperationId.cnodeSlotOccupied.toNat
   | _ => OperationId.encodingBound
 
 theorem labelOperationCode_eq (label : Nat) :
@@ -416,6 +429,9 @@ def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
   match k with
   | .tcb =>
     match label with
+    | 2 => OperationId.tcbReadRegisters.toNat
+    | 3 => OperationId.tcbWriteRegisters.toNat
+    | 4 => OperationId.tcbCopyRegisters.toNat
     | 6 => OperationId.tcbSetPriority.toNat
     | 7 => OperationId.tcbSetMCPriority.toNat
     | 9 => OperationId.tcbSetTimeoutEndpoint.toNat
@@ -435,6 +451,7 @@ def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
     | 22 => OperationId.cspaceMint.toNat
     | 23 => OperationId.cspaceMove.toNat
     | 60 => OperationId.mintReplyCap.toNat
+    | 92 => OperationId.cnodeSlotOccupied.toNat
     | _ => OperationId.encodingBound
   | .vspaceRoot =>
     match label with
@@ -446,6 +463,7 @@ def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
   | .untyped =>
     match label with
     | 1 => OperationId.untypedRetype.toNat
+    | 91 => OperationId.untypedDescribe.toNat
     | _ => OperationId.encodingBound
   | .schedContext =>
     match label with

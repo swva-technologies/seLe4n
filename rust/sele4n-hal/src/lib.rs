@@ -247,6 +247,10 @@ pub mod smp;
 // names against this module's `#[no_mangle] static` items.  See the
 // module docstring in `per_cpu.rs` for the boot-ordering contract.
 pub mod per_cpu;
+
+// Each core's block: every piece of per-core state, sized at boot for the
+// cores the boot starts (`core_block.rs`).
+pub mod core_block;
 // WS-SM SM1.D: DTB `/chosen/bootargs` parser + Phase 5 helpers.
 // Provides `CmdlineConfig` (typed cmdline options), `parse_cmdline`
 // (string → config), the self-contained DTB walker
@@ -339,6 +343,14 @@ pub mod lean_heap;
 // through a map kept outside every range.  Inert until a carve sets a core's
 // allocation context.
 pub mod region;
+
+// WS-UC UC9: a carve builds its object in the untyped's own range — the
+// extern a retype calls, which sets the region context around the builder.
+pub mod carve;
+
+// WS-UC UC10: the record table, the boot-reserved place of every frame's and
+// child untyped's record, and the extern a retype calls to build one there.
+pub mod record_table;
 
 // WS-BP BP2.2: the kernel's own Lean runtime — objects, closures, big numbers,
 // strings, arrays, `ST.Ref` — over the heap above.  WS-VZ VZ1.1 made it the

@@ -253,16 +253,17 @@ providing every symbol the archive's reachable link needs (the lane's step
 (the allocator, a diagnostic line, the halt) is its `Platform` trait, which
 the program installs once with `lean_runtime_platform!`; the kernel's is
 `rust/sele4n-hal/src/lean_platform.rs`.  Its C entry points compile only under
-its `exports` feature, which the HAL's `hw_target` turns on.  A symbol added to it is
-faithful to upstream, environmental or fail-closed, and says which in its
-docstring.  A primitive that computes gets lines in
+its `exports` feature, which the HAL's `hw_target` turns on.  It defines only
+what an image reaches: the archive lane refuses a C entry point no image's
+reachable link needs, so a symbol is added the day Lean code starts to reach it
+(the lane's other direction refuses that build until it is), ported from
+upstream at the toolchain's commit.  A primitive that computes gets lines in
 `tests/LeanRuntimeConformanceSuite.lean`, whose fixture upstream's runtime
 produces (`lake exe lean_runtime_conformance_suite --emit >
 tests/fixtures/lean_runtime_conformance.expected` regenerates it; then refresh
 the `.sha256`) and `cargo test -p sele4n-lean-runtime`
-recomputes.  An environmental or fail-closed one joins
-`io::UNPROVIDED_SEMANTICS` and `RuntimeEnvironmentCensus`'s list together; a Rust
-test holds them equal.  A helper that dereferences an object pointer it was
+recomputes; a fixture kind for an operation the runtime does not provide is
+named in `conformance.rs`'s `RETIRED_KINDS`.  A helper that dereferences an object pointer it was
 handed is an `unsafe fn` with a `# Safety` section, private ones included.
 
 **Entering the Lean kernel** (WS-BP BP2.3/BP2.4) is
@@ -496,12 +497,11 @@ the check `scripts/test_qemu.sh` holds the emulated boot to.  Its
 SeLe4n/PackedString.lean         Packed strings: one Nat per inventory string, kernel-cheap distinctness
 SeLe4n/Prelude.lean              Typed identifiers, monad foundations
 SeLe4n/Machine.lean              Machine state primitives
-SeLe4n/Model/                    Object types, kernel/system state, builder, freeze
+SeLe4n/Model/                    Object types, kernel/system state, object store, boot builder
 SeLe4n/Kernel/Scheduler/         Scheduler transitions, ready queues, liveness
 SeLe4n/Kernel/Capability/        CSpace/capability ops + invariants
 SeLe4n/Kernel/IPC/               Endpoint/notification IPC, wait rings, capability transfer
 SeLe4n/Kernel/Lifecycle/         Thread suspend/resume, retype, cleanup
-SeLe4n/Kernel/Service/           Service orchestration + policy
 SeLe4n/Kernel/Architecture/      ARM64 page tables, exceptions, interrupts, TLB/cache,
                                  register/syscall decode, IPC buffer validation, faults
 SeLe4n/Kernel/InformationFlow/   Security labels, projection, non-interference
@@ -515,11 +515,12 @@ SeLe4n/Platform/FFI.lean         Lean <-> Rust HAL bridge (@[extern] / @[export]
 SeLe4n/Platform/Boot.lean        Boot sequence (PlatformConfig -> IntermediateState)
 SeLe4n/Platform/Sim/             Simulation platform contracts
 SeLe4n/Platform/RPi5/            Raspberry Pi 5 (BCM2712) bindings, boot VSpace
+SeLe4n/Platform/QemuVirt/        QEMU `virt` bindings, the second deployment
 SeLe4n/Platform/Staged.lean      Build anchor pulling staged modules into CI
 SeLe4n/Testing/                  Test harness, state builder, fixtures
 Main.lean                        Executable entry point
 tests/                           Executable test suites + fixtures
-rust/                            ARM64 boot assembly + HAL crates
+rust/                            Kernel hardware layer, Lean runtime, user-space crates
 scripts/                         Every gate, tier script and generator
 docs/                            Canonical documentation (see §10)
 ```
@@ -588,7 +589,7 @@ python3 scripts/check_theorem_liveness.py --print  # unrooted theorems (Tier 2)
 ```
 
 The theorem-liveness gate (Tier 2) holds every hand-written theorem of the
-library, outside the frozen stack, to a root taken from code: something live
+library to a root taken from code: something live
 names it (in its proof term or, through the module's `.ilean`, in its source),
 a test module or `Main` names it, an `example`'s elaborated term uses it, a
 census quotes it, a positive tier anchor matches its lines, or it is an

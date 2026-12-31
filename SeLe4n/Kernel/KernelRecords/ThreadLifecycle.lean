@@ -123,6 +123,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
     split at hStep
     case isTrue => cases hStep; exact RecordsStep.refl hInv
     case isFalse hA =>
+      revert hStep; generalize SeLe4n.Kernel.Lifecycle.TcbRegisters.suspendKeepsRestartPc _ _ _ _ = keep; intro hStep
       have S1 := cancelIpcKeepingContexts st vtid.val tcb hInv
       have S2 : RecordsStep st
           (Lifecycle.Suspend.cancelIpcKeepingContexts st vtid.val tcb) := by
@@ -133,7 +134,7 @@ theorem suspendThreadOnCore {st st' : SystemState} {vtid : SeLe4n.ValidThreadId}
         unfold Lifecycle.Suspend.clearPendingStateValid Lifecycle.Suspend.clearPendingState
         exact updateTcb _ _ S3.invExt fun _ _ => TcbStaysParked.of_fields rfl rfl rfl)
       have S5 := S4.trans (updateTcb _ vtid.val S4.invExt
-        (f := fun t => { t with threadState := .Inactive })
+        (f := (TCB.suspended keep))
         fun _ _ => TcbStaysParked.of_parked (.inl rfl))
       have S6 := S5.trans (of_frame (RecordsFrame.releaseRemoveThread _ vtid.val S5.invExt))
       have S7 := S6.trans (of_frame (RecordsFrame.cancelYieldTo _ vtid.val S6.invExt))

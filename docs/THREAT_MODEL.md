@@ -66,6 +66,47 @@ Security goals:
      duty as the hypothesis `PairsHoldMemory` (no axiom); the QEMU heap
      exerciser checks each captured word against the word the test wrote.
      Verifying the capture routine itself (Kani or Verus) is later work.
+5. **Boundary E: Lean kernel ↔ Rust HAL (objects built in their range)**
+   - Risk: the HAL's builder for a carved thread, endpoint, notification,
+     reply, CNode, scheduling context, page table, VSpace root or ASID pool
+     (`sele4n_build_carved_object`) writes
+     outside the range the kernel named, or leaves cells other than the
+     object the Lean body computes, so the stored object is not the one every
+     theorem is about.
+   - Control: the extern's Lean body is the specification's object
+     (`buildCarvedObject_eq`) and the carve's state is the specification's
+     (`CarveRequest.storedW_eq`); the HAL runs that body, compiled, with its
+     allocator confined to `[base, base + 2^log2)`, and the range map halts on
+     a range begun over live cells.  A table's range declares its walked page
+     in the range header (WS-UC UC10): no cell is built into it, and a zero
+     of exactly that page, the carve's or a table unmap's clear, is the only
+     write the range map admits inside a live range (`admit_page_zero`; the
+     host tests plant the header page, a cell page, an undeclared page, part
+     of the page, the page with the one below it and a cell on it).  The duty is stated, not proved: the QEMU
+     heap gate checks each build's cells against the object's own and reads
+     the object back after the commit.  That no core still translates the
+     range when it is handed out is WS-PK's B2 (`shootdownQuiescent`).
+   - The same boundary covers a frame's or a child untyped's record
+     (`sele4n_build_object_record`, WS-UC UC10.3): the HAL builds it in the
+     boot record table's place for the child's id, its allocator confined to
+     that place; it refuses a table whose place or state size differs from
+     its own, and halts on a second begin of a live place, the run-time
+     backstop beside `windowObjId_recordPlace_fresh`.
+6. **Boundary F: Lean definitions ↔ the code that runs on the board**
+   - Risk: every theorem is about a Lean definition; each part below stands
+     between that definition and the machine and is trusted, not proved.
+   - This is the one list of the trusted base. Each part names what checks it
+     today and the check WS-AS adds
+     ([`BELOW_THE_PROOFS_ASSURANCE_PLAN.md`](planning/BELOW_THE_PROOFS_ASSURANCE_PLAN.md)).
+
+     | Trusted part | Checked today by | Check to add |
+     |---|---|---|
+     | Lean's compiler (Lean to IR to C) | gates over the IR's shape: reach, allocation, loops, state holds | AS1: compiled kernel against the compiled specification copies |
+     | The C compiler and the target | QEMU runs of the cross-built image | AS2: host with UBSan/ASan against the aarch64 image, `-O0` against `-O3` |
+     | The Lean runtime remainder | Rust tests and Miri | bounded model checking, in the minimal trusted Rust plan |
+     | The HAL's Rust and assembly | oracles (boot tables, ticket lock), QEMU gates, Boundaries D and E | AS7: Kani proofs of each primitive's contract |
+     | Hardware facts (caches, TLB, barriers, ordering) | named assumptions; QEMU models no caches | AS8: stress and litmus tests on the Pi 5, one per fact |
+     | The specification's agreement with seL4 | the per-label seL4 conformance table | AS6: one test program on seL4 and seLe4n, answers compared |
 
 ## 5) Implemented WS-B9 controls
 
@@ -95,6 +136,9 @@ Residual risks accepted in this phase:
 - pinned installer checksum requires manual rotation when upstream installer changes,
 - no cryptographic signature verification for installer provenance yet,
 - CodeQL is a blocking gate: the analyze step carries no `continue-on-error` (see `docs/CI_POLICY.md` §8).
+- **Refusal bits across labels.** Until seL4's authority invariant (`pasRefined`, WS-SX SX53.6-SX53.10, decision D81) ties every capability to the label policy, a thread holding a capability to an object of another label learns at least one bit of that object's state per invocation from the answer: whether a suspend, a resume, a delete, a retype, a map, a cache operation, an interrupt or a scheduling-context call is refused, and a capability lookup's fault through another label's CNode. No such invocation returns the object's data or moves another object's contents into it unchecked: every call that does is gated in each direction in which it moves contents or writes state (the spec's flow-gate rule, `v0.38.23`). Left to D81 are the capability-only calls, which write their target on the capability alone, and what any caller learns only from success, refusal or scheduling, listed by name in that rule: the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source). The boot does not yet refuse a configuration that hands a thread such a capability, so the initialiser decides.
+- **Non-interference for a visible caller is not yet proved.** The theorems show that a step whose acting thread and targets the observer cannot see leaves the observer's view unchanged. No theorem yet shows that a step by a thread the observer can see answers the same on two states the observer cannot tell apart; that statement is the next information-flow PR.
+- **The view the theorems observe holds no register state.** The projection erases every thread's saved registers, FP context and pending message, visible threads included, and the IPC buffers are outside it (WS-PK's open proof item). So no theorem yet shows that a message's payload, a register read or a word a call returns reaches only a label allowed to see it: the flow gates enforce it, and the proof is the visible-caller work that follows.
 
 Follow-on work ownership:
 

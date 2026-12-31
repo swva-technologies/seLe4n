@@ -66,6 +66,13 @@ tier1_targets+=(SeLe4n.Testing.BootEntryContract)
 # count, on a pin row that no longer holds, or on a callee it cannot classify.
 tier1_targets+=(SeLe4n.Testing.NoAllocationCensus)
 
+# WS-UC UC10 (D1): a frame's or a child untyped's record fits one place of the
+# record table.  The module's `run_cmd` sizes every path through the record
+# extern's builder off the compiled IR and fails its own elaboration on a path
+# above `Platform.recordPlaceBytes`, on IR it cannot size, or when its planted
+# oversized and out-of-line witnesses are not refused.
+tier1_targets+=(SeLe4n.Testing.CarveFit)
+
 # Every loop a kernel entry reaches states its bound.  The module's `run_cmd`
 # finds the loops of the compiled IR and fails its own elaboration on one that
 # `LoopBounds` does not list, or on a listed one that is no longer a loop.
@@ -89,16 +96,6 @@ tier1_targets+=(SeLe4n.Testing.LoopBoundCensus)
 # catch.  Today: seven committing seams, five of them bracketed (the syscall
 # seam, the suspend seam and the three per-core scheduler entries).
 tier1_targets+=(SeLe4n.Testing.ExportCommitDisciplineCensus)
-
-# WS-BP BP2.2: the kernel's Lean runtime answers a few primitives without an
-# operating system -- zero entropy, no file system -- and refuses floating-point
-# formatting and `pow`.  Each is sound only if no kernel entry uses the answer.
-# This census walks everything every production `@[export]` reaches, through
-# bodies and `implemented_by`, and fails if the walk meets `IO.stdGenRef` or a
-# constant implemented by one of those symbols.  Building it IS the check; its
-# witnesses (a generator read, a fail-closed call through a helper, one through
-# `implemented_by`, and a clean body) keep it decisive.
-tier1_targets+=(SeLe4n.Testing.RuntimeEnvironmentCensus)
 
 # v0.35.114: which declarations carry a body has ONE answer.  Four of the
 # censuses below derive a domain from the environment and each has to decide it

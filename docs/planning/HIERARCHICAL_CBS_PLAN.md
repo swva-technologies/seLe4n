@@ -2,6 +2,9 @@
 
 > **Workstream**: WS-CB (constant-bandwidth server hierarchy)
 > **Status**: **PLANNED** — registered at v0.34.49; no sub-task started.
+> **Opens after WS-PF PF7** (the owner's card, 2026-12-31): the proved
+> Call and ReplyRecv fast path lands first, so this workstream's preemption and
+> donation rows are written against it ([`COMMON_CASE_SPEED_PLAN.md`](COMMON_CASE_SPEED_PLAN.md)).
 > **Re-read at `v0.36.205`** (WS-ZA ZA6.36, which also discharges WS-CV's
 > CV5.1): WS-ZA landed seL4-MCS's refills, the SchedControl authority, a
 > release queue and a run queue linked through the objects, and a linked

@@ -739,15 +739,20 @@ theorem applyCallDonationOnCore_refusal (st : SystemState)
   | error e => rfl
   | ok st' => dsimp only; split <;> rfl
 
+/-- **The refusal the call donation of a hand-off answers**: the call
+donation's, with both ids required valid. -/
+noncomputable def rendezvousCallDonationRefusal? (st : SystemState)
+    (receiver dequeued : SeLe4n.ThreadId) : Option KernelError :=
+  match dequeued.toValid?, receiver.toValid? with
+  | some donorV, some receiverV => callDonationRefusal? st donorV receiverV
+  | _, _ => some (.invalidArgument 0)
+
 /-- **The refusal the receive rendezvous's donation answers**
-(`applyReceiveRendezvousDonation`): on a dequeued caller, the call donation's,
-with both ids required valid. -/
+(`applyReceiveRendezvousDonation`): on a dequeued caller that lends, the call
+donation's (`rendezvousCallDonationRefusal?`). -/
 noncomputable def receiveRendezvousDonationRefusal? (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
     Option KernelError :=
-  if rendezvousDequeuedCall st dequeued then
-    match dequeued.toValid?, receiver.toValid? with
-    | some donorV, some receiverV => callDonationRefusal? st donorV receiverV
-    | _, _ => some (.invalidArgument 0)
+  if rendezvousDequeuedCall st dequeued then rendezvousCallDonationRefusal? st receiver dequeued
   else none
 
 theorem applyReceiveRendezvousDonation_refusal (st : SystemState) (receiver dequeued : SeLe4n.ThreadId) :
@@ -755,7 +760,7 @@ theorem applyReceiveRendezvousDonation_refusal (st : SystemState) (receiver dequ
       receiveRendezvousDonationRefusal? st receiver dequeued := by
   unfold applyReceiveRendezvousDonation receiveRendezvousDonationRefusal?
   split
-  · unfold applyRendezvousCallDonation
+  · unfold applyRendezvousCallDonation rendezvousCallDonationRefusal?
     cases dequeued.toValid? with
     | none => rfl
     | some d =>

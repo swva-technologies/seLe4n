@@ -21,7 +21,6 @@ import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
 import SeLe4n.Kernel.Concurrency.Runtime
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreRunLoop
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreTickCbsPreservation
-import SeLe4n.Kernel.Scheduler.Operations.PerCoreTimerTickState
 
 /-!
 # WS-RR RR7.39 — the declared footprint, at the per-core scheduler entries
@@ -116,7 +115,7 @@ open SeLe4n.Kernel.Concurrency (CoreId SgiKind AccessMode bootCoreId numCores
 wakes are target-aware) and that core's replenish-queue write lock.
 
 `none` for an id the model has no core for, which is the same condition on which
-`perCoreTimerTickStep` commits nothing: a footprint is declared exactly when there
+`perCoreTimerTickTimeoutStep` commits nothing: a footprint is declared exactly when there
 is a step to bracket. -/
 noncomputable def declaredLockSetForTimerTick (coreId : UInt64) :
     SystemState → Option LockSet :=
@@ -152,7 +151,7 @@ theorem declaredLockSetForTimerTick_resolves (coreId : UInt64) (st : SystemState
 
 /-- **WS-RR RR7.39**: an out-of-range core id declares no footprint, so the
 bracket takes its undeclared arm and acquires nothing — the same fail-closed
-condition `perCoreTimerTickStep_invalid_core` reports on the step. -/
+condition `perCoreTimerTickTimeoutStep_invalid_core` reports on the step. -/
 theorem declaredLockSetForTimerTick_invalid_core (coreId : UInt64) (st : SystemState)
     (h : ¬ coreId.toNat < numCores) :
     declaredLockSetForTimerTick coreId st = none := by
@@ -471,89 +470,9 @@ theorem timerTickOnCore_replenishQueueOnCore_ne (st : SystemState) (c : CoreId)
   · intro tid tcb hTcb st3 b hb
     rw [timerTickBudgetOnCore_replenishQueueOnCore_ne _ c _ tcb st3 b c' hne hb, hPrep]
 
-/-- **WS-RR RR7.39 (frame)**: the run-loop step writes no replenish queue but its
-own core's — the tick's frame carried through the core decode and the domain
-transition. -/
-theorem perCoreTimerTickStep_replenishQueueOnCore_ne (st : SystemState) (coreId : UInt64)
-    (c' : CoreId) (h : coreId.toNat < numCores)
-    (hne : (⟨coreId.toNat, h⟩ : CoreId) ≠ c') :
-    (perCoreTimerTickStep st coreId).1.scheduler.replenishQueueOnCore c'
-      = st.scheduler.replenishQueueOnCore c' := by
-  rw [perCoreTimerTickStep_valid_core st coreId h]
-  show (scheduleDomainOnCoreState _ _).scheduler.replenishQueueOnCore c' = _
-  rw [scheduleDomainOnCore_replenishQueueOnCore _ _ _ c' (scheduleDomainOnCore_eq_state _ _),
-    timerTickOnCore_replenishQueueOnCore_ne _ _ c' hne, tickClockedState_scheduler]
-
-/-- **WS-RR RR7.39 (the payoff for the timer seam)**: the verified tick step's
-writes are inside the footprint the entry declares.
-
-Two of the three clauses are vacuous by the footprint's own width — it names the
-object-store table lock and every core's run-queue lock — and the third is
-`perCoreTimerTickStep_replenishQueueOnCore_ne`.  So the footprint the bracket
-acquires is not a *false* footprint. -/
-theorem perCoreTimerTickStep_coversWrites (st : SystemState) (coreId : UInt64)
-    (h : coreId.toNat < numCores) :
-    footprintCoversWrites
-      ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
-        timerTickOnCoreCompleteLockSet_keys_nodup _⟩
-      st (perCoreTimerTickStep st coreId).1 := by
-  refine ⟨?_, ?_, ?_⟩
-  · intro hNot
-    exact absurd List.mem_cons_self hNot
-  · intro d hNot
-    exact absurd
-      (List.mem_cons_of_mem _ (List.mem_append_left _ (mem_allCoreRunQueueLockSegment d))) hNot
-  · intro d hNot
-    have hne : (⟨coreId.toNat, h⟩ : CoreId) ≠ d := by
-      rintro rfl
-      exact hNot (List.mem_cons_of_mem _ (List.mem_append_right _ (List.mem_singleton.mpr rfl)))
-    exact perCoreTimerTickStep_replenishQueueOnCore_ne st coreId d h hne
-
-/-- **WS-RR RR7.39**: the clock-advance-flagged step commits the plain step's
-state, so its containment is the plain step's. -/
-theorem perCoreTimerTickStepWithClockAdvance_coversWrites (st : SystemState)
-    (coreId : UInt64) (h : coreId.toNat < numCores) :
-    footprintCoversWrites
-      ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
-        timerTickOnCoreCompleteLockSet_keys_nodup _⟩
-      st (perCoreTimerTickStepWithClockAdvance st coreId).2 :=
-  perCoreTimerTickStep_coversWrites st coreId h
-
 -- ============================================================================
 -- §6  The brackets: one `BracketSpec` per scheduler seam
 -- ============================================================================
-
-/-- **WS-LS LS2.2**: the per-core timer tick's bracket.
-
-The footprint is `declaredLockSetForTimerTick` (§1), the step is the run-loop
-step with its clock-advance flag, and the proof field is
-`perCoreTimerTickStepWithClockAdvance_coversWrites` (§5) at the footprint the
-decode resolves — so the record cannot be built for a footprint the step
-writes outside of.  The entry runs `BracketSpec.run`, which is the step and
-nothing else; the growing and shrinking phases exist on the ghost table
-(`BracketSpec.runGhost`) alone, and `runGhost_kernel` says the executed path
-is the kernel projection of the proven one.
-
-No core argument: the executed bracket acquires nothing, so it names no
-acquirer.  The former `schedEntryLockCore` fall-back — whose only use was an
-acquire the undeclared arm never performed — is gone with the acquire.
-
-Inlined (WS-ZA ZA6.1), with `BracketSpec.run`, so the entry runs the step's own
-application and the record is never built at runtime. -/
-@[inline] def timerTickBracket (coreId : UInt64) :
-    BracketSpec (PerCoreFlags × Bool) where
-  declared := declaredLockSetForTimerTick coreId
-  step := fun s => perCoreTimerTickStepWithClockAdvance s coreId
-  inv := fun _ => True
-  covers := by
-    intro st S _ hS
-    simp only [SeLe4n.GhostFn.read_ofFn] at hS
-    by_cases h : coreId.toNat < numCores
-    · rw [declaredLockSetForTimerTick_resolves coreId st h] at hS
-      rw [← Option.some.inj hS]
-      exact perCoreTimerTickStepWithClockAdvance_coversWrites st coreId h
-    · rw [declaredLockSetForTimerTick_invalid_core coreId st h] at hS
-      cases hS
 
 /-- **WS-LS LS2.2**: the per-core reschedule step's bracket — and, through
 `secondaryKernelMain_eq_perCoreRescheduleEntry`, the secondary bring-up
@@ -573,43 +492,8 @@ Inlined like the timer tick's (WS-ZA ZA6.1). -/
     · rw [declaredLockSetForReschedule_invalid_core coreId st h] at hS
       cases hS
 
-/-- **WS-LS LS2.2**: what the timer entry executes is the verified step —
-`rfl`, because `BracketSpec.run` is the step.  The old bracket's three arms
-(undeclared / committed / refused) are gone with the lock words it wrote;
-`timerTickUnderDeclaredLockSet_invalid_core` and the refused-value negative
-are subsumed by this equation holding on every core id. -/
-theorem timerTickBracket_run (coreId : UInt64) (st : SystemState) :
-    (timerTickBracket coreId).run st = perCoreTimerTickStepWithClockAdvance st coreId := rfl
-
 /-- **WS-LS LS2.2**: likewise for the reschedule entry. -/
 theorem rescheduleBracket_run (coreId : UInt64) (st : SystemState) :
     (rescheduleBracket coreId).run st = ((), perCoreRescheduleStep st coreId) := rfl
-
-/-- **WS-LS LS2.2**: on the proven path a valid core's tick advances the ghost
-table by the complete timer footprint and hands it back — the whole trace of
-the bracket, with the step's kernel half unchanged by it. -/
-theorem timerTickBracket_runGhost_locks (coreId : UInt64) (c : CoreId)
-    (s : Concurrency.LockedSystemState) (h : coreId.toNat < numCores) :
-    ((timerTickBracket coreId).runGhost c s).2.locks =
-      Concurrency.LockState.bracket c
-        ⟨timerTickOnCoreCompleteLockSet ⟨coreId.toNat, h⟩,
-          timerTickOnCoreCompleteLockSet_keys_nodup _⟩ s.locks := by
-  rw [BracketSpec.runGhost_locks]
-  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
-    s.locks = _
-  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_resolves coreId s.kernel h,
-    Concurrency.LockState.bracketDeclared_some]
-
-/-- **WS-LS LS2.2**: an out-of-range core id declares nothing, so the proven
-path leaves the ghost table alone — the fail-closed condition
-`perCoreTimerTickStep_invalid_core` reports on the step, read at the table. -/
-theorem timerTickBracket_runGhost_locks_invalid_core (coreId : UInt64) (c : CoreId)
-    (s : Concurrency.LockedSystemState) (h : ¬ coreId.toNat < numCores) :
-    ((timerTickBracket coreId).runGhost c s).2.locks = s.locks := by
-  rw [BracketSpec.runGhost_locks]
-  show Concurrency.LockState.bracketDeclared c ((SeLe4n.GhostFn.ofFn (declaredLockSetForTimerTick coreId)).read s.kernel)
-    s.locks = _
-  rw [SeLe4n.GhostFn.read_ofFn, declaredLockSetForTimerTick_invalid_core coreId s.kernel h,
-    Concurrency.LockState.bracketDeclared_none]
 
 end SeLe4n.Kernel
