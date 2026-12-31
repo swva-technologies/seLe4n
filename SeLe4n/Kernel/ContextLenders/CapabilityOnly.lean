@@ -1289,7 +1289,7 @@ contexts keeping their heads, its binding words shrinking by the step lemmas of
 `FinaliseBindingShrink`, or is one of the removals (the cut, the unstack), or
 one of the two pops (the cancel of a reply's caller, the unheld pop), each
 discharging its owner obligation at its own pre-state. -/
-theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject (target : UInt32) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.finaliseFinalObject target st) :=
   finaliseFinalObject_closed (LendersStep ctx st)
     (fun e s _ t _ h _ _ _ _ => h.andThen fun hI => of_frame (LendersFrame.of_finaliseFrame
@@ -1381,7 +1381,7 @@ theorem exchangeSlots {st : SystemState} (hInv : st.objects.invExt) (a b : SlotR
     (.of_eq (by rw [hO]; cases o <;> rfl))) <;>
     cases o <;> simp_all [KernelObject.insertSlotCap, KernelObject.holdsSlots]
 
-theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     chainObjectsKept st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) := by
   refine ⟨fun x r hx => ?_, fun x sc hx => ?_, bindingViewsShrink_of_objects fun x => ?_⟩ <;>
@@ -1416,7 +1416,7 @@ variable {ctx : LabelingContext}
 /-- **The retire of what a final delete destroyed**, a labelled step: a node's
 line, or the finalisation (whose two reply pops are
 its labelled steps) and the object's retire. -/
-theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     LendersStep ctx st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hE⟩ | ⟨-, hE⟩ <;> rw [hE]

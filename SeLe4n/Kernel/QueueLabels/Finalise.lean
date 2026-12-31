@@ -27,7 +27,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- WS-WQ: **an endpoint's word rewritten in its cell to a thread of its
 label** keeps the first-waiter labels. -/
 theorem endpointQueueLabelsAgree.modifyObject_popEndpoint {ctx : LabelingContext} {st : SystemState}
-    {e : SeLe4n.ObjId} {w : UInt64} (hInv : st.objects.invExt) (H : endpointQueueLabelsAgree ctx st)
+    {e : SeLe4n.ObjId} {w : UInt32} (hInv : st.objects.invExt) (H : endpointQueueLabelsAgree ctx st)
     (hw : ∀ u, SeLe4n.ThreadId.ofLinkCode w = some u → ctx.threadLabelOf u = ctx.endpointLabelOf e) :
     endpointQueueLabelsAgree ctx (st.modifyObject e (popEndpoint w)) := fun x o hO => by
   rw [modifyObject_objects_getElem hInv] at hO
@@ -47,7 +47,7 @@ theorem endpointQueueLabelsAgree.modifyObject_popEndpoint {ctx : LabelingContext
 /-- WS-WQ WQ3.3: an endpoint's word rewritten in its cell writes no thread, so
 a pair a ring held stays held. -/
 theorem WaitRing.HeldAt.modifyObject_popEndpoint {st : SystemState} {e : SeLe4n.ObjId}
-    {v : UInt64} {w : WaitRing.Word} (hInv : st.objects.invExt) (h : WaitRing.HeldAt st.objects w) :
+    {v : UInt32} {w : WaitRing.Word} (hInv : st.objects.invExt) (h : WaitRing.HeldAt st.objects w) :
     WaitRing.HeldAt (st.modifyObject e (popEndpoint v)).objects w := fun x hx => by
   have hx' : (st.modifyObject e (popEndpoint v)).objects[WaitRing.keyOf w]? = some (.tcb x) := hx
   rw [modifyObject_objects_getElem hInv] at hx'
@@ -76,7 +76,7 @@ theorem epHead_heldAt {st : SystemState} (hRings : waitRingsConsistent st)
 namespace NtfnLabelsKept
 
 /-- An endpoint's word rewritten in its cell: no notification share reads it. -/
-theorem modifyObject_popEndpoint (st : SystemState) (e : SeLe4n.ObjId) (w : UInt64)
+theorem modifyObject_popEndpoint (st : SystemState) (e : SeLe4n.ObjId) (w : UInt32)
     (hInv : st.objects.invExt)
     (hw : ∀ x : Endpoint, st.objects[e]? = some (.endpoint x) → WaitRing.Fits x.waitHeadCode →
       WaitRing.Fits w) : NtfnLabelsKept st (st.modifyObject e (popEndpoint w)) :=
@@ -287,7 +287,7 @@ walk carries the wait rings and the run-queue stage beside the frame
 (`finaliseRingsStage_cases`): a cancel's ring removal reads the shared pair the
 ring holds, and a wake or a deschedule rewrites run links, both of which the
 frame reads through what the rings and the run queues say. -/
-theorem finaliseFinalObject (target : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+theorem finaliseFinalObject (target : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hRings : waitRingsConsistent st) :
     QueueLabelsFrame st (SeLe4n.Kernel.finaliseFinalObject target st) := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16⟩ :=

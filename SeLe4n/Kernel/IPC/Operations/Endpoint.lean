@@ -935,7 +935,7 @@ theorem recordReplyStasher_eq_insert_of_slot {S : SystemState} {rid : SeLe4n.Rep
 /-- **Recording a stasher in place leaves every thread's slot**: what a thread
 reads, every in-place answer and every store-locality answer, when the Reply
 it names (if any) stands in place. -/
-theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt64}
+theorem recordReplyStasher_tcbSlotFrame {S : SystemState} {code : UInt32}
     {recv tid : SeLe4n.ThreadId} {t : TCB}
     (hSlot : code ≠ 0 → ∃ r, replySlotInPlace S (⟨code⟩ : SeLe4n.ReplyId).toObjId r)
     (hT : S.getTcb? tid = some t) :
@@ -1148,7 +1148,7 @@ noncomputable def ntfnSuccessor? (st : SystemState) (tid : SeLe4n.ThreadId) : Op
   | none => none
 
 /-- WS-ZA ZA4.7: `ntfnSuccessor?` as its link word (`ThreadId.linkCode`). -/
-@[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+@[inline] def ntfnSuccessorCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt32 :=
   match lookupTcb st tid with
   | some tcb => if tcb.waitNextCode = tid.word then 0 else tcb.waitNextCode
   | none => 0
@@ -1178,7 +1178,7 @@ theorem ntfnSuccessorCode_eq_removeHead (st : SystemState) (tid : SeLe4n.ThreadI
     ntfnSuccessorCode st tid = WaitRing.removeHead st.objects tid.word tid.word := by
   have hR : ¬ tid.isReserved := by simp [SeLe4n.ThreadId.isReserved, h0]
   have hk : WaitRing.keyOf tid.word = tid.toObjId := rfl
-  have h0' : (0 : UInt64) ≠ tid.word := fun e => h0 e.symm
+  have h0' : (0 : UInt32) ≠ tid.word := fun e => h0 e.symm
   unfold ntfnSuccessorCode WaitRing.removeHead WaitRing.tcbWordAt lookupTcb SystemState.getTcb?
   rw [hk]
   simp only [hR, Bool.false_eq_true, ite_false, h0]
@@ -1421,7 +1421,7 @@ theorem detachNtfnHead_objects_off (st : SystemState) (head : SeLe4n.ThreadId) (
     st.objects[WaitRing.keyOf k.word]?
   by_cases hk0 : k.word = 0
   · rw [hk0]; exact WaitRing.removeLinks_get_zero _ _ _
-  have hw : ∀ f : TCB → UInt64, WaitRing.tcbWordAt st.objects f head.word = f tcb := by
+  have hw : ∀ f : TCB → UInt32, WaitRing.tcbWordAt st.objects f head.word = f tcb := by
     intro f; unfold WaitRing.tcbWordAt
     rw [show WaitRing.keyOf head.word = head.toObjId from rfl, hT]
   refine WaitRing.removeLinks_get_off
@@ -3569,7 +3569,7 @@ each link read as its word (`ReplyStackLink.ofCodes_eq_head_iff`,
 
 /-- The outer caller's word: the caller of the frame below the context's head,
 `0` where there is none.  Read where `replyStackOuterRefusal?` refuses nothing. -/
-@[noinline] def replyStackOuterCode (st : SystemState) (scId : SeLe4n.SchedContextId) : UInt64 :=
+@[noinline] def replyStackOuterCode (st : SystemState) (scId : SeLe4n.SchedContextId) : UInt32 :=
   match st.getSchedContext? scId with
   | none => 0
   | some sc =>
@@ -3655,7 +3655,7 @@ theorem replyStackOuterCaller?_eq_codes (st : SystemState) (scId : SeLe4n.SchedC
   rw [replyStackOuterCaller?_eq_impl]; rfl
 
 /-- Whether binding codes `sc`/`owner` are a loan (`SchedContextBinding.isDonated`). -/
-theorem isDonated_ofCodes (sc owner : UInt64) :
+theorem isDonated_ofCodes (sc owner : UInt32) :
     (SchedContextBinding.ofCodes sc owner).isDonated = (sc != 0 && owner != 0) := by
   unfold SchedContextBinding.ofCodes
   by_cases h : sc = 0
@@ -3669,7 +3669,7 @@ theorem donationReturnBinding_scCode (scId : SeLe4n.SchedContextId)
   cases o <;> rfl
 
 /-- A return's binding holds the outer caller's word. -/
-theorem donationReturnBinding_ownerCode (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+theorem donationReturnBinding_ownerCode (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     SchedContextBinding.ownerCode
       (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode outer)) = outer := by
   unfold SeLe4n.ThreadId.ofLinkCode
@@ -3679,7 +3679,7 @@ theorem donationReturnBinding_ownerCode (scId : SeLe4n.SchedContextId) (outer : 
 
 /-- Both words of the binding a pop gives its recipient: the context, owed to the
 caller `k` frames up (`0` at the bottom). -/
-theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : UInt64) :
+theorem donationReturnBinding_ofLinkCode_codes (scId : SeLe4n.SchedContextId) (k : UInt32) :
     SchedContextBinding.scCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) =
         scId.word ∧
       SchedContextBinding.ownerCode (donationReturnBinding scId (SeLe4n.ThreadId.ofLinkCode k)) = k :=
@@ -3724,11 +3724,11 @@ context and blocked on a reply, off its codes. -/
 /-- The checks the pop makes of the outer caller (code `k`, `0` at the bottom of
 the stack), read off codes so the test builds nothing. -/
 @[inline] def outerCallerAcceptableCode (st : SystemState) (server c : SeLe4n.ThreadId)
-    (o : UInt64) : Bool :=
+    (o : UInt32) : Bool :=
   if o = 0 then true
   else o != c.word && o != server.word && outerTestAt st ⟨o⟩
 
-theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.ThreadId) (k : UInt64) :
+theorem outerCallerAcceptableCode_eq (st : SystemState) (server c : SeLe4n.ThreadId) (k : UInt32) :
     outerCallerAcceptableCode st server c k =
       outerCallerAcceptable st server c (SeLe4n.ThreadId.ofLinkCode k) := by
   unfold outerCallerAcceptableCode SeLe4n.ThreadId.ofLinkCode
@@ -4758,7 +4758,7 @@ boxed).  The compiler runs it in the pop's place
 /-- The id word of the frame below a context's stack head, 0 when the stack is
 empty: the context's next head once the head is popped.  Inlined, so a pop reads
 it off the frame before its first write. -/
-@[inline] def donationHeadPrevCode (head? : Option StackFrame) : UInt64 :=
+@[inline] def donationHeadPrevCode (head? : Option StackFrame) : UInt32 :=
   match head? with
   | none => 0
   | some p => p.reply.prevCode
@@ -4768,7 +4768,7 @@ it off the frame before its first write. -/
 before its first write, so the frame is not held across that write
 (`storeDonationHeadPop_eq_words`). -/
 @[inline] def storeDonationHeadPopWords (scId : SeLe4n.SchedContextId) (present : Bool)
-    (rid : SeLe4n.ReplyId) (pc : UInt64) (st : SystemState) : Except KernelError SystemState :=
+    (rid : SeLe4n.ReplyId) (pc : UInt32) (st : SystemState) : Except KernelError SystemState :=
   if !present then .ok st
   else
     match h0 : st.getReply? rid with
@@ -7895,7 +7895,7 @@ theorem donationReturnSchedContext_prevCode (sc : SchedContext) (owner : SeLe4n.
 context read here so the write finds it unshared.  Out of line, so each donation
 return keeps one copy of the write. -/
 @[noinline] def storeReturnedContextWords (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (boundCode headCode : UInt64) : Except KernelError SystemState :=
+    (boundCode headCode : UInt32) : Except KernelError SystemState :=
   match h : st.getSchedContext? scId with
   | none => .error .objectNotFound
   | some sc =>
@@ -7908,7 +7908,7 @@ return keeps one copy of the write. -/
 /-- The returned context's words written as the store they are
 (`storeObjectPresent_eq`). -/
 theorem storeReturnedContextWords_eq (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (boundCode headCode : UInt64) :
+    (boundCode headCode : UInt32) :
     storeReturnedContextWords st scId boundCode headCode =
       match st.getSchedContext? scId with
       | none => .error .objectNotFound
@@ -7926,7 +7926,7 @@ theorem storeReturnedContextWords_eq (st : SystemState) (scId : SeLe4n.SchedCont
 it holds (0 for none) and the thread that lent it (0 for its own).  Out of line,
 so each donation return keeps one copy of the write. -/
 @[noinline] def storeTcbBindingWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (scCode ownerCode : UInt64) : Except KernelError SystemState :=
+    (scCode ownerCode : UInt32) : Except KernelError SystemState :=
   match h : lookupTcb st tid with
   | none => .error .objectNotFound
   | some t =>
@@ -7938,7 +7938,7 @@ so each donation return keeps one copy of the write. -/
 
 /-- The binding's words written as the store they are (`storeObjectPresent_eq`). -/
 theorem storeTcbBindingWords_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (scCode ownerCode : UInt64) :
+    (scCode ownerCode : UInt32) :
     storeTcbBindingWords st tid scCode ownerCode =
       match lookupTcb st tid with
       | none => .error .objectNotFound
@@ -7955,7 +7955,7 @@ theorem storeTcbBindingWords_eq (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- The donation return's binding writes and key hooks, the pre-write keys
 handed in as words.  Out of line, so each arm of the pop runs one copy. -/
 @[noinline] def returnDonatedBindings (st2 : SystemState) (serverTid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt32)
     (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId)
     (sPresent sBudget : Bool) (sPrio : SeLe4n.Priority) (sDom : SeLe4n.DomainId) :
     Except KernelError SystemState :=
@@ -7973,8 +7973,8 @@ handed in as words: the popped frame (`storeDonationHeadPopWords`) and the two
 threads' pre-write keys (`markKeyChangeRead`).  Out of line, so those words are
 read before the first write and the pre-state is not held across the writes. -/
 @[noinline] def returnDonatedWrites (st : SystemState) (serverTid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64)
-    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt64)
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt32)
+    (present : Bool) (rid : SeLe4n.ReplyId) (pc : UInt32)
     (oPresent oBudget : Bool) (oPrio : SeLe4n.Priority) (oDom : SeLe4n.DomainId)
     (sPresent sBudget : Bool) (sPrio : SeLe4n.Priority) (sDom : SeLe4n.DomainId) :
     Except KernelError SystemState :=
@@ -7998,7 +7998,7 @@ def returnDonatedSchedContextWord
     (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId)
     (originalOwner : SeLe4n.ThreadId)
-    (outer : UInt64) : Except KernelError SystemState :=
+    (outer : UInt32) : Except KernelError SystemState :=
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThread != some serverTid then .error (.invalidArgument 0)
@@ -8021,7 +8021,7 @@ def returnDonatedSchedContextWord
   | none => .error .objectNotFound
 
 theorem returnDonatedSchedContextWord_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId) (outer : UInt32) :
     returnDonatedSchedContextWord st serverTid scId originalOwner outer =
       returnDonatedSchedContext st serverTid scId originalOwner
         (SeLe4n.ThreadId.ofLinkCode outer) := by
@@ -8286,12 +8286,12 @@ noncomputable def keepDonatedSchedContext (st : SystemState) (holder : SeLe4n.Th
   | none => .error .objectNotFound
 
 /-- `heldPopOuter?`, the outer caller given and answered as its code. -/
-@[inline] def heldPopOuterCode (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) : UInt64 :=
+@[inline] def heldPopOuterCode (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt32) : UInt32 :=
   match st.getTcb? holder with
   | some ht => if ht.scBindingScCode == 0 || ht.scBindingOwnerCode == 0 then 0 else o
   | none => o
 
-theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt64) :
+theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : UInt32) :
     SeLe4n.ThreadId.ofLinkCode (heldPopOuterCode st holder o) =
       heldPopOuter? st holder (SeLe4n.ThreadId.ofLinkCode o) := by
   unfold heldPopOuterCode heldPopOuter? heldPopOwner?
@@ -8306,7 +8306,7 @@ theorem heldPopOuterCode_eq (st : SystemState) (holder : SeLe4n.ThreadId) (o : U
 /-- `keepDonatedSchedContext` with the outer caller as its word (`0`: none), the
 holder's binding read as its two words, so neither is built. -/
 noncomputable def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     Except KernelError SystemState :=
   match hS : st.getSchedContext? scId with
   | some sc =>
@@ -8344,7 +8344,7 @@ noncomputable def keepDonatedSchedContextWord (st : SystemState) (holder : SeLe4
 
 /-- The held pop's words written as the stores they are (`storeObjectPresent_eq`). -/
 theorem keepDonatedSchedContextWord_eq_store (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     keepDonatedSchedContextWord st holder scId outer =
       match st.getSchedContext? scId with
       | some sc =>
@@ -8405,7 +8405,7 @@ theorem keepDonatedSchedContextWord_eq_store (st : SystemState) (holder : SeLe4n
 
 /-- The kept binding the held pop writes on its holder: the context's id as
 its word, the outer caller kept only while the holder held a donated binding. -/
-@[inline] def keptDonatedBinding (scId : SeLe4n.SchedContextId) (outer : UInt64) (t : TCB) : TCB :=
+@[inline] def keptDonatedBinding (scId : SeLe4n.SchedContextId) (outer : UInt32) (t : TCB) : TCB :=
   { t with
     scBindingScCode := scId.word,
     scBindingOwnerCode :=
@@ -8416,7 +8416,7 @@ each rewritten in their slot (`updateSchedContext`, `updateTcb`) once their
 tests have read them, so neither record is copied out of the table to be
 stored back (`keepDonatedSchedContextWord_eq_impl`). -/
 def keepDonatedSchedContextWordImpl (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     Except KernelError SystemState :=
   match st.getSchedContext? scId with
   | some sc =>
@@ -8472,7 +8472,7 @@ def keepDonatedSchedContextWordImpl (st : SystemState) (holder : SeLe4n.ThreadId
   · rfl
 
 theorem keepDonatedSchedContextWord_eq (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     keepDonatedSchedContextWord st holder scId outer =
       keepDonatedSchedContext st holder scId (SeLe4n.ThreadId.ofLinkCode outer) := by
   rw [keepDonatedSchedContextWord_eq_store]
@@ -11291,14 +11291,14 @@ priority or higher, found by a walk of at most one run leader per priority
 waiter's state, so the record the park read cannot overwrite them; nothing the
 walk reads (links and priorities) is a field the park writes. -/
 @[inline] def linkNtfnWaiter (st : SystemState) (waiter : SeLe4n.ThreadId)
-    (headCode : UInt64) : SystemState :=
+    (headCode : UInt32) : SystemState :=
   let b := WaitRing.insertPoint st.objects headCode waiter.word
   { st with objects := WaitRing.insertLinks st.objects headCode waiter.word b }
 
 /-- The compiled link-in: the state record rebuilt around one out-of-line
 rewrite of the store (`WaitRing.insertByPriority`). -/
 @[inline] def linkNtfnWaiterCode (st : SystemState) (waiter : SeLe4n.ThreadId)
-    (headCode : UInt64) : SystemState :=
+    (headCode : UInt32) : SystemState :=
   { st with objects := WaitRing.insertByPriority st.objects headCode waiter.word }
 
 /-- The compiled link-in is the link-in. -/
@@ -11307,7 +11307,7 @@ rewrite of the store (`WaitRing.insertByPriority`). -/
 /-- WS-ZA ZA4.4, WS-WQ: the first waiter of the ring a blocking wait joins,
 read before the park: `0` when the wait consumes a pending badge (no block) or
 the queue is empty. -/
-noncomputable def notificationWaitHeadCode (st : SystemState) (notificationId : SeLe4n.ObjId) : UInt64 :=
+noncomputable def notificationWaitHeadCode (st : SystemState) (notificationId : SeLe4n.ObjId) : UInt32 :=
   match st.getNotification? notificationId with
   | some ntfn =>
       match ntfn.pendingBadge with
@@ -11344,7 +11344,7 @@ ring whose first waiter is `h`, read before the join: the waiter it joins before
 waiter's predecessor, and the run leader before it when the newcomer starts a
 run (`WaitRing.insertLinks`).  Empty when the ring is empty.  The notification
 wait and the endpoint block both join a ring this way. -/
-noncomputable def ringJoinNeighbours (o : ObjectStore) (h : UInt64) (waiter : SeLe4n.ThreadId) :
+noncomputable def ringJoinNeighbours (o : ObjectStore) (h : UInt32) (waiter : SeLe4n.ThreadId) :
     RingNeighbours :=
   if h = 0 then {}
   else
@@ -12005,13 +12005,13 @@ theorem notificationWait_ok_cases {notifId : SeLe4n.ObjId} {waiter : SeLe4n.Thre
 
 /-- WS-ZA ZA4.4, WS-WQ: the link-in rewrites queue links and nothing else. -/
 theorem linkNtfnWaiter_linksRewritten (st : SystemState) (waiter : SeLe4n.ThreadId)
-    (headCode : UInt64) (hObjInv : st.objects.invExt) :
+    (headCode : UInt32) (hObjInv : st.objects.invExt) :
     ntfnLinksRewritten st (linkNtfnWaiter st waiter headCode) :=
   (ntfnLinksRewritten.refl hObjInv).ofLinkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)
 
 /-- WS-ZA ZA4.4: the link-in writes TCBs only, so every notification survives. -/
 theorem linkNtfnWaiter_preserves_notification {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64} (oid : SeLe4n.ObjId)
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32} (oid : SeLe4n.ObjId)
     (ntfn : Notification) (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter headCode = st')
     (hNtfn : st.objects[oid]? = some (.notification ntfn)) :
@@ -12021,33 +12021,33 @@ theorem linkNtfnWaiter_preserves_notification {st st' : SystemState}
     (fun _ e => by cases e)).mpr hNtfn
 
 theorem linkNtfnWaiter_preserves_objects_invExt {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64} (hObjInv : st.objects.invExt)
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32} (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter headCode = st') : st'.objects.invExt := by
   subst h; exact (linkNtfnWaiter_linksRewritten st waiter headCode hObjInv).2.1
 
 theorem linkNtfnWaiter_scheduler_eq {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32}
     (h : linkNtfnWaiter st waiter headCode = st') : st'.scheduler = st.scheduler := by
   subst h; rfl
 
 /-- WS-ZA ZA4.4: the link-in, slotwise — every TCB after it was a TCB before
 it up to its queue links, and every other slot is untouched. -/
 theorem linkNtfnWaiter_tcb_backward {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {headCode : UInt64} (hObjInv : st.objects.invExt)
+    {headCode : UInt32} (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter headCode = st') (k : SeLe4n.ObjId) (tx : TCB)
     (hx : st'.objects[k]? = some (.tcb tx)) :
     ∃ ty, st.objects[k]? = some (.tcb ty) ∧ tcbNtfnLinkRewrite tx ty := by
   subst h; exact (linkNtfnWaiter_linksRewritten st waiter headCode hObjInv).tcb_bwd hx
 
 theorem linkNtfnWaiter_tcb_forward {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {headCode : UInt64} (hObjInv : st.objects.invExt)
+    {headCode : UInt32} (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter headCode = st') (k : SeLe4n.ObjId) (ty : TCB)
     (hy : st.objects[k]? = some (.tcb ty)) :
     ∃ tx, st'.objects[k]? = some (.tcb tx) ∧ tcbNtfnLinkRewrite tx ty := by
   subst h; exact (linkNtfnWaiter_linksRewritten st waiter headCode hObjInv).tcb_fwd hy
 
 theorem linkNtfnWaiter_nonTcb_iff {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {headCode : UInt64} (hObjInv : st.objects.invExt)
+    {headCode : UInt32} (hObjInv : st.objects.invExt)
     (h : linkNtfnWaiter st waiter headCode = st') (k : SeLe4n.ObjId) (o : KernelObject)
     (hNotT : ∀ t, o ≠ .tcb t) :
     st'.objects[k]? = some o ↔ st.objects[k]? = some o := by

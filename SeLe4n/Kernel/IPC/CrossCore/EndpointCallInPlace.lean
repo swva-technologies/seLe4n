@@ -30,7 +30,7 @@ theorem mapTcbInPlace_keepsFinds (st : SystemState) (t : SeLe4n.ThreadId) (g : T
     (st.mapTcbInPlace t g).objectsKeepFinds st := fun _ =>
   ObjectStore.findsKey_mapValueAt _ _ _ _
 
-theorem updateTcbAtCode_keepsFinds (st : SystemState) (k : UInt64) (g : TCB → TCB) :
+theorem updateTcbAtCode_keepsFinds (st : SystemState) (k : UInt32) (g : TCB → TCB) :
     (st.updateTcbAtCode k g).objectsKeepFinds st := by
   unfold updateTcbAtCode; split
   · exact .refl _
@@ -106,7 +106,7 @@ theorem storeLeaves_of_agree {s s' : SystemState} (hA : s'.objectsAgreeOffRunLin
   exact h
 
 theorem runUnlinkLinks_keepsFinds (st : SystemState) (t : SeLe4n.ThreadId)
-    (pv nx : UInt64) : (st.runUnlinkLinks t pv nx).objectsKeepFinds st := by
+    (pv nx : UInt32) : (st.runUnlinkLinks t pv nx).objectsKeepFinds st := by
   unfold SystemState.runUnlinkLinks
   exact (SystemState.mapTcbInPlace_keepsFinds _ _ _).trans
     ((SystemState.updateTcbAtCode_keepsFinds _ _ _).trans

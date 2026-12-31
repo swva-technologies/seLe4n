@@ -85,7 +85,7 @@ theorem wakeThread_fst_machine (st : SystemState) (tid : SeLe4n.ThreadId) (c : C
   rw [wakeThread_state_eq_enqueue]; exact enqueueRunnableOnCore_machineEq _ _ _
 
 /-- Recording a reply's stasher stores a reply object, which keeps the machine. -/
-theorem recordReplyStasher_machine (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
+theorem recordReplyStasher_machine (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId) :
     (st.recordReplyStasher code recv).machine = st.machine := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩
   · rw [h]
@@ -93,7 +93,7 @@ theorem recordReplyStasher_machine (st : SystemState) (code : UInt64) (recv : Se
 
 /-- The notification ring link-in writes ring links only, keeping the machine. -/
 theorem linkNtfnWaiter_machine_eq (st : SystemState) (waiter : SeLe4n.ThreadId)
-    (headCode : UInt64) : (linkNtfnWaiter st waiter headCode).machine = st.machine := rfl
+    (headCode : UInt32) : (linkNtfnWaiter st waiter headCode).machine = st.machine := rfl
 
 /-- The in-place state-and-message store keeps the machine. -/
 theorem storeTcbIpcStateAndMessage_fromTcb_machine_eq {st st' : SystemState}
@@ -148,7 +148,7 @@ theorem capabilityKeyFrame.of_ntfnLinksRewritten {st st' : SystemState}
 
 /-- WS-ZA ZA4.4, WS-WQ: the notification ring link-in rewrites ring links only. -/
 theorem linkNtfnWaiter_keyFrame {st : SystemState} (waiter : SeLe4n.ThreadId)
-    (headCode : UInt64) (hInv : st.objects.invExt) :
+    (headCode : UInt32) (hInv : st.objects.invExt) :
     capabilityKeyFrame st (linkNtfnWaiter st waiter headCode) :=
   .of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st waiter headCode hInv)
 
@@ -375,7 +375,7 @@ theorem linkReply_keyFrame {rid : SeLe4n.ReplyId} {caller : SeLe4n.ThreadId}
 /-- **The reply's stasher record keeps every key**: the identity, or the store
 of a Reply, which no key reads. -/
 theorem recordReplyStasher_keyFrame {st : SystemState} (hInv : st.objects.invExt)
-    (code : UInt64) (recv : SeLe4n.ThreadId) :
+    (code : UInt32) (recv : SeLe4n.ThreadId) :
     capabilityKeyFrame st (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]; exact capabilityKeyFrame_of_objects_scheduler_eq hInv rfl rfl

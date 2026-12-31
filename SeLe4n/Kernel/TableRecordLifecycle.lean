@@ -262,7 +262,7 @@ retires**: an interrupt node's retire writes no object; the release and the
 finalisation write no root and no page table; the object retire keeps every
 root it does not erase, and erases a page table only at its target. -/
 theorem retireFinalisedObject_preserves_tableRefsRecorded (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ r l i, walkTable st r l i ≠ 0 → walkTable st r l i ≠ target)
     (hT : tableRefsRecorded st) :
@@ -376,7 +376,7 @@ theorem cspaceDeleteSlotFinalising_preserves_tableRefsRecorded (ec : Concurrency
 
 /-- The finalisation of one object alone keeps every table recorded: it writes
 no root and no page table. -/
-theorem finaliseFinalObject_preserves_tableRefsRecorded (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_tableRefsRecorded (target : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) (hT : tableRefsRecorded st) :
     tableRefsRecorded (finaliseFinalObject target st) := by
   have hFr := finaliseFinalObject_frame target st hInv
@@ -407,7 +407,7 @@ private theorem tablesCarried_delete (ec : Concurrency.CoreId) (c : CSpaceAddr)
   ⟨cspaceDeleteSlotFinalising_preserves_teardownWellFormed ec hQ.1 hD,
     cspaceDeleteSlotFinalising_preserves_tableRefsRecorded ec c hQ.1 hQ.2 hD⟩
 
-private theorem tablesCarried_finalise (target : UInt64) (s : SystemState)
+private theorem tablesCarried_finalise (target : UInt32) (s : SystemState)
     (hQ : tablesCarried s) : tablesCarried (finaliseFinalObject target s) :=
   ⟨(finaliseFinalObject_preserves_teardownWellFormed target s hQ.1).1,
     finaliseFinalObject_preserves_tableRefsRecorded target s hQ.1.1 hQ.2⟩
@@ -540,7 +540,7 @@ theorem finaliseDestroyedCapabilities_preserves_clearTablesInvalid (ec : Concurr
 /-- **The retire keeps every table installed nowhere cleared**: every table
 after it was a table before it. -/
 theorem retireFinalisedObject_preserves_clearTablesInvalid (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hC : clearTablesInvalid st) :
     clearTablesInvalid (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨-, hR⟩ | ⟨-, hR⟩ <;> rw [hR]

@@ -648,7 +648,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × UInt64) × SystemState :=
+      Architecture.RestoreTarget × UInt32) × SystemState :=
   let r := syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
   ((r.1.1.words.1, r.1.1.words.2.1, r.1.1.words.2.2.1, r.1.1.words.2.2.2.1,
     r.1.1.words.2.2.2.2.1, r.1.1.words.2.2.2.2.2.1, r.1.1.words.2.2.2.2.2.2,
@@ -661,7 +661,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
     (UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 × UInt64 ×
       PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
-      Architecture.RestoreTarget × UInt64) × SystemState :=
+      Architecture.RestoreTarget × UInt32) × SystemState :=
   syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st
@@ -697,7 +697,7 @@ state the step runs on; a capability that does not resolve or names no
 endpoint with a sender names none, and one the step then refuses only reads
 words the step never uses.  A code, so the entry builds no `Option`. -/
 @[noinline] def rendezvousSenderCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (capWord : UInt64) : UInt64 :=
+    (opCode : UInt32) (capWord : UInt64) : UInt32 :=
   if opCode.toNat = OperationId.receive.toNat ∨ opCode.toNat = OperationId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
@@ -733,7 +733,7 @@ invoked reply capability answers (`replyAnsweredCaller?`, the receiver of
 seL4's `doReplyTransfer` capability transfer).  A thread the step then takes no
 capability for only has three words read that the step never uses. -/
 @[noinline] def transferReceiverCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (capWord : UInt64) : UInt64 :=
+    (opCode : UInt32) (capWord : UInt64) : UInt32 :=
   if opCode.toNat = OperationId.receive.toNat ∨ opCode.toNat = OperationId.replyRecv.toNat then
     tid.word
   else if opCode.toNat = OperationId.send.toNat ∨ opCode.toNat = OperationId.call.toNat then
@@ -784,7 +784,7 @@ The reply-receive's other receive path, its receive leg's, is the caller's own
 (`transferReceiverCode`).  A thread the step then takes no capability for only
 has three words read that the step never uses. -/
 @[noinline] def replyRecvAnsweredCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (opCode : UInt32) (replyWord : UInt64) : UInt64 :=
+    (opCode : UInt32) (replyWord : UInt64) : UInt32 :=
   if opCode.toNat = OperationId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
@@ -804,7 +804,7 @@ has three words read that the step never uses. -/
   else 0
 
 /-- Where thread `k`'s receive-path words sit, when its IPC buffer resolves. -/
-@[inline] def receivePathPAddr? (st : SystemState) (k : UInt64) : Option SeLe4n.PAddr :=
+@[inline] def receivePathPAddr? (st : SystemState) (k : UInt32) : Option SeLe4n.PAddr :=
   match st.getTcb? ⟨k⟩ with
   | some rtcb =>
     Architecture.IpcBufferRead.ipcBufferWordPAddrIn?
@@ -820,7 +820,7 @@ is answered.  A receiver whose buffer does not resolve has none read.
 Thread `k`'s words are looked up off the state in its cell, whether they resolve
 and then where, each answered as a scalar, so the state goes back sharing
 nothing. -/
-@[inline] def captureReceivePath (k idx : UInt64) : BaseIO UInt64 := do
+@[inline] def captureReceivePath (k : UInt32) (idx : UInt64) : BaseIO UInt64 := do
   let resolves ← Platform.FFI.modifyGetKernelState fun st => ((receivePathPAddr? st k).isSome, st)
   if resolves then do
     let pa ← Platform.FFI.modifyGetKernelState fun st =>
@@ -831,7 +831,7 @@ nothing. -/
 
 /-- Where thread `k`'s `caps_or_badges` words sit, when its IPC buffer
 resolves. -/
-@[inline] def senderCapAddrsPAddr? (st : SystemState) (k : UInt64) : Option SeLe4n.PAddr :=
+@[inline] def senderCapAddrsPAddr? (st : SystemState) (k : UInt32) : Option SeLe4n.PAddr :=
   match st.getTcb? ⟨k⟩ with
   | some stcb =>
     Architecture.IpcBufferRead.capsWordPAddrIn?
@@ -851,7 +851,7 @@ declaration's name, which then outlived the inlining in the linked image.  Its
 arguments and answer are scalars, so the call builds nothing, and thread `k`'s
 buffer is looked up off the state in its cell, answered as scalars, so the
 state goes back sharing nothing. -/
-def captureSenderCapAddrs (k msgInfo idx : UInt64) : BaseIO UInt64 := do
+def captureSenderCapAddrs (k : UInt32) (msgInfo idx : UInt64) : BaseIO UInt64 := do
   let count := (msgInfo >>> 7) &&& 0x3
   if count == 0 then pure idx else
   let resolves ← Platform.FFI.modifyGetKernelState fun st => ((senderCapAddrsPAddr? st k).isSome, st)
@@ -878,14 +878,14 @@ noncomputable def rendezvousSenderOverflowAddrs (st : SystemState) (tid : SeLe4n
 
 /-- The first slot at or after `i`, below `stop`, of thread `k`'s overflow that
 resolves (`nextResolvedSlotW`); `stop` when none does or `k` names no thread. -/
-@[inline] def overflowRunStart (st : SystemState) (k stop i : UInt64) : UInt64 :=
+@[inline] def overflowRunStart (st : SystemState) (k : UInt32) (stop i : UInt64) : UInt64 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb => Architecture.IpcBufferRead.nextResolvedSlotW st tcb i (stop - i)
   | none => stop
 
 /-- The address of slot `s` of thread `k`'s overflow; `0` when it does not
 resolve, which `overflowRunLength` then reports as an empty run. -/
-@[inline] def overflowRunAddr (st : SystemState) (k s : UInt64) : UInt64 :=
+@[inline] def overflowRunAddr (st : SystemState) (k : UInt32) (s : UInt64) : UInt64 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb =>
     match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
@@ -895,7 +895,7 @@ resolve, which `overflowRunLength` then reports as an empty run. -/
 
 /-- The length of the run of thread `k`'s overflow slots starting at slot `s`
 (`runExtentW`), at least `1`; `0` when slot `s` does not resolve. -/
-@[inline] def overflowRunLength (st : SystemState) (k stop s : UInt64) : UInt64 :=
+@[inline] def overflowRunLength (st : SystemState) (k : UInt32) (stop s : UInt64) : UInt64 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb =>
     match Architecture.IpcBufferRead.ipcBufferSlotPAddr? st tcb (wordToNatSmall s) false with
@@ -918,7 +918,7 @@ reads the run off the state in its cell (`overflowRunStart`, `overflowRunLength`
 `overflowRunAddr`), answered as scalars, so the state goes back sharing nothing.
 The step's reads see one state: the kernel-entry lock serialises every entry,
 and the capture writes no state. -/
-def captureOverflowRuns (k stop fuel i idx : UInt64) : BaseIO UInt64 :=
+def captureOverflowRuns (k : UInt32) (stop fuel i idx : UInt64) : BaseIO UInt64 :=
   if _hf : fuel = 0 then pure idx
   else do
     let s ← Platform.FFI.modifyGetKernelState fun st =>
@@ -941,14 +941,14 @@ def captureOverflowRuns (k stop fuel i idx : UInt64) : BaseIO UInt64 :=
 
 /-- The thread current on core `execCore`, as its code, when it has a TCB; `0`
 otherwise, and the entry then captures nothing. -/
-@[inline] def entryCallerCode (st : SystemState) (execCore : CoreId) : UInt64 :=
+@[inline] def entryCallerCode (st : SystemState) (execCore : CoreId) : UInt32 :=
   match st.scheduler.currentOnCore execCore with
   | some tid => if (st.getTcb? tid).isSome then tid.word else 0
   | none => 0
 
 /-- The operation thread `k`'s trapped words select (`operationCodeOfWords`),
 as the capture keys on it; `0` when `k` names no thread. -/
-@[inline] def entryOperationCode (st : SystemState) (k : UInt64) (syscallNum : UInt32)
+@[inline] def entryOperationCode (st : SystemState) (k : UInt32) (syscallNum : UInt32)
     (capWord msgInfo : UInt64) : UInt32 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb =>
@@ -956,7 +956,7 @@ as the capture keys on it; `0` when `k` names no thread. -/
   | none => 0
 
 /-- Thread `k`'s saved message-info word; `0` when `k` names no thread. -/
-@[inline] def threadMsgInfoWord (st : SystemState) (k : UInt64) : UInt64 :=
+@[inline] def threadMsgInfoWord (st : SystemState) (k : UInt32) : UInt64 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb => readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.msgInfoReg
   | none => 0

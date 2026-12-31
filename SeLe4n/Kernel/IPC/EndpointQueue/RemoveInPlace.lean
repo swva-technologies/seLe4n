@@ -40,7 +40,7 @@ which holds no link afterwards. -/
 the endpoint's new word `headCode`, both read before any write, so a caller
 passing them keeps no read of the store across the writes. -/
 @[inline] def storeQueueRemoveWords (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (h headCode : UInt64) : SystemState :=
+    (tid : SeLe4n.ThreadId) (h headCode : UInt32) : SystemState :=
   let s1 := st.modifyObject endpointId (popEndpoint headCode)
   { s1 with objects := WaitRing.removeLinks s1.objects h tid.word }
 

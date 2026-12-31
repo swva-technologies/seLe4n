@@ -209,7 +209,7 @@ theorem threadCurrentOnSomeCore_iff (st : SystemState) (tid : SeLe4n.ThreadId) :
 /-- WS-WQ: the ring writes rewrite TCB links alone, so every endpoint is where
 it was. -/
 theorem removeLinks_keeps_endpoint {st : SystemState} {oid : SeLe4n.ObjId}
-    {e : Endpoint} {h t : UInt64} (hE : st.getEndpoint? oid = some e) :
+    {e : Endpoint} {h t : UInt32} (hE : st.getEndpoint? oid = some e) :
     ({ st with objects := WaitRing.removeLinks st.objects h t } : SystemState).getEndpoint? oid =
       some e := by
   rw [SystemState.getEndpoint?_eq_some_iff] at hE ⊢
@@ -246,7 +246,7 @@ then the endpoint's cell rewritten where it stands (`popEndpoint`).  Out of
 line, so the read is an argument: it is made before the store is written, and
 the store reaches the writes unshared. -/
 @[noinline] def removeEpWaiterWrites (st : SystemState) (oid : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (h headCode : UInt64) : SystemState :=
+    (tid : SeLe4n.ThreadId) (h headCode : UInt32) : SystemState :=
   let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h tid.word }
   st1.modifyObject oid (popEndpoint headCode)
 
@@ -299,7 +299,7 @@ noncomputable def removeFromEndpointWaitQueue (st : SystemState) (tid : SeLe4n.T
 /-- WS-WQ: the ring writes rewrite TCB links alone, so every notification is
 where it was. -/
 theorem removeLinks_keeps_notification {st : SystemState} {oid : SeLe4n.ObjId}
-    {n : Notification} {h t : UInt64} (hN : st.getNotification? oid = some n) :
+    {n : Notification} {h t : UInt32} (hN : st.getNotification? oid = some n) :
     ({ st with objects := WaitRing.removeLinks st.objects h t } : SystemState).getNotification? oid =
       some n := by
   rw [SystemState.getNotification?_eq_some_iff] at hN ⊢
@@ -356,7 +356,7 @@ noncomputable def removeFromNotificationWaitQueue (st : SystemState) (tid : SeLe
 `.waiting` notification whose queue empties goes `.idle`, as
 `removeFromNotificationWaitQueue` rewrites it.  `ObjectStore.modify` hands the
 update the cell exclusively, so it is rewritten where it stands. -/
-@[inline] def cancelledNotificationObject (headCode : UInt64) : KernelObject → KernelObject
+@[inline] def cancelledNotificationObject (headCode : UInt32) : KernelObject → KernelObject
   | .notification n =>
     .notification { n with
       waitHeadCode := headCode
@@ -369,7 +369,7 @@ then the notification's cell rewritten where it stands
 (`cancelledNotificationObject`).  Out of line, so the read is an argument: it is
 made before the store is written, and the store reaches the writes unshared. -/
 @[noinline] def removeNtfnWaiterWrites (st : SystemState) (oid : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (h headCode : UInt64) : SystemState :=
+    (tid : SeLe4n.ThreadId) (h headCode : UInt32) : SystemState :=
   let st1 : SystemState := { st with objects := WaitRing.removeLinks st.objects h tid.word }
   st1.modifyObject oid (cancelledNotificationObject headCode)
 

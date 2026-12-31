@@ -237,7 +237,7 @@ def proofLayerInvariantBundle (st : SystemState) : Prop :=
 
 /-- WS-VZ VZ1.3: a ring read off a state is the ring read off it with the
 kernel's level recorded: the ring reads the object table alone. -/
-theorem waitRing_withKernelLevel {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem waitRing_withKernelLevel {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (l : ExceptionLevel) (hR : waitRing st oid h q) :
     waitRing (st.withKernelLevel l) oid h q :=
   ⟨hR.inv, hR.mem, hR.fits⟩

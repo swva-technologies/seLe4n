@@ -668,7 +668,7 @@ theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingCont
     have hR := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode victim.word
     have hI1 := hR.1 hObjInv
     -- A word the victim's record names is `0` or of the victim's label.
-    have hid : ∀ (k : SeLe4n.ObjId) (v : UInt64),
+    have hid : ∀ (k : SeLe4n.ObjId) (v : UInt32),
         WaitRing.LinkIn (threadWordLabel ctx) victim.word v →
         objectObservable ctx observer k = true → k.word ≠ v ∨ v = 0 := by
       intro k v hv hk
@@ -765,7 +765,7 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
         have hI1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode victim.word).1
           hObjInv
         -- A word the victim's record names is `0` or of the victim's label.
-        have hid : ∀ (k : SeLe4n.ObjId) (v : UInt64),
+        have hid : ∀ (k : SeLe4n.ObjId) (v : UInt32),
             WaitRing.LinkIn (threadWordLabel ctx) victim.word v →
             objectObservable ctx observer k = true → k.word ≠ v ∨ v = 0 := by
           intro k v hv hk

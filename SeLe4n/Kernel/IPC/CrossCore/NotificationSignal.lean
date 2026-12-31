@@ -143,7 +143,7 @@ as a closure (a heap cell per signal).  WS-ZA. -/
 
 /-- WS-ZA ZA4.4, WS-WQ: a signal waking the first waiter, as an update of the
 notification's cell: the queue's word names `headCode`, the successor's. -/
-@[inline] def signalPoppedObject (headCode : UInt64) : KernelObject → KernelObject
+@[inline] def signalPoppedObject (headCode : UInt32) : KernelObject → KernelObject
   | .notification n => .notification (n.withWaitHead headCode)
   | o => o
 
@@ -154,7 +154,7 @@ waiter made ready with the badge in its badge register (`TCB.signalWoken`,
 seL4's `sendSignal`).  Compiled as its own function so each update is
 specialised in. -/
 @[noinline] def storeSignalWoken (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) :
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge) :
     SystemState :=
   ((detachNtfnHead st waiter).modifyObject notificationId (signalPoppedObject nextCode)).updateTcb
     waiter (TCB.signalWoken badge)
@@ -211,7 +211,7 @@ theorem getNotification?_detachNtfnHead (st : SystemState) (notificationId : SeL
 notification and passes the guard, are the specification's. -/
 theorem signalWake_inPlace_eq (notificationId : SeLe4n.ObjId)
     (waiter : SeLe4n.ThreadId) (st : SystemState) (ntfn : Notification)
-    (nextCode : UInt64) (badge : SeLe4n.Badge)
+    (nextCode : UInt32) (badge : SeLe4n.Badge)
     (hN : st.getNotification? notificationId = some ntfn)
     (hG : signalWakesInPlace st notificationId waiter = true) :
     (match storeObject notificationId (.notification (ntfn.withWaitHead nextCode)) st with
@@ -479,7 +479,7 @@ its lookup before. -/
 /-- WS-ZA ZA4.4, WS-WQ: a wait that blocks, as an update of the notification's
 cell: its word names `headCode`, the queue's first waiter once the waiter has
 joined. -/
-@[inline] def waitHeadObject (headCode : UInt64) : KernelObject → KernelObject
+@[inline] def waitHeadObject (headCode : UInt32) : KernelObject → KernelObject
   | .notification n => .notification (n.withWaitHead headCode)
   | o => o
 
@@ -490,7 +490,7 @@ message, and the ring takes it by priority (`linkNtfnWaiter`).  Compiled as its
 own function so each update is specialised in rather than carried as a
 closure. -/
 @[noinline] def storeWaitBlocked (st : SystemState) (notificationId : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (headCode : UInt64) : SystemState :=
+    (waiter : SeLe4n.ThreadId) (headCode : UInt32) : SystemState :=
   let h' := WaitRing.headAfterInsert st.objects headCode waiter.word
   let st1 := st.modifyObject notificationId (waitHeadObject h')
   let st2 := st1.updateTcb waiter (fun t => (TCB.setIpcState { t with

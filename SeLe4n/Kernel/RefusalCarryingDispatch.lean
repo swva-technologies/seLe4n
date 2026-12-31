@@ -209,7 +209,7 @@ noncomputable def performSignalBoundDelivered (c : Concurrency.CoreId) (t : SeLe
 (`storeQueueRemoveWords`), out of line, so a caller keeps neither the endpoint's
 record nor a read of the store across the writes. -/
 @[noinline] def performSignalBoundDeliveredWords (c : Concurrency.CoreId) (t : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (h headCode : UInt64) (badge : SeLe4n.Badge) (st : SystemState) :
+    (epId : SeLe4n.ObjId) (h headCode : UInt32) (badge : SeLe4n.Badge) (st : SystemState) :
     SystemState :=
   (wakeThread ((storeQueueRemoveWords st epId t h headCode).updateTcb t
     (TCB.signalBoundWoken badge)) t c).1
@@ -230,7 +230,7 @@ off the store before any write. -/
 /-- A notification no thread waits on, whose bound thread is blocked receiving
 on the endpoint its state names, delivers to that thread. -/
 theorem boundDeliveryTarget?_of_codes (st : SystemState) (nid : SeLe4n.ObjId) (ntfn : Notification)
-    (k : UInt64) (tcb : TCB) (hN : st.getNotification? nid = some ntfn) (hK0 : ntfn.waitHeadCode = 0)
+    (k : UInt32) (tcb : TCB) (hN : st.getNotification? nid = some ntfn) (hK0 : ntfn.waitHeadCode = 0)
     (hB : ntfn.boundTCBCode = k) (hk : k ≠ 0)
     (hTT : st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]? = some (.tcb tcb))
     (hSt : tcb.ipcStateCode = 1) :
@@ -691,7 +691,7 @@ the caller's and the notification's taint words as scalars
 refusal carrying the state it was handed (`signalOperandArmThenTaintR_eq`). -/
 @[inline] def signalResolvedArmThenTaintR (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
-    (taintTag : UInt8) (taintThread : UInt64) (sink : SeLe4n.ObjId) (cap : Capability) : RefusalCarrying Unit :=
+    (taintTag : UInt8) (taintThread : UInt32) (sink : SeLe4n.ObjId) (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
     if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
     else if !operationTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)

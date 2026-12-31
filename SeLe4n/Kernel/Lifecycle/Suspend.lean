@@ -1050,7 +1050,7 @@ noncomputable def cancelIpcBlocking (st : SystemState) (tid : SeLe4n.ThreadId)
 /-- **A reply-blocked caller's cancel with nothing to give back, as compiled**:
 the splice, the restore and the consume of `cancelIpcBlocking`'s reply arm,
 read from the caller's reply code, each object written in its slot. -/
-@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt64) :
+@[inline] def cancelReplyArmInPlace (st : SystemState) (c : SeLe4n.ThreadId) (code : UInt32) :
     SystemState :=
   let st1 := if code = 0 then st else cutReplyFrameOutOrSelfInPlace st ⟨code⟩
   let st2 := restoreToReadyCancelled st1 c
@@ -1071,7 +1071,7 @@ IPC state's tag and object, and its reply object.  A cancel handed the
 words reads no thread record, so no record outlives the read and the thread's
 slot alone holds it when the cancel writes it.  Inline: no such record is ever
 built. -/
-@[inline] def waitWords (state object reply : UInt64) : TCB :=
+@[inline] def waitWords (state : UInt64) (object reply : UInt32) : TCB :=
   { tid := ⟨0⟩, priority := ⟨0⟩, domain := ⟨0⟩, ipcBuffer := SeLe4n.VAddr.ofNat 0,
     ipcStateCode := state, ipcObjectCode := object,
     replyObjectCode := reply }
@@ -1082,7 +1082,7 @@ object in its slot (`cancelReplyArmInPlace`); the endpoint arms dequeue in place
 through `removeFromBlockingEndpoint`'s compiled form.  Out of line, and handed
 words, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingImpl (st : SystemState) (tid : SeLe4n.ThreadId)
-    (state object reply : UInt64) : SystemState :=
+    (state : UInt64) (object reply : UInt32) : SystemState :=
   match (waitWords state object reply).ipcState with
   | .ready => st
   | .blockedOnSend ep | .blockedOnReceive ep | .blockedOnCall ep =>
@@ -1268,7 +1268,7 @@ noncomputable def cutThreadHeadFrameKeepingContext (st : SystemState) (tcb : TCB
 
 /-- The head cut of the reply the word `reply` names, `0` for none.  Out of line,
 and handed the word, so a caller keeps no thread record across it. -/
-@[noinline] def cutHeadFrameOfCode (st : SystemState) (reply : UInt64) : SystemState :=
+@[noinline] def cutHeadFrameOfCode (st : SystemState) (reply : UInt32) : SystemState :=
   if reply = 0 then st else cutHeadFrameKeepingContext st ⟨reply⟩
 
 /-- `cutThreadHeadFrameKeepingContext` as compiled (`cutHeadFrameOfCode`). -/
@@ -1311,7 +1311,7 @@ theorem cancelIpcBlocking_waitWords (st : SystemState) (tid : SeLe4n.ThreadId) (
 /-- `cancelIpcKeepingContexts` on the thread's three words (`waitWords`), out of
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcKeepingContextsWords (st : SystemState) (tid : SeLe4n.ThreadId)
-    (state object reply : UInt64) : SystemState :=
+    (state : UInt64) (object reply : UInt32) : SystemState :=
   cancelIpcBlocking (cutCancelledCallerHead st (waitWords state object reply)) tid
     (waitWords state object reply)
 
@@ -1779,7 +1779,7 @@ three words.  Out of line and handed the core the holder ran on, so every
 pre-state read is made before the teardown's first write and nothing keeps the
 state it writes. -/
 @[noinline] def settleTornReturn (st : SystemState) (victim : SeLe4n.ThreadId)
-    (state object reply : UInt64) (scId : SeLe4n.SchedContextId) (fromCore : CoreId) :
+    (state : UInt64) (object reply : UInt32) (scId : SeLe4n.SchedContextId) (fromCore : CoreId) :
     SystemState :=
   let torn := cancelIpcBlocking st victim (waitWords state object reply)
   SchedContextOps.settleReturnedContext torn
@@ -1789,7 +1789,7 @@ state it writes. -/
 line, so a caller keeps no thread record across it.  The settle's test and the
 holder's core are read before the teardown (`settleTornReturn`). -/
 @[inline] def cancelIpcBlockingMigratedWords (victim : SeLe4n.ThreadId)
-    (state object reply : UInt64) (st : SystemState) : SystemState :=
+    (state : UInt64) (object reply : UInt32) (st : SystemState) : SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim
       (waitWords state object reply) with
   | some (scId, holder) =>
@@ -2353,7 +2353,7 @@ noncomputable def cancelIpcBlockingReclaimed (victim : SeLe4n.ThreadId) (tcb : T
 /-- `cancelIpcBlockingReclaimed` on the victim's three words (`waitWords`), out of
 line, so a caller keeps no thread record across it. -/
 @[noinline] def cancelIpcBlockingReclaimedWords (victim : SeLe4n.ThreadId)
-    (state object reply : UInt64) (st : SystemState) : SystemState :=
+    (state : UInt64) (object reply : UInt32) (st : SystemState) : SystemState :=
   match Lifecycle.Suspend.cancelledCallerDonation? st victim
       (waitWords state object reply) with
   | some (scId, holder) =>
@@ -2365,7 +2365,7 @@ line, so a caller keeps no thread record across it. -/
 
 /-- The reclaim on the words is the reclaim on the record they spell. -/
 theorem cancelIpcBlockingReclaimedWords_eq (victim : SeLe4n.ThreadId)
-    (state object reply : UInt64) (st : SystemState) :
+    (state : UInt64) (object reply : UInt32) (st : SystemState) :
     cancelIpcBlockingReclaimedWords victim state object reply st =
       cancelIpcBlockingReclaimed victim (waitWords state object reply) st := by
   unfold cancelIpcBlockingReclaimedWords cancelIpcBlockingReclaimed cancelIpcBlockingMigrated

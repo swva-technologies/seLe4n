@@ -96,7 +96,7 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
 
 /-- **The object a capability names, as a word** (`Capability.namedObject`),
 `0` for none: no slot names object `0` (`SystemState.nullFree`). -/
-@[inline] def Capability.namedWord (c : Capability) : UInt64 :=
+@[inline] def Capability.namedWord (c : Capability) : UInt32 :=
   match c.target with
   | .object o => o.word
   | .replyCap r => r.toObjId.word
@@ -1560,7 +1560,7 @@ theorem withIrqLineCleared {st : SystemState} (h : st.CapTreeShape) (l : Nat)
           subst he
           simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hNode
           have hb : irqNodeIdBase + (o.toNat - irqNodeIdBase) = o.toNat := by omega
-          simp only [irqNodeId]; rw [hb]; exact SeLe4n.ObjId.ofNat_val o
+          simp only [irqNodeId]; rw [hb, ite_eq_left (show o.toNat < 2 ^ 32 from o.word.toNat_lt)]; exact SeLe4n.ObjId.ofNat_val o
         rw [this]; exact hn
       show (st.cdt.issuedIrqLines.set l false).mem (o.toNat - irqNodeIdBase) = true
       rw [InterruptLineSet.mem_set_ne _ _ hne]

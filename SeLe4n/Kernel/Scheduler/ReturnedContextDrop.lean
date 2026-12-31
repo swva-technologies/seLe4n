@@ -283,11 +283,11 @@ noncomputable def dropReturnedContextCaller (returnable : Bool) (caller? : Optio
 reads it, so no `Option` is built for the caller
 (`contextReturnableAtEntryOfCode_eq`). -/
 @[inline] def contextReturnableAtEntryOfCode (isReplyRecv : Bool) (st : SystemState)
-    (callerCode : UInt64) : Bool :=
+    (callerCode : UInt32) : Bool :=
   isReplyRecv && (if callerCode = 0 then false else threadOnLoanAt st ⟨callerCode⟩)
 
 theorem contextReturnableAtEntryOfCode_eq (isReplyRecv : Bool) (st : SystemState)
-    (callerCode : UInt64) :
+    (callerCode : UInt32) :
     contextReturnableAtEntryOfCode isReplyRecv st callerCode =
       contextReturnableAtEntry isReplyRecv st (SeLe4n.ThreadId.ofLinkCode callerCode) := by
   unfold contextReturnableAtEntryOfCode contextReturnableAtEntry SeLe4n.ThreadId.ofLinkCode
@@ -297,7 +297,7 @@ theorem contextReturnableAtEntryOfCode_eq (isReplyRecv : Bool) (st : SystemState
 it: the caller as its current-thread link word (0 for none, `ThreadId.linkCode`) and
 the core's current slot compared as a code, so the step builds no `Option` for
 the caller (`dropReturnedContextCallerOfCode_eq`). -/
-@[inline] def dropReturnedContextCallerOfCode (returnable : Bool) (callerCode : UInt64)
+@[inline] def dropReturnedContextCallerOfCode (returnable : Bool) (callerCode : UInt32)
     (post : SystemState) (c : CoreId) : SystemState :=
   if returnable then
     if callerCode = 0 then post
@@ -307,7 +307,7 @@ the caller (`dropReturnedContextCallerOfCode_eq`). -/
   else post
 
 /-- The code form is the drop of the caller its code stands for. -/
-theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : UInt64)
+theorem dropReturnedContextCallerOfCode_eq (returnable : Bool) (callerCode : UInt32)
     (post : SystemState) (c : CoreId) :
     dropReturnedContextCallerOfCode returnable callerCode post c =
       dropReturnedContextCaller returnable (SeLe4n.ThreadId.ofLinkCode callerCode) post c := by

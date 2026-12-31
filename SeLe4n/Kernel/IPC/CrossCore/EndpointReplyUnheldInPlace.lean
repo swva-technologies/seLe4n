@@ -192,7 +192,7 @@ any other thread: the pop reads the recipient's priority, domain and
 budget, none of which a delivery writes. -/
 theorem returnUnheldSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (owner : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (owner : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     returnUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) owner scId =
       (returnUnheldSchedContextInPlace st owner scId).mapTcbInPlace r

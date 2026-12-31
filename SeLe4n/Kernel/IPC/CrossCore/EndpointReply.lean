@@ -794,7 +794,7 @@ noncomputable def endpointReceiveOnCore (endpointId : SeLe4n.ObjId) (receiver : 
 /-- **The stasher record writes the Reply in its slot**: when the receive
 stashes a reply (`replyCode` is not `0`), the Reply's key is found where it
 stands and a store to it changes only `objects`. -/
-@[inline] def replyRecordsInPlace (st : SystemState) (replyCode : UInt64) : Bool :=
+@[inline] def replyRecordsInPlace (st : SystemState) (replyCode : UInt32) : Bool :=
   if replyCode = 0 then true
   else
       st.objects.findsKey (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId &&
@@ -810,7 +810,7 @@ stasher record in its slot (`replyRecordsInPlace`). -/
 
 /-- `SystemState.replyStashValid` asked of the reply object's **code**
 (`replyStashValidCode_eq`), so no `some` cell is built for it. -/
-@[inline] def replyStashValidCode (st : SystemState) (replyCode : UInt64) : Bool :=
+@[inline] def replyStashValidCode (st : SystemState) (replyCode : UInt32) : Bool :=
   if replyCode = 0 then true
   else
       let rid : SeLe4n.ReplyId := ⟨replyCode⟩
@@ -818,7 +818,7 @@ stasher record in its slot (`replyRecordsInPlace`). -/
       | some r => r.isFree && !st.replyStashedAt rid r
       | none => false
 
-theorem replyStashValidCode_eq (st : SystemState) (replyCode : UInt64) :
+theorem replyStashValidCode_eq (st : SystemState) (replyCode : UInt32) :
     replyStashValidCode st replyCode =
       st.replyStashValid (SeLe4n.ReplyId.ofLinkCode replyCode) := by
   unfold replyStashValidCode SeLe4n.ReplyId.ofLinkCode
@@ -832,12 +832,12 @@ theorem replyStashValidCode_eq (st : SystemState) (replyCode : UInt64) :
 guard reads it: decoded by a match, so no `some` cell is built for it (WS-ZA
 ZA4.7). -/
 @[inline] def receiveBlocksInPlaceCode (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) : Bool :=
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt32) : Bool :=
   enqueuesInPlace st endpointId receiver && replyStashValidCode st replyCode &&
     replyRecordsInPlace st replyCode
 
 theorem receiveBlocksInPlaceCode_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (replyCode : UInt64) :
+    (receiver : SeLe4n.ThreadId) (replyCode : UInt32) :
     receiveBlocksInPlaceCode st endpointId receiver replyCode =
       receiveBlocksInPlace st endpointId receiver (SeLe4n.ReplyId.ofLinkCode replyCode) := by
   unfold receiveBlocksInPlaceCode receiveBlocksInPlace
@@ -918,12 +918,12 @@ object as it is. -/
 updated where it stands (`modifyObject`); nothing when it names none. Under the
 blocking receive it is `SystemState.recordReplyStasher`, on any state
 (`storeReplyStasher_eq_record`). -/
-@[inline] def storeReplyStasher (st : SystemState) (replyCode : UInt64)
+@[inline] def storeReplyStasher (st : SystemState) (replyCode : UInt32)
     (receiver : SeLe4n.ThreadId) : SystemState :=
   if replyCode = 0 then st
   else st.modifyObject (⟨replyCode⟩ : SeLe4n.ReplyId).toObjId (replyStasherObject receiver)
 
-theorem storeReplyStasher_eq_record (S : SystemState) (code : UInt64)
+theorem storeReplyStasher_eq_record (S : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) : storeReplyStasher S code recv = S.recordReplyStasher code recv := by
   unfold storeReplyStasher SystemState.recordReplyStasher
   by_cases hk : code = 0
@@ -950,7 +950,7 @@ theorem storeReplyStasher_eq_record (S : SystemState) (code : UInt64)
 
 /-- The stasher record leaves every thread as it is: it writes a Reply, and a
 key holding any other object keeps it. -/
-theorem storeReplyStasher_getTcb? (S : SystemState) (code : UInt64) (recv t : SeLe4n.ThreadId) :
+theorem storeReplyStasher_getTcb? (S : SystemState) (code : UInt32) (recv t : SeLe4n.ThreadId) :
     (storeReplyStasher S code recv).getTcb? t = S.getTcb? t := by
   unfold storeReplyStasher
   by_cases hk : code = 0
@@ -970,7 +970,7 @@ then the receiver blocked with no message, the reply object it names recording i
 as its stasher (`storeReplyStasher`), and the receiver stashing that reply.
 Compiled as its own function so each update is specialised in. -/
 @[noinline] def storeReceiveBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (receiver : SeLe4n.ThreadId) (headCode replyCode : UInt64) : SystemState :=
+    (receiver : SeLe4n.ThreadId) (headCode replyCode : UInt32) : SystemState :=
   (storeReplyStasher ((storeEndpointEnqueue st endpointId true receiver
       headCode).updateTcb receiver
       (fun t => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive endpointId))))
@@ -1065,7 +1065,7 @@ theorem receiveBlock_receiver_blocked (st : SystemState) (endpointId : SeLe4n.Ob
 /-- **A receive's stash that succeeds is the written stash**: the receiver's
 pending reply word written in its slot after the Reply records it, on any
 state (`storeReplyStasher_eq_record`). -/
-theorem receiveStash_ok_eq {X stS : SystemState} {code : UInt64} {r : SeLe4n.ThreadId} {t : TCB}
+theorem receiveStash_ok_eq {X stS : SystemState} {code : UInt32} {r : SeLe4n.ThreadId} {t : TCB}
     (hX : X.getTcb? r = some t)
     (h : storeObject r.toObjId (.tcb { t with pendingReceiveReplyCode := code })
       (X.recordReplyStasher code r) = .ok ((), stS)) :

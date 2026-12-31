@@ -22,8 +22,8 @@ structure RunQueueLink where
   queued : Bool := false
   dom : DomainId := ⟨0⟩
   prio : Priority := ⟨0⟩
-  prev : UInt64 := 0
-  next : UInt64 := 0
+  prev : UInt32 := 0
+  next : UInt32 := 0
 
 set_option compiler.extract_closed false in
 /-- The link of a thread with no place in the queue. -/
@@ -113,7 +113,7 @@ theorem not_mem_empty (tid : ThreadId) : ¬(tid ∈ (empty : RunQueue)) := by
 theorem not_mem_toList_of_not_mem (rq : RunQueue) (tid : ThreadId)
     (h : ¬(tid ∈ rq)) : tid ∉ rq.toList := fun h' => h ((rq.mem_toList_iff_mem tid).mp h')
 
-theorem code_eq_iff (x : ThreadId) (c : UInt64) : code x = c ↔ x = decode c := by
+theorem code_eq_iff (x : ThreadId) (c : UInt32) : code x = c ↔ x = decode c := by
   constructor
   · intro h; rw [← h, decode_code]
   · intro h; rw [h]; rfl
@@ -540,7 +540,7 @@ noncomputable def inBucket (lk : ThreadId → RunQueueLink) (d p : Nat) (t : Thr
 /-- The last thread of the queue of domain `d` and priority `p`, 0 when none is:
 the first thread's predecessor, since each queue is a ring (`IsRing`). -/
 noncomputable def lastOf (lk : ThreadId → RunQueueLink) (e : RunQueueEnds) (d : DomainId)
-    (p : Priority) : UInt64 :=
+    (p : Priority) : UInt32 :=
   if e.first d p = 0 then 0 else (lk (decode (e.first d p))).prev
 
 /-- **The threads' links and the core's ready table describe the queue**: a
@@ -771,14 +771,14 @@ private theorem filter_single_other {lk : ThreadId → RunQueueLink} {t : Thread
   exact fun c => hc ⟨c.1.symm, c.2.symm⟩
 
 /-- The heads of a table whose queue `(d, p)` had its first word set. -/
-theorem headOf_setQueue (e : RunQueueEnds) (d : DomainId) (p : Priority) (w : UInt64) (d' p' : Nat) :
+theorem headOf_setQueue (e : RunQueueEnds) (d : DomainId) (p : Priority) (w : UInt32) (d' p' : Nat) :
     (e.setQueue d p w).headOf d' p' = if d' = d.val ∧ p' = p.val then w else e.headOf d' p' := by
   unfold RunQueueEnds.setQueue
   exact RunQueueEnds.headOf_setEnds e d.val_lt p.val_lt w d' p'
 
 /-- The heads of a table whose queue `(d, p)` may have had its first word set. -/
 private theorem headOf_setQueue_if (e : RunQueueEnds) (d : DomainId) (p : Priority) (b : Prop)
-    [Decidable b] (w : UInt64) (d' p' : Nat) :
+    [Decidable b] (w : UInt32) (d' p' : Nat) :
     (if b then e.setQueue d p w else e).headOf d' p' =
       if d' = d.val ∧ p' = p.val then (if b then w else e.first d p) else e.headOf d' p' := by
   by_cases hb : b
@@ -806,7 +806,7 @@ def _root_.SeLe4n.Kernel.RunQueueEnds.prepend (e : RunQueueEnds) (d : DomainId) 
 `(d, p)`: the queue empties when `t` was alone (its forward link names itself),
 and passes its first word to `t`'s successor when `t` held it. -/
 def _root_.SeLe4n.Kernel.RunQueueEnds.unlink (e : RunQueueEnds) (d : DomainId) (p : Priority)
-    (t : ThreadId) (nx : UInt64) : RunQueueEnds :=
+    (t : ThreadId) (nx : UInt32) : RunQueueEnds :=
   if nx = code t then e.setQueue d p 0
   else if e.first d p = code t then e.setQueue d p nx else e
 

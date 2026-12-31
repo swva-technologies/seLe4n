@@ -411,7 +411,7 @@ theorem cleanupPreReceiveDonationChecked {st st' : SystemState} {r : SeLe4n.Thre
   exact cleanupPreReceiveDonation_elimFrame hInv (.refl st) fun _ hF => .of_donationPopFrame hF
 
 /-- The record of a reply's stasher: one reply rewritten, or nothing. -/
-theorem recordReplyStasher (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : NtfnFrame st (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]; exact .refl st

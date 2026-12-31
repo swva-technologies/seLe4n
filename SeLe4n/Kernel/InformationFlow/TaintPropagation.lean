@@ -577,7 +577,7 @@ theorem senderTaintEdges_content_only (st : SystemState) (tid : SeLe4n.ThreadId)
 the notification bound to the receiver while it holds a word, `0` when there is
 none (`boundSignalTaintEdges`).  One reading for the plan and
 for the compiled taint step, which captures that notification's words. -/
-@[inline] def boundSignalTaintCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt64 :=
+@[inline] def boundSignalTaintCode (st : SystemState) (tid : SeLe4n.ThreadId) : UInt32 :=
   match st.getTcb? tid with
   | some t =>
       let k := t.boundNotificationCode
@@ -1897,20 +1897,20 @@ theorem joinTaintAt_toWords_of_decode (s : SystemState) (k : SeLe4n.ObjId)
 (`SeLe4n.ThreadId.linkCode`: the thread's own id, `0` naming none); for the
 code `0`, the object of thread `0`, which a step taking that code never
 reads.  The code is the id, so nothing is subtracted. -/
-@[inline] def threadObjOfCode (code : UInt64) : SeLe4n.ObjId :=
+@[inline] def threadObjOfCode (code : UInt32) : SeLe4n.ObjId :=
   (⟨code⟩ : SeLe4n.ThreadId).toObjId
 
 /-- The object of the notification a bound-signal code names
 (`boundSignalTaintCode`: the notification's own id, `0` naming none); for the
 code `0`, the object `⟨0⟩`, which a step taking that code never reads.  The code
 is the id, so nothing is subtracted. -/
-@[inline] def notifObjOfCode (code : UInt64) : SeLe4n.ObjId := ⟨code⟩
+@[inline] def notifObjOfCode (code : UInt32) : SeLe4n.ObjId := ⟨code⟩
 
 /-- The send's taint step, without the plan: the sender's words `wT`, captured
 before the arm, join the taint words of the receiver the link word `headCode`
 names (`SeLe4n.ThreadId.linkCode`: the receiver's own id, `0` naming none;
 `sendTaintStep_eq`).  It builds no edge list and no plan record. -/
-@[inline] def sendTaintStep (headCode : UInt64) (_tid : SeLe4n.ThreadId)
+@[inline] def sendTaintStep (headCode : UInt32) (_tid : SeLe4n.ThreadId)
     (wT : TaintWords) (post : SystemState) : SystemState :=
   if headCode = 0 then post
   else
@@ -1921,7 +1921,7 @@ names (`SeLe4n.ThreadId.linkCode`: the receiver's own id, `0` naming none;
 `wN`, captured before the arm at `notifObjOfCode signalCode`, then the sender's
 words `wS`, captured at `threadObjOfCode sourceCode`, join the receiver's taint
 words in the order the plan lists their edges (`receiveTaintStep_eq`). -/
-@[inline] def receiveTaintStep (signalCode sourceCode : UInt64) (tid : SeLe4n.ThreadId)
+@[inline] def receiveTaintStep (signalCode sourceCode : UInt32) (tid : SeLe4n.ThreadId)
     (wN wS : TaintWords) (post : SystemState) : SystemState :=
   let p := if signalCode = 0 then post else joinTaintAt post tid.toObjId wN
   if sourceCode = 0 then p else joinTaintAt p tid.toObjId wS

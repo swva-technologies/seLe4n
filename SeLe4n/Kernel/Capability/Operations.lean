@@ -219,8 +219,8 @@ capability on as its words, so it builds none. -/
       | none => stop id guard gsz nBits
       | some cap =>
         resolveNodeWalk cptr st stop
-          (nodeDescends ⟨cap.targetWord⟩ cap.cnodeGuard cap.cnodeGuardSize cptr rest st)
-          ⟨cap.targetWord⟩ cap.cnodeGuard cap.cnodeGuardSize rest
+          (nodeDescends ⟨cap.targetWord.toUInt32⟩ cap.cnodeGuard cap.cnodeGuardSize cptr rest st)
+          ⟨cap.targetWord.toUInt32⟩ cap.cnodeGuard cap.cnodeGuardSize rest
   termination_by nBits.toNat
   decreasing_by
     exact UInt8.lt_iff_toNat_lt.mp (UInt8.not_le.mp fun h => _h (Or.inr h))
@@ -312,7 +312,7 @@ theorem resolveNodeWalk_stop {β : Type} (cptr : SeLe4n.CPtr) (st : SystemState)
 
 /-- A capability of the object tag names the object its target word does. -/
 theorem target_of_targetTag_zero {cap : Capability} (h : cap.targetTag = 0) :
-    cap.target = .object ⟨cap.targetWord⟩ := by
+    cap.target = .object ⟨cap.targetWord.toUInt32⟩ := by
   unfold Capability.target CapTarget.ofTagWords
   rw [ite_eq_left h]
 
@@ -326,11 +326,11 @@ theorem target_ne_object {cap : Capability} (h : cap.targetTag ≠ 0) (id : SeLe
 
 /-- A CNode capability names the object its target word does. -/
 theorem isCNodeCap_target {st : SystemState} {cap : Capability} (h : isCNodeCap st cap = true) :
-    cap.target = .object ⟨cap.targetWord⟩ := by
+    cap.target = .object ⟨cap.targetWord.toUInt32⟩ := by
   unfold isCNodeCap at h
   rw [← Capability.target_word cap]
   split at h
-  · next id hT => rw [hT]; rfl
+  · next id hT => rw [hT]; cases id; simp [CapTarget.word, SeLe4n.ObjId.word64]
   · cases h
 
 /-- A level's bit arithmetic in a byte is the specification's: with the guard
@@ -2237,7 +2237,7 @@ theorem spliceDeletedCdtNode_agree {st : SystemState} (hInv : st.objects.invExt)
 
 /-- `spliceDeletedCdtNode_agree` where the deleted slot's object was first marked
 lost, which writes no object. -/
-theorem spliceLostCdtNode_agree {st : SystemState} (hInv : st.objects.invExt) (named : UInt64)
+theorem spliceLostCdtNode_agree {st : SystemState} (hInv : st.objects.invExt) (named : UInt32)
     (ref : SlotRef) :
     SystemState.objectsAgreeOffDerivationLinks
         (spliceDeletedCdtNode (st.loseCarve named) ref) st ∧

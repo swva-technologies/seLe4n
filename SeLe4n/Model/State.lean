@@ -435,8 +435,8 @@ structure SchedulerState where
       seL4 stores `ksCurThread`), so a switch writes a scalar into the core's
       slot rather than a fresh `some` cell, and reading it makes no arithmetic.
       `current` and `currentOnCore` are the derived views. -/
-  currentCode : SeLe4n.WordVec numCores :=
-    SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
+  currentCode : SeLe4n.WordVec32 numCores :=
+    SeLe4n.WordVec32.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- M-05/WS-E6: Currently active scheduling domain. Only threads in this
       domain are eligible for selection. Default domain 0. -/
   activeDomain : Vector SeLe4n.DomainId numCores := Vector.replicate numCores ⟨0⟩
@@ -465,7 +465,7 @@ structure SchedulerState where
     SeLe4n.Erased.mk (Vector.replicate numCores SeLe4n.Kernel.ReplenishQueue.empty)
   /-- WS-ZA ZA6.3: each core's release-queue head as a context code
       (`0` for an empty queue, the id of the head context otherwise). -/
-  releaseHeadCode : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
+  releaseHeadCode : SeLe4n.WordVec32 numCores := SeLe4n.WordVec32.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
   /-- WS-ZA ZA6.3: how many contexts each core's release queue holds: the
       bound of every walk along its links. -/
   releaseCount : SeLe4n.WordVec numCores := SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))
@@ -524,7 +524,7 @@ theorem currentOnCore_eq_some_iff (s : SchedulerState) (c : CoreId) (t : SeLe4n.
 
 theorem current_get (s : SchedulerState) (c : CoreId) :
     s.current.get c = s.currentOnCore c := by
-  simp only [current, currentOnCore, SeLe4n.WordVec.get_map]
+  simp only [current, currentOnCore, SeLe4n.WordVec32.get_map]
 /-- Per-core run queue of `s` on core `c`: ghost state (WS-ZA ZA4.5), read by
 proofs only; the kernel reads the threads' run-queue links and the core's ends. -/
 noncomputable def runQueueOnCore (s : SchedulerState) (c : CoreId) : SeLe4n.Kernel.RunQueue :=
@@ -543,7 +543,7 @@ noncomputable def replenishQueueOnCore (s : SchedulerState) (c : CoreId) :
     ({} : SchedulerState).replenishQueueOnCore c = SeLe4n.Kernel.ReplenishQueue.empty := by
   simp [replenishQueueOnCore, Vector.get]
 /-- WS-ZA ZA6.3: core `c`'s release-queue head code. -/
-def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt64 :=
+def releaseHeadOnCore (s : SchedulerState) (c : CoreId) : UInt32 :=
   s.releaseHeadCode.get c
 /-- WS-ZA ZA6.3: how many contexts core `c`'s release queue holds. -/
 noncomputable def releaseCountOnCore (s : SchedulerState) (c : CoreId) : Nat :=
@@ -665,7 +665,7 @@ theorem modifyRunQueueEndsOnCore_eq (s : SchedulerState) (c : CoreId)
 @[macro_inline] def setReplenishQueueOnCore (s : SchedulerState) (c : CoreId) (v : SeLe4n.Kernel.ReplenishQueue) :
     SchedulerState := { s with replenishQueue := s.replenishQueue.map (·.set c.val v c.isLt) }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue head code. -/
-def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt64) : SchedulerState :=
+def setReleaseHeadOnCore (s : SchedulerState) (c : CoreId) (v : UInt32) : SchedulerState :=
   { s with releaseHeadCode := s.releaseHeadCode.set c.val v c.isLt }
 /-- WS-ZA ZA6.3: write core `c`'s release-queue count. -/
 noncomputable def setReleaseCountOnCore (s : SchedulerState) (c : CoreId) (v : Nat) : SchedulerState :=
@@ -728,13 +728,13 @@ theorem ext_perCore {s₁ s₂ : SchedulerState}
     (hRH   : ∀ c : CoreId, s₁.releaseHeadOnCore c = s₂.releaseHeadOnCore c)
     (hRC   : ∀ c : CoreId, s₁.releaseCountOnCore c = s₂.releaseCountOnCore c) :
     s₁ = s₂ := by
-  have h1 : s₁.currentCode = s₂.currentCode := SeLe4n.WordVec.ext fun c => by
+  have h1 : s₁.currentCode = s₂.currentCode := SeLe4n.WordVec32.ext fun c => by
     have h := congrArg SeLe4n.ThreadId.linkCode (hCur c)
     simpa only [currentOnCore, SeLe4n.ThreadId.linkCode_ofLinkCode] using h
   have h2 : s₁.runQueue = s₂.runQueue := SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRQ c)
   have h3 : s₁.replenishQueue = s₂.replenishQueue :=
     SeLe4n.Erased.ext (PerCoreVector.ext fun c => hRepl c)
-  have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec.ext fun c => hRH c
+  have hHeads : s₁.releaseHeadCode = s₂.releaseHeadCode := SeLe4n.WordVec32.ext fun c => hRH c
   have hCounts : s₁.releaseCount = s₂.releaseCount := SeLe4n.WordVec.ext fun c =>
     UInt64.toNat_inj.mp (hRC c)
   have h4 : s₁.activeDomain = s₂.activeDomain := PerCoreVector.ext fun c => hAD c
@@ -796,7 +796,7 @@ runtime suite exercises and that SM5's genuine cross-core writes consume. -/
 @[simp] theorem setCurrentOnCore_currentOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : Option SeLe4n.ThreadId) (h : c ≠ c') :
     (s.setCurrentOnCore c v).currentOnCore c' = s.currentOnCore c' := by
   simp only [SchedulerState.setCurrentOnCore, SchedulerState.currentOnCore]
-  rw [SeLe4n.WordVec.get_set_ne s.currentCode c c' _ h]
+  rw [SeLe4n.WordVec32.get_set_ne s.currentCode c c' _ h]
 @[simp] theorem setRunQueueOnCore_runQueueOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : SeLe4n.Kernel.RunQueue) (h : c ≠ c') :
     (s.setRunQueueOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := by
   simp only [SchedulerState.setRunQueueOnCore, SchedulerState.runQueueOnCore, SeLe4n.Erased.out_map]
@@ -1240,25 +1240,25 @@ theorem setRunQueueOnCore_setRunQueueEndsOnCore (s : SchedulerState) (c c' : Cor
 
 /-! WS-ZA ZA6.3: the release-queue head and count slots against every other
 per-core slot, and their own store-load algebra. -/
-@[simp] theorem setReleaseHeadOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).currentOnCore c' = s.currentOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_runQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).runQueueOnCore c' = s.runQueueOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_replenishQueueOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).replenishQueueOnCore c' = s.replenishQueueOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_activeDomainOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).activeDomainOnCore c' = s.activeDomainOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_domainTimeRemainingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).domainTimeRemainingOnCore c' = s.domainTimeRemainingOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_domainScheduleIndexOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).domainScheduleIndexOnCore c' = s.domainScheduleIndexOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_reschedulePendingOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).reschedulePendingOnCore c' = s.reschedulePendingOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_runQueueEndsOnCore (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).runQueueEndsOnCore c' = s.runQueueEndsOnCore c' := rfl
-@[simp] theorem setReleaseHeadOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_domainSchedule (s : SchedulerState) (c : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).domainSchedule = s.domainSchedule := rfl
-@[simp] theorem setReleaseHeadOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_configDefaultTimeSlice (s : SchedulerState) (c : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).configDefaultTimeSlice = s.configDefaultTimeSlice := rfl
 @[simp] theorem setReleaseCountOnCore_currentOnCore (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).currentOnCore c' = s.currentOnCore c' := rfl
@@ -1376,19 +1376,19 @@ per-core slot, and their own store-load algebra. -/
     (s.modifyRunQueueEndsOnCore c f).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem withReschedulePending_releaseCountOnCore (s : SchedulerState) (v : PerCoreFlags) (c : CoreId) :
     ({ s with reschedulePending := v } : SchedulerState).releaseCountOnCore c = s.releaseCountOnCore c := rfl
-@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_self (s : SchedulerState) (c : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_self (s : SchedulerState) (c : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).releaseHeadOnCore c = v := by
   simp [SchedulerState.setReleaseHeadOnCore, SchedulerState.releaseHeadOnCore]
-@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt64) (h : c ≠ c') :
+@[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_ne (s : SchedulerState) (c c' : CoreId) (v : UInt32) (h : c ≠ c') :
     (s.setReleaseHeadOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := by
   simp only [SchedulerState.setReleaseHeadOnCore, SchedulerState.releaseHeadOnCore]
-  exact SeLe4n.WordVec.get_set_ne _ c c' v h
+  exact SeLe4n.WordVec32.get_set_ne _ c c' v h
 
 /-- Writing a core's slot back unchanged is the identity. -/
 @[simp] theorem setReleaseHeadOnCore_releaseHeadOnCore_get (s : SchedulerState) (c : CoreId) :
     s.setReleaseHeadOnCore c (s.releaseHeadOnCore c) = s := by
   unfold SchedulerState.setReleaseHeadOnCore SchedulerState.releaseHeadOnCore
-  cases s; simp only [SeLe4n.WordVec.set_get_self]
+  cases s; simp only [SeLe4n.WordVec32.set_get_self]
 /-- A count reads back modulo the word it is stored in; every count a release
 queue keeps is below it (`releaseQueueRefinedOnCore`). -/
 @[simp] theorem setReleaseCountOnCore_releaseCountOnCore_self (s : SchedulerState) (c : CoreId) (v : Nat) :
@@ -1433,7 +1433,7 @@ theorem setReleaseCountOnCore_pred (s : SchedulerState) (c : CoreId) (w : UInt64
     s.setReleaseCountOnCore c (s.releaseCountOnCore c) = s := by
   unfold SchedulerState.setReleaseCountOnCore SchedulerState.releaseCountOnCore
   cases s; simp only [UInt64.ofNat_toNat, SeLe4n.WordVec.set_get_self]
-@[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt64) :
+@[simp] theorem setReleaseHeadOnCore_releaseCountOnCore' (s : SchedulerState) (c c' : CoreId) (v : UInt32) :
     (s.setReleaseHeadOnCore c v).releaseCountOnCore c' = s.releaseCountOnCore c' := rfl
 @[simp] theorem setReleaseCountOnCore_releaseHeadOnCore' (s : SchedulerState) (c c' : CoreId) (v : Nat) :
     (s.setReleaseCountOnCore c v).releaseHeadOnCore c' = s.releaseHeadOnCore c' := rfl
@@ -2259,7 +2259,7 @@ theorem SystemState.withFreshPerCoreSlots_eq (st : SystemState) :
   have hD : (opaqueId : SeLe4n.DomainId → SeLe4n.DomainId) = id := rfl
   have hO : (opaqueId : Option SeLe4n.ThreadId → Option SeLe4n.ThreadId) = id := rfl
   simp only [SystemState.withFreshPerCoreSlots, hR, hE, hD, Vector.map_id,
-    SeLe4n.WordVec.unshare_eq]
+    SeLe4n.WordVec32.unshare_eq, SeLe4n.WordVec.unshare_eq]
 
 /-- WS-ZA ZA6.32: the physical-write ledger rebuilt with its own buffer.  The
 boot's ledger is the shared initial constant (`PhysicalWriteLedger.empty`), so
@@ -2399,8 +2399,8 @@ theorem default_state_perCoreInitialized (c : CoreId) :
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     first
     | exact PerCoreVector.replicate_get _ _ c
-    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
-       rw [SeLe4n.WordVec.get_zero]; rfl)
+    | (show SeLe4n.ThreadId.ofLinkCode ((SeLe4n.WordVec32.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c) = none
+       rw [SeLe4n.WordVec32.get_zero]; rfl)
     | (show ((SeLe4n.WordVec.zero numCores (SeLe4n.WordVec.fits_of_le (by decide))).get c).toNat = 0
        rw [SeLe4n.WordVec.get_zero]; rfl)
     | (show ((SeLe4n.WordVec.ofFn (fun _ => (5 : UInt64)) (SeLe4n.WordVec.fits_of_le (by decide))).get c).toNat = 5
@@ -3008,7 +3008,7 @@ theorem SystemState.asidHolds_of_asidLookup {st : SystemState} {a : SeLe4n.ASID}
   unfold SystemState.asidHolds
   rw [SystemState.asidLookup_eq_entryWord, asidEntryRoot?_eq_some_iff] at h
   simp only [asidEntryWord, Bool.and_eq_true, beq_iff_eq, bne_iff_ne, ne_eq]
-  exact ⟨h.2, h.2 ▸ h.1⟩
+  exact ⟨h.2, fun e => h.1 (h.2.trans ((SeLe4n.ObjId.word64_eq_zero_iff _).mpr e))⟩
 
 /-- **Two states with one pool view bind alike.** -/
 theorem SystemState.asidLookup_congr {st st' : SystemState}
@@ -5691,7 +5691,7 @@ theorem replyStashedAt_of_linkIs (st : SystemState) (rid : SeLe4n.ReplyId)
 makes beside the receiver's own (`receiveIPC`'s `reply->replyTCB = thread`); the
 identity when `replyCode` names no reply (`0`, a receive stashing none) or no
 Reply is stored there. -/
-noncomputable def recordReplyStasher (st : SystemState) (replyCode : UInt64) (receiver : SeLe4n.ThreadId) :
+noncomputable def recordReplyStasher (st : SystemState) (replyCode : UInt32) (receiver : SeLe4n.ThreadId) :
     SystemState :=
   if replyCode = 0 then st
   else
@@ -5705,7 +5705,7 @@ noncomputable def recordReplyStasher (st : SystemState) (replyCode : UInt64) (re
 
 /-- **What `recordReplyStasher` does**: nothing, or the store of the Reply it
 names with that one word set. -/
-theorem recordReplyStasher_eq_or (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
+theorem recordReplyStasher_eq_or (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId) :
     st.recordReplyStasher code recv = st ∨
     ∃ (rid : SeLe4n.ReplyId) (r : SeLe4n.Kernel.Reply), (code ≠ 0 ∧ code = rid.word) ∧
       st.objects[rid.toObjId]? = some (.reply r) ∧
@@ -5746,7 +5746,7 @@ theorem recordReplyStasher_recorded (st : SystemState) (rid : SeLe4n.ReplyId)
   storeObject_objects_eq st _ _ _ hObjInv (recordReplyStasher_of_reply st rid recv h0 hR)
 
 /-- The record writes no TCB: every thread reads the same. -/
-theorem recordReplyStasher_getTcb? (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_getTcb? (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) (tid : SeLe4n.ThreadId) :
     (st.recordReplyStasher code recv).getTcb? tid = st.getTcb? tid := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hR, hS⟩
@@ -5756,14 +5756,14 @@ theorem recordReplyStasher_getTcb? (st : SystemState) (code : UInt64) (recv : Se
     · rw [hEq, storeObject_objects_eq st _ _ _ hObjInv hS, hR]
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
-theorem recordReplyStasher_objects_invExt (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_objects_invExt (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hObjInv : st.objects.invExt) : (st.recordReplyStasher code recv).objects.invExt := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, _, hS⟩
   · rw [h]; exact hObjInv
   · exact storeObject_preserves_objects_invExt st _ _ _ hObjInv hS
 
 /-- …and every object that is no Reply stays where it is. -/
-theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     (hX : ∀ r, st.objects[x]? ≠ some (.reply r)) :
     (st.recordReplyStasher code recv).objects[x]? = st.objects[x]? := by
@@ -5773,7 +5773,7 @@ theorem recordReplyStasher_getElem?_of_not_reply (st : SystemState) (code : UInt
     exact storeObject_objects_ne st _ _ _ _ hNe hObjInv hS
 
 /-- A thread's object is the same object across the record. -/
-theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId} {t : TCB} :
     (st.recordReplyStasher code recv).objects[x]? = some (.tcb t) ↔
       st.objects[x]? = some (.tcb t) := by
@@ -5786,7 +5786,7 @@ theorem recordReplyStasher_getElem?_tcb_iff (st : SystemState) (code : UInt64)
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
 /-- …and so does every object that is no Reply, read in either direction. -/
-theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId} {o : KernelObject}
     (ho : ∀ r, o ≠ .reply r) :
     (st.recordReplyStasher code recv).objects[x]? = some o ↔ st.objects[x]? = some o := by
@@ -5799,7 +5799,7 @@ theorem recordReplyStasher_getElem?_nonReply_iff (st : SystemState) (code : UInt
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
 /-- The record moves a Reply's `stasherCode` and nothing else of it. -/
-theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     {r' : SeLe4n.Kernel.Reply} (h : (st.recordReplyStasher code recv).objects[x]? = some (.reply r')) :
     ∃ r, st.objects[x]? = some (.reply r) ∧ ∃ k, r' = { r with stasherCode := k } := by
@@ -5813,7 +5813,7 @@ theorem recordReplyStasher_getElem?_reply (st : SystemState) (code : UInt64)
       exact ⟨r', h, r'.stasherCode, rfl⟩
 
 /-- …and every Reply stays a Reply, its other fields kept. -/
-theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) {x : SeLe4n.ObjId}
     {r : SeLe4n.Kernel.Reply} (h : st.objects[x]? = some (.reply r)) :
     ∃ k, (st.recordReplyStasher code recv).objects[x]? = some (.reply { r with stasherCode := k }) := by
@@ -5827,7 +5827,7 @@ theorem recordReplyStasher_getElem?_reply_fwd (st : SystemState) (code : UInt64)
       exact ⟨r.stasherCode, by rw [h]⟩
 
 /-- Naming no Reply, the record is the identity. -/
-theorem recordReplyStasher_of_not_reply (st : SystemState) (k : UInt64) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher_of_not_reply (st : SystemState) (k : UInt32) (recv : SeLe4n.ThreadId)
     (h : ∀ r, st.objects[(⟨k⟩ : SeLe4n.ReplyId).toObjId]? ≠ some (.reply r)) :
     st.recordReplyStasher k recv = st := by
   unfold recordReplyStasher
@@ -5838,7 +5838,7 @@ theorem recordReplyStasher_of_not_reply (st : SystemState) (k : UInt64) (recv : 
   · rfl
 
 /-- The record writes no SchedContext: every context reads the same. -/
-theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) (scId : SeLe4n.SchedContextId) :
     (st.recordReplyStasher code recv).getSchedContext? scId = st.getSchedContext? scId := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, hR, hS⟩
@@ -5848,7 +5848,7 @@ theorem recordReplyStasher_getSchedContext? (st : SystemState) (code : UInt64)
     · rw [hEq, storeObject_objects_eq st _ _ _ hObjInv hS, hR]
     · rw [storeObject_objects_ne st _ _ _ _ hEq hObjInv hS]
 
-theorem recordReplyStasher_scheduler (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId) :
+theorem recordReplyStasher_scheduler (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId) :
     (st.recordReplyStasher code recv).scheduler = st.scheduler := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨rid, r, _, _, hS⟩
   · rw [h]
@@ -6504,7 +6504,7 @@ theorem consumeCallerReply_kindPreservingWrite (st st' : SystemState)
 
 /-- The stash's Reply record (`recordReplyStasher`) is a `kindPreservingWrite`:
 nothing, or a Reply rewritten as a Reply. -/
-theorem recordReplyStasher_kindPreservingWrite (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_kindPreservingWrite (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (hObjInv : st.objects.invExt) :
     kindPreservingWrite st (st.recordReplyStasher code recv) := by
   rcases recordReplyStasher_eq_or st code recv with h | ⟨_, r, _, hR, hS⟩
@@ -8772,7 +8772,7 @@ fallback, which would build a record, is never compiled. -/
 
 /-- **`recordReplyStasher` written in its slot**: the Reply's stasher word set
 by `storeReplyWith`, so a stash builds no Reply record. -/
-@[inline] def recordReplyStasherImpl (st : SystemState) (replyCode : UInt64)
+@[inline] def recordReplyStasherImpl (st : SystemState) (replyCode : UInt32)
     (receiver : SeLe4n.ThreadId) : SystemState :=
   if replyCode = 0 then st
   else

@@ -41,7 +41,7 @@ theorem notificationHeadsWakeable_of {st : SystemState} (hD : st.currentDequeued
 priority (`WaitRing.SameRingFields`), and its run-queue core code, which says
 whether its wait pair holds run links (WQ3.3). -/
 noncomputable def _root_.SeLe4n.Model.TCB.ringView (t : TCB) :
-    (UInt64 × UInt64 × UInt64 × UInt64) × SeLe4n.Priority × Nat :=
+    (UInt32 × UInt32 × UInt32 × UInt32) × SeLe4n.Priority × Nat :=
   (t.ringLinks, t.priority, t.runCoreCode)
 
 /-- WS-WQ: **a step that keeps the wait rings' reads**: every object that is no

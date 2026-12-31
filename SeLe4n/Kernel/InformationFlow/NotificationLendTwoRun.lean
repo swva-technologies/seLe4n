@@ -86,7 +86,7 @@ theorem lowEquivalent_smp.slot {s₁ s₂ : SystemState} (h : lowEquivalent_smp 
 
 /-- Two words shown or erased by the same test, each shown wherever it is set,
 are equal where their projections are. -/
-theorem shownWord_eq {P : UInt64 → Bool} {w₁ w₂ : UInt64}
+theorem shownWord_eq {α : Type} [OfNat α 0] {P : α → Bool} {w₁ w₂ : α}
     (h : (if P w₁ = true then w₁ else 0) = (if P w₂ = true then w₂ else 0))
     (h₁ : w₁ ≠ 0 → P w₁ = true) (h₂ : w₂ ≠ 0 → P w₂ = true) : w₁ = w₂ := by
   by_cases a : w₁ = 0 <;> by_cases b : w₂ = 0 <;> simp_all
@@ -134,13 +134,13 @@ theorem schedContextLinksErased_of_project {x y : SchedContext}
   exact this
 
 /-- The bind's context rewrite, as `schedContextBindPerform` writes it. -/
-noncomputable def bindContextWrite (x : SchedContext) (τ : UInt64) (k : UInt64) : SchedContext :=
+noncomputable def bindContextWrite (x : SchedContext) (τ : UInt64) (k : UInt32) : SchedContext :=
   { x.releaseReadyHead τ with boundThreadCode := k }
 
 /-- The context rewrite keeps two contexts projecting the same: the release
 reads the timer, which both runs pass in, and the refill fields, which the
 projection keeps. -/
-theorem project_bindContextWrite_pair {x y : SchedContext} (τ : UInt64) (k : UInt64)
+theorem project_bindContextWrite_pair {x y : SchedContext} (τ : UInt64) (k : UInt32)
     (h : projectKernelObject ctx observer (.schedContext x) =
       projectKernelObject ctx observer (.schedContext y)) :
     projectKernelObject ctx observer (.schedContext (bindContextWrite x τ k)) =
@@ -160,11 +160,11 @@ theorem bindContextWrite_budgetRemaining_pair {x y : SchedContext} (τ : UInt64)
   rw [e, e, ← schedContextLinksErased_releaseReadyHead, ← schedContextLinksErased_releaseReadyHead, schedContextLinksErased_of_project h]
 
 /-- The bind's thread write, as `schedContextBindPerform` writes it. -/
-noncomputable def bindThreadWrite (w : UInt64) (a : TCB) : TCB :=
+noncomputable def bindThreadWrite (w : UInt32) (a : TCB) : TCB :=
   { a with scBindingScCode := w, scBindingOwnerCode := 0 }
 
 /-- The bind's thread write, as an observer sees it written. -/
-noncomputable def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : UInt64) :
+noncomputable def bindThreadProjected (ctx : LabelingContext) (observer : IfObserver) (w : UInt32) :
     KernelObject → KernelObject
   | .tcb r => .tcb
       { r with
@@ -175,7 +175,7 @@ noncomputable def bindThreadProjected (ctx : LabelingContext) (observer : IfObse
 
 /-- The thread's binding write keeps two threads projecting the same: it sets
 the binding words to one value in both. -/
-theorem project_bindThreadWrite_pair (w : UInt64) (a b : TCB)
+theorem project_bindThreadWrite_pair (w : UInt32) (a b : TCB)
     (h : projectKernelObject ctx observer (.tcb a) = projectKernelObject ctx observer (.tcb b)) :
     projectKernelObject ctx observer (.tcb (bindThreadWrite w a)) =
       projectKernelObject ctx observer (.tcb (bindThreadWrite w b)) := by
@@ -350,7 +350,7 @@ theorem runEnqueueAdmits_pair {s₁ s₂ : SystemState} (t : SeLe4n.ThreadId) (c
 /-- The bind's two object writes keep the run-queue agreement and the thread. -/
 theorem bindWrites_runQueueRefined_pair (st : SystemState) (id : SeLe4n.ObjId)
     (sc' : SchedContext) (pf : st.rewriteAdmissible id (.schedContext sc'))
-    (t : SeLe4n.ThreadId) (w : UInt64) (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
+    (t : SeLe4n.ThreadId) (w : UInt32) (hInv : st.objects.invExt) (hR : st.runQueueRefined) :
     ((st.rewriteObject id (.schedContext sc') pf).updateTcb t (bindThreadWrite w)).runQueueRefined := by
   have hInv1 := SystemState.rewriteObject_preserves_objects_invExt st id _ pf hInv
   have hR1 : (st.rewriteObject id (.schedContext sc') pf).runQueueRefined :=
@@ -531,7 +531,7 @@ theorem sc_of_projected_eq {o₂ : Option KernelObject} {k : SeLe4n.ObjId} {s₁
     exact ⟨_, rfl, hO⟩
 
 /-- A word each run shows wherever it is set agrees between the runs. -/
-theorem optWord_pair {α : Type} {o₁ o₂ : Option α} (w : α → UInt64) (P : UInt64 → Bool)
+theorem optWord_pair {α : Type} {o₁ o₂ : Option α} (w : α → UInt32) (P : UInt32 → Bool)
     (hShape : o₁.isSome = o₂.isSome)
     (hProj : ∀ a₁ a₂, o₁ = some a₁ → o₂ = some a₂ →
       (if P (w a₁) then w a₁ else 0) = (if P (w a₂) then w a₂ else 0))

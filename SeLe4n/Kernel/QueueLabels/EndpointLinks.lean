@@ -96,7 +96,7 @@ end endpointQueueLabelsAgree
 the removed thread's successor when the removed thread was the first waiter (of
 its label by its link, `TcbLinksIn`) and otherwise the old first waiter. -/
 theorem removeHead_label {ctx : LabelingContext} {st : SystemState}
-    (H : notificationLabelsAgree ctx st) {h : UInt64} {t : SeLe4n.ThreadId} {l : SecurityLabel}
+    (H : notificationLabelsAgree ctx st) {h : UInt32} {t : SeLe4n.ThreadId} {l : SecurityLabel}
     (hh : ∀ u, SeLe4n.ThreadId.ofLinkCode h = some u → ctx.threadLabelOf u = l)
     (hHh : h ≠ 0 → WaitRing.HeldAt st.objects h) {u : SeLe4n.ThreadId}
     (hu : SeLe4n.ThreadId.ofLinkCode (WaitRing.removeHead st.objects h t.word) = some u) :

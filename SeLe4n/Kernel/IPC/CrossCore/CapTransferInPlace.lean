@@ -51,7 +51,7 @@ reads refuse as they refuse the slot itself. -/
 /-- The object the thread's buffer slot names. -/
 @[inline] def _root_.SeLe4n.Model.TCB.bufferFrame (t : TCB) : SeLe4n.ObjId :=
   match t.ipcBufferCap with
-  | some cap => ⟨cap.targetWord⟩
+  | some cap => ⟨cap.targetWord.toUInt32⟩
   | none => ⟨0⟩
 
 /-- The rights the thread's buffer slot holds to that object; none for a slot
@@ -64,7 +64,7 @@ that names no object. -/
 /-- The CNode the thread's CSpace root slot names. -/
 @[inline] def _root_.SeLe4n.Model.TCB.rootNode (t : TCB) : SeLe4n.ObjId :=
   match t.cspaceRootCap with
-  | some cap => ⟨cap.targetWord⟩
+  | some cap => ⟨cap.targetWord.toUInt32⟩
   | none => ⟨0⟩
 
 /-- The guard of the thread's CSpace root capability. -/
@@ -105,7 +105,7 @@ empty slot does, with `.invalidRoot`. -/
 /-- The CNode a CSpace root slot names. -/
 @[inline] def rootNodeOf (r : Option Capability) : SeLe4n.ObjId :=
   match r with
-  | some cap => ⟨cap.targetWord⟩
+  | some cap => ⟨cap.targetWord.toUInt32⟩
   | none => ⟨0⟩
 
 /-- The guard of a CSpace root slot. -/
@@ -821,7 +821,7 @@ theorem SlotHolds.mapValueAt {s : SystemState} {r : SlotRef} {cap : Capability}
     exact ⟨c, hS, hT, hB⟩
 
 theorem SlotHolds.setSlotLinkWords {s : SystemState} {r : SlotRef} {cap : Capability}
-    (h : SlotHolds s r cap) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (h : SlotHolds s r cap) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     SlotHolds (s.setSlotLinkWords o sl f c w) r cap := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ fun cn c' _ hL _ => ⟨_, c', rfl, hL, rfl, rfl⟩

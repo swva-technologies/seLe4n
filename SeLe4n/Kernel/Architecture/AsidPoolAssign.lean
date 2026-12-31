@@ -87,9 +87,8 @@ theorem asidPoolNamedAt_iff (st : SystemState) (slot : Nat) (pool : SeLe4n.ObjId
     simp [e] at hT
   unfold asidPoolNamedAt AsidPoolTable.poolAt? asidEntryRoot? asidEntryWord
   generalize st.asidPools.poolWord slot = w at hz
-  obtain ⟨n⟩ := pool
-  rw [ite_eq_right hz]
-  simp only [beq_iff_eq, Option.some.injEq, SeLe4n.ObjId.mk.injEq]
+  rw [ite_eq_right hz, SeLe4n.ObjId.ofWord64?_eq_some_iff]
+  simp only [beq_iff_eq]
 
 /-- **A slot is taken when it holds a pool.** -/
 theorem asidPoolTaken_eq (st : SystemState) (slot : Nat) :
@@ -358,9 +357,8 @@ theorem withAsidBound_asidLookup_self {st : SystemState} {a : SeLe4n.ASID}
   rw [SystemState.withAsidEntry_asidLookup_self _ hV (by rw [← asidPoolTaken_eq]; exact hT),
     asidEntryRoot?_eq_some_iff] at h
   obtain ⟨-, e⟩ := h
-  cases r; cases rootId
   simp only [asidEntryWord] at e
-  rw [e]
+  exact (SeLe4n.ObjId.word64_inj.mp e).symm
 
 theorem withAsidBound_asidLookup_ne {st : SystemState} {a b : SeLe4n.ASID}
     {rootId : SeLe4n.ObjId} (hNe : b ≠ a) :

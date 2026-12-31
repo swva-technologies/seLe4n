@@ -31,7 +31,7 @@ theorem settleReturnedContext_pendingPhysicalWrites (st : SystemState) (c : Conc
 /-- **The finalisation records no physical write**, on any state: every step
 of it writes objects, the scheduler and the per-core holds alone, or stores an
 object (`finaliseFinalObject_cdt`, read for the ledger). -/
-theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt64) (st : SystemState) :
+theorem finaliseFinalObject_pendingPhysicalWrites (target : UInt32) (st : SystemState) :
     (finaliseFinalObject target st).pendingPhysicalWrites = st.pendingPhysicalWrites := by
   have hU : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB),
       onlyObjectsSchedulerCoreHoldsDiffer (s.updateTcb t f) s := by

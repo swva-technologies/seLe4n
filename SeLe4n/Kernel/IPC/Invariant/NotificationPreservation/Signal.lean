@@ -880,7 +880,7 @@ theorem notificationWaitPark_preserves_ipcSchedulerContractPredicates
 
 /-- WS-ZA ZA4.4: the link-in writes no notification, so `ipcInvariant` crosses it. -/
 theorem linkNtfnWaiter_preserves_ipcInvariant {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32}
     (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hInv : ipcInvariant st) : ipcInvariant st' := fun oid ntfn hN =>
   hInv oid ntfn ((linkNtfnWaiter_nonTcb_iff hObjInv h oid _ (fun _ hc => by cases hc)).mp hN)
@@ -902,7 +902,7 @@ theorem notificationWait_preserves_ipcInvariant
 
 /-- WS-ZA ZA4.4: the link-in moves no thread and changes no TCB's kind. -/
 theorem linkNtfnWaiter_preserves_schedulerInvariantBundle {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32}
     (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hInv : schedulerInvariantBundle st) : schedulerInvariantBundle st' := by
   obtain ⟨hQCC, hRQU, hCTV⟩ := hInv
@@ -937,7 +937,7 @@ theorem notificationWait_preserves_schedulerInvariantBundle
 
 /-- WS-ZA ZA4.4: the link-in keeps every field the contract reads. -/
 theorem linkNtfnWaiter_preserves_ipcSchedulerContractPredicates {st st' : SystemState}
-    {waiter : SeLe4n.ThreadId} {headCode : UInt64}
+    {waiter : SeLe4n.ThreadId} {headCode : UInt32}
     (hObjInv : st.objects.invExt) (h : linkNtfnWaiter st waiter headCode = st')
     (hContract : ipcSchedulerContractPredicates st) : ipcSchedulerContractPredicates st' :=
   ipcSchedulerContractPredicates_of_schedulerEq_of_tcbIpcState st st'

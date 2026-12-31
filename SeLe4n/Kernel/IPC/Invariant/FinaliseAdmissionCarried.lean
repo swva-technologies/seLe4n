@@ -430,7 +430,7 @@ theorem threadFinaliseAdmitted_parts {st : SystemState} {x : SeLe4n.ObjId}
   simp only [Bool.and_eq_true] at hA
   obtain ⟨⟨⟨⟨⟨⟨hTid, hRes⟩, hIdle⟩, hRw⟩, hC⟩, hN⟩, hS⟩ := hA
   refine ⟨tx, (SystemState.getTcb?_eq_some_iff _ _ _).mpr hO,
-    congrArg UInt64.toNat (by simpa using hTid : tx.tid.word = x.word),
+    congrArg UInt32.toNat (by simpa using hTid : tx.tid.word = x.word),
     by simpa using hRes, by simpa using hIdle, ?_, hC, hN, ?_⟩
   · simp only [Bool.or_eq_true, decide_eq_true_eq, beq_iff_eq] at hRw
     exact hRw

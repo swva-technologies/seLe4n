@@ -101,7 +101,7 @@ theorem endpointReceiveOnCore_reserved_ok {endpointId : SeLe4n.ObjId}
     (h : endpointReceiveOnCore endpointId receiver (some rid) c st = (s, .ok v)) :
     endpointReceiveOnCore endpointId receiver none c st = (s, .ok v) := by
   obtain ⟨n⟩ := rid
-  obtain rfl : n = 0 := SeLe4n.word_toNat_eq_zero_iff.mp h0
+  obtain rfl : n = 0 := SeLe4n.word32_toNat_eq_zero_iff.mp h0
   have hLink : ∀ (t : SeLe4n.ThreadId) (X : SystemState),
       ∃ e, SystemState.linkCallerReply t ⟨0⟩ X = .error e := by
     intro t X

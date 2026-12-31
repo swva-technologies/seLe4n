@@ -1178,7 +1178,7 @@ theorem rewriteNotificationOver_runQueueStage {st : SystemState} {k : SeLe4n.Obj
 /-- WS-WQ WQ3.3: **the ring a waiter's removal leaves**: the other members, as
 the unlinking left them at every key they occupy, form a ring from the first
 waiter the removal names. -/
-theorem waitRing_removed {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem waitRing_removed {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
     (ht : t.word ∈ q) {s : SystemState}
     (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
@@ -1219,9 +1219,9 @@ every other member's key, what the removal left there; the join walks the ring
 that remains, so it writes `t` and members of `q` alone, and a member of `q`
 waits on it, so is on no run queue. -/
 theorem linkNtfnWaiter_get_queued_of_removed {st : SystemState}
-    (hRings : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt64}
+    (hRings : waitRingsConsistent st) {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (hq : waitRing st oid h q) {t : SeLe4n.ThreadId}
-    (ht : t.word ∈ q) {hd : UInt64} (hHd : hd = WaitRing.removeHead st.objects h t.word)
+    (ht : t.word ∈ q) {hd : UInt32} (hHd : hd = WaitRing.removeHead st.objects h t.word)
     {s : SystemState}
     (hM : ∀ x ∈ q, x ≠ t.word → s.objects[WaitRing.keyOf x]? =
       (WaitRing.removeLinks st.objects h t.word)[WaitRing.keyOf x]?)
@@ -1349,7 +1349,7 @@ theorem removeFromBlockingEndpoint_runQueueStage (st : SystemState) (tid : SeLe4
 priority write left: the holder names the ring's first waiter once the waiter
 had left, every other member holds what the unlinking left, and the waiter is
 on no run queue. -/
-structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
+structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt32)
     (q : List WaitRing.Word) (tid : SeLe4n.ThreadId) (st : SystemState) (n : SeLe4n.ObjId) :
     Prop where
   rings : waitRingsConsistent st0
@@ -1364,7 +1364,7 @@ structure RejoinPremises (st0 : SystemState) (oid : SeLe4n.ObjId) (h : UInt64)
 
 /-- WS-WQ WQ3.3: the re-join, read off its premises, writes no queued thread. -/
 theorem RejoinPremises.linkQueuedKept {st0 st : SystemState} {oid n : SeLe4n.ObjId}
-    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    {h : UInt32} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
     (P : RejoinPremises st0 oid h q tid st n) (hInv : st.objects.invExt) {o : KernelObject}
     (hN : st.objects[n]? = some o) (o' : KernelObject) (hA : st.rewriteAdmissible n o')
     (hO' : ∀ x, o' ≠ .tcb x) :
@@ -1394,7 +1394,7 @@ theorem RejoinPremises.linkQueuedKept {st0 st : SystemState} {oid n : SeLe4n.Obj
 waiter and the insertion point are members of the ring the removal left, each
 a waiter its unlinking kept waiting and off every run queue. -/
 theorem RejoinPremises.joinHeld {st0 st : SystemState} {oid n : SeLe4n.ObjId}
-    {h : UInt64} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
+    {h : UInt32} {q : List WaitRing.Word} {tid : SeLe4n.ThreadId}
     (P : RejoinPremises st0 oid h q tid st n) {o : KernelObject}
     (hN : st.objects[n]? = some o) : WaitRing.JoinHeld st.objects o.ringHeadCode tid.word := by
   obtain ⟨l, hsub, hI, -⟩ := waitRing_removed P.ring P.member P.others
@@ -1417,7 +1417,7 @@ theorem RejoinPremises.joinHeld {st0 st : SystemState} {oid n : SeLe4n.ObjId}
 
 /-- WS-WQ: the endpoint re-queue keeps the run-queue agreement.  WQ3.3: after
 the waiter's removal, the join writes no queued thread. -/
-theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (e : SeLe4n.ObjId)
     (P : RejoinPremises st0 oid h q tid st e) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueEpWaiter st tid e) := by
@@ -1433,7 +1433,7 @@ theorem requeueEpWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {
 
 /-- WS-WQ: the re-queue keeps the run-queue agreement.  WQ3.3: after the
 waiter's removal, the join writes no queued thread. -/
-theorem requeueNtfnWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt64}
+theorem requeueNtfnWaiter_runQueueStage {st0 : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (st : SystemState) (tid : SeLe4n.ThreadId) (n : SeLe4n.ObjId)
     (P : RejoinPremises st0 oid h q tid st n) :
     RunQueueStage st (SchedContext.PriorityManagement.requeueNtfnWaiter st tid n) := by
@@ -1503,7 +1503,7 @@ theorem reprioritiseEp_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadId}
     {e : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
     (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hB : t.ipcState.ringWait? = some e)
     (hNN : ∀ n, t.ipcState ≠ .blockedOnNotification n) (tcb : TCB) (p : SeLe4n.Priority) :
-    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st e h q tid
+    ∃ (h : UInt32) (q : List WaitRing.Word), RejoinPremises st e h q tid
       (SchedContext.PriorityManagement.updatePrioritySource (removeFromBlockingEndpoint st tid e)
         tid tcb p) e := by
   obtain ⟨obj, hO, hF⟩ := hRings.holder hT hB
@@ -1523,7 +1523,7 @@ theorem reprioritiseNtfn_rejoinPremises {st : SystemState} {tid : SeLe4n.ThreadI
     {n : SeLe4n.ObjId} (hRings : waitRingsConsistent st) (hInv : st.objects.invExt)
     (hT : st.objects[tid.toObjId]? = some (.tcb t)) (hS : t.ipcState = .blockedOnNotification n)
     (tcb : TCB) (p : SeLe4n.Priority) :
-    ∃ (h : UInt64) (q : List WaitRing.Word), RejoinPremises st n h q tid
+    ∃ (h : UInt32) (q : List WaitRing.Word), RejoinPremises st n h q tid
       (SchedContext.PriorityManagement.updatePrioritySource (removeFromNotificationWaitQueue st tid)
         tid tcb p) n := by
   have hB : t.ipcState.ringWait? = some n := by rw [hS]; rfl

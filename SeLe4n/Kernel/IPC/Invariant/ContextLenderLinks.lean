@@ -880,7 +880,7 @@ theorem cleanupPreReceiveDonationMigrated_preserves_lendingLabelsEqual {ctx : La
   · exact hS
 
 /-- **The stasher record** writes one reply object's `stasherCode` alone. -/
-theorem recordReplyStasher_linksShrink (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_linksShrink (st : SystemState) (code : UInt32)
     (receiver : SeLe4n.ThreadId) (hInv : st.objects.invExt) :
     contextStackLinksShrink st (st.recordReplyStasher code receiver) := by
   unfold SystemState.recordReplyStasher

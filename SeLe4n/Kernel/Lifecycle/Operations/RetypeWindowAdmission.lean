@@ -195,7 +195,7 @@ theorem storeCNodeWith_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (i
 
 /-- A link write. -/
 theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) (o : SeLe4n.ObjId)
-    (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     RetypeTablesGrow s (s.setSlotLinkWords o sl f c w) 0 := by
   cases hob : s.objects[o]? with
   | none =>
@@ -212,7 +212,7 @@ theorem setSlotLinkWords_tablesGrow {s : SystemState} (hInv : s.objects.invExt) 
 
 /-- A link write after writes that kept the tables. -/
 theorem RetypeTablesGrow.link {s0 s : SystemState} {n : Nat} (h : RetypeTablesGrow s0 s n)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     RetypeTablesGrow s0 (s.setSlotLinkWords o sl f c w) n :=
   (h.trans (setSlotLinkWords_tablesGrow h.objInv o sl f c w)).mono (by omega)
 

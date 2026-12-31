@@ -59,7 +59,7 @@ theorem walkTable_level {st : SystemState} {rootId : SeLe4n.ObjId} {level index 
 
 /-- **The two words of entry `index` of the page table `table`**, both zero where
 `table` is `0` or no page table. -/
-noncomputable def tableWords (st : SystemState) (table : UInt64) (index : Nat) : UInt64 × UInt64 :=
+noncomputable def tableWords (st : SystemState) (table : UInt32) (index : Nat) : UInt64 × UInt64 :=
   if table = 0 then (0, 0)
   else match st.getPageTable? ⟨table⟩ with
     | some t => (t.entries.descriptorWord index, t.entries.secondWord index)
@@ -99,8 +99,11 @@ theorem entryWords_succ (st : SystemState) (rootId : SeLe4n.ObjId) {level : Nat}
 @[simp] theorem tableWords_zero (st : SystemState) (index : Nat) :
     tableWords st 0 index = (0, 0) := by simp [tableWords]
 
-theorem tableWords_snd (st : SystemState) (table : UInt64) (index : Nat) :
-    (tableWords st table index).2 = nextTableWord st table index := by
+/-- An invalid entry's object word names no table. -/
+@[simp] theorem toUInt32_snd_zero : ((0 : UInt64), (0 : UInt64)).2.toUInt32 = 0 := rfl
+
+theorem tableWords_snd (st : SystemState) (table : UInt32) (index : Nat) :
+    ((tableWords st table index).2).toUInt32 = nextTableWord st table index := by
   unfold tableWords nextTableWord
   split
   · rfl
@@ -109,7 +112,7 @@ theorem tableWords_snd (st : SystemState) (table : UInt64) (index : Nat) :
 /-- **A walk names the object its last entry's second word holds.** -/
 theorem walkTable_eq_words {st : SystemState} {rootId : SeLe4n.ObjId} {level : Nat} (h1 : 1 ≤ level)
     (h3 : level ≤ 3) (index : Nat) :
-    walkTable st rootId level index = (entryWords st rootId level index).2 := by
+    walkTable st rootId level index = ((entryWords st rootId level index).2).toUInt32 := by
   obtain ⟨l, rfl⟩ : ∃ l, level = l + 1 := ⟨level - 1, by omega⟩
   by_cases hl : l = 0
   · subst hl
@@ -238,7 +241,7 @@ theorem entryWords_beneath_zero {st : SystemState} {r : SeLe4n.ObjId} {l₀ i₀
       have : i >>> 9 = i₀ := by simpa [atOrBeneath] using hB'
       rw [this]; exact hZ i
     · by_cases h3 : l ≤ 3
-      · rw [walkTable_eq_words (by omega) h3, ih (by omega) hB', tableWords_zero]
+      · rw [walkTable_eq_words (by omega) h3, ih (by omega) hB', toUInt32_snd_zero, tableWords_zero]
       · rw [show walkTable st r l (i >>> 9) = 0 from
           Classical.byContradiction fun h0 => h3 (walkTable_level h0).2, tableWords_zero]
 
@@ -246,16 +249,16 @@ theorem entryWords_beneath_zero {st : SystemState} {r : SeLe4n.ObjId} {l₀ i₀
 theorem walkTable_of_words_zero {st : SystemState} {r : SeLe4n.ObjId} {l i : Nat}
     (h : 1 ≤ l → entryWords st r l i = (0, 0)) : walkTable st r l i = 0 := by
   by_cases hl : 1 ≤ l ∧ l ≤ 3
-  · rw [walkTable_eq_words hl.1 hl.2, h hl.1]
+  · rw [walkTable_eq_words hl.1 hl.2, h hl.1, toUInt32_snd_zero]
   · exact Classical.byContradiction fun h0 => hl (walkTable_level h0)
 
 /-- **The page table `w` records the position `(level, index)` of the address
 space at `rootId`.** -/
-def recordedAt (st : SystemState) (w : UInt64) (rootId : SeLe4n.ObjId) (level index : Nat) : Prop :=
+def recordedAt (st : SystemState) (w : UInt32) (rootId : SeLe4n.ObjId) (level index : Nat) : Prop :=
   ∃ p inst, st.objects[(⟨w⟩ : SeLe4n.ObjId)]? = some (.pageTable p) ∧ p.installedIn = some inst ∧
     inst.root = rootId ∧ inst.level = level ∧ inst.index = index
 
-theorem recordedAt.unique {st : SystemState} {w : UInt64} {r₁ r₂ : SeLe4n.ObjId} {l₁ l₂ i₁ i₂ : Nat}
+theorem recordedAt.unique {st : SystemState} {w : UInt32} {r₁ r₂ : SeLe4n.ObjId} {l₁ l₂ i₁ i₂ : Nat}
     (h₁ : recordedAt st w r₁ l₁ i₁) (h₂ : recordedAt st w r₂ l₂ i₂) :
     r₁ = r₂ ∧ l₁ = l₂ ∧ i₁ = i₂ := by
   obtain ⟨p, a, hp, ha, rfl, rfl, rfl⟩ := h₁
@@ -683,7 +686,8 @@ theorem pageTableMap_installed {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.V
       rw [(SystemState.getPageTable?_eq_some_iff _ _ p).2 ((hNe1 _ hk).trans hp)]; rfl
   have hEntry := hB hReach
   have hWalk : walkTable st' rootId level (PageTableSlot.indexOf level vaddr) =
-      tableEntryObjectWord tableId := by rw [walkTable_eq_words (by omega) (by omega), hEntry]
+      tableId.word := by
+    rw [walkTable_eq_words (by omega) (by omega), hEntry]; exact SeLe4n.ObjId.word64_toUInt32 _
   have hWords : ∀ r l i, 1 ≤ l →
       ¬ (r = rootId ∧ atOrBeneath level (PageTableSlot.indexOf level vaddr) l i) →
       entryWords st' r l i = entryWords st r l i :=
@@ -699,7 +703,7 @@ theorem pageTableMap_installed {tableId rootId : SeLe4n.ObjId} {vaddr : SeLe4n.V
     unfold tableWords
     split
     · rfl
-    · have hG : st'.getPageTable? ⟨tableEntryObjectWord tableId⟩ = some (table.installedAt rootId
+    · have hG : st'.getPageTable? ⟨tableId.word⟩ = some (table.installedAt rootId
           level (PageTableSlot.indexOf level vaddr)) :=
         (SystemState.getPageTable?_eq_some_iff _ _ _).2 (hK.trans hAt1)
       rw [hG]
@@ -872,7 +876,7 @@ theorem clearEntry_words {st s1 st' : SystemState} {r₀ : SeLe4n.ObjId} {l₀ i
   refine ⟨fun r l i hl hN => (hA r l i hl hN).trans (hKept r l i hl hN), fun l i hAB => ?_⟩
   by_cases hlt : l₀ < l
   · exact entryWords_beneath_zero h1
-      (fun j => by rw [walkTable_eq_words h1 h3, hZero, tableWords_zero]) hlt hAB
+      (fun j => by rw [walkTable_eq_words h1 h3, hZero, toUInt32_snd_zero, tableWords_zero]) hlt hAB
   · obtain rfl : l = l₀ := by have := hAB.1; omega
     obtain rfl : i = i₀ := by simpa [atOrBeneath] using hAB
     exact hZero

@@ -141,7 +141,7 @@ bound-thread code, then the thread's bound-notification code. -/
 other object as it is: `mapNotificationObject` of that write, as a mapper of
 the code alone, so the compiled store specialises `modifyObject` on it and
 builds no closure. -/
-@[inline] def mapNotificationBoundTcb (code : UInt64) : KernelObject → KernelObject
+@[inline] def mapNotificationBoundTcb (code : UInt32) : KernelObject → KernelObject
   | .notification n => .notification { n with boundTCBCode := code }
   | o => o
 
@@ -223,7 +223,7 @@ theorem bindNotification_of_inPlace (st : SystemState) (notificationId : SeLe4n.
 
 /-- WS-ZA ZA5.2: the notification a thread is bound to, as its code (`0` for
 none), read before the unbind writes. -/
-@[inline] def boundNotificationCodeOf (st : SystemState) (tcbId : SeLe4n.ThreadId) : UInt64 :=
+@[inline] def boundNotificationCodeOf (st : SystemState) (tcbId : SeLe4n.ThreadId) : UInt32 :=
   match st.getTcb? tcbId with
   | some t => t.boundNotificationCode
   | none => 0

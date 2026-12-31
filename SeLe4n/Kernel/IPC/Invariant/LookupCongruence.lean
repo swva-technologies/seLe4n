@@ -419,7 +419,7 @@ theorem storeObject_offSchedulerAgrees_of_agree {s1 s2 r1 r2 : SystemState}
 /-- Recording a Reply's stasher keeps two states that agree off the scheduler in
 agreement: a Reply is the same object in both, so both record it or neither
 does. -/
-theorem recordReplyStasher_offSchedulerAgrees {s1 s2 : SystemState} (code : UInt64)
+theorem recordReplyStasher_offSchedulerAgrees {s1 s2 : SystemState} (code : UInt32)
     (recv : SeLe4n.ThreadId) (hRel : OffSchedulerAgrees s1 s2)
     (hInv1 : s1.objects.invExt) (hInv2 : s2.objects.invExt) :
     OffSchedulerAgrees (s1.recordReplyStasher code recv) (s2.recordReplyStasher code recv) := by
@@ -537,7 +537,7 @@ def TcbsAlike (o1 o2 : ObjectStore) : Prop :=
   ∀ (k : SeLe4n.ObjId) (t : TCB), o1[k]? = some (.tcb t) ↔ o2[k]? = some (.tcb t)
 
 /-- Two tables holding the same threads read every thread field alike. -/
-theorem TcbsAlike.tcbWordAt {o1 o2 : ObjectStore} (h : TcbsAlike o1 o2) (f : TCB → UInt64)
+theorem TcbsAlike.tcbWordAt {o1 o2 : ObjectStore} (h : TcbsAlike o1 o2) (f : TCB → UInt32)
     (x : WaitRing.Word) : WaitRing.tcbWordAt o1 f x = WaitRing.tcbWordAt o2 f x :=
   WaitRing.tcbWordAt_congr x (fun t h2 => ⟨t, (h _ t).mpr h2, rfl⟩)
     (fun t h1 => ⟨t, (h _ t).mp h1⟩)
@@ -559,7 +559,7 @@ theorem TcbsAlike.storeObject {s1 s2 t1 t2 : SystemState} {id : SeLe4n.ObjId}
 the run leaders and a splice — carries the off-scheduler agreement when the two
 spines read the same predecessor at the join, the one pair the link-in reads. -/
 theorem linkNtfnWaiter_offSchedulerAgrees {s1 s2 : SystemState}
-    (waiter : SeLe4n.ThreadId) (headCode : UInt64) (hRel : OffSchedulerAgrees s1 s2)
+    (waiter : SeLe4n.ThreadId) (headCode : UInt32) (hRel : OffSchedulerAgrees s1 s2)
     (hJ : WaitRing.JoinPrevAgrees s2.objects s1.objects headCode waiter.word) :
     OffSchedulerAgrees (linkNtfnWaiter s1 waiter headCode) (linkNtfnWaiter s2 waiter headCode) := by
   have hA : WaitRing.ProjAgree KernelObject.withoutSchedulerLinks s2.objects s1.objects :=

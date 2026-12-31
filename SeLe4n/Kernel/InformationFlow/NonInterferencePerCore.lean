@@ -506,7 +506,7 @@ theorem storeObject_confinedToCore (st st' : SystemState) (oid : SeLe4n.ObjId)
 
 /-- Recording a Reply's stasher is nothing or one `storeObject`, confined to
 every core. -/
-theorem recordReplyStasher_confinedToCore (st : SystemState) (code : UInt64)
+theorem recordReplyStasher_confinedToCore (st : SystemState) (code : UInt32)
     (recv : SeLe4n.ThreadId) (c₀ : CoreId) :
     observableSlotsConfinedToCore st (st.recordReplyStasher code recv) c₀ := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, _, hS⟩
@@ -787,7 +787,7 @@ theorem notificationWaitPark_confinedToBootCore (st st' : SystemState)
 
 /-- WS-ZA ZA4.4: the link-in writes TCB links only, so it writes no core. -/
 theorem linkNtfnWaiter_confinedToCore {st st' : SystemState} {waiter : SeLe4n.ThreadId}
-    {headCode : UInt64} (c₀ : CoreId) (hStep : linkNtfnWaiter st waiter headCode = st') :
+    {headCode : UInt32} (c₀ : CoreId) (hStep : linkNtfnWaiter st waiter headCode = st') :
     observableSlotsConfinedToCore st st' c₀ := by
   subst hStep
   exact observableSlotsConfinedToCore_of_scheduler_machine_eq c₀ rfl rfl

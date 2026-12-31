@@ -38,7 +38,7 @@ structure LinkBlindWrite (G : TCB → TCB) : Prop where
 
 /-- A message-slot write is one. -/
 theorem LinkBlindWrite.withMessageSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) :
     LinkBlindWrite (TCB.withMessageSlots ρ μ π) :=
   ⟨fun _ _ _ _ _ => rfl, fun _ _ _ => rfl, fun _ _ _ => rfl⟩
 
@@ -131,7 +131,7 @@ omit hG in
 /-- A link write is the object update it makes: an object
 with no slots is left as it is by that update. -/
 theorem setSlotLinkWords_eq_modifyObject (Z : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) (c w : UInt64) :
+    (f : LinkField) (c : UInt32) (w : UInt64) :
     Z.setSlotLinkWords o s f c w = Z.modifyObject o (·.setLinkWords s f c w) := by
   rw [SystemState.modifyObject_eq_mapValueAt _ _ _]
   unfold SystemState.setSlotLinkWords SystemState.getObject?
@@ -151,7 +151,7 @@ theorem setSlotLinkWords_eq_modifyObject (Z : SystemState) (o : SeLe4n.ObjId) (s
 
 /-- A link write commutes with the thread write. -/
 theorem setSlotLinkWords_mapTcbInPlace (Z : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) (c w : UInt64) :
+    (f : LinkField) (c : UInt32) (w : UInt64) :
     (Z.mapTcbInPlace x G).setSlotLinkWords o s f c w =
       (Z.setSlotLinkWords o s f c w).mapTcbInPlace x G := by
   have hc : ∀ ob, KernelObject.setLinkWords (KernelObject.mapTcb G ob) s f c w =

@@ -337,8 +337,8 @@ def clearPendingState_populated : IO Bool := do
   let tcb : TCB :=
     { mkTcb 56 with
         pendingMessage := some { registers := #[(⟨42⟩ : SeLe4n.RegValue)], badge := default }
-        waitPrevWord := ((ThreadId.ofNat 100).word).toUInt32
-        waitNextWord := ((ThreadId.ofNat 200).word).toUInt32 }
+        waitPrevWord := ((ThreadId.ofNat 100).word)
+        waitNextWord := ((ThreadId.ofNat 200).word) }
   let st : SystemState := { (default : SystemState) with
     objects := (default : SystemState).objects.insert tid.toObjId (.tcb tcb) }
   let st' := SeLe4n.Kernel.Lifecycle.Suspend.clearPendingState st tid

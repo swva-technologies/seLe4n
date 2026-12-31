@@ -311,7 +311,7 @@ theorem ipcBufferReadsAgree_of_offRunLinks {X X' : SystemState}
   simp only [Option.bind_map, Function.comp_def, hv] at hx
   exact hx
 
-theorem ipcBufferViewOf_popEndpoint (w : UInt64) (o : KernelObject) :
+theorem ipcBufferViewOf_popEndpoint (w : UInt32) (o : KernelObject) :
     ipcBufferViewOf (popEndpoint w o) = ipcBufferViewOf o := by
   cases o <;> rfl
 

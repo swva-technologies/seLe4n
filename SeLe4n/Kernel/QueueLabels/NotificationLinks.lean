@@ -65,7 +65,7 @@ theorem fits_of_lookupTcb {st : SystemState} (H : notificationLabelsAgree ctx st
   H.fits_tcb ((SystemState.getTcb?_eq_some_iff _ _ _).mp (getTcb?_of_lookupTcb _ _ _ hL))
 
 /-- A thread named by a code that fits is named by a code that fits. -/
-theorem fits_linkCode_ofLinkCode {c : UInt64} (h : WaitRing.Fits c) :
+theorem fits_linkCode_ofLinkCode {c : UInt32} (h : WaitRing.Fits c) :
     WaitRing.Fits (SeLe4n.ThreadId.linkCode (SeLe4n.ThreadId.ofLinkCode c)) := by
   unfold SeLe4n.ThreadId.ofLinkCode
   split
@@ -134,7 +134,7 @@ variable {ctx : LabelingContext}
 
 /-- **A parked waiter linked into its ring**, whose first waiter carries its
 label: the insertion point the walk finds carries the first waiter's. -/
-theorem linkNtfnWaiter {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt64}
+theorem linkNtfnWaiter {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt32}
     (H : notificationLabelsAgree ctx st)
     (hh : headCode ≠ 0 → threadWordLabel ctx headCode = ctx.threadLabelOf w)
     (hhH : headCode ≠ 0 → WaitRing.HeldAt st.objects headCode)
@@ -152,7 +152,7 @@ holds them: the insertion writes both of its wait links, and the run-leader
 links are labelled for every thread.  The waiter is not yet waiting on the
 ring, so the coherence above reads its pair as cleared; the block that follows
 makes the ring hold it, and needs this. -/
-theorem linkNtfnWaiter_own {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt64}
+theorem linkNtfnWaiter_own {st : SystemState} {w : SeLe4n.ThreadId} {headCode : UInt32}
     (H : notificationLabelsAgree ctx st) (hw0 : w.word ≠ 0)
     (hh : headCode ≠ 0 → threadWordLabel ctx headCode = ctx.threadLabelOf w)
     (hhH : headCode ≠ 0 → WaitRing.HeldAt st.objects headCode)
@@ -165,7 +165,7 @@ theorem linkNtfnWaiter_own {st : SystemState} {w : SeLe4n.ThreadId} {headCode : 
   have own := WaitRing.ownLinks_insertLinks H.linksLabelled hw0 hwF hh
     (fun h0 hb => (WaitRing.label_insertPoint H.linksLabelled hb).trans (hh h0)) hhH hbH hhF
     (WaitRing.insertPoint_fits _ _ hhF)
-  have e : ∀ f : TCB → UInt64, WaitRing.tcbWordAt
+  have e : ∀ f : TCB → UInt32, WaitRing.tcbWordAt
       (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode).objects f w.word = f x := fun f => by
     unfold WaitRing.tcbWordAt; rw [show WaitRing.keyOf w.word = w.toObjId from rfl, hx]
   unfold _root_.SeLe4n.Kernel.linkNtfnWaiter at e

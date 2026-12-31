@@ -71,7 +71,7 @@ theorem KeepsBindings.mapValueAt {B s : SystemState} (h : KeepsBindings B s) (k 
   · exact h tid tcb' hO
 
 theorem KeepsBindings.setSlotLinkWords {B s : SystemState} (h : KeepsBindings B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     KeepsBindings B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -176,7 +176,7 @@ theorem CarriesThreads.mapValueAt {B s : SystemState} (h : CarriesThreads B s) (
   · exact ⟨t1, hg, e1⟩
 
 theorem CarriesThreads.setSlotLinkWords {B s : SystemState} (h : CarriesThreads B s)
-    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     CarriesThreads B (s.setSlotLinkWords o sl f c w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _,
     SystemState.modifyObject_eq_mapValueAt _ _ _]
@@ -555,7 +555,7 @@ theorem sendRendezvousCaps_eq_delivered (st : SystemState) (endpointId : SeLe4n.
   rw [hT]
   simp only [mapStepState]
   have hD : ∀ M : IpcMessage,
-      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt64 => 0) =
+      TCB.withMessageSlots id (fun _ => some M) (fun _ : UInt32 => 0) =
         holdMessage M ∘ TCB.withMessageSlots id (fun _ => none) (fun _ => 0) := fun _ => rfl
   rw [clearWokenReceiverStashPure_mapTcbInPlace _ _ _ (fun _ => rfl),
     hD, ← SystemState.mapTcbInPlace_mapTcbInPlace,

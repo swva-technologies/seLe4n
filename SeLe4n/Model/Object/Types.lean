@@ -42,7 +42,7 @@ structure TCB where
       `TCB.setIpcState` (`ThreadIpcState.objectCode`).  Two words rather than
       a `ThreadIpcState` field, so a block or a rendezvous writes scalars
       instead of a fresh constructor cell. -/
-  ipcObjectCode : UInt64 := 0
+  ipcObjectCode : UInt32 := 0
   /-- V8-G1: Explicit lifecycle state. Default `.Inactive` for freshly created
       threads; set to `.Ready` when enqueued, `.Running` when dispatched. -/
   threadState : ThreadState := .Inactive
@@ -67,16 +67,16 @@ structure TCB where
       reserved id names no object; a bind refuses it), read through the view
       `TCB.boundNotification` (`SeLe4n.ObjId.ofLinkCode`), so a bind writes no
       `some` cell and a read makes no arithmetic. -/
-  boundNotificationCode : UInt64 := 0
+  boundNotificationCode : UInt32 := 0
   /-- WS-Z Z1-J: Scheduling context binding. Determines whether this thread
       uses legacy TCB scheduling fields or a first-class SchedContext object.
       Default `.unbound` preserves backward compatibility.  WS-ZA ZA5.2: stored
       as its two scalar codes (`SchedContextBinding.scCode`, `.ownerCode`) and
       read through the view `TCB.schedContextBinding`, so a bind or a donation
       writes no constructor cell. -/
-  scBindingScCode : UInt64 := 0
+  scBindingScCode : UInt32 := 0
   /-- The owner word of the binding's code (`SchedContextBinding.ownerCode`). -/
-  scBindingOwnerCode : UInt64 := 0
+  scBindingOwnerCode : UInt32 := 0
   /-- D2-A: Maximum Controlled Priority (MCP) ceiling. The maximum priority this
       thread can assign to other threads (or itself) via `setPriority`. seL4
       convention: `setPriority newPrio` requires `newPrio ≤ caller.mcp`.
@@ -137,7 +137,7 @@ structure TCB where
       WS-ZA ZA4.7: stored as a scalar code (`SeLe4n.ReplyId.linkCode`) and read
       through the derived view `TCB.replyObject`, so linking a reply builds no
       cell. -/
-  replyObjectCode : UInt64 := 0
+  replyObjectCode : UInt32 := 0
   /-- WS-SM SM6.D (faithful seL4-MCS, server-first receive): the Reply object a
       *server* supplied on its `Recv` while no caller was yet queued.  Stashed here
       when the server blocks on receive (`.blockedOnReceive`) so that a later `Call`
@@ -151,7 +151,7 @@ structure TCB where
 
       WS-ZA ZA4.7: stored as a scalar code and read through the derived view
       `TCB.pendingReceiveReply`. -/
-  pendingReceiveReplyCode : UInt64 := 0
+  pendingReceiveReplyCode : UInt32 := 0
   /-- WS-RR RR4: **the fault this thread is blocked on** — seL4's `tcbFault`.
 
       Set by the fault-delivery transition (`Kernel.faultDeliverOnCore`) at the
@@ -262,7 +262,7 @@ structure TCB where
       kernel-wide (`SystemState.yieldLinksAgree`).  A plain number in the
       thread's own record, as the binding codes are, so a write of the link
       allocates nothing.  A carved thread starts at `0`. -/
-  yieldToCode : UInt64 := 0
+  yieldToCode : UInt32 := 0
   /-- May a blocked caller be linked to the receiver's reply object: its
       endpoint capability had the `GrantReply` right (seL4's
       `blockingIPCCanGrantReply`).  A call links its reply only under `Grant`
@@ -288,22 +288,22 @@ inside 32 bits, so the narrowing write loses nothing for a thread the store
 holds (`TCB.waitWord_roundTrip`). -/
 
 /-- The wait-queue predecessor's code, as a word. -/
-@[inline] def TCB.waitPrevCode (t : TCB) : UInt64 := t.waitPrevWord.toUInt64
+@[inline] def TCB.waitPrevCode (t : TCB) : UInt32 := t.waitPrevWord
 /-- The wait-queue successor's code, as a word. -/
-@[inline] def TCB.waitNextCode (t : TCB) : UInt64 := t.waitNextWord.toUInt64
+@[inline] def TCB.waitNextCode (t : TCB) : UInt32 := t.waitNextWord
 /-- The previous run leader's code, as a word. -/
-@[inline] def TCB.runLeadPrevCode (t : TCB) : UInt64 := t.runLeadPrevWord.toUInt64
+@[inline] def TCB.runLeadPrevCode (t : TCB) : UInt32 := t.runLeadPrevWord
 /-- The next run leader's code, as a word. -/
-@[inline] def TCB.runLeadNextCode (t : TCB) : UInt64 := t.runLeadNextWord.toUInt64
+@[inline] def TCB.runLeadNextCode (t : TCB) : UInt32 := t.runLeadNextWord
 
 /-- WS-WQ WQ3.3: **the run queue shares the wait pair**, as seL4-MCS's
 `tcbSchedPrev`/`tcbSchedNext` are `tcbEPPrev`/`tcbEPNext`: a thread queued to
 run is ready, a thread on a wait ring is blocked, so no thread is on both, and
 one pair serves whichever queue the thread is on.  The thread before it in its
 ready queue, read while `runCoreCode` names a core. -/
-@[inline] def TCB.runPrevCode (t : TCB) : UInt64 := t.waitPrevCode
+@[inline] def TCB.runPrevCode (t : TCB) : UInt32 := t.waitPrevCode
 /-- The thread after it in its ready queue (see `TCB.runPrevCode`). -/
-@[inline] def TCB.runNextCode (t : TCB) : UInt64 := t.waitNextCode
+@[inline] def TCB.runNextCode (t : TCB) : UInt32 := t.waitNextCode
 
 /-- A word below `2^32` narrowed to a code and widened back is itself. -/
 theorem TCB.waitWord_roundTrip {v : UInt64} (h : v.toNat < 2 ^ 32) :
@@ -703,8 +703,8 @@ structure TcbPlacement where
   domain : SeLe4n.DomainId
   runCoreCode : Nat
   runPrio : SeLe4n.Priority
-  runPrevCode : UInt64
-  runNextCode : UInt64
+  runPrevCode : UInt32
+  runNextCode : UInt32
 
 /-- A thread's placement fields (`TcbPlacement`).  WS-WQ WQ3.3: the run links
 are the shared pair, read only while the thread is queued, so a wait-ring write
@@ -966,10 +966,10 @@ a written link as the value written and an untouched link as the old view. -/
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
 @[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44.toUInt64 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
 @[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45.toUInt64 := rfl
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -993,7 +993,7 @@ def RingNeighbours.Names (r : RingNeighbours) (t : SeLe4n.ThreadId) : Prop :=
 
 /-- WS-WQ: a nonzero key that no thread a link word names lives at is not
 that word. -/
-theorem SeLe4n.ThreadId.word_ne_of_ofLinkCode {w : UInt64} {k : SeLe4n.ObjId}
+theorem SeLe4n.ThreadId.word_ne_of_ofLinkCode {w : UInt32} {k : SeLe4n.ObjId}
     (hk0 : k.word ≠ 0) (h : ∀ t, SeLe4n.ThreadId.ofLinkCode w = some t → t.toObjId ≠ k) :
     k.word ≠ w := by
   intro e
@@ -1112,7 +1112,7 @@ wake. -/
 /-- A thread's four notification-ring links: its neighbours in the ring of
 waiters (`waitPrevCode`, `waitNextCode`) and in the ring of run leaders
 (`runLeadPrevCode`, `runLeadNextCode`). -/
-noncomputable def TCB.ringLinks (t : TCB) : UInt64 × UInt64 × UInt64 × UInt64 :=
+noncomputable def TCB.ringLinks (t : TCB) : UInt32 × UInt32 × UInt32 × UInt32 :=
   (t.waitPrevCode, t.waitNextCode, t.runLeadPrevCode, t.runLeadNextCode)
 
 /-- WS-ZA ZA4.4, WS-WQ: `a` is `b` with (only) its wait-queue links rewritten —
@@ -1361,14 +1361,14 @@ theorem TCB.ext {a b : TCB}
     (hLPrev : a.runLeadPrevCode = b.runLeadPrevCode)
     (hLNext : a.runLeadNextCode = b.runLeadNextCode) :
     a = b := by
-  have hNPrevC : a.waitPrevWord = b.waitPrevWord := UInt32.toUInt64_inj.mp (by
+  have hNPrevC : a.waitPrevWord = b.waitPrevWord := by
     show a.waitPrevCode = b.waitPrevCode
-    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev])
-  have hNNextC : a.waitNextWord = b.waitNextWord := UInt32.toUInt64_inj.mp (by
+    rw [← TCB.linkCode_waitPrev a, ← TCB.linkCode_waitPrev b, hNPrev]
+  have hNNextC : a.waitNextWord = b.waitNextWord := by
     show a.waitNextCode = b.waitNextCode
-    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext])
-  replace hLPrev : a.runLeadPrevWord = b.runLeadPrevWord := UInt32.toUInt64_inj.mp hLPrev
-  replace hLNext : a.runLeadNextWord = b.runLeadNextWord := UInt32.toUInt64_inj.mp hLNext
+    rw [← TCB.linkCode_waitNext a, ← TCB.linkCode_waitNext b, hNNext]
+  replace hLPrev : a.runLeadPrevWord = b.runLeadPrevWord := hLPrev
+  replace hLNext : a.runLeadNextWord = b.runLeadNextWord := hLNext
   clear hNPrev hNNext
   have hReplyC : a.replyObjectCode = b.replyObjectCode := by
     rw [← SeLe4n.ReplyId.linkCode_ofLinkCode a.replyObjectCode,
@@ -1412,7 +1412,7 @@ WS-LS LS3.1: the endpoint's lock is a key of the ghost lock table
 structure Endpoint where
   /-- The first waiter, as a link word (`SeLe4n.ThreadId.linkCode`); `0` when
       no thread waits.  The last waiter is the first one's predecessor. -/
-  waitHeadCode : UInt64 := 0
+  waitHeadCode : UInt32 := 0
   /-- Whether the waiters are receivers (seL4's `EPState_Recv`); otherwise
       senders and callers (`EPState_Send`).  Meaningless while no thread waits. -/
   receiversWait : Bool := false
@@ -1443,7 +1443,7 @@ namespace Endpoint
   if isReceiveQ then e.recvHead else e.sendHead
 
 /-- The first-waiter word of one side: `0` when the other side waits. -/
-@[inline] def headCodeOf (e : Endpoint) (isReceiveQ : Bool) : UInt64 :=
+@[inline] def headCodeOf (e : Endpoint) (isReceiveQ : Bool) : UInt32 :=
   if e.receiversWait == isReceiveQ then e.waitHeadCode else 0
 
 @[simp] theorem waitHead_default : (({} : Endpoint)).waitHead = none := rfl
@@ -1505,7 +1505,7 @@ structure Notification where
       `Notification.waitHead`.  `0` when no thread waits.  The queue is a ring
       (WS-WQ): the last waiter is the first one's predecessor, so the
       notification keeps no second word for it. -/
-  waitHeadCode : UInt64 := 0
+  waitHeadCode : UInt32 := 0
   /-- Whether a badge is pending.  The pending badge is stored as a flag plus a
       machine word (`pendingWord`) rather than an `Option SeLe4n.Badge`: an
       `Option` around a 64-bit scalar is a heap cell, so every signal that left
@@ -1538,7 +1538,7 @@ structure Notification where
       unbound, so every existing construction site is unaffected.  WS-ZA ZA5.2:
       stored as the thread's id (`SeLe4n.ThreadId.linkCode`, `0` for none) and read through
       the view `Notification.boundTCB`, so a bind writes no `some` cell. -/
-  boundTCBCode : UInt64 := 0
+  boundTCBCode : UInt32 := 0
   /-- WS-ZA ZA5.11: **the notification's declassification provenance**, as plain
       words: eight tag words, the count of those in use and the saturated bit,
       read through `TCB.taintWords` (`SeLe4n.Kernel.TaintWords`) and written in
@@ -1566,7 +1566,7 @@ structure Notification where
       blocks on it while running on that context hands it back
       (`maybeReturnSchedContext`), so a passive server bound to the
       notification runs on the context exactly while it handles a signal. -/
-  schedContextCode : UInt64 := 0
+  schedContextCode : UInt32 := 0
 
 /-- Equality of `Notification`s, decided field by field, for proofs only: no kernel
 code compares two whole, so none is compiled (the suites run generated
@@ -1663,31 +1663,31 @@ write a wait, a wake and a cancellation make to it.  A queue with a first
 waiter is waiting and an empty one idle; no badge is pending (a notification
 with waiters holds none, and every caller writes it with the badge consumed or
 absent), and the binding, the taint and the scheduling context are carried. -/
-@[inline] def Notification.withWaitHead (n : Notification) (headCode : UInt64) : Notification :=
+@[inline] def Notification.withWaitHead (n : Notification) (headCode : UInt32) : Notification :=
   { state := if headCode != 0 then .waiting else .idle
     waitHeadCode := headCode
     hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
     boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
 
-@[simp] theorem Notification.withWaitHead_waitHeadCode (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_waitHeadCode (n : Notification) (c : UInt32) :
     (n.withWaitHead c).waitHeadCode = c := rfl
 
-@[simp] theorem Notification.withWaitHead_waitHead (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_waitHead (n : Notification) (c : UInt32) :
     (n.withWaitHead c).waitHead = SeLe4n.ThreadId.ofLinkCode c := rfl
 
-@[simp] theorem Notification.withWaitHead_state (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_state (n : Notification) (c : UInt32) :
     (n.withWaitHead c).state = if c != 0 then .waiting else .idle := rfl
 
-@[simp] theorem Notification.withWaitHead_pendingBadge (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_pendingBadge (n : Notification) (c : UInt32) :
     (n.withWaitHead c).pendingBadge = none := rfl
 
-@[simp] theorem Notification.withWaitHead_boundTCB (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_boundTCB (n : Notification) (c : UInt32) :
     (n.withWaitHead c).boundTCB = n.boundTCB := rfl
 
-@[simp] theorem Notification.withWaitHead_boundTCBCode (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_boundTCBCode (n : Notification) (c : UInt32) :
     (n.withWaitHead c).boundTCBCode = n.boundTCBCode := rfl
 
-@[simp] theorem Notification.withWaitHead_schedContextCode (n : Notification) (c : UInt64) :
+@[simp] theorem Notification.withWaitHead_schedContextCode (n : Notification) (c : UInt32) :
     (n.withWaitHead c).schedContextCode = n.schedContextCode := rfl
 
 /-- The notification once a signal has woken its first waiter: `next`, the
@@ -3218,12 +3218,20 @@ range (`idleThreadIdBase`) and below the upper label's id range, so the
 interrupt nodes are dense ids below `maxObjects` (WS-SX SX53.3 part 3.7.4.12). -/
 def irqNodeIdBase : Nat := 0x7006
 
-/-- **Line `line`'s interrupt node**, seL4's `interrupt_irq_node line`. -/
-@[inline] def irqNodeId (line : Nat) : SeLe4n.ObjId := SeLe4n.ObjId.ofNat (irqNodeIdBase + line)
+/-- **Line `line`'s interrupt node**, seL4's `interrupt_irq_node line`.  A line
+whose node would lie past the 32-bit id space names the reserved id `0`, which
+no object is: refused, never reduced into the id space, so no line aliases
+another's node. -/
+@[inline] def irqNodeId (line : Nat) : SeLe4n.ObjId :=
+  if irqNodeIdBase + line < 2 ^ 32 then SeLe4n.ObjId.ofNat (irqNodeIdBase + line) else ⟨0⟩
 
 /-- **Line word `line`'s interrupt node**, by word arithmetic, so a handler
-capability's line names its node without a `Nat`. -/
-@[inline] def irqNodeIdW (line : UInt64) : SeLe4n.ObjId := ⟨0x7006 + line⟩
+capability's line names its node without a `Nat`.  A line whose node would lie
+past the 32-bit id space names the reserved id, which no object is: it is
+refused, never truncated, so no line word aliases another line's node (the
+test is on the line word itself, so no addition wraps). -/
+@[inline] def irqNodeIdW (line : UInt64) : SeLe4n.ObjId :=
+  if line < 4294938618 then ⟨(0x7006 + line).toUInt32⟩ else ⟨0⟩
 
 /-- **Whether `oid` is an interrupt node's id**, on a board of `count` lines:
 the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
@@ -3232,41 +3240,61 @@ the reserved range `[irqNodeIdBase, irqNodeIdBase + count)`. -/
 
 /-- `irqNodeId` as it runs: the line's word added to the base word, with no
 `Nat` addition. -/
-@[inline] def irqNodeIdImpl (line : Nat) : SeLe4n.ObjId := ⟨0x7006 + UInt64.ofNat line⟩
+@[inline] def irqNodeIdImpl (line : Nat) : SeLe4n.ObjId :=
+  if line < 4294938618 then ⟨0x7006 + UInt32.ofNat line⟩ else ⟨0⟩
 
 @[csimp] theorem irqNodeId_eq_impl : @irqNodeId = @irqNodeIdImpl := by
   funext line
   unfold irqNodeId irqNodeIdImpl SeLe4n.ObjId.ofNat irqNodeIdBase
-  congr 1
-  apply UInt64.toNat_inj.mp
-  have h0 : (0x7006 : UInt64).toNat = 0x7006 := rfl
-  simp only [UInt64.toNat_ofNat', UInt64.toNat_add, h0]
-  omega
+  by_cases hl : line < 4294938618
+  · rw [ite_eq_left (by omega), ite_eq_left hl]
+    congr 1
+    apply UInt32.toNat_inj.mp
+    have h0 : (0x7006 : UInt32).toNat = 0x7006 := rfl
+    simp only [UInt32.toNat_ofNat', UInt32.toNat_add, h0]
+    omega
+  · rw [ite_eq_right (by omega), ite_eq_right hl]
 
-/-- A line word's node is the node of the line's number. -/
+/-- A line word's node is the node of the line's number: both refuse a line
+whose node would lie past the 32-bit id space. -/
 theorem irqNodeIdW_eq (line : UInt64) : irqNodeIdW line = irqNodeId line.toNat := by
-  rw [irqNodeId_eq_impl]; unfold irqNodeIdW irqNodeIdImpl; rw [UInt64.ofNat_toNat]
+  have h1 : (0x7006 : UInt64).toNat = 0x7006 := rfl
+  rw [irqNodeId_eq_impl]; unfold irqNodeIdW irqNodeIdImpl
+  by_cases hl : line < 4294938618
+  · have hn : line.toNat < 4294938618 := by
+      rw [UInt64.lt_iff_toNat_lt] at hl; simpa using hl
+    have hs : (0x7006 + line).toNat = 0x7006 + line.toNat := by
+      rw [UInt64.toNat_add, h1]; omega
+    rw [ite_eq_left hl, ite_eq_left hn]
+    congr 1
+    apply UInt32.toNat_inj.mp
+    have h0 : (0x7006 : UInt32).toNat = 0x7006 := rfl
+    rw [UInt64.toNat_toUInt32, hs, UInt32.toNat_add, UInt32.toNat_ofNat', h0]
+    omega
+  · have hn : ¬ line.toNat < 4294938618 := by
+      rw [UInt64.lt_iff_toNat_lt] at hl; simpa using hl
+    rw [ite_eq_right hl, ite_eq_right hn]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- `isIrqNodeObjId` as it runs: the id's word against the base, then its
 offset from the base against the count, with no `Nat` made of the id. -/
 @[inline] def isIrqNodeObjIdImpl (count : Nat) (oid : SeLe4n.ObjId) : Bool :=
-  decide ((0x7006 : UInt64) ≤ oid.word) && wordLtNat (oid.word - 0x7006) count
+  decide ((0x7006 : UInt64) ≤ oid.word64) && wordLtNat (oid.word64 - 0x7006) count
 
 @[csimp] theorem isIrqNodeObjId_eq_impl : @isIrqNodeObjId = @isIrqNodeObjIdImpl := by
   funext count oid
-  have hv : oid.toNat = oid.word.toNat := rfl
+  have hv : oid.toNat = oid.word64.toNat := by simp [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val]
   unfold isIrqNodeObjId isIrqNodeObjIdImpl irqNodeIdBase
-  by_cases h : (0x7006 : UInt64) ≤ oid.word
+  by_cases h : (0x7006 : UInt64) ≤ oid.word64
   · have hn : 0x7006 ≤ oid.toNat := by
       rw [hv]; rw [UInt64.le_iff_toNat_le] at h; simpa using h
-    have hs : (oid.word - 0x7006).toNat = oid.toNat - 0x7006 := by
+    have hs : (oid.word64 - 0x7006).toNat = oid.toNat - 0x7006 := by
       rw [hv]; exact UInt64.toNat_sub_of_le _ _ h
-    have hw := wordLtNat_iff (oid.word - 0x7006) count
+    have hw := wordLtNat_iff (oid.word64 - 0x7006) count
     rw [hs] at hw
     simp only [decide_eq_true hn, decide_eq_true h, Bool.true_and]
-    cases hc : wordLtNat (oid.word - 0x7006) count
+    cases hc : wordLtNat (oid.word64 - 0x7006) count
     · simp only [hc, Bool.false_eq_true, false_iff] at hw
       simp only [decide_eq_false_iff_not]; omega
     · simp only [hc, true_iff] at hw
@@ -3275,20 +3303,21 @@ offset from the base against the count, with no `Nat` made of the id. -/
       rw [hv]; rw [UInt64.le_iff_toNat_le] at h; simpa using h
     simp only [decide_eq_false hn, decide_eq_false h, Bool.false_and]
 
-/-- Distinct lines have distinct nodes (lines below `2^32`, as every board's
-are: `InterruptLineSet.capacity`). -/
-theorem irqNodeId_injective {a b : Nat} (ha : a < 2 ^ 32) (hb : b < 2 ^ 32)
+/-- Distinct lines have distinct nodes (lines below `2^31`, as every board's
+are: `InterruptLineSet.capacity`, so each node is inside the 32-bit id space). -/
+theorem irqNodeId_injective {a b : Nat} (ha : a < 2 ^ 31) (hb : b < 2 ^ 31)
     (h : irqNodeId a = irqNodeId b) : a = b := by
   have := congrArg SeLe4n.ObjId.toNat h
-  simp only [irqNodeId, SeLe4n.ObjId.toNat] at this
-  rw [SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega),
-    SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)] at this
+  simp only [irqNodeId, irqNodeIdBase, show 0x7006 + a < 2 ^ 32 by omega,
+    show 0x7006 + b < 2 ^ 32 by omega, ↓reduceIte, SeLe4n.ObjId.toNat] at this
+  rw [SeLe4n.ObjId.val_ofNat (by omega), SeLe4n.ObjId.val_ofNat (by omega)] at this
   omega
 
 /-- A line's node is in the reserved range of every board that has the line. -/
-theorem isIrqNodeObjId_irqNodeId {count line : Nat} (h : line < count) (hc : count ≤ 2 ^ 32) :
+theorem isIrqNodeObjId_irqNodeId {count line : Nat} (h : line < count) (hc : count ≤ 2 ^ 31) :
     isIrqNodeObjId count (irqNodeId line) = true := by
   unfold isIrqNodeObjId irqNodeId
+  rw [ite_eq_left (by unfold irqNodeIdBase; omega)]
   simp only [Bool.and_eq_true, decide_eq_true_eq]
   rw [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val_ofNat (by unfold irqNodeIdBase; omega)]
   omega

@@ -31,7 +31,7 @@ open SeLe4n.Model
 /-- An object rewrite that rewrites endpoints to endpoints and leaves every
 other object as it is keeps every reply object and scheduling context. -/
 theorem modifyObject_popEndpoint_objects (X : SystemState) (k : SeLe4n.ObjId)
-    (w : UInt64) (x : SeLe4n.ObjId)
+    (w : UInt32) (x : SeLe4n.ObjId)
     (hx : ∀ e, X.objects[x]? ≠ some (.endpoint e)) :
     (X.modifyObject k (popEndpoint w)).objects[x]? = X.objects[x]? := by
   unfold SystemState.modifyObject

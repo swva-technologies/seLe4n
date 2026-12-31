@@ -326,36 +326,69 @@ theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 8 := by
 word (an object id, a reply id, a code, a core or a line), so every target is
 the same cell and compiled this is the cell's one field. -/
 @[inline] def CapTarget.word : CapTarget → UInt64
-  | .object id => id.word
-  | .replyCap rid => rid.word
+  | .object id => id.word64
+  | .replyCap rid => rid.word64
   | .auditTrail code => code
   | .schedControl core => core
   | .irqControl code => code
   | .irqHandler line => line
   | .asidControl code => code
-  | .asidPool pool => pool.word
+  | .asidPool pool => pool.word64
+
+/-- **A target word fits its constructor**: the word of a constructor naming an
+id (object `0`, reply `1`, ASID pool `7`) is below `2 ^ 32`, as an id is.  Every
+capability holds this of its two words (`Capability.targetWord_fits`), so reading
+an id back from the word loses nothing (`CapTarget.word_ofTagWords`). -/
+def CapTarget.WordFits (k w : UInt64) : Prop := (k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000
+
+instance (k w : UInt64) : Decidable (CapTarget.WordFits k w) :=
+  inferInstanceAs (Decidable ((k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000))
+
+/-- A 32-bit word, zero-extended, fits every constructor. -/
+theorem CapTarget.toUInt64_lt (w : UInt32) : w.toUInt64 < 0x100000000 := by
+  rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using w.toNat_lt_size
+
+theorem CapTarget.word_fits (t : CapTarget) : CapTarget.WordFits t.tagWord t.word := by
+  intro hk
+  cases t <;> simp only [tagWord, word] at hk ⊢ <;> first
+    | exact CapTarget.toUInt64_lt _
+    | (exfalso; rcases hk with h | h | h <;> cases h)
 
 /-- WS-UC UC4: **the target of constructor word `k` carrying word `w`**, the
 inverse of `tagWord` and `word`; a `k` past the last constructor names an IRQ
-handler. -/
+handler.  An id is read from the word's low 32 bits, which is the whole word
+wherever the two words fit (`WordFits`): every capability's do
+(`Capability.targetWord_fits`), and the one decode of raw slot words refuses a
+word that does not (`Capability.clampTargetWord`). -/
 @[inline] def CapTarget.ofTagWords (k w : UInt64) : CapTarget :=
-  if k = 0 then .object ⟨w⟩
-  else if k = 1 then .replyCap ⟨w⟩
+  if k = 0 then .object ⟨w.toUInt32⟩
+  else if k = 1 then .replyCap ⟨w.toUInt32⟩
   else if k = 2 then .auditTrail w
   else if k = 3 then .schedControl w
   else if k = 4 then .irqControl w
   else if k = 6 then .asidControl w
-  else if k = 7 then .asidPool ⟨w⟩
+  else if k = 7 then .asidPool ⟨w.toUInt32⟩
   else .irqHandler w
 
 @[simp] theorem CapTarget.ofTagWords_tagWord_word (t : CapTarget) :
     CapTarget.ofTagWords t.tagWord t.word = t := by
-  cases t <;> rfl
+  cases t <;> simp [tagWord, word, ofTagWords, SeLe4n.ObjId.word64, SeLe4n.ReplyId.word64]
 
-@[simp] theorem CapTarget.word_ofTagWords (k w : UInt64) :
+/-- A word below `2 ^ 32` is its low 32 bits, zero-extended. -/
+theorem CapTarget.toUInt32_toUInt64 {w : UInt64} (h : w < 0x100000000) : w.toUInt32.toUInt64 = w := by
+  apply UInt64.toNat_inj.mp
+  rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32]
+  exact Nat.mod_eq_of_lt (by rw [UInt64.lt_iff_toNat_lt] at h; simpa using h)
+
+theorem CapTarget.word_ofTagWords {k w : UInt64} (h : CapTarget.WordFits k w) :
     (CapTarget.ofTagWords k w).word = w := by
-  unfold CapTarget.ofTagWords; repeat' split
-  all_goals rfl
+  unfold CapTarget.ofTagWords
+  split
+  · next e => exact CapTarget.toUInt32_toUInt64 (h (Or.inl e))
+  split
+  · next e => exact CapTarget.toUInt32_toUInt64 (h (Or.inr (Or.inl e)))
+  repeat' split
+  all_goals first | rfl | (next e => exact CapTarget.toUInt32_toUInt64 (h (Or.inr (Or.inr e))))
 
 /-- A constructor word below eight is read back. -/
 theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 8) (w : UInt64) :
@@ -534,6 +567,8 @@ structure Capability where
   cnodeGuardSize : UInt8 := 0
   /-- The constructor word is one of the eight. -/
   targetTag_lt : targetTag < 8
+  /-- The target word fits the constructor: an id's word is below `2 ^ 32`. -/
+  targetWord_fits : CapTarget.WordFits targetTag targetWord
 
 /-- Equality of `Capability`s, decided field by field, for proofs only: no kernel
 code compares two whole, so none is compiled (the suites run generated
@@ -558,7 +593,7 @@ target. -/
 mapping record, a zero free index and no guard. -/
 @[inline] def of (target : CapTarget) (rights : AccessRightSet) : Capability :=
   { targetTag := target.tagWord, targetWord := target.word, rights,
-    targetTag_lt := target.tagWord_lt }
+    targetTag_lt := target.tagWord_lt, targetWord_fits := target.word_fits }
 
 @[inline] instance _root_.SeLe4n.Model.instInhabitedCapability : Inhabited Capability :=
   ⟨of (.object SeLe4n.ObjId.sentinel) AccessRightSet.empty⟩
@@ -567,13 +602,13 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
   CapTarget.tagWord_ofTagWords cap.targetTag_lt _
 
 @[simp] theorem target_word (cap : Capability) : cap.target.word = cap.targetWord :=
-  CapTarget.word_ofTagWords _ _
+  CapTarget.word_ofTagWords cap.targetWord_fits
 
 /-- A capability holding another's two target words names the other's target. -/
 @[simp] theorem target_mk_words (c : Capability) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
     (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
-    (h : c.targetTag < 8) :
-    (Capability.mk c.targetTag c.targetWord r bw b a v e m f g gs h).target = c.target := rfl
+    (h : c.targetTag < 8) (hw : CapTarget.WordFits c.targetTag c.targetWord) :
+    (Capability.mk c.targetTag c.targetWord r bw b a v e m f g gs h hw).target = c.target := rfl
 
 @[simp] theorem of_target (t : CapTarget) (r : AccessRightSet) : (of t r).target = t :=
   CapTarget.ofTagWords_tagWord_word t
@@ -1438,7 +1473,7 @@ past `5` reads as a reply, so every pair of words is some state.  The object wor
 of `ready` is not compared: `codesAre` decides which state a pair stands for. -/
 
 /-- The object word of the state's code. -/
-@[inline] def objectCode : ThreadIpcState → UInt64
+@[inline] def objectCode : ThreadIpcState → UInt32
   | .ready => 0
   | .blockedOnSend e => e.word
   | .blockedOnReceive e => e.word
@@ -1458,12 +1493,12 @@ of `ready` is not compared: `codesAre` decides which state a pair stands for. -/
 /-- The object word `TCB.setIpcState` writes: the state's, except that `.ready`,
 whose tag reads no object word, keeps the word `k` already held (seL4's
 `setThreadState` writes the state type alone). -/
-@[inline] def objectCodeOr : ThreadIpcState → UInt64 → UInt64
+@[inline] def objectCodeOr : ThreadIpcState → UInt32 → UInt32
   | .ready, k => k
   | s, _ => s.objectCode
 
 /-- The state two codes stand for. -/
-@[inline] def ofCodes (obj state : UInt64) : ThreadIpcState :=
+@[inline] def ofCodes (obj : UInt32) (state : UInt64) : ThreadIpcState :=
   if state = 0 then .ready
   else if state = 1 then .blockedOnReceive ⟨obj⟩
   else if state = 2 then .blockedOnNotification ⟨obj⟩
@@ -1473,7 +1508,7 @@ whose tag reads no object word, keeps the word `k` already held (seL4's
 
 /-- The words `TCB.setIpcState` writes stand for the state it sets, whatever
 words the record held. -/
-@[simp] theorem ofCodes_codesOr (s : ThreadIpcState) (k : UInt64) :
+@[simp] theorem ofCodes_codesOr (s : ThreadIpcState) (k : UInt32) :
     ofCodes (s.objectCodeOr k) s.stateCode = s := by
   cases s <;> rfl
 
@@ -1489,7 +1524,7 @@ theorem five_le_of_ne {c : UInt64} (h0 : ¬c = 0) (h1 : ¬c = 1) (h2 : ¬c = 2) 
 
 /-- A tag of at least `5` reads as reply-blocked: the tags below `5` are the
 other states. -/
-theorem ofCodes_of_five_le {obj c : UInt64} (h : 5 ≤ c) :
+theorem ofCodes_of_five_le {obj : UInt32} {c : UInt64} (h : 5 ≤ c) :
     ∃ ep, ofCodes obj c = .blockedOnReply ep := by
   have hn := UInt64.le_iff_toNat_le.mp h
   simp only [UInt64.reduceToNat] at hn
@@ -1499,11 +1534,11 @@ theorem ofCodes_of_five_le {obj c : UInt64} (h : 5 ≤ c) :
     ite_eq_right (ne 3 (by decide)), ite_eq_right (ne 4 (by decide))]
   exact ⟨_, rfl⟩
 
-@[simp] theorem ofCodes_zero (obj : UInt64) : ofCodes obj 0 = .ready := rfl
+@[simp] theorem ofCodes_zero (obj : UInt32) : ofCodes obj 0 = .ready := rfl
 
 /-- **Whether two codes stand for `s`**: the tag is `s`'s, and so is every
 word the tag reads. -/
-@[inline] def codesAre (obj state : UInt64) : ThreadIpcState → Bool
+@[inline] def codesAre (obj : UInt32) (state : UInt64) : ThreadIpcState → Bool
   | .ready => state == 0
   | .blockedOnReceive e => state == 1 && obj == e.word
   | .blockedOnNotification e => state == 2 && obj == e.word
@@ -1512,7 +1547,7 @@ word the tag reads. -/
   | .blockedOnReply e => decide (5 ≤ state) && obj == e.word
 
 /-- Two codes stand for `s` exactly when `codesAre` says so. -/
-theorem ofCodes_eq_iff (obj state : UInt64) (s : ThreadIpcState) :
+theorem ofCodes_eq_iff (obj : UInt32) (state : UInt64) (s : ThreadIpcState) :
     ofCodes obj state = s ↔ codesAre obj state s = true := by
   have hb : ∀ k : UInt64, k.toNat < 5 → 5 ≤ state → state ≠ k := fun k hk h e => by
     have := UInt64.le_iff_toNat_le.mp h
@@ -1540,7 +1575,7 @@ theorem ofCodes_eq_iff (obj state : UInt64) (s : ThreadIpcState) :
 reads, so a test of a thread's state (`decide (tcb.ipcState = .ready)`) builds
 no constructor cell.  Inlined, so the state it is compared with is never built
 either: its words are read off the constructor where the test is written. -/
-@[inline] instance (priority := high) decEqOfCodes (obj state : UInt64)
+@[inline] instance (priority := high) decEqOfCodes (obj : UInt32) (state : UInt64)
     (s : ThreadIpcState) : Decidable (ofCodes obj state = s) :=
   decidable_of_iff (codesAre obj state s = true) (ofCodes_eq_iff obj state s).symm
 

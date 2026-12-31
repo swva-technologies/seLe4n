@@ -48,7 +48,7 @@ theorem length_le_of_nodup_mem {α : Type} [BEq α] [LawfulBEq α] :
 
 /-- Entry `i` of the stack `v`, as an id (id 0 past its room). -/
 @[inline] def stackId {n : Nat} (v : WordVec n) (i : Nat) : SeLe4n.ObjId :=
-  if h : i < n then ⟨v.get ⟨i, h⟩⟩ else ⟨0⟩
+  if h : i < n then (SeLe4n.ObjId.ofWord64? (v.get ⟨i, h⟩)).getD ⟨0⟩ else ⟨0⟩
 
 /-- The first `c` entries of the stack `v`, as ids (a proof view). -/
 noncomputable def stackIds {n : Nat} (v : WordVec n) (c : Nat) : Array SeLe4n.ObjId :=
@@ -73,7 +73,7 @@ theorem stackIds_pred {n : Nat} (v : WordVec n) (c : Nat) :
 
 /-- Writing the entry above the top is the stack pushed. -/
 theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n.ObjId) :
-    stackIds (v.set c x.word h) (c + 1) = (stackIds v c).push x := by
+    stackIds (v.set c x.word64 h) (c + 1) = (stackIds v c).push x := by
   apply Array.ext_getElem?
   intro i
   rw [getElem?_stackIds, Array.getElem?_push, size_stackIds, getElem?_stackIds]
@@ -81,19 +81,19 @@ theorem stackIds_set {n : Nat} (v : WordVec n) (c : Nat) (h : c < n) (x : SeLe4n
   · rw [ite_eq_left (by omega), ite_eq_right (by omega), ite_eq_left hi]
     unfold stackId
     rw [dite_eq_left (by omega), dite_eq_left (by omega)]
-    rw [WordVec.get_set_ne v ⟨c, h⟩ ⟨i, by omega⟩ x.word (fun e => by
+    rw [WordVec.get_set_ne v ⟨c, h⟩ ⟨i, by omega⟩ x.word64 (fun e => by
       have := congrArg Fin.val e; simp only at this; omega)]
   · by_cases hc : i = c
     · subst hc
       rw [ite_eq_left (by omega), ite_eq_left rfl]
       unfold stackId
       rw [dite_eq_left h]
-      exact congrArg some (SeLe4n.ObjId.ext (congrArg UInt64.toNat (WordVec.get_set_eq v ⟨i, h⟩ x.word)))
+      rw [WordVec.get_set_eq v ⟨i, h⟩ x.word64, SeLe4n.ObjId.ofWord64?_word64]; rfl
     · rw [ite_eq_right (by omega), ite_eq_right hc, ite_eq_right hi]
 
 /-- The stack with room for `n` ids holding those of `a`, from the bottom. -/
 noncomputable def stackOf (n : Nat) (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) : WordVec n :=
-  WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word) h
+  WordVec.ofFn (fun i => (a.getD i.val ⟨0⟩).word64) h
 
 theorem stackIds_stackOf {n : Nat} (h : 8 * n < USize.size) (a : Array SeLe4n.ObjId) (ha : a.size ≤ n) :
     stackIds (stackOf n h a) a.size = a := by
@@ -114,17 +114,17 @@ bytes. -/
 theorem offset_facts {base size : Nat} {x : SeLe4n.ObjId} {m : ByteArray}
     (hF : base + size < 2 ^ 32) (hM : m.size = size)
     (h1 : base ≤ x.toNat) (h2 : x.toNat < base + size) :
-    (x.word - base.toUInt64).toUSize.toNat = x.toNat - base ∧
-      (x.word - base.toUInt64).toUSize.toNat < m.size := by
+    (x.word64 - base.toUInt64).toUSize.toNat = x.toNat - base ∧
+      (x.word64 - base.toUInt64).toUSize.toNat < m.size := by
   have hb : base.toUInt64.toNat = base := by
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
-  have hx : x.word.toNat = x.toNat := rfl
-  have hle : base.toUInt64 ≤ x.word := UInt64.le_iff_toNat_le.mpr (by rw [hb, hx]; exact h1)
-  have hs : (x.word - base.toUInt64).toNat = x.toNat - base := by
+  have hx : x.word64.toNat = x.toNat := rfl
+  have hle : base.toUInt64 ≤ x.word64 := UInt64.le_iff_toNat_le.mpr (by rw [hb, hx]; exact h1)
+  have hs : (x.word64 - base.toUInt64).toNat = x.toNat - base := by
     rw [UInt64.toNat_sub_of_le _ _ hle, hb, hx]
   have hU := USize.le_size
   have hUS : (2 : Nat) ^ System.Platform.numBits = USize.size := rfl
-  have e : (x.word - base.toUInt64).toUSize.toNat = x.toNat - base := by
+  have e : (x.word64 - base.toUInt64).toUSize.toNat = x.toNat - base := by
     rw [UInt64.toNat_toUSize, hs, hUS, Nat.mod_eq_of_lt (by omega)]
   exact ⟨e, by rw [e, hM]; omega⟩
 
@@ -132,7 +132,7 @@ theorem offset_facts {base size : Nat} {x : SeLe4n.ObjId} {m : ByteArray}
 @[inline] def setMember (m : ByteArray) (base size : Nat) (x : SeLe4n.ObjId) (v : UInt8)
     (hF : base + size < 2 ^ 32) (hM : m.size = size)
     (h1 : base ≤ x.toNat) (h2 : x.toNat < base + size) : ByteArray :=
-  m.uset (x.word - base.toUInt64).toUSize v (offset_facts hF hM h1 h2).2
+  m.uset (x.word64 - base.toUInt64).toUSize v (offset_facts hF hM h1 h2).2
 
 theorem setMember_eq (m : ByteArray) (base size : Nat) (x : SeLe4n.ObjId) (v : UInt8)
     (hF : base + size < 2 ^ 32) (hM : m.size = size)
@@ -205,7 +205,7 @@ noncomputable def holds (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
 /-- `holds` on words: the range ends below the word's. -/
 @[inline] def holdsW (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
   let b := p.base.toUInt64
-  decide (b ≤ id.word) && decide (id.word - b < p.size.toUInt64)
+  decide (b ≤ id.word64) && decide (id.word64 - b < p.size.toUInt64)
 
 @[csimp] theorem holds_eq_word : @holds = @holdsW := by
   funext p id
@@ -214,15 +214,15 @@ noncomputable def holds (p : ObjIdPool) (id : SeLe4n.ObjId) : Bool :=
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
   have hs : p.size.toUInt64.toNat = p.size := by
     rw [Nat.toUInt64_eq, UInt64.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
-  have hx : id.word.toNat = id.toNat := rfl
+  have hx : id.word64.toNat = id.toNat := rfl
   unfold holds holdsW
   dsimp only
   by_cases h : p.base ≤ id.toNat
-  · have hle : p.base.toUInt64 ≤ id.word := UInt64.le_iff_toNat_le.mpr (by rw [hb, hx]; exact h)
+  · have hle : p.base.toUInt64 ≤ id.word64 := UInt64.le_iff_toNat_le.mpr (by rw [hb, hx]; exact h)
     rw [decide_eq_true h, decide_eq_true hle, Bool.true_and, Bool.true_and, decide_eq_decide,
       UInt64.lt_iff_toNat_lt, UInt64.toNat_sub_of_le _ _ hle, hb, hx, hs]
     omega
-  · have hle : ¬ p.base.toUInt64 ≤ id.word := fun e => h (by
+  · have hle : ¬ p.base.toUInt64 ≤ id.word64 := fun e => h (by
       have := UInt64.le_iff_toNat_le.mp e; rwa [hb, hx] at this)
     rw [decide_eq_false h, decide_eq_false hle, Bool.false_and, Bool.false_and]
 
@@ -391,7 +391,7 @@ push's fields are read from the pool only once it is handed over, and its stack
 and bytes are written in place. -/
 @[noinline] def pushableW (p : ObjIdPool) (x : SeLe4n.ObjId) : Bool :=
   if h : p.holds x then
-    p.member.uget (x.word - p.base.toUInt64).toUSize
+    p.member.uget (x.word64 - p.base.toUInt64).toUSize
       (offset_facts p.fits p.memberSize ((p.holds_iff x).mp h).1 ((p.holds_iff x).mp h).2).2 != 1
   else false
 
@@ -434,7 +434,7 @@ pool it is handed is its own parameter, taken out of the pools array
       size := p.size
       countW := p.countW + 1
       fits := p.fits
-      stack := p.stack.set p.count x.word hC
+      stack := p.stack.set p.count x.word64 hC
       member := setMember p.member p.base p.size x 1 p.fits p.memberSize h.1 h.2.1
       inRange := fun y hy => by
         rw [hS, stackIds_set, Array.toList_push] at hy
@@ -474,7 +474,7 @@ theorem push_free (p : ObjIdPool) (x : SeLe4n.ObjId) :
   · next hp =>
     have h := of_decide_eq_true hp
     have hC := p.count_lt_of_not_mem h.1 h.2.1 (not_mem_of_pushable h.1 h.2.1 h.2.2)
-    show stackIds (p.stack.set p.count x.word hC) (p.countW + 1).toNat = p.free.push x
+    show stackIds (p.stack.set p.count x.word64 hC) (p.countW + 1).toNat = p.free.push x
     rw [p.countW_succ_toNat hC]; exact stackIds_set _ _ _ _
   · rfl
 
@@ -486,9 +486,9 @@ noncomputable def popN (p : ObjIdPool) : Nat → ObjIdPool
 set_option compiler.extract_closed false in
 /-- The ids of `[base, base + size)` that `present` does not hold, highest
 first, so the stack's top is the lowest.  An id is a 64-bit word, so the range
-stops below `2 ^ 64`. -/
+stops below `2 ^ 32`. -/
 noncomputable def rangeFreeIds (base size : Nat) (present : SeLe4n.ObjId → Bool) : List SeLe4n.ObjId :=
-  (((List.range (min size (2 ^ 64 - base))).reverse.map fun i =>
+  (((List.range (min size (2 ^ 32 - base))).reverse.map fun i =>
     SeLe4n.ObjId.ofNat (base + i)).filter fun x => !present x)
 
 theorem rangeFreeIds_inRange {base size : Nat} {present : SeLe4n.ObjId → Bool}
@@ -529,7 +529,7 @@ theorem rangeMember_agrees {base size : Nat} {present : SeLe4n.ObjId → Bool}
     {x : SeLe4n.ObjId} (h1 : base ≤ x.toNat) (h2 : x.toNat < base + size) :
     (rangeMember base size present).data[x.toNat - base]? = some 1 ↔
       x ∈ rangeFreeIds base size present := by
-  have hlt : x.toNat < 2 ^ 64 := x.val_lt
+  have hlt : x.toNat < 2 ^ 32 := x.1.toNat_lt_size
   have hx : SeLe4n.ObjId.ofNat (base + (x.toNat - base)) = x := by
     rw [show base + (x.toNat - base) = x.toNat by omega]; exact SeLe4n.ObjId.ofNat_toNat x
   simp only [rangeMember, List.getElem?_toArray, List.getElem?_map,

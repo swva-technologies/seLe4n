@@ -66,10 +66,10 @@ theorem of_noResidents {st : SystemState} (h : ∀ d, st.machine.residentOnCore 
    fun d _ hR => absurd (hR.symm.trans (h d)) (by simp)⟩
 
 theorem default_residentCode :
-    (default : SystemState).machine.residentCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
+    (default : SystemState).machine.residentCode = SeLe4n.WordVec32.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
 
 theorem default_fpOwnerCode :
-    (default : SystemState).machine.fpOwnerCode = SeLe4n.WordVec.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
+    (default : SystemState).machine.fpOwnerCode = SeLe4n.WordVec32.zero _ (SeLe4n.WordVec.fits_of_le (by decide)) := rfl
 
 /-- A machine whose residency codes are the default's holds no resident. -/
 theorem of_defaultCodes {st : SystemState}

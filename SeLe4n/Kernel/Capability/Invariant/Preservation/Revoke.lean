@@ -190,7 +190,7 @@ records, its recorder adopting what it recorded (`CarveRecords.retire`), and
 that keeps the tree's shape (`TreeShapeOver.retireRecord`,
 `TreeShapeOver.offObject`). -/
 theorem retireFinalObject_preserves_capabilityInvariantBundle (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (h : capabilityInvariantBundle st)
+    (target finalWord : UInt32) (st : SystemState) (h : capabilityInvariantBundle st)
     (hNamed : target ≠ 0 →
       ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId)) :
     capabilityInvariantBundle (retireFinalObject ec target finalWord st) := by
@@ -347,7 +347,7 @@ theorem capabilityInvariantBundle_withIrqLineCleared (st : SystemState) (l : Nat
 capability invariants** (`deletedIRQHandler` after the handler's last
 capability is deleted): it writes no object and, of the tree, the issued
 lines alone, and the line it deactivates is one no capability's node is. -/
-theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (target : UInt64)
+theorem retireIrqNode_preserves_capabilityInvariantBundle (st : SystemState) (target : UInt32)
     (h : capabilityInvariantBundle st) (hNode : retireTargetsIrqNode target = true)
     (hNamed : ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId)) :
     capabilityInvariantBundle (retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) :=
@@ -410,7 +410,7 @@ theorem cspaceDeleteSlot_slots {addr : CSpaceAddr} {st st' : SystemState}
 /-- **The finalisation keeps the capability invariants**: it writes threads,
 endpoints, notifications, replies and scheduling contexts only, each keeping its
 kind and slots, and no edge (`finaliseFinalObject_frame`). -/
-theorem finaliseFinalObject_preserves_capabilityInvariantBundle (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_capabilityInvariantBundle (target : UInt32) (st : SystemState)
     (h : capabilityInvariantBundle st) : capabilityInvariantBundle (finaliseFinalObject target st) :=
   have hFr := finaliseFinalObject_frame target st h.2.2.2.2.1
   capabilityInvariantBundle_of_kindPreservingUpToBindings h hFr.cdt hFr.invExt hFr.kind

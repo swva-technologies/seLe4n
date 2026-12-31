@@ -32,17 +32,17 @@ open CapDerivationTree (swapSlot)
 
 /-- The object word of the link `(c, w)` with slots `(ac, as)` and `(bc, bs)`
 exchanged. -/
-@[noinline] def swapNodeWord (ac as bc bs c w : UInt64) : UInt64 :=
+@[noinline] def swapNodeWord (ac : UInt32) (as : UInt64) (bc : UInt32) (bs : UInt64) (c : UInt32) (w : UInt64) : UInt32 :=
   if c = ac ∧ w = as then bc else if c = bc ∧ w = bs then ac else c
 
 /-- The slot word of the link `(c, w)` with slots `(ac, as)` and `(bc, bs)`
 exchanged. -/
-@[noinline] def swapSlotWord (ac as bc bs c w : UInt64) : UInt64 :=
+@[noinline] def swapSlotWord (ac : UInt32) (as : UInt64) (bc : UInt32) (bs : UInt64) (c : UInt32) (w : UInt64) : UInt64 :=
   if c = ac ∧ w = as then bs else if c = bc ∧ w = bs then as else w
 
 /-- The exchanged words are the exchanged link. -/
 theorem decodeLink_swapWords {a b : SlotRef} (ha : a.cnode.word ≠ 0) (hb : b.cnode.word ≠ 0)
-    (c w : UInt64) :
+    (c : UInt32) (w : UInt64) :
     decodeLink (swapNodeWord a.cnode.word a.slot.word b.cnode.word b.slot.word c w)
       (swapSlotWord a.cnode.word a.slot.word b.cnode.word b.slot.word c w) =
       (decodeLink c w).map (swapSlot a b) := by

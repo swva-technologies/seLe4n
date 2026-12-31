@@ -732,8 +732,8 @@ private def stReplyBlockedStaleLinks : SystemState :=
     |>.withObject ownerTid.toObjId (.tcb (mkTcb 713 20 none))
     |>.withObject victimTid.toObjId (.tcb (TCB.setIpcState { mkTcb 710 30 (some core1) with
         replyObjectCode := SeLe4n.ReplyId.linkCode (some rId),
-        waitPrevWord := (SeLe4n.ThreadId.linkCode (some bystanderTid)).toUInt32,
-        waitNextWord := (SeLe4n.ThreadId.linkCode (some ownerTid)).toUInt32 } (.blockedOnReply epId)))
+        waitPrevWord := (SeLe4n.ThreadId.linkCode (some bystanderTid)),
+        waitNextWord := (SeLe4n.ThreadId.linkCode (some ownerTid)) } (.blockedOnReply epId)))
     |>.build)
 
 private def runReplyCancelChecks : IO Unit := do
@@ -2090,8 +2090,8 @@ private def stStrandedHolderReclaim : SystemState :=
       |>.withObject serverTid.toObjId (.tcb (TCB.setIpcState { mkTcb 716 50 (some core2) with
           threadState := .BlockedCall,
           scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scId victimTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scId victimTid),
-          waitPrevWord := serverTid.word.toUInt32, waitNextWord := serverTid.word.toUInt32,
-          runLeadPrevWord := serverTid.word.toUInt32, runLeadNextWord := serverTid.word.toUInt32 } (.blockedOnCall epId)))
+          waitPrevWord := serverTid.word, waitNextWord := serverTid.word,
+          runLeadPrevWord := serverTid.word, runLeadNextWord := serverTid.word } (.blockedOnCall epId)))
       |>.withObject scId.toObjId (.schedContext (mkStackedSc (some serverTid) (some rId)))
       |>.build)
   withReleaseEntryOnCore base core2 scId 42

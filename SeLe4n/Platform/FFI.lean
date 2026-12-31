@@ -844,8 +844,8 @@ def retypedObjectIdWord (st : SystemState) (core : SeLe4n.Kernel.Concurrency.Cor
         match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
         | some cap =>
           match cap.target with
-          | .object id => id.word
-          | .asidPool p => p.word
+          | .object id => id.word64
+          | .asidPool p => p.word64
           | _ => retypedObjectIdRefused
         | none => retypedObjectIdRefused)
 
@@ -885,7 +885,7 @@ built in its untyped's range the read is of that range, after the entry that
 built it committed: the heap exerciser holds it to the carved kind, so a commit
 write that landed on the object would show here.  A plain word: it builds
 nothing. -/
-def objectKindWord (st : SystemState) (id : UInt64) : UInt64 :=
+def objectKindWord (st : SystemState) (id : UInt32) : UInt64 :=
   match st.getObject? ⟨id⟩ with
   | some (.tcb _) => 0
   | some (.endpoint _) => 1
@@ -906,7 +906,7 @@ readiness gate and inside the kernel-entry bracket
 (`smp_exercisers::lean_object_kind_word`, a `LEAN_READY_GATED_SEAMS` entry in
 `build.rs`). -/
 @[export lean_object_kind]
-def objectKindExport (id : UInt64) : BaseIO UInt64 :=
+def objectKindExport (id : UInt32) : BaseIO UInt64 :=
   kernelStateRef.modifyGet fun st => (objectKindWord st id, st)
 
 /-- WS-SM SM5.I: read-modify-write of the kernel state, returning a
@@ -5045,7 +5045,7 @@ Equal to the specification through `syscallDispatchFromAbiWords_eq`. -/
     (SD-020..SD-023).  New code must not call it. -/
 noncomputable def suspendThreadInner (tid : UInt64) : BaseIO UInt32 := do
   let st ← getKernelState
-  let threadId := (⟨tid⟩ : SeLe4n.ThreadId)
+  let threadId := (SeLe4n.ThreadId.ofWord64? tid).getD SeLe4n.ThreadId.sentinel
   match threadId.toValid? with
   | none =>
       -- Sentinel rejected at the FFI boundary; matches the

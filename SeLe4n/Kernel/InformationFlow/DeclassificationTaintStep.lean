@@ -47,7 +47,7 @@ inductive SignalTaintCase where
 entry carries it across the signal as scalars: `0` no object, `1` stored, `2` to
 the waiter, `3` to the bound TCB; the word is `0` where no thread is named. -/
 @[inline] def SignalTaintCase.withCode {α : Type} (tc : SignalTaintCase)
-    (k : UInt8 → UInt64 → α) : α :=
+    (k : UInt8 → UInt32 → α) : α :=
   match tc with
   | .noObject => k 0 0
   | .stored => k 1 0
@@ -56,7 +56,7 @@ the waiter, `3` to the bound TCB; the word is `0` where no thread is named. -/
 
 /-- The taint case a tag and a thread word stand for
 (`SignalTaintCase.withCode_ofCode`). -/
-@[inline] def SignalTaintCase.ofCode (tag : UInt8) (thread : UInt64) : SignalTaintCase :=
+@[inline] def SignalTaintCase.ofCode (tag : UInt8) (thread : UInt32) : SignalTaintCase :=
   if tag = 0 then .noObject
   else if tag = 1 then .stored
   else if tag = 2 then .toWaiter ⟨thread⟩

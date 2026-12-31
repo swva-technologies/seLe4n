@@ -609,7 +609,7 @@ theorem reprioritiseThread (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB
       st.objects[n]? = some obj → obj.isRingHolder →
       (∀ k, k ≠ n → k ≠ tid.toObjId →
         X.objects[k]? = (WaitRing.removeLinks st.objects obj.ringHeadCode tid.word)[k]?) →
-      ∀ h : UInt64, h = WaitRing.removeHead st.objects obj.ringHeadCode tid.word → h ≠ 0 →
+      ∀ h : UInt32, h = WaitRing.removeHead st.objects obj.ringHeadCode tid.word → h ≠ 0 →
         WaitRing.HeldAt X.objects h ∧ (WaitRing.insertPoint X.objects h tid.word ≠ 0 →
           WaitRing.HeldAt X.objects (WaitRing.insertPoint X.objects h tid.word)) := by
     intro t n obj X hTo hW hO hNH hA h hh h0
@@ -814,7 +814,7 @@ theorem storeObject_other {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelO
 
 /-- The final retire keeps or erases each object, so every thread after it was
 there before it. -/
-theorem retireFinalObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalObject ec target finalWord st) :=
   of_tcb_back (fun _ _ hT => retireFinalObject_tcb_back ec target finalWord st hInv hT)
@@ -1041,7 +1041,7 @@ theorem asidControlMakePool {parent : CSpaceAddr} {rootCap? : Option Capability}
 /-- **The retire of what a final delete destroyed**: a node's line, or the
 finalisation and the object's retire.  The finalisation reads the rings and the
 run queue's refinement off the reachable bundle the delete carries. -/
-theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalisedObject (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hB : reachableDeleteBundle st) :
     QueueLabelsFrame st (_root_.SeLe4n.Kernel.retireFinalisedObject ec target finalWord st) := by
   have hInv := hB.1.objects_invExt
@@ -1080,7 +1080,7 @@ theorem DeleteChainCarried.delete {ec : CoreId} {st s s' : SystemState} {c : CSp
   ⟨hQ.1.andThen fun _ => cspaceDeleteSlotFinalising hQ.2 hD,
     cspaceDeleteSlotFinalising_preserves_reachableDeleteBundle ec c s s' hQ.2 hD⟩
 
-theorem DeleteChainCarried.finalise (d : UInt64) {st s : SystemState}
+theorem DeleteChainCarried.finalise (d : UInt32) {st s : SystemState}
     (hQ : DeleteChainCarried st s) :
     DeleteChainCarried st (_root_.SeLe4n.Kernel.finaliseFinalObject d s) :=
   ⟨hQ.1.andThen fun hI => finaliseFinalObject d _ hI hQ.2.1.runQueueRefined

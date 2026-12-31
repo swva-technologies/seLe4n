@@ -386,7 +386,7 @@ theorem notificationLabelsCoherent_blocked {st : SystemState} {ctx : LabelingCon
 -- ============================================================================
 
 /-- A thread word's label: the label of the thread it names. -/
-abbrev threadWordLabel (ctx : LabelingContext) (w : UInt64) : SecurityLabel :=
+abbrev threadWordLabel (ctx : LabelingContext) (w : UInt32) : SecurityLabel :=
   ctx.threadLabelOf ⟨w⟩
 
 /-- **One object's share of notification label agreement**: the label clauses
@@ -434,7 +434,7 @@ theorem notificationLabelsAgree.linksLabelled {ctx : LabelingContext} {st : Syst
   fun _ _ hx => (h _ _ hx).2.1
 
 /-- A ring link that names a thread names one of the linking thread's label. -/
-theorem linkIn_of_ofLinkCode {ctx : LabelingContext} {k v : UInt64}
+theorem linkIn_of_ofLinkCode {ctx : LabelingContext} {k v : UInt32}
     (h : ∀ u, SeLe4n.ThreadId.ofLinkCode v = some u →
       ctx.threadLabelOf u = ctx.threadLabelOf ⟨k⟩) :
     WaitRing.LinkIn (threadWordLabel ctx) k v := by
@@ -443,7 +443,7 @@ theorem linkIn_of_ofLinkCode {ctx : LabelingContext} {k v : UInt64}
   · exact .inr (h ⟨v⟩ (by simp [SeLe4n.ThreadId.ofLinkCode, hv]))
 
 /-- A ring link held at `k`, read as the thread it names. -/
-theorem LinkIn.label {ctx : LabelingContext} {k v : UInt64}
+theorem LinkIn.label {ctx : LabelingContext} {k v : UInt32}
     (h : WaitRing.LinkIn (threadWordLabel ctx) k v) {u : SeLe4n.ThreadId}
     (hu : SeLe4n.ThreadId.ofLinkCode v = some u) :
     ctx.threadLabelOf u = ctx.threadLabelOf ⟨k⟩ := by

@@ -365,7 +365,7 @@ theorem symm {a b : SystemState} (h : releaseSlotAgrees ctx observer s a b) :
   Eq.symm h
 
 /-- A successor link rewritten, anywhere, is erased. -/
-theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : UInt64) :
+theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : UInt32) :
     releaseSlotAgrees ctx observer s (st.mapSchedContextInPlace y (SchedContext.withReleaseNext n))
       st := by
   unfold releaseSlotAgrees
@@ -377,7 +377,7 @@ theorem withReleaseNext (st : SystemState) (y : SeLe4n.SchedContextId) (n : UInt
   · rfl
 
 /-- A predecessor link rewritten, anywhere, is erased. -/
-theorem releaseSetPrev (st : SystemState) (n p : UInt64) :
+theorem releaseSetPrev (st : SystemState) (n p : UInt32) :
     releaseSlotAgrees ctx observer s (st.releaseSetPrev n p) st := by
   unfold SystemState.releaseSetPrev
   split
@@ -449,7 +449,7 @@ theorem project_leaveRelease (x : SchedContext) :
       SystemState.mapSchedContextObject SchedContext.leaveRelease
         (projectKernelObject ctx observer (.schedContext x)) := rfl
 
-theorem project_joinRelease (c : CoreId) (n p : UInt64) (t : UInt64) (x : SchedContext) :
+theorem project_joinRelease (c : CoreId) (n p : UInt32) (t : UInt64) (x : SchedContext) :
     projectKernelObject ctx observer (.schedContext (x.joinRelease c n p t)) =
       SystemState.mapSchedContextObject (SchedContext.joinRelease c 0 0 t)
         (projectKernelObject ctx observer (.schedContext x)) := rfl

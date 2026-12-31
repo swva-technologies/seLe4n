@@ -463,7 +463,7 @@ formed. -/
 def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bool :=
   let w := ms.physicalAddressWidth
   if w < 14 then false
-  else if w < 78 then childId.word >>> (w.toUInt64 - 14) == 0
+  else if w < 78 then childId.word64 >>> (w.toUInt64 - 14) == 0
   else true
 
 @[csimp] theorem objectIdInAddressSpace_eq_impl :
@@ -488,7 +488,7 @@ def objectIdInAddressSpaceImpl (ms : MachineState) (childId : SeLe4n.ObjId) : Bo
       UInt64.toNat_shiftRight, hs, Nat.mod_eq_of_lt (by omega), Nat.shiftRight_eq_div_pow,
       UInt64.toNat_zero, Nat.div_eq_zero_iff]
     show childId.word.toNat < 2 ^ (w - 14) ↔ _
-    omega
+    rw [SeLe4n.ObjId.word64_toNat]; omega
   · rw [ite_eq_right h2, decide_eq_true_eq]
     exact Nat.lt_of_lt_of_le childId.word.toNat_lt
       (Nat.pow_le_pow_right (by omega) (by omega))

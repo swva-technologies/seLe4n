@@ -161,7 +161,7 @@ end ReplyPopLeg
 
 section PopWrittenMsg
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
 
 theorem severUnheldSchedContextInPlace_msg (st : SystemState) (scId : SeLe4n.SchedContextId) :
     severUnheldSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) scId =

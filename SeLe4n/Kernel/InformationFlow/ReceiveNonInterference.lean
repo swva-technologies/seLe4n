@@ -901,7 +901,7 @@ theorem receiveReturnSchedContext_objectIndexSetComplete (blocks : Bool) (st : S
 
 /-- The holder a receive's busy reply cancels is one the receiver flows to. -/
 theorem recvBusyReplyHolderCode_flows {tid : SeLe4n.ThreadId} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt32}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k⟩) = true := by
   unfold recvBusyReplyHolderCode at h
@@ -1055,7 +1055,7 @@ label**: the waiter the newcomer joins before is the first or one the walk
 reached over run leader links (`WaitRing.label_insertPoint`), and its
 predecessor and previous run leader are named by its own links
 (`WaitRing.LinksLabelled`). -/
-theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe4n.ThreadId}
+theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt32} {waiter t : SeLe4n.ThreadId}
     {c : SecurityLabel} (hL : WaitRing.LinksLabelled (threadWordLabel ctx) o)
     (hJ : WaitRing.JoinHeld o h waiter.word) (hH : h ≠ 0 → threadWordLabel ctx h = c)
     (ht : (ringJoinNeighbours o h waiter).Names t) : ctx.threadLabelOf t = c := by

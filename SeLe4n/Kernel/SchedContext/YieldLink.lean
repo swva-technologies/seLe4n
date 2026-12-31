@@ -208,7 +208,7 @@ unbound from the context it held, the yield that context records is completed
 `completeYieldFrom`).  `held` is the code of the context the thread held
 (`TCB.scBindingScCode`: `0` for none, else the context's id), read by the
 caller before its first write.  The identity when the thread held none. -/
-def completeHeldYield (st : SystemState) (held : UInt64) : SystemState :=
+def completeHeldYield (st : SystemState) (held : UInt32) : SystemState :=
   match held with
   | 0 => st
   | k => completeYieldFrom st ⟨k⟩
@@ -354,7 +354,7 @@ theorem completeYieldFrom_eq_objects (st : SystemState) (s : SeLe4n.SchedContext
   · rfl
 
 /-- The completion of a held context's yield writes the object store alone. -/
-theorem completeHeldYield_eq_objects (st : SystemState) (held : UInt64) :
+theorem completeHeldYield_eq_objects (st : SystemState) (held : UInt32) :
     completeHeldYield st held = { st with objects := (completeHeldYield st held).objects } := by
   unfold completeHeldYield
   split
@@ -369,11 +369,11 @@ theorem completeYieldFrom_tlbShootdown (st : SystemState) (s : SeLe4n.SchedConte
     (completeYieldFrom st s).tlbShootdown = st.tlbShootdown := by
   rw [completeYieldFrom_eq_objects]
 
-theorem completeHeldYield_scheduler (st : SystemState) (held : UInt64) :
+theorem completeHeldYield_scheduler (st : SystemState) (held : UInt32) :
     (completeHeldYield st held).scheduler = st.scheduler := by
   rw [completeHeldYield_eq_objects]
 
-theorem completeHeldYield_tlbShootdown (st : SystemState) (held : UInt64) :
+theorem completeHeldYield_tlbShootdown (st : SystemState) (held : UInt32) :
     (completeHeldYield st held).tlbShootdown = st.tlbShootdown := by
   rw [completeHeldYield_eq_objects]
 

@@ -59,7 +59,7 @@ theorem notificationEntryLabelsCoherent_of_inert (ctx : LabelingContext) (oid : 
       WaitRing.fitsB]
   | endpoint e =>
     simp only [notificationInertObject, beq_iff_eq] at h
-    simp [notificationEntryLabelsCoherent, WaitRing.fitsB, h]
+    simp [notificationEntryLabelsCoherent, WaitRing.fitsB]
   | tcb t =>
     simp only [notificationInertObject, Bool.and_eq_true, beq_iff_eq] at h
     obtain ⟨hF, ⟨hI, hLp⟩, hLn⟩ := h
@@ -169,17 +169,7 @@ theorem bootEnableInterruptsOp_notificationInertObjects (ist : IntermediateState
 /-- An idle thread's code fits a ring link: the base plus a core index. -/
 theorem idleThreadId_fitsB (c : SeLe4n.Kernel.Concurrency.CoreId) :
     WaitRing.fitsB (idleThreadId c).toObjId.word = true := by
-  unfold WaitRing.fitsB
-  apply decide_eq_true
-  rw [UInt64.lt_iff_toNat_lt]
-  have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
-  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
-  have hk : c.val < 4096 := Nat.lt_of_lt_of_le c.isLt hN
-  show (idleThreadId c).val < _
-  rw [idleThreadId_val]; unfold idleThreadIdBase
-  generalize c.val = k at hk
-  simp only [UInt64.reduceToNat]
-  omega
+  unfold WaitRing.fitsB; rfl
 
 /-- The fold over the idle threads, at one key: the pre-fold object, or a
 core's idle thread stored at that core's key. -/

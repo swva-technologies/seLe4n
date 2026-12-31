@@ -71,7 +71,7 @@ domain's priority bitmap in constant time (`RunQueueEnds.pick`), where that
 thread holds budget, and `0` otherwise.  A head without budget is not selected;
 the scheduling point takes it off the queue (`parkUnfundedHeadOnCore`), so it
 stands before the threads behind it for one entry at most. -/
-def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt64 :=
+def chooseThreadEffectiveOnCoreCode (st : SystemState) (c : CoreId) : UInt32 :=
   let dom := st.scheduler.activeDomainOnCore c
   let k := (st.scheduler.runQueueEndsOnCore c).pick dom
   if k = 0 then 0 else
@@ -95,7 +95,7 @@ theorem chooseThreadEffectiveOnCore_eq_code (st : SystemState) (c : CoreId) :
 
 /-- Core `c`'s selection names a thread the store holds, in `c`'s active domain,
 with budget. -/
-theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt64}
+theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} {k : UInt32}
     (hk : k ≠ 0) (h : chooseThreadEffectiveOnCoreCode st c = k) :
     k = (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c) ∧
     ∃ tcb, st.getTcb? ⟨k⟩ = some tcb ∧ tcb.domain = st.scheduler.activeDomainOnCore c ∧
@@ -113,7 +113,7 @@ theorem chooseThreadEffectiveOnCoreCode_ne_zero {st : SystemState} {c : CoreId} 
 
 /-- The thread at the head of core `c`'s highest ready queue in the active
 domain, as its word, where it holds no budget; `0` otherwise. -/
-def unfundedHeadCodeOnCore (st : SystemState) (c : CoreId) : UInt64 :=
+def unfundedHeadCodeOnCore (st : SystemState) (c : CoreId) : UInt32 :=
   let k := (st.scheduler.runQueueEndsOnCore c).pick (st.scheduler.activeDomainOnCore c)
   if k = 0 then 0 else
     match st.getTcb? ⟨k⟩ with

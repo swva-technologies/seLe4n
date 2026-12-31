@@ -735,8 +735,8 @@ namespace EndpointFlowPolicy
 /-- `maskAt` in words: both mask bytes read at the endpoint's word where the
 tables hold it, else the mask past the tables, so no number is formed. -/
 @[inline] def maskAtImpl (p : EndpointFlowPolicy) (oid : SeLe4n.ObjId) : UInt64 :=
-  let i := oid.word.toUSize
-  if h : i.toUInt64 = oid.word ∧ i < p.maskLo.usize ∧ i < p.maskHi.usize then
+  let i := oid.word64.toUSize
+  if h : i.toUInt64 = oid.word64 ∧ i < p.maskLo.usize ∧ i < p.maskHi.usize then
     (p.maskLo.uget i (LabelMap.usize_lt_size p.maskLo i h.2.1)).toUInt64 |||
       ((p.maskHi.uget i (LabelMap.usize_lt_size p.maskHi i h.2.2)).toUInt64 <<< 8)
   else p.maskTail
@@ -747,11 +747,12 @@ tables hold it, else the mask past the tables, so no number is formed. -/
   dsimp only
   split
   · next h =>
-    have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word h.1
+    have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word64 h.1
+    rw [SeLe4n.ObjId.word64_toNat] at hk
     have h1 := LabelMap.usize_lt_size p.maskLo _ h.2.1
     have h2 := LabelMap.usize_lt_size p.maskHi _ h.2.2
-    have hg : ∀ (b : ByteArray) (hb : oid.word.toUSize.toNat < b.size),
-        b.uget oid.word.toUSize hb = b.get! oid.word.toNat := by
+    have hg : ∀ (b : ByteArray) (hb : oid.word64.toUSize.toNat < b.size),
+        b.uget oid.word64.toUSize hb = b.get! oid.word.toNat := by
       intro b hb
       cases b with
       | mk d =>
@@ -764,16 +765,18 @@ tables hold it, else the mask past the tables, so no number is formed. -/
     simp only [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val, h1, h2, decide_true, Bool.and_self, ↓reduceIte]
   · next h =>
     have hle : p.maskLo.size ≤ oid.word.toNat := by
-      by_cases hr : oid.word.toUSize.toUInt64 = oid.word
-      · have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word hr
+      by_cases hr : oid.word64.toUSize.toUInt64 = oid.word64
+      · have hk := LabelMap.toNat_of_toUSize_roundtrip oid.word64 hr
+        rw [SeLe4n.ObjId.word64_toNat] at hk
         have hlo := LabelMap.usize_toNat_of_lt _ p.size_lt
         have hhi := LabelMap.usize_toNat_of_lt p.maskHi (p.size_eq ▸ p.size_lt)
-        have hn : ¬ (oid.word.toUSize.toNat < p.maskLo.usize.toNat ∧
-            oid.word.toUSize.toNat < p.maskHi.usize.toNat) :=
+        have hn : ¬ (oid.word64.toUSize.toNat < p.maskLo.usize.toNat ∧
+            oid.word64.toUSize.toNat < p.maskHi.usize.toNat) :=
           fun e => h ⟨hr, e.1, e.2⟩
         rw [hk, hlo, hhi, p.size_eq] at hn
         omega
-      · have := mt (SeLe4n.WordArray.roundtrip_iff oid.word).mpr hr
+      · have := mt (SeLe4n.WordArray.roundtrip_iff oid.word64).mpr hr
+        rw [SeLe4n.ObjId.word64_toNat] at this
         have := p.size_lt
         omega
     unfold maskAt
@@ -968,15 +971,15 @@ namespace LabelingContext
 
 /-- An object's label. -/
 @[inline] def objectLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
-  ctx.objectLabels.applyW oid.word
+  ctx.objectLabels.applyW oid.word64
 
 /-- A thread's label. -/
 @[inline] def threadLabelOf (ctx : LabelingContext) (tid : SeLe4n.ThreadId) : SecurityLabel :=
-  ctx.threadLabels.applyW tid.word
+  ctx.threadLabels.applyW tid.word64
 
 /-- An endpoint's flow label. -/
 @[inline] def endpointLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
-  ctx.endpointLabels.applyW oid.word
+  ctx.endpointLabels.applyW oid.word64
 
 /-- The declassification policy: the legacy pairs `declassMask` admits. -/
 noncomputable def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
@@ -1563,7 +1566,7 @@ theorem isInsecureDefaultContext_deploymentLabelingContext (d : DeploymentLabeli
     `0` or `1` gets `2`.  Thread ids are 64-bit words, so the boundary is also
     clamped to at most `2^63`: a larger one would put the upper witness past the
     last id. -/
-def separationBoundary (upperDomainBase : Nat) : Nat := max 2 (min upperDomainBase (2 ^ 63))
+def separationBoundary (upperDomainBase : Nat) : Nat := max 2 (min upperDomainBase (2 ^ 31))
 
 theorem two_le_separationBoundary (upperDomainBase : Nat) :
     2 ≤ separationBoundary upperDomainBase := Nat.le_max_left _ _
@@ -1571,7 +1574,7 @@ theorem two_le_separationBoundary (upperDomainBase : Nat) :
 /-- The boundary stays inside the thread-id word range, so every witness index
     built from it names a real thread id. -/
 theorem separationBoundary_le (upperDomainBase : Nat) :
-    separationBoundary upperDomainBase ≤ 2 ^ 63 := by
+    separationBoundary upperDomainBase ≤ 2 ^ 31 := by
   simp only [separationBoundary]; omega
 
 /-- WS-RR RR5.1: the index of the upper-domain witness — the boundary itself,
@@ -1598,7 +1601,7 @@ theorem separationBoundary_le_upperWitnessIndex (upperDomainBase : Nat) :
 
 /-- The upper witness index is a thread-id word. -/
 theorem upperWitnessIndex_lt (upperDomainBase : Nat) :
-    upperWitnessIndex upperDomainBase < 2 ^ 64 := by
+    upperWitnessIndex upperDomainBase < 2 ^ 32 := by
   have := separationBoundary_le upperDomainBase
   simp only [upperWitnessIndex, idleThreadIdBase, SeLe4n.Kernel.Concurrency.maxCoreCount]
   omega
@@ -1662,7 +1665,7 @@ def indexPartitionedDeploymentLabeling
     hLowerReal      := hLowerAdmissible
     hUpperReal      := separationWitnessAdmissible_upperWitnessIndex upperDomainBase
     hSeparated      := by
-      have hLw : lowerWitness < 2 ^ 64 :=
+      have hLw : lowerWitness < 2 ^ 32 :=
         Nat.lt_of_lt_of_le hLowerBelow
           (Nat.le_trans (separationBoundary_le upperDomainBase) (by decide))
       simp only [SeLe4n.ThreadId.toNat, indexPartitionedLabel,
@@ -1809,7 +1812,7 @@ def confinedDeploymentLabeling (upperDomainBase lowerWitness : Nat)
 /-- A deployment boundary above every reserved id (the idle range at its
 largest, `maxCoreCount` cores) is its own upper witness. -/
 theorem upperWitnessIndex_eq_of_clear {b : Nat}
-    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 63) :
+    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 31) :
     upperWitnessIndex b = b := by
   have := SeLe4n.Kernel.Concurrency.numCores_le_max
   unfold upperWitnessIndex separationBoundary
@@ -1818,7 +1821,7 @@ theorem upperWitnessIndex_eq_of_clear {b : Nat}
 
 /-- The confined labeling's upper witness, at a boundary above every reserved id. -/
 theorem confinedDeploymentLabeling_separatedUpper {b w : Nat} {hA hB}
-    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 63) :
+    (h : idleThreadIdBase + SeLe4n.Kernel.Concurrency.maxCoreCount ≤ b) (h2 : b ≤ 2 ^ 31) :
     (confinedDeploymentLabeling b w hA hB).separatedUpper = SeLe4n.ThreadId.ofNat b := by
   simp [confinedDeploymentLabeling, indexPartitionedDeploymentLabeling,
     upperWitnessIndex_eq_of_clear h h2]

@@ -101,6 +101,10 @@ provide this check for capability pointers and slot indices. -/
 @[simp] theorem word_toNat_eq_zero_iff {w : UInt64} : w.toNat = 0 ↔ w = 0 :=
   ⟨fun h => UInt64.toNat_inj.mp (by simpa using h), fun h => by simp [h]⟩
 
+/-- A 32-bit word's number is zero exactly when the word is. -/
+@[simp] theorem word32_toNat_eq_zero_iff {w : UInt32} : w.toNat = 0 ↔ w = 0 :=
+  ⟨fun h => UInt32.toNat_inj.mp (by simpa using h), fun h => by simp [h]⟩
+
 /-- Two words with one number are one word. -/
 @[simp] theorem word_toNat_inj {a b : UInt64} : a.toNat = b.toNat ↔ a = b := UInt64.toNat_inj
 
@@ -117,8 +121,25 @@ noncomputable def decEqVia.{u, v} {α : Sort u} {β : Type v} [DecidableEq β] (
 structure ObjId where
   /-- The id's machine word (WS-SX words row): an id is a scalar, so no
   arithmetic or comparison on it builds a number. -/
-  word : UInt64
+  word : UInt32
 deriving Inhabited
+
+/-- The id's 64-bit machine word: its 32-bit word, zero-extended, for a
+register, a capability cell or a table index. -/
+@[inline] def ObjId.word64 (id : ObjId) : UInt64 := id.word.toUInt64
+
+/-- The 64-bit word's number is the word's. -/
+@[simp] theorem ObjId.word64_toNat (id : ObjId) : id.word64.toNat = id.word.toNat :=
+  UInt32.toNat_toUInt64 _
+
+/-- The 64-bit word is zero exactly when the word is. -/
+@[simp] theorem ObjId.word64_eq_zero_iff (id : ObjId) : id.word64 = 0 ↔ id.word = 0 := by
+  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, ObjId.word64_toNat]; rfl
+
+/-- Two ids with one 64-bit word are one id. -/
+@[simp] theorem ObjId.word64_inj {a b : ObjId} : a.word64 = b.word64 ↔ a = b := by
+  cases a; cases b
+  rw [← UInt64.toNat_inj, ObjId.word64_toNat, ObjId.word64_toNat, UInt32.toNat_inj, ObjId.mk.injEq]
 /-- Equality of object ids, decided on their words: a word comparison, inlined at each use, so no comparison is
 compiled on its own. -/
 @[inline] instance instDecidableEqObjId : DecidableEq ObjId := fun a b =>
@@ -135,27 +156,31 @@ namespace ObjId
 `word`. -/
 @[inline] def val (id : ObjId) : Nat := id.word.toNat
 
-/-- The id of number `n`, reduced to the word (`n mod 2 ^ 64`). -/
-@[inline] def ofNat (n : Nat) : ObjId := ⟨UInt64.ofNat n⟩
+/-- The id of number `n`, reduced to the word (`n mod 2 ^ 32`). -/
+@[inline] def ofNat (n : Nat) : ObjId := ⟨UInt32.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : ObjId) : Nat := id.val
 
-@[simp] theorem val_mk (w : UInt64) : (ObjId.mk w).val = w.toNat := rfl
+@[simp] theorem val_mk (w : UInt32) : (ObjId.mk w).val = w.toNat := rfl
 
-theorem val_lt (id : ObjId) : id.val < 2 ^ 64 := id.word.toNat_lt_size
+theorem val_lt (id : ObjId) : id.val < 2 ^ 64 :=
+  Nat.lt_trans id.word.toNat_lt_size (by decide)
+
+/-- The id\'s number is below `2 ^ 32`: its word is 32 bits. -/
+theorem val_lt32 (id : ObjId) : id.val < 2 ^ 32 := id.word.toNat_lt_size
 
 @[simp] theorem val_eq_zero_iff (id : ObjId) : id.val = 0 ↔ id.word = 0 :=
-  word_toNat_eq_zero_iff
+  word32_toNat_eq_zero_iff
 
 @[simp] theorem ofNat_val (id : ObjId) : ofNat id.val = id := by
   cases id; simp [ofNat, val]
 
-theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
-  simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
+theorem val_ofNat {n : Nat} (h : n < 2 ^ 32) : (ofNat n).val = n := by
+  simp [ofNat, val, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h]
 
 theorem ext {a b : ObjId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
+  cases a; cases b; simp only [val_mk] at h; congr; exact UInt32.toNat_inj.mp h
 
 theorem val_inj {a b : ObjId} : a.val = b.val ↔ a = b := ⟨ext, fun h => h ▸ rfl⟩
 
@@ -183,26 +208,73 @@ reading the binding reciprocity states its codes in
 (the reserved id, `isReserved`, never names an object), the object with that
 id otherwise.  The word is read with no arithmetic (`ThreadId.ofLinkCode`'s
 twin). -/
-@[inline] def ofLinkCode (n : UInt64) : Option ObjId :=
+@[inline] def ofLinkCode (n : UInt32) : Option ObjId :=
   if n = 0 then none else some ⟨n⟩
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
 /-- Two link words standing for one object are the same word. -/
-theorem ofLinkCode_inj {a b : UInt64} (h : ofLinkCode a = ofLinkCode b) : a = b := by
+theorem ofLinkCode_inj {a b : UInt32} (h : ofLinkCode a = ofLinkCode b) : a = b := by
   unfold ofLinkCode at h
   by_cases ha : a = 0 <;> by_cases hb : b = 0 <;> simp_all
 
 /-- Whether link word `n` names object `o`: present and equal to its id,
 compared with no arithmetic. -/
-@[inline] def linkIs (n : UInt64) (o : ObjId) : Bool := n != 0 && n == o.word
+@[inline] def linkIs (n : UInt32) (o : ObjId) : Bool := n != 0 && n == o.word
+
+
+/-- The ObjId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
+A word out of range is refused, never truncated. -/
+@[inline] def ofWord64? (w : UInt64) : Option ObjId :=
+  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
+
+theorem ofWord64?_eq_some_iff {w : UInt64} {x : ObjId} : ofWord64? w = some x ↔ w = x.word64 := by
+  rcases x with ⟨k⟩
+  unfold ofWord64? word64
+  by_cases hlt : w < 0x100000000
+  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
+    simp only [hlt, ↓reduceIte, Option.some.injEq, ObjId.mk.injEq]
+    constructor
+    · rintro rfl; apply UInt64.toNat_inj.mp
+      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
+    · rintro rfl; simp
+  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
+    rintro rfl
+    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
+
+@[simp] theorem ofWord64?_word64 (x : ObjId) : ofWord64? x.word64 = some x :=
+  ofWord64?_eq_some_iff.mpr rfl
+
+/-- An id's 64-bit word read back as its 32-bit word is the id's word. -/
+@[simp] theorem word64_toUInt32 (o : ObjId) : o.word64.toUInt32 = o.word := by
+  simp [word64]
+
+/-- The empty 64-bit cell reads back as the empty id word. -/
+@[simp] theorem zero_toUInt32 : (0 : UInt64).toUInt32 = 0 := rfl
 
 end ObjId
 
 /-- Identifier for threads (TCBs). -/
 structure ThreadId where
   /-- The id's machine word (WS-SX words row). -/
-  word : UInt64
+  word : UInt32
+
+/-- The id's 64-bit machine word: its 32-bit word, zero-extended, for a
+register, a capability cell or a table index. -/
+@[inline] def ThreadId.word64 (id : ThreadId) : UInt64 := id.word.toUInt64
+
+/-- The 64-bit word's number is the word's. -/
+@[simp] theorem ThreadId.word64_toNat (id : ThreadId) : id.word64.toNat = id.word.toNat :=
+  UInt32.toNat_toUInt64 _
+
+/-- The 64-bit word is zero exactly when the word is. -/
+@[simp] theorem ThreadId.word64_eq_zero_iff (id : ThreadId) : id.word64 = 0 ↔ id.word = 0 := by
+  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, ThreadId.word64_toNat]; rfl
+
+/-- Two ids with one 64-bit word are one id. -/
+@[simp] theorem ThreadId.word64_inj {a b : ThreadId} : a.word64 = b.word64 ↔ a = b := by
+  cases a; cases b
+  rw [← UInt64.toNat_inj, ThreadId.word64_toNat, ThreadId.word64_toNat, UInt32.toNat_inj, ThreadId.mk.injEq]
 
 /-- The default id is the reserved 0. -/
 noncomputable instance : Inhabited ThreadId := ⟨⟨0⟩⟩
@@ -217,14 +289,37 @@ namespace ThreadId
 `word`. -/
 @[inline] def val (id : ThreadId) : Nat := id.word.toNat
 
-@[simp] theorem val_mk (w : UInt64) : (ThreadId.mk w).val = w.toNat := rfl
+@[simp] theorem val_mk (w : UInt32) : (ThreadId.mk w).val = w.toNat := rfl
 
 @[simp] theorem val_eq_zero_iff (id : ThreadId) : id.val = 0 ↔ id.word = 0 :=
-  word_toNat_eq_zero_iff
+  word32_toNat_eq_zero_iff
 
 /-- WS-H12b: Extensionality theorem for ThreadId. -/
 theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
-  cases a; cases b; simp only [val_mk] at h; congr; exact UInt64.toNat_inj.mp h
+  cases a; cases b; simp only [val_mk] at h; congr; exact UInt32.toNat_inj.mp h
+
+
+/-- The ThreadId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
+A word out of range is refused, never truncated. -/
+@[inline] def ofWord64? (w : UInt64) : Option ThreadId :=
+  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
+
+theorem ofWord64?_eq_some_iff {w : UInt64} {x : ThreadId} : ofWord64? w = some x ↔ w = x.word64 := by
+  rcases x with ⟨k⟩
+  unfold ofWord64? word64
+  by_cases hlt : w < 0x100000000
+  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
+    simp only [hlt, ↓reduceIte, Option.some.injEq, ThreadId.mk.injEq]
+    constructor
+    · rintro rfl; apply UInt64.toNat_inj.mp
+      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
+    · rintro rfl; simp
+  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
+    rintro rfl
+    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
+
+@[simp] theorem ofWord64?_word64 (x : ThreadId) : ofWord64? x.word64 = some x :=
+  ofWord64?_eq_some_iff.mpr rfl
 
 end ThreadId
 
@@ -251,14 +346,14 @@ first for `Option ThreadId` and compiles to a word comparison. -/
 
 namespace ThreadId
 
-/-- The thread of number `n`, reduced to the word (`n mod 2 ^ 64`). -/
-@[inline] def ofNat (n : Nat) : ThreadId := ⟨UInt64.ofNat n⟩
+/-- The thread of number `n`, reduced to the word (`n mod 2 ^ 32`). -/
+@[inline] def ofNat (n : Nat) : ThreadId := ⟨UInt32.ofNat n⟩
 
 /-- Projection helper kept explicit for migration ergonomics. -/
 @[inline] def toNat (id : ThreadId) : Nat := id.val
 
-theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
-  simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
+theorem val_ofNat {n : Nat} (h : n < 2 ^ 32) : (ofNat n).val = n := by
+  simp [ofNat, val, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h]
 
 /-- An optional thread as one number: `0` for `none`, `t + 1` for `some t`
 (the proof-side reading; the kernel stores links as `linkCode` words). -/
@@ -280,12 +375,12 @@ theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
 reserved id, `isReserved`, never names a thread), the id's word otherwise.  The
 link is read and written with no arithmetic.  Unlike `optCode` it is one-to-one
 only off the reserved id (`ofLinkCode_linkCode`). -/
-@[inline] def linkCode : Option ThreadId → UInt64
+@[inline] def linkCode : Option ThreadId → UInt32
   | none => 0
   | some t => t.word
 
 /-- The link a word stands for: none at `0`, the thread with that word otherwise. -/
-@[inline] def ofLinkCode (n : UInt64) : Option ThreadId :=
+@[inline] def ofLinkCode (n : UInt32) : Option ThreadId :=
   if n = 0 then none else some ⟨n⟩
 
 @[simp] theorem ofLinkCode_linkCode (o : Option ThreadId) (h : o ≠ some ⟨0⟩) :
@@ -296,14 +391,14 @@ only off the reserved id (`ofLinkCode_linkCode`). -/
     · subst hw; exact absurd rfl h
     · simp [ofLinkCode, linkCode, hw]
 
-@[simp] theorem linkCode_ofLinkCode (n : UInt64) : linkCode (ofLinkCode n) = n := by
+@[simp] theorem linkCode_ofLinkCode (n : UInt32) : linkCode (ofLinkCode n) = n := by
   unfold ofLinkCode; split <;> simp_all [linkCode]
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
 @[simp] theorem linkCode_none : linkCode none = 0 := rfl
 
-@[simp] theorem ofLinkCode_eq_none_iff (n : UInt64) : ofLinkCode n = none ↔ n = 0 := by
+@[simp] theorem ofLinkCode_eq_none_iff (n : UInt32) : ofLinkCode n = none ↔ n = 0 := by
   unfold ofLinkCode; split <;> simp_all
 
 /-- A link as it reads back once stored: the reserved id reads as none. -/
@@ -321,7 +416,7 @@ theorem linkNorm_eq_some_iff (o : Option ThreadId) (t : ThreadId) :
     · simp only [linkNorm, linkCode, ofLinkCode, hw, ↓reduceIte, Option.some.injEq,
         ThreadId.mk.injEq, val_mk, ne_eq]
       constructor
-      · rintro rfl; exact ⟨rfl, fun h => hw (UInt64.toNat_inj.mp (by simpa using h))⟩
+      · rintro rfl; exact ⟨rfl, fun h => hw (UInt32.toNat_inj.mp (by simpa using h))⟩
       · rintro ⟨rfl, -⟩; rfl
 
 @[simp] theorem linkNorm_none : linkNorm none = none := rfl
@@ -335,7 +430,7 @@ theorem linkNorm_of_ne (o : Option ThreadId) (h : o ≠ some ⟨0⟩) : linkNorm
 @[simp] theorem linkNorm_some (t : ThreadId) (h : t ≠ ⟨0⟩) : linkNorm (some t) = some t :=
   linkNorm_of_ne _ (by intro e; cases e; exact h rfl)
 
-@[simp] theorem linkNorm_ofLinkCode (n : UInt64) : linkNorm (ofLinkCode n) = ofLinkCode n := by
+@[simp] theorem linkNorm_ofLinkCode (n : UInt32) : linkNorm (ofLinkCode n) = ofLinkCode n := by
   simp [linkNorm]
 
 /-- A stored thread reads back as itself or, at the reserved id, as none. -/
@@ -351,9 +446,9 @@ theorem linkNorm_some_cases (t : ThreadId) : linkNorm (some t) = none ∨ linkNo
 
 /-- Whether link word `n` names thread `t`: present and equal to its id,
 compared with no arithmetic. -/
-@[inline] def linkIs (n : UInt64) (t : ThreadId) : Bool := n != 0 && n == t.word
+@[inline] def linkIs (n : UInt32) (t : ThreadId) : Bool := n != 0 && n == t.word
 
-theorem ofLinkCode_eq_some_iff (n : UInt64) (t : ThreadId) :
+theorem ofLinkCode_eq_some_iff (n : UInt32) (t : ThreadId) :
     ofLinkCode n = some t ↔ linkIs n t = true := by
   rcases t with ⟨k⟩
   unfold ofLinkCode linkIs
@@ -370,7 +465,7 @@ theorem eq_of_linkIs_word {a b : ThreadId} (e : linkIs a.word b = true) : b = a 
   cases a; cases b; simp only at e; obtain ⟨-, rfl⟩ := e; rfl
 
 /-- No link names the reserved id. -/
-@[simp] theorem ofLinkCode_ne_reserved (n : UInt64) : ofLinkCode n ≠ some ⟨0⟩ := by
+@[simp] theorem ofLinkCode_ne_reserved (n : UInt32) : ofLinkCode n ≠ some ⟨0⟩ := by
   unfold ofLinkCode; split
   · simp
   · intro h; cases h; simp_all
@@ -600,7 +695,24 @@ containing CPU budget, period, and replenishment parameters for CBS (Constant
 Bandwidth Server) scheduling. Threads are bound to SchedContexts via capabilities. -/
 structure SchedContextId where
   /-- The id's machine word (WS-SX words row). -/
-  word : UInt64
+  word : UInt32
+
+/-- The id's 64-bit machine word: its 32-bit word, zero-extended, for a
+register, a capability cell or a table index. -/
+@[inline] def SchedContextId.word64 (id : SchedContextId) : UInt64 := id.word.toUInt64
+
+/-- The 64-bit word's number is the word's. -/
+@[simp] theorem SchedContextId.word64_toNat (id : SchedContextId) : id.word64.toNat = id.word.toNat :=
+  UInt32.toNat_toUInt64 _
+
+/-- The 64-bit word is zero exactly when the word is. -/
+@[simp] theorem SchedContextId.word64_eq_zero_iff (id : SchedContextId) : id.word64 = 0 ↔ id.word = 0 := by
+  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, SchedContextId.word64_toNat]; rfl
+
+/-- Two ids with one 64-bit word are one id. -/
+@[simp] theorem SchedContextId.word64_inj {a b : SchedContextId} : a.word64 = b.word64 ↔ a = b := by
+  cases a; cases b
+  rw [← UInt64.toNat_inj, SchedContextId.word64_toNat, SchedContextId.word64_toNat, UInt32.toNat_inj, SchedContextId.mk.injEq]
 /-- Equality of scheduling-context ids, decided on their words: a word comparison, inlined at each use, so no comparison is
 compiled on its own. -/
 @[inline] instance instDecidableEqSchedContextId : DecidableEq SchedContextId := fun a b =>
@@ -618,19 +730,19 @@ namespace SchedContextId
 
 /-- The id as a number: the view the theorems read. -/
 @[inline] def val (id : SchedContextId) : Nat := id.word.toNat
-@[inline] def ofNat (n : Nat) : SchedContextId := ⟨UInt64.ofNat n⟩
+@[inline] def ofNat (n : Nat) : SchedContextId := ⟨UInt32.ofNat n⟩
 @[inline] def toNat (id : SchedContextId) : Nat := id.val
 
-@[simp] theorem val_mk (w : UInt64) : (SchedContextId.mk w).val = w.toNat := rfl
+@[simp] theorem val_mk (w : UInt32) : (SchedContextId.mk w).val = w.toNat := rfl
 
 @[simp] theorem val_eq_zero_iff (id : SchedContextId) : id.val = 0 ↔ id.word = 0 :=
-  word_toNat_eq_zero_iff
+  word32_toNat_eq_zero_iff
 
 @[simp] theorem ofNat_val (id : SchedContextId) : ofNat id.val = id := by
   cases id; simp [ofNat, val]
 
-theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
-  simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
+theorem val_ofNat {n : Nat} (h : n < 2 ^ 32) : (ofNat n).val = n := by
+  simp [ofNat, val, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h]
 
 /-- Convert SchedContextId to ObjId for object store lookups.
 
@@ -671,7 +783,7 @@ theorem ofObjIdChecked_sentinel :
 @[inline] def sentinel : SchedContextId := ⟨0⟩
 
 /-- Round-trip: ofNat then toNat is identity below the word's width. -/
-theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (SchedContextId.ofNat n).toNat = n :=
+theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 32) : (SchedContextId.ofNat n).toNat = n :=
   val_ofNat h
 
 /-- Round-trip: toNat then ofNat is identity. -/
@@ -692,18 +804,18 @@ are stored this way, so writing a present link allocates nothing). -/
 /-- A link to a scheduling context as one word, as seL4 stores a pointer: `0`
 for none (the reserved id `sentinel` names no context), the id's word otherwise
 (`ReplyId.linkCode`'s twin). -/
-@[inline] def linkCode : Option SchedContextId → UInt64
+@[inline] def linkCode : Option SchedContextId → UInt32
   | none => 0
   | some s => s.word
 
 /-- The context link a word stands for: none at `0`, the context with that word
 otherwise. -/
-@[inline] def ofLinkCode (n : UInt64) : Option SchedContextId :=
+@[inline] def ofLinkCode (n : UInt32) : Option SchedContextId :=
   if n = 0 then none else some ⟨n⟩
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
-theorem ofLinkCode_eq_some_iff (n : UInt64) (s : SchedContextId) :
+theorem ofLinkCode_eq_some_iff (n : UInt32) (s : SchedContextId) :
     ofLinkCode n = some s ↔ n ≠ 0 ∧ n = s.word := by
   rcases s with ⟨k⟩
   unfold ofLinkCode
@@ -720,9 +832,9 @@ theorem ofLinkCode_eq_some_iff (n : UInt64) (s : SchedContextId) :
 /-- Whether link word `n` names context `s`, as seL4 stores the pointer: present
 (nonzero; the reserved id `0` is never linked) and equal to its word, compared
 with no arithmetic (`ObjId.linkIs`'s twin). -/
-@[inline] def linkIs (n : UInt64) (s : SchedContextId) : Bool := n != 0 && n == s.word
+@[inline] def linkIs (n : UInt32) (s : SchedContextId) : Bool := n != 0 && n == s.word
 
-theorem linkIs_iff (n : UInt64) (s : SchedContextId) :
+theorem linkIs_iff (n : UInt32) (s : SchedContextId) :
     linkIs n s = true ↔ n = s.word ∧ n ≠ 0 := by
   unfold linkIs; simp only [Bool.and_eq_true, bne_iff_ne, ne_eq, beq_iff_eq]; exact And.comm
 
@@ -733,7 +845,7 @@ theorem eq_of_linkIs_word {a b : SchedContextId} (e : linkIs a.word b = true) : 
 
 /-- A context link word restated as an `optCode` names `s` exactly when the
 word links `s`. -/
-theorem optCode_ofLinkCode_eq_succ_iff (n : UInt64) (s : SchedContextId) :
+theorem optCode_ofLinkCode_eq_succ_iff (n : UInt32) (s : SchedContextId) :
     optCode (ofLinkCode n) = s.val + 1 ↔ linkIs n s = true := by
   unfold ofLinkCode; split
   · simp_all [optCode, linkIs]
@@ -741,9 +853,32 @@ theorem optCode_ofLinkCode_eq_succ_iff (n : UInt64) (s : SchedContextId) :
     simp only [optCode, val_mk, Nat.add_right_cancel_iff, linkIs, Bool.and_eq_true, bne_iff_ne,
       ne_eq, beq_iff_eq]
     constructor
-    · intro h; exact ⟨by assumption, UInt64.toNat_inj.mp h⟩
+    · intro h; exact ⟨by assumption, UInt32.toNat_inj.mp h⟩
     · rintro ⟨-, rfl⟩; rfl
 
+
+
+/-- The SchedContextId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
+A word out of range is refused, never truncated. -/
+@[inline] def ofWord64? (w : UInt64) : Option SchedContextId :=
+  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
+
+theorem ofWord64?_eq_some_iff {w : UInt64} {x : SchedContextId} : ofWord64? w = some x ↔ w = x.word64 := by
+  rcases x with ⟨k⟩
+  unfold ofWord64? word64
+  by_cases hlt : w < 0x100000000
+  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
+    simp only [hlt, ↓reduceIte, Option.some.injEq, SchedContextId.mk.injEq]
+    constructor
+    · rintro rfl; apply UInt64.toNat_inj.mp
+      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
+    · rintro rfl; simp
+  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
+    rintro rfl
+    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
+
+@[simp] theorem ofWord64?_word64 (x : SchedContextId) : ofWord64? x.word64 = some x :=
+  ofWord64?_eq_some_iff.mpr rfl
 
 end SchedContextId
 
@@ -756,8 +891,25 @@ shares the `ObjId` namespace via an identity mapping, with the object store's
 functional-map property preventing type confusion. -/
 structure ReplyId where
   /-- The id's machine word (WS-SX words row). -/
-  word : UInt64
+  word : UInt32
 deriving DecidableEq
+
+/-- The id's 64-bit machine word: its 32-bit word, zero-extended, for a
+register, a capability cell or a table index. -/
+@[inline] def ReplyId.word64 (id : ReplyId) : UInt64 := id.word.toUInt64
+
+/-- The 64-bit word's number is the word's. -/
+@[simp] theorem ReplyId.word64_toNat (id : ReplyId) : id.word64.toNat = id.word.toNat :=
+  UInt32.toNat_toUInt64 _
+
+/-- The 64-bit word is zero exactly when the word is. -/
+@[simp] theorem ReplyId.word64_eq_zero_iff (id : ReplyId) : id.word64 = 0 ↔ id.word = 0 := by
+  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, ReplyId.word64_toNat]; rfl
+
+/-- Two ids with one 64-bit word are one id. -/
+@[simp] theorem ReplyId.word64_inj {a b : ReplyId} : a.word64 = b.word64 ↔ a = b := by
+  cases a; cases b
+  rw [← UInt64.toNat_inj, ReplyId.word64_toNat, ReplyId.word64_toNat, UInt32.toNat_inj, ReplyId.mk.injEq]
 
 /-- `ReplyId`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -770,19 +922,19 @@ namespace ReplyId
 
 /-- The id as a number: the view the theorems read. -/
 @[inline] def val (id : ReplyId) : Nat := id.word.toNat
-@[inline] def ofNat (n : Nat) : ReplyId := ⟨UInt64.ofNat n⟩
+@[inline] def ofNat (n : Nat) : ReplyId := ⟨UInt32.ofNat n⟩
 @[inline] def toNat (id : ReplyId) : Nat := id.val
 
-@[simp] theorem val_mk (w : UInt64) : (ReplyId.mk w).val = w.toNat := rfl
+@[simp] theorem val_mk (w : UInt32) : (ReplyId.mk w).val = w.toNat := rfl
 
 @[simp] theorem val_eq_zero_iff (id : ReplyId) : id.val = 0 ↔ id.word = 0 :=
-  word_toNat_eq_zero_iff
+  word32_toNat_eq_zero_iff
 
 @[simp] theorem ofNat_val (id : ReplyId) : ofNat id.val = id := by
   cases id; simp [ofNat, val]
 
-theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
-  simp [ofNat, val, UInt64.toNat_ofNat', Nat.mod_eq_of_lt h]
+theorem val_ofNat {n : Nat} (h : n < 2 ^ 32) : (ofNat n).val = n := by
+  simp [ofNat, val, UInt32.toNat_ofNat', Nat.mod_eq_of_lt h]
 
 /-- Convert ReplyId to ObjId for object store lookups.  Shares the `ObjId`
     namespace with the other typed identifiers via the identity mapping; the
@@ -797,13 +949,13 @@ theorem val_ofNat {n : Nat} (h : n < 2 ^ 64) : (ofNat n).val = n := by
 /-- A link to a reply object as one word, as seL4 stores a pointer: `0` for
 none (the reserved id `sentinel` names no reply object), the id's word
 otherwise; read and written with no arithmetic (`ThreadId.linkCode`'s twin). -/
-@[inline] def linkCode : Option ReplyId → UInt64
+@[inline] def linkCode : Option ReplyId → UInt32
   | none => 0
   | some r => r.word
 
 /-- The reply link a word stands for: none at `0`, the reply with that word
 otherwise. -/
-@[inline] def ofLinkCode (n : UInt64) : Option ReplyId :=
+@[inline] def ofLinkCode (n : UInt32) : Option ReplyId :=
   if n = 0 then none else some ⟨n⟩
 
 @[simp] theorem ofLinkCode_linkCode (o : Option ReplyId) (h : o ≠ some ⟨0⟩) :
@@ -814,17 +966,17 @@ otherwise. -/
     · subst hw; exact absurd rfl h
     · simp [ofLinkCode, linkCode, hw]
 
-@[simp] theorem linkCode_ofLinkCode (n : UInt64) : linkCode (ofLinkCode n) = n := by
+@[simp] theorem linkCode_ofLinkCode (n : UInt32) : linkCode (ofLinkCode n) = n := by
   unfold ofLinkCode; split <;> simp_all [linkCode]
 
 @[simp] theorem ofLinkCode_zero : ofLinkCode 0 = none := rfl
 
 @[simp] theorem linkCode_none : linkCode none = 0 := rfl
 
-@[simp] theorem ofLinkCode_eq_none_iff (n : UInt64) : ofLinkCode n = none ↔ n = 0 := by
+@[simp] theorem ofLinkCode_eq_none_iff (n : UInt32) : ofLinkCode n = none ↔ n = 0 := by
   unfold ofLinkCode; split <;> simp_all
 
-theorem ofLinkCode_eq_some_iff (n : UInt64) (r : ReplyId) :
+theorem ofLinkCode_eq_some_iff (n : UInt32) (r : ReplyId) :
     ofLinkCode n = some r ↔ n ≠ 0 ∧ n = r.word := by
   rcases r with ⟨k⟩
   unfold ofLinkCode
@@ -834,16 +986,16 @@ theorem ofLinkCode_eq_some_iff (n : UInt64) (r : ReplyId) :
 
 /-- Whether reply link word `n` names reply `r`: present and equal to its word,
 compared with no arithmetic. -/
-@[inline] def linkIs (n : UInt64) (r : ReplyId) : Bool := n != 0 && n == r.word
+@[inline] def linkIs (n : UInt32) (r : ReplyId) : Bool := n != 0 && n == r.word
 
-theorem linkIs_iff (n : UInt64) (r : ReplyId) : linkIs n r = true ↔ ofLinkCode n = some r := by
+theorem linkIs_iff (n : UInt32) (r : ReplyId) : linkIs n r = true ↔ ofLinkCode n = some r := by
   rw [ofLinkCode_eq_some_iff]; simp [linkIs]
 
-theorem linkIs_eq_beq (n : UInt64) (r : ReplyId) : linkIs n r = (ofLinkCode n == some r) := by
+theorem linkIs_eq_beq (n : UInt32) (r : ReplyId) : linkIs n r = (ofLinkCode n == some r) := by
   apply Bool.eq_iff_iff.mpr; rw [linkIs_iff, beq_iff_eq]
 
 /-- No reply link names the reserved id. -/
-@[simp] theorem ofLinkCode_ne_reserved (n : UInt64) : ofLinkCode n ≠ some ⟨0⟩ := by
+@[simp] theorem ofLinkCode_ne_reserved (n : UInt32) : ofLinkCode n ≠ some ⟨0⟩ := by
   unfold ofLinkCode; split
   · simp
   · intro h; cases h; simp_all
@@ -893,7 +1045,7 @@ theorem ne_reserved_of_linkable {b : Bool} {r : ReplyId} (h : (b && !r.isReserve
 @[inline] def sentinel : ReplyId := ⟨0⟩
 
 /-- Round-trip: ofNat then toNat is identity below the word's width. -/
-theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ReplyId.ofNat n).toNat = n := val_ofNat h
+theorem toNat_ofNat {n : Nat} (h : n < 2 ^ 32) : (ReplyId.ofNat n).toNat = n := val_ofNat h
 
 /-- Round-trip: toNat then ofNat is identity. -/
 theorem ofNat_toNat (id : ReplyId) : ReplyId.ofNat id.toNat = id := ofNat_val id
@@ -901,6 +1053,29 @@ theorem ofNat_toNat (id : ReplyId) : ReplyId.ofNat id.toNat = id := ofNat_val id
 /-- toObjId is injective. -/
 theorem toObjId_injective (a b : ReplyId) (h : a.toObjId = b.toObjId) : a = b := by
   cases a; cases b; simp only [toObjId, ObjId.mk.injEq] at h; subst h; rfl
+
+
+/-- The ReplyId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
+A word out of range is refused, never truncated. -/
+@[inline] def ofWord64? (w : UInt64) : Option ReplyId :=
+  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
+
+theorem ofWord64?_eq_some_iff {w : UInt64} {x : ReplyId} : ofWord64? w = some x ↔ w = x.word64 := by
+  rcases x with ⟨k⟩
+  unfold ofWord64? word64
+  by_cases hlt : w < 0x100000000
+  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
+    simp only [hlt, ↓reduceIte, Option.some.injEq, ReplyId.mk.injEq]
+    constructor
+    · rintro rfl; apply UInt64.toNat_inj.mp
+      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
+    · rintro rfl; simp
+  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
+    rintro rfl
+    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
+
+@[simp] theorem ofWord64?_word64 (x : ReplyId) : ofWord64? x.word64 = some x :=
+  ofWord64?_eq_some_iff.mpr rfl
 
 end ReplyId
 
@@ -1942,17 +2117,17 @@ theorem ObjId.valid_iff_not_reserved (id : ObjId) :
 -- ============================================================================
 
 /-- WS-H14d: ObjId roundtrip — construct then project, below the word's width. -/
-theorem ObjId.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ObjId.ofNat n).toNat = n :=
+theorem ObjId.toNat_ofNat {n : Nat} (h : n < 2 ^ 32) : (ObjId.ofNat n).toNat = n :=
   ObjId.val_ofNat h
 /-- WS-H14d: ObjId roundtrip — project then reconstruct. -/
 theorem ObjId.ofNat_toNat (id : ObjId) : ObjId.ofNat id.toNat = id := ObjId.ofNat_val id
 /-- WS-H14d: ObjId injectivity below the word's width. -/
-theorem ObjId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 64) (h₂ : n₂ < 2 ^ 64)
+theorem ObjId.ofNat_injective {n₁ n₂ : Nat} (h₁ : n₁ < 2 ^ 32) (h₂ : n₂ < 2 ^ 32)
     (h : ObjId.ofNat n₁ = ObjId.ofNat n₂) : n₁ = n₂ := by
   rw [← ObjId.val_ofNat h₁, ← ObjId.val_ofNat h₂, h]
 
 /-- WS-H14d: ThreadId roundtrip — construct then project, below the word's width. -/
-theorem ThreadId.toNat_ofNat {n : Nat} (h : n < 2 ^ 64) : (ThreadId.ofNat n).toNat = n :=
+theorem ThreadId.toNat_ofNat {n : Nat} (h : n < 2 ^ 32) : (ThreadId.ofNat n).toNat = n :=
   ThreadId.val_ofNat h
 
 /-- WS-H14d: DomainId roundtrip — construct then project, for a domain the
@@ -2672,5 +2847,8 @@ record rebuilt from its own projections back into the record itself). -/
 record rebuilt through `opaqueId` would box the word, one allocation, to pass
 it. -/
 @[noinline] def opaqueWord (w : UInt64) : UInt64 := w
+
+/-- `opaqueWord` for a 32-bit word (an id's word). -/
+@[noinline] def opaqueWord32 (w : UInt32) : UInt32 := w
 
 end SeLe4n.Model

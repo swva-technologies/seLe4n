@@ -50,7 +50,7 @@ open SeLe4n.Model
 /-- WS-WQ: the endpoint a pop leaves: its ring's word is `w`, the word
 `WaitRing.removeHead` answers for the popped waiter.  The direction bit stays:
 a ring that empties names no waiter whatever the bit says. -/
-@[inline] def popEndpoint (w : UInt64) : KernelObject → KernelObject
+@[inline] def popEndpoint (w : UInt32) : KernelObject → KernelObject
   | .endpoint e => .endpoint { e with waitHeadCode := w }
   | o => o
 
@@ -225,7 +225,7 @@ theorem popHead_ok_head {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {st s : 
 /-- **An endpoint's word rewritten in its slot, then ring links rewritten**, is an
 endpoint ring write: the rewrite is the store of the endpoint with its new word. -/
 theorem modifyEndpointWord_ringWrite {st : SystemState} {endpointId : SeLe4n.ObjId} {ep : Endpoint}
-    (w : UInt64) {o : ObjectStore} (hE : st.objects[endpointId]? = some (.endpoint ep))
+    (w : UInt32) {o : ObjectStore} (hE : st.objects[endpointId]? = some (.endpoint ep))
     (hL : WaitRing.LinkRewrite (st.modifyObject endpointId (popEndpoint w)).objects o) :
     EndpointRingWrite st { st.modifyObject endpointId (popEndpoint w) with objects := o }
       endpointId := by

@@ -255,7 +255,7 @@ ring's first waiter read before the writes), then blocked holding no message --
 its words stay in its registers.  Compiled as its own function so each update
 is specialised in. -/
 @[noinline] def storeSendBlock (st : SystemState) (endpointId : SeLe4n.ObjId)
-    (sender : SeLe4n.ThreadId) (headCode : UInt64) : SystemState :=
+    (sender : SeLe4n.ThreadId) (headCode : UInt32) : SystemState :=
   (storeEndpointEnqueue st endpointId false sender headCode).updateTcb sender
     (fun t => TCB.setIpcState { t with pendingMessage := none } (.blockedOnSend endpointId))
 

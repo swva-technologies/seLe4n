@@ -36,7 +36,7 @@ open SeLe4n.Model
 @[inline] def keyOf (k : Word) : SeLe4n.ObjId := ⟨k⟩
 
 /-- A word of the TCB that `k` names, `0` when it names none. -/
-@[inline] def tcbWordAt (o : ObjectStore) (f : TCB → UInt64) (k : Word) : Word :=
+@[inline] def tcbWordAt (o : ObjectStore) (f : TCB → UInt32) (k : Word) : Word :=
   match o[keyOf k]? with
   | some (.tcb x) => f x
   | _ => 0
@@ -65,16 +65,14 @@ def Fits (v : Word) : Prop := v.toNat < 2 ^ 32
 
 theorem fits_zero : Fits 0 := by unfold Fits; decide
 
-/-- The check that a word fits a ring link, as the boot runs it. -/
-@[inline] def fitsB (v : Word) : Bool := v < 4294967296
+/-- The check that a word fits a ring link, as the boot runs it: every 32-bit word
+does. -/
+@[inline] def fitsB (_ : Word) : Bool := true
 
-theorem fits_of_fitsB {v : Word} (h : fitsB v = true) : Fits v := by
-  unfold fitsB at h; unfold Fits
-  have := UInt64.lt_iff_toNat_lt.mp (of_decide_eq_true h)
-  simpa using this
+theorem fits_of_fitsB {v : Word} (_ : fitsB v = true) : Fits v := v.toNat_lt
 
 /-- A link read back fits: it was stored as a 32-bit code. -/
-theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt64}
+theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt32}
     (hf : ∀ x, (f x).toNat < 2 ^ 32) (y : Word) : Fits (tcbWordAt o f y) := by
   unfold Fits tcbWordAt
   split
@@ -83,7 +81,7 @@ theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt64}
 
 /-- Two tables read a thread field alike at `k` when each holds a thread there
 exactly when the other does, with the field alike. -/
-theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt64} (k : Word)
+theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt32} (k : Word)
     (hF : ∀ t, o[keyOf k]? = some (.tcb t) → ∃ t', o'[keyOf k]? = some (.tcb t') ∧ f t' = f t)
     (hB : ∀ t', o'[keyOf k]? = some (.tcb t') → ∃ t, o[keyOf k]? = some (.tcb t)) :
     tcbWordAt o' f k = tcbWordAt o f k := by
@@ -127,13 +125,13 @@ for a key that names no TCB. -/
     | obj => obj
 
 @[inline] def setNx (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with waitNextWord := v.toUInt32 }
+  writeTcb o k fun x => { x with waitNextWord := v }
 @[inline] def setPv (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with waitPrevWord := v.toUInt32 }
+  writeTcb o k fun x => { x with waitPrevWord := v }
 @[inline] def setGn (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with runLeadNextWord := v.toUInt32 }
+  writeTcb o k fun x => { x with runLeadNextWord := v }
 @[inline] def setGp (o : ObjectStore) (k v : Word) : ObjectStore :=
-  writeTcb o k fun x => { x with runLeadPrevWord := v.toUInt32 }
+  writeTcb o k fun x => { x with runLeadPrevWord := v }
 
 theorem keyOf_beq (a b : Word) : (keyOf a == keyOf b) = decide (a = b) := by
   by_cases h : a = b
@@ -172,7 +170,7 @@ theorem live_writeTcb {o : ObjectStore} {k y : Word} {g : TCB → TCB} :
 /-- A write reads back at a live key as the point update of the field it
 writes, and leaves every field it does not write. -/
 theorem tcbWordAt_writeTcb {o : ObjectStore} {k y : Word} {g : TCB → TCB}
-    (f : TCB → UInt64) (hy : Live o y) :
+    (f : TCB → UInt32) (hy : Live o y) :
     tcbWordAt (writeTcb o k g) f y =
       if y = k then (match o[keyOf y]? with | some (.tcb x) => f (g x) | _ => 0)
       else tcbWordAt o f y := by
@@ -185,7 +183,7 @@ theorem tcbWordAt_writeTcb {o : ObjectStore} {k y : Word} {g : TCB → TCB}
 
 /-- A write leaves every field it does not write, at every key. -/
 theorem tcbWordAt_writeTcb_of {o : ObjectStore} {k : Word} {g : TCB → TCB}
-    {f : TCB → UInt64} (hf : ∀ x, f (g x) = f x) (y : Word) :
+    {f : TCB → UInt32} (hf : ∀ x, f (g x) = f x) (y : Word) :
     tcbWordAt (writeTcb o k g) f y = tcbWordAt o f y := by
   unfold tcbWordAt
   rw [writeTcb_get]
@@ -222,7 +220,7 @@ theorem Agrees.view (o : ObjectStore) (h : Word) : Agrees o (view o h) :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
 theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (hv : Fits v) :
+    (_hv : Fits v) :
     Agrees (WaitRing.setNx o k v) { s with nx := upd s.nx k v } := by
   have hl : ∀ y, Live (WaitRing.setNx o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -232,7 +230,7 @@ theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact rfl
     · rw [ite_eq_right e, upd_ne _ _ e, ha.nx y (hl y hy)]
   · unfold WaitRing.setNx
     rw [tcbWordAt_writeTcb_of (f := TCB.waitPrevCode) (by intro _; rfl)]; exact ha.pv y (hl y hy)
@@ -244,7 +242,7 @@ theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
 theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (hv : Fits v) :
+    (_hv : Fits v) :
     Agrees (WaitRing.setPv o k v) { s with pv := upd s.pv k v } := by
   have hl : ∀ y, Live (WaitRing.setPv o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -256,7 +254,7 @@ theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact rfl
     · rw [ite_eq_right e, upd_ne _ _ e, ha.pv y (hl y hy)]
   · unfold WaitRing.setPv
     rw [tcbWordAt_writeTcb_of (f := TCB.runLeadNextCode) (by intro _; rfl)]; exact ha.gn y (hl y hy)
@@ -266,7 +264,7 @@ theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
 theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (hv : Fits v) :
+    (_hv : Fits v) :
     Agrees (WaitRing.setGn o k v) { s with gn := upd s.gn k v } := by
   have hl : ∀ y, Live (WaitRing.setGn o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -280,7 +278,7 @@ theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact rfl
     · rw [ite_eq_right e, upd_ne _ _ e, ha.gn y (hl y hy)]
   · unfold WaitRing.setGn
     rw [tcbWordAt_writeTcb_of (f := TCB.runLeadPrevCode) (by intro _; rfl)]; exact ha.gp y (hl y hy)
@@ -288,7 +286,7 @@ theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
 theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (hv : Fits v) :
+    (_hv : Fits v) :
     Agrees (WaitRing.setGp o k v) { s with gp := upd s.gp k v } := by
   have hl : ∀ y, Live (WaitRing.setGp o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -304,7 +302,7 @@ theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
     rw [tcbWordAt_writeTcb _ hy']
     obtain ⟨_, x, hx⟩ := hy'
     by_cases e : y = k
-    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact (TCB.waitWord_roundTrip hv).symm
+    · subst e; rw [ite_eq_left rfl, hx, upd_same]; exact rfl
     · rw [ite_eq_right e, upd_ne _ _ e, ha.gp y (hl y hy)]
   · unfold WaitRing.setGp
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
@@ -867,7 +865,7 @@ def RingFieldsAgree (o o' : ObjectStore) : Prop :=
 /-- A word read off one TCB field answers alike in two agreeing tables wherever
 the field is kept. -/
 theorem RingFieldsAgree.tcbWordAt_of {o o' : ObjectStore} (hA : RingFieldsAgree o o')
-    {f : TCB → UInt64} (x : Word)
+    {f : TCB → UInt32} (x : Word)
     (hf : ∀ t t', o[keyOf x]? = some (.tcb t) → RingFieldsKept t' t → f t' = f t) :
     WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x := by
   unfold WaitRing.tcbWordAt
@@ -884,7 +882,7 @@ theorem RingFieldsAgree.tcbWordAt_of {o o' : ObjectStore} (hA : RingFieldsAgree 
 
 /-- A wait-pair read at a thread waiting on a ring answers alike. -/
 theorem RingFieldsAgree.tcbWordAt_onRing {o o' : ObjectStore} (hA : RingFieldsAgree o o')
-    {f : TCB → UInt64} (hf : ∀ t t', SameRingFields t' t → f t' = f t) (x : Word)
+    {f : TCB → UInt32} (hf : ∀ t t', SameRingFields t' t → f t' = f t) (x : Word)
     (hx : ∀ t, o[keyOf x]? = some (.tcb t) → OnRing t.ipcState) :
     WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x :=
   hA.tcbWordAt_of x fun t t' ht hs => hf t t' (hs.same (hx t ht))
@@ -926,7 +924,7 @@ theorem RingFieldsAgree.leads {o o' : ObjectStore} (hA : RingFieldsAgree o o') :
 
 /-- A run-leader read answers alike. -/
 theorem LeadsAgree.tcbWordAt {o o' : ObjectStore} (hA : LeadsAgree o o')
-    {f : TCB → UInt64}
+    {f : TCB → UInt32}
     (hf : ∀ t t' : TCB, t'.runLeadNextCode = t.runLeadNextCode →
       t'.runLeadPrevCode = t.runLeadPrevCode → f t' = f t) (x : Word) :
     WaitRing.tcbWordAt o' f x = WaitRing.tcbWordAt o f x := by
@@ -934,7 +932,7 @@ theorem LeadsAgree.tcbWordAt {o o' : ObjectStore} (hA : LeadsAgree o o')
   rcases hA (keyOf x) with ⟨h1, h2⟩ | ⟨t, t', h1, h2, e1, e2, _⟩
   · generalize o'[keyOf x]? = u' at h2 ⊢
     generalize o[keyOf x]? = u at h1 ⊢
-    have z : ∀ (v : Option KernelObject) (g : TCB → UInt64), (∀ t, v ≠ some (.tcb t)) →
+    have z : ∀ (v : Option KernelObject) (g : TCB → UInt32), (∀ t, v ≠ some (.tcb t)) →
         (match v with | some (.tcb y) => g y | _ => 0) = 0 := by
       intro v g hv; rcases v with _ | v
       · rfl
@@ -1313,10 +1311,10 @@ theorem LinkRewrite.get_eq_of_links {o o' : ObjectStore} (hL : LinkRewrite o o')
   · exact e
   · simp only [tcbWordAt, ht, ht'] at h1 h2 h3 h4
     rw [ht, ht']
-    have e1 := UInt32.toUInt64_inj.mp h1
-    have e2 := UInt32.toUInt64_inj.mp h2
-    have e3 := UInt32.toUInt64_inj.mp h3
-    have e4 := UInt32.toUInt64_inj.mp h4
+    have e1 := h1
+    have e2 := h2
+    have e3 := h3
+    have e4 := h4
     subst e1 e2 e3 e4
     rfl
 
@@ -1385,18 +1383,18 @@ theorem spliceLeaderO_get_off {o : ObjectStore} {t b y : Word} (hyt : y ≠ t) (
   rw [writeTcb_get_ne _ _ _ hyt, writeTcb_get_ne _ _ _ hyb, writeTcb_get_ne _ _ _ hyt,
     writeTcb_get_ne _ _ _ hyg]
 
-theorem tcbWordAt_setGn_of (o : ObjectStore) (k v : Word) {f : TCB → UInt64}
+theorem tcbWordAt_setGn_of (o : ObjectStore) (k v : Word) {f : TCB → UInt32}
     (hf : ∀ (x : TCB) (w : UInt32), f { x with runLeadNextWord := w } = f x) (y : Word) :
     tcbWordAt (setGn o k v) f y = tcbWordAt o f y :=
   tcbWordAt_writeTcb_of (fun x => hf x _) y
 
-theorem tcbWordAt_setGp_of (o : ObjectStore) (k v : Word) {f : TCB → UInt64}
+theorem tcbWordAt_setGp_of (o : ObjectStore) (k v : Word) {f : TCB → UInt32}
     (hf : ∀ (x : TCB) (w : UInt32), f { x with runLeadPrevWord := w } = f x) (y : Word) :
     tcbWordAt (setGp o k v) f y = tcbWordAt o f y :=
   tcbWordAt_writeTcb_of (fun x => hf x _) y
 
 /-- `leaderFix` writes only leader links: every other word reads as it did. -/
-theorem tcbWordAt_leaderFixO_wait {o : ObjectStore} {h t : Word} {f : TCB → UInt64}
+theorem tcbWordAt_leaderFixO_wait {o : ObjectStore} {h t : Word} {f : TCB → UInt32}
     (h1 : ∀ (x : TCB) (v : UInt32), f { x with runLeadNextWord := v } = f x)
     (h2 : ∀ (x : TCB) (v : UInt32), f { x with runLeadPrevWord := v } = f x) (y : Word) :
     tcbWordAt (leaderFixO o h t) f y = tcbWordAt o f y := by
@@ -1456,7 +1454,7 @@ theorem removeLinks_get_off_of_tcb {o : ObjectStore} {h t y : Word} {x : TCB}
     (hyn : y ≠ x.waitNextCode) (hyp : y ≠ x.waitPrevCode) (hygn : y ≠ x.runLeadNextCode)
     (hygp : y ≠ x.runLeadPrevCode) :
     (removeLinks o h t)[keyOf y]? = o[keyOf y]? := by
-  have hw : ∀ f : TCB → UInt64, tcbWordAt o f t = f x := fun f => by
+  have hw : ∀ f : TCB → UInt32, tcbWordAt o f t = f x := fun f => by
     unfold tcbWordAt; rw [hx]
   exact removeLinks_get_off hyt (by rw [hw]; exact hyn) (by rw [hw]; exact hyp)
     (by rw [hw]; exact hygn) (by rw [hw]; exact hygp)
@@ -1680,10 +1678,10 @@ theorem projAgree_spliceMainO_self (hB : PairBlind F g) (o : ObjectStore) (t b :
 
 theorem ProjAgree.setGn (hB : PairBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGn o1 k v) (WaitRing.setGn o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setGn a v.toUInt32, hB.setGn b v.toUInt32, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setGn a v, hB.setGn b v, e]
 theorem ProjAgree.setGp (hB : PairBlind F g) {o1 o2 : ObjectStore} (hA : ProjAgree F o1 o2)
     (k v : Word) : ProjAgree F (WaitRing.setGp o1 k v) (WaitRing.setGp o2 k v) :=
-  hA.writeTcb hB k fun a b e => by rw [hB.setGp a v.toUInt32, hB.setGp b v.toUInt32, e]
+  hA.writeTcb hB k fun a b e => by rw [hB.setGp a v, hB.setGp b v, e]
 
 theorem ProjAgree.spliceMainO (hB : PairBlind F g) {o1 o2 : ObjectStore}
     (hA : ProjAgree F o1 o2) (t b : Word) :

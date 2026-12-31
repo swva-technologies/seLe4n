@@ -93,7 +93,7 @@ theorem retireIrqNode_physicalAddressWidth (st : SystemState) (x : SeLe4n.ObjId)
   simp only [hW]
 
 /-- **The retire keeps every fault record parked and the machine's width.** -/
-theorem retireFinalisedObject_faults (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalisedObject_faults (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     FaultsStayParked st (retireFinalisedObject ec target finalWord st) ∧
       (retireFinalisedObject ec target finalWord st).machine.physicalAddressWidth =
@@ -130,7 +130,7 @@ theorem cspaceDeleteSlotFinalising_deleteRecordsCarried {ec : CoreId} {addr : CS
       (R.2.trans ((congrArg MachineState.physicalAddressWidth hM2).trans F1.width))
 
 /-- The finalisation alone keeps the records. -/
-theorem finaliseFinalObject_deleteRecordsCarried (target : UInt64) {s : SystemState}
+theorem finaliseFinalObject_deleteRecordsCarried (target : UInt32) {s : SystemState}
     (hC : deleteRecordsCarried s) : deleteRecordsCarried (finaliseFinalObject target s) := by
   have hB := finaliseFinalObject_preserves_reachableDeleteBundle target s hC.2
   exact ⟨(RecordsStep.finaliseFinalObject target s (KernelRecords.objects_invExt hC.1)).preserves hC.1, hB⟩

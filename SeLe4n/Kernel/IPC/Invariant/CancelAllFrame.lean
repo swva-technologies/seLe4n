@@ -245,7 +245,7 @@ def FinaliseNotificationLinkStep (P : SystemState → Prop) : Prop :=
 
 /-- A held context's completion keeps what the completion keeps. -/
 theorem FinaliseYieldStep.completeHeldYield {P : SystemState → Prop} (h : FinaliseYieldStep P)
-    (s : SystemState) (held : UInt64) (hs : P s) : P (completeHeldYield s held) := by
+    (s : SystemState) (held : UInt32) (hs : P s) : P (completeHeldYield s held) := by
   unfold SeLe4n.Kernel.completeHeldYield
   split
   · exact hs
@@ -1190,7 +1190,7 @@ theorem finaliseFinalObject_closed (P : SystemState → Prop)
     (hSt : FinaliseUnstashStep P) (hYield : FinaliseYieldStep P)
     (hUnheld : FinaliseUnheldStep P) (hCut : FinaliseCutStep P)
     (hLink : FinaliseNotificationLinkStep P)
-    (target : UInt64) (st : SystemState) (h : P st) : P (finaliseFinalObject target st) := by
+    (target : UInt32) (st : SystemState) (h : P st) : P (finaliseFinalObject target st) := by
   unfold finaliseFinalObject
   split
   · exact h
@@ -1819,7 +1819,7 @@ theorem ofLinkRewrite (st : SystemState) {o : ObjectStore} (hInv : st.objects.in
     by rw [hL.2.1]; exact Nat.le_refl _⟩
 
 /-- An endpoint's word rewritten in its slot. -/
-theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt64)
+theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt32)
     (hInv : st.objects.invExt) :
     FinaliseFrame st (st.modifyObject endpointId (popEndpoint w)) :=
   modifyObject st endpointId (popEndpoint w) hInv (fun o => by
@@ -2218,7 +2218,7 @@ theorem ofLinkRewrite (st : SystemState) {o : ObjectStore} (hInv : st.objects.in
   of_words (ntfnUnlinkReach_ofLinkRewrite hInv hL).objBindingWords
 
 /-- An endpoint's word rewritten in its slot. -/
-theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt64)
+theorem modifyEndpointWord (st : SystemState) (endpointId : SeLe4n.ObjId) (w : UInt32)
     (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st (st.modifyObject endpointId (popEndpoint w)) :=
   modifyObject st endpointId _ hInv (fun o => by cases o <;> exact .inl rfl)
@@ -2922,7 +2922,7 @@ theorem notificationLinkStep (st : SystemState) :
 end FinaliseBindingShrink
 
 /-- **The finalisation's write frame.** -/
-theorem finaliseFinalObject_frame (target : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
+theorem finaliseFinalObject_frame (target : UInt32) (st : SystemState) (hInv : st.objects.invExt) :
     FinaliseFrameAny st (finaliseFinalObject target st) :=
   finaliseFinalObject_closed (FinaliseFrameAny st)
     (fun _ _ _ _ _ h _ _ _ _ => h.trans (FinaliseFrame.storeEndpointWaiterCancelled _ _ _ _ h.invExt).any)
@@ -2942,7 +2942,7 @@ theorem finaliseFinalObject_frame (target : UInt64) (st : SystemState) (hInv : s
     target st (.refl hInv)
 
 /-- **The finalisation keeps the derivation tree**, on any state. -/
-theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
+theorem finaliseFinalObject_cdt (target : UInt32) (st : SystemState) :
     (finaliseFinalObject target st).cdt = st.cdt := by
   have hU : ∀ (s : SystemState) (t : SeLe4n.ThreadId) (f : TCB → TCB),
       onlyObjectsSchedulerCoreHoldsDiffer (s.updateTcb t f) s := by
@@ -3118,7 +3118,7 @@ theorem finaliseFinalObject_cdt (target : UInt64) (st : SystemState) :
 
 /-- **The finalisation keeps the teardown's well-formedness and shrinks no
 root.** -/
-theorem finaliseFinalObject_preserves_teardownWellFormed (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_teardownWellFormed (target : UInt32) (st : SystemState)
     (hW : teardownWellFormed st) :
     teardownWellFormed (finaliseFinalObject target st) ∧
       vspaceRootsShrink st (finaliseFinalObject target st) :=
@@ -3128,7 +3128,7 @@ theorem finaliseFinalObject_preserves_teardownWellFormed (target : UInt64) (st :
 only shrinks the roots**: the finalisation's, then the retire's
 (`retireFinalObject_preserves_teardownWellFormed`). -/
 theorem retireFinalisedObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
+    (target finalWord : UInt32) (st : SystemState) (hW : teardownWellFormed st) :
     teardownWellFormed (retireFinalisedObject ec target finalWord st) ∧
       vspaceRootsShrink st (retireFinalisedObject ec target finalWord st) := by
   rcases retireFinalisedObject_cases ec target finalWord st with ⟨_, hR⟩ | ⟨_, hR⟩

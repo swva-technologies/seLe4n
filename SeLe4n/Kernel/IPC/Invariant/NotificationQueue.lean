@@ -134,7 +134,7 @@ theorem ringStateAgree.eq_of_waits {a b : ThreadIpcState} (h : ringStateAgree a 
 word, every member keeps its IPC state and what its ring reads, and a thread
 waiting on the object after waited on it before. -/
 theorem waitRing.transfer {st st' : SystemState} {oid : SeLe4n.ObjId}
-    {h h' : UInt64} {q : List WaitRing.Word} (hq : waitRing st oid h q)
+    {h h' : UInt32} {q : List WaitRing.Word} (hq : waitRing st oid h q)
     (hH : h' = h)
     (hFwd : ∀ x ∈ q, ∀ ty, st.objects[WaitRing.keyOf x]? = some (.tcb ty) →
       ∃ tx, st'.objects[WaitRing.keyOf x]? = some (.tcb tx) ∧ tx.ipcState = ty.ipcState ∧
@@ -328,8 +328,8 @@ theorem _root_.SeLe4n.Model.TCB.RingLinksStep.of_ringLinks {tx ty : TCB}
   simp only [TCB.ringLinks, TCB.waitPrevCode, TCB.waitNextCode, TCB.runLeadPrevCode,
     TCB.runLeadNextCode, Prod.mk.injEq] at h
   obtain ⟨h1, h2, h3, h4⟩ := h
-  exact ⟨.of_kept (UInt32.toUInt64_inj.mp h1) (UInt32.toUInt64_inj.mp h2) hC,
-    UInt32.toUInt64_inj.mp h3, UInt32.toUInt64_inj.mp h4⟩
+  exact ⟨.of_kept (h1) (h2) hC,
+    h3, h4⟩
 
 /-- What a ring reads of a waiter, off every run queue, under such a step. -/
 theorem _root_.SeLe4n.Model.TCB.RingLinksStep.sameRingFields {tx ty : TCB} {oid : SeLe4n.ObjId}
@@ -430,8 +430,8 @@ theorem waitRingsConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState}
       · exact .inr ⟨ty, hTy, hI ▸ hNB, hC ▸ hNQ, by simp only [TCB.waitPrevCode, hP],
           by simp only [TCB.waitNextCode, hN]⟩
       · obtain ⟨hP, hN⟩ := h0 hNQ
-        exact .inl ⟨by simp only [TCB.waitPrevCode, hP]; rfl,
-          by simp only [TCB.waitNextCode, hN]; rfl⟩)
+        exact .inl ⟨by simp only [TCB.waitPrevCode, hP],
+          by simp only [TCB.waitNextCode, hN]⟩)
     (fun tid tx oid hT hB => by
       obtain ⟨ty, hTy, hI, -⟩ := tcb_ipc_of_map_withoutRunLinks (h tid.toObjId).symm hT
       have hBy : ty.ipcState.ringWait? = some oid := hI ▸ hB
@@ -584,8 +584,8 @@ theorem waitRingsConsistent_of_ringStepFrame {st st' : SystemState}
     (fun _ tx hT hNB hNQ => by
       obtain ⟨ty, hTy, hI, hS⟩ := hBwd _ tx hT
       rcases hS.1.2 hNQ with ⟨hP, hN⟩ | ⟨hqy, hP, hN⟩
-      · exact .inl ⟨by simp only [TCB.waitPrevCode, hP]; rfl,
-          by simp only [TCB.waitNextCode, hN]; rfl⟩
+      · exact .inl ⟨by simp only [TCB.waitPrevCode, hP],
+          by simp only [TCB.waitNextCode, hN]⟩
       · exact .inr ⟨ty, hTy, by rw [← hI.ringWait?]; exact hNB, hqy,
           by simp only [TCB.waitPrevCode, hP], by simp only [TCB.waitNextCode, hN]⟩)
     (fun _ tx _ hT hB => by
@@ -842,7 +842,7 @@ theorem waitRingsConsistent_of_ringRemove {st st' : SystemState}
           exact ⟨by simp only [TCB.waitPrevCode, hP1] at hP ⊢; exact hP,
             by simp only [TCB.waitNextCode, hN1] at hN ⊢; exact hN⟩
       · obtain ⟨hP, hN⟩ := h0 hNQx
-        exact ⟨by simp only [TCB.waitPrevCode, hP]; rfl, by simp only [TCB.waitNextCode, hN]; rfl⟩
+        exact ⟨by simp only [TCB.waitPrevCode, hP], by simp only [TCB.waitNextCode, hN]⟩
   · -- a thread waiting after is on no run queue: it waited before, and the
     -- run step kept its core
     have hxt : tid.toObjId ≠ t.toObjId := by
@@ -1075,7 +1075,7 @@ theorem waitRingsConsistent_of_ringInsert {st stP st' : SystemState}
       exact ⟨by simp only [TCB.waitPrevCode, hP1] at hP ⊢; exact hP,
         by simp only [TCB.waitNextCode, hN1] at hN ⊢; exact hN⟩
     · obtain ⟨hP, hN⟩ := h0 hNQx
-      exact ⟨by simp only [TCB.waitPrevCode, hP]; rfl, by simp only [TCB.waitNextCode, hN]; rfl⟩
+      exact ⟨by simp only [TCB.waitPrevCode, hP], by simp only [TCB.waitNextCode, hN]⟩
   · -- a thread waiting after is `w`, taken off every run queue before it
     -- parked, or a waiter before, whose core the park kept
     have hTx' : st'.objects[WaitRing.keyOf tid.word]? = some (.tcb tx) := hTx
@@ -1171,7 +1171,7 @@ theorem ringFieldsAgree_of_modifyTcb {st st' : SystemState} {tid : SeLe4n.Thread
 /-- WS-WQ WQ3.3: a TCB rewrite that keeps a link field keeps every reading of
 it. -/
 theorem tcbWordAt_of_modifyTcb {st st' : SystemState} {tid : SeLe4n.ThreadId}
-    {f : TCB → TCB} {fld : TCB → UInt64} (hf : ∀ t, fld (f t) = fld t)
+    {f : TCB → TCB} {fld : TCB → UInt32} (hf : ∀ t, fld (f t) = fld t)
     (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st') (x : WaitRing.Word) :
     WaitRing.tcbWordAt st'.objects fld x = WaitRing.tcbWordAt st.objects fld x := by
   obtain ⟨tcb, _, hPre, hAt, hFrame⟩ := modifyTcb_objects hObjInv h
@@ -1213,7 +1213,7 @@ theorem ringFieldsAgree_of_storeObject_nonTcb {st st' : SystemState} {id : SeLe4
 theorem tcbWordAt_of_storeObject_nonTcb {st st' : SystemState} {id : SeLe4n.ObjId}
     {obj : KernelObject} (hOld : ∀ t, st.objects[id]? ≠ some (.tcb t))
     (hNew : ∀ t, obj ≠ .tcb t) (hObjInv : st.objects.invExt)
-    (h : storeObject id obj st = .ok ((), st')) (f : TCB → UInt64) (x : WaitRing.Word) :
+    (h : storeObject id obj st = .ok ((), st')) (f : TCB → UInt32) (x : WaitRing.Word) :
     WaitRing.tcbWordAt st'.objects f x = WaitRing.tcbWordAt st.objects f x := by
   unfold WaitRing.tcbWordAt
   by_cases hk : WaitRing.keyOf x = id
@@ -1247,7 +1247,7 @@ with the one the neighbours are read from on ring reads: the link-in writes the
 waiter and the ring neighbours `ringJoinNeighbours` names for the ring's first
 waiter `h`; every other key holds what it held.  A notification wait and an
 endpoint block are both this insertion. -/
-theorem linkNtfnWaiter_objects_off_ring {o : ObjectStore} {stP : SystemState} {h : UInt64}
+theorem linkNtfnWaiter_objects_off_ring {o : ObjectStore} {stP : SystemState} {h : UInt32}
     {waiter : SeLe4n.ThreadId} (hA : WaitRing.LeadsAgree o stP.objects)
     (hJ : WaitRing.JoinPrevAgrees o stP.objects h waiter.word)
     (k : SeLe4n.ObjId) (hkW : waiter.toObjId ≠ k)
@@ -1258,7 +1258,7 @@ theorem linkNtfnWaiter_objects_off_ring {o : ObjectStore} {stP : SystemState} {h
     stP.objects[WaitRing.keyOf k.word]?
   by_cases hk0 : k.word = 0
   · rw [hk0]; exact WaitRing.insertLinks_get_zero _ _ _ _
-  have hNe : ∀ (w : UInt64), (∀ t, SeLe4n.ThreadId.ofLinkCode w = some t →
+  have hNe : ∀ (w : UInt32), (∀ t, SeLe4n.ThreadId.ofLinkCode w = some t →
       (ringJoinNeighbours o h waiter).Names t) → k.word ≠ w := fun w hw =>
     SeLe4n.ThreadId.word_ne_of_ofLinkCode hk0 fun t ht => hR t (hw t ht)
   have hRing : ∀ h', h = h' → h' ≠ 0 →
@@ -1347,7 +1347,7 @@ theorem ringFieldsAgree_cleanupPreReceiveDonation {st : SystemState}
 /-- WS-WQ: the neighbours a join reads are the walk's reads and the join
 point's predecessor. -/
 theorem ringJoinNeighbours_of_agree {o o' : ObjectStore} (hA : WaitRing.LeadsAgree o o')
-    (h : UInt64) (waiter : SeLe4n.ThreadId) (hJ : WaitRing.JoinPrevAgrees o o' h waiter.word) :
+    (h : UInt32) (waiter : SeLe4n.ThreadId) (hJ : WaitRing.JoinPrevAgrees o o' h waiter.word) :
     ringJoinNeighbours o' h waiter = ringJoinNeighbours o h waiter := by
   unfold ringJoinNeighbours
   by_cases h0 : h = 0

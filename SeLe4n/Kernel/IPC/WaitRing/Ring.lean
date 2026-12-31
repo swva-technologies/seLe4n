@@ -22,7 +22,7 @@ reads `next` only at non-last members and `prev` only at non-first ones
 namespace SeLe4n.Kernel.WaitRing
 
 /-- A thread-id word: what a link holds, `0` for no thread. -/
-abbrev Word := UInt64
+abbrev Word := UInt32
 
 /-- Point update of a link function. -/
 noncomputable def upd {β : Type} (f : Word → β) (a : Word) (v : β) : Word → β := fun x => if x = a then v else f x

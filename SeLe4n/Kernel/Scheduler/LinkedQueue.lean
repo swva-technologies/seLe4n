@@ -23,7 +23,7 @@ namespace SeLe4n.Kernel.LinkedQueue
 open SeLe4n
 
 /-- The link word of a thread: its id, `ThreadId.linkCode (some t)`. -/
-@[inline] def code (t : ThreadId) : UInt64 := t.word
+@[inline] def code (t : ThreadId) : UInt32 := t.word
 
 theorem code_ne_zero {t : ThreadId} (h : t.val ≠ 0) : code t ≠ 0 := by simpa [code] using h
 
@@ -31,7 +31,7 @@ theorem code_inj {a b : ThreadId} (h : code a = code b) : a = b := by
   cases a; cases b; simp only [code] at h; congr
 
 /-- The thread a nonzero link word names. -/
-@[inline] def decode (c : UInt64) : ThreadId := ⟨c⟩
+@[inline] def decode (c : UInt32) : ThreadId := ⟨c⟩
 
 @[simp] theorem decode_code (t : ThreadId) : decode (code t) = t := rfl
 

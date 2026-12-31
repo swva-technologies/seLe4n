@@ -128,9 +128,8 @@ theorem HeldAt.setGp {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt
   hH.writeTcb fun _ => ⟨rfl, rfl⟩
 
 /-- A link word that fits is stored unchanged, so it keeps its label. -/
-theorem linkIn_narrow {k v : Word} (hv : Fits v) (h : LinkIn lab k v) :
-    LinkIn lab k v.toUInt32.toUInt64 := by
-  rw [TCB.waitWord_roundTrip hv]; exact h
+theorem linkIn_narrow {k v : Word} (_hv : Fits v) (h : LinkIn lab k v) :
+    LinkIn lab k v := h
 
 /-- A thread record rewritten in place keeps the labels when its new links do. -/
 theorem LinksLabelled.writeTcb {o : ObjectStore} (h : LinksLabelled lab o) {k : Word}
@@ -336,7 +335,7 @@ theorem label_insertPoint {o : ObjectStore} (h : LinksLabelled lab o) {hd t : Wo
 
 /-- A write of a thread's own field puts there the word it writes. -/
 theorem linkIn_tcbWordAt_writeTcb_self {o : ObjectStore} {t w : Word} {g : TCB → TCB}
-    {f : TCB → UInt64} (ht : t ≠ 0) (hg : ∀ x, f (g x) = w) (hw : LinkIn lab t w) :
+    {f : TCB → UInt32} (ht : t ≠ 0) (hg : ∀ x, f (g x) = w) (hw : LinkIn lab t w) :
     LinkIn lab t (tcbWordAt (writeTcb o t g) f t) := by
   unfold tcbWordAt
   rw [writeTcb_get, ite_eq_left ⟨ht, rfl⟩]
@@ -349,12 +348,12 @@ theorem linkIn_tcbWordAt_writeTcb_self {o : ObjectStore} {t w : Word} {g : TCB �
 
 theorem linkIn_tcbWordAt_setNx_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0) (hv : Fits v)
     (h : LinkIn lab t v) : LinkIn lab t (tcbWordAt (setNx o t v) TCB.waitNextCode t) :=
-  linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitNextWord := v.toUInt32 }) ht
+  linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitNextWord := v }) ht
     (fun _ => rfl) (linkIn_narrow hv h)
 
 theorem linkIn_tcbWordAt_setPv_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0) (hv : Fits v)
     (h : LinkIn lab t v) : LinkIn lab t (tcbWordAt (setPv o t v) TCB.waitPrevCode t) :=
-  linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitPrevWord := v.toUInt32 }) ht
+  linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitPrevWord := v }) ht
     (fun _ => rfl) (linkIn_narrow hv h)
 
 /-- **The newcomer's own wait links after an insertion** name threads of its
@@ -381,7 +380,7 @@ theorem ownLinks_insertLinks {o : ObjectStore} (h : LinksLabelled lab o) {hd t b
     fun o' k v => tcbWordAt_setGp_of o' k v (fun _ _ => rfl) t
   have nPv : ∀ (o' : ObjectStore) (k v : Word),
       tcbWordAt (setPv o' k v) TCB.waitNextCode t = tcbWordAt o' TCB.waitNextCode t :=
-    fun o' k v => tcbWordAt_writeTcb_of (g := fun x => { x with waitPrevWord := v.toUInt32 })
+    fun o' k v => tcbWordAt_writeTcb_of (g := fun x => { x with waitPrevWord := v })
       (fun _ => rfl) t
   have hL : ∀ (o' : ObjectStore) (b' : Word),
       (LinkIn lab t (tcbWordAt o' TCB.waitNextCode t) ∧

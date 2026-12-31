@@ -101,7 +101,7 @@ theorem mapTcbInPlace_keepsSendCaps (st : SystemState) (t : SeLe4n.ThreadId) {g 
     (hg : TcbKeepsSendCaps g) : objectsKeepSendCaps (st.mapTcbInPlace t g) st :=
   mapValueAt_keepsSendCaps st t.toObjId (KeepsSendCaps.mapTcb hg)
 
-theorem updateTcbAtCode_keepsSendCaps (st : SystemState) (k : UInt64) {g : TCB → TCB}
+theorem updateTcbAtCode_keepsSendCaps (st : SystemState) (k : UInt32) {g : TCB → TCB}
     (hg : TcbKeepsSendCaps g) : objectsKeepSendCaps (st.updateTcbAtCode k g) st := by
   unfold updateTcbAtCode; split
   · exact .refl _
@@ -329,7 +329,7 @@ theorem storeReplyLeg_takeGuard (st : SystemState) (c tid : SeLe4n.ThreadId)
 /-- **A pop commutes with a message-slot write**: it rewrites the endpoint's
 word and ring links, never a message slot. -/
 theorem storePopHead_msg (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (st : SystemState)
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) (st : SystemState)
     (epId : SeLe4n.ObjId) (head : SeLe4n.ThreadId) :
     storePopHead (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) epId head =
       (storePopHead st epId head).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by

@@ -261,7 +261,7 @@ code of what the pop hands back, read on the entry state
 (`replyRecvReplyWritten`, `replyRecvReplyWrittenLong`).  Nothing is built (`replyRecvAnsweringReplyLegR_stepK`). -/
 @[inline] def replyRecvReplyStepK {β : Type} (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (st : SystemState) (write : SystemState → SystemState) (kErr : KernelError → β)
-    (kOk : UInt64 → SystemState → β) : β :=
+    (kOk : UInt32 → SystemState → β) : β :=
   if c.isReserved then kErr .objectNotFound else
   match st.getTcb? c with
   | none => kErr .objectNotFound
@@ -656,7 +656,7 @@ theorem replyRecvAnsweringReplyLegR_stepKLong {β : Type} (E : KernelError → S
 (`replyRecvPopReturnedCode`: the holder's id, 0 where the pop returned
 nothing): `replyRecvNothingReceived` with no context record built. -/
 def replyRecvNothingReceivedCode (serverCore : CoreId)
-    (code : UInt64) (st : SystemState) : SystemState :=
+    (code : UInt32) (st : SystemState) : SystemState :=
   if code = 0 then st
   else (descheduleKeepingCurrentOnCore st ⟨code⟩ serverCore)
 
@@ -665,7 +665,7 @@ def replyRecvNothingReceivedCode (serverCore : CoreId)
 holder off the code (`replyRecvReceiveLegCode_eq`), so nothing is built. -/
 @[inline] def replyRecvReceiveLegCode (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (rid : SeLe4n.ReplyId) (executingCore : CoreId)
-    (code : UInt64) : RefusalCarrying Unit :=
+    (code : UInt32) : RefusalCarrying Unit :=
   fun stA =>
     match replyRecvReceiveLegRefusal? epId tid rid stA with
     | some e =>
@@ -707,7 +707,7 @@ theorem replyRecvReceiveLegCode_eq (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
 pop returns and the written state, both read on the entry state. -/
 theorem replyRecvReplyStepK_congr_ok {β : Type} (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (st : SystemState) (write : SystemState → SystemState) (kErr : KernelError → β)
-    (k k' : UInt64 → SystemState → β)
+    (k k' : UInt32 → SystemState → β)
     (h : k (replyRecvPopReturnedCode st rid c) (write st) =
       k' (replyRecvPopReturnedCode st rid c) (write st)) :
     replyRecvReplyStepK c rid st write kErr k = replyRecvReplyStepK c rid st write kErr k' := by

@@ -80,7 +80,7 @@ def labelingConstantOnRanges (d : SeLe4n.Kernel.DeploymentLabeling)
     (ranges : List (Nat × Nat)) : Prop :=
   ∀ r ∈ ranges, ∀ x : Nat, r.1 ≤ x → x < r.1 + r.2 →
     d.entityLabelOf x = d.entityLabelOf r.1 ∧
-      (x < 2 ^ 64 →
+      (x < 2 ^ 32 →
         d.endpointLabelOf (SeLe4n.ObjId.ofNat x) = d.endpointLabelOf (SeLe4n.ObjId.ofNat r.1))
 
 /-- No range, nothing to agree with. -/

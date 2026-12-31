@@ -239,7 +239,7 @@ theorem deferResidentElsewhere (st : SystemState) (c : CoreId) (hR : st.runQueue
     · exact refl hInv
   · exact refl hInv
 
-theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt64)
+theorem pokeReleasedResident (st : SystemState) (c : CoreId) (o n : UInt32)
     (hInv : st.objects.invExt) :
     RecordsFrame st (CoreDispatch.pokeReleasedResident st c o n) := by
   rcases CoreDispatch.pokeReleasedResident_cases st c o n with h | ⟨q, -, h⟩

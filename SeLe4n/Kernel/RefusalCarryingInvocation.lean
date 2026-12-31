@@ -1215,6 +1215,7 @@ rule (`tcbRegistersLabelGate`). -/
                   (fun st => TcbRegistersChecked.copyRegistersPerform st dest src args executingCore)
                   (fun st => TcbRegistersChecked.copyRefusal st dest src executingCore) st)
 
+set_option maxHeartbeats 800000 in
 /-- WS-ZA ZA5.2: `dispatchInvocationBy`, refusal-carrying, with each arm whose
 write has been split into its checks and its in-slot write
 (`RefusalCarrying.ofCheckedExact`, `RefusalCarrying.ofCheckedRefusing`) reading

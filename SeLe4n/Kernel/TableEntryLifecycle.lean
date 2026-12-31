@@ -726,7 +726,7 @@ finalisation write no root and no page table; the object retire leaves every
 root and table it does not erase as it was, and erases a page table only at its
 target; no walk starts from a root it erases. -/
 theorem retireFinalisedObject_preserves_tableEntriesAgree (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hX : retireTargetsIrqNode target = false → target ≠ 0 →
       ∀ r l i, walkTable st r l i ≠ 0 → walkTable st r l i ≠ target)
     (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st) :
@@ -801,7 +801,7 @@ private theorem tableEntriesCarried_delete (ec : Concurrency.CoreId) (c : CSpace
     cspaceDeleteSlotFinalising_preserves_tableRefsRecorded ec c hQ.1 hQ.2.1 hD,
     cspaceDeleteSlotFinalising_preserves_tableEntriesAgree ec c hQ.1 hQ.2.1 hQ.2.2 hD⟩
 
-private theorem tableEntriesCarried_finalise (target : UInt64) (s : SystemState)
+private theorem tableEntriesCarried_finalise (target : UInt32) (s : SystemState)
     (hQ : tableEntriesCarried s) : tableEntriesCarried (finaliseFinalObject target s) :=
   ⟨(finaliseFinalObject_preserves_teardownWellFormed target s hQ.1).1,
     finaliseFinalObject_preserves_tableRefsRecorded target s hQ.1.1 hQ.2.1,

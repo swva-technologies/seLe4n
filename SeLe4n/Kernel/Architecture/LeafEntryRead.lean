@@ -361,7 +361,8 @@ theorem walkTable_writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat
       dsimp only
       unfold topWords
       split
-      · exact (TableEntries.words_writeEntry_self _ _ _ _).2
+      · exact (congrArg UInt64.toUInt32 (TableEntries.words_writeEntry_self _ _ _ _).2).trans
+              SeLe4n.ObjId.zero_toUInt32
       · rfl
   | l + 2, h =>
     by_cases hl : l + 2 ≤ 3
@@ -382,7 +383,8 @@ theorem walkTable_writeSlotEntry_zero {rootId : SeLe4n.ObjId} {level index : Nat
             rw [hT] at h
             rw [(SystemState.getPageTable?_eq_some_iff _ _ _).2
               (storeObject_get_self h)]
-            exact (TableEntries.words_writeEntry_self _ _ _ _).2
+            exact (congrArg UInt64.toUInt32 (TableEntries.words_writeEntry_self _ _ _ _).2).trans
+              SeLe4n.ObjId.zero_toUInt32
       · rw [hW, nextTableWord_zero]
     · unfold walkTable
       split

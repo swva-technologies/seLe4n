@@ -138,7 +138,7 @@ theorem getTcb?_isSome (h : answerGuardFrame c s' s) (p : SeLe4n.ThreadId)
     exact Option.isSome_iff_exists.mpr ⟨t', (SystemState.getTcb?_eq_some_iff _ _ _).mpr h'⟩
 
 /-- The stash test reads the same. -/
-theorem stasherTestAt (h : answerGuardFrame c s' s) (x : SeLe4n.ThreadId) (n : UInt64) :
+theorem stasherTestAt (h : answerGuardFrame c s' s) (x : SeLe4n.ThreadId) (n : UInt32) :
     _root_.SeLe4n.Kernel.stasherTestAt s' x n = _root_.SeLe4n.Kernel.stasherTestAt s x n := by
   by_cases hc : x.toObjId = c.toObjId
   · rcases h.2.2 with e | ⟨t, t', ht, ht', e1, e2⟩
@@ -1587,25 +1587,25 @@ back the context it ran on. -/
 on its bound notification, its block on the endpoint, its removal from its
 core. -/
 @[inline] noncomputable def blocked (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
+    (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) : SystemState :=
   removeRunnableOnCore (storeReceiveBlock (receiveReturnSchedContext true Y tid) epId tid tailCode
     (SeLe4n.ReplyId.linkCode (some rid))) tid core
 
 /-- The receive leg's tail: the block and the arm's deschedule. -/
 @[inline] noncomputable def tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) : SystemState :=
   (arm.desched (blocked Y tid rid epId tailCode core)
     tid)
 
 /-- The tail as it is compiled: the context return read off the server's code. -/
 @[inline] def tailFast (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) : SystemState :=
   (arm.desched (removeRunnableOnCore
     (storeReceiveBlock (receiveReturnSchedContextFast true Y tid.word) epId tid tailCode
       rid.word) tid core) tid)
 
 theorem tailFast_eq (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) :
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) :
     arm.tailFast Y tid rid epId tailCode core = arm.tail Y tid rid epId tailCode core := by
   unfold tailFast tail blocked
   rw [receiveReturnSchedContextFast_eq]
@@ -1615,7 +1615,7 @@ set_option compiler.extract_closed false in
 /-- **The blocking reply-receive's writes, the caller holding no message**: the
 reply leg, the pop and the tail, in place. -/
 @[inline] def ready (arm : ReplyRecvArm) (st : SystemState) (c tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) : SystemState :=
+    (rid : SeLe4n.ReplyId) (scId : SeLe4n.SchedContextId) (home : CoreId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) : SystemState :=
   arm.tailFast (arm.pop (storeReplyLegReady st c rid) c tid scId home) tid rid epId tailCode core
 
 /-! ### What the arm's writes keep -/
@@ -1624,7 +1624,7 @@ reply leg, the pop and the tail, in place. -/
 theorem pop_msg (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (X : SystemState) (c tid : SeLe4n.ThreadId) :
+    (π : UInt32 → UInt32) (X : SystemState) (c tid : SeLe4n.ThreadId) :
     arm.pop (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c tid scId home =
       (arm.pop X c tid scId home).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   cases arm with
@@ -1650,7 +1650,7 @@ theorem ipcBufferReadsAgree_pop (arm : ReplyRecvArm)
 
 theorem desched_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (X : SystemState) (tid : SeLe4n.ThreadId) :
+    (π : UInt32 → UInt32) (X : SystemState) (tid : SeLe4n.ThreadId) :
     arm.desched (X.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid =
       (arm.desched X tid).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   cases arm <;> first | rfl | exact descheduleAtPlacement_msg _ _ _ _ _ _
@@ -1666,7 +1666,7 @@ theorem ipcBufferReadsAgree_desched (arm : ReplyRecvArm) (X : SystemState)
 
 /-- **The block commutes with the caller's held message.** -/
 theorem blocked_msg (r : SeLe4n.ThreadId) (msg : IpcMessage) (Y : SystemState)
-    (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (core : CoreId) (hR : r ≠ tid) :
     blocked (Y.mapTcbInPlace r (holdMessage msg)) tid rid epId tailCode core =
       (blocked Y tid rid epId tailCode core).mapTcbInPlace r (holdMessage msg) := by
@@ -1677,7 +1677,7 @@ theorem blocked_msg (r : SeLe4n.ThreadId) (msg : IpcMessage) (Y : SystemState)
 /-- **The tail commutes with the caller's held message.** -/
 theorem tail_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId) (msg : IpcMessage)
     (Y : SystemState) (tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
-    (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId)
+    (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId)
     (hR : r ≠ tid) :
     arm.tail (Y.mapTcbInPlace r (holdMessage msg)) tid rid epId tailCode core =
       (arm.tail Y tid rid epId tailCode core).mapTcbInPlace r (holdMessage msg) := by
@@ -1687,7 +1687,7 @@ theorem tail_msg (arm : ReplyRecvArm) (r : SeLe4n.ThreadId) (msg : IpcMessage)
     desched_msg]
 
 theorem ipcBufferReadsAgree_tail (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) :
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) :
     ipcBufferReadsAgree (arm.tail Y tid rid epId tailCode core) Y := by
   exact (ipcBufferReadsAgree.refl _
       ).trans
@@ -1829,7 +1829,7 @@ written into the caller's saved registers.  The caller has just been made
 ready, so the write's fallback leaves the state as it is. -/
 @[noinline] def performReplyRecvArmDelivered (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (core : CoreId) : SystemState :=
   let X := arm.ready st c tid rid scId home epId tailCode core
@@ -1841,7 +1841,7 @@ reply leg, pop and tail. -/
 theorem ReplyRecvArm.tail_pop_leg (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (epId : SeLe4n.ObjId)
-    (tailCode : UInt64) (core : CoreId) (hNe : tid ≠ c) :
+    (tailCode : UInt32) (core : CoreId) (hNe : tid ≠ c) :
     arm.tail (arm.pop (storeReplyLeg st c rid msg) c tid scId home) tid rid epId tailCode core =
       (arm.ready st c tid rid scId home epId tailCode core).mapTcbInPlace c (holdMessage msg) := by
   rw [storeReplyLeg_eq_hold st c rid msg, arm.pop_msg (scId := scId) (home := home) c id (fun _ => some msg) id _ c tid,
@@ -1854,7 +1854,7 @@ theorem ReplyRecvArm.tail_pop_leg (arm : ReplyRecvArm)
 theorem ReplyRecvArm.ready_blocked (arm : ReplyRecvArm)
     {scId : SeLe4n.SchedContextId} {home : CoreId} (st : SystemState)
     (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (msg : IpcMessage) (epId : SeLe4n.ObjId)
-    (tailCode : UInt64) (core : CoreId) (hNe : tid ≠ c) {x : TCB}
+    (tailCode : UInt32) (core : CoreId) (hNe : tid ≠ c) {x : TCB}
     (hX : (ReplyRecvArm.blocked (arm.pop (storeReplyLeg st c rid msg) c tid scId home) tid rid epId tailCode
       core).getTcb? tid = some x) :
     ∃ x', (arm.ready st c tid rid scId home epId tailCode core).getTcb? tid = some x' ∧
@@ -2005,7 +2005,7 @@ theorem ipcStateCarried_of_linkRewrite {X X' : SystemState}
 endpoint, ring links, the server's own record and a reply's stasher. -/
 theorem ipcStateHolds_blocked {Y : SystemState} {c tid : SeLe4n.ThreadId}
     {P : ThreadIpcState → Prop} (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId)
-    (tailCode : UInt64) (core : CoreId) (hNe : c ≠ tid) (h : ipcStateHolds Y c P) :
+    (tailCode : UInt32) (core : CoreId) (hNe : c ≠ tid) (h : ipcStateHolds Y c P) :
     ipcStateHolds (ReplyRecvArm.blocked Y tid rid epId tailCode core) c P := by
   have h1 := ipcStateHolds_receiveReturnSchedContext true hNe h
   unfold ReplyRecvArm.blocked storeReceiveBlock storeEndpointEnqueue
@@ -2019,7 +2019,7 @@ theorem ipcStateHolds_blocked {Y : SystemState} {c tid : SeLe4n.ThreadId}
   have h4 := ipcStateHolds.updateTcb_ne
     (fun t => (TCB.setIpcState { t with pendingMessage := none } (.blockedOnReceive epId)))
     (fun e => hNe e.symm) h3
-  have hSt : ∀ (S : SystemState) (code : UInt64), ipcStateHolds S c P →
+  have hSt : ∀ (S : SystemState) (code : UInt32), ipcStateHolds S c P →
       ipcStateHolds (storeReplyStasher S code tid) c P := fun S code hS => by
     unfold storeReplyStasher
     split
@@ -2035,7 +2035,7 @@ theorem ipcStateHolds_blocked {Y : SystemState} {c tid : SeLe4n.ThreadId}
 /-- **The receive leg's tail keeps another thread's IPC state.** -/
 theorem ReplyRecvArm.ipcStateHolds_tail (arm : ReplyRecvArm) {Y : SystemState}
     {c tid : SeLe4n.ThreadId} {P : ThreadIpcState → Prop} (rid : SeLe4n.ReplyId)
-    (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId) (hNe : c ≠ tid)
+    (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId) (hNe : c ≠ tid)
     (h : ipcStateHolds Y c P) :
     ipcStateHolds (arm.tail Y tid rid epId tailCode core) c P :=
   ipcStateHolds.of_carried (arm.desched_ipcStateCarried _ tid)
@@ -2047,7 +2047,7 @@ leaves, staging the caller holding the long message read in `Z` and then the
 server is the long frame on the arm's tail, its overflow words read in that
 state, which reads every buffer as `Z` does (`hW`). -/
 theorem ReplyRecvArm.tail_stagedLong (arm : ReplyRecvArm) (Y Z : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (core : CoreId) (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge)
     (capInfo : Nat) (hNe : tid ≠ c) (hLen : 5 ≤ len)
     (hRc : ipcStateHolds Y c (· = .ready))
@@ -2081,7 +2081,7 @@ theorem ReplyRecvArm.tail_stagedLong (arm : ReplyRecvArm) (Y Z : SystemState)
 delivered over every arm**: the arm's writes in place, then the long frame. -/
 @[noinline] def performReplyRecvArmDeliveredLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (core : CoreId) :
     SystemState :=
   deliverLongReplyRecvCapsFrame 0 (arm.ready st c tid rid scId home epId tailCode core) c rf len tid badge
@@ -2149,7 +2149,7 @@ reply's writes with no message, the arm's pop, then the fault answer
 `doReplyTransfer` (`handleFaultReply`) before `handleRecv` (WS-SX SX32). -/
 @[noinline] def performReplyRecvArmFaultAnswer (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (core : CoreId) (kind label : Nat) (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat) :
     SystemState :=
@@ -2161,7 +2161,7 @@ reply's writes with no message, the arm's pop, then the fault answer
 leaves, as the arm's guard reads it, stays blocked through the arm's
 deschedule. -/
 theorem ReplyRecvArm.tail_blocked (arm : ReplyRecvArm) (Y : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64) (core : CoreId)
+    (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32) (core : CoreId)
     {x : TCB}
     (hX : (ReplyRecvArm.blocked Y tid rid epId tailCode core).getTcb? tid = some x) :
     ∃ x', (arm.tail Y tid rid epId tailCode core).getTcb? tid = some x' ∧ x'.ipcState = x.ipcState := by
@@ -2257,7 +2257,7 @@ replier's buffer (`performFaultAnswerLong`) on the state the answer runs on,
 before the receive's tail. -/
 @[noinline] def performReplyRecvArmFaultAnswerLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (core : CoreId) (kind label : Nat) (ip sp lr x0 x1 x2 x3 x4 x5 x6 x7 : UInt64)
     (rf : SeLe4n.RegisterFile) (len : Nat) : SystemState :=
   arm.tailFast (performFaultAnswerLong (arm.pop (storeFaultReplyLeg st c rid) c tid scId home) c kind
@@ -2595,7 +2595,7 @@ the arm's tail, then the caller's frame with the transfer's report.  The held
 arm's capability answer is in place here for the first time. -/
 @[noinline] def performReplyRecvArmCapsDelivered (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
     (badge : Option SeLe4n.Badge) (core : CoreId)
     (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
@@ -2701,7 +2701,7 @@ theorem replyRecvOnCore_arm_capsDelivered (arm : ReplyRecvArm)
 over every arm**: as `performReplyRecvArmCapsDelivered`, with the long frame. -/
 @[noinline] def performReplyRecvArmCapsDeliveredLong (arm : ReplyRecvArm)
     (scId : SeLe4n.SchedContextId) (home : CoreId) (st : SystemState)
-    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt64)
+    (c tid : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (epId : SeLe4n.ObjId) (tailCode : UInt32)
     (rf : SeLe4n.RegisterFile) (len : Nat) (badge : Option SeLe4n.Badge) (core : CoreId)
     (svf : SeLe4n.ObjId) (svr : AccessRightSet) (sb : SeLe4n.VAddr)
     (srn : SeLe4n.ObjId) (srg : UInt64) (srz : UInt8) (count : Nat)

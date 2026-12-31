@@ -199,7 +199,7 @@ theorem of_agreeOffReleaseLinks {s s' : SystemState}
 codes.** -/
 theorem returnDonationToCancelledCaller (s : SystemState) (w : SeLe4n.ThreadId) (t : TCB)
     (hInv : s.objects.invExt)
-    (hg : ∀ (u : TCB) (c o : UInt64), g { u with scBindingScCode := c, scBindingOwnerCode := o } = g u) :
+    (hg : ∀ (u : TCB) (c o : UInt32), g { u with scBindingScCode := c, scBindingOwnerCode := o } = g u) :
     tcbProjKept g (Lifecycle.Suspend.returnDonationToCancelledCaller s w t) s :=
   Lifecycle.Suspend.returnDonationToCancelledCaller_elimFrame (P := fun x => tcbProjKept g x s)
     hInv (refl _) fun _ hF => of_fwd_bwd
@@ -283,8 +283,8 @@ theorem runRemoveOnCore (s : SystemState) (c : CoreId) (w y : SeLe4n.ThreadId)
       unfold SystemState.runUnlinkLinks at ht'
       rw [SystemState.mapTcbInPlace_getTcb?_self] at ht'
       cases hm : (((s.updateTcbAtCode (s.runLinkOn c y).prev
-          (fun z => { z with waitNextWord := ((s.runLinkOn c y).next).toUInt32 })).updateTcbAtCode
-          (s.runLinkOn c y).next (fun z => { z with waitPrevWord := ((s.runLinkOn c y).prev).toUInt32 })).getTcb? y) with
+          (fun z => { z with waitNextWord := (s.runLinkOn c y).next })).updateTcbAtCode
+          (s.runLinkOn c y).next (fun z => { z with waitPrevWord := (s.runLinkOn c y).prev })).getTcb? y) with
       | none => rw [hm] at ht'; cases ht'
       | some tm =>
         rw [hm] at ht'
@@ -477,26 +477,26 @@ theorem finaliseThreadUnbindNotification_self {s : SystemState} {x : SeLe4n.Thre
 
 /-- **A thread's bound-notification code and id**, the two fields no step of the
 finalisation after the notification unbind writes. -/
-noncomputable def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : UInt64 × SeLe4n.ThreadId := (t.boundNotificationCode, t.tid)
+noncomputable def _root_.SeLe4n.Model.TCB.bindKey (t : TCB) : UInt32 × SeLe4n.ThreadId := (t.boundNotificationCode, t.tid)
 
 /-- **What the finalisation's cancel leaves of a thread**, compared: its IPC
 state tag (a ready thread's object word is unread, as seL4 leaves it), its
 bound-notification code and its id.  Its ring links need no place here: a
 ready thread holds none (`readyThread_unlinked`). -/
-noncomputable def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : UInt64 × UInt64 × SeLe4n.ThreadId :=
+noncomputable def _root_.SeLe4n.Model.TCB.cancelKey (t : TCB) : UInt64 × UInt32 × SeLe4n.ThreadId :=
   (t.ipcStateCode, t.boundNotificationCode, t.tid)
 
 /-- **The key of a thread the cancel has quieted**: ready, with the
 bound-notification code and id `b` names. -/
-noncomputable def _root_.SeLe4n.Model.TCB.quietKey (b : UInt64 × SeLe4n.ThreadId) :
-    UInt64 × UInt64 × SeLe4n.ThreadId :=
+noncomputable def _root_.SeLe4n.Model.TCB.quietKey (b : UInt32 × SeLe4n.ThreadId) :
+    UInt64 × UInt32 × SeLe4n.ThreadId :=
   (0, b.1, b.2)
 
 /-- **The notification cancel, split at its last write**: the notification, the
 waiter's links and its neighbours' links (which keep every thread's
 bound-notification code and id), then the waiter restored. -/
 theorem storeNotificationBlockedCancelled_split (s : SystemState) (n : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (h : UInt64) (hInv : s.objects.invExt) :
+    (t : SeLe4n.ThreadId) (h : UInt32) (hInv : s.objects.invExt) :
     ∃ Y : SystemState, Y.objects.invExt ∧ tcbProjKept TCB.bindKey Y s ∧
       storeNotificationBlockedCancelled s n t h =
         Lifecycle.Suspend.restoreToReadyCancelled Y t := by

@@ -40,7 +40,7 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) :
   of_linkRewrite (WaitRing.LinkRewrite.removeLinks _ _ _)
 
 /-- The waiter's link-in rewrites ring links alone. -/
-theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64) :
+theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt32) :
     EndpointQueueLabelsKept st (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
   of_linkRewrite (WaitRing.LinkRewrite.insertLinks _ _ _ _)
 

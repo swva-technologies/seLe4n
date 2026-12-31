@@ -47,7 +47,7 @@ theorem slotLinkAt_of_none {st : SystemState} {r : SlotRef} (h : st.objects[r.cn
 
 /-- The object word of link `f` of slot `(o, s)` (0 when it has no target). -/
 @[inline] def slotLinkNodeWord (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) : UInt64 :=
+    (f : LinkField) : UInt32 :=
   match st.getObject? o with
   | some ob => ob.linkNodeWord s f
   | none => 0
@@ -414,14 +414,14 @@ theorem slotInObject_of_cnode {st : SystemState} {r : SlotRef} {cn : CNode}
 holding the slot (a CNode, a thread) is rewritten in its object-table slot and
 nothing else in the state changes.  The identity when `o` holds neither. -/
 @[inline] def setSlotLinkWords (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) (c w : UInt64) : SystemState :=
+    (f : LinkField) (c : UInt32) (w : UInt64) : SystemState :=
   match st.getObject? o with
   | some (.cnode _) => st.modifyObject o (·.setLinkWords s f c w)
   | some (.tcb _) => st.modifyObject o (·.setLinkWords s f c w)
   | _ => st
 
 theorem setSlotLinkWords_of_object {st : SystemState} {o : SeLe4n.ObjId} {ob : KernelObject}
-    (h : st.objects[o]? = some ob) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (h : st.objects[o]? = some ob) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     st.setSlotLinkWords o s f c w =
       { st with objects := st.objects.insert o (ob.setLinkWords s f c w) } ∨
     (ob.holdsSlots = false ∧ st.setSlotLinkWords o s f c w = st) := by
@@ -433,7 +433,7 @@ theorem setSlotLinkWords_of_object {st : SystemState} {o : SeLe4n.ObjId} {ob : K
   all_goals exact .inr ⟨rfl, rfl⟩
 
 theorem setSlotLinkWords_of_cnode {st : SystemState} {o : SeLe4n.ObjId} {cn : CNode}
-    (h : st.objects[o]? = some (.cnode cn)) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (h : st.objects[o]? = some (.cnode cn)) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     st.setSlotLinkWords o s f c w =
       { st with objects := st.objects.insert o (.cnode (cn.setLinkWords s f c w)) } := by
   rcases setSlotLinkWords_of_object h s f c w with e | ⟨e, _⟩
@@ -441,7 +441,7 @@ theorem setSlotLinkWords_of_cnode {st : SystemState} {o : SeLe4n.ObjId} {cn : CN
   · cases e
 
 theorem setSlotLinkWords_of_tcb {st : SystemState} {o : SeLe4n.ObjId} {t : TCB}
-    (h : st.objects[o]? = some (.tcb t)) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (h : st.objects[o]? = some (.tcb t)) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     st.setSlotLinkWords o s f c w =
       { st with objects := st.objects.insert o (.tcb (t.setSpaceLinkWords s f c w)) } := by
   rcases setSlotLinkWords_of_object h s f c w with e | ⟨e, _⟩
@@ -449,14 +449,14 @@ theorem setSlotLinkWords_of_tcb {st : SystemState} {o : SeLe4n.ObjId} {t : TCB}
   · cases e
 
 @[simp] theorem setSlotLinkWords_cdt (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) (c w : UInt64) : (st.setSlotLinkWords o s f c w).cdt = st.cdt := by
+    (f : LinkField) (c : UInt32) (w : UInt64) : (st.setSlotLinkWords o s f c w).cdt = st.cdt := by
   unfold setSlotLinkWords getObject? modifyObject
   split <;> rfl
 
 /-- The identity at a key holding no slot-holding object. -/
 theorem setSlotLinkWords_of_not_slots {st : SystemState} {o : SeLe4n.ObjId}
     (h : ∀ ob, st.objects[o]? = some ob → ob.holdsSlots = false) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : UInt64) : st.setSlotLinkWords o s f c w = st := by
+    (c : UInt32) (w : UInt64) : st.setSlotLinkWords o s f c w = st := by
   unfold setSlotLinkWords getObject?
   split
   · next cn hc => exact absurd (h _ hc) (by simp [KernelObject.holdsSlots])
@@ -465,7 +465,7 @@ theorem setSlotLinkWords_of_not_slots {st : SystemState} {o : SeLe4n.ObjId}
 
 theorem setSlotLinkWords_of_not_cnode {st : SystemState} {o : SeLe4n.ObjId}
     (h : ∀ cn, st.objects[o]? ≠ some (.cnode cn)) (ht : ∀ t, st.objects[o]? ≠ some (.tcb t))
-    (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     st.setSlotLinkWords o s f c w = st :=
   setSlotLinkWords_of_not_slots (fun ob hob => by
     cases ob
@@ -475,7 +475,7 @@ theorem setSlotLinkWords_of_not_cnode {st : SystemState} {o : SeLe4n.ObjId}
 
 theorem setSlotLinkWords_objects {st : SystemState} (hInv : st.objects.invExt)
     {o : SeLe4n.ObjId} {ob : KernelObject} (h : st.objects[o]? = some ob)
-    (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) (x : SeLe4n.ObjId) :
+    (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) (x : SeLe4n.ObjId) :
     (st.setSlotLinkWords o s f c w).objects[x]? =
       if x = o then some (ob.setLinkWords s f c w) else st.objects[x]? := by
   rcases setSlotLinkWords_of_object h s f c w with e | ⟨hn, e⟩
@@ -490,7 +490,7 @@ theorem setSlotLinkWords_objects {st : SystemState} (hInv : st.objects.invExt)
     · rfl
 
 theorem setSlotLinkWords_invExt {st : SystemState} (hInv : st.objects.invExt)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords o s f c w).objects.invExt := by
   cases hob : st.objects[o]? with
   | none =>
@@ -501,7 +501,7 @@ theorem setSlotLinkWords_invExt {st : SystemState} (hInv : st.objects.invExt)
     · rw [e]; exact hInv
 
 theorem setSlotLinkWords_linksOnlyWrite {st : SystemState} (hInv : st.objects.invExt)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     linksOnlyWrite st (st.setSlotLinkWords o s f c w) := by
   cases hob : st.objects[o]? with
   | none =>
@@ -524,7 +524,7 @@ theorem setSlotLinkWords_linksOnlyWrite {st : SystemState} (hInv : st.objects.in
 /-- **A link write acts on the link view as `LinkView.set`**, for a slot of a
 live object. -/
 theorem slotLinkAt_setSlotLinkWords {st : SystemState} (hInv : st.objects.invExt)
-    {o : SeLe4n.ObjId} {s : SeLe4n.Slot} (h : st.slotInObject ⟨o, s⟩) (f : LinkField) (c w : UInt64) :
+    {o : SeLe4n.ObjId} {s : SeLe4n.Slot} (h : st.slotInObject ⟨o, s⟩) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords o s f c w).slotLinkAt = st.slotLinkAt.set ⟨o, s⟩ f (decodeLink c w) := by
   obtain ⟨ob, hob, hs⟩ := h
   funext r f'
@@ -545,7 +545,7 @@ theorem slotLinkAt_setSlotLinkWords {st : SystemState} (hInv : st.objects.invExt
 
 /-- A link write keeps every slot a slot of a live object, or not. -/
 theorem slotInObject_setSlotLinkWords {st : SystemState} (hInv : st.objects.invExt)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) (r : SlotRef) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) (r : SlotRef) :
     (st.setSlotLinkWords o s f c w).slotInObject r ↔ st.slotInObject r := by
   cases hob : st.objects[o]? with
   | none => rw [setSlotLinkWords_of_not_slots (fun ob h => by rw [hob] at h; cases h)]
@@ -560,7 +560,7 @@ theorem slotInObject_setSlotLinkWords {st : SystemState} (hInv : st.objects.invE
     · simp only [ite_eq_right hr]
 
 theorem slotLinkAt_setSlotLinkWords_ref {st : SystemState} (hInv : st.objects.invExt)
-    {r : SlotRef} (h : st.slotInObject r) (f : LinkField) (c w : UInt64) :
+    {r : SlotRef} (h : st.slotInObject r) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords r.cnode r.slot f c w).slotLinkAt = st.slotLinkAt.set r f (decodeLink c w) :=
   slotLinkAt_setSlotLinkWords hInv h f c w
 
@@ -577,7 +577,7 @@ theorem slotLinkAt_of_eq_zero {st : SystemState} {r : SlotRef} {f : LinkField}
 
 /-- One link write to a slot of a live CNode: what it keeps and what it sets. -/
 theorem setSlotLinkWords_step {st : SystemState} (hInv : st.objects.invExt) {o : SeLe4n.ObjId}
-    {s : SeLe4n.Slot} (h : st.slotInObject ⟨o, s⟩) (f : LinkField) (c w : UInt64) :
+    {s : SeLe4n.Slot} (h : st.slotInObject ⟨o, s⟩) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords o s f c w).objects.invExt ∧
       (∀ r, (st.setSlotLinkWords o s f c w).slotInObject r ↔ st.slotInObject r) ∧
       (st.setSlotLinkWords o s f c w).slotLinkAt = st.slotLinkAt.set ⟨o, s⟩ f (decodeLink c w) :=
@@ -585,16 +585,16 @@ theorem setSlotLinkWords_step {st : SystemState} (hInv : st.objects.invExt) {o :
     slotLinkAt_setSlotLinkWords hInv h f c w⟩
 
 /-- A nonzero node word decodes to the slot its words address. -/
-theorem decodeLink_of_ne_zero {c : UInt64} (w : UInt64) (h : c ≠ 0) :
+theorem decodeLink_of_ne_zero {c : UInt32} (w : UInt64) (h : c ≠ 0) :
     decodeLink c w = some ⟨SeLe4n.ObjId.mk c, SeLe4n.Slot.mk w⟩ := by
   unfold decodeLink; rw [ite_eq_right h]
 
-theorem decodeLink_of_eq_zero {c : UInt64} (w : UInt64) (h : c = 0) : decodeLink c w = none := by
+theorem decodeLink_of_eq_zero {c : UInt32} (w : UInt64) (h : c = 0) : decodeLink c w = none := by
   subst h; rfl
 
 /-- Two words hold the link to a slot of a nonzero id exactly when they are its
 words. -/
-theorem decodeLink_eq_some_iff {c w : UInt64} {n : SlotRef} (hn : n.cnode.word ≠ 0) :
+theorem decodeLink_eq_some_iff {c : UInt32} {w : UInt64} {n : SlotRef} (hn : n.cnode.word ≠ 0) :
     decodeLink c w = some n ↔ c = n.cnode.word ∧ w = n.slot.word := by
   constructor
   · intro h
@@ -615,19 +615,19 @@ theorem LinksWritten.refl {st : SystemState} (hInv : st.objects.invExt) :
 
 /-- One more link write. -/
 theorem LinksWritten.set {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
-    {r : SlotRef} (hr : st.slotInObject r) (f : LinkField) (c w : UInt64) :
+    {r : SlotRef} (hr : st.slotInObject r) (f : LinkField) (c : UInt32) (w : UInt64) :
     LinksWritten st (st'.setSlotLinkWords r.cnode r.slot f c w) (L.set r f (decodeLink c w)) := by
   obtain ⟨i, v, e⟩ := setSlotLinkWords_step h.invExt ((h.slots r).mpr hr) f c w
   exact ⟨i, fun q => (v q).trans (h.slots q), by rw [e, h.links]⟩
 
 /-- Write link `f` of the slot the words `(c, s)` name, if they name one. -/
-@[inline] def linkSetAt (st : SystemState) (c s : UInt64) (f : LinkField) (vc vs : UInt64) :
+@[inline] def linkSetAt (st : SystemState) (c : UInt32) (s : UInt64) (f : LinkField) (vc : UInt32) (vs : UInt64) :
     SystemState :=
   if c = 0 then st else st.setSlotLinkWords (SeLe4n.ObjId.mk c) (SeLe4n.Slot.mk s) f vc vs
 
 theorem LinksWritten.setAt {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
-    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
-    (hAll : ∀ x, P = some x → st.slotInObject x) (f : LinkField) {vc vs : UInt64}
+    {c : UInt32} {s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (f : LinkField) {vc : UInt32} {vs : UInt64}
     {v : Option SlotRef} (hv : decodeLink vc vs = v) :
     LinksWritten st (st'.linkSetAt c s f vc vs)
       (match (generalizing := false) P with
@@ -642,17 +642,17 @@ theorem LinksWritten.setAt {st st' : SystemState} {L : LinkView} (h : LinksWritt
 
 /-- **Whether the slot of words `(c, s)` is a first child**, `(pc, ps)` its
 previous link's words: the state form of `LinkView.isFirst`. -/
-def linkIsFirst (st : SystemState) (c s pc ps : UInt64) : Bool :=
+def linkIsFirst (st : SystemState) (c : UInt32) (s : UInt64) (pc : UInt32) (ps : UInt64) : Bool :=
   pc != 0 && st.slotLinkNodeWord (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .firstChild == c &&
     st.slotLinkSlotWord (SeLe4n.ObjId.mk pc) (SeLe4n.Slot.mk ps) .firstChild == s
 
 /-- **Whether the slot of words `(c, s)` is a last child**, `(nc, ns)` its next
 link's words: the state form of `LinkView.isLast`. -/
-def linkIsLast (st : SystemState) (c s nc ns : UInt64) : Bool :=
+def linkIsLast (st : SystemState) (c : UInt32) (s : UInt64) (nc : UInt32) (ns : UInt64) : Bool :=
   nc != 0 && st.slotLinkNodeWord (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .lastChild == c &&
     st.slotLinkSlotWord (SeLe4n.ObjId.mk nc) (SeLe4n.Slot.mk ns) .lastChild == s
 
-theorem linkIsFirst_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {pc ps : UInt64}
+theorem linkIsFirst_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {pc : UInt32} {ps : UInt64}
     (hp : decodeLink pc ps = st.slotLinkAt n .prev) :
     st.linkIsFirst n.cnode.word n.slot.word pc ps = st.slotLinkAt.isFirst n := by
   unfold linkIsFirst LinkView.isFirst
@@ -664,7 +664,7 @@ theorem linkIsFirst_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0
     have hb : (pc != 0) = true := bne_iff_ne.mpr hc
     simp only [hb, Bool.true_and, Bool.decide_and]; rfl
 
-theorem linkIsLast_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {nc ns : UInt64}
+theorem linkIsLast_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0) {nc : UInt32} {ns : UInt64}
     (hx : decodeLink nc ns = st.slotLinkAt n .next) :
     st.linkIsLast n.cnode.word n.slot.word nc ns = st.slotLinkAt.isLast n := by
   unfold linkIsLast LinkView.isLast
@@ -679,20 +679,20 @@ theorem linkIsLast_eq {st : SystemState} {n : SlotRef} (hn : n.cnode.word ≠ 0)
 /-- The link that leads to a slot from the one before it, `(pc, ps)` the words of
 its previous link and `first` whether that names its parent, takes `(vc, vs)`: the
 state form of `LinkView.setBefore`. -/
-def linkSetBefore (st : SystemState) (pc ps : UInt64) (first : Bool) (vc vs : UInt64) :
+def linkSetBefore (st : SystemState) (pc : UInt32) (ps : UInt64) (first : Bool) (vc : UInt32) (vs : UInt64) :
     SystemState :=
   if first then st.linkSetAt pc ps .firstChild vc vs else st.linkSetAt pc ps .next vc vs
 
 /-- The link that leads to a slot from the one after it, `(nc, ns)` the words of
 its next link and `last` whether that names its parent, takes `(vc, vs)`: the
 state form of `LinkView.setAfter`. -/
-def linkSetAfter (st : SystemState) (nc ns : UInt64) (last : Bool) (vc vs : UInt64) :
+def linkSetAfter (st : SystemState) (nc : UInt32) (ns : UInt64) (last : Bool) (vc : UInt32) (vs : UInt64) :
     SystemState :=
   if last then st.linkSetAt nc ns .lastChild vc vs else st.linkSetAt nc ns .prev vc vs
 
 theorem LinksWritten.setBefore {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
-    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
-    (hAll : ∀ x, P = some x → st.slotInObject x) (first : Bool) {vc vs : UInt64}
+    {c : UInt32} {s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (first : Bool) {vc : UInt32} {vs : UInt64}
     {v : Option SlotRef} (hv : decodeLink vc vs = v) :
     LinksWritten st (st'.linkSetBefore c s first vc vs) (L.setBefore P first v) := by
   subst hv
@@ -702,8 +702,8 @@ theorem LinksWritten.setBefore {st st' : SystemState} {L : LinkView} (h : LinksW
   · have := h.setAt hP hAll .firstChild (vc := vc) (vs := vs) rfl; cases P <;> exact this
 
 theorem LinksWritten.setAfter {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
-    {c s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
-    (hAll : ∀ x, P = some x → st.slotInObject x) (last : Bool) {vc vs : UInt64}
+    {c : UInt32} {s : UInt64} {P : Option SlotRef} (hP : decodeLink c s = P)
+    (hAll : ∀ x, P = some x → st.slotInObject x) (last : Bool) {vc : UInt32} {vs : UInt64}
     {v : Option SlotRef} (hv : decodeLink vc vs = v) :
     LinksWritten st (st'.linkSetAfter c s last vc vs) (L.setAfter P last v) := by
   subst hv
@@ -714,12 +714,12 @@ theorem LinksWritten.setAfter {st st' : SystemState} {L : LinkView} (h : LinksWr
 
 /-- The four links of a slot written: the state form of `LinkView.setAll`. -/
 def linkSetAll (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (lc ls fc fs nc ns pc ps : UInt64) : SystemState :=
+    (lc : UInt32) (ls : UInt64) (fc : UInt32) (fs : UInt64) (nc : UInt32) (ns : UInt64) (pc : UInt32) (ps : UInt64) : SystemState :=
   (((st.setSlotLinkWords o s .lastChild lc ls).setSlotLinkWords o s .firstChild fc fs
     ).setSlotLinkWords o s .next nc ns).setSlotLinkWords o s .prev pc ps
 
 theorem LinksWritten.setAll {st st' : SystemState} {L : LinkView} (h : LinksWritten st st' L)
-    {r : SlotRef} (hr : st.slotInObject r) {lc ls fc fs nc ns pc ps : UInt64}
+    {r : SlotRef} (hr : st.slotInObject r) {lc : UInt32} {ls : UInt64} {fc : UInt32} {fs : UInt64} {nc : UInt32} {ns : UInt64} {pc : UInt32} {ps : UInt64}
     {P : LinkField → Option SlotRef} (hl : decodeLink lc ls = P .lastChild)
     (hf : decodeLink fc fs = P .firstChild) (hn : decodeLink nc ns = P .next)
     (hp : decodeLink pc ps = P .prev) :
@@ -730,14 +730,14 @@ theorem LinksWritten.setAll {st st' : SystemState} {L : LinkView} (h : LinksWrit
 
 /-- **The four links that lead to a slot** whose own links' words are given name
 the slot `(vc, vs)` instead: the state form of `LinkView.renameLinksTo`. -/
-def linkRenameLinksTo (st : SystemState) (lc ls fc fs nc ns pc ps : UInt64) (first last : Bool)
-    (vc vs : UInt64) : SystemState :=
+def linkRenameLinksTo (st : SystemState) (lc : UInt32) (ls : UInt64) (fc : UInt32) (fs : UInt64) (nc : UInt32) (ns : UInt64) (pc : UInt32) (ps : UInt64) (first last : Bool)
+    (vc : UInt32) (vs : UInt64) : SystemState :=
   (((st.linkSetAt fc fs .prev vc vs).linkSetAt lc ls .next vc vs).linkSetBefore pc ps first vc vs
     ).linkSetAfter nc ns last vc vs
 
 theorem LinksWritten.renameLinksTo {st st' : SystemState} {L : LinkView}
-    (h : LinksWritten st st' L) {lc ls fc fs nc ns pc ps : UInt64} (first last : Bool)
-    {vc vs : UInt64} {P : LinkField → Option SlotRef} {v : SlotRef}
+    (h : LinksWritten st st' L) {lc : UInt32} {ls : UInt64} {fc : UInt32} {fs : UInt64} {nc : UInt32} {ns : UInt64} {pc : UInt32} {ps : UInt64} (first last : Bool)
+    {vc : UInt32} {vs : UInt64} {P : LinkField → Option SlotRef} {v : SlotRef}
     (hl : decodeLink lc ls = P .lastChild) (hf : decodeLink fc fs = P .firstChild)
     (hn : decodeLink nc ns = P .next) (hp : decodeLink pc ps = P .prev)
     (hv : decodeLink vc vs = some v) (hAll : ∀ f x, P f = some x → st.slotInObject x) :
@@ -821,7 +821,7 @@ def linkSpliceNode (st : SystemState) (nCNode : SeLe4n.ObjId) (nSlot : SeLe4n.Sl
   st4.linkSetAll nCNode nSlot 0 0 0 0 0 0 0 0
 
 /-- The words of a slot's child, or else of the slot beside it. -/
-private theorem decodeLink_orElse {fc fs nc ns : UInt64} {only : Bool} {F X : Option SlotRef}
+private theorem decodeLink_orElse {fc : UInt32} {fs : UInt64} {nc : UInt32} {ns : UInt64} {only : Bool} {F X : Option SlotRef}
     (hF : decodeLink fc fs = F) (hX : decodeLink nc ns = X) :
     decodeLink (if fc = 0 then (if only then 0 else nc) else fc) (if fc = 0 then ns else fs) =
       F.or (if only then none else X) := by
@@ -1091,7 +1091,7 @@ state so reached (`linkReach.closed`), so a consumer frames a writer once, at
 inductive linkReach : SystemState → SystemState → Prop
   | refl (st : SystemState) : linkReach st st
   | step {st₀ st : SystemState} (h : linkReach st₀ st) (o : SeLe4n.ObjId)
-      (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+      (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
       linkReach st₀ (st.setSlotLinkWords o s f c w)
 
 theorem linkReach.trans {st₀ st₁ st₂ : SystemState} (h₁ : linkReach st₀ st₁)
@@ -1117,14 +1117,14 @@ theorem linkReach.cdt {st₀ st : SystemState} (h : linkReach st₀ st) : st.cdt
   | step _ o s f c w ih => rw [setSlotLinkWords_cdt]; exact ih
 
 theorem setSlotLinkWords_fields (st : SystemState) (o : SeLe4n.ObjId) (s : SeLe4n.Slot)
-    (f : LinkField) (c w : UInt64) :
+    (f : LinkField) (c : UInt32) (w : UInt64) :
     st.setSlotLinkWords o s f c w = { st with objects := (st.setSlotLinkWords o s f c w).objects } := by
   unfold setSlotLinkWords getObject? modifyObject
   split <;> rfl
 
 /-- A link write commutes with replacing the tree: it reads and writes objects alone. -/
 theorem setSlotLinkWords_with_cdt (st : SystemState) (cdt : CapDerivationTree) (o : SeLe4n.ObjId)
-    (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     ({ st with cdt := cdt } : SystemState).setSlotLinkWords o s f c w =
       { st.setSlotLinkWords o s f c w with cdt := cdt } := by
   unfold setSlotLinkWords getObject? modifyObject
@@ -1199,7 +1199,7 @@ theorem linkReach.asidPoolView {st₀ st : SystemState} (hR : linkReach st₀ st
 /-- A link write keeps the object store's `invExtK`: it inserts at a key the
 store holds, or writes nothing. -/
 theorem setSlotLinkWords_invExtK {st : SystemState} (hK : st.objects.invExtK)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords o s f c w).objects.invExtK := by
   cases h : st.objects[o]? with
   | none =>
@@ -1277,27 +1277,27 @@ theorem linkReach.bookkeepingAgrees {p : SeLe4n.ObjId → Prop} {st₀ st : Syst
     ⟨by rw [h.fields], by rw [h.fields]⟩
 
 /-- A link write at the slot two words name, if they name one. -/
-theorem linkReach.setAt {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
-    (f : LinkField) (vc vs : UInt64) : linkReach st₀ (st.linkSetAt c s f vc vs) := by
+theorem linkReach.setAt {st₀ st : SystemState} (h : linkReach st₀ st) (c : UInt32) (s : UInt64)
+    (f : LinkField) (vc : UInt32) (vs : UInt64) : linkReach st₀ (st.linkSetAt c s f vc vs) := by
   unfold linkSetAt; split
   · exact h
   · exact h.step _ _ _ _ _
 
-theorem linkReach.setBefore {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
-    (first : Bool) (vc vs : UInt64) : linkReach st₀ (st.linkSetBefore c s first vc vs) := by
+theorem linkReach.setBefore {st₀ st : SystemState} (h : linkReach st₀ st) (c : UInt32) (s : UInt64)
+    (first : Bool) (vc : UInt32) (vs : UInt64) : linkReach st₀ (st.linkSetBefore c s first vc vs) := by
   unfold linkSetBefore; split <;> exact h.setAt _ _ _ _ _
 
-theorem linkReach.setAfter {st₀ st : SystemState} (h : linkReach st₀ st) (c s : UInt64)
-    (last : Bool) (vc vs : UInt64) : linkReach st₀ (st.linkSetAfter c s last vc vs) := by
+theorem linkReach.setAfter {st₀ st : SystemState} (h : linkReach st₀ st) (c : UInt32) (s : UInt64)
+    (last : Bool) (vc : UInt32) (vs : UInt64) : linkReach st₀ (st.linkSetAfter c s last vc vs) := by
   unfold linkSetAfter; split <;> exact h.setAt _ _ _ _ _
 
 theorem linkReach.setAll {st₀ st : SystemState} (h : linkReach st₀ st) (o : SeLe4n.ObjId)
-    (s : SeLe4n.Slot) (lc ls fc fs nc ns pc ps : UInt64) :
+    (s : SeLe4n.Slot) (lc : UInt32) (ls : UInt64) (fc : UInt32) (fs : UInt64) (nc : UInt32) (ns : UInt64) (pc : UInt32) (ps : UInt64) :
     linkReach st₀ (st.linkSetAll o s lc ls fc fs nc ns pc ps) :=
   (((h.step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _).step _ _ _ _ _
 
 theorem linkReach.renameLinksTo {st₀ st : SystemState} (h : linkReach st₀ st)
-    (lc ls fc fs nc ns pc ps : UInt64) (first last : Bool) (vc vs : UInt64) :
+    (lc : UInt32) (ls : UInt64) (fc : UInt32) (fs : UInt64) (nc : UInt32) (ns : UInt64) (pc : UInt32) (ps : UInt64) (first last : Bool) (vc : UInt32) (vs : UInt64) :
     linkReach st₀ (st.linkRenameLinksTo lc ls fc fs nc ns pc ps first last vc vs) :=
   (((h.setAt _ _ _ _ _).setAt _ _ _ _ _).setBefore _ _ _ _ _).setAfter _ _ _ _ _
 
@@ -1347,7 +1347,7 @@ the proofs alone read (`CapDerivationTree.carves`).  `macro_inline`, so `named`
 reaches the compiler inside the record and is erased with it: evaluated as an
 argument it would read the state from before the delete, and hold it across the
 delete's writes. -/
-@[macro_inline] def loseCarve (st : SystemState) (named : UInt64) : SystemState :=
+@[macro_inline] def loseCarve (st : SystemState) (named : UInt32) : SystemState :=
   st.modifyCdt (·.withCarves (·.lose (· = ⟨named⟩)))
 
 /-- **Object `x` leaves the carve records** (`CarveRecords.retire`), which the
@@ -1786,11 +1786,11 @@ theorem slotLinkWords_zero_of_not_slotInObject {st : SystemState} {o : SeLe4n.Ob
         have hs' : 5 ≤ s.toNat := Nat.le_of_not_lt hs
         rw [t.spaceLinks.2]; unfold CNode.linkBase slotLinkWords; omega
       | _ => exact Nat.zero_le _
-    exact ⟨WordArray.get_of_size_le _ hb, WordArray.get_of_size_le _ (by omega)⟩
+    exact ⟨by rw [WordArray.get_of_size_le _ hb]; rfl, WordArray.get_of_size_le _ (by omega)⟩
   · exact ⟨rfl, rfl⟩
 
 theorem slotLinkAt_setSlotLinkWords_of_not {st : SystemState} (hInv : st.objects.invExt)
-    {o : SeLe4n.ObjId} {s : SeLe4n.Slot} (h : ¬ st.slotInObject ⟨o, s⟩) (f : LinkField) (c w : UInt64) :
+    {o : SeLe4n.ObjId} {s : SeLe4n.Slot} (h : ¬ st.slotInObject ⟨o, s⟩) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords o s f c w).slotLinkAt = st.slotLinkAt := by
   cases hob : st.objects[o]? with
   | none => rw [setSlotLinkWords_of_not_slots (fun ob h => by rw [hob] at h; cases h)]
@@ -1806,7 +1806,7 @@ theorem slotLinkAt_setSlotLinkWords_of_not {st : SystemState} (hInv : st.objects
 /-- The four link writes at a slot outside every CNode change no link and keep
 it outside every CNode. -/
 private theorem slotLinkAt_writes_of_not {st : SystemState} (hInv : st.objects.invExt)
-    {n : SlotRef} (h : ¬ st.slotInObject n) (f : LinkField) (c w : UInt64) :
+    {n : SlotRef} (h : ¬ st.slotInObject n) (f : LinkField) (c : UInt32) (w : UInt64) :
     (st.setSlotLinkWords n.cnode n.slot f c w).slotLinkAt = st.slotLinkAt ∧
       ¬ (st.setSlotLinkWords n.cnode n.slot f c w).slotInObject n ∧
       (st.setSlotLinkWords n.cnode n.slot f c w).objects.invExt :=

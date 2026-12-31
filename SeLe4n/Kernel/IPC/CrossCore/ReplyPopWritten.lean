@@ -572,7 +572,7 @@ from a holder settled on `home` and its holder left for the receive leg
 where the pop returns a donated context from its holder to the answered caller
 `c`, 0 otherwise.  Out of line, the state borrowed. -/
 @[noinline] def replyRecvPopReturnedCode (st : @& SystemState) (rid : SeLe4n.ReplyId)
-    (c : SeLe4n.ThreadId) : UInt64 :=
+    (c : SeLe4n.ThreadId) : UInt32 :=
   match st.getReply? rid with
   | some rp =>
     match rp.next with

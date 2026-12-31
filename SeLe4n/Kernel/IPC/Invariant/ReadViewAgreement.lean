@@ -651,7 +651,7 @@ form `run_links_back` substitutes. -/
 theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t' : TCB} (hx : s2.objects[x]? = some (.tcb t')) :
     ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s1.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
@@ -667,7 +667,7 @@ theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
 theorem get_tcb_fwd {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t : TCB} (hx : s1.objects[x]? = some (.tcb t)) :
     ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt64) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
       (wc : UInt64) (ws : Bool),
       s2.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,

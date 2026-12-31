@@ -30,10 +30,10 @@ open SeLe4n
 open SeLe4n.Kernel.WaitRing (Ring Chain upd)
 
 /-- A link function on threads, read on the words that name them. -/
-@[reducible] noncomputable def onWords (f : ThreadId → UInt64) : UInt64 → UInt64 := fun w => f (decode w)
+@[reducible] noncomputable def onWords (f : ThreadId → UInt32) : UInt32 → UInt32 := fun w => f (decode w)
 
 /-- The first word of `l`: its first thread's id, `0` when `l` is empty. -/
-noncomputable def headCode (l : List ThreadId) : UInt64 := (l.head?.map code).getD 0
+noncomputable def headCode (l : List ThreadId) : UInt32 := (l.head?.map code).getD 0
 
 @[simp] theorem headCode_nil : headCode [] = 0 := rfl
 @[simp] theorem headCode_cons (x : ThreadId) (l : List ThreadId) :
@@ -48,13 +48,13 @@ def Linkable (x : ThreadId) : Prop := x.val ≠ 0 ∧ (code x).toNat < 2 ^ 32
 `l`'s first thread (`0` for the empty queue), the members' forward and backward
 links close a ring in `l`'s order, and every member is a thread a link can name
 (`Linkable`). -/
-def IsRing (nx pv : ThreadId → UInt64) (head : UInt64) (l : List ThreadId) : Prop :=
+def IsRing (nx pv : ThreadId → UInt32) (head : UInt32) (l : List ThreadId) : Prop :=
   head = headCode l ∧ Ring (onWords nx) (onWords pv) (l.map code) ∧ ∀ x ∈ l, Linkable x
 
-theorem IsRing.ne_zero {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem IsRing.ne_zero {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) : x.val ≠ 0 := (h.2.2 x hx).1
 
-theorem isRing_nil (nx pv : ThreadId → UInt64) : IsRing nx pv 0 [] :=
+theorem isRing_nil (nx pv : ThreadId → UInt32) : IsRing nx pv 0 [] :=
   ⟨rfl, ⟨trivial, fun h => absurd rfl h⟩, fun _ h => by cases h⟩
 
 theorem mem_map_code {l : List ThreadId} {x : ThreadId} : code x ∈ l.map code ↔ x ∈ l := by
@@ -68,7 +68,7 @@ theorem nodup_map_code {l : List ThreadId} (h : l.Nodup) : (l.map code).Nodup :=
   List.Pairwise.map _ (fun _ _ hab e => hab (code_inj e)) h
 
 /-- A ring reads its links only at its members. -/
-theorem ring_congr {nx pv nx' pv' : UInt64 → UInt64} {l : List UInt64}
+theorem ring_congr {nx pv nx' pv' : UInt32 → UInt32} {l : List UInt32}
     (hn : ∀ x ∈ l, nx' x = nx x) (hp : ∀ x ∈ l, pv' x = pv x) (h : Ring nx pv l) :
     Ring nx' pv' l := by
   refine ⟨WaitRing.chain_frame l h.1 (fun x hx => hn x (List.dropLast_subset _ hx))
@@ -76,7 +76,7 @@ theorem ring_congr {nx pv nx' pv' : UInt64 → UInt64} {l : List UInt64}
   rw [hn _ (List.getLast_mem hne), hp _ (List.head_mem hne)]
   exact h.2 hne
 
-theorem isRing_congr {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem isRing_congr {nx pv nx' pv' : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (hn : ∀ x ∈ l, nx' x = nx x) (hp : ∀ x ∈ l, pv' x = pv x) (h : IsRing nx pv head l) :
     IsRing nx' pv' head l := by
   refine ⟨h.1, ring_congr (fun w hw => ?_) (fun w hw => ?_) h.2.1, h.2.2⟩
@@ -84,7 +84,7 @@ theorem isRing_congr {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64} {l : 
   · obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hw; exact hp y hy
 
 /-- The first word is `0` exactly for the empty queue. -/
-theorem IsRing.head_eq_zero_iff {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem IsRing.head_eq_zero_iff {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) : head = 0 ↔ l = [] := by
   rw [h.1]
   cases l with
@@ -93,7 +93,7 @@ theorem IsRing.head_eq_zero_iff {nx pv : ThreadId → UInt64} {head : UInt64} {l
 
 /-- The first member's links in a ring: forward to the second member (itself
 when alone), backward to the last. -/
-theorem ring_head_links {nx pv : UInt64 → UInt64} {x : UInt64} {r : List UInt64}
+theorem ring_head_links {nx pv : UInt32 → UInt32} {x : UInt32} {r : List UInt32}
     (h : Ring nx pv (x :: r)) :
     nx x = (r ++ [x]).head (by simp) ∧ pv x = (x :: r).getLast (by simp) := by
   obtain ⟨hc, hcl⟩ := h
@@ -104,8 +104,8 @@ theorem ring_head_links {nx pv : UInt64 → UInt64} {x : UInt64} {r : List UInt6
   | cons b r => exact hc.1
 
 /-- Every member's links name members. -/
-theorem ring_links_mem {nx pv : UInt64 → UInt64} {l : List UInt64} (h : Ring nx pv l)
-    {x : UInt64} (hx : x ∈ l) : nx x ∈ l ∧ pv x ∈ l := by
+theorem ring_links_mem {nx pv : UInt32 → UInt32} {l : List UInt32} (h : Ring nx pv l)
+    {x : UInt32} (hx : x ∈ l) : nx x ∈ l ∧ pv x ∈ l := by
   obtain ⟨A, B, rfl⟩ := List.append_of_mem hx
   have h' := WaitRing.ring_rotate A (x :: B) h
   obtain ⟨hn, hp⟩ := ring_head_links (r := B ++ A) (by simpa using h')
@@ -127,7 +127,7 @@ theorem ring_links_mem {nx pv : UInt64 → UInt64} {l : List UInt64} (h : Ring n
   · rw [hp]; exact List.getLast_mem _
 
 /-- A member's forward link names a member of the ring. -/
-theorem IsRing.next_mem {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem IsRing.next_mem {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) :
     ∃ y ∈ l, nx x = code y := by
   have := (ring_links_mem h.2.1 (mem_map_code.mpr hx)).1
@@ -135,7 +135,7 @@ theorem IsRing.next_mem {nx pv : ThreadId → UInt64} {head : UInt64} {l : List 
   exact ⟨y, hy, e.symm⟩
 
 /-- ...and so does its backward link. -/
-theorem IsRing.prev_mem {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem IsRing.prev_mem {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) {x : ThreadId} (hx : x ∈ l) :
     ∃ y ∈ l, pv x = code y := by
   have := (ring_links_mem h.2.1 (mem_map_code.mpr hx)).2
@@ -150,7 +150,7 @@ forward at the first member and back at the last (at itself when the ring was
 empty), the last member points forward at it and the first back at it.  Read
 from the old first word it is the queue `l ++ [t]`; read from the newcomer it
 is `t :: l`. -/
-theorem isRing_splice {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem isRing_splice {nx pv nx' pv' : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     {t : ThreadId} (h : IsRing nx pv head l) (hnd : l.Nodup) (hnot : t ∉ l) (h0 : Linkable t)
     (hnt : nx' t = if head = 0 then code t else head)
     (hpt : pv' t = if head = 0 then code t else pv (decode head))
@@ -219,7 +219,7 @@ theorem isRing_splice {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64} {l :
 
 /-- A member's forward link, read from the ring rotated to start at it: the
 next member, itself when it is alone. -/
-theorem ring_next_of_mid {nx pv : UInt64 → UInt64} {A B : List UInt64} {t : UInt64}
+theorem ring_next_of_mid {nx pv : UInt32 → UInt32} {A B : List UInt32} {t : UInt32}
     (h : Ring nx pv (A ++ t :: B)) :
     nx t = (B ++ A ++ [t]).head (by simp) ∧ pv t = (t :: (B ++ A)).getLast (by simp) := by
   have h' := WaitRing.ring_rotate A (t :: B) h
@@ -228,7 +228,7 @@ theorem ring_next_of_mid {nx pv : UInt64 → UInt64} {A B : List UInt64} {t : UI
 /-- **Leaving a ring**: the member before takes over the forward link and the
 member after the backward one; the queue's first word passes to the next member
 when the leaver held it, and becomes `0` when the leaver was alone. -/
-theorem isRing_unlink {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64}
+theorem isRing_unlink {nx pv nx' pv' : ThreadId → UInt32} {head : UInt32}
     {A B : List ThreadId} {t : ThreadId}
     (h : IsRing nx pv head (A ++ t :: B)) (hnd : (A ++ t :: B).Nodup)
     (hno : ∀ y ∈ A ++ B, nx' y = if code y = pv t then nx t else nx y)
@@ -295,14 +295,14 @@ theorem isRing_unlink {nx pv nx' pv' : ThreadId → UInt64} {head : UInt64}
 
 /-- The threads of a ring from the word `c` along the forward links, stopping
 before the word `head` comes round again or at a `0`, at most `n` threads. -/
-noncomputable def ringWalk (nx : ThreadId → UInt64) (head : UInt64) : Nat → UInt64 → List ThreadId
+noncomputable def ringWalk (nx : ThreadId → UInt32) (head : UInt32) : Nat → UInt32 → List ThreadId
   | 0, _ => []
   | n + 1, c => if c = 0 then [] else ⟨c⟩ :: (if nx ⟨c⟩ = head then [] else ringWalk nx head n (nx ⟨c⟩))
 
 /-- Read from a member, a ring's suffix comes out whole: each member's forward
 link names the next one, and the last one's names the first, where the walk
 stops. -/
-theorem ringWalk_suffix {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem ringWalk_suffix {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) (hnd : l.Nodup) :
     ∀ (s A : List ThreadId) (y : ThreadId) (n : Nat), l = A ++ y :: s → s.length < n →
       ringWalk nx head n (code y) = y :: s
@@ -348,7 +348,7 @@ theorem ringWalk_suffix {nx pv : ThreadId → UInt64} {head : UInt64} {l : List 
 
 /-- **Reading a ring from its first word** with fuel for every member gives the
 queue. -/
-theorem IsRing.walk_eq {nx pv : ThreadId → UInt64} {head : UInt64} {l : List ThreadId}
+theorem IsRing.walk_eq {nx pv : ThreadId → UInt32} {head : UInt32} {l : List ThreadId}
     (h : IsRing nx pv head l) (hnd : l.Nodup) {n : Nat} (hn : l.length ≤ n) :
     ringWalk nx head n head = l := by
   cases l with

@@ -131,13 +131,13 @@ theorem tcbAbsentCode_eq (st : SystemState) (t : SeLe4n.ThreadId) :
 
 /-- `outerCallerAcceptableAfterReply`, the outer caller given as its code. -/
 @[inline] def afterReplyAcceptableCode (st : SystemState) (c server owner : SeLe4n.ThreadId)
-    (o : UInt64) : Bool :=
+    (o : UInt32) : Bool :=
   if o == 0 then true
   else if o == c.word then false
   else outerCallerAcceptableCode st server owner o
 
 theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.ThreadId)
-    (o : UInt64) :
+    (o : UInt32) :
     afterReplyAcceptableCode st c server owner o =
       outerCallerAcceptableAfterReply st c server owner (SeLe4n.ThreadId.ofLinkCode o) := by
   unfold afterReplyAcceptableCode
@@ -158,7 +158,7 @@ theorem afterReplyAcceptableCode_eq (st : SystemState) (c server owner : SeLe4n.
 `s` the answered reply heads, its holder's code `h` (`0`: no holder) and the
 outer caller's code `o`, answered as `popRefusalOfCode`'s word. -/
 @[inline] def replyPopCheckCode (st : SystemState) (c : SeLe4n.ThreadId)
-    (s : SeLe4n.SchedContextId) (h o : UInt64) : Nat :=
+    (s : SeLe4n.SchedContextId) (h o : UInt32) : Nat :=
   if h == 0 then
     if recipientAcceptableCode st c then
       if s.word == 0 then 3
@@ -210,7 +210,7 @@ end HeadFacts
 section HeadBranches
 
 variable {st : SystemState} {rid : SeLe4n.ReplyId} {rp : Reply} {s : SeLe4n.SchedContextId}
-  {sc : SchedContext} {c : SeLe4n.ThreadId} {o : UInt64}
+  {sc : SchedContext} {c : SeLe4n.ThreadId} {o : UInt32}
 
 /-- The unheld pop's refusal, read off codes. -/
 theorem replyPopCheckCode_unheld (hRp : st.getReply? rid = some rp)
@@ -256,7 +256,7 @@ theorem scId?_isEqSome_eq_linkIs (t : TCB) (s : SeLe4n.SchedContextId) :
   cases t.schedContextBinding.scId? <;> simp [Option.isEqSome]
 
 /-- The held pop's refusal (returned or kept), read off codes. -/
-theorem replyPopCheckCode_held {h : UInt64} (hRp : st.getReply? rid = some rp)
+theorem replyPopCheckCode_held {h : UInt32} (hRp : st.getReply? rid = some rp)
     (hN : rp.next = some (.head s)) (hSc : st.getSchedContext? s = some sc)
     (hSR : sc.scReply = some rid) (hK : popOuterRefusalCode st rid rp = 0)
     (hB : sc.boundThreadCode = h) (h0 : h ≠ 0) :

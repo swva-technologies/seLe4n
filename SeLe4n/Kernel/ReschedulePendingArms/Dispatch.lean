@@ -480,7 +480,7 @@ fields are untouched, and the scheduling context its binding names is named by
 it, so — the binding pair, the loan record and the budgets holding — the retire
 guard refuses that context (`schedContextRetirable_false_of_tcbNamed`) and it
 stays. -/
-theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord : UInt32)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -528,7 +528,7 @@ theorem retireFinalObject_getSchedContext?_named (ec : CoreId) (target finalWord
 /-- **The retire keeps the key of every thread it keeps**: the thread's own
 fields are untouched and the context its binding names stays
 (`retireFinalObject_getSchedContext?_named`). -/
-theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hObjInv : st.objects.invExt)
     {t : SeLe4n.ThreadId} {x : TCB}
     (hx : (retireFinalObject ec target finalWord st).getTcb? t = some x) :
@@ -541,7 +541,7 @@ theorem retireFinalObject_schedKeyView (ec : CoreId) (target finalWord : UInt64)
 
 /-- **The retire keeps the budget eligibility of every thread it keeps**, by the
 same context-stays argument. -/
-theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target finalWord : UInt32)
     (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st)
     {t : SeLe4n.ThreadId} {x : TCB}
@@ -559,7 +559,7 @@ theorem retireFinalObject_budgetEligibleView (ec : CoreId) (target finalWord : U
 
 /-- **The retire keeps every resident's TCB**: a thread it erases is held on
 no core (`threadRetirable`), so no core's resident is a thread it erases. -/
-theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target finalWord : UInt32)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     residentTcbKeptOffCore e st (retireFinalObject ec target finalWord st) := by
   intro c _ r hR hT
@@ -570,7 +570,7 @@ theorem retireFinalObject_residentTcbKept (e ec : CoreId) (target finalWord : UI
     hE | ⟨-, hId, -, -, hH⟩
   · rw [(SystemState.getTcb?_eq_some_iff _ r x).mpr (hE.trans hk)]; rfl
   · have hEq : x.tid = r :=
-      SeLe4n.ThreadId.toObjId_injective _ _ (congrArg SeLe4n.ObjId.mk (UInt64.toNat_inj.mp hId))
+      SeLe4n.ThreadId.toObjId_injective _ _ (congrArg SeLe4n.ObjId.mk (UInt32.toNat_inj.mp hId))
     have hNo : st.machine.residentOnSomeCore x.tid = false := by
       unfold threadHeldOnSomeCore at hH
       simp only [Bool.or_eq_false_iff] at hH
@@ -583,7 +583,7 @@ thread's run-queue links, so no core's queue gains a thread and no current slot
 moves, and every thread it keeps keeps its key
 (`retireFinalObject_schedKeyView`); the thread it erases is queued nowhere and
 claims nothing afterwards. -/
-theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt64) (st : SystemState)
+theorem retireFinalObject_stepCovers (e ec : CoreId) (target finalWord : UInt32) (st : SystemState)
     (hObjInv : st.objects.invExt) (hI : ipcInvariantFull st) (hL : schedContextLinkInvariant st) :
     stepCovers e st (retireFinalObject ec target finalWord st) ∧
       (retireFinalObject ec target finalWord st).objects.invExt := by
@@ -1139,7 +1139,7 @@ input), a reply's caller cancel — a head reply's with its loan returned and it
 holder descheduled (`cancelIpcBlockingReclaimed_stepCovers`) — a stashed reply's unlink, a stash
 that is no key input (`updateTcb_keyFrame`), and a reply's pop off an unheld
 context with its settle (`finaliseReplyUnheldPop_stepCovers`). -/
-theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_stepCovers (e : CoreId) (target : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) :
     stepCovers e st (finaliseFinalObject target st) ∧ (finaliseFinalObject target st).objects.invExt :=
   finaliseFinalObject_closed (fun s => stepCovers e st s ∧ s.objects.invExt)
@@ -1294,7 +1294,7 @@ theorem coversWithDeleteBundle.delete {e ec : CoreId} {st s s' : SystemState} {c
     cspaceDeleteSlotFinalising_preserves_finalisingDeleteBundle ec c s s' hQ.2 hD⟩
 
 /-- A finalisation inside a loop extends the coverage and keeps the bundle. -/
-theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : UInt64)
+theorem coversWithDeleteBundle.finalise {e : CoreId} {st s : SystemState} (d : UInt32)
     (hQ : coversWithDeleteBundle e st s) : coversWithDeleteBundle e st (finaliseFinalObject d s) :=
   ⟨stepCovers_trans hQ.1 (finaliseFinalObject_stepCovers e d s hQ.2.1.2.1).1,
     finaliseFinalObject_preserves_finalisingDeleteBundle d s hQ.2⟩
