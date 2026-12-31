@@ -461,9 +461,16 @@ pub fn bring_up_secondaries_inner(
         match cpu_on(mpidr, entry_addr, context_of(core)) {
             PsciResult::Success | PsciResult::AlreadyOn => {
                 online += 1;
-                // AN9-J.4.d: signal the secondary it can proceed.
-                if let Some(flag) = core_ready.get(core) {
-                    flag.store(true, Ordering::Release);
+                // AN9-J.4.d: signal the secondary it can proceed — at once
+                // when a refusal goes on; when a refusal halts, only once
+                // every chosen core has started (below), so a halted boot
+                // leaves no started core inside the kernel (PR #1325 review:
+                // the halt's SGI does not reach a core whose GIC interface is
+                // not up yet).
+                if refusal == StartRefusal::Continue {
+                    if let Some(flag) = core_ready.get(core) {
+                        flag.store(true, Ordering::Release);
+                    }
                 }
             }
             other => {
@@ -479,6 +486,14 @@ pub fn bring_up_secondaries_inner(
                     crate::kprintln!("[smp] FATAL: a core the kernel chose did not start; halting");
                     crate::gic::halt_all();
                 }
+            }
+        }
+    }
+
+    if refusal == StartRefusal::Halt {
+        for core in 1..cores {
+            if let Some(flag) = core_ready.get(core) {
+                flag.store(true, Ordering::Release);
             }
         }
     }
@@ -1306,6 +1321,27 @@ mod tests {
         assert!(ready[1].load(Ordering::Acquire));
         assert!(!ready[2].load(Ordering::Acquire));
         assert!(!ready[3].load(Ordering::Acquire));
+    }
+
+    /// When a refusal halts, no core is released until every chosen core has
+    /// started: a halted boot then leaves no started core inside the kernel.
+    #[test]
+    fn a_halting_start_releases_the_cores_only_after_all_started() {
+        let (enabled, ready, count) = fresh_local_state();
+        enabled.store(true, Ordering::Release);
+        let mpidrs = [0x0001u64, 0x0002, 0x0003];
+        let online = bring_up_secondaries_inner(
+            SecondaryReleasePermit::no_lean_kernel(),
+            &enabled,
+            &ready,
+            &count,
+            4,
+            |c| mpidrs[c - 1],
+            |c| c as u64,
+            StartRefusal::Halt,
+        );
+        assert_eq!(online, 3);
+        assert!(ready[1..].iter().all(|r| r.load(Ordering::Acquire)));
     }
 
     #[test]

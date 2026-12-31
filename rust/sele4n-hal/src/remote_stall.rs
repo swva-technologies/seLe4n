@@ -547,8 +547,7 @@ pub fn await_remote_saves_in<T: CoreTable<AtomicU64> + ?Sized>(
     let Some(owed_word) = words.owed_at.get(core) else {
         return SaveWait::NoneOwed;
     };
-    let owed = owed_word.load(Ordering::Relaxed);
-    if owed == 0 {
+    if owed_word.load(Ordering::Relaxed) == 0 {
         return SaveWait::NoneOwed;
     }
     let mut remaining = fuel;
@@ -562,8 +561,16 @@ pub fn await_remote_saves_in<T: CoreTable<AtomicU64> + ?Sized>(
         {
             serve_request(core);
         }
-        if saves_met(words, core, owed) {
-            owed_word.store(0, Ordering::Relaxed);
+        // Read what the core owes after serving: the entry `serve_request`
+        // ran may itself have recorded a newer wait (PR #1325 review), and a
+        // wait checked against the older number would let a target that
+        // served between the two end it, and the clear below discard it.
+        let owed = owed_word.load(Ordering::Relaxed);
+        if saves_met(words, core, owed)
+            && owed_word
+                .compare_exchange(owed, 0, Ordering::Relaxed, Ordering::Relaxed)
+                .is_ok()
+        {
             return SaveWait::Saved;
         }
         if remaining == 0 {
@@ -901,6 +908,42 @@ mod tests {
         note_locked_entry_in(r.words(), 3);
         let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
         assert_eq!(out, SaveWait::Saved);
+    }
+
+    /// A wait recorded by the entry the core runs while it waits replaces the
+    /// one it began with, and only a save after the newer entry ends it
+    /// (PR #1325 review): checking the first number, then clearing the word,
+    /// dropped the newer wait.
+    #[test]
+    fn a_wait_recorded_while_serving_is_kept() {
+        let (r, req) = (record(), flags());
+        record_pending_save_in(r.words(), 0, 1);
+        note_locked_entry_in(r.words(), 0); // entry 1: core 0 owes a save at 1
+        req[0].store(true, Ordering::SeqCst);
+        let mut served = false;
+        let out = await_remote_saves_in(
+            r.words(),
+            &req,
+            0,
+            3,
+            |core| {
+                if !served {
+                    served = true;
+                    // The target saves (entry 2), then core 0's own reschedule
+                    // entry (3) takes another thread off it and owes a save at 3.
+                    note_locked_entry_in(r.words(), 1);
+                    record_pending_save_in(r.words(), core, 1);
+                    note_locked_entry_in(r.words(), core);
+                }
+            },
+            |_| false,
+        );
+        assert_eq!(out, SaveWait::TimedOut);
+        assert_eq!(r.owed[0].load(Ordering::SeqCst), 3);
+        note_locked_entry_in(r.words(), 1); // entry 4: the newer save
+        let out = await_remote_saves_in(r.words(), &req, 0, 0, |_| {}, |_| false);
+        assert_eq!(out, SaveWait::Saved);
+        assert_eq!(r.owed[0].load(Ordering::SeqCst), 0);
     }
 
     /// Two initiators that request one target: the lock orders them, and the

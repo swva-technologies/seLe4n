@@ -9699,12 +9699,12 @@ run_check "INVARIANT" rg -n '^exerciser_user_program_gate .*"cross-core deadlock
 # shellcheck disable=SC2016
 run_check "INVARIANT" rg -n -F -- 'exit "${SELE4N_SKIP_EXIT:-77}"' scripts/qemu_exerciser_lib.sh
 run_negative_check "INVARIANT" rg -n 'SELE4N_KERNEL_IMAGE' scripts/test_qemu_smp_exercisers.sh scripts/test_qemu_smp_minimal.sh scripts/test_qemu_smp_sgi_roundtrip.sh scripts/test_qemu_smp_kprintln_stress.sh scripts/test_qemu_smp_shootdown.sh scripts/test_qemu_smp_shootdown_stress.sh scripts/test_qemu_smp_wake.sh scripts/test_qemu_smp_timer.sh scripts/test_qemu_smp_domain.sh scripts/test_qemu_smp_cbs.sh scripts/test_qemu_smp_scheduler.sh scripts/test_qemu_smp_ipc.sh scripts/test_qemu_smp_deadlock_stress.sh scripts/qemu_exerciser_lib.sh
-# The PE-withheld boot: two PEs, the Lean-linked image's refusal naming the
-# count, the boot core's dispatch refused and a serving secondary's admitted.
+# The PE-withheld boot: two PEs, the Lean-linked image's start refusal and
+# halt, with no started core released and nothing dispatched.
 # shellcheck disable=SC2016,SC1003
 run_check "INVARIANT" rg -n -F -- 'qemu_run "${LABEL}" "${MINIMAL_LOG}" "${QEMU_BOARD_MACHINE}" 2 "${DEADLINE}" \' scripts/test_qemu_smp_minimal.sh
-run_check "INVARIANT" rg -n -F -- 'require_prefix("[boot] FATAL: 2 PE(s) serving the kernel but the linked Lean kernel declares 4")' scripts/test_qemu_smp_minimal.sh
-run_check "INVARIANT" rg -n -F -- 'if line.startswith("[sched] core 0:"):' scripts/test_qemu_smp_minimal.sh
+run_check "INVARIANT" rg -n -F -- 'require("[smp] FATAL: a core the kernel chose did not start; halting")' scripts/test_qemu_smp_minimal.sh
+run_check "INVARIANT" rg -n -F -- 'if line.startswith("[smp] core 1: entering per-core init"):' scripts/test_qemu_smp_minimal.sh
 run_negative_check "INVARIANT" rg -n 'line\.endswith\("first idle dispatch"\)' scripts/test_qemu_smp_minimal.sh
 # WS-RB RB5: the PE-withheld boot runs on every board, both emulators checked
 # before either boots.
