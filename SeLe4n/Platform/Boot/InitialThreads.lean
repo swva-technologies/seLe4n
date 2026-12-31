@@ -2579,4 +2579,40 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
   rw [hT, hRun, hQ, hI, hLk]
   simp [hInactive, hSlice]
 
+/-- **WS-SX SX62.1**: **on the all-cores idle boot, a configured pair is
+admitted** when its thread is startable there and its context is a configured
+one: every configured thread and context is unbound (`bootSafeObjectCheck`),
+so the bind may take them, and the bind moves nothing the start asks. -/
+theorem bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted
+    (config : PlatformConfig) (ist : IntermediateState)
+    (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist)
+    (it : InitialThread) (tcb : TCB) (hT : ist.state.getTcb? it.thread = some tcb)
+    (sc : SchedContext) (hS : ist.state.getSchedContext? it.context = some sc)
+    (hNotIdle : ∀ c, it.thread ≠ idleThreadId c) (hLk : it.thread.isLinkable = true)
+    (hSlice : 0 < tcb.timeSlice) (hNz : it.context.val ≠ 0 ∧ it.thread.word ≠ 0) :
+    initialThreadAdmitted ist.state it = true := by
+  have hBoot : 0 < ist.state.scheduler.configDefaultTimeSlice.toNat := by
+    obtain ⟨-, -, -, -, ⟨rq, re, rp, hSch⟩, -⟩ := bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
+      _ config ist ((bootFromPlatformCheckedWithIdleThreadsFor_allCores config).symm ▸ h)
+    rw [hSch]
+    show 0 < (default : SystemState).scheduler.configDefaultTimeSlice.toNat
+    decide
+  have hStart := bootFromPlatformCheckedWithIdleThreads_initialThreadStartable config ist h
+    it.thread tcb hT hNotIdle hLk hSlice
+  have hInv := ist.hAllTables.objects.1
+  rw [← bootFromPlatformCheckedWithIdleThreadsFor_allCores] at h
+  have hTq := (bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent _ config ist h _ _
+    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).2
+  have hSu := bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound _ config ist h _ sc
+    ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS)
+  have hT0 : tcb.scBindingScCode = 0 := (SchedContextBinding.ofCodes_eq_unbound_iff _ _).mp hTq
+  have hS0 : sc.boundThreadCode = 0 := by
+    unfold SchedContext.boundThread SeLe4n.ThreadId.ofLinkCode at hSu
+    split at hSu
+    · assumption
+    · cases hSu
+  unfold initialThreadAdmitted initialContextBindable
+  rw [initialThreadStartable_bind _ _ _ hInv, hStart, hT, hS]
+  simp [hNz.1, hNz.2, hBoot, hT0, hS0]
+
 end SeLe4n.Platform.Boot

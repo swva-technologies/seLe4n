@@ -237,15 +237,29 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted
 
+/-- WS-SX SX62.1: binding an initial thread's context keeps every object
+inert: the thread keeps its IPC state and run links, and a context is inert. -/
+theorem bindInitialContextOnCore_notificationInertObjects (st : SystemState)
+    (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hExt : st.objects.invExt)
+    (h : NotificationInertObjects st) :
+    NotificationInertObjects (bindInitialContextOnCore st tid scId) := fun k o hk => by
+  rcases bindInitialContextOnCore_objects_cases st tid scId hExt k o hk with
+    e | ⟨t, -, e, rfl⟩ | ⟨sc, -, -, rfl⟩
+  · exact h _ _ e
+  · exact h k (.tcb t) e
+  · rfl
+
 /-- Starting the initial threads keeps every object inert. -/
-theorem foldl_startInitialThread_notificationInertObjects (L : List SeLe4n.ThreadId)
+theorem foldl_startInitialThread_notificationInertObjects (L : List InitialThread)
     (ist : IntermediateState) (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (L.foldl startInitialThread ist).state := by
   induction L generalizing ist with
   | nil => exact h
-  | cons t ts ih =>
-    exact ih _ (startInitialThreadOnCore_notificationInertObjects ist.state t
-      ist.hAllTables.objects.1 h)
+  | cons it ts ih =>
+    exact ih _ (startInitialThreadOnCore_notificationInertObjects _ it.thread
+      (bindInitialContext ist it.thread it.context).hAllTables.objects.1
+      (bindInitialContextOnCore_notificationInertObjects ist.state it.thread it.context
+        ist.hAllTables.objects.1 h))
 
 /-- The interrupt nodes are inert. -/
 theorem installIrqNodes_notificationInertObjects (n : Nat) (hn : n ≤ InterruptLineSet.capacity)
@@ -297,7 +311,7 @@ configuration's objects are: the plain boot, the boot VSpace root, interrupt
 enable, the idle threads, the initial threads' start, the interrupt nodes, the
 root server and the capability links, in the order the deployments run them. -/
 theorem bootPipeline_notificationInertObjects (config : PlatformConfig)
-    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List SeLe4n.ThreadId)
+    (cores : List SeLe4n.Kernel.Concurrency.CoreId) (threads : List InitialThread)
     (n : Nat) (id : SeLe4n.ObjId) (vsr : VSpaceRoot)
     (hCfg : ∀ e ∈ config.initialObjects, notificationInertObject e.id e.obj = true)
     (hn : n ≤ InterruptLineSet.capacity) :
