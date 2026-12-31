@@ -1830,7 +1830,7 @@ fn per_core_stats() -> Option<bool> {
 struct RoundTrip {
     /// The name its printed lines carry.
     name: &'static str,
-    /// The `SyscallId` in `x7`.
+    /// The `OperationId` in `x7`.
     syscall: u64,
     /// The capability address in `x0`.
     cptr: u64,
@@ -1905,7 +1905,7 @@ struct RoundTrip {
 /// invocation a `Call` carrying its label.  The scenarios name their steps by
 /// the kernel's operation code (the constants below); this is the table that
 /// turns one into the words a user thread traps with.  The canonical table is
-/// `sele4n_types::SyscallId::{syscall, label}`, which a host test holds this one
+/// `sele4n_types::OperationId::{syscall, label}`, which a host test holds this one
 /// equal to.  `None` for a code no operation takes.
 #[cfg(any(feature = "hw_target", test))]
 const fn op_encoding(op: u64) -> Option<(crate::svc_dispatch::Syscall, u64)> {
@@ -2003,10 +2003,10 @@ const fn frame_words(trip: &RoundTrip) -> (u64, u64) {
     }
 }
 
-/// The code past the last operation (`SyscallId.encodingBound`): the one the
+/// The code past the last operation (`OperationId.encodingBound`): the one the
 /// kernel's selection answers when the label names no operation of the invoked
 /// capability's type, refused `IllegalOperation` (the model's
-/// `invalidSyscallNumber`).  Held to `sele4n_types::SyscallId::ENCODING_BOUND`
+/// `invalidSyscallNumber`).  Held to `sele4n_types::OperationId::ENCODING_BOUND`
 /// by `no_operation_is_the_encoding_bound`.
 #[cfg(any(feature = "hw_target", test))]
 const NO_OPERATION: u64 = 63;
@@ -2020,38 +2020,38 @@ const fn issued_as(trip: RoundTrip, syscall: crate::svc_dispatch::Syscall) -> Ro
     }
 }
 
-/// `Send` (`SyscallId` 0).
+/// `Send` (`OperationId` 0).
 #[cfg(feature = "hw_target")]
 const SEND: u64 = 0;
-/// `Receive` (`SyscallId` 1).
+/// `Receive` (`OperationId` 1).
 #[cfg(feature = "hw_target")]
 const RECEIVE: u64 = 1;
-/// `Call` (`SyscallId` 2).
+/// `Call` (`OperationId` 2).
 #[cfg(feature = "hw_target")]
 const CALL: u64 = 2;
-/// `Reply` (`SyscallId` 3).
+/// `Reply` (`OperationId` 3).
 #[cfg(feature = "hw_target")]
 const REPLY: u64 = 3;
-/// `ReplyRecv` (`SyscallId` 16).
+/// `ReplyRecv` (`OperationId` 16).
 #[cfg(feature = "hw_target")]
 const REPLY_RECV: u64 = 16;
-/// `NotificationSignal` (`SyscallId` 14).
+/// `NotificationSignal` (`OperationId` 14).
 #[cfg(feature = "hw_target")]
 const SIGNAL: u64 = 14;
-/// `NotificationWait` (`SyscallId` 15).
+/// `NotificationWait` (`OperationId` 15).
 #[cfg(feature = "hw_target")]
 const WAIT: u64 = 15;
-/// `TcbSuspend` (`SyscallId` 20).
+/// `TcbSuspend` (`OperationId` 20).
 #[cfg(feature = "hw_target")]
 const TCB_SUSPEND: u64 = 20;
-/// `TcbResume` (`SyscallId` 21).
+/// `TcbResume` (`OperationId` 21).
 #[cfg(feature = "hw_target")]
 const TCB_RESUME: u64 = 21;
-/// `MintReplyCap` (`SyscallId` 28).
+/// `MintReplyCap` (`OperationId` 28).
 #[cfg(feature = "hw_target")]
 const MINT_REPLY_CAP: u64 = 28;
 /// The capability invocations the invocation scenarios issue (WS-ZA ZA5.1),
-/// by `SyscallId`.
+/// by `OperationId`.
 #[cfg(feature = "hw_target")]
 const CSPACE_MINT: u64 = 4;
 #[cfg(feature = "hw_target")]
@@ -2084,7 +2084,7 @@ const TCB_BIND_NOTIFICATION: u64 = 26;
 const TCB_UNBIND_NOTIFICATION: u64 = 27;
 #[cfg(feature = "hw_target")]
 const VSPACE_UNIFY_INSTRUCTION: u64 = 29;
-/// WS-SX SX77.1's cache maintenance operations (`sele4n_types::SyscallId`).
+/// WS-SX SX77.1's cache maintenance operations (`sele4n_types::OperationId`).
 #[cfg(feature = "hw_target")]
 const VSPACE_CLEAN_DATA: u64 = 51;
 #[cfg(feature = "hw_target")]
@@ -2107,54 +2107,54 @@ const CSPACE_REVOKE: u64 = 35;
 const UNTYPED_RETYPE: u64 = 36;
 #[cfg(feature = "hw_target")]
 const TCB_SET_SPACE: u64 = 38;
-/// `TCB_SetTimeoutEndpoint` (`SyscallId` 59, WS-SX SX68.1).
+/// `TCB_SetTimeoutEndpoint` (`OperationId` 59, WS-SX SX68.1).
 #[cfg(feature = "hw_target")]
 const TCB_SET_TIMEOUT_ENDPOINT: u64 = 59;
-/// `TCB_ReadRegisters` (`SyscallId` 60, WS-SX SX74.1).
+/// `TCB_ReadRegisters` (`OperationId` 60, WS-SX SX74.1).
 #[cfg(feature = "hw_target")]
 const TCB_READ_REGISTERS: u64 = 60;
-/// `TCB_WriteRegisters` (`SyscallId` 61, WS-SX SX74.1).
+/// `TCB_WriteRegisters` (`OperationId` 61, WS-SX SX74.1).
 #[cfg(feature = "hw_target")]
 const TCB_WRITE_REGISTERS: u64 = 61;
-/// `TCB_CopyRegisters` (`SyscallId` 62, WS-SX SX74.1).
+/// `TCB_CopyRegisters` (`OperationId` 62, WS-SX SX74.1).
 #[cfg(feature = "hw_target")]
 const TCB_COPY_REGISTERS: u64 = 62;
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_MAP: u64 = 39;
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_UNMAP: u64 = 40;
-/// `Yield` (`SyscallId` 41).
+/// `Yield` (`OperationId` 41).
 #[cfg(feature = "hw_target")]
 const YIELD: u64 = 41;
-/// `SchedContextConsumed` (`SyscallId` 42, WS-ZA ZA6.9).
+/// `SchedContextConsumed` (`OperationId` 42, WS-ZA ZA6.9).
 #[cfg(feature = "hw_target")]
 const SCHED_CONTEXT_CONSUMED: u64 = 42;
-/// `SchedContextYieldTo` (`SyscallId` 43, WS-ZA ZA6.29).
+/// `SchedContextYieldTo` (`OperationId` 43, WS-ZA ZA6.29).
 #[cfg(feature = "hw_target")]
 const SCHED_CONTEXT_YIELD_TO: u64 = 43;
-/// `IrqHandlerAck` (`SyscallId` 44, WS-ZA ZA6.32).
+/// `IrqHandlerAck` (`OperationId` 44, WS-ZA ZA6.32).
 #[cfg(feature = "hw_target")]
 const IRQ_HANDLER_ACK: u64 = 44;
-/// `IrqControlGet` (`SyscallId` 45, WS-ZA ZA6.32).
+/// `IrqControlGet` (`OperationId` 45, WS-ZA ZA6.32).
 #[cfg(feature = "hw_target")]
 const IRQ_CONTROL_GET: u64 = 45;
-/// `IrqHandlerSetNotification` (`SyscallId` 46, WS-ZA ZA6.32).
+/// `IrqHandlerSetNotification` (`OperationId` 46, WS-ZA ZA6.32).
 #[cfg(feature = "hw_target")]
 const IRQ_HANDLER_SET_NOTIFICATION: u64 = 46;
-/// `IrqHandlerClear` (`SyscallId` 47, WS-ZA ZA6.32).
+/// `IrqHandlerClear` (`OperationId` 47, WS-ZA ZA6.32).
 #[cfg(feature = "hw_target")]
 const IRQ_HANDLER_CLEAR: u64 = 47;
-/// `SchedContextUnbindObject` (`SyscallId` 48, WS-SX SX8.3).
+/// `SchedContextUnbindObject` (`OperationId` 48, WS-SX SX8.3).
 #[cfg(feature = "hw_target")]
 const SCHED_CONTEXT_UNBIND_OBJECT: u64 = 48;
-/// `AsidPoolAssign` (`SyscallId` 49, WS-SX SX53.2 part 3).
+/// `AsidPoolAssign` (`OperationId` 49, WS-SX SX53.2 part 3).
 #[cfg(feature = "hw_target")]
 const ASID_POOL_ASSIGN: u64 = 49;
-/// `AsidControlMakePool` (`SyscallId` 50, WS-SX SX53.2 part 6).
+/// `AsidControlMakePool` (`OperationId` 50, WS-SX SX53.2 part 6).
 #[cfg(feature = "hw_target")]
 const ASID_CONTROL_MAKE_POOL: u64 = 50;
 /// **WS-ZA ZA6.2**: the steps of a scenario that are not syscalls, by a
-/// `syscall` no `SyscallId` takes.  A timer tick is entered as
+/// `syscall` no `OperationId` takes.  A timer tick is entered as
 /// `handle_irq_per_core`'s timer branch enters it and measured as the kernel
 /// entries are ([`heap_allocations_kernel_entry`]); the two masks bracket the
 /// steps no real tick may come between, and are neither measured nor printed.
@@ -2277,7 +2277,7 @@ const fn kernel_step(name: &'static str, syscall: u64) -> RoundTrip {
 const REFILL_BUDGET: u64 = 1;
 #[cfg(feature = "hw_target")]
 const REFILL_PERIOD: u64 = 2;
-/// The declassification and audit calls (WS-ZA ZA5.13), by `SyscallId`.
+/// The declassification and audit calls (WS-ZA ZA5.13), by `OperationId`.
 #[cfg(feature = "hw_target")]
 const DECLASSIFY: u64 = 30;
 #[cfg(feature = "hw_target")]
@@ -21226,7 +21226,7 @@ const AUDIT_SCENARIO: [RoundTrip; 33] = [
     },
     // A drain through the read-only copy of the audit capability
     // ([`READ_ONLY_AUDIT_MINT`]), which cannot drain
-    // (`syscallRequiredRight .auditDrain` is the write right): refused
+    // (`operationRequiredRight .auditDrain` is the write right): refused
     // `IllegalAuthority` in place (`auditedArmSpec_auditDrain_refused`).
     RoundTrip {
         name: "audit-drain-read-only-refused",
@@ -28762,7 +28762,7 @@ fn dispatch_round_trip_once(
         let dispatched = if class == crate::trap::sync_class::SVC {
             crate::svc_dispatch::dispatch_svc(syscall_word)
         } else {
-            Err(crate::svc_dispatch::DispatchError::InvalidSyscallId)
+            Err(crate::svc_dispatch::DispatchError::UnknownSyscall)
         };
         (dispatched, crate::trap::take_restored())
     };
@@ -30697,12 +30697,12 @@ mod tests {
 
     /// The operation table the scenarios trap with is the canonical one: every
     /// operation code the kernel decodes is issued with
-    /// `sele4n_types::SyscallId::{syscall, label}`'s syscall and label, and a
+    /// `sele4n_types::OperationId::{syscall, label}`'s syscall and label, and a
     /// code no operation takes is passed through untranslated.
     #[test]
     fn op_encoding_matches_sele4n_types() {
         for op in 0..64u64 {
-            match sele4n_types::SyscallId::from_u64(op) {
+            match sele4n_types::OperationId::from_u64(op) {
                 Some(sid) => {
                     let (syscall, label) = op_encoding(op).expect("a decoded operation");
                     assert_eq!(syscall.word(), sid.syscall().word(), "operation {op}");
@@ -30720,13 +30720,13 @@ mod tests {
     }
 
     /// The code the selection answers for a label no operation takes is the
-    /// one past the last operation, `SyscallId::ENCODING_BOUND`: a hand copy
+    /// one past the last operation, `OperationId::ENCODING_BOUND`: a hand copy
     /// left at 48 when label 36 took that number was read by the route
     /// coverage as `SchedContext_UnbindObject`.
     #[test]
     fn no_operation_is_the_encoding_bound() {
-        assert_eq!(NO_OPERATION, sele4n_types::SyscallId::ENCODING_BOUND);
-        assert!(sele4n_types::SyscallId::from_u64(NO_OPERATION).is_none());
+        assert_eq!(NO_OPERATION, sele4n_types::OperationId::ENCODING_BOUND);
+        assert!(sele4n_types::OperationId::from_u64(NO_OPERATION).is_none());
     }
 
     /// The exercisers' fan-out limit is the ABI's.

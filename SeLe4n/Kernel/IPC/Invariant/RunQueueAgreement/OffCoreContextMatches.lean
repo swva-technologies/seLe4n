@@ -446,17 +446,17 @@ registers of no thread current on another core: the dispatch's census
 (`syscallDispatchFromAbi_savedRegsKeptOffCore`) and the commit tail's
 (`syscallCommitTail_currentSavedRegsKeptOffCore`). -/
 theorem syscallDispatchCrossCoreStep_contextMatchesCurrentOffCore {ctx : LabelingContext}
-    {e : CoreId} {syscallId : UInt32}
+    {e : CoreId} {syscallNum : UInt32}
     {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64} {S : SystemState}
     (E : EntryPremises S) (hReady : S.retypeReady) (hRT : S.residentsHaveTcbs) (hN : S.currentNotResidentElsewhere)
     (hB : finalisingDeleteBundle S) (hBNR : S.blockedNotResident) (hYA : S.yieldLinksAgree)
     (hYN : S.yieldLinkedNotResident) (hPlaced : placedThreadsHaveTcbs S)
     (hAwayCur : ∀ t, S.scheduler.currentOnCore e = some t → ∀ c, S.queuedOn c t = false)
     (d : CoreId) (hd : d ≠ e) (h : contextMatchesCurrentOnCore S d) :
-    contextMatchesCurrentOnCore (syscallDispatchCrossCoreStep ctx e syscallId
+    contextMatchesCurrentOnCore (syscallDispatchCrossCoreStep ctx e syscallNum
       x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 S).2 d := by
   have hU := currentsUnique_of_dequeuedUnique E.dequeued
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 S
   obtain ⟨hDc, hDInv⟩ := syscallDispatchFromAbi_stepCovers E.objInv hB hPlaced hReady hAwayCur hD
   have A := syscallDispatchFromAbi_runQueueEntryStage E hReady hD

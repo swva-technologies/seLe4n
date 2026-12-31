@@ -81,7 +81,7 @@ tier1_targets+=(SeLe4n.Testing.LoopBoundCensus)
 # WS-RR RR7.13: every `@[export]` that commits kernel state is classified, and
 # the classification is decided by the elaborator rather than by a scanner.
 #
-# RR7.12 made the syscall seam acquire the footprint `lockSetForSyscall`
+# RR7.12 made the syscall seam acquire the footprint `lockSetForOperation`
 # declares.  What keeps that true is that the NEXT seam cannot quietly skip it:
 # this census derives the state-committing export set from the environment
 # (transitive `getUsedConstants` reachability to a `kernelStateRef` write), and
@@ -309,7 +309,7 @@ run_check "BUILD" "${SCRIPT_DIR}/check_live_arm_per_core_routing.py" --self-test
 run_check "BUILD" "${SCRIPT_DIR}/check_live_arm_per_core_routing.py"
 
 # WS-SM SM9.D.7: no live syscall arm may move content its taint classification
-# does not admit.  `contentFlowClass` is total on `SyscallId`, which makes a new
+# does not admit.  `contentFlowClass` is total on `OperationId`, which makes a new
 # syscall a missing case at elaboration — necessary, and not sufficient: the
 # propagation sites are *sub-transitions*, and no type enumerates those.  So the
 # classification's completeness is established by reach, exactly as the

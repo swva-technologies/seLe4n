@@ -12,7 +12,7 @@
 //! as seL4's `handleInterrupt` does.
 
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Acknowledge the interrupt line an interrupt-handler capability names —
 /// seL4's `seL4_IRQHandler_Ack`.
@@ -27,7 +27,7 @@ pub fn irq_handler_ack(handler_cap: CPtr) -> KernelResult<()> {
         cap_addr: handler_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::IrqHandlerAck,
+        operation: OperationId::IrqHandlerAck,
         reply_cap: CPtr::NULL,
     })?;
     Ok(())
@@ -59,7 +59,7 @@ pub fn irq_control_get(
         cap_addr: control_cap,
         msg_info: MessageInfo::new_const(3, 1, 0),
         msg_regs: [line, index.raw(), depth, 0],
-        syscall_id: SyscallId::IrqControlGet,
+        operation: OperationId::IrqControlGet,
         reply_cap: CPtr::NULL,
     })?;
     Ok(())
@@ -85,7 +85,7 @@ pub fn irq_handler_set_notification(
         cap_addr: handler_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::IrqHandlerSetNotification,
+        operation: OperationId::IrqHandlerSetNotification,
         reply_cap: CPtr::NULL,
     })?;
     Ok(())
@@ -99,7 +99,7 @@ pub fn irq_handler_clear(handler_cap: CPtr) -> KernelResult<()> {
         cap_addr: handler_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::IrqHandlerClear,
+        operation: OperationId::IrqHandlerClear,
         reply_cap: CPtr::NULL,
     })?;
     Ok(())

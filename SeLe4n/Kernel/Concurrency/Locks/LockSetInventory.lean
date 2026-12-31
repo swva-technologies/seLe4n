@@ -115,7 +115,7 @@ macro_rules
 /-- WS-SM SM3.B: substantive theorem inventory.  Every entry's
 identifier is compile-time-validated. -/
 def lockSetTheorems : List LockSetTheorem :=
-  [-- §2 lockSet — per-transition declarations (25 entries — one per SyscallId variant)
+  [-- §2 lockSet — per-transition declarations (25 entries — one per OperationId variant)
     lkst! "lockSet for endpointSend"
       lockSet_endpointSend .lockSet,
     lkst! "lockSet for endpointReceive"
@@ -352,7 +352,7 @@ theorem lockSetTheorems_count :
     lockSetTheorems.length = 113 := by decide
 
 /-- WS-SM SM3.B: 46 entries in the `lockSet` category: one per statically
-declared SyscallId variant, except that WS-SX SX77.1's cache maintenance shares
+declared OperationId variant, except that WS-SX SX77.1's cache maintenance shares
 one footprint across the VSpace root's four operations and one across the
 frame's four. -/
 theorem lockSetTheorems_lockSet_count :
@@ -360,7 +360,7 @@ theorem lockSetTheorems_lockSet_count :
   decide
 
 /-- WS-SM SM3.B: 52 entries in the `consistency` category (one per statically
-declared SyscallId variant). -/
+declared OperationId variant). -/
 theorem lockSetTheorems_consistency_count :
     (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 52 := by
   decide
@@ -403,18 +403,18 @@ theorem lockSetTheorems_descriptions_nodup :
     (by decide +kernel)
 
 /-- WS-SM SM3.B.4 aggregate count: there is exactly one consistency entry per
-SyscallId variant **that declares a static footprint**, which witnesses
+OperationId variant **that declares a static footprint**, which witnesses
 *coverage* of the plan §5.2.SM3.B.4 obligation across every modeled kernel
 transition that has something to be consistent about.
 
 `v0.35.190`: stated over `declaresStaticLockFootprint` rather than against
-`SyscallId.count`, because `.cspaceRevoke` declares no static footprint — the
+`OperationId.count`, because `.cspaceRevoke` declares no static footprint — the
 CDT walk's CNode set is unbounded and a `LockSet` is capped — so demanding an
 entry for it would force a footprint to exist in order to satisfy a number,
 which is the substitution this project retires everywhere else.  The exemption
 is a total classification with its own `_false_iff` pin, not an off-by-one. -/
 theorem lockSet_consistent_aggregate_covers_every_syscall :
     (lockSetTheorems.filter (fun t => t.category == .consistency)).length =
-    (SyscallId.all.filter declaresStaticLockFootprint).length := by decide
+    (OperationId.all.filter declaresStaticLockFootprint).length := by decide
 
 end SeLe4n.Kernel.Concurrency

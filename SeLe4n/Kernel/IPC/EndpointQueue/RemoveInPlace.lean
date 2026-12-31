@@ -2,8 +2,8 @@
 Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
-import SeLe4n.Kernel.IPC.DualQueue.PopInPlace
-import SeLe4n.Kernel.IPC.DualQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.PopInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 
 /-!
 # A waiter removed from anywhere in an endpoint ring, in place

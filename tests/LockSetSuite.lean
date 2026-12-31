@@ -1482,7 +1482,7 @@ private def runFstInjChecks : IO Unit := do
 
 /-- The eight cache-flush invocations (WS-SX SX77.1), which share two
 footprints. -/
-private def cacheFlushVariants : List SyscallId :=
+private def cacheFlushVariants : List OperationId :=
   [.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
    .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
    .pageCleanInvalidateData, .pageUnifyInstruction]
@@ -1494,20 +1494,20 @@ private def runInventoryChecks : IO Unit := do
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so
-  -- "one per SyscallId variant" stopped being true when that arm landed and a
-  -- hand-kept 35 beside a moving `SyscallId.count` is the drift this project
+  -- "one per OperationId variant" stopped being true when that arm landed and a
+  -- hand-kept 35 beside a moving `OperationId.count` is the drift this project
   -- retires.  `declaresStaticLockFootprint` is total with no wildcard, so a
   -- new arm has to be classified before this reduces.
   -- WS-SX SX77.1: the four VSpace-root flushes share one footprint
   -- (`lockSet_vspaceFlush`) and the four frame flushes another
   -- (`lockSet_pageFlush`), so they contribute one entry per object kind.
-  assertBool "lockSet category count = one per declaring SyscallId variant, one per flush kind"
+  assertBool "lockSet category count = one per declaring OperationId variant, one per flush kind"
     (decide ((lockSetTheorems.filter (fun t => t.category == .lockSet)).length
-      = (SyscallId.all.filter (fun s => declaresStaticLockFootprint s
+      = (OperationId.all.filter (fun s => declaresStaticLockFootprint s
           && !(cacheFlushVariants.contains s))).length + 2))
-  assertBool "consistency category count = one per declaring SyscallId variant"
+  assertBool "consistency category count = one per declaring OperationId variant"
     (decide ((lockSetTheorems.filter (fun t => t.category == .consistency)).length
-      = (SyscallId.all.filter declaresStaticLockFootprint).length))
+      = (OperationId.all.filter declaresStaticLockFootprint).length))
   assertBool "acquireSort category count = 6"
     (decide ((lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6))
   assertBool "algebra category count = 9"

@@ -1826,7 +1826,7 @@ theorem dispatchCapabilityOnly_stepCovers {decoded : SyscallDecodeResult} {cap :
     (h : k st = .ok ((), st')) : stepCovers ec st st' ∧ st'.objects.invExt := by
   have hBi := hB.bidirectional
   unfold dispatchCapabilityOnly at hK
-  cases hId : decoded.syscallId <;> rw [hId] at hK <;> simp only [Option.some.injEq,
+  cases hId : decoded.operation <;> rw [hId] at hK <;> simp only [Option.some.injEq,
     reduceCtorEq] at hK
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
@@ -2114,11 +2114,11 @@ theorem endpointReplyRecvOnCore_stepCovers (e : CoreId)
     | some o => exact faultReplyApplyOnCore_stepCovers e st1p prevCaller o hPInv
   generalize replyRecvAnswerCaller answer st1p prevCaller xs.capInfo = st1a at hS1 hS1Inv h
   obtain ⟨hRt, hRtInv⟩ := receiveReturnSchedContext_stepCovers e true st1a tid hS1Inv
-  obtain ⟨hV, hVInv⟩ := endpointReceiveDualWithCapsOnCore_stepCovers e (endpointId := epId)
+  obtain ⟨hV, hVInv⟩ := endpointReceiveWithCapsOnCore_stepCovers e (endpointId := epId)
     (receiver := tid) (replyId := some rid)
     (executingCore := executingCore) hRtInv
   revert h hV hVInv
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+  generalize endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
     (receiveReturnSchedContext true st1a tid) = r2
   obtain ⟨st2, res2⟩ := r2
   cases res2 with
@@ -2295,7 +2295,7 @@ theorem receiveResolvedArm_cancelled_stepCovers (e : CoreId) {ctx : LabelingCont
     obtain ⟨hRt, hRtInv⟩ := receiveReturnSchedContext_stepCovers e
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hCInv
     obtain ⟨hV, hVInv⟩ := stepCovers_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_stepCovers e hRtInv) hRecv
+      (endpointReceiveWithCapsOnCore_stepCovers e hRtInv) hRecv
     obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousDonation_stepCovers e hVInv hHand
     have hS2 := stageDeliveredMessage_keyFrame _ tid summ.capInfo hDInv
     exact stepCoversInv_trans
@@ -2320,7 +2320,7 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -2509,7 +2509,7 @@ theorem dispatchSyscallChecked_stepCovers {ctx : LabelingContext}
   split at h
   · cases h
   -- WS-ZA ZA4.3: the capability-free yield runs before any lookup.
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

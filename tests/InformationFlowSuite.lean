@@ -569,7 +569,7 @@ def runInformationFlowChecks : IO Unit := do
 
   -- === WS-D2 enforcement boundary checks (F-02) ===
 
-  -- endpointSendDualChecked: public sender to public endpoint should succeed (same-domain flow)
+  -- endpointSendChecked: public sender to public endpoint should succeed (same-domain flow)
   let publicEndpointState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨10⟩ (.endpoint {})
@@ -680,8 +680,8 @@ def runInformationFlowChecks : IO Unit := do
      SeLe4n.Kernel.domainFlowsTo allPolicy ⟨0⟩ ⟨99⟩)
 
   -- Test legacy embedding preserves semantics
-  let embeddedPublic := SeLe4n.Kernel.embedLegacyLabel publicLabel
-  let embeddedSecret := SeLe4n.Kernel.embedLegacyLabel secretLabel
+  let embeddedPublic := SeLe4n.Kernel.embedSecurityLabel publicLabel
+  let embeddedSecret := SeLe4n.Kernel.embedSecurityLabel secretLabel
 
   expect "legacy embedding: public maps to domain 0"
     (embeddedPublic.id = 0)
@@ -792,7 +792,7 @@ def runInformationFlowChecks : IO Unit := do
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
-  expect "enforcement boundary blocks cross-domain endpointSendDual"
+  expect "enforcement boundary blocks cross-domain endpointSend"
     (match deniedSendResult with
       | .error .flowDenied => true
       | _ => false)
@@ -1111,7 +1111,7 @@ def runEnforcementBridgeChecks : IO Unit := do
 
   IO.println "cspaceMoveChecked enforcement checks passed"
 
-  -- WS-H8: endpointReceiveDualChecked tests
+  -- WS-H8: endpointReceiveChecked tests
   let recvEpState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨50⟩ (.endpoint {})
@@ -1124,7 +1124,7 @@ def runEnforcementBridgeChecks : IO Unit := do
       endpointLabels := SeLe4n.Kernel.LabelMap.ofFn SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let oid : SeLe4n.ObjId := (.ofNat n); if oid = ⟨50⟩ then secretLabel else publicLabel }
 
   let deniedRecv := SeLe4n.Testing.receiveTakingChecked crossDomainRecvCtx ⟨50⟩ ⟨1⟩ recvEpState
-  expect "cross-domain endpointReceiveDualChecked returns flowDenied"
+  expect "cross-domain endpointReceiveChecked returns flowDenied"
     (match deniedRecv with
       | .error .flowDenied => true
       | _ => false)
@@ -1132,13 +1132,13 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- Same-domain receive should delegate to unchecked
   let sameDomainRecv := SeLe4n.Testing.receiveTakingChecked sameDomainNtfnCtx ⟨50⟩ ⟨1⟩ recvEpState
   let uncheckedRecv := SeLe4n.Testing.receiveTaking ⟨50⟩ ⟨1⟩ none recvEpState
-  expect "same-domain endpointReceiveDualChecked matches unchecked"
+  expect "same-domain endpointReceiveChecked matches unchecked"
     (match sameDomainRecv, uncheckedRecv with
       | .ok (r₁, _), .ok (r₂, _) => r₁ = r₂
       | .error e₁, .error e₂ => e₁ = e₂
       | _, _ => false)
 
-  IO.println "endpointReceiveDualChecked enforcement checks passed"
+  IO.println "endpointReceiveChecked enforcement checks passed"
 
   -- WS-H8: Enforcement boundary classification check
   let extendedBoundary := SeLe4n.Kernel.enforcementBoundaryExtended
@@ -1383,7 +1383,7 @@ def runEnforcementBridgeChecks : IO Unit := do
 
   -- V6-I: NI constructor mapping
   expect "kernelOperationNiConstructor is total (27 ops)"
-    ([ SeLe4n.Kernel.kernelOperationNiConstructor .endpointSendDual
+    ([ SeLe4n.Kernel.kernelOperationNiConstructor .endpointSend
      , SeLe4n.Kernel.kernelOperationNiConstructor .cspaceMint
      ].length = 2 &&
      SeLe4n.Kernel.KernelOperation.all.length = 27)

@@ -84,11 +84,11 @@ theorem inactiveQuiescent_updateTcb {st : SystemState} {tid : SeLe4n.ThreadId} {
 /-- The ABI argument spill writes one thread's registers alone, so it keeps
 the dispatch premises. -/
 theorem RecordsArmPremises.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (P : RecordsArmPremises st) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (P : RecordsArmPremises st) :
     RecordsArmPremises
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
   have hInv := P.deletes.2.1.2.1
-  have F := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6
+  have F := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6
     P.deletes.2
   unfold Platform.FFI.writeFfiRegistersToTcb at F ⊢
   refine ⟨⟨ipcReachable_of_bundle F ?_, F⟩,
@@ -99,9 +99,9 @@ theorem RecordsArmPremises.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe
 
 /-- The spill keeps every running thread `.ready` in IPC. -/
 theorem CurrentReady.writeFfiRegistersToTcb {st : SystemState} (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt)
     (hR : CurrentReady st) :
-    CurrentReady (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+    CurrentReady (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
   intro c t hc
   unfold Platform.FFI.writeFfiRegistersToTcb at hc ⊢
   rw [SystemState.updateTcb_scheduler] at hc
@@ -331,10 +331,10 @@ theorem replyRecvNothingReceivedAfterReply_facts
 write, which keeps the premises), then the checked entry, a capability-fault
 delivery for the running caller, or a refusal record. -/
 theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (P : RecordsArmPremises st) (hR : CurrentReady st)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     RecordsStage st st' := by
   have hInv := P.deletes.2.1.2.1
@@ -345,12 +345,12 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
   split at h
   · cases h; exact RecordsStage.refl _
   have hW : RecordsStage st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact RecordsStage.of_frameK fun hI => RecordsFrame.updateTcb st tid hI fun _ => rfl
-  have P1 := P.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6
-  have hR1 := hR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hInv
-  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+  have P1 := P.writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6
+  have hR1 := hR.writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hInv
+  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
       ).scheduler.currentOnCore e = some tid := by
     rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur
   dsimp only at h
@@ -365,11 +365,11 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
     -- capability fault only where it stopped where it started
     -- (`cancelReceiveBusyReply_cases_of_fault`), so the fault's delivery reads
     -- the endpoint heads on the two cases it always took
-    have hS : RecordsStage (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+    have hS : RecordsStage (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) := by
       rcases cancelReceiveBusyReply_cases_holder ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hA | hB
       · rw [hEq]; exact .refl _
       · rw [hEq]; exact RecordsStage.cancelReplyHolder _ hd
@@ -394,12 +394,12 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         · rw [h2]
           exact RecordsStage.replyRecvTransferThenStoppedState P1.deletes.1
     have hFF : ∀ f, Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke =
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke =
           some f →
         queueHeadBlockedConsistent (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) := by
       intro f hF
       rcases cancelReceiveBusyReply_cases_of_fault hInv1 hCur1 hE hF with
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hB
@@ -422,7 +422,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         · exact (replyRecvNothingReceivedAfterReply_facts hInv1 hQH1
             (hR1 e tid hCur1) hR hPop hX).1
     generalize cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = stR at h hS hFF
     -- the entry clears the report slot, which writes no object
     have hSP := hS.trans (RecordsStage.of_frameK (st' := stR.popEntryReport) fun hI =>
       RecordsFrame.of_objects_eq hI rfl rfl rfl)
@@ -465,11 +465,11 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
 return staging, the local scheduling point, the residency settlement, the
 activation and the ledger drains. -/
 theorem syscallDispatchCrossCoreStep_recordsStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (P : RecordsArmPremises st) (hR : CurrentReady st) :
-    RecordsStage st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    RecordsStage st (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   dsimp only
@@ -477,7 +477,7 @@ theorem syscallDispatchCrossCoreStep_recordsStage {ctx : LabelingContext} {e : C
     (RecordsStage.of_coreFrameK fun hI => ?_)
   have F0 := (RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI).core
   have F1 := F0.trans (RecordsCoreFrame.dropReturnedContextCaller
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st (st.scheduler.currentOnCore e))
     (st.scheduler.currentOnCore e) _ e F0.invExt)
   have F2 := F1.trans (RecordsCoreFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt)
   have F3 := F2.trans (RecordsCoreFrame.settleResidencyOnCore _ e F2.invExt)

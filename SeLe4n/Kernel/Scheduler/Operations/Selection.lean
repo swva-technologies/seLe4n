@@ -2440,7 +2440,7 @@ the syscall-dispatch layer, not in this primitive: the future `tcbSetAffinity`
 syscall MUST resolve and verify a scheduler-control capability (via
 `syscallLookupCap`) *before* invoking `setThreadCpuAffinity`, exactly as every
 other capability-gated transition is reached only past its dispatch check.  At
-SM5.C the primitive is deliberately unwired — there is no `SyscallId` variant
+SM5.C the primitive is deliberately unwired — there is no `OperationId` variant
 and no `API` entry, so no dispatch path reaches it yet — and wiring it without
 that capability gate would be a privilege-escalation (unauthorized thread-
 placement / denial-of-service) regression.  Tracked as the SM5.C.8 dispatch

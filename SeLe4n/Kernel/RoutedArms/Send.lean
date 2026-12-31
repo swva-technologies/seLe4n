@@ -35,7 +35,7 @@ registers, its results reported. -/
   | some (.tcb tcb) =>
     dispatchOperandCheckedKW .send (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
       (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext length tid
-        executingCore (syscallRequiredRight .send))
+        executingCore (operationRequiredRight .send))
       st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
       entryReportLookup entryReportLookupAtW
   | _ => entryReportGeneral (.error (.illegalState, st))

@@ -359,13 +359,13 @@ theorem endpointReplyRecvOnCore_readyKeptStage {answer : Option Architecture.Fau
   have hPre := (((hE.trans hPopS).entry.trans AS).trans RR.entry)
   have hDR := hPre.2 hInv hRf (hPre.1.links hInv hRf).2 hD
   have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid hIa hRingsA
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
+  have hR := endpointReceiveWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) hHR hRingsR
     (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
-  have rR := endpointReceiveDualWithCapsOnCore_readyKeptStage epId tid (some rid) c
+  have rR := endpointReceiveWithCapsOnCore_readyKeptStage epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) hHR hRingsR
     (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
-  generalize endpointReceiveDualWithCapsOnCore epId tid (some rid) c
+  generalize endpointReceiveWithCapsOnCore epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) = q at hR rR h
   obtain ⟨st2, r2⟩ := q
   dsimp only at hR rR
@@ -1241,7 +1241,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     (hH : holdersNameTheirContexts st) (hStep : k st = .ok ((), st')) :
     readyKeptStage S st st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case irqHandlerAck =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case irqHandler line => exact readyKeptStage.of_stage (irqHandlerAck_runQueueStage hStep)
@@ -1348,7 +1348,7 @@ theorem dispatchCapabilityOnly_readyKeptStage {S : SeLe4n.ThreadId → Prop}
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -1858,7 +1858,7 @@ theorem endpointSendCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingConte
   repeat' split
   all_goals first
     | exact .refl _
-    | exact endpointSendDualWithCapsOnCore_readyKeptStage _ _ _ _ _ P.endpointHeads
+    | exact endpointSendWithCapsOnCore_readyKeptStage _ _ _ _ _ P.endpointHeads
         P.rings P.unqueued P.current P.notIdle
 
 theorem endpointCallCrossCoreDispatchChecked_readyKeptStage (ctx : LabelingContext)
@@ -1974,12 +1974,12 @@ theorem receiveResolvedArm_readyKeptStage (ctx : LabelingContext)
     have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hRingsC
     have E := runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
+      (endpointReceiveWithCapsOnCore_runQueueEntryStage _ _ _ _ _ hHR hRingsR
         (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv
     obtain ⟨_, hR2⟩ := E.1.links hIR hRR
     exact readyKeptStage.trans hS.1 hK (readyKeptStage.trans R.1 (.of_stage R)
       ((runQueueStage_of_pair_eq
-      (endpointReceiveDualWithCapsOnCore_readyKeptStage _ _ _ _ _ hHR hRingsR
+      (endpointReceiveWithCapsOnCore_readyKeptStage _ _ _ _ _ hHR hRingsR
         (fun _ hx => hDR.unqueued hCurR hx) hCurR P.notIdle hActR) hRecv).trans E.1
       (.of_stage ((applyReceiveRendezvousDonation_runQueueStage
           ((E.2 hIR hRR hR2 hDR).coherent _) hHand).trans
@@ -2187,7 +2187,7 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -2362,7 +2362,7 @@ theorem dispatchSyscallChecked_readyKeptStage (ctx : LabelingContext)
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h
@@ -2423,10 +2423,10 @@ thread ready**: the argument spill writes the caller's registers, then the
 checked entry, the capability-fault delivery suspending the caller, or a
 refusal record. -/
 theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (E : EntryPremises st) (hReady : st.retypeReady)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     readyKeptStage (fun t => st.scheduler.currentOnCore e = some t) st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
@@ -2438,14 +2438,14 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
   rename_i hIdle
   have hNI : isIdleThreadId tid = false := by simpa using hIdle
   have hW : SystemState.RunQueueStage st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)
-  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     E.of_ipcFrame hW (by
       unfold Platform.FFI.writeFfiRegistersToTcb
       exact IpcFrame.updateTcb _ _ fun _ => rfl)
-  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e
+  have hCur1 : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler.currentOnCore e
       = some tid := by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur
   refine readyKeptStage.mono (S := (· = tid)) (fun x hx => hx ▸ hCur) ?_
   dsimp only at h
@@ -2457,15 +2457,15 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
     -- (`cancelReceiveBusyReply_cases_of_fault`).
     rename_i ke hE
     have hC : SystemState.RunQueueEntryStage
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) ∧
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) ∧
         readyKeptStage (· = tid)
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) := by
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) := by
       rcases cancelReceiveBusyReply_cases_holder ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
         hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
       · rw [hEq]; exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _⟩
       · rw [hEq]
@@ -2477,9 +2477,9 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         rw [hEq]
         refine replyRecvEntryRefusalTaint_induct
           (fun x => SystemState.RunQueueEntryStage
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x ∧
+              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
             readyKeptStage (· = tid)
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x)
+              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
           (fun _ _ x hx =>
             have hS := SystemState.RunQueueStage.of_objectsAgreeOffTaint
               (applySyscallTaint_objectsAgreeOffTaint _ _ _)
@@ -2499,9 +2499,9 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         rw [hEq]
         refine replyRecvAfterReplyRefusalTaint_induct
           (fun x => SystemState.RunQueueEntryStage
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x ∧
+              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
             readyKeptStage (· = tid)
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) x)
+              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
           (fun _ _ x hx =>
             have hS := SystemState.RunQueueStage.of_objectsAgreeOffTaint
               (applySyscallTaint_objectsAgreeOffTaint _ _ _)
@@ -2527,7 +2527,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
     have hDR := hS.2 E1.objInv E1.refined hRR E1.dequeued
     have hKW := readyKeptStage.trans hW.entry.1 (.of_stage hW) hK
     generalize cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) = stR
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) = stR
       at h hS hK hKW hFF hIR hRR hDR
     -- the entry clears the report slot, which writes no object and no queue
     have hP : SystemState.RunQueueStage stR stR.popEntryReport :=
@@ -2549,15 +2549,15 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have hW2 := writeFaultRegistersToTcb_runQueueStage stR.popEntryReport tid
-          (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+          (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
         obtain ⟨hI2, hR2⟩ := hW2.1.links hIR hRR
         have hD2 : SystemState.currentDequeuedUnique _ := hW2.2.1 none hIR hRR hR2 (hP.entry.2 hIR hRR hRR hDR)
         have hQ2 : queueHeadBlockedConsistent (writeFaultRegistersToTcb stR.popEntryReport tid
-            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
+            (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)) := by
           unfold writeFaultRegistersToTcb
           exact queueHeadBlockedConsistent_updateTcb_of_ipcState_eq _ _ _ hIR (fun _ => rfl) hQR
         have hCur2 : (writeFaultRegistersToTcb stR.popEntryReport tid
-            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
+            (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)).scheduler.currentOnCore e
             = some tid := by rw [writeFaultRegistersToTcb_scheduler]; exact hCurR
         exact readyKeptStage.trans hL hKWP (readyKeptStage.trans hW2.1 (.of_stage hW2)
           (faultDeliverOnCoreChecked_readyKeptStage _ _ tid _ _ e (endpointHeadsWakeable_of hD2 hQ2)
@@ -2593,7 +2593,7 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
     revert hI hR
     refine readyKeptStage.trans hW.entry.1 (.of_stage hW)
       (readyKeptStage.mono (fun x hx => ?_) (syscallEntryChecked_readyKeptStage E1
-        (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady)
+        (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady)
         (fun t ht => by rw [hCur1] at ht; cases ht; exact hNI) hE))
     rw [hCur1] at hx; cases hx; rfl
 
@@ -2624,20 +2624,20 @@ theorem syscallDispatchEntryState_preserves_blockedNotResident (ctx : LabelingCo
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2
       ).blockedNotResident := by
-  refine BlockedNotResident.of_frame (X := (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  refine BlockedNotResident.of_frame (X := (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
       bytes n)).2) ?_
     (fun d tid hR => by
-      have hM := syncUserWords_residentCode (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+      have hM := syncUserWords_residentCode (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
         trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
         trapped.pstate trapped.sp trapped.x30 (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 ByteArray.empty 0
       simp only [MachineState.residentOnCore] at hR ⊢; rw [← hM]; exact hR)
     (fun tid t' hT => ⟨t', by
       have hO := Architecture.IpcBufferRead.syncUserWords_objects (syscallDispatchCrossCoreStep
-        ctx e trapped.syscallId
+        ctx e trapped.syscallNum
         trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
         trapped.pstate trapped.sp trapped.x30 (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 ByteArray.empty 0
@@ -2665,7 +2665,7 @@ theorem syscallDispatchEntryState_preserves_blockedNotResident (ctx : LabelingCo
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n).machine.residentCode =
         st.machine.residentCode := by
     rw [syncUserWords_residentCode, saveCapturedSyscallFrame_residentCode]
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
@@ -2675,7 +2675,7 @@ theorem syscallDispatchEntryState_preserves_blockedNotResident (ctx : LabelingCo
     (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e)
     st' e outcome)
   have B2 := dropReturnedContextCaller_runQueueStage
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallId) (Architecture.IpcBufferRead.syncUserWords
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallNum) (Architecture.IpcBufferRead.syncUserWords
     (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
       ((Architecture.IpcBufferRead.syncUserWords
     (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e))
@@ -2695,7 +2695,7 @@ theorem syscallDispatchEntryState_preserves_blockedNotResident (ctx : LabelingCo
     ((Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
       bytes n).scheduler.currentOnCore e) st' outcome hDInv
   obtain ⟨hDrop, hDropInv⟩ := dropReturnedContextCaller_stepCovers e
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallId) (Architecture.IpcBufferRead.syncUserWords
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallNum) (Architecture.IpcBufferRead.syncUserWords
     (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
       ((Architecture.IpcBufferRead.syncUserWords
     (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e))

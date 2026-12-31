@@ -286,20 +286,20 @@ theorem applyReceiveRendezvousDonation_preserves_lendingLabelsEqual {ctx : Label
 
 /-- **The per-core receive with its capability transfer carries the lenders'
 flow**: the receive's one caller link is on a free reply
-(`endpointReceiveDualOnCore_preserves_lendingLabelsEqual`), and the transfer
+(`endpointReceiveOnCore_preserves_lendingLabelsEqual`), and the transfer
 writes CNodes and thread records. -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual {ctx : LabelingContext}
+theorem endpointReceiveWithCapsOnCore_preserves_lendingLabelsEqual {ctx : LabelingContext}
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (core : CoreId) (st : SystemState) (hInv : st.objects.invExt)
     (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st) :
     lendingLabelsEqual ctx
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st).1 := by
-  have h1 := endpointReceiveDualOnCore_preserves_lendingLabelsEqual (endpointId := endpointId)
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId core st).1 := by
+  have h1 := endpointReceiveOnCore_preserves_lendingLabelsEqual (endpointId := endpointId)
     (receiver := receiver) (replyId := replyId) (core := core) hInv hChain hFlow
-  have hI1 := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId core
+  have hI1 := endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId core
     st hInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hC : endpointReceiveDualOnCore endpointId receiver replyId core st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hC : endpointReceiveOnCore endpointId receiver replyId core st with
   | mk st1 r =>
     rw [hC] at h1 hI1
     cases r with
@@ -317,12 +317,12 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual {ctx : La
 /-- **The per-core send writes no reply object and no context**: the
 rendezvous pops the receiver, completes its receive and wakes it; the block
 enqueues the sender, blocks it and deschedules it. -/
-theorem chainObjectsKept.endpointSendDualOnCore (endpointId : SeLe4n.ObjId)
+theorem chainObjectsKept.endpointSendOnCore (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (core : CoreId) (st : SystemState)
     (hInv : st.objects.invExt) :
-    chainObjectsKept st (_root_.SeLe4n.Kernel.endpointSendDualOnCore endpointId sender payload
+    chainObjectsKept st (_root_.SeLe4n.Kernel.endpointSendOnCore endpointId sender payload
       core st).1 := by
-  unfold _root_.SeLe4n.Kernel.endpointSendDualOnCore
+  unfold _root_.SeLe4n.Kernel.endpointSendOnCore
   split
   · split
     · split
@@ -357,12 +357,12 @@ theorem endpointSendCrossCoreDispatchChecked_lendersStage {ctx : LabelingContext
     (core : CoreId) (st : SystemState) (hInv : st.objects.invExt) :
     LendersStage ctx st
       (endpointSendCrossCoreDispatchChecked ctx endpointId sender payload core st).1 := by
-  have hK := chainObjectsKept.endpointSendDualOnCore endpointId sender payload core st hInv
-  have hI1 := endpointSendDualOnCore_preserves_objects_invExt endpointId sender payload core st hInv
+  have hK := chainObjectsKept.endpointSendOnCore endpointId sender payload core st hInv
+  have hI1 := endpointSendOnCore_preserves_objects_invExt endpointId sender payload core st hInv
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · unfold endpointSendDualWithCapsOnCore
-    cases hC : _root_.SeLe4n.Kernel.endpointSendDualOnCore endpointId sender payload core st with
+  · unfold endpointSendWithCapsOnCore
+    cases hC : _root_.SeLe4n.Kernel.endpointSendOnCore endpointId sender payload core st with
     | mk st1 r =>
       rw [hC] at hK hI1
       cases r with

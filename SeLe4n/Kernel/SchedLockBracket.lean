@@ -35,7 +35,7 @@ cross-domain extension (tracked SM5.I closure target)".
 (`UncoveredLockDomain`'s own entry recorded the *syscall* half of the same
 domain — it names `suspendThreadOnCoreLockSet`, a syscall footprint — and
 RR7.39 narrowed it to `syscallSeamSchedulerDomain` rather than deleting it, since
-`lockSetForSyscall` still returned a `LockSet` whose `LockId` cannot name a
+`lockSetForOperation` still returned a `LockSet` whose `LockId` cannot name a
 run-queue lock.  WS-RR RR8.12 Cut C6h, `v0.35.181`, deleted it: the syscall seam
 brackets on this domain now, over one unified footprint spanning both — see
 `declaredUnifiedLockSetForAbiEntry`.)

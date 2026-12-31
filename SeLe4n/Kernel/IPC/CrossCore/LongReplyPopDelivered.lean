@@ -134,7 +134,7 @@ theorem replyTransferChecked_popCapsWrittenLong (ctx : LabelingContext) (st : Sy
     (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
     (rid : SeLe4n.ReplyId) (mi' : MessageInfo) (regs : Array SeLe4n.RegValue)
     (rf : SeLe4n.RegisterFile) (badgeWord : SeLe4n.Badge) (badged : Bool)
-    (core : CoreId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (core : CoreId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (g : Bool)
     (hT : st.objects[c.toObjId]? = some (.tcb ct))
     (hIpc : ct.ipcState = .blockedOnReply ep)

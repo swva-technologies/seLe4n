@@ -19,7 +19,7 @@ CNode copy, a CNode mint, whose sixth word is slot 1's, or an untyped retype,
 whose sixth and seventh are slots 1 and 2's, each read off the state the arm is
 handed) whose message runs past them, as its own function.  Only a syscall that
 reads its overflow words is routed past the inline registers
-(`syscallReadsOverflow`), so no other kind reaches this arm.  Its overflow
+(`operationReadsOverflow`), so no other kind reaches this arm.  Its overflow
 words read as the long send's are (slot 0, the buffer in one frame), the
 call runs the operand dispatch (`dispatchOperandCheckedK`) on the state it is
 handed, so a refusal reaches the entry's resolved or lookup
@@ -41,7 +41,7 @@ then the long route's operand dispatch of `arm` (handed the overflow word and
 the caller's registers) on the state it is handed; a slot that does
 not read runs the short-arguments arm (`overflowedRoutedArm_eq`). -/
 @[inline] def overflowedLongArmWith (executingCore : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (sid : SyscallId) (_length : Nat) (capWord : UInt64) (xc : Nat)
+    (tid : SeLe4n.ThreadId) (sid : OperationId) (_length : Nat) (capWord : UInt64) (xc : Nat)
     (arm : UInt64 → SeLe4n.RegisterFile → Option Capability → RefusalCarrying Unit)
     (st : SystemState) : SystemState :=
   match st.getObject? tid.toObjId with
@@ -58,7 +58,7 @@ not read runs the short-arguments arm (`overflowedRoutedArm_eq`). -/
 mint's or a retype's sixth slot 1's; a retype of five words is refused short of
 its sixth. -/
 @[noinline] def overflowedRoutedArm (ctx : LabelingContext)
-    (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId) (sid : SyscallId)
+    (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId) (sid : OperationId)
     (capWord : UInt64) (xc : Nat) (length : Nat) (st : SystemState) : SystemState :=
   match sid with
   | .schedContextConfigure =>
@@ -82,7 +82,7 @@ its sixth. -/
 /-- The overflowed arm is the long operand dispatch of the route's arm
 (`overflowedArmOf`). -/
 theorem overflowedRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (sid : SyscallId) (capWord : UInt64) (xc : Nat) (length : Nat)
+    (tid : SeLe4n.ThreadId) (sid : OperationId) (capWord : UInt64) (xc : Nat) (length : Nat)
     (st : SystemState) (hOv : Architecture.RegisterDecode.routedOverflowOne sid = true) :
     overflowedRoutedArm ctx executingCore tid sid capWord xc length st =
       overflowedLongArmWith executingCore tid sid length capWord xc (fun w rf =>

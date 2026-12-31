@@ -463,7 +463,7 @@ enforced at the hardware level:
 
 **Always disabled** (entire kernel transition is atomic w.r.t. interrupts):
 - Scheduler transitions (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`)
-- Endpoint queue mutations (`endpointSendDual`, `endpointReceiveDual`)
+- Endpoint queue mutations (`endpointSend`, `endpointReceive`)
 - Donation chain operations (`applyCallDonation`, `returnDonation`)
 - Notification signal/wait (`notificationSignal`, `notificationWait`)
 

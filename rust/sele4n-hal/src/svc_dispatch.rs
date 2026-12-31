@@ -69,7 +69,7 @@ pub enum DispatchError {
     /// ([`Syscall::from_word`] answers `None`): seL4's `UnknownSyscall`,
     /// delivered to the thread's fault handler, or, with no handler,
     /// surfaced as `KernelError::InvalidSyscallNumber` on the `x1` label.
-    InvalidSyscallId,
+    UnknownSyscall,
 }
 
 impl DispatchError {
@@ -80,7 +80,7 @@ impl DispatchError {
     #[inline]
     pub const fn kernel_error_discriminant(self) -> u32 {
         match self {
-            DispatchError::InvalidSyscallId => 31,
+            DispatchError::UnknownSyscall => 31,
         }
     }
 }
@@ -427,7 +427,7 @@ pub fn dispatch_svc(syscall_word: u64) -> Result<SvcOutcome, DispatchError> {
         // message length the kernel's to check, after the capability lookup,
         // as seL4's decode checks it (`truncationMinimum`).
         if Syscall::from_word(syscall_word).is_none() {
-            return Err(DispatchError::InvalidSyscallId);
+            return Err(DispatchError::UnknownSyscall);
         }
 
         let entry = crate::kernel_entry::LedgerEntry::Syscall;
@@ -661,7 +661,7 @@ mod tests {
         assert_eq!(Syscall::from_word(0u64.wrapping_sub((1 << 32) + 1)), None);
     }
 
-    // PR #889 review: `dispatch_svc_rejects_invalid_syscall_id` moved out of
+    // PR #889 review: `dispatch_svc_rejects_unknown_syscall` moved out of
     // this binary.  The readiness gate precedes the prefilter, so what an
     // invalid id does depends on whether this core is ready — and core 0's
     // readiness bit is set mid-run by the timer suite in this binary, so
@@ -682,12 +682,12 @@ mod tests {
         // x0 writes and their documented collision with
         // EndpointStateMismatch / SchedulerInvariantViolation.
         assert_eq!(
-            DispatchError::InvalidSyscallId.kernel_error_discriminant(),
+            DispatchError::UnknownSyscall.kernel_error_discriminant(),
             31
         );
         // Pinned against the canonical enum, not just literals.
         assert_eq!(
-            DispatchError::InvalidSyscallId.kernel_error_discriminant(),
+            DispatchError::UnknownSyscall.kernel_error_discriminant(),
             sele4n_types::KernelError::InvalidSyscallNumber as u32
         );
     }

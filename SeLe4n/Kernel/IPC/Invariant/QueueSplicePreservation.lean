@@ -9,8 +9,8 @@
 
 import SeLe4n.Kernel.IPC.Invariant.EndpointPreservation
 import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
-import SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership
-import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
+import SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership
+import SeLe4n.Kernel.IPC.EndpointQueue.RemoveInPlace
 
 /-!
 # WS-WQ: an endpoint ring write carries the IPC bundle

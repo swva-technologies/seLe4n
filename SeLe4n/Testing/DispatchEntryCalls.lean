@@ -36,19 +36,19 @@ open SeLe4n.Kernel
 
 /-- `Platform.FFI.syscallDispatchFromAbi`, compiled once. -/
 @[noinline] def dispatchFromAbi (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 : UInt64)
     (elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
-  Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallId x0 x1 x2 x3 x4 x5
+  Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallNum x0 x1 x2 x3 x4 x5
     x6 elr spsr spEl0 x30 st
 
 /-- `dispatchFromAbi` issuing operation `sid` as a user does: the seL4 number
 of the syscall it is issued with, its label in the message-info word
-(`SyscallId.syscall`, `SyscallId.msgInfoWithLabel`), and the reply register it
+(`OperationId.syscall`, `OperationId.msgInfoWithLabel`), and the reply register it
 trapped with in `x6`, which the seam's spill writes into its context. -/
 def dispatchOperationFromAbi (ctx : LabelingContext)
-    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (sid : SyscallId)
+    (executingCore : SeLe4n.Kernel.Concurrency.CoreId) (sid : OperationId)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 : UInt64)
     (elr spsr spEl0 x30 : UInt64) (st : SystemState) :
     Except KernelError (Architecture.SyscallOutcome × SystemState) :=
@@ -66,31 +66,31 @@ the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
   replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len extraCaps label tid core
-    (syscallRequiredRight .reply) operand st
+    (operationRequiredRight .reply) operand st
 
 /-- `transferringOperandArmThenTaintR`, compiled once. -/
-@[noinline] def transferringOperandArm (ctx : LabelingContext) (sid : SyscallId)
+@[noinline] def transferringOperandArm (ctx : LabelingContext) (sid : OperationId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (tid : SeLe4n.ThreadId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
-  transferringOperandArmThenTaintR ctx sid rf len tid core (syscallRequiredRight sid) operand st
+  transferringOperandArmThenTaintR ctx sid rf len tid core (operationRequiredRight sid) operand st
 
 /-- `sendOperandArmThenTaintR`, compiled once. -/
 @[noinline] def sendOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (operand : Option Capability) : RefusalCarrying Unit := fun st =>
   sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
-    (syscallRequiredRight .send) operand st
+    (operationRequiredRight .send) operand st
 
 /-- `callOperandArmThenTaintR`, compiled once. -/
 @[noinline] def callOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (operand : Option Capability) : RefusalCarrying Unit := fun st =>
   callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
-    (syscallRequiredRight .call) operand st
+    (operationRequiredRight .call) operand st
 
 /-- `invocationOperandArmR`, compiled once. -/
-@[noinline] def invocationOperandArm (ctx : LabelingContext) (sid : SyscallId)
+@[noinline] def invocationOperandArm (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (rf : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
@@ -112,19 +112,19 @@ the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -
 
 /-- `syscallDispatchCrossCoreStep`, compiled once. -/
 @[noinline] def dispatchCrossCoreStep (ctx : LabelingContext)
-    (execCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallId : UInt32)
+    (execCore : SeLe4n.Kernel.Concurrency.CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
-  syscallDispatchCrossCoreStep ctx execCore syscallId x0 x1 x2 x3 x4 x5
+  syscallDispatchCrossCoreStep ctx execCore syscallNum x0 x1 x2 x3 x4 x5
     x6 elr spsr spEl0 x30 st
 
 /-- `dispatchCrossCoreStep` issuing operation `sid` as a user does
 (`dispatchOperationFromAbi`). -/
 def dispatchOperationCrossCoreStep (ctx : LabelingContext)
-    (execCore : SeLe4n.Kernel.Concurrency.CoreId) (sid : SyscallId)
+    (execCore : SeLe4n.Kernel.Concurrency.CoreId) (sid : OperationId)
     (x0 x1 x2 x3 x4 x5 : UInt64) (x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) :
     (Architecture.SyscallOutcome × PerCoreFlags ×
@@ -141,7 +141,7 @@ def dispatchCrossCoreBracketedStep (ctx : LabelingContext)
     (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) × SystemState :=
-  dispatchCrossCoreStep ctx execCore trapped.syscallId
+  dispatchCrossCoreStep ctx execCore trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st
 

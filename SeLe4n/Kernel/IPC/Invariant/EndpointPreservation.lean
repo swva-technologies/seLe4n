@@ -265,7 +265,7 @@ theorem endpointReply_preserves_ipcInvariant
 --
 -- TPI-D08: Wait-ring preservation proof infrastructure
 --
--- Architecture: endpointSendDual/endpointReceiveDual compose
+-- Architecture: endpointSend/endpointReceive compose
 -- endpointQueuePopHead/endpointQueueEnqueue (private, multi-step storeObject
 -- chains) with storeTcbIpcStateAndMessage + removeRunnable/ensureRunnable.
 --
@@ -445,17 +445,17 @@ theorem contracts_of_same_scheduler_ipcState
   contracts_of_scheduler_eq_except_reschedule_ipcState st st'
     (schedulerEqExceptReschedule_of_eq hSched) hIpc hContract
 
-/-- WS-F1/TPI-D08: endpointSendDual preserves ipcInvariant.
+/-- WS-F1/TPI-D08: endpointSend preserves ipcInvariant.
 Endpoint ring operations modify only the endpoint's ring word and side bit
 and TCB ring links; notification objects are unchanged. See TPI-D08
 structural argument above. -/
-theorem endpointSendDual_preserves_ipcInvariant
+theorem endpointSend_preserves_ipcInvariant
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : ipcInvariant st) (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     ipcInvariant st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -528,17 +528,17 @@ theorem endpointReplyRecv_message_bounded
   · simp [hR] at hStep
   · exact Nat.not_lt.mp hR
 
-/-- WS-F1/TPI-D08: endpointSendDual preserves schedulerInvariantBundle. -/
-theorem endpointSendDual_preserves_schedulerInvariantBundle
+/-- WS-F1/TPI-D08: endpointSend preserves schedulerInvariantBundle. -/
+theorem endpointSend_preserves_schedulerInvariantBundle
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : schedulerInvariantBundle st)
     (hCurrNotHead : currentNotEndpointQueueHead st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     schedulerInvariantBundle st' := by
   rcases hInv with ⟨hQCC, hRQU, hCTV⟩
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -763,16 +763,16 @@ theorem removeRunnable_preserves_ipcSchedulerContractPredicates
     run_links_back (removeRunnable_objectsAgreeOffRunLinks _ _) at tcb' hT
     exact h6 tid tcb' e hT hI ((removeRunnable_runnable_mem s c tid).mp hRun).1
 
-/-- WS-F1/TPI-D08: endpointSendDual preserves ipcSchedulerContractPredicates. -/
-theorem endpointSendDual_preserves_ipcSchedulerContractPredicates
+/-- WS-F1/TPI-D08: endpointSend preserves ipcSchedulerContractPredicates. -/
+theorem endpointSend_preserves_ipcSchedulerContractPredicates
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hContract : ipcSchedulerContractPredicates st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     ipcSchedulerContractPredicates st' := by
   rcases hContract with ⟨hReady, hBlockSend, hBlockRecv, hBlockCall, hBlockReply, hBlockNotif⟩
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -892,16 +892,16 @@ theorem endpointSendDual_preserves_ipcSchedulerContractPredicates
                 have ⟨hRunSt2, _⟩ := (removeRunnable_runnable_mem st2 sender tid).mp hRun'
                 exact hBlockNotif' tid tcb' nid hTcbPre hIpcState' (show tid ∈ st1.scheduler.runnable by rwa [← hSchedMsg])
 
-/-- WS-F1/TPI-D08: endpointReceiveDual preserves ipcInvariant. -/
-theorem endpointReceiveDual_preserves_ipcInvariant
+/-- WS-F1/TPI-D08: endpointReceive preserves ipcInvariant. -/
+theorem endpointReceive_preserves_ipcInvariant
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hInv : ipcInvariant st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     ipcInvariant st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -1328,18 +1328,18 @@ theorem linkServerStashedReply_preserves_ipcSchedulerContractPredicates
       linkServerStashedReply_tcb_ipcState_backward st st' caller server tid tcb' hObjInv hStep h)
     hContract
 
-/-- WS-F1/TPI-D08: endpointReceiveDual preserves schedulerInvariantBundle. -/
-theorem endpointReceiveDual_preserves_schedulerInvariantBundle
+/-- WS-F1/TPI-D08: endpointReceive preserves schedulerInvariantBundle. -/
+theorem endpointReceive_preserves_schedulerInvariantBundle
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hInv : schedulerInvariantBundle st)
     (hCurrNotHead : currentNotEndpointQueueHead st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     schedulerInvariantBundle st' := by
   rcases hInv with ⟨hQCC, hRQU, hCTV⟩
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -1654,7 +1654,7 @@ theorem endpointReceiveDual_preserves_schedulerInvariantBundle
     satisfies every `blockedOn*NotRunnable` predicate. For non-target tids,
     ipcState IS preserved (witnessed by `storeTcbIpcStateAndMessage_preserves_objects_ne`).
 
-    Used by `endpointReceiveDual_preserves_ipcSchedulerContractPredicates`
+    Used by `endpointReceive_preserves_ipcSchedulerContractPredicates`
     to discharge the post-rendezvous receiver-side `storeTcbIpcStateAndMessage
     receiver .ready senderMsg` transition without requiring the
     `_tcb_ipcState_backward` lemma (which would be false at the target). -/
@@ -1717,17 +1717,17 @@ theorem storeTcbIpcStateAndMessage_ready_preserves_ipcSchedulerContractPredicate
       have := hBlockNotif tid tcb' nid hTcbPre hIpcState'
       intro hRun'; exact this (show tid ∈ st.scheduler.runnable by rwa [← hSched])
 
-/-- WS-F1/TPI-D08: endpointReceiveDual preserves ipcSchedulerContractPredicates. -/
-theorem endpointReceiveDual_preserves_ipcSchedulerContractPredicates
+/-- WS-F1/TPI-D08: endpointReceive preserves ipcSchedulerContractPredicates. -/
+theorem endpointReceive_preserves_ipcSchedulerContractPredicates
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hContract : ipcSchedulerContractPredicates st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     ipcSchedulerContractPredicates st' := by
   rcases hContract with ⟨hReady, hBlockSend, hBlockRecv, hBlockCall, hBlockReply, hBlockNotif⟩
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -2170,14 +2170,14 @@ theorem ipcUnwrapCaps_preserves_ipcInvariant
     ipcInvariant st' := fun oid ntfn hObj =>
   hInv oid ntfn (ipcUnwrapCaps_ntfn_backward _ _ _ _ _ _ _ oid ntfn hObjInv hStep hObj)
 
-/-- endpointSendDual preserves st.objects.invExt. -/
-theorem endpointSendDual_preserves_objects_invExt
+/-- endpointSend preserves st.objects.invExt. -/
+theorem endpointSend_preserves_objects_invExt
     (st stMid : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), stMid)) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), stMid)) :
     stMid.objects.invExt := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -2225,15 +2225,15 @@ theorem endpointSendDual_preserves_objects_invExt
               storeTcbIpcStateAndMessage_preserves_objects_invExt st1 st2 sender _ _ hObjInvEnq hMsg
             exact removeRunnable_objects_invExt _ _ (by assumption)
 
-/-- endpointReceiveDual preserves st.objects.invExt. -/
-theorem endpointReceiveDual_preserves_objects_invExt
+/-- endpointReceive preserves st.objects.invExt. -/
+theorem endpointReceive_preserves_objects_invExt
     (st stMid : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, stMid)) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, stMid)) :
     stMid.objects.invExt := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -2365,27 +2365,27 @@ theorem endpointReceiveDual_preserves_objects_invExt
                       (SystemState.recordReplyStasher_objects_invExt _ _ _ hObjInvIpc) hStash
                   exact removeRunnable_objects_invExt _ _ (by assumption)
 
-/-- M3-E4: endpointSendDualWithCaps preserves ipcInvariant. Every branch
-either returns the post-send state (preserved by endpointSendDual) or
+/-- M3-E4: endpointSendWithCaps preserves ipcInvariant. Every branch
+either returns the post-send state (preserved by endpointSend) or
 passes through ipcUnwrapCaps (preserved by ipcUnwrapCaps_preserves_ipcInvariant,
 which requires no precondition). -/
-theorem endpointSendDualWithCaps_preserves_ipcInvariant
+theorem endpointSendWithCaps_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
     (hInv : ipcInvariant st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDualWithCaps endpointId sender payload st
+    (hStep : endpointSendWithCaps endpointId sender payload st
       = .ok (summary, st')) :
     ipcInvariant st' := by
-  simp only [endpointSendDualWithCaps] at hStep
-  cases hSend : endpointSendDual endpointId sender payload st with
+  simp only [endpointSendWithCaps] at hStep
+  cases hSend : endpointSend endpointId sender payload st with
   | error e => simp [hSend] at hStep
   | ok pair =>
     rcases pair with ⟨_, stMid⟩
-    have hInvMid := endpointSendDual_preserves_ipcInvariant st stMid endpointId sender
+    have hInvMid := endpointSend_preserves_ipcInvariant st stMid endpointId sender
       payload hInv hObjInv hSend
-    have hObjInvMid := endpointSendDual_preserves_objects_invExt st stMid endpointId sender
+    have hObjInvMid := endpointSend_preserves_objects_invExt st stMid endpointId sender
       payload hObjInv hSend
     simp only [hSend] at hStep
     -- WS-ZA ZA4.7: nothing to transfer returns the send's post-state; otherwise
@@ -2406,8 +2406,8 @@ theorem endpointSendDualWithCaps_preserves_ipcInvariant
             (hO ▸ hObjInvMid) hU
       · cases hStep
 
-/-- M3-E4: endpointReceiveDualWithCaps preserves ipcInvariant. -/
-theorem endpointReceiveDualWithCaps_preserves_ipcInvariant
+/-- M3-E4: endpointReceiveWithCaps preserves ipcInvariant. -/
+theorem endpointReceiveWithCaps_preserves_ipcInvariant
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
 
@@ -2415,16 +2415,16 @@ theorem endpointReceiveDualWithCaps_preserves_ipcInvariant
     (summary : CapTransferSummary)
     (hInv : ipcInvariant st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDualWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st')) :
+    (hStep : endpointReceiveWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st')) :
     ipcInvariant st' := by
-  simp only [endpointReceiveDualWithCaps] at hStep
-  cases hRecv : endpointReceiveDual endpointId receiver replyId st with
+  simp only [endpointReceiveWithCaps] at hStep
+  cases hRecv : endpointReceive endpointId receiver replyId st with
   | error e => simp [hRecv] at hStep
   | ok pair =>
     rcases pair with ⟨sid, stMid⟩
-    have hInvMid := endpointReceiveDual_preserves_ipcInvariant st stMid endpointId
+    have hInvMid := endpointReceive_preserves_ipcInvariant st stMid endpointId
       receiver sid replyId hInv hObjInv hRecv
-    have hObjInvMid := endpointReceiveDual_preserves_objects_invExt st stMid endpointId
+    have hObjInvMid := endpointReceive_preserves_objects_invExt st stMid endpointId
       receiver sid replyId hObjInv hRecv
     simp [hRecv] at hStep
     -- PR #873 round 8: the rendezvous gate. A receive that dequeued nothing
@@ -2453,10 +2453,10 @@ theorem endpointReceiveDualWithCaps_preserves_ipcInvariant
 -- for endpoint operations
 -- ============================================================================
 
--- V3-G4 (M-PRF-5): `endpointSendDual`/`endpointReceiveDual` preserve
+-- V3-G4 (M-PRF-5): `endpointSend`/`endpointReceive` preserve
 -- `blockedThreadsPendingMessageConsistent`.
 -- Machine-checked proofs in Structural.lean:
--- `endpointSendDual_preserves_blockedThreadsPendingMessageConsistent`
--- `endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent`
+-- `endpointSend_preserves_blockedThreadsPendingMessageConsistent`
+-- `endpointReceive_preserves_blockedThreadsPendingMessageConsistent`
 -- `endpointReply_preserves_blockedThreadsPendingMessageConsistent`
 

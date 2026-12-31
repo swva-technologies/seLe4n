@@ -37,8 +37,8 @@ per-object lock-set discipline:
   SM6.C.2 `endpointReply_remote_wake`).  The replier (server) does **not** block,
   so no per-core deschedule occurs in this transition (the donation-return
   deschedule of a passive server is the dispatch wrapper's concern — §10).
-* **`endpointReceiveDualOnCore`** — the cross-core generalisation of
-  `endpointReceiveDual` (the receive leg of `replyRecv`): on the no-sender block
+* **`endpointReceiveOnCore`** — the cross-core generalisation of
+  `endpointReceive` (the receive leg of `replyRecv`): on the no-sender block
   path the receiver is descheduled on *its own* core via `removeRunnableOnCore`;
   on a `blockedOnSend` rendezvous the woken sender is routed to *its* home core
   via `wakeThread` (surfacing the optional SGI).  A `blockedOnCall` sender
@@ -48,7 +48,7 @@ per-object lock-set discipline:
   the capability-installing receive leg and the post-receive donation — the one
   transition the `.replyRecv` arm runs.
 
-The single-core forms (in `IPC.DualQueue.Transport`) remain the canonical
+The single-core forms (in `IPC.EndpointQueue.Transport`) remain the canonical
 bootCore semantics; these cross-core transitions substitute only the scheduler
 placement of the woken caller / blocked receiver / woken sender, exactly as
 SM6.A's `endpointCallOnCore` and SM6.B's `notificationSignalOnCore` do.  The
@@ -266,7 +266,7 @@ the compiler runs it in the specification's place. -/
 -- ============================================================================
 --
 -- `cleanupPreReceiveDonationChecked` — run by the block arm of
--- `endpointReceiveDualOnCore` below, so by `.receive` and by `.replyRecv`'s
+-- `endpointReceiveOnCore` below, so by `.receive` and by `.replyRecv`'s
 -- receive leg — pops a `.donated` receiver's context back to its owner
 -- (`donationReturnSchedContext` rebinds `boundThread`) and ran no
 -- `migrateSchedContextReplenishment`.  It was the FOURTH SchedContext hand-off in
@@ -458,9 +458,9 @@ the pop, then the migration it owes.**
 `cleanupPreReceiveDonationChecked` and `preReceiveReturnMigration`, composed, with
 the checked cleanup's error surface unchanged: a refused pop is still the leg's
 refusal, and the migration runs only on a state the pop committed.  The
-single-core `endpointReceiveDual` keeps the bare cleanup — it has no core to
+single-core `endpointReceive` keeps the bare cleanup — it has no core to
 migrate between, and on one core the migration is the identity
-(`migrateSchedContextReplenishment_noop`) — exactly as `endpointReceiveDual`'s
+(`migrateSchedContextReplenishment_noop`) — exactly as `endpointReceive`'s
 per-core sibling substitutes `removeRunnableOnCore` for `removeRunnable`.
 
 Every fact about the checked cleanup reaches this composite through
@@ -657,13 +657,13 @@ theorem preReceiveReturnMigration_destination (st stClean : SystemState)
 /-- WS-SM SM6.C.5 (plan §3.1): endpoint receive across cores — the receive leg of
 `replyRecv`.
 
-Mirrors the single-core `endpointReceiveDual`, with two cross-core
+Mirrors the single-core `endpointReceive`, with two cross-core
 substitutions:
 
 * **Block path** (no waiting sender) — a `.donated` receiver's context is returned
   to its owner **and its replenishments migrate with it**
   (`cleanupPreReceiveDonationMigrated`, `v0.35.161`, register row 57: the bare
-  `cleanupPreReceiveDonationChecked` the single-core `endpointReceiveDual` runs is
+  `cleanupPreReceiveDonationChecked` the single-core `endpointReceive` runs is
   objects-only, and on one core the migration is the identity), then the receiver
   is removed from *its own* core's run queue/current via
   `removeRunnableOnCore … executingCore` (the SM6.A generalisation of
@@ -677,7 +677,7 @@ matching the Call contract), so it surfaces no SGI.
 Returns the post-state paired with `Except KernelError (ThreadId × Option (CoreId
 × SgiKind))`: the rendezvous/blocked thread id and the optional cross-core SGI
 (the woken `blockedOnSend` sender's, else `none`). -/
-noncomputable def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReceiveOnCore (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
     SystemState × Except KernelError (SeLe4n.ThreadId × Option (CoreId × SgiKind)) :=
@@ -751,7 +751,7 @@ noncomputable def endpointReceiveDualOnCore (endpointId : SeLe4n.ObjId) (receive
             | .error e => (st, .error e)
             | .ok st' =>
                 -- PR #873 round 11: clear `pendingMessage` atomically with the block,
-                -- exactly as the single-core `endpointReceiveDual` does -- a receiver
+                -- exactly as the single-core `endpointReceive` does -- a receiver
                 -- that already collected a message would otherwise carry it into
                 -- `.blockedOnReceive`, breaking `blockedThreadsPendingMessageConsistent`.
                 match storeTcbIpcStateAndMessage st' receiver (.blockedOnReceive endpointId) none with
@@ -986,7 +986,7 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     (hR : st.objects[receiver.toObjId]? = some (.tcb rt))
     (hA : receiveBlockAdmits rt = true)
     (hG : receiveBlocksInPlace st endpointId receiver replyId = true) :
-    endpointReceiveDualOnCore endpointId receiver replyId executingCore st =
+    endpointReceiveOnCore endpointId receiver replyId executingCore st =
       (removeRunnableOnCore (storeReceiveBlock st endpointId receiver ep.waitHeadCode
         (SeLe4n.ReplyId.linkCode replyId))
         receiver executingCore, .ok (receiver, none)) := by
@@ -1007,7 +1007,7 @@ theorem receiveBlock_inPlace_eq (st : SystemState) (endpointId : SeLe4n.ObjId)
     obtain ⟨_, hB⟩ := hA
     revert hB
     cases h : rt.schedContextBinding <;> simp [h]
-  unfold endpointReceiveDualOnCore storeReceiveBlock
+  unfold endpointReceiveOnCore storeReceiveBlock
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hS,
     cleanupPreReceiveDonationMigrated_of_no_donation st receiver hNoDon, hEnq]
   generalize storeEndpointEnqueue st endpointId true receiver ep.waitHeadCode = S at hT hF hL hSlot ⊢
@@ -1089,14 +1089,14 @@ theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.Thread
     {replyId : Option SeLe4n.ReplyId} {core : CoreId} {st S : SystemState}
     {d : SeLe4n.ThreadId} {sgi : Option (CoreId × SgiKind)} {ep : Endpoint}
     (hE : st.getEndpoint? endpointId = some ep) (hS : ep.sendHead = none)
-    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
+    (hD : endpointReceiveOnCore endpointId receiver replyId core st = (S, .ok (d, sgi))) :
     ∃ stC ep', cleanupPreReceiveDonationMigrated st receiver = .ok stC ∧
       stC.getEndpoint? endpointId = some ep' ∧ d = receiver ∧ sgi = none ∧
       S = removeRunnableOnCore (storeReceiveBlock stC endpointId receiver
         ep'.waitHeadCode (SeLe4n.ReplyId.linkCode replyId)) receiver core ∧
       receiver.isReserved = false ∧
       ∃ t, S.getTcb? receiver = some t ∧ t.ipcState = .blockedOnReceive endpointId := by
-  unfold endpointReceiveDualOnCore at hD
+  unfold endpointReceiveOnCore at hD
   simp only [hE, hS] at hD
   split at hD
   · simp at hD
@@ -1165,9 +1165,9 @@ theorem receiveBlock_ok_eq {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.Thread
 /-- **WS-SM SM6 (PR #873 round 6): the per-core receive that installs the
 capabilities a parked send was carrying.**
 
-The cross-core sibling of `endpointReceiveDualWithCaps`, and the one the live
-`.receive` arm runs — exactly as `endpointSendDualWithCapsOnCore` is the sibling
-of `endpointSendDualWithCaps` and the one the live `.send` arm runs.
+The cross-core sibling of `endpointReceiveWithCaps`, and the one the live
+`.receive` arm runs — exactly as `endpointSendWithCapsOnCore` is the sibling
+of `endpointSendWithCaps` and the one the live `.send` arm runs.
 
 **Why it had to exist.**  Whether a capability arrives must not depend on which
 side reaches the endpoint first.  An immediate rendezvous on the send side
@@ -1188,7 +1188,7 @@ sender met a non-granting receiver.
 
 Returns the post-state, the dequeued sender, the transfer summary, and the
 receive's cross-core SGI. -/
-noncomputable def endpointReceiveDualWithCapsOnCore
+noncomputable def endpointReceiveWithCapsOnCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
@@ -1200,7 +1200,7 @@ noncomputable def endpointReceiveDualWithCapsOnCore
   let req := receiveCapRequest st endpointId
   -- The receiver's side of the transfer, read from the same pre-state.
   let target? := receiverCapTarget? st receiver
-  match endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  match endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | (st', .error e) => (st', .error e)
   | (st', .ok (senderId, sgi)) =>
       -- PR #873 round 8: **a receive that dequeued nothing installs nothing.**
@@ -1221,35 +1221,35 @@ noncomputable def endpointReceiveDualWithCapsOnCore
 receive is exactly the bare per-core receive — so every capless pin taken against
 the bare transition still describes the live arm.  WS-ZA ZA4.7: "nothing to
 install" is the dequeued sender asking for no transfer (`receiveCapRequest`). -/
-theorem endpointReceiveDualWithCapsOnCore_no_caps
+theorem endpointReceiveWithCapsOnCore_no_caps
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st st' : SystemState)
     (senderId : SeLe4n.ThreadId) (sgi : Option (CoreId × SgiKind))
-    (hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+    (hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st
       = (st', .ok (senderId, sgi)))
     (hNoCaps : receiveCapRequest st endpointId = none) :
-    endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st
+    endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st
       = (st', .ok (senderId, { results := #[] }, sgi)) := by
-  unfold endpointReceiveDualWithCapsOnCore
+  unfold endpointReceiveWithCapsOnCore
   simp only [hRecv, hNoCaps, receiveTransferCaps]
   split <;> rfl
 
 /-- SM8.B.2 (PR #873 round 7), relocated to production at **WS-RR RR8.12**: the
 WithCaps per-core **receive** leaves the scheduler where the bare receive left it.
 
-The same shape as `endpointSendDualWithCapsOnCore_scheduler_eq`, and for the same
+The same shape as `endpointSendWithCapsOnCore_scheduler_eq`, and for the same
 reason: the extra leg is an `ipcUnwrapCaps`, which installs capabilities into a
 CNode and writes no run queue. Every other branch — a receiver that enqueued, a
 delivered message with no caps, a sender with no CSpace root — returns the bare
 receive's own post-state. -/
-theorem endpointReceiveDualWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
-    (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.scheduler
-      = (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.scheduler := by
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+    (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1.scheduler
+      = (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.scheduler := by
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
     cases res with
     | error e => rfl
@@ -1264,7 +1264,7 @@ theorem endpointReceiveDualWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjI
 /-- **WS-SM SM6 (PR #873 round 8): a receive that dequeued nothing installs
 nothing.**
 
-The security property, stated where it can be checked.  `endpointReceiveDual*`'s
+The security property, stated where it can be checked.  `endpointReceive*`'s
 blocking branch returns the *receiver's own* id and leaves `pendingMessage`
 untouched, so a wrapper that decides by looking at that field alone cannot tell a
 fresh delivery from one the receiver has been holding since its last receive.
@@ -1277,17 +1277,17 @@ without a sender.
 The gate is the endpoint's own pre-state send queue, which is exactly what the
 bare transition branches on, so this is a fact about the two agreeing rather than
 a guard bolted on beside them. -/
-theorem endpointReceiveDualWithCapsOnCore_blocked_installs_nothing
+theorem endpointReceiveWithCapsOnCore_blocked_installs_nothing
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st st' : SystemState)
     (senderId : SeLe4n.ThreadId) (sgi : Option (CoreId × SgiKind))
     (hBlocked : receiveRendezvousSender? st endpointId = none)
-    (hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+    (hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st
       = (st', .ok (senderId, sgi))) :
-    endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st
+    endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st
       = (st', .ok (senderId, { results := #[] }, sgi)) := by
-  unfold endpointReceiveDualWithCapsOnCore
+  unfold endpointReceiveWithCapsOnCore
   simp [hRecv, hBlocked]
 
 -- ============================================================================
@@ -1678,7 +1678,7 @@ carries a `Call`, its capability grants (`rendezvousSenderGrantsReply`) and the
 receive supplies a reply object (`suppliesReply`: `replyId.isSome` for `.receive`,
 `true` for `.replyRecv`, whose receive leg always passes its reply).
 
-This is `endpointReceiveDualOnCore`'s link test, clause for clause, asked on the
+This is `endpointReceiveOnCore`'s link test, clause for clause, asked on the
 pre-state: the call rendezvous links the caller to the reply, and donates to the
 receiver only on this arm; a `Call`
 that links no reply is delivered and left `Inactive`, and writes none of those.
@@ -1852,7 +1852,7 @@ holds a context — exactly the two shapes the transition declines. -/
 `some (scId, owner)` exactly when the arm blocks (no sender queued) and the
 receiver holds a donated context, which `cleanupPreReceiveDonationChecked` then
 pops back to the frame below before the receiver enqueues
-(`endpointReceiveDualOnCore`'s blocking arm; AI4-A / AK1-A).  Resolved from the
+(`endpointReceiveOnCore`'s blocking arm; AI4-A / AK1-A).  Resolved from the
 two fields the transition branches on: the send-queue head
 (`receiveRendezvousSender?`, the resolver every other receive-side member reads)
 and the receiver's own binding (`endpointReplyDonation?`, the resolver the reply
@@ -1867,7 +1867,7 @@ declared lock.  **`.replyRecv`'s receive leg runs the same cleanup on the invoki
 declares it through the same two resolvers** (PR #894 review).  It used to cite a
 refusal for the shape where the replier's own pop does not coincide with the
 recorded server's return — but that theorem never existed, and the refusal it
-named (`lockSetForSyscall_replyRecv_delegated`, concluding `none`) had already
+named (`lockSetForOperation_replyRecv_delegated`, concluding `none`) had already
 been retired by WS-OD OD3.5, so the delegated shape declared a footprint that
 omitted these five members rather than falling back to the coarse serialisation.
 The coincidence holds on a *non-delegated* reply only, where the recorded server
@@ -2010,8 +2010,8 @@ noncomputable def lockSet_endpointReplyRecvOnCore (st : SystemState) (replier : 
   -- server's own TCB write lock had no room left under a `maxLockSetSize` of
   -- nine.  The note that stood here said so, and named the refusing theorem.
   -- **WS-OD OD3.5 is the "future consumer that finds room"** it anticipated —
-  -- the entry resolver declares (`lockSetForSyscall_replyRecv_eq`), and the
-  -- refusal it named (`lockSetForSyscall_replyRecv_delegated`, concluding
+  -- the entry resolver declares (`lockSetForOperation_replyRecv_eq`), and the
+  -- refusal it named (`lockSetForOperation_replyRecv_delegated`, concluding
   -- `none`) is retired.  New code must not read the delegated case as falling back to the
   -- coarse serialisation.
   -- The re-donated SchedContext comes from the same send-queue head `newSender?`
@@ -2097,9 +2097,9 @@ the transition itself branches on, which is the discipline RR7.8 established for
 the caps destination:
 
 * `senderTid` — `receiveRendezvousSender?`, the endpoint's send-queue head, the
-  thread `endpointReceiveDualOnCore` dequeues and writes;
+  thread `endpointReceiveOnCore` dequeues and writes;
 * `installsCaps` — `receiveInstallsCaps`, which is *literally* the condition
-  `endpointReceiveDualWithCapsOnCore` tests before it unwraps, so the receiver's
+  `endpointReceiveWithCapsOnCore` tests before it unwraps, so the receiver's
   own CSpace root is declared `.write` exactly when `ipcTransferSingleCap` writes
   it, and (RR7.11) the state-level lock is declared exactly when that install
   writes the CDT.
@@ -2520,7 +2520,7 @@ theorem endpointReplyRecv_lockSet_correct
 declared write member of the resolved `.replyRecv` footprint.
 
 The arm the ceiling was raised for.  `.replyRecv`'s receive leg *is*
-`endpointReceiveDualOnCore`, so it pops the send queue or enqueues on the
+`endpointReceiveOnCore`, so it pops the send queue or enqueues on the
 receive queue exactly as `.receive` does, and writes the same one neighbour TCB
 -- but the arm was already at 13 of 13, so declaring it cost
 `maxLockSetSize` a raise to 14 and `admissibleCriticalSection` two microseconds
@@ -3837,7 +3837,7 @@ theorem endpointReplyCrossCoreDispatchLockSet_covers_donation
 -- This section declares them, in the same cross-domain `LockKey` order every
 -- sibling footprint uses (`object < runQueue < replenishQueue`, each same-kind
 -- segment `CoreId`-ascending, so the list *is* the SM3.D acquisition sequence).
--- Inert until the bracket cut wires `schedLockSetForSyscall`.
+-- Inert until the bracket cut wires `schedLockSetForOperation`.
 
 /-- SM8.B.2, relocated to production at **WS-RR RR8.12**: **the cores a
 cross-core endpoint receive may write** — the woken sender's home core on a
@@ -3852,7 +3852,7 @@ Relocated for the reason `endpointSendWriteSet`'s docstring gives: the
 scheduler-domain footprint below is production and
 `InformationFlow/NonInterferenceCrossCore.lean`, where this was declared, is
 staged and imports `Kernel.API`. -/
-noncomputable def endpointReceiveDualWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
+noncomputable def endpointReceiveWriteSet (st : SystemState) (endpointId : SeLe4n.ObjId)
     (executingCore : CoreId) : List CoreId :=
   match st.getEndpoint? endpointId with
   | some ep =>
@@ -3871,12 +3871,12 @@ every SM8.B.2 result taken against the write set byte-identical — the `none`
 arms of the two readings differ, since `receiveRendezvousSender?` answers `none`
 for an unresolvable endpoint as well as for an empty send queue, and the write
 set distinguishes them. -/
-theorem endpointReceiveDualWriteSet_of_sender (st : SystemState)
+theorem endpointReceiveWriteSet_of_sender (st : SystemState)
     (endpointId : SeLe4n.ObjId) (executingCore : CoreId) (sender : SeLe4n.ThreadId)
     (hSender : receiveRendezvousSender? st endpointId = some sender) :
-    endpointReceiveDualWriteSet st endpointId executingCore
+    endpointReceiveWriteSet st endpointId executingCore
       = [determineTargetCore st sender] := by
-  unfold endpointReceiveDualWriteSet
+  unfold endpointReceiveWriteSet
   unfold receiveRendezvousSender? at hSender
   cases hEp : st.getEndpoint? endpointId with
   | none => rw [hEp] at hSender; simp at hSender
@@ -3887,11 +3887,11 @@ theorem endpointReceiveDualWriteSet_of_sender (st : SystemState)
 
 /-- **WS-RR RR8.12**: and on the block path it is the executing core's, which the
 receiver's own deschedule writes. -/
-theorem endpointReceiveDualWriteSet_of_blocked (st : SystemState)
+theorem endpointReceiveWriteSet_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (executingCore : CoreId) (ep : Endpoint)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = none) :
-    endpointReceiveDualWriteSet st endpointId executingCore = [executingCore] := by
-  unfold endpointReceiveDualWriteSet
+    endpointReceiveWriteSet st endpointId executingCore = [executingCore] := by
+  unfold endpointReceiveWriteSet
   rw [hEp]
   simp only [hHead]
 
@@ -3911,13 +3911,13 @@ theorem updateTcb_inactiveAfterCall_determineTargetCore_eq (st : SystemState)
 
 /-- WS-RR RR2 (closure audit): the bare per-core receive preserves the
 object-store invariant — the definition walk, mirroring
-`endpointSendDualOnCore_preserves_objects_invExt`. -/
-theorem endpointReceiveDualOnCore_preserves_objects_invExt
+`endpointSendOnCore_preserves_objects_invExt`. -/
+theorem endpointReceiveOnCore_preserves_objects_invExt
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
-    (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
-  unfold endpointReceiveDualOnCore
+    (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.objects.invExt := by
+  unfold endpointReceiveOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact hObjInv
   | some ep =>
@@ -4036,13 +4036,13 @@ theorem endpointReceiveDualOnCore_preserves_objects_invExt
 
 /-- WS-UC UC3: the cross-core receive shrinks no object table, so a boot-sized
 store stays boot-sized across it. -/
-theorem endpointReceiveDualOnCore_objects_capacity_le
+theorem endpointReceiveOnCore_objects_capacity_le
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     st.objects.capacity ≤
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.objects.capacity := by
-  unfold endpointReceiveDualOnCore
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.objects.capacity := by
+  unfold endpointReceiveOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact Nat.le_refl _
   | some ep =>
@@ -4188,15 +4188,15 @@ block path returns) — so there is no core for a pre-state reading to get wrong
 there.  The block path frames homes too (its steps are a donation return, an
 enqueue, a TCB store, a stash and a run-queue removal, none of them an affinity
 write); that half has no consumer, so it is not stated. -/
-theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
+theorem endpointReceiveOnCore_determineTargetCore_eq_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     determineTargetCore
-        (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 x
+        (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 x
       = determineTargetCore st x := by
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -4298,26 +4298,26 @@ theorem endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous
 none either, so the whole receive leg the live `.receive` arm runs frames every
 home core on the rendezvous path.
 
-The shape `endpointReceiveDualWithCapsOnCore_scheduler_eq` has: every branch but
+The shape `endpointReceiveWithCapsOnCore_scheduler_eq` has: every branch but
 the last returns the bare receive's own post-state, and the last is an
 `ipcUnwrapCaps`, which fixes the whole `getTcb?` projection. -/
-theorem endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous
+theorem endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender x : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     determineTargetCore
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 x
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 x
       = determineTargetCore st x := by
-  have hLeg := endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous endpointId
+  have hLeg := endpointReceiveOnCore_determineTargetCore_eq_of_rendezvous endpointId
     receiver replyId executingCore st ep sender x hObjInv hEp hHead
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       cases res with
@@ -4339,16 +4339,16 @@ replenish queue (`…_replenishQueueOnCore_of_rendezvous`), and the one the leg 
 nowhere until register row 57 asked for the leg's affinity theorem.  The same walk as
 the home-core frame, over the per-step `_getSchedContext?_eq` family in
 `IPC/CrossCore/EndpointCall.lean`. -/
-theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
+theorem endpointReceiveOnCore_getSchedContext?_eq_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
-    (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.getSchedContext?
+    (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.getSchedContext?
         scId
       = st.getSchedContext? scId := by
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -4453,23 +4453,23 @@ theorem endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous
 /-- **`v0.35.161` (frame)**: and installing the parked send's capabilities resolves
 every SchedContext as before too — `ipcUnwrapCaps_getSchedContext?_eq` on the one
 branch that installs, the bare leg's own post-state on every other. -/
-theorem endpointReceiveDualWithCapsOnCore_getSchedContext?_eq_of_rendezvous
+theorem endpointReceiveWithCapsOnCore_getSchedContext?_eq_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId)
     (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
-    (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.getSchedContext? scId
+    (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1.getSchedContext? scId
       = st.getSchedContext? scId := by
-  have hLeg := endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous endpointId
+  have hLeg := endpointReceiveOnCore_getSchedContext?_eq_of_rendezvous endpointId
     receiver replyId executingCore st ep sender scId hObjInv hEp hHead
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       cases res with
@@ -4487,26 +4487,26 @@ theorem endpointReceiveDualWithCapsOnCore_getSchedContext?_eq_of_rendezvous
 /-- **WS-RR RR8.12 Cut C1 (register row 55, frame)**: a cross-core receive that
 **rendezvouses** writes no thread's `schedContextBinding`.
 
-The sibling of `endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous`, for
+The sibling of `endpointReceiveOnCore_determineTargetCore_eq_of_rendezvous`, for
 the other field the `.receive` arm's replenish segment reads on the pre-state:
 `callDonationSchedContext?` decides on two threads' bindings, the donation runs at
 the post-receive-leg state, and this is what makes a pre-state `none` the post-state's
 answer too (`callDonationSchedContext?_none_of_sameSchedContextBindings`).  The
 rendezvous is a queue pop, `ipcState` / `pendingMessage` stores, a reply link and —
 on a plain `Send` — a wake of a `.ready` thread, every one of which the per-primitive
-frames in `IPC/Invariant/Structural/DualQueueMembership.lean` already cover; the wake
+frames in `IPC/Invariant/Structural/EndpointQueueMembership.lean` already cover; the wake
 writes only run-queue links on a `.ready` target
 (`wakeThread_objectsAgreeOffRunLinks_of_ready`), which
 `sameSchedContextBindings.of_objectsAgreeOffRunLinks` covers.  Unconditional in the result: every refusal branch returns the pre-state, which
 is `refl`. -/
-theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
+theorem endpointReceiveOnCore_sameSchedContextBindings_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     sameSchedContextBindings st
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
-  unfold endpointReceiveDualOnCore
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -4610,21 +4610,21 @@ theorem endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous
 
 /-- **WS-RR RR8.12 Cut C1 (frame)**: the receive leg the live `.receive` arm runs
 keeps the object store well-formed.  Every branch but the last returns the bare leg's
-own post-state (`endpointReceiveDualOnCore_preserves_objects_invExt`), and the last
+own post-state (`endpointReceiveOnCore_preserves_objects_invExt`), and the last
 is an `ipcUnwrapCaps` (`ipcUnwrapCaps_preserves_objects_invExt`).  What the chain
 walk's replenish frame below reads of the leg's post-state. -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_objects_invExt
+theorem endpointReceiveWithCapsOnCore_preserves_objects_invExt
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt) :
-    ((endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1).objects.invExt := by
+    ((endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1).objects.invExt := by
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLegInv
       cases res with
@@ -4641,24 +4641,24 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_objects_invExt
 /-- **WS-RR RR8.12 Cut C1 (frame)**: and installing the parked send's capabilities
 writes no binding either (`ipcUnwrapCaps_sameSchedContextBindings`), so the whole
 receive leg the live `.receive` arm runs is a binding frame on the rendezvous path —
-the licence `endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`
+the licence `endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none`
 composes with the resolver's bridge. -/
-theorem endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous
+theorem endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (hObjInv : st.objects.invExt)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender) :
     sameSchedContextBindings st
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
-  have hLeg := endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous endpointId
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
+  have hLeg := endpointReceiveOnCore_sameSchedContextBindings_of_rendezvous endpointId
     receiver replyId executingCore st ep sender hObjInv hEp hHead
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       have hLeg' : sameSchedContextBindings st stRecv := by simpa using hLeg
@@ -4684,13 +4684,13 @@ scheduler (the queue pop, the TCB stores, the reply link) or write a run queue a
 since the caller becomes `.blockedOnReply` and is deliberately not woken.  The block
 arm is `…_of_blocked` (its replenish queues are the pre-receive return's) and
 `…_of_no_donation` (unchanged, when there was no loan to return). -/
-theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous (epId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st : SystemState) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = some sender) (c : CoreId) :
-    (endpointReceiveDualOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
+    (endpointReceiveOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   split
@@ -4749,14 +4749,14 @@ write is that return's migration, and every step after it (the enqueue, the TCB
 store, the stash, the receiver's own deschedule) frames the replenish queues.  Stated
 on success, because a refused block returns the pre-state and the return's writes
 are discarded with it. -/
-theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_blocked (epId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_replenishQueueOnCore_of_blocked (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st st' : SystemState) (r : SeLe4n.ThreadId × Option (CoreId × SgiKind)) (ep : Endpoint)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
-    (hStep : endpointReceiveDualOnCore epId receiver replyId ec st = (st', .ok r)) :
+    (hStep : endpointReceiveOnCore epId receiver replyId ec st = (st', .ok r)) :
     ∃ stClean, cleanupPreReceiveDonationMigrated st receiver = .ok stClean ∧
       ∀ c, st'.scheduler.replenishQueueOnCore c = stClean.scheduler.replenishQueueOnCore c := by
-  unfold endpointReceiveDualOnCore at hStep
+  unfold endpointReceiveOnCore at hStep
   rw [hEp] at hStep
   simp only [hHead] at hStep
   split at hStep
@@ -4793,14 +4793,14 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_blocked (epId : SeLe4n
 touches no replenish queue — the pre-`v0.35.161` statement, on the only block-path
 shape it was ever true of.  The licence for the footprint's empty segment there
 (`schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blocked`). -/
-theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_no_donation (epId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_replenishQueueOnCore_of_no_donation (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st : SystemState) (ep : Endpoint)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : preReceiveDonation? st receiver = none) (c : CoreId) :
-    (endpointReceiveDualOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
+    (endpointReceiveOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   rw [cleanupPreReceiveDonationMigrated_of_no_donation st receiver hNoDon]
@@ -4828,45 +4828,45 @@ theorem endpointReceiveDualOnCore_replenishQueueOnCore_of_no_donation (epId : Se
 /-- **`v0.35.161` (frame)**: the caps-carrying form the live `.receive` arm runs writes
 no replenish queue on a rendezvous either — the capability install writes CNodes and
 the CDT, never the scheduler (`ipcUnwrapCaps_preserves_scheduler`). -/
-theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_rendezvous
+theorem endpointReceiveWithCapsOnCore_replenishQueueOnCore_of_rendezvous
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = some sender) (c : CoreId) :
-    (endpointReceiveDualWithCapsOnCore epId receiver replyId ec
+    (endpointReceiveWithCapsOnCore epId receiver replyId ec
         st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  rw [endpointReceiveDualWithCapsOnCore_scheduler_eq epId receiver replyId ec st]
-  exact endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous epId receiver replyId ec st
+  rw [endpointReceiveWithCapsOnCore_scheduler_eq epId receiver replyId ec st]
+  exact endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous epId receiver replyId ec st
     ep sender hEp hHead c
 
 /-- **`v0.35.161` (frame)**: and on the block path its replenish queues are the
 pre-receive return's, exactly as the bare leg's are — a receive that dequeued nothing
 installs nothing. -/
-theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_blocked
+theorem endpointReceiveWithCapsOnCore_replenishQueueOnCore_of_blocked
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st st' : SystemState)
     (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (sgi : Option (CoreId × SgiKind)) (ep : Endpoint)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
-    (hStep : endpointReceiveDualWithCapsOnCore epId receiver replyId ec st
+    (hStep : endpointReceiveWithCapsOnCore epId receiver replyId ec st
       = (st', .ok (senderId, summary, sgi))) :
     ∃ stClean, cleanupPreReceiveDonationMigrated st receiver = .ok stClean ∧
       ∀ c, st'.scheduler.replenishQueueOnCore c = stClean.scheduler.replenishQueueOnCore c := by
-  have hSched := endpointReceiveDualWithCapsOnCore_scheduler_eq epId receiver replyId
+  have hSched := endpointReceiveWithCapsOnCore_scheduler_eq epId receiver replyId
     ec st
   rw [hStep] at hSched
   have hLegOk : ∃ stL sid sgi',
-      endpointReceiveDualOnCore epId receiver replyId ec st = (stL, .ok (sid, sgi')) := by
-    unfold endpointReceiveDualWithCapsOnCore at hStep
-    cases hRecv : endpointReceiveDualOnCore epId receiver replyId ec st with
+      endpointReceiveOnCore epId receiver replyId ec st = (stL, .ok (sid, sgi')) := by
+    unfold endpointReceiveWithCapsOnCore at hStep
+    cases hRecv : endpointReceiveOnCore epId receiver replyId ec st with
     | mk stRecv res =>
       rw [hRecv] at hStep
       cases res with
       | error e => simp at hStep
       | ok pair => exact ⟨stRecv, pair.1, pair.2, rfl⟩
   obtain ⟨stL, sid, sgi', hLeg⟩ := hLegOk
-  obtain ⟨stClean, hClean, hRepl⟩ := endpointReceiveDualOnCore_replenishQueueOnCore_of_blocked
+  obtain ⟨stClean, hClean, hRepl⟩ := endpointReceiveOnCore_replenishQueueOnCore_of_blocked
     epId receiver replyId ec st stL (sid, sgi') ep hEp hHead hLeg
   refine ⟨stClean, hClean, fun c => ?_⟩
   rw [hSched, hLeg]
@@ -4874,25 +4874,25 @@ theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_blocked
 
 /-- **`v0.35.161` (frame)**: with no loan to return, the caps-carrying form touches no
 replenish queue on the block path either. -/
-theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_no_donation
+theorem endpointReceiveWithCapsOnCore_replenishQueueOnCore_of_no_donation
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st : SystemState)
     (ep : Endpoint)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
     (hNoDon : preReceiveDonation? st receiver = none) (c : CoreId) :
-    (endpointReceiveDualWithCapsOnCore epId receiver replyId ec
+    (endpointReceiveWithCapsOnCore epId receiver replyId ec
         st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  rw [endpointReceiveDualWithCapsOnCore_scheduler_eq epId receiver replyId ec st]
-  exact endpointReceiveDualOnCore_replenishQueueOnCore_of_no_donation epId receiver replyId ec st
+  rw [endpointReceiveWithCapsOnCore_scheduler_eq epId receiver replyId ec st]
+  exact endpointReceiveOnCore_replenishQueueOnCore_of_no_donation epId receiver replyId ec st
     ep hEp hHead hNoDon c
 
 /-- A receive of an endpoint the store does not resolve commits nothing. -/
-theorem endpointReceiveDualOnCore_state_of_no_endpoint (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_state_of_no_endpoint (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState) (hEp : st.getEndpoint? endpointId = none) :
-    (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 = st := by
-  unfold endpointReceiveDualOnCore
+    (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 = st := by
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only
   split <;> rfl
@@ -4907,18 +4907,18 @@ the transition does not perform.  The tree had every other rendezvous frame
 (`_determineTargetCore_eq_of_rendezvous`, `_sameSchedContextBindings_of_rendezvous`,
 `_replenishQueueOnCore_of_rendezvous`) and not this one, because until the coverage
 proof nothing had to relate the leg's *output* to the resolver. -/
-theorem endpointReceiveDualOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st st' : SystemState) (dequeued : SeLe4n.ThreadId) (sgi : Option (CoreId × SgiKind))
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
-    (hStep : endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+    (hStep : endpointReceiveOnCore endpointId receiver replyId executingCore st
       = (st', .ok (dequeued, sgi))) :
     dequeued = sender := by
   have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
     (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
   have hHeadQ : ep.headOf false = some sender := hHead
-  unfold endpointReceiveDualOnCore at hStep
+  unfold endpointReceiveOnCore at hStep
   rw [hEp] at hStep
   simp only [hHead] at hStep
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -4944,14 +4944,14 @@ theorem endpointReceiveDualOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId
 own id — it dequeued nobody.  The sibling of `…_ok_dequeued_eq_head`, and the other
 half of what the `.receive` arm's coverage proof needs: together they say the thread
 handed to the hand-off is decided by the pre-state send queue and nothing else. -/
-theorem endpointReceiveDualOnCore_ok_dequeued_eq_receiver_of_blocked (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_ok_dequeued_eq_receiver_of_blocked (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st st' : SystemState) (dequeued : SeLe4n.ThreadId) (sgi : Option (CoreId × SgiKind))
     (hNoSender : receiveRendezvousSender? st endpointId = none)
-    (hStep : endpointReceiveDualOnCore endpointId receiver replyId executingCore st
+    (hStep : endpointReceiveOnCore endpointId receiver replyId executingCore st
       = (st', .ok (dequeued, sgi))) :
     dequeued = receiver := by
-  unfold endpointReceiveDualOnCore at hStep
+  unfold endpointReceiveOnCore at hStep
   cases hEp : st.getEndpoint? endpointId with
   | none =>
     rw [hEp] at hStep
@@ -4972,15 +4972,15 @@ theorem endpointReceiveDualOnCore_ok_dequeued_eq_receiver_of_blocked (endpointId
       | exact absurd hStep (by simp)
 
 /-- ...and the caps-carrying form reports the receiver there too. -/
-theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked
+theorem endpointReceiveWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st st' : SystemState) (dequeued : SeLe4n.ThreadId)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (hNoSender : receiveRendezvousSender? st endpointId = none)
-    (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st = (st', .ok (dequeued, summary, sgi))) :
+    (hStep : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st = (st', .ok (dequeued, summary, sgi))) :
     dequeued = receiver := by
-  unfold endpointReceiveDualWithCapsOnCore at hStep
-  cases hLeg : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore at hStep
+  cases hLeg : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stLeg res =>
     rw [hLeg] at hStep
     cases res with
@@ -4989,7 +4989,7 @@ theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked
       obtain ⟨legTid, legSgi⟩ := pair
       simp only [] at hStep
       have hLegTid : legTid = receiver :=
-        endpointReceiveDualOnCore_ok_dequeued_eq_receiver_of_blocked endpointId receiver replyId
+        endpointReceiveOnCore_ok_dequeued_eq_receiver_of_blocked endpointId receiver replyId
           executingCore st stLeg legTid legSgi hNoSender hLeg
       have hDq : dequeued = legTid := by
         repeat' split at hStep
@@ -5002,16 +5002,16 @@ theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked
 
 /-- ...and the caps-carrying form reports the same thread: the unwrap changes the
 summary, never the dequeued thread. -/
-theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_ok_dequeued_eq_head (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st st' : SystemState) (dequeued : SeLe4n.ThreadId)
     (summary : CapTransferSummary) (sgi : Option (CoreId × SgiKind))
     (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
-    (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st = (st', .ok (dequeued, summary, sgi))) :
+    (hStep : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st = (st', .ok (dequeued, summary, sgi))) :
     dequeued = sender := by
-  unfold endpointReceiveDualWithCapsOnCore at hStep
-  cases hLeg : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore at hStep
+  cases hLeg : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stLeg res =>
     rw [hLeg] at hStep
     cases res with
@@ -5020,7 +5020,7 @@ theorem endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head (endpointId : SeLe
       obtain ⟨legTid, legSgi⟩ := pair
       simp only [] at hStep
       have hLegTid : legTid = sender :=
-        endpointReceiveDualOnCore_ok_dequeued_eq_head endpointId receiver replyId executingCore
+        endpointReceiveOnCore_ok_dequeued_eq_head endpointId receiver replyId executingCore
           st stLeg legTid legSgi ep sender hEp hHead hLeg
       have hDq : dequeued = legTid := by
         repeat' split at hStep
@@ -5053,30 +5053,30 @@ block path it is the pre-receive return's migration that carries it
 and every step after the return — the enqueue, the receiver's `.blockedOnReceive`
 store, the stash, the deschedule on the executing core — frames all three readings.
 Unconditional in the result, since every refusal returns the pre-state. -/
-theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
+theorem endpointReceiveOnCore_preserves_replenishQueueAffinityConsistent_smp
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt)
     (hCons : replenishQueueAffinityConsistent_smp st) :
     replenishQueueAffinityConsistent_smp
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
   cases hEp : st.getEndpoint? endpointId with
   | none =>
-    rw [endpointReceiveDualOnCore_state_of_no_endpoint endpointId receiver replyId executingCore
+    rw [endpointReceiveOnCore_state_of_no_endpoint endpointId receiver replyId executingCore
       st hEp]
     exact hCons
   | some ep =>
     cases hHead : ep.sendHead with
     | some sender =>
       exact (replenishQueueAffinityConsistent_smp_congr
-        (fun c => endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous endpointId
+        (fun c => endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous endpointId
           receiver replyId executingCore st ep sender hEp hHead c)
-        (fun scId => endpointReceiveDualOnCore_getSchedContext?_eq_of_rendezvous endpointId
+        (fun scId => endpointReceiveOnCore_getSchedContext?_eq_of_rendezvous endpointId
           receiver replyId executingCore st ep sender scId hObjInv hEp hHead)
-        (fun tid => endpointReceiveDualOnCore_determineTargetCore_eq_of_rendezvous endpointId
+        (fun tid => endpointReceiveOnCore_determineTargetCore_eq_of_rendezvous endpointId
           receiver replyId executingCore st ep sender tid hObjInv hEp hHead)).mpr hCons
     | none =>
-      unfold endpointReceiveDualOnCore
+      unfold endpointReceiveOnCore
       rw [hEp]
       simp only [hHead]
       cases hClean : cleanupPreReceiveDonationMigrated st receiver with
@@ -5164,22 +5164,22 @@ theorem endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp
 (`ipcUnwrapCaps_preserves_scheduler`), no SchedContext
 (`ipcUnwrapCaps_getSchedContext?_eq`) and no home core
 (`ipcUnwrapCaps_determineTargetCore_eq`). -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_replenishQueueAffinityConsistent_smp
+theorem endpointReceiveWithCapsOnCore_preserves_replenishQueueAffinityConsistent_smp
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
     (hObjInv : st.objects.invExt)
     (hCons : replenishQueueAffinityConsistent_smp st) :
     replenishQueueAffinityConsistent_smp
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
-  have hLeg := endpointReceiveDualOnCore_preserves_replenishQueueAffinityConsistent_smp endpointId
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
+  have hLeg := endpointReceiveOnCore_preserves_replenishQueueAffinityConsistent_smp endpointId
     receiver replyId executingCore st hObjInv hCons
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       cases res with
@@ -5362,7 +5362,7 @@ replenish-queue write locks for a migration that provably does not happen, and l
 contention is an observable channel (SM8.D's CC-5) rather than a free
 over-approximation.
 
-`endpointReceiveDualOnCore` branches on the *pre*-dequeue TCB's `ipcState` -- the
+`endpointReceiveOnCore` branches on the *pre*-dequeue TCB's `ipcState` -- the
 record `endpointQueuePopHead` hands back, which
 `endpointQueuePopHead_popped_tcb_eq_lookup` ties to `lookupTcb st sender`, so this
 reads the leg's own branch condition rather than a second copy of it.  The `Send`
@@ -5377,7 +5377,7 @@ hypothesis names `.blockedOnSend` rather than "not a `Call`": a pre-state sender
 already `.blockedOnReply` satisfies the weaker hypothesis and refutes the conclusion
 on a refusal, and `ipcStateQueueMembershipConsistent` is what says `.blockedOnSend`
 is the reachable non-`Call` shape for a thread on a send queue. -/
-theorem endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend
+theorem endpointReceiveOnCore_not_dequeuedCall_of_blockedOnSend
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (sendEp : SeLe4n.ObjId)
@@ -5386,12 +5386,12 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     rendezvousDequeuedCall
-        (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 sender
+        (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 sender
       = false := by
   have hFail := rendezvousDequeuedCall_false_of_blockedOnSend st sender senderTcb sendEp hTcb hSend
   have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
     (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -5466,10 +5466,10 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend
 /-- **WS-RR RR8.12 (PR #897 Codex review)**: and installing the parked send's
 capabilities does not revive the guard, so the leg's verdict is the whole arm's.
 
-Same shape as `endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous`:
+Same shape as `endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous`:
 every branch but the last returns the bare leg's own post-state, and the last is an
 `ipcUnwrapCaps`, which fixes the whole `getTcb?` projection. -/
-theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend
+theorem endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
@@ -5479,16 +5479,16 @@ theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     rendezvousDequeuedCall
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender
       = false := by
-  have hLeg := endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
+  have hLeg := endpointReceiveOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
     replyId executingCore st ep sender senderTcb sendEp hObjInv hEp hHead hTcb hSend
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       cases res with
@@ -5514,13 +5514,13 @@ private theorem rendezvousDequeuedCall_false_of_blockedOnCall (st : SystemState)
 /-- **seL4 `receiveIPC`: a `Call` rendezvous that links no reply leaves the dequeued
 caller `.ready` (and `Inactive`), so the post-state donation guard is FALSE.**
 
-The no-link sibling of `endpointReceiveDualOnCore_not_dequeuedCall_of_blockedOnSend`:
+The no-link sibling of `endpointReceiveOnCore_not_dequeuedCall_of_blockedOnSend`:
 the cap grants neither `Grant` nor `GrantReply`, or the receive supplied no reply
 object, so the leg stores the caller `.ready`, marks it `Inactive` (a
 `threadState` write the `ipcState` read cannot see) and hands the receiver the
 message.  Refusal branches return the pre-state, where the caller is
 `.blockedOnCall`, not `.blockedOnReply`. -/
-theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
+theorem endpointReceiveOnCore_not_dequeuedCall_of_noLink
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState)
     (ep : Endpoint) (sender : SeLe4n.ThreadId) (senderTcb : TCB) (callEp : SeLe4n.ObjId)
@@ -5530,12 +5530,12 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = false) :
     rendezvousDequeuedCall
-        (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 sender
+        (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 sender
       = false := by
   have hFail := rendezvousDequeuedCall_false_of_blockedOnCall st sender senderTcb callEp hTcb hCall
   have hEpObj : st.objects[endpointId]? = some (.endpoint ep) :=
     (SystemState.getEndpoint?_eq_some_iff st endpointId ep).mp hEp
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [hEp]
   simp only [hHead]
   cases hPop : endpointQueuePopHead endpointId false st with
@@ -5597,7 +5597,7 @@ theorem endpointReceiveDualOnCore_not_dequeuedCall_of_noLink
 
 /-- **seL4 `receiveIPC`**: and installing the parked send's capabilities does not
 revive the guard, so the no-link leg's verdict is the whole arm's. -/
-theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink
+theorem endpointReceiveWithCapsOnCore_not_dequeuedCall_of_noLink
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
@@ -5608,16 +5608,16 @@ theorem endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hNoLink : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) = false) :
     rendezvousDequeuedCall
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender
       = false := by
-  have hLeg := endpointReceiveDualOnCore_not_dequeuedCall_of_noLink endpointId receiver
+  have hLeg := endpointReceiveOnCore_not_dequeuedCall_of_noLink endpointId receiver
     replyId executingCore st ep sender senderTcb callEp hObjInv hEp hHead hTcb hCall hNoLink
   have hLegInv :
-      ((endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
-    endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
+      ((endpointReceiveOnCore endpointId receiver replyId executingCore st).1).objects.invExt :=
+    endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId executingCore
       st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
       rw [hRecv] at hLeg hLegInv
       cases res with
@@ -5645,11 +5645,11 @@ declares" is *post* `some` ⟹ *pre* `some`.
 
 Two narrowings stand behind the member, and this is the theorem that neither lost
 a lock.  `v0.35.189` keyed it on the donation's own guard; the binding frame of the
-leg (`endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous`)
+leg (`endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous`)
 carries the post-state guard back.  seL4's link rule keys it on the receive LINKING
 the caller (`receiveRendezvousLinkedCaller?`): a plain `Send` and a `Call` that
 links no reply both leave the dequeued thread `.ready`
-(`endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`,
+(`endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`,
 `…_of_noLink`), so the post-state gate is false wherever the member is `none`.
 `hShape` is `queueHeadBlockedConsistent`'s send-queue conjunct at the head. -/
 theorem receiveRendezvousDonatedSc?_some_of_post
@@ -5663,17 +5663,17 @@ theorem receiveRendezvousDonatedSc?_some_of_post
     (hShape : senderTcb.ipcState = .blockedOnSend endpointId ∨
       senderTcb.ipcState = .blockedOnCall endpointId)
     (hDq : rendezvousDequeuedCall
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender = true)
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender = true)
     (hPost : callDonationSchedContext?
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver = some scId) :
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver = some scId) :
     receiveRendezvousDonatedSc? st endpointId receiver replyId.isSome = some scId := by
   rcases hShape with hSend | hCall
-  · rw [endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
+  · rw [endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
       replyId executingCore st ep sender senderTcb endpointId hObjInv hEp hHead hTcb hSend] at hDq
     exact absurd hDq (by simp)
   · cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) with
     | false =>
-      rw [endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink endpointId receiver
+      rw [endpointReceiveWithCapsOnCore_not_dequeuedCall_of_noLink endpointId receiver
         replyId executingCore st ep sender senderTcb endpointId hObjInv hEp hHead hTcb hCall hLk] at hDq
       exact absurd hDq (by simp)
     | true =>
@@ -5682,7 +5682,7 @@ theorem receiveRendezvousDonatedSc?_some_of_post
         (receiveRendezvousLinkedCaller?_of_blockedOnCall st endpointId replyId.isSome ep sender
           senderTcb endpointId hEp hHead hTcb hCall hLk.1 hLk.2)]
       exact callDonationSchedContext?_some_of_sameSchedContextBindings
-        (endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId receiver
+        (endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId receiver
           replyId executingCore st ep sender hObjInv hEp hHead)
         sender receiver scId hPost
 
@@ -5805,7 +5805,7 @@ theorem cleanupPreReceiveDonationMigrated_replenishQueueOnCore_ne (st st' : Syst
 write** — the dequeued donor's home and the receiver's, on a rendezvous whose
 donation the resolver would carry out, and none at all otherwise.
 
-The replenish twin of `endpointReceiveDualWriteSet`, and the reason it is a
+The replenish twin of `endpointReceiveWriteSet`, and the reason it is a
 definition rather than two parameters on the footprint below: *a parameter is a
 place for a caller to be wrong.*  The two cores are WS-OD OD3.6's
 `applyRendezvousCallDonation` own `determineTargetCore` arguments, and the donation
@@ -5815,9 +5815,9 @@ touches, and a bracket that must resolve a footprint *before* the transition run
 could not supply them at all.
 
 Read on the **pre**-state, which is sound because the receive leg moves no thread's
-home core (`endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous`)
+home core (`endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous`)
 and writes no thread's binding
-(`endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous`), and
+(`endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous`), and
 `endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous` below is this list
 *being* the pair the donation resolves.  So this closes, for `.receive`, the
 footprint/transition resolution asymmetry rather than adding an instance of it.
@@ -5835,7 +5835,7 @@ dequeued `Call`, so **every ordinary `seL4_Send` rendezvous declared two
 replenish-queue write locks for a migration that provably does not happen**: the
 same over-declaration the paragraph above rejects, on the more common path.  The
 licence for the plain-`Send` case is
-`endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend` — the leg
+`endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend` — the leg
 leaves the dequeued sender `.ready`, so the post-state guard is false and the
 donation step is the identity.
 
@@ -5848,7 +5848,7 @@ threads on the pre-state.  What licenses reading the transition's post-state
 resolver off the pre-state is the leg's binding frame: `callDonationSchedContext?`
 reads two bindings, the rendezvous writes none, and a pre-state `none` is therefore
 the post-state's answer too
-(`endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`).  The
+(`endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none`).  The
 payoffs are `applyReceiveRendezvousDonation_eq_self_of_no_donation` and
 `schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_no_donation`, and the
 coverage claim `schedLockSet_endpointReceiveOnCore_covers_donation` is stated at the
@@ -5893,31 +5893,31 @@ nothing; a rendezvous writes no replenish queue at all (the arm's donation is a
 later step); and a block is the pre-receive return, whose exactness frame is stated
 at the same segment.  The composition is what lets `.receive`'s and `.replyRecv`'s
 coverage proofs cite one frame rather than re-run the leg's case analysis. -/
-theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne
+theorem endpointReceiveWithCapsOnCore_replenishQueueOnCore_ne
     (epId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (ec : CoreId) (st st' : SystemState)
     (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (sgi : Option (CoreId × SgiKind)) (c : CoreId) (hObjInv : st.objects.invExt)
     (hne : c ∉ receivePreReturnReplenishCores st epId receiver)
-    (hStep : endpointReceiveDualWithCapsOnCore epId receiver replyId ec st
+    (hStep : endpointReceiveWithCapsOnCore epId receiver replyId ec st
       = (st', .ok (senderId, summary, sgi))) :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   cases hEp : st.getEndpoint? epId with
   | none =>
-    have hSched := endpointReceiveDualWithCapsOnCore_scheduler_eq epId receiver replyId
+    have hSched := endpointReceiveWithCapsOnCore_scheduler_eq epId receiver replyId
       ec st
     rw [hStep] at hSched
-    rw [hSched, endpointReceiveDualOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
+    rw [hSched, endpointReceiveOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
   | some ep =>
     cases hHead : ep.sendHead with
     | some sender =>
-      have hFrame := endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_rendezvous epId
+      have hFrame := endpointReceiveWithCapsOnCore_replenishQueueOnCore_of_rendezvous epId
         receiver replyId ec st ep sender hEp hHead c
       rw [hStep] at hFrame
       exact hFrame
     | none =>
       obtain ⟨stClean, hClean, hRepl⟩ :=
-        endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_of_blocked epId receiver replyId
+        endpointReceiveWithCapsOnCore_replenishQueueOnCore_of_blocked epId receiver replyId
           ec st st' senderId summary sgi ep hEp hHead hStep
       rw [hRepl c]
       exact cleanupPreReceiveDonationMigrated_replenishQueueOnCore_ne st stClean epId receiver c
@@ -5988,7 +5988,7 @@ theorem endpointReceiveHandoffReplenishCores_of_blocked_returning_covers_migrati
 rendezvous — the case this narrowing closes.
 
 The licence is
-`endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`: the receive
+`endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`: the receive
 leg leaves the dequeued sender `.ready`, so `applyReceiveRendezvousDonation` is the
 identity (`applyReceiveRendezvousDonation_of_no_call`) and no replenish queue moves.
 Declaring two cores there is not conservatism but contention nobody needs. -/
@@ -6010,7 +6010,7 @@ theorem endpointReceiveHandoffReplenishCores_of_blockedOnSend (st : SystemState)
 /-- **WS-RR RR8.12 Cut C1**: and empty on a queued `Call` the donation resolver
 declines — the receiver holds a context of its own, or the sender holds none — which
 is the shape `v0.35.112`'s narrowing still declared two cores on.  The licence is
-`endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`: the
+`endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none`: the
 receive leg writes no binding, so the resolver's pre-state `none` is its answer at the
 state the donation runs on, and `applyReceiveRendezvousDonation_eq_self_of_no_donation`
 is the donation step being the identity there. -/
@@ -6042,7 +6042,7 @@ theorem endpointReceiveHandoffReplenishCores_of_no_donation (st : SystemState)
 the cap grants neither `Grant` nor `GrantReply`, or the receive supplied no reply
 object.  seL4 donates through `reply_push`, which only the linking arm runs, so the
 caller is left `Inactive` holding its own context and no replenish queue moves
-(`endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink`). -/
+(`endpointReceiveWithCapsOnCore_not_dequeuedCall_of_noLink`). -/
 theorem endpointReceiveHandoffReplenishCores_of_noLink (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (suppliesReply : Bool) (ep : Endpoint)
     (sender : SeLe4n.ThreadId) (senderTcb : TCB)
@@ -6094,10 +6094,10 @@ theorem endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous (st : S
     (hDon : callDonationSchedContext? st sender receiver = some scId) :
     endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome
       = [determineTargetCore
-             (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender,
+             (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender,
          determineTargetCore
-             (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver] := by
-  have hFrame := endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous
+             (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver] := by
+  have hFrame := endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous
     endpointId receiver replyId executingCore st ep sender
   unfold endpointReceiveHandoffReplenishCores
   rw [receiveRendezvousDonatingSender?_of_donation st endpointId receiver replyId.isSome sender scId
@@ -6110,7 +6110,7 @@ noncomputable def schedLockSet_endpointReceiveOnCore (st : SystemState) (endpoin
     (executingCore : CoreId) :
     List (LockKey × Concurrency.AccessMode) :=
   schedFootprintOfCores
-    (endpointReceiveDualWriteSet st endpointId executingCore)
+    (endpointReceiveWriteSet st endpointId executingCore)
     (endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome)
 
 -- No `_write_only` / `_pairwise_le` restatement here, and that is deliberate: both
@@ -6130,7 +6130,7 @@ theorem schedLockSet_endpointReceiveOnCore_contains_sender_runQueue_write (st : 
     (LockKey.runQueue (determineTargetCore st sender), Concurrency.AccessMode.write)
       ∈ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
-  rw [endpointReceiveDualWriteSet_of_sender st endpointId executingCore sender hSender]
+  rw [endpointReceiveWriteSet_of_sender st endpointId executingCore sender hSender]
   simp
 
 /-- **WS-RR RR8.12**: and on the block path it names the executing core's, which
@@ -6144,7 +6144,7 @@ theorem schedLockSet_endpointReceiveOnCore_contains_executing_runQueue_write (st
     (LockKey.runQueue executingCore, Concurrency.AccessMode.write)
       ∈ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore := by
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_
-  rw [endpointReceiveDualWriteSet_of_blocked st endpointId executingCore ep hEp hHead]
+  rw [endpointReceiveWriteSet_of_blocked st endpointId executingCore ep hEp hHead]
   simp
 
 /-- **WS-RR RR8.12**: and a receive that blocks holding **no loan** declares no
@@ -6153,7 +6153,7 @@ lock and one run queue.  **`v0.35.161`**: conditioned on `endpointReplyDonation?
 answering `none`; a `.donated` receiver's block declares the two cores its
 pre-receive return migrates between
 (`schedLockSet_endpointReceiveOnCore_contains_preReturn_replenish_writes`), and
-`endpointReceiveDualOnCore_replenishQueueOnCore_of_no_donation` is the licence that
+`endpointReceiveOnCore_replenishQueueOnCore_of_no_donation` is the licence that
 the transition writes none on this shape. -/
 theorem schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blocked (st : SystemState)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
@@ -6187,10 +6187,10 @@ theorem applyReceiveRendezvousDonation_eq_self_of_blockedOnSend
     (hTcb : lookupTcb st sender = some senderTcb)
     (hSend : senderTcb.ipcState = .blockedOnSend sendEp) :
     applyReceiveRendezvousDonation
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender
-      = .ok (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 :=
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender
+      = .ok (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 :=
   applyReceiveRendezvousDonation_of_no_call _ receiver sender
-    (endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
+    (endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend endpointId receiver
       replyId executingCore st ep sender senderTcb sendEp
       hObjInv hEp hHead hTcb hSend)
 
@@ -6220,12 +6220,12 @@ theorem schedLockSet_endpointReceiveOnCore_no_replenishQueue_of_blockedOnSend
 its answer at the state the donation runs on, because the receive leg writes no
 binding — `callDonationSchedContext?` reads two threads' bindings through `lookupTcb`
 and nothing else, and the leg's rendezvous path is a binding frame
-(`endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous`).  This is
+(`endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous`).  This is
 the direction a footprint needs: the transition migrates only on a post-state `some`,
 and a post-state `some` pulls back to a pre-state `some`
 (`callDonationSchedContext?_some_of_sameSchedContextBindings`), so declaring on the
 pre-state resolver never omits a migration. -/
-theorem endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none
+theorem endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
@@ -6233,10 +6233,10 @@ theorem endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none
     (hEp : st.getEndpoint? endpointId = some ep) (hHead : ep.sendHead = some sender)
     (hNone : callDonationSchedContext? st sender receiver = none) :
     callDonationSchedContext?
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver
       = none :=
   callDonationSchedContext?_none_of_sameSchedContextBindings
-    (endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId receiver
+    (endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId receiver
       replyId executingCore st ep sender hObjInv hEp hHead)
     sender receiver hNone
 
@@ -6258,12 +6258,12 @@ theorem applyReceiveRendezvousDonation_eq_self_of_no_donation
     (hRecv : lookupTcb st receiver = some receiverTcb)
     (hNone : callDonationSchedContext? st sender receiver = none) :
     applyReceiveRendezvousDonation
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender
-      = .ok (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver sender
+      = .ok (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
   obtain ⟨senderV, hSV, _⟩ := lookupTcb_some_toValid? st sender senderTcb hTcb
   obtain ⟨receiverV, hRV, _⟩ := lookupTcb_some_toValid? st receiver receiverTcb hRecv
   exact applyReceiveRendezvousDonation_of_no_donation _ receiver sender senderV receiverV hSV hRV
-    (endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none endpointId receiver
+    (endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none endpointId receiver
       replyId executingCore st ep sender hObjInv hEp hHead
       hNone)
 
@@ -6302,7 +6302,7 @@ post-receive-leg state it runs on — not at two operands a caller supplied.  A
 because that is the only shape on which the donation migrates anything — and so the
 only shape on which there is a migration to cover.  On a plain `Send` rendezvous the
 step is the identity
-(`endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`) and the
+(`endpointReceiveWithCapsOnCore_not_dequeuedCall_of_blockedOnSend`) and the
 segment is empty (`endpointReceiveHandoffReplenishCores_of_blockedOnSend`), so a
 coverage claim there would be covering nothing while reading like coverage.
 
@@ -6328,18 +6328,18 @@ theorem schedLockSet_endpointReceiveOnCore_covers_donation (st : SystemState)
     (hTcb : lookupTcb st sender = some senderTcb)
     (hCall : senderTcb.ipcState = .blockedOnCall callEp)
     (hDq : rendezvousDequeuedCall
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender = true)
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender = true)
     (hDon : callDonationSchedContext?
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver = some scId) :
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender receiver = some scId) :
     ∀ p ∈ applyCallDonationOnCoreLockSet
              (determineTargetCore
-               (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 sender)
+               (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 sender)
              (determineTargetCore
-               (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver),
+               (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 receiver),
       p ∈ schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore := by
   have hDonPre : callDonationSchedContext? st sender receiver = some scId :=
     callDonationSchedContext?_some_of_sameSchedContextBindings
-      (endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId
+      (endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous endpointId
         receiver replyId executingCore st ep sender hObjInv
         hEp hHead)
       sender receiver scId hDon
@@ -6347,7 +6347,7 @@ theorem schedLockSet_endpointReceiveOnCore_covers_donation (st : SystemState)
   -- it `.ready`, so the post-state gate `hDq` rules that arm out.
   cases hLk : ((senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) && replyId.isSome) with
   | false =>
-    rw [endpointReceiveDualWithCapsOnCore_not_dequeuedCall_of_noLink endpointId receiver replyId
+    rw [endpointReceiveWithCapsOnCore_not_dequeuedCall_of_noLink endpointId receiver replyId
       executingCore st ep sender senderTcb callEp hObjInv hEp hHead hTcb hCall hLk] at hDq
     exact absurd hDq (by simp)
   | true =>

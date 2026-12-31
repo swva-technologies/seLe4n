@@ -8,10 +8,10 @@
 -/
 
 import SeLe4n.Kernel.IPC.Invariant.CancelAllReachability
-import SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership
+import SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership
 import SeLe4n.Kernel.IPC.CrossCore.EndpointSendInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
-import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
 import SeLe4n.Kernel.IPC.WaitRing.Commute
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyRecvInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
@@ -301,14 +301,14 @@ theorem receiveComplete_ringFacts (msg : Option IpcMessage) (x : TCB) :
 /-- **WS-WQ WQ2.1: a send keeps the wait rings.**  Meeting a waiting receiver
 pops it off the endpoint's ring and leaves it ready; finding none parks the
 sender on the ring by priority, on the send side. -/
-theorem endpointSendDual_preserves_waitRingsConsistent
+theorem endpointSend_preserves_waitRingsConsistent
     (st st' : SystemState) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
     (hKeys : tcbCodesFit st) (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     waitRingsConsistent st' := by
-  unfold endpointSendDual at hStep
+  unfold endpointSend at hStep
   cases hO : st.getObject? endpointId with
   | none => rw [hO] at hStep; cases hStep
   | some o =>
@@ -544,7 +544,7 @@ blocked on the reply — and the running receiver, which waits on no ring, takes
 the message; finding none parks the receiver on the ring by priority, on the
 receive side, after the donation cleanup, which rewrites bindings and replies
 alone. -/
-theorem endpointReceiveDual_preserves_waitRingsConsistent
+theorem endpointReceive_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st st' : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
@@ -552,9 +552,9 @@ theorem endpointReceiveDual_preserves_waitRingsConsistent
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     waitRingsConsistent st' := by
-  unfold endpointReceiveDual at hStep
+  unfold endpointReceive at hStep
   cases hO : st.getObject? endpointId with
   | none => rw [hO] at hStep; simp at hStep
   | some o =>
@@ -1049,13 +1049,13 @@ theorem endpointReplyRecv_preserves_waitRingsConsistent
   | ok p =>
     obtain ⟨⟨⟩, s3⟩ := p
     rw [hR] at hStep; simp only at hStep
-    cases hRv : endpointReceiveDual endpointId receiver replyId s3 with
+    cases hRv : endpointReceive endpointId receiver replyId s3 with
     | error => rw [hRv] at hStep; simp at hStep
     | ok q =>
       obtain ⟨snd, s4⟩ := q
       rw [hRv] at hStep; simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       subst hStep
-      exact endpointReceiveDual_preserves_waitRingsConsistent endpointId receiver snd replyId s3 _
+      exact endpointReceive_preserves_waitRingsConsistent endpointId receiver snd replyId s3 _
         (endpointReply_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv (hRQ _) hR)
         (endpointReply_preserves_objects_invExt _ _ _ _ _ hObjInv hR)
         (tcbCodesFit_of_endpointReply hObjInv hR hKeys)
@@ -1097,22 +1097,22 @@ theorem NtfnFrame.receiveTransferCaps
     · rw [h2] at hx; cases hx
 
 /-- **WS-WQ WQ2.1**: the capability-transferring send keeps the wait rings. -/
-theorem endpointSendDualWithCaps_preserves_waitRingsConsistent
+theorem endpointSendWithCaps_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
     (hKeys : tcbCodesFit st) (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
-    (hStep : endpointSendDualWithCaps endpointId sender payload st = .ok (summary, st')) :
+    (hStep : endpointSendWithCaps endpointId sender payload st = .ok (summary, st')) :
     waitRingsConsistent st' := by
-  unfold endpointSendDualWithCaps at hStep
-  cases hS : endpointSendDual endpointId sender payload st with
+  unfold endpointSendWithCaps at hStep
+  cases hS : endpointSend endpointId sender payload st with
   | error => rw [hS] at hStep; simp at hStep
   | ok p =>
     obtain ⟨⟨⟩, s1⟩ := p
     rw [hS] at hStep; simp only at hStep
-    have hC1 := endpointSendDual_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hKeys hRQ hU hS
-    have hI1 := endpointSendDual_preserves_objects_invExt _ _ _ _ _ hObjInv hS
+    have hC1 := endpointSend_preserves_waitRingsConsistent _ _ _ _ _ hRings hObjInv hKeys hRQ hU hS
+    have hI1 := endpointSend_preserves_objects_invExt _ _ _ _ _ hObjInv hS
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
     · split at hStep
@@ -1145,7 +1145,7 @@ theorem endpointCallWithCaps_preserves_waitRingsConsistent
       · cases hStep
 
 /-- **WS-WQ WQ2.1**: the capability-transferring receive keeps the wait rings. -/
-theorem endpointReceiveDualWithCaps_preserves_waitRingsConsistent
+theorem endpointReceiveWithCaps_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState) (senderId : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
@@ -1153,18 +1153,18 @@ theorem endpointReceiveDualWithCaps_preserves_waitRingsConsistent
     (hRecvOff : ∀ t, st.objects[receiver.toObjId]? = some (.tcb t) → t.ipcState.ringWait? = none)
     (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode)
-    (hStep : endpointReceiveDualWithCaps endpointId receiver replyId st =
+    (hStep : endpointReceiveWithCaps endpointId receiver replyId st =
       .ok ((senderId, summary), st')) :
     waitRingsConsistent st' := by
-  unfold endpointReceiveDualWithCaps at hStep
-  cases hS : endpointReceiveDual endpointId receiver replyId st with
+  unfold endpointReceiveWithCaps at hStep
+  cases hS : endpointReceive endpointId receiver replyId st with
   | error => rw [hS] at hStep; simp at hStep
   | ok p =>
     obtain ⟨snd, s1⟩ := p
     rw [hS] at hStep; simp only at hStep
-    have hC1 := endpointReceiveDual_preserves_waitRingsConsistent _ _ _ _ _ _ hRings hObjInv hKeys
+    have hC1 := endpointReceive_preserves_waitRingsConsistent _ _ _ _ _ _ hRings hObjInv hKeys
       hRecvOff hRQ hU hS
-    have hI1 := endpointReceiveDual_preserves_objects_invExt _ _ _ _ _ _ hObjInv hS
+    have hI1 := endpointReceive_preserves_objects_invExt _ _ _ _ _ _ hObjInv hS
     split at hStep
     · simp only [Except.ok.injEq, Prod.mk.injEq] at hStep; rw [← hStep.2]; exact hC1
     · cases hT : receiveTransferCaps (receiveCapRequest st endpointId) (some endpointId)
@@ -1240,16 +1240,16 @@ theorem NtfnFrame.wakeReady {st st' : SystemState} {r : SeLe4n.ThreadId}
       rw [hT1] at hx; cases hx; rw [TCB.ipcState_setIpcState, hReady])
 
 /-- **WS-WQ WQ2.1**: the per-core send keeps the wait rings, arm by arm as the
-reference send (`endpointSendDual_preserves_waitRingsConsistent`): the
+reference send (`endpointSend_preserves_waitRingsConsistent`): the
 receiver's wake and the sender's deschedule are run writes on refined queues. -/
-theorem endpointSendDualOnCore_preserves_waitRingsConsistent
+theorem endpointSendOnCore_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
     (hKeys : tcbCodesFit st) (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[sender.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
-    waitRingsConsistent (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
-  unfold endpointSendDualOnCore
+    waitRingsConsistent (endpointSendOnCore endpointId sender payload executingCore st).1 := by
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact hRings
   | some ep =>
@@ -1310,8 +1310,8 @@ theorem tcbCodesFit_of_cleanupPreReceiveDonationMigrated {st st' : SystemState}
   exact hK1 k x ((preReceiveReturnMigration_tcbsAlike st _ receiver k x).mpr hx)
 
 /-- **WS-WQ WQ2.1**: the per-core receive keeps the wait rings, arm by arm as
-the reference receive (`endpointReceiveDual_preserves_waitRingsConsistent`). -/
-theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
+the reference receive (`endpointReceive_preserves_waitRingsConsistent`). -/
+theorem endpointReceiveOnCore_preserves_waitRingsConsistent
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : Concurrency.CoreId) (st : SystemState)
     (hRings : waitRingsConsistent st) (hObjInv : st.objects.invExt)
@@ -1320,8 +1320,8 @@ theorem endpointReceiveDualOnCore_preserves_waitRingsConsistent
     (hRQ : st.runQueueRefined)
     (hU : ∀ x, st.objects[receiver.toObjId]? = some (.tcb x) → Concurrency.numCores ≤ x.runCoreCode) :
     waitRingsConsistent
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
-  unfold endpointReceiveDualOnCore
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
+  unfold endpointReceiveOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact hRings
   | some ep =>

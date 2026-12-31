@@ -55,7 +55,7 @@ open SeLe4n.Testing
 
 -- SM6.C.1/.5 production transitions + lock-set helpers:
 #check @endpointReplyOnCore
-#check @endpointReceiveDualOnCore
+#check @endpointReceiveOnCore
 #check @endpointReplyRecvOnCore
 #check @endpointReplyDonation?
 #check @lockSet_endpointReplyOnCore

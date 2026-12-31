@@ -28,7 +28,7 @@ unchecked dispatch (audit IPC-2, `v0.36.49`).  It composes, in seL4-MCS's
 3. the reply leg's capability transfer, `replyRecvReplyTransfer` (seL4's
    `doReplyTransfer` → `doIPCTransfer` with no endpoint, under the reply
    capability's grant right), into the answered caller's receive slot;
-4. the capability-installing receive leg, `endpointReceiveDualWithCapsOnCore`,
+4. the capability-installing receive leg, `endpointReceiveWithCapsOnCore`,
    which re-links the same Reply object to the next caller;
 5. the post-receive donation, `replyRecvPostReceiveDonation`, then the answer to
    the replied-to caller and the receive leg's completed-sender stager.
@@ -731,7 +731,7 @@ exactly this).  Steps reusing the verified cross-core transitions:
    scheduling context keeps its stack links when its caller is consumed
    (`Reply.consumed`, deliberately — the pop validates the head by them), so
    `Reply.isFree` is false until this step takes it off;
-3. **receive + re-link leg** — `endpointReceiveDualWithCapsOnCore … (some rid)`
+3. **receive + re-link leg** — `endpointReceiveWithCapsOnCore … (some rid)`
    receives the next message, **installs the capabilities it carries** into the
    server's own CSpace, and, on a `Call` rendezvous, links the *same* freed reply
    object to the next caller atomically (#7.2 fold — faithful one-object reuse,
@@ -815,7 +815,7 @@ noncomputable def endpointReplyRecvAnsweringOnCore (answer : Option Architecture
         -- runs `handleFaultReply`) before `handleRecv`.  The state the receive
         -- starts from is therefore a whole reply: the caller ready with its
         -- frame written and no fault record left to answer.
-        match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+        match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
             (receiveReturnSchedContext true
               (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
         | (_, .error e) => .error e
@@ -849,7 +849,7 @@ the leg runs and the entry state is handed to the leg alone. -/
         match receiveTransferCaps req none target st1q with
         | .error e => .error e
         | .ok (replySummary, st1p) =>
-        match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+        match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
             (receiveReturnSchedContext true
               (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
         | (_, .error e) => .error e
@@ -1108,10 +1108,10 @@ noncomputable def endpointReplyRecvAnsweringWriteSet (answer : Option Architectu
             replyRecvAnswerCores answer st1p prevCaller ++
             -- The return before the receive leg moves no run queue
             -- (`receiveReturnSchedContext_queues`); the leg runs on its post-state.
-            (endpointReceiveDualWriteSet (receiveReturnSchedContext true
+            (endpointReceiveWriteSet (receiveReturnSchedContext true
                 (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver) endpointId
                 executingCore ++
-              (match endpointReceiveDualWithCapsOnCore endpointId receiver (some replyId) executingCore
+              (match endpointReceiveWithCapsOnCore endpointId receiver (some replyId) executingCore
                   (receiveReturnSchedContext true
                     (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver) with
                -- A refused receive reports the nothing-received outcome on the
@@ -1247,7 +1247,7 @@ noncomputable def replyRecvHandoffReplenishCores (answer : Option Architecture.F
             (receivePreReturnReplenishCores (receiveReturnSchedContext true
                 (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver) endpointId
                 receiver ++
-              (match endpointReceiveDualWithCapsOnCore endpointId receiver (some replyId) executingCore
+              (match endpointReceiveWithCapsOnCore endpointId receiver (some replyId) executingCore
                   (receiveReturnSchedContext true
                     (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) receiver) with
                | (_, .error _) => []

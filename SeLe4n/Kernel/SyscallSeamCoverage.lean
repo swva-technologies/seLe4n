@@ -6,7 +6,7 @@
   makes is under a lock the footprint names (`footprintCoversWrites`).
 
   What this module discharges is the `hCover` premise of
-  `unifiedLockSetForSyscall_coversWrites`, which the lock-state separation plan
+  `unifiedLockSetForOperation_coversWrites`, which the lock-state separation plan
   (WS-LS) had left assumed at the seam.  The proof is the per-arm containment
   family (`SyscallSchedContainment`) composed with the seam's own writes: the
   register spill and the IPC-buffer fill before the dispatch, the return-frame
@@ -186,7 +186,7 @@ yield link names — objects the footprint, computed before the scheduler chose
 that thread, cannot name one by one, and the table write lock covers at once —
 and the executing core's register bank, which no lock guards; no scheduler
 state.  Every declared footprint of the kernel names the table write lock
-(`schedFootprintOfCores`, `mem_unifiedLockSetForSyscall_objStore`), as seL4's
+(`schedFootprintOfCores`, `mem_unifiedLockSetForOperation_objStore`), as seL4's
 big kernel lock covers its `activateThread`. -/
 theorem activateThreadOnCore_coversWrites (S : LockSet) (e : CoreId) (st : SystemState)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs) :
@@ -356,13 +356,13 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
   generalize replyRecvAnswerCaller a st1p prevCaller xs.capInfo = st1a at hAnsConf hInv1a hPopAns hB ⊢
   have hRetConf := receiveReturnSchedContext_confinedToCores true st1a tid
   have hInv1r := receiveReturnSchedContext_objects_invExt true st1a tid hInv1a
-  have hRecvConf := endpointReceiveDualWithCapsOnCore_confinedToCores epId tid (some rid) core
+  have hRecvConf := endpointReceiveWithCapsOnCore_confinedToCores epId tid (some rid) core
     (receiveReturnSchedContext true st1a tid) hInv1r
-  have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
+  have hInv2 := endpointReceiveWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
     core _ hInv1r
   have hRetRecv := observableSlotsConfinedToCores.append hRetConf hRecvConf
   simp only [List.nil_append] at hRetRecv
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core
+  generalize hV : endpointReceiveWithCapsOnCore epId tid (some rid) core
     (receiveReturnSchedContext true st1a tid) = V at hB hRetRecv hInv2 ⊢
   obtain ⟨st2, r2⟩ := V
   cases r2 with
@@ -401,12 +401,12 @@ theorem replyRecvTransferStoppedState_confinedToCores (epId : SeLe4n.ObjId)
   · exact Or.inr (Or.inr (Or.inr (Or.inr h)))
 
 /-- A refused blocking receive returns the state it was handed. -/
-theorem endpointReceiveDualOnCore_blocked_error_state (epId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_blocked_error_state (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st s : SystemState) (e : KernelError) (ep : Endpoint)
     (hEp : st.getEndpoint? epId = some ep) (hHead : ep.sendHead = none)
-    (h : endpointReceiveDualOnCore epId receiver replyId ec st = (s, .error e)) : s = st := by
-  unfold endpointReceiveDualOnCore at h
+    (h : endpointReceiveOnCore epId receiver replyId ec st = (s, .error e)) : s = st := by
+  unfold endpointReceiveOnCore at h
   rw [hEp] at h
   simp only [hHead] at h
   repeat' (first | (cases h; rfl) | (simp at h; done) | split at h)
@@ -414,29 +414,29 @@ theorem endpointReceiveDualOnCore_blocked_error_state (epId : SeLe4n.ObjId)
 /-- **The receive leg writes no replenish queue outside its block-path segment,
 on either outcome**: a refused leg returns the state it was handed, except a
 refused capability transfer after a committed leg, whose scheduler is the leg's. -/
-theorem endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne_any (epId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_replenishQueueOnCore_ne_any (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId) (ec : CoreId)
     (st : SystemState) (c : CoreId) (hObjInv : st.objects.invExt)
     (hne : c ∉ receivePreReturnReplenishCores st epId receiver) :
-    (endpointReceiveDualWithCapsOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
+    (endpointReceiveWithCapsOnCore epId receiver replyId ec st).1.scheduler.replenishQueueOnCore c
       = st.scheduler.replenishQueueOnCore c := by
-  rw [endpointReceiveDualWithCapsOnCore_scheduler_eq]
+  rw [endpointReceiveWithCapsOnCore_scheduler_eq]
   cases hEp : st.getEndpoint? epId with
-  | none => rw [endpointReceiveDualOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
+  | none => rw [endpointReceiveOnCore_state_of_no_endpoint epId receiver replyId ec st hEp]
   | some ep =>
     cases hHead : ep.sendHead with
     | some sender =>
-      exact endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous epId receiver replyId ec
+      exact endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous epId receiver replyId ec
         st ep sender hEp hHead c
     | none =>
-      cases hL : endpointReceiveDualOnCore epId receiver replyId ec st with
+      cases hL : endpointReceiveOnCore epId receiver replyId ec st with
       | mk sL r =>
         cases r with
         | error e =>
-          rw [endpointReceiveDualOnCore_blocked_error_state epId receiver replyId ec st sL e ep hEp
+          rw [endpointReceiveOnCore_blocked_error_state epId receiver replyId ec st sL e ep hEp
             hHead hL]
         | ok v =>
-          obtain ⟨stClean, hClean, hRepl⟩ := endpointReceiveDualOnCore_replenishQueueOnCore_of_blocked
+          obtain ⟨stClean, hClean, hRepl⟩ := endpointReceiveOnCore_replenishQueueOnCore_of_blocked
             epId receiver replyId ec st sL v ep hEp hHead hL
           rw [hRepl c]
           exact cleanupPreReceiveDonationMigrated_replenishQueueOnCore_ne st stClean epId receiver c
@@ -533,15 +533,15 @@ theorem replyRecvTransferStoppedState_replenishQueueOnCore_ne (epId : SeLe4n.Obj
     at hInv1a hRa hB hneRet hnePre hnePost
   have hInv1r := receiveReturnSchedContext_objects_invExt true st1a tid hInv1a
   have hRr := receiveReturnSchedContext_replenishQueueOnCore_ne true st1a tid hInv1a d hneRet
-  have hRv := endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne_any epId tid (some rid)
+  have hRv := endpointReceiveWithCapsOnCore_replenishQueueOnCore_ne_any epId tid (some rid)
     core _ d hInv1r hnePre
-  have hInv2 := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
+  have hInv2 := endpointReceiveWithCapsOnCore_preserves_objects_invExt epId tid (some rid)
     core _ hInv1r
   have hPre2 : st.scheduler.replenishQueueOnCore d =
-      (endpointReceiveDualWithCapsOnCore epId tid (some rid) core
+      (endpointReceiveWithCapsOnCore epId tid (some rid) core
         (receiveReturnSchedContext true st1a tid)).1.scheduler.replenishQueueOnCore d := by
     rw [hRv, hRr, hRa, hRX, hRP, hR1]
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core
+  generalize hV : endpointReceiveWithCapsOnCore epId tid (some rid) core
     (receiveReturnSchedContext true st1a tid) = V at hB hInv2 hPre2 hnePost
   obtain ⟨st2, r2⟩ := V
   cases r2 with
@@ -877,7 +877,7 @@ theorem receiveCompletion_receiverBoundNotification?_eq {ctx : LabelingContext}
 receive locks**: the one the completion reads after the busy-reply cancel is the
 one the footprint names on the entry state
 (`receiveCompletion_receiverBoundNotification?_eq`). -/
-theorem lockSetForSyscall_receive_covers_completedNotification
+theorem lockSetForOperation_receive_covers_completedNotification
     (ops : Concurrency.SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : SeLe4n.ObjId) (S : LockSet) {ctx : LabelingContext} {gate : SyscallGate}
     {decoded : SyscallDecodeResult} (hInv : st.objects.invExt)
@@ -885,11 +885,11 @@ theorem lockSetForSyscall_receive_covers_completedNotification
     (hEp : ops.targetObject = some endpointId)
     (hSig : receiveCompletesSignal ctx (cancelRecvBusyReply ctx ops.caller gate decoded st)
       ops.caller = true)
-    (hDecl : Concurrency.lockSetForSyscall .receive ops st = some S) :
+    (hDecl : Concurrency.lockSetForOperation .receive ops st = some S) :
     (Concurrency.notificationLock
         (receiverBoundNotification (cancelRecvBusyReply ctx ops.caller gate decoded st) ops.caller),
       AccessMode.write) ∈ S.pairs :=
-  Concurrency.lockSetForSyscall_receive_covers_boundNotification ops st caller endpointId S _ hTcb hEp
+  Concurrency.lockSetForOperation_receive_covers_boundNotification ops st caller endpointId S _ hTcb hEp
     (receiveCompletion_receiverBoundNotification?_eq hInv hSig) hDecl
 
 /-- **A reply that leaves the receive's test true kept the receiver's binding**:
@@ -1119,7 +1119,7 @@ theorem replyRecvReturnContext_superset {st S : SystemState} {tid : SeLe4n.Threa
 after `doReplyTransfer`): on the state the reply, the pop and the transfer
 leave, the context the return writes is a write member of `.replyRecv`'s
 declared set. -/
-theorem lockSetForSyscall_replyRecv_covers_returnContext
+theorem lockSetForOperation_replyRecv_covers_returnContext
     {answer : Option Architecture.FaultReplyOutcome}
     (ops : Concurrency.SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : SeLe4n.ObjId) (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
@@ -1136,9 +1136,9 @@ theorem lockSetForSyscall_replyRecv_covers_returnContext
     (hXf : replyRecvReplyTransfer answer st ops.caller prevCaller grant st1q =
       .ok (summary, st1p))
     (hRet : receiveReturnContextAt? true st1p ops.caller = some s)
-    (hDecl : Concurrency.lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : Concurrency.lockSetForOperation .replyRecv ops st = some S) :
     (Concurrency.schedContextLock s, Concurrency.AccessMode.write) ∈ S.pairs :=
-  Concurrency.lockSetForSyscall_replyRecv_covers_donationContext ops st caller endpointId rid
+  Concurrency.lockSetForOperation_replyRecv_covers_donationContext ops st caller endpointId rid
     prevCaller S s hTcb hEp hRid hAns
     (replyRecvReturnContext_superset
       (notificationsAndBindingsKept.of_replyRecvBeforeReceive hObjInv h1 hPop hXf) hRet) hDecl
@@ -1218,7 +1218,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
     (hObjInv : st.objects.invExt) (hHeads : queueHeadBlockedConsistent st)
     (hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs)
     (hOps : receiveLockOperands gate decoded tid epId st = some ops)
-    (hSched : schedLockSetForSyscall .receive ops e st = some S)
+    (hSched : schedLockSetForOperation .receive ops e st = some S)
     (hDisp : receiveResolvedArm ctx decoded gate tid epId e
       (cancelRecvBusyReply ctx tid gate decoded st) = .ok ((), st')) :
     footprintCoversWrites S st st' := by
@@ -1243,7 +1243,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
           simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
           subst hOps
           rw [hRid] at hB
-          simp only [schedLockSetForSyscall, Option.bind_some,
+          simp only [schedLockSetForOperation, Option.bind_some,
             schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
           exact footprintCoversWrites_of_cores S _ _ st _ (LockSet.ofList?_pairs hSched)
             (fun d hd => absurd (List.mem_append_left _ (Concurrency.mem_allCores d)) hd)
@@ -1274,7 +1274,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       rw [hRes] at hOps
       injection hOps with hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+      simp only [schedLockSetForOperation, Option.bind_some] at hSched
       refine footprintCoversWrites_trans S (st₂ := st) hCancel
         (footprintCoversWrites_trans S
           (footprintCoversWrites_of_scheduler_eq S hTable
@@ -1296,7 +1296,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       split at hOps
       · simp only [hB, Option.isSome_some, ↓reduceIte, Option.some.injEq] at hOps
         subst hOps
-        simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+        simp only [schedLockSetForOperation, Option.bind_some] at hSched
         refine footprintCoversWrites_trans S hCancel
           (footprintCoversWrites_trans S
             (footprintCoversWrites_of_scheduler_eq S hTable
@@ -1350,7 +1350,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
       rw [hR] at hOps
       injection hOps with hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Option.bind_some,
+      simp only [schedLockSetForOperation, Option.bind_some,
         schedLockSet_receiveCancellingHolderOnCore,
         busyReplyHolder?_of_resolveRecvReplyId_ok tid hR] at hSched
       exact footprintCoversWrites_trans S
@@ -1378,7 +1378,7 @@ theorem receiveResolvedArm_coversWrites (ctx : LabelingContext)
           (cancelReplyHolder_getCNode? st ⟨k⟩ hObjInv) hRid hR
         subst hReply
         rw [hRid] at hB
-        simp only [schedLockSetForSyscall, Option.bind_some,
+        simp only [schedLockSetForOperation, Option.bind_some,
           schedLockSet_receiveCancellingHolderOnCore, hRid, hB] at hSched
         exact footprintCoversWrites_of_cores_append S _ _ _ _ st stDon
           (LockSet.ofList?_pairs hSched) fun S0 hS0 =>
@@ -1408,18 +1408,18 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     (hGate : abiEntryGate decoded tid st = some (tcb, gate))
     (hLk : syscallLookupCap gate st = .ok (cap, st))
     (hOps : abiEntryLockOperands ctx decoded tid st = some ops)
-    (hSched : schedLockSetForSyscall (abiEntryFootprintId decoded tid st) ops e st = some S)
+    (hSched : schedLockSetForOperation (abiEntryFootprintId decoded tid st) ops e st = some S)
     (hDisp : dispatchWithCapChecked ctx decoded tid e gate cap st = .ok ((), st')) :
     footprintCoversWrites S st st' := by
   -- WS-ZA ZA4.3: a yield never reaches this tier (`dispatchYield` runs first).
-  have hY : decoded.syscallId ≠ .yield := by
+  have hY : decoded.operation ≠ .yield := by
     intro hY
     unfold dispatchWithCapChecked dispatchCapabilityOnly at hDisp
     rw [hY] at hDisp
     simp only at hDisp
     cases hDisp
   have hTable : (LockKey.objStore, AccessMode.write) ∈ S.pairs :=
-    schedLockSetForSyscall_contains_objStore_write _ ops e st S hSched
+    schedLockSetForOperation_contains_objStore_write _ ops e st S hSched
   obtain ⟨hTcb, -, -, hGateEq⟩ := abiEntryGate_components decoded tid st tcb gate hGate
   unfold abiEntryLockOperands at hOps
   rw [ite_eq_right hY] at hOps
@@ -1430,16 +1430,16 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
   rw [hLk] at hOps
   simp only at hOps
   -- the operands were declared, so the receive's gate did not refuse
-  have hRecv : receiveGateRefuses decoded.syscallId tid st cap = false := by
-    cases hG : receiveGateRefuses decoded.syscallId tid st cap
+  have hRecv : receiveGateRefuses decoded.operation tid st cap = false := by
+    cases hG : receiveGateRefuses decoded.operation tid st cap
     · rfl
     · rw [hG] at hOps; simp at hOps
   simp only [hRecv, Bool.false_eq_true, ↓reduceIte] at hOps
   unfold dispatchWithCapChecked dispatchCapabilityOnly dispatchCapabilityOnlyChecked at hDisp
   unfold abiEntryFootprintId at hSched
-  cases hId : decoded.syscallId <;> rw [hId] at hOps hSched hDisp <;> simp only at hDisp
+  cases hId : decoded.operation <;> rw [hId] at hOps hSched hDisp <;> simp only at hDisp
   all_goals try simp only [reduceCtorEq, false_and, ↓reduceIte] at hSched
-  all_goals try (simp only [schedLockSetForSyscall, reduceCtorEq] at hSched; done)
+  all_goals try (simp only [schedLockSetForOperation, reduceCtorEq] at hSched; done)
   case yield => exact absurd hId hY
   -- ---- `.cspaceDelete` / `.cspaceRevoke` (WS-ZA ZA5.4 part 23) ------------
   -- WS-ZA ZA6.37: the delete's operands name the CNode and the slot the
@@ -1454,12 +1454,12 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       simp only [hA] at hOps
       injection hOps with hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+      simp only [schedLockSetForOperation, Option.bind_some] at hSched
       split at hDisp
       · cases hDisp
       · exact schedLockSet_cspaceDeleteSlotZombie_coversWrites e _ st st' S hObjInv hSched hDisp
   case cspaceRevoke =>
-    simp only [schedLockSetForSyscall] at hSched
+    simp only [schedLockSetForOperation] at hSched
     cases hT : cap.target <;> rw [hT] at hDisp <;> simp only [reduceCtorEq] at hDisp
     split at hDisp
     · cases hDisp
@@ -1468,12 +1468,12 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       · exact schedLockSet_cspaceRevokeCdtFinalising_coversWrites e _ st st' S hSched hDisp
   -- ---- `.tcbSetSpace` (WS-ZA ZA5.4 part 26: through the zombie delete) ----
   case tcbSetSpace =>
-    simp only [schedLockSetForSyscall] at hSched
+    simp only [schedLockSetForOperation] at hSched
     exact schedLockSet_capabilityDestroyOnCore_coversWrites st st' S hSched
   -- ---- the interrupt handler's set and clear (WS-ZA ZA6.32: the node slot's
   -- finalising delete) ----------------------------------------------------
   case irqHandlerSetNotification | irqHandlerClear =>
-    simp only [schedLockSetForSyscall] at hSched
+    simp only [schedLockSetForOperation] at hSched
     exact schedLockSet_capabilityDestroyOnCore_coversWrites st st' S hSched
   -- ---- `.tcbSuspend` ------------------------------------------------------
   case tcbSuspend =>
@@ -1484,7 +1484,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     · rename_i valid hV
       injection hOps with hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofThreadTarget,
+      simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofThreadTarget,
         Option.bind_some, validThreadId_val_toValid?] at hSched
       rw [hT] at hDisp
       simp only at hDisp
@@ -1509,7 +1509,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i objId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofThreadTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofThreadTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1531,7 +1531,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i objId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofThreadTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofThreadTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1555,7 +1555,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i objId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofThreadTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofThreadTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1588,7 +1588,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       · rename_i affinity hAff
         injection hOps with hOps
         subst hOps
-        simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+        simp only [schedLockSetForOperation, Option.bind_some] at hSched
         rw [hT] at hDisp
         simp only at hDisp
         rw [hArgs] at hDisp
@@ -1627,7 +1627,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
           · rename_i hCore
             injection hOps with hOps
             subst hOps
-            simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+            simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
               Option.bind_some] at hSched
             rw [hT] at hDisp
             simp only at hDisp
@@ -1649,7 +1649,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     · rename_i v hRes
       injection hOps with hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofThreadTarget,
+      simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofThreadTarget,
         Option.bind_some] at hSched
       rw [hT] at hDisp
       simp only at hDisp
@@ -1668,7 +1668,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i scId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1697,7 +1697,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
       rw [hN] at hOps hDisp
       simp only [Option.some.injEq] at hOps
       subst hOps
-      simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+      simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
         Option.bind_some] at hSched
       simp only at hDisp
       split at hDisp
@@ -1714,7 +1714,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
         rw [hRes] at hOps hDisp
         simp only [Option.some.injEq] at hOps
         subst hOps
-        simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+        simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
           Option.bind_some] at hSched
         simp only at hDisp
         split at hDisp
@@ -1733,7 +1733,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i scId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     try simp only at hDisp
@@ -1757,7 +1757,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i nId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1776,7 +1776,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i nId
     subst hOps
-    simp only [schedLockSetForSyscall] at hSched
+    simp only [schedLockSetForOperation] at hSched
     rw [hT] at hDisp
     simp only at hDisp
     by_cases hNb : waitFindsNothing ctx (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid nId = true
@@ -1845,7 +1845,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i epId
     subst hOps
-    simp only [schedLockSetForSyscall, Concurrency.SyscallLockOperands.ofObjectTarget,
+    simp only [schedLockSetForOperation, Concurrency.SyscallLockOperands.ofObjectTarget,
       Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
@@ -1877,7 +1877,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i epId
     subst hOps
-    simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+    simp only [schedLockSetForOperation, Option.bind_some] at hSched
     rw [hT] at hDisp
     subst hGateEq
     simp only at hDisp
@@ -1909,7 +1909,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
     cases hT : cap.target <;> rw [hT] at hOps <;> simp only [Option.some.injEq, reduceCtorEq] at hOps
     rename_i rid
     subst hOps
-    simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+    simp only [schedLockSetForOperation, Option.bind_some] at hSched
     rw [hT] at hDisp
     simp only at hDisp
     split at hDisp
@@ -1987,7 +1987,7 @@ theorem dispatchWithCapChecked_coversWrites (ctx : LabelingContext)
         simp only [hSk, Bool.false_eq_true, and_false, ↓reduceIte] at hSched
         injection hOps with hOps
         subst hOps
-        simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+        simp only [schedLockSetForOperation, Option.bind_some] at hSched
         rw [resolveReplyRecvReply_answered gate decoded st rid prev replyBadge replyGrant hRRR]
           at hSched
         simp only [Option.bind_some] at hSched
@@ -2027,14 +2027,14 @@ theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
     (st st' : SystemState) (ops : Concurrency.SyscallLockOperands) (S : LockSet)
     (hObjInv : st.objects.invExt) (hHeads : queueHeadBlockedConsistent st)
     (hOps : abiEntryLockOperands ctx decoded tid st = some ops)
-    (hSched : schedLockSetForSyscall (abiEntryFootprintId decoded tid st) ops e st = some S)
+    (hSched : schedLockSetForOperation (abiEntryFootprintId decoded tid st) ops e st = some S)
     (hDisp : dispatchSyscallChecked ctx decoded tid e st = .ok ((), st')) :
     footprintCoversWrites S st st' := by
   -- WS-ZA ZA4.3: the capability-free yield runs before any lookup, under its
   -- own footprint.
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · rw [abiEntryFootprintId_of_not_replyRecv decoded tid st (by rw [hY]; decide), hY] at hSched
-    simp only [schedLockSetForSyscall] at hSched
+    simp only [schedLockSetForOperation] at hSched
     unfold dispatchSyscallChecked at hDisp
     split at hDisp
     · exact absurd hDisp (by simp)
@@ -2057,7 +2057,7 @@ theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
       (dispatchWithCapChecked_coversWrites ctx decoded tid e tcb gate cap st stPost ops S hObjInv
         hHeads hGate hLk hOps hSched hD)
       (footprintCoversWrites_of_scheduler_eq S
-        (schedLockSetForSyscall_contains_objStore_write _ _ _ _ _ hSched)
+        (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
         (checkedArmTaint_scheduler _))
   unfold dispatchSyscallChecked at hDisp
   split at hDisp
@@ -2071,17 +2071,17 @@ theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
     · rename_i stPost hD
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hDisp
       subst hDisp
-      have hAcc : decoded.syscallId = .replyRecv →
-          syscallTargetAccepted .replyRecv st cap = true := by
+      have hAcc : decoded.operation = .replyRecv →
+          operationTargetAccepted .replyRecv st cap = true := by
         intro hS
         rw [hS] at hRg
-        cases hT : syscallTargetAccepted .replyRecv st cap
-        · simp [receiveGateRefuses, syscallReceivesOnCap, hT] at hRg
+        cases hT : operationTargetAccepted .replyRecv st cap
+        · simp [receiveGateRefuses, operationReceivesOnCap, hT] at hRg
         · rfl
-      have hXf : decoded.syscallId = .replyRecv → decodedExtraCapsFault? st tid decoded = none :=
+      have hXf : decoded.operation = .replyRecv → decodedExtraCapsFault? st tid decoded = none :=
         fun hS => callerExtraCapsFault?_receive st tid _ _ (by rw [hS]; rfl)
       have hD := dispatchSyscallArmChecked_ok_of_resolved hObjInv hRes hAcc hXf hD
-      obtain ⟨cap', hLk', -, hD⟩ := syscallInvokeTyped_ok _ _ _ st () stPost hD
+      obtain ⟨cap', hLk', -, hD⟩ := operationInvokeTyped_ok _ _ _ st () stPost hD
       rw [hLk] at hLk'
       cases hLk'
       exact key stPost hD
@@ -2116,8 +2116,8 @@ theorem replyRecvAnswering_schedLockSet {ctx : LabelingContext} (decoded : Sysca
     (hGate : abiEntryGate decoded tid st = some (tcb, gate))
     (hLk : syscallLookupCap gate st = .ok (cap, st))
     (hOps : abiEntryLockOperands ctx decoded tid st = some ops)
-    (hSched : schedLockSetForSyscall (abiEntryFootprintId decoded tid st) ops e st = some S)
-    (hId : decoded.syscallId = .replyRecv) (hT : cap.target = .object epId)
+    (hSched : schedLockSetForOperation (abiEntryFootprintId decoded tid st) ops e st = some S)
+    (hId : decoded.operation = .replyRecv) (hT : cap.target = .object epId)
     (hXc : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps = none)
     (hRRR : resolveReplyRecvReply gate decoded st = .ok (some (rid, prev, replyBadge, replyGrant)))
     (hAw : replyRecvCallerAwaitsReply st prev = true) :
@@ -2126,7 +2126,7 @@ theorem replyRecvAnswering_schedLockSet {ctx : LabelingContext} (decoded : Sysca
           decoded.msgInfo, badge := replyBadge } replyGrant
       (!endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid)) e st)
       = some S := by
-  have hY : decoded.syscallId ≠ .yield := by rw [hId]; decide
+  have hY : decoded.operation ≠ .yield := by rw [hId]; decide
   obtain ⟨hTcb, -, -, hGateEq⟩ := abiEntryGate_components decoded tid st tcb gate hGate
   have hGc : resolveReplyRecvReply gate decoded st =
       resolveReplyRecvReply (callerReplyGate st tid decoded) decoded st := by
@@ -2144,8 +2144,8 @@ theorem replyRecvAnswering_schedLockSet {ctx : LabelingContext} (decoded : Sysca
   simp only at hOps
   rw [hLk] at hOps
   simp only at hOps
-  have hRecv : receiveGateRefuses decoded.syscallId tid st cap = false := by
-    cases hG : receiveGateRefuses decoded.syscallId tid st cap
+  have hRecv : receiveGateRefuses decoded.operation tid st cap = false := by
+    cases hG : receiveGateRefuses decoded.operation tid st cap
     · rfl
     · rw [hG] at hOps; simp at hOps
   simp only [hRecv, Bool.false_eq_true, ↓reduceIte] at hOps
@@ -2160,7 +2160,7 @@ theorem replyRecvAnswering_schedLockSet {ctx : LabelingContext} (decoded : Sysca
   simp only [hSk, Bool.false_eq_true, and_false, ↓reduceIte] at hSched
   injection hOps with hOps
   subst hOps
-  simp only [schedLockSetForSyscall, Option.bind_some] at hSched
+  simp only [schedLockSetForOperation, Option.bind_some] at hSched
   rw [resolveReplyRecvReply_answered gate decoded st rid prev replyBadge replyGrant hRRR] at hSched
   simp only [Option.bind_some] at hSched
   exact hSched
@@ -2183,9 +2183,9 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
       = recvBusyReplyHolderCode ctx tid gate decoded stRegs)
     (hXc : ∀ n, callerExtraCapsFault? stSpilled tid n = callerExtraCapsFault? stRegs tid n)
     (hOps : abiEntryLockOperands ctx decoded tid stSpilled = some ops)
-    (hSched : schedLockSetForSyscall (abiEntryFootprintId decoded tid stSpilled) ops e stSpilled
+    (hSched : schedLockSetForOperation (abiEntryFootprintId decoded tid stSpilled) ops e stSpilled
       = some S)
-    (hU : unifiedLockSetForSyscall (abiEntryFootprintId decoded tid stSpilled) ops e stSpilled
+    (hU : unifiedLockSetForOperation (abiEntryFootprintId decoded tid stSpilled) ops e stSpilled
       = some U)
     (hFilledEq : stSpilled = stRegs) :
     footprintCoversWrites U stRegs (cancelReceiveBusyReply ctx e stRegs) := by
@@ -2227,11 +2227,11 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
     have hL := replyRecvAnswering_schedLockSet decoded tid e tcb gate cap stSpilled ops S epId rid c
       badge grant hGate hLk hOps hSched hRR hTgt hXc' hRRR hAw
     rw [hS]
-    exact unifiedLockSetForSyscall_coversWrites _ _ _ _ S U _ _ hSched hU
+    exact unifiedLockSetForOperation_coversWrites _ _ _ _ S U _ _ hSched hU
       (replyRecvEntryRefusalTaint_induct (fun x => footprintCoversWrites S stSpilled x)
         (fun _ _ x hx => footprintCoversWrites_trans S hx
           (footprintCoversWrites_of_scheduler_eq S
-            (schedLockSetForSyscall_contains_objStore_write _ _ _ _ _ hSched)
+            (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
             (applySyscallTaint_scheduler _ _ _)))
         (schedLockSet_replyRecvArmOnCore_coversStopped epId tid rid c _ _ grant e stSpilled S
           hRegsObjInv hL))
@@ -2263,13 +2263,13 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
     subst hTcbF'
     have hRc := syscallLookupCap_resolve gate stSpilled cap' hLk
     rw [hGateEq] at hRc
-    have hAcc : syscallTargetAccepted .replyRecv stSpilled cap' = true := by
+    have hAcc : operationTargetAccepted .replyRecv stSpilled cap' = true := by
       rw [hRR] at hRg
-      cases hT : syscallTargetAccepted .replyRecv stSpilled cap'
-      · simp [receiveGateRefuses, syscallReceivesOnCap, hT] at hRg
+      cases hT : operationTargetAccepted .replyRecv stSpilled cap'
+      · simp [receiveGateRefuses, operationReceivesOnCap, hT] at hRg
       · rfl
     obtain ⟨epId, hTgt⟩ : ∃ epId, cap'.target = .object epId := by
-      unfold syscallTargetAccepted at hAcc
+      unfold operationTargetAccepted at hAcc
       cases hT : cap'.target with
       | object id => exact ⟨id, rfl⟩
       | _ => rw [hT] at hAcc; simp at hAcc
@@ -2278,19 +2278,19 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
     -- the entry's flow gate refuses the receive (the only refusal left once the
     -- capability resolves to an endpoint with its right), so the footprint names
     -- the after-reply stop's cores
-    have hRight : cap'.admitsRight (syscallRequiredRight decoded.syscallId) = true := by
+    have hRight : cap'.admitsRight (operationRequiredRight decoded.operation) = true := by
       rw [hRR] at hRg ⊢
-      cases hH : cap'.admitsRight (syscallRequiredRight .replyRecv)
-      · simp [receiveGateRefuses, syscallReceivesOnCap, hH] at hRg
+      cases hH : cap'.admitsRight (operationRequiredRight .replyRecv)
+      · simp [receiveGateRefuses, operationReceivesOnCap, hH] at hRg
       · rfl
     have hFl := replyRecvReceiveEndpoint_flowRefused hRc hAcc hRight hTgt hEpR
     rw [hFl] at hL
     rw [hS]
-    exact unifiedLockSetForSyscall_coversWrites _ _ _ _ S U _ _ hSched hU
+    exact unifiedLockSetForOperation_coversWrites _ _ _ _ S U _ _ hSched hU
       (taintSteps_of_afterReplyRefusal (fun x => footprintCoversWrites S stSpilled x)
         (fun _ _ x hx => footprintCoversWrites_trans S hx
           (footprintCoversWrites_of_scheduler_eq S
-            (schedLockSetForSyscall_contains_objStore_write _ _ _ _ _ hSched)
+            (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
             (applySyscallTaint_scheduler _ _ _)))
         (schedLockSet_replyRecvArmOnCore_coversAnsweringRefused ctx _ decoded epId tid rid prev
           badge grant e stSpilled S hRegsObjInv hW.1
@@ -2325,10 +2325,10 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
   have hB := recvBusyReplyHolderCode_holder hCodeF.1 hCodeF.2
   obtain ⟨epId, hOpsEq⟩ :=
     abiEntryLockOperands_receive_busy decoded tid stSpilled ops _ gate ⟨k⟩ hRecvF hGate hB hOps
-  refine unifiedLockSetForSyscall_coversWrites _ _ _ _ S U _ _ hSched hU ?_
+  refine unifiedLockSetForOperation_coversWrites _ _ _ _ S U _ _ hSched hU ?_
   subst hOpsEq
   rw [(abiEntryFootprintId_eq_receive_iff decoded tid stSpilled).mpr hRecvF] at hSched
-  simp only [schedLockSetForSyscall, Option.bind_some,
+  simp only [schedLockSetForOperation, Option.bind_some,
     schedLockSet_receiveCancellingHolderOnCore, hB] at hSched
   exact footprintCoversWrites_of_allCores S _ stRegs _ (LockSet.ofList?_pairs hSched)
     (fun d _ => cancelReplyHolder_replenishQueueOnCore stRegs ⟨k⟩ d)
@@ -2346,16 +2346,16 @@ gated lookup of the decode's capability succeeded at the dispatch state, and
 the fault builder re-runs that resolution at the spilled state, whose object
 store is the same. -/
 theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : CoreId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (st : SystemState) (U : LockSet)
     (hInv : st.objects.invExt ∧ queueHeadBlockedConsistent st)
-    (hU : declaredUnifiedLockSetForAbiEntry ctx e syscallId x0 x1 x2 x3 x4 x5 x6 st = some U) :
+    (hU : declaredUnifiedLockSetForAbiEntry ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 st = some U) :
     footprintCoversWrites U st
-      (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr
+      (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr
         spEl0 x30 st).2 := by
   obtain ⟨hObjInv, hHeads⟩ := hInv
   unfold declaredUnifiedLockSetForAbiEntry at hU
-  cases hPlan : abiEntryPlan ctx e syscallId x0 x1 x2 x3 x4 x5 x6 st with
+  cases hPlan : abiEntryPlan ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 st with
   | none => rw [hPlan] at hU; exact absurd hU (by simp)
   | some triple =>
   obtain ⟨tid, decoded, stSpilled⟩ := triple
@@ -2366,31 +2366,31 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
   | some ops =>
   rw [hOps] at hU
   simp only [Option.bind_some] at hU
-  obtain ⟨S, hSched⟩ := unifiedLockSetForSyscall_some_imp_sched _ _ _ _ _ hU
+  obtain ⟨S, hSched⟩ := unifiedLockSetForOperation_some_imp_sched _ _ _ _ _ hU
   have hTable : (LockKey.objStore, AccessMode.write) ∈ U.pairs :=
-    mem_unifiedLockSetForSyscall_objStore _ _ _ _ _ hU
+    mem_unifiedLockSetForOperation_objStore _ _ _ _ _ hU
   have hRunE : (LockKey.runQueue e, AccessMode.write) ∈ U.pairs :=
-    mem_unifiedLockSetForSyscall_executingCore _ _ _ _ _ hU
+    mem_unifiedLockSetForOperation_executingCore _ _ _ _ _ hU
   obtain ⟨hCur, tcb, hTcbRegs, hDec, hFilled⟩ :=
-    abiEntryPlan_components ctx e syscallId x0 x1 x2 x3 x4 x5 x6 st tid decoded stSpilled hPlan
-  have hRegsSch := Platform.FFI.writeFfiRegistersToTcb_scheduler st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    abiEntryPlan_components ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 st tid decoded stSpilled hPlan
+  have hRegsSch := Platform.FFI.writeFfiRegistersToTcb_scheduler st tid syscallNum x0 x1 x2 x3 x4 x5 x6
   have hFillObj : stSpilled.objects
-      = (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects := by
+      = (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects := by
     rw [hFilled]
   have hFillSch : stSpilled.scheduler
-      = (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).scheduler := by
+      = (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).scheduler := by
     rw [hFilled]
   have hRegsObjInv :
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects.invExt :=
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects.invExt :=
     SystemState.updateTcb_preserves_objects_invExt _ _ _ hObjInv
   have hFillObjInv : stSpilled.objects.invExt := by rw [hFillObj]; exact hRegsObjInv
   have hRegsHeads :
       queueHeadBlockedConsistent
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     queueHeadBlockedConsistent_updateTcb_of_ipcState_eq st tid _ hObjInv (fun _ => rfl) hHeads
   have hFillHeads : queueHeadBlockedConsistent stSpilled :=
     queueHeadBlockedConsistent_of_readViewAgreement (.of_getElem_eq (fun oid => by rw [hFillObj])) hRegsHeads
-  have hD := abiEntryPlan_dispatches ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr
+  have hD := abiEntryPlan_dispatches ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr
     spEl0 x30 st tid decoded stSpilled hPlan
   cases hDisp : dispatchSyscallChecked ctx decoded tid e stSpilled with
   | ok r =>
@@ -2405,7 +2405,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       (syscallCommitTail_coversWrites U e _ _ st'.popEntryReport _ hTable hRunE)
     -- the entry clears the report slot, which writes no object and no queue
     exact footprintCoversWrites_trans U
-      (unifiedLockSetForSyscall_coversWrites _ _ _ _ S U stSpilled st' hSched hU
+      (unifiedLockSetForOperation_coversWrites _ _ _ _ S U stSpilled st' hSched hU
         (dispatchSyscallChecked_coversWrites ctx decoded tid e stSpilled st' ops S hFillObjInv
           hFillHeads hOps hSched hDisp))
       (footprintCoversWrites_of_objects_scheduler_eq U
@@ -2418,23 +2418,23 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
     -- the state an answering reply-receive's refused receive stopped in; on
     -- a state keeping every CNode and CSpace root, no capability fault fires
     have hNoFaultOf : (callerCspaceRoot (cancelReceiveBusyReply ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid
-        = callerCspaceRoot (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid
+        = callerCspaceRoot (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
           tid ∧
         ∀ id, (cancelReceiveBusyReply ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).getCNode? id
-          = (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).getCNode? id) →
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).getCNode? id
+          = (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).getCNode? id) →
         Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke
           = none := by
       intro hFrameR
       have hTcbRegs' :
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects[tid.toObjId]?
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects[tid.toObjId]?
             = some (.tcb tcb) := hTcbRegs
       -- WS-ZA ZA4.3: a yield has no capability-fault phase.
-      by_cases hY : decoded.syscallId = .yield
+      by_cases hY : decoded.operation = .yield
       · exact Platform.FFI.syscallCapFaultAt_none_of_no_fault_phase ctx SeLe4n.arm64DefaultLayout _ _
           tid ke tcb decoded hTcbRegs' hDec (by rw [hY]; rfl)
       obtain ⟨tcbF, gate, cap, hGate, hLk, hRecv, hReplyF⟩ :=
@@ -2448,19 +2448,19 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       have hResolve := syscallResolveCap_congr_objects gate stSpilled _ cap hFillObj
         (syscallLookupCap_resolve gate stSpilled cap hLk)
       subst hGateEq
-      cases hPhase : Platform.FFI.capFaultReceivePhase? decoded.syscallId with
+      cases hPhase : Platform.FFI.capFaultReceivePhase? decoded.operation with
       | none =>
         exact Platform.FFI.syscallCapFaultAt_none_of_no_fault_phase ctx SeLe4n.arm64DefaultLayout _ _
           tid ke tcb decoded hTcbRegs' hDec hPhase
       | some inRecv =>
-        have hRecv' : receiveGateRefuses decoded.syscallId tid
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) cap = false := by
+        have hRecv' : receiveGateRefuses decoded.operation tid
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) cap = false := by
           rw [← hRecv]
           unfold receiveGateRefuses receiveBoundRefuses notificationBoundElsewhere
-            syscallTargetAccepted objectKindIs
+            operationTargetAccepted objectKindIs
           simp only [SystemState.getObject?, SystemState.getNotification?, hFillObj]
         have hRoot : callerCspaceRoot
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid
               = tcb.cspaceRootCap := by
           simp only [callerCspaceRoot, hTcbRegs]
         exact Platform.FFI.syscallCapFaultAt_none_of_lookup_ok ctx SeLe4n.arm64DefaultLayout _ _ tid
@@ -2468,18 +2468,18 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
           (by
             have hX := abiEntryLockOperands_extraCaps decoded tid stSpilled ops hY hOps
             rw [hFilled] at hX
-            simp only [syscallOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
+            simp only [operationOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
           (by
             rw [hFrameR.1, hRoot, receiveReplyFault?_congr_getCNode? _ decoded _ _ hFrameR.2,
               ← receiveReplyFault?_congr_objects _ decoded _ _ hFillObj]
             exact hReplyF)
     have hNoFault : Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)) tid ke
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)) tid ke
           = none := by
       rcases cancelReceiveBusyReply_cases_holder ctx e
-          (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) with
+          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) with
         h | ⟨_, holder, -, -, h⟩ | hA
       · exact hNoFaultOf (by rw [h]; exact ⟨rfl, fun _ => rfl⟩)
       · exact hNoFaultOf (by
@@ -2498,9 +2498,9 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
         -- reply faults only where it stopped where it started: its receive
         -- capability resolved on entry, so the after-reply refusal is no lookup's
         have hTcbRegs' :
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).objects[tid.toObjId]?
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).objects[tid.toObjId]?
               = some (.tcb tcb) := hTcbRegs
-        by_cases hY : decoded.syscallId = .yield
+        by_cases hY : decoded.operation = .yield
         · exact Platform.FFI.syscallCapFaultAt_none_of_no_fault_phase ctx SeLe4n.arm64DefaultLayout
             _ _ tid ke tcb decoded hTcbRegs' hDec (by rw [hY]; rfl)
         obtain ⟨tcbF, gate, cap, hGate, hLk, hRecv, -⟩ :=
@@ -2514,13 +2514,13 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
         have hResolve := syscallResolveCap_congr_objects gate stSpilled _ cap hFillObj
           (syscallLookupCap_resolve gate stSpilled cap hLk)
         subst hGateEq
-        have hRecv' : receiveGateRefuses decoded.syscallId tid
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) cap = false := by
+        have hRecv' : receiveGateRefuses decoded.operation tid
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) cap = false := by
           rw [← hRecv]
           unfold receiveGateRefuses receiveBoundRefuses notificationBoundElsewhere
-            syscallTargetAccepted objectKindIs
+            operationTargetAccepted objectKindIs
           simp only [SystemState.getObject?, SystemState.getNotification?, hFillObj]
-        have hRRA : decoded.syscallId = .replyRecv := by
+        have hRRA : decoded.operation = .replyRecv := by
           obtain ⟨_, _, _, _, _, _, _, _, _, hC', hO', hD', hRR', -⟩ := hA
           rw [hRegsSch, hCur] at hC'
           cases hC'
@@ -2530,19 +2530,19 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
           rw [hDec] at hD'
           cases hD'
           exact hRR'
-        have hAcc : syscallTargetAccepted .replyRecv
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) cap = true := by
+        have hAcc : operationTargetAccepted .replyRecv
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) cap = true := by
           rw [hRRA] at hRecv'
-          cases hT : syscallTargetAccepted .replyRecv
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) cap
-          · simp [receiveGateRefuses, syscallReceivesOnCap, hT] at hRecv'
+          cases hT : operationTargetAccepted .replyRecv
+              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) cap
+          · simp [receiveGateRefuses, operationReceivesOnCap, hT] at hRecv'
           · rfl
         rcases ReplyRecvAfterReplyEntry.capFault_none_of_dispatch hA hRegsObjInv
             (by rw [hRegsSch]; exact hCur) hTcbRegs hDec
             (by
               have hX := abiEntryLockOperands_extraCaps decoded tid stSpilled ops hY hOps
               rw [hFilled] at hX
-              simp only [syscallOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
+              simp only [operationOperandLookup, hResolve, hRecv', hX, Bool.false_eq_true, ↓reduceIte])
             hResolve hAcc (by rw [← hFilled]; exact hDisp) with hSt | hN
         · exact hNoFaultOf (by rw [hSt]; exact ⟨rfl, fun _ => rfl⟩)
         · exact hN
@@ -2554,7 +2554,7 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       (fun n => by rw [hFilled]) hOps hSched hU hFilled
     -- WS-SX SX7.2: a `Call` writes the error's fifth word to its IPC buffer;
     -- any other syscall writes nothing but the refusal record
-    by_cases hC : syscallId = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
+    by_cases hC : syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
     · rw [ite_eq_left hC] at hD
       rw [syscallDispatchCrossCoreStep_of_ok hD]
       dsimp only

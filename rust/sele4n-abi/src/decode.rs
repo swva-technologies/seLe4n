@@ -83,7 +83,7 @@ pub fn decode_response(regs: [u64; 7]) -> KernelResult<SyscallResponse> {
 
 /// Decode the registers a syscall's caller gets back, by the **seL4 syscall
 /// it issued** — the one its `x7` word names, [`crate::encode_syscall`]'s
-/// `SyscallId::syscall`.  seL4 answers a kernel error only to a `Call`
+/// `OperationId::syscall`.  seL4 answers a kernel error only to a `Call`
 /// (`handleInvocation` replies only `if (isCall)`), so only a `Call`'s frame
 /// can carry a status:
 ///

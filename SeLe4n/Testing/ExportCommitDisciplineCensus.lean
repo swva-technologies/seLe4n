@@ -25,7 +25,7 @@ import SeLe4n.Platform.Exerciser
 /-!
 # WS-RR RR7.13 — every state-committing `@[export]` is classified
 
-RR7.12 made the syscall seam acquire the footprint `lockSetForSyscall` declares
+RR7.12 made the syscall seam acquire the footprint `lockSetForOperation` declares
 for the operation it runs.  What keeps that true is not the code that does it —
 it is that **the next seam cannot quietly skip it**.
 
@@ -248,11 +248,11 @@ def commitDisciplineRegistry : List (Name × CommitDiscipline) :=
     -- `BracketSpec.run`.
   , (`SeLe4n.Kernel.interruptEntry, .bracketed)
     -- The two fault-delivery entries.  A fault is not a syscall, so
-    -- `lockSetForSyscall` has no arm for it; its footprint is the `.call`
+    -- `lockSetForOperation` has no arm for it; its footprint is the `.call`
     -- chain's plus the faulting thread's TCB, and declaring that is WS-RR RR4's
     -- surface extended rather than an existing arm reused.
   , (`SeLe4n.Kernel.faultEntry,
-      .unbracketed "fault delivery: a fault is not a syscall, so `lockSetForSyscall` \
+      .unbracketed "fault delivery: a fault is not a syscall, so `lockSetForOperation` \
         declares no footprint for it; the delivery composes the `.call` chain, whose \
         footprint would have to be resolved from the fault rather than from a decode")
   , (`SeLe4n.Kernel.unknownSyscallEntry,
@@ -262,7 +262,7 @@ def commitDisciplineRegistry : List (Name × CommitDiscipline) :=
     -- context and one core's owner slot, which is machine state, not a lock-set
     -- member; like the fault entries it is not a syscall, so no footprint exists.
   , (`SeLe4n.Kernel.fpAccessEntry,
-      .unbracketed "FP/SIMD access: EC 0x07 is not a syscall, so `lockSetForSyscall` \
+      .unbracketed "FP/SIMD access: EC 0x07 is not a syscall, so `lockSetForOperation` \
         declares no footprint for it; the switch writes the previous owner's saved \
         FP context and the core's `MachineState.fpOwner` slot, the latter per-core \
         machine state no `LockId` names")

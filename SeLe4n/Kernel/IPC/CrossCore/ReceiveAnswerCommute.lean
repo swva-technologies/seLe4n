@@ -937,15 +937,15 @@ variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile
 
 /-- **A receive that takes a queued sender commutes with the answer** to a
 thread that is neither the receiver nor the sender. -/
-theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId) (ep : Endpoint)
     (s : SeLe4n.ThreadId) (hE : Z.getEndpoint? k = some ep) (hS : ep.sendHead = some s)
     (hs : s ≠ r) (ht : tid ≠ r) :
-    endpointReceiveDualOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
-      ((endpointReceiveDualOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
-        (endpointReceiveDualOnCore k tid rid ec Z).2) := by
+    endpointReceiveOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
+      ((endpointReceiveOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
+        (endpointReceiveOnCore k tid rid ec Z).2) := by
   have hk : Z.objects[k]? = some (.endpoint ep) := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
-  unfold endpointReceiveDualOnCore
+  unfold endpointReceiveOnCore
   rw [getEndpoint?_answer, hE]
   dsimp only
   rw [hS]
@@ -1011,15 +1011,15 @@ theorem endpointReceiveDualOnCore_answer_of_sender (Z : SystemState) (k : SeLe4n
 
 /-- **The receive body commutes with the answer** to a thread that is neither
 the receiver nor its send queue's head. -/
-theorem endpointReceiveDualOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId)
     (hHead : receiveRendezvousSender? Z k ≠ some r) (ht : tid ≠ r) :
-    endpointReceiveDualOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
-      ((endpointReceiveDualOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
-        (endpointReceiveDualOnCore k tid rid ec Z).2) := by
+    endpointReceiveOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
+      ((endpointReceiveOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
+        (endpointReceiveOnCore k tid rid ec Z).2) := by
   cases hE : Z.getEndpoint? k with
   | none =>
-    unfold endpointReceiveDualOnCore
+    unfold endpointReceiveOnCore
     rw [getEndpoint?_answer, hE]
     dsimp only
     rw [getObject?_isSome_answer]
@@ -1028,9 +1028,9 @@ theorem endpointReceiveDualOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
     cases hS : ep.sendHead with
     | some s =>
       have hs : s ≠ r := fun e => hHead (by unfold receiveRendezvousSender?; rw [hE]; simp [hS, e])
-      exact endpointReceiveDualOnCore_answer_of_sender r ρ μ κ Z k tid rid ec ep s hE hS hs ht
+      exact endpointReceiveOnCore_answer_of_sender r ρ μ κ Z k tid rid ec ep s hE hS hs ht
     | none =>
-      unfold endpointReceiveDualOnCore
+      unfold endpointReceiveOnCore
       rw [getEndpoint?_answer, hE]
       dsimp only
       rw [hS]
@@ -1080,17 +1080,17 @@ theorem LinkBlindWrite.withAnswerSlots : LinkBlindWrite (TCB.withAnswerSlots ρ 
 
 /-- **The capability-carrying receive commutes with the answer** to a thread
 that is neither the receiver nor its send queue's head. -/
-theorem endpointReceiveDualWithCapsOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_answer (Z : SystemState) (k : SeLe4n.ObjId)
     (tid : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId) (ec : CoreId)
     (hHead : receiveRendezvousSender? Z k ≠ some r) (ht : tid ≠ r) :
-    endpointReceiveDualWithCapsOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
-      ((endpointReceiveDualWithCapsOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
-        (endpointReceiveDualWithCapsOnCore k tid rid ec Z).2) := by
-  unfold endpointReceiveDualWithCapsOnCore
+    endpointReceiveWithCapsOnCore k tid rid ec (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)) =
+      ((endpointReceiveWithCapsOnCore k tid rid ec Z).1.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ),
+        (endpointReceiveWithCapsOnCore k tid rid ec Z).2) := by
+  unfold endpointReceiveWithCapsOnCore
   dsimp only
   rw [receiveCapRequest_answer r ρ μ κ Z k hHead, receiverCapTarget?_answer r ρ μ κ Z tid ht,
-    endpointReceiveDualOnCore_answer r ρ μ κ Z k tid rid ec hHead ht, receiveRendezvousSender?_answer]
-  cases hR : endpointReceiveDualOnCore k tid rid ec Z with
+    endpointReceiveOnCore_answer r ρ μ κ Z k tid rid ec hHead ht, receiveRendezvousSender?_answer]
+  cases hR : endpointReceiveOnCore k tid rid ec Z with
   | mk Za res =>
     cases res with
     | error e => rfl

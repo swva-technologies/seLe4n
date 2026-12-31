@@ -192,7 +192,7 @@ theorem untypedStage_authority_noUntypedBelow
   intro r hr hru
   rcases retypeFreeIndex_cases (cap := cap) hReset with ⟨_, hB⟩ | ⟨hC, _, _⟩
   · have hT : cap.target = .object untypedId := by
-      unfold lifecycleRetypeAuthority at hAuth; simpa using hAuth
+      unfold untypedRetypeAuthority at hAuth; simpa using hAuth
     have hLe := le_alignedCarveIndex newObj.objectType allocSize ut
       (retypeFreeIndex st authority cap)
     rw [hB] at hCan hLe
@@ -233,7 +233,7 @@ theorem untypedStage_preserves_capabilityInvariantBundle
     (untypedStage_childId_ne_zero authority untypedId childId newObj allocSize st st' hStep)
   have hShapeCh := storeObject_absent_preserves_treeShape hInv.treeShape hObjInv hChild hStCh hCaps
   have hT : cap.target = .object untypedId := by
-    unfold lifecycleRetypeAuthority at hAuth; simpa using hAuth
+    unfold untypedRetypeAuthority at hAuth; simpa using hAuth
   have hUtSt : st.getUntyped? untypedId = some ut := by
     rw [SystemState.getUntyped?_eq_bind, hUt]; rfl
   have hBelow := untypedStage_authority_noUntypedBelow st st' authority untypedId childId
@@ -294,7 +294,7 @@ theorem untypedStage_authority_untyped
     intro h; rw [h, hChild] at hUt; cases hUt
   have hInvCh := storeObject_preserves_objects_invExt _ _ _ _ hObjInv hStCh
   have hT : cap.target = .object untypedId := by
-    unfold lifecycleRetypeAuthority at hAuth; simpa using hAuth
+    unfold untypedRetypeAuthority at hAuth; simpa using hAuth
   refine ⟨cap.withFreeIndex (alignedCarveIndex newObj.objectType allocSize ut (retypeFreeIndex st authority cap) +
     allocSize), ?_, (Capability.withFreeIndex_target _ _).trans hT, ?_⟩
   · rw [SystemState.slotCapAt_of_object (storeObject_objects_eq _ _ _ _ hInvCh hStIdx)]

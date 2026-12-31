@@ -299,7 +299,7 @@ theorem dispatchCapabilityOnly_recordsStage
     (P : RecordsArmPremises st) (hStep : k st = .ok ((), st')) :
     RecordsStage st st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object cnodeId =>
@@ -364,7 +364,7 @@ theorem dispatchCapabilityOnly_recordsStage
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -1069,11 +1069,11 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option Architecture.FaultRepl
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid Ans.invExt)
   obtain ⟨hQr, hRr, -⟩ := receiveReturnSchedContext_receiveLegFacts true st1a tid Ans.invExt
     hQa hRa
-  have S2 := endpointReceiveDualWithCapsOnCore (endpointId := epId) (replyId := some rid)
+  have S2 := endpointReceiveWithCapsOnCore (endpointId := epId) (replyId := some rid)
     (c := c) FR.invExt hQr
     (fun x hx => by rw [hRr x hx]; exact ipcParked_ready)
   revert h S2
-  generalize _root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid)
+  generalize _root_.SeLe4n.Kernel.endpointReceiveWithCapsOnCore epId tid (some rid)
     c (receiveReturnSchedContext true st1a tid) = r2
   obtain ⟨st2, res2⟩ := r2
   cases res2 with
@@ -1257,7 +1257,7 @@ theorem receiveResolvedArm_recordsStage (ctx : LabelingContext)
     obtain ⟨hIR, hQR, hCR⟩ := receiveReturnSchedContext_receivePremises
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hQC hCC
     exact hS.trans ((receiveReturnSchedContext_recordsStage _ _ _).trans ((RecordsStage.of_fst_eq
-      (RecordsStage.endpointReceiveDualWithCapsOnCore hIR hQR hCR) hRecv).trans
+      (RecordsStage.endpointReceiveWithCapsOnCore hIR hQR hCR) hRecv).trans
       ((RecordsStage.of_frameK fun hI => RecordsFrame.applyReceiveRendezvousDonation hI hHand).trans
         (RecordsStage.of_frameK fun hI => RecordsFrame.stageDeliveredMessage _ _ _ hI))))
   · cases h
@@ -1298,7 +1298,7 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -1447,7 +1447,7 @@ theorem dispatchSyscallChecked_recordsStage (ctx : LabelingContext)
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

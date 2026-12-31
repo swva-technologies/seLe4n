@@ -7,7 +7,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatchInvariant
 import SeLe4n.Kernel.IPC.Invariant.UnheldContextPop
 import SeLe4n.Kernel.Capability.Invariant.Authority
-import SeLe4n.Kernel.IPC.Invariant.Structural.DualQueueMembership
+import SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership
 
 /-!
 # The reply writes no notification and no binding

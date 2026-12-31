@@ -703,7 +703,7 @@ def pendingReceiveReply_stash_injective : IO Unit := do
   expect "a distinct reply id stays free for another server"
     (!st.replyIsStashed otherRid)
 
-/-- WS-SM SM6.D (PR #827 review #7): `endpointReceiveDual` / `endpointReceiveDualOnCore`
+/-- WS-SM SM6.D (PR #827 review #7): `endpointReceive` / `endpointReceiveOnCore`
 validate the server-supplied stash against the **input** state, not the post-block state.
 A `.ready` receiver carrying a *stale* `pendingReceiveReply` does NOT reserve that reply id
 (`replyIsStashed` is tied to `.blockedOnReceive`), so re-stashing its *own* reply object is

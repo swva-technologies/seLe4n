@@ -166,7 +166,7 @@ theorem ringFieldsAgree_of_agreeOffReleaseLinks {st st' : SystemState}
         subst hx
         exact ⟨_, rfl⟩)
 
-/-- **The per-core receive (`endpointReceiveDualOnCore`) is invisible** at a
+/-- **The per-core receive (`endpointReceiveOnCore`) is invisible** at a
 hidden endpoint and a hidden receiver, the first waiting sender and the ring
 neighbours its pop relinks hidden, and the neighbours the receiver joins beside: on a rendezvous, the pop, the
 sender's state (its reply link on a `Call`), the sender's wake on its home core
@@ -174,7 +174,7 @@ and the receiver's message, each a write of a hidden thread or of the hidden
 endpoint; on a block, the loan return
 (`cleanupPreReceiveDonationMigrated_preserves_projection`), the enqueue, the
 receiver's state, its reply stash and its removal from the run queue. -/
-theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_preserves_projection {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : CoreId}
     {st st' : SystemState} {r : SeLe4n.ThreadId × Option (CoreId × SgiKind)}
     (hValid : LabelingContextValid ctx)
@@ -193,11 +193,11 @@ theorem endpointReceiveDualOnCore_preserves_projection {endpointId : SeLe4n.ObjI
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hIdxComplete : objectIndexSetComplete st)
     (hBind : bindingLabelsEqual ctx st)
-    (hStep : endpointReceiveDualOnCore endpointId receiver replyId executingCore st =
+    (hStep : endpointReceiveOnCore endpointId receiver replyId executingCore st =
       (st', .ok r)) :
     projectState ctx observer st' = projectState ctx observer st := by
   have hReceiverObjHigh := hValid.coherenceImpliesObjectHigh observer receiver hReceiverHigh
-  unfold endpointReceiveDualOnCore at hStep
+  unfold endpointReceiveOnCore at hStep
   cases hEp : st.getEndpoint? endpointId with
   | none =>
     rw [hEp] at hStep
@@ -463,14 +463,14 @@ theorem receiveTransferCaps_preserves_projection
           hStep
         exact (hR hObjInv).2
 
-/-- **The live receive with its capabilities (`endpointReceiveDualWithCapsOnCore`)
+/-- **The live receive with its capabilities (`endpointReceiveWithCapsOnCore`)
 is invisible**: the per-core receive
-(`endpointReceiveDualOnCore_preserves_projection`), then, on a rendezvous, the
+(`endpointReceiveOnCore_preserves_projection`), then, on a rendezvous, the
 transfer of the dequeued sender's capabilities
 (`receiveTransferCaps_preserves_projection`), whose sources are read on the
 state the receive leaves, which keeps every CNode's slots
-(`endpointReceiveDualOnCore_cnodeSlotsKept`). -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_projection {endpointId : SeLe4n.ObjId}
+(`endpointReceiveOnCore_cnodeSlotsKept`). -/
+theorem endpointReceiveWithCapsOnCore_preserves_projection {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : CoreId}
     {st st' : SystemState}
     {r : SeLe4n.ThreadId × CapTransferSummary × Option (CoreId × SgiKind)}
@@ -492,15 +492,15 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_projection {endpointId : SeL
     (hObjInv : st.objects.invExt) (hRings : waitRingsConsistent st)
     (hIdxComplete : objectIndexSetComplete st)
     (hBind : bindingLabelsEqual ctx st)
-    (hStep : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
+    (hStep : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st =
       (st', .ok r)) :
     projectState ctx observer st' = projectState ctx observer st := by
-  have hKept := endpointReceiveDualOnCore_cnodeSlotsKept (endpointId := endpointId)
+  have hKept := endpointReceiveOnCore_cnodeSlotsKept (endpointId := endpointId)
     (receiver := receiver) (replyId := replyId) (executingCore := executingCore) hObjInv
-  have hI1 := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId
+  have hI1 := endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId
     executingCore st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore at hStep
-  cases hLeg : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore at hStep
+  cases hLeg : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk st1 res =>
     rw [hLeg] at hStep hKept hI1
     dsimp only at hStep hKept hI1
@@ -508,7 +508,7 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_projection {endpointId : SeL
     | error e => cases hStep
     | ok p =>
       obtain ⟨senderId, sgi⟩ := p
-      have hP1 := endpointReceiveDualOnCore_preserves_projection (ctx := ctx) (observer := observer)
+      have hP1 := endpointReceiveOnCore_preserves_projection (ctx := ctx) (observer := observer)
         hValid hEndpointHigh hReceiverHigh hSendQueueHeadHigh hSendRingHigh
         hRecvJoinHigh hObjInv hRings hIdxComplete hBind hLeg
       dsimp only at hStep
@@ -1204,7 +1204,7 @@ receiver the endpoint admitted (`hG`, the receive gate's label equation):
 - a non-blocking miss writes the receiver's return frame;
 - otherwise seL4-MCS's return (`receiveReturnSchedContext_preserves_projection`),
   the rendezvous leg with its transfer
-  (`endpointReceiveDualWithCapsOnCore_preserves_projection`, its writes beyond
+  (`endpointReceiveWithCapsOnCore_preserves_projection`, its writes beyond
   the receiver and the endpoint `receiveLegHidden` at the leg's state), the
   hand-off (`applyReceiveRendezvousDonation_preserves_projection`: the dequeued
   thread is the receiver or a sender at the queue's head, and the context a
@@ -1263,23 +1263,23 @@ theorem receiveResolvedArm_preserves_projection {decoded : SyscallDecodeResult}
     rename_i stDon hHand
     simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at h
     subst h
-    have hP1 := endpointReceiveDualWithCapsOnCore_preserves_projection hValid hEpHigh
+    have hP1 := endpointReceiveWithCapsOnCore_preserves_projection hValid hEpHigh
       hReceiverHigh hLeg.1 hLeg.2.1 hLeg.2.2.1 hLeg.2.2.2 hInvR
       (hR ▸ receiveReturnSchedContext_preserves_waitRingsConsistent _ st tid hObjInv hRings)
       hIdxR hBindR hRecv
     have hInv1 : st1.objects.invExt := by
-      have := endpointReceiveDualWithCapsOnCore_preserves_objects_invExt epId tid r ec stR hInvR
+      have := endpointReceiveWithCapsOnCore_preserves_objects_invExt epId tid r ec stR hInvR
       rw [hRecv] at this; exact this
     have hDeq : threadObservable ctx observer dequeued = false ∧
         ∀ s, callDonationSchedContext? st1 dequeued tid = some s →
           objectObservable ctx observer s.toObjId = false := by
-      rcases endpointReceiveDualWithCapsOnCore_dequeued_cases hRecv with rfl | ⟨ep, _, hEp, hH, _⟩
+      rcases endpointReceiveWithCapsOnCore_dequeued_cases hRecv with rfl | ⟨ep, _, hEp, hH, _⟩
       · refine ⟨hReceiverHigh, fun s hS => ?_⟩
         rw [callDonationSchedContext?_self] at hS
         cases hS
       · have hDH := hLeg.1 ep dequeued hEp hH
         refine ⟨hDH, fun s hS => ?_⟩
-        have hSame := endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous
+        have hSame := endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous
           epId tid r ec stR ep dequeued hInvR
           ((SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hEp) hH
         rw [hRecv] at hSame

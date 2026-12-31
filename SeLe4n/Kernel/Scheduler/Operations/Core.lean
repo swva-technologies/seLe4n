@@ -1597,7 +1597,7 @@ noncomputable def yieldChargeOnCore (st : SystemState) (c : CoreId) (tid : SeLe4
       -- `schedContextStoreConsistent`.
       | none => .error .missingSchedContext
 
-/-- WS-ZA ZA4.3: the yield syscall on the executing core `c` (`SyscallId.yield`).
+/-- WS-ZA ZA4.3: the yield syscall on the executing core `c` (`OperationId.yield`).
 The caller, `currentOnCore c`, forfeits its allotment (`yieldChargeOnCore`) and
 core `c` re-selects (`scheduleEffectiveOnCore`), the same pairing as a tick that
 preempts.  A bound caller with no budget left is ineligible until its refill,
@@ -3121,7 +3121,7 @@ SM5.I FFI seam, exactly as SM5.C/D/F).
 
 **Authority (security contract).**  The op performs **no** in-op capability check;
 authority is the dispatch-layer write-capability gate on the target TCB
-(`syscallRequiredRight .tcbSetAffinity = .write`, identical to `tcbSetPriority`).
+(`operationRequiredRight .tcbSetAffinity = .write`, identical to `tcbSetPriority`).
 A caller reaching this op already holds `.write` on the target via
 `syscallLookupCap`. -/
 noncomputable def setThreadCpuAffinityWithMigration (st : SystemState) (targetTid : SeLe4n.ThreadId)

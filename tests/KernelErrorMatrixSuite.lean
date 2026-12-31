@@ -18,8 +18,8 @@ import SeLe4n.Kernel.Architecture.SyscallArgDecode
 import SeLe4n.Kernel.Architecture.IpcBufferValidation
 import SeLe4n.Kernel.Architecture.ExceptionModel
 import SeLe4n.Kernel.Capability.Operations
-import SeLe4n.Kernel.IPC.DualQueue.Transport
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.SchedContext.PriorityManagement
 import SeLe4n.Model.TableReferences
@@ -87,7 +87,7 @@ namespace SeLe4n.Testing.KernelErrorMatrix
 
 * `syscall` is a free-form short string naming the operation under test
   (`"cspaceMint"`, `"validateSchedContextParams"`, ...).  It is *not*
-  bound to `SyscallId.toString` because some rows exercise sub-helpers
+  bound to `OperationId.toString` because some rows exercise sub-helpers
   like `setIPCBufferFrom` that are not themselves syscalls.
 * `expectedError` is the variant the path must return.
 * `scenarioTag` is a stable identifier for the row (used in PASS/FAIL
@@ -132,7 +132,7 @@ private def mkTcb (tid : Nat) : TCB :=
 /-- A send or call from thread 1 to endpoint `ep` (absent when `present` is
 false; a notification when `notification`), under a context that labels thread 1
 `senderLabel` and everything else low. -/
-private def ipcFixtureRun (sid : SyscallId) (ep : ObjId) (present notification : Bool)
+private def ipcFixtureRun (sid : OperationId) (ep : ObjId) (present notification : Bool)
     (senderLabel : SeLe4n.Kernel.SecurityLabel) : Except KernelError Unit :=
   let senderId : ThreadId := ThreadId.ofNat 1
   let low : SeLe4n.Kernel.SecurityLabel := { confidentiality := .low, integrity := .untrusted }
@@ -202,11 +202,11 @@ private def mkEmptyCNode : CNode :=
 0x1F, etc.) do not need a register file.  `inlineCount = msgRegs.size` keeps
 the AK4-A invariant happy. -/
 private def mkDecoded (msgRegs : Array RegValue) (label : Nat := 0)
-    (capAddr : Nat := 0) (syscallId : SyscallId := SyscallId.cspaceMint)
+    (capAddr : Nat := 0) (operation : OperationId := OperationId.cspaceMint)
     : SyscallDecodeResult :=
   { capAddr := CPtr.ofNat capAddr
     msgInfo := { length := msgRegs.size, extraCaps := 0, label := label }
-    syscallId := syscallId
+    operation := operation
     msgRegs := msgRegs
     inlineCount := msgRegs.size
     overflowCount := 0 }
@@ -278,16 +278,16 @@ private def row_truncatedMessage_mint_five_words : KernelErrorRejection :=
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCSpaceMintArgs (mkDecoded
         #[rv 0, rv 64, rv 0, rv 64, rv 31])) }
 
-/-- Row: `decodeSyscallCode` rejects a code naming no operation with
+/-- Row: `decodeOperationCode` rejects a code naming no operation with
 `.invalidSyscallNumber`. -/
 private def row_invalidSyscallNumber : KernelErrorRejection :=
-  { syscall       := "decodeSyscallCode"
+  { syscall       := "decodeOperationCode"
     expectedError := .invalidSyscallNumber
     scenarioTag   := "AN11A.2.invalidSyscallNumber.unknown"
     scenarioDesc  := "Decoding a selected code that is not a modeled" ++
                      " operation code (255) returns .invalidSyscallNumber"
     runScenario   := fun _ =>
-      runUnit (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallCode 255) }
+      runUnit (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 255) }
 
 /-- Row: a decode that reads a message word past the message is refused
 `.invalidMessageInfo` (`requireMsgReg`).  A message-info word itself is never
@@ -524,10 +524,10 @@ private def row_replyCapInvalid_not_blocked : KernelErrorRejection :=
 -- AN11-A.4 — IPC / SchedContext / Lifecycle error path variants
 -- ============================================================================
 
-/-- Row: `endpointSendDual` rejects send to a non-endpoint object with
+/-- Row: `endpointSend` rejects send to a non-endpoint object with
 `.invalidCapability`. -/
 private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
-  { syscall       := "endpointSendDual"
+  { syscall       := "endpointSend"
     expectedError := (.invalidCapability 0)
     scenarioTag   := "AN11A.4.invalidCapability.send_to_nonEndpoint"
     scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the target object is" ++
@@ -535,10 +535,10 @@ private def row_invalidCapability_send_to_nonEndpoint : KernelErrorRejection :=
     runScenario   := fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true true lowLabel
     control       := some fun _ => ipcFixtureRun .send (ObjId.ofNat 140) true false lowLabel }
 
-/-- Row: `endpointSendDual` rejects send to absent endpoint with
+/-- Row: `endpointSend` rejects send to absent endpoint with
 `.objectNotFound`. -/
 private def row_objectNotFound_send_missing : KernelErrorRejection :=
-  { syscall       := "endpointSendDual"
+  { syscall       := "endpointSend"
     expectedError := .objectNotFound
     scenarioTag   := "AN11A.4.objectNotFound.send_missing_endpoint"
     scenarioDesc  := "SeLe4n.Testing.ipcSendKernel .send rejects when the endpoint does not" ++
@@ -605,7 +605,7 @@ private def row_rangeError_extra_refills_over_max : KernelErrorRejection :=
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSchedContextConfigureArgsChecked
         (mkDecoded #[rv 1000, rv 10000,
           rv (SeLe4n.Kernel.configureMaxExtraRefills.toNat + 1), rv 0, rv 0]
-          (syscallId := SyscallId.schedContextConfigure))) }
+          (operation := OperationId.schedContextConfigure))) }
 
 /-- Row: the configure decode refuses a message of four words, short of
 seL4-MCS's five (`SchedControl_ConfigureFlags`), as truncated. -/
@@ -618,7 +618,7 @@ private def row_truncatedMessage_configure_four_words : KernelErrorRejection :=
     runScenario   := fun _ =>
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSchedContextConfigureArgsChecked
         (mkDecoded #[rv 1000, rv 10000, rv 0, rv 0]
-          (syscallId := SyscallId.schedContextConfigure))) }
+          (operation := OperationId.schedContextConfigure))) }
 
 /-- Row: a priority above 255 is refused by the decode, as seL4 refuses it: a
 priority the kernel holds is a byte. -/
@@ -629,10 +629,10 @@ private def row_invalidArgument_priority_over_byte : KernelErrorRejection :=
     scenarioDesc  := "a priority of 256, one past the largest, is refused"
     runScenario   := fun _ =>
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSetPriorityArgs
-        (mkDecoded #[rv 256] (syscallId := SyscallId.tcbSetPriority)))
+        (mkDecoded #[rv 256] (operation := OperationId.tcbSetPriority)))
     control       := some fun _ =>
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeSetPriorityArgs
-        (mkDecoded #[rv 255] (syscallId := SyscallId.tcbSetPriority))) }
+        (mkDecoded #[rv 255] (operation := OperationId.tcbSetPriority))) }
 
 /-- Row: `validatePriorityAuthority` rejects priority above caller's MCP
 with `.illegalAuthority`. -/
@@ -673,7 +673,7 @@ private def row_truncatedMessage_cacheFlush : KernelErrorRejection :=
     scenarioDesc  := "SX77.1: a flush needs its range's start and end"
     runScenario   := fun _ =>
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
-        (mkDecoded #[rv 0x1000] (syscallId := .vspaceCleanData))) }
+        (mkDecoded #[rv 0x1000] (operation := .vspaceCleanData))) }
 
 /-- Row: an audit read whose opcode names no read is refused
 `.invalidSyscallArgument` (X5-E / M-11), as `decodeAuditReadOp` refuses it.

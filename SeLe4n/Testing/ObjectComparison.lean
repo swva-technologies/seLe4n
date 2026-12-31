@@ -45,7 +45,7 @@ deriving instance DecidableEq for SeLe4n.Kernel.ReadableStructure,
   SeLe4n.Platform.RPi5.BCM2712Config, SeLe4n.Irq
 
 deriving instance Inhabited for SeLe4n.Kernel.Concurrency.RwLockState, SeLe4n.ReplyId,
-  SeLe4n.SchedContextId, SeLe4n.InterruptLineSet, SeLe4n.Model.SyscallId,
+  SeLe4n.SchedContextId, SeLe4n.InterruptLineSet, SeLe4n.Model.OperationId,
   SeLe4n.Kernel.Architecture.TlbInvalidation,
   SeLe4n.Kernel.Architecture.TlbShootdownDescriptor,
   SeLe4n.Kernel.Architecture.SyscallReturnFrame

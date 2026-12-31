@@ -41,8 +41,8 @@ open SeLe4n.Model
 open SeLe4n.Kernel.Concurrency (CoreId bootCoreId)
 
 -- The `*_machine_eq` frames for the object steps and the run-queue primitives
--- live beside their `*_scheduler_eq` siblings: `IPC/DualQueue/Core.lean`,
--- `IPC/DualQueue/Transport.lean`, `IPC/Operations/SchedulerLemmas.lean` and
+-- live beside their `*_scheduler_eq` siblings: `IPC/EndpointQueue/Core.lean`,
+-- `IPC/EndpointQueue/Transport.lean`, `IPC/Operations/SchedulerLemmas.lean` and
 -- `Scheduler/Operations/Selection.lean`.
 
 -- ============================================================================

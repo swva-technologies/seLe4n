@@ -62,12 +62,12 @@ namespace RecordsStep
 
 /-- **The per-core send keeps the address-space records and every fault record
 parked.** -/
-theorem endpointSendDualOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
+theorem endpointSendOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
     {payload : SendPayload} {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (hQ : queueHeadBlockedConsistent st)
     (hSnd : ∀ x, st.getTcb? sender = some x → ¬ ipcParked x.ipcState) :
-    RecordsStep st (_root_.SeLe4n.Kernel.endpointSendDualOnCore endpointId sender payload c st).1 := by
-  unfold _root_.SeLe4n.Kernel.endpointSendDualOnCore
+    RecordsStep st (_root_.SeLe4n.Kernel.endpointSendOnCore endpointId sender payload c st).1 := by
+  unfold _root_.SeLe4n.Kernel.endpointSendOnCore
   split
   · rename_i ep hEp
     have hEpO := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp

@@ -354,10 +354,10 @@ keeps every CNode it resolves to the same capability, with the same type
 verdict; its rights are its own. -/
 theorem replyRecvReceiveCap_of_cnodeSlotsKept {st st' : SystemState} (h : CNodeSlotsKept st st')
     (gate : SyscallGate) {cap : Capability} (hR : syscallResolveCap gate st = .ok (cap, st))
-    (hA : syscallTargetAccepted .replyRecv st cap = true) :
-    syscallResolveCap gate st' = .ok (cap, st') ∧ syscallTargetAccepted .replyRecv st' cap = true :=
+    (hA : operationTargetAccepted .replyRecv st cap = true) :
+    syscallResolveCap gate st' = .ok (cap, st') ∧ operationTargetAccepted .replyRecv st' cap = true :=
   ⟨syscallResolveCap_of_cnodeSlotsKept h gate hR (not_capNamesUntyped_of_replyRecvAccepted hA),
-    (syscallTargetAccepted_of_cnodeSlotsKept h .replyRecv cap).trans hA⟩
+    (operationTargetAccepted_of_cnodeSlotsKept h .replyRecv cap).trans hA⟩
 
 /-! ### The `.reply` arm's transition
 
@@ -505,15 +505,15 @@ resolved before them resolves after. -/
 
 /-- **The receive leg keeps every CNode**: the state itself, or the receive's
 kind-preserving write followed by scheduler links alone. -/
-theorem endpointReceiveDualOnCore_cnodeSlotsKept {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_cnodeSlotsKept {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
     {executingCore : Concurrency.CoreId} {st : SystemState} (hInv : st.objects.invExt) :
-    CNodeSlotsKept st (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
-  rcases endpointReceiveDualOnCore_post_agrees endpointId receiver replyId executingCore st hInv
+    CNodeSlotsKept st (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
+  rcases endpointReceiveOnCore_post_agrees endpointId receiver replyId executingCore st hInv
     with h | ⟨_, r1, hS, hA⟩
   · rw [h]; exact .refl _
   · exact CNodeSlotsKept.of_kindPreservingWriteAt fun oid =>
-      ((endpointReceiveDual_kindPreservingWrite _ _ _ _ _ _ hInv hS) oid).trans
+      ((endpointReceive_kindPreservingWrite _ _ _ _ _ _ hInv hS) oid).trans
         (hA.objects.kindPreservingAt oid)
 
 /-- **The receive's return of a bound notification's context keeps every

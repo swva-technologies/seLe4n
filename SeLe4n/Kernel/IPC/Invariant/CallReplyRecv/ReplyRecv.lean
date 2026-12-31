@@ -95,7 +95,7 @@ theorem removeCallerReplyFrame_preserves_ipcSchedulerContractPredicates
       ⟨ty, hy, hI⟩) hContract
 
 /-- WS-H12a: endpointReplyRecv preserves ipcInvariant.
-Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual preservation. -/
+Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceive preservation. -/
 theorem endpointReplyRecv_preserves_ipcInvariant
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
@@ -121,7 +121,7 @@ theorem endpointReplyRecv_preserves_ipcInvariant
       -- Helper: any receive-leg input state carrying the invariant proves the goal
       -- (PR #827 #3 fold: the leg's input is now the post-consume state).
       suffices ∀ st3, ipcInvariant st3 → st3.objects.invExt →
-          (∀ stR, endpointReceiveDual endpointId receiver replyId st3 = .ok stR →
+          (∀ stR, endpointReceive endpointId receiver replyId st3 = .ok stR →
             ipcInvariant stR.2) by
         revert hStep
         cases hMsg : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
@@ -137,7 +137,7 @@ theorem endpointReplyRecv_preserves_ipcInvariant
           cases hRO : tcb.replyObject with
           | none =>
             simp only
-            cases hRecv : endpointReceiveDual endpointId receiver replyId
+            cases hRecv : endpointReceive endpointId receiver replyId
                 ((ensureRunnable st1 replyTarget)) with
             | error e => simp
             | ok result =>
@@ -153,7 +153,7 @@ theorem endpointReplyRecv_preserves_ipcInvariant
               simp only [hCons]
               have hInv3 := removeCallerReplyFrame_preserves_ipcInvariant _ _ replyTarget rid hObjInvEns hInv2 hCons
               have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
-              cases hRecv : endpointReceiveDual endpointId receiver replyId
+              cases hRecv : endpointReceive endpointId receiver replyId
                   (st3) with
               | error e => simp
               | ok result =>
@@ -162,11 +162,11 @@ theorem endpointReplyRecv_preserves_ipcInvariant
                 exact this _ (hInv3)
                   (hObjInv3) result hRecv
       intro st3 hInv3 hObjInv3 stR hRecv
-      exact endpointReceiveDual_preserves_ipcInvariant _ stR.2 endpointId receiver stR.1 replyId hInv3 hObjInv3 (by
+      exact endpointReceive_preserves_ipcInvariant _ stR.2 endpointId receiver stR.1 replyId hInv3 hObjInv3 (by
         have : stR = (stR.1, stR.2) := Prod.ext rfl rfl; rw [this] at hRecv; exact hRecv)
 
 /-- WS-H12a: endpointReplyRecv preserves schedulerInvariantBundle.
-Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual preservation. -/
+Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceive preservation. -/
 theorem endpointReplyRecv_preserves_schedulerInvariantBundle
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
@@ -195,7 +195,7 @@ theorem endpointReplyRecv_preserves_schedulerInvariantBundle
       -- (PR #827 #3 fold: the leg's input is now the post-consume state).
       suffices ∀ st3, schedulerInvariantBundle st3 → currentNotEndpointQueueHead st3 →
           st3.objects.invExt →
-          (∀ stR, endpointReceiveDual endpointId receiver replyId st3 = .ok stR →
+          (∀ stR, endpointReceive endpointId receiver replyId st3 = .ok stR →
             schedulerInvariantBundle stR.2) by
         revert hStep
         cases hMsg : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
@@ -260,7 +260,7 @@ theorem endpointReplyRecv_preserves_schedulerInvariantBundle
           cases hRO : tcb.replyObject with
           | none =>
             simp only
-            cases hRecv : endpointReceiveDual endpointId receiver replyId
+            cases hRecv : endpointReceive endpointId receiver replyId
                 ((ensureRunnable st1 replyTarget)) with
             | error e => simp
             | ok result =>
@@ -291,7 +291,7 @@ theorem endpointReplyRecv_preserves_schedulerInvariantBundle
                     (fun tt => by exact KernelObject.noConfusion)
                     (fun rr => by exact KernelObject.noConfusion)).mp hEp)
               have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
-              cases hRecv : endpointReceiveDual endpointId receiver replyId
+              cases hRecv : endpointReceive endpointId receiver replyId
                   (st3) with
               | error e => simp
               | ok result =>
@@ -301,11 +301,11 @@ theorem endpointReplyRecv_preserves_schedulerInvariantBundle
                   (hCNH3)
                   (hObjInv3) result hRecv
       intro st3 hInv3 hCNH3 hObjInv3 stR hRecv
-      exact endpointReceiveDual_preserves_schedulerInvariantBundle _ stR.2 endpointId receiver stR.1 replyId hInv3 hCNH3 hObjInv3
+      exact endpointReceive_preserves_schedulerInvariantBundle _ stR.2 endpointId receiver stR.1 replyId hInv3 hCNH3 hObjInv3
         (by have : stR = (stR.1, stR.2) := Prod.ext rfl rfl; rw [this] at hRecv; exact hRecv)
 
 /-- WS-H12a: endpointReplyRecv preserves ipcSchedulerContractPredicates.
-Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceiveDual preservation. -/
+Chains storeTcbIpcStateAndMessage + ensureRunnable + endpointReceive preservation. -/
 theorem endpointReplyRecv_preserves_ipcSchedulerContractPredicates
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
@@ -332,7 +332,7 @@ theorem endpointReplyRecv_preserves_ipcSchedulerContractPredicates
       -- Helper: any receive-leg input state carrying the contract facts proves the
       -- goal (PR #827 #3 fold: the leg's input is now the post-consume state).
       suffices ∀ st3, ipcSchedulerContractPredicates st3 → st3.objects.invExt →
-          (∀ stR, endpointReceiveDual endpointId receiver replyId st3 = .ok stR →
+          (∀ stR, endpointReceive endpointId receiver replyId st3 = .ok stR →
             ipcSchedulerContractPredicates stR.2) by
         revert hStep
         cases hMsg : storeTcbIpcStateAndMessage st replyTarget .ready (some msg) with
@@ -413,7 +413,7 @@ theorem endpointReplyRecv_preserves_ipcSchedulerContractPredicates
           cases hRO : tcb.replyObject with
           | none =>
             simp only
-            cases hRecv : endpointReceiveDual endpointId receiver replyId
+            cases hRecv : endpointReceive endpointId receiver replyId
                 ((ensureRunnable st1 replyTarget)) with
             | error e => simp
             | ok result =>
@@ -430,7 +430,7 @@ theorem endpointReplyRecv_preserves_ipcSchedulerContractPredicates
               have hContract3 : ipcSchedulerContractPredicates st3 :=
                 removeCallerReplyFrame_preserves_ipcSchedulerContractPredicates _ _ replyTarget rid hContractMid hObjInvEns hCons
               have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
-              cases hRecv : endpointReceiveDual endpointId receiver replyId
+              cases hRecv : endpointReceive endpointId receiver replyId
                   (st3) with
               | error e => simp
               | ok result =>
@@ -439,7 +439,7 @@ theorem endpointReplyRecv_preserves_ipcSchedulerContractPredicates
                 exact this _ (hContract3)
                   (hObjInv3) result hRecv
       intro st3 hContract3 hObjInv3 stR hRecv
-      exact endpointReceiveDual_preserves_ipcSchedulerContractPredicates _ stR.2 endpointId receiver stR.1 replyId hContract3 hObjInv3 (by
+      exact endpointReceive_preserves_ipcSchedulerContractPredicates _ stR.2 endpointId receiver stR.1 replyId hContract3 hObjInv3 (by
         have : stR = (stR.1, stR.2) := Prod.ext rfl rfl
         rw [this] at hRecv; exact hRecv)
 
@@ -658,7 +658,7 @@ theorem endpointCall_preserves_objects_invExt
 -- ============================================================================
 
 /-- M3-E4: endpointCallWithCaps preserves ipcInvariant. Same structure as
-endpointSendDualWithCaps: every branch either returns the post-call state
+endpointSendWithCaps: every branch either returns the post-call state
 (preserved by endpointCall) or passes through ipcUnwrapCaps (precondition-free
 preservation). -/
 theorem endpointCallWithCaps_preserves_ipcInvariant

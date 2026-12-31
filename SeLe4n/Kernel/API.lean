@@ -12,7 +12,7 @@ import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.Capability.FrameFinalise
 import SeLe4n.Kernel.Capability.IrqControl
-import SeLe4n.Kernel.IPC.DualQueue
+import SeLe4n.Kernel.IPC.EndpointQueue
 import SeLe4n.Kernel.IPC.Invariant
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
 import SeLe4n.Kernel.IPC.Invariant.CancelAllPreservation
@@ -115,12 +115,12 @@ Previously it was just an import barrel (finding L-01); it now defines:
 | `cspaceLookupSlot`, `cspaceLookupPath` | Capability | Stable |
 | `cspaceMint`, `cspaceCopy`, `cspaceMove` | Capability | Stable (C-01: dispatch path now uses `cspaceMintWithCdt` for CDT-tracked derivation; `cspaceMint` is the untracked base used only for internal composition and proofs) |
 | `cspaceMutate`, `cspaceInsertSlot`, `cspaceDeleteSlot` | Capability | Stable |
-| `endpointSendDual`, `endpointReceiveDual` | IPC (dual-queue) | Stable |
+| `endpointSend`, `endpointReceive` | IPC (dual-queue) | Stable |
 | `endpointReply`, `endpointCall`, `endpointReplyRecv` | IPC | Stable |
 | `untypedRetypeObject`, `untypedRetypeWindow` | Lifecycle (WS-F2, WS-SX SX6.3) | Stable |
 | `adapterAdvanceTimer`, `adapterWriteRegister`, `adapterReadMemory` | Architecture | Stable |
 | `vspaceMapPageCheckedWithFlushFromState`, `vspaceUnmapPageWithFlush`, `vspaceLookup` | VSpace | Stable (S6-A/X2-E: production uses state-aware WithFlush variant) |
-| `endpointSendDualChecked` | Info-flow (dual-queue) | Stable |
+| `endpointSendChecked` | Info-flow (dual-queue) | Stable |
 | `cspaceMintChecked` | Info-flow | Stable |
 | ~~`apiEndpointSend`, `apiEndpointReceive`~~ | Syscall IPC (WS-H15c) | **Removed** (S5-A v0.19.4) — replaced by `syscallEntryChecked` |
 | ~~`apiEndpointCall`, `apiEndpointReply`~~ | Syscall IPC (WS-H15c) | **Removed** (S5-A v0.19.4) — replaced by `syscallEntryChecked` |
@@ -141,11 +141,11 @@ completed before implementation.
 
 | Operation | seL4 Reference | Rationale | Prerequisite |
 |-----------|---------------|-----------|--------------|
-| `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
-| `setMCPriority` | `seL4_TCB_SetMCPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `SyscallId.tcbSetMCPriority` to `setMCPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
-| `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `SyscallId.tcbSuspend` to `suspendThreadOnCore` in `IPC/CrossCore/Cancellation.lean`. | Complete |
-| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `SyscallId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is; one blocked in an IPC has the IPC cancelled as seL4-MCS's `cancelIPC` does (`restartCancel`: the IPC teardown, the pending-state clear and the `Inactive` mark, with no deschedule, release removal, yield cancel or scheduling point, since a blocked thread is placed on no core), then its fault retired and the resume run; an `Inactive` one is resumed by `resumeThreadOnCore` after its fault is retired. The compiled arm is `restartPerform`, refused only for a target that is no thread. | Complete |
-| `setIPCBuffer` | `seL4_TCB_SetIPCBuffer` | **IMPLEMENTED** (D3, v0.24.2). `setIPCBufferOp` in `Architecture/IpcBufferValidation.lean`, wired as `SyscallId.tcbSetIPCBuffer`. | Complete |
+| `setPriority` | `seL4_TCB_SetPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `OperationId.tcbSetPriority` to `setPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
+| `setMCPriority` | `seL4_TCB_SetMCPriority` | **IMPLEMENTED** (D2, v0.24.1; per-core reroute WS-SM SM8.B). Wired as `OperationId.tcbSetMCPriority` to `setMCPriorityOnCore` in `SchedContext/PriorityManagementPerCore.lean`. | Complete |
+| `suspend` | `seL4_TCB_Suspend` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM6.E). Wired as `OperationId.tcbSuspend` to `suspendThreadOnCore` in `IPC/CrossCore/Cancellation.lean`. | Complete |
+| `resume` | `seL4_TCB_Resume` | **IMPLEMENTED** (D1, v0.24.0; per-core reroute WS-SM SM8.B, PR #861 round 10). Wired as `OperationId.tcbResume` to `restartThreadOnCore` in `IPC/CrossCore/Restart.lean`, seL4's `restart`: a thread that is not stopped is left as it is; one blocked in an IPC has the IPC cancelled as seL4-MCS's `cancelIPC` does (`restartCancel`: the IPC teardown, the pending-state clear and the `Inactive` mark, with no deschedule, release removal, yield cancel or scheduling point, since a blocked thread is placed on no core), then its fault retired and the resume run; an `Inactive` one is resumed by `resumeThreadOnCore` after its fault is retired. The compiled arm is `restartPerform`, refused only for a target that is no thread. | Complete |
+| `setIPCBuffer` | `seL4_TCB_SetIPCBuffer` | **IMPLEMENTED** (D3, v0.24.2). `setIPCBufferOp` in `Architecture/IpcBufferValidation.lean`, wired as `OperationId.tcbSetIPCBuffer`. | Complete |
 -/
 
 namespace SeLe4n.Kernel
@@ -204,13 +204,13 @@ from message registers, (2) resolve the capability through the caller's CSpace
 root using multi-level CNode walk, (3) check that the resolved capability grants
 sufficient rights for the requested operation, (4) invoke the kernel operation.
 
-The raw kernel operations above (e.g., `endpointSendDual`, `cspaceMint`) are
+The raw kernel operations above (e.g., `endpointSend`, `cspaceMint`) are
 **internal kernel operations** — invoked by trusted kernel paths (scheduler,
 IPC subsystem, lifecycle engine). They do not perform capability checks because
 the kernel itself is the trusted computing base.
 
 The production syscall path is `syscallEntryChecked → dispatchSyscallChecked →
-syscallInvokeTyped → dispatchWithCapChecked`, which reads the caller's register
+operationInvokeTyped → dispatchWithCapChecked`, which reads the caller's register
 file, decodes typed arguments, resolves capabilities, gates each cross-domain
 flow, and dispatches to the appropriate internal operation. The legacy `api*`
 wrappers were removed in S5-A (v0.19.4); the unchecked, boot-pinned entry and
@@ -220,7 +220,7 @@ its dispatcher were retired by owner decision (2026-11-13).
 
 | Category | Capability check? | Invoked by |
 |---|---|---|
-| **Internal** (`schedule`, `endpointSendDual`, etc.) | No | Kernel paths |
+| **Internal** (`schedule`, `endpointSend`, etc.) | No | Kernel paths |
 | **Syscall** (`syscallEntryChecked` → `dispatchSyscallChecked`) | Yes | User-space |
 | **Scheduler** (`scheduleEffectiveOnCore`, `yieldOnCore`, `timerTickOnCore`) | No | Timer IRQ, kernel |
 -/
@@ -388,7 +388,7 @@ Performs the full seL4 syscall capability-checking sequence:
 
 Returns the resolved capability if all checks pass; an error otherwise.
 The state is unchanged (capability lookup is read-only).  The resolution half
-is the shared `syscallResolveCap`; the dispatchers' gate, `syscallInvokeTyped`,
+is the shared `syscallResolveCap`; the dispatchers' gate, `operationInvokeTyped`,
 checks the capability's type between the resolution and the right. -/
 noncomputable def syscallLookupCap (gate : SyscallGate) : Kernel Capability :=
   fun st =>
@@ -564,7 +564,7 @@ binding the capability to the root its ASID resolves to, and the fix here is the
 because the trail is a singleton with no operand to bind against.
 
 Written in the shape `lookupReplyCap` checks a reply capability with.  On the composed path the
-gate checks the same type first (`syscallTargetAccepted`), so the target is
+gate checks the same type first (`operationTargetAccepted`), so the target is
 checked before the right for the audit pair as for every syscall, with
 `dispatchSyscallChecked_type_before_rights` the composed witness. -/
 noncomputable def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
@@ -596,18 +596,18 @@ and every `.replyRecv`, read as each arm reads it (`resolveRecvReplyId`,
 `resolveReplyRecvReply`): seL4-MCS's `handleRecv` with `canReply`, which
 `SysReplyRecv` passes as true.  `none` on every other syscall. -/
 @[inline] def receiveReplyAddr? (decoded : SyscallDecodeResult) : Option SeLe4n.CPtr :=
-  match decoded.syscallId with
+  match decoded.operation with
   | .receive => if decoded.canReply then some decoded.replyCPtr else none
   | .replyRecv => some decoded.replyCPtr
   | _ => none
 
 theorem receiveReplyAddr?_of_receive' {decoded : SyscallDecodeResult}
-    (hSid : decoded.syscallId = .receive) :
+    (hSid : decoded.operation = .receive) :
     receiveReplyAddr? decoded = if decoded.canReply then some decoded.replyCPtr else none := by
   unfold receiveReplyAddr?; rw [hSid]
 
 theorem receiveReplyAddr?_of_replyRecv' {decoded : SyscallDecodeResult}
-    (hSid : decoded.syscallId = .replyRecv) : receiveReplyAddr? decoded = some decoded.replyCPtr := by
+    (hSid : decoded.operation = .replyRecv) : receiveReplyAddr? decoded = some decoded.replyCPtr := by
   unfold receiveReplyAddr?; rw [hSid]
 
 /-- WS-SM SM6.D (faithful seL4-MCS receive linkage): resolve the *server-supplied*
@@ -914,7 +914,7 @@ cleared.  `receiver?` is the pre-send receive-queue head — the thread the send
 — captured before the rendezvous dequeues it.  A no-op (returns the state unchanged,
 no store) when there is no woken receiver or it carries no stash, so the trace is
 byte-identical on every stash-free send.  Symmetric to the no-reply stash-clear
-folded into `endpointReceiveDual`'s no-sender path (#7.2). -/
+folded into `endpointReceive`'s no-sender path (#7.2). -/
 noncomputable def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) : Kernel Unit :=
   fun st =>
     match receiver? with
@@ -1166,8 +1166,8 @@ capability answers no caller (`doReplyTransfer` returns when the reply holds no
 caller) — after which `handleRecv` still runs. -/
 def receivesWithoutReply (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (st : SystemState) : Prop :=
-  decoded.syscallId = .receive ∨
-    (decoded.syscallId = .replyRecv ∧ replyRecvSkipsReply decoded tid st = true)
+  decoded.operation = .receive ∨
+    (decoded.operation = .replyRecv ∧ replyRecvSkipsReply decoded tid st = true)
 
 /-- `resolveReplyRecvReply` reads only the gate's caller and root. -/
 theorem resolveReplyRecvReply_congr (g g' : SyscallGate) (decoded : SyscallDecodeResult)
@@ -1194,7 +1194,7 @@ on the busy reply with nothing written. -/
 theorem recvBusyReplyHolderCode_eq_zero_of_replyFlowDenied {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
     {st : SystemState} {rid : SeLe4n.ReplyId} {c : SeLe4n.ThreadId} {b : Option SeLe4n.Badge}
-    {g : Bool} (hRR : decoded.syscallId = .replyRecv)
+    {g : Bool} (hRR : decoded.operation = .replyRecv)
     (hRes : resolveReplyRecvReply gate decoded st = .ok (some (rid, c, b, g)))
     (hF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = false) :
     recvBusyReplyHolderCode ctx tid gate decoded st = 0 := by
@@ -1421,7 +1421,7 @@ theorem syscallLookupCap_implies_capability_held
 -- apiCspaceMove, apiCspaceDelete, apiLifecycleRetype, apiVspaceMap,
 -- apiVspaceUnmap, apiServiceRegister, apiServiceRevoke, apiServiceQuery)
 -- were removed in S5-A. The production syscall path is:
---   syscallEntryChecked → dispatchSyscallChecked → syscallInvokeTyped →
+--   syscallEntryChecked → dispatchSyscallChecked → operationInvokeTyped →
 --   dispatchWithCapChecked
 -- Test migration was completed in S2-J (v0.19.1).
 -- ============================================================================
@@ -1438,7 +1438,7 @@ point that:
 2. Decodes raw register values into typed kernel references via
    `decodeSyscallArgs`.
 3. Dispatches to the appropriate kernel operation through capability-gated
-   `syscallInvokeTyped`.
+   `operationInvokeTyped`.
 
 This closes the gap where the prior model accepted pre-typed arguments directly,
 bypassing the register file entirely. -/
@@ -1466,7 +1466,7 @@ signal, and `handleRecv` (`src/api/syscall.c`) asks the capability's
 mapping Page_Map makes (`maskVMRights` in `decodeARMFrameInvocation`,
 `src/arch/arm/64/kernel/vspace.c`) and refuse nothing.  The other `some`
 entries are seLe4n's own rule, stated at each. -/
-def syscallRequiredRight : SyscallId → Option AccessRight
+def operationRequiredRight : OperationId → Option AccessRight
   | .send            => some .write
   | .receive         => some .read
   | .call            => some .write
@@ -1487,7 +1487,7 @@ def syscallRequiredRight : SyscallId → Option AccessRight
   -- **WS-SX SX44**: seL4's `decodeUntypedInvocation`
   -- (`src/object/untyped.c`) checks no right of the untyped capability, which
   -- carries none: holding it is the authority to carve, and
-  -- `lifecycleRetypeAuthority` asks only that it name the untyped.
+  -- `untypedRetypeAuthority` asks only that it name the untyped.
   | .untypedRetype   => none
   -- **WS-SX SX44**: `seL4_ARM_Page_Map` refuses no frame capability for its
   -- rights: `decodeARMFrameInvocation` masks the requested rights by the
@@ -1605,7 +1605,7 @@ capability**, or `none` where it invokes none: the `none` syscalls invoke a
 capability of another target (WS-SX SX6.7: the declassifications invoke the
 audit-trail capability, their object an extra capability; the service calls
 invoke the service-registry capability, their endpoint an extra capability).  No wildcard: a new syscall states its kind. -/
-def syscallObjectKind? : SyscallId → Option KernelObjectType
+def operationObjectKind? : OperationId → Option KernelObjectType
   | .send | .receive | .call | .replyRecv => some .endpoint
   | .notificationSignal | .notificationWait => some .notification
   | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
@@ -1631,16 +1631,16 @@ def syscallObjectKind? : SyscallId → Option KernelObjectType
 dispatch on the capability's type.  The type is the capability's `CapTarget`
 constructor and, for an `.object` capability, the kind of the object it names,
 read in place (`objectKindIs`).  The gate checks it after the lookup and before
-any right (`syscallInvokeTyped`), so a capability of the wrong type answers
+any right (`operationInvokeTyped`), so a capability of the wrong type answers
 `.invalidCapability` whatever rights it carries.  The declassifications are
 invocations of the audit-trail capability (WS-SX SX6.7), and the service calls
 of the service-registry capability, so no `.object` capability selects them; the yield invokes no capability and accepts none.  Compiled as
-`syscallTargetAcceptedW`. -/
-noncomputable def syscallTargetAccepted (sid : SyscallId) (st : SystemState)
+`operationTargetAcceptedW`. -/
+noncomputable def operationTargetAccepted (sid : OperationId) (st : SystemState)
     (cap : Capability) : Bool :=
   match cap.target with
   | .object id =>
-      match syscallObjectKind? sid with
+      match operationObjectKind? sid with
       | some kind => objectKindIs st id kind
       | none => false
   | .replyCap _ => sid == .reply
@@ -1655,14 +1655,14 @@ noncomputable def syscallTargetAccepted (sid : SyscallId) (st : SystemState)
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
 
-/-- **`syscallTargetAccepted` on a target's two words.**  Out of line, with the
+/-- **`operationTargetAccepted` on a target's two words.**  Out of line, with the
 state borrowed: every arm calls the one copy, passes no capability, and keeps
 its state unshared. -/
-@[noinline] def syscallTargetAcceptedW (sid : SyscallId) (st : @& SystemState)
+@[noinline] def operationTargetAcceptedW (sid : OperationId) (st : @& SystemState)
     (tag word : UInt64) : Bool :=
   match CapTarget.ofTagWords tag word with
   | .object id =>
-      match syscallObjectKind? sid with
+      match operationObjectKind? sid with
       | some kind => objectKindIs st id kind
       | none => false
   | .replyCap _ => sid == .reply
@@ -1675,13 +1675,13 @@ its state unshared. -/
   | .irqHandler _ =>
       sid == .irqHandlerAck || sid == .irqHandlerSetNotification || sid == .irqHandlerClear
 
-/-- `syscallTargetAccepted` as compiled. -/
-@[inline] def syscallTargetAcceptedImpl (sid : SyscallId) (st : SystemState)
+/-- `operationTargetAccepted` as compiled. -/
+@[inline] def operationTargetAcceptedImpl (sid : OperationId) (st : SystemState)
     (cap : Capability) : Bool :=
-  syscallTargetAcceptedW sid st cap.targetTag cap.targetWord
+  operationTargetAcceptedW sid st cap.targetTag cap.targetWord
 
-@[csimp] theorem syscallTargetAccepted_eq_impl :
-    @syscallTargetAccepted = @syscallTargetAcceptedImpl := rfl
+@[csimp] theorem operationTargetAccepted_eq_impl :
+    @operationTargetAccepted = @operationTargetAcceptedImpl := rfl
 
 /-- **The answer to a capability of the right type without the syscall's
 right.**  seL4's `decodeInvocation` refuses an endpoint or notification
@@ -1693,7 +1693,7 @@ seL4's
 entry delivers as that fault (`syscallCapFaultOf`).  Every other right is an
 seLe4n extension, checked after the type and before the length, and answers
 `.illegalAuthority`.  No wildcard: a new syscall states its answer. -/
-def syscallMissingRightError : SyscallId → KernelError
+def operationMissingRightError : OperationId → KernelError
   | .send | .call | .notificationSignal => (.invalidCapability 0)
   | .receive | .notificationWait | .replyRecv => (.invalidCapability 0)
   | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
@@ -1727,8 +1727,8 @@ refusal, before `decodeInvocation` would refuse the null capability. -/
 capability (`lookupCapAndSlot`), then the extra capabilities' lookup
 (`lookupExtraCaps`), whose first failure `xf` — its address and lookup fault —
 is refused as `.failedLookup false`, the send-phase capability fault the entry
-raises at that address; then the capability's type (`syscallTargetAccepted`,
-`.invalidCapability`), then the syscall's right (`syscallMissingRightError`),
+raises at that address; then the capability's type (`operationTargetAccepted`,
+`.invalidCapability`), then the syscall's right (`operationMissingRightError`),
 then the arm, which checks the message length and the arguments.  A slot that
 holds no capability is no failure of the resolution in seL4, so the extra
 capabilities are looked up before it is refused (`syscallResolveRefusal`).
@@ -1736,7 +1736,7 @@ Every check precedes every write.  The dispatchers hand `xf` in already read on
 the state the gate runs on (`callerExtraCapsFault?`), `none` for a syscall that
 receives on its capability, which looks no extra capability up (seL4's
 `handleRecv`). -/
-noncomputable def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
+noncomputable def operationInvokeTyped (sid : OperationId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault))
     (op : Capability → Kernel α) : Kernel α :=
   fun st =>
@@ -1749,15 +1749,15 @@ noncomputable def syscallInvokeTyped (sid : SyscallId) (gate : SyscallGate)
       match xf with
       | some (_, f) => .error (.failedLookup false f)
       | none =>
-        if !syscallTargetAccepted sid st' cap then .error (.invalidCapability 0)
+        if !operationTargetAccepted sid st' cap then .error (.invalidCapability 0)
         else if cap.admitsRight gate.requiredRight then op cap st'
-        else .error (syscallMissingRightError sid)
+        else .error (operationMissingRightError sid)
 
 /-- **The syscalls that receive on the invoked capability**, seL4's
 `handleRecv`: the receive, the notification wait, and the receive half of the
 reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
-`Platform.FFI.capFaultReceivePhase?` (`syscallReceivesOnCap_iff_receivePhase`). -/
-@[inline] def syscallReceivesOnCap : SyscallId → Bool
+`Platform.FFI.capFaultReceivePhase?` (`operationReceivesOnCap_iff_receivePhase`). -/
+@[inline] def operationReceivesOnCap : OperationId → Bool
   | .receive | .notificationWait | .replyRecv => true
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
@@ -1778,8 +1778,8 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
 `handleInvocation` runs `lookupExtraCaps` on the message info's count): the
 count `n` its message info names, or none for a syscall that receives on its
 capability, which seL4's `handleRecv` serves with no lookup of its own. -/
-@[inline] def syscallExtraCapCount (sid : SyscallId) (n : Nat) : Nat :=
-  if syscallReceivesOnCap sid then 0 else n
+@[inline] def operationExtraCapCount (sid : OperationId) (n : Nat) : Nat :=
+  if operationReceivesOnCap sid then 0 else n
 
 /-- **The extra-capability count a message-info word names** (bits 7-8, seL4's
 `seL4_MessageInfo_get_extraCaps`). -/
@@ -1843,9 +1843,9 @@ theorem callerExtraCapsFault?_zero (st : SystemState) (tid : SeLe4n.ThreadId) :
 
 /-- A receive-phase syscall looks no extra capability up. -/
 theorem callerExtraCapsFault?_receive (st : SystemState) (tid : SeLe4n.ThreadId)
-    (sid : SyscallId) (n : Nat) (h : syscallReceivesOnCap sid = true) :
-    callerExtraCapsFault? st tid (syscallExtraCapCount sid n) = none := by
-  simp only [syscallExtraCapCount, h, ↓reduceIte, callerExtraCapsFault?_zero]
+    (sid : OperationId) (n : Nat) (h : operationReceivesOnCap sid = true) :
+    callerExtraCapsFault? st tid (operationExtraCapCount sid n) = none := by
+  simp only [operationExtraCapCount, h, ↓reduceIte, callerExtraCapsFault?_zero]
 
 theorem callerExtraCapsFault?_of_tcb {st : SystemState} {tid : SeLe4n.ThreadId} {tcb : TCB}
     (h : st.getObject? tid.toObjId = some (.tcb tcb)) (n : Nat) :
@@ -1863,15 +1863,15 @@ theorem callerExtraCapsFault?_perCoreTlb (st : SystemState) (tid : SeLe4n.Thread
 
 /-- **The extra-capability failure a decoded syscall's gate refuses**: the
 caller's lookup of the extra capabilities the message info names, none on a
-receive-phase syscall (`syscallExtraCapCount`). -/
+receive-phase syscall (`operationExtraCapCount`). -/
 @[inline] noncomputable def decodedExtraCapsFault? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option (SeLe4n.CPtr × LookupFault) :=
-  callerExtraCapsFault? st tid (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)
+  callerExtraCapsFault? st tid (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps)
 
 /-- **A notification bound to another thread** (seL4's `handleRecv`): a wait on
 a notification capability whose notification is bound to a thread other than
 the waiter.  `false` on every other syscall and capability. -/
-@[inline] def receiveBoundRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveBoundRefuses (sid : OperationId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
   match sid, cap.target with
   | .notificationWait, .object id => notificationBoundElsewhere st id tid
@@ -1881,10 +1881,10 @@ the waiter.  `false` on every other syscall and capability. -/
 does: a receive-phase syscall whose capability is not of its type or lacks its
 right, or names a notification bound to another thread.  seL4 raises a capability fault there, with the lookup failure
 `missing_capability`, exactly as for a failed lookup. -/
-@[inline] def receiveGateRefuses (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveGateRefuses (sid : OperationId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) : Bool :=
-  syscallReceivesOnCap sid &&
-    (!syscallTargetAccepted sid st cap || !cap.admitsRight (syscallRequiredRight sid) ||
+  operationReceivesOnCap sid &&
+    (!operationTargetAccepted sid st cap || !cap.admitsRight (operationRequiredRight sid) ||
       receiveBoundRefuses sid tid st cap)
 
 /-- **The capability fault a receive's reply capability raises**
@@ -2002,7 +2002,7 @@ theorem resolveRecvReplyId_failedLookup (gate : SyscallGate) (decoded : SyscallD
 /-- A reply-receive refused by its reply capability's resolution likewise
 raises the capability fault. -/
 theorem resolveReplyRecvReply_failedLookup (gate : SyscallGate) (decoded : SyscallDecodeResult)
-    (st : SystemState) (w : Bool) (lf : LookupFault) (hSid : decoded.syscallId = .replyRecv)
+    (st : SystemState) (w : Bool) (lf : LookupFault) (hSid : decoded.operation = .replyRecv)
     (h : resolveReplyRecvReply gate decoded st = .error (.failedLookup w lf)) :
     ∃ replyAddr, receiveReplyFaults gate decoded st (.failedLookup w lf) = some (replyAddr, lf) := by
   unfold resolveReplyRecvReply at h
@@ -2055,7 +2055,7 @@ theorem receiveReplyFault?_of_recvReplyLookup?_some (gate : SyscallGate)
 theorem receiveReplyFault?_of_resolveReplyRecvReply_ok (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (st : SystemState)
     (r : Option (SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool))
-    (hSid : decoded.syscallId = .replyRecv) (h : resolveReplyRecvReply gate decoded st = .ok r) :
+    (hSid : decoded.operation = .replyRecv) (h : resolveReplyRecvReply gate decoded st = .ok r) :
     receiveReplyFault? gate decoded st = none := by
   unfold receiveReplyFault? receiveReplyAddr?
   unfold resolveReplyRecvReply at h
@@ -2067,7 +2067,7 @@ theorem receiveReplyFault?_of_resolveReplyRecvReply_ok (gate : SyscallGate)
 
 /-- **The syscalls that name a reply capability to receive with**: the
 receive and the reply-receive.  No wildcard: a new syscall states its answer. -/
-noncomputable def syscallNamesReply : SyscallId → Bool
+noncomputable def operationNamesReply : OperationId → Bool
   | .receive | .replyRecv => true
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
@@ -2087,7 +2087,7 @@ noncomputable def syscallNamesReply : SyscallId → Bool
 /-- A syscall that names no reply capability raises no reply capability's
 fault. -/
 theorem receiveReplyAddr?_none_of_namesReply (decoded : SyscallDecodeResult)
-    (h : syscallNamesReply decoded.syscallId = false) :
+    (h : operationNamesReply decoded.operation = false) :
     receiveReplyAddr? decoded = none := by
   unfold receiveReplyAddr?
   split
@@ -2131,36 +2131,36 @@ theorem receiveReplyFault?_congr_getCNode? (gate : SyscallGate) (decoded : Sysca
 
 theorem receiveReplyFaults_none_of_namesReply (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (st : SystemState) (ke : KernelError)
-    (h : syscallNamesReply decoded.syscallId = false) :
+    (h : operationNamesReply decoded.operation = false) :
     receiveReplyFaults gate decoded st ke = none := by
   simp only [receiveReplyFaults, receiveReplyFault?, receiveReplyAddr?_none_of_namesReply decoded h]
 
 /-- No one-overflow-word invocation names a reply capability. -/
-theorem syscallNamesReply_of_routedOverflowOne {sid : SyscallId}
+theorem operationNamesReply_of_routedOverflowOne {sid : OperationId}
     (h : Architecture.RegisterDecode.routedOverflowOne sid = true) :
-    syscallNamesReply sid = false := by
+    operationNamesReply sid = false := by
   revert h; cases sid <;> decide
 
 /-- No register-routed invocation names a reply capability. -/
-theorem syscallNamesReply_of_routedInvocation {sid : SyscallId}
+theorem operationNamesReply_of_routedInvocation {sid : OperationId}
     (h : Architecture.RegisterDecode.routedInvocation sid = true) :
-    syscallNamesReply sid = false := by
+    operationNamesReply sid = false := by
   revert h; cases sid <;> decide
 
 /-- No audited syscall names a reply capability. -/
-theorem syscallNamesReply_of_routedAudited {sid : SyscallId}
+theorem operationNamesReply_of_routedAudited {sid : OperationId}
     (h : Architecture.RegisterDecode.routedAudited sid = true) :
-    syscallNamesReply sid = false := by
+    operationNamesReply sid = false := by
   revert h; cases sid <;> decide
 
 /-- **The lookup a capability fault reads**, with the address that failed, in
-the gate's order (`syscallInvokeTyped`): the resolution at the gate's address;
+the gate's order (`operationInvokeTyped`): the resolution at the gate's address;
 then the caller's `xc` extra capabilities (seL4's `lookupExtraCaps`,
 `callerExtraCapsFault?`), the first that fails answered at its own address
 with `.failedLookup false`, the error the gate refuses it with; then, for a
 receive-phase syscall, the type and the right (`receiveGateRefuses`), whose
 failure is the lookup failure `.invalidCapability`, seL4's
-`missing_capability`.  The dispatchers look up `syscallExtraCapCount` of the
+`missing_capability`.  The dispatchers look up `operationExtraCapCount` of the
 extra capabilities, none on a receive-phase syscall.
 
 A slot that resolves but holds no capability user space may hold is not
@@ -2169,7 +2169,7 @@ after it as after any other slot (`syscallResolveRefusal`), and the null
 capability is then `decodeInvocation`'s `InvalidCapability` error, which raises
 no fault — except on a receive-phase syscall, where `handleRecv` raises the
 capability fault (`missing_capability`) for it. -/
-noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
+noncomputable def operationOperandLookup (sid : OperationId) (gate : SyscallGate) (xc : Nat)
     (st : SystemState) : Except (SeLe4n.CPtr × KernelError) Unit :=
   match syscallResolveCap gate st with
   | .error e =>
@@ -2178,7 +2178,7 @@ noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (x
       | e =>
         match callerExtraCapsFault? st gate.callerId xc with
         | some (a, f) => .error (a, .failedLookup false f)
-        | none => if syscallReceivesOnCap sid then .error (gate.capAddr, e) else .ok ()
+        | none => if operationReceivesOnCap sid then .error (gate.capAddr, e) else .ok ()
   | .ok (cap, _) =>
       match callerExtraCapsFault? st gate.callerId xc with
       | some (a, f) => .error (a, .failedLookup false f)
@@ -2188,27 +2188,27 @@ noncomputable def syscallOperandLookup (sid : SyscallId) (gate : SyscallGate) (x
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
-/-- `syscallOperandLookup` as compiled, on the caller's TCB and in continuation
-form (`syscallOperandLookupK_eq`): a failed lookup handed on as its address and
+/-- `operationOperandLookup` as compiled, on the caller's TCB and in continuation
+form (`operationOperandLookupK_eq`): a failed lookup handed on as its address and
 its fault's words, the receive gate's refusal and the pass on their own
 continuations, and the operand's capability read from its slot where it is
 checked, so no capability and no error is built. -/
-@[inline] def syscallOperandLookupK {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId)
+@[inline] def operationOperandLookupK {α : Type} (sid : OperationId) (tid : SeLe4n.ThreadId)
     (tcb : TCB) (capAddr : SeLe4n.CPtr) (xc : Nat) (st : SystemState)
     (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α)
     (onGate onOk : Unit → α) : α :=
   lookupSlotK tcb capAddr st (onFail capAddr) fun cnode slot =>
     extraCapsLookupK st tcb xc onFail fun _ =>
       if (match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
-        | none => syscallReceivesOnCap sid
+        | none => operationReceivesOnCap sid
         | some cap =>
-          if SeLe4n.Kernel.capTargetsReservedKernelObject cap then syscallReceivesOnCap sid
+          if SeLe4n.Kernel.capTargetsReservedKernelObject cap then operationReceivesOnCap sid
           else receiveGateRefuses sid tid st cap) then onGate ()
       else onOk ()
 
 /-- Where the continuations are a reading `F` of the lookup's answer, the
-continuation form is that reading of `syscallOperandLookup`. -/
-theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.ThreadId) (tcb : TCB)
+continuation form is that reading of `operationOperandLookup`. -/
+theorem operationOperandLookupK_eq {α : Type} (sid : OperationId) (tid : SeLe4n.ThreadId) (tcb : TCB)
     (capAddr : SeLe4n.CPtr) (rr : Option AccessRight) (xc : Nat) (st : SystemState)
     (onFail : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → α) (onGate onOk : Unit → α)
     (F : Except (SeLe4n.CPtr × KernelError) Unit → α)
@@ -2217,9 +2217,9 @@ theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.Thr
       F (.error (a, .failedLookup false f)))
     (hGate : onGate () = F (.error (capAddr, .invalidCapability 0)))
     (hOk : onOk () = F (.ok ())) :
-    syscallOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk =
-      F (syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st) := by
-  unfold syscallOperandLookupK syscallOperandLookup syscallResolveCap
+    operationOperandLookupK sid tid tcb capAddr xc st onFail onGate onOk =
+      F (operationOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st) := by
+  unfold operationOperandLookupK operationOperandLookup syscallResolveCap
   rw [SyscallGate.lookupSlot_mk]
   simp only [lookupSlotK_eq, extraCapsLookupK_eq, hFail, hGate, hOk,
     callerExtraCapsFault?_of_tcb h, extraCapsLookupFault?]
@@ -2236,13 +2236,13 @@ theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.Thr
       obtain ⟨q, hq⟩ : ∃ q, SystemState.lookupSlotCap st ref = q := ⟨_, rfl⟩
       simp only [hq]
       cases q with
-      | none => dsimp only; cases syscallReceivesOnCap sid <;> rfl
+      | none => dsimp only; cases operationReceivesOnCap sid <;> rfl
       | some cap =>
         dsimp only
         obtain ⟨b, hb⟩ : ∃ b, SeLe4n.Kernel.capTargetsReservedKernelObject cap = b := ⟨_, rfl⟩
         simp only [hb]
         cases b with
-        | true => cases syscallReceivesOnCap sid <;> rfl
+        | true => cases operationReceivesOnCap sid <;> rfl
         | false =>
           simp only [Bool.false_eq_true, ↓reduceIte]
           cases receiveGateRefuses sid tid st cap <;> rfl
@@ -2250,12 +2250,12 @@ theorem syscallOperandLookupK_eq {α : Type} (sid : SyscallId) (tid : SeLe4n.Thr
 /-- Every failure the lookup answers is either the resolution's or the
 receive gate's, at the gate's address, or an extra capability's failed lookup
 at that capability's address. -/
-theorem syscallOperandLookup_error_cases (sid : SyscallId) (gate : SyscallGate) (xc : Nat)
+theorem operationOperandLookup_error_cases (sid : OperationId) (gate : SyscallGate) (xc : Nat)
     (st : SystemState) (a : SeLe4n.CPtr) (e : KernelError)
-    (h : syscallOperandLookup sid gate xc st = .error (a, e)) :
+    (h : operationOperandLookup sid gate xc st = .error (a, e)) :
     (a = gate.capAddr ∧ (syscallResolveCap gate st = .error e ∨ e = .invalidCapability 0)) ∨
     ∃ f, e = .failedLookup false f ∧ callerExtraCapsFault? st gate.callerId xc = some (a, f) := by
-  unfold syscallOperandLookup at h
+  unfold operationOperandLookup at h
   rcases hR : syscallResolveCap gate st with e' | ⟨cap, _⟩
   · rw [hR] at h
     simp only at h
@@ -2276,13 +2276,13 @@ theorem syscallOperandLookup_error_cases (sid : SyscallId) (gate : SyscallGate) 
 
 /-- A successful typed gate resolved a capability of the syscall's type that
 carries the required right, at the state it was handed, and ran the arm on it. -/
-theorem syscallInvokeTyped_ok (sid : SyscallId) (gate : SyscallGate)
+theorem operationInvokeTyped_ok (sid : OperationId) (gate : SyscallGate)
     {xf : Option (SeLe4n.CPtr × LookupFault)}
     (op : Capability → Kernel α) (st : SystemState) (a : α) (st' : SystemState)
-    (hOk : syscallInvokeTyped sid gate xf op st = .ok (a, st')) :
+    (hOk : operationInvokeTyped sid gate xf op st = .ok (a, st')) :
     ∃ cap, syscallLookupCap gate st = .ok (cap, st) ∧
-      syscallTargetAccepted sid st cap = true ∧ op cap st = .ok (a, st') := by
-  unfold syscallInvokeTyped at hOk
+      operationTargetAccepted sid st cap = true ∧ op cap st = .ok (a, st') := by
+  unfold operationInvokeTyped at hOk
   cases hR : syscallResolveCap gate st with
   | error e => rw [hR] at hOk; cases xf <;> exact absurd hOk (by simp)
   | ok p =>
@@ -2295,7 +2295,7 @@ theorem syscallInvokeTyped_ok (sid : SyscallId) (gate : SyscallGate)
     | some e => exact absurd hOk (by simp)
     | none =>
     simp only at hOk
-    by_cases hT : syscallTargetAccepted sid stR cap = true
+    by_cases hT : operationTargetAccepted sid stR cap = true
     · by_cases hRt : cap.admitsRight gate.requiredRight = true
       · simp only [hT, hRt, Bool.not_true, Bool.false_eq_true, ↓reduceIte] at hOk
         exact ⟨cap, by simp only [syscallLookupCap, hR, hRt, ↓reduceIte], hT, hOk⟩
@@ -2305,11 +2305,11 @@ theorem syscallInvokeTyped_ok (sid : SyscallId) (gate : SyscallGate)
       exact absurd hOk (by simp)
 
 /-- A successful typed gate met no extra-capability lookup failure. -/
-theorem syscallInvokeTyped_ok_extraCaps (sid : SyscallId) (gate : SyscallGate)
+theorem operationInvokeTyped_ok_extraCaps (sid : OperationId) (gate : SyscallGate)
     {xf : Option (SeLe4n.CPtr × LookupFault)}
     (op : Capability → Kernel α) (st : SystemState) (a : α) (st' : SystemState)
-    (hOk : syscallInvokeTyped sid gate xf op st = .ok (a, st')) : xf = none := by
-  unfold syscallInvokeTyped at hOk
+    (hOk : operationInvokeTyped sid gate xf op st = .ok (a, st')) : xf = none := by
+  unfold operationInvokeTyped at hOk
   cases hR : syscallResolveCap gate st with
   | error e => rw [hR] at hOk; cases xf <;> exact absurd hOk (by simp)
   | ok p =>
@@ -2320,15 +2320,15 @@ theorem syscallInvokeTyped_ok_extraCaps (sid : SyscallId) (gate : SyscallGate)
 
 /-- The typed gate's success implies a resolved capability with the required
 right. -/
-theorem syscallInvokeTyped_requires_right (sid : SyscallId)
+theorem operationInvokeTyped_requires_right (sid : OperationId)
     (gate : SyscallGate) {xf : Option (SeLe4n.CPtr × LookupFault)}
     (op : Capability → Kernel α) (st : SystemState)
     (a : α) (st' : SystemState)
-    (hOk : syscallInvokeTyped sid gate xf op st = .ok (a, st')) :
+    (hOk : operationInvokeTyped sid gate xf op st = .ok (a, st')) :
     ∃ cap ref, gate.lookupSlot st = .ok ref ∧
                SystemState.lookupSlotCap st ref = some cap ∧
                cap.admitsRight gate.requiredRight = true := by
-  obtain ⟨cap, hL, _, _⟩ := syscallInvokeTyped_ok sid gate op st a st' hOk
+  obtain ⟨cap, hL, _, _⟩ := operationInvokeTyped_ok sid gate op st a st' hOk
   obtain ⟨ref, hRes, hSlot, hRight, _⟩ :=
     syscallLookupCap_implies_capability_held gate st cap st hL
   exact ⟨cap, ref, hRes, hSlot, hRight⟩
@@ -2857,7 +2857,7 @@ from the caller's IPC buffer, looked up in the caller's own CSpace as
 `lookupExtraCaps` looks it up: the slot, with **no right asked of its
 capability** — seL4 checks only that the capability names a scheduling context
 (`cap_get_capType(targetCap) != cap_sched_context_cap`).  The dispatch's gate
-(`syscallInvokeTyped`, seL4's `handleInvocation`) has looked every extra
+(`operationInvokeTyped`, seL4's `handleInvocation`) has looked every extra
 capability up before this arm runs, so an extra capability that does not look
 up is refused there, as the capability fault the entry raises, before the
 message length is read.  The checks here: the message length `len`
@@ -5717,7 +5717,7 @@ requires IPC/cross-domain handling). -/
 noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
     (cap : Capability) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) :
     Option (Kernel Unit) :=
-  match decoded.syscallId with
+  match decoded.operation with
   | .cspaceDelete =>
     some <| match cap.target with
     | .object cnodeId =>
@@ -5826,7 +5826,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
     some <| match cap.target with
     | .object _ =>
         fun st =>
-          match resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+          match resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
           | .error e => .error e
           | .ok (slot, _, _) => vspaceUnmapFrameCap executingCore slot st
     | _ => fun _ => .error (.invalidCapability 0)
@@ -6337,7 +6337,7 @@ noncomputable def dispatchCapabilityOnly (decoded : SyscallDecodeResult)
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-SM SM5.H.4: TCB setAffinity — affinity word from message register, target
   -- from capability.  Authority is the `.write` right on the target TCB
-  -- (`syscallRequiredRight .tcbSetAffinity = .write`, identical to setPriority).
+  -- (`operationRequiredRight .tcbSetAffinity = .write`, identical to setPriority).
   | .tcbSetAffinity =>
     some <| match cap.target with
     | .object objId =>
@@ -6445,9 +6445,9 @@ structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
   bundle's loan record (`schedContextBindingBidirectional_of_consistent`). -/
   schedContextLinks : schedContextLinkInvariant st
   targetThreadQuiescent : ∀ (objId : SeLe4n.ObjId),
-    decoded.syscallId = .tcbSuspend ∨ decoded.syscallId = .tcbResume ∨
-      decoded.syscallId = .tcbReadRegisters ∨ decoded.syscallId = .tcbWriteRegisters ∨
-      decoded.syscallId = .tcbCopyRegisters →
+    decoded.operation = .tcbSuspend ∨ decoded.operation = .tcbResume ∨
+      decoded.operation = .tcbReadRegisters ∨ decoded.operation = .tcbWriteRegisters ∨
+      decoded.operation = .tcbCopyRegisters →
     cap.target = .object objId →
     ∀ vtid, validateThreadIdArg (⟨objId.word⟩ : ThreadId) = .ok vtid →
     threadIpcFieldsQuiescent st vtid.val
@@ -6459,7 +6459,7 @@ structure capabilityDispatchQuiescence (decoded : SyscallDecodeResult)
     (srcCPtr : SeLe4n.CPtr) (srcCap : Capability)
     (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
     (c : Concurrency.CoreId),
-    decoded.syscallId = .tcbCopyRegisters →
+    decoded.operation = .tcbCopyRegisters →
     cap.target = .object objId →
     decodeCopyRegistersArgs decoded = .ok args →
     callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
@@ -6515,7 +6515,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
     (hStep : k st = .ok ((), st')) :
     ipcInvariantFull st' := by
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object cnodeId =>
@@ -6608,7 +6608,7 @@ theorem dispatchCapabilityOnly_preserves_ipcInvariantFull
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -7436,7 +7436,7 @@ right), and every refusal of that resolution runs `k` as it is, so it answers
 that refusal; where the source resolves, the copy runs only when its label rule
 admits (`tcbCopyRegistersLabelAdmits`).  A refused flow answers `flowDenied`.
 It writes nothing. -/
-@[inline] noncomputable def tcbRegistersLabelGate (ctx : LabelingContext) (sid : SyscallId)
+@[inline] noncomputable def tcbRegistersLabelGate (ctx : LabelingContext) (sid : OperationId)
     (xc : Nat) (tid : SeLe4n.ThreadId) (objId : SeLe4n.ObjId) (argsOk : SystemState → Bool)
     (k : Kernel Unit) : Kernel Unit :=
   fun st =>
@@ -7459,7 +7459,7 @@ It writes nothing. -/
 
 /-- A success through the register operations' label gate is a success of the
 arm. -/
-theorem tcbRegistersLabelGate_ok {ctx : LabelingContext} {sid : SyscallId} {xc : Nat}
+theorem tcbRegistersLabelGate_ok {ctx : LabelingContext} {sid : OperationId} {xc : Nat}
     {tid : SeLe4n.ThreadId} {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState}
     {r : Unit × SystemState}
     {argsOk : SystemState → Bool}
@@ -7617,14 +7617,14 @@ theorem objectReadWriteLabelGate_refused {ctx : LabelingContext} {tid : SeLe4n.T
 /-- **The gate of the three invocations that answer a word of the object they
 name**: GetAddress only reads its frame (`objectReadLabelGate`); Consumed and
 YieldTo also write their context (`objectReadWriteLabelGate`). -/
-@[inline] def objectLabelGate (ctx : LabelingContext) (sid : SyscallId) (tid : SeLe4n.ThreadId)
+@[inline] def objectLabelGate (ctx : LabelingContext) (sid : OperationId) (tid : SeLe4n.ThreadId)
     (objId : SeLe4n.ObjId) (k : Kernel Unit) : Kernel Unit :=
   match sid with
   | .pageGetAddress => objectReadLabelGate ctx tid objId k
   | _ => objectReadWriteLabelGate ctx tid objId k
 
 /-- A success through the object gate is a success of the arm. -/
-theorem objectLabelGate_ok {ctx : LabelingContext} {sid : SyscallId} {tid : SeLe4n.ThreadId}
+theorem objectLabelGate_ok {ctx : LabelingContext} {sid : OperationId} {tid : SeLe4n.ThreadId}
     {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
     (h : objectLabelGate ctx sid tid objId k st = .ok r) : k st = .ok r := by
   unfold objectLabelGate at h
@@ -7652,7 +7652,7 @@ the context, by its label and the caller's flowing both ways
 (`objectReadWriteLabelGate`).  GetAddress only reads its frame, so it is gated
 by the frame's label flowing to the caller's (`objectReadLabelGate`).  Each
 gate runs ahead of every read of the object. -/
-noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : SyscallId) (xc : Nat)
+noncomputable def dispatchCapabilityOnlyChecked (ctx : LabelingContext) (sid : OperationId) (xc : Nat)
     (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool) (k : Kernel Unit) :
     Kernel Unit :=
   match sid with
@@ -7716,10 +7716,10 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
     {tid : SeLe4n.ThreadId} {e : Concurrency.CoreId} {cap : Capability} {k : Kernel Unit}
     {st : SystemState} {r : Unit × SystemState} {argsOk : SystemState → Bool}
     (hC : dispatchCapabilityOnly decoded cap tid e = some k)
-    (h : dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap argsOk
+    (h : dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap argsOk
       k st = .ok r) : k st = .ok r := by
   unfold dispatchCapabilityOnlyChecked at h
-  cases hS : decoded.syscallId <;> rw [hS] at h <;> try exact h
+  cases hS : decoded.operation <;> rw [hS] at h <;> try exact h
   all_goals
     unfold dispatchCapabilityOnly at hC
     rw [hS] at hC
@@ -7731,7 +7731,7 @@ theorem dispatchCapabilityOnlyChecked_ok {ctx : LabelingContext} {decoded : Sysc
 
 /-- Every arm but the two binds, the assign, the register operations and the
 three object reads is ungated. -/
-@[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : SyscallId}
+@[simp] theorem dispatchCapabilityOnlyChecked_of_ungated (ctx : LabelingContext) {sid : OperationId}
     (xc : Nat) (tid : SeLe4n.ThreadId) (cap : Capability) (argsOk : SystemState → Bool)
     (k : Kernel Unit) (hB : sid ≠ .schedContextBind)
     (hN : sid ≠ .tcbBindNotification) (hA : sid ≠ .asidPoolAssign)
@@ -8226,9 +8226,9 @@ noncomputable def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallD
         else
         -- WS-SM SM6.D (PR #822 review): route through the per-core receive
         -- transition (the endpoint→receiver flow is already gated above, so the
-        -- *unchecked* `endpointReceiveDualOnCore` is correct here).  Per-core block
+        -- *unchecked* `endpointReceiveOnCore` is correct here).  Per-core block
         -- placement mirrors the unchecked arm; boot-core-equivalent to the prior
-        -- `endpointReceiveDualChecked` when the flow is permitted.
+        -- `endpointReceiveChecked` when the flow is permitted.
         -- WS-SM SM6.D (#7.2 fold): reply object threaded into the per-core receive
         -- transition (the endpoint→receiver flow is gated above); the dequeued
         -- `Call` caller is linked atomically (former `linkReceivedCaller` step).
@@ -8242,7 +8242,7 @@ noncomputable def receiveResolvedArm (ctx : LabelingContext) (decoded : SyscallD
         -- bound notification returns that notification's context first, before
         -- the endpoint is looked at (`maybeReturnSchedContext`, WS-SX SX8.2), so
         -- a passive server can then be donated a caller's context.
-        match endpointReceiveDualWithCapsOnCore epId tid replyIdOpt executingCore
+        match endpointReceiveWithCapsOnCore epId tid replyIdOpt executingCore
             (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
             with
         | (st', .ok (dequeued, summary, _sgi)) =>
@@ -8289,7 +8289,7 @@ theorem receiveResolvedArm_error_of_replyFlowDenied {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {gate : SyscallGate} {tid : SeLe4n.ThreadId}
     {epId : SeLe4n.ObjId} {executingCore : Concurrency.CoreId} {st : SystemState}
     {rid : SeLe4n.ReplyId} {c : SeLe4n.ThreadId} {b : Option SeLe4n.Badge} {g : Bool}
-    (hRR : decoded.syscallId = .replyRecv)
+    (hRR : decoded.operation = .replyRecv)
     (hRes : resolveReplyRecvReply gate decoded st = .ok (some (rid, c, b, g)))
     (hF : securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf c) = false) :
     receiveResolvedArm ctx decoded gate tid epId executingCore
@@ -8432,7 +8432,7 @@ arm's decode admits, after it as seL4 orders the decode first.  Every other
 operation answers `true`. -/
 noncomputable def tcbRegistersArgsOk (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) :
     SystemState → Bool := fun st =>
-  match decoded.syscallId with
+  match decoded.operation with
   | .tcbReadRegisters =>
     match decodeReadRegistersArgs decoded with
     | .ok _ => true
@@ -8452,7 +8452,7 @@ noncomputable def tcbRegistersArgsOk (decoded : SyscallDecodeResult) (tid : SeLe
 gate (its equation lemmas take the state). -/
 theorem tcbRegistersArgsOk_eq (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) :
     tcbRegistersArgsOk decoded tid = fun st =>
-    match decoded.syscallId with
+    match decoded.operation with
     | .tcbReadRegisters =>
       match decodeReadRegistersArgs decoded with
       | .ok _ => true
@@ -8488,7 +8488,7 @@ lifecycle retype, VSpace map/unmap, service revoke/query) are left unchecked
 because they derive authority entirely from capability possession.
 
 V2-A/V2-C: `notificationSignal`, `notificationWait`, and `replyRecv` are now
-in the `SyscallId` enum and wired into both dispatch paths. The checked variants
+in the `OperationId` enum and wired into both dispatch paths. The checked variants
 `notificationSignalChecked`, `notificationWaitChecked`, and
 `endpointReplyRecvChecked` gate cross-domain flows.
 
@@ -8503,10 +8503,10 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability) : Kernel Unit :=
   match dispatchCapabilityOnly decoded cap tid executingCore with
-  | some k => dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap
+  | some k => dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap
       (tcbRegistersArgsOk decoded tid) k
   | none =>
-  match decoded.syscallId with
+  match decoded.operation with
   -- T6-I: IPC send — checked for sender→endpoint flow
   | .send =>
     match cap.target with
@@ -8528,8 +8528,8 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- stash (mirrors the unchecked `.send` arm).
         let wokenReceiver? := (st.getEndpoint? epId).bind (·.recvHead)
         -- WS-SM SM8.B (PR #861 review round 10): the cross-core checked send
-        -- (mirrors the unchecked arm; `endpointSendDualChecked` was boot-pinned
-        -- through `endpointSendDualWithCaps`).  Bounds first, then the
+        -- (mirrors the unchecked arm; `endpointSendChecked` was boot-pinned
+        -- through `endpointSendWithCaps`).  Bounds first, then the
         -- sender→endpoint flow gate, then the per-core transition.
         match endpointSendCrossCoreDispatchChecked ctx epId tid payload executingCore st with
         | (_, .error e) => .error e
@@ -8561,7 +8561,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         -- server has this Reply stashed" (`.replyCapInvalid`) from "no stash"
         -- (`.flowDenied`) even when `endpoint→receiver` is denied — a covert channel
         -- on reply state the low projection otherwise strips.  This is the exact
-        -- predicate `endpointReceiveDualChecked` applies internally, so a *permitted*
+        -- predicate `endpointReceiveChecked` applies internally, so a *permitted*
         -- receive is behaviourally unchanged; a denied receive now returns
         -- `.flowDenied` without ever probing reply state.
         -- WS-SM SM8.C: the gate is the global lattice check AND this endpoint's
@@ -8835,7 +8835,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
   -- object — so both endpoints of the recorded downgrade are facts about the
   -- state.
   --
-  -- The base policy is the embedded legacy lattice (`liftLegacyContext`) and the
+  -- The base policy is the embedded legacy lattice (`liftLabelingContext`) and the
   -- declassification policy is the context's, which defaults to deny-all: an
   -- operator who has not configured one gets `.declassificationDenied` on every
   -- call, exactly as on the unchecked path.
@@ -8846,7 +8846,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
           match resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st with
           | .error e => .error e
           | .ok (_, targetId) =>
-            declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy
+            declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
               executingCore targetId st
     | _ => fun _ => .error (.invalidCapability 0)
   -- WS-SM SM9.C.8: **the live data-carrying declassification.**
@@ -8877,7 +8877,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
         match resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st with
         | .error e => .error e
         | .ok (ntfnCap, notifId) =>
-          match notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext ctx)
+          match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
                   ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
           | (st', .ok _) =>
               .ok ((), st')
@@ -8887,7 +8887,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
   --
   -- The authority is `extractAuditAuthority` — the capability must *target* the
   -- audit trail.  The gate checks the same type, then the right, before this
-  -- arm runs (`syscallInvokeTyped`), so a wrong-kind capability is
+  -- arm runs (`operationInvokeTyped`), so a wrong-kind capability is
   -- `.invalidCapability` whatever rights it carries (the v0.32.97
   -- confused-deputy class is the reason the target gate exists at all); the
   -- arm's own checks restate the gate's.
@@ -8927,7 +8927,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
                   -- (`auditRead_unconfigured_denied`), so a boot-provisioned
                   -- audit capability cannot open a reader the deployment's
                   -- configuration never did.
-                  match auditReadFromCore (liftLegacyContext ctx)
+                  match auditReadFromCore (liftLabelingContext ctx)
                       (validatedAuditMonitorClearance ctx)
                       executingCore op st with
                   | .error e => .error e
@@ -8961,7 +8961,7 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
               -- (`misconfiguredDeployment_cannot_drain`); the transition's own
               -- `auditDrainViewComplete` guard is the defense in depth behind
               -- it.
-              match auditDrainVisiblePrefix (liftLegacyContext ctx)
+              match auditDrainVisiblePrefix (liftLabelingContext ctx)
                   (validatedAuditMonitorClearance ctx)
                   executingCore args.count st with
               | .error e => .error e
@@ -8998,14 +8998,14 @@ set_option compiler.extract_closed false in
 /-- **The receive's endpoint, read on the state it is handed** (seL4's
 `handleRecv`): the receive capability's resolution, its kind, its receive
 right, then the receive's flow gate from the endpoint to the receiver, in
-`syscallInvokeTyped`'s and the arm's order. -/
+`operationInvokeTyped`'s and the arm's order. -/
 @[inline] def replyRecvReceiveEndpoint (ctx : LabelingContext) (gate : SyscallGate)
     (tid : SeLe4n.ThreadId) (st : SystemState) : Except KernelError SeLe4n.ObjId :=
   match syscallResolveCap gate st with
   | .error e => .error e
   | .ok (cap, _) =>
-    if !syscallTargetAccepted .replyRecv st cap then .error .invalidCapabilityZero
-    else if !cap.admitsRight gate.requiredRight then .error (syscallMissingRightError .replyRecv)
+    if !operationTargetAccepted .replyRecv st cap then .error .invalidCapabilityZero
+    else if !cap.admitsRight gate.requiredRight then .error (operationMissingRightError .replyRecv)
     else
       match cap.target with
       | .object epId =>
@@ -9038,7 +9038,7 @@ noncomputable def endpointReplyRecvAnsweringBodyThen (answer : Option Architectu
         match recvEp stA with
         | .error e => .error e
         | .ok epId =>
-        match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+        match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
             (receiveReturnSchedContext true stA tid) with
         | (_, .error e) => .error e
         | (st2, .ok (nextThread, summary, _)) =>
@@ -9141,12 +9141,12 @@ noncomputable def dispatchReplyRecvAfterReply (ctx : LabelingContext) (decoded :
   fun st =>
     match replyRecvAnsweringReply? ctx gate decoded tid st with
     | none =>
-      syscallInvokeTyped .replyRecv gate none
+      operationInvokeTyped .replyRecv gate none
         (dispatchWithCapChecked ctx decoded tid executingCore gate) st
     | some (rid, prevCaller, replyBadge, replyGrant) =>
       match replyRecvReceiveEndpoint ctx gate tid st with
       | .ok _ =>
-        syscallInvokeTyped .replyRecv gate none
+        operationInvokeTyped .replyRecv gate none
           (dispatchWithCapChecked ctx decoded tid executingCore gate) st
       | .error _ =>
         replyRecvAnsweringThen ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid
@@ -9170,12 +9170,12 @@ theorem receiveTransferCaps_ok (req : Option (Capability × Array SeLe4n.CPtr))
 
 /-- **The per-core receive refuses on the state it was handed**: every one of
 its refusals, before or after the dequeue, returns its input. -/
-theorem endpointReceiveDualOnCore_error_state {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_error_state {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : Concurrency.CoreId}
     {st s : SystemState} {e : KernelError}
-    (h : endpointReceiveDualOnCore endpointId receiver replyId executingCore st = (s, .error e)) :
+    (h : endpointReceiveOnCore endpointId receiver replyId executingCore st = (s, .error e)) :
     s = st := by
-  unfold endpointReceiveDualOnCore at h
+  unfold endpointReceiveOnCore at h
   repeat' split at h
   all_goals first
     | (simp only [Prod.mk.injEq] at h; exact h.1.symm)
@@ -9186,21 +9186,21 @@ theorem endpointReceiveDualOnCore_error_state {endpointId : SeLe4n.ObjId}
 capability transfer: the transfer never refuses (`receiveTransferCaps_ok`).  So
 no refusal of the receive reports a sender dequeued without its message
 copied. -/
-theorem endpointReceiveDualWithCapsOnCore_error_state {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore_error_state {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : Concurrency.CoreId}
     {st s : SystemState} {e : KernelError}
-    (h : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
+    (h : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st =
       (s, .error e)) : s = st := by
-  unfold endpointReceiveDualWithCapsOnCore at h
+  unfold endpointReceiveWithCapsOnCore at h
   dsimp only at h
-  cases hR : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  cases hR : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk s1 r =>
     rw [hR] at h
     cases r with
     | error e1 =>
       simp only [Prod.mk.injEq] at h
       obtain ⟨rfl, -⟩ := h
-      exact endpointReceiveDualOnCore_error_state hR
+      exact endpointReceiveOnCore_error_state hR
     | ok q =>
       obtain ⟨sender, sgi⟩ := q
       dsimp only at h
@@ -9267,7 +9267,7 @@ before any of its writes, so a refused leg commits no part of the receive. -/
       | .error e =>
           .error (e, replyRecvNothingReceived executingCore returnedSc? stA)
       | .ok epId =>
-      match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+      match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
           (receiveReturnSchedContext true stA tid) with
       | (s, .error e) =>
           .error (e, replyRecvNothingReceived executingCore returnedSc? s)
@@ -9319,7 +9319,7 @@ theorem endpointReplyRecvAnsweringBodyThenR_eq (answer : Option Architecture.Fau
         | error e => rfl
         | ok epId =>
           dsimp only
-          cases hR : endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+          cases hR : endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
               (receiveReturnSchedContext true
                 (replyRecvAnswerCaller answer st1p prevCaller sum.capInfo) tid) with
           | mk st2 r2 =>
@@ -9482,7 +9482,7 @@ outcome.  Out of line, as the composite is. -/
     (rid : SeLe4n.ReplyId) (executingCore : Concurrency.CoreId)
     (returnedSc? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) :
     RefusalCarrying CapTransferSummary := fun stA =>
-  match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+  match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
       (receiveReturnSchedContext true stA tid) with
   | (s, .error e) =>
       .error (e, replyRecvNothingReceived executingCore returnedSc? s)
@@ -9595,7 +9595,7 @@ through, as `dispatchSyscallChecked` builds it. -/
 noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
     SyscallGate :=
   { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-    requiredRight := syscallRequiredRight decoded.syscallId }
+    requiredRight := operationRequiredRight decoded.operation }
 
 /-- **The state a refused answering reply-receive reports, with its reply's
 flow** (WS-SX SX36): where the reply was delivered -- the caller it answers no
@@ -9699,7 +9699,7 @@ refusal carries -- the one edge from that sender into the server
 (`replyRecvReceivedSenderPlan`), its source read on `sA`, since the sender's
 message reached the server whatever the rest of the step then did; the state
 as it is otherwise.  Exact: a receive that refuses reports the state it was
-handed (`endpointReceiveDualWithCapsOnCore_error_state`), so a sender that
+handed (`endpointReceiveWithCapsOnCore_error_state`), so a sender that
 stopped waiting had its message copied, and no refusal delivers a bound
 notification's word, so its edge is never part of a refusal's flow.  The
 receive leg's form of the rule `replyRecvRefusalTaint` states for the reply
@@ -10064,7 +10064,7 @@ receive capability is read after the reply (`replyRecvAfterReplyTaint`). -/
 noncomputable def checkedArmTaint (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (st stPost : SystemState) : SystemState :=
-  if decoded.syscallId = .replyRecv then
+  if decoded.operation = .replyRecv then
     match replyRecvAnsweringReply? ctx gate decoded tid st with
     | some (rid, prevCaller, replyBadge, replyGrant) =>
       match replyRecvReceiveEndpoint ctx gate tid st with
@@ -10168,13 +10168,13 @@ theorem checkedArmTaint_capacity {ctx : LabelingContext} {decoded : SyscallDecod
 theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
     {st : SystemState}
-    (hOrd : decoded.syscallId ≠ .replyRecv ∨
+    (hOrd : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
       ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) (stPost : SystemState) :
     checkedArmTaint ctx decoded tid executingCore gate st stPost =
       applySyscallTaint (syscallTaintPlan st tid decoded) st stPost := by
   unfold checkedArmTaint
-  by_cases hSid : decoded.syscallId = .replyRecv
+  by_cases hSid : decoded.operation = .replyRecv
   · rw [ite_eq_left hSid]
     rcases hOrd with h | h | ⟨epId, h⟩
     · exact absurd hSid h
@@ -10187,15 +10187,15 @@ theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : Syscall
 /-- **A checked syscall's arm, after the caller and its gate are known**: the
 `.replyRecv` syscall in seL4's order (`dispatchReplyRecvAfterReply`, its receive
 capability read after the reply), every other syscall through the syscall gate
-(`syscallInvokeTyped`) on the entry state.  A receive looks no extra capability
+(`operationInvokeTyped`) on the entry state.  A receive looks no extra capability
 up, so the `.replyRecv` case reads no extra-capability fault. -/
 noncomputable def dispatchSyscallArmChecked (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (xf : Option (SeLe4n.CPtr × LookupFault)) : Kernel Unit :=
-  if decoded.syscallId = .replyRecv then
+  if decoded.operation = .replyRecv then
     dispatchReplyRecvAfterReply ctx decoded tid executingCore gate
   else
-    syscallInvokeTyped decoded.syscallId gate xf
+    operationInvokeTyped decoded.operation gate xf
       (dispatchWithCapChecked ctx decoded tid executingCore gate)
 
 /-! ### Every completed reply-receive in seL4's order is an arm's run
@@ -10218,7 +10218,7 @@ theorem replyRecvReceiveEndpoint_flow {ctx : LabelingContext} {gate : SyscallGat
     obtain ⟨cap, s⟩ := p
     rw [hR] at h
     dsimp only at h
-    by_cases hA : syscallTargetAccepted .replyRecv st cap = true
+    by_cases hA : operationTargetAccepted .replyRecv st cap = true
     · rw [hA, ite_eq_right (by decide)] at h
       by_cases hRt : cap.admitsRight gate.requiredRight = true
       · rw [hRt, ite_eq_right (by decide)] at h
@@ -10344,7 +10344,7 @@ theorem replyRecvReceiveEndpoint_resolved {ctx : LabelingContext} {gate : Syscal
     {tid : SeLe4n.ThreadId} {st : SystemState} {epId : SeLe4n.ObjId}
     (h : replyRecvReceiveEndpoint ctx gate tid st = .ok epId) :
     ∃ cap, syscallLookupCap gate st = .ok (cap, st) ∧
-      syscallTargetAccepted .replyRecv st cap = true ∧ cap.target = .object epId := by
+      operationTargetAccepted .replyRecv st cap = true ∧ cap.target = .object epId := by
   unfold replyRecvReceiveEndpoint at h
   cases hR : syscallResolveCap gate st with
   | error e => rw [hR] at h; cases h
@@ -10354,7 +10354,7 @@ theorem replyRecvReceiveEndpoint_resolved {ctx : LabelingContext} {gate : Syscal
     subst hS
     rw [hR] at h
     dsimp only at h
-    by_cases hA : syscallTargetAccepted .replyRecv s cap = true
+    by_cases hA : operationTargetAccepted .replyRecv s cap = true
     · rw [hA, ite_eq_right (by decide)] at h
       by_cases hRt : cap.admitsRight gate.requiredRight = true
       · rw [hRt, ite_eq_right (by decide)] at h
@@ -10380,17 +10380,17 @@ that lookup ran on: the entry state where the reply answers no caller, the state
 the reply step left otherwise. -/
 theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st st' : SystemState} (hSid : decoded.syscallId = .replyRecv)
+    {st st' : SystemState} (hSid : decoded.operation = .replyRecv)
     (h : dispatchReplyRecvAfterReply ctx decoded tid executingCore gate st = .ok ((), st')) :
     ∃ s cap, (replyRecvAnsweringReply? ctx gate decoded tid st = none → s = st) ∧
       syscallLookupCap gate s = .ok (cap, s) ∧
-      syscallTargetAccepted .replyRecv s cap = true ∧
+      operationTargetAccepted .replyRecv s cap = true ∧
       dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st') := by
   unfold dispatchReplyRecvAfterReply at h
   cases hAns : replyRecvAnsweringReply? ctx gate decoded tid st with
   | none =>
     rw [hAns] at h
-    obtain ⟨cap, hL, hA, hD⟩ := syscallInvokeTyped_ok _ _ _ st () st' h
+    obtain ⟨cap, hL, hA, hD⟩ := operationInvokeTyped_ok _ _ _ st () st' h
     exact ⟨st, cap, fun _ => rfl, hL, hA, hD⟩
   | some a =>
     obtain ⟨rid, prevCaller, replyBadge, replyGrant⟩ := a
@@ -10399,7 +10399,7 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
     cases hEp0 : replyRecvReceiveEndpoint ctx gate tid st with
     | ok _ =>
       rw [hEp0] at h
-      obtain ⟨cap, hL, hA, hD⟩ := syscallInvokeTyped_ok _ _ _ st () st' h
+      obtain ⟨cap, hL, hA, hD⟩ := operationInvokeTyped_ok _ _ _ st () st' h
       exact ⟨st, cap, fun _ => rfl, hL, hA, hD⟩
     | error _ =>
     rw [hEp0] at h
@@ -10460,7 +10460,7 @@ theorem dispatchReplyRecvAfterReply_ok {ctx : LabelingContext} {decoded : Syscal
 theorem dispatchSyscallArmChecked_replyRecv {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)}
-    (hSid : decoded.syscallId = .replyRecv) :
+    (hSid : decoded.operation = .replyRecv) :
     dispatchSyscallArmChecked ctx decoded tid executingCore gate xf =
       dispatchReplyRecvAfterReply ctx decoded tid executingCore gate := by
   unfold dispatchSyscallArmChecked
@@ -10469,9 +10469,9 @@ theorem dispatchSyscallArmChecked_replyRecv {ctx : LabelingContext}
 theorem dispatchSyscallArmChecked_of_ne {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)}
-    (hSid : decoded.syscallId ≠ .replyRecv) :
+    (hSid : decoded.operation ≠ .replyRecv) :
     dispatchSyscallArmChecked ctx decoded tid executingCore gate xf =
-      syscallInvokeTyped decoded.syscallId gate xf
+      operationInvokeTyped decoded.operation gate xf
         (dispatchWithCapChecked ctx decoded tid executingCore gate) := by
   unfold dispatchSyscallArmChecked
   rw [ite_eq_right hSid]
@@ -10484,13 +10484,13 @@ decoded extra-capability fault a `.replyRecv` reads is none. -/
 theorem dispatchSyscallArmChecked_of_notAnswering {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {st : SystemState}
-    (hNA : decoded.syscallId ≠ .replyRecv ∨
+    (hNA : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx gate decoded tid st = none) :
     dispatchSyscallArmChecked ctx decoded tid executingCore gate
         (decodedExtraCapsFault? st tid decoded) st =
-      syscallInvokeTyped decoded.syscallId gate (decodedExtraCapsFault? st tid decoded)
+      operationInvokeTyped decoded.operation gate (decodedExtraCapsFault? st tid decoded)
         (dispatchWithCapChecked ctx decoded tid executingCore gate) st := by
-  by_cases hSid : decoded.syscallId = .replyRecv
+  by_cases hSid : decoded.operation = .replyRecv
   · have hAns : replyRecvAnsweringReply? ctx gate decoded tid st = none :=
       hNA.resolve_left (fun h => h hSid)
     have hXf : decodedExtraCapsFault? st tid decoded = none := by
@@ -10509,14 +10509,14 @@ the extra-capability fault only off `.replyRecv` (`hXf`). -/
 theorem dispatchSyscallArmChecked_of_entryOrder {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {st : SystemState}
-    (hOrd : decoded.syscallId ≠ .replyRecv ∨
+    (hOrd : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
       ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId)
-    (hXf : decoded.syscallId = .replyRecv → xf = none) :
+    (hXf : decoded.operation = .replyRecv → xf = none) :
     dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st =
-      syscallInvokeTyped decoded.syscallId gate xf
+      operationInvokeTyped decoded.operation gate xf
         (dispatchWithCapChecked ctx decoded tid executingCore gate) st := by
-  by_cases hSid : decoded.syscallId = .replyRecv
+  by_cases hSid : decoded.operation = .replyRecv
   · rw [dispatchSyscallArmChecked_replyRecv hSid, hXf hSid, hSid]
     unfold dispatchReplyRecvAfterReply
     rcases hOrd with h | h | ⟨epId, h⟩
@@ -10539,18 +10539,18 @@ theorem dispatchSyscallArmChecked_ok {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {st st' : SystemState}
     (h : dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st = .ok ((), st')) :
-    ∃ s cap, ((decoded.syscallId ≠ .replyRecv ∨
+    ∃ s cap, ((decoded.operation ≠ .replyRecv ∨
         replyRecvAnsweringReply? ctx gate decoded tid st = none) → s = st) ∧
       syscallLookupCap gate s = .ok (cap, s) ∧
-      syscallTargetAccepted decoded.syscallId s cap = true ∧
+      operationTargetAccepted decoded.operation s cap = true ∧
       dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st') := by
-  by_cases hSid : decoded.syscallId = .replyRecv
+  by_cases hSid : decoded.operation = .replyRecv
   · rw [dispatchSyscallArmChecked_replyRecv hSid] at h
     obtain ⟨s, cap, hS, hL, hA, hD⟩ := dispatchReplyRecvAfterReply_ok hSid h
     refine ⟨s, cap, fun hOr => hOr.elim (fun hN => absurd hSid hN) hS, hL, ?_, hD⟩
     rw [hSid]; exact hA
   · rw [dispatchSyscallArmChecked_of_ne hSid] at h
-    obtain ⟨cap, hL, hA, hD⟩ := syscallInvokeTyped_ok _ _ _ st () st' h
+    obtain ⟨cap, hL, hA, hD⟩ := operationInvokeTyped_ok _ _ _ st () st' h
     exact ⟨st, cap, fun _ => rfl, hL, hA, hD⟩
 
 /-- **A completed checked arm held its capability with its right on the state
@@ -10562,7 +10562,7 @@ theorem dispatchSyscallArmChecked_requires_right {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {st st' : SystemState}
     (h : dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st = .ok ((), st')) :
-    ∃ s cap ref, ((decoded.syscallId ≠ .replyRecv ∨
+    ∃ s cap ref, ((decoded.operation ≠ .replyRecv ∨
         replyRecvAnsweringReply? ctx gate decoded tid st = none) → s = st) ∧
       gate.lookupSlot s = .ok ref ∧ SystemState.lookupSlotCap s ref = some cap ∧
       cap.admitsRight gate.requiredRight = true := by
@@ -10578,7 +10578,7 @@ theorem dispatchSyscallArmChecked_preserves_projection {ctx : LabelingContext}
     {executingCore : Concurrency.CoreId} {gate : SyscallGate}
     {xf : Option (SeLe4n.CPtr × LookupFault)} {st st' : SystemState}
     (hInnerProj : ∀ (s : SystemState) (cap : Capability),
-        ((decoded.syscallId ≠ .replyRecv ∨
+        ((decoded.operation ≠ .replyRecv ∨
           replyRecvAnsweringReply? ctx gate decoded tid st = none) → s = st) →
         syscallResolveCap gate s = .ok (cap, s) →
         ∀ stOut, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stOut) →
@@ -10621,7 +10621,7 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
     -- WS-ZA ZA4.3: a yield invokes no capability, so it runs before the
     -- caller's CSpace is consulted and moves no content (`contentFlowClass
     -- .yield = .inert`), so no taint step follows it.
-    else if decoded.syscallId = .yield then dispatchYield executingCore st
+    else if decoded.operation = .yield then dispatchYield executingCore st
     else
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) =>
@@ -10629,7 +10629,7 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
         callerId     := tid
         cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
-        requiredRight := syscallRequiredRight decoded.syscallId
+        requiredRight := operationRequiredRight decoded.operation
       }
       -- PR #870 round 5: the target-first syscalls (the audit pair) take the
       -- resolve-only lookup, so their arms see the capability BEFORE any
@@ -10665,7 +10665,7 @@ match `dispatchSyscallChecked` runs once the caller and its gate are known. -/
 theorem dispatchCheckedArmThenTaint_of_entryOrder {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {st : SystemState}
-    (hOrd : decoded.syscallId ≠ .replyRecv ∨
+    (hOrd : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
       ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) :
     dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf
@@ -10684,11 +10684,11 @@ theorem dispatchCheckedArmThenTaint_of_ne {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {plan : TaintPlan}
     {preEpoch preLength : Nat} {preTaint : TaintMap}
-    (hNR : decoded.syscallId ≠ .replyRecv) :
+    (hNR : decoded.operation ≠ .replyRecv) :
     dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf plan preEpoch preLength
         preTaint =
       fun s =>
-        match syscallInvokeTyped decoded.syscallId gate xf
+        match operationInvokeTyped decoded.operation gate xf
             (dispatchWithCapChecked ctx decoded tid executingCore gate) s with
         | .error e => .error e
         | .ok ((), stPost) =>
@@ -10750,7 +10750,7 @@ step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) : Kernel Unit :=
   fun st =>
-    match decoded.syscallId with
+    match decoded.operation with
     | .declassify =>
         let operand := declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
         dispatchCheckedArmThenDeclassifyTaint ctx decoded tid executingCore gate
@@ -10785,7 +10785,7 @@ runs the fused arm and taint step (`dispatchCheckedArmThenTaintFused`). -/
 @[inline] noncomputable def dispatchCheckedImplArm (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate) :
     Kernel Unit := fun st =>
-  if decoded.syscallId = .replyRecv then
+  if decoded.operation = .replyRecv then
     match replyRecvAnsweringReply? ctx gate decoded tid st with
     | some (rid, prevCaller, replyBadge, replyGrant) =>
       match replyRecvReceiveEndpoint ctx gate tid st with
@@ -10802,13 +10802,13 @@ runs the fused arm and taint step (`dispatchCheckedArmThenTaintFused`). -/
 theorem dispatchCheckedImplArm_of_entryOrder {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {st : SystemState}
-    (hOrd : decoded.syscallId ≠ .replyRecv ∨
+    (hOrd : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
       ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) :
     dispatchCheckedImplArm ctx decoded tid executingCore gate st =
       dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st := by
   unfold dispatchCheckedImplArm
-  by_cases hRR : decoded.syscallId = .replyRecv
+  by_cases hRR : decoded.operation = .replyRecv
   · rw [ite_eq_left hRR]
     rcases hOrd with h | h | ⟨epId, h⟩
     · exact absurd hRR h
@@ -10833,7 +10833,7 @@ noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
     -- WS-ZA ZA4.3: a yield invokes no capability, so it runs before the
     -- caller's CSpace is consulted and moves no content (`contentFlowClass
     -- .yield = .inert`), so no taint step follows it.
-    else if decoded.syscallId = .yield then dispatchYield executingCore st
+    else if decoded.operation = .yield then dispatchYield executingCore st
     else
     match st.getObject? tid.toObjId with
     | some (.tcb tcb) =>
@@ -10841,7 +10841,7 @@ noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
         callerId     := tid
         cspaceRootCap := tcb.cspaceRootCap
         capAddr      := decoded.capAddr
-        requiredRight := syscallRequiredRight decoded.syscallId
+        requiredRight := operationRequiredRight decoded.operation
       }
       dispatchCheckedImplArm ctx decoded tid executingCore gate st
     | some _ => .error .illegalState
@@ -10921,7 +10921,7 @@ theorem dispatchCheckedImplArm_eq {ctx : LabelingContext} {decoded : SyscallDeco
       | .error e => .error e
       | .ok ((), stPost) => .ok ((), checkedArmTaint ctx decoded tid executingCore
           (replyRecvCallerGate decoded tid tcb) st stPost)) := by
-  by_cases hRR : decoded.syscallId = .replyRecv
+  by_cases hRR : decoded.operation = .replyRecv
   · cases hA : replyRecvAnsweringReply? ctx (replyRecvCallerGate decoded tid tcb) decoded tid st with
     | none =>
       rw [dispatchCheckedImplArm_of_entryOrder (Or.inr (Or.inl hA)),
@@ -11029,7 +11029,7 @@ noncomputable def syscallEntryChecked (ctx : LabelingContext)
           -- repeated.**  `dispatchSyscallChecked` applies the plan to the state
           -- it was handed, so every entry, including one written tomorrow,
           -- inherits it.  The classification `contentFlowClass` is total on
-          -- `SyscallId`, so a new syscall is a missing case at elaboration; that
+          -- `OperationId`, so a new syscall is a missing case at elaboration; that
           -- its *callees* do not move content the declared edges miss is checked
           -- by reach, in `scripts/check_content_flow_coverage.py`.
           dispatchSyscallChecked ctx decoded tid executingCore st
@@ -11052,7 +11052,7 @@ collapsed to `.replyCapInvalid` when it is not. -/
 theorem checkedDispatch_reply_flow_denied_collapses
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
-    (hSyscall : decoded.syscallId = .reply)
+    (hSyscall : decoded.operation = .reply)
     (rid : SeLe4n.ReplyId)
     (hCap : cap.target = .replyCap rid)
     (st : SystemState)
@@ -11073,7 +11073,7 @@ code: the flow gate fires strictly before any reply-state read. -/
 theorem checkedDispatch_receive_flow_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
-    (hSyscall : decoded.syscallId = .receive)
+    (hSyscall : decoded.operation = .receive)
     (epId : SeLe4n.ObjId)
     (hCap : cap.target = .object epId)
     (st : SystemState)
@@ -11095,7 +11095,7 @@ endpoint's receive queue, which the lower domain observes. -/
 theorem checkedDispatch_receive_flow_denied_of_receiverAbove
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
-    (hSyscall : decoded.syscallId = .receive)
+    (hSyscall : decoded.operation = .receive)
     (epId : SeLe4n.ObjId)
     (hCap : cap.target = .object epId)
     (st : SystemState)
@@ -11113,7 +11113,7 @@ in the arm body. -/
 theorem checkedDispatch_replyRecv_recv_flow_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
-    (hSyscall : decoded.syscallId = .replyRecv)
+    (hSyscall : decoded.operation = .replyRecv)
     (epId : SeLe4n.ObjId)
     (hCap : cap.target = .object epId)
     (st : SystemState)
@@ -11124,19 +11124,19 @@ theorem checkedDispatch_replyRecv_recv_flow_denied
 
 /-- **Today's order refuses wherever the entry refuses the receive capability**
 (WS-SX SX36.1): the `.replyRecv` gate and arm on the entry state
-(`syscallInvokeTyped` over `dispatchWithCapChecked`) refuse whenever the receive
+(`operationInvokeTyped` over `dispatchWithCapChecked`) refuse whenever the receive
 capability's resolution, kind, right or flow gate refuses there
 (`replyRecvReceiveEndpoint`), with nothing written.  Unconditional: no invariant
 of the state is read. -/
-theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
+theorem operationInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {gate : SyscallGate} {st : SystemState} {e : KernelError}
-    (hSid : decoded.syscallId = .replyRecv)
+    (hSid : decoded.operation = .replyRecv)
     (hE : replyRecvReceiveEndpoint ctx gate tid st = .error e) :
-    ∃ e', syscallInvokeTyped .replyRecv gate none
+    ∃ e', operationInvokeTyped .replyRecv gate none
       (dispatchWithCapChecked ctx decoded tid executingCore gate) st = .error e' := by
   unfold replyRecvReceiveEndpoint at hE
-  unfold syscallInvokeTyped
+  unfold operationInvokeTyped
   cases hR : syscallResolveCap gate st with
   | error e₀ => exact ⟨e₀, rfl⟩
   | ok v =>
@@ -11159,7 +11159,7 @@ theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
     subst hSt
     rw [hR] at hE
     dsimp only at hE ⊢
-    cases hA : syscallTargetAccepted .replyRecv st' cap
+    cases hA : operationTargetAccepted .replyRecv st' cap
     · exact ⟨_, rfl⟩
     · rw [hA] at hE
       cases hRt : cap.admitsRight gate.requiredRight
@@ -11186,12 +11186,12 @@ theorem syscallInvokeTyped_replyRecv_refuses_of_endpoint {ctx : LabelingContext}
 -- WS-J1-C: Soundness theorems
 -- ============================================================================
 
-/-- AE1-D: Every `SyscallId` variant is handled by either `dispatchCapabilityOnly`
+/-- AE1-D: Every `OperationId` variant is handled by either `dispatchCapabilityOnly`
     (returning `some`) or one of the 11 explicit match arms in
     `dispatchWithCapChecked`. This proves the wildcard arm is unreachable:
-    the proof enumerates every `SyscallId` constructor, so a new constructor
+    the proof enumerates every `OperationId` constructor, so a new constructor
     that neither tier handles fails it. -/
-theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
+theorem dispatchWithCapChecked_wildcard_unreachable (sid : OperationId) :
     sid ∈ ([.send, .receive, .call, .reply, .cspaceMint, .cspaceCopy,
             .cspaceMove, .cspaceDelete, .vspaceMap,
             .vspaceUnmap,
@@ -11211,7 +11211,7 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : SyscallId) :
             .vspaceCleanData, .vspaceInvalidateData, .vspaceCleanInvalidateData,
             .pageCleanData, .pageInvalidateData, .pageCleanInvalidateData,
             .pageUnifyInstruction, .pageGetAddress, .tcbSetTimeoutEndpoint, .tcbReadRegisters,
-            .tcbWriteRegisters, .tcbCopyRegisters] : List SyscallId) := by
+            .tcbWriteRegisters, .tcbCopyRegisters] : List OperationId) := by
   cases sid <;> simp [List.mem_cons]
 
 -- ============================================================================
@@ -11227,17 +11227,17 @@ theorem lookupThreadRegisterContext_state_unchanged
   split at hOk <;> simp at hOk
   exact hOk.2.symm
 
-/-- WS-J1-C: `syscallRequiredRight` is total — every `SyscallId` maps to
+/-- WS-J1-C: `operationRequiredRight` is total — every `OperationId` maps to
 exactly one `AccessRight`. -/
-theorem syscallRequiredRight_total (sid : SyscallId) :
-    ∃ r, syscallRequiredRight sid = r := ⟨_, rfl⟩
+theorem operationRequiredRight_total (sid : OperationId) :
+    ∃ r, operationRequiredRight sid = r := ⟨_, rfl⟩
 
 /-- **WS-SX SX44: the syscalls that ask no right of their invoked capability**
 are exactly those seL4 asks none of (Untyped_Retype, Page_Map, Page_Unmap,
 SchedContext_Bind, and WS-SX SX77.1's cache maintenance and GetAddress) and the
 yield, which invokes no capability. -/
-theorem syscallRequiredRight_eq_none_iff (sid : SyscallId) :
-    syscallRequiredRight sid = none ↔
+theorem operationRequiredRight_eq_none_iff (sid : OperationId) :
+    operationRequiredRight sid = none ↔
       sid ∈ [.untypedRetype, .vspaceMap, .vspaceUnmap, .schedContextBind, .yield,
         .vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
         .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
@@ -11288,7 +11288,7 @@ theorem dispatchWithCapChecked_cspaceMint_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (cnodeId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.CSpaceMintArgs)
-    (hSyscall : decoded.syscallId = .cspaceMint)
+    (hSyscall : decoded.operation = .cspaceMint)
     (hTarget : cap.target = .object cnodeId)
     (hDecode : decodeCSpaceMintArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
@@ -11310,7 +11310,7 @@ theorem dispatchWithCapChecked_cspaceCopy_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (cnodeId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.CSpaceCopyArgs)
-    (hSyscall : decoded.syscallId = .cspaceCopy)
+    (hSyscall : decoded.operation = .cspaceCopy)
     (hTarget : cap.target = .object cnodeId)
     (hDecode : decodeCSpaceCopyArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
@@ -11329,7 +11329,7 @@ theorem dispatchWithCapChecked_cspaceMove_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (cnodeId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.CSpaceMoveArgs)
-    (hSyscall : decoded.syscallId = .cspaceMove)
+    (hSyscall : decoded.operation = .cspaceMove)
     (hTarget : cap.target = .object cnodeId)
     (hDecode : decodeCSpaceMoveArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
@@ -11351,7 +11351,7 @@ theorem dispatchWithCapChecked_cspaceDelete_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (cnodeId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.CSpaceDeleteArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .cspaceDelete)
+    (hSyscall : decoded.operation = .cspaceDelete)
     (hTarget : cap.target = .object cnodeId)
     (hDecode : decodeCSpaceDeleteArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -11369,7 +11369,7 @@ theorem dispatchWithCapChecked_cspaceRevoke_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (cnodeId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.CSpaceDeleteArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .cspaceRevoke)
+    (hSyscall : decoded.operation = .cspaceRevoke)
     (hTarget : cap.target = .object cnodeId)
     (hDecode : decodeCSpaceDeleteArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -11404,7 +11404,7 @@ theorem dispatchWithCapChecked_vspaceMap_delegates
     (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (rootCPtr : SeLe4n.CPtr)
     (rootId : SeLe4n.ObjId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceMap)
+    (hSyscall : decoded.operation = .vspaceMap)
     (hTarget : cap.target = .object objId)
     (hDecode : decodePageMapArgs decoded = .ok words)
     (hRoot : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some rootCPtr)
@@ -11420,7 +11420,7 @@ theorem dispatchWithCapChecked_vspaceMap_delegates
 
 /-- WS-SX SX77.1: the flush an address-space cache maintenance invocation
 performs, `none` for every other syscall. -/
-@[inline] def vspaceFlushOpOf? : SyscallId → Option Architecture.CacheFlushOp
+@[inline] def vspaceFlushOpOf? : OperationId → Option Architecture.CacheFlushOp
   | .vspaceCleanData => some .clean
   | .vspaceInvalidateData => some .invalidate
   | .vspaceCleanInvalidateData => some .cleanInvalidate
@@ -11429,7 +11429,7 @@ performs, `none` for every other syscall. -/
 
 /-- WS-SX SX77.1: the flush a frame cache maintenance invocation performs,
 `none` for every other syscall. -/
-@[inline] def pageFlushOpOf? : SyscallId → Option Architecture.CacheFlushOp
+@[inline] def pageFlushOpOf? : OperationId → Option Architecture.CacheFlushOp
   | .pageCleanData => some .clean
   | .pageInvalidateData => some .invalidate
   | .pageCleanInvalidateData => some .cleanInvalidate
@@ -11447,7 +11447,7 @@ theorem dispatchWithCapChecked_vspaceFlush_delegates
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (rootId : SeLe4n.ObjId) (op : Architecture.CacheFlushOp)
     (args : Architecture.SyscallArgDecode.CacheFlushArgs) (st : SystemState)
-    (hSyscall : vspaceFlushOpOf? decoded.syscallId = some op)
+    (hSyscall : vspaceFlushOpOf? decoded.operation = some op)
     (hTarget : cap.target = .object rootId)
     (hDecode : decodeCacheFlushArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -11466,7 +11466,7 @@ theorem dispatchWithCapChecked_pageFlush_delegates
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (frameId : SeLe4n.ObjId) (op : Architecture.CacheFlushOp)
     (args : Architecture.SyscallArgDecode.CacheFlushArgs) (st : SystemState)
-    (hSyscall : pageFlushOpOf? decoded.syscallId = some op)
+    (hSyscall : pageFlushOpOf? decoded.operation = some op)
     (hTarget : cap.target = .object frameId)
     (hDecode : decodeCacheFlushArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -11490,9 +11490,9 @@ theorem dispatchWithCapChecked_vspaceUnmap_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (slot : CSpaceAddr) (slotCap : Capability)
     (slotObj : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceUnmap)
+    (hSyscall : decoded.operation = .vspaceUnmap)
     (hTarget : cap.target = .object objId)
-    (hRes : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st =
+    (hRes : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st =
       .ok (slot, slotCap, slotObj)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       vspaceUnmapFrameCap executingCore slot st := by
@@ -11506,7 +11506,7 @@ extra capability 0. -/
 theorem dispatchWithCapChecked_untypedRetype_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (untypedId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .untypedRetype)
+    (hSyscall : decoded.operation = .untypedRetype)
     (hTarget : cap.target = .object untypedId) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       untypedRetypeFromCap tid executingCore decoded.capAddr
@@ -11532,7 +11532,7 @@ theorem dispatchWithCapChecked_vspaceMap_unauthorized
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (rootCPtr : SeLe4n.CPtr)
     (st : SystemState) (e : KernelError)
-    (hSyscall : decoded.syscallId = .vspaceMap)
+    (hSyscall : decoded.operation = .vspaceMap)
     (hTarget : cap.target = .object objId)
     (hDecode : decodePageMapArgs decoded = .ok words)
     (hRoot : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some rootCPtr)
@@ -11563,7 +11563,7 @@ address space is refused `.truncatedMessage`, as seL4 refuses a null
 theorem dispatchWithCapChecked_vspaceMap_no_root
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceMap)
+    (hSyscall : decoded.operation = .vspaceMap)
     (hTarget : cap.target = .object objId)
     (hDecode : decodePageMapArgs decoded = .ok words)
     (hRoot : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = none) :
@@ -11584,7 +11584,7 @@ theorem dispatchWithCapChecked_vspaceMap_requires_frame_cap
     (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (rootCPtr : SeLe4n.CPtr)
     (rootId : SeLe4n.ObjId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs)
     (st : SystemState) (e : KernelError)
-    (hSyscall : decoded.syscallId = .vspaceMap)
+    (hSyscall : decoded.operation = .vspaceMap)
     (hTarget : cap.target = .object objId)
     (hDecode : decodePageMapArgs decoded = .ok words)
     (hRoot : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some rootCPtr)
@@ -11605,7 +11605,7 @@ theorem dispatchWithCapChecked_vspaceMap_maps_frame_base
     (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (rootCPtr : SeLe4n.CPtr)
     (rootId : SeLe4n.ObjId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs)
     (st st' : SystemState)
-    (hSyscall : decoded.syscallId = .vspaceMap)
+    (hSyscall : decoded.operation = .vspaceMap)
     (hTarget : cap.target = .object objId)
     (hDecode : decodePageMapArgs decoded = .ok words)
     (hRoot : callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some rootCPtr)
@@ -11657,7 +11657,7 @@ on, threaded from the entry. -/
 theorem dispatchWithCapChecked_call_uses_crossCoreDispatch
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (epId : SeLe4n.ObjId)
-    (hSyscall : decoded.syscallId = .call)
+    (hSyscall : decoded.operation = .call)
     (hTarget : cap.target = .object epId) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
       fun st =>
@@ -11693,7 +11693,7 @@ closed on a dangling reply or an unlinked caller. -/
 theorem dispatchWithCapChecked_reply_populates_msg
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (rid : SeLe4n.ReplyId)
-    (hSyscall : decoded.syscallId = .reply)
+    (hSyscall : decoded.operation = .reply)
     (hTarget : cap.target = .replyCap rid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
       fun st =>
@@ -11720,7 +11720,7 @@ theorem dispatchWithCapChecked_reply_populates_msg
 -- WS-RA RA.B.8 — the arms and the return-shape classification cannot disagree
 -- ============================================================================
 --
--- `syscallReturnShape` (RA.A.2) classifies the frame each syscall returns and
+-- `operationReturnShape` (RA.A.2) classifies the frame each syscall returns and
 -- the boundary composes frames by it (`frameForShape`).  The `.unit` half is
 -- **structural**: the boundary CONSTRUCTS unit frames (`frameForShape_unit`),
 -- never reading the staged registers, so no arm can leak stale content
@@ -11731,7 +11731,7 @@ theorem dispatchWithCapChecked_reply_populates_msg
 -- needs per-arm proof is the VALUE half: each value-shaped syscall's success
 -- path stages exactly the value its shape declares, so the boundary's
 -- pass-through read is of fresh data, never the caller's staged arguments.
--- `syscallReturnShape_value_returning` pins the value surface at exactly
+-- `operationReturnShape_value_returning` pins the value surface at exactly
 -- {.receive, .call, .notificationWait, .replyRecv, .auditRead,
 -- .auditDrain}; the six theorems below cover it (`.call` through the reply
 -- arm, per §3.5: a call never returns at its own boundary).  WS-SM SM9.A.10
@@ -11768,13 +11768,13 @@ theorem dispatchArm_notificationWait_matches_returnShape
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (notifId : SeLe4n.ObjId) (st st1 : SystemState)
     (badge : SeLe4n.Badge) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .notificationWait)
+    (hSyscall : decoded.operation = .notificationWait)
     (hTarget : cap.target = .object notifId)
     (hDispatch : notificationWaitCrossCoreDispatchChecked ctx notifId tid executingCore st
         = (st1, .ok (some badge)))
     (hTcb : st1.getTcb? tid = some tcb)
     (hObjInv : st1.objects.invExt) :
-    Architecture.syscallReturnShape .notificationWait = .badge ∧
+    Architecture.operationReturnShape .notificationWait = .badge ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
         = Architecture.badgeReturnFrame st1 tid badge := by
@@ -11801,17 +11801,17 @@ theorem dispatchArm_auditRead_matches_returnShape
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st st' : SystemState) (w : Nat) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .auditRead)
+    (hSyscall : decoded.operation = .auditRead)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
     (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op)
-    (hRead : auditReadFromCore (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+    (hRead : auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
       executingCore op st = .ok (w, st'))
     (hTcb : st'.getTcb? tid = some tcb)
     (hCall : tcb.trappedCall = true)
     (hObjInv : st'.objects.invExt) :
-    Architecture.syscallReturnShape .auditRead = .word ∧
+    Architecture.operationReturnShape .auditRead = .word ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
         = { Architecture.readReturnFrame st' tid with x0 := w.toUInt64, x1 := 0 } := by
@@ -11831,17 +11831,17 @@ theorem dispatchArm_auditDrain_matches_returnShape
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditDrainArgs)
     (st st' : SystemState) (n : Nat) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditDrain)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
-    (hDrain : auditDrainVisiblePrefix (liftLegacyContext ctx)
+    (hDrain : auditDrainVisiblePrefix (liftLabelingContext ctx)
       (validatedAuditMonitorClearance ctx)
       executingCore args.count st = .ok (n, st'))
     (hTcb : st'.getTcb? tid = some tcb)
     (hCall : tcb.trappedCall = true)
     (hObjInv : st'.objects.invExt) :
-    Architecture.syscallReturnShape .auditDrain = .word ∧
+    Architecture.operationReturnShape .auditDrain = .word ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
         = { Architecture.readReturnFrame st' tid with x0 := n.toUInt64, x1 := 0 } := by
@@ -11868,7 +11868,7 @@ theorem dispatchArm_receive_matches_returnShape
     -- WS-SX SX4: `st` is the state the receive runs on, its busy reply's holder
     -- cancelled (`cancelRecvBusyReply`) from the state `st0` the arm is handed.
     (hCancel : cancelRecvBusyReply ctx tid gate decoded st0 = st)
-    (hSyscall : decoded.syscallId = .receive)
+    (hSyscall : decoded.operation = .receive)
     (hTarget : cap.target = .object epId)
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
     (hReply : resolveRecvReplyId gate decoded st = .ok replyIdOpt)
@@ -11880,7 +11880,7 @@ theorem dispatchArm_receive_matches_returnShape
     -- hypothesis names that transition and the staged `extraCaps` is the
     -- transfer summary's installed count rather than a hardcoded zero.
     -- WS-SX SX8.2: the receive runs on the state seL4's return leaves.
-    (hDispatch : endpointReceiveDualWithCapsOnCore epId tid replyIdOpt executingCore
+    (hDispatch : endpointReceiveWithCapsOnCore epId tid replyIdOpt executingCore
         (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
         = (st', .ok (next, summary, sgi)))
     -- WS-OD OD3.6: the arm's `maybeDonateSchedContext` step runs between the
@@ -11894,7 +11894,7 @@ theorem dispatchArm_receive_matches_returnShape
     (hReady : tcb.ipcState = .ready)
     (hMsg : tcb.pendingMessage = some msg)
     (hObjInv : stDon.objects.invExt) :
-    Architecture.syscallReturnShape .receive = .message ∧
+    Architecture.operationReturnShape .receive = .message ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st0 = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
         = (Architecture.returnFrameOfMessage msg summary.capInfo
@@ -11920,7 +11920,7 @@ theorem dispatchArm_replyRecv_matches_returnShape
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool)
     (st stB : SystemState) (msg : IpcMessage) (tcb : TCB) (summary : CapTransferSummary)
-    (hSyscall : decoded.syscallId = .replyRecv)
+    (hSyscall : decoded.operation = .replyRecv)
     (hTarget : cap.target = .object epId)
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
     (hXc : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps = none)
@@ -11936,7 +11936,7 @@ theorem dispatchArm_replyRecv_matches_returnShape
     (hReady : tcb.ipcState = .ready)
     (hMsg : tcb.pendingMessage = some msg)
     (hObjInv : stB.objects.invExt) :
-    Architecture.syscallReturnShape .replyRecv = .message ∧
+    Architecture.operationReturnShape .replyRecv = .message ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid
         = (Architecture.returnFrameOfMessage msg summary.capInfo
@@ -12019,7 +12019,7 @@ theorem dispatchArm_replyRecv_signal_matches_returnShape
     (cap : Capability) (epId : SeLe4n.ObjId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool) (st st1 st2 : SystemState) (badge : SeLe4n.Badge) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .replyRecv)
+    (hSyscall : decoded.operation = .replyRecv)
     (hTarget : cap.target = .object epId)
     (hFlow : endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
     (hXc : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps = none)
@@ -12041,7 +12041,7 @@ theorem dispatchArm_replyRecv_signal_matches_returnShape
         executingCore st1 = (st2, .ok (some badge)))
     (hTcb : st2.getTcb? tid = some tcb)
     (hObjInv : st2.objects.invExt) :
-    Architecture.syscallReturnShape .replyRecv = .message ∧
+    Architecture.operationReturnShape .replyRecv = .message ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost tid = Architecture.badgeReturnFrame st2 tid badge := by
   refine ⟨rfl, maybeDonateSchedContext
@@ -12085,7 +12085,7 @@ theorem dispatchArm_call_frame_delivered_by_reply
     (callerTid : SeLe4n.ThreadId) (st st1 : SystemState)
     (sgi : Option (Concurrency.CoreId × Concurrency.SgiKind))
     (msg : IpcMessage) (tcb : TCB)
-    (hSyscall : decoded.syscallId = .reply)
+    (hSyscall : decoded.operation = .reply)
     (hTarget : cap.target = .replyCap rid)
     (hReply : st.getReply? rid = some reply)
     (hCaller : reply.caller = some callerTid)
@@ -12101,7 +12101,7 @@ theorem dispatchArm_call_frame_delivered_by_reply
     (hReady : tcb.ipcState = .ready)
     (hMsg : tcb.pendingMessage = some msg)
     (hObjInv : stX.objects.invExt) :
-    Architecture.syscallReturnShape .call = .message ∧
+    Architecture.operationReturnShape .call = .message ∧
     ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
       Architecture.readReturnFrame stPost callerTid
         = (Architecture.returnFrameOfMessage msg summary.capInfo
@@ -12234,7 +12234,7 @@ Proved by showing that two `SyscallDecodeResult` values with the same
 `msgRegs` field and the same message length produce identical decode results
 for all 6 structures — confirming that decode depends only on `msgRegs` and
 the length its truncation check reads (`requireMessageLength`), not on
-`capAddr`, the rest of `msgInfo`, or `syscallId`. -/
+`capAddr`, the rest of `msgInfo`, or `operation`. -/
 theorem dispatchWithCapChecked_layer2_decode_pure
     (d₁ d₂ : SyscallDecodeResult) (hRegs : d₁.msgRegs = d₂.msgRegs)
     (hLen : d₁.msgInfo.length = d₂.msgInfo.length) :
@@ -12261,7 +12261,7 @@ theorem dispatchWithCapChecked_layer2_decode_pure
     - Input: `hArmProj` — a per-arm preservation witness parameterised by the
       kernel operation that `dispatchCapabilityOnly` returns. The caller
       supplies one such witness, obtained by case-analysis on
-      `decoded.syscallId` plus `cap.target`, and discharges it using
+      `decoded.operation` plus `cap.target`, and discharges it using
       existing per-op `_preserves_projection` theorems in
       `InformationFlow/Invariant/Operations.lean` or
       `storeObject_preserves_projection` at a non-observable cap target.
@@ -12404,7 +12404,7 @@ theorem dispatchSyscallChecked_applies_taint_plan
     (st st' : SystemState)
     (h : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
     (∃ stPost, st' = applySyscallTaint (syscallTaintPlan st tid decoded) st stPost) ∨
-      (decoded.syscallId = .replyRecv ∧
+      (decoded.operation = .replyRecv ∧
         ∃ gate rid prevCaller replyBadge replyGrant e stPost,
           replyRecvAnsweringReply? ctx gate decoded tid st =
             some (rid, prevCaller, replyBadge, replyGrant) ∧
@@ -12416,7 +12416,7 @@ theorem dispatchSyscallChecked_applies_taint_plan
   split at h
   · exact absurd h (by simp)
   -- WS-ZA ZA4.3: a yield's plan is inert, so the step leaves its state as is.
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · exact .inl ⟨st', by rw [syscallTaintPlan_yield st tid decoded hY, applySyscallTaint_inert]⟩
   rw [ite_eq_right hY] at h
   split at h
@@ -12427,7 +12427,7 @@ theorem dispatchSyscallChecked_applies_taint_plan
         ⟨_, by simpa using h.symm⟩
       rw [hSt]
       unfold checkedArmTaint
-      by_cases hRR : decoded.syscallId = .replyRecv
+      by_cases hRR : decoded.operation = .replyRecv
       · rw [ite_eq_left hRR]
         split
         · next rid prevCaller replyBadge replyGrant hA =>
@@ -12489,7 +12489,7 @@ theorems:
 - 14 capability-only arms (via `dispatchCapabilityOnly`):
   `storeObject_preserves_projection` + operation-specific frame lemmas
 - 11 explicit arms (via `dispatchWithCapChecked` match):
-  `endpointSendDual_preserves_projection`, `endpointCall_preserves_projection`,
+  `endpointSend_preserves_projection`, `endpointCall_preserves_projection`,
   `applyCallDonation_preserves_projection`,
   etc.
 
@@ -12502,12 +12502,12 @@ theorem dispatchSyscallChecked_preserves_projection
     (st st' : SystemState)
     (_hTidHigh : threadObservable ctx observer tid = false)
     (hInnerProj : ∀ (gate : SyscallGate) (s : SystemState) (cap : Capability),
-        ((decoded.syscallId ≠ .replyRecv ∨
+        ((decoded.operation ≠ .replyRecv ∨
           replyRecvAnsweringReply? ctx gate decoded tid st = none) → s = st) →
         syscallResolveCap gate s = .ok (cap, s) →
         ∀ stOut, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stOut) →
         projectState ctx observer stOut = projectState ctx observer st)
-    (hYieldProj : decoded.syscallId = .yield →
+    (hYieldProj : decoded.operation = .yield →
         ∀ stOut, dispatchYield executingCore st = .ok ((), stOut) →
         projectState ctx observer stOut = projectState ctx observer st)
     (hStep : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
@@ -12517,7 +12517,7 @@ theorem dispatchSyscallChecked_preserves_projection
   split at hStep
   · exact absurd hStep (by simp)
   -- WS-ZA ZA4.3: the capability-free yield, carried by its own hypothesis.
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · rw [ite_eq_left hY] at hStep; exact hYieldProj hY st' hStep
   rw [ite_eq_right hY] at hStep
   -- Layer 1: TCB lookup (read-only)
@@ -12562,7 +12562,7 @@ theorem dispatchSyscallChecked_preserves_projection
 -- and this file, so a wrong entry does not compile.  The cross-core arms had no
 -- such tie, and every one of the three drifts happened there.
 --
--- These supply it.  `syscallDelegates` below turns each into a proposition
+-- These supply it.  `operationDelegates` below turns each into a proposition
 -- *indexed by the syscall*, and `crossCoreLiveArmEvidence`
 -- (NonInterferenceCrossCore §7) carries a proof of it — so "X is the live arm
 -- for syscall S" is a claim the type checker enforces.  A proof cannot be
@@ -12584,11 +12584,11 @@ theorem dispatchWithCapChecked_declassify_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
     (targetId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .declassify)
+    (hSyscall : decoded.operation = .declassify)
     (hTarget : cap.target = .auditTrail code)
     (hRes : resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy
+      declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
         executingCore targetId st := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   rw [hSyscall]
@@ -12603,7 +12603,7 @@ theorem dispatchWithCapChecked_declassify_default_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
     (targetId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .declassify)
+    (hSyscall : decoded.operation = .declassify)
     (hTarget : cap.target = .auditTrail code)
     (hRes : resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId))
     (hDefault : ctx.declassificationPolicy.canDeclassify = fun _ _ => false) :
@@ -12645,11 +12645,11 @@ theorem dispatchWithCapChecked_declassifySignal_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
     (notifId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .declassifySignal)
+    (hSyscall : decoded.operation = .declassifySignal)
     (hTarget : cap.target = .auditTrail code)
     (hRes : resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext ctx)
+      (match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
               ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
        | (st', .ok _) =>
            .ok ((), st')
@@ -12663,8 +12663,8 @@ theorem dispatchWithCapChecked_declassifySignal_delegates
 theorem dispatchWithCapChecked_notificationSignal_badge_of_cap (ctx : LabelingContext)
     (decoded decoded' : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (h : decoded.syscallId = .notificationSignal)
-    (h' : decoded'.syscallId = .notificationSignal) :
+    (h : decoded.operation = .notificationSignal)
+    (h' : decoded'.operation = .notificationSignal) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
       dispatchWithCapChecked ctx decoded' tid executingCore gate cap := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
@@ -12677,8 +12677,8 @@ extra capabilities are the same arm, and neither can forge a badge. -/
 theorem dispatchWithCapChecked_declassifySignal_badge_of_cap (ctx : LabelingContext)
     (decoded decoded' : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (h : decoded.syscallId = .declassifySignal)
-    (h' : decoded'.syscallId = .declassifySignal)
+    (h : decoded.operation = .declassifySignal)
+    (h' : decoded'.operation = .declassifySignal)
     (hXc : decoded.msgInfo.extraCaps = decoded'.msgInfo.extraCaps) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
       dispatchWithCapChecked ctx decoded' tid executingCore gate cap := by
@@ -12706,7 +12706,7 @@ theorem dispatchWithCapChecked_declassifySignal_default_no_downgrade
     (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
     (notifId : SeLe4n.ObjId)
     (st st' : SystemState)
-    (hSyscall : decoded.syscallId = .declassifySignal)
+    (hSyscall : decoded.operation = .declassifySignal)
     (hTarget : cap.target = .auditTrail code)
     (hRes : resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId))
     (hDefault : ctx.declassificationPolicy.canDeclassify = fun _ _ => false)
@@ -12715,7 +12715,7 @@ theorem dispatchWithCapChecked_declassifySignal_default_no_downgrade
   rw [dispatchWithCapChecked_declassifySignal_delegates ctx decoded tid executingCore gate cap code
     ntfnCap notifId st hSyscall hTarget hRes] at hStep
   unfold notificationSignalDeclassifiedCrossCoreDispatch at hStep
-  obtain ⟨pair, hPair⟩ : ∃ p, notificationSignalDeclassifiedOnCore (liftLegacyContext ctx)
+  obtain ⟨pair, hPair⟩ : ∃ p, notificationSignalDeclassifiedOnCore (liftLabelingContext ctx)
       ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st = p :=
     ⟨_, rfl⟩
   rw [hPair] at hStep
@@ -12725,7 +12725,7 @@ theorem dispatchWithCapChecked_declassifySignal_default_no_downgrade
   | ok sgi =>
     simp only at hStep
     -- The transition's own trail statement: the arm runs nothing after it.
-    have hTrail := declassifiedSignal_default_policy_never_downgrades (liftLegacyContext ctx)
+    have hTrail := declassifiedSignal_default_policy_never_downgrades (liftLabelingContext ctx)
       ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st stT
       sgi hDefault hPair
     simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
@@ -12750,13 +12750,13 @@ theorem dispatchWithCapChecked_auditRead_delegates
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead)
+    (hSyscall : decoded.operation = .auditRead)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
     (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match auditReadFromCore (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+      (match auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
           executingCore op st with
        | .error e => .error e
        | .ok (w, st') =>
@@ -12771,12 +12771,12 @@ theorem dispatchWithCapChecked_auditDrain_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditDrain)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match auditDrainVisiblePrefix (liftLegacyContext ctx)
+      (match auditDrainVisiblePrefix (liftLabelingContext ctx)
           (validatedAuditMonitorClearance ctx)
           executingCore args.count st with
        | .error e => .error e
@@ -12797,7 +12797,7 @@ reader would be reachable by any thread holding any readable capability. -/
 theorem dispatchWithCapChecked_audit_rejects_non_audit_capability
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (oid : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     (hTarget : cap.target = .object oid) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error (.invalidCapability 0) := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
@@ -12811,7 +12811,7 @@ resolve-only lookup. -/
 theorem dispatchWithCapChecked_audit_insufficient_right_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = false) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
@@ -12821,7 +12821,7 @@ theorem dispatchWithCapChecked_audit_insufficient_right_denied
 
 /-- **The type check precedes every right, at the dispatch the syscall takes**:
 a resolvable capability that is not of the syscall's type
-(`syscallTargetAccepted`) is refused `.invalidCapability` **whatever rights it
+(`operationTargetAccepted`) is refused `.invalidCapability` **whatever rights it
 carries**, as seL4's `decodeInvocation` dispatches on the capability's type
 before any decoder checks a right.  There is no `hasRight` hypothesis, which is
 the theorem's point. -/
@@ -12829,24 +12829,24 @@ theorem dispatchSyscallChecked_type_before_rights
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (tcb : TCB) (ref : SlotRef) (cap : Capability) (st : SystemState)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hTcb : st.getTcb? tid = some tcb)
     (hResolve : lookupSlot tcb decoded.capAddr st = .ok ref)
     (hLookup : SystemState.lookupSlotCap st ref = some cap)
-    (hNA : decoded.syscallId ≠ .replyRecv ∨
+    (hNA : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId }
+          requiredRight := operationRequiredRight decoded.operation }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
-    (hType : syscallTargetAccepted decoded.syscallId st cap = false) :
+    (hType : operationTargetAccepted decoded.operation st cap = false) :
     dispatchSyscallChecked ctx decoded tid executingCore st = .error (.invalidCapability 0) := by
   simp only [dispatchSyscallChecked, hCur, ne_eq, not_true_eq_false, ↓reduceIte, hNotYield,
     SystemState.getObject?,
     (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb]
   rw [dispatchSyscallArmChecked_of_notAnswering hNA]
-  simp only [syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf]
+  simp only [operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf]
   by_cases hRes : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true <;>
     simp [hRes, hType]
 
@@ -12861,7 +12861,7 @@ theorem dispatchSyscallChecked_extraCaps_before_type
     (executingCore : Concurrency.CoreId)
     (tcb : TCB) (ref : SlotRef) (cap : Capability) (st : SystemState)
     (a : SeLe4n.CPtr) (f : LookupFault)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hTcb : st.getTcb? tid = some tcb)
     (hResolve : lookupSlot tcb decoded.capAddr st = .ok ref)
@@ -12871,10 +12871,10 @@ theorem dispatchSyscallChecked_extraCaps_before_type
     dispatchSyscallChecked ctx decoded tid executingCore st = .error (.failedLookup false f) := by
   -- A receive looks no extra capability up, so an extra capability's
   -- failure names a syscall other than `.replyRecv`.
-  have hNA : decoded.syscallId ≠ .replyRecv ∨
+  have hNA : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId }
+          requiredRight := operationRequiredRight decoded.operation }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
     unfold decodedExtraCapsFault? at hXf
@@ -12884,7 +12884,7 @@ theorem dispatchSyscallChecked_extraCaps_before_type
     SystemState.getObject?,
     (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb]
   rw [dispatchSyscallArmChecked_of_notAnswering hNA]
-  simp only [syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf,
+  simp only [operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf,
     hNotReserved, Bool.false_eq_true, ↓reduceIte]
 
 /-- **An empty slot is refused after the extra capabilities' lookup** (seL4's
@@ -12897,7 +12897,7 @@ theorem dispatchSyscallChecked_extraCaps_before_null
     (executingCore : Concurrency.CoreId)
     (tcb : TCB) (ref : SlotRef) (st : SystemState)
     (a : SeLe4n.CPtr) (f : LookupFault)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hTcb : st.getTcb? tid = some tcb)
     (hResolve : lookupSlot tcb decoded.capAddr st = .ok ref)
@@ -12906,10 +12906,10 @@ theorem dispatchSyscallChecked_extraCaps_before_null
     dispatchSyscallChecked ctx decoded tid executingCore st = .error (.failedLookup false f) := by
   -- A receive looks no extra capability up, so an extra capability's
   -- failure names a syscall other than `.replyRecv`.
-  have hNA : decoded.syscallId ≠ .replyRecv ∨
+  have hNA : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId }
+          requiredRight := operationRequiredRight decoded.operation }
         decoded tid st = none := by
     refine Or.inl fun hSid => ?_
     unfold decodedExtraCapsFault? at hXf
@@ -12919,38 +12919,38 @@ theorem dispatchSyscallChecked_extraCaps_before_null
     SystemState.getObject?,
     (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb]
   rw [dispatchSyscallArmChecked_of_notAnswering hNA]
-  simp only [syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf,
+  simp only [operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf,
     syscallResolveRefusal]
 
 /-- **The right is checked after the type**: a capability of the syscall's
 type without the syscall's right is refused with the syscall's missing-right
-answer (`syscallMissingRightError`) before the arm runs.  Together with
+answer (`operationMissingRightError`) before the arm runs.  Together with
 `dispatchSyscallChecked_type_before_rights` this pins the composed order. -/
 theorem dispatchSyscallChecked_right_after_type
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (tcb : TCB) (ref : SlotRef) (cap : Capability) (st : SystemState)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hTcb : st.getTcb? tid = some tcb)
     (hResolve : lookupSlot tcb decoded.capAddr st = .ok ref)
     (hLookup : SystemState.lookupSlotCap st ref = some cap)
     (hNotReserved : SeLe4n.Kernel.capTargetsReservedKernelObject cap = false)
-    (hNA : decoded.syscallId ≠ .replyRecv ∨
+    (hNA : decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId }
+          requiredRight := operationRequiredRight decoded.operation }
         decoded tid st = none)
     (hXf : decodedExtraCapsFault? st tid decoded = none)
-    (hType : syscallTargetAccepted decoded.syscallId st cap = true)
-    (hRight : cap.admitsRight (syscallRequiredRight decoded.syscallId) = false) :
+    (hType : operationTargetAccepted decoded.operation st cap = true)
+    (hRight : cap.admitsRight (operationRequiredRight decoded.operation) = false) :
     dispatchSyscallChecked ctx decoded tid executingCore st =
-      .error (syscallMissingRightError decoded.syscallId) := by
+      .error (operationMissingRightError decoded.operation) := by
   simp only [dispatchSyscallChecked, hCur, ne_eq, not_true_eq_false, ↓reduceIte, hNotYield,
     SystemState.getObject?,
     (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb]
   rw [dispatchSyscallArmChecked_of_notAnswering hNA]
-  simp only [syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf]
+  simp only [operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hResolve, hLookup, hXf]
   simp [hNotReserved, hType, hRight]
 
 -- ============================================================================
@@ -12966,29 +12966,29 @@ theorem dispatchSyscallChecked_right_after_type
 -- `dispatchSyscallChecked`, and nothing covered it.  These are the analogues,
 -- parameterized over the executing core rather than the boot core.
 --
--- Every arm runs behind one gate, `syscallInvokeTyped`: the type, then the
+-- Every arm runs behind one gate, `operationInvokeTyped`: the type, then the
 -- right, then the arm.
 -- ============================================================================
 
 /-- **WS-RR RR7.3**: if the **flow-checked** dispatch succeeds, the caller held a
 capability with the required access right for the invoked syscall.
 
-Stated through the typed gate every arm runs behind (`syscallInvokeTyped_requires_right`). -/
+Stated through the typed gate every arm runs behind (`operationInvokeTyped_requires_right`). -/
 theorem dispatchSyscallChecked_requires_right
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (st : SystemState) (st' : SystemState)
-    (hCap : decoded.syscallId ≠ .yield)
+    (hCap : decoded.operation ≠ .yield)
     (hOk : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
     ∃ tcb, st.getTcb? tid = some tcb ∧
         ∃ s cap ref,
-          ((decoded.syscallId ≠ .replyRecv ∨
+          ((decoded.operation ≠ .replyRecv ∨
             replyRecvAnsweringReply? ctx
               { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-                requiredRight := syscallRequiredRight decoded.syscallId }
+                requiredRight := operationRequiredRight decoded.operation }
               decoded tid st = none) → s = st) ∧
           lookupSlot tcb decoded.capAddr s = .ok ref ∧
           SystemState.lookupSlotCap s ref = some cap ∧
-          cap.admitsRight (syscallRequiredRight decoded.syscallId) = true := by
+          cap.admitsRight (operationRequiredRight decoded.operation) = true := by
   simp only [dispatchSyscallChecked, SystemState.getObject?] at hOk
   -- The caller/core guard: a mismatched pair is refused before any lookup.
   split at hOk
@@ -13039,17 +13039,17 @@ theorem syscallEntryChecked_implies_capability_held
       SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
         (threadOperationCode st tid layout regs)
         st tid layout regs regCount = .ok decoded ∧
-      (decoded.syscallId ≠ .yield →
+      (decoded.operation ≠ .yield →
       ∃ tcb, st.getTcb? tid = some tcb ∧
           ∃ s cap ref,
-            ((decoded.syscallId ≠ .replyRecv ∨
+            ((decoded.operation ≠ .replyRecv ∨
               replyRecvAnsweringReply? ctx
                 { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-                  requiredRight := syscallRequiredRight decoded.syscallId }
+                  requiredRight := operationRequiredRight decoded.operation }
                 decoded tid st = none) → s = st) ∧
             lookupSlot tcb decoded.capAddr s = .ok ref ∧
             SystemState.lookupSlotCap s ref = some cap ∧
-            cap.admitsRight (syscallRequiredRight decoded.syscallId) = true) := by
+            cap.admitsRight (operationRequiredRight decoded.operation) = true) := by
   unfold syscallEntryChecked at hOk
   split at hOk
   · simp at hOk
@@ -13083,7 +13083,7 @@ theorem dispatchWithCapChecked_auditDrain_default_denied
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditDrain)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
@@ -13092,7 +13092,7 @@ theorem dispatchWithCapChecked_auditDrain_default_denied
   rw [dispatchWithCapChecked_auditDrain_delegates ctx decoded tid executingCore gate cap args st
     hSyscall hTarget hRight hArgs,
     validatedAuditMonitorClearance_none ctx hDefault,
-    auditDrain_unconfigured_denied (liftLegacyContext ctx) executingCore
+    auditDrain_unconfigured_denied (liftLabelingContext ctx) executingCore
       args.count st]
 
 /-- **WS-SM SM9.A.10 (PR #870 round 2)**: an unconfigured deployment cannot
@@ -13107,7 +13107,7 @@ theorem dispatchWithCapChecked_auditRead_default_denied
     (gate : SyscallGate) (cap : Capability)
     (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead)
+    (hSyscall : decoded.operation = .auditRead)
     {code : UInt64} (hTarget : cap.target = .auditTrail code)
     (hRight : cap.admitsRight gate.requiredRight = true)
     (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
@@ -13117,7 +13117,7 @@ theorem dispatchWithCapChecked_auditRead_default_denied
   rw [dispatchWithCapChecked_auditRead_delegates ctx decoded tid executingCore gate cap args op st
     hSyscall hTarget hRight hArgs hOp,
     validatedAuditMonitorClearance_none ctx hDefault,
-    auditRead_unconfigured_denied (liftLegacyContext ctx) executingCore
+    auditRead_unconfigured_denied (liftLabelingContext ctx) executingCore
       op st]
 
 /-- **WS-SM SM9.A.9 (PR #870 round 2, the universal half of the acceptance
@@ -13132,7 +13132,7 @@ over the capability. -/
 theorem unconfiguredDeployment_audit_never_succeeds
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st st' : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     (hNoMonitor : ctx.auditMonitorClearance = none) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st ≠ .ok ((), st') := by
   intro hOk
@@ -13189,7 +13189,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (oid : SeLe4n.ObjId) (c : Concurrency.CoreId) (count : Nat)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     (hNoMonitor : ctx.auditMonitorClearance = none) :
     (∀ (anyCap : Capability) (st' : SystemState),
       dispatchWithCapChecked ctx decoded tid executingCore gate anyCap st ≠ .ok ((), st')) ∧
@@ -13199,7 +13199,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
         (badge : Option SeLe4n.Badge) (child : Capability) (code : UInt64),
       mintDerivedCap parent rights kind badge = .ok child → child.target = .auditTrail code →
         parent.val.target = .auditTrail code) ∧
-    auditDrainVisiblePrefix (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+    auditDrainVisiblePrefix (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
         c count st =
       .error .illegalAuthority ∧
     Capability.auditTrailRead.hasRight .write = false := by
@@ -13212,7 +13212,7 @@ theorem unconfiguredDeployment_has_no_audit_reader
       mintDerivedCap_no_audit_forgery parent rights kind badge child hMint hChild,
     ?_, Capability.auditTrailRead_cannot_drain.2⟩
   rw [validatedAuditMonitorClearance_none ctx hNoMonitor]
-  exact auditDrain_unconfigured_denied (liftLegacyContext ctx) c count st
+  exact auditDrain_unconfigured_denied (liftLabelingContext ctx) c count st
 
 /-- **The live `.tcbSuspend` arm routes to `suspendThreadOnCore`.**  Capability-only,
 and `dispatchWithCapChecked` consults `dispatchCapabilityOnly` first. -/
@@ -13220,7 +13220,7 @@ theorem dispatchWithCapChecked_tcbSuspend_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSuspend)
+    (hSyscall : decoded.operation = .tcbSuspend)
     (hTarget : cap.target = .object objId)
     (hDecode : ∃ a, Architecture.SyscallArgDecode.decodeSuspendArgs decoded = .ok a)
     (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
@@ -13241,7 +13241,7 @@ theorem dispatchWithCapChecked_tcbSetSpace_delegates
     (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.SetSpaceArgs) (vtid : SeLe4n.ValidThreadId)
     (cnSrc vrSrc fhSrc : CSpaceAddr) (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSetSpace)
+    (hSyscall : decoded.operation = .tcbSetSpace)
     (hTarget : cap.target = .object objId)
     (hDecode : Architecture.SyscallArgDecode.decodeSetSpaceArgs decoded = .ok args)
     (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid)
@@ -13260,7 +13260,7 @@ theorem dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
     (thSrc : CSpaceAddr) (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSetTimeoutEndpoint)
+    (hSyscall : decoded.operation = .tcbSetTimeoutEndpoint)
     (hTarget : cap.target = .object objId)
     (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid)
     (hResolve : resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc) :
@@ -13277,7 +13277,7 @@ theorem dispatchWithCapChecked_tcbSetIPCBuffer_delegates
     (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
     (args : Architecture.SyscallArgDecode.SetIPCBufferArgs) (vtid : SeLe4n.ValidThreadId)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSetIPCBuffer)
+    (hSyscall : decoded.operation = .tcbSetIPCBuffer)
     (hTarget : cap.target = .object objId)
     (hDecode : Architecture.SyscallArgDecode.decodeSetIPCBufferArgs decoded = .ok args)
     (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
@@ -13299,7 +13299,7 @@ theorem dispatchWithCapChecked_tcbResume_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbResume)
+    (hSyscall : decoded.operation = .tcbResume)
     (hTarget : cap.target = .object objId)
     (hDecode : ∃ a, Architecture.SyscallArgDecode.decodeResumeArgs decoded = .ok a)
     (hValid : validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid) :
@@ -13310,7 +13310,7 @@ theorem dispatchWithCapChecked_tcbResume_delegates
   obtain ⟨a, hD⟩ := hDecode
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget, hD, hValid]
 
-/-- **The live `.receive` arm routes to `endpointReceiveDualOnCore`.**
+/-- **The live `.receive` arm routes to `endpointReceiveOnCore`.**
 
 Round 8 of the PR #861 review classified this transition a below-API "leg" of
 `endpointReplyRecvOnCore`.  It is that — and it is also what the checked `.receive` arm
@@ -13324,7 +13324,7 @@ theorem dispatchWithCapChecked_receive_delegates
     -- WS-SX SX4: `st` is the state the receive runs on, its busy reply's holder
     -- cancelled from the state `st0` the arm is handed.
     (hCancel : cancelRecvBusyReply ctx tid gate decoded st0 = st)
-    (hSyscall : decoded.syscallId = .receive)
+    (hSyscall : decoded.operation = .receive)
     (hTarget : cap.target = .object epId)
     -- The arm's gate: the two-way label check AND the endpoint override.
     (hFlow : twoWayLabelGate (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true)
@@ -13346,7 +13346,7 @@ theorem dispatchWithCapChecked_receive_delegates
       -- every step of it.
       -- WS-SX SX8.2: seL4-MCS's `maybeReturnSchedContext` first, on a blocking
       -- receive with a bound notification.
-      (match endpointReceiveDualWithCapsOnCore epId tid replyIdOpt executingCore
+      (match endpointReceiveWithCapsOnCore epId tid replyIdOpt executingCore
           (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
           with
        | (st', .ok (dequeued, summary, _)) =>
@@ -13372,11 +13372,11 @@ theorem dispatchWithCapChecked_receive_delegates
 /-- **The live checked `.send` arm routes to `endpointSendCrossCoreDispatchChecked`.**
 The checked mirror of `dispatchWithCap_send_delegates`; the gate is inside the
 cross-core operation (the `sender → endpoint` flow check), exactly as
-`endpointSendDualChecked` carried it before the reroute. -/
+`endpointSendChecked` carried it before the reroute. -/
 theorem dispatchWithCapChecked_send_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (epId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.syscallId = .send)
+    (hSyscall : decoded.operation = .send)
     (hTarget : cap.target = .object epId) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
       -- WS-SX SX7.2: `NBSend` with no receiver waiting drops the message.
@@ -13406,7 +13406,7 @@ theorem dispatchWithCapChecked_tcbSetPriority_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (args : Architecture.SyscallArgDecode.SetPriorityArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSetPriority)
+    (hSyscall : decoded.operation = .tcbSetPriority)
     (hTarget : cap.target = .object objId)
     (hDecode : decodeSetPriorityArgs decoded = .ok args)
     (hCaller : resolvePriorityAuthority st tid
@@ -13433,7 +13433,7 @@ theorem dispatchWithCapChecked_schedContextUnbind_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId)
     (st : SystemState)
-    (hSyscall : decoded.syscallId = .schedContextUnbind)
+    (hSyscall : decoded.operation = .schedContextUnbind)
     (hTarget : cap.target = .object scId)
     (hDecode : ∃ a, decodeSchedContextUnbindArgs decoded = .ok a)
     (hValid : validateObjIdArg scId = .ok vScId) :
@@ -13451,7 +13451,7 @@ theorem dispatchWithCapChecked_tcbSetMCPriority_delegates
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (objId : SeLe4n.ObjId) (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
     (args : Architecture.SyscallArgDecode.SetMCPriorityArgs) (st : SystemState)
-    (hSyscall : decoded.syscallId = .tcbSetMCPriority)
+    (hSyscall : decoded.operation = .tcbSetMCPriority)
     (hTarget : cap.target = .object objId)
     (hDecode : decodeSetMCPriorityArgs decoded = .ok args)
     (hCaller : resolvePriorityAuthority st tid
@@ -13474,16 +13474,16 @@ It was the same defect the mechanism existed to prevent, one level up: a claim
 ("this theorem backs this arm") held by prose rather than by a type.
 
 Here the obligation is a `Prop` computed *from the syscall*, so a proof of it
-cannot be borrowed from another arm — `syscallDelegates .receive` and
-`syscallDelegates .tcbSuspend` are different propositions.  Arms with no
+cannot be borrowed from another arm — `operationDelegates .receive` and
+`operationDelegates .tcbSuspend` are different propositions.  Arms with no
 delegation theorem yet map to `False`, which is deliberate: evidence for them
 cannot be fabricated, so the inventory's backed/unbacked split is enforced by
 the type checker rather than by a `Bool` someone can flip. -/
-def syscallDelegates : SyscallId → Prop
+def operationDelegates : OperationId → Prop
   | .send =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (epId : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .send →
+        decoded.operation = .send →
         cap.target = .object epId →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           -- WS-SX SX7.2: `NBSend` with no receiver waiting drops the message.
@@ -13503,7 +13503,7 @@ def syscallDelegates : SyscallId → Prop
         (cap : Capability) (objId : SeLe4n.ObjId)
         (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
         (args : Architecture.SyscallArgDecode.SetPriorityArgs) (st : SystemState),
-        decoded.syscallId = .tcbSetPriority →
+        decoded.operation = .tcbSetPriority →
         cap.target = .object objId →
         decodeSetPriorityArgs decoded = .ok args →
         resolvePriorityAuthority st tid
@@ -13519,7 +13519,7 @@ def syscallDelegates : SyscallId → Prop
         (cap : Capability) (objId : SeLe4n.ObjId)
         (vCallerTid vTargetTid : SeLe4n.ValidThreadId)
         (args : Architecture.SyscallArgDecode.SetMCPriorityArgs) (st : SystemState),
-        decoded.syscallId = .tcbSetMCPriority →
+        decoded.operation = .tcbSetMCPriority →
         cap.target = .object objId →
         decodeSetMCPriorityArgs decoded = .ok args →
         resolvePriorityAuthority st tid
@@ -13537,7 +13537,7 @@ def syscallDelegates : SyscallId → Prop
         -- WS-SX SX4: the receive runs on `st`, the state `st0` the arm is handed
         -- with its busy reply's holder cancelled.
         cancelRecvBusyReply ctx tid gate decoded st0 = st →
-        decoded.syscallId = .receive →
+        decoded.operation = .receive →
         cap.target = .object epId →
         -- The arm's gate is the two-way label check AND this endpoint's
         -- configured override, so the obligation carries both.
@@ -13552,7 +13552,7 @@ def syscallDelegates : SyscallId → Prop
           -- WS-SX SX7.2: `NBRecv` with no sender waiting returns at once.
           if receiveFindsNothing (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st epId then .ok ((), Architecture.nbRecvFailedTransfer st tid) else
           -- WS-SX SX8.2: seL4-MCS's `maybeReturnSchedContext` first.
-          (match endpointReceiveDualWithCapsOnCore epId tid replyIdOpt executingCore
+          (match endpointReceiveWithCapsOnCore epId tid replyIdOpt executingCore
               (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord st tid)) st tid)
               with
            -- WS-RA RA.B.6: the arm stages the non-blocking consume's delivery
@@ -13575,7 +13575,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
         (st : SystemState),
-        decoded.syscallId = .tcbSuspend →
+        decoded.operation = .tcbSuspend →
         cap.target = .object objId →
         (∃ a, Architecture.SyscallArgDecode.decodeSuspendArgs decoded = .ok a) →
         validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
@@ -13588,7 +13588,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
         (st : SystemState),
-        decoded.syscallId = .tcbResume →
+        decoded.operation = .tcbResume →
         cap.target = .object objId →
         (∃ a, Architecture.SyscallArgDecode.decodeResumeArgs decoded = .ok a) →
         validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
@@ -13600,7 +13600,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId)
         (st : SystemState),
-        decoded.syscallId = .schedContextUnbind →
+        decoded.operation = .schedContextUnbind →
         cap.target = .object scId →
         (∃ a, decodeSchedContextUnbindArgs decoded = .ok a) →
         validateObjIdArg scId = .ok vScId →
@@ -13614,7 +13614,7 @@ def syscallDelegates : SyscallId → Prop
         (cap : Capability) (objId : SeLe4n.ObjId) (words : PageMapArgs) (rootCPtr : SeLe4n.CPtr)
         (rootId : SeLe4n.ObjId) (args : Architecture.SyscallArgDecode.VSpaceMapArgs)
         (st : SystemState),
-        decoded.syscallId = .vspaceMap →
+        decoded.operation = .vspaceMap →
         cap.target = .object objId →
         decodePageMapArgs decoded = .ok words →
         callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some rootCPtr →
@@ -13624,9 +13624,9 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (objId : SeLe4n.ObjId) (slot : CSpaceAddr) (slotCap : Capability)
         (slotObj : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .vspaceUnmap →
+        decoded.operation = .vspaceUnmap →
         cap.target = .object objId →
-        resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st =
+        resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st =
           .ok (slot, slotCap, slotObj) →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           vspaceUnmapFrameCap executingCore slot st
@@ -13640,11 +13640,11 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
         (targetId : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .declassify →
+        decoded.operation = .declassify →
         cap.target = .auditTrail code →
         resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId) →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy
+          declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
             executingCore targetId st
   -- WS-SM SM9.C.9: the live data-carrying declassification.  Checked dispatch
   -- only, like `.declassify` — and the conclusion names the *whole arm*, so an
@@ -13653,11 +13653,11 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
         (notifId : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .declassifySignal →
+        decoded.operation = .declassifySignal →
         cap.target = .auditTrail code →
         resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId) →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext ctx)
+          (match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
                   ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
            | (st', .ok _) =>
                .ok ((), st')
@@ -13671,13 +13671,13 @@ def syscallDelegates : SyscallId → Prop
         (gate : SyscallGate) (cap : Capability)
         (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
         (st : SystemState) (code : UInt64),
-        decoded.syscallId = .auditRead →
+        decoded.operation = .auditRead →
         cap.target = .auditTrail code →
         cap.admitsRight gate.requiredRight = true →
         Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args →
         decodeAuditReadOp args.opcode args.index args.chunk = some op →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match auditReadFromCore (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx)
+          (match auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
               executingCore op st with
            | .error e => .error e
            | .ok (w, st') =>
@@ -13686,12 +13686,12 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability)
         (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState) (code : UInt64),
-        decoded.syscallId = .auditDrain →
+        decoded.operation = .auditDrain →
         cap.target = .auditTrail code →
         cap.admitsRight gate.requiredRight = true →
         Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match auditDrainVisiblePrefix (liftLegacyContext ctx)
+          (match auditDrainVisiblePrefix (liftLabelingContext ctx)
               (validatedAuditMonitorClearance ctx)
               executingCore args.count st with
            | .error e => .error e
@@ -13701,7 +13701,7 @@ def syscallDelegates : SyscallId → Prop
   | .untypedRetype =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (untypedId : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .untypedRetype →
+        decoded.operation = .untypedRetype →
         cap.target = .object untypedId →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           untypedRetypeFromCap tid executingCore decoded.capAddr
@@ -13714,7 +13714,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (cnodeId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.CSpaceDeleteArgs) (st : SystemState),
-        decoded.syscallId = .cspaceDelete →
+        decoded.operation = .cspaceDelete →
         cap.target = .object cnodeId →
         decodeCSpaceDeleteArgs decoded = .ok args →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -13725,7 +13725,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (cnodeId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.CSpaceDeleteArgs) (st : SystemState),
-        decoded.syscallId = .cspaceRevoke →
+        decoded.operation = .cspaceRevoke →
         cap.target = .object cnodeId →
         decodeCSpaceDeleteArgs decoded = .ok args →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -13739,7 +13739,7 @@ def syscallDelegates : SyscallId → Prop
         (cap : Capability) (objId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.SetSpaceArgs) (vtid : SeLe4n.ValidThreadId)
         (cnSrc vrSrc fhSrc : CSpaceAddr) (st : SystemState),
-        decoded.syscallId = .tcbSetSpace →
+        decoded.operation = .tcbSetSpace →
         cap.target = .object objId →
         Architecture.SyscallArgDecode.decodeSetSpaceArgs decoded = .ok args →
         validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
@@ -13755,7 +13755,7 @@ def syscallDelegates : SyscallId → Prop
         (cap : Capability) (objId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.SetIPCBufferArgs) (vtid : SeLe4n.ValidThreadId)
         (st : SystemState),
-        decoded.syscallId = .tcbSetIPCBuffer →
+        decoded.operation = .tcbSetIPCBuffer →
         cap.target = .object objId →
         Architecture.SyscallArgDecode.decodeSetIPCBufferArgs decoded = .ok args →
         validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
@@ -13770,7 +13770,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
         (cap : Capability) (objId : SeLe4n.ObjId) (vtid : SeLe4n.ValidThreadId)
         (thSrc : CSpaceAddr) (st : SystemState),
-        decoded.syscallId = .tcbSetTimeoutEndpoint →
+        decoded.operation = .tcbSetTimeoutEndpoint →
         cap.target = .object objId →
         validateThreadIdArg (⟨objId.word⟩ : SeLe4n.ThreadId) = .ok vtid →
         resolveSetTimeoutEndpoint tid decoded.msgInfo.extraCaps st = .ok thSrc →
@@ -13785,7 +13785,7 @@ def syscallDelegates : SyscallId → Prop
   | .yield =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
         (executingCore : Concurrency.CoreId) (st : SystemState),
-        decoded.syscallId = .yield →
+        decoded.operation = .yield →
         st.scheduler.currentOnCore executingCore = some tid →
         dispatchSyscallChecked ctx decoded tid executingCore st = dispatchYield executingCore st
   -- WS-ZA ZA6.9: the Consumed arm IS the Consumed invocation of the context the
@@ -13794,7 +13794,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId)
         (st : SystemState),
-        decoded.syscallId = .schedContextConsumed →
+        decoded.operation = .schedContextConsumed →
         cap.target = .object scId →
         objectReadWriteLabelAdmits ctx scId tid = true →
         validateObjIdArg scId = .ok vScId →
@@ -13808,7 +13808,7 @@ def syscallDelegates : SyscallId → Prop
   | .pageGetAddress =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (frameId : SeLe4n.ObjId) (st : SystemState),
-        decoded.syscallId = .pageGetAddress →
+        decoded.operation = .pageGetAddress →
         cap.target = .object frameId →
         objectReadLabelAdmits ctx frameId tid = true →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
@@ -13822,7 +13822,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.ReadRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
-        decoded.syscallId = .tcbReadRegisters →
+        decoded.operation = .tcbReadRegisters →
         cap.target = .object objId →
         tcbReadRegistersLabelAdmits ctx tid ⟨objId.word⟩ = true →
         decodeReadRegistersArgs decoded = .ok args →
@@ -13835,7 +13835,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (objId : SeLe4n.ObjId)
         (args : Architecture.SyscallArgDecode.WriteRegistersArgs) (vtid : SeLe4n.ValidThreadId) (st : SystemState),
-        decoded.syscallId = .tcbWriteRegisters →
+        decoded.operation = .tcbWriteRegisters →
         cap.target = .object objId →
         tcbRegistersLabelAdmits ctx tid ⟨objId.word⟩ = true →
         decodeWriteRegistersArgs decoded
@@ -13851,7 +13851,7 @@ def syscallDelegates : SyscallId → Prop
         (srcCap : Capability)
         (args : Architecture.SyscallArgDecode.CopyRegistersArgs) (dest src : SeLe4n.ValidThreadId)
         (st : SystemState),
-        decoded.syscallId = .tcbCopyRegisters →
+        decoded.operation = .tcbCopyRegisters →
         cap.target = .object objId →
         decodeCopyRegistersArgs decoded = .ok args →
         callerExtraCapAddr? st tid decoded.msgInfo.extraCaps 0 = some srcCPtr →
@@ -13869,7 +13869,7 @@ def syscallDelegates : SyscallId → Prop
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId)
         (st : SystemState),
-        decoded.syscallId = .schedContextYieldTo →
+        decoded.operation = .schedContextYieldTo →
         cap.target = .object scId →
         objectReadWriteLabelAdmits ctx scId tid = true →
         validateObjIdArg scId = .ok vScId →
@@ -13883,7 +13883,7 @@ def syscallDelegates : SyscallId → Prop
   | .irqHandlerAck =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (line : UInt64),
-        decoded.syscallId = .irqHandlerAck →
+        decoded.operation = .irqHandlerAck →
         cap.target = .irqHandler line →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap =
           Architecture.irqHandlerAck line.toNat
@@ -13892,7 +13892,7 @@ def syscallDelegates : SyscallId → Prop
   | .irqControlGet =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (code : UInt64),
-        decoded.syscallId = .irqControlGet →
+        decoded.operation = .irqControlGet →
         cap.target = .irqControl code →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap =
           fun st => irqControlGetFromCap tid decoded.capAddr
@@ -13902,7 +13902,7 @@ def syscallDelegates : SyscallId → Prop
   | .irqHandlerSetNotification =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (line : UInt64),
-        decoded.syscallId = .irqHandlerSetNotification →
+        decoded.operation = .irqHandlerSetNotification →
         cap.target = .irqHandler line →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap = fun st =>
           irqHandlerSetNotificationFromCap tid executingCore line.toNat
@@ -13911,7 +13911,7 @@ def syscallDelegates : SyscallId → Prop
   | .irqHandlerClear =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (line : UInt64),
-        decoded.syscallId = .irqHandlerClear →
+        decoded.operation = .irqHandlerClear →
         cap.target = .irqHandler line →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap =
           irqHandlerClear executingCore line.toNat
@@ -13920,7 +13920,7 @@ def syscallDelegates : SyscallId → Prop
   | .schedContextUnbindObject =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
         (gate : SyscallGate) (cap : Capability) (scId : SeLe4n.ObjId),
-        decoded.syscallId = .schedContextUnbindObject →
+        decoded.operation = .schedContextUnbindObject →
         cap.target = .object scId →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap = fun st =>
           match resolveSchedContextBindNotificationCode tid
@@ -13944,156 +13944,156 @@ def syscallDelegates : SyscallId → Prop
   | _ => False
 
 /-- WS-ZA ZA4.3: the `.yield` obligation, discharged. -/
-theorem syscallDelegates_yield : syscallDelegates .yield := by
+theorem operationDelegates_yield : operationDelegates .yield := by
   intro ctx decoded tid executingCore st hSyscall hCur
   simp [dispatchSyscallChecked, hSyscall, hCur]
 
 /-- WS-ZA ZA6.9: the `.schedContextConsumed` obligation, discharged. -/
-theorem syscallDelegates_schedContextConsumed : syscallDelegates .schedContextConsumed := by
+theorem operationDelegates_schedContextConsumed : operationDelegates .schedContextConsumed := by
   intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hL hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     objectLabelGate, objectReadWriteLabelGate, hL, hValid]
 
 /-- WS-SX SX77.1: the `.pageGetAddress` obligation, discharged. -/
-theorem syscallDelegates_pageGetAddress : syscallDelegates .pageGetAddress := by
+theorem operationDelegates_pageGetAddress : operationDelegates .pageGetAddress := by
   intro ctx decoded tid executingCore gate cap frameId st hSyscall hTarget hL
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     objectLabelGate, objectReadLabelGate, hL]
 
 /-- WS-SX SX74.1: the `.tcbReadRegisters` obligation, discharged. -/
-theorem syscallDelegates_tcbReadRegisters : syscallDelegates .tcbReadRegisters := by
+theorem operationDelegates_tcbReadRegisters : operationDelegates .tcbReadRegisters := by
   intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hL hArgs hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hL, hArgs, hValid]
 
 /-- WS-SX SX74.1: the `.tcbWriteRegisters` obligation, discharged. -/
-theorem syscallDelegates_tcbWriteRegisters : syscallDelegates .tcbWriteRegisters := by
+theorem operationDelegates_tcbWriteRegisters : operationDelegates .tcbWriteRegisters := by
   intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hL hArgs hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hL, hArgs, hValid]
 
 /-- WS-SX SX74.1: the `.tcbCopyRegisters` obligation, discharged. -/
-theorem syscallDelegates_tcbCopyRegisters : syscallDelegates .tcbCopyRegisters := by
+theorem operationDelegates_tcbCopyRegisters : operationDelegates .tcbCopyRegisters := by
   intro ctx decoded tid executingCore gate cap objId srcId srcCPtr srcCap args dest src st hSyscall
     hTarget hArgs hX hR hL hD hS
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     tcbRegistersLabelGate, tcbRegistersArgsOk_eq, hArgs, hX, hR, hL, hD, hS]
 
 /-- WS-ZA ZA6.29: the `.schedContextYieldTo` obligation, discharged. -/
-theorem syscallDelegates_schedContextYieldTo : syscallDelegates .schedContextYieldTo := by
+theorem operationDelegates_schedContextYieldTo : operationDelegates .schedContextYieldTo := by
   intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hL hValid
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget,
     objectLabelGate, objectReadWriteLabelGate, hL, hValid]
 
 /-- WS-SX SX8.3: the `.schedContextUnbindObject` obligation, discharged. -/
-theorem syscallDelegates_schedContextUnbindObject : syscallDelegates .schedContextUnbindObject := by
+theorem operationDelegates_schedContextUnbindObject : operationDelegates .schedContextUnbindObject := by
   intro ctx decoded tid executingCore gate cap scId hSyscall hTarget
   funext st
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- WS-ZA ZA6.32: the `.irqHandlerAck` obligation, discharged. -/
-theorem syscallDelegates_irqHandlerAck : syscallDelegates .irqHandlerAck := by
+theorem operationDelegates_irqHandlerAck : operationDelegates .irqHandlerAck := by
   intro ctx decoded tid executingCore gate cap line hSyscall hTarget
   funext st
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- WS-ZA ZA6.32: the `.irqControlGet` obligation, discharged. -/
-theorem syscallDelegates_irqControlGet : syscallDelegates .irqControlGet := by
+theorem operationDelegates_irqControlGet : operationDelegates .irqControlGet := by
   intro ctx decoded tid executingCore gate cap code hSyscall hTarget
   funext st
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- WS-ZA ZA6.32: the `.irqHandlerSetNotification` obligation, discharged. -/
-theorem syscallDelegates_irqHandlerSetNotification :
-    syscallDelegates .irqHandlerSetNotification := by
+theorem operationDelegates_irqHandlerSetNotification :
+    operationDelegates .irqHandlerSetNotification := by
   intro ctx decoded tid executingCore gate cap line hSyscall hTarget
   funext st
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- WS-ZA ZA6.32: the `.irqHandlerClear` obligation, discharged. -/
-theorem syscallDelegates_irqHandlerClear : syscallDelegates .irqHandlerClear := by
+theorem operationDelegates_irqHandlerClear : operationDelegates .irqHandlerClear := by
   intro ctx decoded tid executingCore gate cap line hSyscall hTarget
   funext st
   simp [dispatchWithCapChecked, dispatchCapabilityOnly, dispatchCapabilityOnlyChecked, hSyscall, hTarget]
 
 /-- The `.receive` obligation, discharged. -/
-theorem syscallDelegates_receive : syscallDelegates .receive := by
+theorem operationDelegates_receive : operationDelegates .receive := by
   intro ctx decoded tid executingCore gate cap epId replyIdOpt st st0 hCancel hSyscall hTarget hFlow
     hOverride hReply
   exact dispatchWithCapChecked_receive_delegates ctx decoded tid executingCore gate cap epId replyIdOpt st
     st0 hCancel hSyscall hTarget hFlow hOverride hReply
 
 /-- The `.tcbResume` obligation, discharged. -/
-theorem syscallDelegates_tcbResume : syscallDelegates .tcbResume := by
+theorem operationDelegates_tcbResume : operationDelegates .tcbResume := by
   intro ctx decoded tid executingCore gate cap objId vtid st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_tcbResume_delegates ctx decoded tid executingCore gate cap objId vtid st
     hSyscall hTarget hDecode hValid
 
 /-- The `.tcbSuspend` obligation, discharged. -/
-theorem syscallDelegates_tcbSuspend : syscallDelegates .tcbSuspend := by
+theorem operationDelegates_tcbSuspend : operationDelegates .tcbSuspend := by
   intro ctx decoded tid executingCore gate cap objId vtid st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_tcbSuspend_delegates ctx decoded tid executingCore gate cap objId vtid st
     hSyscall hTarget hDecode hValid
 
 /-- WS-SM SM8.B: the `.vspaceMap` obligation, discharged. -/
-theorem syscallDelegates_vspaceMap : syscallDelegates .vspaceMap := by
+theorem operationDelegates_vspaceMap : operationDelegates .vspaceMap := by
   intro ctx decoded tid executingCore gate cap objId words rootCPtr rootId args st hSyscall hTarget
     hDecode hRoot hOps
   exact dispatchWithCapChecked_vspaceMap_delegates ctx decoded tid executingCore gate cap objId
     words rootCPtr rootId args st hSyscall hTarget hDecode hRoot hOps
 
 /-- WS-SM SM8.C.9: the `.declassify` obligation, discharged. -/
-theorem syscallDelegates_declassify : syscallDelegates .declassify := by
+theorem operationDelegates_declassify : operationDelegates .declassify := by
   intro ctx decoded tid executingCore gate cap code targetCap targetId st hSyscall hTarget hRes
   exact dispatchWithCapChecked_declassify_delegates ctx decoded tid executingCore gate cap code
     targetCap targetId st hSyscall hTarget hRes
 
 /-- WS-SM SM9.C.9: the `.declassifySignal` obligation, discharged. -/
-theorem syscallDelegates_declassifySignal : syscallDelegates .declassifySignal := by
+theorem operationDelegates_declassifySignal : operationDelegates .declassifySignal := by
   intro ctx decoded tid executingCore gate cap code ntfnCap notifId st hSyscall hTarget hRes
   exact dispatchWithCapChecked_declassifySignal_delegates ctx decoded tid executingCore gate cap code
     ntfnCap notifId st hSyscall hTarget hRes
 
 /-- WS-SM SM9.A.10: the `.auditRead` obligation, discharged. -/
-theorem syscallDelegates_auditRead : syscallDelegates .auditRead := by
+theorem operationDelegates_auditRead : operationDelegates .auditRead := by
   intro ctx decoded tid executingCore gate cap args op st _ hSyscall hTarget hRight hArgs hOp
   exact dispatchWithCapChecked_auditRead_delegates ctx decoded tid executingCore gate cap args op st
     hSyscall hTarget hRight hArgs hOp
 
 /-- WS-SM SM9.A.10: the `.auditDrain` obligation, discharged. -/
-theorem syscallDelegates_auditDrain : syscallDelegates .auditDrain := by
+theorem operationDelegates_auditDrain : operationDelegates .auditDrain := by
   intro ctx decoded tid executingCore gate cap args st _ hSyscall hTarget hRight hArgs
   exact dispatchWithCapChecked_auditDrain_delegates ctx decoded tid executingCore gate cap args st
     hSyscall hTarget hRight hArgs
 
 /-- WS-SM SM8.B: the `.vspaceUnmap` obligation, discharged. -/
-theorem syscallDelegates_vspaceUnmap : syscallDelegates .vspaceUnmap := by
+theorem operationDelegates_vspaceUnmap : operationDelegates .vspaceUnmap := by
   intro ctx decoded tid executingCore gate cap objId slot slotCap slotObj st hSyscall hTarget hRes
   exact dispatchWithCapChecked_vspaceUnmap_delegates ctx decoded tid executingCore gate cap objId
     slot slotCap slotObj st hSyscall hTarget hRes
 
 /-- WS-ZA ZA5.4 part 14: the `.untypedRetype` obligation, discharged — the
 carve's cross-core inventory entry rests on it. -/
-theorem syscallDelegates_untypedRetype : syscallDelegates .untypedRetype := by
+theorem operationDelegates_untypedRetype : operationDelegates .untypedRetype := by
   intro ctx decoded tid executingCore gate cap untypedId st hSyscall hTarget
   exact dispatchWithCapChecked_untypedRetype_delegates ctx decoded tid executingCore gate cap untypedId st
     hSyscall hTarget
 
 /-- WS-BP BP7.1 (`v0.36.7`): the `.cspaceDelete` obligation, discharged. -/
-theorem syscallDelegates_cspaceDelete : syscallDelegates .cspaceDelete := by
+theorem operationDelegates_cspaceDelete : operationDelegates .cspaceDelete := by
   intro ctx decoded tid executingCore gate cap cnodeId args st hSyscall hTarget hDecode
   exact dispatchWithCapChecked_cspaceDelete_delegates ctx decoded tid executingCore gate cap cnodeId args st
     hSyscall hTarget hDecode
 
 /-- WS-BP BP7.1 (`v0.36.7`): the `.cspaceRevoke` obligation, discharged. -/
-theorem syscallDelegates_cspaceRevoke : syscallDelegates .cspaceRevoke := by
+theorem operationDelegates_cspaceRevoke : operationDelegates .cspaceRevoke := by
   intro ctx decoded tid executingCore gate cap cnodeId args st hSyscall hTarget hDecode
   exact dispatchWithCapChecked_cspaceRevoke_delegates ctx decoded tid executingCore gate cap cnodeId args st
     hSyscall hTarget hDecode
 
 /-- WS-ZA ZA5.4 part 22: the `.tcbSetSpace` obligation, discharged — the space
 change's cross-core inventory entry rests on it. -/
-theorem syscallDelegates_tcbSetSpace : syscallDelegates .tcbSetSpace := by
+theorem operationDelegates_tcbSetSpace : operationDelegates .tcbSetSpace := by
   intro ctx decoded tid executingCore gate cap objId args vtid cnSrc vrSrc fhSrc st hSyscall hTarget hDecode
     hValid hResolve
   exact dispatchWithCapChecked_tcbSetSpace_delegates ctx decoded tid executingCore gate cap objId args vtid
@@ -14101,38 +14101,38 @@ theorem syscallDelegates_tcbSetSpace : syscallDelegates .tcbSetSpace := by
 
 /-- WS-SX SX6.6: the `.tcbSetIPCBuffer` obligation, discharged — the buffer
 change's cross-core inventory entry rests on it. -/
-theorem syscallDelegates_tcbSetIPCBuffer : syscallDelegates .tcbSetIPCBuffer := by
+theorem operationDelegates_tcbSetIPCBuffer : operationDelegates .tcbSetIPCBuffer := by
   intro ctx decoded tid executingCore gate cap objId args vtid st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_tcbSetIPCBuffer_delegates ctx decoded tid executingCore gate cap objId args vtid
     st hSyscall hTarget hDecode hValid
 
 /-- WS-SX SX68.1: the `.tcbSetTimeoutEndpoint` obligation, discharged. -/
-theorem syscallDelegates_tcbSetTimeoutEndpoint : syscallDelegates .tcbSetTimeoutEndpoint := by
+theorem operationDelegates_tcbSetTimeoutEndpoint : operationDelegates .tcbSetTimeoutEndpoint := by
   intro ctx decoded tid executingCore gate cap objId vtid thSrc st hSyscall hTarget hValid hResolve
   exact dispatchWithCapChecked_tcbSetTimeoutEndpoint_delegates ctx decoded tid executingCore gate cap
     objId vtid thSrc st hSyscall hTarget hValid hResolve
 
 /-- The `.send` obligation, discharged. -/
-theorem syscallDelegates_send : syscallDelegates .send := by
+theorem operationDelegates_send : operationDelegates .send := by
   intro ctx decoded tid executingCore gate cap epId st hSyscall hTarget
   exact dispatchWithCapChecked_send_delegates ctx decoded tid executingCore gate cap epId st hSyscall hTarget
 
 /-- The `.tcbSetPriority` obligation, discharged. -/
-theorem syscallDelegates_tcbSetPriority : syscallDelegates .tcbSetPriority := by
+theorem operationDelegates_tcbSetPriority : operationDelegates .tcbSetPriority := by
   intro ctx decoded tid executingCore gate cap objId vCallerTid vTargetTid args st hSyscall hTarget hDecode
     hCaller hValid
   exact dispatchWithCapChecked_tcbSetPriority_delegates ctx decoded tid executingCore gate cap objId vCallerTid
     vTargetTid args st hSyscall hTarget hDecode hCaller hValid
 
 /-- The `.tcbSetMCPriority` obligation, discharged. -/
-theorem syscallDelegates_tcbSetMCPriority : syscallDelegates .tcbSetMCPriority := by
+theorem operationDelegates_tcbSetMCPriority : operationDelegates .tcbSetMCPriority := by
   intro ctx decoded tid executingCore gate cap objId vCallerTid vTargetTid args st hSyscall hTarget hDecode
     hCaller hValid
   exact dispatchWithCapChecked_tcbSetMCPriority_delegates ctx decoded tid executingCore gate cap objId vCallerTid
     vTargetTid args st hSyscall hTarget hDecode hCaller hValid
 
 /-- The `.schedContextUnbind` obligation, discharged. -/
-theorem syscallDelegates_schedContextUnbind : syscallDelegates .schedContextUnbind := by
+theorem operationDelegates_schedContextUnbind : operationDelegates .schedContextUnbind := by
   intro ctx decoded tid executingCore gate cap scId vScId st hSyscall hTarget hDecode hValid
   exact dispatchWithCapChecked_schedContextUnbind_delegates ctx decoded tid executingCore gate cap scId vScId st
     hSyscall hTarget hDecode hValid
@@ -14147,7 +14147,7 @@ theorem dispatchCapabilityOnly_schedContextBind_eq
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (st : SystemState) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId)
     (vThreadId : SeLe4n.ValidThreadId)
-    (hSyscall : decoded.syscallId = .schedContextBind)
+    (hSyscall : decoded.operation = .schedContextBind)
     (hTarget : cap.target = .object scId)
     (hRes : resolveSchedContextBindThread tid (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st =
       .ok vThreadId)
@@ -14166,7 +14166,7 @@ the arm's answer is `schedContextBindNotification` of the context and `n`. -/
 theorem dispatchCapabilityOnly_schedContextBind_notification_eq
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (st : SystemState) (scId : SeLe4n.ObjId) (vScId : SeLe4n.ValidObjId) (k : Nat)
-    (hSyscall : decoded.syscallId = .schedContextBind)
+    (hSyscall : decoded.operation = .schedContextBind)
     (hTarget : cap.target = .object scId)
     (hN : resolveSchedContextBindNotificationCode tid
       (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = k + 1)
@@ -14190,7 +14190,7 @@ capability, not because a raw operand was checked at its lift point. -/
 theorem dispatchCapabilityOnly_schedContextBind_idle_capability_refused
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (st : SystemState) (scId : SeLe4n.ObjId) (e : KernelError)
-    (hSyscall : decoded.syscallId = .schedContextBind)
+    (hSyscall : decoded.operation = .schedContextBind)
     (hTarget : cap.target = .object scId)
     (hN : resolveSchedContextBindNotificationCode tid
       (schedContextBindArgsOf st tid decoded.msgInfo.extraCaps) st = 0)

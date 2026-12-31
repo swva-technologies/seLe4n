@@ -31,9 +31,9 @@ answers it, a deliberate seLe4n hardening, a deviation a later WS-SX row owns,
 or absent.
 
 `conformanceRowAgrees` checks a row against the kernel: the label round trip
-(`SyscallId.label?` / `ofLabel?`), the selection (`Syscall.selectOperation`
+(`OperationId.label?` / `ofLabel?`), the selection (`Syscall.selectOperation`
 under Call and Send on the capability type the row names), the decode's word
-count (`truncationMinimum`), and the return (`syscallReturnShape`).  The
+count (`truncationMinimum`), and the return (`operationReturnShape`).  The
 agreement is decided over every row (`sel4LabelRows_agree`,
 `sel4SyscallRows_agree`), and `tests/Sel4ConformanceSuite.lean` runs the same
 checks with the register reads and the error frames, so a change to an
@@ -116,24 +116,24 @@ structure SourceRef where
 /-- seLe4n's answer to a row. -/
 inductive Status where
   /-- seL4's behaviour, through the operation named. -/
-  | implemented (op : SyscallId)
+  | implemented (op : OperationId)
   /-- Implemented, with a deliberate seLe4n hardening the note names (W^X,
   memory-type refusals, flow gates); recorded as seLe4n behaviour. -/
-  | hardening (op : SyscallId) (note : String)
+  | hardening (op : OperationId) (note : String)
   /-- Implemented with a deviation from seL4 that the named later WS-SX row
   removes; `minLength` is then seLe4n's word count where it differs. -/
-  | deviation (op : SyscallId) (owner : String) (minLength : Option Nat) (note : String)
+  | deviation (op : OperationId) (owner : String) (minLength : Option Nat) (note : String)
   /-- No seLe4n operation: the label selects nothing, and seLe4n answers it as
   an unknown label (`invalidSyscallNumber`, seL4's `IllegalOperation`).  The
   owner is the WS-SX row that adds it, or names why seL4's default build has
   none (`ARM_SMC_Call`, compiled only with `CONFIG_ALLOW_SMC_CALLS`). -/
   | absent (owner : String)
   /-- A seLe4n operation with no seL4 counterpart (a label after seL4's last). -/
-  | modelOnly (op : SyscallId)
+  | modelOnly (op : OperationId)
   deriving Repr
 
 /-- The operation a status names, when it names one. -/
-def Status.op? : Status → Option SyscallId
+def Status.op? : Status → Option OperationId
   | .implemented op | .hardening op _ | .deviation op _ _ _ | .modelOnly op => some op
   | .absent _ => none
 
@@ -459,7 +459,7 @@ def sel4LabelRowsArch : List LabelRow := [
 
 /-- A model-only label: no seL4 source. -/
 def modelRow (label : Nat) (name : String) (capType : CapType) (minLength : Nat)
-    (returns : ReturnShape) (op : SyscallId) : LabelRow :=
+    (returns : ReturnShape) (op : OperationId) : LabelRow :=
   { label, name, decode := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, capType := some capType,
     minLength, extraCaps := 0, returns, errors := [], blocks := false, status := .modelOnly op }
 
@@ -491,15 +491,15 @@ nothing (the entry refuses it as an unknown label). -/
 def labelRowAgrees (r : LabelRow) : Bool :=
   match r.status.op? with
   | some op =>
-      op.label? == some r.label && SyscallId.ofLabel? r.label == some op &&
+      op.label? == some r.label && OperationId.ofLabel? r.label == some op &&
         (match r.capType with
           | some t => Syscall.call.selectOperation (some t) r.label == some op &&
               Syscall.send.selectOperation (some t) r.label == some op &&
               Syscall.nbSend.selectOperation (some t) r.label == some op
           | none => false) &&
-        truncationMinimum op == r.seLe4nMinLength && syscallReturnShape op == r.returns
+        truncationMinimum op == r.seLe4nMinLength && operationReturnShape op == r.returns
   | none =>
-      SyscallId.ofLabel? r.label == none &&
+      OperationId.ofLabel? r.label == none &&
         (match r.capType with
           | some t => Syscall.call.selectOperation (some t) r.label == none
           | none => true)
@@ -513,9 +513,9 @@ theorem sel4LabelRows_agree :
 
 /-- Every operation a label selects has its row: no labelled operation is
 missing from the table. -/
-theorem sel4LabelRows_cover (sid : SyscallId) (l : Nat) (h : sid.label? = some l) :
+theorem sel4LabelRows_cover (sid : OperationId) (l : Nat) (h : sid.label? = some l) :
     ∃ r ∈ sel4LabelRows, r.label = l ∧ r.status.op? = some sid := by
-  cases sid <;> simp [SyscallId.label?] at h <;> subst h <;> decide
+  cases sid <;> simp [OperationId.label?] at h <;> subst h <;> decide
 
 /-- **One seL4 behaviour past a decode**: what an operation does that no label
 row shows (a lend, a return, an unbind), the seL4 function it follows, and
@@ -613,7 +613,7 @@ inductive RightStatus where
 
 /-- **One syscall's right.** -/
 structure RightRow where
-  op : SyscallId
+  op : OperationId
   source : SourceRef
   /-- The right seL4's decode asks of the invoked capability. -/
   sel4 : Option AccessRight
@@ -627,7 +627,7 @@ def RightRow.seLe4nRight (r : RightRow) : Option AccessRight :=
   | .hardening right _ => some right
   | .modelOnly right => right
 
-/-- Every syscall's right, in `SyscallId.all`'s order. -/
+/-- Every syscall's right, in `OperationId.all`'s order. -/
 def sel4RightRows : List RightRow := [
   { op := .send, source := src "decodeInvocation (capCanSend)" "object/objecttype.c" 655, sel4 := some .write,
     status := .seL4 },
@@ -745,10 +745,10 @@ def sel4RightRows : List RightRow := [
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" } ]
 
 /-- **The rights table agrees with the kernel**: every syscall has one row, in
-`SyscallId.all`'s order, and `SeLe4n.Kernel.syscallRequiredRight` asks the row's right. -/
+`OperationId.all`'s order, and `SeLe4n.Kernel.operationRequiredRight` asks the row's right. -/
 theorem sel4RightRows_agree :
-    sel4RightRows.map (·.op) = SyscallId.all ∧
-      sel4RightRows.all (fun r => SeLe4n.Kernel.syscallRequiredRight r.op == r.seLe4nRight) = true := by
+    sel4RightRows.map (·.op) = OperationId.all ∧
+      sel4RightRows.all (fun r => SeLe4n.Kernel.operationRequiredRight r.op == r.seLe4nRight) = true := by
   decide
 
 end SeLe4n.Testing.Sel4Conformance

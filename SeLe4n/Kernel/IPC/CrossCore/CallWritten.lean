@@ -1588,24 +1588,24 @@ theorem endpointCallCrossCoreDispatch_noLink_transfer (st : SystemState)
 
 /-- A send whose rendezvous or block refuses refuses with its transfer too:
 nothing is transferred. -/
-theorem endpointSendDualWithCapsOnCore_of_error {st S : SystemState}
+theorem endpointSendWithCapsOnCore_of_error {st S : SystemState}
     {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId} {payload : SendPayload}
     {core : Concurrency.CoreId} {e : KernelError}
-    (h : endpointSendDualOnCore endpointId sender payload core st = (S, .error e)) :
-    endpointSendDualWithCapsOnCore endpointId sender payload core st = (S, .error e) := by
-  unfold endpointSendDualWithCapsOnCore
+    (h : endpointSendOnCore endpointId sender payload core st = (S, .error e)) :
+    endpointSendWithCapsOnCore endpointId sender payload core st = (S, .error e) := by
+  unfold endpointSendWithCapsOnCore
   rw [h]
 
 /-- **The send rendezvous with its transfer, written**, for every queue shape:
 the written rendezvous and wake, then the specification's transfer of the
 sender's request to the receiver's side, both read before the rendezvous. -/
-theorem endpointSendDualWithCapsOnCore_rendezvous_transfer (st : SystemState)
+theorem endpointSendWithCapsOnCore_rendezvous_transfer (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (sender r : SeLe4n.ThreadId) (rt : TCB)
     (payload : SendPayload) (core : Concurrency.CoreId)
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.recvHead = some r)
     (hT : st.getTcb? r = some rt) (hS : (st.getTcb? sender).isSome = true)
     (hRes : r.isReserved = false) :
-    endpointSendDualWithCapsOnCore endpointId sender payload core st =
+    endpointSendWithCapsOnCore endpointId sender payload core st =
       ((receiveTransferCapsDone (sendCapRequest st endpointId sender payload) (some endpointId)
           (receiverCapTarget? st r)
           (wakeThread (storeSendRendezvous st endpointId r
@@ -1616,8 +1616,8 @@ theorem endpointSendDualWithCapsOnCore_rendezvous_transfer (st : SystemState)
             (sendPayloadMessage st sender payload)) r core).1).1,
          (wakeThread (storeSendRendezvous st endpointId r
             (sendPayloadMessage st sender payload)) r core).2)) := by
-  unfold endpointSendDualWithCapsOnCore
-  rw [endpointSendDualOnCore_rendezvous_writable st endpointId ep sender r rt payload core hE hH
+  unfold endpointSendWithCapsOnCore
+  rw [endpointSendOnCore_rendezvous_writable st endpointId ep sender r rt payload core hE hH
     hT hS hRes]
   simp only [hE, Option.bind_some, hH]
   cases hq : sendCapRequest st endpointId sender payload with

@@ -276,25 +276,25 @@ macro "writes_after_transfer " hReq:term:max hB:term:max : tactic =>
              exact ((of_ledger_eq (k := 0) (by ledger_close) (by ledger_close)).trans
                (receiveTransferCaps $hReq $hB hR)).mono (by simp)))
 
-theorem endpointSendDualWithCapsOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
+theorem endpointSendWithCapsOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
     {payload : SendPayload} {c : Concurrency.CoreId} {st : SystemState}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
     WritesStage P maxExtraCaps st
-      (Kernel.endpointSendDualWithCapsOnCore endpointId sender payload c st).1 := by
-  unfold Kernel.endpointSendDualWithCapsOnCore
+      (Kernel.endpointSendWithCapsOnCore endpointId sender payload c st).1 := by
+  unfold Kernel.endpointSendWithCapsOnCore
   dsimp only
   repeat' split
   all_goals first
     | writes_kept
     | writes_after_transfer (sendCapRequest_bounded _ _ _ _) hBadge
 
-theorem endpointReceiveDualWithCapsOnCore {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {c : Concurrency.CoreId}
     {st : SystemState}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b)) :
     WritesStage P maxExtraCaps st
-      (Kernel.endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st).1 := by
-  unfold Kernel.endpointReceiveDualWithCapsOnCore
+      (Kernel.endpointReceiveWithCapsOnCore endpointId receiver replyId c st).1 := by
+  unfold Kernel.endpointReceiveWithCapsOnCore
   dsimp only
   repeat' split
   all_goals first
@@ -321,7 +321,7 @@ theorem endpointSendCrossCoreDispatchChecked {ctx : LabelingContext}
       (Kernel.endpointSendCrossCoreDispatchChecked ctx endpointId sender payload c st).1 := by
   unfold Kernel.endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore hBadge
+  · exact endpointSendWithCapsOnCore hBadge
   · exact refl P _ _
 
 /-- A stage to a pair's state is a stage to the state a match on the pair names. -/

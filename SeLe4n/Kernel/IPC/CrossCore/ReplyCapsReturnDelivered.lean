@@ -464,7 +464,7 @@ replier's frame asks for the count its message-info word names, its overflow
 slots all reading; without it, none. -/
 theorem replyCapRequest_of_routedReplyLong (st : SystemState) (replier : SeLe4n.ThreadId)
     (stcb : TCB) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (sid : SyscallId) (g : Bool)
+    (sid : OperationId) (g : Bool)
     (hS : st.getTcb? replier = some stcb) (hRf : stcb.registerContext = rf)
     (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
         sid = .reply) ∨
@@ -488,7 +488,7 @@ theorem replyCapRequest_of_routedReplyLong (st : SystemState) (replier : SeLe4n.
   obtain ⟨s, hD0⟩ := decodeSyscallArgsFromState_blockedSender h0
     (by rcases hR with ⟨-, rfl⟩ | ⟨-, rfl⟩ <;> rfl)
   have hD : blockedSenderDecode st replier stcb =
-      .ok { longMessageDecode sid st replier rf capAddr mi with syscallId := s } := by
+      .ok { longMessageDecode sid st replier rf capAddr mi with operation := s } := by
     unfold blockedSenderDecode; rw [hRf]; exact hD0
   unfold replyCapRequest
   rw [hS]

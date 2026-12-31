@@ -70,10 +70,10 @@ inductive ReturnShape where
   deriving DecidableEq
 
 -- ============================================================================
--- §2  syscallReturnShape — a total function, not a list (RA.A.2)
+-- §2  operationReturnShape — a total function, not a list (RA.A.2)
 -- ============================================================================
 
-/-- What each syscall returns — **total over `SyscallId` with no wildcard**,
+/-- What each syscall returns — **total over `OperationId` with no wildcard**,
 so a new syscall is a missing case at elaboration rather than a silent
 omission (plan §3.4; the lesson the SM9 plan learned three times:
 `ReadableStructure`, `ContentFlowSite`, `declassificationSyscalls`).
@@ -82,7 +82,7 @@ omission (plan §3.4; the lesson the SM9 plan learned three times:
 call always leaves the caller `blockedOnReply` (plan §3.5), so the frame is
 staged by `endpointReplyOnCore` and delivered at the context restore, never
 composed at the call's own boundary. -/
-def syscallReturnShape : SyscallId → ReturnShape
+def operationReturnShape : OperationId → ReturnShape
   | .send                  => .unit
   | .receive               => .message
   | .call                  => .message
@@ -170,18 +170,18 @@ def syscallReturnShape : SyscallId → ReturnShape
 
 /-- Totality anchor (RA.A.2).  The *mechanism* is the definition itself —
 an exhaustive match with no wildcard, so elaboration rejects a tree where a
-new `SyscallId` variant lacks a shape.  The theorem is the named surface
+new `OperationId` variant lacks a shape.  The theorem is the named surface
 anchor for that fact. -/
-theorem syscallReturnShape_total (sid : SyscallId) :
-    ∃ shape, syscallReturnShape sid = shape :=
+theorem operationReturnShape_total (sid : OperationId) :
+    ∃ shape, operationReturnShape sid = shape :=
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`SyscallId.all` (plan §1.3): nine syscalls return a value — the four WS-RA
+`OperationId.all` (plan §1.3): nine syscalls return a value — the four WS-RA
 classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation,
 WS-ZA ZA6.29's yieldTo invocation and WS-SX SX77.1's GetAddress. -/
-theorem syscallReturnShape_value_returning :
-    SyscallId.all.filter (fun sid => syscallReturnShape sid != .unit) =
+theorem operationReturnShape_value_returning :
+    OperationId.all.filter (fun sid => operationReturnShape sid != .unit) =
       [.receive, .call, .notificationWait, .replyRecv,
        .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo,
        .pageGetAddress, .tcbReadRegisters] := by
@@ -193,9 +193,9 @@ satisfied by a list that misses a value-returning syscall — membership
 cannot force a new member to join.  Witness: `[.receive]` passes the gate
 while `.call` is value-returning and absent. -/
 theorem returnShape_list_gate_insufficient :
-    ∃ l : List SyscallId,
-      (∀ sid ∈ l, syscallReturnShape sid ≠ .unit) ∧
-      ∃ sid, syscallReturnShape sid ≠ .unit ∧ sid ∉ l := by
+    ∃ l : List OperationId,
+      (∀ sid ∈ l, operationReturnShape sid ≠ .unit) ∧
+      ∃ sid, operationReturnShape sid ≠ .unit ∧ sid ∉ l := by
   exact ⟨[.receive], by decide, .call, by decide, by decide⟩
 
 -- ============================================================================

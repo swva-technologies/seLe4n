@@ -13,7 +13,7 @@ import SeLe4n.Kernel.IPC.Invariant.CallReplyRecv
 import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation
 import SeLe4n.Kernel.IPC.Invariant.Structural
 import SeLe4n.Kernel.IPC.Invariant.QueueSplicePreservation
-import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.Operations.Selection
@@ -26,7 +26,7 @@ Decomposed into:
 - **Defs**: Core invariant definitions (ipcInvariant, ipcInvariantFull,
   ipcSchedulerContractPredicates, notification well-formedness, the wait
   rings `waitRingsConsistent`).
-- **EndpointPreservation**: endpointReply, endpointSendDual, endpointReceiveDual,
+- **EndpointPreservation**: endpointReply, endpointSend, endpointReceive,
   and endpointQueueRemoveStep invariant preservation proofs.
 - **CallReplyRecv**: endpointCall and endpointReplyRecv compound operation
   invariant preservation proofs.

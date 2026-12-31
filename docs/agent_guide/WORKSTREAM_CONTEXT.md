@@ -146,7 +146,7 @@ sizes measured against seL4's, at `v0.37.202` (plan §6); each row re-measures i
 own cells and citations as it starts. UC1 (`v0.37.2`) measured every carve's cells and bytes (plan §5), added
 the VSpace-root and child-untyped carves and deletes, made the gate derive the
 retype's kinds from its decode, and fixed a VSpace root's final delete, which
-read 1810 heap cells. The audit's decode-path follow-up (`v0.37.3`) routed the long, page-crossing and short-argument forms, refused message info and unnamed numbers out of the decoded arm; its IPC stage (`v0.37.4`) aligned the IPC buffer to its 1024 bytes, so it lies in one frame, and routed the call, reply and reply-receive past four words and the capability-transferring send and call, so with the default layout the router hands the decoded arm nothing (`registerRoutedSyscall_viaDecode`). The capability transfer became seL4's `transferCaps` at `v0.37.5`: one receive slot named by the receiver's IPC buffer, a capability to the endpoint sent on unwrapped to its badge, at most one install. A capability rendezvous of at most four words, a send or a call meeting a waiting receiver or the take of a blocked capability-carrying send or call, writes in place since `v0.37.7`, its transfer installing or unwrapping in place (`capTransferK`, proven equal to `receiveTransferCaps`), and since `v0.37.8` so does a long one, the long frame copying the overflow words after the transfer. A reply and (since `v0.37.6`) a reply-receive's reply leg run the same transfer with no endpoint under the reply capability's grant right (seL4's `doReplyTransfer`); their in-place arms are taken when it moves nothing, and (since `v0.37.7`) a granting reply of at most four words to an unfaulted caller it wakes in place installs in place (`performReplyCapsDelivered`), and since `v0.37.8` so does a longer one and one on a donated reply object or to a caller recording no server (`performReplyCapsDeliveredLong`, `performReplyDonatedCapsDelivered`, `performReplyUnheldCapsDelivered` and their long forms); since `v0.37.9` a granting reply-receive whose reply leg installs does too, in each shape that blocks in place (`performReplyRecvBlockCapsDelivered`, `performReplyRecvDonatedCapsDelivered`, `performReplyRecvUnheldCapsDelivered`, `performReplyRecvBlockCapsDeliveredLong`), the transfer run in place between the reply's writes and the receive leg with the receive's and the pop's guards carried across it (`receiveTransferCaps_reply_transferFrame`). In the same version a reply-receive whose receive leg meets a waiting sender takes it in place, inert and installing (`performReplyRecvTakeDelivered`, `performReplyRecvTakeCapsDelivered`), the long reply-receive on a donated reply object or to a caller recording no server writes in place, and a long reply or reply-receive answering a faulted caller answers it in place, its restart words past the fourth read from the replier's IPC buffer (`performFaultAnswerLong`); every pinned reply and reply-receive scenario reads 0 heap cells. Since `v0.37.10` a frame capability whose mapping is in place is remapped at the ASID and address it records, as seL4's `Page_Map` does (`vspaceMapOrRemapFromFrameCap`, in place through `vspaceMapOrRemapFromFrameCap_of_remapAdmitted`), and refused at another, every refusal decided before the unmap writes in seL4's decode order (`vspaceRemapRefusal`); the coverage audit's lifecycle branches each have a scenario, and every one reads 0 heap cells, so the gate holds every kernel entry that carves nothing at 0. The audit's last cut (`v0.37.14`) measured its low-risk rows, wrote the declassification refusal ledger in place, gated the syscall arms' and the kernel-entry sites' coverage on evidence derived from the code, and brought the decode and the gate to seL4's behaviour: `TruncatedMessage` after the type and right checks, the type before the rights, a receive-phase capability fault, overflow words read only for the syscalls that use them (`syscallReadsOverflow`), and a message whose IPC buffer does not read clamped to its inline words, as seL4's `handleInvocation` clamps it (`clampToInline`), never refused `InvalidMessageInfo`. Both footprints declare the slot's CNode and the CDT lock the install takes (`replyInstallCdtLock?`), which, with the reply-receive's receive slot resolved after its reply leg's transfer, puts `maxLockSetSize` at 32. UC2 (`v0.37.15`) made the object index, the object-index set and the lifecycle type table proof-only ghosts (`SeLe4n.Erased`), held in agreement with the object table by `SystemState.bookkeepingAgrees`, the invariant bundle's 22nd component, which every kernel entry keeps through its mapping-record stages (`MappingStage.bookkeeping`); every compiled read goes to the object table (the capacity check reads `objects.size`), and each carve builds 5 cells (120 bytes) fewer. UC3 (`v0.37.16`) builds the object and ASID tables at 2^17 slots (`bootTableCapacity`), so on every reachable state a live insert is `insertNoResize` (`proofLayerInvariantBundle.objects_insert_eq_insertNoResize`); the capacity fact is `bookkeepingAgrees.presized`. Only the boot's own state holds boot-sized tables: the boot starts from `SystemState.bootEmpty ()` (through `mkEmptyIntermediateState ()`), whose tables are built where it is called (`never_extract`), and the default state keeps 16-slot tables. UC4 (`v0.37.17`) makes every cell a carve builds its own: a capability copy builds its target's cell (`CapTarget.copyOver`, `Capability.ofFields` through `CapTarget.fresh`), the Robin Hood insert moves a displaced entry rather than rebuilding it, and the queue unlink and slot lookup run out-of-line fast forms, each proven equal to its specification; the owned-CNode window, a capability copied out of a carved CNode outliving its retire, frees exactly the cells its carve made. No gate reads the generated C for cell ownership (a scan within one function cannot decide a field from a parameter or a call, so it was not kept). The same version gave CNode Copy, Move and Mint seL4's addressing (an index and depth in the invoked CNode, a source root and its index and depth), Mint its five words with the badge in overflow slot 0, and Copy and Mint seL4's rights masking; the QEMU exerciser's root task gets an IPC buffer at boot through the kernel's own capability path. **The follow-up seL4 ABI work, not debt,** is WS-SX (`v0.37.19`, [`SEL4_ABI_FIDELITY_PLAN.md`](../planning/SEL4_ABI_FIDELITY_PLAN.md)): the root task's boot IPC buffer built by the boot model is its SX5, and the guard in the capability with seL4's CNode_Mutate its SX2 and SX64. UC5 (`v0.37.18`) adds the HAL's region allocator, still inert (`rust/sele4n-hal/src/region/`). A range is found through a map kept outside every range, one byte per 512 B granule (D7). The map is reserved from physical RAM at the top of each RAM extension, never from the kernel heap: both deployments build their untypeds from `untypedExtentOf` (`Platform.Boot.RegionMapReservation`), so no untyped covers it, and every thread-memory decode refuses its pages (`region::thread_ram_covered`). A range's header holds an atomic live count, a bump cursor and cell-start and live bitmaps. A free takes no lock, and the heap's free and size entries classify by address. Beginning a range or zeroing a page over a live range halts. Nothing sets a core's allocation context yet. **Standing constraints for new code:** a region range is a naturally aligned power-of-two block of at least 512 B; region code finds a range only through `region::map`, never through bytes inside a range or its padding; an allocation context is held only through `region::enter_context`'s guard (interrupts masked); a new path that hands RAM out again asks the backstop first (`Region::begin_range`, `region::admit_page_zero`); a deployment's RAM untypeds are built from `untypedExtentOf`, never the whole extension, and a new thread-memory decode takes `region::thread_ram_covered`, never `mmu::is_boot_cacheable_range` alone; no compiled reset/reuse may fill one object's cell with another object's fields (a copy builds its own cell; where the compiler would reuse a neighbour's cell, write an out-of-line fast form and join it by `@[csimp]`), which review holds, reading the generated C, since no gate checks it; compiled code never reads `objectIndex`, `objectIndexSet` or `lifecycle.objectTypes` (they are `noncomputable`); it walks the object table and proves the walk independent of the table's order, and a store that adds an object writes the ghosts through `withFreshBookkeeping`; a new kernel step proves its `MappingStage`, which now includes keeping `bookkeepingAgrees` (a write that keeps every object's kind keeps the ghosts, `ghostsKept`), and no step shrinks the object or ASID table: a new table write states its capacity lemma (an equality for an in-place write, a `le_` form for one that may insert, `@[simp]` so `capacity_kept` finds it) and never rebuilds a table from empty; no computable closed constant holds a boot-sized table (a deployment's boot state that proofs name is `noncomputable`, and a boot builds its tables through `SystemState.bootEmpty ()`), since Lean builds every computable constant when its module initializes and keeps it for the kernel's life; a syscall form the register file routes takes an arm that refuses in the state it was handed, never `RefusalCarrying.ofKernel` of the specification; a syscall reads an IPC-buffer word only when `syscallReadsOverflow` says it uses it, and a long arm whose buffer does not read runs its short arm on the inline words; a carve's object,
+read 1810 heap cells. The audit's decode-path follow-up (`v0.37.3`) routed the long, page-crossing and short-argument forms, refused message info and unnamed numbers out of the decoded arm; its IPC stage (`v0.37.4`) aligned the IPC buffer to its 1024 bytes, so it lies in one frame, and routed the call, reply and reply-receive past four words and the capability-transferring send and call, so with the default layout the router hands the decoded arm nothing (`registerRoutedSyscall_viaDecode`). The capability transfer became seL4's `transferCaps` at `v0.37.5`: one receive slot named by the receiver's IPC buffer, a capability to the endpoint sent on unwrapped to its badge, at most one install. A capability rendezvous of at most four words, a send or a call meeting a waiting receiver or the take of a blocked capability-carrying send or call, writes in place since `v0.37.7`, its transfer installing or unwrapping in place (`capTransferK`, proven equal to `receiveTransferCaps`), and since `v0.37.8` so does a long one, the long frame copying the overflow words after the transfer. A reply and (since `v0.37.6`) a reply-receive's reply leg run the same transfer with no endpoint under the reply capability's grant right (seL4's `doReplyTransfer`); their in-place arms are taken when it moves nothing, and (since `v0.37.7`) a granting reply of at most four words to an unfaulted caller it wakes in place installs in place (`performReplyCapsDelivered`), and since `v0.37.8` so does a longer one and one on a donated reply object or to a caller recording no server (`performReplyCapsDeliveredLong`, `performReplyDonatedCapsDelivered`, `performReplyUnheldCapsDelivered` and their long forms); since `v0.37.9` a granting reply-receive whose reply leg installs does too, in each shape that blocks in place (`performReplyRecvBlockCapsDelivered`, `performReplyRecvDonatedCapsDelivered`, `performReplyRecvUnheldCapsDelivered`, `performReplyRecvBlockCapsDeliveredLong`), the transfer run in place between the reply's writes and the receive leg with the receive's and the pop's guards carried across it (`receiveTransferCaps_reply_transferFrame`). In the same version a reply-receive whose receive leg meets a waiting sender takes it in place, inert and installing (`performReplyRecvTakeDelivered`, `performReplyRecvTakeCapsDelivered`), the long reply-receive on a donated reply object or to a caller recording no server writes in place, and a long reply or reply-receive answering a faulted caller answers it in place, its restart words past the fourth read from the replier's IPC buffer (`performFaultAnswerLong`); every pinned reply and reply-receive scenario reads 0 heap cells. Since `v0.37.10` a frame capability whose mapping is in place is remapped at the ASID and address it records, as seL4's `Page_Map` does (`vspaceMapOrRemapFromFrameCap`, in place through `vspaceMapOrRemapFromFrameCap_of_remapAdmitted`), and refused at another, every refusal decided before the unmap writes in seL4's decode order (`vspaceRemapRefusal`); the coverage audit's lifecycle branches each have a scenario, and every one reads 0 heap cells, so the gate holds every kernel entry that carves nothing at 0. The audit's last cut (`v0.37.14`) measured its low-risk rows, wrote the declassification refusal ledger in place, gated the syscall arms' and the kernel-entry sites' coverage on evidence derived from the code, and brought the decode and the gate to seL4's behaviour: `TruncatedMessage` after the type and right checks, the type before the rights, a receive-phase capability fault, overflow words read only for the syscalls that use them (`operationReadsOverflow`), and a message whose IPC buffer does not read clamped to its inline words, as seL4's `handleInvocation` clamps it (`clampToInline`), never refused `InvalidMessageInfo`. Both footprints declare the slot's CNode and the CDT lock the install takes (`replyInstallCdtLock?`), which, with the reply-receive's receive slot resolved after its reply leg's transfer, puts `maxLockSetSize` at 32. UC2 (`v0.37.15`) made the object index, the object-index set and the lifecycle type table proof-only ghosts (`SeLe4n.Erased`), held in agreement with the object table by `SystemState.bookkeepingAgrees`, the invariant bundle's 22nd component, which every kernel entry keeps through its mapping-record stages (`MappingStage.bookkeeping`); every compiled read goes to the object table (the capacity check reads `objects.size`), and each carve builds 5 cells (120 bytes) fewer. UC3 (`v0.37.16`) builds the object and ASID tables at 2^17 slots (`bootTableCapacity`), so on every reachable state a live insert is `insertNoResize` (`proofLayerInvariantBundle.objects_insert_eq_insertNoResize`); the capacity fact is `bookkeepingAgrees.presized`. Only the boot's own state holds boot-sized tables: the boot starts from `SystemState.bootEmpty ()` (through `mkEmptyIntermediateState ()`), whose tables are built where it is called (`never_extract`), and the default state keeps 16-slot tables. UC4 (`v0.37.17`) makes every cell a carve builds its own: a capability copy builds its target's cell (`CapTarget.copyOver`, `Capability.ofFields` through `CapTarget.fresh`), the Robin Hood insert moves a displaced entry rather than rebuilding it, and the queue unlink and slot lookup run out-of-line fast forms, each proven equal to its specification; the owned-CNode window, a capability copied out of a carved CNode outliving its retire, frees exactly the cells its carve made. No gate reads the generated C for cell ownership (a scan within one function cannot decide a field from a parameter or a call, so it was not kept). The same version gave CNode Copy, Move and Mint seL4's addressing (an index and depth in the invoked CNode, a source root and its index and depth), Mint its five words with the badge in overflow slot 0, and Copy and Mint seL4's rights masking; the QEMU exerciser's root task gets an IPC buffer at boot through the kernel's own capability path. **The follow-up seL4 ABI work, not debt,** is WS-SX (`v0.37.19`, [`SEL4_ABI_FIDELITY_PLAN.md`](../planning/SEL4_ABI_FIDELITY_PLAN.md)): the root task's boot IPC buffer built by the boot model is its SX5, and the guard in the capability with seL4's CNode_Mutate its SX2 and SX64. UC5 (`v0.37.18`) adds the HAL's region allocator, still inert (`rust/sele4n-hal/src/region/`). A range is found through a map kept outside every range, one byte per 512 B granule (D7). The map is reserved from physical RAM at the top of each RAM extension, never from the kernel heap: both deployments build their untypeds from `untypedExtentOf` (`Platform.Boot.RegionMapReservation`), so no untyped covers it, and every thread-memory decode refuses its pages (`region::thread_ram_covered`). A range's header holds an atomic live count, a bump cursor and cell-start and live bitmaps. A free takes no lock, and the heap's free and size entries classify by address. Beginning a range or zeroing a page over a live range halts. Nothing sets a core's allocation context yet. **Standing constraints for new code:** a region range is a naturally aligned power-of-two block of at least 512 B; region code finds a range only through `region::map`, never through bytes inside a range or its padding; an allocation context is held only through `region::enter_context`'s guard (interrupts masked); a new path that hands RAM out again asks the backstop first (`Region::begin_range`, `region::admit_page_zero`); a deployment's RAM untypeds are built from `untypedExtentOf`, never the whole extension, and a new thread-memory decode takes `region::thread_ram_covered`, never `mmu::is_boot_cacheable_range` alone; no compiled reset/reuse may fill one object's cell with another object's fields (a copy builds its own cell; where the compiler would reuse a neighbour's cell, write an out-of-line fast form and join it by `@[csimp]`), which review holds, reading the generated C, since no gate checks it; compiled code never reads `objectIndex`, `objectIndexSet` or `lifecycle.objectTypes` (they are `noncomputable`); it walks the object table and proves the walk independent of the table's order, and a store that adds an object writes the ghosts through `withFreshBookkeeping`; a new kernel step proves its `MappingStage`, which now includes keeping `bookkeepingAgrees` (a write that keeps every object's kind keeps the ghosts, `ghostsKept`), and no step shrinks the object or ASID table: a new table write states its capacity lemma (an equality for an in-place write, a `le_` form for one that may insert, `@[simp]` so `capacity_kept` finds it) and never rebuilds a table from empty; no computable closed constant holds a boot-sized table (a deployment's boot state that proofs name is `noncomputable`, and a boot builds its tables through `SystemState.bootEmpty ()`), since Lean builds every computable constant when its module initializes and keeps it for the kernel's life; a syscall form the register file routes takes an arm that refuses in the state it was handed, never `RefusalCarrying.ofKernel` of the specification; a syscall reads an IPC-buffer word only when `operationReadsOverflow` says it uses it, and a long arm whose buffer does not read runs its short arm on the inline words; a carve's object,
 entry and child record must stay buildable from the carve's scalars in one
 window (plan §2, F1), and nothing may share a carved cell into another object
 (F5). A kind the retype decodes needs a pinned carve scenario and a pinned
@@ -1780,14 +1780,14 @@ MR2 beside the live arm, and a frame held without address-space authority is
 still refused.
 
 **BP7.1, slice 2 — memory reaches a thread only by a carve** (`v0.36.5`).
-`SyscallId.untypedRetype` (discriminant **36**, count 37) is seL4's
+`OperationId.untypedRetype` (discriminant **36**, count 37) is seL4's
 `seL4_Untyped_Retype` at the frame type, and the only path by which a frame comes
 to exist on a live state.  Six things new code must respect.  (1) **The carve is
 `untypedRetypeObject` at `.frame` (`untypedRetypeFrame` until `v0.36.8`, when
 slice 4a generalised it), and its guards are the primitive's**: it is
 the carve's untyped stage at `untypedNextFrame ut` — the page at the untyped's
 watermark, of the untyped's memory kind — and one page, so authority
-(`lifecycleRetypeAuthority`: the capability names the untyped and carries
+(`untypedRetypeAuthority`: the capability names the untyped and carries
 `.retype`), capacity, fresh id, alignment and the watermark advance are not a
 second copy; `untypedRetypeObject_ok_decompose` is its one case analysis and
 `untypedRetypeObject_ok_frame` / `untypedNextFrame_of_retype_ok` its payoff — the
@@ -1817,7 +1817,7 @@ frame as inert.  The witness is `tests/VSpaceCapabilityBindingSuite.lean` §5d:
 carve, scrub, map the carved page, and every refusal the carve owns.
 
 **BP7.1, slice 3 — memory returns to its untyped** (`v0.36.6`).
-`SyscallId.untypedReset` (discriminant **37**, count 38) is seL4's
+`OperationId.untypedReset` (discriminant **37**, count 38) is seL4's
 `resetUntypedCap`, invoked on an untyped capability carrying `.retype`, with no
 message registers.  Since `v0.36.149` (WS-ZA ZA5.4 part 36) it is seL4's
 reset exactly, and four things new code must respect.  (1) **The reset is
@@ -2831,7 +2831,7 @@ code may assume:
   (WS-RR RR7.12, v0.34.65; the scheduler entries since RR7.39, v0.34.89, on the
   scheduler domain — this heading read "the scheduler entries do not" until
   `v0.36.62`, which was true at RR7.12 and false from RR7.39 on).  `syscallDispatchCrossCoreEntry` runs its atomic step inside the
-  footprint `lockSetForSyscall` declares for the operation its own registers
+  footprint `lockSetForOperation` declares for the operation its own registers
   decode to, via `syscallDispatchCrossCoreBracketedStep`
   (`SeLe4n/Kernel/SyscallLockBracket.lean` holds the decode and the operands;
   since **WS-LS LS2.4** the bracket is the seam's `BracketSpec`,
@@ -2878,7 +2878,7 @@ code may assume:
   (`timerTickOnCoreCompleteLockSet_serialises_pairwise`), and `maxLockSetSize`
   does not move.  (2) **The scheduler domain is not fully covered**: what remains
   is the *syscall* seam's scheduler writes — an `endpointSend`'s receiver wake —
-  because `lockSetForSyscall` returns a `LockSet` whose `LockId` cannot name a
+  because `lockSetForOperation` returns a `LockSet` whose `LockId` cannot name a
   run-queue lock at all.  That was `UncoveredLockDomain.syscallSeamSchedulerDomain`,
   owner RR8, and it needed per-arm resolved wake targets rather than the free
   over-approximation.  **Closed at WS-RR RR8.12 Cut C6h (`v0.35.181`)**: the seam
@@ -2903,7 +2903,7 @@ code may assume:
   code adding an `@[export]` that commits kernel state must classify it there —
   that is where the project's coverage figure is read off, and the two
   fault-delivery seams (`lean_handle_fault`, `lean_handle_unknown_syscall`) are
-  recorded unbracketed because a fault is not a syscall and `lockSetForSyscall`
+  recorded unbracketed because a fault is not a syscall and `lockSetForOperation`
   declares no footprint for one.
 - **SM3.C.9's `@[export]` body migration is otherwise deferred**: outside the
   syscall seam (and, until its retirement at `v0.36.173`, the raw
@@ -2913,8 +2913,8 @@ code may assume:
   thirty-five arms are declared** since WS-RR RR7.11 (v0.34.64) — that suspend
   plus the seven IPC hot-path arms `.send`, `.receive`, `.call`, `.reply`,
   `.replyRecv`, `.notificationSignal` and `.notificationWait` — and twenty-seven
-  answer `none`, which `declaredFootprintSyscall` names and
-  `lockSetForSyscall_undeclared_none` enforces.  Declaring is not bracketing, and RR7.12
+  answer `none`, which `declaredFootprintOperation` names and
+  `lockSetForOperation_undeclared_none` enforces.  Declaring is not bracketing, and RR7.12
   (v0.34.65) closed the gap at the syscall seam: the eight declared arms now run
   inside their footprints there, the twenty-seven undeclared ones run exactly as
   before, and the per-core scheduler entries bracket on the scheduler domain
@@ -2958,8 +2958,8 @@ code may assume:
   disjoint footprints while both writing it.  Both members are declared now
   (`receiveRendezvousDonatedSc?` and the answered frame's holder, both threaded
   through `lockSet_endpointReplyRecvOnCore`), the delegated case declares
-  (`lockSetForSyscall_replyRecv_eq`) rather than falling back to
-  the coarse serialisation, and `lockSetForSyscall_replyRecv_delegated` — which
+  (`lockSetForOperation_replyRecv_eq`) rather than falling back to
+  the coarse serialisation, and `lockSetForOperation_replyRecv_delegated` — which
   concluded `none` — is retired.  New code must not read that refusal as live.
   The
   migration plus commit partitioning is planned in
@@ -3043,7 +3043,7 @@ code may assume:
 
 - **...and the first three syscall arms declare one** (WS-RR RR8.12 seventh cut,
   `v0.35.95`).  `UncoveredLockDomain.syscallSeamSchedulerDomain` recorded that
-  `lockSetForSyscall` returns a `LockSet` whose `LockId` cannot name a run-queue
+  `lockSetForOperation` returns a `LockSet` whose `LockId` cannot name a run-queue
   lock at all, so an `endpointSend`'s receiver wake was outside the footprint the
   RR7.12 seam acquired (that entry is retired at Cut C6h, `v0.35.181`).  `.notificationSignal` (through the **bound** arm the
   live dispatch routes to), `.notificationWait` and `.send` now have one —
@@ -3082,7 +3082,7 @@ code may assume:
   `.tcbSetAffinity` and the retype are undeclared too and were in neither list.
   *A recognised set is not a derived set*, in the note written one cut earlier to
   record which arms remain — read the `schedLockSet_` inventory and
-  `schedLockSetForSyscall`'s own `match`, never this paragraph, for what is left.
+  `schedLockSetForOperation`'s own `match`, never this paragraph, for what is left.
   (`UncoveredLockDomain.syscallSeamSchedulerDomain` was the register entry until
   Cut C6h retired it; the inventory is the derivation that outlives it.)
 
@@ -3110,7 +3110,7 @@ code may assume:
   is the measurement that said so: a frame nobody asks for is a question nobody
   asked.  The replenish segment is `endpointReceiveHandoffReplenishCores`, read on
   the **pre**-state, licensed by
-  `endpointReceiveDualWithCapsOnCore_determineTargetCore_eq_of_rendezvous` — *the
+  `endpointReceiveWithCapsOnCore_determineTargetCore_eq_of_rendezvous` — *the
   receive leg moves no thread's home core*, because `determineTargetCore` reads
   `cpuAffinity` and only `.tcbSetAffinity` writes it — and
   `endpointReceiveHandoffReplenishCores_of_donating_call_rendezvous` (the
@@ -3126,7 +3126,7 @@ code may assume:
   `applyCallDonationOnCoreSchedLockSet` member for member, hence — through
   `applyCallDonationOnCoreSchedLockSet_covers_migration` — the SM5.H migration's
   two slots; and in the other direction
-  `endpointReceiveDualOnCore_replenishQueueOnCore_of_rendezvous` and its WithCaps
+  `endpointReceiveOnCore_replenishQueueOnCore_of_rendezvous` and its WithCaps
   sibling say the receive **leg** writes no replenish queue on a rendezvous, so
   every core in that segment comes from the donation and none from the leg.  On
   the block path the segment is `[]` for a receiver holding no loan
@@ -3146,8 +3146,8 @@ code may assume:
   and the whole-leg frame is retired for per-path ones — see the standing
   constraint on the pre-receive return below.  (3) **Two more
   production relocations, for the reason `v0.35.59` states.**
-  `endpointReceiveDualWriteSet` and
-  `endpointReceiveDualWithCapsOnCore_scheduler_eq` were declared in the staged
+  `endpointReceiveWriteSet` and
+  `endpointReceiveWithCapsOnCore_scheduler_eq` were declared in the staged
   `InformationFlow/NonInterferenceCrossCore.lean`, which imports `Kernel.API`, so
   the production footprint and its replenish frame could not read them; a frame
   lemma about a production transition belongs beside that transition, not in the
@@ -3157,7 +3157,7 @@ code may assume:
   one owner and an asker that cannot see it, the owner is in the wrong layer*:
   `storeTcbIpcStateAndMessage_determineTargetCore_eq` is a frame over an IPC
   *primitive* and sat in a cross-core *arm* module the receive leg's own frame does
-  not import, while `endpointReceiveDualOnCore_preserves_objects_invExt` is a frame
+  not import, while `endpointReceiveOnCore_preserves_objects_invExt` is a frame
   over a transition and sat **downstream** of the module that declares it.  Four
   relocations in one cut is the signal that the class is a layering convention, not
   four accidents.  (5) **The frames the licence needed, and where they live.**  The
@@ -3455,7 +3455,7 @@ code may assume:
   is the whole reason the narrowing is safe in one direction and not the other.
 
   (2) **It reads the leg's OWN branch condition.**
-  `endpointReceiveDualOnCore` branches on the TCB `endpointQueuePopHead` *returns*,
+  `endpointReceiveOnCore` branches on the TCB `endpointQueuePopHead` *returns*,
   which no consumer could name until
   `endpointQueuePopHead_popped_tcb_eq_lookup` — the twin of WS-RR RR2.6's
   `endpointQueuePopHead_popped_eq_head` — said that record **is**
@@ -3494,9 +3494,9 @@ code may assume:
   two primitives that write the field they frame; the two invariant consumers stay
   in `Defs.lean`, and the `SeLe4n.Kernel` namespace is kept so nothing was renamed.
   **And the receive leg had no frame at all**: the two theorems that needed one
-  (`endpointReceiveDual_preserves_donationBudgetTransfer`,
+  (`endpointReceive_preserves_donationBudgetTransfer`,
   `…_donationOwnerUnique`) each inlined the whole rendezvous composition, so it was
-  extracted — `endpointReceiveDual_sameSchedContextBindings_of_rendezvous`, and
+  extracted — `endpointReceive_sameSchedContextBindings_of_rendezvous`, and
   `…_of_blocked` from the state the pre-receive cleanup leaves — and both became one
   case split over the frames, the de-duplication that is the evidence the frame was
   missing rather than merely unnamed.  (This item first said the per-primitive
@@ -3511,11 +3511,11 @@ code may assume:
   migrates ⟹ the footprint declares*; the forward direction is neither given by the
   backward frame nor needed, since declaring on a `some` the transition then
   declines is merely wide.  (c) **The licence is the leg's binding frame** —
-  `endpointReceiveDualOnCore_sameSchedContextBindings_of_rendezvous` and its
+  `endpointReceiveOnCore_sameSchedContextBindings_of_rendezvous` and its
   WithCaps twin, composed from the per-primitive frames and the pointwise
   `sameSchedContextBindings.of_objects_getElem_eq` for the wake of a `.ready`
   thread — so a pre-state `none` is the post-state's answer
-  (`endpointReceiveDualWithCapsOnCore_callDonationSchedContext?_none_of_none`).
+  (`endpointReceiveWithCapsOnCore_callDonationSchedContext?_none_of_none`).
   (d) **Two payoffs, at two units**: the donation step is the identity
   (`applyReceiveRendezvousDonation_eq_self_of_no_donation`, over the general
   `applyReceiveRendezvousDonation_of_no_donation` in `Donation.lean`), and the
@@ -3630,7 +3630,7 @@ code may assume:
   no revocation arm at all, so no capability a thread could present revoked
   anything — the register row RR8.12's reachability census opened on its first
   run, closed the way this project's implement-the-improvement rule says to close
-  one.  `SyscallId.cspaceRevoke` (discriminant 35) is the arm.  Seven things new
+  one.  `OperationId.cspaceRevoke` (discriminant 35) is the arm.  Seven things new
   code must respect.
 
   (1) **It dispatches seL4's `cteRevoke`, and that is its whole security
@@ -3682,7 +3682,7 @@ code may assume:
   future declaration may contain.  The inventory's coverage
   claim is therefore stated over `declaresStaticLockFootprint` — a total
   classification with its own `_false_iff` pin — rather than against
-  `SyscallId.count`, because demanding an entry for this arm would force a
+  `OperationId.count`, because demanding an entry for this arm would force a
   footprint to exist in order to satisfy a number.
 
   (6) **The exhaustive tables carry the arm**: the ABI mirrors in
@@ -4728,7 +4728,7 @@ code may assume:
   `spliceSideBlocked_along_path` (*every thread reachable from a queue head is
   blocked on that endpoint* — the fact `queueNextTargetBlocked`'s own docstring
   promised and nothing stated).  (3) **`endpointQueueNoDup` is a consequence,
-  not an obligation**: `endpointQueueNoDup_of_dualQueue_of_headBlocked` derives
+  not an obligation**: `endpointQueueNoDup_of_endpointQueue_of_headBlocked` derives
   it from the dual-queue invariant and the head conjunct, so a transition need
   not re-establish it separately.
 - **A woken caller's post-state does not satisfy `replyCallerLinkage`, and
@@ -4957,7 +4957,7 @@ code may assume:
   `maxLockSetSize` is unmoved.
 - **...and the pre-receive donation return migrates too, on the cross-core leg,
   keyed on the pop's own guard** (`v0.35.161`, register row 57).  The block arm
-  of `endpointReceiveDualOnCore` — so `.receive`, and `.replyRecv`'s receive leg —
+  of `endpointReceiveOnCore` — so `.receive`, and `.replyRecv`'s receive leg —
   returns a `.donated` receiver's context to its owner before the receiver parks,
   and it ran that pop bare until this cut: `boundThread` moved to the owner, the
   reservation's replenishments stayed on the receiver's home core, and
@@ -4977,9 +4977,9 @@ code may assume:
   `endpointReplyDonation?`, which differs from it only on a reserved id, where the
   footprint over-declares and the transition is inert
   (`preReceiveDonation?_eq_endpointReplyDonation?_of_lookup`).  (2) **The
-  single-core `endpointReceiveDual` keeps the bare pop**, because on one core the
+  single-core `endpointReceive` keeps the bare pop**, because on one core the
   migration is the identity; what that costs is the agreement dichotomy
-  `endpointReceiveDualOnCore_post_agrees`, whose block path now runs the two
+  `endpointReceiveOnCore_post_agrees`, whose block path now runs the two
   spines on two states that agree off the scheduler rather than on one, carried
   by three step congruences the dichotomy lacked
   (`endpointQueueEnqueue_offSchedulerAgrees`,
@@ -4987,10 +4987,10 @@ code may assume:
   `migrateSchedContextReplenishment_offSchedulerAgrees`) — a new object-level step
   in that leg needs its congruence on the day it is written.  (3) **The leg has
   its affinity theorems** (`cleanupPreReceiveDonationMigrated_preserves_…`,
-  `endpointReceiveDualOnCore_preserves_…`, `…WithCapsOnCore_preserves_…`), stated
+  `endpointReceiveOnCore_preserves_…`, `…WithCapsOnCore_preserves_…`), stated
   over every path, and `PerCoreDonationStep.preReceiveReturn` is the catalogue's
   fifth constructor; the whole-leg frame
-  `endpointReceiveDualOnCore_replenishQueueOnCore` is retired for per-path ones
+  `endpointReceiveOnCore_replenishQueueOnCore` is retired for per-path ones
   (`_of_rendezvous`, `_of_blocked`, `_of_no_donation`) and refused tree-wide,
   because it was true of the transition only because the transition omitted the
   write.  (4) **The `.receive` footprint's block-path replenish segment is the
@@ -5581,7 +5581,7 @@ code may assume:
   scheduler-domain footprint — **inert** until the bracket cut, and the
   sixteenth and last of the arms RR8.12's sequence enumerated (which of the
   remaining nineteen write a scheduler slot at all is
-  `declaredSchedFootprintSyscall`'s question, and the next cut's).  Six things
+  `declaredSchedFootprintOperation`'s question, and the next cut's).  Six things
   new code must respect.
 
   (1) **The finding, which is what declaring a resolved form is for.**  Since
@@ -5653,12 +5653,12 @@ code may assume:
   the golden trace is byte-identical.
 - **...and the sixteen declared arms have ONE resolver, whose undeclared
   direction is the load-bearing one** (WS-RR RR8.12 Cut C4, `v0.35.171`).
-  `schedLockSetForSyscall` is the scheduler domain's `lockSetForSyscall`, in the
+  `schedLockSetForOperation` is the scheduler domain's `lockSetForOperation`, in the
   same module as the arms it dispatches to and for the same layering reason, and
   **inert** until the bracket cut.  Four things new code must respect.
 
-  (1) **Adding a declared arm changes `declaredSchedFootprintSyscall`**, or
-  `schedLockSetForSyscall_undeclared_none` stops elaborating.  That negative is
+  (1) **Adding a declared arm changes `declaredSchedFootprintOperation`**, or
+  `schedLockSetForOperation_undeclared_none` stops elaborating.  That negative is
   what the object domain's own is: a caller reading `some S` treats `S` as the
   complete set of **cores** the transition writes, so an arm that returned a
   footprint before its coverage proof existed would hand out exclusion the
@@ -5710,7 +5710,7 @@ code may assume:
 
   (2) **What that costs is a congruence the object domain must satisfy.**  One
   record for two domains means a field added for one could move the other's
-  answer, so `lockSetForSyscall_ignores_sched_operands` says it cannot — stated
+  answer, so `lockSetForOperation_ignores_sched_operands` says it cannot — stated
   over all five fields at once, so a sixth added without extending it is a field
   nothing has checked, and measured at the seam's own operands in the witness.
   That is what makes "the object domain is byte-identical to Cut C4's" a theorem
@@ -5728,7 +5728,7 @@ code may assume:
 
   (4) **Eight arms are here because the SCHEDULER domain declares for them** —
   the five TCB-directed ones, the three SchedContext ones and the retype — and
-  `lockSetForSyscall` answers `none` at every one of them whatever these fields
+  `lockSetForOperation` answers `none` at every one of them whatever these fields
   hold.  `.schedContextBind` names the **decoded `threadId` argument** rather
   than the capability's object, because that is the thread its own live arm
   binds, and its raw operand is validated at its own lift.
@@ -5769,7 +5769,7 @@ code may assume:
   (`Meta.whnfUntil`), since `whnf` would run past it into the `List.cons` the
   body builds and the question would be unaskable.
 
-  (2) **Every footprint is NAMED by `schedLockSetForSyscall`, or registered with
+  (2) **Every footprint is NAMED by `schedLockSetForOperation`, or registered with
   a reason** — and *named*, not *reached*: a transitive closure would count a
   footprint as consumed because some reachable helper mentions it, which is the
   presence-for-relation substitution one level down and would silence the census
@@ -5956,7 +5956,7 @@ code may assume:
   (1) **A footprint resolved BEFORE a transition and a resolver read AFTER it
   must be shown to name the same thing.**  The arm hands the hand-off the thread
   the *leg* reports; the segment is read off the *pre-state* send queue.
-  `endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head` and its block-path
+  `endpointReceiveWithCapsOnCore_ok_dequeued_eq_head` and its block-path
   sibling are what close that, and they did not exist: every other rendezvous
   frame did, because until a coverage proof nothing had to relate the leg's
   **output** to the resolver.  A new arm whose footprint and transition resolve at
@@ -6460,7 +6460,7 @@ code may assume:
   (`resolveSchedContextBindThread_ok_authorised`) and the idle TCB is refused
   at the chokepoint (`resolveSchedContextBindThread_refuses_idle_capability`,
   `dispatchCapabilityOnly_schedContextBind_idle_capability_refused`).  `.lifecycleRetype`'s
-  raw `targetObj` needs no separate guard: `lifecycleRetypeAuthority` binds it
+  raw `targetObj` needs no separate guard: `untypedRetypeAuthority` binds it
   to the capability.  The
   one seam that took a **raw** id, `suspend_thread_cross_core` (retired at
   `v0.36.173`, WS-ZA ZA6.10, so no committing seam now takes one), refused
@@ -6827,7 +6827,7 @@ code may assume:
   untouched (`retirePendingFaultForResume_of_no_fault`).  (12) **An unknown
   syscall number is a fault**, delivered through the same entry
   (`lean_handle_unknown_syscall`, `unknownSyscallEntryStep`;
-  `trap.rs::deliver_unknown_syscall` on `DispatchError::InvalidSyscallId`),
+  `trap.rs::deliver_unknown_syscall` on `DispatchError::UnknownSyscall`),
   never an error frame returned to the thread — seL4's
   `handleUnknownSyscall`.  (13) **`.tcbSetFaultHandler` (id 34) is the only
   writer of `TCB.faultHandler`** (`setThreadFaultHandlerOp`, capability-only

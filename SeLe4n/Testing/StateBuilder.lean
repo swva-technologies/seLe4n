@@ -454,7 +454,7 @@ phase the entry delivers the capability fault in and the address whose lookup
 failed, or none where the entry returned or refused without a lookup failing. -/
 @[noinline] def syscallEntryLookupFault? (ctx : SeLe4n.Kernel.LabelingContext)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
-    Option (SyscallId × SeLe4n.CPtr) :=
+    Option (OperationId × SeLe4n.CPtr) :=
   SeLe4n.Kernel.syscallEntryCheckedK ctx core st (fun _ => none) (fun _ => none)
     (fun sid a _ _ => some (sid, a))
 
@@ -467,8 +467,8 @@ def withDecodedRegisters (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : SystemState :=
   let w (i : Nat) : UInt64 := (decoded.msgRegs[i]?.map (·.word)).getD 0
   let st1 := SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid
-    decoded.syscallId.syscall.number.toUInt32 decoded.capAddr.word
-    (decoded.syscallId.msgInfoWithLabel decoded.msgInfo.encode.toUInt64)
+    decoded.operation.syscall.number.toUInt32 decoded.capAddr.word
+    (decoded.operation.msgInfoWithLabel decoded.msgInfo.encode.toUInt64)
     (w 0) (w 1) (w 2) (w 3) decoded.replyCPtr.word
   -- Words past the fourth go where a user puts them, the caller's IPC buffer
   -- (`ipcBufferSlotPAddr?`, a sender's read); without a buffer they are dropped,
@@ -679,7 +679,7 @@ def replyRecvAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (epId : SeLe4n
   dispatchSyscallCheckedAsCurrent ctx
     { capAddr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid epSlot),
       msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
-      syscallId := .replyRecv, msgRegs := msg.registers,
+      operation := .replyRecv, msgRegs := msg.registers,
       replyCPtr := SeLe4n.CPtr.ofNat (rootCapAddr st1 tid replySlot) }
     tid core st1
 
@@ -738,19 +738,19 @@ def invokeWithCapAsCurrentRefusing (ctx : SeLe4n.Kernel.LabelingContext)
   | some tcb =>
     let rf := tcb.registerContext
     let arm : Option Capability → RefusalCarrying Unit :=
-      if decoded.syscallId == .reply then
+      if decoded.operation == .reply then
         replyOperandArm ctx rf decoded.msgInfo.length decoded.msgInfo.extraCaps
           decoded.msgInfo.label tid core
-      else if (decoded.syscallId == .send || decoded.syscallId == .call) &&
+      else if (decoded.operation == .send || decoded.operation == .call) &&
           decoded.msgInfo.extraCaps != 0 then
-        transferringOperandArm ctx decoded.syscallId rf decoded.msgInfo.length tid core
-      else if decoded.syscallId == .send then
+        transferringOperandArm ctx decoded.operation rf decoded.msgInfo.length tid core
+      else if decoded.operation == .send then
         sendOperandArm ctx rf decoded.msgInfo.length tid core
-      else if decoded.syscallId == .call then
+      else if decoded.operation == .call then
         callOperandArm ctx rf decoded.msgInfo.length tid core
       else
-        invocationOperandArm ctx decoded.syscallId decoded.capAddr
-          (SeLe4n.Kernel.routedExtraCapCount decoded.syscallId rf) rf tid core
+        invocationOperandArm ctx decoded.operation decoded.capAddr
+          (SeLe4n.Kernel.routedExtraCapCount decoded.operation rf) rf tid core
     (st1, arm (some cap) st1)
 
 /-- `invokeWithCapAsCurrentRefusing` answering the error alone. -/
@@ -773,7 +773,7 @@ def replyWithCapAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe
   invokeWithCapAsCurrent ctx
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
-      syscallId := .reply, msgRegs := msg.registers }
+      operation := .reply, msgRegs := msg.registers }
     tid core
     (Capability.of (.replyCap rid) (AccessRightSet.ofList (if grant then [.write, .grant] else [.write]))) st
 
@@ -793,7 +793,7 @@ def replyStateAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (tid : SeLe4n
   match invokeWithCapAsCurrentRefusing ctx
       { capAddr := SeLe4n.CPtr.ofNat 0,
         msgInfo := { length := msg.registers.size, extraCaps := 0, label := label },
-        syscallId := .reply, msgRegs := msg.registers }
+        operation := .reply, msgRegs := msg.registers }
       tid core
       (Capability.of (.replyCap rid) (AccessRightSet.ofList (if grant then [.write, .grant] else [.write]))) st with
   | (st1, .error (e, sRef)) => (refusalStateFor st st1 sRef, .error e)
@@ -863,7 +863,7 @@ in `x1`, the words in `x2`-`x5`, as `tcbWithSenderFrame` stages them) through a
 capability to endpoint `ep` carrying `payload`'s badge and grant rights
 (`invokeWithCapAsCurrent`).  Answers the state the arm wrote (the pre-state on a
 refusal) and the reschedule it raised on another core (`raisedRemoteSgi`). -/
-def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId)
+def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : OperationId)
     (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (payload : SeLe4n.Kernel.SendPayload)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     SystemState × Except KernelError
@@ -882,10 +882,10 @@ def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId
   -- Dispatched first: the thread running on `core` is off that core's run queue.
   let run (s : SystemState) :=
     invokeWithCapAsCurrent ctx
-      { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, syscallId := sid, msgRegs := words }
+      { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, operation := sid, msgRegs := words }
       tid core cap (SeLe4n.Kernel.removeRunnableOnCore s tid core)
   let decoded : SyscallDecodeResult :=
-    { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, syscallId := sid, msgRegs := words }
+    { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := info, operation := sid, msgRegs := words }
   match invokeWithCapAsCurrentRefusing ctx decoded tid core cap
       (SeLe4n.Kernel.removeRunnableOnCore st tid core) with
   | (st1, .error (e, sRef)) => (refusalStateFor st st1 sRef, .error e)
@@ -894,7 +894,7 @@ def ipcSendAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId
       | .ok ((), s1) => some s1 | .error _ => none) core st))
 
 /-- `ipcSendAsCurrentUnder` under the harness's labelling context. -/
-def ipcSendAsCurrent (sid : SyscallId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+def ipcSendAsCurrent (sid : OperationId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (payload : SeLe4n.Kernel.SendPayload) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (st : SystemState) :
     SystemState × Except KernelError
@@ -923,7 +923,7 @@ def ipcCallDispatchAsCurrent (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
   ipcCallDispatchAsCurrentUnder SeLe4n.Kernel.harnessLabelingContext ep tid payload core st
 
 /-- `ipcCallDispatchAsCurrentUnder` for any sending syscall `sid`. -/
-def ipcSendDispatchAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId)
+def ipcSendDispatchAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : OperationId)
     (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (payload : SeLe4n.Kernel.SendPayload)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (st : SystemState) :
     SystemState × Except KernelError (CapTransferSummary ×
@@ -934,7 +934,7 @@ def ipcSendDispatchAsCurrentUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : S
 
 /-- `ipcSendAsCurrentUnder` as a `Kernel` step on the boot core: a refusal keeps
 only its error, as a `Kernel` step does. -/
-def ipcSendKernelUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId)
+def ipcSendKernelUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : OperationId)
     (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId) (payload : SeLe4n.Kernel.SendPayload) :
     Kernel Unit := fun st =>
   match ipcSendAsCurrentUnder ctx sid ep tid payload SeLe4n.Kernel.Concurrency.bootCoreId st with
@@ -942,14 +942,14 @@ def ipcSendKernelUnder (ctx : SeLe4n.Kernel.LabelingContext) (sid : SyscallId)
   | (_, .error e) => .error e
 
 /-- `ipcSendKernelUnder` under the harness's labelling context. -/
-def ipcSendKernel (sid : SyscallId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+def ipcSendKernel (sid : OperationId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (payload : SeLe4n.Kernel.SendPayload) : Kernel Unit :=
   ipcSendKernelUnder SeLe4n.Kernel.harnessLabelingContext sid ep tid payload
 
 /-- `ipcSendKernel` answering the capability-transfer summary the specification's
 call answers: empty, since the kernel reports a transfer in the receiver's frame
 and CSpace (`ipcCallDispatchAsCurrentUnder`). -/
-def ipcSendKernelSummary (sid : SyscallId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
+def ipcSendKernelSummary (sid : OperationId) (ep : SeLe4n.ObjId) (tid : SeLe4n.ThreadId)
     (payload : SeLe4n.Kernel.SendPayload) : Kernel CapTransferSummary := fun st =>
   match ipcSendKernel sid ep tid payload st with
   | .ok ((), s) => .ok ({}, s)

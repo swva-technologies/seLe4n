@@ -894,16 +894,16 @@ theorem recordReplyStasher_linksShrink (st : SystemState) (code : UInt64)
       · exact .refl _
     · exact .refl _
 
-/-- **The lenders across the per-core receive** (`endpointReceiveDualOnCore`):
+/-- **The lenders across the per-core receive** (`endpointReceiveOnCore`):
 a dequeued caller is linked on the reply object the receive supplies, which
 `linkCallerReply` refuses unless free; the block returns a lent context
 (a pop) and records the stash. -/
-theorem endpointReceiveDualOnCore_preserves_lendingLabelsEqual {ctx : LabelingContext}
+theorem endpointReceiveOnCore_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st : SystemState} {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId} {core : Concurrency.CoreId} (hInv : st.objects.invExt)
     (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st) :
-    lendingLabelsEqual ctx (endpointReceiveDualOnCore endpointId receiver replyId core st).1 := by
-  unfold endpointReceiveDualOnCore
+    lendingLabelsEqual ctx (endpointReceiveOnCore endpointId receiver replyId core st).1 := by
+  unfold endpointReceiveOnCore
   split
   · split
     · split
@@ -1000,14 +1000,14 @@ theorem endpointReceiveDualOnCore_preserves_lendingLabelsEqual {ctx : LabelingCo
               · exact hFlow
   · split <;> exact hFlow
 
-/-- **The lenders across the single-core receive** (`endpointReceiveDual`). -/
-theorem endpointReceiveDual_preserves_lendingLabelsEqual {ctx : LabelingContext}
+/-- **The lenders across the single-core receive** (`endpointReceive`). -/
+theorem endpointReceive_preserves_lendingLabelsEqual {ctx : LabelingContext}
     {st st' : SystemState} {endpointId : SeLe4n.ObjId} {receiver t : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId} (hInv : st.objects.invExt)
     (hChain : donationChainWellFormed st) (hFlow : lendingLabelsEqual ctx st)
-    (h : endpointReceiveDual endpointId receiver replyId st = .ok (t, st')) :
+    (h : endpointReceive endpointId receiver replyId st = .ok (t, st')) :
     lendingLabelsEqual ctx st' := by
-  unfold endpointReceiveDual at h
+  unfold endpointReceive at h
   split at h <;> try cases h
   split at h
   · split at h <;> try cases h

@@ -81,7 +81,7 @@ shorter.
 **ABI boundary validation**: The Rust ABI crate + `RegisterDecode.lean` +
 `SyscallArgDecode.lean` validate all incoming values before constructing
 identifiers. Specifically:
-- `RegisterDecode.decodeSyscallId` rejects values ≥ 25 (invalid syscall numbers).
+- `RegisterDecode.decodeOperationCode` rejects values ≥ 25 (invalid syscall numbers).
 - `RegisterDecode.decodeMsgInfo` enforces length ≤ 120, extraCaps ≤ 3.
 - `RegisterDecode.validateRegBound` checks register indices against a
   configurable bound (default 32 on ARM64 via `regCount`).

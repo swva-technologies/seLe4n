@@ -8,7 +8,7 @@
 
 use sele4n_abi::args::sched_context::*;
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Configure a scheduling context's CBS parameters through a core's
 /// scheduling control — seL4-MCS's `seL4_SchedControl_ConfigureFlags`.
@@ -59,7 +59,7 @@ pub fn sched_context_configure(
         cap_addr: sched_control,
         msg_info: MessageInfo::new_const(5, 1, 0),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::SchedContextConfigure,
+        operation: OperationId::SchedContextConfigure,
         reply_cap: CPtr::NULL,
     })
 }
@@ -84,7 +84,7 @@ pub fn sched_context_bind(
         cap_addr: sc_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::SchedContextBind,
+        operation: OperationId::SchedContextBind,
         reply_cap: CPtr::NULL,
     })
 }
@@ -107,7 +107,7 @@ pub fn sched_context_unbind(sc_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: sc_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::SchedContextUnbind,
+        operation: OperationId::SchedContextUnbind,
         reply_cap: CPtr::NULL,
     })
 }
@@ -139,7 +139,7 @@ pub fn sched_context_unbind_object(
         cap_addr: sc_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::SchedContextUnbindObject,
+        operation: OperationId::SchedContextUnbindObject,
         reply_cap: CPtr::NULL,
     })
 }
@@ -159,7 +159,7 @@ pub fn sched_context_consumed(sc_cap: CPtr) -> KernelResult<u64> {
         cap_addr: sc_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::SchedContextConsumed,
+        operation: OperationId::SchedContextConsumed,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.msg_regs[0])
@@ -186,7 +186,7 @@ pub fn sched_context_yield_to(sc_cap: CPtr) -> KernelResult<u64> {
         cap_addr: sc_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::SchedContextYieldTo,
+        operation: OperationId::SchedContextYieldTo,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.msg_regs[0])
@@ -210,7 +210,7 @@ pub fn yield_now() -> KernelResult<()> {
         cap_addr: CPtr::from(0u64),
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::Yield,
+        operation: OperationId::Yield,
         reply_cap: CPtr::NULL,
     })
     .map(|_| ())

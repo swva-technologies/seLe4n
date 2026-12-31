@@ -218,7 +218,7 @@ refusal reports `replyRecvAfterReplyAnsweringReport`. -/
 theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {k : RefusalCarrying Unit}
     {kReport : SystemState → SystemState} {st : SystemState}
-    (hRR : decoded.syscallId = .replyRecv)
+    (hRR : decoded.operation = .replyRecv)
     (hk : (∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) →
         replyRecvAnsweringReply? ctx (replyRecvCallerGate decoded tid tcb) decoded tid st = none ∨
         ∃ epId, replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded tid tcb) tid st =
@@ -247,7 +247,7 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
     · have hIs : (st.scheduler.currentOnCore executingCore).isEqSome tid = true :=
         (threadId_isEqSome_iff _ _).2 hCur
       have hNot : ¬ (st.scheduler.currentOnCore executingCore ≠ some tid) := fun h => h hCur
-      have hNY : decoded.syscallId ≠ .yield := by rw [hRR]; decide
+      have hNY : decoded.operation ≠ .yield := by rw [hRR]; decide
       rw [ite_eq_right (by simp only [hIs, Bool.not_true, Bool.false_eq_true, not_false_eq_true]),
         ite_eq_right hNot, ite_eq_right hNot, ite_eq_right hNY, hT]
       dsimp only
@@ -262,10 +262,10 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
       rw [replyRecvAnsweringThenR_eq_reporting hA]
       have hT : ∀ stPost, checkedArmTaint ctx decoded tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-            requiredRight := syscallRequiredRight decoded.syscallId } st stPost =
+            requiredRight := operationRequiredRight decoded.operation } st stPost =
           replyRecvAfterReplyTaint ctx decoded tid executingCore
             { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-              requiredRight := syscallRequiredRight decoded.syscallId }
+              requiredRight := operationRequiredRight decoded.operation }
             rid prevCaller replyBadge replyGrant st stPost := by
         intro stPost
         unfold checkedArmTaint
@@ -292,17 +292,17 @@ noncomputable def replyRecvDecodeNorm (d : SyscallDecodeResult) : SyscallDecodeR
   { capAddr := d.capAddr,
     msgInfo := { length := d.msgInfo.length, extraCaps := d.msgInfo.extraCaps,
                  label := d.msgInfo.label },
-    syscallId := d.syscallId, msgRegs := d.msgRegs, replyCPtr := d.replyCPtr }
+    operation := d.operation, msgRegs := d.msgRegs, replyCPtr := d.replyCPtr }
 
 /-- **The decode a routed reply-receive stands for**, built from its routed
 operands. -/
 noncomputable def replyRecvRoutedDecode (capAddr : SeLe4n.CPtr) (msgRegs : Array SeLe4n.RegValue)
     (replyCPtr : SeLe4n.CPtr) (len extraCaps label : Nat) : SyscallDecodeResult :=
   { capAddr := capAddr, msgInfo := { length := len, extraCaps := extraCaps, label := label },
-    syscallId := .replyRecv, msgRegs := msgRegs, replyCPtr := replyCPtr }
+    operation := .replyRecv, msgRegs := msgRegs, replyCPtr := replyCPtr }
 
 theorem replyRecvRoutedDecode_eq_norm {decoded : SyscallDecodeResult}
-    (hRR : decoded.syscallId = .replyRecv) :
+    (hRR : decoded.operation = .replyRecv) :
     replyRecvRoutedDecode decoded.capAddr decoded.msgRegs decoded.replyCPtr
         decoded.msgInfo.length decoded.msgInfo.extraCaps decoded.msgInfo.label =
       replyRecvDecodeNorm decoded := by
@@ -329,11 +329,11 @@ lookup the capability fault reads ran on the state the reply step left, not on
 the entry's. -/
 noncomputable def replyRecvLooksUpAfterReply (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (st : SystemState) : Bool :=
-  if decoded.syscallId = .replyRecv then (replyRecvRefusedOnEntry? ctx decoded tid st).isSome
+  if decoded.operation = .replyRecv then (replyRecvRefusedOnEntry? ctx decoded tid st).isSome
   else false
 
 theorem replyRecvLooksUpAfterReply_of_ne {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {st : SystemState} (h : decoded.syscallId ≠ .replyRecv) :
+    {tid : SeLe4n.ThreadId} {st : SystemState} (h : decoded.operation ≠ .replyRecv) :
     replyRecvLooksUpAfterReply ctx decoded tid st = false := by
   unfold replyRecvLooksUpAfterReply
   rw [ite_eq_right h]
@@ -344,13 +344,13 @@ theorem replyRecvLooksUpAfterReply_of_none {ctx : LabelingContext} {decoded : Sy
     replyRecvLooksUpAfterReply ctx decoded tid st = false := by
   unfold replyRecvLooksUpAfterReply
   rw [h]
-  by_cases hR : decoded.syscallId = .replyRecv
+  by_cases hR : decoded.operation = .replyRecv
   · rw [ite_eq_left hR]; rfl
   · rw [ite_eq_right hR]
 
 theorem replyRecvLooksUpAfterReply_of_some {ctx : LabelingContext} {decoded : SyscallDecodeResult}
     {tid : SeLe4n.ThreadId} {st : SystemState} {q}
-    (hRR : decoded.syscallId = .replyRecv)
+    (hRR : decoded.operation = .replyRecv)
     (h : replyRecvRefusedOnEntry? ctx decoded tid st = some q) :
     replyRecvLooksUpAfterReply ctx decoded tid st = true := by
   unfold replyRecvLooksUpAfterReply

@@ -35,7 +35,7 @@ minimum and the words it reads are exactly `0, …, minimum - 1`
 decode, and no other syscall's arm calls one.  The signal, the receives and the declassifications have
 minimum 0, as seL4 checks no length for an IPC or a signal. -/
 #assert_decoder_arities truncationMinimum requireMessageLength requireMsgReg
-    SyscallDecodeResult.msgRegs SyscallDecodeResult.syscallId dispatchWithCapChecked [
+    SyscallDecodeResult.msgRegs SyscallDecodeResult.operation dispatchWithCapChecked [
   (.cspaceMint, decodeCSpaceMintArgs), (.cspaceCopy, decodeCSpaceCopyArgs),
   (.cspaceMove, decodeCSpaceMoveArgs), (.cspaceDelete, decodeCSpaceDeleteArgs),
   (.cspaceRevoke, decodeCSpaceDeleteArgs), (.mintReplyCap, decodeMintReplyCapArgs),

@@ -244,7 +244,7 @@ Any other syscall is `.illegalState`; the entry routes none here.  A
 specification only: the compiled arm is `dispatchInvocationByR`, and the
 dispatcher is noncomputable, so the compiler refuses any compiled code that
 names it. -/
-noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) (st : SystemState) : Except KernelError (Unit × SystemState) :=
@@ -308,7 +308,7 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
   | .vspaceUnmap =>
     match cap.target with
     | .object _ =>
-        match resolveCallerCapSlot tid capAddr (syscallRequiredRight .vspaceUnmap) st with
+        match resolveCallerCapSlot tid capAddr (operationRequiredRight .vspaceUnmap) st with
         | .error e => .error e
         | .ok (slot, _, _) => vspaceUnmapFrameCap executingCore slot st
     | _ => .error (.invalidCapability 0)
@@ -704,20 +704,20 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : SyscallId)
 
 /-- What routing an invocation rests on: it is inert, records no
 declassification, and is not the yield. -/
-theorem routedInvocation_classic (sid : SyscallId) (h : routedInvocation sid = true) :
-    contentFlowClass sid = .inert ∧ syscallRecordsDeclassification sid = false ∧
+theorem routedInvocation_classic (sid : OperationId) (h : routedInvocation sid = true) :
+    contentFlowClass sid = .inert ∧ operationRecordsDeclassification sid = false ∧
       sid ≠ .yield := by
   cases sid <;> simp only [routedInvocation, Bool.false_eq_true] at h <;>
-    exact ⟨rfl, rfl, fun h => SyscallId.noConfusion h⟩
+    exact ⟨rfl, rfl, fun h => OperationId.noConfusion h⟩
 
 /-- A routed invocation looks up every extra capability its message names. -/
-theorem syscallExtraCapCount_of_routedInvocation {sid : SyscallId}
-    (h : routedInvocation sid = true) (n : Nat) : syscallExtraCapCount sid n = n := by
-  cases sid <;> simp_all [routedInvocation, syscallExtraCapCount, syscallReceivesOnCap]
+theorem operationExtraCapCount_of_routedInvocation {sid : OperationId}
+    (h : routedInvocation sid = true) (n : Nat) : operationExtraCapCount sid n = n := by
+  cases sid <;> simp_all [routedInvocation, operationExtraCapCount, operationReceivesOnCap]
 
 /-- A routed invocation's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_routed (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : routedInvocation decoded.syscallId = true)
+    (decoded : SyscallDecodeResult) (h : routedInvocation decoded.operation = true)
     (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
@@ -732,18 +732,18 @@ the layout's, read from the file, is `dispatchInvocationBy` reading the file. -/
 theorem dispatchWithCapChecked_eq_invocationBy (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (cap : Capability) (st : SystemState) (h : routedInvocation decoded.syscallId = true)
+    (cap : Capability) (st : SystemState) (h : routedInvocation decoded.operation = true)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs (layout.msgRegs.map (readReg regs)) 4)
-    (hLen : truncationMinimum decoded.syscallId ≤ decoded.msgInfo.length)
-    (hInfo : decoded.syscallId = .tcbWriteRegisters →
+    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length)
+    (hInfo : decoded.operation = .tcbWriteRegisters →
       decoded.msgInfo.length = Architecture.RegisterDecode.msgInfoWordLength
         (readRegWord regs layout.msgInfoReg)) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      dispatchInvocationBy ctx decoded.syscallId decoded.capAddr decoded.msgInfo.extraCaps
+      dispatchInvocationBy ctx decoded.operation decoded.capAddr decoded.msgInfo.extraCaps
         layout regs tid executingCore cap st := by
   have hRdR := decodeReadRegistersArgs_eq_by layout regs decoded hRegs
   -- Over every state: the write arm decodes under the label gate's binder.
-  have hWrR : ∀ s : SystemState, decoded.syscallId = .tcbWriteRegisters →
+  have hWrR : ∀ s : SystemState, decoded.operation = .tcbWriteRegisters →
       decodeWriteRegistersArgs decoded
         (Lifecycle.TcbRegisters.messageLengthOf s tid decoded.msgInfo.length) =
       decodeWriteRegistersArgsBy (msgRegOfFile layout regs)
@@ -1199,7 +1199,7 @@ the checks first and handing the state to the write alone.  An arm whose checks 
 an operation's refusal on as a refusal of another type, the refused path runs
 the operation itself (`RefusalCarrying.ofCheckedThen`), so the operation's
 refusal is read where it is, never rebuilt. -/
-@[inline] def dispatchInvocationByR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] def dispatchInvocationByR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
@@ -1748,7 +1748,7 @@ refusal is read where it is, never rebuilt. -/
       -- the clear's answer is read on the pre-state, since the teardown then
       -- leaves the slot's object no CNode or the slot empty
       -- (`vspaceUnmapFrameCap_eq_refusedAt`).
-      resolveCallerCapSlotK tid capAddr (syscallRequiredRight .vspaceUnmap) st
+      resolveCallerCapSlotK tid capAddr (operationRequiredRight .vspaceUnmap) st
         (fun e => .error (e, st)) fun cnode slot _ _ =>
           if vspaceUnmapFrameCapAdmittedAt cnode slot st then
             .ok ((), vspaceUnmapFrameCapPerformAt executingCore cnode slot st)
@@ -2007,7 +2007,7 @@ refusal is read where it is, never rebuilt. -/
 code at a preemption point** (D94): the delete, the revoke, the IRQ handler
 clear and the space change, which run the delete loop, and (WS-UC UC8) the
 untyped retype, whose reset clears the region in chunks. -/
-noncomputable def invocationPreemptible : SyscallId → Bool
+noncomputable def invocationPreemptible : OperationId → Bool
   | .cspaceDelete | .cspaceRevoke | .irqHandlerClear | .tcbSetSpace | .untypedRetype => true
   | _ => false
 
@@ -2086,7 +2086,7 @@ theorem copyThreadSpacesZombieRunR_agrees (rep : SystemState) (ec : Concurrency.
     · exact .inr ⟨.deleteStuck, _, rfl, rfl, rfl⟩
     · left; rfl
 
-theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : SyscallId)
+theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (st : SystemState) (hO : invocationPreemptible sid = false) :
@@ -2894,7 +2894,7 @@ theorem dispatchInvocationByR_eq_of_ordinary (ctx : LabelingContext) (sid : Sysc
     case object _ =>
       dsimp only
       rw [resolveCallerCapSlotK_eq]
-      cases hR : resolveCallerCapSlot tid capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp [RefusalCarrying.ofKernel, dispatchInvocationBy, hTgt, hR]
       | ok triple =>
         obtain ⟨⟨cnode, slot⟩, _, _⟩ := triple
@@ -3190,7 +3190,7 @@ specification**: the specification itself, refusals reporting the state they
 were handed, except that the delete loop's arms answer an internal code with the
 state the specification commits where the loop stopped
 (`dispatchInvocationByR_eq_of_ordinary` for every other arm). -/
-theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
+theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability)
     (st : SystemState) :
@@ -3293,10 +3293,10 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : SyscallId)
     all_goals (left; simp only [dispatchInvocationBy, hTgt])
 
 /-- A routed invocation's arm behind the operand check: the gate's type and
-right (`syscallInvokeTyped`), then `dispatchInvocationBy` reading the caller's own
+right (`operationInvokeTyped`), then `dispatchInvocationBy` reading the caller's own
 registers.  Its taint step is the identity (`applySyscallTaintAfter_routed`), so
 there is none. -/
-@[inline] def invocationOperandArmR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] def invocationOperandArmR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) :
     Option Capability → RefusalCarrying Unit :=
@@ -3305,18 +3305,18 @@ there is none. -/
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted sid st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight sid) then
+        else if !operationTargetAccepted sid st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight sid) then
           dispatchInvocationByR ctx sid capAddr xc SeLe4n.arm64DefaultLayout regs tid
             executingCore cap st
-        else .error (syscallMissingRightError sid, st)
+        else .error (operationMissingRightError sid, st)
 
 /-- `dispatchSyscallChecked` for a routed invocation, its operand address, syscall
 and arguments read from the caller's register file (`dispatchInvocationCheckedR_agrees`).
 
 A specification: the compiled entry runs the arm out of line
 (`syscallEntryRoutedK`), so no code is generated for it. -/
-noncomputable def dispatchInvocationCheckedR (ctx : LabelingContext) (sid : SyscallId)
+noncomputable def dispatchInvocationCheckedR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc
@@ -3325,23 +3325,23 @@ noncomputable def dispatchInvocationCheckedR (ctx : LabelingContext) (sid : Sysc
 theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
-    (hRouted : routedInvocation decoded.syscallId = true)
+    (hRouted : routedInvocation decoded.operation = true)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
-    (hLen : truncationMinimum decoded.syscallId ≤ decoded.msgInfo.length)
-    (hInfo : decoded.syscallId = .tcbWriteRegisters →
+    (hLen : truncationMinimum decoded.operation ≤ decoded.msgInfo.length)
+    (hInfo : decoded.operation = .tcbWriteRegisters →
       decoded.msgInfo.length = Architecture.RegisterDecode.msgInfoWordLength
         (readRegWord regs SeLe4n.arm64DefaultLayout.msgInfoReg)) (st : SystemState) :
     RefusalCarrying.Agrees st
-      (dispatchInvocationCheckedR ctx decoded.syscallId decoded.capAddr regs tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st)
+      (dispatchInvocationCheckedR ctx decoded.operation decoded.capAddr regs tid executingCore
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st)
       (dispatchSyscallChecked ctx decoded tid executingCore st) := by
   obtain ⟨-, -, hNotYield⟩ := routedInvocation_classic _ hRouted
   apply dispatchOperandCheckedR_agrees_at ctx decoded tid executingCore _ hNotYield st
     (hNR := fun h => by rw [h] at hRouted; cases hRouted)
   intro tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (fun h => by rw [h] at hRouted; cases hRouted),
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_routed st tid decoded hRouted]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
@@ -3349,21 +3349,21 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
   · simp only [invocationOperandArmR]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]; left; rfl
-    · by_cases hType : syscallTargetAccepted decoded.syscallId st cap = false
+    · by_cases hType : operationTargetAccepted decoded.operation st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]; left; rfl
-      replace hType : syscallTargetAccepted decoded.syscallId st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight decoded.syscallId) = true
+      replace hType : operationTargetAccepted decoded.operation st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight decoded.operation) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
-        rw [syscallExtraCapCount_of_routedInvocation hRouted]
-        have hA := dispatchInvocationByR_agrees ctx decoded.syscallId decoded.capAddr
+        rw [operationExtraCapCount_of_routedInvocation hRouted]
+        have hA := dispatchInvocationByR_agrees ctx decoded.operation decoded.capAddr
           decoded.msgInfo.extraCaps SeLe4n.arm64DefaultLayout regs tid executingCore cap st
         rw [← dispatchWithCapChecked_eq_invocationBy ctx decoded SeLe4n.arm64DefaultLayout regs
           tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
           cap st hRouted hRegs hLen hInfo] at hA
         revert hA
         rcases dispatchWithCapChecked ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
           cap st with _ | ⟨⟨⟩, _⟩ <;> exact id
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
         left; rfl
@@ -3410,7 +3410,7 @@ theorem dispatchWithCapChecked_eq_configureBy (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (h : decoded.syscallId = .schedContextConfigure)
+    (h : decoded.operation = .schedContextConfigure)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (layout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
     (hLen : 5 ≤ decoded.msgInfo.length) :
@@ -3523,13 +3523,13 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
 
 /-- A configure's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_configure (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .schedContextConfigure)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .schedContextConfigure)
     (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
       post := by
   simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    syscallRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
+    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
     applyTaintStep, List.foldl, List.filter]
 
 /-- The configure's arm behind the operand check: the gate's type and right,
@@ -3542,11 +3542,11 @@ then `dispatchConfigureByR`. -/
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .schedContextConfigure st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight .schedContextConfigure) then
+        else if !operationTargetAccepted .schedContextConfigure st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight .schedContextConfigure) then
           dispatchConfigureByR SeLe4n.arm64DefaultLayout regs w tid xc
             (truncationMinimum .schedContextConfigure) cap st
-        else .error (syscallMissingRightError .schedContextConfigure, st)
+        else .error (operationMissingRightError .schedContextConfigure, st)
 
 /-- `dispatchSyscallChecked` for a configure whose fifth word is `w`
 (`dispatchConfigureCheckedR_eq`). -/
@@ -3558,21 +3558,21 @@ then `dispatchConfigureByR`. -/
 theorem dispatchConfigureCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .schedContextConfigure)
+    (hSid : decoded.operation = .schedContextConfigure)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
     (hLen : 5 ≤ decoded.msgInfo.length) :
-    dispatchConfigureCheckedR decoded.capAddr regs w tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    dispatchConfigureCheckedR decoded.capAddr regs w tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
-    rw [hSid]; exact fun h => SyscallId.noConfusion h
-  have hXc : syscallExtraCapCount .schedContextConfigure decoded.msgInfo.extraCaps =
+  have hNotYield : decoded.operation ≠ .yield := by
+    rw [hSid]; exact fun h => OperationId.noConfusion h
+  have hXc : operationExtraCapCount .schedContextConfigure decoded.msgInfo.extraCaps =
       decoded.msgInfo.extraCaps := rfl
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, 
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_configure st tid decoded hSid]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
@@ -3580,16 +3580,16 @@ theorem dispatchConfigureCheckedR_eq (ctx : LabelingContext)
   · simp only [configureOperandArmR, hSid]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted .schedContextConfigure st cap = false
+    · by_cases hType : operationTargetAccepted .schedContextConfigure st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted .schedContextConfigure st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight .schedContextConfigure) = true
+      replace hType : operationTargetAccepted .schedContextConfigure st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight .schedContextConfigure) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
         rw [dispatchConfigureByR_eq, hXc]
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_configureBy ctx decoded SeLe4n.arm64DefaultLayout regs w
           tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .schedContextConfigure }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .schedContextConfigure }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3626,7 +3626,7 @@ theorem dispatchWithCapChecked_eq_copyBy (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (h : decoded.syscallId = .cspaceCopy)
+    (h : decoded.operation = .cspaceCopy)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (layout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
     (hLen : 5 ≤ decoded.msgInfo.length) :
@@ -3724,13 +3724,13 @@ theorem dispatchCopyByR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc :
 
 /-- A CNode copy's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_cspaceCopy (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .cspaceCopy)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .cspaceCopy)
     (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
       post := by
   simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    syscallRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
+    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
     applyTaintStep, List.foldl, List.filter]
 
 /-- The CNode copy's arm behind the operand check: the gate's type and right,
@@ -3743,10 +3743,10 @@ then `dispatchCopyByR`. -/
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .cspaceCopy st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight .cspaceCopy) then
+        else if !operationTargetAccepted .cspaceCopy st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight .cspaceCopy) then
           dispatchCopyByR ctx tid xc SeLe4n.arm64DefaultLayout regs w cap st
-        else .error (syscallMissingRightError .cspaceCopy, st)
+        else .error (operationMissingRightError .cspaceCopy, st)
 
 /-- `dispatchSyscallChecked` for a CNode copy whose fifth word is `w`
 (`dispatchCopyCheckedR_eq`). -/
@@ -3758,21 +3758,21 @@ then `dispatchCopyByR`. -/
 theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .cspaceCopy)
+    (hSid : decoded.operation = .cspaceCopy)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
     (hLen : 5 ≤ decoded.msgInfo.length) :
-    dispatchCopyCheckedR ctx decoded.capAddr regs w tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    dispatchCopyCheckedR ctx decoded.capAddr regs w tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
-    rw [hSid]; exact fun h => SyscallId.noConfusion h
-  have hXc : syscallExtraCapCount .cspaceCopy decoded.msgInfo.extraCaps =
+  have hNotYield : decoded.operation ≠ .yield := by
+    rw [hSid]; exact fun h => OperationId.noConfusion h
+  have hXc : operationExtraCapCount .cspaceCopy decoded.msgInfo.extraCaps =
       decoded.msgInfo.extraCaps := rfl
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_cspaceCopy st tid decoded hSid]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
@@ -3780,16 +3780,16 @@ theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
   · simp only [copyOperandArmR, hSid]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted .cspaceCopy st cap = false
+    · by_cases hType : operationTargetAccepted .cspaceCopy st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted .cspaceCopy st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight .cspaceCopy) = true
+      replace hType : operationTargetAccepted .cspaceCopy st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight .cspaceCopy) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
         rw [dispatchCopyByR_eq, hXc]
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_copyBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceCopy }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .cspaceCopy }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -3830,7 +3830,7 @@ theorem dispatchWithCapChecked_eq_mintBy (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (h : decoded.syscallId = .cspaceMint)
+    (h : decoded.operation = .cspaceMint)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (layout.msgRegs.map (readReg regs) ++ #[(⟨w0⟩ : RegValue), ⟨w1⟩]) 6)
     (hLen : 6 ≤ decoded.msgInfo.length) :
@@ -3950,13 +3950,13 @@ theorem dispatchMintByR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc :
 
 /-- A CNode mint's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_cspaceMint (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .cspaceMint)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .cspaceMint)
     (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
       post := by
   simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    syscallRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
+    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
     applyTaintStep, List.foldl, List.filter]
 
 /-- The CNode mint's arm behind the operand check: the gate's type and right,
@@ -3969,10 +3969,10 @@ then `dispatchMintByR`. -/
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .cspaceMint st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight .cspaceMint) then
+        else if !operationTargetAccepted .cspaceMint st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight .cspaceMint) then
           dispatchMintByR ctx tid xc SeLe4n.arm64DefaultLayout regs w0 w1 cap st
-        else .error (syscallMissingRightError .cspaceMint, st)
+        else .error (operationMissingRightError .cspaceMint, st)
 
 /-- `dispatchSyscallChecked` for a CNode mint whose fifth and sixth words are
 `w0` and `w1` (`dispatchMintCheckedR_eq`). -/
@@ -3984,22 +3984,22 @@ then `dispatchMintByR`. -/
 theorem dispatchMintCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w0 w1 : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .cspaceMint)
+    (hSid : decoded.operation = .cspaceMint)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++
         #[(⟨w0⟩ : RegValue), ⟨w1⟩]) 6)
     (hLen : 6 ≤ decoded.msgInfo.length) :
-    dispatchMintCheckedR ctx decoded.capAddr regs w0 w1 tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    dispatchMintCheckedR ctx decoded.capAddr regs w0 w1 tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
-    rw [hSid]; exact fun h => SyscallId.noConfusion h
-  have hXc : syscallExtraCapCount .cspaceMint decoded.msgInfo.extraCaps =
+  have hNotYield : decoded.operation ≠ .yield := by
+    rw [hSid]; exact fun h => OperationId.noConfusion h
+  have hXc : operationExtraCapCount .cspaceMint decoded.msgInfo.extraCaps =
       decoded.msgInfo.extraCaps := rfl
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_cspaceMint st tid decoded hSid]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
@@ -4007,16 +4007,16 @@ theorem dispatchMintCheckedR_eq (ctx : LabelingContext)
   · simp only [mintOperandArmR, hSid]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted .cspaceMint st cap = false
+    · by_cases hType : operationTargetAccepted .cspaceMint st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted .cspaceMint st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight .cspaceMint) = true
+      replace hType : operationTargetAccepted .cspaceMint st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight .cspaceMint) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
         rw [dispatchMintByR_eq, hXc]
         simp only [RefusalCarrying.ofKernel]
         rw [← dispatchWithCapChecked_eq_mintBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w0 w1 tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight .cspaceMint }
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .cspaceMint }
           cap st hSid hRegs hLen]
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
           _ | ⟨⟨⟩, stPost⟩ <;> rfl
@@ -4049,7 +4049,7 @@ theorem dispatchWithCapChecked_eq_retypeBy (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (layout : SyscallRegisterLayout) (regs : RegisterFile)
     (w0 w1 : UInt64) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (h : decoded.syscallId = .untypedRetype)
+    (h : decoded.operation = .untypedRetype)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (layout.msgRegs.map (readReg regs) ++ #[(⟨w0⟩ : RegValue), ⟨w1⟩]) 6)
     (hLen : 6 ≤ decoded.msgInfo.length) :
@@ -4193,13 +4193,13 @@ theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concur
 
 /-- An untyped retype's taint step leaves the state as its arm left it. -/
 theorem applySyscallTaintAfter_untypedRetype (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .untypedRetype)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .untypedRetype)
     (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
     (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
       post := by
   simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    syscallRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
+    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
     applyTaintStep, List.foldl, List.filter]
 
 /-- The untyped retype's arm behind the operand check: the gate's type and
@@ -4212,11 +4212,11 @@ right, then `dispatchRetypeByR`. -/
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .untypedRetype st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight .untypedRetype) then
+        else if !operationTargetAccepted .untypedRetype st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight .untypedRetype) then
           dispatchRetypeByR tid executingCore capAddr xc SeLe4n.arm64DefaultLayout regs w0 w1
             cap st
-        else .error (syscallMissingRightError .untypedRetype, st)
+        else .error (operationMissingRightError .untypedRetype, st)
 
 /-- `dispatchSyscallChecked` for an untyped retype whose fifth and sixth words
 are `w0` and `w1` (`dispatchRetypeCheckedR_agrees`). -/
@@ -4229,24 +4229,24 @@ are `w0` and `w1` (`dispatchRetypeCheckedR_agrees`). -/
 theorem dispatchRetypeCheckedR_agrees (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w0 w1 : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .untypedRetype)
+    (hSid : decoded.operation = .untypedRetype)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++
         #[(⟨w0⟩ : RegValue), ⟨w1⟩]) 6)
     (hLen : 6 ≤ decoded.msgInfo.length) (st : SystemState) :
     RefusalCarrying.Agrees st
       (dispatchRetypeCheckedR decoded.capAddr regs w0 w1 tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st)
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st)
       (dispatchSyscallChecked ctx decoded tid executingCore st) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
-    rw [hSid]; exact fun h => SyscallId.noConfusion h
-  have hXc : syscallExtraCapCount .untypedRetype decoded.msgInfo.extraCaps =
+  have hNotYield : decoded.operation ≠ .yield := by
+    rw [hSid]; exact fun h => OperationId.noConfusion h
+  have hXc : operationExtraCapCount .untypedRetype decoded.msgInfo.extraCaps =
       decoded.msgInfo.extraCaps := rfl
   apply dispatchOperandCheckedR_agrees_at ctx decoded tid executingCore _ hNotYield st
     (hNR := by rw [hSid]; decide)
   intro tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide),
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     applySyscallTaintAfter_untypedRetype st tid decoded hSid]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
@@ -4254,10 +4254,10 @@ theorem dispatchRetypeCheckedR_agrees (ctx : LabelingContext)
   · simp only [retypeOperandArmR, hSid]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]; left; rfl
-    · by_cases hType : syscallTargetAccepted .untypedRetype st cap = false
+    · by_cases hType : operationTargetAccepted .untypedRetype st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]; left; rfl
-      replace hType : syscallTargetAccepted .untypedRetype st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight .untypedRetype) = true
+      replace hType : operationTargetAccepted .untypedRetype st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight .untypedRetype) = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte,
           Bool.false_eq_true]
         rw [hXc]
@@ -4266,7 +4266,7 @@ theorem dispatchRetypeCheckedR_agrees (ctx : LabelingContext)
         rw [← dispatchWithCapChecked_eq_retypeBy ctx decoded SeLe4n.arm64DefaultLayout
           regs w0 w1 tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-            requiredRight := syscallRequiredRight .untypedRetype }
+            requiredRight := operationRequiredRight .untypedRetype }
           cap st hSid hRegs hLen] at hA
         revert hA
         rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with

@@ -297,7 +297,7 @@ extra capability 0** (`declassifyPlanOperand?`): the planners branch on the
 invoked capability first, and a declassification's plan operand is none exactly
 when that is. -/
 theorem declassifySignal_planFields_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassifySignal) :
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .declassifySignal) :
     contentFlowEdges st tid decoded =
         (match declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps with
          | some c => match c.target with
@@ -324,7 +324,7 @@ theorem declassifySignal_planFields_eq (st : SystemState) (tid : SeLe4n.ThreadId
 
 /-- The two scalars stand for the plan's `noRelease`. -/
 theorem declassifyBypassedTargets_contains (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassify) (x : SeLe4n.ObjId) :
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .declassify) (x : SeLe4n.ObjId) :
     (declassifyBypassedTargets st tid decoded).contains x =
       (declassifyBypassB st (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps) &&
         x == operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)) := by
@@ -350,7 +350,7 @@ nothing at (`declassifyTaintStep_eq`). -/
     (recordedCount preEpoch preLength post) post
 
 theorem declassifyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassify)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .declassify)
     (preEpoch preLength : UInt64) (preTaint : TaintMap) (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch.toNat preLength.toNat
         preTaint
@@ -363,7 +363,7 @@ theorem declassifyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
       _ _ _ (recordedCount_bound preEpoch preLength post),
     ← recordedSince_eq_window]
   simp only [applySyscallTaintAfter, syscallTaintPlan, contentFlowClass, h,
-    syscallRecordsDeclassification, ↓reduceIte, applyTaintStep, List.foldl_nil, List.append_nil]
+    operationRecordsDeclassification, ↓reduceIte, applyTaintStep, List.foldl_nil, List.append_nil]
   rfl
 
 /-! ## The audit pair: no step -/
@@ -372,13 +372,13 @@ theorem declassifyTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
 record no downgrade (a drain advances the epoch, which originates nothing). -/
 theorem auditTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult)
-    (h : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (h : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     (preEpoch preLength : Nat) (preTaint : TaintMap) (post : SystemState) :
     applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
       post := by
   rcases h with h | h <;>
     simp only [applySyscallTaintAfter, syscallTaintPlan, contentFlowClass, h,
-      syscallRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyTaintStep,
+      operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyTaintStep,
       List.foldl_nil, List.filter_nil]
 
 /-! ## The seed of a flow source -/
@@ -506,7 +506,7 @@ event is dropped as a whole. -/
 words that decode to the source taint at the caller (`hT`) and at the
 notification its operand names (`hN`). -/
 theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .declassifySignal)
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .declassifySignal)
     (preEpoch preLength : UInt64) (P : TaintMap) (wT wN : TaintWords)
     (hT : wT.decode = P tid.toObjId)
     (hN : wN.decode = P (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps)))
@@ -522,7 +522,7 @@ theorem declassifySignalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   rw [seedWordsFrom_eq _ _ _ _ _ _ hBd, seedWordsFrom_eq _ _ _ _ _ _ hBd]
   simp only [TaintWords.mk_fields]
   simp only [applySyscallTaintAfter, syscallTaintPlan, contentFlowClass, h,
-    syscallRecordsDeclassification, ↓reduceIte, applyTaintStep, recordedSince_eq_window]
+    operationRecordsDeclassification, ↓reduceIte, applyTaintStep, recordedSince_eq_window]
   obtain ⟨hE, hC, hB⟩ := declassifySignal_planFields_eq st tid decoded h
   rw [hE, hC, hB]
   revert hN

@@ -48,16 +48,16 @@ it (`replyRecvAfterReplyOutcome_eq_of`). -/
       | none => kRes (.error (ke, s))
     if entryLookupOk then replyFault ()
     else
-      match syscallOperandLookup decoded.syscallId gate
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s with
+      match operationOperandLookup decoded.operation gate
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) s with
       | .error (a, e) => if e = ke then kLook a e s else replyFault ()
       | .ok _ => replyFault ()
 
 /-- Whether the operand's lookup passes on a state, as a word. -/
 noncomputable def replyRecvEntryLookupOk (decoded : SyscallDecodeResult) (gate : SyscallGate)
     (st : SystemState) : Bool :=
-  match syscallOperandLookup decoded.syscallId gate
-      (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+  match operationOperandLookup decoded.operation gate
+      (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
   | .ok _ => true
   | .error _ => false
 
@@ -72,8 +72,8 @@ theorem replyRecvAfterReplyOutcome_eq_of {β : Type} (tid : SeLe4n.ThreadId)
   unfold replyRecvAfterReplyOutcome replyRecvAfterReplyOutcomeOf replyRecvEntryLookupOk
   rcases r with ⟨ke, s⟩ | v
   · dsimp only
-    cases syscallOperandLookup decoded.syscallId gate
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st <;> rfl
+    cases operationOperandLookup decoded.operation gate
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st <;> rfl
   · rfl
 
 
@@ -223,7 +223,7 @@ caller's CSpace root `root?` and the operand's address. -/
 @[inline] def replyRecvOperandGate (tid : SeLe4n.ThreadId) (root? : Option Capability)
     (capAddr : SeLe4n.CPtr) : SyscallGate :=
   { callerId := tid, cspaceRootCap := root?, capAddr := capAddr,
-    requiredRight := syscallRequiredRight .replyRecv }
+    requiredRight := operationRequiredRight .replyRecv }
 
 /-- **The receive capability's resolution in continuation form**
 (`syscallResolveCap` on `replyRecvOperandGate`): a failed walk to `onFail` as
@@ -275,10 +275,10 @@ theorem replyRecvSlotK_eq {β : Type} (tid : SeLe4n.ThreadId) (root? : Option Ca
     (fun t a b c => kErr (KernelError.failedLookup false .invalidRoot).toDiscriminant 0 t a b c)
     (fun _ => kErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0)
     fun cap =>
-      if !syscallTargetAccepted .replyRecv s cap then
+      if !operationTargetAccepted .replyRecv s cap then
         kErr (KernelError.invalidCapability 0).toDiscriminant 0 0 0 0 0
-      else if !cap.admitsRight (syscallRequiredRight .replyRecv) then
-        kErr (syscallMissingRightError .replyRecv).toDiscriminant 0 0 0 0 0
+      else if !cap.admitsRight (operationRequiredRight .replyRecv) then
+        kErr (operationMissingRightError .replyRecv).toDiscriminant 0 0 0 0 0
       else
         match cap.target with
         | .object epId =>
@@ -313,9 +313,9 @@ theorem replyRecvReceiveEndpointK_eq {β : Type} (ctx : LabelingContext)
         cases SeLe4n.Kernel.capTargetsReservedKernelObject cap
         · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
           dsimp only
-          cases syscallTargetAccepted .replyRecv s cap
+          cases operationTargetAccepted .replyRecv s cap
           · rfl
-          · cases cap.admitsRight (syscallRequiredRight .replyRecv)
+          · cases cap.admitsRight (operationRequiredRight .replyRecv)
             · rfl
             · cases cap.target with
               | object epId =>
@@ -353,13 +353,13 @@ theorem replyRecvReceiveEndpoint_rootOfWords (ctx : LabelingContext) (tid : SeLe
   rfl
 
 /-- The operand's lookup passes through the root's words as through the slot. -/
-theorem syscallOperandLookup_rootOfWords (sid : SyscallId) (tid : SeLe4n.ThreadId)
+theorem operationOperandLookup_rootOfWords (sid : OperationId) (tid : SeLe4n.ThreadId)
     (r : Option Capability) (a : SeLe4n.CPtr) (xc : Nat) :
-    syscallOperandLookup sid (replyRecvOperandGate tid
+    operationOperandLookup sid (replyRecvOperandGate tid
         (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) xc =
-      syscallOperandLookup sid (replyRecvOperandGate tid r a) xc := by
+      operationOperandLookup sid (replyRecvOperandGate tid r a) xc := by
   funext st
-  unfold syscallOperandLookup
+  unfold operationOperandLookup
   rw [syscallResolveCap_rootOfWords]
   rfl
 
@@ -375,9 +375,9 @@ returned** (`replyRecvReceiveEndpoint` on `replyRecvOperandGate`,
     (fun t a b c => .error (.lookupRefused t a b c))
     (fun _ => .error (.invalidCapability 0))
     fun cap =>
-      if !syscallTargetAccepted .replyRecv s cap then .error .invalidCapabilityZero
-      else if !cap.admitsRight (syscallRequiredRight .replyRecv) then
-        .error (syscallMissingRightError .replyRecv)
+      if !operationTargetAccepted .replyRecv s cap then .error .invalidCapabilityZero
+      else if !cap.admitsRight (operationRequiredRight .replyRecv) then
+        .error (operationMissingRightError .replyRecv)
       else
         match cap.target with
         | .object epId =>
@@ -408,9 +408,9 @@ theorem replyRecvReceiveEndpointR_eq (ctx : LabelingContext) (root? : Option Cap
         cases SeLe4n.Kernel.capTargetsReservedKernelObject cap
         · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true]
           dsimp only
-          cases syscallTargetAccepted .replyRecv s cap
+          cases operationTargetAccepted .replyRecv s cap
           · rfl
-          · cases cap.admitsRight (syscallRequiredRight .replyRecv)
+          · cases cap.admitsRight (operationRequiredRight .replyRecv)
             · rfl
             · cases cap.target with
               | object epId =>
@@ -429,14 +429,14 @@ with the state borrowed (`replyRecvEntryLookupOkW_eq`). -/
 theorem replyRecvEntryLookupOkW_eq (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (capAddr : SeLe4n.CPtr) (st :
         SystemState)
-    (hSid : decoded.syscallId = .replyRecv) :
+    (hSid : decoded.operation = .replyRecv) :
     replyRecvEntryLookupOkW tid rh rn rg rz capAddr st =
       replyRecvEntryLookupOk decoded (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr)
           st := by
   unfold replyRecvEntryLookupOkW replyRecvEntryLookupOk
   rw [replyRecvSlotK_eq tid, hSid]
-  unfold syscallOperandLookup syscallExtraCapCount
-  dsimp only [syscallReceivesOnCap]
+  unfold operationOperandLookup operationExtraCapCount
+  dsimp only [operationReceivesOnCap]
   erw [show (if true = true then 0 else decoded.msgInfo.extraCaps) = 0 from rfl,
     callerExtraCapsFault?_zero]
   cases hR : syscallResolveCap (replyRecvOperandGate tid (rootOfWords rh rn rg rz) capAddr) st with
@@ -457,7 +457,7 @@ that lookup's failure, the refusal itself under kind `1` otherwise. -/
     (entryReportPushLookupAtW replyAddr.word)
 
 theorem replyRecvAfterReplyReplyW_eq (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult)
-    (gate : SyscallGate) (hSid : decoded.syscallId = .replyRecv) (hG : gate.callerId = tid)
+    (gate : SyscallGate) (hSid : decoded.operation = .replyRecv) (hG : gate.callerId = tid)
     (ke : KernelError) (s : SystemState) :
     replyRecvAfterReplyReplyW tid decoded.replyCPtr ke.toDiscriminant (ke.payloadWord 0)
         (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) s =
@@ -538,7 +538,7 @@ Out of line, the refusal its words and the state owned. -/
 
 theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn : SeLe4n.ObjId) (rg
     : UInt64) (rz : UInt8)
-    (capAddr : SeLe4n.CPtr) (decoded : SyscallDecodeResult) (hSid : decoded.syscallId = .replyRecv)
+    (capAddr : SeLe4n.CPtr) (decoded : SyscallDecodeResult) (hSid : decoded.operation = .replyRecv)
     (entryOk : Bool) (ke : KernelError) (s : SystemState) :
     replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr decoded.replyCPtr entryOk ke.toDiscriminant
         (ke.payloadWord 0) (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3)
@@ -553,9 +553,9 @@ theorem replyRecvAfterReplyOutcomeW_eq (tid : SeLe4n.ThreadId) (rh : Bool) (rn :
   dsimp only
   cases entryOk
   · rw [ite_eq_right Bool.false_ne_true, ite_eq_right Bool.false_ne_true, hW]
-    unfold replyRecvSlotK syscallOperandLookup syscallResolveCap SyscallGate.lookupSlot
+    unfold replyRecvSlotK operationOperandLookup syscallResolveCap SyscallGate.lookupSlot
     rw [hSid]
-    dsimp only [syscallExtraCapCount, syscallReceivesOnCap, replyRecvOperandGate]
+    dsimp only [operationExtraCapCount, operationReceivesOnCap, replyRecvOperandGate]
     erw [ite_eq_left rfl, callerExtraCapsFault?_zero]
     have hIC : ∀ (k : SystemState),
         (if (KernelError.invalidCapability 0).matchesWords ke.toDiscriminant (ke.payloadWord 0)
@@ -662,7 +662,7 @@ theorem replyFrameCounted_of_routedReplyRecvLong {st : SystemState} {tid : SeLe4
       capAddr mi hRt
   obtain ⟨d, hd⟩ := Architecture.RegisterDecode.mergeOverflowWords_ok st tid _
   rw [hd] at hD
-  have hId : d.syscallId = .replyRecv := by
+  have hId : d.operation = .replyRecv := by
     unfold Architecture.RegisterDecode.mergeOverflowWords at hd
     split at hd
     · dsimp only at hd
@@ -1341,7 +1341,7 @@ theorem replyRecvEntryLookupOk_rootOfWords (decoded : SyscallDecodeResult)
         (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) st =
       replyRecvEntryLookupOk decoded (replyRecvOperandGate tid r a) st := by
   unfold replyRecvEntryLookupOk
-  rw [syscallOperandLookup_rootOfWords]
+  rw [operationOperandLookup_rootOfWords]
 
 /-- The route's outcome is told apart at the root's words as at the root. -/
 theorem replyRecvAfterReplyOutcomeOf_rootOfWords {β : Type} (tid : SeLe4n.ThreadId)
@@ -1353,7 +1353,7 @@ theorem replyRecvAfterReplyOutcomeOf_rootOfWords {β : Type} (tid : SeLe4n.Threa
         (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) ok kRes kLook x =
       replyRecvAfterReplyOutcomeOf tid decoded (replyRecvOperandGate tid r a) ok kRes kLook x := by
   unfold replyRecvAfterReplyOutcomeOf
-  simp only [syscallOperandLookup_rootOfWords]
+  simp only [operationOperandLookup_rootOfWords]
   rfl
 
 /-- **The compiled after-reply route is the specification's routed

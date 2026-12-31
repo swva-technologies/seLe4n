@@ -48,7 +48,7 @@ verified** on every CI commit and **do not need hardware**:
 | **AN9-C**    | `BarrierKind.subsumes` partial order, page-table sequence, MMIO sequence | `lake build SeLe4n.Kernel.Architecture.BarrierComposition` |
 | **AN9-D**    | `suspendThreadOnCore_total`: no step of a suspend refuses         | `lake exe suspend_resume_suite` |
 | **AN9-E**    | VSpaceRoot boot exclusion cross-references AN7-D.2 closure       | docs cross-reference, `lake build` |
-| **AN9-F**    | SVC dispatcher routes through typed `SyscallId` decode           | `cargo test -p sele4n-hal --lib svc_dispatch` |
+| **AN9-F**    | SVC dispatcher routes through typed `OperationId` decode           | `cargo test -p sele4n-hal --lib svc_dispatch` |
 | **AN9-G**    | `wfe_bounded` compiles + behaves correctly on host               | `cargo test -p sele4n-hal --lib cpu` |
 | **AN9-H**    | `BarrierKind::emit()` covers every Lean variant (parity test)    | `cargo test -p sele4n-hal --lib barriers` |
 | **AN9-I**    | `dsb_osh()`, `dsb_oshst()` callable; OSH algebra closed          | `cargo test -p sele4n-hal --lib barriers` |
@@ -322,22 +322,22 @@ cargo test --manifest-path rust/Cargo.toml -p sele4n-hal svc_dispatch
 > **Planned** — the QEMU userspace round-trip script
 > (`scripts/test_qemu_svc_roundtrip.sh`) is registered SM10.3 debt
 > (see `docs/planning/SMP_RELEASE_CLOSURE_PLAN.md`); it drives the
-> userspace program below through every `SyscallId` variant.
+> userspace program below through every `OperationId` variant.
 
 The userspace test program (built with `aarch64-linux-gnu-gcc`):
 
 ```c
 #include <stdint.h>
 
-uint64_t do_svc(uint32_t syscall_id, uint64_t arg0) {
+uint64_t do_svc(uint32_t syscall_num, uint64_t arg0) {
     register uint64_t x0 asm("x0") = arg0;
-    register uint64_t x7 asm("x7") = syscall_id;
+    register uint64_t x7 asm("x7") = syscall_num;
     asm volatile("svc #0" : "+r"(x0) : "r"(x7) : "memory");
     return x0;
 }
 
 int main(void) {
-    // Each SyscallId variant 0..33 (COUNT = 34 in both Rust mirrors)
+    // Each OperationId variant 0..33 (COUNT = 34 in both Rust mirrors)
     for (uint32_t id = 0; id < 34; id++) {
         uint64_t ret = do_svc(id, 0);
         // Expect either Ok(0) or specific kernel error.
@@ -346,12 +346,12 @@ int main(void) {
 }
 ```
 
-**Expected output:** `[PASS] 34 SyscallId variants, dispatch routes
+**Expected output:** `[PASS] 34 OperationId variants, dispatch routes
 correctly`.
 
 **Failure diagnostic:** if a syscall routes to the wrong handler,
-check `rust/sele4n-hal/src/svc_dispatch.rs::SyscallId::from_u32`
-matches `sele4n-types::SyscallId` discriminants.  The
+check `rust/sele4n-hal/src/svc_dispatch.rs::OperationId::from_u32`
+matches `sele4n-types::OperationId` discriminants.  The
 `barrier_kind_lean_parity` test catches this at unit-test time but
 hardware can detect a mismatch in the trap-frame extraction logic.
 

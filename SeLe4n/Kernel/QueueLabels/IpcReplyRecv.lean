@@ -179,13 +179,13 @@ theorem endpointReplyRecvAnsweringOnCore
       (RecordsFrame.refl FA.invExt)
       (fun vS _ _ _ => RecordsFrame.schedContextReturnPerform vS tid FA.invExt)
   have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent true st1a tid hIa hRingsA
-  have S2 := endpointReceiveDualWithCapsOnCore (endpointId := epId) (receiver := tid)
+  have S2 := endpointReceiveWithCapsOnCore (endpointId := epId) (receiver := tid)
     (replyId := some rid) (c := c) FR.invExt hRingsR (hPre.1.links hInv hRf).2
     (fun _ hx => hDR.unqueued hCurR hx)
-  have hR := endpointReceiveDualWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
+  have hR := endpointReceiveWithCapsOnCore_runQueueEntryStage epId tid (some rid) c
     (receiveReturnSchedContext true st1a tid) hHR hRingsR
     (fun _ hx => hDR.unqueued hCurR hx) hCurR hNI hActR
-  generalize _root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid)
+  generalize _root_.SeLe4n.Kernel.endpointReceiveWithCapsOnCore epId tid (some rid)
     c (receiveReturnSchedContext true st1a tid) = q at hR h S2
   obtain ⟨st2, r2⟩ := q
   dsimp only at hR S2

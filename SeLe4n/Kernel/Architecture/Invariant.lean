@@ -1297,7 +1297,7 @@ resulting typed references index valid kernel state:
 1. The current thread (if any) has a valid TCB with a saved register context.
 2. If the decode produces a `SyscallDecodeResult`, the `capAddr` field is
    a well-formed capability pointer (trivially true since CPtr is unbounded).
-3. The `syscallId` maps to a defined access right (total by `syscallRequiredRight_total`).
+3. The `operation` maps to a defined access right (total by `operationRequiredRight_total`).
 
 This predicate bridges the decode layer and the kernel object store: raw
 register values that produce typed references must correspond to objects

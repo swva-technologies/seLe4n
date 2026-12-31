@@ -39,23 +39,23 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 /-- **The receive leg's dequeued thread**: the receiver itself (the leg blocked
 and dequeued nobody), or the head of the endpoint's send queue at the state the
 leg runs from, with its record there (a head with no record fails the pop). -/
-theorem endpointReceiveDualWithCapsOnCore_dequeued_cases {epId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore_dequeued_cases {epId : SeLe4n.ObjId}
     {tid : SeLe4n.ThreadId} {r : Option SeLe4n.ReplyId} {ec : CoreId} {s st1 : SystemState}
     {dequeued : SeLe4n.ThreadId} {summ : CapTransferSummary} {sgi : Option (CoreId × Concurrency.SgiKind)}
-    (h : endpointReceiveDualWithCapsOnCore epId tid r ec s = (st1, .ok (dequeued, summ, sgi))) :
+    (h : endpointReceiveWithCapsOnCore epId tid r ec s = (st1, .ok (dequeued, summ, sgi))) :
     dequeued = tid ∨ ∃ ep tcb, s.objects[epId]? = some (.endpoint ep) ∧
       ep.sendHead = some dequeued ∧ lookupTcb s dequeued = some tcb := by
   cases hEp : s.getEndpoint? epId with
   | none =>
-    exact .inl (endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r ec
+    exact .inl (endpointReceiveWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r ec
       s st1 dequeued summ sgi (by simp [receiveRendezvousSender?, hEp]) h)
   | some ep =>
     cases hH : ep.sendHead with
     | none =>
-      exact .inl (endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r
+      exact .inl (endpointReceiveWithCapsOnCore_ok_dequeued_eq_receiver_of_blocked epId tid r
         ec s st1 dequeued summ sgi (by simp [receiveRendezvousSender?, hEp, hH]) h)
     | some sender =>
-      have hD := endpointReceiveDualWithCapsOnCore_ok_dequeued_eq_head epId tid r ec s st1
+      have hD := endpointReceiveWithCapsOnCore_ok_dequeued_eq_head epId tid r ec s st1
         dequeued summ sgi ep sender hEp hH h
       subst hD
       have hEpObj := (SystemState.getEndpoint?_eq_some_iff s epId ep).mp hEp
@@ -68,22 +68,22 @@ theorem endpointReceiveDualWithCapsOnCore_dequeued_cases {epId : SeLe4n.ObjId}
             rw [← hH]; simp [Endpoint.sendHead, Endpoint.headOf]
           unfold endpointQueuePopHead SystemState.getObject?
           simp [hEpObj, hH', hT]
-        unfold endpointReceiveDualWithCapsOnCore endpointReceiveDualOnCore at h
+        unfold endpointReceiveWithCapsOnCore endpointReceiveOnCore at h
         simp [hEp, hH, hPop] at h
 
 /-- **The receive take's label equation** (a creating site, WS-SX SX17): the
 receiver the gate admitted has the endpoint's label, and the thread its leg
 dequeues is itself or a sender blocked on that endpoint, which has the
 endpoint's label too. -/
-theorem endpointReceiveDualWithCapsOnCore_dequeued_labelEq {ctx : LabelingContext}
+theorem endpointReceiveWithCapsOnCore_dequeued_labelEq {ctx : LabelingContext}
     {epId : SeLe4n.ObjId} {tid : SeLe4n.ThreadId} {r : Option SeLe4n.ReplyId} {ec : CoreId}
     {s st1 : SystemState} {dequeued : SeLe4n.ThreadId} {summ : CapTransferSummary}
     {sgi : Option (CoreId × Concurrency.SgiKind)}
     (hQ : queueHeadBlockedConsistent s) (hW : blockedSenderLabelsEqual ctx s)
     (hG : ctx.threadLabelOf tid = ctx.endpointLabelOf epId)
-    (h : endpointReceiveDualWithCapsOnCore epId tid r ec s = (st1, .ok (dequeued, summ, sgi))) :
+    (h : endpointReceiveWithCapsOnCore epId tid r ec s = (st1, .ok (dequeued, summ, sgi))) :
     ctx.threadLabelOf tid = ctx.threadLabelOf dequeued := by
-  rcases endpointReceiveDualWithCapsOnCore_dequeued_cases h with rfl | ⟨ep, tcb, hEp, hH, hT⟩
+  rcases endpointReceiveWithCapsOnCore_dequeued_cases h with rfl | ⟨ep, tcb, hEp, hH, hT⟩
   · rfl
   · rw [hG, hW dequeued tcb epId hT
       ((hQ epId ep dequeued tcb hEp (lookupTcb_some_objects s dequeued tcb hT)).2 hH)]
@@ -97,7 +97,7 @@ def ReceiveLendersPremises (stC : SystemState) (tid : SeLe4n.ThreadId)
   donationChainWellFormed
       (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid) ∧
     ∀ r, resolveRecvReplyId gate decoded stC = .ok r → ∀ st1 res,
-      endpointReceiveDualWithCapsOnCore epId tid r ec
+      endpointReceiveWithCapsOnCore epId tid r ec
         (receiveReturnSchedContext (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid)
         = (st1, res) → LendersPremises st1
 
@@ -171,11 +171,11 @@ theorem receiveResolvedArm_lendersStage (ctx : LabelingContext) (decoded : Sysca
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC).waiters hWC
     have hQR := (receiveReturnSchedContext_receivePremises
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hQC hCC).2.1
-    have hEq := endpointReceiveDualWithCapsOnCore_dequeued_labelEq hQR hWR.1 hG hRecv
+    have hEq := endpointReceiveWithCapsOnCore_dequeued_labelEq hQR hWR.1 hG hRecv
     refine hS.stage.trans ((LendersStep.receiveReturnSchedContext
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC).stage.trans ?_)
     intro hF
-    have h1 := endpointReceiveDualWithCapsOnCore_preserves_lendingLabelsEqual epId tid r ec _ hIR
+    have h1 := endpointReceiveWithCapsOnCore_preserves_lendingLabelsEqual epId tid r ec _ hIR
       hChainR hF
     rw [hRecv] at h1
     have h2 := applyReceiveRendezvousDonation_preserves_lendingLabelsEqual hPM h1

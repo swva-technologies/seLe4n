@@ -31,7 +31,7 @@ capability's address (`replyLookupRefusalW`), the receive's capability fault. -/
     (st : SystemState) : SystemState :=
   dispatchOperandCheckedKW .receive (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
     (receiveOperandArmThenTaintR ctx tid canReply (SeLe4n.CPtr.ofWord replyWord) executingCore
-      (syscallRequiredRight .receive))
+      (operationRequiredRight .receive))
     st entryReportGeneral (entryReportPushOk 1)
     (replyLookupRefusalW canReply tid (SeLe4n.CPtr.ofWord replyWord) (entryReportPushErrorW 1) (entryReportPushLookupAtW replyWord))
     entryReportLookup entryReportLookupAtW

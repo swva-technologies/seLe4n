@@ -163,7 +163,7 @@ theorem untypedSourceSetFull_preserves_projection (ctx : LabelingContext)
 -- WS-H8/H-07: Enforcement-NI bridge theorems for new wrappers
 -- ============================================================================
 
-/-- R5-A/M-01/AH1: endpointSendDualChecked NI — projection-based (internalized).
+/-- R5-A/M-01/AH1: endpointSendChecked NI — projection-based (internalized).
 
 Replaces the prior hypothesis-accepting version. Instead of accepting the
 two-state NI property as a hypothesis, this version takes a
@@ -171,30 +171,30 @@ one-sided projection preservation hypothesis `hProjection`. The caller proves
 that each individual execution preserves the observer's projection.
 
 AH1: Updated to use WithCaps variant and CapTransferSummary return type. -/
-theorem endpointSendDualChecked_NI
+theorem endpointSendChecked_NI
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (s₁ s₂ : SystemState) (r₁ : CapTransferSummary) (s₁' : SystemState)
     (r₂ : CapTransferSummary) (s₂' : SystemState)
     (hLow : lowEquivalent ctx observer s₁ s₂)
-    (hProjection : ∀ t r t', endpointSendDualWithCaps endpointId sender payload
+    (hProjection : ∀ t r t', endpointSendWithCaps endpointId sender payload
         t = .ok (r, t') →
         projectState ctx observer t' = projectState ctx observer t)
-    (hStep₁ : endpointSendDualChecked ctx endpointId sender payload
+    (hStep₁ : endpointSendChecked ctx endpointId sender payload
         s₁ = .ok (r₁, s₁'))
-    (hStep₂ : endpointSendDualChecked ctx endpointId sender payload
+    (hStep₂ : endpointSendChecked ctx endpointId sender payload
         s₂ = .ok (r₂, s₂')) :
     lowEquivalent ctx observer s₁' s₂' := by
   -- WS-SM SM8.C: the gate the wrapper branched on carries both conjuncts; the
   -- rewrite below needs the override half as well as the lattice half.
-  have hGate := enforcementSoundness_endpointSendDualChecked_gate ctx endpointId sender payload
+  have hGate := enforcementSoundness_endpointSendChecked_gate ctx endpointId sender payload
     s₁ r₁ s₁' hStep₁
   have hFlow := endpointFlowGate_implies_twoWay ctx endpointId _ _ hGate
   have hOverride := endpointFlowGate_implies_override ctx endpointId _ _ hGate
-  rw [endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed ctx endpointId sender payload
+  rw [endpointSendChecked_eq_endpointSendWithCaps_when_allowed ctx endpointId sender payload
     s₁ hFlow hOverride] at hStep₁
-  rw [endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed ctx endpointId sender payload
+  rw [endpointSendChecked_eq_endpointSendWithCaps_when_allowed ctx endpointId sender payload
     s₂ hFlow hOverride] at hStep₂
   unfold lowEquivalent; rw [hProjection s₁ r₁ s₁' hStep₁, hProjection s₂ r₂ s₂' hStep₂]; exact hLow
 
@@ -1195,7 +1195,7 @@ example (ctx : LabelingContext) (observer : IfObserver)
 /-- U4-A, WS-WQ: endpointQueuePopHead at a non-observable endpoint preserves
     projection when the popped head and the ring neighbours its links name (the
     threads the pop relinks) have non-observable TCBs.  This is the key building
-    block for endpointSendDual/ReceiveDual NI proofs. -/
+    block for endpointSend/endpointReceive NI proofs. -/
 theorem endpointQueuePopHead_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool)
@@ -1306,10 +1306,10 @@ theorem endpointQueueEnqueue_preserves_projection
     | _ => cases hStep
 
 -- ============================================================================
--- U4-A: endpointSendDual projection preservation
+-- U4-A: endpointSend projection preservation
 -- ============================================================================
 
-/-- U4-A: endpointSendDual at a non-observable endpoint preserves projection.
+/-- U4-A: endpointSend at a non-observable endpoint preserves projection.
 
     Replaces the externalized `hProjection` hypothesis with semantic domain
     isolation hypotheses. The proof composes queue operation projection lemmas
@@ -1317,7 +1317,7 @@ theorem endpointQueueEnqueue_preserves_projection
 
     The queue domain hypotheses capture the security property that all threads
     interacting through a non-observable endpoint are themselves non-observable. -/
-theorem endpointSendDual_preserves_projection
+theorem endpointSend_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st st' : SystemState)
@@ -1338,9 +1338,9 @@ theorem endpointSendDual_preserves_projection
     (hSendJoinHigh : ∀ t, (endpointJoinNeighbours st endpointId sender).Names t →
         objectObservable ctx observer t.toObjId = false)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     projectState ctx observer st' = projectState ctx observer st := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -1705,13 +1705,13 @@ theorem receiveLoanReturnHidden_of_sameSchedContextBindings {ctx : LabelingConte
     · rw [ite_eq_right (by assumption), hT]
   exact hL t sc o hLk0 (hEq.trans hB)
 
-/-- U4-B: endpointReceiveDual at a non-observable endpoint preserves projection.
+/-- U4-B: endpointReceive at a non-observable endpoint preserves projection.
 
     Two paths:
     * Path 1 (sender waiting): PopHead from send side → storeTcbIpcStateAndMessage (sender) →
       [ensureRunnable if send-path] → storeTcbPendingMessage (receiver)
     * Path 2 (no sender): Enqueue receiver on receive side → storeTcbIpcState → removeRunnable -/
-theorem endpointReceiveDual_preserves_projection
+theorem endpointReceive_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
@@ -1737,9 +1737,9 @@ theorem endpointReceiveDual_preserves_projection
     (hIdxComplete : ∀ oid, st.objects[oid]? ≠ none →
         st.objectIndexSet.contains oid = true)
     (hLoan : receiveLoanReturnHidden ctx observer st receiver)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     projectState ctx observer st' = projectState ctx observer st := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -2070,7 +2070,7 @@ theorem endpointReply_preserves_lowEquivalent
   exact hLow
 
 -- ============================================================================
--- WS-H8/H9: endpointReceiveDualChecked NI bridge + IPC NI completion
+-- WS-H8/H9: endpointReceiveChecked NI bridge + IPC NI completion
 -- ============================================================================
 
 /-- U4-C: endpointCall at a non-observable endpoint preserves projection.
@@ -2246,7 +2246,7 @@ both legs are `storeObject`s at existing keys (the consumed Reply's slot, the
 answered caller's TCB slot), so `objectIndexSet.contains` is monotone across the
 consume. Carries completeness through the reply leg's in-transition consume to
 the downstream receive leg (mirrors the `linkCallerReply`-era transport idiom in
-`endpointReceiveDual_preserves_projection`). -/
+`endpointReceive_preserves_projection`). -/
 theorem consumeCallerReply_preserves_objectIndexSetComplete
     (st st' : SystemState) (caller : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
@@ -2298,7 +2298,7 @@ theorem removeCallerReplyFrame_preserves_objectIndexSetComplete
 
     Sequential composition: reply (storeTcbIpcStateAndMessage + ensureRunnable +
     the PR #827 #3 fold's atomic caller↔Reply consume) followed by
-    endpointReceiveDual. The reply part modifies only replyTarget's TCB and the
+    endpointReceive. The reply part modifies only replyTarget's TCB and the
     consumed Reply object; the endpoint and its queues remain unchanged, so queue
     domain isolation hypotheses transfer. -/
 theorem endpointReplyRecv_preserves_projection
@@ -2427,14 +2427,14 @@ theorem endpointReplyRecv_preserves_projection
         cases hRO : tcb.replyObject with
         | none =>
           simp only [hRO] at hStep
-          cases hRecv : endpointReceiveDual endpointId replierReceiver replyId
+          cases hRecv : endpointReceive endpointId replierReceiver replyId
               ((ensureRunnable stReply replyTarget)) with
           | error e => simp [hRecv] at hStep
           | ok pair =>
             obtain ⟨senderId, stFinal⟩ := pair
             simp only [hRecv, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
             rw [← hStep,
-                endpointReceiveDual_preserves_projection ctx observer endpointId
+                endpointReceive_preserves_projection ctx observer endpointId
                   replierReceiver replyId (ensureRunnable stReply replyTarget) stFinal senderId
                   hEndpointHigh
                   hReceiverHigh hReceiverObjHigh hCoherent hSQHH_mid hSQNH_mid hRQTH_mid
@@ -2499,14 +2499,14 @@ theorem endpointReplyRecv_preserves_projection
               (endpointJoinNeighbours st3 endpointId replierReceiver).Names t →
               objectObservable ctx observer t.toObjId = false :=
             fun t hN => hRQTH_mid t (endpointJoinNeighbours_names_of_back hA3 hEpBack3 hRingsMid hN)
-          cases hRecv : endpointReceiveDual endpointId replierReceiver replyId
+          cases hRecv : endpointReceive endpointId replierReceiver replyId
               (st3) with
           | error e => simp [hRecv] at hStep
           | ok pair =>
             obtain ⟨senderId, stFinal⟩ := pair
             simp only [hRecv, Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
             rw [← hStep,
-                endpointReceiveDual_preserves_projection ctx observer endpointId
+                endpointReceive_preserves_projection ctx observer endpointId
                   replierReceiver replyId st3 stFinal senderId
                   hEndpointHigh hReceiverHigh hReceiverObjHigh
                   hCoherent hSQHH_3 hSQNH_3 hRQTH_3 hObjInv3 hIdx3
@@ -2522,8 +2522,8 @@ theorem endpointReplyRecv_preserves_projection
     | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _ | blockedOnCall _ =>
       simp [hIpc] at hStep
 
-/-- R5-A/M-01: endpointReceiveDualChecked NI — projection-based (internalized). -/
-theorem endpointReceiveDualChecked_NI
+/-- R5-A/M-01: endpointReceiveChecked NI — projection-based (internalized). -/
+theorem endpointReceiveChecked_NI
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
@@ -2531,25 +2531,25 @@ theorem endpointReceiveDualChecked_NI
     (s₁' s₂' : SystemState)
     (hLow : lowEquivalent ctx observer s₁ s₂)
     (hProjection : ∀ t t' (r : SeLe4n.ThreadId),
-        endpointReceiveDual endpointId receiver replyId t = .ok (r, t') →
+        endpointReceive endpointId receiver replyId t = .ok (r, t') →
         projectState ctx observer t' = projectState ctx observer t)
-    (hStep₁ : endpointReceiveDualChecked ctx endpointId receiver replyId s₁ = .ok (r₁, s₁'))
-    (hStep₂ : endpointReceiveDualChecked ctx endpointId receiver replyId s₂ = .ok (r₂, s₂')) :
+    (hStep₁ : endpointReceiveChecked ctx endpointId receiver replyId s₁ = .ok (r₁, s₁'))
+    (hStep₂ : endpointReceiveChecked ctx endpointId receiver replyId s₂ = .ok (r₂, s₂')) :
     lowEquivalent ctx observer s₁' s₂' := by
   -- WS-SM SM8.C: the rewrite needs the endpoint override as well as the lattice
   -- check, and the gate-level soundness theorem carries both.
-  have hGate := enforcementSoundness_endpointReceiveDualChecked_gate ctx endpointId receiver
+  have hGate := enforcementSoundness_endpointReceiveChecked_gate ctx endpointId receiver
     replyId s₁ r₁ s₁' hStep₁
   have hFlow := (Bool.and_eq_true _ _ ▸ hGate).1
   have hOverride := endpointFlowGate_implies_override ctx endpointId _ _ hGate
-  rw [endpointReceiveDualChecked_eq_endpointReceiveDual_when_allowed ctx endpointId receiver
+  rw [endpointReceiveChecked_eq_endpointReceive_when_allowed ctx endpointId receiver
     replyId s₁ hFlow hOverride] at hStep₁
-  rw [endpointReceiveDualChecked_eq_endpointReceiveDual_when_allowed ctx endpointId receiver
+  rw [endpointReceiveChecked_eq_endpointReceive_when_allowed ctx endpointId receiver
     replyId s₂ hFlow hOverride] at hStep₂
   unfold lowEquivalent; rw [hProjection s₁ s₁' r₁ hStep₁, hProjection s₂ s₂' r₂ hStep₂]; exact hLow
 
-/-- R5-A/M-01: endpointReceiveDual NI — projection-based (internalized). -/
-theorem endpointReceiveDual_preserves_lowEquivalent
+/-- R5-A/M-01: endpointReceive NI — projection-based (internalized). -/
+theorem endpointReceive_preserves_lowEquivalent
     (ctx : LabelingContext) (observer : IfObserver)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
@@ -2557,10 +2557,10 @@ theorem endpointReceiveDual_preserves_lowEquivalent
     (s₁' s₂' : SystemState)
     (hLow : lowEquivalent ctx observer s₁ s₂)
     (hProjection : ∀ t t' (r : SeLe4n.ThreadId),
-        endpointReceiveDual endpointId receiver replyId t = .ok (r, t') →
+        endpointReceive endpointId receiver replyId t = .ok (r, t') →
         projectState ctx observer t' = projectState ctx observer t)
-    (hStep₁ : endpointReceiveDual endpointId receiver replyId s₁ = .ok (sender₁, s₁'))
-    (hStep₂ : endpointReceiveDual endpointId receiver replyId s₂ = .ok (sender₂, s₂')) :
+    (hStep₁ : endpointReceive endpointId receiver replyId s₁ = .ok (sender₁, s₁'))
+    (hStep₂ : endpointReceive endpointId receiver replyId s₂ = .ok (sender₂, s₂')) :
     lowEquivalent ctx observer s₁' s₂' := by
   unfold lowEquivalent; rw [hProjection s₁ s₁' sender₁ hStep₁, hProjection s₂ s₂' sender₂ hStep₂]; exact hLow
 

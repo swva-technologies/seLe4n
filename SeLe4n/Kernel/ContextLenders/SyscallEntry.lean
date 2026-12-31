@@ -49,7 +49,7 @@ def SyscallEntryLendPremises (ctx : LabelingContext) (layout : SeLe4n.SyscallReg
     ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid e
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId } cap st
+          requiredRight := operationRequiredRight decoded.operation } cap st
 
 /-- **The checked syscall entry keeps the lenders' flow.** -/
 theorem syscallEntryChecked_lendersStage {ctx : LabelingContext}
@@ -255,15 +255,15 @@ fault's delivery premises at the state its registers are spilled to after a
 refused receive's busy-reply cancel and the entry's clearing of its report slot,
 with the context read off the spilled registers
 (`Platform.FFI.deliverSyscallCapFault`). -/
-structure SyscallAbiLendPremises (ctx : LabelingContext) (e : CoreId) (syscallId : UInt32)
+structure SyscallAbiLendPremises (ctx : LabelingContext) (e : CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64) (st : SystemState) : Prop where
   entry : ∀ tid, st.scheduler.currentOnCore e = some tid →
     SyscallEntryLendPremises ctx SeLe4n.arm64DefaultLayout e 32
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
   capFault : ∀ tid (f : Fault), st.scheduler.currentOnCore e = some tid →
     let stW := writeFaultRegistersToTcb (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid
-      (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport tid
+      (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30)
     FaultLendPremises stW tid f
       (Architecture.faultContextOfThread stW tid (Platform.FFI.svcFaultIP elr) spsr) e
 
@@ -273,12 +273,12 @@ capability fault's delivery or the refusal's record.  The waiters (`hW`) are
 carried across the spill, and across the cancel and the fault-register spill to
 the delivery. -/
 theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome} (E : EntryPremises st)
-    (P : SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
+    (P : SyscallAbiLendPremises ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
     (hR : CurrentReady st) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) (hReady : st.retypeReady)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     LendersStage ctx st st' := by
   have hInv := E.objInv
@@ -289,15 +289,15 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
   split at h
   · cases h; exact LendersStage.refl _
   have F1 : LendersFrame st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact LendersFrame.updateTcb st tid _ hInv
-  have hR1 := hR.writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hInv
+  have hR1 := hR.writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hInv
   have W1 : QueueLabelsFrame st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
     unfold Platform.FFI.writeFfiRegistersToTcb
     exact QueueLabelsFrame.updateTcb st tid hInv fun _ => TcbWaitsKept.of_ipc rfl
-  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+  have E1 : EntryPremises (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     E.of_ipcFrame (by
       unfold Platform.FFI.writeFfiRegistersToTcb
       exact SystemState.RunQueueStage.updateTcb _ _ (fun _ _ => rfl)) (by
@@ -320,7 +320,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
       · cases h
         obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _
           (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
         rw [hL]
         exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq rfl))
       · cases h
@@ -329,7 +329,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
             E1.rings E1.refined E1.dequeued (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler]; exact hCur) hE hF).andThen
           (hPopQ _) |>.andThen
           fun hI => QueueLabelsFrame.writeFaultRegistersToTcb _ tid
-            (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hI
+            (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hI
         exact F.stage.trans fun hFl => faultDeliverOnCoreChecked_preserves_lendingLabelsEqual _ tid _ _
           e (P.capFault tid _ hCur) (W.waiters hW).2
           (LendersStage.of_kept (chainObjectsKept.writeFaultRegistersToTcb _ tid _ F.invExt) hFl)
@@ -346,7 +346,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
     exact F1.stage.trans (syscallEntryChecked_lendersStage F1.invExt (P.entry tid hCur) hR1
       E1.dequeued
       (W1.waiters hW) (W1.ntfn ctx hA)
-      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hE)
+      (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady) hE)
       |>.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq (st' := SystemState.popEntryReport _) rfl))
 
 /-- **The syscall step keeps the lenders' flow**: the ABI dispatch, the
@@ -355,20 +355,20 @@ the activation and the ledger drains.  The store's invariant after the dispatch
 is the records' own (`syscallDispatchFromAbi_recordsStage`); the waiters are the
 step's own state's. -/
 theorem syscallDispatchCrossCoreStep_lendersStage {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (hK : st.kernelRecordsSound) (E : EntryPremises st)
-    (PR : RecordsArmPremises st) (P : SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
+    (PR : RecordsArmPremises st) (P : SyscallAbiLendPremises ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st)
     (hR : CurrentReady st) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st) :
-    LendersStage ctx st (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    LendersStage ctx st (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).2 := by
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hD]
   have hI := KernelRecords.objects_invExt (syscallDispatchFromAbi_recordsStage PR hR hD hK)
   have F0 := RecordsFrame.stageCallerReturnFor (st.scheduler.currentOnCore e) _ e outcome hI
   have F1 := RecordsCoreFrame.dropReturnedContextCaller
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st (st.scheduler.currentOnCore e))
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st (st.scheduler.currentOnCore e))
     (st.scheduler.currentOnCore e) _ e F0.invExt
   have F2 := RecordsCoreFrame.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e) _ e F1.invExt
   have F3 := RecordsCoreFrame.settleResidencyOnCore _ e F2.invExt
@@ -392,8 +392,8 @@ theorem syscallDispatchEntryState_lendersStage (ctx : LabelingContext) (e : Core
     (hW : endpointWaitersLabelsEqual ctx st) (hA : notificationLabelsAgree ctx st)
     (PR : RecordsArmPremises (Architecture.IpcBufferRead.syncUserWords
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n))
-    (P : ∀ syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30,
-      SyscallAbiLendPremises ctx e syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30
+    (P : ∀ syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30,
+      SyscallAbiLendPremises ctx e syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n))
     (hR : CurrentReady (Architecture.IpcBufferRead.syncUserWords

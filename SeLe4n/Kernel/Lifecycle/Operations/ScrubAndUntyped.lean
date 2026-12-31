@@ -644,7 +644,7 @@ noncomputable def untypedStageAdmitted (st : SystemState) (authCnode : SeLe4n.Ob
   !(ut.isDevice && !ty.deviceBackable) &&
   objectIdInAddressSpace st.machine childId &&
   !decide (size < objectTypeAllocSize ty) &&
-  lifecycleRetypeAuthority authCap untypedId &&
+  untypedRetypeAuthority authCap untypedId &&
   retypeResetAdmitted st { cnode := authCnode, slot := authSlot } untypedId &&
   carveFits ty size 1 ut (retypeFreeIndexWord st { cnode := authCnode, slot := authSlot } authCap)
 
@@ -668,7 +668,7 @@ def untypedStageAdmittedW (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (authCap : Capability)
     (untypedId childId : SeLe4n.ObjId) (ty : KernelObjectType) (size : Nat)
     (ut : UntypedObject) : Bool :=
-  untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+  untypedStageAdmittedW st authCnode authSlot (untypedRetypeAuthority authCap untypedId)
     authCap.freeIndexWord untypedId childId ty (decide (size < 2 ^ 64)) (UInt64.ofNat size) ut
 
 @[csimp] theorem untypedStageAdmitted_eq_impl :
@@ -685,7 +685,7 @@ theorem untypedStageAdmittedW_size (st : SystemState) (authCnode : SeLe4n.ObjId)
     (authSlot : SeLe4n.Slot) (authCap : Capability) (untypedId childId : SeLe4n.ObjId)
     (ty : KernelObjectType) (size : Nat) (fits : Bool) (s : UInt64) (ut : UntypedObject)
     (hf : fits = decide (size < 2 ^ 64)) (hs : size < 2 ^ 64 → s = UInt64.ofNat size) :
-    untypedStageAdmittedW st authCnode authSlot (lifecycleRetypeAuthority authCap untypedId)
+    untypedStageAdmittedW st authCnode authSlot (untypedRetypeAuthority authCap untypedId)
         authCap.freeIndexWord untypedId childId ty fits s ut =
       untypedStageAdmitted st authCnode authSlot authCap untypedId childId ty size ut := by
   rw [untypedStageAdmitted_eq_impl]
@@ -743,7 +743,7 @@ theorem untypedStageAdmitted_parts {st : SystemState} {authority : CSpaceAddr}
     (ut.isDevice = false ∨ ty.deviceBackable = true) ∧
       objectIdInAddressSpace st.machine childId = true ∧
       ¬(size < objectTypeAllocSize ty) ∧
-      lifecycleRetypeAuthority authCap untypedId = true ∧
+      untypedRetypeAuthority authCap untypedId = true ∧
       retypeResetAdmitted st authority untypedId = true ∧
       ut.canAllocate (alignedCarveIndex ty size ut (retypeFreeIndex st authority authCap))
         size = true := by
@@ -816,7 +816,7 @@ theorem untypedStage_ok_decompose
       (ut.isDevice = false ∨ newObj.objectType.deviceBackable = true) ∧
       ¬(allocSize < objectTypeAllocSize newObj.objectType) ∧
       cspaceLookupSlot authority st = .ok (cap, st) ∧
-      lifecycleRetypeAuthority cap untypedId = true ∧
+      untypedRetypeAuthority cap untypedId = true ∧
       ut.canAllocate (alignedCarveIndex newObj.objectType allocSize ut
         (retypeFreeIndex st authority cap)) allocSize = true ∧
       storeObject childId newObj st = .ok ((), stCh) ∧
@@ -910,7 +910,7 @@ theorem untypedStage_ok_stores
       (ut.isDevice = false ∨ newObj.objectType.deviceBackable = true) ∧
       ¬(allocSize < objectTypeAllocSize newObj.objectType) ∧
       cspaceLookupSlot authority st = .ok (cap, st) ∧
-      lifecycleRetypeAuthority cap untypedId = true ∧
+      untypedRetypeAuthority cap untypedId = true ∧
       ut.canAllocate (alignedCarveIndex newObj.objectType allocSize ut
         (retypeFreeIndex st authority cap)) allocSize = true ∧
       st.objects[authority.cnode]? = some (.cnode cn) ∧
@@ -1067,7 +1067,7 @@ set_option compiler.extract_closed false in
 untyped.**  Read, write and retype — the rights the boot hands the root task for
 its own untypeds (`rpi5RootTaskUntypeds`), so a carved untyped is exactly as
 usable as a boot one.  Carving from the child asks no right of this
-capability (`lifecycleRetypeAuthority` asks only that it name the untyped, as
+capability (`untypedRetypeAuthority` asks only that it name the untyped, as
 seL4's `decodeUntypedInvocation` asks none). -/
 noncomputable def untypedCapability (untypedId : SeLe4n.ObjId) : Capability :=
   (Capability.of (.object untypedId) (AccessRightSet.ofList [.read, .write, .retype]))
@@ -1793,7 +1793,7 @@ check.  Four steps, and every refusal commits nothing:
    (`retypeFreeIndex`: the invoked capability's free index while its slot has a
    derivation child, and 0 otherwise, as seL4's `decodeUntypedInvocation`
    resets a capability with no child) rounded up — so the
-   authority check (`lifecycleRetypeAuthority`: the capability names this untyped;
+   authority check (`untypedRetypeAuthority`: the capability names this untyped;
    seL4's `decodeUntypedInvocation` asks no right of it), the capacity check, the
    device rule (a device untyped backs memory-backed kinds only), page alignment,
    the minimum size, the reset's refusal of an untyped with a stranded

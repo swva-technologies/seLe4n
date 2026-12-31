@@ -25,7 +25,7 @@ to typecheck without modification.
 
 Contains the final per-operation preservation cluster: the
 notification-moved stub comments, and the V3-G / V3-G4 per-operation
-preservation witnesses for `endpointSendDual` / `endpointReceiveDual` /
+preservation witnesses for `endpointSend` / `endpointReceive` /
 `endpointCall` / `endpointReply`.
 -/
 
@@ -269,34 +269,34 @@ theorem ipcUnwrapCaps_preserves_replyCallerLinkageReciprocal
 -- * receive carries them in the message it just delivered, which lives in a
 -- TCB's `pendingMessage`, so the condition is the *pre*-state in-flight
 -- invariant `pendingMessageCapBadgesWellFormed`, transported across the base
--- receive by `endpointReceiveDual_preserves_pendingMessageCapBadgesWellFormed`.
+-- receive by `endpointReceive_preserves_pendingMessageCapBadgesWellFormed`.
 --
 -- ============================================================================
 
-/-- WS-RR RR3.11: `endpointSendDualWithCaps` **establishes** `badgeWellFormed`
+/-- WS-RR RR3.11: `endpointSendWithCaps` **establishes** `badgeWellFormed`
 from the pre-state; the caps it installs are resolved from the sender's CSpace. -/
-theorem endpointSendDualWithCaps_preserves_badgeWellFormed
+theorem endpointSendWithCaps_preserves_badgeWellFormed
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st st' : SystemState) (summary : CapTransferSummary)
     (hInv : badgeWellFormed st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDualWithCaps endpointId sender payload
+    (hStep : endpointSendWithCaps endpointId sender payload
              st = .ok (summary, st')) :
     badgeWellFormed st' := by
   have hStepW := hStep
-  simp only [endpointSendDualWithCaps] at hStep
-  cases hSend : endpointSendDual endpointId sender
+  simp only [endpointSendWithCaps] at hStep
+  cases hSend : endpointSend endpointId sender
       payload st with
   | error e => simp [hSend] at hStep
   | ok pair =>
     rcases pair with ⟨_, stMid⟩
     simp only [hSend] at hStep
-    have hMid := endpointSendDual_preserves_badgeWellFormed st stMid endpointId sender
+    have hMid := endpointSend_preserves_badgeWellFormed st stMid endpointId sender
       payload hInv hObjInv hSend
-    have hObjInvMid := endpointSendDual_preserves_objects_invExt st stMid endpointId sender
+    have hObjInvMid := endpointSend_preserves_objects_invExt st stMid endpointId sender
       payload hObjInv hSend
-    obtain ⟨recvRoot, hT⟩ := endpointSendDualWithCaps_transfer_of hSend hStepW
+    obtain ⟨recvRoot, hT⟩ := endpointSendWithCaps_transfer_of hSend hStepW
     obtain ⟨stR, caps, hO, _, hCaps, hOr⟩ := receiveTransferCaps_frame hT
     have hMidR : badgeWellFormed stR :=
       ⟨fun oid n b h hb => hMid.1 oid n b (hO ▸ h) hb,
@@ -340,31 +340,31 @@ theorem endpointCallWithCaps_preserves_badgeWellFormed
         stR _ _ hMidR (hO ▸ hObjInvMid)
         (fun i c hc b hb => hCaps hMid.2 i c hc b hb) hU
 
-/-- WS-RR RR3.11: `endpointReceiveDualWithCaps` **establishes** `badgeWellFormed`
+/-- WS-RR RR3.11: `endpointReceiveWithCaps` **establishes** `badgeWellFormed`
 from the pre-state.
 
 WS-ZA ZA4.7: the caps this wrapper installs are resolved from the dequeued
 sender's own CSpace at the rendezvous, so the side condition the transfer needs is
 the at-rest badge invariant of that CSpace, already part of `badgeWellFormed`. -/
-theorem endpointReceiveDualWithCaps_preserves_badgeWellFormed
+theorem endpointReceiveWithCaps_preserves_badgeWellFormed
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState) (senderId : SeLe4n.ThreadId)
     (summary : CapTransferSummary)
     (hInv : badgeWellFormed st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDualWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st')) :
+    (hStep : endpointReceiveWithCaps endpointId receiver replyId st = .ok ((senderId, summary), st')) :
     badgeWellFormed st' := by
-  simp only [endpointReceiveDualWithCaps] at hStep
-  cases hRecv : endpointReceiveDual endpointId receiver replyId st with
+  simp only [endpointReceiveWithCaps] at hStep
+  cases hRecv : endpointReceive endpointId receiver replyId st with
   | error e => simp [hRecv] at hStep
   | ok pair =>
     rcases pair with ⟨sid, stMid⟩
     simp only [hRecv] at hStep
-    have hMid := endpointReceiveDual_preserves_badgeWellFormed endpointId receiver sid replyId
+    have hMid := endpointReceive_preserves_badgeWellFormed endpointId receiver sid replyId
       st stMid hInv hObjInv hRecv
     have hObjInvMid : stMid.objects.invExt :=
-      endpointReceiveDual_preserves_objects_invExt st stMid endpointId receiver sid replyId
+      endpointReceive_preserves_objects_invExt st stMid endpointId receiver sid replyId
         hObjInv hRecv
     cases hRv : receiveRendezvousSender? st endpointId with
     | none => simp [hRv] at hStep; obtain ⟨⟨rfl, _⟩, rfl⟩ := hStep; exact hMid
@@ -436,18 +436,18 @@ theorem endpointQueueEnqueue_preserves_blockedThreadsPendingMessageConsistent
     blockedThreadsPendingMessageConsistent st' :=
   (endpointQueueEnqueue_ringWrite hStep).blockedThreadsPendingMessageConsistent hObjInv hInv
 
-/-- `endpointSendDual` preserves `blockedThreadsPendingMessageConsistent`.
+/-- `endpointSend` preserves `blockedThreadsPendingMessageConsistent`.
     Handshake path: popHead + storeTcbIpcStateAndMessage(.ready) + ensureRunnable.
     Block path: enqueue + storeTcbIpcStateAndMessage(.blockedOnSend) + removeRunnable.
     `.blockedOnSend` is outside the invariant scope (⇒ `True`), so both paths preserve. -/
-theorem endpointSendDual_preserves_blockedThreadsPendingMessageConsistent
+theorem endpointSend_preserves_blockedThreadsPendingMessageConsistent
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hObjInv : st.objects.invExt)
     (hInv : blockedThreadsPendingMessageConsistent st)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     blockedThreadsPendingMessageConsistent st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   -- Eliminate bounds-check if-branches
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
@@ -598,7 +598,7 @@ theorem linkServerStashedReply_preserves_blockedThreadsPendingMessageConsistent
             rwa [storeObject_objects_ne st1 st' server.toObjId t.toObjId _ hEq hObjInv1 hStep] at hObj
           exact hInv1 t tcb' hObjPre
 
-/-- `endpointReceiveDual` preserves `blockedThreadsPendingMessageConsistent`.
+/-- `endpointReceive` preserves `blockedThreadsPendingMessageConsistent`.
     Call path: sender→blockedOnReply(none) + receiver atomically set to .ready + senderMsg.
     Send path: sender→ready(none) + ensureRunnable + receiver atomically set to .ready + senderMsg.
     Block path: enqueue + receiver→blockedOnReceive + removeRunnable.
@@ -616,15 +616,15 @@ theorem linkServerStashedReply_preserves_blockedThreadsPendingMessageConsistent
     message it has not consumed, which is exactly the state a second receive
     produces. The block now clears `pendingMessage` in the same store, so the
     obligation is discharged by the value written. -/
-theorem endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
+theorem endpointReceive_preserves_blockedThreadsPendingMessageConsistent
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (hObjInv : st.objects.invExt)
     (hInv : blockedThreadsPendingMessageConsistent st)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     blockedThreadsPendingMessageConsistent st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj => cases obj with
@@ -980,7 +980,7 @@ theorem endpointReply_preserves_blockedThreadsPendingMessageConsistent
 
 /-- `endpointReplyRecv` preserves `blockedThreadsPendingMessageConsistent`.
     Reply phase: storeTcbIpcStateAndMessage(.ready, msg) on replyTarget + ensureRunnable.
-    Receive phase: delegates to endpointReceiveDual.
+    Receive phase: delegates to endpointReceive.
     Requires `hNeq` (receiver ≠ replyTarget) so the reply phase does not change
     receiver's TCB, allowing receiver preconditions to propagate unchanged. -/
 theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
@@ -1011,7 +1011,7 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
         -- that its block clears `pendingMessage`, so this no longer has to
         -- transport a receiver-holds-nothing fact through the reply phase.
         suffices ∀ st3, st3.objects.invExt → blockedThreadsPendingMessageConsistent st3 →
-            (∀ stR, endpointReceiveDual endpointId receiver replyId
+            (∀ stR, endpointReceive endpointId receiver replyId
               (st3) = .ok stR →
               blockedThreadsPendingMessageConsistent stR.2) by
           revert hStep
@@ -1031,7 +1031,7 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
             cases hRO : tcb.replyObject with
             | none =>
               simp only
-              cases hRecv : endpointReceiveDual endpointId receiver replyId
+              cases hRecv : endpointReceive endpointId receiver replyId
                   ((ensureRunnable st1 replyTarget)) with
               | error e => simp
               | ok result =>
@@ -1047,7 +1047,7 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
                 have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInvEns hCons
                 have hInv3 := removeCallerReplyFrame_preserves_blockedThreadsPendingMessageConsistent _ _ replyTarget rid hObjInvEns hInvEns hCons
                 have hFwd := removeCallerReplyFrame_tcb_forward _ _ replyTarget rid hObjInvEns hCons
-                cases hRecv : endpointReceiveDual endpointId receiver replyId
+                cases hRecv : endpointReceive endpointId receiver replyId
                     (st3) with
                 | error e => simp
                 | ok result =>
@@ -1056,7 +1056,7 @@ theorem endpointReplyRecv_preserves_blockedThreadsPendingMessageConsistent
                   exact this st3 hObjInv3 hInv3 result hRecv
         -- Prove the core invariant preservation
         intro st3 hObjInv3 hInv3 stR hRecv
-        exact endpointReceiveDual_preserves_blockedThreadsPendingMessageConsistent
+        exact endpointReceive_preserves_blockedThreadsPendingMessageConsistent
           _ stR.2 endpointId receiver stR.1 replyId
           (hObjInv3)
           (hInv3)

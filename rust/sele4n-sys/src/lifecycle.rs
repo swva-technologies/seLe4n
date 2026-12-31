@@ -10,7 +10,7 @@
 
 use sele4n_abi::args::{TypeTag, UntypedRetypeArgs};
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Where a retype puts the capabilities it hands back — seL4's destination
 /// operands (WS-SX SX6.3, D9): `root` is a CNode capability in the caller's
@@ -91,7 +91,7 @@ pub fn untyped_retype(
         cap_addr: untyped_cap,
         msg_info: MessageInfo::new_const(6, 1, 0),
         msg_regs: [encoded[0], encoded[1], encoded[2], encoded[3]],
-        syscall_id: SyscallId::UntypedRetype,
+        operation: OperationId::UntypedRetype,
         reply_cap: CPtr::NULL,
     })
 }

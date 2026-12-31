@@ -46,7 +46,7 @@ SeLe4n/Kernel/Capability/Operations.lean
 SeLe4n/Kernel/Capability/Invariant.lean
 
 # IPC
-SeLe4n/Kernel/IPC/DualQueue.lean
+SeLe4n/Kernel/IPC/EndpointQueue.lean
 SeLe4n/Kernel/IPC/Operations.lean
 SeLe4n/Kernel/IPC/Invariant.lean
 

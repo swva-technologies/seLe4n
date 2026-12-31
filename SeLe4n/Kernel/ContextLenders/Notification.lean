@@ -76,12 +76,12 @@ theorem LendersStep.notificationSignalDeclassifiedCrossCoreDispatch (lctx : Labe
     (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) (hInv : st.objects.invExt)
     (hA : notificationLabelsAgree lctx st) :
     LendersStep lctx st
-      (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext lctx)
+      (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext lctx)
         declPolicy n badge c st).1 := by
-  have S := LendersFrame.notificationSignalDeclassifiedOnCore (liftLegacyContext lctx) declPolicy n
+  have S := LendersFrame.notificationSignalDeclassifiedOnCore (liftLabelingContext lctx) declPolicy n
     badge c st hInv
   refine notificationSignalDeclassifiedCrossCoreDispatch_induct (fun s => LendersStep lctx st s)
-    (liftLegacyContext lctx) declPolicy n badge c st (.of_frame S) ?_
+    (liftLabelingContext lctx) declPolicy n badge c st (.of_frame S) ?_
   intro t _ hT _
   exact (LendersStep.of_frame S).andThen fun h =>
     LendersStep.maybeDonateSchedContext_ofNotificationLabel _ n t h

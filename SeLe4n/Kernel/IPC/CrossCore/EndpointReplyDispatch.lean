@@ -1034,7 +1034,7 @@ theorem endpointReplyCrossCoreDispatchChecked_eq_unchecked_of_flow
 -- replenish segment.  The ARM the API runs is `replyTransferOnCore` — seL4's
 -- `doReplyTransfer` branch, one module up in `IPC/CrossCore/Fault.lean` — and its
 -- footprint is declared there, over this one at the message each branch hands the
--- dispatch.  Inert until the bracket cut wires `schedLockSetForSyscall`.
+-- dispatch.  Inert until the bracket cut wires `schedLockSetForOperation`.
 
 /-- SM8.B.2: **the cores the live cross-core `.reply` may write**, recovered from
 the pre-state by mirroring `endpointReplyCrossCoreDispatch`'s own control flow —

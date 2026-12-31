@@ -22,7 +22,7 @@ Standalone test coverage for `RegisterDecode.lean` (Layer 1) and
 `SyscallArgDecode.lean` (Layer 2). Previously, decode tests were
 dispersed across NegativeStateSuite and OperationChainSuite.
 
-**Layer 1** (RegisterDecode): `decodeSyscallCode`, `decodeMsgInfo`,
+**Layer 1** (RegisterDecode): `decodeOperationCode`, `decodeMsgInfo`,
 `decodeCapPtr`, `validateRegBound`, `decodeSyscallArgs`.
 
 **Layer 2** (SyscallArgDecode): 20 per-syscall decode functions
@@ -59,55 +59,55 @@ private def isErrEq [DecidableEq ε] (r : Except ε α) (expected : ε) : Bool :
 -- Layer 1: RegisterDecode tests
 -- ============================================================================
 
-/-- RD-001: decodeSyscallCode — valid syscall IDs. -/
-private def rd001_decodeSyscallCodeValid : IO Unit := do
+/-- RD-001: decodeOperationCode — valid syscall IDs. -/
+private def rd001_decodeOperationCodeValid : IO Unit := do
   -- First valid: .send (0)
-  let r0 := decodeSyscallCode 0
+  let r0 := decodeOperationCode 0
   expect "send=0" (isOkEq r0 .send)
   -- The retired service-registry numbers (11, 12, 13) decode to nothing
   for n in [11, 12, 13] do
-    expect s!"retired={n}" (isErrEq (decodeSyscallCode n) .invalidSyscallNumber)
+    expect s!"retired={n}" (isErrEq (decodeOperationCode n) .invalidSyscallNumber)
   -- Past the gap: .notificationSignal (14)
-  expect "notificationSignal=14" (isOkEq (decodeSyscallCode 14) .notificationSignal)
+  expect "notificationSignal=14" (isOkEq (decodeOperationCode 14) .notificationSignal)
   -- Last valid: .tcbSetIPCBuffer (24)
-  let r24 := decodeSyscallCode 24
+  let r24 := decodeOperationCode 24
   expect "tcbSetIPCBuffer=24" (isOkEq r24 .tcbSetIPCBuffer)
   -- WS-SM SM5.H.4: tcbSetAffinity=25
-  let r25 := decodeSyscallCode 25
+  let r25 := decodeOperationCode 25
   expect "tcbSetAffinity=25" (isOkEq r25 .tcbSetAffinity)
   -- WS-SX SX6.5: 34 (the retired tcbSetFaultHandler) decodes to nothing —
   -- seL4-MCS's `TCB_SetSpace` installs the fault endpoint
-  let r34 := decodeSyscallCode 34
+  let r34 := decodeOperationCode 34
   expect "retired=34" (isErrEq r34 .invalidSyscallNumber)
   -- WS-RR RR8.16: cspaceRevoke=35 (`seL4_CNode_Revoke`)
-  let r35 := decodeSyscallCode 35
+  let r35 := decodeOperationCode 35
   expect "cspaceRevoke=35" (isOkEq r35 .cspaceRevoke)
   -- WS-BP BP7.1: untypedRetype=36 (`seL4_Untyped_Retype`, frames)
-  let r36 := decodeSyscallCode 36
+  let r36 := decodeOperationCode 36
   expect "untypedRetype=36" (isOkEq r36 .untypedRetype)
   -- WS-SX SX7.1: 37, the untyped reset, is retired (seL4 resets inside Retype)
-  let r37 := decodeSyscallCode 37
+  let r37 := decodeOperationCode 37
   expect "retired=37" (isErrEq r37 .invalidSyscallNumber)
   -- WS-BP BP7.1: tcbSetSpace=38 (seL4's `TCB_SetSpace`)
-  let r38 := decodeSyscallCode 38
+  let r38 := decodeOperationCode 38
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   -- WS-SM SM7.D: vspaceUnifyInstruction=29 (the code-publication path)
-  let r29 := decodeSyscallCode 29
+  let r29 := decodeOperationCode 29
   expect "vspaceUnifyInstruction=29" (isOkEq r29 .vspaceUnifyInstruction)
   -- WS-SM SM8.C: declassify=30 (the live declassification entry point)
-  let r30 := decodeSyscallCode 30
+  let r30 := decodeOperationCode 30
   expect "declassify=30" (isOkEq r30 .declassify)
   -- WS-SM SM9.A: auditRead=31 / auditDrain=32 (the audit trail's reader and
   -- drain — the read side of the trail SM8.C mounted write-only)
-  let r31 := decodeSyscallCode 31
+  let r31 := decodeOperationCode 31
   expect "auditRead=31" (isOkEq r31 .auditRead)
-  let r32 := decodeSyscallCode 32
+  let r32 := decodeOperationCode 32
   expect "auditDrain=32" (isOkEq r32 .auditDrain)
-  let r33 := decodeSyscallCode 33
+  let r33 := decodeOperationCode 33
   expect "declassifySignal=33" (isOkEq r33 .declassifySignal)
 
-/-- RD-002: decodeSyscallCode — invalid values. -/
-private def rd002_decodeSyscallCodeInvalid : IO Unit := do
+/-- RD-002: decodeOperationCode — invalid values. -/
+private def rd002_decodeOperationCodeInvalid : IO Unit := do
   -- First invalid: 63 (WS-SX SX74.1 added tcbReadRegisters, tcbWriteRegisters and tcbCopyRegisters at 60 to 62; WS-SX SX68.1 added tcbSetTimeoutEndpoint at 59; WS-SX SX77.1 added the cache maintenance at 51 to 57 and
   -- GetAddress at 58; WS-SX SX53.2 part 6 added asidControlMakePool at 50, part 3 asidPoolAssign at 49, WS-SX SX8.3 added schedContextUnbindObject at 48, WS-ZA ZA6.32 added irqHandlerAck at 44 and
   -- irqControlGet, irqHandlerSetNotification and irqHandlerClear at 45 to 47, ZA6.29
@@ -120,34 +120,34 @@ private def rd002_decodeSyscallCodeInvalid : IO Unit := do
   -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
   -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
-  let r63 := decodeSyscallCode 63
+  let r63 := decodeOperationCode 63
   expect "invalid=63" (isErrEq r63 .invalidSyscallNumber)
   -- Large value
-  let rLarge := decodeSyscallCode 999999
+  let rLarge := decodeOperationCode 999999
   expect "invalid=999999" (isErrEq rLarge .invalidSyscallNumber)
 
-/-- RD-003: decodeSyscallCode — boundary edge 59/60 (WS-SX SX68.1:
+/-- RD-003: decodeOperationCode — boundary edge 59/60 (WS-SX SX68.1:
 tcbSetTimeoutEndpoint=59 is the last valid). -/
-private def rd003_decodeSyscallCodeBoundary : IO Unit := do
-  let r38 := decodeSyscallCode 38
-  let r39 := decodeSyscallCode 39
-  let r40 := decodeSyscallCode 40
-  let r41 := decodeSyscallCode 41
-  let r42 := decodeSyscallCode 42
-  let r43 := decodeSyscallCode 43
-  let r44 := decodeSyscallCode 44
-  let r45 := decodeSyscallCode 45
-  let r46 := decodeSyscallCode 46
-  let r47 := decodeSyscallCode 47
-  let r48 := decodeSyscallCode 48
-  let r49 := decodeSyscallCode 49
-  let r50 := decodeSyscallCode 50
-  let r51 := decodeSyscallCode 51
-  let r58 := decodeSyscallCode 58
-  let r59 := decodeSyscallCode 59
-  let r60 := decodeSyscallCode 60
-  let r62 := decodeSyscallCode 62
-  let r63 := decodeSyscallCode 63
+private def rd003_decodeOperationCodeBoundary : IO Unit := do
+  let r38 := decodeOperationCode 38
+  let r39 := decodeOperationCode 39
+  let r40 := decodeOperationCode 40
+  let r41 := decodeOperationCode 41
+  let r42 := decodeOperationCode 42
+  let r43 := decodeOperationCode 43
+  let r44 := decodeOperationCode 44
+  let r45 := decodeOperationCode 45
+  let r46 := decodeOperationCode 46
+  let r47 := decodeOperationCode 47
+  let r48 := decodeOperationCode 48
+  let r49 := decodeOperationCode 49
+  let r50 := decodeOperationCode 50
+  let r51 := decodeOperationCode 51
+  let r58 := decodeOperationCode 58
+  let r59 := decodeOperationCode 59
+  let r60 := decodeOperationCode 60
+  let r62 := decodeOperationCode 62
+  let r63 := decodeOperationCode 63
   expect "tcbSetSpace=38" (isOkEq r38 .tcbSetSpace)
   expect "pageTableMap=39" (isOkEq r39 .pageTableMap)
   expect "pageTableUnmap=40" (isOkEq r40 .pageTableUnmap)
@@ -220,13 +220,13 @@ private def rd008_validateRegBound : IO Unit := do
 
 /-- RD-009: decodeSyscallArgs — full integration with arm64DefaultLayout.
     Populates a RegisterFile with valid values in the ARM64 convention
-    (x0=capPtr, x1=msgInfo, x2-x5=msgRegs, x7=syscallId) and verifies
+    (x0=capPtr, x1=msgInfo, x2-x5=msgRegs, x7=operation) and verifies
     the complete decode pipeline produces the expected SyscallDecodeResult. -/
 private def rd009_decodeSyscallArgsIntegration : IO Unit := do
   -- Build a RegisterFile with known values in the ARM64 positions
   let capPtrVal : Nat := 42
   let msgInfoVal : MessageInfo := { length := 2, extraCaps := 1, label := 7 }
-  let syscallVal : SyscallId := .send  -- toNat = 0
+  let syscallVal : OperationId := .send  -- toNat = 0
   -- Construct register file: default (all zeros), then write specific registers
   let rf := (default : RegisterFile)
     |> (writeReg · ⟨0⟩ (encodeCapPtr (CPtr.ofNat capPtrVal)).val.toUInt64)   -- x0 = capPtr
@@ -243,7 +243,7 @@ private def rd009_decodeSyscallArgsIntegration : IO Unit := do
     expect "capAddr" (dr.capAddr.toNat == capPtrVal)
     expect "msgInfo length" (dr.msgInfo.length == 2)
     expect "msgInfo extraCaps" (dr.msgInfo.extraCaps == 1)
-    expect "syscallId" (dr.syscallId == syscallVal)
+    expect "operation" (dr.operation == syscallVal)
     expect "msgRegs length" (dr.msgRegs.size == 4)
     expect "msgReg0" (dr.msgRegs[0]! == ⟨100⟩)
     expect "msgReg1" (dr.msgRegs[1]! == ⟨200⟩)
@@ -253,7 +253,7 @@ private def rd009_decodeSyscallArgsIntegration : IO Unit := do
 private def rd010_decodeSyscallArgsInsufficientRegs : IO Unit := do
   let rf := (default : RegisterFile)
   -- regCount=5 means registers 0..4 are valid, but arm64DefaultLayout needs x7
-  let result := decodeSyscallArgs SyscallId.send.toNat arm64DefaultLayout rf 5
+  let result := decodeSyscallArgs OperationId.send.toNat arm64DefaultLayout rf 5
   expect "insufficient regs" (!result.isOk)
 
 /-- RD-011: extractMessageRegisters — boundary and truncation behavior. -/
@@ -275,9 +275,9 @@ private def rd011_extractMessageRegisters : IO Unit := do
 
 private def runRegisterDecodeTests : IO Unit := do
   IO.println "--- Layer 1: RegisterDecode ---"
-  rd001_decodeSyscallCodeValid
-  rd002_decodeSyscallCodeInvalid
-  rd003_decodeSyscallCodeBoundary
+  rd001_decodeOperationCodeValid
+  rd002_decodeOperationCodeInvalid
+  rd003_decodeOperationCodeBoundary
   rd004_decodeMsgInfoValid
   rd005_decodeMsgInfoOverflow
   rd006_decodeCapPtrValid
@@ -295,7 +295,7 @@ private def runRegisterDecodeTests : IO Unit := do
 private def mkStub (regs : Array RegValue) : SyscallDecodeResult :=
   { capAddr := CPtr.ofNat 0
     msgInfo := { length := regs.size, extraCaps := 0, label := 0 }
-    syscallId := .send
+    operation := .send
     msgRegs := regs }
 
 -- CSpace family ---------------------------------------------------------------
@@ -500,10 +500,10 @@ private def sad015_replyRegister : IO Unit := do
   expect "SAD-015d Wait cannot reply" (!Syscall.wordCanReply Syscall.wait.word)
   expect "SAD-015e NBSendWait cannot reply" (!Syscall.wordCanReply Syscall.nbSendWait.word)
   let rr : SyscallDecodeResult :=
-    { mkStub #[] with syscallId := .replyRecv, replyCPtr := CPtr.ofNat 42 }
+    { mkStub #[] with operation := .replyRecv, replyCPtr := CPtr.ofNat 42 }
   expect "SAD-015f empty ReplyRecv names x6"
     (SeLe4n.Kernel.receiveReplyAddr? rr == some (CPtr.ofNat 42))
-  let recv : SyscallDecodeResult := { rr with syscallId := .receive, canReply := true }
+  let recv : SyscallDecodeResult := { rr with operation := .receive, canReply := true }
   expect "SAD-015g empty Recv names x6"
     (SeLe4n.Kernel.receiveReplyAddr? recv == some (CPtr.ofNat 42))
   let wait : SyscallDecodeResult := { recv with canReply := false }
@@ -637,7 +637,7 @@ private def buildIpcDecodeState
   let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
     if r.val == 0 then ⟨0⟩                -- capPtr
     else if r.val == 1 then SeLe4n.RegValue.ofNat msgInfoRaw  -- msgInfo
-    else if r.val == 7 then SeLe4n.RegValue.ofNat syscallNum  -- syscallId
+    else if r.val == 7 then SeLe4n.RegValue.ofNat syscallNum  -- opCode
     else if r.val == 2 then msgRegs[0]? |>.getD ⟨0⟩
     else if r.val == 3 then msgRegs[1]? |>.getD ⟨0⟩
     else if r.val == 4 then msgRegs[2]? |>.getD ⟨0⟩
@@ -704,7 +704,7 @@ private def scConfigureUnmappedFails : IO Unit := do
     expect "clamped msgRegs.size=4" (decoded.msgRegs.size == 4)
     expect "clamped short of the fifth argument"
       (decoded.msgInfo.length < SeLe4n.Kernel.Architecture.SyscallArgDecode.truncationMinimum
-        decoded.syscallId)
+        decoded.operation)
   | .error _ => expect "decode failed" false
 
 /-- AK4-A-T04: 5-arg schedContextConfigure with msgLen=0 → ignores IPC buffer → succeeds
@@ -726,11 +726,11 @@ private def lengthZeroIgnoresIpcBuffer : IO Unit := do
   | .error _ => expect "decode failed" false
 
 /-- A signal or a declassified signal reads no word past the inline registers
-(`syscallReadsOverflow`), as seL4's `seL4_Signal` reads no message: one whose
+(`operationReadsOverflow`), as seL4's `seL4_Signal` reads no message: one whose
 message-info word names ten words decodes with no IPC buffer mapped, merges no
 overflow word, and the router names a long signal a signal. -/
 private def signalLongReadsNoIpcBuffer : IO Unit := do
-  for sid in [SyscallId.notificationSignal, SyscallId.declassifySignal] do
+  for sid in [OperationId.notificationSignal, OperationId.declassifySignal] do
     let st := buildIpcDecodeState sid.toNat 10 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩] (mapIpcBuffer := false)
     let tid : SeLe4n.ThreadId := ⟨800⟩
     let regs : SeLe4n.RegisterFile :=
@@ -749,13 +749,13 @@ private def signalLongReadsNoIpcBuffer : IO Unit := do
     | _, _ => expect s!"{sid}: a long message takes its short route" false
 
 /-- A receive, a wait, a yield and an invocation of at most four arguments (a
-CNode move) read no word past the inline registers (`syscallReadsOverflow`), as seL4
+CNode move) read no word past the inline registers (`operationReadsOverflow`), as seL4
 reads only the words a syscall uses: one whose message-info word names ten
 words decodes with no IPC buffer mapped, merges no overflow word, and the
 router takes its short route. -/
 private def shortReadersLongReadNoIpcBuffer : IO Unit := do
-  for sid in [SyscallId.receive, SyscallId.notificationWait, SyscallId.yield,
-      SyscallId.cspaceMove] do
+  for sid in [OperationId.receive, OperationId.notificationWait, OperationId.yield,
+      OperationId.cspaceMove] do
     let st := buildIpcDecodeState sid.toNat 10 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩] (mapIpcBuffer := false)
     let tid : SeLe4n.ThreadId := ⟨800⟩
     let regs : SeLe4n.RegisterFile :=
@@ -778,14 +778,14 @@ private def shortReadersLongReadNoIpcBuffer : IO Unit := do
 inline words (`clampToInline`), as seL4's `handleInvocation` clamps a message
 with no IPC buffer to `n_msgRegisters`, rather than refused. -/
 private def longSendUnmappedClamps : IO Unit := do
-  let st := buildIpcDecodeState SyscallId.send.toNat 10 #[⟨1⟩, ⟨2⟩, ⟨3⟩, ⟨4⟩]
+  let st := buildIpcDecodeState OperationId.send.toNat 10 #[⟨1⟩, ⟨2⟩, ⟨3⟩, ⟨4⟩]
     (mapIpcBuffer := false)
   let tid : SeLe4n.ThreadId := ⟨800⟩
   let regs : SeLe4n.RegisterFile :=
     match st.objects[tid.toObjId]? with
     | some (.tcb tcb) => tcb.registerContext
     | _ => default
-  match decodeSyscallArgsFromState SyscallId.send.toNat st tid SeLe4n.arm64DefaultLayout regs 32 with
+  match decodeSyscallArgsFromState OperationId.send.toNat st tid SeLe4n.arm64DefaultLayout regs 32 with
   | .ok decoded =>
     expect "long send clamped to length 4" (decoded.msgInfo.length == 4)
     expect "long send clamped: no overflow word" (decoded.overflowCount == 0)
@@ -823,9 +823,9 @@ private def sizeInvariant : IO Unit := do
     overflowCount = 0 — backward compatibility preserved. -/
 private def legacyBackwardCompat : IO Unit := do
   let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
-    if r.val == 7 then ⟨4⟩ else ⟨0⟩  -- syscallId=4 (cspaceMint)
+    if r.val == 7 then ⟨4⟩ else ⟨0⟩  -- operation=4 (cspaceMint)
   let rf : SeLe4n.RegisterFile := SeLe4n.RegisterFile.withGprs 0 0 (fun i => (regFile ⟨i⟩).val.toUInt64)
-  match decodeSyscallArgs SyscallId.send.toNat SeLe4n.arm64DefaultLayout rf 32 with
+  match decodeSyscallArgs OperationId.send.toNat SeLe4n.arm64DefaultLayout rf 32 with
   | .ok decoded =>
     expect "legacy ok" true
     expect "legacy inlineCount=4" (decoded.inlineCount == 4)

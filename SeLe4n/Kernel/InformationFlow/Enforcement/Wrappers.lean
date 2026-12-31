@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.InformationFlow.Policy
-import SeLe4n.Kernel.IPC.DualQueue
+import SeLe4n.Kernel.IPC.EndpointQueue
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.IPC.Operations.NotificationBind
@@ -21,14 +21,14 @@ open SeLe4n.Model
 capability transfer.
 
 Verifies that information may flow from the sender's security domain to the
-endpoint's security domain, then delegates to `endpointSendDualWithCaps`.
+endpoint's security domain, then delegates to `endpointSendWithCaps`.
 
-AH1-A (H-01 fix): Previously delegated to `endpointSendDual` (no capability
-transfer). Now delegates to `endpointSendDualWithCaps` so that checked `.send`
+AH1-A (H-01 fix): Previously delegated to `endpointSend` (no capability
+transfer). Now delegates to `endpointSendWithCaps` so that checked `.send`
 performs capability transfer on rendezvous, matching the unchecked path.
 
 Returns `flowDenied` when `securityFlowsTo senderLabel endpointLabel = false`. -/
-noncomputable def endpointSendDualChecked
+noncomputable def endpointSendChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
@@ -40,7 +40,7 @@ noncomputable def endpointSendDualChecked
     -- WS-SM SM8.C: the global lattice check AND this endpoint's configured
     -- override. A conjunction, so the override can only narrow.
     if endpointFlowGate ctx endpointId senderLabel endpointLabel then
-      endpointSendDualWithCaps endpointId sender payload st
+      endpointSendWithCaps endpointId sender payload st
     else
       .error .flowDenied
 
@@ -70,8 +70,8 @@ noncomputable def cspaceMintChecked
 
 /-- WS-G7/AH1-C-1: When the policy allows flow, the wait-ring checked send
 behaves identically to the unchecked WithCaps send (with capability transfer).
-AH1: Updated from `endpointSendDual` to `endpointSendDualWithCaps` target. -/
-theorem endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed
+AH1: Updated from `endpointSend` to `endpointSendWithCaps` target. -/
+theorem endpointSendChecked_eq_endpointSendWithCaps_when_allowed
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
@@ -84,19 +84,19 @@ theorem endpointSendDualChecked_eq_endpointSendDualWithCaps_when_allowed
     -- `endpointOverrideAllows_default` discharges it where none is configured.
     (hOverride : endpointOverrideAllows ctx endpointId (ctx.threadLabelOf sender)
                (ctx.endpointLabelOf endpointId) = true) :
-    endpointSendDualChecked ctx endpointId sender payload st =
-      endpointSendDualWithCaps endpointId sender payload st := by
+    endpointSendChecked ctx endpointId sender payload st =
+      endpointSendWithCaps endpointId sender payload st := by
   have hGate := endpointFlowGate_of ctx endpointId _ _ hFlow hOverride
   -- Verified load-bearing: dropping `hGate` leaves the
   -- `if endpointFlowGate … then … else .flowDenied` unreduced, so `hOverride`
   -- is a real premise rather than decoration.
-  simp only [endpointSendDualChecked, hGate, ↓reduceIte]
+  simp only [endpointSendChecked, hGate, ↓reduceIte]
 
 /-- WS-G7/AH1-C-2: When the policy denies flow, the wait-ring checked send
 returns `flowDenied` without modifying state.  WS-ZA ZA4.7: the send carries
 no message to bound -- its words are its frame's, cut to at most
 `maxMessageRegisters` -- so the flow gate is its first check. -/
-theorem endpointSendDualChecked_flowDenied
+theorem endpointSendChecked_flowDenied
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
@@ -104,9 +104,9 @@ theorem endpointSendDualChecked_flowDenied
     (st : SystemState)
     (hDeny : securityFlowsTo (ctx.threadLabelOf sender)
                (ctx.endpointLabelOf endpointId) = false) :
-    endpointSendDualChecked ctx endpointId sender payload st =
+    endpointSendChecked ctx endpointId sender payload st =
       .error .flowDenied := by
-  unfold endpointSendDualChecked
+  unfold endpointSendChecked
   -- WS-SM SM8.C: a denied global flow denies the gate whatever the override
   -- says, so this theorem keeps the hypothesis it had before the gate existed.
   simp [endpointFlowGate_false_of_securityFlowsTo_false ctx endpointId _ _ hDeny]
@@ -115,7 +115,7 @@ theorem endpointSendDualChecked_flowDenied
 `flowDenied` before any write: a lower thread sending on a higher endpoint,
 which the one-way gate admitted (and whose blocking then wrote the higher
 endpoint's queue, observable through the higher receiver's later result). -/
-theorem endpointSendDualChecked_flowDenied_of_endpointAbove
+theorem endpointSendChecked_flowDenied_of_endpointAbove
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
@@ -123,9 +123,9 @@ theorem endpointSendDualChecked_flowDenied_of_endpointAbove
     (st : SystemState)
     (hDeny : securityFlowsTo (ctx.endpointLabelOf endpointId)
                (ctx.threadLabelOf sender) = false) :
-    endpointSendDualChecked ctx endpointId sender payload st =
+    endpointSendChecked ctx endpointId sender payload st =
       .error .flowDenied := by
-  unfold endpointSendDualChecked
+  unfold endpointSendChecked
   simp [endpointFlowGate_false_of_dstFlowsToSrc_false ctx endpointId _ _ hDeny]
 
 /-- When the policy allows flow, the checked mint behaves identically to the
@@ -172,7 +172,7 @@ boundary.
 
 | Category | Operations |
 |---|---|
-| **Policy-gated** (10) | `endpointSendDualChecked`, `endpointReceiveDualChecked`, `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C), `cspaceMintChecked`, `cspaceCopyChecked`, `cspaceMoveChecked`, `notificationSignalChecked`, `notificationWaitChecked` (V2-A), `endpointReplyRecvChecked` (V2-C) |
+| **Policy-gated** (10) | `endpointSendChecked`, `endpointReceiveChecked`, `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C), `cspaceMintChecked`, `cspaceCopyChecked`, `cspaceMoveChecked`, `notificationSignalChecked`, `notificationWaitChecked` (V2-A), `endpointReplyRecvChecked` (V2-C) |
 | **Capability-only** (5) | `cspaceLookupSlot`, `cspaceInsertSlot`, `cspaceDeleteSlot`, `cspaceRevoke`, `storeObject` |
 | **Read-only** (2) | `chooseThreadEffectiveOnCore`, `cspaceResolvePath` |
 
@@ -207,8 +207,8 @@ policy-gated variant; the unchecked dispatch path uses the capability-only
 variant). -/
 noncomputable def enforcementBoundary : List EnforcementClass :=
   [ -- Policy-gated: cross-domain operations checked via securityFlowsTo
-    .policyGated "endpointSendDualChecked"
-  , .policyGated "endpointReceiveDualChecked"
+    .policyGated "endpointSendChecked"
+  , .policyGated "endpointReceiveChecked"
   , .policyGated "endpointCallChecked" -- U5-B: previously inline check
   , .policyGated "endpointReplyChecked" -- U5-C: defense-in-depth
   , .policyGated "cspaceMintChecked"
@@ -436,13 +436,13 @@ noncomputable def enforcementBoundary : List EnforcementClass :=
 -- AC4-D/IF-01: Enforcement boundary completeness witness
 -- ============================================================================
 
-/-- AC4-D: Map each `SyscallId` to the name of its corresponding enforcement
-    boundary entry. This bridges the typed `SyscallId` inductive to the
+/-- AC4-D: Map each `OperationId` to the name of its corresponding enforcement
+    boundary entry. This bridges the typed `OperationId` inductive to the
     string-based `EnforcementClass` list, enabling compile-time completeness
     verification. -/
-noncomputable def syscallIdToEnforcementName : SyscallId → String
-  | .send => "endpointSendDualChecked"
-  | .receive => "endpointReceiveDualChecked"
+noncomputable def operationEnforcementName : OperationId → String
+  | .send => "endpointSendChecked"
+  | .receive => "endpointReceiveChecked"
   | .call => "endpointCallChecked"
   | .reply => "endpointReplyChecked"
   | .cspaceMint => "cspaceMintChecked"
@@ -495,26 +495,26 @@ noncomputable def syscallIdToEnforcementName : SyscallId → String
   | .auditRead => "auditReadFromCore"
   | .auditDrain => "auditDrainVisiblePrefix"
 
-/-- AC4-D: Check whether every SyscallId maps to an operation name present in
+/-- AC4-D: Check whether every OperationId maps to an operation name present in
     the enforcement boundary list. Returns `true` iff every syscall is covered. -/
 noncomputable def enforcementBoundaryComplete : Bool :=
-  SyscallId.all.all (fun sid =>
-    let name := syscallIdToEnforcementName sid
+  OperationId.all.all (fun sid =>
+    let name := operationEnforcementName sid
     enforcementBoundary.any (fun ec =>
       match ec with
       | .policyGated n | .capabilityOnly n | .readOnly n => n == name))
 
-/-- AC4-D/IF-01: **Compile-time completeness theorem** — every `SyscallId` variant
+/-- AC4-D/IF-01: **Compile-time completeness theorem** — every `OperationId` variant
     maps to an operation present in the enforcement boundary.
 
     This theorem fails at compile time if:
-    - A new `SyscallId` variant is added without updating `syscallIdToEnforcementName`.
-    - A `syscallIdToEnforcementName` mapping references a name absent from
+    - A new `OperationId` variant is added without updating `operationEnforcementName`.
+    - A `operationEnforcementName` mapping references a name absent from
       `enforcementBoundary`.
     - An `enforcementBoundary` entry is removed that was the sole coverage for
-      a `SyscallId` variant. -/
+      a `OperationId` variant. -/
 -- AF4-A: Replaced `native_decide` with `decide` to remove Lean runtime
--- evaluator from the TCB. The 26-element SyscallId enumeration is small enough
+-- evaluator from the TCB. The 26-element OperationId enumeration is small enough
 -- for the kernel-checked `decide` tactic (may increase compile time slightly).
 theorem enforcementBoundary_is_complete :
     enforcementBoundaryComplete = true := by decide
@@ -523,20 +523,20 @@ theorem enforcementBoundary_is_complete :
 -- WS-E5/M-07: Denied-preserves-state theorems
 -- ============================================================================
 
-/-- AH1-C-3: When the policy denies flow, `endpointSendDualChecked` produces no
+/-- AH1-C-3: When the policy denies flow, `endpointSendChecked` produces no
 state change. WS-H12d: Bounds checks precede the flow check but also produce
 errors, so the conclusion ¬∃ r st' still holds unconditionally. -/
-theorem endpointSendDualChecked_denied_preserves_state
+theorem endpointSendChecked_denied_preserves_state
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st : SystemState)
     (hDeny : securityFlowsTo (ctx.threadLabelOf sender)
                (ctx.endpointLabelOf endpointId) = false) :
     ¬∃ (r : CapTransferSummary) (st' : SystemState),
-        endpointSendDualChecked ctx endpointId sender payload st =
+        endpointSendChecked ctx endpointId sender payload st =
         .ok (r, st') := by
   intro ⟨r, st', h⟩
-  rw [endpointSendDualChecked_flowDenied ctx endpointId sender payload st
+  rw [endpointSendChecked_flowDenied ctx endpointId sender payload st
     hDeny] at h
   cases h
 
@@ -551,11 +551,11 @@ theorem cspaceMintChecked_denied_preserves_state
   intro ⟨st', h⟩
   simp [cspaceMintChecked, hDeny] at h
 
-/-- AH1: `endpointSendDualChecked` either delegates to WithCaps (when flow
+/-- AH1: `endpointSendChecked` either delegates to WithCaps (when flow
 allowed) or returns `flowDenied` (when denied).  This is the complete
 disjunction of enforcement outcomes; WS-ZA ZA4.7 retired the two bounds
 outcomes with the message argument they checked. -/
-theorem enforcement_sufficiency_endpointSendDual
+theorem enforcement_sufficiency_endpointSend
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (st : SystemState) :
@@ -563,13 +563,13 @@ theorem enforcement_sufficiency_endpointSendDual
     -- the predicate the wrapper actually branches on.
     (endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
         (ctx.endpointLabelOf endpointId) = true ∧
-       endpointSendDualChecked ctx endpointId sender payload st =
-       endpointSendDualWithCaps endpointId sender payload st) ∨
+       endpointSendChecked ctx endpointId sender payload st =
+       endpointSendWithCaps endpointId sender payload st) ∨
     (endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
         (ctx.endpointLabelOf endpointId) = false ∧
-       endpointSendDualChecked ctx endpointId sender payload st =
+       endpointSendChecked ctx endpointId sender payload st =
          .error .flowDenied) := by
-  unfold endpointSendDualChecked
+  unfold endpointSendChecked
   cases hFlow : endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
       (ctx.endpointLabelOf endpointId) with
   | true => left; exact ⟨rfl, by simp [hFlow]⟩
@@ -598,7 +598,7 @@ Findings addressed:
 - **A-35 / H-07** (CRITICAL): Enforcement-NI bridge is disconnected — no theorem
   connects `securityFlowsTo` checks to domain-separation guarantees.
 - **H-07** (HIGH): `notificationSignal`, `cspaceCopy`, `cspaceMove`,
-  `endpointReceiveDual` lack information-flow enforcement wrappers.
+  `endpointReceive` lack information-flow enforcement wrappers.
 - **A-36 / A-37 / H-11** (HIGH): Domain timing metadata not projected.
 
 This section adds 4 new policy-checked wrappers and their correctness theorems,
@@ -668,7 +668,7 @@ noncomputable def cspaceMoveChecked
 
 /-- WS-H8/H-07: Policy-checked endpoint receive (dual-queue): verifies that
 information may flow both ways between the endpoint's domain and the receiver's
-before delegating to `endpointReceiveDual`.
+before delegating to `endpointReceive`.
 
 The receiver learns about the sender's presence and message content, and a
 blocking receive writes the receiver into the endpoint's queue; the wrapper
@@ -676,7 +676,7 @@ gates on the two-way `endpointFlowGate`.
 
 Returns `flowDenied` unless the endpoint's and the receiver's labels flow both
 ways and the endpoint's override admits the flow. -/
-noncomputable def endpointReceiveDualChecked
+noncomputable def endpointReceiveChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
@@ -687,7 +687,7 @@ noncomputable def endpointReceiveDualChecked
     -- WS-SM SM8.C: the label check ∧ this endpoint's override; the label check
     -- is two-way, since a blocking receive joins the endpoint's queue.
     if endpointFlowGate ctx endpointId endpointLabel receiverLabel then
-      endpointReceiveDual endpointId receiver replyId st
+      endpointReceive endpointId receiver replyId st
     else
       .error .flowDenied
 
@@ -842,7 +842,7 @@ independent of `endpointPolicy`.
 
 Without this the three theorems above would be consistent with a wiring in which
 no gate reads the field at all — which is the state the SM8.B debt described. -/
-theorem endpointSendDualChecked_endpointPolicy_dependent :
+theorem endpointSendChecked_endpointPolicy_dependent :
     ∃ (ctx : LabelingContext) (epPolicy : EndpointFlowPolicy) (endpointId : SeLe4n.ObjId)
       (senderLabel endpointLabel : SecurityLabel),
       endpointFlowGate { ctx with endpointPolicy := epPolicy } endpointId senderLabel

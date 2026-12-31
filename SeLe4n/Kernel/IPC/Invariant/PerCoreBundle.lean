@@ -34,7 +34,7 @@ restricted:
 
 * **Shared-object clauses** (`ipcInvariant` — notification queue
   well-formedness, `badgeWellFormed`, the per-endpoint
-  `dualQueueEndpointWellFormed` clause, the endpoint head-disjointness
+  `endpointQueueWellFormed` clause, the endpoint head-disjointness
   clause): endpoints, notifications and CNodes are shared kernel objects
   with no core affinity; every core's view carries the whole obligation,
   because every core can operate on the object.  Restricting them via

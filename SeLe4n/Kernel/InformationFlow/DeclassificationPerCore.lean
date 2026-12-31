@@ -1555,7 +1555,7 @@ theorem unrestricted_endpointOverride_is_an_unaudited_downgrade :
           EndpointFlowPolicy.uniform (some { canFlow := fun a b => a.id == 2 && b.id == 0 }),
           ⟨0⟩, ⟨2⟩, ⟨0⟩, by decide, rfl, ?_⟩
   intro hRestricted
-  have := hRestricted bootCoreId ⟨0⟩ ⟨legacyMaskAllows 256⟩ rfl ⟨2⟩ ⟨0⟩ (by decide)
+  have := hRestricted bootCoreId ⟨0⟩ ⟨securityLabelMaskAllows 256⟩ rfl ⟨2⟩ ⟨0⟩ (by decide)
   exact Bool.noConfusion this
 
 /-- WS-SM SM8.C.6 (Rule 3, **on the live gate**): the per-endpoint override the
@@ -1569,21 +1569,21 @@ misconfigured override cannot widen anything, so an admitted flow is one the
 global lattice already admitted, and a flow the lattice admits is by definition
 not a downgrade.
 
-Stated over the `liftLegacyContext` embedding, which is how the legacy 2×2
+Stated over the `liftLabelingContext` embedding, which is how the legacy 2×2
 lattice the live gates carry sits inside the domain model the declassification
 policy is written against. -/
 theorem liveEndpointOverride_is_not_a_declassification_basis
     (ctx : LabelingContext) (declPolicy : DeclassificationPolicy)
     (endpointId : SeLe4n.ObjId) (srcLabel dstLabel : SecurityLabel)
     (hAdmitted : endpointFlowGate ctx endpointId srcLabel dstLabel = true) :
-    DeclassificationPolicy.isDeclassificationAuthorized (liftLegacyContext ctx).policy declPolicy
-      (embedLegacyLabel srcLabel) (embedLegacyLabel dstLabel) = false := by
+    DeclassificationPolicy.isDeclassificationAuthorized (liftLabelingContext ctx).policy declPolicy
+      (embedSecurityLabel srcLabel) (embedSecurityLabel dstLabel) = false := by
   have hFlow := endpointFlowGate_implies_securityFlowsTo ctx endpointId srcLabel dstLabel hAdmitted
-  -- PR #863 review: `liftLegacyContext` now carries the faithful
-  -- `legacyLattice`, so this rides the *equality* `legacyLattice_canFlow_embed`
-  -- rather than the one-directional `embedLegacyLabel_preserves_flow`.
-  simp [DeclassificationPolicy.isDeclassificationAuthorized, liftLegacyContext,
-    legacyLattice_canFlow_embed, hFlow]
+  -- PR #863 review: `liftLabelingContext` now carries the faithful
+  -- `securityLabelLattice`, so this rides the *equality* `securityLabelLattice_canFlow_embed`
+  -- rather than the one-directional `embedSecurityLabel_preserves_flow`.
+  simp [DeclassificationPolicy.isDeclassificationAuthorized, liftLabelingContext,
+    securityLabelLattice_canFlow_embed, hFlow]
 
 /-- WS-SM SM8.C.6 (Rule 4 — **the core dimension is audit, not authority**):
 the state a declassification commits does not depend on which core ran it; the
@@ -2318,39 +2318,39 @@ SM9.B falsifies.  Both halves are load-bearing and neither implies the other:
   authorized downgrade is admitted after any number of them exactly when it was
   admitted before. -/
 theorem declassificationRefusals_are_counted_and_attributed
-    (ctx : LabelingContext) (c : CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
-    (ke : KernelError) (x0 : UInt64) (st : SystemState) (sid : SeLe4n.Model.SyscallId)
+    (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
+    (ke : KernelError) (x0 : UInt64) (st : SystemState) (sid : SeLe4n.Model.OperationId)
     (e : DeclassificationEvent)
-    (hDecode : SeLe4n.Model.SyscallId.ofNat? syscallId.toNat = some sid)
+    (hDecode : SeLe4n.Model.OperationId.ofNat? opCode.toNat = some sid)
     (hRecords : refusalSeamClass sid = .records) (hKe : ke.isInternal = false) :
-    (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+    (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
         st).declassificationRefusals.recent.get st.declassificationRefusals.nextSlot
       = some { originatingCore := c
                subject := tid
-               subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-               syscall := sid
+               subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+               operation := sid
                reason := ke
                requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                refusedReceiver := none } ∧
     (st.declassificationRefusals.version.toNat < 2 ^ 59 →
       st.declassificationRefusals.version
-        < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+        < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
             st).declassificationRefusals.version) ∧
-    (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+    (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
         st).declassificationAuditLog = st.declassificationAuditLog ∧
     (recordDeclassificationChecked
-        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0 st).declassificationAudit
+        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0 st).declassificationAudit
         e).isSome
       = (recordDeclassificationChecked st.declassificationAudit e).isSome := by
-  have hLedger := SeLe4n.Platform.FFI.recordSyscallRefusal_records ctx c syscallId tid ke x0 st
+  have hLedger := SeLe4n.Platform.FFI.recordSyscallRefusal_records ctx c opCode tid ke x0 st
     sid hDecode hRecords hKe
   refine ⟨?_, ?_, ?_, ?_⟩
   · rw [hLedger]; exact recordRefusal_writes_selected_slot _ _
   · intro hServed
     rw [hLedger, UInt64.lt_iff_toNat_lt, refusalLedger_version_advances_on_record]; omega
-  · exact (SeLe4n.Platform.FFI.refusalWrite_declassificationAuditLog_eq ctx c syscallId tid ke
+  · exact (SeLe4n.Platform.FFI.refusalWrite_declassificationAuditLog_eq ctx c opCode tid ke
       x0 st).1
-  · exact SeLe4n.Platform.FFI.refusalWrite_cannot_exhaust_trail ctx c syscallId tid ke x0 st e
+  · exact SeLe4n.Platform.FFI.refusalWrite_cannot_exhaust_trail ctx c opCode tid ke x0 st e
 
 /-- WS-SM SM9.B.10: **the seam's refusal write is invisible on every core.**
 
@@ -2360,13 +2360,13 @@ non-interference inventory consumes: a refused syscall's committed state
 carries a ledger write, and no observer on any core sees it. -/
 theorem recordSyscallRefusal_preserves_projectionOnCore
     (lctx : LabelingContext) (observer : IfObserver)
-    (ctx : LabelingContext) (c : CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
+    (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
     (ke : KernelError) (x0 : UInt64) (st : SystemState) (viewCore : CoreId) :
     projectStateOnCore lctx observer
-        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0 st) viewCore
+        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0 st) viewCore
       = projectStateOnCore lctx observer st viewCore := by
   obtain ⟨L, hEq⟩ :=
-    SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx c syscallId tid ke x0 st
+    SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx c opCode tid ke x0 st
   rw [hEq]
   rfl
 
@@ -2374,12 +2374,12 @@ theorem recordSyscallRefusal_preserves_projectionOnCore
 every per-core observer. -/
 theorem recordSyscallRefusal_perCore_NI
     (lctx : LabelingContext) (observer : IfObserver)
-    (ctx : LabelingContext) (c : CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
+    (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
     (ke : KernelError) (x0 : UInt64) (st : SystemState) :
     lowEquivalent_smp lctx observer st
-      (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0 st) :=
+      (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0 st) :=
   fun viewCore =>
-    (recordSyscallRefusal_preserves_projectionOnCore lctx observer ctx c syscallId tid ke x0
+    (recordSyscallRefusal_preserves_projectionOnCore lctx observer ctx c opCode tid ke x0
       st viewCore).symm
 
 -- ============================================================================
@@ -2704,29 +2704,29 @@ def DeclassificationRuleId.evidenceProp : DeclassificationRuleId → Prop
         e₂.predecessorTags.saturated = true ∧ e₂.predecessorTags.tags = [] ∧
         chainLaunders basePolicy declPolicy [e₁, e₂] = true)
   | .refusalsAreCountedAndAttributed =>
-      ∀ (ctx : LabelingContext) (c : CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
-        (ke : KernelError) (x0 : UInt64) (st : SystemState) (sid : SeLe4n.Model.SyscallId)
+      ∀ (ctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
+        (ke : KernelError) (x0 : UInt64) (st : SystemState) (sid : SeLe4n.Model.OperationId)
         (e : DeclassificationEvent),
-        SeLe4n.Model.SyscallId.ofNat? syscallId.toNat = some sid →
+        SeLe4n.Model.OperationId.ofNat? opCode.toNat = some sid →
         refusalSeamClass sid = .records →
         ke.isInternal = false →
-        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
             st).declassificationRefusals.recent.get st.declassificationRefusals.nextSlot
           = some { originatingCore := c
                    subject := tid
-                   subjectDomain := (liftLegacyContext ctx).threadDomainOf tid
-                   syscall := sid
+                   subjectDomain := (liftLabelingContext ctx).threadDomainOf tid
+                   operation := sid
                    reason := ke
                    requestedTarget := SeLe4n.CPtr.ofNat x0.toNat
                    refusedReceiver := none } ∧
         (st.declassificationRefusals.version.toNat < 2 ^ 59 →
           st.declassificationRefusals.version
-            < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+            < (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
                 st).declassificationRefusals.version) ∧
-        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
             st).declassificationAuditLog = st.declassificationAuditLog ∧
         (recordDeclassificationChecked
-            (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c syscallId tid ke x0
+            (SeLe4n.Platform.FFI.recordSyscallRefusal ctx c opCode tid ke x0
               st).declassificationAudit e).isSome
           = (recordDeclassificationChecked st.declassificationAudit e).isSome
   | .liveDeclassificationWritesOnlyTheTrail =>
@@ -2778,8 +2778,8 @@ theorem declassificationRuleEvidence : (id : DeclassificationRuleId) → id.evid
            causalChain_residual_over_approximation
          exact ⟨bp, dp, e₁, e₂, hSat, hTags, hLaunders⟩⟩
   | .refusalsAreCountedAndAttributed =>
-      fun ctx c syscallId tid ke x0 st sid e hDecode hRecords hKe =>
-        declassificationRefusals_are_counted_and_attributed ctx c syscallId tid ke x0 st sid e
+      fun ctx c opCode tid ke x0 st sid e hDecode hRecords hKe =>
+        declassificationRefusals_are_counted_and_attributed ctx c opCode tid ke x0 st sid e
           hDecode hRecords hKe
   | .liveDeclassificationWritesOnlyTheTrail =>
       fun ctx declPolicy c actor srcDomain dstDomain targetId st st' hStep =>
@@ -2933,7 +2933,7 @@ def readableStructureAgrees (ctx : GenericLabelingContext)
 `lowEquivalent` conjoined with agreement on every readable structure.
 
 Stated over a `LabelingContext` and lifted internally, because that is the shape
-the live arm runs in (`liftLegacyContext ctx`): a relation stated over a
+the live arm runs in (`liftLabelingContext ctx`): a relation stated over a
 different context than the dispatch uses would describe a reader the kernel does
 not have. -/
 def auditObservationalEquivalence (ctx : LabelingContext) (observer : IfObserver)
@@ -2941,7 +2941,7 @@ def auditObservationalEquivalence (ctx : LabelingContext) (observer : IfObserver
     (s₁ s₂ : SystemState) : Prop :=
   lowEquivalent ctx observer s₁ s₂ ∧
   ∀ str : ReadableStructure,
-    readableStructureAgrees (liftLegacyContext ctx) monitorClearance reader s₁ s₂ str
+    readableStructureAgrees (liftLabelingContext ctx) monitorClearance reader s₁ s₂ str
 
 /-- WS-SM SM9.A.4a: reflexivity. -/
 theorem auditObservationalEquivalence_refl (ctx : LabelingContext) (observer : IfObserver)
@@ -3055,9 +3055,9 @@ theorem authorizeDeclassificationOnCore_preserves_auditObservationalEquivalence
     exact h.2 .declassificationRefusalLedger
   obtain ⟨hView, hEp⟩ := h.2 .declassificationAuditTrail
   refine ⟨?_, fun hMon => ?_⟩
-  · show auditLogVisibleTo (liftLegacyContext ctx) reader
+  · show auditLogVisibleTo (liftLabelingContext ctx) reader
         (declassifyStoreTrail c actor srcDomain dstDomain targetId s₁).toList =
-      auditLogVisibleTo (liftLegacyContext ctx) reader
+      auditLogVisibleTo (liftLabelingContext ctx) reader
         (declassifyStoreTrail c actor srcDomain dstDomain targetId s₂).toList
     rw [declassifyStoreTrail_toList _ _ _ _ _ _ hRoom₁,
       declassifyStoreTrail_toList _ _ _ _ _ _ hRoom₂]
@@ -3079,23 +3079,23 @@ theorem auditDrain_preserves_auditObservationalEquivalence
     (c : CoreId) (count : Nat) {s₁ s₂ : SystemState} {n₁ n₂ : Nat} {s₁' s₂' : SystemState}
     (h : auditObservationalEquivalence ctx observer monitorClearance reader s₁ s₂)
     (hProj : lowEquivalent ctx observer s₁' s₂')
-    (hMonitor : auditMonitorAuthorized (liftLegacyContext ctx) monitorClearance reader = true)
-    (hFull₁ : auditLogVisibleTo (liftLegacyContext ctx) reader s₁.declassificationAuditLog
+    (hMonitor : auditMonitorAuthorized (liftLabelingContext ctx) monitorClearance reader = true)
+    (hFull₁ : auditLogVisibleTo (liftLabelingContext ctx) reader s₁.declassificationAuditLog
       = s₁.declassificationAuditLog)
-    (hFull₂ : auditLogVisibleTo (liftLegacyContext ctx) reader s₂.declassificationAuditLog
+    (hFull₂ : auditLogVisibleTo (liftLabelingContext ctx) reader s₂.declassificationAuditLog
       = s₂.declassificationAuditLog)
-    (hStep₁ : auditDrainVisiblePrefix (liftLegacyContext ctx) monitorClearance c count s₁
+    (hStep₁ : auditDrainVisiblePrefix (liftLabelingContext ctx) monitorClearance c count s₁
       = .ok (n₁, s₁'))
-    (hStep₂ : auditDrainVisiblePrefix (liftLegacyContext ctx) monitorClearance c count s₂
+    (hStep₂ : auditDrainVisiblePrefix (liftLabelingContext ctx) monitorClearance c count s₂
       = .ok (n₂, s₂')) :
     auditObservationalEquivalence ctx observer monitorClearance reader s₁' s₂' := by
   obtain ⟨hView, hEp⟩ := h.2 .declassificationAuditTrail
   have hTrail : s₁.declassificationAuditLog = s₂.declassificationAuditLog := by
     rw [← hFull₁, ← hFull₂]; exact hView
   have hEpoch := hEp hMonitor
-  obtain ⟨hSt₁, -, -⟩ := auditDrain_frame (liftLegacyContext ctx) monitorClearance c count
+  obtain ⟨hSt₁, -, -⟩ := auditDrain_frame (liftLabelingContext ctx) monitorClearance c count
     s₁ n₁ s₁' hStep₁
-  obtain ⟨hSt₂, -, -⟩ := auditDrain_frame (liftLegacyContext ctx) monitorClearance c count
+  obtain ⟨hSt₂, -, -⟩ := auditDrain_frame (liftLabelingContext ctx) monitorClearance c count
     s₂ n₂ s₂' hStep₂
   have hRoom₁ := auditDrain_room hStep₁
   have hRoom₂ := auditDrain_room hStep₂
@@ -3109,8 +3109,8 @@ theorem auditDrain_preserves_auditObservationalEquivalence
   have hTrail' : s₁.declassificationAudit.toList = s₂.declassificationAudit.toList := hTrail
   have hEpoch' : s₁.declassificationAudit.epoch = s₂.declassificationAudit.epoch := hEpoch
   refine ⟨?_, fun _ => ?_⟩
-  · show auditLogVisibleTo (liftLegacyContext ctx) reader (AuditRing.toList _) =
-      auditLogVisibleTo (liftLegacyContext ctx) reader (AuditRing.toList _)
+  · show auditLogVisibleTo (liftLabelingContext ctx) reader (AuditRing.toList _) =
+      auditLogVisibleTo (liftLabelingContext ctx) reader (AuditRing.toList _)
     rw [AuditRing.toList_dropFront _ _ hRoom₁, AuditRing.toList_dropFront _ _ hRoom₂]
     simp only [SystemState.declassificationAuditLog]
     rw [hTrail']
@@ -3136,16 +3136,16 @@ and so is the conclusion. -/
 theorem recordSyscallRefusal_preserves_auditObservationalEquivalence
     (ctx : LabelingContext) (observer : IfObserver)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
-    (sctx : LabelingContext) (c : CoreId) (syscallId : UInt32) (tid : SeLe4n.ThreadId)
+    (sctx : LabelingContext) (c : CoreId) (opCode : UInt32) (tid : SeLe4n.ThreadId)
     (ke : KernelError) (x0 : UInt64) {s₁ s₂ : SystemState}
     (h : auditObservationalEquivalence ctx observer monitorClearance reader s₁ s₂) :
     auditObservationalEquivalence ctx observer monitorClearance reader
-      (SeLe4n.Platform.FFI.recordSyscallRefusal sctx c syscallId tid ke x0 s₁)
-      (SeLe4n.Platform.FFI.recordSyscallRefusal sctx c syscallId tid ke x0 s₂) := by
+      (SeLe4n.Platform.FFI.recordSyscallRefusal sctx c opCode tid ke x0 s₁)
+      (SeLe4n.Platform.FFI.recordSyscallRefusal sctx c opCode tid ke x0 s₂) := by
   obtain ⟨L₁, hEq₁⟩ :=
-    SeLe4n.Platform.FFI.recordSyscallRefusal_frame sctx c syscallId tid ke x0 s₁
+    SeLe4n.Platform.FFI.recordSyscallRefusal_frame sctx c opCode tid ke x0 s₁
   obtain ⟨L₂, hEq₂⟩ :=
-    SeLe4n.Platform.FFI.recordSyscallRefusal_frame sctx c syscallId tid ke x0 s₂
+    SeLe4n.Platform.FFI.recordSyscallRefusal_frame sctx c opCode tid ke x0 s₂
   refine ⟨?_, fun str => ?_⟩
   · rw [hEq₁, hEq₂]
     show projectState ctx observer _ = projectState ctx observer _
@@ -3157,7 +3157,7 @@ theorem recordSyscallRefusal_preserves_auditObservationalEquivalence
       rw [hEq₁, hEq₂]
       exact ⟨hView, fun hMon => hEp hMon⟩
     · intro hMon
-      exact SeLe4n.Platform.FFI.recordSyscallRefusal_ledger_congr sctx c syscallId tid ke x0
+      exact SeLe4n.Platform.FFI.recordSyscallRefusal_ledger_congr sctx c opCode tid ke x0
         s₁ s₂ (h.2 .declassificationRefusalLedger hMon)
 
 /-- WS-SM SM9.A.4a (**the load-bearing negative**): plain `lowEquivalent` does
@@ -3206,10 +3206,10 @@ theorem auditRead_no_channel (ctx : LabelingContext) (observer : IfObserver)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
     (s₁ s₂ : SystemState) (op : AuditReadOp)
     (h : auditObservationalEquivalence ctx observer monitorClearance reader s₁ s₂) :
-    auditReadWord (liftLegacyContext ctx) monitorClearance reader s₁ op =
-      auditReadWord (liftLegacyContext ctx) monitorClearance reader s₂ op := by
+    auditReadWord (liftLabelingContext ctx) monitorClearance reader s₁ op =
+      auditReadWord (liftLabelingContext ctx) monitorClearance reader s₂ op := by
   obtain ⟨hView, hEpoch⟩ := h.2 .declassificationAuditTrail
-  exact auditRead_determined_by_view (liftLegacyContext ctx) monitorClearance reader s₁ s₂ op
+  exact auditRead_determined_by_view (liftLabelingContext ctx) monitorClearance reader s₁ s₂ op
     hView hEpoch (h.2 .declassificationRefusalLedger)
 
 /-- WS-SM SM9.A.4b: the same for the live entry point.
@@ -3227,16 +3227,16 @@ theorem auditReadFromCore_no_channel (ctx : LabelingContext) (observer : IfObser
     (c : CoreId) (s₁ s₂ : SystemState) (op : AuditReadOp)
     (w₁ w₂ : Nat) (r₁ r₂ : SystemState)
     (h : auditObservationalEquivalence ctx observer monitorClearance reader s₁ s₂)
-    (hReader₁ : auditReaderDomain (liftLegacyContext ctx) s₁ c = some reader)
-    (hReader₂ : auditReaderDomain (liftLegacyContext ctx) s₂ c = some reader)
-    (hStep₁ : auditReadFromCore (liftLegacyContext ctx) monitorClearance c op s₁
+    (hReader₁ : auditReaderDomain (liftLabelingContext ctx) s₁ c = some reader)
+    (hReader₂ : auditReaderDomain (liftLabelingContext ctx) s₂ c = some reader)
+    (hStep₁ : auditReadFromCore (liftLabelingContext ctx) monitorClearance c op s₁
       = .ok (w₁, r₁))
-    (hStep₂ : auditReadFromCore (liftLegacyContext ctx) monitorClearance c op s₂
+    (hStep₂ : auditReadFromCore (liftLabelingContext ctx) monitorClearance c op s₂
       = .ok (w₂, r₂)) :
     w₁ = w₂ := by
-  have hv₁ := auditReadFromCore_value (liftLegacyContext ctx) monitorClearance c op s₁ reader
+  have hv₁ := auditReadFromCore_value (liftLabelingContext ctx) monitorClearance c op s₁ reader
     w₁ r₁ hReader₁ hStep₁
-  have hv₂ := auditReadFromCore_value (liftLegacyContext ctx) monitorClearance c op s₂ reader
+  have hv₂ := auditReadFromCore_value (liftLabelingContext ctx) monitorClearance c op s₂ reader
     w₂ r₂ hReader₂ hStep₂
   rw [auditRead_no_channel ctx observer monitorClearance reader s₁ s₂ op h] at hv₁
   exact Except.ok.inj (hv₁.symm.trans hv₂)
@@ -3289,23 +3289,23 @@ theorem auditRead_gates_are_five (ctx : LabelingContext) (oid : SeLe4n.ObjId)
     (hTrail : trail.toList = st.declassificationAuditLog) :
     extractAuditAuthority
         (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) ∧
-    auditReadFromCore (liftLegacyContext ctx) none c op st = .error .illegalAuthority ∧
-    auditDrainVisiblePrefix (liftLegacyContext ctx) none c count st = .error .illegalAuthority ∧
-    (auditReadWord (liftLegacyContext ctx) none reader
+    auditReadFromCore (liftLabelingContext ctx) none c op st = .error .illegalAuthority ∧
+    auditDrainVisiblePrefix (liftLabelingContext ctx) none c count st = .error .illegalAuthority ∧
+    (auditReadWord (liftLabelingContext ctx) none reader
         { st with declassificationAudit := trail } .status =
-      auditReadWord (liftLegacyContext ctx) none reader st .status) ∧
+      auditReadWord (liftLabelingContext ctx) none reader st .status) ∧
     (∀ (m : SecurityDomain) (st' : SystemState),
-      auditReaderDomain (liftLegacyContext ctx) st' c = some reader →
-      auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = false →
-      auditReadFromCore (liftLegacyContext ctx) (some m) c op st'
+      auditReaderDomain (liftLabelingContext ctx) st' c = some reader →
+      auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = false →
+      auditReadFromCore (liftLabelingContext ctx) (some m) c op st'
         = .error .illegalAuthority) :=
   ⟨extractAuditAuthority_rejects_non_audit_capability oid,
-   auditRead_unconfigured_denied (liftLegacyContext ctx) c op st,
-   auditDrain_unconfigured_denied (liftLegacyContext ctx) c count st,
-   auditReadStatus_partial_hides_generation (liftLegacyContext ctx) none reader st trail hTrail
+   auditRead_unconfigured_denied (liftLabelingContext ctx) c op st,
+   auditDrain_unconfigured_denied (liftLabelingContext ctx) c count st,
+   auditReadStatus_partial_hides_generation (liftLabelingContext ctx) none reader st trail hTrail
      rfl,
    fun m st' hReader hPartial =>
-     auditReadFromCore_partial_reader_denied (liftLegacyContext ctx) m c op st' reader
+     auditReadFromCore_partial_reader_denied (liftLabelingContext ctx) m c op st' reader
        hReader hPartial⟩
 
 /-- PR #870 round 7 (**the CC-8 inventory tie-in**): CC-8 is registered
@@ -3369,7 +3369,7 @@ visible rather than silent (`refusalLedger_eviction_is_counted`). -/
 theorem refusalLedger_occupancy_is_not_a_covert_channel
     (ctx : LabelingContext) (observer : IfObserver)
     (monitorClearance : Option SecurityDomain) (reader : SecurityDomain)
-    (executingCore : CoreId) (syscallId : UInt32)
+    (executingCore : CoreId) (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (tid : SeLe4n.ThreadId) (ke : KernelError) (st : SystemState)
     (L : RefusalLedger) (r : DeclassificationRefusal)
@@ -3377,12 +3377,12 @@ theorem refusalLedger_occupancy_is_not_a_covert_channel
     (op : AuditReadOp) (L₁ L₂ : RefusalLedger)
     (hFullTrail : maxDeclassificationAuditEntries ≤ trail.toList.length)
     (hLedgerOp : op.readsStructure = .declassificationRefusalLedger)
-    (hPartial : auditMonitorAuthorized (liftLegacyContext ctx) monitorClearance reader = false)
+    (hPartial : auditMonitorAuthorized (liftLabelingContext ctx) monitorClearance reader = false)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hNI : SeLe4n.Kernel.isIdleThreadId tid = false)
     (hSyscall :
       syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32
-          (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+          (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         = Except.error ke)
     (hKe : ke.isInternal = false)
     -- PR #887 review round 3: the refusal is not a failed capability lookup
@@ -3395,47 +3395,47 @@ theorem refusalLedger_occupancy_is_not_a_covert_channel
     -- carries what it carries under the fault-flow policy (`FaultFlow`), not
     -- the ledger's.
     (hNoCapFault : SeLe4n.Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout
-        (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)
+        (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
         (cancelReceiveBusyReply ctx executingCore
-          (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+          (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
         tid ke = none)
     -- only `Call` is answered with an error frame (seL4's `if (isCall)
     -- replyFromKernel_error`); every other refused syscall resumes untouched
-    (hCall : syscallId = Syscall.call.number.toUInt32) :
+    (hCall : syscallNum = Syscall.call.number.toUInt32) :
     -- (1) the ledger has no capacity refusal, where the trail does
     ((recordRefusal L r).recent.get L.nextSlot = some r ∧
       recordDeclassificationChecked trail e = none) ∧
     -- (2) the outcome the boundary hands the refused caller is the error frame
     -- computed from `ke` and the caller's own IPC buffer — it names no
     -- component of the ledger
-    ((SeLe4n.Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallId
+    ((SeLe4n.Platform.FFI.syscallDispatchFromAbi ctx executingCore syscallNum
         x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st).map (·.1)
       = Except.ok (.returns (Architecture.errorFrameFor
           (cancelReceiveBusyReply ctx executingCore
-            (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6))
+            (SeLe4n.Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6))
           tid ke))) ∧
     -- (3) the ledger write is invisible to the projection
     (projectState ctx observer
-        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx executingCore syscallId tid ke x0 st)
+        (SeLe4n.Platform.FFI.recordSyscallRefusal ctx executingCore syscallNum tid ke x0 st)
       = projectState ctx observer st) ∧
     -- (4) an under-cleared caller reads nothing, and cannot tell two ledgers apart
-    (auditReadWord (liftLegacyContext ctx) monitorClearance reader
+    (auditReadWord (liftLabelingContext ctx) monitorClearance reader
         { st with declassificationRefusals := L₁ } op = .error .illegalAuthority ∧
-      auditReadWord (liftLegacyContext ctx) monitorClearance reader
+      auditReadWord (liftLabelingContext ctx) monitorClearance reader
           { st with declassificationRefusals := L₁ } op
-        = auditReadWord (liftLegacyContext ctx) monitorClearance reader
+        = auditReadWord (liftLabelingContext ctx) monitorClearance reader
             { st with declassificationRefusals := L₂ } op) := by
   refine ⟨recordRefusal_never_refuses L r trail e hFullTrail, ?_, ?_, ?_, ?_⟩
   · exact SeLe4n.Platform.FFI.refusalLedger_write_is_caller_invisible ctx executingCore
-      syscallId x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI
+      syscallNum x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st tid ke hCur hNI
       hSyscall hKe hNoCapFault hCall
   · obtain ⟨L', hEq⟩ :=
-      SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx executingCore syscallId tid ke x0 st
+      SeLe4n.Platform.FFI.recordSyscallRefusal_frame ctx executingCore syscallNum tid ke x0 st
     rw [hEq]
     exact declassificationRefusals_write_preserves_projection ctx observer st L'
-  · exact refusalLedger_requires_full_dominance (liftLegacyContext ctx) monitorClearance reader
+  · exact refusalLedger_requires_full_dominance (liftLabelingContext ctx) monitorClearance reader
       _ op hLedgerOp hPartial
-  · exact refusalLedger_partial_reader_learns_nothing (liftLegacyContext ctx) monitorClearance
+  · exact refusalLedger_partial_reader_learns_nothing (liftLabelingContext ctx) monitorClearance
       reader st L₁ L₂ op hLedgerOp hPartial
 
 /-- WS-SM SM9.A.4b: the drain's own per-core non-interference — it writes the

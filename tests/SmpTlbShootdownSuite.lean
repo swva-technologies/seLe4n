@@ -1398,7 +1398,7 @@ capability records. -/
 private def udDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 0, extraCaps := 0, label := 0 },
-    syscallId := .vspaceUnmap,
+    operation := .vspaceUnmap,
     msgRegs := #[] }
 
 private def udState (slots : List (SeLe4n.Slot × Capability)) :

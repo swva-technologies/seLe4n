@@ -161,9 +161,9 @@ theorem faultDeliveredState_stepCovers (e : CoreId) {lctx : LabelingContext} {st
 /-- **The register spill keeps the bundle the delete carries**: it rewrites one
 thread's register file, which none of the bundle's conjuncts reads. -/
 theorem finalisingDeleteBundle_writeFfiRegistersToTcb {st : SystemState} (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hB : finalisingDeleteBundle st) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hB : finalisingDeleteBundle st) :
     finalisingDeleteBundle
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
   have hInv := hB.1.2.1
   unfold Platform.FFI.writeFfiRegistersToTcb
   refine ⟨⟨?_, SystemState.updateTcb_preserves_objects_invExt _ _ _ hInv,
@@ -194,9 +194,9 @@ theorem placedThreadsHaveTcbs_updateTcb {st : SystemState} {tid : SeLe4n.ThreadI
 
 /-- The argument spill writes registers only. -/
 theorem writeFfiRegistersToTcb_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt) :
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (hInv : st.objects.invExt) :
     capabilityKeyFrame st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
   unfold Platform.FFI.writeFfiRegistersToTcb
   exact updateTcb_keyFrame st tid (fun _ => rfl) hInv
 
@@ -273,12 +273,12 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
 no key, the checked entry covers, a capability fault is a covered delivery, and
 a refusal record touches the refusal ledger alone. -/
 theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (hInv : st.objects.invExt) (hB : finalisingDeleteBundle st)
     (hPlaced : placedThreadsHaveTcbs st) (hReady : st.retypeReady)
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     stepCovers e st st' ∧ st'.objects.invExt := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
@@ -287,17 +287,17 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
   rename_i tid hCur
   split at h
   · cases h; exact ⟨stepCovers_refl e st, hInv⟩
-  have hW := writeFfiRegistersToTcb_keyFrame st tid syscallId x0 x1 x2 x3 x4 x5 x6 hInv
+  have hW := writeFfiRegistersToTcb_keyFrame st tid syscallNum x0 x1 x2 x3 x4 x5 x6 hInv
   dsimp only at h
   split at h
   · -- the refusal's reported state: the spill, or its busy reply's holder
     -- cancelled on it
     obtain ⟨hC0, hCInv0⟩ := cancelReceiveBusyReply_stepCovers e ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) hW.2.2
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) hW.2.2
     -- the entry clears the report slot, which no key reads
     obtain ⟨hC, hCInv⟩ := stepCoversInv_trans hC0 (capabilityKeyFrame.stepCoversInv
       (capabilityKeyFrame_of_objects_scheduler_eq (st' := (cancelReceiveBusyReply ctx e
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
         hCInv0 rfl rfl))
     split at h
     · split at h
@@ -306,9 +306,9 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
         cases h
         obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e
           (Platform.FFI.seamOperationCode
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) tid)
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
           tid x0 _ (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
         rw [hL]
         refine stepCoversInv_trans (stepCovers_trans hW.stepCovers hC)
           (capabilityKeyFrame.stepCoversInv ?_)
@@ -317,8 +317,8 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
         unfold Platform.FFI.deliverSyscallCapFault
         have hF := writeFaultRegistersToTcb_keyFrame
           (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport
-          tid (Platform.FFI.syscallWindow syscallId x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hCInv
+            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
+          tid (Platform.FFI.syscallWindow syscallNum x0 x1 x2 x3 x4 x5 x6 spEl0 x30) hCInv
         exact stepCoversInv_trans
           (stepCovers_trans (stepCovers_trans hW.stepCovers hC) hF.stepCovers)
           (faultDeliverOnCoreChecked_stepCovers e hF.2.2)
@@ -339,24 +339,24 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
           (Platform.FFI.recordSyscallRefusal_scheduler_eq _ _ _ _ _ _ _)
   · rename_i hE
     cases h
-    have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hB
+    have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hB
     have hPl : placedThreadsHaveTcbs
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) := by
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) := by
       unfold Platform.FFI.writeFfiRegistersToTcb
       exact placedThreadsHaveTcbs_updateTcb hInv hPlaced
     -- The argument spill writes registers alone: no current slot, no queue.
-    have hAwayW : ∀ t, (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6
+    have hAwayW : ∀ t, (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6
         ).scheduler.currentOnCore e = some t → ∀ c,
-        (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).queuedOn c t =
+        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).queuedOn c t =
           false := by
       intro t ht c
       rw [Platform.FFI.writeFfiRegistersToTcb_scheduler] at ht
       rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb,
-        (SystemState.RunCoresAgree.updateTcb (f := Platform.FFI.ffiRegisterSpill syscallId x0 x1 x2 x3 x4 x5 x6)
+        (SystemState.RunCoresAgree.updateTcb (f := Platform.FFI.ffiRegisterSpill syscallNum x0 x1 x2 x3 x4 x5 x6)
           hInv fun _ => rfl).queuedOn c t]
       exact hAwayCur t ht c
     obtain ⟨hA, hAInv⟩ := syscallEntryChecked_stepCovers hW.2.2 hB' hPl
-      (retypeReady_writeFfiRegistersToTcb tid syscallId x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE
+      (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady) hAwayW hE
     exact stepCoversInv_trans (stepCovers_trans hW.stepCovers hA)
       (capabilityKeyFrame.stepCoversInv
         (capabilityKeyFrame_of_objects_scheduler_eq (st' := SystemState.popEntryReport _) hAInv rfl rfl))
@@ -398,17 +398,17 @@ caller's return staging, the drop of a caller whose lent context went back, the
 local scheduling point, the residency settlement
 and the activation.  (A refused dispatch fires no SGI, so it owes nothing.) -/
 theorem syscallDispatchCrossCoreStep_stepCovers {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (hInv : st.objects.invExt) (hB : finalisingDeleteBundle st)
     (hPlaced : placedThreadsHaveTcbs st) (hReady : st.retypeReady)
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     stepCovers e st (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
         (dropReturnedContextCaller
-          (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+          (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
             (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)
           (Architecture.stageCallerReturnFor (st.scheduler.currentOnCore e) st' e outcome) e)
         e) e) e) := by
@@ -416,12 +416,12 @@ theorem syscallDispatchCrossCoreStep_stepCovers {ctx : LabelingContext} {e : Cor
   have hSInv := settleResidencyOnCore_preserves_objects_invExt e _
     (scheduleLocalSuccessorFrom_preserves_objects_invExt e (st.scheduler.currentOnCore e) _
       (dropReturnedContextCaller_stepCovers e
-        (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+        (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
           (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e) _
         (stageCallerReturnFor_stepCovers e (st.scheduler.currentOnCore e) st' outcome hDInv).2).2)
   exact stepCovers_trans (stepCovers_trans hD
     (syscallCommitTail_stepCovers e
-      (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+      (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
         (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e) st' outcome hDInv))
     (activateThreadOnCore_stepCovers e _ hSInv)
 
@@ -501,17 +501,17 @@ theorem faultEntryDeliver_sgis_cover_diff (lctx : LabelingContext) (st : SystemS
 outstanding: the diff is taken between the pre-state and the state the commit
 settles to. -/
 theorem syscallDispatchCrossCoreStep_sgis_cover_diff {ctx : LabelingContext} {e : CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (hInv : st.objects.invExt) (hB : finalisingDeleteBundle st)
     (hPlaced : placedThreadsHaveTcbs st) (hReady : st.retypeReady)
     (hAwayCur : ∀ t, st.scheduler.currentOnCore e = some t → ∀ c, st.queuedOn c t = false)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st'))
     (hId : ∀ oid (tcb : TCB), (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
       (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
         (dropReturnedContextCaller
-          (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+          (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
             (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)
           (Architecture.stageCallerReturnFor (st.scheduler.currentOnCore e) st' e outcome) e)
         e) e) e).getObject? oid =
@@ -521,11 +521,11 @@ theorem syscallDispatchCrossCoreStep_sgis_cover_diff {ctx : LabelingContext} {e 
       (activateThreadOnCore (CoreDispatch.settleResidencyOnCore
         (CoreDispatch.scheduleLocalSuccessorFrom (st.scheduler.currentOnCore e)
           (dropReturnedContextCaller
-            (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallId) st
+            (contextReturnableAtEntry (syscallNumberIsReplyRecv syscallNum) st
               (st.scheduler.currentOnCore e)) (st.scheduler.currentOnCore e)
             (Architecture.stageCallerReturnFor (st.scheduler.currentOnCore e) st' e outcome) e)
           e) e) e) e) :
-    (c, SgiKind.reschedule) ∈ sgisOfRaised (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2
+    (c, SgiKind.reschedule) ∈ sgisOfRaised (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2
         x3 x4 x5 x6 elr spsr spEl0 x30 st).1.2.1 ∨
       st.scheduler.reschedulePendingOnCore c = true := by
   rw [syscallDispatchCrossCoreStep_of_ok h]

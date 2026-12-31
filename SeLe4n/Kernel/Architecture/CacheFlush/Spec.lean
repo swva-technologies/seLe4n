@@ -60,7 +60,7 @@ invalidate, not as seL4's `DC IVAC`, a hardening (`CacheFlushOp.dataWrite`):
 seL4 17.0.0 asks no right of the invoked capability for any of the eight, nor
 for `GetAddress` (`arch/arm/64/kernel/vspace.c`: `decodeARMVSpaceRootInvocation`
 and `decodeARMFrameInvocation` read no `cap_rights` and no `capFVMRights` on
-these labels), and `syscallRequiredRight` gives `none` for each.  The one
+these labels), and `operationRequiredRight` gives `none` for each.  The one
 rights check is on the **mapping**: `Invalidate_Data` on a translation whose
 descriptor is not read-write is `IllegalOperation`
 (`decodeARMVSpaceRootInvocation`, `vmRightsFromPTE(pte) != VMReadWrite`, and

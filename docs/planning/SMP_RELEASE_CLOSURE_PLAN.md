@@ -17,8 +17,8 @@
 > `heap-allocations-per-syscall`) issues a user-space `svc` round trip for every
 > pinned scenario on both exerciser images, on `raspi5b` and then `virt`
 > (WS-RB), which covers part of SM10.3.17's
-> procedure; SM10.3.17 owes the per-`SyscallId` sweep and derives the ids the
-> exerciser does not reach from `SyscallId.all` rather than listing them.
+> procedure; SM10.3.17 owes the per-`OperationId` sweep and derives the ids the
+> exerciser does not reach from `OperationId.all` rather than listing them.
 > **Zero allocation**: no row here adds or changes a kernel entry, an object
 > or a type — they are documentation, tests, scripts and the version cut — so
 > each reads the QEMU gate unchanged, and SM10.5.4's "all tiers green"
@@ -235,7 +235,7 @@ lives in the plan that owns the work.
   `v0.34.60`–`v0.34.66`), recorded here at WS-RR RR7.19 because the register's
   finding 8 was that this section named the fine-lock plan nowhere at all.
   Track B declared the capability-transfer footprint and the four capability
-  operations' CDT members; Track C generalised `lockSetForSyscall` to
+  operations' CDT members; Track C generalised `lockSetForOperation` to
   decoded-driven resolution, declared eight of the thirty-five arms, made the
   **syscall seam acquire** them, and added the export-commit census that keeps
   it true.  SM10 may read "the syscall path brackets" as settled.  **The
@@ -305,7 +305,7 @@ a phase that claimed it.
 | Acceptance gates for SM0..SM9 green | **Met** | The RR8.1 walk (`v0.35.55`, [`SMP_RELEASE_READINESS_PLAN.md`](../dev_history/planning/SMP_RELEASE_READINESS_PLAN.md) §8), plus the tier stack re-run below |
 | WS-RA complete | **Met, with SM10.1's inherited half named** | `Architecture.timeoutFrame` and `Architecture.cancelledIpcFrame` resolve in the elaborated environment and `KernelError.ipcCancelled` is present, so §9's staging closed at `v0.34.67` as this section records.  What SM10.1 still owes is **delivery** at the context restore (BP7) |
 | WS-DT complete | **Met** | `dispatchCapabilityOnly_preserves_ipcInvariantFull` (production) and the two staged payoffs all resolve; the RR3.1 de-threading gate reports zero post-state bindings over all 178 bundle statements |
-| Fine-lock Tracks B and C landed | **Met** | `declaredFootprintSyscall` answers `true` on exactly **8 of 35** arms and `lockSetForSyscall_undeclared_none` pins the rest; the seam declares through its `BracketSpec` (`syscallDispatchBracket`, since WS-LS LS2.4; `runUnderDeclaredLockSet` before it) |
+| Fine-lock Tracks B and C landed | **Met** | `declaredFootprintOperation` answers `true` on exactly **8 of 35** arms and `lockSetForOperation_undeclared_none` pins the rest; the seam declares through its `BracketSpec` (`syscallDispatchBracket`, since WS-LS LS2.4; `runUnderDeclaredLockSet` before it) |
 | Fine-lock Track D re-pointed; the scheduler domain | **Met, and the qualifier retired** | `UncoveredLockDomain` has **one** constructor in the environment — `taintWordsPerKeyCommit`.  `syscallSeamSchedulerDomain` is gone (RR8.12 Cut C6h, `v0.35.181`), so the bullet above no longer warns SM10 off the scheduler path |
 | Tier 0..5 green at HEAD | **Met, with one gate fixed to get there and one honestly NOT RUN** | `test_full.sh --continue` (Tier 0–3), `test_rust.sh`, `test_aarch64_cross_build.sh`, `test_tier4_nightly_candidates.sh` and `test_tier5_cross_language.sh` all exit 0.  With `NIGHTLY_ENABLE_EXPERIMENTAL=1` Tier 4 exits **77** (`SELE4N_SKIP_EXIT`): every check that can run passes and the QEMU boot-check gate reports **NOT RUN**, `qemu-system-aarch64` not being on this container's `PATH` — which is the "honest about what did not run" the readiness plan's box records, not a failure |
 
@@ -534,7 +534,7 @@ restated here.
 | SM10.3.14 | Wire `scripts/test_qemu_tlb_cache_coherence.sh` — the script exists but is a self-skipping stub until SM10.1.1's image lands | §4.1 | M |
 | SM10.3.15 | `scripts/test_qemu_tlb_barrier_audit.sh` (TLBI bracket audit over `-d in_asm`) | §4.2 | M |
 | SM10.3.16 | `scripts/test_qemu_suspend_atomicity.sh` (suspend stress under 1 kHz tick) | §4.3 | M |
-| SM10.3.17 | `scripts/test_qemu_svc_roundtrip.sh` (userspace `svc #0` per `SyscallId`) | §4.4 | L |
+| SM10.3.17 | `scripts/test_qemu_svc_roundtrip.sh` (userspace `svc #0` per `OperationId`) | §4.4 | L |
 | SM10.3.18 | `scripts/test_qemu_wfe_bounded.sh` (bounded-WFE fall-through wallclock) | §4.5 | M |
 | SM10.3.19 | `scripts/test_barrier_kind_emission.sh` (objdump emission check) | §4.6 | S |
 | SM10.3.20 | `scripts/test_rpi5_osh_widening.sh` (on-board OSH latency probe) | §4.7 | M |

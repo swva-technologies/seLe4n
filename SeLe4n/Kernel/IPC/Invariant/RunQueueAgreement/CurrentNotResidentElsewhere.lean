@@ -513,16 +513,16 @@ theorem syscallDispatchEntryState_preserves_currentNotResidentElsewhere (ctx : L
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n).machine.residentCode =
         st.machine.residentCode := by
     rw [syncUserWords_residentCode, saveCapturedSyscallFrame_residentCode]
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
-  have hU'' : currentsUnique (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  have hU'' : currentsUnique (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 :=
     hU'
-  show (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  show (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
@@ -533,7 +533,7 @@ theorem syscallDispatchEntryState_preserves_currentNotResidentElsewhere (ctx : L
     ((Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
       bytes n).scheduler.currentOnCore e) st' outcome hDInv
   obtain ⟨hDrop, hDropInv⟩ := dropReturnedContextCaller_stepCovers e
-    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallId)
+    (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallNum)
       (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
         bytes n)
       ((Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame)
@@ -619,7 +619,7 @@ theorem syscallDispatchEntryState_preserves_yieldLinkedNotResident (ctx : Labeli
       (Architecture.saveCapturedSyscallFrame st e frame) bytes n) := fun c _ t h => by
     unfold MachineState.residentOnCore at h ⊢
     rwa [syncUserWords_residentCode, saveCapturedSyscallFrame_residentCode] at h
-  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallId
+  obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
     trapped.pstate trapped.sp trapped.x30
     (Architecture.IpcBufferRead.syncUserWords (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
@@ -629,7 +629,7 @@ theorem syscallDispatchEntryState_preserves_yieldLinkedNotResident (ctx : Labeli
     (scheduleLocalSuccessorFrom_preserves_objects_invExt e ((Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e) _
       (dropReturnedContextCaller_stepCovers e
-        (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallId)
+        (contextReturnableAtEntry (syscallNumberIsReplyRecv trapped.syscallNum)
           (Architecture.IpcBufferRead.syncUserWords
             (Architecture.saveCapturedSyscallFrame st e frame) bytes n)
           ((Architecture.IpcBufferRead.syncUserWords
@@ -639,13 +639,13 @@ theorem syscallDispatchEntryState_preserves_yieldLinkedNotResident (ctx : Labeli
         (stageCallerReturnFor_stepCovers e ((Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e)
           st' outcome hDInv).2).2)
-  have hTail : currentsRecordUnlinked (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  have hTail : currentsRecordUnlinked (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
       trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
       trapped.pstate trapped.sp trapped.x30
       (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 st ∧
       linkedOnUnlinked (SystemState.currentObjOn st e) (syscallDispatchCrossCoreStep ctx e
-        trapped.syscallId trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
+        trapped.syscallNum trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
         trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30
         (Architecture.IpcBufferRead.syncUserWords
           (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 := by
@@ -660,14 +660,14 @@ theorem syscallDispatchEntryState_preserves_yieldLinkedNotResident (ctx : Labeli
   refine yieldLinkedNotResident_of_liveOn hY
     ((syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady).1.live
       hInv0 hR0) (currentsRecordUnlinked.clearUserWords ?_) (linkedOnUnlinked.clearUserWords ?_)
-  · show currentsRecordUnlinked (syscallDispatchCrossCoreStep ctx e trapped.syscallId
+  · show currentsRecordUnlinked (syscallDispatchCrossCoreStep ctx e trapped.syscallNum
       trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc
       trapped.pstate trapped.sp trapped.x30
       (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2 st
     exact hTail.1
   · show linkedOnUnlinked (SystemState.currentObjOn st e) (syscallDispatchCrossCoreStep ctx e
-      trapped.syscallId trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
+      trapped.syscallNum trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
       trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30
       (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2

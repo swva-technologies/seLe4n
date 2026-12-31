@@ -36,7 +36,7 @@ capability CRUD, and lifecycle operations. -/
 inductive NonInterferenceStep
     (ctx : LabelingContext) (observer : IfObserver)
     (st st' : SystemState) : Prop where
-  /-- U4-A: endpointSendDual NI constructor with internalized projection proof.
+  /-- U4-A: endpointSend NI constructor with internalized projection proof.
 
   The `hProjection` hypothesis (T4-J) has been replaced with semantic queue
   domain isolation hypotheses that are sufficient to prove projection
@@ -48,7 +48,7 @@ inductive NonInterferenceStep
     have non-observable TCBs (the pop relinks them)
   - `hSendJoinHigh`: the ring neighbours a blocking sender joins beside have
     non-observable TCBs (the insertion relinks them) -/
-  | endpointSendDual
+  | endpointSend
       (eid : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
       (hEndpointHigh : objectObservable ctx observer eid = false)
       (hSenderHigh : threadObservable ctx observer sender = false)
@@ -56,7 +56,7 @@ inductive NonInterferenceStep
       (hCoherent : ∀ tid : SeLe4n.ThreadId,
           threadObservable ctx observer tid = false →
           objectObservable ctx observer tid.toObjId = false)
-      (hStep : endpointSendDual eid sender payload st = .ok ((), st'))
+      (hStep : endpointSend eid sender payload st = .ok ((), st'))
       (hRecvQueueHeadHigh : ∀ ep receiver, st.objects[eid]? = some (.endpoint ep) →
           ep.recvHead = some receiver → threadObservable ctx observer receiver = false)
       (hRecvRingHigh : ∀ ep receiver recvTcb t,
@@ -152,7 +152,7 @@ inductive NonInterferenceStep
       (hTargetObjHigh : objectObservable ctx observer target.toObjId = false)
       (hStep : endpointReply replier target msg st = .ok ((), st'))
     : NonInterferenceStep ctx observer st st'
-  | endpointReceiveDualHigh
+  | endpointReceiveHigh
       (endpointId : SeLe4n.ObjId) (receiver sender : SeLe4n.ThreadId)
       (replyId : Option SeLe4n.ReplyId)
       (hEndpointHigh : objectObservable ctx observer endpointId = false)
@@ -161,7 +161,7 @@ inductive NonInterferenceStep
       (hCoherent : ∀ tid : SeLe4n.ThreadId,
           threadObservable ctx observer tid = false →
           objectObservable ctx observer tid.toObjId = false)
-      (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (sender, st'))
+      (hStep : endpointReceive endpointId receiver replyId st = .ok (sender, st'))
       (hSendQueueHeadHigh : ∀ ep sender, st.objects[endpointId]? = some (.endpoint ep) →
           ep.sendHead = some sender → threadObservable ctx observer sender = false)
       (hSendRingHigh : ∀ ep sender senderTcb t,
@@ -322,8 +322,8 @@ theorem step_preserves_projection
     (hStep : NonInterferenceStep ctx observer st st') :
     projectState ctx observer st' = projectState ctx observer st := by
   cases hStep with
-  | endpointSendDual eid sender payload hEH hSH hSOH hCo hOp hRQHH hRQNH hSQTH =>
-    exact endpointSendDual_preserves_projection ctx observer eid sender payload st st'
+  | endpointSend eid sender payload hEH hSH hSOH hCo hOp hRQHH hRQNH hSQTH =>
+    exact endpointSend_preserves_projection ctx observer eid sender payload st st'
       hEH hSH hSOH hCo hRQHH hRQNH hSQTH hObjInv hOp
   | cspaceMint src dst rights badge hSrcH hDstH hOp =>
     rcases cspaceMint_child_attenuates st st' src dst rights badge hObjInv hOp with
@@ -410,8 +410,8 @@ theorem step_preserves_projection
   | endpointReply replier target msg hTH hTOH hOp =>
     exact endpointReply_preserves_projection ctx observer replier target msg st st' hTH hTOH hObjInv
       hIdxComplete hOp
-  | endpointReceiveDualHigh eid recv send replyId hEH hRH hROH hCo hOp hSQHH hSQNH hRQTH =>
-    exact endpointReceiveDual_preserves_projection ctx observer eid recv replyId st st' send
+  | endpointReceiveHigh eid recv send replyId hEH hRH hROH hCo hOp hSQHH hSQNH hRQTH =>
+    exact endpointReceive_preserves_projection ctx observer eid recv replyId st st' send
       hEH hRH hROH hCo hSQHH hSQNH hRQTH hObjInv
       hIdxComplete (receiveLoanReturnHidden_of_bindingLabelsEqual hBind hRH) hOp
   | endpointCallHigh eid caller payload hEH hCH hCOH hCo hOp hRQHH hRQNH hSQTH =>
@@ -1182,8 +1182,8 @@ plus interrupt handling:
 - Lifecycle: no constructor here; the carve is proved invisible on its own
   (`untypedRetypeWindow_preserves_projection`,
   `InformationFlow/RetypeNonInterference.lean`)
-- IPC: `.endpointSendDual`, `.endpointCallHigh`, `.endpointReply`,
-       `.endpointReceiveDualHigh`
+- IPC: `.endpointSend`, `.endpointCallHigh`, `.endpointReply`,
+       `.endpointReceiveHigh`
 - Entry: `.syscallDecodeError` (decode failure), `.syscallDispatchHigh`
          (high-domain dispatch)
 
@@ -1256,7 +1256,7 @@ theorem syscallNI_coverage_witness
     operations that name a core, and a transition belongs to whichever
     describes what it actually does. -/
 inductive KernelOperation where
-  | endpointSendDual
+  | endpointSend
   | cspaceMint
   | cspaceRevoke
   | notificationSignal
@@ -1269,7 +1269,7 @@ inductive KernelOperation where
   | cspaceMove
   | cspaceDeleteSlot
   | endpointReply
-  | endpointReceiveDualHigh
+  | endpointReceiveHigh
   | endpointCallHigh
   | endpointReplyRecvHigh
   | storeObjectHigh
@@ -1306,12 +1306,12 @@ noncomputable instance : DecidableEq KernelOperation :=
     tripwires were `niStepConstructorCoverage`'s match and
     `perCoreConfinementDerived`'s arms, never the counts. -/
 noncomputable def KernelOperation.all : List KernelOperation :=
-  [.endpointSendDual, .cspaceMint,
+  [.endpointSend, .cspaceMint,
    .cspaceRevoke,
    .notificationSignal, .notificationWait, .cspaceInsertSlot,
    .vspaceMapPage, .vspaceUnmapPage, .vspaceLookup,
    .cspaceCopy, .cspaceMove, .cspaceDeleteSlot,
-   .endpointReply, .endpointReceiveDualHigh, .endpointCallHigh,
+   .endpointReply, .endpointReceiveHigh, .endpointCallHigh,
    .endpointReplyRecvHigh, .storeObjectHigh, .setCurrentThread,
    .ensureRunnableHigh, .removeRunnableHigh,
    .storeTcbIpcStateAndMessageHigh,
@@ -1381,11 +1381,11 @@ theorem niStepConstructorCoverage
     -- Exhaustive match on all 27 variants — each witnesses a valid NI step
     -- via syscallDecodeError (state identity). The match ensures completeness:
     -- adding a new KernelOperation variant without a case here is a compile error.
-    | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSend | .cspaceMint | .cspaceRevoke
     | .notificationSignal
     | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
-    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
+    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh
@@ -1408,7 +1408,7 @@ theorem niStepConstructorCoverage
     appropriate NI constructor — not just the `syscallDecodeError` fallback.
 
     Batch 1 (scheduler): setCurrentThread, ensureRunnableHigh, removeRunnableHigh
-    Batch 2 (IPC): endpointSendDual, endpointReply, endpointReceiveDualHigh,
+    Batch 2 (IPC): endpointSend, endpointReply, endpointReceiveHigh,
       endpointCallHigh, endpointReplyRecvHigh, notificationSignal,
       notificationWait, storeTcbIpcStateAndMessageHigh
     Batch 3 (capability/lifecycle): cspaceMint, cspaceRevoke, cspaceInsertSlot,
@@ -1418,7 +1418,7 @@ theorem niStepConstructorCoverage
       syscallDecodeError, syscallDispatchHigh, endpointCallWithDonationHigh, endpointReplyWithReversionHigh,
       handleInterrupt -/
 noncomputable def kernelOperationNiConstructor : KernelOperation → String
-  | .endpointSendDual               => "endpointSendDual"
+  | .endpointSend               => "endpointSend"
   | .cspaceMint                     => "cspaceMint"
   | .cspaceRevoke                   => "cspaceRevoke"
   | .notificationSignal             => "notificationSignal"
@@ -1431,7 +1431,7 @@ noncomputable def kernelOperationNiConstructor : KernelOperation → String
   | .cspaceMove                     => "cspaceMove"
   | .cspaceDeleteSlot               => "cspaceDeleteSlot"
   | .endpointReply                  => "endpointReply"
-  | .endpointReceiveDualHigh        => "endpointReceiveDualHigh"
+  | .endpointReceiveHigh        => "endpointReceiveHigh"
   | .endpointCallHigh               => "endpointCallHigh"
   | .endpointReplyRecvHigh          => "endpointReplyRecvHigh"
   | .storeObjectHigh                => "storeObjectHigh"
@@ -1452,11 +1452,11 @@ noncomputable def kernelOperationNiConstructor : KernelOperation → String
 theorem niStepCoverage_operational :
     ∀ op : KernelOperation, (kernelOperationNiConstructor op).length > 0 := by
   intro
-    | .endpointSendDual | .cspaceMint | .cspaceRevoke
+    | .endpointSend | .cspaceMint | .cspaceRevoke
     | .notificationSignal
     | .notificationWait | .cspaceInsertSlot | .vspaceMapPage
     | .vspaceUnmapPage | .vspaceLookup | .cspaceCopy | .cspaceMove
-    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveDualHigh
+    | .cspaceDeleteSlot | .endpointReply | .endpointReceiveHigh
     | .endpointCallHigh | .endpointReplyRecvHigh | .storeObjectHigh
     | .setCurrentThread | .ensureRunnableHigh | .removeRunnableHigh
     | .storeTcbIpcStateAndMessageHigh
@@ -1477,7 +1477,7 @@ theorem niStepCoverage_injective :
 /-- V6-I5: The number of distinct NI constructor names matches the
     KernelOperation count (27), confirming surjective coverage. -/
 theorem niStepCoverage_count :
-    ([ kernelOperationNiConstructor .endpointSendDual
+    ([ kernelOperationNiConstructor .endpointSend
      , kernelOperationNiConstructor .cspaceMint
      , kernelOperationNiConstructor .cspaceRevoke
      , kernelOperationNiConstructor .notificationSignal
@@ -1490,7 +1490,7 @@ theorem niStepCoverage_count :
      , kernelOperationNiConstructor .cspaceMove
      , kernelOperationNiConstructor .cspaceDeleteSlot
      , kernelOperationNiConstructor .endpointReply
-     , kernelOperationNiConstructor .endpointReceiveDualHigh
+     , kernelOperationNiConstructor .endpointReceiveHigh
      , kernelOperationNiConstructor .endpointCallHigh
      , kernelOperationNiConstructor .endpointReplyRecvHigh
      , kernelOperationNiConstructor .storeObjectHigh

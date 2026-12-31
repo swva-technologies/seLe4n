@@ -15,7 +15,7 @@
 -- see WS-SM SM6.)
 
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.IPC.Operations.Donation
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.IPC.Invariant.DonationPreservation
@@ -254,7 +254,7 @@ theorem endpointCallCrossCoreDispatch_no_receiver
 -- section declares them, in the same cross-domain `LockKey` order every
 -- sibling footprint uses (`object < runQueue < replenishQueue`, each same-kind
 -- segment `CoreId`-ascending, so the list *is* the SM3.D acquisition sequence).
--- Inert until the bracket cut wires `schedLockSetForSyscall`.
+-- Inert until the bracket cut wires `schedLockSetForOperation`.
 --
 -- The arm's SM8.B write set is declared here too, relocated from the staged
 -- `InformationFlow/NonInterferenceCrossCore.lean` for the reason Cuts 5, 7, 8a-ii
@@ -304,7 +304,7 @@ theorem endpointCallWithCapsOnCore_replenishQueueOnCore (endpointId : SeLe4n.Obj
 /-- **WS-RR RR8.16 (`v0.35.189`)**: and installing the call's capabilities writes
 no binding either (`ipcUnwrapCaps_sameSchedContextBindings`), so the whole leg the
 live `.call` arm runs is a binding frame — the sending-side counterpart of
-`endpointReceiveDualWithCapsOnCore_sameSchedContextBindings_of_rendezvous`.
+`endpointReceiveWithCapsOnCore_sameSchedContextBindings_of_rendezvous`.
 
 This is the licence `endpointCallDonatedSc?_some_of_post` composes with the
 resolver's own bridge: the footprint resolves before the transition runs and
