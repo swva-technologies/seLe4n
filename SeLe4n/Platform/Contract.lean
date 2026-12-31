@@ -199,7 +199,6 @@ structure BootVSpaceRootEntry where
 structure InitialThread where
   thread : SeLe4n.ThreadId
   context : SeLe4n.SchedContextId
-deriving DecidableEq
 
 /-- A complete platform binding bundles all architecture-boundary contracts
     together with the platform's machine configuration.

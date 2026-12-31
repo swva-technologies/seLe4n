@@ -72,11 +72,11 @@ def simBootVSpaceRootObjId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 1
     witnesses: the lower one's just below the separation boundary, the upper
     one's just above its witness, each in its thread's domain and past every id
     a simulation fixture places. -/
-def simInitialContextIndices : Nat × Nat :=
+noncomputable def simInitialContextIndices : Nat × Nat :=
   (SeLe4n.Kernel.simSeparationBoundary - 1, SeLe4n.Kernel.simSeparationBoundary + 1)
 
 /-- The two contexts as identifiers, the bindings' `initialContexts`. -/
-def simInitialContexts : SeLe4n.SchedContextId × SeLe4n.SchedContextId :=
+noncomputable def simInitialContexts : SeLe4n.SchedContextId × SeLe4n.SchedContextId :=
   (.ofNat simInitialContextIndices.1, .ofNat simInitialContextIndices.2)
 
 /-- **WS-RC R3**: Minimal page-permissions used by the simulation boot

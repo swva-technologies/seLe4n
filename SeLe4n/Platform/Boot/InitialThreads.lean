@@ -198,7 +198,7 @@ theorem bindInitialContextOnCore_objectPresent (st : SystemState) (tid : SeLe4n.
 
 /-- **WS-SX SX60.1**: the bind's change to each thread: `tid`'s record gains its
 binding, every other is unchanged. -/
-def boundAt (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId)
+noncomputable def boundAt (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId)
     (x : TCB) : TCB :=
   if t = tid then boundToInitialContext scId x else x
 

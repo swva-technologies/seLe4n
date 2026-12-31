@@ -730,8 +730,12 @@ private def initialContextEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
 (`simInitialContexts`), so a binding boot starts both witnesses. -/
 private def witnessedCfg : SeLe4n.Platform.Boot.PlatformConfig :=
   { initialObjects := (witnessedCfgFor SeLe4n.Kernel.harnessLowerWitnessIndex simUpperWitness).initialObjects ++
-      [initialContextEntry SeLe4n.Platform.Sim.simInitialContextIndices.1,
-       initialContextEntry SeLe4n.Platform.Sim.simInitialContextIndices.2] }
+      [initialContextEntry (SeLe4n.Kernel.simSeparationBoundary - 1),
+       initialContextEntry (SeLe4n.Kernel.simSeparationBoundary + 1)] }
+
+/-- The witnessed config's contexts are the simulation bindings' own. -/
+example : SeLe4n.Platform.Sim.simInitialContextIndices =
+    (SeLe4n.Kernel.simSeparationBoundary - 1, SeLe4n.Kernel.simSeparationBoundary + 1) := rfl
 
 /-- SD-040: `bootAndInitialiseFromPlatform` on a well-formed (witnessed)
     config installs the post-boot state into `kernelStateRef`. -/
