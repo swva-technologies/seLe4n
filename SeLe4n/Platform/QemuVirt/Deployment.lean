@@ -96,10 +96,10 @@ def qemuVirtUntrustedVSpaceId : SeLe4n.ObjId := (.ofNat (qemuVirtUpperDomainBase
     domain's half of the RAM (`qemuVirtUpperUntyped`), at an id of that
     domain's range, so a retype from it draws that domain's ids. -/
 def qemuVirtUpperUntypedId : SeLe4n.ObjId := (.ofNat (qemuVirtUpperDomainBase + 3))
-/-- **WS-SX SX62.1**: the root task's scheduling context, which the boot
+/-- **WS-SX SX60.1**: the root task's scheduling context, which the boot
     configures with the boot time slice and binds to it. -/
 def qemuVirtRootTaskSchedContextId : SeLe4n.ObjId := (.ofNat qemuVirtRootTaskSchedContextIndex)
-/-- **WS-SX SX62.1**: the untrusted thread's scheduling context. -/
+/-- **WS-SX SX60.1**: the untrusted thread's scheduling context. -/
 def qemuVirtUntrustedSchedContextId : SeLe4n.ObjId :=
   (.ofNat qemuVirtUntrustedSchedContextIndex)
 
@@ -212,7 +212,7 @@ def qemuVirtIrqControlSlot : Nat := 20
     at user level. -/
 def qemuVirtUpperUntypedSlot : Nat := 22
 
-/-- **WS-SX SX62.1**: the root task's slot of its own scheduling context
+/-- **WS-SX SX60.1**: the root task's slot of its own scheduling context
     (seL4-MCS's `seL4_CapInitThreadSC`), the first slot of the root CNode the
     deployment leaves free (slots 9 to 15 are the exerciser's, 16 to 19 the
     scheduling controls', 20 the interrupt control's). -/
@@ -289,7 +289,7 @@ def qemuVirtUntrustedCNode : CNode :=
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap qemuVirtUntrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
     , (SeLe4n.Slot.ofNat 3, rpi5InitialCap qemuVirtUntrustedVSpaceId [.read, .write])
-      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+      -- WS-SX SX60.1: its scheduling context, in the first free slot.
     , (SeLe4n.Slot.ofNat 4, rpi5InitialCap qemuVirtUntrustedSchedContextId [.read, .write]) ]
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
@@ -571,7 +571,7 @@ private theorem qemuVirtDeployment_schedContext_idle (id : SeLe4n.ObjId)
     qemuVirtBoundPlatformConfig_idleBoot _ hMem
   exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr h
 
-/-- **WS-SX SX62.1**: both pairs are admitted on the idle stage — each thread
+/-- **WS-SX SX60.1**: both pairs are admitted on the idle stage — each thread
     configured, `.Inactive`, unqueued, with the default time slice, on a
     configured unbound context. -/
 private theorem qemuVirtDeployment_initialThreads_admitted :

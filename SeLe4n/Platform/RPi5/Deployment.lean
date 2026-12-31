@@ -134,10 +134,10 @@ def rpi5UntrustedTcbId : SeLe4n.ObjId := (.ofNat rpi5UpperDomainBase)
 def rpi5UntrustedCNodeId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 1))
 /-- The untrusted initial thread's VSpace. -/
 def rpi5UntrustedVSpaceId : SeLe4n.ObjId := (.ofNat (rpi5UpperDomainBase + 2))
-/-- **WS-SX SX62.1**: the root task's scheduling context, which the boot
+/-- **WS-SX SX60.1**: the root task's scheduling context, which the boot
     configures with the boot time slice and binds to it. -/
 def rpi5RootTaskSchedContextId : SeLe4n.ObjId := (.ofNat rpi5RootTaskSchedContextIndex)
-/-- **WS-SX SX62.1**: the untrusted thread's scheduling context. -/
+/-- **WS-SX SX60.1**: the untrusted thread's scheduling context. -/
 def rpi5UntrustedSchedContextId : SeLe4n.ObjId := (.ofNat rpi5UntrustedSchedContextIndex)
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's part of the RAM (`upperLabelExtentsOf`), at an id of that domain's
@@ -179,7 +179,7 @@ def rpi5ConsoleUntypedId : SeLe4n.ObjId := ⟨12⟩
 /-- The root task's slot of the console's device untyped. -/
 def rpi5ConsoleUntypedSlot : Nat := 19
 
-/-- **WS-SX SX62.1**: the root task's slot of its own scheduling context
+/-- **WS-SX SX60.1**: the root task's slot of its own scheduling context
     (seL4-MCS's `seL4_CapInitThreadSC`), the first slot of the root CNode the
     deployment leaves free, after the console's untyped.  seL4 puts it at 14,
     which the Pi 5 deployment gives the scheduling controls (WS-SX SX81 moves
@@ -422,7 +422,7 @@ def rpi5UntrustedCNode : CNode :=
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap rpi5UntrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
     , (SeLe4n.Slot.ofNat 3, rpi5InitialCap rpi5UntrustedVSpaceId [.read, .write])
-      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+      -- WS-SX SX60.1: its scheduling context, in the first free slot.
     , (SeLe4n.Slot.ofNat 4, rpi5InitialCap rpi5UntrustedSchedContextId [.read, .write]) ]
 
 private def tcbEntry (id : SeLe4n.ObjId) (tcb : TCB) : ObjectEntry :=
@@ -458,7 +458,7 @@ private def notificationEntry (id : SeLe4n.ObjId) : ObjectEntry :=
     hSlots := fun _ h => nomatch h
     hMappings := fun _ h => nomatch h }
 
-/-- **WS-SX SX62.1**: an unbound, unconfigured scheduling context; the boot
+/-- **WS-SX SX60.1**: an unbound, unconfigured scheduling context; the boot
     configures it for the initial thread it starts on it. -/
 private def schedContextEntry (id : SeLe4n.ObjId) : ObjectEntry :=
   { id := id
@@ -1508,7 +1508,7 @@ private theorem rpi5_initialThreads_not_idle :
     (∀ c, (⟨rpi5UntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
-/-- **WS-SX SX62.1**: a configured context is a context of the idle stage. -/
+/-- **WS-SX SX60.1**: a configured context is a context of the idle stage. -/
 private theorem rpi5Deployment_schedContext_idle (v : BCM2712Config) (hv : v.Admissible)
     (id : SeLe4n.ObjId) (hMem : schedContextEntry id ∈ rpi5InitialObjectsFor v) :
     (rpi5DeploymentIdleStateAt v).state.getSchedContext? ⟨id.word⟩ =
@@ -1527,7 +1527,7 @@ private theorem rpi5UntrustedSchedContext_mem (v : BCM2712Config) :
     schedContextEntry rpi5UntrustedSchedContextId ∈ rpi5InitialObjectsFor v :=
   List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _ (by simp)))
 
-/-- **WS-BP BP7.11, WS-SX SX62.1**: the root task's pair is admitted on the idle
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the root task's pair is admitted on the idle
     stage. -/
 private theorem rpi5Deployment_rootTask_admitted (v : BCM2712Config) (hv : v.Admissible) :
     initialThreadAdmitted (rpi5DeploymentIdleStateAt v).state
@@ -1538,7 +1538,7 @@ private theorem rpi5Deployment_rootTask_admitted (v : BCM2712Config) (hv : v.Adm
     (rpi5Deployment_schedContext_idle v hv _ (rpi5RootTaskSchedContext_mem v))
     rpi5_initialThreads_not_idle.1 (by decide) (by decide) (by decide)
 
-/-- **WS-BP BP7.11, WS-SX SX62.1**: the untrusted thread's pair is admitted on
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the untrusted thread's pair is admitted on
     the idle stage. -/
 private theorem rpi5Deployment_untrusted_admitted (v : BCM2712Config) (hv : v.Admissible) :
     initialThreadAdmitted (rpi5DeploymentIdleStateAt v).state
@@ -1549,7 +1549,7 @@ private theorem rpi5Deployment_untrusted_admitted (v : BCM2712Config) (hv : v.Ad
     (rpi5Deployment_schedContext_idle v hv _ (rpi5UntrustedSchedContext_mem v))
     rpi5_initialThreads_not_idle.2 (by decide) (by decide) (by decide)
 
-/-- **WS-BP BP7.11, WS-SX SX62.1**: both pairs are admitted on the idle stage —
+/-- **WS-BP BP7.11, WS-SX SX60.1**: both pairs are admitted on the idle stage —
     each thread configured, `.Inactive`, unqueued, with the default time slice,
     on a configured unbound context. -/
 private theorem rpi5Deployment_initialThreads_admitted (v : BCM2712Config)

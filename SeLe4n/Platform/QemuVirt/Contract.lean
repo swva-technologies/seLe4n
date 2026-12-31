@@ -184,7 +184,7 @@ def qemuVirtUpperDomainBase : Nat := 0x8200
     free, below the boundary and the idle-thread slots. -/
 def qemuVirtLowerWitnessIndex : Nat := 2
 
-/-- **WS-SX SX62.1**: the id of the root task's scheduling context — the
+/-- **WS-SX SX60.1**: the id of the root task's scheduling context — the
     configured context the boot starts the lower witness on.  The first id of
     the boot domain the deployment leaves free: after the root task's and the
     exerciser's objects, the root server's pages (`qemuVirtRootServerFirstObjId`,
@@ -192,7 +192,7 @@ def qemuVirtLowerWitnessIndex : Nat := 2
     and the allocation exerciser use too. -/
 def qemuVirtRootTaskSchedContextIndex : Nat := 16
 
-/-- **WS-SX SX62.1**: the id of the untrusted thread's scheduling context —
+/-- **WS-SX SX60.1**: the id of the untrusted thread's scheduling context —
     the first id of the untrusted domain after its thread, CNode, VSpace and
     untyped, so its label is the thread's. -/
 def qemuVirtUntrustedSchedContextIndex : Nat := qemuVirtUpperDomainBase + 4
@@ -290,7 +290,7 @@ instance qemuVirtPlatformBinding : SeLe4n.Platform.PlatformBinding QemuVirtPlatf
   deploymentLabeling :=
     SeLe4n.Kernel.confinedDeploymentLabeling qemuVirtUpperDomainBase qemuVirtLowerWitnessIndex
       qemuVirtLowerWitnessIndex_admissible qemuVirtLowerWitnessIndex_below_boundary
-  -- WS-SX SX62.1: each witness starts on a configured context of its own label.
+  -- WS-SX SX60.1: each witness starts on a configured context of its own label.
   initialContexts := (SeLe4n.SchedContextId.ofNat qemuVirtRootTaskSchedContextIndex,
     SeLe4n.SchedContextId.ofNat qemuVirtUntrustedSchedContextIndex)
   labelingConstant := SeLe4n.Platform.confinedObjIdRanges_labelingConstant

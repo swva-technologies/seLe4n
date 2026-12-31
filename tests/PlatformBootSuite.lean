@@ -2652,7 +2652,7 @@ def deployment_starts_both_initial_threads : IO Unit := do
     unless chosen idle.state boot == none &&
         SeLe4n.Kernel.idleDispatchableOnCore idle.state boot do
       throw <| IO.userError s!"idle stage's boot core does not fall back to idle on {v.ramSize}"
-    -- WS-SX SX62.1: each thread runs on its own configured context — bound
+    -- WS-SX SX60.1: each thread runs on its own configured context — bound
     -- both ways, the boot time slice as budget and period, the whole budget
     -- in one refill — and the idle stage binds neither (CONTROL).
     let slice := idle.state.scheduler.configDefaultTimeSlice
@@ -2670,7 +2670,7 @@ def deployment_starts_both_initial_threads : IO Unit := do
         throw <| IO.userError s!"idle stage already binds {t.word} on {v.ramSize}"
   IO.println "deployment starts both initial threads, one per domain, on every variant: PASS"
 
-/-- **WS-BP BP7.11, WS-SX SX62.1**: the stage **refuses** a named pair it
+/-- **WS-BP BP7.11, WS-SX SX60.1**: the stage **refuses** a named pair it
 cannot start — an absent thread, an idle thread (never queued), a thread named
 twice (queued by its first start), an absent context, the reserved context id,
 a context that is not a scheduling context, or a context named twice (bound by

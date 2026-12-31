@@ -152,7 +152,7 @@ theorem foldl_storeIdleThread_tablesAbsent (L : List SeLe4n.Kernel.Concurrency.C
   · exact .inl hPre
   · exact .inr (storesNoTable_of_tcb _ hO)
 
-/-- WS-SX SX62.1: a bind rewrites a thread and a context. -/
+/-- WS-SX SX60.1: a bind rewrites a thread and a context. -/
 theorem bindInitialContext_tablesAbsent (ist : IntermediateState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId)
     (h : tablesAbsent ist.state) : tablesAbsent (bindInitialContext ist tid scId).state := by

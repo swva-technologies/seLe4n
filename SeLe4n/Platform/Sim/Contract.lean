@@ -67,7 +67,7 @@ open SeLe4n.Model
     rejects configs whose `initialObjects` collide with this ObjId. -/
 def simBootVSpaceRootObjId : SeLe4n.ObjId := SeLe4n.ObjId.ofNat 1
 
-/-- **WS-SX SX62.1**: the simulation bindings' initial contexts — the
+/-- **WS-SX SX60.1**: the simulation bindings' initial contexts — the
     scheduling contexts the boot configures and binds to the labeling's two
     witnesses: the lower one's just below the separation boundary, the upper
     one's just above its witness, each in its thread's domain and past every id
@@ -237,7 +237,7 @@ noncomputable instance simPlatformBinding : SeLe4n.Platform.PlatformBinding SimP
   -- part 3.7.4.13: at `simSeparationBoundary`, inside the store, since a boot
   -- stores its upper witness and stores nothing past the store.
   deploymentLabeling := SeLe4n.Kernel.simDeploymentLabeling
-  -- WS-SX SX62.1: each witness starts on a configured context of its domain.
+  -- WS-SX SX60.1: each witness starts on a configured context of its domain.
   initialContexts := simInitialContexts
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id
@@ -281,7 +281,7 @@ noncomputable instance simRestrictivePlatformBinding :
   sharingDomain := .inner
   -- WS-RR RR5.1: same labeling as the permissive sim binding.
   deploymentLabeling := SeLe4n.Kernel.simDeploymentLabeling
-  -- WS-SX SX62.1: each witness starts on a configured context of its domain.
+  -- WS-SX SX60.1: each witness starts on a configured context of its domain.
   initialContexts := simInitialContexts
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id
@@ -335,7 +335,7 @@ noncomputable instance simSingleCorePlatformBinding :
   sharingDomain := .inner
   -- WS-RR RR5.1: same labeling as the permissive sim binding.
   deploymentLabeling := SeLe4n.Kernel.simDeploymentLabeling
-  -- WS-SX SX62.1: each witness starts on a configured context of its domain.
+  -- WS-SX SX60.1: each witness starts on a configured context of its domain.
   initialContexts := simInitialContexts
   -- PR #889 review round 5: the harness witnesses (`harnessLowerWitnessIndex`,
   -- the harness boundary) are not the simulation boot root's id

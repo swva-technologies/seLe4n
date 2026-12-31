@@ -74,7 +74,7 @@ def startInitialThreadUnbound (ist : IntermediateState) (tid : SeLe4n.ThreadId) 
   hLifecycleConsistent := startInitialThreadOnCore_preserves_bookkeepingAgreesUnbounded
     ist.state tid ist.hAllTables.objects.1 ist.hLifecycleConsistent
 
-/-- **WS-SX SX62.1**: configure initial thread `tid`'s context `scId` and bind
+/-- **WS-SX SX60.1**: configure initial thread `tid`'s context `scId` and bind
 the two on a boot `IntermediateState` (`Kernel.bindInitialContextOnCore`,
 seL4-MCS's `configure_sched_context`), with its witnesses. -/
 def bindInitialContext (ist : IntermediateState) (tid : SeLe4n.ThreadId)
@@ -85,7 +85,7 @@ def bindInitialContext (ist : IntermediateState) (tid : SeLe4n.ThreadId)
   hLifecycleConsistent := bindInitialContextOnCore_preserves_bookkeepingAgreesUnbounded
     ist.state tid scId ist.hAllTables.objects.1 ist.hLifecycleConsistent
 
-/-- **WS-SX SX62.1**: start initial thread `it` on a boot `IntermediateState`:
+/-- **WS-SX SX60.1**: start initial thread `it` on a boot `IntermediateState`:
 its context configured and bound to it (`Kernel.bindInitialContextOnCore`),
 then the kernel model's start (`Kernel.startInitialThreadOnCore`), as seL4-MCS's
 `create_initial_thread` configures `rootserver.sc` before the thread runs. -/
@@ -109,10 +109,10 @@ theorem bindInitialContext_state (ist : IntermediateState) (tid : SeLe4n.ThreadI
     (bindInitialContext ist tid scId).state = bindInitialContextOnCore ist.state tid scId := rfl
 
 -- ----------------------------------------------------------------------------
--- The bind's frame (WS-SX SX62.1)
+-- The bind's frame (WS-SX SX60.1)
 -- ----------------------------------------------------------------------------
 
-/-- **WS-SX SX62.1**: the bind adds no object. -/
+/-- **WS-SX SX60.1**: the bind adds no object. -/
 theorem bindInitialContextOnCore_objects_none (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
     (hk : st.objects[k]? = none) : (bindInitialContextOnCore st tid scId).objects[k]? = none := by
@@ -123,7 +123,7 @@ theorem bindInitialContextOnCore_objects_none (st : SystemState) (tid : SeLe4n.T
     rcases bindInitialContextOnCore_objects_cases st tid scId hInv k o hO with
       e | ⟨_, _, e, _⟩ | ⟨_, _, e, _⟩ <;> rw [hk] at e <;> cases e
 
-/-- **WS-SX SX62.1**: any reading of an object that cannot tell a thread from
+/-- **WS-SX SX60.1**: any reading of an object that cannot tell a thread from
 its bound copy, nor one context from another, reads the same after the bind. -/
 theorem bindInitialContextOnCore_objects_bind_eq {α : Type} (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
@@ -145,7 +145,7 @@ theorem bindInitialContextOnCore_objects_bind_eq {α : Type} (st : SystemState)
     · rw [e]; exact hT t
     · rw [e]; exact hS _ _
 
-/-- **WS-SX SX62.1**: the bind writes no capability slot. -/
+/-- **WS-SX SX60.1**: the bind writes no capability slot. -/
 theorem bindInitialContextOnCore_slotCapAt (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
     (bindInitialContextOnCore st tid scId).slotCapAt = st.slotCapAt := by
@@ -154,7 +154,7 @@ theorem bindInitialContextOnCore_slotCapAt (st : SystemState) (tid : SeLe4n.Thre
   exact bindInitialContextOnCore_objects_bind_eq st tid scId hInv _
     (fun _ => rfl) (fun _ _ => rfl) r.cnode
 
-/-- **WS-SX SX62.1**: the bind writes no untyped. -/
+/-- **WS-SX SX60.1**: the bind writes no untyped. -/
 theorem bindInitialContextOnCore_getUntyped? (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
     (bindInitialContextOnCore st tid scId).getUntyped? = st.getUntyped? := by
@@ -163,7 +163,7 @@ theorem bindInitialContextOnCore_getUntyped? (st : SystemState) (tid : SeLe4n.Th
   exact bindInitialContextOnCore_objects_bind_eq st tid scId hInv _
     (fun _ => rfl) (fun _ _ => rfl) k
 
-/-- **WS-SX SX62.1**: the bind keeps every non-object field. -/
+/-- **WS-SX SX60.1**: the bind keeps every non-object field. -/
 theorem bindInitialContextOnCore_cdt (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) : (bindInitialContextOnCore st tid scId).cdt = st.cdt :=
   (congrArg SystemState.cdt (bindInitialContextOnCore_frame st tid scId)).trans rfl
@@ -188,7 +188,7 @@ theorem bindInitialContextOnCore_idPools (st : SystemState) (tid : SeLe4n.Thread
     (bindInitialContextOnCore st tid scId).idPools = st.idPools :=
   (congrArg SystemState.idPools (bindInitialContextOnCore_frame st tid scId)).trans rfl
 
-/-- **WS-SX SX62.1**: the bind removes no object. -/
+/-- **WS-SX SX60.1**: the bind removes no object. -/
 theorem bindInitialContextOnCore_objectPresent (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
     (h : st.objectPresent k) : (bindInitialContextOnCore st tid scId).objectPresent k :=
@@ -196,13 +196,13 @@ theorem bindInitialContextOnCore_objectPresent (st : SystemState) (tid : SeLe4n.
     SystemState.irqNodeIssued_of_lines (SystemState.irqSignalLines_of_cdt
       (bindInitialContextOnCore_cdt st tid scId)) k h.2⟩
 
-/-- **WS-SX SX62.1**: the bind's change to each thread: `tid`'s record gains its
+/-- **WS-SX SX60.1**: the bind's change to each thread: `tid`'s record gains its
 binding, every other is unchanged. -/
 def boundAt (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (t : SeLe4n.ThreadId)
     (x : TCB) : TCB :=
   if t = tid then boundToInitialContext scId x else x
 
-/-- **WS-SX SX62.1**: the threads after the bind. -/
+/-- **WS-SX SX60.1**: the threads after the bind. -/
 theorem bindInitialContextOnCore_getTcb? (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
     (bindInitialContextOnCore st tid scId).getTcb? t = (st.getTcb? t).map (boundAt tid scId t) := by
@@ -218,7 +218,7 @@ theorem bindInitialContextOnCore_getTcb? (st : SystemState) (tid : SeLe4n.Thread
       SystemState.updateSchedContext_getTcb? _ _ _ hInv]
     cases st.getTcb? t <;> simp [boundAt, hEq]
 
-/-- **WS-SX SX62.1**: a reading of a thread that ignores its binding is unchanged. -/
+/-- **WS-SX SX60.1**: a reading of a thread that ignores its binding is unchanged. -/
 theorem bindInitialContextOnCore_getTcb?_map {β : Type} (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
     (g : TCB → β) (hg : ∀ x, g (boundToInitialContext scId x) = g x) (t : SeLe4n.ThreadId) :
@@ -289,7 +289,7 @@ theorem bindInitialContextOnCore_preserves_threadStateConsistent (st : SystemSta
     rw [hE, hS]
     exact h oid x ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)
 
-/-- **WS-SX SX62.1**: an object that is neither a thread nor a context is
+/-- **WS-SX SX60.1**: an object that is neither a thread nor a context is
 where it was (`Kernel.bindInitialContextOnCore_objects_of_other`). -/
 theorem bindInitialContextOnCore_getCNode? (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId) (cn : CNode)
@@ -354,9 +354,9 @@ theorem bindInitialContextOnCore_currentDequeuedUnique (st : SystemState)
 def unstartableInitialThreadBootError : String :=
   "boot: a designated initial thread is not a stored, inactive, unqueued thread " ++
   "with a positive time slice on a stored, unbound scheduling context (WS-BP BP7.11, " ++
-  "WS-SX SX62.1)"
+  "WS-SX SX60.1)"
 
-/-- **WS-SX SX62.1**: may the boot start `it`?  Its context may be bound to it
+/-- **WS-SX SX60.1**: may the boot start `it`?  Its context may be bound to it
 (`initialContextBindable`), and the thread, so bound, may be started
 (`initialThreadStartable`). -/
 def initialThreadAdmitted (st : SystemState) (it : InitialThread) : Bool :=
@@ -413,7 +413,7 @@ theorem startInitialThreads_induct (P : IntermediateState → Prop)
     · exact ih _ _ h (hStep ist it (by assumption) hP)
     · cases h
 
-/-- **WS-SX SX62.1**: a property the bind and the unbound start each keep is a
+/-- **WS-SX SX60.1**: a property the bind and the unbound start each keep is a
 property of the stage. -/
 theorem startInitialThreads_induct₂ (P : IntermediateState → Prop)
     (hBind : ∀ ist tid scId, initialContextBindable ist.state tid scId = true → P ist →
@@ -594,7 +594,7 @@ theorem startInitialThreadOnCore_mappingFactsKept (st : SystemState) (tid : SeLe
           TCB.proj_eq_of_withoutRunLinks_eq TCB.spaceLinks hw⟩
       simp only [KernelObject.tcbSlots, hc.1, hc.2]
 
-/-- **WS-SX SX62.1: an unbound start keeps the binding reciprocity**: it moves
+/-- **WS-SX SX60.1: an unbound start keeps the binding reciprocity**: it moves
 one thread's state, IPC state and run links, never its binding. -/
 theorem startInitialThreadOnCore_schedContextBindingConsistent (st : SystemState)
     (tid : SeLe4n.ThreadId) (hInv : st.objects.invExt) (h : schedContextBindingConsistent st) :
@@ -691,7 +691,7 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
     rw [hrq', hSch]
   · exact startInitialThreadOnCore_preserves_runQueueBootSound hStart hInv hRun bootCoreId hQueue
 
-/-- **WS-SX SX62.1**: the configured context a bind leaves is boot-shaped: well
+/-- **WS-SX SX60.1**: the configured context a bind leaves is boot-shaped: well
 formed, its whole budget positive, bound to its thread, and every link word the
 boot shape reads kept from the stored context. -/
 theorem initialContextOf_shape (slice now : UInt64) (tid : SeLe4n.ThreadId) (sc : SchedContext)
@@ -707,14 +707,14 @@ theorem initialContextOf_shape (slice now : UInt64) (tid : SeLe4n.ThreadId) (sc 
   · simp only [initialContextOf, SchedContext.boundThread]
     exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (fun h => hT (by cases h; rfl))
 
-/-- **WS-SX SX62.1**: a thread the bind writes holds `scId`, bound. -/
+/-- **WS-SX SX60.1**: a thread the bind writes holds `scId`, bound. -/
 theorem boundToInitialContext_binding (scId : SeLe4n.SchedContextId) (t : TCB)
     (h : scId.word ≠ 0) : (boundToInitialContext scId t).schedContextBinding = .bound scId := by
   show SchedContextBinding.ofCodes scId.word 0 = _
   unfold SchedContextBinding.ofCodes
   simp [h]
 
-/-- **WS-SX SX62.1**: the contexts after the bind: `scId` configured for `tid`,
+/-- **WS-SX SX60.1**: the contexts after the bind: `scId` configured for `tid`,
 every other unchanged. -/
 theorem bindInitialContextOnCore_getSchedContext? (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (s : SeLe4n.SchedContextId) :
@@ -731,7 +731,7 @@ theorem bindInitialContextOnCore_getSchedContext? (st : SystemState) (tid : SeLe
   · exact SystemState.updateSchedContext_getSchedContext?_ne _ _ _ hInv _
       (fun h => ‹¬ s = scId› (SeLe4n.SchedContextId.toObjId_injective _ _ h).symm)
 
-/-- **WS-SX SX62.1**: a reading of an object that cannot tell a thread from its
+/-- **WS-SX SX60.1**: a reading of an object that cannot tell a thread from its
 bound copy, nor one context from another, reads the same after the bind. -/
 theorem bindInitialContextOnCore_reader {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (F : Option KernelObject → α)
@@ -766,7 +766,7 @@ theorem bindInitialContextOnCore_asidLookup (st : SystemState) (tid : SeLe4n.Thr
     (bindInitialContextOnCore_asidPools st tid scId)
     (bindInitialContextOnCore_asidPoolAt? st tid scId hInv))
 
-/-- **WS-SX SX62.1**: the bind keeps every object's mapping facts. -/
+/-- **WS-SX SX60.1**: the bind keeps every object's mapping facts. -/
 theorem bindInitialContextOnCore_mappingFactsKept (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) :
     st.mappingFactsKept (bindInitialContextOnCore st tid scId) := fun oid => by
@@ -785,7 +785,7 @@ theorem bindInitialContextOnCore_mappingFactsKept (st : SystemState) (tid : SeLe
     · exact .inr ⟨_, _, e, rfl, rfl, by simp [KernelObject.objectType], rfl, rfl⟩
     · exact .inr ⟨_, _, e, rfl, rfl, by simp [KernelObject.objectType], rfl, rfl⟩
 
-/-- **WS-SX SX62.1: the bind writes both ends of one binding pair**: the thread
+/-- **WS-SX SX60.1: the bind writes both ends of one binding pair**: the thread
 and the context, each bound to nothing before, now name each other. -/
 theorem bindInitialContextOnCore_schedContextBindingConsistent (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt)
@@ -850,7 +850,7 @@ theorem bindInitialContextOnCore_schedContextBindingConsistent (st : SystemState
         (SystemState.getTcb?_eq_some_iff _ _ _).mpr hTc]
       simp [boundAt, hNe]
 
-/-- **WS-SX SX62.1**: **a bind keeps the boot shape.**  The thread keeps every
+/-- **WS-SX SX60.1**: **a bind keeps the boot shape.**  The thread keeps every
 field the shape reads but its binding, now bound rather than lent; the context
 is configured with its whole budget (`initialContextOf_shape`); nothing else in
 the object store moves, and the two ends of the new binding name each other. -/
@@ -1763,7 +1763,7 @@ theorem bootFromPlatformCheckedStartedFor_proofLayerInvariantBundle
     (bootFromPlatformCheckedStartedFor_idPoolsCounted cores hNodup config ist h)
     (bootFromPlatformCheckedStartedFor_objectIndexBounded cores config ist h)
 
-/-! ### WS-SX SX62.1: every boot binding is a configured pair
+/-! ### WS-SX SX60.1: every boot binding is a configured pair
 
 The boot binds each initial thread to its context and nothing else: every
 context bound after the boot is bound to the thread the configuration pairs it
@@ -1829,7 +1829,7 @@ theorem startInitialThreads_contextsListed (L₀ : List InitialThread) :
           exact hSub it (List.mem_cons_self ..)
     · cases h
 
-/-- **WS-SX SX62.1: every context the started boot leaves bound is bound to
+/-- **WS-SX SX60.1: every context the started boot leaves bound is bound to
 the thread the configuration pairs it with.** -/
 theorem bootFromPlatformCheckedStartedFor_contextsListed
     (cores : List SeLe4n.Kernel.Concurrency.CoreId)
@@ -1864,7 +1864,7 @@ theorem bootFromPlatformCheckedStartedFor_contextsListed
   exact h3.of_contextsKept fun k sc hS =>
     ((linkBootCapabilities_agree config _).obj_iff (fun _ e => by cases e)).mp hS
 
-/-- WS-SX SX10.1, SX62.1: **the state the started boot installs has equal
+/-- WS-SX SX10.1, SX60.1: **the state the started boot installs has equal
 binding labels under every labelling that labels each configured thread as its
 context** — the base case of the equal-binding-labels invariant.  The boot
 binds each initial thread to its own context and nothing else
@@ -2422,7 +2422,7 @@ theorem startInitialThreads_preserves_declaredWitnessesInstalled (L : List Initi
     exact ⟨startInitialThreads_getTcb?_isSome L ist ist' h _ hW.1,
       startInitialThreads_getTcb?_isSome L ist ist' h _ hW.2⟩
 
-/-- **WS-SX SX62.1**: a reading of an object that cannot tell a thread from the
+/-- **WS-SX SX60.1**: a reading of an object that cannot tell a thread from the
 thread a start leaves reads the same after the start. -/
 theorem startInitialThreadOnCore_reader {α : Type} (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (F : Option KernelObject → α)
@@ -2451,7 +2451,7 @@ theorem getTcb?_map_eq_objects {β : Type} (st : SystemState) (t : SeLe4n.Thread
   | none => rfl
   | some o => cases o <;> rfl
 
-/-- **WS-SX SX62.1**: the bind moves nothing a start asks of a thread: its
+/-- **WS-SX SX60.1**: the bind moves nothing a start asks of a thread: its
 state, its time slice, its queues and the current slots. -/
 theorem initialThreadStartable_bind (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (t : SeLe4n.ThreadId) :
@@ -2463,7 +2463,7 @@ theorem initialThreadStartable_bind (st : SystemState) (tid : SeLe4n.ThreadId)
   | none => rfl
   | some x => simp only [Option.map, boundAt]; split <;> rfl
 
-/-- **WS-SX SX62.1**: a start of one pair leaves another pair, of another thread
+/-- **WS-SX SX60.1**: a start of one pair leaves another pair, of another thread
 and another context, admitted: the bind writes only its own thread and
 context, and the start only its own thread off its binding. -/
 theorem initialThreadAdmitted_of_start_ne (ist : IntermediateState) {it it' : InitialThread}
@@ -2512,7 +2512,7 @@ theorem initialThreadAdmitted_of_start_ne (ist : IntermediateState) {it it' : In
   rw [hSl, hSc, hTc]
   exact hB
 
-/-- **WS-BP BP7.11, WS-SX SX62.1**: a list of pairs of distinct threads and
+/-- **WS-BP BP7.11, WS-SX SX60.1**: a list of pairs of distinct threads and
 distinct contexts, each admitted on the state the stage begins from, is started
 in full — the stage is the fold of the start, with no refusal. -/
 theorem startInitialThreads_eq_foldl :
@@ -2579,7 +2579,7 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
   rw [hT, hRun, hQ, hI, hLk]
   simp [hInactive, hSlice]
 
-/-- **WS-SX SX62.1**: **on the all-cores idle boot, a configured pair is
+/-- **WS-SX SX60.1**: **on the all-cores idle boot, a configured pair is
 admitted** when its thread is startable there and its context is a configured
 one: every configured thread and context is unbound (`bootSafeObjectCheck`),
 so the bind may take them, and the bind moves nothing the start asks. -/

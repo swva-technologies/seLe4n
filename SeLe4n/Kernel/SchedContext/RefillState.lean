@@ -1174,7 +1174,7 @@ theorem refillsSound_of_empty {st : SystemState}
     have := SystemState.heldReleaseKey?_bound hk
     simp [SchedContext.boundReleaseKey?, hb] at this
 
-/-- **WS-SX SX62.1**: with empty release queues, every context well formed and
+/-- **WS-SX SX60.1**: with empty release queues, every context well formed and
 every bound one holding budget, no refill is stranded: a context holding budget
 has no release place (`SchedContext.releaseKey?`). -/
 theorem refillsSound_of_empty_or_budget {st : SystemState}

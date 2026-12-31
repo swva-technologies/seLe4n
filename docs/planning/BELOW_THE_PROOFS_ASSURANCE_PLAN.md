@@ -9,7 +9,7 @@
 > parallel.
 > **Placement**: a track beside the queue in `docs/REGISTERED_DEBT.md`. AS1
 > and AS2 follow WS-PF PF1. AS3–AS5 follow the visible-caller
-> non-interference theorem (`v0.38.28`). AS6 follows WS-SX SX85, the test root
+> non-interference theorem (`v0.38.28`). AS6 follows WS-SX SX84, the test root
 > task.
 > **Home of the trusted base**: `docs/THREAT_MODEL.md` §4, Boundary F. This
 > plan adds checks; the list of what is trusted is stated only there.

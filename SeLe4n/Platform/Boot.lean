@@ -118,7 +118,7 @@ structure PlatformConfig where
       Every configured thread is installed `.Inactive` (`bootSafeTcbCheck`); a
       thread named here is the one the first scheduling point of its core may
       dispatch.  A name that is not a stored, inactive, unqueued thread with a
-      positive time slice refuses the boot.  (WS-SX SX62.1) Each is started on
+      positive time slice refuses the boot.  (WS-SX SX60.1) Each is started on
       its configured scheduling context, which the boot configures with the
       boot time slice and binds to it first (`InitialThread`,
       `Kernel.bindInitialContextOnCore`); a context that is not a stored,
@@ -6037,7 +6037,7 @@ def bootCNodeShape (cn : CNode) : Prop :=
     and safe space-slot capabilities. -/
 def bootTcbShape (tcb : TCB) : Prop :=
   tcb.pendingMessage = none ∧ tcb.ipcState = .ready ∧
-  -- WS-SX SX62.1: an initial thread holds its own context, bound by the
+  -- WS-SX SX60.1: an initial thread holds its own context, bound by the
   -- start; no boot thread holds a donated one.
   (∀ scId owner, tcb.schedContextBinding ≠ .donated scId owner) ∧
   tcb.replyObject = none ∧
@@ -6061,7 +6061,7 @@ def bootObjectShapeOffLinks (obj : KernelObject) : Prop :=
   (∀ tcb, obj = .tcb tcb → bootTcbShape tcb) ∧
   (∀ vs, obj = .vspaceRoot vs →
     SeLe4n.Platform.RPi5.VSpaceBoot.bootVSpaceRootMappingsSafe vs) ∧
-  -- WS-SX SX62.1: an initial thread's context, bound by the start, has its
+  -- WS-SX SX60.1: an initial thread's context, bound by the start, has its
   -- whole budget (`refill_new`).
   (∀ sc, obj = .schedContext sc →
     schedContextWellFormed sc ∧ (sc.boundThread = none ∨ 0 < sc.budgetRemaining.val) ∧
@@ -6443,7 +6443,7 @@ theorem cdtLinksAgree_of_bootEmpty {st : SystemState}
     | tcb t => exact TCB.spaceLinkAt_of_spaceLinksClear ((hClear _ _ hO).2 t rfl) r.slot f
     | _ => rfl
 
-/-- **WS-SX SX62.1**: in a boot-shaped state whose threads and contexts name
+/-- **WS-SX SX60.1**: in a boot-shaped state whose threads and contexts name
 each other, a thread naming a context holds it bound, and the context names it
 back with budget left (`refill_new`'s whole budget). -/
 theorem bootShape_boundContext {st : SystemState}
@@ -6715,7 +6715,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
       intro oid sc hObj
       exact ((hBS oid _ hObj).2.2.2.2.2.1 sc rfl).1
     · exact hReplenish
-    · -- schedContextBindingConsistent: WS-SX SX62.1, each initial thread and its
+    · -- schedContextBindingConsistent: WS-SX SX60.1, each initial thread and its
       -- context name each other
       exact hSCB
     · exact hEffective
@@ -7203,7 +7203,7 @@ theorem bootFromPlatformChecked_ok_tcb_bootSafeFields (config : PlatformConfig)
     rw [hEmpty] at hBase
     simp at hBase
 
-/-- **WS-SX SX62.1**: every scheduling context a successful checked boot
+/-- **WS-SX SX60.1**: every scheduling context a successful checked boot
     installs is unbound: a configured one passed `bootSafeObjectCheck`. -/
 theorem bootFromPlatformChecked_ok_schedContext_unbound (config : PlatformConfig)
     (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
@@ -9465,7 +9465,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_freeIndexZero
     exact bootSafeObjectCheck_slotCap_freeIndex hCheck hc
 
 
-/-- **WS-SX SX62.1: a step that keeps every object, rewrites a thread past its
+/-- **WS-SX SX60.1: a step that keeps every object, rewrites a thread past its
 binding, or writes an object that is neither a thread nor a context where none
 was, keeps the binding reciprocity** — the frame each boot stage after the
 starts is. -/
@@ -9537,7 +9537,7 @@ noncomputable def bootStartShape (ist : IntermediateState) : Prop :=
   -- WS-SX SX5.3: every mapping made under an epoch — the root task's IPC
   -- buffer — recorded on a capability, and no thread slot recording one.
   ist.state.liveMappingsRecorded ∧
-  -- WS-SX SX62.1: each initial thread and its context name each other.
+  -- WS-SX SX60.1: each initial thread and its context name each other.
   schedContextBindingConsistent ist.state
 
 /-- **WS-ZA ZA5.4**: **what the linked boot leaves** — `bootStartShape` with
@@ -9950,7 +9950,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
           exact ((readyIdleThread_bootObjectShape c).1.2.2.2.1 _ rfl).2.2.2.2.2.2.1.2.2
             sl cap hc
 
-    · -- WS-SX SX62.1: no boot thread or context is bound yet: the configured ones
+    · -- WS-SX SX60.1: no boot thread or context is bound yet: the configured ones
       -- passed `bootSafeObjectCheck`, and an idle thread is unbound.
       constructor
       · intro tid tcb hT scId hB
@@ -9961,7 +9961,7 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_bootStartShape
           cases hB
         · cases hEq
 
-/-- **WS-SX SX62.1**: every scheduling context the idle boot holds is unbound:
+/-- **WS-SX SX60.1**: every scheduling context the idle boot holds is unbound:
 a configured one passed `bootSafeObjectCheck`, and the idle store adds none. -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound
     (cores : List SeLe4n.Kernel.Concurrency.CoreId)

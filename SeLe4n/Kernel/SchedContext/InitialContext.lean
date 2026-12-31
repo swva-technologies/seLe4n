@@ -9,7 +9,7 @@
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.Scheduler.Operations.InitialThreadStart
 
-/-! # An initial thread's scheduling context (WS-SX SX62.1)
+/-! # An initial thread's scheduling context (WS-SX SX60.1)
 
 seL4-MCS's boot gives its initial thread a scheduling context before making it
 runnable: `create_initial_thread` allocates the context from the root server's
@@ -27,7 +27,7 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open SeLe4n.Kernel.SchedContextOps
 
-/-- **WS-SX SX62.1**: the context the boot gives initial thread `tid`: `sc`
+/-- **WS-SX SX60.1**: the context the boot gives initial thread `tid`: `sc`
 configured as seL4-MCS's boot configures `rootserver.sc` — the boot time slice
 `slice` as both budget and period (a round-robin context, `MIN_REFILLS`), the
 whole budget in one refill released at `now` (`refill_new`), no badge, not
@@ -37,7 +37,7 @@ sporadic — and bound to `tid`. -/
   { configuredSchedContext slice slice 0 0 0 now false sc with
     boundThreadCode := SeLe4n.ThreadId.linkCode (some tid) }
 
-/-- **WS-SX SX62.1**: may the boot bind context `scId` to initial thread
+/-- **WS-SX SX60.1**: may the boot bind context `scId` to initial thread
 `tid`?  Neither is the reserved id, the context is stored and bound to no
 thread, the thread is stored and holds no context, and the boot time slice is
 positive (a context with no
@@ -48,7 +48,7 @@ def initialContextBindable (st : SystemState) (tid : SeLe4n.ThreadId)
   (st.getSchedContext? scId).map (·.boundThreadCode) == some 0 &&
   (st.getTcb? tid).map (·.scBindingScCode) == some 0
 
-/-- **WS-SX SX62.1**: configure context `scId` for initial thread `tid` and
+/-- **WS-SX SX60.1**: configure context `scId` for initial thread `tid` and
 bind the two, as `configure_sched_context` does at seL4-MCS's boot: the context
 rewritten in its slot (`initialContextOf`), then the thread's binding written.
 The slice and the time are read before either write. -/
@@ -80,7 +80,7 @@ theorem updateSchedContext_preserves_objects_invExtK (st : SystemState)
     rw [SystemState.updateSchedContext_eq_of_some hS]
     exact ObjectStore.invExtK_insert _ _ _ h
 
-/-- **WS-SX SX62.1**: the bind keeps the object store's invariant. -/
+/-- **WS-SX SX60.1**: the bind keeps the object store's invariant. -/
 theorem bindInitialContextOnCore_preserves_allTablesInvExtK (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (h : st.allTablesInvExtK) :
     (bindInitialContextOnCore st tid scId).allTablesInvExtK :=
@@ -92,7 +92,7 @@ theorem bindInitialContextOnCore_preserves_objects_invExt (st : SystemState)
   SystemState.updateTcb_preserves_objects_invExt _ _ _
     (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ h)
 
-/-- **WS-SX SX62.1**: the bind moves no bookkeeping: it rewrites a context and
+/-- **WS-SX SX60.1**: the bind moves no bookkeeping: it rewrites a context and
 a thread in place, each as its own kind. -/
 theorem bindInitialContextOnCore_bookkeepingKept (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (h : st.objects.invExt) :
@@ -149,7 +149,7 @@ theorem updateTcb_objects_cases (st : SystemState) (tid : SeLe4n.ThreadId)
       exact Or.inr ⟨t, rfl, (SystemState.getTcb?_eq_some_iff _ _ _).mp hT, rfl⟩
     · rw [ObjectStore.getElem?_insert_ne _ _ hk hInv] at h; exact Or.inl h
 
-/-- **WS-SX SX62.1**: **what the bind can leave at a key** — the pre-state's
+/-- **WS-SX SX60.1**: **what the bind can leave at a key** — the pre-state's
 object, the thread bound to the context, or the context configured for the
 thread. -/
 theorem bindInitialContextOnCore_objects_cases (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -197,7 +197,7 @@ theorem updateTcb_objects_ne_none (st : SystemState) (tid : SeLe4n.ThreadId)
     · exact Option.some_ne_none _
     · exact h
 
-/-- **WS-SX SX62.1**: the bind removes no object. -/
+/-- **WS-SX SX60.1**: the bind removes no object. -/
 theorem bindInitialContextOnCore_objects_ne_none (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
     (h : st.objects[k]? ≠ none) : (bindInitialContextOnCore st tid scId).objects[k]? ≠ none :=
@@ -205,7 +205,7 @@ theorem bindInitialContextOnCore_objects_ne_none (st : SystemState) (tid : SeLe4
     (SystemState.updateSchedContext_preserves_objects_invExt _ _ _ hInv) k
     (updateSchedContext_objects_ne_none _ _ _ hInv k h)
 
-/-- **WS-SX SX62.1**: an object that is neither a thread nor a context is
+/-- **WS-SX SX60.1**: an object that is neither a thread nor a context is
 where it was. -/
 theorem bindInitialContextOnCore_objects_of_other (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hInv : st.objects.invExt) (k : SeLe4n.ObjId)
@@ -219,7 +219,7 @@ theorem bindInitialContextOnCore_objects_of_other (st : SystemState) (tid : SeLe
   · rw [h] at e; cases e; exact absurd rfl (hT t)
   · rw [h] at e; cases e; exact absurd rfl (hS sc)
 
-/-- **WS-SX SX62.1** (field frame): the bind writes the object store alone. -/
+/-- **WS-SX SX60.1** (field frame): the bind writes the object store alone. -/
 theorem updateTcb_frame (st : SystemState) (tid : SeLe4n.ThreadId) (g : TCB → TCB) :
     st.updateTcb tid g = { st with objects := (st.updateTcb tid g).objects } := by
   cases hT : st.getTcb? tid with
@@ -234,7 +234,7 @@ theorem updateSchedContext_frame (st : SystemState) (scId : SeLe4n.SchedContextI
   | none => rw [SystemState.updateSchedContext_eq_self_of_none hS]
   | some sc => rw [SystemState.updateSchedContext_eq_of_some hS]
 
-/-- **WS-SX SX62.1**: the bind writes the object store only. -/
+/-- **WS-SX SX60.1**: the bind writes the object store only. -/
 theorem bindInitialContextOnCore_frame (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     bindInitialContextOnCore st tid scId =

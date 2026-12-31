@@ -237,7 +237,7 @@ theorem startInitialThreadOnCore_notificationInertObjects (st : SystemState)
         (startInitialThreadOnCore_objectsAgree hT hF hExt) ?_
       exact (h.insert hExt hReady).insert (ObjectStore.invExt_insert _ _ _ hExt) hStarted
 
-/-- WS-SX SX62.1: binding an initial thread's context keeps every object
+/-- WS-SX SX60.1: binding an initial thread's context keeps every object
 inert: the thread keeps its IPC state and run links, and a context is inert. -/
 theorem bindInitialContextOnCore_notificationInertObjects (st : SystemState)
     (tid : SeLe4n.ThreadId) (scId : SeLe4n.SchedContextId) (hExt : st.objects.invExt)

@@ -383,7 +383,7 @@ def chainNeutralConstructors : List (Name × String) :=
   , (`SeLe4n.Kernel.bindNotificationSchedLink,
       "`{ sc with notificationCode := _ }` on the context, then the notification's `schedContextCode`; `scReply` is untouched")
   , (`SeLe4n.Kernel.bindInitialContextOnCore,
-      "WS-SX SX62.1: the boot's configure-and-bind of an initial thread's context: `configuredSchedContext` (budget, period, badge, refills, release links) then `{ sc with boundThreadCode := _ }`, and the TCB's binding codes; `scReply` is untouched")
+      "WS-SX SX60.1: the boot's configure-and-bind of an initial thread's context: `configuredSchedContext` (budget, period, badge, refills, release links) then `{ sc with boundThreadCode := _ }`, and the TCB's binding codes; `scReply` is untouched")
   , (`SeLe4n.Kernel.unbindSchedContextNotification,
       "`{ c with notificationCode := 0 }` on the context, then the notification's `schedContextCode`; `scReply` is untouched") ]
 

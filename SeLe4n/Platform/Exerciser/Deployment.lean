@@ -211,7 +211,7 @@ def schedContextId : SeLe4n.ObjId := ⟨10⟩
 /-- **WS-SX SX5.1**: the first of the root server's four object ids — its IPC
     buffer frame's, then the three tables' — the first above the boot objects. -/
 def rootServerFirstObjId : SeLe4n.ObjId := ⟨11⟩
-/-- **WS-SX SX62.1**: the root task's scheduling context — the shipped
+/-- **WS-SX SX60.1**: the root task's scheduling context — the shipped
     deployments' (`rpi5RootTaskSchedContextIndex`,
     `qemuVirtRootTaskSchedContextIndex`), past the root server's four pages,
     which the boot configures and binds to the root task. -/
@@ -242,7 +242,7 @@ def untrustedVSpaceId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 2))
 /-- **WS-SX SX53.1 (D87)**: the root task's untyped over the untrusted
     domain's memory, at an id of that domain's range. -/
 def upperUntypedId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 3))
-/-- **WS-SX SX62.1**: the untrusted thread's scheduling context, the first
+/-- **WS-SX SX60.1**: the untrusted thread's scheduling context, the first
     id of its domain after its thread, CNode, VSpace and untyped. -/
 def untrustedSchedContextId : SeLe4n.ObjId := (.ofNat (upperDomainBase + 4))
 
@@ -271,7 +271,7 @@ def schedControlSlotBase : Nat := 16
     scheduling controls — seL4's boot info `seL4_CapIRQControl`. -/
 def irqControlSlot : Nat := 20
 
-/-- **WS-SX SX62.1**: the root CNode slot of the root task's own scheduling
+/-- **WS-SX SX60.1**: the root CNode slot of the root task's own scheduling
     context (seL4-MCS's `seL4_CapInitThreadSC`): a slot no scenario names,
     beside the ones it copies and carves into. -/
 def rootTaskSchedContextSlot : Nat := 14
@@ -435,7 +435,7 @@ def untrustedCNode : CNode :=
     , (SeLe4n.Slot.ofNat 2, rpi5InitialCap untrustedCNodeId [.read, .write, .grant, .grantReply]
       (guardSize := 60))
     , (SeLe4n.Slot.ofNat 3, rpi5InitialCap untrustedVSpaceId [.read, .write])
-      -- WS-SX SX62.1: its scheduling context, in the first free slot.
+      -- WS-SX SX60.1: its scheduling context, in the first free slot.
     , (SeLe4n.Slot.ofNat 4, rpi5InitialCap untrustedSchedContextId [.read, .write]) ]
 
 -- ============================================================================

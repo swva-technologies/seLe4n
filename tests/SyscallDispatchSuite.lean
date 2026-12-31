@@ -720,7 +720,7 @@ private def witnessedCfgFor (lower upper : Nat) : SeLe4n.Platform.Boot.PlatformC
   { initialObjects := [witnessEntry lower, witnessEntry upper] }
 
 /-- An unbound, unconfigured scheduling context at `id`, for the boot to
-configure for the initial thread it starts on it (WS-SX SX62.1). -/
+configure for the initial thread it starts on it (WS-SX SX60.1). -/
 private def initialContextEntry (id : Nat) : SeLe4n.Platform.Boot.ObjectEntry :=
   { id := (.ofNat id), obj := .schedContext (SeLe4n.Kernel.SchedContext.empty (.ofNat id)),
     hSlots := fun _ h => KernelObject.noConfusion h,

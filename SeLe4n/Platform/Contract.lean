@@ -191,7 +191,7 @@ structure BootVSpaceRootEntry where
   hWindow : ∀ (v : SeLe4n.VAddr) (p : SeLe4n.PAddr) (perms : PagePermissions),
     root.mappings.get? v = some (p, perms) → p ∈ window
 
-/-- **WS-SX SX62.1**: a thread the boot starts and the configured scheduling
+/-- **WS-SX SX60.1**: a thread the boot starts and the configured scheduling
     context it starts it on: seL4-MCS's initial thread and its
     `rootserver.sc`.  The configuration allocates the context (an unbound
     configured object); the boot configures it with the boot time slice and
@@ -251,7 +251,7 @@ class PlatformBinding (platform : Type) where
       label's quota of objects.  Empty by default: a binding without ranges
       admits no retype. -/
   objIdRanges : List (Nat × Nat) := []
-  /-- **WS-SX SX62.1**: the configured scheduling contexts the boot starts the
+  /-- **WS-SX SX60.1**: the configured scheduling contexts the boot starts the
       labeling's two separation witnesses on, lower's then upper's
       (`PlatformBinding.initialThreads`).  Each must be a configured context of
       its thread's label.  The reserved id `0` by default, which names no
