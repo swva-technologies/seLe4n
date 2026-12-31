@@ -1663,6 +1663,10 @@ fn lean_retyped_object_id_word(untyped: u64, root: u64, offset: u64) -> u64 {
 /// and the kernel-entry bracket as [`lean_retyped_object_id_word`] is.
 #[cfg(feature = "hw_target")]
 fn lean_object_kind_word(id: u64) -> u64 {
+    // An object id is a 32-bit word (`ObjId.word`): a wider one names no object.
+    let Ok(id) = u32::try_from(id) else {
+        return RETYPED_OBJECT_ID_REFUSED;
+    };
     let core_id = crate::per_cpu::current_core_id_from_tpidr();
     if crate::lean_ready::lean_ready(core_id as usize) {
         extern "C" {
@@ -1673,12 +1677,12 @@ fn lean_object_kind_word(id: u64) -> u64 {
             /// `true` on *this* PE, which the enclosing branch has just
             /// checked.  It reads the kernel state through the Lean state
             /// holder and commits nothing.
-            fn lean_object_kind(id: u64) -> u64;
+            fn lean_object_kind(id: u32) -> u64;
         }
         let saved_daif = crate::interrupts::disable_interrupts();
         let word = crate::kernel_entry::with_kernel_entry(core_id as usize, PROBE, || {
             // SAFETY: `lean_object_kind` is the C-callable wrapper the Lean
-            // compiler emits for `FFI.objectKindExport`: a `u64` in, a `u64`
+            // compiler emits for `FFI.objectKindExport`: a `u32` in, a `u64`
             // out, reading the kernel state and writing none of it; this
             // core's Lean runtime is initialised — the `lean_ready` gate just
             // checked — and no other core runs Lean while this one holds the

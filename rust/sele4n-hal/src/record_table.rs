@@ -658,12 +658,13 @@ extern "C" {
 #[cfg(feature = "hw_target")]
 #[no_mangle]
 pub unsafe extern "C" fn sele4n_build_object_record(
-    child: u64,
+    child: u32,
     base: u64,
     is_device: u8,
     k: Obj,
     n: Obj,
 ) -> Obj {
+    let child = u64::from(child);
     let guard = match enter_place(child) {
         Ok(guard) => guard,
         Err(fault) => halt(fault),
