@@ -86,8 +86,8 @@ def bindInitialContext (ist : IntermediateState) (tid : SeLe4n.ThreadId)
     ist.state tid scId ist.hAllTables.objects.1 ist.hLifecycleConsistent
 
 /-- **WS-SX SX62.1**: start initial thread `it` on a boot `IntermediateState`:
-its context configured and bound to it, then the kernel model's start
-(`Kernel.startInitialThreadBoundOnCore`), as seL4-MCS's
+its context configured and bound to it (`Kernel.bindInitialContextOnCore`),
+then the kernel model's start (`Kernel.startInitialThreadOnCore`), as seL4-MCS's
 `create_initial_thread` configures `rootserver.sc` before the thread runs. -/
 def startInitialThread (ist : IntermediateState) (it : InitialThread) : IntermediateState :=
   startInitialThreadUnbound (bindInitialContext ist it.thread it.context) it.thread
@@ -96,7 +96,8 @@ def startInitialThread (ist : IntermediateState) (it : InitialThread) : Intermed
 model's, on the intermediate state's `state`. -/
 theorem startInitialThread_state (ist : IntermediateState) (it : InitialThread) :
     (startInitialThread ist it).state =
-      startInitialThreadBoundOnCore ist.state it.thread it.context := rfl
+      startInitialThreadOnCore (bindInitialContextOnCore ist.state it.thread it.context)
+        it.thread := rfl
 
 /-- The unbound start's state is the kernel model's start. -/
 theorem startInitialThreadUnbound_state (ist : IntermediateState) (tid : SeLe4n.ThreadId) :
@@ -2474,7 +2475,6 @@ theorem initialThreadAdmitted_of_start_ne (ist : IntermediateState) {it it' : In
   have hInv2 := startInitialThreadOnCore_preserves_objects_invExt _ it.thread hInv1
   rw [startInitialThread_state]
   unfold initialThreadAdmitted at h ⊢
-  unfold startInitialThreadBoundOnCore
   obtain ⟨hB, hS⟩ := (Bool.and_eq_true _ _).mp h
   rw [initialThreadStartable_bind _ _ _ hInv] at hS
   rw [Bool.and_eq_true, initialThreadStartable_bind _ _ _ hInv2]

@@ -59,13 +59,6 @@ def bindInitialContextOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
   (st.updateSchedContext scId (initialContextOf slice now tid)).updateTcb tid fun t =>
     { t with scBindingScCode := scId.word, scBindingOwnerCode := 0 }
 
-/-- **WS-SX SX62.1**: start initial thread `tid` on its context `scId`:
-configure and bind the context, then the kernel model's start
-(`startInitialThreadOnCore`). -/
-def startInitialThreadBoundOnCore (st : SystemState) (tid : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) : SystemState :=
-  startInitialThreadOnCore (bindInitialContextOnCore st tid scId) tid
-
 -- ============================================================================
 -- The bind's structural witnesses
 -- ============================================================================

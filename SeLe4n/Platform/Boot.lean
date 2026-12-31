@@ -121,7 +121,7 @@ structure PlatformConfig where
       positive time slice refuses the boot.  (WS-SX SX62.1) Each is started on
       its configured scheduling context, which the boot configures with the
       boot time slice and binds to it first (`InitialThread`,
-      `Kernel.startInitialThreadBoundOnCore`); a context that is not a stored,
+      `Kernel.bindInitialContextOnCore`); a context that is not a stored,
       unbound context refuses the boot too.  Empty by
       default, so every configuration that predates the field boots exactly as
       it did.  A platform binding supplies its own
