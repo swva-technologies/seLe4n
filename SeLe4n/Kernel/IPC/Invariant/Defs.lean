@@ -594,8 +594,7 @@ threads waiting on `oid`.**  The object table read from `h` as the ring's state
 in a ring through `waitPrev` / `waitNext`, in base-priority order and first
 come first served among equals, the first of each priority run linked in the
 ring of run leaders), and a thread is in `q` exactly when it is a TCB waiting
-on `oid` (`ThreadIpcState.ringWait?`).  Every member's word fits a 32-bit
-link code (WS-WQ WQ3.2), so a neighbour's link reads back the member it names. -/
+on `oid` (`ThreadIpcState.ringWait?`). -/
 structure waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt32)
     (q : List WaitRing.Word) : Prop where
   /-- The table read from `h` carries `q`. -/
@@ -603,8 +602,6 @@ structure waitRing (st : SystemState) (oid : SeLe4n.ObjId) (h : UInt32)
   /-- A thread is a member exactly when it waits on `oid`. -/
   mem : ∀ x, x ∈ q ↔ ∃ tcb, st.objects[WaitRing.keyOf x]? = some (.tcb tcb) ∧
     tcb.ipcState.ringWait? = some oid
-  /-- Every member fits a link code. -/
-  fits : ∀ x ∈ q, WaitRing.Fits x
 
 /-- A word naming no waiter, on which no thread waits, is the empty ring. -/
 theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32} (h0 : h = 0)
@@ -612,7 +609,7 @@ theorem waitRing_nil {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32} (h0 : 
       tcb.ipcState.ringWait? ≠ some oid) :
     waitRing st oid h [] := by
   refine ⟨⟨List.nodup_nil, by simp, by simp [WaitRing.view, h0], ⟨trivial, fun h => absurd rfl h⟩,
-    List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_, by simp⟩
+    List.Pairwise.nil, ⟨trivial, fun h => absurd rfl h⟩, by simp⟩, fun x => ?_⟩
   simp only [List.not_mem_nil, false_iff, not_exists, not_and]
   exact fun tcb hT => hNo _ tcb hT
 /-- WS-WQ WQ3.3: the thread a join onto a ring reads its neighbours off waits
@@ -666,13 +663,6 @@ def waitRingsConsistent (st : SystemState) : Prop :=
     st.objects[tid.toObjId]? = some (.tcb tcb) →
     tcb.ipcState.ringWait? = some oid →
     SeLe4n.Kernel.Concurrency.numCores ≤ tcb.runCoreCode)
-
-/-- **Every stored thread's code fits a ring link** (`WaitRing.Fits`): what a
-ring insertion needs of the thread it links in, whose code it stores in a
-neighbour's 32-bit link.  The bookkeeping bounds every stored id
-(`SystemState.bookkeepingAgreesBut.word_lt_two_pow_32`). -/
-def tcbCodesFit (st : SystemState) : Prop :=
-  ∀ (k : SeLe4n.ObjId) (t : TCB), st.objects[k]? = some (.tcb t) → WaitRing.Fits k.word
 
 /-- The ring a ring holder holds. -/
 theorem waitRingsConsistent.holderRing {st : SystemState} (h : waitRingsConsistent st)

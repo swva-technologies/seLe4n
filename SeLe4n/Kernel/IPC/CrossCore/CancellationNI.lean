@@ -663,7 +663,7 @@ theorem removeFromBlockingEndpoint_preserves_projection_high (ctx : LabelingCont
     unfold removeFromBlockingEndpoint
     rw [SystemState.getEndpointWitnessed?_eq_some hE]
     dsimp only
-    obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2.1
+    obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2
     rw [hHx] at lN lP
     have hR := WaitRing.LinkRewrite.removeLinks st.objects ep.waitHeadCode victim.word
     have hI1 := hR.1 hObjInv
@@ -760,7 +760,7 @@ theorem removeFromNotificationWaitQueue_preserves_projection_high (ctx : Labelin
         have hGate := (hN _ _ hTo).1 oid hI
         have hOHigh := notificationObjectHigh_of_admittedThreadHigh ctx observer oid victim
           hGate hVictimHigh
-        obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2.1
+        obtain ⟨lN, lP, lGn, lGp⟩ := (hN _ _ hTo).2
         rw [hRings.ringHeld_eq hTo (oid := oid) (by rw [hI]; rfl)] at lN lP
         have hI1 := (WaitRing.LinkRewrite.removeLinks st.objects notif.waitHeadCode victim.word).1
           hObjInv

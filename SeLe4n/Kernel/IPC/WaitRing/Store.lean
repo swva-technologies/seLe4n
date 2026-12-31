@@ -59,26 +59,6 @@ noncomputable def view (o : ObjectStore) (h : Word) : St where
 /-- A nonzero word naming a TCB: what every queue member is. -/
 def Live (o : ObjectStore) (k : Word) : Prop := k ≠ 0 ∧ ∃ x, o[keyOf k]? = some (.tcb x)
 
-/-- A word that fits a 32-bit link code: every word a ring writes into a link
-(WS-WQ WQ3.2), which stores it narrowed. -/
-def Fits (v : Word) : Prop := v.toNat < 2 ^ 32
-
-theorem fits_zero : Fits 0 := by unfold Fits; decide
-
-/-- The check that a word fits a ring link, as the boot runs it: every 32-bit word
-does. -/
-@[inline] def fitsB (_ : Word) : Bool := true
-
-theorem fits_of_fitsB {v : Word} (_ : fitsB v = true) : Fits v := v.toNat_lt
-
-/-- A link read back fits: it was stored as a 32-bit code. -/
-theorem tcbWordAt_fits (o : ObjectStore) {f : TCB → UInt32}
-    (hf : ∀ x, (f x).toNat < 2 ^ 32) (y : Word) : Fits (tcbWordAt o f y) := by
-  unfold Fits tcbWordAt
-  split
-  · exact hf _
-  · decide
-
 /-- Two tables read a thread field alike at `k` when each holds a thread there
 exactly when the other does, with the field alike. -/
 theorem tcbWordAt_congr {o o' : ObjectStore} {f : TCB → UInt32} (k : Word)
@@ -219,8 +199,7 @@ structure Agrees (o : ObjectStore) (s : St) : Prop where
 theorem Agrees.view (o : ObjectStore) (h : Word) : Agrees o (view o h) :=
   ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl⟩
 
-theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (_hv : Fits v) :
+theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     Agrees (WaitRing.setNx o k v) { s with nx := upd s.nx k v } := by
   have hl : ∀ y, Live (WaitRing.setNx o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -241,8 +220,7 @@ theorem Agrees.setNx {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
   · unfold WaitRing.setNx
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (_hv : Fits v) :
+theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     Agrees (WaitRing.setPv o k v) { s with pv := upd s.pv k v } := by
   have hl : ∀ y, Live (WaitRing.setPv o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -263,8 +241,7 @@ theorem Agrees.setPv {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
   · unfold WaitRing.setPv
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (_hv : Fits v) :
+theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     Agrees (WaitRing.setGn o k v) { s with gn := upd s.gn k v } := by
   have hl : ∀ y, Live (WaitRing.setGn o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -285,8 +262,7 @@ theorem Agrees.setGn {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
   · unfold WaitRing.setGn
     rw [prioAt_writeTcb (by intro _; rfl) y]; exact ha.prio y (hl y hy)
 
-theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word)
-    (_hv : Fits v) :
+theorem Agrees.setGp {o : ObjectStore} {s : St} (ha : Agrees o s) (k v : Word) :
     Agrees (WaitRing.setGp o k v) { s with gp := upd s.gp k v } := by
   have hl : ∀ y, Live (WaitRing.setGp o k v) y → Live o y := fun _ hy => live_writeTcb.mp hy
   refine ⟨fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_, fun y hy => ?_⟩
@@ -336,20 +312,18 @@ theorem live_spliceLeaderO {o : ObjectStore} {t b y : Word} :
   simp only [spliceLeaderO, live_setGn, live_setGp]
 
 theorem Agrees.spliceMain {o : ObjectStore} {s : St} (ha : Agrees o s) {b : Word}
-    (hb : Live o b) (hbF : Fits b) {t : Word} (ht : Fits t) :
+    (hb : Live o b) {t : Word} :
     Agrees (spliceMainO o t b) (WaitRing.spliceMain s t b) := by
   unfold spliceMainO WaitRing.spliceMain
   rw [ha.pv b hb]
-  exact (((ha.setNx _ t ht).setNx t b hbF).setPv b t ht).setPv t _
-    (tcbWordAt_fits o waitPrevCode_lt b)
+  exact (((ha.setNx _ t).setNx t b).setPv b t).setPv t _
 
 theorem Agrees.spliceLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {b : Word}
-    (hb : Live o b) (hbF : Fits b) {t : Word} (ht : Fits t) :
+    (hb : Live o b) {t : Word} :
     Agrees (spliceLeaderO o t b) (WaitRing.spliceLeader s t b) := by
   unfold spliceLeaderO WaitRing.spliceLeader
   rw [ha.gp b hb]
-  exact (((ha.setGn _ t ht).setGn t b hbF).setGp b t ht).setGp t _
-    (tcbWordAt_fits o runLeadPrevCode_lt b)
+  exact (((ha.setGn _ t).setGn t b).setGp b t).setGp t _
 
 /-! ## Insert -/
 
@@ -419,24 +393,6 @@ leader below its priority, or at the back (`0`). -/
 noncomputable def insertPoint (o : ObjectStore) (h t : Word) : Word :=
   walkO o (prioAt o t) h maxPrio h
 
-/-- The walk stops at `0` or at a thread it reached from a fitting start
-through stored links, so its answer fits when the start does. -/
-theorem walkO_fits (o : ObjectStore) (p : Nat) (start : Word) :
-    ∀ (fuel : Nat) (cur : Word), Fits cur → Fits (walkO o p start fuel cur)
-  | 0, _, _ => fits_zero
-  | fuel + 1, cur, hc => by
-      unfold walkO
-      split
-      · exact hc
-      · split
-        · exact fits_zero
-        · exact walkO_fits o p start fuel _ (tcbWordAt_fits o runLeadNextCode_lt _)
-
-/-- The insertion point fits when the first waiter does. -/
-theorem insertPoint_fits (o : ObjectStore) {h : Word} (t : Word) (hh : Fits h) :
-    Fits (insertPoint o h t) :=
-  walkO_fits o _ h _ h hh
-
 /-- The insertion point as compiled: the walk with a word counter. -/
 def insertPointCode (o : ObjectStore) (h t : Word) : Word :=
   walkOCode o (prioAt o t) h 256 h
@@ -477,7 +433,7 @@ theorem live_insertLinks {o : ObjectStore} {h t b y : Word} :
     live_spliceLeaderO]
 
 theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (WaitRing.view o h) q)
-    (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) {t : Word} (ht : Fits t) :
+    (hq : ∀ x ∈ q, Live o x) {t : Word} :
     Agrees (insertLinks o h t (insertPoint o h t)) (WaitRing.insert (WaitRing.view o h) t) ∧
       (WaitRing.insert (WaitRing.view o h) t).head = insertHead h t (insertPoint o h t) := by
   have hv := Agrees.view o h
@@ -486,7 +442,7 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
   by_cases h0 : h = 0
   · have : (WaitRing.view o h).head = 0 := h0
     rw [this, ite_eq_left rfl, ite_eq_left h0, ite_eq_left (Or.inl h0)]
-    exact ⟨((((hv.setNx t t ht).setPv t t ht).setGn t t ht).setGp t t ht).withHead t, rfl⟩
+    exact ⟨((((hv.setNx t t).setPv t t).setGn t t).setGp t t).withHead t, rfl⟩
   have hvh : (WaitRing.view o h).head = h := rfl
   rw [hvh, ite_eq_right h0, ite_eq_right h0]
   have hqne : q ≠ [] := by
@@ -516,14 +472,14 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
       by_cases hbh : b = h
       · subst hbh
         simp only [ite_true, or_true]
-        exact ⟨((hv.spliceMain hbl (hqF _ hbq) ht).spliceLeader hml (hqF _ hbq) ht).withHead t,
+        exact ⟨((hv.spliceMain hbl).spliceLeader hml).withHead t,
           trivial⟩
       · simp only [hbh, ite_false, h0, or_self]
         show Agrees (if prioAt o (tcbWordAt o TCB.waitPrevCode b) = prioAt o t then _ else _)
           (if prioAt o (tcbWordAt o TCB.waitPrevCode b) = prioAt o t then _ else _) ∧ _
         split
-        · exact ⟨hv.spliceMain hbl (hqF _ hbq) ht, by split <;> rfl⟩
-        · exact ⟨(hv.spliceMain hbl (hqF _ hbq) ht).spliceLeader hml (hqF _ hbq) ht,
+        · exact ⟨hv.spliceMain hbl, by split <;> rfl⟩
+        · exact ⟨(hv.spliceMain hbl).spliceLeader hml,
             by split <;> rfl⟩
   | none =>
       simp only [Option.getD_none] at hP
@@ -534,8 +490,8 @@ theorem Agrees.insert {o : ObjectStore} {h : Word} {q : List Word} (hi : Inv (Wa
       show Agrees (if prioAt o (tcbWordAt o TCB.waitPrevCode h) = prioAt o t then _ else _)
         (if prioAt o (tcbWordAt o TCB.waitPrevCode h) = prioAt o t then _ else _) ∧ _
       split
-      · exact ⟨hv.spliceMain hhl (hqF _ hhq) ht, by split <;> rfl⟩
-      · exact ⟨(hv.spliceMain hhl (hqF _ hhq) ht).spliceLeader hml (hqF _ hhq) ht,
+      · exact ⟨hv.spliceMain hhl, by split <;> rfl⟩
+      · exact ⟨(hv.spliceMain hhl).spliceLeader hml,
           by split <;> rfl⟩
 
 /-! ## Remove -/
@@ -600,33 +556,6 @@ links say, so a removal from one queue never writes another queue's word. -/
   let n := tcbWordAt o TCB.waitNextCode t
   if h = 0 then 0 else if t = h then (if n = t then 0 else n) else h
 
-/-- The first waiter after the first waiter's own removal fits: `0` or a
-link read back. -/
-theorem removeHead_self_fits (o : ObjectStore) (h : Word) : Fits (removeHead o h h) := by
-  have hn := tcbWordAt_fits o waitNextCode_lt h
-  unfold removeHead
-  dsimp only
-  split
-  · exact fits_zero
-  · simp only [↓reduceIte]
-    split
-    · exact fits_zero
-    · exact hn
-
-/-- The first waiter after a removal fits when the old one does. -/
-theorem removeHead_fits (o : ObjectStore) {h : Word} (t : Word) (hh : Fits h) :
-    Fits (removeHead o h t) := by
-  have hn := tcbWordAt_fits o waitNextCode_lt t
-  unfold removeHead
-  dsimp only
-  split
-  · exact fits_zero
-  · split
-    · split
-      · exact fits_zero
-      · exact hn
-    · exact hh
-
 theorem live_removeLeaderO {o : ObjectStore} {t y : Word} :
     Live (removeLeaderO o t) y ↔ Live o y := by
   simp only [removeLeaderO, live_setGn, live_setGp]
@@ -675,15 +604,13 @@ theorem Agrees.removeLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {t : Wo
     (ht : Live o t) : Agrees (removeLeaderO o t) (WaitRing.removeLeader s t) := by
   unfold removeLeaderO WaitRing.removeLeader
   rw [ha.gp t ht, ha.gn t ht]
-  exact (ha.setGn _ _ (tcbWordAt_fits o runLeadNextCode_lt t)).setGp _ _
-    (tcbWordAt_fits o runLeadPrevCode_lt t)
+  exact (ha.setGn _ _).setGp _ _
 
 theorem Agrees.removeLink {o : ObjectStore} {s : St} (ha : Agrees o s) {t : Word}
     (ht : Live o t) : Agrees (removeLinkO o t) (WaitRing.removeLink s t) := by
   unfold removeLinkO WaitRing.removeLink
   rw [ha.pv t ht, ha.nx t ht]
-  exact (ha.setNx _ _ (tcbWordAt_fits o waitNextCode_lt t)).setPv _ _
-    (tcbWordAt_fits o waitPrevCode_lt t)
+  exact (ha.setNx _ _).setPv _ _
 
 /-- The model's leader handover, written as one splice and one removal. -/
 theorem removeLeader_spliceLeader_eq (s : St) {t n : Word} (hnt : n ≠ t) :
@@ -703,19 +630,14 @@ theorem removeLeader_spliceLeader_eq (s : St) {t n : Word} (hnt : n ≠ t) :
   funext x; simp only [upd]; split <;> rfl
 
 theorem Agrees.replaceLeader {o : ObjectStore} {s : St} (ha : Agrees o s) {t n : Word}
-    (ht : Live o t) (hnt : n ≠ t) (hnF : Fits n) :
+    (ht : Live o t) (hnt : n ≠ t) :
     Agrees (replaceLeaderO o t n) (WaitRing.removeLeader (WaitRing.spliceLeader s n t) t) := by
   rw [removeLeader_spliceLeader_eq s hnt]
   unfold replaceLeaderO
   dsimp only
   rw [ha.gp t ht, ha.gn t ht]
-  have hmF : Fits (if tcbWordAt o TCB.runLeadPrevCode t = t then n
-      else tcbWordAt o TCB.runLeadNextCode t) := by
-    split
-    · exact hnF
-    · exact tcbWordAt_fits o runLeadNextCode_lt t
-  exact ((((ha.setGn _ _ hnF).setGn _ _ hmF).setGp _ _ hnF).setGp _ _
-    (tcbWordAt_fits o runLeadPrevCode_lt t)).setGp _ _ hnF
+  exact ((((ha.setGn _ _).setGn _ _).setGp _ _).setGp _ _
+   ).setGp _ _
 
 /-- The table's removal agrees with the model's, and so does the queue's word,
 once a thread that waits alone is known to be the first waiter (`hs`), which
@@ -757,7 +679,7 @@ theorem Agrees.remove {o : ObjectStore} {h t : Word} (ht : Live o t) :
           (if tcbWordAt o TCB.waitNextCode t ≠ h ∧
             prioAt o (tcbWordAt o TCB.waitNextCode t) = prioAt o t then _ else _)
         split
-        · exact hv.replaceLeader ht hn (tcbWordAt_fits o waitNextCode_lt t)
+        · exact hv.replaceLeader ht hn
         · exact hv.removeLeader ht
       · exact hv
     have hlf : Live (leaderFixO o h t) t := live_leaderFixO.mpr ht
@@ -1045,7 +967,7 @@ theorem prioAt_lt_maxPrio (o : ObjectStore) (t : Word) : prioAt o t < maxPrio :=
 /-- **Insert, in the table.**  `t` joins behind every waiter of its priority
 or higher and ahead of every lower one; the table then holds that queue. -/
 theorem insert_inv {o : ObjectStore} {h t : Word} {q : List Word} (hi : Inv (view o h) q)
-    (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) (ht : Live o t) (htF : Fits t)
+    (hq : ∀ x ∈ q, Live o x) (ht : Live o t)
     (htq : t ∉ q) :
     ∃ l1 l2, q = l1 ++ l2 ∧ (∀ x ∈ l1, ¬ prioAt o x < prioAt o t) ∧
       (∀ x ∈ l2, prioAt o x < prioAt o t) ∧
@@ -1053,7 +975,7 @@ theorem insert_inv {o : ObjectStore} {h t : Word} {q : List Word} (hi : Inv (vie
         (l1 ++ t :: l2) := by
   obtain ⟨l1, l2, hq', h1, h2, hinv⟩ :=
     insert_spec (view o h) q t hi htq ht.1 (prioAt_lt_maxPrio o t)
-  obtain ⟨ha, hhd⟩ := Agrees.insert hi hq hqF htF
+  obtain ⟨ha, hhd⟩ := Agrees.insert hi hq
   refine ⟨l1, l2, hq', h1, h2, hinv.ofAgrees ha hhd fun x hx => live_insertLinks.mpr ?_⟩
   simp only [List.mem_append, List.mem_cons] at hx
   rcases hx with hx | rfl | hx
@@ -1105,14 +1027,6 @@ without the walk: `t` leads when the queue was empty or when `h` is below `t`'s
 priority, the one case the walk stops at the first waiter. -/
 @[inline] def headAfterInsert (o : ObjectStore) (h t : Word) : Word :=
   if h = 0 ∨ prioAt o h < prioAt o t then t else h
-
-/-- The first waiter after an insertion fits when the old one and the new
-waiter do. -/
-theorem headAfterInsert_fits (o : ObjectStore) {h t : Word} (hh : Fits h) (ht : Fits t) :
-    Fits (headAfterInsert o h t) := by
-  unfold headAfterInsert; split
-  · exact ht
-  · exact hh
 
 theorem insertHead_insertPoint {o : ObjectStore} {h t : Word} {q : List Word}
     (hi : Inv (view o h) q) :
@@ -1354,7 +1268,7 @@ theorem removeLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word
 /-- **An insertion writes only the queue's members and the newcomer**: every
 other nonzero key holds what it held. -/
 theorem insertLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word}
-    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x) (hqF : ∀ x ∈ q, Fits x) (htF : Fits t)
+    (hi : Inv (view o h) q) (hq : ∀ x ∈ q, Live o x)
     {y : Word}
     (hy : y ∉ q) (hyt : y ≠ t) (hy0 : y ≠ 0) :
     (insertLinks o h t (insertPoint o h t))[keyOf y]? = o[keyOf y]? := by
@@ -1362,7 +1276,7 @@ theorem insertLinks_get_of_not_mem {o : ObjectStore} {h t : Word} {q : List Word
   by_cases hlive : ∃ x, o[keyOf y]? = some (.tcb x)
   · have hl : Live o y := ⟨hy0, hlive⟩
     have hl' : Live (insertLinks o h t (insertPoint o h t)) y := live_insertLinks.mpr hl
-    obtain ⟨ha, _⟩ := Agrees.insert hi hq hqF htF
+    obtain ⟨ha, _⟩ := Agrees.insert hi hq
     obtain ⟨f1, f2, f3, f4, _⟩ := insert_footprint hi hy hyt
     exact hL.get_eq_of_links y ((ha.nx y hl').symm.trans f1) ((ha.pv y hl').symm.trans f2)
       ((ha.gn y hl').symm.trans f3) ((ha.gp y hl').symm.trans f4)

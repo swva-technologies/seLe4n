@@ -128,7 +128,7 @@ theorem HeldAt.setGp {o : ObjectStore} {j k v : Word} (hH : HeldAt o j) : HeldAt
   hH.writeTcb fun _ => ⟨rfl, rfl⟩
 
 /-- A link word that fits is stored unchanged, so it keeps its label. -/
-theorem linkIn_narrow {k v : Word} (_hv : Fits v) (h : LinkIn lab k v) :
+theorem linkIn_narrow {k v : Word} (h : LinkIn lab k v) :
     LinkIn lab k v := h
 
 /-- A thread record rewritten in place keeps the labels when its new links do. -/
@@ -153,69 +153,69 @@ theorem LinksLabelled.writeTcb {o : ObjectStore} (h : LinksLabelled lab o) {k : 
   · exact h y x hx
 
 theorem LinksLabelled.setNx {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setNx o k v) :=
+    (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setNx o k v) :=
   h.writeTcb fun hk x hx => by
     by_cases hH : TCB.Holds x
     · rw [TCB.ringHeld_of_holds hH] at hx
       rw [TCB.ringHeld_of_holds (by exact hH)]
-      exact ⟨linkIn_narrow hv (hv' hk), hx.2.1, hx.2.2.1, hx.2.2.2⟩
+      exact ⟨linkIn_narrow (hv' hk), hx.2.1, hx.2.2.1, hx.2.2.2⟩
     · obtain ⟨-, -, h3, h4⟩ := hx
       refine ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
         .inl (TCB.ringHeld_waitPrevCode_of_not hH), h3, h4⟩
 
 theorem LinksLabelled.setPv {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setPv o k v) :=
+    (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setPv o k v) :=
   h.writeTcb fun hk x hx => by
     by_cases hH : TCB.Holds x
     · rw [TCB.ringHeld_of_holds hH] at hx
       rw [TCB.ringHeld_of_holds (by exact hH)]
-      exact ⟨hx.1, linkIn_narrow hv (hv' hk), hx.2.2.1, hx.2.2.2⟩
+      exact ⟨hx.1, linkIn_narrow (hv' hk), hx.2.2.1, hx.2.2.2⟩
     · obtain ⟨-, -, h3, h4⟩ := hx
       refine ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
         .inl (TCB.ringHeld_waitPrevCode_of_not hH), h3, h4⟩
 
 theorem LinksLabelled.setGn {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGn o k v) :=
+    (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGn o k v) :=
   h.writeTcb fun hk x hx => by
     by_cases hH : TCB.Holds x
     · rw [TCB.ringHeld_of_holds hH] at hx
       rw [TCB.ringHeld_of_holds (by exact hH)]
-      exact ⟨hx.1, hx.2.1, linkIn_narrow hv (hv' hk), hx.2.2.2⟩
+      exact ⟨hx.1, hx.2.1, linkIn_narrow (hv' hk), hx.2.2.2⟩
     · obtain ⟨-, -, -, h4⟩ := hx
       refine ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
-        .inl (TCB.ringHeld_waitPrevCode_of_not hH), linkIn_narrow hv (hv' hk), h4⟩
+        .inl (TCB.ringHeld_waitPrevCode_of_not hH), linkIn_narrow (hv' hk), h4⟩
 
 theorem LinksLabelled.setGp {o : ObjectStore} (h : LinksLabelled lab o) {k v : Word}
-    (hv : Fits v) (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGp o k v) :=
+    (hv' : k ≠ 0 → LinkIn lab k v) : LinksLabelled lab (setGp o k v) :=
   h.writeTcb fun hk x hx => by
     by_cases hH : TCB.Holds x
     · rw [TCB.ringHeld_of_holds hH] at hx
       rw [TCB.ringHeld_of_holds (by exact hH)]
-      exact ⟨hx.1, hx.2.1, hx.2.2.1, linkIn_narrow hv (hv' hk)⟩
+      exact ⟨hx.1, hx.2.1, hx.2.2.1, linkIn_narrow (hv' hk)⟩
     · obtain ⟨-, -, h3, -⟩ := hx
       refine ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
-        .inl (TCB.ringHeld_waitPrevCode_of_not hH), h3, linkIn_narrow hv (hv' hk)⟩
+        .inl (TCB.ringHeld_waitPrevCode_of_not hH), h3, linkIn_narrow (hv' hk)⟩
 
 /-- `t` spliced into the waiters before `b`, both of class `c`. -/
 theorem LinksLabelled.spliceMainO {o : ObjectStore} (h : LinksLabelled lab o) {c : α}
-    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) (hbH : HeldAt o b) (htF : Fits t)
-    (hbF : Fits b) : LinksLabelled lab (WaitRing.spliceMainO o t b) := by
+    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) (hbH : HeldAt o b)
+    : LinksLabelled lab (WaitRing.spliceMainO o t b) := by
   unfold WaitRing.spliceMainO
   have hp := (h.read hbH hb).2.1
   have hb' : InClass lab c b := .inr hb
-  exact (((h.setNx htF fun h0 => hp.linkIn ht h0).setNx hbF fun h0 => ht.linkIn hb' h0).setPv
-    htF fun h0 => hb'.linkIn ht h0).setPv (tcbWordAt_fits o waitPrevCode_lt b)
+  exact (((h.setNx fun h0 => hp.linkIn ht h0).setNx fun h0 => ht.linkIn hb' h0).setPv
+    fun h0 => hb'.linkIn ht h0).setPv
     fun h0 => ht.linkIn hp h0
 
 /-- `t` spliced into the run leaders before `b`, both of class `c`. -/
 theorem LinksLabelled.spliceLeaderO {o : ObjectStore} (h : LinksLabelled lab o) {c : α}
-    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) (htF : Fits t) (hbF : Fits b) :
+    {t b : Word} (ht : InClass lab c t) (hb : lab b = c) :
     LinksLabelled lab (WaitRing.spliceLeaderO o t b) := by
   unfold WaitRing.spliceLeaderO
   have hg := (h.readLead hb).2
   have hb' : InClass lab c b := .inr hb
-  exact (((h.setGn htF fun h0 => hg.linkIn ht h0).setGn hbF fun h0 => ht.linkIn hb' h0).setGp
-    htF fun h0 => hb'.linkIn ht h0).setGp (tcbWordAt_fits o runLeadPrevCode_lt b)
+  exact (((h.setGn fun h0 => hg.linkIn ht h0).setGn fun h0 => ht.linkIn hb' h0).setGp
+    fun h0 => hb'.linkIn ht h0).setGp
     fun h0 => ht.linkIn hg h0
 
 /-- **A removal keeps the labels**: every word it writes was read off the
@@ -237,8 +237,8 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
     intro o' h'
     unfold removeLeaderO
     obtain ⟨hn, hg⟩ := h'.readLead hc
-    exact (h'.setGn (tcbWordAt_fits o' runLeadNextCode_lt t) fun h0 => hg.linkIn hn h0).setGp
-      (tcbWordAt_fits o' runLeadPrevCode_lt t) fun h0 => hn.linkIn hg h0
+    exact (h'.setGn fun h0 => hg.linkIn hn h0).setGp
+      fun h0 => hn.linkIn hg h0
   have hLF : LinksLabelled lab (leaderFixO o hd t) := by
     unfold leaderFixO
     obtain ⟨hn, -, -, -⟩ := h.read htH hc
@@ -254,15 +254,9 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
           split
           · exact hn
           · exact hgn
-        have hnF := tcbWordAt_fits o waitNextCode_lt t
-        have hmF : Fits (if tcbWordAt o TCB.runLeadPrevCode t = t then
-            tcbWordAt o TCB.waitNextCode t else tcbWordAt o TCB.runLeadNextCode t) := by
-          split
-          · exact hnF
-          · exact tcbWordAt_fits o runLeadNextCode_lt t
-        exact ((((h.setGn hnF fun h0 => hgp.linkIn hn h0).setGn hmF fun h0 => hn.linkIn hm h0).setGp
-          hnF fun h0 => ht'.linkIn hn h0).setGp (tcbWordAt_fits o runLeadPrevCode_lt t)
-          fun h0 => hn.linkIn hgp h0).setGp hnF fun h0 => hm.linkIn hn h0
+        exact ((((h.setGn fun h0 => hgp.linkIn hn h0).setGn fun h0 => hn.linkIn hm h0).setGp
+          fun h0 => ht'.linkIn hn h0).setGp
+          fun h0 => hn.linkIn hgp h0).setGp fun h0 => hm.linkIn hn h0
       · exact hRL _ h
     · exact h
   have hSO : LinksLabelled lab (spliceOutO o hd t) := by
@@ -271,8 +265,8 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
     · exact h
     · unfold removeLinkO
       obtain ⟨hn, hp, -, -⟩ := hLF.read (htH.leaderFixO hd t) hc
-      exact (hLF.setNx (tcbWordAt_fits _ waitNextCode_lt t) fun h0 => hp.linkIn hn h0).setPv
-        (tcbWordAt_fits _ waitPrevCode_lt t) fun h0 => hn.linkIn hp h0
+      exact (hLF.setNx fun h0 => hp.linkIn hn h0).setPv
+        fun h0 => hn.linkIn hp h0
   unfold WaitRing.removeLinks clearOwnO
   refine hSO.writeTcb fun _ x _ => ?_
   unfold TCB.ringHeld
@@ -282,29 +276,28 @@ theorem LinksLabelled.removeLinks {o : ObjectStore} (h : LinksLabelled lab o) (h
 waiter `t` joins before carry `t`'s label. -/
 theorem LinksLabelled.insertLinks {o : ObjectStore} (h : LinksLabelled lab o) {hd t b : Word}
     (hh : hd ≠ 0 → lab hd = lab t) (hb : hd ≠ 0 → b ≠ 0 → lab b = lab t)
-    (hhH : hd ≠ 0 → HeldAt o hd) (hbH : hd ≠ 0 → b ≠ 0 → HeldAt o b)
-    (htF : Fits t) (hhF : Fits hd) (hbF : Fits b) :
+    (hhH : hd ≠ 0 → HeldAt o hd) (hbH : hd ≠ 0 → b ≠ 0 → HeldAt o b) :
     LinksLabelled lab (WaitRing.insertLinks o hd t b) := by
   have ht : InClass lab (lab t) t := .inr rfl
   have hself : ∀ (_ : t ≠ 0), LinkIn lab t t := fun _ => .inr rfl
   unfold WaitRing.insertLinks
   split
-  · exact (((h.setNx htF hself).setPv htF hself).setGn htF hself).setGp htF hself
+  · exact (((h.setNx hself).setPv hself).setGn hself).setGp hself
   · rename_i hh0
     split
     · rename_i hb0
       have hbl := hb hh0 hb0
       have hbh := hbH hh0 hb0
       split
-      · exact (h.spliceMainO ht hbl hbh htF hbF).spliceLeaderO ht hbl htF hbF
+      · exact (h.spliceMainO ht hbl hbh).spliceLeaderO ht hbl
       · split
-        · exact h.spliceMainO ht hbl hbh htF hbF
-        · exact (h.spliceMainO ht hbl hbh htF hbF).spliceLeaderO ht hbl htF hbF
+        · exact h.spliceMainO ht hbl hbh
+        · exact (h.spliceMainO ht hbl hbh).spliceLeaderO ht hbl
     · have hhl := hh hh0
       have hhh := hhH hh0
       split
-      · exact h.spliceMainO ht hhl hhh htF hhF
-      · exact (h.spliceMainO ht hhl hhh htF hhF).spliceLeaderO ht hhl htF hhF
+      · exact h.spliceMainO ht hhl hhh
+      · exact (h.spliceMainO ht hhl hhh).spliceLeaderO ht hhl
 
 /-- **The walk reaches only leaders of its start's label**: it follows nonzero
 run-leader links alone, each of which names a thread of the label of the one
@@ -346,23 +339,22 @@ theorem linkIn_tcbWordAt_writeTcb_self {o : ObjectStore} {t w : Word} {g : TCB �
     case tcb x => dsimp only [Option.map_some]; rw [hg]; exact hw
     all_goals exact .inl rfl
 
-theorem linkIn_tcbWordAt_setNx_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0) (hv : Fits v)
+theorem linkIn_tcbWordAt_setNx_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0)
     (h : LinkIn lab t v) : LinkIn lab t (tcbWordAt (setNx o t v) TCB.waitNextCode t) :=
   linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitNextWord := v }) ht
-    (fun _ => rfl) (linkIn_narrow hv h)
+    (fun _ => rfl) (linkIn_narrow h)
 
-theorem linkIn_tcbWordAt_setPv_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0) (hv : Fits v)
+theorem linkIn_tcbWordAt_setPv_self {o : ObjectStore} {t v : Word} (ht : t ≠ 0)
     (h : LinkIn lab t v) : LinkIn lab t (tcbWordAt (setPv o t v) TCB.waitPrevCode t) :=
   linkIn_tcbWordAt_writeTcb_self (g := fun x => { x with waitPrevWord := v }) ht
-    (fun _ => rfl) (linkIn_narrow hv h)
+    (fun _ => rfl) (linkIn_narrow h)
 
 /-- **The newcomer's own wait links after an insertion** name threads of its
 label: `t` itself, the waiter it joins before, or that waiter's predecessor.
 The insertion writes both of `t`'s wait links, whatever they held before. -/
 theorem ownLinks_insertLinks {o : ObjectStore} (h : LinksLabelled lab o) {hd t b : Word}
-    (ht0 : t ≠ 0) (htF : Fits t) (hh : hd ≠ 0 → lab hd = lab t) (hb : hd ≠ 0 → b ≠ 0 → lab b = lab t)
-    (hhH : hd ≠ 0 → HeldAt o hd) (hbH : hd ≠ 0 → b ≠ 0 → HeldAt o b)
-    (hhF : Fits hd) (hbF : Fits b) :
+    (ht0 : t ≠ 0) (hh : hd ≠ 0 → lab hd = lab t) (hb : hd ≠ 0 → b ≠ 0 → lab b = lab t)
+    (hhH : hd ≠ 0 → HeldAt o hd) (hbH : hd ≠ 0 → b ≠ 0 → HeldAt o b) :
     LinkIn lab t (tcbWordAt (WaitRing.insertLinks o hd t b) TCB.waitNextCode t) ∧
       LinkIn lab t (tcbWordAt (WaitRing.insertLinks o hd t b) TCB.waitPrevCode t) := by
   have ht : InClass lab (lab t) t := .inr rfl
@@ -390,35 +382,35 @@ theorem ownLinks_insertLinks {o : ObjectStore} (h : LinksLabelled lab o) {hd t b
     intro o' b' e
     simp only [spliceLeaderO, nGn, nGp, pGn, pGp]
     exact e
-  have hS : ∀ b', lab b' = lab t → HeldAt o b' → Fits b' →
+  have hS : ∀ b', lab b' = lab t → HeldAt o b' →
       LinkIn lab t (tcbWordAt (spliceMainO o t b') TCB.waitNextCode t) ∧
         LinkIn lab t (tcbWordAt (spliceMainO o t b') TCB.waitPrevCode t) := by
-    intro b' hbl hbh hbF'
+    intro b' hbl hbh
     have hp := (h.read hbh hbl).2.1
     unfold spliceMainO
     dsimp only
-    refine ⟨?_, linkIn_tcbWordAt_setPv_self ht0 (tcbWordAt_fits o waitPrevCode_lt b')
+    refine ⟨?_, linkIn_tcbWordAt_setPv_self ht0
       (ht.linkIn hp ht0)⟩
     rw [nPv, nPv]
-    exact linkIn_tcbWordAt_setNx_self ht0 hbF' (.inr hbl)
+    exact linkIn_tcbWordAt_setNx_self ht0 (.inr hbl)
   unfold WaitRing.insertLinks
   split
   · simp only [nGn, nGp, pGn, pGp]
-    refine ⟨?_, linkIn_tcbWordAt_setPv_self ht0 htF (.inr rfl)⟩
+    refine ⟨?_, linkIn_tcbWordAt_setPv_self ht0 (.inr rfl)⟩
     rw [nPv]
-    exact linkIn_tcbWordAt_setNx_self ht0 htF (.inr rfl)
+    exact linkIn_tcbWordAt_setNx_self ht0 (.inr rfl)
   · rename_i hh0
     split
     · rename_i hb0
       have hbl := hb hh0 hb0
       have hbh := hbH hh0 hb0
       split
-      · exact hL _ _ (hS _ hbl hbh hbF)
+      · exact hL _ _ (hS _ hbl hbh)
       · split
-        · exact hS _ hbl hbh hbF
-        · exact hL _ _ (hS _ hbl hbh hbF)
+        · exact hS _ hbl hbh
+        · exact hL _ _ (hS _ hbl hbh)
     · split
-      · exact hS _ (hh hh0) (hhH hh0) hhF
-      · exact hL _ _ (hS _ (hh hh0) (hhH hh0) hhF)
+      · exact hS _ (hh hh0) (hhH hh0)
+      · exact hL _ _ (hS _ (hh hh0) (hhH hh0))
 
 end SeLe4n.Kernel.WaitRing

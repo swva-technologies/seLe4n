@@ -1245,8 +1245,7 @@ theorem linkNtfnWaiter_get_queued_of_removed {st : SystemState}
     rw [← tcbNtfnLinkRewrite.runCoreCode r] at this
     omega
   rw [hk]
-  exact WaitRing.insertLinks_get_of_not_mem hI hls
-    (fun x hx => hq.fits x (hsub x hx).1) (hq.fits _ ht) hy hkt hk0
+  exact WaitRing.insertLinks_get_of_not_mem hI hls hy hkt hk0
 
 /-- WS-WQ WQ3.3: what a notification waiter's removal leaves: the
 notification names the ring's first waiter once the waiter has left, and every

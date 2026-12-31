@@ -901,19 +901,6 @@ every body that still reads `poolIndexOf?` runs the closure-free walk
 @[csimp] theorem poolIndexOf?_eq_code : @poolIndexOf? = @poolIndexOfCode := by
   funext pools id; exact poolIndexOf?_eq_word pools id
 
-/-- **A bound on every id a window carved out of `untypedId` draws**: the end
-of the range of the pool that holds the untyped's id, and at least `1`, past
-the sentinel (id 0) a window reads beyond the pool's free ids
-(`windowObjId_lt_windowIdBound`).  It bounds every child id below `2 ^ 32`
-(`windowIdBound_lt_two_pow_32`), the width a ring link stores.  Proofs read it;
-nothing compiled does. -/
-noncomputable def windowIdBound (pools : IdPools) (untypedId : SeLe4n.ObjId) : Nat :=
-  match poolIndexOf? pools untypedId with
-  | none => 1
-  | some k => match pools[k]? with
-    | none => 1
-    | some p => max 1 (p.base + p.size)
-
 /-- **The id object `i` of a window carved out of the untyped `untypedId`
 draws**: entry `i` below the top of the pool whose range holds the untyped's
 id, or `none` when no range holds it or the pool has fewer than `i + 1` free
@@ -1020,25 +1007,6 @@ theorem windowObjId_injective {pools : IdPools} {untypedId : SeLe4n.ObjId}
   drawnObjId?_injective (drawnObjId?_eq_windowObjId hi)
     ((drawnObjId?_eq_windowObjId hj).trans (congrArg some h.symm))
 
-/-- **Every id a window draws is below `windowIdBound`**: a draw is a free id
-of the pool, inside its range (`ObjIdPool.inRange`); past the pool's free ids
-the window reads the sentinel, id 0. -/
-theorem windowObjId_lt_windowIdBound (pools : IdPools) (untypedId : SeLe4n.ObjId)
-    (i : Nat) : (windowObjId pools untypedId i).toNat < windowIdBound pools untypedId := by
-  have h0 : SeLe4n.ObjId.sentinel.toNat = 0 := rfl
-  unfold windowObjId drawnObjId? windowIdBound
-  split
-  · simp only [Option.getD_none, h0]; omega
-  · split
-    · simp only [Option.getD_none, h0]; omega
-    · next p _ =>
-      cases hy : p.peek i with
-      | none => simp only [Option.getD_none, h0]; omega
-      | some y =>
-        have hR := p.inRange y (ObjIdPool.peek_mem hy)
-        simp only [Option.getD_some]
-        omega
-
 -- ============================================================================
 -- The compiled forms: closure-free and `Option`-free
 -- ============================================================================
@@ -1114,17 +1082,6 @@ theorem windowObjIdW_eq (pools : IdPools) (untypedId : SeLe4n.ObjId) (i : UInt64
   by_cases hk : poolIndexWord pools u 0 < pools.toArray.size
   · simp only [ite_eq_left hk, dite_eq_left hk, IdPools.getElem?_eq_getElem pools hk]; rfl
   · simp only [ite_eq_right hk, dite_eq_right hk]
-
-/-- WS-WQ WQ3.2: **every window id bound fits a 32-bit code**: a pool's range
-ends below `2^32` (`ObjIdPool.fits`). -/
-theorem windowIdBound_lt_two_pow_32 (pools : IdPools) (untypedId : SeLe4n.ObjId) :
-    windowIdBound pools untypedId < 2 ^ 32 := by
-  unfold windowIdBound
-  split
-  · decide
-  · split
-    · decide
-    · next p _ => have := p.fits; omega
 
 /-- **`drawObjIds` as compiled.** -/
 @[noinline] def drawObjIdsCode (pools : IdPools) (untypedId : SeLe4n.ObjId) (n : Nat) :

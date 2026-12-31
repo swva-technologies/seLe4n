@@ -281,11 +281,9 @@ structure TCB where
 /-! ### The wait-queue links as words
 
 WS-WQ WQ3.2: each wait-queue link is stored as a 32-bit thread code, so a
-prev/next pair fills one 8-byte slot of the TCB record.  The kernel reads a
-link as the 64-bit word every queue routine works in: the code widened.  A
-code is a thread id, and every thread id is below `maxObjects` (`2^16`), well
-inside 32 bits, so the narrowing write loses nothing for a thread the store
-holds (`TCB.waitWord_roundTrip`). -/
+prev/next pair fills one 8-byte slot of the TCB record.  A code is a thread
+id, and a thread id is itself a 32-bit word, so every queue routine works in
+codes and no link is ever narrowed. -/
 
 /-- The wait-queue predecessor's code, as a word. -/
 @[inline] def TCB.waitPrevCode (t : TCB) : UInt32 := t.waitPrevWord
@@ -304,12 +302,6 @@ ready queue, read while `runCoreCode` names a core. -/
 @[inline] def TCB.runPrevCode (t : TCB) : UInt32 := t.waitPrevCode
 /-- The thread after it in its ready queue (see `TCB.runPrevCode`). -/
 @[inline] def TCB.runNextCode (t : TCB) : UInt32 := t.waitNextCode
-
-/-- A word below `2^32` narrowed to a code and widened back is itself. -/
-theorem TCB.waitWord_roundTrip {v : UInt64} (h : v.toNat < 2 ^ 32) :
-    v.toUInt32.toUInt64 = v := by
-  apply UInt64.toNat_inj.mp
-  simp [Nat.mod_eq_of_lt h]
 
 /-- WS-SX SX74.1: **the restart PC a fault records** — the thread's `FaultIP`
 register, word 35 of its saved context.  seL4 keeps no fault IP beside the

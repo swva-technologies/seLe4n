@@ -143,8 +143,7 @@ theorem waitRing.transfer {st st' : SystemState} {oid : SeLe4n.ObjId}
       tx.ipcState.ringWait? = some oid →
       ∃ ty, st.objects[WaitRing.keyOf x]? = some (.tcb ty) ∧ ty.ipcState.ringWait? = some oid) :
     waitRing st' oid h' q := by
-  refine ⟨?_, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => (hq.2 x).mpr (hBwd x tx hTx hBx)⟩,
-    hq.fits⟩
+  refine ⟨?_, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => (hq.2 x).mpr (hBwd x tx hTx hBx)⟩⟩
   · rw [hH]
     exact hq.1.view_ringFields (fun x hx => hq.live hx) fun x hx ty hy =>
       let ⟨tx, hTx, _, hS⟩ := hFwd x hx ty hy
@@ -780,8 +779,7 @@ theorem waitRingsConsistent_of_ringRemove {st st' : SystemState}
     (fun tid tx hTx hNBx hNQx => ?_) (fun tid tx oid hTx hBx => ?_)
   · by_cases e : oid = nid
     · subst oid; rw [hPostN] at hO2; cases hO2
-      refine ⟨l1 ++ l2, ?_, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => ?_⟩,
-        fun x hx => hq.fits x (hsub x hx)⟩
+      refine ⟨l1 ++ l2, ?_, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => ?_⟩⟩
       · rw [hH]
         refine hI1.view_ringFields (fun x hx => hlive1 x (hsub x hx)) (fun x hx t1 h1 => ?_)
         obtain ⟨ty, hy, hby⟩ := (hq.2 x).mp (hsub x hx)
@@ -869,7 +867,7 @@ theorem waitRingsConsistent_of_ringInsert {st stP st' : SystemState}
     {nid : SeLe4n.ObjId} {obj obj' : KernelObject} {w : SeLe4n.ThreadId} {wt : TCB}
     (hInv : waitRingsConsistent st)
     (hN : st.objects[nid]? = some obj) (hNH : obj.isRingHolder)
-    (hW : st.objects[w.toObjId]? = some (.tcb wt)) (hw0 : w.word ≠ 0) (hwF : WaitRing.Fits w.word)
+    (hW : st.objects[w.toObjId]? = some (.tcb wt)) (hw0 : w.word ≠ 0)
     (hWNB : wt.ipcState.ringWait? = none)
     (hPN : stP.objects[nid]? = some obj') (hPNH : obj'.isRingHolder)
     (hH : obj'.ringHeadCode = WaitRing.headAfterInsert st.objects obj.ringHeadCode w.word)
@@ -924,7 +922,7 @@ theorem waitRingsConsistent_of_ringInsert {st stP st' : SystemState}
     ⟨(hlive x hx).1, tx, hTx⟩
   have hTw' : stP.objects[WaitRing.keyOf w.word]? = some (.tcb tw) := hTw
   have hW' : st.objects[WaitRing.keyOf w.word]? = some (.tcb wt) := hW
-  obtain ⟨l1, l2, hqe, _, _, hI1⟩ := WaitRing.insert_inv hIP hliveP hq.fits ⟨hw0, tw, hTw'⟩ hwF hwq
+  obtain ⟨l1, l2, hqe, _, _, hI1⟩ := WaitRing.insert_inv hIP hliveP ⟨hw0, tw, hTw'⟩ hwq
   -- the park read the new first waiter without the walk
   have hHead : WaitRing.insertHead obj.ringHeadCode w.word
       (WaitRing.insertPoint stP.objects obj.ringHeadCode w.word) = obj'.ringHeadCode := by
@@ -950,7 +948,7 @@ theorem waitRingsConsistent_of_ringInsert {st stP st' : SystemState}
     intro y hy hyw
     by_cases hy0 : y = 0
     · subst hy0; exact WaitRing.insertLinks_get_zero _ _ _ _
-    · exact WaitRing.insertLinks_get_of_not_mem hIP hliveP hq.fits hwF hy hyw hy0
+    · exact WaitRing.insertLinks_get_of_not_mem hIP hliveP hy hyw hy0
   rw [hHead] at hI1
   rw [← hO] at hL hI1 hfoot
   have hNst' : st'.objects[nid]? = some obj' := by
@@ -997,15 +995,7 @@ theorem waitRingsConsistent_of_ringInsert {st stP st' : SystemState}
   · by_cases e : oid = nid
     · subst oid
       rw [hNst'] at hO2; cases hO2
-      refine ⟨l1 ++ w.word :: l2, hI1, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => ?_⟩,
-        fun x hx => ?_⟩
-      rotate_left 2
-      · rw [hqe] at hq
-        simp only [List.mem_append, List.mem_cons] at hx
-        rcases hx with h | h | h
-        · exact hq.fits x (List.mem_append_left _ h)
-        · exact h ▸ hwF
-        · exact hq.fits x (List.mem_append_right _ h)
+      refine ⟨l1 ++ w.word :: l2, hI1, fun x => ⟨fun hx => ?_, fun ⟨tx, hTx, hBx⟩ => ?_⟩⟩
       · by_cases e : x = w.word
         · subst e
           obtain ⟨t1, h1, r⟩ := hL.tcb_fwd hTw'

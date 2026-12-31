@@ -737,11 +737,11 @@ theorem of_fields {x y : TCB} (hI : y.ipcState = x.ipcState)
     (hC : y.runCoreCode = x.runCoreCode := by rfl) :
     TcbNtfnKept x y := fun _ _ h => by
   simp only [notificationEntryLabelsAgree] at h ⊢
-  refine ⟨fun n hn => h.1 n (hI ▸ hn), ⟨?_, ?_, ?_, ?_⟩, h.2.2⟩
-  · rw [TCB.ringHeld_waitNextCode_eq hI hC hN]; exact h.2.1.1
-  · rw [TCB.ringHeld_waitPrevCode_eq hI hC hP]; exact h.2.1.2.1
-  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
-  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
+  refine ⟨fun n hn => h.1 n (hI ▸ hn), ⟨?_, ?_, ?_, ?_⟩⟩
+  · rw [TCB.ringHeld_waitNextCode_eq hI hC hN]; exact h.2.1
+  · rw [TCB.ringHeld_waitPrevCode_eq hI hC hP]; exact h.2.2.1
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.2.2.2
 
 /-- **A write that leaves the thread waiting on no ring**, its run-leader links
 kept: no ring holds its pair then, so its share asks only the run-leader links'
@@ -755,10 +755,10 @@ theorem of_notBlocked {x y : TCB} (hy : y.ipcState.ringWait? = none)
     have e1 := e.1
     rw [hy] at e1; exact absurd e1 (by decide)
   refine ⟨fun n hn => ?_, ⟨.inl (TCB.ringHeld_waitNextCode_of_not hH),
-    .inl (TCB.ringHeld_waitPrevCode_of_not hH), ?_, ?_⟩, h.2.2⟩
+    .inl (TCB.ringHeld_waitPrevCode_of_not hH), ?_, ?_⟩⟩
   · rw [hn] at hy; cases hy
-  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.1.2.2.1
-  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.1.2.2.2
+  · rw [TCB.ringHeld_runLeadNextCode, hLn]; exact h.2.2.2.1
+  · rw [TCB.ringHeld_runLeadPrevCode, hLp]; exact h.2.2.2.2
 
 /-- **An IPC-state write** of a state waiting on no ring, the run-leader links
 kept. -/

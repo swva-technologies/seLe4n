@@ -75,17 +75,17 @@ theorem modifyObject_at {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject 
       exact hf ctx o0 hG (H _ _ hG)
   · exact H x o hO
 
-/-- An update that rewrites an endpoint, if anything, to a first waiter that
-fits a ring link when the stored one does. -/
+/-- An update that rewrites an endpoint, if anything, to an endpoint: no
+notification share reads one. -/
 theorem modifyObject_endpoint {st : SystemState} {k : SeLe4n.ObjId} {f : KernelObject → KernelObject}
     (hInv : st.objects.invExt)
     (hf : ∀ o, st.objects[k]? = some o → f o = o ∨ ∃ ep ep', o = .endpoint ep ∧
-      f o = .endpoint ep' ∧ (WaitRing.Fits ep.waitHeadCode → WaitRing.Fits ep'.waitHeadCode)) :
+      f o = .endpoint ep') :
     NtfnLabelsKept st (st.modifyObject k f) :=
   modifyObject_at hInv fun _ o hO h => by
-    rcases hf o hO with e | ⟨_, _, rfl, e, hF⟩
+    rcases hf o hO with e | ⟨_, _, rfl, e⟩
     · rw [e]; exact h
-    · rw [e]; exact hF h
+    · rw [e]; trivial
 
 /-- **The targeted dequeue**: the rings closed over the thread, then the
 endpoint's word. -/
@@ -103,8 +103,7 @@ theorem removeFromBlockingEndpoint (st : SystemState) (t : SeLe4n.ThreadId) (e :
       fun o' hO => by
         rw [SystemState.rewriteObject_objects_self _ _ _ _ (hL.1 hInv)] at hO
         cases hO
-        exact WaitRing.removeHead_fits _ _
-          (H.fits_epHead ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp ‹_›))
+        trivial
   · exact H
 
 /-- **The donation return** pops a reply stack: a records' frame. -/

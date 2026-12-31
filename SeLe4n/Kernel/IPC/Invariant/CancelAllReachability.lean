@@ -713,12 +713,6 @@ namespace NtfnFrame
 theorem refl (st : SystemState) : NtfnFrame st st :=
   ⟨fun _ _ _ => Iff.rfl, fun _ ty hy => ⟨ty, hy, .refl ty⟩, fun _ tx hx => ⟨tx, hx, .refl tx⟩⟩
 
-/-- A frame stores a thread only at a key that held one, so the codes still fit. -/
-theorem tcbCodesFit {st st' : SystemState} (F : NtfnFrame st st') (h : _root_.SeLe4n.Kernel.tcbCodesFit st) :
-    _root_.SeLe4n.Kernel.tcbCodesFit st' := fun k _ hk => by
-  obtain ⟨ty, hy, -⟩ := F.bwd k _ hk
-  exact h k ty hy
-
 theorem trans {a b c : SystemState} (h₁ : NtfnFrame a b) (h₂ : NtfnFrame b c) : NtfnFrame a c :=
   ⟨fun k o hH => (h₂.holder k o hH).trans (h₁.holder k o hH),
     fun k ty hy => let ⟨tm, hm, r₁⟩ := h₁.fwd k ty hy

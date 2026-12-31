@@ -240,7 +240,7 @@ kernel's level recorded: the ring reads the object table alone. -/
 theorem waitRing_withKernelLevel {st : SystemState} {oid : SeLe4n.ObjId} {h : UInt32}
     {q : List WaitRing.Word} (l : ExceptionLevel) (hR : waitRing st oid h q) :
     waitRing (st.withKernelLevel l) oid h q :=
-  ⟨hR.inv, hR.mem, hR.fits⟩
+  ⟨hR.inv, hR.mem⟩
 
 /-- WS-VZ VZ1.3: the wait rings agree with the kernel's level recorded. -/
 theorem waitRingsConsistent_withKernelLevel {st : SystemState} (l : ExceptionLevel)
