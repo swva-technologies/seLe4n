@@ -342,7 +342,11 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     WS-SX SX74.1 added the TCB register access, `readRegistersOnCore`,
     `writeRegistersOnCore` and `copyRegistersOnCore`, all capability-only,
     their direction label-gated in the checked dispatch
-    (`tcbRegistersLabelGate`) as the context bind's and the pool assign's are.
+    (`tcbRegistersLabelGate`) as the context bind's and the pool assign's are.  The
+    Consumed and YieldTo invocations, which answer a word of the context they
+    name and write it, are gated by its label and the caller's flowing both
+    ways (`objectReadWriteLabelGate`); GetAddress, which only reads its frame,
+    by the frame's label flowing to the caller's (`objectReadLabelGate`).
 
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
