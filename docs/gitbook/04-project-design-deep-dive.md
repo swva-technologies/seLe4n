@@ -50,9 +50,9 @@ Every claimed semantic property has both a theorem (machine-checked) and a runti
 On real ARM64 hardware, syscall arguments arrive in general-purpose registers (x0–x7). The kernel must decode these raw untrusted values into typed kernel identifiers before any authority check can proceed. seLe4n models this boundary explicitly with `RegisterDecode.lean`:
 
 - **Total decode functions** return `Except KernelError` — no partial functions at the syscall boundary.
-- **Round-trip lemmas** prove that encoding then decoding recovers the original value for all three decode components: `decodeCapPtr_roundtrip`, `decodeSyscallId_roundtrip`, `decodeMsgInfo_roundtrip` (bitwise proof via `Nat.testBit` extensionality over seL4 message-info bit-field layout). The composite `decode_components_roundtrip` theorem proves all three round-trips hold simultaneously. The underlying `MessageInfo.encode_decode_roundtrip` proves the bit-field extraction at the type level.
+- **Round-trip lemmas** prove that encoding then decoding recovers the original value for all three decode components: `decodeCapPtr_roundtrip`, `decodeOperationId_roundtrip`, `decodeMsgInfo_roundtrip` (bitwise proof via `Nat.testBit` extensionality over seL4 message-info bit-field layout). The composite `decode_components_roundtrip` theorem proves all three round-trips hold simultaneously. The underlying `MessageInfo.encode_decode_roundtrip` proves the bit-field extraction at the type level.
 - **Determinism theorem** proves decode of identical register states produces identical results.
-- **Error exclusivity** theorems map each error variant to exactly one failure mode (`decodeSyscallId_error_iff`, `decodeMsgInfo_error_iff`).
+- **Error exclusivity** theorems map each error variant to exactly one failure mode (`decodeOperationId_error_iff`, `decodeMsgInfo_error_iff`).
 - **Platform-configurable layout** via `SyscallRegisterLayout` — the ARM64 default maps x0=capPtr, x1=msgInfo, x2–x5=msgRegs, x7=syscallNum.
 
 This closes the gap between machine registers and kernel transitions: nothing happens at the syscall boundary that isn't either proved or explicitly modeled as an error. The module is self-contained (no kernel subsystem imports), ensuring the decode layer cannot accidentally depend on kernel state it's supposed to validate.
@@ -61,7 +61,7 @@ This closes the gap between machine registers and kernel transitions: nothing ha
 
 The syscall boundary uses a two-layer decode architecture that converts raw ARM64 register values into typed kernel arguments:
 
-**Layer 1 — RegisterDecode.lean:** Converts the raw register file (x0–x7) into a flat `SyscallDecodeResult` containing `capAddr : CPtr`, `msgInfo : MessageInfo`, `syscallId : SyscallId`, and `msgRegs : Array RegValue`. This layer handles architecture-specific register layout via `SyscallRegisterLayout` and provides total decode with explicit `Except` errors. Round-trip, determinism, and error-exclusivity theorems are proved at this layer.
+**Layer 1 — RegisterDecode.lean:** Converts the raw register file (x0–x7) into a flat `SyscallDecodeResult` containing `capAddr : CPtr`, `msgInfo : MessageInfo`, `operation : OperationId`, and `msgRegs : Array RegValue`. This layer handles architecture-specific register layout via `SyscallRegisterLayout` and provides total decode with explicit `Except` errors. Round-trip, determinism, and error-exclusivity theorems are proved at this layer.
 
 **Layer 2 — SyscallArgDecode.lean:** Converts the `msgRegs` array within `SyscallDecodeResult` into per-syscall typed argument structures. Per-syscall structures cover the syscall families (ten at WS-K; 27 `*Args` structures today, spanning SchedContext/TCB/notification/audit/receive families):
 
@@ -77,7 +77,7 @@ The syscall boundary uses a two-layer decode architecture that converts raw ARM6
 
 A shared `requireMsgReg` helper provides safe indexing with `invalidMessageInfo` on insufficient registers. All decode functions are pure `Except KernelError T` — no state access, no side effects. Encode functions provide the inverse mapping for round-trip proofs (`decode_layer2_roundtrip_all`).
 
-**Dispatch integration:** `dispatchWithCapChecked` accepts a full `SyscallDecodeResult` and routes through the appropriate layer-2 decode function before delegating to the kernel operation. Every `SyscallId` arm is fully wired — zero `.illegalState` stubs remain.
+**Dispatch integration:** `dispatchWithCapChecked` accepts a full `SyscallDecodeResult` and routes through the appropriate layer-2 decode function before delegating to the kernel operation. Every `OperationId` arm is fully wired — zero `.illegalState` stubs remain.
 
 **No service registry:** as in seL4, the kernel keeps no service registry. Its dependency graph went at `v0.36.145` and the registry itself (the three service syscalls, the endpoint's service record, the interface table and the `serviceRegistry` capability type) in the service-registry removal; naming services is a user-space concern, reached through capabilities.
 
@@ -91,7 +91,7 @@ fetched, used, and then fetched again in the next step.
 
 **Pass-through TCB pattern:** `endpointQueuePopHead` was changed to return the
 pre-dequeue TCB alongside the thread ID and updated state. Callers
-(`endpointReceiveDual`, transport preservation theorems) receive the TCB
+(`endpointReceive`, transport preservation theorems) receive the TCB
 directly, eliminating a redundant `lookupTcb` on the hot path.
 
 **`_fromTcb` variants:** `storeTcbIpcStateAndMessage_fromTcb` and
@@ -111,7 +111,7 @@ Every kernel subsystem is split into two files:
 
 | File | Contains |
 |------|----------|
-| `Operations.lean` | Executable transition functions (`chooseThreadEffectiveOnCore`, `cspaceMint`, `endpointSendDual`) |
+| `Operations.lean` | Executable transition functions (`chooseThreadEffectiveOnCore`, `cspaceMint`, `endpointSend`) |
 | `Invariant.lean` | Preservation theorems and invariant definitions |
 
 Transitions are pure state transformers that never depend on invariant proofs. Invariant proofs are external obligations, not runtime preconditions. This makes the executable model usable for testing and trace generation without proof baggage.
@@ -172,7 +172,7 @@ seL4 uses a binary high/low partition. seLe4n generalizes to a parameterized N-d
 - **Legacy `SecurityLabel`** — two-dimensional product label (confidentiality × integrity) with four fixed security classes, providing backward-compatible Bell-LaPadula/Biba semantics.
 - **Generic `SecurityDomain`** — domain identifier held as a machine word with pluggable `DomainFlowPolicy` supporting arbitrary domain counts and custom flow relations (linear order, flat lattice, or application-specific policies).
 
-The legacy 2D system embeds into the generic N-domain system via `embedLegacyLabel` with a proven flow-preservation theorem. (The WS-G9-era fast-projection cluster — `computeObservableSet`, `projectStateFast`, `projectStateFast_eq` — was removed in W3-D; `projectState` in `Projection.lean` is the single projection path today.)
+The legacy 2D system embeds into the generic N-domain system via `embedSecurityLabel` with a proven flow-preservation theorem. (The WS-G9-era fast-projection cluster — `computeObservableSet`, `projectStateFast`, `projectStateFast_eq` — was removed in W3-D; `projectState` in `Projection.lean` is the single projection path today.)
 
 ## 6. Milestone slicing strategy
 
@@ -268,11 +268,11 @@ WS-J1 addresses this modeling gap in 6 phases (J1-A through J1-F):
    Zero sorry/axiom. Zero behavior change.
 2. **Register decode layer** (WS-J1-B — **completed**, v0.15.5): `RegisterDecode.lean`
    provides total, deterministic functions that convert raw register
-   words into typed kernel references (`CPtr`, `MessageInfo`, `SyscallId`),
+   words into typed kernel references (`CPtr`, `MessageInfo`, `OperationId`),
    with round-trip lemmas, determinism theorem, and error exclusivity proofs.
 3. **Syscall entry point** (WS-J1-C — **completed**, v0.15.6): `syscallEntry` reads
    arguments from the current thread's register context and dispatches through
-   the decode layer to `api*` wrappers via `SyscallGate`/`syscallInvokeTyped`.
+   the decode layer to `api*` wrappers via `SyscallGate`/`operationInvokeTyped`.
 4. **Invariant/NI integration** (WS-J1-D — **completed**, v0.15.8):
    `registerDecodeConsistent` predicate, invariant preservation through
    `syscallEntry`, NI bridge theorems (`syscallDecodeError`, `syscallDispatchHigh`).
@@ -288,7 +288,7 @@ WS-J1 addresses this modeling gap in 6 phases (J1-A through J1-F):
 
 ```
 User space → hardware trap → RegisterDecode.decodeSyscallArgsFromState → syscallEntryChecked
-    → dispatchSyscallChecked → SyscallGate → syscallInvokeTyped → dispatchWithCapChecked
+    → dispatchSyscallChecked → SyscallGate → operationInvokeTyped → dispatchWithCapChecked
     → internal kernel operation
 ```
 
@@ -310,7 +310,7 @@ into per-syscall typed argument structures (e.g., `CSpaceMintArgs`, `VSpaceMapAr
 via a shared `requireMsgReg` bounds-checked helper, with 7 determinism and 7
 error-exclusivity theorems, enabling full dispatch for all 13 syscalls. **Layer 3
 (completed, K-C v0.16.2):** `dispatchWithCap` now accepts `SyscallDecodeResult`
-(not just `SyscallId`), enabling CSpace dispatch arms to decode per-syscall
+(not just `OperationId`), enabling CSpace dispatch arms to decode per-syscall
 arguments from `msgRegs`. All 4 CSpace syscalls (`cspaceMint`, `cspaceCopy`,
 `cspaceMove`, `cspaceDelete`) are fully wired through dispatch with 4 delegation
 theorems proved. **Layer 4 (completed, K-D v0.16.3):** Lifecycle and VSpace

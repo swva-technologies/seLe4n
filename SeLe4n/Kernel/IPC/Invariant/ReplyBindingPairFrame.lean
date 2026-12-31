@@ -1187,7 +1187,7 @@ theorem cancelRecvBusyReply_objects_invExt (ctx : LabelingContext)
 busy-reply cancel, the completion's consumption and its badge frame each keep
 the guard and the context it names, so the context the donation writes is
 `signalDonationContext?` of the entry state, which the receive's footprint locks
-(`lockSetForSyscall_receive_covers_donationContext`). -/
+(`lockSetForOperation_receive_covers_donationContext`). -/
 theorem receiveCompletion_signalDonationContext?_eq {ctx : LabelingContext}
     {tid : SeLe4n.ThreadId} {gate : SyscallGate} {decoded : SyscallDecodeResult}
     {c : Concurrency.CoreId} {st st1 : SystemState} {notifId : SeLe4n.ObjId}

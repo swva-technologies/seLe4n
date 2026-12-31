@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.Lifecycle.Invariant.CancellationNotificationShape
 import SeLe4n.Kernel.IPC.Invariant.QueueSplicePreservation
-import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Scheduler.Operations.Selection

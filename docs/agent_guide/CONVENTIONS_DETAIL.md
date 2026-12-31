@@ -2787,7 +2787,7 @@
   be: what pins the counterpart is a theorem **pair**,
   `endpointReplyCrossCoreDispatch_independent_of_replier` and
   `endpointReplyWithDonation_refuses_delegated_replier`, which together say the
-  two are not interchangeable — the lesson `API.lean`'s `syscallDelegates`
+  two are not interchangeable — the lesson `API.lean`'s `operationDelegates`
   records from its own review round 11, that a *name* establishes a declaration
   exists and not that it says anything about the claim citing it.  The scenarios
   carry the delegated shape and assert the superseded composite **refuses** it,

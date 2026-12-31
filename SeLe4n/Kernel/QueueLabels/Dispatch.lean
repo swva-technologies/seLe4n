@@ -34,7 +34,7 @@ theorem endpointSendCrossCoreDispatchChecked_waitersInvExt {ctx : LabelingContex
     (endpointSendCrossCoreDispatchChecked ctx endpointId sender payload c st).1.objects.invExt := by
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact (QueueLabelsGrowFrame.endpointSendDualWithCapsOnCore hInv hRings hRQ hU).invExt
+  · exact (QueueLabelsGrowFrame.endpointSendWithCapsOnCore hInv hRings hRQ hU).invExt
   · exact hInv
 
 /-- The checked call keeps the store's invariant: a gated growth or nothing. -/
@@ -297,7 +297,7 @@ theorem receiveResolvedArm (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadI
       rw [receiveReturnSchedContext_currentOnCore]; exact hCurC
     have hRingsR := receiveReturnSchedContext_preserves_waitRingsConsistent
       (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC hRingsC
-    have G := QueueLabelsGrowFrame.endpointReceiveDualWithCapsOnCore (endpointId := epId)
+    have G := QueueLabelsGrowFrame.endpointReceiveWithCapsOnCore (endpointId := epId)
       (receiver := tid) (replyId := r) (c := ec) F1.invExt hRingsR hRR
       (fun _ hx => hDR.unqueued hCurR hx)
     rw [hRecv] at G
@@ -342,12 +342,12 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
   cases hC : dispatchCapabilityOnly decoded cap tid executingCore with
   | some k =>
     rw [hC] at h
-    by_cases hB : decoded.syscallId = .tcbBindNotification ∧ ∃ o, cap.target = .object o
+    by_cases hB : decoded.operation = .tcbBindNotification ∧ ∃ o, cap.target = .object o
     · obtain ⟨hSy, o, hT⟩ := hB
       unfold dispatchCapabilityOnlyChecked at h
       simp only [hSy, hT] at h
       exact (QueueLabelsGatedFrame.tcbBindNotificationArmChecked hInv h).stage
-    by_cases hAs : decoded.syscallId = .asidPoolAssign ∧ ∃ pool, cap.target = .asidPool pool
+    by_cases hAs : decoded.operation = .asidPoolAssign ∧ ∃ pool, cap.target = .asidPool pool
     · obtain ⟨hSy, pool, hT⟩ := hAs
       unfold dispatchCapabilityOnlyChecked at h
       simp only [hSy, hT] at h
@@ -355,7 +355,7 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
       unfold dispatchCapabilityOnly at hC
       simp only [hSy, hT, Option.some.injEq] at hC
       rw [← hC]
-    by_cases hP : decoded.syscallId = .tcbSetPriority ∨ decoded.syscallId = .tcbSetMCPriority
+    by_cases hP : decoded.operation = .tcbSetPriority ∨ decoded.operation = .tcbSetMCPriority
     · exact dispatchCapabilityOnly_priority_queueLabelsStage ctx decoded cap tid executingCore k st
         st' hC hP hInv P.rings P.refined P.dequeued (dispatchCapabilityOnlyChecked_ok hC h)
     · exact (dispatchCapabilityOnly_queueLabelsFrame decoded cap tid executingCore k st st' hC
@@ -365,7 +365,7 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -512,7 +512,7 @@ theorem dispatchSyscallChecked_queueLabelsStage (ctx : LabelingContext)
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

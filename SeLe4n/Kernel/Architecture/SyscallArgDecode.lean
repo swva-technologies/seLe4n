@@ -15,7 +15,7 @@ This module implements the second layer of the two-layer syscall argument
 decode architecture:
 
 1. **Layer 1** (`RegisterDecode.lean`): Converts raw register file values into
-   a flat `SyscallDecodeResult` containing `capAddr`, `msgInfo`, `syscallId`,
+   a flat `SyscallDecodeResult` containing `capAddr`, `msgInfo`, `operation`,
    and `msgRegs : Array RegValue`.
 
 2. **Layer 2** (this module): Converts the `msgRegs` array within a
@@ -134,7 +134,7 @@ calls it, and fails the build otherwise.
 
 Every other syscall reads no argument word, or is an IPC or a signal, for
 which seL4 checks no length (`notificationSignal` included). -/
-def truncationMinimum : SyscallId → Nat
+def truncationMinimum : OperationId → Nat
   | .cspaceMove => 4
   | .vspaceMap | .irqControlGet | .auditRead => 3
   | .mintReplyCap | .vspaceUnifyInstruction
@@ -168,7 +168,7 @@ theorem requireMessageLength_of_lt {decoded : SyscallDecodeResult} {n : Nat}
 /-- No invocation reads more than six argument words (seL4's most: the untyped
 retype's and the CNode mint's), so a message of six words or more is never
 truncated. -/
-theorem truncationMinimum_le_six (sid : SyscallId) : truncationMinimum sid ≤ 6 := by
+theorem truncationMinimum_le_six (sid : OperationId) : truncationMinimum sid ≤ 6 := by
   cases sid <;> decide
 
 -- ============================================================================
@@ -863,7 +863,7 @@ theorem decodeCacheFlushArgs_error_iff (d : SyscallDecodeResult)
 private noncomputable def stubDecoded (regs : Array RegValue) : SyscallDecodeResult :=
   { capAddr := CPtr.ofNat 0
     msgInfo := { length := regs.size, extraCaps := 0, label := 0 }
-    syscallId := .send
+    operation := .send
     msgRegs := regs }
 
 /-- A depth up to 64, encoded as its word, reads back. -/

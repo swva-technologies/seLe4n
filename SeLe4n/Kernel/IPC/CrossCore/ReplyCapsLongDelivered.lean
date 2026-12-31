@@ -52,7 +52,7 @@ reads of them. -/
 
 /-- What a routed long reply or reply-receive pins about its length. -/
 theorem routedReplyLong_length (st : SystemState) (replier : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (bw : SeLe4n.Badge) (bd : Bool)
     (hR : (registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .replyLong capAddr mi ∧
         sid = .reply) ∨

@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.KernelRecords.Frame
 import SeLe4n.Kernel.Scheduler.Invariant.ReschedulePendingSchedulingPoints
-import SeLe4n.Kernel.IPC.DualQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry
 
 /-!

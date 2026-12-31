@@ -458,13 +458,13 @@ the hardware externs (SGIs, shootdown rounds, the return-frame mailbox),
 which host binaries must not link.  The `.error` arm is refuted by
 `syscallDispatchFromAbi_total`; it throws rather than fabricating an
 outcome. -/
-private def dispatchViaRef (syscallId : UInt32)
+private def dispatchViaRef (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 ipcBuf : UInt64) :
     IO Kernel.Architecture.SyscallOutcome := do
   let st ← getKernelState
   let ctx ← getKernelLabelingContext
   match SeLe4n.Testing.dispatchFromAbi ctx SeLe4n.Kernel.Concurrency.bootCoreId
-      syscallId x0 x1 x2 x3 x4 x5 ipcBuf 0 0 0 0 st with
+      syscallNum x0 x1 x2 x3 x4 x5 ipcBuf 0 0 0 0 st with
   | Except.ok (outcome, st') =>
       initialiseKernelState st'
       pure outcome
@@ -498,7 +498,7 @@ private def sd031_dispatch_spillsRegs : IO Unit := do
   let st := mkState [(⟨7⟩, .tcb (mkTcb 7 .Ready))] (some tid)
   initialiseKernelState st
   initialiseKernelLabelingContext SeLe4n.Kernel.harnessLabelingContext
-  -- Invoke with a syscallId that's out of the modeled range; the call
+  -- Invoke with a operation that's out of the modeled range; the call
   -- must return an error frame and preserve the spilled registers.
   let _ ← dispatchViaRef 0xFFFFFFFF 0xDEADBEEF 0 0 0 0 0 0
   let st' ← getKernelState
@@ -522,7 +522,7 @@ private def sd032_dispatch_invalidSyscall : IO Unit := do
   let st := mkState [(⟨8⟩, .tcb (mkTcb 8 .Ready))] (some tid)
   initialiseKernelState st
   initialiseKernelLabelingContext SeLe4n.Kernel.harnessLabelingContext
-  -- syscallId 99 is outside the modeled set.
+  -- operation 99 is outside the modeled set.
   let outcome ← dispatchViaRef 99 0 0 0 0 0 0 0
   expect "sd032_unknown_syscall_resumes"
     (outcome == .resumes)
@@ -589,7 +589,7 @@ private def sd036_entryWithoutContext_faults : IO Unit := do
   expect "sd036b_some_is_the_context_itself"
     (match syscallEntryContextOrFaulted (some c) with
       | .ok c' => c' == c && c'.x7 == Syscall.send.word && c'.tpidr == 0x2022 &&
-          c'.syscallId == Syscall.send.number.toUInt32
+          c'.syscallNum == Syscall.send.number.toUInt32
       | .error _ => false)
     "an entry with a context must dispatch on exactly that context"
   expect "sd036d_el1_frame_is_the_faulted_tag"
@@ -974,7 +974,7 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,                 -- primary TCB cap at slot 0
       msgInfo := { length := 0, extraCaps := 1, label := 0 },
-      syscallId := .tcbBindNotification,
+      operation := .tcbBindNotification,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   -- Positive: TCB cap (slot 0) + notification cap (slot 1) → bind succeeds, target bound.
   let rOk := dispatchSyscallAsCurrent decoded caller bootCoreId (mkSt [(SeLe4n.Slot.ofNat 0, tcbCap), (SeLe4n.Slot.ofNat 1, ntfnCap)])
@@ -1052,7 +1052,7 @@ private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := 0, extraCaps := 1, label := 0 },
-      syscallId := .tcbBindNotification,
+      operation := .tcbBindNotification,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   let core1 : SeLe4n.Kernel.Concurrency.CoreId := ⟨1, by decide⟩
   let isIllegalState (r : Except KernelError (Unit × SystemState)) : Bool :=
@@ -1121,7 +1121,7 @@ private def sd054_idleTargetCapabilityUnresolvable : IO Unit := do
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := 0, extraCaps := 0, label := 0 },
-      syscallId := .tcbSuspend,
+      operation := .tcbSuspend,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   expect "sd054_tcbSuspend_on_idle_target_refused"
     (match dispatchSyscallAsCurrent decoded caller bootCoreId st with
@@ -1145,7 +1145,7 @@ private def sd054_idleTargetCapabilityUnresolvable : IO Unit := do
   let bindDecoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 2,
       msgInfo := { length := 0, extraCaps := 1, label := 0 },
-      syscallId := .schedContextBind,
+      operation := .schedContextBind,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   let bindSt (tcbCPtr : Nat) : SystemState :=
     withSenderCapAddrs st caller #[SeLe4n.CPtr.ofNat tcbCPtr]
@@ -1584,7 +1584,7 @@ The reply-objects plan's #2.d acceptance chain (`reply_cap_end_to_end_carve_mint
 `tests/ModelIntegritySuite.lean`) provisions a reply capability by calling
 `untypedRetypeObject`, `mintReplyCap` and `linkCallerReply` *directly*.  It
 therefore exercises the operations and never the gate in front of them: the
-rights requirement (`syscallRequiredRight .mintReplyCap = .grant`), the CSpace
+rights requirement (`operationRequiredRight .mintReplyCap = .grant`), the CSpace
 resolution of the primary capability, the `.object`-target check on it, and the
 two-register ABI the arm decodes are all invisible to that test, so a regression
 in any of them leaves it green.  That is the finding: an "end-to-end" claim over
@@ -1603,7 +1603,7 @@ The five properties, none of them reachable without crossing the gate:
    capability the mint commits; with `.read`/`.write` alone it is
    `.illegalAuthority` — the reply-cap authority regression the finding names.
 2. **The minted capability is the reply ABI's, carrying `.write`.**  Every
-   reply gate (`syscallRequiredRight .reply`, `resolveRecvReplyId`,
+   reply gate (`operationRequiredRight .reply`, `resolveRecvReplyId`,
    `resolveReplyRecvReply`) builds its gate at `.write`, so a mint that dropped
    it would hand back a handle no reply path accepts.  Checked as a
    *resolution*, not as a field read: the minted slot is put through
@@ -1625,7 +1625,7 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
   let rid      : SeLe4n.ReplyId := SeLe4n.ReplyId.ofObjId replyObj
   let ntfnObj  : SeLe4n.ObjId := ⟨61⟩
   -- The primary capability names the CNode the arm reads and writes.  `.grant`
-  -- is what `syscallRequiredRight .mintReplyCap` demands.
+  -- is what `operationRequiredRight .mintReplyCap` demands.
   let cnodeCapGrant : Capability :=
     (Capability.of (.object cnId) (AccessRightSet.ofList [.read, .write, .grant]))
   let cnodeCapNoGrant : Capability :=
@@ -1651,7 +1651,7 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
   let decoded (srcSlot dstSlot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := 2, extraCaps := 0, label := 0 },
-      syscallId := .mintReplyCap,
+      operation := .mintReplyCap,
       msgRegs := #[SeLe4n.RegValue.ofNat srcSlot, SeLe4n.RegValue.ofNat dstSlot],
       inlineCount := 2, overflowCount := 0 }
   let dst : SeLe4n.Kernel.CSpaceAddr := { cnode := cnId, slot := SeLe4n.Slot.ofNat 2 }
@@ -1664,7 +1664,7 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
     "the mint destination must be empty before the dispatch"
   -- The right the gate demands is `.grant`, stated rather than assumed.
   expect "sd058_required_right_is_grant"
-    (decide (SeLe4n.Kernel.syscallRequiredRight .mintReplyCap = AccessRight.grant))
+    (decide (SeLe4n.Kernel.operationRequiredRight .mintReplyCap = AccessRight.grant))
     "the mint arm must require grant authority on the primary capability"
   -- 1. Authorized: the mint commits and the destination holds the reply ABI's cap.
   match dispatchSyscallAsCurrent (decoded 1 2) caller bootCoreId (mkSt cnodeCapGrant) with
@@ -1688,7 +1688,7 @@ private def sd058_mintReplyCapThroughTheSyscallGate : IO Unit := do
       -- A rights regression in the mint shows up here and nowhere in a field read.
       let replyGate : SyscallGate :=
         { callerId := caller, cspaceRootCap := some (cnodeCapOf cnId 0 60), capAddr := SeLe4n.CPtr.ofNat 2,
-          requiredRight := SeLe4n.Kernel.syscallRequiredRight .reply }
+          requiredRight := SeLe4n.Kernel.operationRequiredRight .reply }
       expect "sd058_minted_cap_passes_the_reply_gate"
         (match SeLe4n.Kernel.syscallLookupCap replyGate stMinted with
          | .ok (cap, _) => decide (cap.target = .replyCap rid)
@@ -1809,12 +1809,12 @@ private def sd059_cspaceRevokeThroughTheSyscallGate : IO Unit := do
   let decoded (slot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := 1, extraCaps := 0, label := 0 },
-      syscallId := .cspaceRevoke,
+      operation := .cspaceRevoke,
       msgRegs := #[SeLe4n.RegValue.ofNat slot],
       inlineCount := 1, overflowCount := 0 }
   -- The right the gate demands, stated rather than assumed.
   expect "sd059_required_right_is_write"
-    (decide (SeLe4n.Kernel.syscallRequiredRight .cspaceRevoke = AccessRight.write))
+    (decide (SeLe4n.Kernel.operationRequiredRight .cspaceRevoke = AccessRight.write))
     "the revoke arm must require write authority on the invoked CNode"
   -- Build the cross-CNode derivation with the live mint, so the fixture is a
   -- state the kernel reaches rather than one written by hand.
@@ -1934,7 +1934,7 @@ private def schedContextBind_notification_capability : IO Unit := do
   let decodedAt (scSlot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat scSlot,
       msgInfo := { length := 0, extraCaps := 1, label := 0 },
-      syscallId := .schedContextBind,
+      operation := .schedContextBind,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   let bindSt (s : SystemState) (cptr : Nat) : SystemState :=
     withSenderCapAddrs s caller #[SeLe4n.CPtr.ofNat cptr]
@@ -1993,7 +1993,7 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := 0, extraCaps := 0, label := 0 },
-      syscallId := .schedContextUnbind,
+      operation := .schedContextUnbind,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   let unlinked (st' : SystemState) : Bool :=
     (st'.getSchedContext? scId).any (fun sc => decide (sc.notification = none)) &&
@@ -2231,7 +2231,7 @@ private def sd060_schedContextBind_requires_tcb_capability : IO Unit := do
   let decoded : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,                 -- the SchedContext cap at slot 0
       msgInfo := { length := 0, extraCaps := 1, label := 0 },
-      syscallId := .schedContextBind,
+      operation := .schedContextBind,
       msgRegs := #[], inlineCount := 0, overflowCount := 0 }
   let bindSt (tcbCPtr : Nat) : SystemState :=
     withSenderCapAddrs st caller #[SeLe4n.CPtr.ofNat tcbCPtr]
@@ -2349,7 +2349,7 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
   let decodedWith (capAddr : Nat) (xc : Nat) (extraRefills : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat capAddr,
       msgInfo := { length := 5, extraCaps := xc, label := 0 },
-      syscallId := .schedContextConfigure,
+      operation := .schedContextConfigure,
       msgRegs := #[SeLe4n.RegValue.ofNat 100, SeLe4n.RegValue.ofNat 1000,
         SeLe4n.RegValue.ofNat extraRefills, SeLe4n.RegValue.ofNat 0xB4D6E,
         SeLe4n.RegValue.ofNat 1],
@@ -2440,7 +2440,7 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
   let decodedRaw (len budget : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 1,
       msgInfo := { length := len, extraCaps := 1, label := 0 },
-      syscallId := .schedContextConfigure,
+      operation := .schedContextConfigure,
       msgRegs := #[SeLe4n.RegValue.ofNat budget, SeLe4n.RegValue.ofNat 1000,
         SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 0],
       inlineCount := 4, overflowCount := len - 4 }
@@ -2476,16 +2476,16 @@ private def sd063_schedContextConfigure_requires_sched_control : IO Unit := do
   -- invocation is the one the capability's type and the label select, so each
   -- operation the capability at address 3 takes is issued on it.
   let mut issued : Nat := 0
-  for sid in SyscallId.all do
-    if syscallReceivesOnCap sid || sid == .yield then continue
+  for sid in OperationId.all do
+    if operationReceivesOnCap sid || sid == .yield then continue
     let short : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 3,
         msgInfo := { length := 0, extraCaps := 1, label := 0 },
-        syscallId := sid, msgRegs := #[], inlineCount := 0, overflowCount := 0 }
+        operation := sid, msgRegs := #[], inlineCount := 0, overflowCount := 0 }
     let staged := withDecodedRegisters
       (withCurrentOnCore (cfgSt (0xFFFF_FFFF_FFFF_FFF0)) bootCoreId caller) caller short
     let selected := match staged.getTcb? caller with
-      | some tcb => SyscallId.ofNat? (SeLe4n.Model.selectedOperationCode staged tcb
+      | some tcb => OperationId.ofNat? (SeLe4n.Model.selectedOperationCode staged tcb
           SeLe4n.arm64DefaultLayout tcb.registerContext)
       | none => none
     if selected != some sid then continue
@@ -2562,7 +2562,7 @@ private def sd061_every_kind_is_carved : IO Unit := do
   let carve (utSlot typeWord dstSlot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat utSlot,
       msgInfo := { length := 6, extraCaps := 1, label := 0 },
-      syscallId := .untypedRetype,
+      operation := .untypedRetype,
       msgRegs := #[SeLe4n.RegValue.ofNat (typeWord % 256), SeLe4n.RegValue.ofNat (typeWord / 256),
                    SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 0,
                    SeLe4n.RegValue.ofNat dstSlot, SeLe4n.RegValue.ofNat 1],
@@ -2621,8 +2621,8 @@ private def sd061_every_kind_is_carved : IO Unit := do
   -- SetSpace installs the fault endpoint; 11 to 13 since the service registry
   -- left the kernel).
   expect "sd061_retired_number_decodes_to_none"
-    (SyscallId.retiredNumbers.all (fun n => SyscallId.ofNat? n == none) &&
-      SyscallId.retiredNumbers == [8, 11, 12, 13, 34, 37])
+    (OperationId.retiredNumbers.all (fun n => OperationId.ofNat? n == none) &&
+      OperationId.retiredNumbers == [8, 11, 12, 13, 34, 37])
     "syscall numbers 8, 11, 12, 13, 34 and 37 must stay reserved"
 
 /-- SD-062 (WS-ZA ZA5.4 part 14; WS-SX SX44): **the carve's answer does not
@@ -2657,7 +2657,7 @@ private def carveAnswerIgnoresUntypedRights : IO Unit := do
   let carve (utSlot : Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat utSlot,
       msgInfo := { length := 6, extraCaps := 1, label := 0 },
-      syscallId := .untypedRetype,
+      operation := .untypedRetype,
       msgRegs := #[SeLe4n.RegValue.ofNat 2, SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 0,
                    SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 4, SeLe4n.RegValue.ofNat 1],
       inlineCount := 4, overflowCount := 2 }
@@ -2682,9 +2682,9 @@ private def carveAnswerIgnoresUntypedRights : IO Unit := do
     (named == [none, some .objectStoreCapacityExceeded])
     s!"without .retype the fresh range must commit and the exhausted one be refused otherwise: {repr named}"
 
-/-- SD-051: faithful seL4-MCS receive linkage, folded into `endpointReceiveDual`
+/-- SD-051: faithful seL4-MCS receive linkage, folded into `endpointReceive`
     itself (#7.2; formerly the separate `linkReceivedCaller` `.receive`-arm step).
-    After `endpointReceiveDual` rendezvouses a `Call` (moving the caller to
+    After `endpointReceive` rendezvouses a `Call` (moving the caller to
     `.blockedOnReply`), the transition links that caller to the server-supplied reply
     object so the server's later `.reply` resolves authority through `reply.caller`. A
     `Call` rendezvous carrying NO reply object, or a `Call` through a cap granting
@@ -2696,7 +2696,7 @@ private def sd051_receiveLinkCaller : IO Unit := do
   let caller : SeLe4n.ThreadId := ⟨2⟩
   let epId   : SeLe4n.ObjId := ⟨10⟩
   let rid    : SeLe4n.ReplyId := ⟨707⟩
-  -- #7.2 fold: the receive linkage is now part of `endpointReceiveDual` itself, so
+  -- #7.2 fold: the receive linkage is now part of `endpointReceive` itself, so
   -- these assertions exercise the real transition (caller enqueued via a `Call`),
   -- not an isolated dispatch helper.
   let stReady : SystemState :=
@@ -3157,14 +3157,14 @@ private def argumentCapRefusalsCarryTheirNumbers : IO Unit := do
     { callerId := caller,
       cspaceRootCap := (st.getTcb? caller).bind (fun t => t.cspaceRootCap),
       capAddr := SeLe4n.CPtr.ofNat 0, requiredRight := some .read }
-  let decoded (sid : SyscallId) (ws : List Nat) : SyscallDecodeResult :=
+  let decoded (sid : OperationId) (ws : List Nat) : SyscallDecodeResult :=
     { capAddr := SeLe4n.CPtr.ofNat 0,
       msgInfo := { length := ws.length, extraCaps := 0, label := 0 },
-      syscallId := sid, msgRegs := (ws.map SeLe4n.RegValue.ofNat).toArray,
+      operation := sid, msgRegs := (ws.map SeLe4n.RegValue.ofNat).toArray,
       inlineCount := ws.length, overflowCount := 0 }
   -- A receive or reply-receive naming its reply capability in the reply
   -- register (x6, seL4-MCS `replyRegister`) with an empty message.
-  let received (sid : SyscallId) (w : Nat) : SyscallDecodeResult :=
+  let received (sid : OperationId) (w : Nat) : SyscallDecodeResult :=
     { decoded sid [] with canReply := true, replyCPtr := SeLe4n.CPtr.ofNat w }
   let capNum {α : Type} (r : Except KernelError α) : Option UInt64 :=
     match r with

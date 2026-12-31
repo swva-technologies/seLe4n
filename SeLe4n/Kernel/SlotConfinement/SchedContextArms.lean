@@ -376,9 +376,9 @@ theorem endpointReplyRecvOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
         have hRetConf := receiveReturnSchedContext_confinedToCores true st1a receiver
         have hInv1r : (receiveReturnSchedContext true st1a receiver).objects.invExt :=
           receiveReturnSchedContext_objects_invExt true st1a receiver hInv1a
-        have hRecv := endpointReceiveDualWithCapsOnCore_confinedToCores endpointId receiver
+        have hRecv := endpointReceiveWithCapsOnCore_confinedToCores endpointId receiver
           (some replyId) executingCore (receiveReturnSchedContext true st1a receiver) hInv1r
-        cases hRcv : endpointReceiveDualWithCapsOnCore endpointId receiver (some replyId)
+        cases hRcv : endpointReceiveWithCapsOnCore endpointId receiver (some replyId)
             executingCore (receiveReturnSchedContext true st1a receiver) with
         | mk st2 res2 =>
           rw [hRcv] at hRecv hStep

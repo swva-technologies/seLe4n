@@ -34,16 +34,16 @@ open SeLe4n.Kernel.Architecture.RegisterDecode (clampedFrameDecode
   truncationMinimum_of_routedOverflowOne)
 
 /-- **How many extra capabilities a routed frame's syscall `sid` looks up**
-(`syscallExtraCapCount`): bits 7..8 of its message-info word, read as the word
+(`operationExtraCapCount`): bits 7..8 of its message-info word, read as the word
 so the entry builds no message info; none on a receive-phase syscall. -/
-@[inline] def routedExtraCapCount (sid : SyscallId) (rf : SeLe4n.RegisterFile) : Nat :=
-  syscallExtraCapCount sid
+@[inline] def routedExtraCapCount (sid : OperationId) (rf : SeLe4n.RegisterFile) : Nat :=
+  operationExtraCapCount sid
     ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3).toNat
 
 /-- `routedExtraCapCount` read through `wordToNatSmall`: two bits never build a
 big number. -/
-@[inline] def routedExtraCapCountImpl (sid : SyscallId) (rf : SeLe4n.RegisterFile) : Nat :=
-  syscallExtraCapCount sid
+@[inline] def routedExtraCapCountImpl (sid : OperationId) (rf : SeLe4n.RegisterFile) : Nat :=
+  operationExtraCapCount sid
     (wordToNatSmall ((SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.msgInfoReg >>> 7) &&& 3))
 
 @[csimp] theorem routedExtraCapCount_eq_impl : @routedExtraCapCount = @routedExtraCapCountImpl := by
@@ -71,11 +71,11 @@ syscall and a message-info refusal answer as the decode does. -/
 
 /-- A routed frame's count is that of any decode of its frame. -/
 theorem routedExtraCapCount_of_msgInfo {st : SystemState} {tid : SeLe4n.ThreadId}
-    {rf : SeLe4n.RegisterFile} {sid : SyscallId} {n : Nat}
+    {rf : SeLe4n.RegisterFile} {sid : OperationId} {n : Nat}
     (h : ∃ decoded, SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout rf) st tid
       SeLe4n.arm64DefaultLayout rf 32 = .ok decoded ∧ decoded.msgInfo.extraCaps = n) :
-    routedExtraCapCount sid rf = syscallExtraCapCount sid n := by
+    routedExtraCapCount sid rf = operationExtraCapCount sid n := by
   obtain ⟨decoded, hDec, rfl⟩ := h
   obtain ⟨mi, hM, hX, -⟩ := decodeSyscallArgsFromState_msgInfo hDec
   rw [← SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfoWord_readReg] at hM
@@ -84,13 +84,13 @@ theorem routedExtraCapCount_of_msgInfo {st : SystemState} {tid : SeLe4n.ThreadId
 
 /-- A routed frame's count is its decode's. -/
 theorem routedExtraCapCount_eq {st : SystemState} {tid : SeLe4n.ThreadId}
-    {rf : SeLe4n.RegisterFile} {decoded : SyscallDecodeResult} {sid : SyscallId}
+    {rf : SeLe4n.RegisterFile} {decoded : SyscallDecodeResult} {sid : OperationId}
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout rf) st tid
       SeLe4n.arm64DefaultLayout rf 32 = .ok decoded)
-    (hSid : decoded.syscallId = sid) :
+    (hSid : decoded.operation = sid) :
     routedExtraCapCount sid rf =
-      syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps := by
+      operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps := by
   obtain ⟨mi, hM, hX, -⟩ := decodeSyscallArgsFromState_msgInfo hDec
   rw [← SeLe4n.Kernel.Architecture.RegisterDecode.decodeMsgInfoWord_readReg] at hM
   rw [hSid, hX, decodeMsgInfoWord_extraCaps hM]
@@ -101,14 +101,14 @@ routed frame does: the arm reads the count off the route's message info, the
 entry's specification off the register word. -/
 theorem routedExtraCapCount_of_route {rf : SeLe4n.RegisterFile}
     {r : SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall} {capAddr : SeLe4n.CPtr}
-    {msgInfo : MessageInfo} (sid : SyscallId)
+    {msgInfo : MessageInfo} (sid : OperationId)
     (h : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall opCode
       SeLe4n.arm64DefaultLayout rf 32 = r)
     (hr : r = .send capAddr msgInfo ∨ r = .call capAddr msgInfo ∨ r = .reply capAddr msgInfo ∨
       r = .replyRecv capAddr msgInfo ∨ r = .sendLong capAddr msgInfo ∨
       r = .callLong capAddr msgInfo ∨ r = .replyLong capAddr msgInfo ∨
       r = .replyRecvLong capAddr msgInfo ∨ ∃ sid, r = .transferring sid capAddr msgInfo) :
-    syscallExtraCapCount sid msgInfo.extraCaps = routedExtraCapCount sid rf := by
+    operationExtraCapCount sid msgInfo.extraCaps = routedExtraCapCount sid rf := by
   unfold routedExtraCapCount
   rw [decodeMsgInfoWord_extraCaps
     (SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall_msgInfo_decode _ _ _ h hr)]
@@ -122,8 +122,8 @@ theorem blockedSenderRoute_of_thread {st : SystemState} {tid : SeLe4n.ThreadId}
     {rf : SeLe4n.RegisterFile} {r : SeLe4n.Kernel.Architecture.RegisterDecode.RegisterRoutedSyscall}
     (h : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout rf) SeLe4n.arm64DefaultLayout rf 32 = r)
-    (hc : threadOperationCode st tid SeLe4n.arm64DefaultLayout rf = SyscallId.send.toNat ∨
-      threadOperationCode st tid SeLe4n.arm64DefaultLayout rf = SyscallId.call.toNat) :
+    (hc : threadOperationCode st tid SeLe4n.arm64DefaultLayout rf = OperationId.send.toNat ∨
+      threadOperationCode st tid SeLe4n.arm64DefaultLayout rf = OperationId.call.toNat) :
     SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
       (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf) SeLe4n.arm64DefaultLayout rf 32 = r := by
   rw [blockedSenderCode_of_threadOperationCode hc]; exact h
@@ -159,7 +159,7 @@ theorem blockedSenderRoute_of_call {st : SystemState} {tid : SeLe4n.ThreadId}
 /-- A thread's routed capability-carrying send or call is its frame's
 blocked-sender route (`registerRoutedSyscall_code_of_transferring`). -/
 theorem blockedSenderRoute_of_transferring {st : SystemState} {tid : SeLe4n.ThreadId}
-    {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : SeLe4n.CPtr} {msgInfo : MessageInfo}
+    {rf : SeLe4n.RegisterFile} {sid : OperationId} {capAddr : SeLe4n.CPtr} {msgInfo : MessageInfo}
     (h : SeLe4n.Kernel.Architecture.RegisterDecode.registerRoutedSyscall
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout rf) SeLe4n.arm64DefaultLayout rf 32 =
         .transferring sid capAddr msgInfo)
@@ -358,12 +358,12 @@ noncomputable def replyRecvEntryReport (ctx : LabelingContext) (tid : SeLe4n.Thr
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout rf) st tid
       SeLe4n.arm64DefaultLayout rf 32 with
   | .ok decoded =>
-    if decoded.syscallId = .replyRecv then
+    if decoded.operation = .replyRecv then
       replyRecvRoutedReport ctx decoded tid executingCore
         (operandReport decoded.capAddr tid executingCore
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps)
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps)
           (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-            decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv))) st
+            decoded.replyCPtr executingCore (operationRequiredRight .replyRecv))) st
     else st
   | .error _ => st
 
@@ -389,7 +389,7 @@ noncomputable def cancelReceiveBusyReply (ctx : LabelingContext) (executingCore 
               SeLe4n.arm64DefaultLayout tcb.registerContext 32 with
       | .receive capAddr canReply replyAddr =>
         operandReport capAddr tid executingCore (routedExtraCapCount .receive tcb.registerContext)
-          (receiveOperandReport ctx tid canReply replyAddr (syscallRequiredRight .receive)) st
+          (receiveOperandReport ctx tid canReply replyAddr (operationRequiredRight .receive)) st
       | .replyRecv _ _ | .replyRecvLong _ _ =>
         replyRecvEntryReport ctx tid tcb.registerContext executingCore st
       | _ => st
@@ -406,17 +406,17 @@ private theorem receiveEntryReport_cases (ctx : LabelingContext)
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext)
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .receive capAddr canReply replyAddr) :
     operandReport capAddr tid executingCore (routedExtraCapCount .receive tcb.registerContext)
-        (receiveOperandReport ctx tid canReply replyAddr (syscallRequiredRight .receive))
+        (receiveOperandReport ctx tid canReply replyAddr (operationRequiredRight .receive))
         st = st ∨
       ∃ (decoded : SyscallDecodeResult) (k : UInt64),
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
           (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
           SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
-        decoded.syscallId = .receive ∧
+        decoded.operation = .receive ∧
         (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
           recvBusyReplyHolderCode ctx tid gate decoded st = k ∧ k ≠ 0) ∧
         operandReport capAddr tid executingCore (routedExtraCapCount .receive tcb.registerContext)
-          (receiveOperandReport ctx tid canReply replyAddr (syscallRequiredRight .receive))
+          (receiveOperandReport ctx tid canReply replyAddr (operationRequiredRight .receive))
           st = cancelReplyHolder st ⟨k⟩ := by
   obtain ⟨decoded, hDec, hRecv, -, -, hLen, hReplyAddr⟩ :=
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedReceive
@@ -430,11 +430,11 @@ private theorem receiveEntryReport_cases (ctx : LabelingContext)
     exact hK
   -- the arm's report, through the operand and the receive's checks
   have hArm : ∀ cap? : Option Capability,
-      receiveOperandReport ctx tid canReply replyAddr (syscallRequiredRight .receive)
+      receiveOperandReport ctx tid canReply replyAddr (operationRequiredRight .receive)
           cap? st = st ∨
         ∃ k, (receiveArmHolderCode ctx tid canReply replyAddr st = k ∧ k ≠ 0) ∧
           receiveOperandReport ctx tid canReply replyAddr
-            (syscallRequiredRight .receive) cap? st = cancelReplyHolder st ⟨k⟩ := by
+            (operationRequiredRight .receive) cap? st = cancelReplyHolder st ⟨k⟩ := by
     intro cap?
     unfold receiveOperandReport
     split
@@ -486,8 +486,8 @@ def ReplyRecvAnsweringReported (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (badge : Option SeLe4n.Badge) (grant : Bool),
     cap? = some cap ∧
     SeLe4n.Kernel.capTargetsReservedKernelObject cap = false ∧
-    syscallTargetAccepted .replyRecv st cap = true ∧
-    cap.admitsRight (syscallRequiredRight .replyRecv) = true ∧
+    operationTargetAccepted .replyRecv st cap = true ∧
+    cap.admitsRight (operationRequiredRight .replyRecv) = true ∧
     cap.target = .object epId ∧
     endpointFlowGate ctx epId (ctx.endpointLabelOf epId) (ctx.threadLabelOf tid) = true ∧
     callerExtraCapsFault? st tid decoded.msgInfo.extraCaps = none ∧
@@ -531,16 +531,16 @@ named by the receive's busy-reply code through any gate on the caller's CSpace
 root. -/
 theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (decoded : SyscallDecodeResult) (xc : Nat)
-    (st : SystemState) (hRR : decoded.syscallId = .replyRecv) :
+    (st : SystemState) (hRR : decoded.operation = .replyRecv) :
     operandReport decoded.capAddr tid executingCore xc
         (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-          decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv)) st = st ∨
+          decoded.replyCPtr executingCore (operationRequiredRight .replyRecv)) st = st ∨
       (∃ k : UInt64, replyRecvSkipsReply decoded tid st = true ∧
         (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
           recvBusyReplyHolderCode ctx tid gate decoded st = k ∧ k ≠ 0) ∧
         operandReport decoded.capAddr tid executingCore xc
           (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-            decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv)) st =
+            decoded.replyCPtr executingCore (operationRequiredRight .replyRecv)) st =
           cancelReplyHolder st ⟨k⟩) ∨
       (st.scheduler.currentOnCore executingCore = some tid ∧
         ∃ (tcb : TCB) (ref : CSpaceAddr), st.getObject? tid.toObjId = some (.tcb tcb) ∧
@@ -548,7 +548,7 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
           ReplyRecvAnsweringReported ctx tid executingCore decoded (SystemState.lookupSlotCap st ref)
             st (operandReport decoded.capAddr tid executingCore xc
               (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-                decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv)) st)) := by
+                decoded.replyCPtr executingCore (operationRequiredRight .replyRecv)) st)) := by
   have hRecvCase : ∀ cap : Capability,
       replyRecvSkipsReply decoded tid st = true →
       receiveArmReport ctx tid true decoded.replyCPtr cap st = st ∨
@@ -615,16 +615,16 @@ theorem replyRecvDecodedReport_cases (ctx : LabelingContext) (tid : SeLe4n.Threa
         · rfl
   have hArm : ∀ cap? : Option Capability,
       replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-          decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv) cap? st = st ∨
+          decoded.replyCPtr executingCore (operationRequiredRight .replyRecv) cap? st = st ∨
         (∃ k : UInt64, replyRecvSkipsReply decoded tid st = true ∧
           (∀ gate : SyscallGate, gate.cspaceRootCap = callerCspaceRoot st tid →
             recvBusyReplyHolderCode ctx tid gate decoded st = k ∧ k ≠ 0) ∧
           replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-            decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv) cap? st =
+            decoded.replyCPtr executingCore (operationRequiredRight .replyRecv) cap? st =
             cancelReplyHolder st ⟨k⟩) ∨
         ReplyRecvAnsweringReported ctx tid executingCore decoded cap? st
           (replyRecvOperandReport ctx tid decoded.msgInfo decoded.msgRegs
-            decoded.replyCPtr executingCore (syscallRequiredRight .replyRecv) cap? st) := by
+            decoded.replyCPtr executingCore (operationRequiredRight .replyRecv) cap? st) := by
     intro cap?
     unfold replyRecvOperandReport replyRecvArmReport
     split
@@ -743,7 +743,7 @@ def ReplyRecvAfterReplyEntry (ctx : LabelingContext) (executingCore : Concurrenc
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
-    decoded.syscallId = .replyRecv ∧
+    decoded.operation = .replyRecv ∧
     replyRecvRefusedOnEntry? ctx decoded tid st =
       some (gate, rid, prevCaller, replyBadge, replyGrant) ∧
     s = replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid prevCaller
@@ -765,7 +765,7 @@ def ReplyRecvAnsweringEntry (ctx : LabelingContext) (executingCore : Concurrency
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
-    decoded.syscallId = .replyRecv ∧
+    decoded.operation = .replyRecv ∧
     lookupSlot tcb decoded.capAddr st = .ok ref ∧
     ReplyRecvAnsweringReported ctx tid executingCore decoded (SystemState.lookupSlotCap st ref) st s
 
@@ -915,7 +915,7 @@ theorem cancelReceiveBusyReply_cases_holder (ctx : LabelingContext)
   · exact Or.inl h
   · let gate : SyscallGate :=
       { callerId := tid, cspaceRootCap := callerCspaceRoot st tid, capAddr := decoded.capAddr,
-        requiredRight := syscallRequiredRight .receive }
+        requiredRight := operationRequiredRight .receive }
     have hC := hK gate rfl
     exact Or.inr (Or.inl ⟨tid, ⟨k⟩, hCur, busyReplyHolder?_ne (recvBusyReplyHolderCode_holder hC.1 hC.2), h⟩)
   · exact Or.inr (Or.inr h)
@@ -938,7 +938,7 @@ reports the state handed in where the reply leg refused
 nothing-received outcome (`replyRecvNothingReceived`) on the state the receive
 was handed, whether the receive or its post-receive donation refused: the
 receive refuses on the state it was handed
-(`endpointReceiveDualWithCapsOnCore_error_state`) and a refused donation
+(`endpointReceiveWithCapsOnCore_error_state`) and a refused donation
 reports that state too, committing no part of the receive.  A refused pop is
 impossible there (`replyRecvPopDonation_ok_of_admits`). -/
 theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.FaultReplyOutcome}
@@ -990,10 +990,10 @@ theorem endpointReplyRecvAnsweringBodyR_stopped {answer : Option Architecture.Fa
   generalize receiveReturnSchedContext true
     (replyRecvAnswerCaller answer (receiveTransferCapsDone req none target popped).2 prevCaller
       (receiveTransferCapsDone req none target popped).1.capInfo) tid = X at h ⊢
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h
+  generalize hV : endpointReceiveWithCapsOnCore epId tid (some rid) core X = V at h
   obtain ⟨st2, r2⟩ := V
   cases r2 with
-  | error e2 => cases h; rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+  | error e2 => cases h; rw [endpointReceiveWithCapsOnCore_error_state hV]
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at h
@@ -1075,10 +1075,10 @@ theorem endpointReplyRecvAnsweringBodyThenR_stopped {answer : Option Architectur
   refine Or.inr ⟨epId, rfl, ?_⟩
   generalize receiveReturnSchedContext true
     (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) tid = X at h ⊢
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h
+  generalize hV : endpointReceiveWithCapsOnCore epId tid (some rid) core X = V at h
   obtain ⟨st2, r2⟩ := V
   cases r2 with
-  | error e2 => cases h; rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+  | error e2 => cases h; rw [endpointReceiveWithCapsOnCore_error_state hV]
   | ok v =>
   obtain ⟨next, summary, sgi'⟩ := v
   dsimp only at h
@@ -1389,11 +1389,11 @@ theorem endpointReplyRecvAnsweringBodyThenR_stoppedState_induct
   have hInvX := receiveReturnSchedContext_objects_invExt true _ tid hInvA
   have h5 := hTrans _ _ _ hInv h4 (hRrsc _ tid hInvA)
   generalize receiveReturnSchedContext true stA tid = X at h5 hInvX ⊢
-  generalize hV : endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V
+  generalize hV : endpointReceiveWithCapsOnCore epId tid (some rid) core X = V
   obtain ⟨st2, r2⟩ := V
   cases r2 with
   | error e2 =>
-    rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+    rw [endpointReceiveWithCapsOnCore_error_state hV]
     exact hTrans _ _ _ hInv h5 (hNR _ _ hInvX)
   | ok v =>
   obtain ⟨next, summary', sgi'⟩ := v
@@ -1862,7 +1862,7 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
               Bool.false_eq_true, ↓reduceIte]
           | ok w =>
             have hD := dispatchOverflowOneCheckedR_eq ctx
-              { capAddr, msgInfo, syscallId := sid,
+              { capAddr, msgInfo, operation := sid,
                 msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext) ++
                   #[(⟨w⟩ : RegValue)],
                 inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 1 ,
@@ -2006,9 +2006,9 @@ theorem syscallEntryCheckedR_eq_of_not_invocation (ctx : LabelingContext)
             rw [routedExtraCapCount_of_msgInfo (n := msgInfo.extraCaps)
               ⟨_, hShortDec (by rw [hSz]; exact hShort), rfl⟩]
             rw [show dispatchTransferringCheckedR ctx sid capAddr tcb.registerContext msgInfo.length
-                tid executingCore (syscallExtraCapCount sid msgInfo.extraCaps) st = _ from
+                tid executingCore (operationExtraCapCount sid msgInfo.extraCaps) st = _ from
               dispatchTransferringCheckedR_eq ctx
-                { capAddr, msgInfo, syscallId := sid,
+                { capAddr, msgInfo, operation := sid,
                   msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext),
                   inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 0 ,
                   canReply := Syscall.wordCanReply (readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -2116,7 +2116,7 @@ to, but that an untyped retype's reset may stop at a preemption point
 (`dispatchOverflowedCheckedR_agrees`). -/
 theorem syscallEntryCheckedR_agrees_of_overflowed (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState) (tid : SeLe4n.ThreadId) (tcb : TCB)
-    (sid : SyscallId) (capAddr : SeLe4n.CPtr) (len : Nat)
+    (sid : OperationId) (capAddr : SeLe4n.CPtr) (len : Nat)
     (hCtx : ¬ isInsecureDefaultContext ctx = true)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hObj : st.getObject? tid.toObjId = some (.tcb tcb))
@@ -2200,8 +2200,8 @@ theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Con
         st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr hInvRegs
     subst hCap hSid
     have hE : syscallEntryCheckedR ctx executingCore st =
-        dispatchInvocationCheckedR ctx decoded.syscallId decoded.capAddr tcb.registerContext tid
-          executingCore (routedExtraCapCount decoded.syscallId tcb.registerContext) st := by
+        dispatchInvocationCheckedR ctx decoded.operation decoded.capAddr tcb.registerContext tid
+          executingCore (routedExtraCapCount decoded.operation tcb.registerContext) st := by
       simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hInvRegs, Bool.false_eq_true, ↓reduceIte]
     have hK : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout executingCore 32 st =
         dispatchSyscallChecked ctx decoded tid executingCore st := by
@@ -2222,8 +2222,8 @@ theorem syscallEntryCheckedR_agrees (ctx : LabelingContext) (executingCore : Con
 
 /-- Whether a receive refuses the capability in a resolved slot at its type or
 its right (`receiveGateRefuses`), on the slot's words
-(`syscallTargetAcceptedW`). -/
-@[inline] def receiveSlotRefused (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+(`operationTargetAcceptedW`). -/
+@[inline] def receiveSlotRefused (sid : OperationId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (c : Option Capability) : Bool :=
   match c with
   | some cap => receiveGateRefuses sid tid st cap
@@ -2232,15 +2232,15 @@ its right (`receiveGateRefuses`), on the slot's words
 /-- Whether a resolved slot's capability is refused as seL4's `handleRecv`
 refuses it, its lookup's failure rather than the arm's: `false`, with nothing
 read, on every syscall that does not receive on its capability. -/
-@[inline] def receiveRefusedAt (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+@[inline] def receiveRefusedAt (sid : OperationId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (c : Option Capability) : Bool :=
-  syscallReceivesOnCap sid && receiveSlotRefused sid tid st c
+  operationReceivesOnCap sid && receiveSlotRefused sid tid st c
 
-theorem receiveRefusedAt_some (sid : SyscallId) (tid : SeLe4n.ThreadId) (st : SystemState)
+theorem receiveRefusedAt_some (sid : OperationId) (tid : SeLe4n.ThreadId) (st : SystemState)
     (cap : Capability) :
     receiveRefusedAt sid tid st (some cap) = receiveGateRefuses sid tid st cap := by
   unfold receiveRefusedAt receiveSlotRefused receiveGateRefuses
-  cases syscallReceivesOnCap sid <;> rfl
+  cases operationReceivesOnCap sid <;> rfl
 
 /-- The arm's result on a resolved slot.  Where the slot holds no capability
 user space may hold (`noCap`: an empty slot, or a capability naming a reserved
@@ -2326,7 +2326,7 @@ arm's result on a capability the operand resolved to is handed to `kArm`
 (`dispatchOperandCheckedK_spec`).  The entry delivers a lookup failure as a
 capability fault from the words it already has, the address and the error, so
 each lookup runs once. -/
-@[inline] noncomputable def dispatchOperandCheckedK {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchOperandCheckedK {β : Type} (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -2351,7 +2351,7 @@ each lookup runs once. -/
             -- (seL4 `handleRecv`), any other syscall's `InvalidCapability`
             -- error (seL4 `decodeInvocation` on the null capability)
             if slotHeldNone c then
-              if syscallReceivesOnCap sid then onLookup capAddr (.invalidCapability 0) st
+              if operationReceivesOnCap sid then onLookup capAddr (.invalidCapability 0) st
               else kArm (.error (.invalidCapability 0, st))
             else
               -- a receive's capability of the wrong type or without its right
@@ -2365,10 +2365,10 @@ each lookup runs once. -/
 /-- **What `dispatchOperandCheckedK` hands on.**  Either the refusal before the
 resolution, as `dispatchOperandCheckedR` returns it; or, the caller's TCB and
 CSpace root found, the arm's result, every refusal of which differs from any
-error the lookup raises; or the lookup's failure (`syscallOperandLookup`), at
+error the lookup raises; or the lookup's failure (`operationOperandLookup`), at
 the address that failed, its error the one `dispatchOperandCheckedR` refuses
 with. -/
-theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+theorem dispatchOperandCheckedK_spec {β : Type} (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (arm : Option Capability → RefusalCarrying Unit) (st : SystemState)
     (kPre kArm : Except (KernelError × SystemState) (Unit × SystemState) → β)
@@ -2381,12 +2381,12 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
         ((dispatchOperandCheckedK sid capAddr tid executingCore xc arm st kPre kArm onLookup =
             kArm (dispatchOperandCheckedR capAddr tid executingCore xc arm st) ∧
           ∀ ke s, dispatchOperandCheckedR capAddr tid executingCore xc arm st = .error (ke, s) →
-            ∀ a e, syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
+            ∀ a e, operationOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
               .error (a, e) → e ≠ ke) ∨
          ∃ a e s, dispatchOperandCheckedK sid capAddr tid executingCore xc arm st kPre kArm
             onLookup = onLookup a e s ∧
           dispatchOperandCheckedR capAddr tid executingCore xc arm st = .error (e, s) ∧
-          syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
+          operationOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             .error (a, e)) := by
   unfold dispatchOperandCheckedK dispatchOperandCheckedR
   by_cases hc : (!(st.scheduler.currentOnCore executingCore).isEqSome tid) = true
@@ -2408,7 +2408,7 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
   | error f =>
     simp only [KernelError.lookupRefused_word]
     exact .inr ⟨_, _, st, rfl, rfl, by
-      simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes]⟩
+      simp only [operationOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes]⟩
   | ok ref =>
     obtain ⟨cn, sl⟩ := ref
     dsimp only
@@ -2422,11 +2422,11 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
       refine .inr ⟨cptr, _, st, rfl, rfl, ?_⟩
       cases hC : SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
       | none =>
-        simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes, hC,
+        simp only [operationOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes, hC,
           hXf, hF]
       | some cap =>
         by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true <;>
-          simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes, hC,
+          simp only [operationOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes, hC,
             hXf, hF, hIdle, ↓reduceIte, Bool.false_eq_true]
     | ok refs =>
       have hF : extraCapsLookupFault? st tcb xc = none := by
@@ -2434,20 +2434,20 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
       simp only [hF]
       by_cases hN : capHeldNone (SystemState.lookupSlotCap st { cnode := cn, slot := sl }) = true
       · rw [ite_eq_left (by simpa only [slotHeldNone] using hN), ite_eq_left hN]
-        have hLk : syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
-            if syscallReceivesOnCap sid then .error (capAddr, .invalidCapability 0) else .ok () := by
+        have hLk : operationOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
+            if operationReceivesOnCap sid then .error (capAddr, .invalidCapability 0) else .ok () := by
           revert hN
           cases hC : SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
           | none =>
             intro _
-            simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes,
+            simp only [operationOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes,
               hC, hXf, hF]
           | some cap =>
             intro hN
             simp only [capHeldNone] at hN
-            simp only [syscallOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes,
+            simp only [operationOperandLookup, syscallResolveCap, SyscallGate.lookupSlot_mk, hRes,
               hC, hN, ↓reduceIte, hXf, hF]
-        by_cases hRecv : syscallReceivesOnCap sid = true
+        by_cases hRecv : operationReceivesOnCap sid = true
         · rw [ite_eq_left hRecv]
           exact .inr ⟨capAddr, .invalidCapability 0, st, rfl, rfl, by rw [hLk, ite_eq_left hRecv]⟩
         · rw [ite_eq_right hRecv]
@@ -2471,19 +2471,19 @@ theorem dispatchOperandCheckedK_spec {β : Type} (sid : SyscallId) (capAddr : Se
               noCapRefusal true kArm (onLookup capAddr) (arm (some cap) st)
             else noCapRefusal false kArm (onLookup capAddr) (arm (some cap) st)) =
             noCapRefusal noCap kArm (onLookup capAddr) (arm (some cap) st) ∧
-          (noCap = true → syscallOperandLookup sid
+          (noCap = true → operationOperandLookup sid
             ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st = .error (capAddr, .invalidCapability 0)) ∧
-          (∀ a e, syscallOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
+          (∀ a e, operationOperandLookup sid ⟨tid, tcb.cspaceRootCap, capAddr, rr⟩ xc st =
             .error (a, e) → noCap = true ∧ a = capAddr ∧ e = (.invalidCapability 0)) := by
         rw [receiveRefusedAt_some]
         by_cases hG : receiveGateRefuses sid tid st cap = true
         · refine ⟨true, by simp [hG], fun _ => ?_, fun a e h => ?_⟩
-          · simp only [syscallOperandLookup, hResolve, hXf, hF, hG, ↓reduceIte]
-          · simp only [syscallOperandLookup, hResolve, hXf, hF, hG, ↓reduceIte,
+          · simp only [operationOperandLookup, hResolve, hXf, hF, hG, ↓reduceIte]
+          · simp only [operationOperandLookup, hResolve, hXf, hF, hG, ↓reduceIte,
               Except.error.injEq, Prod.mk.injEq] at h
             exact ⟨rfl, h.1.symm, h.2.symm⟩
         · refine ⟨false, by simp [hG], (fun h => nomatch h), fun a e h => ?_⟩
-          simp only [syscallOperandLookup, hResolve, hXf, hF, hG] at h
+          simp only [operationOperandLookup, hResolve, hXf, hF, hG] at h
           cases h
       rw [hK]
       unfold noCapRefusal
@@ -2506,7 +2506,7 @@ set_option compiler.extract_closed false in
 service register's or the CNode copy's, with its fifth word `w`, and the CNode
 mint's refusal short of its sixth; no other syscall is routed here
 (`routedOverflowOne`, `dispatchOverflowOneCheckedR_eq_operand`). -/
-@[inline] def overflowOneOperandArmR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] def overflowOneOperandArmR (ctx : LabelingContext) (sid : OperationId)
     (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId) (xc : Nat) :
     Option Capability → RefusalCarrying Unit :=
   match sid with
@@ -2515,7 +2515,7 @@ mint's refusal short of its sixth; no other syscall is routed here
   | .untypedRetype => shortArgsOperandArmR .untypedRetype
   | _ => configureOperandArmR regs w tid xc
 
-theorem dispatchOverflowOneCheckedR_eq_operand (ctx : LabelingContext) (sid : SyscallId)
+theorem dispatchOverflowOneCheckedR_eq_operand (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat)
     (h : Architecture.RegisterDecode.routedOverflowOne sid = true) :
@@ -2556,12 +2556,12 @@ noncomputable def replyRecvAfterReplyOutcome {β : Type} (tid : SeLe4n.ThreadId)
       match receiveReplyFaults { gate with cspaceRootCap := callerCspaceRoot s tid } decoded s ke with
       | some (replyAddr, lf) => kLook replyAddr (.failedLookup false lf) s
       | none => kRes (.error (ke, s))
-    match syscallOperandLookup decoded.syscallId gate
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st with
+    match operationOperandLookup decoded.operation gate
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st with
     | .ok _ => replyFault
     | .error _ =>
-      match syscallOperandLookup decoded.syscallId gate
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) s with
+      match operationOperandLookup decoded.operation gate
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) s with
       | .error (a, e) => if e = ke then kLook a e s else replyFault
       | .ok _ => replyFault
 
@@ -2612,7 +2612,7 @@ refuses, and `result` is `syscallEntryCheckedR`'s result handed on as
 def ReplyRecvAfterReplyOutcome {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
   ∃ (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (gate : SyscallGate)
     (q : SeLe4n.ReplyId × SeLe4n.ThreadId × Option SeLe4n.Badge × Bool),
     st.scheduler.currentOnCore executingCore = some tid ∧
@@ -2620,7 +2620,7 @@ def ReplyRecvAfterReplyOutcome {β : Type} (ctx : LabelingContext)
     SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded ∧
-    decoded.syscallId = .replyRecv ∧
+    decoded.operation = .replyRecv ∧
     replyRecvRefusedOnEntry? ctx decoded tid st = some (gate, q) ∧
     result = replyRecvAfterReplyOutcome tid (replyRecvDecodeNorm decoded) gate st kRes
       (kLook .replyRecv) (syscallEntryCheckedR ctx executingCore st)
@@ -2643,7 +2643,7 @@ generated for this form. -/
 noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
   if isInsecureDefaultContext ctx then kGen (.error (.policyDenied, st))
   else
   match st.scheduler.currentOnCore executingCore with
@@ -2657,11 +2657,11 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
       | .signal capAddr =>
         dispatchOperandCheckedK .notificationSignal capAddr tid executingCore (routedExtraCapCount .notificationSignal tcb.registerContext)
           (signalOperandArmThenTaintR ctx tid executingCore
-            (syscallRequiredRight .notificationSignal)) st kGen kRes
+            (operationRequiredRight .notificationSignal)) st kGen kRes
           (kLook .notificationSignal)
       | .wait capAddr =>
         dispatchOperandCheckedK .notificationWait capAddr tid executingCore (routedExtraCapCount .notificationWait tcb.registerContext)
-          (waitOperandArmThenTaintR ctx tid executingCore (syscallRequiredRight .notificationWait))
+          (waitOperandArmThenTaintR ctx tid executingCore (operationRequiredRight .notificationWait))
           st kGen kRes (kLook .notificationWait)
       | .yield =>
         kGen (match yieldOnCoreR st executingCore with
@@ -2670,22 +2670,22 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
       | .send capAddr msgInfo =>
         dispatchOperandCheckedK .send capAddr tid executingCore (routedExtraCapCount .send tcb.registerContext)
           (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-            msgInfo.length tid executingCore (syscallRequiredRight .send)) st kGen kRes
+            msgInfo.length tid executingCore (operationRequiredRight .send)) st kGen kRes
           (kLook .send)
       | .call capAddr msgInfo =>
         dispatchOperandCheckedK .call capAddr tid executingCore (routedExtraCapCount .call tcb.registerContext)
           (callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-            msgInfo.length tid executingCore (syscallRequiredRight .call)) st kGen kRes
+            msgInfo.length tid executingCore (operationRequiredRight .call)) st kGen kRes
           (kLook .call)
       | .reply capAddr msgInfo =>
         dispatchOperandCheckedK .reply capAddr tid executingCore (routedExtraCapCount .reply tcb.registerContext)
           (replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
             msgInfo.length msgInfo.extraCaps msgInfo.label tid executingCore
-            (syscallRequiredRight .reply)) st kGen kRes (kLook .reply)
+            (operationRequiredRight .reply)) st kGen kRes (kLook .reply)
       | .receive capAddr canReply replyAddr =>
         dispatchOperandCheckedK .receive capAddr tid executingCore (routedExtraCapCount .receive tcb.registerContext)
           (receiveOperandArmThenTaintR ctx tid canReply replyAddr executingCore
-            (syscallRequiredRight .receive)) st kGen
+            (operationRequiredRight .receive)) st kGen
           (replyLookupRefusal canReply tid replyAddr kRes
             (fun lf s => kLook .receive replyAddr (.failedLookup false lf) s))
           (kLook .receive)
@@ -2699,7 +2699,7 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
         (dispatchOperandCheckedK .replyRecv capAddr tid executingCore (routedExtraCapCount .replyRecv tcb.registerContext)
           (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
             msgInfo.length msgInfo.extraCaps msgInfo.label tid executingCore
-            (syscallRequiredRight .replyRecv)) st kGen
+            (operationRequiredRight .replyRecv)) st kGen
           (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext) kRes
             (fun lf s => kLook .replyRecv (replyRecvReplyAddr tcb.registerContext)
               (.failedLookup false lf) s))
@@ -2723,29 +2723,29 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
           SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
               (fun _ => dispatchOperandCheckedK .send capAddr tid executingCore (routedExtraCapCount .send tcb.registerContext)
                 (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext 4 tid
-                  executingCore (syscallRequiredRight .send)) st kGen kRes (kLook .send))
+                  executingCore (operationRequiredRight .send)) st kGen kRes (kLook .send))
               (fun _ => dispatchOperandCheckedK .send capAddr tid executingCore (routedExtraCapCount .send tcb.registerContext)
                     (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-                      msgInfo.length tid executingCore (syscallRequiredRight .send))
+                      msgInfo.length tid executingCore (operationRequiredRight .send))
                     st kGen kRes (kLook .send))
       | .callLong capAddr msgInfo =>
           SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
               (fun _ => dispatchOperandCheckedK .call capAddr tid executingCore (routedExtraCapCount .call tcb.registerContext)
                 (callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext 4 tid
-                  executingCore (syscallRequiredRight .call)) st kGen kRes (kLook .call))
+                  executingCore (operationRequiredRight .call)) st kGen kRes (kLook .call))
               (fun _ => dispatchOperandCheckedK .call capAddr tid executingCore (routedExtraCapCount .call tcb.registerContext)
                     (callLongOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-                      msgInfo.length tid executingCore (syscallRequiredRight .call))
+                      msgInfo.length tid executingCore (operationRequiredRight .call))
                     st kGen kRes (kLook .call))
       | .replyLong capAddr msgInfo =>
           SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
               (fun _ => dispatchOperandCheckedK .reply capAddr tid executingCore (routedExtraCapCount .reply tcb.registerContext)
                 (replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext 4
-                  msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .reply))
+                  msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .reply))
                 st kGen kRes (kLook .reply))
               (fun _ => dispatchOperandCheckedK .reply capAddr tid executingCore (routedExtraCapCount .reply tcb.registerContext)
                     (replyLongOperandArmThenTaintR ctx tcb.registerContext msgInfo.length
-                      msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .reply))
+                      msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .reply))
                     st kGen kRes (kLook .reply))
       | .replyRecvLong capAddr msgInfo =>
           SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
@@ -2757,7 +2757,7 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
                 tid executingCore st kRes (kLook .replyRecv)
                 (dispatchOperandCheckedK .replyRecv capAddr tid executingCore (routedExtraCapCount .replyRecv tcb.registerContext)
                 (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext 4
-                  msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .replyRecv))
+                  msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .replyRecv))
                 st kGen
                 (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext) kRes
                   (fun lf s => kLook .replyRecv (replyRecvReplyAddr tcb.registerContext)
@@ -2771,7 +2771,7 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
                 (dispatchOperandCheckedK .replyRecv capAddr tid executingCore (routedExtraCapCount .replyRecv tcb.registerContext)
                     (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext msgInfo.length
                       msgInfo.extraCaps msgInfo.label tid executingCore
-                      (syscallRequiredRight .replyRecv))
+                      (operationRequiredRight .replyRecv))
                     st kGen
                     (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext) kRes
                       (fun lf s => kLook .replyRecv (replyRecvReplyAddr tcb.registerContext)
@@ -2781,16 +2781,16 @@ noncomputable def syscallEntryCheckedKBy {β : Type} (ctx : LabelingContext)
         if msgInfo.length ≤ 4 then
           dispatchOperandCheckedK sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext)
             (transferringOperandArmThenTaintR ctx sid tcb.registerContext msgInfo.length tid
-              executingCore (syscallRequiredRight sid))
+              executingCore (operationRequiredRight sid))
             st kGen kRes (kLook sid)
         else
           SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
               (fun _ => dispatchOperandCheckedK sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext)
                 (transferringOperandArmThenTaintR ctx sid tcb.registerContext 4 tid
-                  executingCore (syscallRequiredRight sid)) st kGen kRes (kLook sid))
+                  executingCore (operationRequiredRight sid)) st kGen kRes (kLook sid))
               (fun _ => dispatchOperandCheckedK sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext)
                     (transferringOperandArmThenTaintR ctx sid tcb.registerContext
-                      msgInfo.length tid executingCore (syscallRequiredRight sid))
+                      msgInfo.length tid executingCore (operationRequiredRight sid))
                     st kGen kRes (kLook sid))
       | .audited sid capAddr =>
         dispatchOperandCheckedK sid capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext)
@@ -2849,7 +2849,7 @@ other field (`SystemState.popEntryReport_eq`). -/
 noncomputable def syscallEntryCheckedK {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) : β :=
   syscallEntryCheckedKBy ctx executingCore st (fun r => kGen (reportCleared r))
     (fun r => kRes (reportCleared r)) (fun sid a e s => kLook sid a e s.popEntryReport)
 
@@ -2891,7 +2891,7 @@ resolution's failure, refused alike; or a receive's reply capability's failed
 lookup (`receiveReplyFaults`), raised at the reply capability's address. -/
 def EntryOperandOutcome {β : Type} (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (st : SystemState) (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
   ∃ tid tcb decoded,
     st.scheduler.currentOnCore executingCore = some tid ∧
     st.getObject? tid.toObjId = some (.tcb tcb) ∧
@@ -2901,40 +2901,40 @@ def EntryOperandOutcome {β : Type} (ctx : LabelingContext) (executingCore : Con
     replyRecvLooksUpAfterReply ctx decoded tid st = false ∧
     ((result = kRes (syscallEntryCheckedR ctx executingCore st) ∧
       ∀ ke s, syscallEntryCheckedR ctx executingCore st = .error (ke, s) → (∀ a e,
-        syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-          syscallRequiredRight decoded.syscallId⟩
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
+        operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+          operationRequiredRight decoded.operation⟩
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st =
             .error (a, e) → e ≠ ke) ∧
         receiveReplyFaults ⟨tid, callerCspaceRoot s tid, decoded.capAddr,
-          syscallRequiredRight decoded.syscallId⟩ decoded s ke = none) ∨
-     (∃ a e s, result = kLook decoded.syscallId a e s ∧
+          operationRequiredRight decoded.operation⟩ decoded s ke = none) ∨
+     (∃ a e s, result = kLook decoded.operation a e s ∧
       syscallEntryCheckedR ctx executingCore st = .error (e, s) ∧
-      syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-        syscallRequiredRight decoded.syscallId⟩
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .error (a, e)) ∨
-     ∃ ke s replyAddr lf, result = kLook decoded.syscallId replyAddr (.failedLookup false lf) s ∧
+      operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+        operationRequiredRight decoded.operation⟩
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st = .error (a, e)) ∨
+     ∃ ke s replyAddr lf, result = kLook decoded.operation replyAddr (.failedLookup false lf) s ∧
       syscallEntryCheckedR ctx executingCore st = .error (ke, s) ∧
-      (∀ a e, syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-          syscallRequiredRight decoded.syscallId⟩
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
+      (∀ a e, operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+          operationRequiredRight decoded.operation⟩
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st =
             .error (a, e) → e ≠ ke) ∧
       receiveReplyFaults ⟨tid, callerCspaceRoot s tid, decoded.capAddr,
-        syscallRequiredRight decoded.syscallId⟩ decoded s ke = some (replyAddr, lf))
+        operationRequiredRight decoded.operation⟩ decoded s ke = some (replyAddr, lf))
 
 /-- One routed operand dispatch's share of `syscallEntryCheckedK_spec`. -/
 theorem entryOperandOutcome_of_dispatch {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : SyscallId)
-    (hNR : syscallNamesReply sid = false)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : OperationId)
+    (hNR : operationNamesReply sid = false)
     (arm : Option Capability → RefusalCarrying Unit)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
     (hObj : st.getObject? tid.toObjId = some (.tcb tcb))
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
-    (hSid : decoded.syscallId = sid)
+    (hSid : decoded.operation = sid)
     (hR : syscallEntryCheckedR ctx executingCore st =
       dispatchOperandCheckedR decoded.capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) arm st) :
     dispatchOperandCheckedK sid decoded.capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) arm st kGen kRes
@@ -2945,8 +2945,8 @@ theorem entryOperandOutcome_of_dispatch {β : Type} (ctx : LabelingContext)
   rw [routedExtraCapCount_eq hDec hSid] at hR ⊢
   rw [hR]
   subst hSid
-  rcases dispatchOperandCheckedK_spec decoded.syscallId decoded.capAddr tid executingCore _ arm st kGen kRes
-      (kLook decoded.syscallId) (syscallRequiredRight decoded.syscallId) with
+  rcases dispatchOperandCheckedK_spec decoded.operation decoded.capAddr tid executingCore _ arm st kGen kRes
+      (kLook decoded.operation) (operationRequiredRight decoded.operation) with
     h | ⟨tcb', hObj', h⟩
   · exact .inl h.1
   · rw [hObj] at hObj'
@@ -3007,7 +3007,7 @@ lookup it re-reads is the one `receiveReplyFaults` reads. -/
 theorem entryOperandOutcome_of_replyArm {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (names : Bool)
     (replyAddr : SeLe4n.CPtr) (result : β)
     (hFl : replyRecvLooksUpAfterReply ctx decoded tid st = false)
@@ -3019,22 +3019,22 @@ theorem entryOperandOutcome_of_replyArm {β : Type} (ctx : LabelingContext)
     (hRA : names = true → receiveReplyAddr? decoded = some replyAddr)
     (hRN : names = false → receiveReplyAddr? decoded = none)
     (h : (result = replyLookupRefusal names tid replyAddr kRes
-            (fun lf s => kLook decoded.syscallId replyAddr (.failedLookup false lf) s)
+            (fun lf s => kLook decoded.operation replyAddr (.failedLookup false lf) s)
             (syscallEntryCheckedR ctx executingCore st) ∧
           ∀ ke s, syscallEntryCheckedR ctx executingCore st = .error (ke, s) → ∀ a e,
-            syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-              syscallRequiredRight decoded.syscallId⟩ (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st =
+            operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+              operationRequiredRight decoded.operation⟩ (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st =
                 .error (a, e) → e ≠ ke) ∨
-        ∃ a e s, result = kLook decoded.syscallId a e s ∧
+        ∃ a e s, result = kLook decoded.operation a e s ∧
           syscallEntryCheckedR ctx executingCore st = .error (e, s) ∧
-          syscallOperandLookup decoded.syscallId ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
-            syscallRequiredRight decoded.syscallId⟩ (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) st = .error (a, e)) :
+          operationOperandLookup decoded.operation ⟨tid, tcb.cspaceRootCap, decoded.capAddr,
+            operationRequiredRight decoded.operation⟩ (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st = .error (a, e)) :
     EntryOperandOutcome ctx executingCore st kRes kLook result := by
   -- The reply capability's lookup is re-read on the state the refusal hands
   -- back, from that state's own CSpace root, as `replyLookupRefusal` reads it.
   have hRF : ∀ s ke, names = true →
       receiveReplyFaults ⟨tid, callerCspaceRoot s tid, decoded.capAddr,
-          syscallRequiredRight decoded.syscallId⟩ decoded s ke =
+          operationRequiredRight decoded.operation⟩ decoded s ke =
         match lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) replyAddr) s with
         | .error lf => if ke = .failedLookup false lf then some (replyAddr, lf) else none
         | .ok _ => none := by
@@ -3044,13 +3044,13 @@ theorem entryOperandOutcome_of_replyArm {β : Type} (ctx : LabelingContext)
     dsimp only
     have hC := lookupReplyCap_congr (st := s)
       { callerId := tid, cspaceRootCap := callerCspaceRoot s tid, capAddr := replyAddr,
-        requiredRight := syscallRequiredRight decoded.syscallId }
+        requiredRight := operationRequiredRight decoded.operation }
       (replyCapGate tid (callerCspaceRoot s tid) replyAddr) rfl rfl rfl
     rw [hC]
     cases lookupReplyCap (replyCapGate tid (callerCspaceRoot s tid) replyAddr) s <;> rfl
   rcases h with ⟨hK, hNe⟩ | hL
   · rcases replyLookupRefusal_cases names tid replyAddr kRes
-        (fun lf s => kLook decoded.syscallId replyAddr (.failedLookup false lf) s)
+        (fun lf s => kLook decoded.operation replyAddr (.failedLookup false lf) s)
         (syscallEntryCheckedR ctx executingCore st) with
       ⟨lf, s, hn, hE, hLk, hEq⟩ | ⟨hEq, hNot⟩
     · refine ⟨tid, tcb, decoded, hCur, hObj, hDec, hFl, .inr (.inr ⟨_, s, replyAddr, lf,
@@ -3072,13 +3072,13 @@ theorem entryOperandOutcome_of_replyArm {β : Type} (ctx : LabelingContext)
 /-- A receive that can reply names the reply capability its reply register
 holds (seL4-MCS `handleRecv`'s `lookupReply`). -/
 theorem receiveReplyAddr?_of_receive (decoded : SyscallDecodeResult)
-    (hSid : decoded.syscallId = .receive) (hCan : decoded.canReply = true) :
+    (hSid : decoded.operation = .receive) (hCan : decoded.canReply = true) :
     receiveReplyAddr? decoded = some decoded.replyCPtr := by
   simp [receiveReplyAddr?, hSid, hCan]
 
 /-- A receive that cannot reply (`Wait`, `NBWait`) names none. -/
 theorem receiveReplyAddr?_of_receive_none (decoded : SyscallDecodeResult)
-    (hSid : decoded.syscallId = .receive) (hCan : decoded.canReply = false) :
+    (hSid : decoded.operation = .receive) (hCan : decoded.canReply = false) :
     receiveReplyAddr? decoded = none := by
   simp [receiveReplyAddr?, hSid, hCan]
 
@@ -3087,8 +3087,8 @@ told apart, and its share of `syscallEntryCheckedK_spec`. -/
 theorem entryOperandOutcome_of_replyDispatch {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : SyscallId)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : OperationId)
     (arm : Option Capability → RefusalCarrying Unit) (names : Bool) (replyAddr : SeLe4n.CPtr)
     (hFl : replyRecvLooksUpAfterReply ctx decoded tid st = false)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
@@ -3096,7 +3096,7 @@ theorem entryOperandOutcome_of_replyDispatch {β : Type} (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
-    (hSid : decoded.syscallId = sid)
+    (hSid : decoded.operation = sid)
     (hR : syscallEntryCheckedR ctx executingCore st =
       dispatchOperandCheckedR decoded.capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) arm st)
     (hRA : names = true → receiveReplyAddr? decoded = some replyAddr)
@@ -3115,10 +3115,10 @@ theorem entryOperandOutcome_of_replyDispatch {β : Type} (ctx : LabelingContext)
   rw [routedExtraCapCount_eq hDec hSid] at hR ⊢
   rw [hR]
   subst hSid
-  rcases dispatchOperandCheckedK_spec decoded.syscallId decoded.capAddr tid executingCore _ arm st
+  rcases dispatchOperandCheckedK_spec decoded.operation decoded.capAddr tid executingCore _ arm st
       kGen (replyLookupRefusal names tid replyAddr kRes
-        (fun lf s => kLook decoded.syscallId replyAddr (.failedLookup false lf) s))
-      (kLook decoded.syscallId) (syscallRequiredRight decoded.syscallId) with
+        (fun lf s => kLook decoded.operation replyAddr (.failedLookup false lf) s))
+      (kLook decoded.operation) (operationRequiredRight decoded.operation) with
     h | ⟨tcb', hObj', h⟩
   · exact .inl h
   · rw [hObj] at hObj'
@@ -3131,8 +3131,8 @@ apart, and its share of `syscallEntryCheckedK_spec`. -/
 theorem entryOperandOutcome_of_replyLong {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
-    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : SyscallId)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (arm : Option Capability → RefusalCarrying Unit)
     (replyAddr : SeLe4n.CPtr)
     (hFl : replyRecvLooksUpAfterReply ctx decoded tid st = false)
@@ -3141,7 +3141,7 @@ theorem entryOperandOutcome_of_replyLong {β : Type} (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
-    (hSid : decoded.syscallId = sid) (hCap : decoded.capAddr = capAddr)
+    (hSid : decoded.operation = sid) (hCap : decoded.capAddr = capAddr)
     (hR : syscallEntryCheckedR ctx executingCore st =
       dispatchOperandCheckedR capAddr tid executingCore (routedExtraCapCount sid tcb.registerContext) arm st)
     (hRA : receiveReplyAddr? decoded = some replyAddr) :
@@ -3159,10 +3159,10 @@ theorem entryOperandOutcome_of_replyLong {β : Type} (ctx : LabelingContext)
   rw [routedExtraCapCount_eq hDec hSid] at hR ⊢
   rw [hR]
   subst hSid hCap
-  rcases dispatchOperandCheckedK_spec decoded.syscallId decoded.capAddr tid executingCore _ arm st kGen
+  rcases dispatchOperandCheckedK_spec decoded.operation decoded.capAddr tid executingCore _ arm st kGen
       (replyLookupRefusal true tid replyAddr kRes
-        (fun lf s => kLook decoded.syscallId replyAddr (.failedLookup false lf) s))
-      (kLook decoded.syscallId) (syscallRequiredRight decoded.syscallId) with h | ⟨tcb', hObj', h⟩
+        (fun lf s => kLook decoded.operation replyAddr (.failedLookup false lf) s))
+      (kLook decoded.operation) (operationRequiredRight decoded.operation) with h | ⟨tcb', hObj', h⟩
   · exact .inl h
   · rw [hObj] at hObj'
     cases hObj'
@@ -3175,7 +3175,7 @@ receive capability is looked up after the reply, the after-reply outcome. -/
 theorem entryOutcome_of_replyRecvRouted {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (k : β)
     (kR : RefusalCarrying Unit)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
@@ -3183,7 +3183,7 @@ theorem entryOutcome_of_replyRecvRouted {β : Type} (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
-    (hSid : decoded.syscallId = .replyRecv)
+    (hSid : decoded.operation = .replyRecv)
     (hRArm : syscallEntryCheckedR ctx executingCore st =
       replyRecvRoutedR ctx (replyRecvDecodeNorm decoded) tid executingCore kR st)
     (hk : replyRecvLooksUpAfterReply ctx decoded tid st = false →
@@ -3223,7 +3223,7 @@ found: its share of `syscallEntryCheckedK_spec` (WS-SX SX36.1). -/
 theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult)
     (hCtx : ¬ isInsecureDefaultContext ctx = true)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
@@ -3234,7 +3234,7 @@ theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     (hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
       (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid
       SeLe4n.arm64DefaultLayout tcb.registerContext 32 = .ok decoded)
-    (hSid : decoded.syscallId = .replyRecv)
+    (hSid : decoded.operation = .replyRecv)
     (hRegs : decoded.msgRegs = SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext))
     (hReply : decoded.replyCPtr =
       SeLe4n.CPtr.ofWord (readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg)) :
@@ -3256,7 +3256,7 @@ theorem replyRecv_entryOperandOutcome {β : Type} (ctx : LabelingContext)
           (routedExtraCapCount .replyRecv tcb.registerContext)
           (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
             decoded.msgInfo.length decoded.msgInfo.extraCaps decoded.msgInfo.label tid
-            executingCore (syscallRequiredRight .replyRecv))) st := by
+            executingCore (operationRequiredRight .replyRecv))) st := by
     simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
     unfold dispatchReplyRecvCheckedR
     rw [hRD]
@@ -3275,7 +3275,7 @@ hands nothing to `kGen` on it. -/
 theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β)
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (capAddr : SeLe4n.CPtr) (msgInfo : MessageInfo)
     (hCtx : ¬ isInsecureDefaultContext ctx = true)
     (hCur : st.scheduler.currentOnCore executingCore = some tid)
@@ -3319,7 +3319,7 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
           (dispatchOperandCheckedR capAddr tid executingCore
             (routedExtraCapCount .replyRecv tcb.registerContext)
             (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext 4
-              msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .replyRecv)))
+              msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .replyRecv)))
           st := by
       simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt,
         Bool.false_eq_true, ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
@@ -3349,7 +3349,7 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
           (dispatchOperandCheckedR capAddr tid executingCore
             (routedExtraCapCount .replyRecv tcb.registerContext)
             (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext msgInfo.length
-              msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .replyRecv)))
+              msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .replyRecv)))
           st := by
       simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true,
         ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
@@ -3362,7 +3362,7 @@ theorem replyRecvLong_entryOperandOutcome {β : Type} (ctx : LabelingContext)
       (longMessageDecode .replyRecv st tid tcb.registerContext capAddr msgInfo) .replyRecv capAddr
       (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext msgInfo.length
         msgInfo.extraCaps msgInfo.label tid executingCore
-        (syscallRequiredRight .replyRecv))
+        (operationRequiredRight .replyRecv))
       (replyRecvReplyAddr tcb.registerContext) (hFl := hFl) hCur hObj hDec rfl rfl hR
       (@receiveReplyAddr?_of_replyRecv' _ rfl))
 
@@ -3379,7 +3379,7 @@ specification refuses as that dispatch does. -/
 def UnselectedLabelOutcome {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) (result : β) : Prop :=
   ∃ tid tcb,
     isInsecureDefaultContext ctx = false ∧
     st.scheduler.currentOnCore executingCore = some tid ∧
@@ -3407,7 +3407,7 @@ and CSpace root were found, the outcome `EntryOperandOutcome` names. -/
 theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) :
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) :
     syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook =
         kGen (syscallEntryCheckedR ctx executingCore st) ∨
       EntryOperandOutcome ctx executingCore st kRes kLook
@@ -3514,7 +3514,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           st tid _ _ 32 sid capAddr hRt
       subst hCap
       simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
-      exact hD decoded _ (syscallNamesReply_of_routedInvocation hRI) _ hCur hObj hDec hSid (by
+      exact hD decoded _ (operationNamesReply_of_routedInvocation hRI) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
     | audited sid capAddr =>
@@ -3524,7 +3524,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           st tid _ _ 32 sid capAddr hRt
       subst hCap
       simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
-      exact hD decoded _ (syscallNamesReply_of_routedAudited hRA) _ hCur hObj hDec hSid (by
+      exact hD decoded _ (operationNamesReply_of_routedAudited hRA) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
     | overflowOne sid capAddr =>
@@ -3532,13 +3532,13 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
       obtain ⟨hRouted, msgInfo, -, hDecM⟩ :=
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedOverflowOne
           st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr hRt
-      have hNRs := syscallNamesReply_of_routedOverflowOne hRouted
+      have hNRs := operationNamesReply_of_routedOverflowOne hRouted
       simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       rw [SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq]
       cases hR0 : SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMr st tid 0 with
       | error e =>
         exact hD (SeLe4n.Kernel.Architecture.RegisterDecode.clampToInline
-            { capAddr, msgInfo, syscallId := sid,
+            { capAddr, msgInfo, operation := sid,
               msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext),
               inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 0 ,
               canReply := Syscall.wordCanReply (readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -3553,7 +3553,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         have hDec : SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
           (threadOperationCode st tid SeLe4n.arm64DefaultLayout tcb.registerContext) st tid SeLe4n.arm64DefaultLayout
             tcb.registerContext 32 = .ok
-              { capAddr, msgInfo, syscallId := sid,
+              { capAddr, msgInfo, operation := sid,
                 msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext) ++
                   #[(⟨w⟩ : RegValue)],
                 inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 1 ,
@@ -3599,7 +3599,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         exact entryOperandOutcome_of_dispatch ctx executingCore st kGen kRes kLook tid tcb
           (longSendDecode st tid tcb.registerContext capAddr msgInfo) .send (by decide)
           (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-            msgInfo.length tid executingCore (syscallRequiredRight .send)) hCur hObj hDec rfl (by
+            msgInfo.length tid executingCore (operationRequiredRight .send)) hCur hObj hDec rfl (by
             simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true,
               ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
             rfl)
@@ -3635,7 +3635,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         exact entryOperandOutcome_of_dispatch ctx executingCore st kGen kRes kLook tid tcb
           (longCallDecode st tid tcb.registerContext capAddr msgInfo) .call (by decide)
           (callLongOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
-            msgInfo.length tid executingCore (syscallRequiredRight .call)) hCur hObj hDec rfl (by
+            msgInfo.length tid executingCore (operationRequiredRight .call)) hCur hObj hDec rfl (by
             simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true,
               ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
             rfl)
@@ -3672,7 +3672,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         exact entryOperandOutcome_of_dispatch ctx executingCore st kGen kRes kLook tid tcb
           (longMessageDecode .reply st tid tcb.registerContext capAddr msgInfo) .reply (by decide)
           (replyLongOperandArmThenTaintR ctx tcb.registerContext msgInfo.length
-            msgInfo.extraCaps msgInfo.label tid executingCore (syscallRequiredRight .reply)) hCur hObj hDec rfl (by
+            msgInfo.extraCaps msgInfo.label tid executingCore (operationRequiredRight .reply)) hCur hObj hDec rfl (by
             simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true,
               ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
             rfl)
@@ -3681,7 +3681,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         capAddr msgInfo hCtx hCur hObj hRt).imp_right Or.inl)
     | transferring sid capAddr msgInfo =>
       refine Or.imp_right Or.inl ?_
-      have hNRs : syscallNamesReply sid = false := by
+      have hNRs : operationNamesReply sid = false := by
         rcases (SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedTransferring
           st tid _ _ 32 sid capAddr msgInfo hRt).1 with h | h <;> subst h <;> rfl
       by_cases hShort : msgInfo.length ≤ 4
@@ -3693,7 +3693,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
         simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, hShort, Bool.false_eq_true,
           ↓reduceIte]
         exact hD
-          ({ capAddr := capAddr, msgInfo := msgInfo, syscallId := sid,
+          ({ capAddr := capAddr, msgInfo := msgInfo, operation := sid,
              msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg tcb.registerContext),
              inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size,
              overflowCount := 0 ,
@@ -3741,7 +3741,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
           exact entryOperandOutcome_of_dispatch ctx executingCore st kGen kRes kLook tid tcb
             (longMessageDecode sid st tid tcb.registerContext capAddr msgInfo) sid hNRs
             (transferringOperandArmThenTaintR ctx sid tcb.registerContext
-              msgInfo.length tid executingCore (syscallRequiredRight sid)) hCur hObj hDec rfl (by
+              msgInfo.length tid executingCore (operationRequiredRight sid)) hCur hObj hDec rfl (by
               simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, hShort,
                 Bool.false_eq_true, ↓reduceIte, SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK_eq, hR0]
               rfl)
@@ -3750,7 +3750,7 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
       obtain ⟨msgInfo, hMI, hLenEq, hGt, hMax, hOv, -⟩ :=
         SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState_of_routedOverflowed
           st tid SeLe4n.arm64DefaultLayout tcb.registerContext 32 sid capAddr len hRt
-      have hNRs := syscallNamesReply_of_routedOverflowOne hOv
+      have hNRs := operationNamesReply_of_routedOverflowOne hOv
       subst hLenEq
       have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
       rw [hSz] at hGt
@@ -3796,8 +3796,8 @@ theorem syscallEntryCheckedK_spec {β : Type} (ctx : LabelingContext)
       simp only [syscallEntryCheckedKBy, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
       exact hD decoded _ (by
           rcases Bool.or_eq_true _ _ ▸ hRS with h | h
-          · exact syscallNamesReply_of_routedInvocation h
-          · exact syscallNamesReply_of_routedOverflowOne h) _ hCur hObj hDec hSid (by
+          · exact operationNamesReply_of_routedInvocation h
+          · exact operationNamesReply_of_routedOverflowOne h) _ hCur hObj hDec hSid (by
         simp only [syscallEntryCheckedR, hCtx, hCur, hObj, hRt, Bool.false_eq_true, ↓reduceIte]
         rfl)
     | yield | viaDecode =>
@@ -3838,7 +3838,7 @@ cancel the report names is an operand dispatch whose arm ran. -/
 theorem syscallEntryCheckedK_spec_fixedReport {β : Type} (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st : SystemState)
     (kGen kRes : Except (KernelError × SystemState) (Unit × SystemState) → β)
-    (kLook : SyscallId → SeLe4n.CPtr → KernelError → SystemState → β) :
+    (kLook : OperationId → SeLe4n.CPtr → KernelError → SystemState → β) :
     (syscallEntryCheckedKBy ctx executingCore st kGen kRes kLook =
         kGen (syscallEntryCheckedR ctx executingCore st) ∧
       cancelReceiveBusyReply ctx executingCore st = st) ∨

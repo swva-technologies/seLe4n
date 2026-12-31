@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.IPC.CrossCore.DeliveredInPlace
 import SeLe4n.Kernel.IPC.CrossCore.NotificationBind
-import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.RemoveInPlace
 
 /-!
 # A signal delivered to its notification's bound receiver, in place

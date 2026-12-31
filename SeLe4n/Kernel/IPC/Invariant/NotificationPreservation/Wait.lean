@@ -604,7 +604,7 @@ theorem notificationSignal_preserves_blockedThreadsPendingMessageConsistent
     FALSE in reachable states and the `ipcInvariantFull` bundles threaded the
     conjunct as a post-state hypothesis rather than discharging it.  The
     transition now clears `pendingMessage` atomically with the block, exactly as
-    `endpointReceiveDual` already did, so the block path establishes the conjunct
+    `endpointReceive` already did, so the block path establishes the conjunct
     outright and the precondition is gone. -/
 theorem notificationWaitPark_preserves_blockedThreadsPendingMessageConsistent
     (st st' : SystemState) (notificationId : SeLe4n.ObjId) (waiter : SeLe4n.ThreadId)

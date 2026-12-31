@@ -49,7 +49,7 @@ elaborates *silently*.
 mounted field needs one, whatever it holds: `proofLayerInvariantBundle` does not
 transport across a field write by `rfl`, because three conjuncts fail `isDefEq`
 outright for reasons that are structural rather than about proof budget — a
-`match` stuck on a symbolic `Nat` (`dualQueueSystemInvariant`, since retired)
+`match` stuck on a symbolic `Nat` (`endpointQueueSystemInvariant`, since retired)
 and an `inductive` family parameterised by the state (`serviceNontrivialPath`),
 the v0.32.151 diagnosis.  So the ledger has the same five-lemma block its peers
 have (`Architecture.proofLayerInvariantBundle_setDeclassificationRefusals`), and
@@ -99,7 +99,7 @@ audit needs no change to the kernel's error discipline: `Kernel α` gives an
 `.error` arm no post-state, but one layer up the boundary converts every kernel
 error into a **committed** `(SyscallOutcome, state)` pair, and it does so with
 the executing core, the resolved subject, the labeling context, the raw syscall
-number (decoded there by the pure total `SyscallId.ofNat?`), the error and the
+number (decoded there by the pure total `OperationId.ofNat?`), the error and the
 caller's `x0` all in hand.
 
 **The target is the raw `CPtr` the caller supplied**, not a resolved `ObjId`:
@@ -134,11 +134,11 @@ structure DeclassificationRefusal where
       deployment's labeling context.  Not reconstructible later: see the
       structure docstring. -/
   subjectDomain : SecurityDomain
-  /-- The syscall that was refused.  A `SyscallId` rather than the raw ABI
+  /-- The operation that was refused.  A `OperationId` rather than the raw ABI
       number: the seam only records for syscalls its classification admits, and
       an unrecognised number cannot be classified, so a stored record always
       names a modeled syscall by construction. -/
-  syscall : SeLe4n.Model.SyscallId
+  operation : SeLe4n.Model.OperationId
   /-- Why it was refused — the `KernelError` the kernel returned to the caller,
       `.auditLogCapacityExceeded` included.  That variant is the only durable
       evidence that an authorized downgrade hit the trail's capacity bound, so
@@ -173,16 +173,16 @@ theorem refusalRecord_domain_is_seam_resolved :
     ∃ r₁ r₂ : DeclassificationRefusal,
       r₁.originatingCore = r₂.originatingCore ∧
       r₁.subject = r₂.subject ∧
-      r₁.syscall = r₂.syscall ∧
+      r₁.operation = r₂.operation ∧
       r₁.reason = r₂.reason ∧
       r₁.requestedTarget = r₂.requestedTarget ∧
       r₁.subjectDomain ≠ r₂.subjectDomain := by
   refine ⟨{ originatingCore := Concurrency.bootCoreId, subject := ⟨0⟩,
-            subjectDomain := ⟨0⟩, syscall := .declassify,
+            subjectDomain := ⟨0⟩, operation := .declassify,
             reason := .declassificationDenied, requestedTarget := SeLe4n.CPtr.ofNat 1,
             refusedReceiver := none },
           { originatingCore := Concurrency.bootCoreId, subject := ⟨0⟩,
-            subjectDomain := ⟨1⟩, syscall := .declassify,
+            subjectDomain := ⟨1⟩, operation := .declassify,
             reason := .declassificationDenied, requestedTarget := SeLe4n.CPtr.ofNat 1,
             refusedReceiver := none },
           rfl, rfl, rfl, rfl, rfl, by decide⟩
@@ -338,7 +338,7 @@ structure RefusalSlot where
   originatingCore : CoreId
   subject : SeLe4n.ThreadId
   subjectDomain : SecurityDomain
-  syscall : SeLe4n.Model.SyscallId
+  operation : SeLe4n.Model.OperationId
   /-- The refusal's error as its discriminant (`KernelError.toDiscriminant`)
   and its five payload words (`KernelError.payloadWord`), read back through
   `reason`: a payload error held as an object field was rebuilt on every
@@ -360,7 +360,7 @@ code compares two whole, so none is compiled (the suites run generated
 copies). -/
 noncomputable instance instDecidableEqRefusalSlot : DecidableEq RefusalSlot := fun x y =>
   decidable_of_iff (x.occupied = y.occupied ∧ x.originatingCore = y.originatingCore ∧
-      x.subject = y.subject ∧ x.subjectDomain = y.subjectDomain ∧ x.syscall = y.syscall ∧
+      x.subject = y.subject ∧ x.subjectDomain = y.subjectDomain ∧ x.operation = y.operation ∧
       x.reasonCode = y.reasonCode ∧ x.reasonW0 = y.reasonW0 ∧ x.reasonW1 = y.reasonW1 ∧
       x.reasonW2 = y.reasonW2 ∧ x.reasonW3 = y.reasonW3 ∧ x.reasonW4 = y.reasonW4 ∧
       x.requestedTarget = y.requestedTarget ∧ x.receiverNamed = y.receiverNamed ∧
@@ -377,7 +377,7 @@ namespace RefusalSlot
 /-- A slot no refusal has reached. -/
 def vacant : RefusalSlot :=
   { occupied := false, originatingCore := Concurrency.bootCoreId, subject := ⟨0⟩,
-    subjectDomain := SecurityDomain.lowest, syscall := .declassify,
+    subjectDomain := SecurityDomain.lowest, operation := .declassify,
     reasonCode := SeLe4n.Model.KernelError.declassificationDenied.toDiscriminant,
     reasonW0 := 0, reasonW1 := 0, reasonW2 := 0, reasonW3 := 0, reasonW4 := 0,
     requestedTarget := SeLe4n.CPtr.ofNat 0, receiverNamed := false, receiver := ⟨0⟩ }
@@ -385,7 +385,7 @@ def vacant : RefusalSlot :=
 /-- The slot holding refusal `r`. -/
 noncomputable def ofRefusal (r : DeclassificationRefusal) : RefusalSlot :=
   { occupied := true, originatingCore := r.originatingCore, subject := r.subject,
-    subjectDomain := r.subjectDomain, syscall := r.syscall,
+    subjectDomain := r.subjectDomain, operation := r.operation,
     reasonCode := r.reason.toDiscriminant, reasonW0 := r.reason.payloadWord 0,
     reasonW1 := r.reason.payloadWord 1, reasonW2 := r.reason.payloadWord 2,
     reasonW3 := r.reason.payloadWord 3, reasonW4 := r.reason.payloadWord 4,
@@ -405,7 +405,7 @@ noncomputable def ofView : Option DeclassificationRefusal → RefusalSlot
 @[inline] noncomputable def toRefusalWith (s : RefusalSlot) (rcv : Option SeLe4n.ThreadId) :
     DeclassificationRefusal :=
   { originatingCore := s.originatingCore, subject := s.subject,
-    subjectDomain := s.subjectDomain, syscall := s.syscall, reason := s.reason,
+    subjectDomain := s.subjectDomain, operation := s.operation, reason := s.reason,
     requestedTarget := s.requestedTarget, refusedReceiver := rcv }
 
 /-- The refusal a slot's words spell, whether or not a refusal reached it. -/
@@ -442,22 +442,22 @@ given up its reference (`recordRefusalSlots`): inlined, the test ran while
 the array still held the slot, and every write built a fresh one.  Equal to
 the slot of that refusal (`overwrite_eq`). -/
 @[noinline] def overwrite (s : RefusalSlot) (c : CoreId) (subject : SeLe4n.ThreadId)
-    (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId) (d : Nat)
+    (domain : SecurityDomain) (sid : SeLe4n.Model.OperationId) (d : Nat)
     (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) : RefusalSlot :=
   { occupied := true, originatingCore := c,
     subject := if s.subject = subject then s.subject else subject,
-    subjectDomain := domain, syscall := sid, reasonCode := d, reasonW0 := w0,
+    subjectDomain := domain, operation := sid, reasonCode := d, reasonW0 := w0,
     reasonW1 := w1, reasonW2 := w2, reasonW3 := w3, reasonW4 := w4, requestedTarget := target,
     receiverNamed := named, receiver := receiver }
 
 theorem overwrite_eq (s : RefusalSlot) (c : CoreId) (subject : SeLe4n.ThreadId)
-    (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId) (d : Nat)
+    (domain : SecurityDomain) (sid : SeLe4n.Model.OperationId) (d : Nat)
     (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) :
     s.overwrite c subject domain sid d w0 w1 w2 w3 w4 target named receiver =
       { occupied := true, originatingCore := c, subject, subjectDomain := domain,
-        syscall := sid, reasonCode := d, reasonW0 := w0, reasonW1 := w1, reasonW2 := w2,
+        operation := sid, reasonCode := d, reasonW0 := w0, reasonW1 := w1, reasonW2 := w2,
         reasonW3 := w3, reasonW4 := w4, requestedTarget := target, receiverNamed := named,
         receiver } := by
   by_cases h : s.subject = subject <;> simp [overwrite, h]
@@ -601,7 +601,7 @@ noncomputable def recordRefusal (L : RefusalLedger) (r : DeclassificationRefusal
 so the ledger that holds the array is rebuilt after it with no join point
 between, and is written in place too. -/
 @[noinline] def recordRefusalSlots (slots : Array RefusalSlot) (i : Nat) (c : CoreId)
-    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId)
+    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.OperationId)
     (d : Nat) (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) : Array RefusalSlot :=
   slots.modify i (·.overwrite c subject domain sid d w0 w1 w2 w3 w4 target named receiver)
@@ -612,7 +612,7 @@ in its own cell (`recordRefusalSlots`), so a ledger the state alone holds is
 written without building a record, a slot or an `Option`.  It is
 `recordRefusal` of the refusal of those words (`recordRefusalWords_eq`). -/
 @[noinline] def recordRefusalWords (L : RefusalLedger) (c : CoreId)
-    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId)
+    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.OperationId)
     (d : Nat) (w0 w1 w2 w3 w4 : UInt64) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) : RefusalLedger :=
   let attempts := refusalCountSucc L.attemptCount
@@ -632,14 +632,14 @@ written without building a record, a slot or an `Option`.  It is
 words spell — the error `ke` handed as its discriminant and payload words — the
 receiver word zero when none is named. -/
 theorem recordRefusalWords_eq (L : RefusalLedger) (c : CoreId)
-    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.SyscallId)
+    (subject : SeLe4n.ThreadId) (domain : SecurityDomain) (sid : SeLe4n.Model.OperationId)
     (ke : SeLe4n.Model.KernelError) (target : SeLe4n.CPtr) (named : Bool)
     (receiver : SeLe4n.ThreadId) (hNone : named = false → receiver = ⟨0⟩) :
     recordRefusalWords L c subject domain sid ke.toDiscriminant (ke.payloadWord 0)
         (ke.payloadWord 1) (ke.payloadWord 2) (ke.payloadWord 3) (ke.payloadWord 4) target
         named receiver =
       recordRefusal L
-        { originatingCore := c, subject, subjectDomain := domain, syscall := sid,
+        { originatingCore := c, subject, subjectDomain := domain, operation := sid,
           reason := ke, requestedTarget := target,
           refusedReceiver := if named then some receiver else none } := by
   unfold recordRefusalWords recordRefusal
@@ -938,10 +938,10 @@ time the shape has been tried in this plan (after `ReadableStructure` and
 consult `declassificationDecision`" list stays true when a new dispatch arm
 consults it and joins neither the list nor the theorem
 (`refusalSeam_list_gate_insufficient`).  The gate has to be keyed to something
-exhaustive *independently* of the gate — and `SyscallId` is, because the ABI
+exhaustive *independently* of the gate — and `OperationId` is, because the ABI
 already forces every arm to exist.
 
-So the seam reads a **total function** over `SyscallId`: every constructor must
+So the seam reads a **total function** over `OperationId`: every constructor must
 be classified or this module does not elaborate, and SM9.C.8 classifies
 `.declassifySignal` as part of adding it because it cannot compile otherwise. -/
 
@@ -961,14 +961,14 @@ noncomputable instance : DecidableEq RefusalSeamClass :=
   decEqVia RefusalSeamClass.ctorIdx fun a b h => by
     cases a <;> cases b <;> first | rfl | exact absurd h (by decide)
 
-/-- WS-SM SM9.B.9: **the classification**, total over `SyscallId` with no
+/-- WS-SM SM9.B.9: **the classification**, total over `OperationId` with no
 wildcard.
 
 A wildcard would defeat the whole mechanism: SM9.C.8's `.declassifySignal`
 would fall through to `.exempt` and its refusals would never reach the ledger,
 with nothing failing to compile.  Written out arm by arm for exactly that
-reason — the same discipline `Architecture.syscallReturnShape` follows. -/
-def refusalSeamClass : SeLe4n.Model.SyscallId → RefusalSeamClass
+reason — the same discipline `Architecture.operationReturnShape` follows. -/
+def refusalSeamClass : SeLe4n.Model.OperationId → RefusalSeamClass
   -- WS-SM SM9.C.8: the data-carrying declassification records too, and this
   -- arm is what the total classification *forced* the cut that added the
   -- syscall to write.  Exactly the drift §3.1 exists to prevent: a second
@@ -999,8 +999,8 @@ def refusalSeamClass : SeLe4n.Model.SyscallId → RefusalSeamClass
 /-- WS-SM SM9.B.9: the totality anchor.  The *mechanism* is the definition
 itself — an exhaustive match with no wildcard; this theorem is the named
 surface for that fact, in the shape `auditReadOp_structure_total` and
-`syscallReturnShape_total` established. -/
-theorem refusalSeamClass_total (sid : SeLe4n.Model.SyscallId) :
+`operationReturnShape_total` established. -/
+theorem refusalSeamClass_total (sid : SeLe4n.Model.OperationId) :
     ∃ cls, refusalSeamClass sid = cls := ⟨_, rfl⟩
 
 /-- WS-SM SM9.B.9: **the declassifying syscall records.** -/
@@ -1012,10 +1012,10 @@ declassifying syscalls record, and nothing else does.
 
 Deliberately a theorem a third `.records` syscall **breaks**: SM9.B stated it of
 `.declassify` alone and SM9.C.8 moved it, which is how a cut records the
-decision rather than discovering it.  Decided over `SyscallId.all`, which
+decision rather than discovering it.  Decided over `OperationId.all`, which
 `all_complete` makes exhaustive, so the pin is over the whole ABI rather than
 over a list of interest. -/
-theorem refusalSeamClass_records_iff (sid : SeLe4n.Model.SyscallId) :
+theorem refusalSeamClass_records_iff (sid : SeLe4n.Model.OperationId) :
     refusalSeamClass sid = .records ↔ (sid = .declassify ∨ sid = .declassifySignal) := by
   cases sid <;> simp [refusalSeamClass]
 
@@ -1026,7 +1026,7 @@ theorem refusalSeamClass_records_iff (sid : SeLe4n.Model.SyscallId) :
 /-- WS-SM SM9.B.9 / SM9.C.8: the count form — exactly the two declassifying
 syscalls of the ABI are recorded by the seam. -/
 theorem refusalSeamClass_records_count :
-    (SeLe4n.Model.SyscallId.all.filter (fun s => refusalSeamClass s == .records)).length = 2 := by
+    (SeLe4n.Model.OperationId.all.filter (fun s => refusalSeamClass s == .records)).length = 2 := by
   decide
 
 /-- WS-SM SM9.B.9 (plan §3.1, **the refuted design, kept refuted**): a
@@ -1036,11 +1036,11 @@ syscall — membership cannot force a new member to join.
 
 Witness: the empty list passes the gate vacuously while `.declassify` records
 and is absent from it.  Contrast the total classification, where a new
-`SyscallId` constructor is a missing case and the module stops compiling. -/
+`OperationId` constructor is a missing case and the module stops compiling. -/
 theorem refusalSeam_list_gate_insufficient :
-    ∃ l : List SeLe4n.Model.SyscallId,
+    ∃ l : List SeLe4n.Model.OperationId,
       (∀ sid ∈ l, refusalSeamClass sid = .records) ∧
-      ∃ sid : SeLe4n.Model.SyscallId, refusalSeamClass sid = .records ∧ sid ∉ l :=
+      ∃ sid : SeLe4n.Model.OperationId, refusalSeamClass sid = .records ∧ sid ∉ l :=
   ⟨[], by simp, .declassify, rfl, by simp⟩
 
 end SeLe4n.Kernel

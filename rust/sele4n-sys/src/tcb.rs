@@ -8,7 +8,7 @@
 
 use sele4n_abi::args::tcb::*;
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Suspend a thread (transition to Inactive state).
 ///
@@ -21,7 +21,7 @@ pub fn tcb_suspend(tcb_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::TcbSuspend,
+        operation: OperationId::TcbSuspend,
         reply_cap: CPtr::NULL,
     })
 }
@@ -37,7 +37,7 @@ pub fn tcb_resume(tcb_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::TcbResume,
+        operation: OperationId::TcbResume,
         reply_cap: CPtr::NULL,
     })
 }
@@ -66,7 +66,7 @@ pub fn tcb_set_priority(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(1, 1, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::TcbSetPriority,
+        operation: OperationId::TcbSetPriority,
         reply_cap: CPtr::NULL,
     })
 }
@@ -93,7 +93,7 @@ pub fn tcb_set_mcp(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(1, 1, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::TcbSetMCPriority,
+        operation: OperationId::TcbSetMCPriority,
         reply_cap: CPtr::NULL,
     })
 }
@@ -124,7 +124,7 @@ pub fn tcb_set_ipc_buffer(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(1, 1, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::TcbSetIPCBuffer,
+        operation: OperationId::TcbSetIPCBuffer,
         reply_cap: CPtr::NULL,
     })
 }
@@ -136,7 +136,7 @@ pub fn tcb_set_ipc_buffer(
 /// on the target TCB capability.
 ///
 /// Lean: `setThreadCpuAffinityOp` (Scheduler/Operations/Core.lean), dispatched as
-/// `SyscallId.tcbSetAffinity` in `API.lean`.
+/// `OperationId.tcbSetAffinity` in `API.lean`.
 #[inline]
 pub fn tcb_set_affinity(tcb_cap: CPtr, affinity_raw: u64) -> KernelResult<SyscallResponse> {
     let args = SetAffinityArgs { affinity_raw };
@@ -145,7 +145,7 @@ pub fn tcb_set_affinity(tcb_cap: CPtr, affinity_raw: u64) -> KernelResult<Syscal
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(1, 0, 0),
         msg_regs: [encoded[0], 0, 0, 0],
-        syscall_id: SyscallId::TcbSetAffinity,
+        operation: OperationId::TcbSetAffinity,
         reply_cap: CPtr::NULL,
     })
 }
@@ -169,7 +169,7 @@ pub fn tcb_set_affinity(tcb_cap: CPtr, affinity_raw: u64) -> KernelResult<Syscal
 ///
 /// Lean: `copyThreadSpacesZombie` (Capability/FrameFinalise.lean) over
 /// `copyThreadSpaces` (Lifecycle/Operations/SetSpace.lean), dispatched as
-/// `SyscallId.tcbSetSpace` in `API.lean`.
+/// `OperationId.tcbSetSpace` in `API.lean`.
 #[inline]
 pub fn tcb_set_space(
     tcb_cap: CPtr,
@@ -192,7 +192,7 @@ pub fn tcb_set_space(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(2, SetSpaceArgs::EXTRA_CAPS as u8, 0),
         msg_regs: [encoded[0], encoded[1], 0, 0],
-        syscall_id: SyscallId::TcbSetSpace,
+        operation: OperationId::TcbSetSpace,
         reply_cap: CPtr::NULL,
     })
 }
@@ -222,7 +222,7 @@ pub fn tcb_set_timeout_endpoint(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(0, SetTimeoutEndpointArgs::EXTRA_CAPS as u8, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::TcbSetTimeoutEndpoint,
+        operation: OperationId::TcbSetTimeoutEndpoint,
         reply_cap: CPtr::NULL,
     })
 }
@@ -251,7 +251,7 @@ pub fn tcb_bind_notification(
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::TcbBindNotification,
+        operation: OperationId::TcbBindNotification,
         reply_cap: CPtr::NULL,
     })
 }
@@ -267,7 +267,7 @@ pub fn tcb_unbind_notification(tcb_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: tcb_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::TcbUnbindNotification,
+        operation: OperationId::TcbUnbindNotification,
         reply_cap: CPtr::NULL,
     })
 }

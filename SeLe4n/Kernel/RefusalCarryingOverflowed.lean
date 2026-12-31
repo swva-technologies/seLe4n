@@ -18,7 +18,7 @@ A five-word invocation whose message-info length runs past the layout's
 message registers (`RegisterRoutedSyscall.overflowed`): a configure or a CNode
 copy, whose fifth argument is slot 0.  Only a syscall that reads
 its overflow words is routed past the inline registers
-(`syscallReadsOverflow`); every other long message is read as its inline words,
+(`operationReadsOverflow`); every other long message is read as its inline words,
 as seL4 reads only the words a syscall uses.  The decode reads the caller's
 overflow slots.  When the slots lie on one page, the decode reads them exactly
 when it reads the first, and its TLB walk is that one page's, so the call is
@@ -50,7 +50,7 @@ ASID control for the MakePool (WS-SX SX53.2 part 6), and an object for every
 other invocation.  Any other target is refused `.invalidCapability` before the
 arguments are read, as seL4's capability kind chooses the decode before the
 decode checks the length. -/
-@[inline] def truncationTarget (sid : SyscallId) (t : CapTarget) : Bool :=
+@[inline] def truncationTarget (sid : OperationId) (t : CapTarget) : Bool :=
   match sid, t with
   | .schedContextConfigure, .schedControl _ => true
   | .schedContextConfigure, _ => false
@@ -68,13 +68,13 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
     (st : SystemState)
-    (hR : (routedInvocation decoded.syscallId || routedOverflowOne decoded.syscallId) = true)
-    (hT : decoded.msgInfo.length < truncationMinimum decoded.syscallId) :
+    (hR : (routedInvocation decoded.operation || routedOverflowOne decoded.operation) = true)
+    (hT : decoded.msgInfo.length < truncationMinimum decoded.operation) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      .error (if truncationTarget decoded.syscallId cap.target then .truncatedMessage
+      .error (if truncationTarget decoded.operation cap.target then .truncatedMessage
         else (.invalidCapability 0)) := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
-  cases hS : decoded.syscallId <;> rw [hS] at hR hT <;>
+  cases hS : decoded.operation <;> rw [hS] at hR hT <;>
     simp only [routedInvocation, routedOverflowOne, Bool.false_eq_true, Bool.or_false,
       Bool.false_or, truncationMinimum, Nat.not_lt_zero] at hR hT <;>
     have hL := fun k => @requireMessageLength_of_lt decoded k <;>
@@ -94,28 +94,28 @@ theorem dispatchWithCapChecked_eq_truncated (ctx : LabelingContext)
 /-- A capability of the type of a routed invocation that reads arguments is one
 its arguments are read under, so a short message reaching the arm is refused
 `.truncatedMessage`. -/
-theorem truncationTarget_of_accepted (sid : SyscallId) (st : SystemState) (cap : Capability)
+theorem truncationTarget_of_accepted (sid : OperationId) (st : SystemState) (cap : Capability)
     (hR : (routedInvocation sid || routedOverflowOne sid) = true)
     (hM : 0 < truncationMinimum sid)
-    (hA : syscallTargetAccepted sid st cap = true) :
+    (hA : operationTargetAccepted sid st cap = true) :
     truncationTarget sid cap.target = true := by
   cases sid <;> first | (cases hR; done) | skip
   all_goals cases hTgt : cap.target <;>
-    simp_all [syscallTargetAccepted, syscallObjectKind?, truncationTarget, truncationMinimum]
+    simp_all [operationTargetAccepted, operationObjectKind?, truncationTarget, truncationMinimum]
 
 /-- An invocation short of its arguments, behind the operand check: the gate's
 type, then its right, then the refusal, `.truncatedMessage` — the order seL4's
 decode reads them in, the capability's type first and the length checked
 before any argument word. -/
-@[inline] def shortArgsOperandArmR (sid : SyscallId) : Option Capability → RefusalCarrying Unit :=
+@[inline] def shortArgsOperandArmR (sid : OperationId) : Option Capability → RefusalCarrying Unit :=
   fun operand st =>
     match operand with
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted sid st cap then .error (.invalidCapability 0, st)
-        else if cap.admitsRight (syscallRequiredRight sid) then .error (.truncatedMessage, st)
-        else .error (syscallMissingRightError sid, st)
+        else if !operationTargetAccepted sid st cap then .error (.invalidCapability 0, st)
+        else if cap.admitsRight (operationRequiredRight sid) then .error (.truncatedMessage, st)
+        else .error (operationMissingRightError sid, st)
 
 /-- The arm behind the operand check of a five-word invocation short of its
 arguments (`shortArgsOperandArmR`), or, when `unselected`, of an invocation
@@ -124,34 +124,34 @@ whose label the invoked capability's type does not take: refused
 and holds a capability and the extra capabilities are looked up, as seL4's
 `handleInvocation` runs `lookupCapAndSlot` and `lookupExtraCaps` before
 `decodeInvocation` refuses the label. -/
-@[inline] def labelOperandArmR (sid : SyscallId) (unselected : Bool) :
+@[inline] def labelOperandArmR (sid : OperationId) (unselected : Bool) :
     Option Capability → RefusalCarrying Unit :=
   fun operand st =>
     if unselected then .error (.invalidSyscallNumber, st) else shortArgsOperandArmR sid operand st
 
-@[simp] theorem labelOperandArmR_false (sid : SyscallId) :
+@[simp] theorem labelOperandArmR_false (sid : OperationId) :
     labelOperandArmR sid false = shortArgsOperandArmR sid := rfl
 
 /-- `dispatchSyscallChecked` for an invocation whose message is shorter than its
 arguments (`dispatchShortArgsCheckedR_eq`). -/
-@[inline] noncomputable def dispatchShortArgsCheckedR (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+@[inline] noncomputable def dispatchShortArgsCheckedR (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc (shortArgsOperandArmR sid)
 
 theorem dispatchShortArgsCheckedR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hR : (routedInvocation decoded.syscallId || routedOverflowOne decoded.syscallId) = true)
-    (hT : decoded.msgInfo.length < truncationMinimum decoded.syscallId) :
-    dispatchShortArgsCheckedR decoded.syscallId decoded.capAddr tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    (hR : (routedInvocation decoded.operation || routedOverflowOne decoded.operation) = true)
+    (hT : decoded.msgInfo.length < truncationMinimum decoded.operation) :
+    dispatchShortArgsCheckedR decoded.operation decoded.capAddr tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
+  have hNotYield : decoded.operation ≠ .yield := by
     intro h; rw [h] at hR; cases hR
   have hTaint : ∀ st pe pl pt post,
       applySyscallTaintAfter (syscallTaintPlan st tid decoded) pe pl pt post = post := by
     intro st pe pl pt post
-    cases hI : routedInvocation decoded.syscallId
+    cases hI : routedInvocation decoded.operation
     · rw [hI, Bool.false_or] at hR
-      cases h : decoded.syscallId <;> rw [h] at hR <;> first | (cases hR; done) | skip
+      cases h : decoded.operation <;> rw [h] at hR <;> first | (cases hR; done) | skip
       all_goals first
         | exact applySyscallTaintAfter_configure st tid decoded h pe pl pt post
         | exact applySyscallTaintAfter_cspaceMint st tid decoded h pe pl pt post
@@ -162,17 +162,17 @@ theorem dispatchShortArgsCheckedR_eq (ctx : LabelingContext) (decoded : SyscallD
     (hNR := fun h => by rw [h] at hR; cases hR)
   intro st tcb ref _ hRef
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (fun h => by rw [h] at hR; cases hR), RefusalCarrying.ofKernel,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, hTaint]
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, hTaint]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · rfl
   · simp only [shortArgsOperandArmR]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted decoded.syscallId st cap = false
+    · by_cases hType : operationTargetAccepted decoded.operation st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted decoded.syscallId st cap = true := by simpa using hType
-      by_cases hRight : cap.admitsRight (syscallRequiredRight decoded.syscallId) = true
+      replace hType : operationTargetAccepted decoded.operation st cap = true := by simpa using hType
+      by_cases hRight : cap.admitsRight (operationRequiredRight decoded.operation) = true
       · simp only [hIdle, hType, Bool.not_true, hRight, ↓reduceIte, Bool.false_eq_true]
         rw [dispatchWithCapChecked_eq_truncated ctx decoded tid executingCore _ cap st hR hT,
           truncationTarget_of_accepted _ st cap hR (Nat.lt_of_le_of_lt (Nat.zero_le _) hT) hType]
@@ -182,8 +182,8 @@ theorem dispatchShortArgsCheckedR_eq (ctx : LabelingContext) (decoded : SyscallD
 /-- The decode an overflowed frame reads to: the inline words and then its
 overflow slots' words, as `sid`. -/
 noncomputable def overflowedDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
-    (sid : SyscallId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
-  { capAddr, msgInfo := mi, syscallId := sid,
+    (sid : OperationId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
+  { capAddr, msgInfo := mi, operation := sid,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
       (overflowRegsFrom st tid 0 (mi.length - 4)).toArray,
     inlineCount := 4, overflowCount := mi.length - 4 ,
@@ -191,13 +191,13 @@ noncomputable def overflowedDecode (st : SystemState) (tid : SeLe4n.ThreadId) (r
     replyCPtr := SeLe4n.CPtr.ofWord (readRegWord rf SeLe4n.arm64DefaultLayout.replyReg)}
 
 @[simp] theorem overflowedDecode_overflowCount (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) :
+    (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) :
     (overflowedDecode st tid rf sid capAddr mi).overflowCount = mi.length - 4 := rfl
 
 /-- **An overflowed frame whose overflow slots all read decodes** to the inline
 words and then those slots' words (`overflowedDecode`). -/
 theorem decodeSyscallArgsFromState_of_routedOverflowed_ok (st : SystemState)
-    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (mi : MessageInfo)
     (hMI : decodeMsgInfo (readReg rf SeLe4n.arm64DefaultLayout.msgInfoReg) = .ok mi)
     (hR : registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .overflowed sid capAddr mi.length)
@@ -213,14 +213,14 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed_ok (st : SystemState)
     (fun j _ h2 => hRead j (by omega))
   rw [hDec]
   unfold mergeOverflowWords
-  simp only [syscallReadsOverflow_of_routedOverflowOne hOv, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
+  simp only [operationReadsOverflow_of_routedOverflowOne hOv, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
     pure, Except.pure, overflowedDecode]
   rfl
 
 /-- …and one with an overflow slot that does not read is clamped to its inline
 words (`clampedFrameDecode`), as seL4 clamps a message with no IPC buffer. -/
 theorem decodeSyscallArgsFromState_of_routedOverflowed_clamped (st : SystemState)
-    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (mi : MessageInfo)
     (hMI : decodeMsgInfo (readReg rf SeLe4n.arm64DefaultLayout.msgInfoReg) = .ok mi)
     (hR : registerRoutedSyscall opCode SeLe4n.arm64DefaultLayout rf 32 = .overflowed sid capAddr mi.length)
@@ -234,7 +234,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed_clamped (st : SystemState
   have hSz : SeLe4n.arm64DefaultLayout.msgRegs.size = 4 := rfl
   rw [hSz] at hGt
   rw [hDec]
-  rw [mergeOverflowWords_clamped st tid rf _ capAddr mi (syscallReadsOverflow_of_routedOverflowOne hOv)
+  rw [mergeOverflowWords_clamped st tid rf _ capAddr mi (operationReadsOverflow_of_routedOverflowOne hOv)
     ⟨_, by rw [List.range_eq_range']
            exact mapM_readOverflowWord_error st tid (mi.length - 4) 0
              ⟨j, e, Nat.zero_le _, by omega, h0⟩⟩]
@@ -242,10 +242,10 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed_clamped (st : SystemState
 /-- **The overflowed dispatch**: a five-word invocation's refusal-carrying
 dispatch, read off the inline words and the overflow word `w` in slot 0.  Only
 a syscall that reads its overflow words is routed past the inline registers
-(`syscallReadsOverflow`), so no other kind is routed here (`routedOverflowOne`).
+(`operationReadsOverflow`), so no other kind is routed here (`routedOverflowOne`).
 A specification: the compiled entry runs the routed arm
 (`RoutedArms.Overflowed`). -/
-noncomputable def dispatchOverflowedCheckedR (ctx : LabelingContext) (sid : SyscallId)
+noncomputable def dispatchOverflowedCheckedR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (rf : SeLe4n.RegisterFile) (w w1 : UInt64) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   match sid with
@@ -260,7 +260,7 @@ noncomputable def dispatchOverflowedCheckedR (ctx : LabelingContext) (sid : Sysc
 
 /-- The syscalls `routedOverflowOne` admits: the invocations past the inline
 words. -/
-theorem routedOverflowOne_cases {sid : SyscallId} (h : routedOverflowOne sid = true) :
+theorem routedOverflowOne_cases {sid : OperationId} (h : routedOverflowOne sid = true) :
     sid = .schedContextConfigure ∨ sid = .cspaceCopy ∨
       sid = .cspaceMint ∨ sid = .untypedRetype := by
   cases sid <;> simp_all [routedOverflowOne]
@@ -269,7 +269,7 @@ theorem routedOverflowOne_cases {sid : SyscallId} (h : routedOverflowOne sid = t
 runs behind the operand check (`dispatchOverflowedCheckedR_eq_operand`).  A
 specification: the compiled entry runs it out of line
 (`RoutedArms.Overflowed`). -/
-noncomputable def overflowedArmOf (ctx : LabelingContext) (sid : SyscallId)
+noncomputable def overflowedArmOf (ctx : LabelingContext) (sid : OperationId)
     (rf : SeLe4n.RegisterFile) (w w1 : UInt64) (len : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (capAddr : SeLe4n.CPtr) (xc : Nat) :
     Option Capability → RefusalCarrying Unit :=
@@ -283,7 +283,7 @@ noncomputable def overflowedArmOf (ctx : LabelingContext) (sid : SyscallId)
   | _ => fun _ st => .error (.invalidCapability 0, st)
 
 /-- Every overflowed call is the operand dispatch of its arm. -/
-theorem dispatchOverflowedCheckedR_eq_operand (ctx : LabelingContext) (sid : SyscallId)
+theorem dispatchOverflowedCheckedR_eq_operand (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (rf : SeLe4n.RegisterFile) (w w1 : UInt64) (len : Nat)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat)
     (h : routedOverflowOne sid = true) :
@@ -298,7 +298,7 @@ theorem dispatchOverflowedCheckedR_eq_operand (ctx : LabelingContext) (sid : Sys
 /-- An overflowed decode past six words reads as the inline words and then
 slots 0 and 1's words below six. -/
 theorem overflowedDecode_agree_two (S : SystemState) (tid : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
+    (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (hLen : 5 < mi.length) :
     MsgRegsAgreeBelow (overflowedDecode S tid rf sid capAddr mi).msgRegs
         (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf) ++
@@ -327,7 +327,7 @@ theorem overflowedDecode_agree_two (S : SystemState) (tid : SeLe4n.ThreadId)
     all_goals simp [hSz]
 
 theorem overflowedDecode_agree (S : SystemState) (tid : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
+    (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
     (hLen : 4 < mi.length) :
     MsgRegsAgreeBelow (overflowedDecode S tid rf sid capAddr mi).msgRegs
         (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf) ++
@@ -348,13 +348,13 @@ invocation's fifth argument is slot 0's word.  Every arm is that dispatch
 itself, but the untyped retype, whose reset may stop at a preemption point
 (`dispatchRetypeCheckedR_agrees`). -/
 theorem dispatchOverflowedCheckedR_agrees (ctx : LabelingContext) (S : SystemState)
-    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+    (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (mi : MessageInfo) (executingCore : Concurrency.CoreId)
     (hRt : routedOverflowOne sid = true) (hLen : 5 < mi.length) (st : SystemState) :
     RefusalCarrying.Agrees st
       (dispatchOverflowedCheckedR ctx sid capAddr rf (overflowWordAt S tid 0)
         (overflowWordAt S tid 1) mi.length tid executingCore
-        (syscallExtraCapCount sid mi.extraCaps) st)
+        (operationExtraCapCount sid mi.extraCaps) st)
       (dispatchSyscallChecked ctx (overflowedDecode S tid rf sid capAddr mi) tid executingCore
         st) := by
   have hA5 := overflowedDecode_agree S tid rf sid capAddr mi (by omega)
@@ -391,7 +391,7 @@ and checked (`dispatchShortArgsCheckedR`). -/
 /-- `dispatchSyscallChecked` for a one-overflow-word invocation `sid` whose
 fifth word is `w` (`dispatchOverflowOneCheckedR_eq`).  The last arm is never
 taken: the route names only `routedOverflowOne` calls. -/
-@[inline] noncomputable def dispatchOverflowOneCheckedR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] noncomputable def dispatchOverflowOneCheckedR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   match sid with
@@ -404,15 +404,15 @@ taken: the route names only `routedOverflowOne` calls. -/
 theorem dispatchOverflowOneCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : RegisterFile) (w : UInt64)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hR : Architecture.RegisterDecode.routedOverflowOne decoded.syscallId = true)
+    (hR : Architecture.RegisterDecode.routedOverflowOne decoded.operation = true)
     (hRegs : MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)]) 5)
     (hLen : decoded.msgInfo.length = 5) :
-    dispatchOverflowOneCheckedR ctx decoded.syscallId decoded.capAddr regs w tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    dispatchOverflowOneCheckedR ctx decoded.operation decoded.capAddr regs w tid executingCore
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
   have hLen5 : 5 ≤ decoded.msgInfo.length := by omega
-  cases hSid : decoded.syscallId <;> rw [hSid] at hR <;>
+  cases hSid : decoded.operation <;> rw [hSid] at hR <;>
     first
     | (cases hR; done)
     | (have h := dispatchConfigureCheckedR_eq ctx decoded regs w tid executingCore hSid hRegs hLen5

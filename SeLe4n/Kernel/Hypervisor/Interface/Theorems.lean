@@ -16,7 +16,7 @@ What the interface fixes now is numbering, so these theorems hold it apart
 from what the kernel already uses, and each encoding to its decoding:
 
 - `HypervisorOp.label_ne_syscallLabel`: no label an operation takes is one
-  `SyscallId.label?` answers, so when the operations join `SyscallId` its
+  `OperationId.label?` answers, so when the operations join `OperationId` its
   labels stay injective; `HypervisorOp.label_injective` is injectivity among
   the operations themselves.
 - `HypervisorObjectType.kernelObjectTag_ne_tag` and `KernelObjectType.ofNat?_tag`: the object tags
@@ -66,16 +66,16 @@ theorem HypervisorOp.label_range (op : HypervisorOp) :
   cases op <;> decide
 
 /-- No kernel operation takes an operation's label. -/
-theorem SyscallId.ofLabel?_label (op : HypervisorOp) : SyscallId.ofLabel? op.label = none := by
+theorem OperationId.ofLabel?_label (op : HypervisorOp) : OperationId.ofLabel? op.label = none := by
   cases op <;> rfl
 
 /-- **No operation's label is a kernel label**, so the two sets are disjoint
-and their union stays injective when the operations join `SyscallId`. -/
-theorem HypervisorOp.label_ne_syscallLabel (sid : SyscallId) (op : HypervisorOp) :
+and their union stays injective when the operations join `OperationId`. -/
+theorem HypervisorOp.label_ne_syscallLabel (sid : OperationId) (op : HypervisorOp) :
     sid.label? ≠ some op.label := by
   intro h
-  have h' := SyscallId.ofLabel?_label? h
-  rw [SyscallId.ofLabel?_label op] at h'
+  have h' := OperationId.ofLabel?_label? h
+  rw [OperationId.ofLabel?_label op] at h'
   cases h'
 
 /-- `all` lists every operation once, in label order. -/

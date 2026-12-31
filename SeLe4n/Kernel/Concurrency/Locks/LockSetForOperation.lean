@@ -24,7 +24,7 @@ import SeLe4n.Kernel.SchedContext.NotificationDonation
 
 SM3 built the per-object lock discipline: `LockId` (kind level 0..9 ×
 object), a proven total order on it, forty-one `lockSet_*` footprints,
-`permittedKinds : SyscallId → List LockKind`, and `withLockSet`'s 2PL /
+`permittedKinds : OperationId → List LockKind`, and `withLockSet`'s 2PL /
 serializability / observer-atomicity theorems. What it never built is
 the piece that connects them to a running syscall: a function from *the
 syscall the dispatcher is about to run* to *the lock set that syscall's
@@ -275,11 +275,11 @@ noncomputable def lockSet_receiveCancellingHolder (st : SystemState) (endpointId
 /-- **WS-SM SM3.C.9**: the declared lock-set footprint of a syscall, or
 `none` where one has not been established yet.
 
-Total over `SyscallId` by construction — a new syscall variant makes
+Total over `OperationId` by construction — a new syscall variant makes
 this fail to compile rather than silently inherit a neighbour's
 footprint. See the module docstring for why undeclared arms return
 `none` instead of an approximation. -/
-noncomputable def lockSetForSyscall (sid : SyscallId) (ops : SyscallLockOperands)
+noncomputable def lockSetForOperation (sid : OperationId) (ops : SyscallLockOperands)
     (st : SystemState) : Option LockSet :=
   match sid with
   -- WS-RR RR7.10: the victim is the operands' thread target. With none
@@ -443,44 +443,44 @@ Pins the dispatch itself, so a future edit that redirects the arm or
 drops the resolver fails here rather than silently returning `none` and
 sending the caller back to coarse serialisation without anyone noticing
 the footprint stopped being declared. -/
-@[simp] theorem lockSetForSyscall_tcbSuspend
+@[simp] theorem lockSetForOperation_tcbSuspend
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .tcbSuspend ops st
+    lockSetForOperation .tcbSuspend ops st
       = ops.targetThread.bind (fun victim => suspendFootprintOf st ops.caller victim) := rfl
 
 /-- **WS-RR RR7.10**: at a supplied thread target the arm is exactly the
 pre-RR7.10 answer, so the generalisation is a signature change and not a
 behaviour change. -/
-@[simp] theorem lockSetForSyscall_tcbSuspend_ofThreadTarget
+@[simp] theorem lockSetForOperation_tcbSuspend_ofThreadTarget
     (callerTid targetTid : ThreadId) (st : SystemState) :
-    lockSetForSyscall .tcbSuspend (.ofThreadTarget callerTid targetTid) st
+    lockSetForOperation .tcbSuspend (.ofThreadTarget callerTid targetTid) st
       = suspendFootprintOf st callerTid targetTid := rfl
 
 /-- **WS-RR RR7.10**: and with no thread target it declares nothing. -/
-@[simp] theorem lockSetForSyscall_tcbSuspend_no_target
+@[simp] theorem lockSetForOperation_tcbSuspend_no_target
     (ops : SyscallLockOperands) (st : SystemState)
     (h : ops.targetThread = none) :
-    lockSetForSyscall .tcbSuspend ops st = none := by
-  unfold lockSetForSyscall
+    lockSetForOperation .tcbSuspend ops st = none := by
+  unfold lockSetForOperation
   rw [h]; rfl
 
 /-! ## WS-RR RR7.11 — the seven IPC arms
 
-Two theorems per arm. The **dispatch pin** (`lockSetForSyscall_<arm>`) says
+Two theorems per arm. The **dispatch pin** (`lockSetForOperation_<arm>`) says
 which resolver the arm is wired to, so a future edit that redirects an arm or
 drops a resolver fails here rather than silently returning `none` and sending
 the caller back to coarse serialisation. The **resolution characterisation**
-(`lockSetForSyscall_<arm>_isSome_iff`) says exactly when the arm declares — the
+(`lockSetForOperation_<arm>_isSome_iff`) says exactly when the arm declares — the
 question a bracket consumer asks before it decides whether it has a footprint
-to acquire — and it is what closes `declaredFootprintSyscall`'s otherwise-silent
+to acquire — and it is what closes `declaredFootprintOperation`'s otherwise-silent
 drift direction: an arm listed as declared while answering `none`
 unconditionally could not satisfy its own `iff`.
 -/
 
 /-- **WS-RR RR7.11**: `.send` is wired to the resolved send footprint. -/
-@[simp] theorem lockSetForSyscall_send
+@[simp] theorem lockSetForOperation_send
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .send ops st
+    lockSetForOperation .send ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.bind fun endpointId =>
             ops.payload.map fun payload =>
@@ -493,17 +493,17 @@ The payload conjunct is the load-bearing one: without it the arm would have to
 guess whether capabilities travel, and the capless guess is a footprint that
 omits the receiver's CSpace root and the state-level lock on precisely the path
 that writes them. -/
-theorem lockSetForSyscall_send_isSome_iff
+theorem lockSetForOperation_send_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .send ops st).isSome
+    (lockSetForOperation .send ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome ∧ ops.payload.isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller <;> cases ops.targetObject <;> cases ops.payload <;> simp
 
 /-- **WS-RR RR7.11**: `.call` is wired to the resolved call footprint. -/
-@[simp] theorem lockSetForSyscall_call
+@[simp] theorem lockSetForOperation_call
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .call ops st
+    lockSetForOperation .call ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.bind fun endpointId =>
             ops.payload.map fun payload =>
@@ -511,17 +511,17 @@ theorem lockSetForSyscall_send_isSome_iff
 
 /-- **WS-RR RR7.11**: and it declares under the same three conditions as
 `.send`, because it carries capabilities under the same rule. -/
-theorem lockSetForSyscall_call_isSome_iff
+theorem lockSetForOperation_call_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .call ops st).isSome
+    (lockSetForOperation .call ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome ∧ ops.payload.isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller <;> cases ops.targetObject <;> cases ops.payload <;> simp
 
 /-- **WS-RR RR7.11**: `.receive` is wired to the resolved receive footprint. -/
-@[simp] theorem lockSetForSyscall_receive
+@[simp] theorem lockSetForOperation_receive
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .receive ops st
+    lockSetForOperation .receive ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.map fun endpointId =>
             lockSet_receiveCancellingHolder st endpointId ops.caller caller.cspaceRoot
@@ -533,18 +533,18 @@ installs comes from the parked sender the endpoint already names.
 `targetReply` is *not* a condition: a plain receive supplies none and its
 footprint correctly declares no reply lock, since a plain receive links no
 Reply object. -/
-theorem lockSetForSyscall_receive_isSome_iff
+theorem lockSetForOperation_receive_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .receive ops st).isSome
+    (lockSetForOperation .receive ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller <;> cases ops.targetObject <;> simp
 
 /-- **WS-RR RR7.11**: `.reply` is wired to the resolved reply footprint, at the
 thread the reply capability answers. -/
-@[simp] theorem lockSetForSyscall_reply
+@[simp] theorem lockSetForOperation_reply
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .reply ops st
+    lockSetForOperation .reply ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetReply.bind fun rid =>
             (replyAnsweredCaller? st rid).map fun answered =>
@@ -554,12 +554,12 @@ thread the reply capability answers. -/
 to a *linked* Reply object — the same condition the live arm admits, which is
 why a dangling or unlinked reply declares nothing rather than a footprint for a
 syscall that will answer `.replyCapInvalid`. -/
-theorem lockSetForSyscall_reply_isSome_iff
+theorem lockSetForOperation_reply_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .reply ops st).isSome
+    (lockSetForOperation .reply ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧
         (ops.targetReply.bind (replyAnsweredCaller? st)).isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller with
   | none => simp
   | some _ =>
@@ -569,9 +569,9 @@ theorem lockSetForSyscall_reply_isSome_iff
 
 /-- **WS-RR RR7.11**: `.replyRecv` is wired to the resolved fused footprint —
 and, since **WS-OD OD3.5**, for a delegated reply too. -/
-@[simp] theorem lockSetForSyscall_replyRecv
+@[simp] theorem lockSetForOperation_replyRecv
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .replyRecv ops st
+    lockSetForOperation .replyRecv ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.bind fun endpointId =>
             ops.targetReply.bind fun rid =>
@@ -588,12 +588,12 @@ and, since **WS-OD OD3.5**, for a delegated reply too. -/
 endpoint it will receive on next and the reply object it answers first.  A
 syscall that names two objects needs both, which is the reason
 `SyscallLockOperands` carries them in separate fields. -/
-theorem lockSetForSyscall_replyRecv_isSome_iff
+theorem lockSetForOperation_replyRecv_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .replyRecv ops st).isSome
+    (lockSetForOperation .replyRecv ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome ∧
         (ops.targetReply.bind (replyAnsweredCaller? st)).isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller with
   | none => simp
   | some _ =>
@@ -609,9 +609,9 @@ theorem lockSetForSyscall_replyRecv_isSome_iff
 
 /-- **WS-RR RR7.11**: `.notificationSignal` is wired to the bound-delivery-aware
 resolved signal footprint. -/
-@[simp] theorem lockSetForSyscall_notificationSignal
+@[simp] theorem lockSetForOperation_notificationSignal
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .notificationSignal ops st
+    lockSetForOperation .notificationSignal ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.map fun notificationId =>
             lockSetExtendOpt
@@ -621,19 +621,19 @@ resolved signal footprint. -/
 
 /-- **WS-RR RR7.11**: and it declares whenever the caller resolves and a
 notification is named. -/
-theorem lockSetForSyscall_notificationSignal_isSome_iff
+theorem lockSetForOperation_notificationSignal_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .notificationSignal ops st).isSome
+    (lockSetForOperation .notificationSignal ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller <;> cases ops.targetObject <;> simp
 
 /-- **WS-RR RR7.11**: `.notificationWait` is wired to the resolved wait
 footprint, which reads the notification's old tail from the state (WS-ZA
 ZA4.4). -/
-@[simp] theorem lockSetForSyscall_notificationWait
+@[simp] theorem lockSetForOperation_notificationWait
     (ops : SyscallLockOperands) (st : SystemState) :
-    lockSetForSyscall .notificationWait ops st
+    lockSetForOperation .notificationWait ops st
       = (st.getTcb? ops.caller).bind fun caller =>
           ops.targetObject.map fun notificationId =>
             lockSetExtendOpt
@@ -642,11 +642,11 @@ ZA4.4). -/
                 (schedContextLock s, .write)) := rfl
 
 /-- **WS-RR RR7.11**: and it declares under the same two conditions. -/
-theorem lockSetForSyscall_notificationWait_isSome_iff
+theorem lockSetForOperation_notificationWait_isSome_iff
     (ops : SyscallLockOperands) (st : SystemState) :
-    (lockSetForSyscall .notificationWait ops st).isSome
+    (lockSetForOperation .notificationWait ops st).isSome
       ↔ (st.getTcb? ops.caller).isSome ∧ ops.targetObject.isSome := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   cases st.getTcb? ops.caller <;> cases ops.targetObject <;> simp
 
 /-- **WS-RR RR7.11**: every declared arm needs the caller's own TCB.
@@ -657,16 +657,16 @@ root `syscallLookupCap` resolves the invoked capability through — so a caller
 that does not resolve to a TCB leaves the footprint unable to name the CNode the
 syscall reads. Declaring the rest of the members anyway would be a footprint
 with a hole in it exactly where capability resolution happens. -/
-theorem lockSetForSyscall_isSome_implies_caller_resolves
-    (sid : SyscallId) (ops : SyscallLockOperands) (st : SystemState)
-    (h : (lockSetForSyscall sid ops st).isSome) :
+theorem lockSetForOperation_isSome_implies_caller_resolves
+    (sid : OperationId) (ops : SyscallLockOperands) (st : SystemState)
+    (h : (lockSetForOperation sid ops st).isSome) :
     (st.getTcb? ops.caller).isSome := by
   cases hTcb : st.getTcb? ops.caller with
   | some _ => simp
   | none =>
     exfalso
     cases sid <;>
-      simp_all [lockSetForSyscall, suspendFootprintOf, Option.bind]
+      simp_all [lockSetForOperation, suspendFootprintOf, Option.bind]
     all_goals
       first
         | exact h
@@ -694,30 +694,30 @@ every object rather than over the members someone listed.
 
 /-- **WS-RR RR7.11**: at resolved operands, `.send` declares exactly the send
 footprint of the endpoint it names. -/
-theorem lockSetForSyscall_send_eq
+theorem lockSetForOperation_send_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload) :
-    lockSetForSyscall .send ops st
+    lockSetForOperation .send ops st
       = some (lockSet_endpointSendOnCore st endpointId ops.caller caller.cspaceRoot payload) := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   rw [hTcb, hEp, hMsg]; rfl
 
 /-- **WS-RR RR7.11**: and its declared set covers the two writes every send
 performs — the sender's own TCB (it blocks, or is left runnable, on its own
 core) and the endpoint queue the rendezvous mutates. -/
-theorem lockSetForSyscall_send_covers_writes
+theorem lockSetForOperation_send_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hDecl : lockSetForSyscall .send ops st = some S) :
+    (hDecl : lockSetForOperation .send ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (endpointLock endpointId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact ⟨lockSet_endpointSend_caller_tcb_write_mem _ _ _ _ _ _,
          lockSet_endpointSend_endpoint_write_mem _ _ _ _ _ _⟩
@@ -730,104 +730,104 @@ queue, relinking that queue's old tail.  Exactly one TCB, and the footprint the
 bracket acquires named neither until this row, so a rendezvous on one core and a
 `.tcbSuspend` of the affected neighbour on another were provably disjoint while
 both writing it. -/
-theorem lockSetForSyscall_send_covers_queueNeighbour
+theorem lockSetForOperation_send_covers_queueNeighbour
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet) (q : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
     (hq : (sendSideQueueStructureNeighbours st endpointId ops.caller).Names q)
-    (hDecl : lockSetForSyscall .send ops st = some S) :
+    (hDecl : lockSetForOperation .send ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact lockSet_endpointSendOnCore_covers_queueNeighbour _ _ _ _ _ _ hq
 
 /-- **WS-RR RR7.11**: and, when the send transfers capabilities, the receiver's
 CSpace root and the state-level lock the CDT edge needs. -/
-theorem lockSetForSyscall_send_covers_capsWrites
+theorem lockSetForOperation_send_covers_capsWrites
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet) (recvRoot : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
     (hDest : rendezvousCapsDestination? st endpointId ops.caller payload = some recvRoot)
-    (hDecl : lockSetForSyscall .send ops st = some S) :
+    (hDecl : lockSetForOperation .send ops st = some S) :
     (cnodeLock recvRoot, AccessMode.write) ∈ S.pairs ∧
     (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact ⟨lockSet_endpointSendOnCore_covers_capsDestination _ _ _ _ _ _ hDest,
          lockSet_endpointSendOnCore_covers_cdt _ _ _ _ _ _ hDest⟩
 
 /-- **WS-RR RR7.11**: at resolved operands, `.call` declares the call
 footprint. -/
-theorem lockSetForSyscall_call_eq
+theorem lockSetForOperation_call_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload) :
-    lockSetForSyscall .call ops st
+    lockSetForOperation .call ops st
       = some (lockSet_endpointCallOnCore st endpointId ops.caller caller.cspaceRoot payload) := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   rw [hTcb, hEp, hMsg]; rfl
 
 /-- **WS-RR RR7.11**: `.call`'s two unconditional writes. -/
-theorem lockSetForSyscall_call_covers_writes
+theorem lockSetForOperation_call_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hDecl : lockSetForSyscall .call ops st = some S) :
+    (hDecl : lockSetForOperation .call ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (endpointLock endpointId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact ⟨lockSet_endpointCall_caller_tcb_write_mem_unconditional ..,
          lockSet_endpointCall_endpoint_write_mem ..⟩
 
 /-- **WS-RR RR7.11**: and `.call`'s capability-transfer writes. -/
-theorem lockSetForSyscall_call_covers_capsWrites
+theorem lockSetForOperation_call_covers_capsWrites
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet) (recvRoot : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
     (hDest : rendezvousCapsDestination? st endpointId ops.caller payload = some recvRoot)
-    (hDecl : lockSetForSyscall .call ops st = some S) :
+    (hDecl : lockSetForOperation .call ops st = some S) :
     (cnodeLock recvRoot, AccessMode.write) ∈ S.pairs ∧
     (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact ⟨lockSet_endpointCallOnCore_covers_capsDestination _ _ _ _ _ _ hDest,
          lockSet_endpointCallOnCore_covers_cdt _ _ _ _ _ _ hDest⟩
 
 /-- **WS-OD OD3.11**: the `.call` half. -/
-theorem lockSetForSyscall_call_covers_queueNeighbour
+theorem lockSetForOperation_call_covers_queueNeighbour
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet) (q : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
     (hq : (sendSideQueueStructureNeighbours st endpointId ops.caller).Names q)
-    (hDecl : lockSetForSyscall .call ops st = some S) :
+    (hDecl : lockSetForOperation .call ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact lockSet_endpointCallOnCore_covers_queueNeighbour _ _ _ _ _ _ hq
 
 /-- **WS-RR RR7.11**: at resolved operands, `.receive` declares the receive
 footprint. -/
-theorem lockSetForSyscall_receive_eq
+theorem lockSetForOperation_receive_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB) (endpointId : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId) :
-    lockSetForSyscall .receive ops st
+    lockSetForOperation .receive ops st
       = some (lockSet_receiveCancellingHolder st endpointId ops.caller caller.cspaceRoot
           ops.targetReply) := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   rw [hTcb, hEp]; rfl
 
 /-- A write the receive's own footprint declares, its busy reply's cancel
@@ -847,15 +847,15 @@ theorem mem_write_lockSet_receiveCancellingHolder (st : SystemState) (endpointId
   · exact LockSet.mem_union_write_of_mem_write _ _ _ h
 
 /-- **WS-RR RR7.11**: `.receive`'s two unconditional writes. -/
-theorem lockSetForSyscall_receive_covers_writes
+theorem lockSetForOperation_receive_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (endpointLock endpointId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   exact ⟨mem_write_lockSet_receiveCancellingHolder _ _ _ _ _ _
            (mem_write_lockSetExtendOpt _ _ _ (lockSet_endpointReceive_caller_tcb_write_mem ..)),
@@ -864,15 +864,15 @@ theorem lockSetForSyscall_receive_covers_writes
 
 /-- seL4-MCS `receiveIPC`: and the receiver's bound notification, which a receive
 that finds it active completes, writing it (`completeSignalArm`). -/
-theorem lockSetForSyscall_receive_covers_boundNotification
+theorem lockSetForOperation_receive_covers_boundNotification
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet) (n : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hBound : receiverBoundNotification? st ops.caller = some n)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (notificationLock n, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   unfold lockSet_receiveCancellingHolder
   apply mem_write_lockSetExtendOpt
@@ -883,15 +883,15 @@ theorem lockSetForSyscall_receive_covers_boundNotification
 receive's completion donates, seL4's guard read on the entry state
 (`boundSignalDonationContext?`; exact by
 `receiveCompletion_signalDonationContext?_eq`). -/
-theorem lockSetForSyscall_receive_covers_donationContext
+theorem lockSetForOperation_receive_covers_donationContext
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet) (s : SchedContextId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hCtx : boundSignalDonationContext? st ops.caller false = some s)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (schedContextLock s, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   unfold lockSet_receiveCancellingHolder
   rw [hCtx]
@@ -900,16 +900,16 @@ theorem lockSetForSyscall_receive_covers_donationContext
 /-- seL4-MCS `receiveIPC`'s `maybeReturnSchedContext`: and the context a
 blocking receive returns, seL4's guard read on the entry state
 (`receiveReturnContext?`). -/
-theorem lockSetForSyscall_receive_covers_returnContext
+theorem lockSetForOperation_receive_covers_returnContext
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet) (s : SchedContextId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hNoDon : boundSignalDonationContext? st ops.caller false = none)
     (hCtx : SeLe4n.Kernel.receiveReturnContext? st ops.caller = some s)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (schedContextLock s, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   unfold lockSet_receiveCancellingHolder
   rw [hNoDon]
@@ -927,16 +927,16 @@ A `.receive` either pops the endpoint's send queue -- relinking the popped
 sender's successor into the head -- or enqueues the receiver on the receive
 queue, relinking its old tail.  Exactly one TCB, and the footprint the bracket
 acquires named neither until this row. -/
-theorem lockSetForSyscall_receive_covers_queueNeighbour
+theorem lockSetForOperation_receive_covers_queueNeighbour
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet) (q : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hq : (receiveSideQueueStructureNeighbours (SeLe4n.Kernel.receiveLegState st ops.caller)
       endpointId ops.caller).Names q)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   exact mem_write_lockSet_receiveCancellingHolder _ _ _ _ _ _
     (lockSet_endpointReceiveOnCore_covers_queueNeighbour _ _ _ _ _ _ hq)
@@ -947,16 +947,16 @@ receiver's own CSpace root, and the state-level lock the CDT edge needs.
 The second is this cut's finding: `ipcTransferSingleCap` is one function, so a
 receive that dequeues a caps-bearing sender writes the same derivation structure
 a send does, and the receiving footprints declared it on neither. -/
-theorem lockSetForSyscall_receive_covers_capsWrites
+theorem lockSetForOperation_receive_covers_capsWrites
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hCaps : receiveInstallsCaps (SeLe4n.Kernel.receiveLegState st ops.caller) endpointId = true)
-    (hDecl : lockSetForSyscall .receive ops st = some S) :
+    (hDecl : lockSetForOperation .receive ops st = some S) :
     (cnodeLock caller.cspaceRoot, AccessMode.write) ∈ S.pairs ∧
     (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_receive_eq ops st caller endpointId hTcb hEp] at hDecl
+  rw [lockSetForOperation_receive_eq ops st caller endpointId hTcb hEp] at hDecl
   cases hDecl
   exact ⟨mem_write_lockSet_receiveCancellingHolder _ _ _ _ _ _
            (lockSet_endpointReceiveOnCore_covers_capsDestination _ _ _ _ _ hCaps),
@@ -965,32 +965,32 @@ theorem lockSetForSyscall_receive_covers_capsWrites
 
 /-- **WS-RR RR7.11**: at resolved operands, `.reply` declares the reply
 footprint at the thread its capability answers. -/
-theorem lockSetForSyscall_reply_eq
+theorem lockSetForOperation_reply_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (rid : ReplyId) (answered : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some answered) :
-    lockSetForSyscall .reply ops st
+    lockSetForOperation .reply ops st
       = some (lockSet_endpointReplyOnCore st ops.caller caller.cspaceRoot answered) := by
-  simp only [lockSetForSyscall, hTcb, hRid, Option.bind_some, hAns, Option.map_some]
+  simp only [lockSetForOperation, hTcb, hRid, Option.bind_some, hAns, Option.map_some]
 
 /-- **WS-RR RR7.11**: `.reply` declares the answered caller's TCB (woken out of
 `blockedOnReply`) and the Reply object the delivery consumes, and the CNode the
 reply's capability transfer installs into (`replyInstallCNode?`). -/
-theorem lockSetForSyscall_reply_covers_writes
+theorem lockSetForOperation_reply_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (rid : ReplyId) (answered : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some answered)
-    (hDecl : lockSetForSyscall .reply ops st = some S) :
+    (hDecl : lockSetForOperation .reply ops st = some S) :
     (tcbLock answered, AccessMode.write) ∈ S.pairs ∧
     (∀ linked, (st.getTcb? answered).bind (·.replyObject) = some linked →
       (replyLock linked, AccessMode.write) ∈ S.pairs) ∧
     (∀ r, replyInstallCNode? st ops.caller answered = some r →
       (cnodeLock r, AccessMode.write) ∈ S.pairs) := by
-  rw [lockSetForSyscall_reply_eq ops st caller rid answered hTcb hRid hAns] at hDecl
+  rw [lockSetForOperation_reply_eq ops st caller rid answered hTcb hRid hAns] at hDecl
   cases hDecl
   refine ⟨mem_write_lockSetExtendOpt _ _ _ <| mem_write_lockSetExtendOpt _ _ _
       (lockSet_endpointReply_target_tcb_write_mem ..), ?_,
@@ -1004,16 +1004,16 @@ theorem lockSetForSyscall_reply_covers_writes
 /-- And the CDT lock the reply's capability install takes
 (`replyInstallCdtLock?`): `stateLevelLock` for write whenever the transfer can
 install. -/
-theorem lockSetForSyscall_reply_covers_replyInstallCdt
+theorem lockSetForOperation_reply_covers_replyInstallCdt
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (rid : ReplyId) (answered : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some answered)
-    (hDecl : lockSetForSyscall .reply ops st = some S) :
+    (hDecl : lockSetForOperation .reply ops st = some S) :
     (replyInstallCNode? st ops.caller answered).isSome = true →
       (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_reply_eq ops st caller rid answered hTcb hRid hAns] at hDecl
+  rw [lockSetForOperation_reply_eq ops st caller rid answered hTcb hRid hAns] at hDecl
   cases hDecl
   exact lockSet_endpointReplyOnCore_covers_replyInstallCdt st ops.caller caller.cspaceRoot answered
 
@@ -1023,14 +1023,14 @@ footprint.
 **WS-OD OD3.5** dropped the non-delegation hypothesis PR #892 review round 6
 added: the footprint now names the context holder's TCB and the second
 SchedContext hand-off, so a delegated reply declares like any other. -/
-theorem lockSetForSyscall_replyRecv_eq
+theorem lockSetForOperation_replyRecv_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller) :
-    lockSetForSyscall .replyRecv ops st
+    lockSetForOperation .replyRecv ops st
       = some (lockSetExtendOpt (lockSetExtendOpt
           (lockSet_endpointReplyRecvOnCore st ops.caller caller.cspaceRoot prevCaller
             endpointId)
@@ -1038,13 +1038,13 @@ theorem lockSetForSyscall_replyRecv_eq
             (notificationLock n, .write)))
           ((boundSignalDonationContext? st ops.caller true).map fun s =>
             (schedContextLock s, .write))) := by
-  simp only [lockSetForSyscall, hTcb, hEp, hRid, Option.bind_some, hAns, Option.map_some]
+  simp only [lockSetForOperation, hTcb, hEp, hRid, Option.bind_some, hAns, Option.map_some]
 
 /-- seL4-MCS `handleReplyRecv`'s `completeSignal`: and the context its
 completion donates, its guard read after the reply
 (`boundSignalDonationContext?` with `afterEarlierStep`; the superset is
 `replyRecvDonationContext_superset`). -/
-theorem lockSetForSyscall_replyRecv_covers_donationContext
+theorem lockSetForOperation_replyRecv_covers_donationContext
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (s : SchedContextId)
@@ -1053,9 +1053,9 @@ theorem lockSetForSyscall_replyRecv_covers_donationContext
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
     (hCtx : boundSignalDonationContext? st ops.caller true = some s)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (schedContextLock s, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   rw [hCtx]
@@ -1063,18 +1063,18 @@ theorem lockSetForSyscall_replyRecv_covers_donationContext
 
 /-- **WS-RR RR7.11**: `.replyRecv`'s three unconditional writes — its own TCB
 (it replies, then receives), the answered caller's, and the endpoint. -/
-theorem lockSetForSyscall_replyRecv_covers_writes
+theorem lockSetForOperation_replyRecv_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (tcbLock prevCaller, AccessMode.write) ∈ S.pairs ∧
     (endpointLock endpointId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   exact ⟨mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_replyRecv_caller_tcb_write_mem ..)))))),
@@ -1084,17 +1084,17 @@ theorem lockSetForSyscall_replyRecv_covers_writes
 /-- And its reply leg's capability transfer: the answered caller's receive
 slot's CNode (`replyInstallCNode?`, the member `.reply` declares for the same
 `doReplyTransfer`). -/
-theorem lockSetForSyscall_replyRecv_covers_replyInstall
+theorem lockSetForOperation_replyRecv_covers_replyInstall
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     ∀ r, replyInstallCNode? st ops.caller prevCaller = some r →
       (cnodeLock r, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   exact fun r hR => mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_endpointReplyRecvOnCore_covers_replyInstall st ops.caller
@@ -1103,17 +1103,17 @@ theorem lockSetForSyscall_replyRecv_covers_replyInstall
 /-- And the CDT lock its reply leg's capability install takes
 (`replyInstallCdtLock?`, the member `.reply` declares for the same
 `doReplyTransfer`). -/
-theorem lockSetForSyscall_replyRecv_covers_replyInstallCdt
+theorem lockSetForOperation_replyRecv_covers_replyInstallCdt
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (replyInstallCNode? st ops.caller prevCaller).isSome = true →
       (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   exact fun h => mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_endpointReplyRecvOnCore_covers_replyInstallCdt st ops.caller
@@ -1121,7 +1121,7 @@ theorem lockSetForSyscall_replyRecv_covers_replyInstallCdt
 
 /-- **WS-RR RR7.11**: and its receive leg's capability install, which writes the
 same CDT structure a send's does. -/
-theorem lockSetForSyscall_replyRecv_covers_capsWrites
+theorem lockSetForOperation_replyRecv_covers_capsWrites
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
@@ -1129,10 +1129,10 @@ theorem lockSetForSyscall_replyRecv_covers_capsWrites
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
     (hCaps : receiveInstallsCaps st endpointId = true)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (cnodeLock caller.cspaceRoot, AccessMode.write) ∈ S.pairs ∧
     (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   refine ⟨mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ ?_), mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_endpointReplyRecvOnCore_covers_cdt _ _ _ _ _ hCaps))⟩
@@ -1145,7 +1145,7 @@ theorem lockSetForSyscall_replyRecv_covers_capsWrites
 `.replyRecv`'s receive leg is the same transition `.receive` runs, so it pops or
 enqueues and writes the same one neighbour TCB.  This arm was at 13 of 13, so
 declaring it is what raised `maxLockSetSize` to 14. -/
-theorem lockSetForSyscall_replyRecv_covers_queueNeighbour
+theorem lockSetForOperation_replyRecv_covers_queueNeighbour
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (q : ThreadId)
@@ -1154,9 +1154,9 @@ theorem lockSetForSyscall_replyRecv_covers_queueNeighbour
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
     (hq : (receiveSideQueueStructureNeighbours st endpointId ops.caller).Names q)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   exact mem_write_lockSetExtendOpt _ _ _ (mem_write_lockSetExtendOpt _ _ _ (lockSet_endpointReplyRecvOnCore_covers_queueNeighbour _ _ _ _ _ _ hq))
@@ -1172,7 +1172,7 @@ named neither, so a `.replyRecv` on one core and a `.tcbSuspend` of that queued
 caller on another had provably disjoint footprints while both writing that
 SchedContext.  The hypothesis is the resolver's own answer, so this is a
 statement about the arm rather than about an argument value. -/
-theorem lockSetForSyscall_replyRecv_covers_redonation
+theorem lockSetForOperation_replyRecv_covers_redonation
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet)
     (newSc : SchedContextId)
@@ -1181,10 +1181,10 @@ theorem lockSetForSyscall_replyRecv_covers_redonation
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
     (hNew : receiveRendezvousDonatedSc? st endpointId ops.caller true = some newSc)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (schedContextLock newSc, AccessMode.write) ∈ S.pairs ∧
     (stateLevelLock, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   unfold lockSet_endpointReplyRecvOnCore
@@ -1195,7 +1195,7 @@ theorem lockSetForSyscall_replyRecv_covers_redonation
 /-- **`.replyRecv` write-locks the replier's bound notification**: seL4-MCS
 `handleReplyRecv`'s `receiveIPC` completes it when it is active
 (`replyRecvCompletesSignalArm`), writing it. -/
-theorem lockSetForSyscall_replyRecv_covers_boundNotification
+theorem lockSetForOperation_replyRecv_covers_boundNotification
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (rid : ReplyId) (prevCaller : ThreadId) (S : LockSet) (n : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
@@ -1203,9 +1203,9 @@ theorem lockSetForSyscall_replyRecv_covers_boundNotification
     (hRid : ops.targetReply = some rid)
     (hAns : replyAnsweredCaller? st rid = some prevCaller)
     (hBound : receiverBoundNotification? st ops.caller = some n)
-    (hDecl : lockSetForSyscall .replyRecv ops st = some S) :
+    (hDecl : lockSetForOperation .replyRecv ops st = some S) :
     (notificationLock n, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_replyRecv_eq ops st caller endpointId rid prevCaller
+  rw [lockSetForOperation_replyRecv_eq ops st caller endpointId rid prevCaller
     hTcb hEp hRid hAns] at hDecl
   cases hDecl
   apply mem_write_lockSetExtendOpt
@@ -1214,28 +1214,28 @@ theorem lockSetForSyscall_replyRecv_covers_boundNotification
 
 /-- **WS-RR RR7.11**: at resolved operands, `.notificationSignal` declares the
 bound-delivery-aware signal footprint. -/
-theorem lockSetForSyscall_notificationSignal_eq
+theorem lockSetForOperation_notificationSignal_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB) (notificationId : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId) :
-    lockSetForSyscall .notificationSignal ops st
+    lockSetForOperation .notificationSignal ops st
       = some (lockSetExtendOpt
           (lockSet_notificationSignalOnCore st notificationId ops.caller caller.cspaceRoot)
           ((SeLe4n.Kernel.signalWakeDonationContext? st notificationId).map fun s =>
             (schedContextLock s, .write))) := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   rw [hTcb, hNtfn]; rfl
 
 /-- **WS-RR RR7.11**: the signal's own write — the notification whose waiter
 list or badge it mutates — is declared on both delivery paths. -/
-theorem lockSetForSyscall_notificationSignal_covers_writes
+theorem lockSetForOperation_notificationSignal_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
-    (hDecl : lockSetForSyscall .notificationSignal ops st = some S) :
+    (hDecl : lockSetForOperation .notificationSignal ops st = some S) :
     (notificationLock notificationId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   apply mem_write_lockSetExtendOpt
   unfold lockSet_notificationSignalOnCore
@@ -1245,15 +1245,15 @@ theorem lockSetForSyscall_notificationSignal_covers_writes
 
 /-- WS-SX SX8.2: **and the context seL4's `sendSignal` donates**, where its
 guard holds on the entry state for the thread the signal wakes. -/
-theorem lockSetForSyscall_notificationSignal_covers_donationContext
+theorem lockSetForOperation_notificationSignal_covers_donationContext
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet) (s : SeLe4n.SchedContextId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
     (hDon : SeLe4n.Kernel.signalWakeDonationContext? st notificationId = some s)
-    (hDecl : lockSetForSyscall .notificationSignal ops st = some S) :
+    (hDecl : lockSetForOperation .notificationSignal ops st = some S) :
     (schedContextLock s, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   rw [hDon]
   exact LockSet.mem_insertOrMerge_write_self _ _
@@ -1264,16 +1264,16 @@ the bound TCB the badge is delivered to, and the endpoint it is dequeued from.
 `lockSet_notificationSignalOnCore` folds these in from `boundDeliveryTarget?`;
 this is the statement that the fold reaches the resolver's output, which is
 where a bracket reads it. -/
-theorem lockSetForSyscall_notificationSignal_covers_boundDelivery
+theorem lockSetForOperation_notificationSignal_covers_boundDelivery
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet) (boundTcb : ThreadId) (epId : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
     (hBound : boundDeliveryTarget? st notificationId = some (boundTcb, epId))
-    (hDecl : lockSetForSyscall .notificationSignal ops st = some S) :
+    (hDecl : lockSetForOperation .notificationSignal ops st = some S) :
     (tcbLock boundTcb, AccessMode.write) ∈ S.pairs ∧
     (endpointLock epId, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   exact ⟨mem_write_lockSetExtendOpt _ _ _
            (lockSet_notificationSignalOnCore_bound_tcb_write_mem _ _ _ _ _ _ hBound),
@@ -1287,7 +1287,7 @@ The pair above is the *principals* of the bound delivery; this is its
 neighbours (its two wait links and its two run-leader links), so a
 `.notificationSignal` on one core and a `.tcbSuspend` of a queue-mate on another
 cannot both write one TCB without contending for its lock. -/
-theorem lockSetForSyscall_notificationSignal_covers_boundRing
+theorem lockSetForOperation_notificationSignal_covers_boundRing
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet) (boundTcb : ThreadId) (epId : ObjId)
     (boundTcbObj : TCB) (q : ThreadId)
@@ -1296,40 +1296,40 @@ theorem lockSetForSyscall_notificationSignal_covers_boundRing
     (hBound : boundDeliveryTarget? st notificationId = some (boundTcb, epId))
     (hBoundTcb : st.getTcb? boundTcb = some boundTcbObj)
     (hq : boundTcbObj.ringNeighbours.Names q)
-    (hDecl : lockSetForSyscall .notificationSignal ops st = some S) :
+    (hDecl : lockSetForOperation .notificationSignal ops st = some S) :
     (tcbLock q, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationSignal_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   exact mem_write_lockSetExtendOpt _ _ _
     (lockSet_notificationSignalOnCore_bound_ring_write_mem _ _ _ _ _ _ _ _ hBound hBoundTcb hq)
 
 /-- **WS-RR RR7.11**: at resolved operands, `.notificationWait` declares the
 wait footprint. -/
-theorem lockSetForSyscall_notificationWait_eq
+theorem lockSetForOperation_notificationWait_eq
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB) (notificationId : ObjId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId) :
-    lockSetForSyscall .notificationWait ops st
+    lockSetForOperation .notificationWait ops st
       = some (lockSetExtendOpt
           (lockSet_notificationWaitOnCore st notificationId ops.caller caller.cspaceRoot)
           ((SeLe4n.Kernel.waitCompletionContext? st notificationId ops.caller).map fun s =>
             (schedContextLock s, .write))) := by
-  unfold lockSetForSyscall
+  unfold lockSetForOperation
   rw [hTcb, hNtfn]; rfl
 
 /-- WS-SX SX8.2: **and the context the wait's completion writes**: the
 context seL4's `completeSignal` donates where the notification holds a word, or
 the context seL4's `maybeReturnSchedContext` takes back where the wait blocks,
 each where its guard holds on the entry state (`waitCompletionContext?`). -/
-theorem lockSetForSyscall_notificationWait_covers_completionContext
+theorem lockSetForOperation_notificationWait_covers_completionContext
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet) (s : SeLe4n.SchedContextId)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
     (hCtx : SeLe4n.Kernel.waitCompletionContext? st notificationId ops.caller = some s)
-    (hDecl : lockSetForSyscall .notificationWait ops st = some S) :
+    (hDecl : lockSetForOperation .notificationWait ops st = some S) :
     (schedContextLock s, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationWait_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationWait_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   rw [hCtx]
   exact LockSet.mem_insertOrMerge_write_self _ _
@@ -1338,17 +1338,17 @@ theorem lockSetForSyscall_notificationWait_covers_completionContext
 or consumes a pending badge into its message field), the notification, and
 (WS-ZA ZA4.4, WS-WQ) every ring neighbour a blocking wait relinks as the caller
 joins the queue by priority (`notificationWaitRing`). -/
-theorem lockSetForSyscall_notificationWait_covers_writes
+theorem lockSetForOperation_notificationWait_covers_writes
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (notificationId : ObjId) (S : LockSet)
     (hTcb : st.getTcb? ops.caller = some caller)
     (hNtfn : ops.targetObject = some notificationId)
-    (hDecl : lockSetForSyscall .notificationWait ops st = some S) :
+    (hDecl : lockSetForOperation .notificationWait ops st = some S) :
     (tcbLock ops.caller, AccessMode.write) ∈ S.pairs ∧
     (notificationLock notificationId, AccessMode.write) ∈ S.pairs ∧
     ∀ t, (notificationWaitRing st notificationId ops.caller).Names t →
       (tcbLock t, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_notificationWait_eq ops st caller notificationId hTcb hNtfn] at hDecl
+  rw [lockSetForOperation_notificationWait_eq ops st caller notificationId hTcb hNtfn] at hDecl
   cases hDecl
   refine ⟨mem_write_lockSetExtendOpt _ _ _ (lockSet_notificationWait_caller_tcb_write_mem _ _ _ _),
          mem_write_lockSetExtendOpt _ _ _ (lockSet_notificationWait_notification_write_mem _ _ _ _),
@@ -1360,12 +1360,12 @@ theorem lockSetForSyscall_notificationWait_covers_writes
 has its lock declared write-mode in the footprint this resolver hands the
 bracket.**
 
-RR7.8's `endpointSendDualWithCaps_object_writes_declared` stated this at
+RR7.8's `endpointSendWithCaps_object_writes_declared` stated this at
 `lockSet_endpointSendOnCore`; this is the same fact where a consumer meets it —
-at `lockSetForSyscall`'s output, which is what a bracket actually acquires.
+at `lockSetForOperation`'s output, which is what a bracket actually acquires.
 Stated *changed ⇒ declared* rather than member-by-member, so it quantifies over
 every object rather than over the ones someone remembered to list. -/
-theorem lockSetForSyscall_send_object_writes_declared
+theorem lockSetForOperation_send_object_writes_declared
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet)
     (st' st'' : SystemState) (recvRoot : ObjId)
@@ -1373,23 +1373,23 @@ theorem lockSetForSyscall_send_object_writes_declared
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hDecl : lockSetForSyscall .send ops st = some S)
-    (hSend : endpointSendDual endpointId ops.caller payload st = .ok ((), st'))
+    (hDecl : lockSetForOperation .send ops st = some S)
+    (hSend : endpointSend endpointId ops.caller payload st = .ok ((), st'))
     (hDest : rendezvousCapsDestination? st endpointId ops.caller payload = some recvRoot)
     (hObjInv : st'.objects.invExt)
-    (hStep : endpointSendDualWithCaps endpointId ops.caller payload
+    (hStep : endpointSendWithCaps endpointId ops.caller payload
         st = .ok (summary, st''))
     (hChanged : ¬ SystemState.objectAgreesOffDerivationMetadataAt st'' st' oid) :
     (cnodeLock oid, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_send_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
-  exact endpointSendDualWithCaps_object_writes_declared endpointId ops.caller payload
+  exact endpointSendWithCaps_object_writes_declared endpointId ops.caller payload
     caller.cspaceRoot st st' st''
     recvRoot summary oid hSend hDest hObjInv hStep hChanged
 
 /-- **WS-RR RR7.11**: and the same capstone on `.call` — the same transfer,
 reached through the same resolver, declared in the same members. -/
-theorem lockSetForSyscall_call_object_writes_declared
+theorem lockSetForOperation_call_object_writes_declared
     (ops : SyscallLockOperands) (st : SystemState) (caller : TCB)
     (endpointId : ObjId) (payload : SendPayload) (S : LockSet)
     (st' st'' : SystemState) (recvRoot : ObjId)
@@ -1397,7 +1397,7 @@ theorem lockSetForSyscall_call_object_writes_declared
     (hTcb : st.getTcb? ops.caller = some caller)
     (hEp : ops.targetObject = some endpointId)
     (hMsg : ops.payload = some payload)
-    (hDecl : lockSetForSyscall .call ops st = some S)
+    (hDecl : lockSetForOperation .call ops st = some S)
     (hCall : endpointCall endpointId ops.caller payload st = .ok ((), st'))
     (hDest : rendezvousCapsDestination? st endpointId ops.caller payload = some recvRoot)
     (hObjInv : st'.objects.invExt)
@@ -1405,7 +1405,7 @@ theorem lockSetForSyscall_call_object_writes_declared
         st = .ok (summary, st''))
     (hChanged : ¬ SystemState.objectAgreesOffDerivationMetadataAt st'' st' oid) :
     (cnodeLock oid, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
+  rw [lockSetForOperation_call_eq ops st caller endpointId payload hTcb hEp hMsg] at hDecl
   cases hDecl
   exact endpointCallWithCaps_object_writes_declared endpointId ops.caller payload
     caller.cspaceRoot st st' st''
@@ -1415,19 +1415,19 @@ theorem lockSetForSyscall_call_object_writes_declared
 
 /-- **WS-RR RR7.11**: the syscalls whose footprint this module declares.
 
-A second enumeration beside `lockSetForSyscall`'s own `match`, and it is here
+A second enumeration beside `lockSetForOperation`'s own `match`, and it is here
 because the negative below has to name a set — so what matters is which way it
 can drift. Converting an arm to `some` without listing it here breaks
-`lockSetForSyscall_undeclared_none` at elaboration, so that direction is
+`lockSetForOperation_undeclared_none` at elaboration, so that direction is
 mechanically closed. The other direction — listing an arm that still answers
 `none` — is closed by the per-arm characterisations that follow
-(`lockSetForSyscall_*_isSome_iff`): each states the exact condition on operands
+(`lockSetForOperation_*_isSome_iff`): each states the exact condition on operands
 and pre-state under which its arm declares, so an arm that had quietly become
 unconditionally `none` could not satisfy its own `iff`.
 
-There are `SyscallId.count = 44` arms; eight are declared and thirty-six
+There are `OperationId.count = 44` arms; eight are declared and thirty-six
 answer `none`. -/
-noncomputable def declaredFootprintSyscall : SyscallId → Bool
+noncomputable def declaredFootprintOperation : OperationId → Bool
   | .tcbSuspend
   | .send | .receive | .call | .reply | .replyRecv
   | .notificationSignal | .notificationWait => true
@@ -1467,21 +1467,21 @@ capability into a `ThreadId`, so the arms it can declare are exactly the
 thread-directed ones. Supplying the endpoint, reply and message operands at the
 **production** entry is WS-RR RR7.12's row, which is where the `withLockSet`
 bracket that consumes them lands. -/
-theorem lockSetForSyscall_ofThreadTarget_undeclared
-    (sid : SyscallId) (callerTid targetTid : ThreadId) (st : SystemState)
+theorem lockSetForOperation_ofThreadTarget_undeclared
+    (sid : OperationId) (callerTid targetTid : ThreadId) (st : SystemState)
     (h : sid ≠ .tcbSuspend) :
-    lockSetForSyscall sid (.ofThreadTarget callerTid targetTid) st = none := by
+    lockSetForOperation sid (.ofThreadTarget callerTid targetTid) st = none := by
   cases sid <;>
     first
       | rfl
       | exact absurd rfl h
-      | simp [lockSetForSyscall, SyscallLockOperands.ofThreadTarget]
+      | simp [lockSetForOperation, SyscallLockOperands.ofThreadTarget]
 
 /-- **WS-RR RR8.12 Cut C4b**: the object domain ignores the scheduler domain's
 six operands.
 
 `SyscallLockOperands` is ONE record for one syscall's operands, read by
-`lockSetForSyscall` here and by `schedLockSetForSyscall`
+`lockSetForOperation` here and by `schedLockSetForOperation`
 (`SyscallSchedFootprint.lean`) there — which is what lets the ABI seam resolve
 one decode for both domains rather than two, and what
 `declaredSchedulerLockSetForAbiEntry_shares_decode` states of the seam.  The cost of
@@ -1493,18 +1493,18 @@ Stated as a congruence over all of them at once (`replyGrant`, the `.replyRecv`
 reply capability's grant right, and `replyRecvReceiveRefused`, its receive's
 flow refusal on entry, among them), so a field added without extending it is a
 field nothing has checked. -/
-theorem lockSetForSyscall_ignores_sched_operands (sid : SyscallId)
+theorem lockSetForOperation_ignores_sched_operands (sid : OperationId)
     (ops : SyscallLockOperands) (st : SystemState)
     (msg : Option IpcMessage)
     (mi : Option MessageInfo) (regs : Option (Array SeLe4n.RegValue))
     (aff : Option (Option CoreId)) (slot : Option SeLe4n.Slot) (grant : Option Bool)
     (refused : Bool) :
-    lockSetForSyscall sid
+    lockSetForOperation sid
         { ops with message := msg,
                    replyMessageInfo := mi, replyRegisters := regs, affinity := aff,
                    targetSlot := slot, replyGrant := grant,
                    replyRecvReceiveRefused := refused } st
-      = lockSetForSyscall sid ops st := by
+      = lockSetForOperation sid ops st := by
   cases sid <;> rfl
 
 /-- **WS-SM SM3.C.9 / WS-RR RR7.11**: every arm this module has not declared is
@@ -1514,35 +1514,35 @@ The load-bearing direction. A caller reading `some S` treats `S` as the
 complete set of objects the transition writes, so an arm that returned a
 footprint before its coverage proof existed would hand out exclusion the
 runtime never established. This is the negative that keeps the migration
-honest: adding the next declared arm must change `declaredFootprintSyscall`,
+honest: adding the next declared arm must change `declaredFootprintOperation`,
 and forgetting to stops this elaborating.
 
 RR7.11 restated it over the boolean rather than over `sid ≠ .tcbSuspend`: with
 eight declared arms the inequality form would take eight hypotheses, and a
 caller that supplied seven of them would be proving something weaker while
 looking the same. -/
-theorem lockSetForSyscall_undeclared_none
-    (sid : SyscallId) (ops : SyscallLockOperands) (st : SystemState)
-    (h : declaredFootprintSyscall sid = false) :
-    lockSetForSyscall sid ops st = none := by
-  cases sid <;> first | rfl | exact absurd h (by simp [declaredFootprintSyscall])
+theorem lockSetForOperation_undeclared_none
+    (sid : OperationId) (ops : SyscallLockOperands) (st : SystemState)
+    (h : declaredFootprintOperation sid = false) :
+    lockSetForOperation sid ops st = none := by
+  cases sid <;> first | rfl | exact absurd h (by simp [declaredFootprintOperation])
 
 /-- **WS-RR RR7.11**: and the eight declared arms are exactly the ones the
 kernel's hot path runs — the seven IPC syscalls plus SM3.C.9's suspend.
 
 Stated by evaluation over the boolean, so a cut that widens or narrows the
 declared set has to come here and say so. -/
-theorem declaredFootprintSyscall_declared_set :
-    declaredFootprintSyscall .tcbSuspend = true ∧
-    declaredFootprintSyscall .send = true ∧
-    declaredFootprintSyscall .receive = true ∧
-    declaredFootprintSyscall .call = true ∧
-    declaredFootprintSyscall .reply = true ∧
-    declaredFootprintSyscall .replyRecv = true ∧
-    declaredFootprintSyscall .notificationSignal = true ∧
-    declaredFootprintSyscall .notificationWait = true ∧
-    ((List.range SyscallId.encodingBound).filterMap SyscallId.ofNat?).countP
-      declaredFootprintSyscall = 8 := by
+theorem declaredFootprintOperation_declared_set :
+    declaredFootprintOperation .tcbSuspend = true ∧
+    declaredFootprintOperation .send = true ∧
+    declaredFootprintOperation .receive = true ∧
+    declaredFootprintOperation .call = true ∧
+    declaredFootprintOperation .reply = true ∧
+    declaredFootprintOperation .replyRecv = true ∧
+    declaredFootprintOperation .notificationSignal = true ∧
+    declaredFootprintOperation .notificationWait = true ∧
+    ((List.range OperationId.encodingBound).filterMap OperationId.ofNat?).countP
+      declaredFootprintOperation = 8 := by
   refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, ?_⟩
   decide
 
@@ -1593,24 +1593,24 @@ theorem suspendFootprintOf_eq_lockSet {st : SystemState} {callerTid targetTid : 
 
 /-- **WS-OD (`v0.35.4`)**: and the dispatcher's arm, at a supplied thread target,
 composed with that extraction — the form the consumers below use. -/
-theorem lockSetForSyscall_tcbSuspend_eq_lockSet {ops : SyscallLockOperands}
+theorem lockSetForOperation_tcbSuspend_eq_lockSet {ops : SyscallLockOperands}
     {st : SystemState} {targetTid : ThreadId} {S : LockSet}
     (hT : ops.targetThread = some targetTid)
-    (hDecl : lockSetForSyscall .tcbSuspend ops st = some S) :
+    (hDecl : lockSetForOperation .tcbSuspend ops st = some S) :
     ∃ caller, st.getTcb? ops.caller = some caller ∧
       S = SeLe4n.Kernel.lockSet_tcbSuspendOnCore st ops.caller caller.cspaceRoot targetTid := by
-  rw [lockSetForSyscall_tcbSuspend ops st, hT] at hDecl
+  rw [lockSetForOperation_tcbSuspend ops st, hT] at hDecl
   simp only [Option.bind_some] at hDecl
   exact suspendFootprintOf_eq_lockSet hDecl
 
 /-- **WS-OD (`v0.35.4`)**: the victim's own TCB write lock — the one member every
 `.tcbSuspend` needs — is a declared write of whatever the arm resolves to. -/
-theorem lockSetForSyscall_tcbSuspend_covers_victim
+theorem lockSetForOperation_tcbSuspend_covers_victim
     (ops : SyscallLockOperands) (st : SystemState) (targetTid : ThreadId) (S : LockSet)
     (hT : ops.targetThread = some targetTid)
-    (hDecl : lockSetForSyscall .tcbSuspend ops st = some S) :
+    (hDecl : lockSetForOperation .tcbSuspend ops st = some S) :
     (tcbLock targetTid, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_tcbSuspend ops st, hT] at hDecl
+  rw [lockSetForOperation_tcbSuspend ops st, hT] at hDecl
   simp only [Option.bind_some] at hDecl
   unfold suspendFootprintOf at hDecl
   split at hDecl
@@ -1623,15 +1623,15 @@ theorem lockSetForSyscall_tcbSuspend_covers_victim
 arm declares, by construction — the suspend footprint is built over the
 cancellation footprint, so the coverage crosses one lift rather than a
 member-by-member family. -/
-theorem lockSetForSyscall_tcbSuspend_covers_cancellation
+theorem lockSetForOperation_tcbSuspend_covers_cancellation
     (ops : SyscallLockOperands) (st : SystemState) (targetTid : ThreadId) (S : LockSet)
     (l : LockKey)
     (hT : ops.targetThread = some targetTid)
-    (hDecl : lockSetForSyscall .tcbSuspend ops st = some S)
+    (hDecl : lockSetForOperation .tcbSuspend ops st = some S)
     (hMem : (l, AccessMode.write)
       ∈ (SeLe4n.Kernel.lockSet_cancelIpcBlockingOnCore st targetTid).pairs) :
     (l, AccessMode.write) ∈ S.pairs := by
-  rw [lockSetForSyscall_tcbSuspend ops st, hT] at hDecl
+  rw [lockSetForOperation_tcbSuspend ops st, hT] at hDecl
   simp only [Option.bind_some] at hDecl
   unfold suspendFootprintOf at hDecl
   split at hDecl

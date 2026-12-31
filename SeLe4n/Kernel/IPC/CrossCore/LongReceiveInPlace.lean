@@ -37,7 +37,7 @@ open Architecture.SyscallArgDecode
 and then its overflow slots' words, as `.send`. -/
 noncomputable def longSendDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
-  { capAddr, msgInfo := mi, syscallId := .send,
+  { capAddr, msgInfo := mi, operation := .send,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
       (overflowRegsFrom st tid 0 (mi.length - 4)).toArray,
     inlineCount := 4, overflowCount := mi.length - 4 ,
@@ -65,7 +65,7 @@ theorem decodeSyscallArgsFromState_of_routedSendLong_ok (st : SystemState)
     (fun j _ h2 => hRead j (by omega))
   rw [hDec]
   unfold mergeOverflowWords
-  simp only [syscallReadsOverflow, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
+  simp only [operationReadsOverflow, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
     pure, Except.pure, longSendDecode]
   rfl
 
@@ -141,7 +141,7 @@ theorem routedLongSenderFrame (st : SystemState) (tid : SeLe4n.ThreadId)
 then its overflow slots' words, as `.call`. -/
 noncomputable def longCallDecode (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (mi : MessageInfo) : SyscallDecodeResult :=
-  { capAddr, msgInfo := mi, syscallId := .call,
+  { capAddr, msgInfo := mi, operation := .call,
     msgRegs := Architecture.regMessageRegs SeLe4n.arm64DefaultLayout rf ++
       (overflowRegsFrom st tid 0 (mi.length - 4)).toArray,
     inlineCount := 4, overflowCount := mi.length - 4 ,
@@ -169,7 +169,7 @@ theorem decodeSyscallArgsFromState_of_routedCallLong_ok (st : SystemState)
     (fun j _ h2 => hRead j (by omega))
   rw [hDec]
   unfold mergeOverflowWords
-  simp only [syscallReadsOverflow, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
+  simp only [operationReadsOverflow, ↓reduceIte, Array.size_map, hSz, List.range_eq_range', hM, overflowRegsFrom_eq_map, List.map_map,
     pure, Except.pure, longCallDecode]
   rfl
 
@@ -477,7 +477,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
         .callLong capAddr mi)
     (hRead : ∀ j, j < mi.length - 4 →
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -494,7 +494,7 @@ theorem receiveCallLongTake_delivered_ok (st S1 S2 : SystemState) (endpointId : 
     rw [hSnd]
     simp only [hTs]
     exact (blockedSender_of_routedLong st s sTcb capAddr mi hR hRead hF).1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -689,7 +689,7 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
     (hR : registerRoutedSyscall
       (SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext) SeLe4n.arm64DefaultLayout sTcb.registerContext 32 =
       .call capAddr mi) :
-    endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
       applyReceiveRendezvousDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
@@ -722,7 +722,7 @@ theorem receiveCallTake_delivered (st : SystemState) (endpointId : SeLe4n.ObjId)
       rw [hSnd]
       simp only [hTs]
       exact (blockedSender_of_routedCall st s sTcb capAddr mi hR hF).1
-    unfold endpointReceiveDualWithCapsOnCore
+    unfold endpointReceiveWithCapsOnCore
     rw [hTake]
     simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     rfl
@@ -773,7 +773,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     (hNC : callerLinksReply sTcb true = true)
     (hDN : callLendsNothing st receiver sTcb = true)
     (hS : BlockedSenderShort st endpointId s sTcb len)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -790,7 +790,7 @@ theorem receiveCallTake_delivered_ok (st S1 S2 : SystemState) (endpointId : SeLe
     rw [hSnd]
     simp only [hTs]
     exact hS.1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -860,8 +860,8 @@ theorem receiveCallNoLinkTake_ok_take (st S0 : SystemState) (endpointId : SeLe4n
     (hE : st.objects[endpointId]? = some (.endpoint ep)) (hH : ep.sendHead = some s)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksNoReply sTcb replyId.isSome = true)
-    (hD : endpointReceiveDualOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
-    endpointReceiveDualOnCore endpointId receiver replyId core st =
+    (hD : endpointReceiveOnCore endpointId receiver replyId core st = (S0, .ok (d0, sgi0))) :
+    endpointReceiveOnCore endpointId receiver replyId core st =
         (receiveCallNoLinkTakeState st endpointId s sTcb receiver, .ok (s, none)) ∧
       rendezvousDequeuedCall (receiveCallNoLinkTakeState st endpointId s sTcb receiver) s =
         false := by
@@ -925,7 +925,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 : SystemState)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksNoReply sTcb replyId.isSome = true)
     (hS : BlockedSenderShort st endpointId s sTcb len)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     let f := Architecture.regMessageFrame SeLe4n.arm64DefaultLayout sTcb.registerContext
       len sTcb.ipcBadgeView
@@ -944,7 +944,7 @@ theorem receiveCallNoLinkTake_delivered_ok (st S1 : SystemState)
     rw [hSnd]
     simp only [hTs]
     exact hS.1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -1051,7 +1051,7 @@ theorem receiveTakeLong_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.
     (hRead : ∀ j, j < mi.length - 4 →
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
     (hF : sTcb.ipcFaultSend = false)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     rendezvousDequeuedCall S1 d = false ∧
       Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
@@ -1071,7 +1071,7 @@ theorem receiveTakeLong_delivered_ok (st S1 : SystemState) (endpointId : SeLe4n.
     rw [hSnd]
     simp only [hTs]
     exact (blockedSender_of_routedLong st s sTcb capAddr mi hR hRead hF).1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -1194,7 +1194,7 @@ theorem receiveCallNoLinkTakeLong_delivered_ok (st S1 : SystemState)
         .callLong capAddr mi)
     (hRead : ∀ j, j < mi.length - 4 →
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     rendezvousDequeuedCall S1 d = false ∧
       Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
@@ -1214,7 +1214,7 @@ theorem receiveCallNoLinkTakeLong_delivered_ok (st S1 : SystemState)
     rw [hSnd]
     simp only [hTs]
     exact (blockedSender_of_routedLong st s sTcb capAddr mi hR hRead hF).1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -1321,7 +1321,7 @@ theorem receiveFaultNoLinkTake_delivered_ok (st S1 : SystemState)
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hNC : callerLinksNoReply sTcb replyId.isSome = true)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver replyId core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver replyId core st =
       (S1, .ok (d, summary, sgi)))  :
     rendezvousDequeuedCall S1 d = false ∧
       Architecture.stageDeliveredMessage S1 receiver summary.capInfo =
@@ -1339,7 +1339,7 @@ theorem receiveFaultNoLinkTake_delivered_ok (st S1 : SystemState)
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1

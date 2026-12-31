@@ -105,11 +105,11 @@ fn syscall_word_on_ready_core_is_dispatched() {
 /// Moved from `trap`'s unit tests at PR #889 review (the SVC arm halts on a
 /// not-ready core before the narrowing, so the frames these paths publish are
 /// observable only with the core marked ready): a syscall number outside
-/// `SyscallId` takes the unknown-syscall seam, whose host-lane half publishes
+/// `OperationId` takes the unknown-syscall seam, whose host-lane half publishes
 /// the `invalidSyscallNumber` status frame (discriminant 31) — never a
 /// success, never the thread's own request registers.
 #[test]
-fn unknown_syscall_id_on_ready_core_publishes_status_frame() {
+fn unknown_syscall_on_ready_core_publishes_status_frame() {
     mark_this_core_ready();
     let mut frame = zero_frame();
     frame.esr_el1 = EC_SVC_AARCH64 << 26;
@@ -154,7 +154,7 @@ fn prefilter_still_refuses_on_a_ready_core() {
     for word in 0u64..64 {
         assert_eq!(
             dispatch_svc(word),
-            Err(DispatchError::InvalidSyscallId),
+            Err(DispatchError::UnknownSyscall),
             "x7 = {word}"
         );
         let mut frame = zero_frame();
@@ -197,7 +197,7 @@ fn svc_increments_per_core_syscall_count() {
 /// The property the old test *meant* — userspace must not read an SVC outcome
 /// as success — is about the frame the seam publishes, so that is what this
 /// drives.  It is deliberately weaker than
-/// `unknown_syscall_id_on_ready_core_publishes_status_frame`, which pins the
+/// `unknown_syscall_on_ready_core_publishes_status_frame`, which pins the
 /// exact discriminant: this one holds of whatever the arm publishes, so it
 /// survives a change to which error is returned and still fails if the arm
 /// leaves `x1` at the success label — including by leaving the register

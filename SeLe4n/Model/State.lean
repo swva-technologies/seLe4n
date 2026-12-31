@@ -5618,7 +5618,7 @@ woken *by* its Call is covered by `reply.caller`, set in the same atomic
 transition.)  Tying "stashed" to `.blockedOnReceive` makes the predicate robust to
 any wake path that does not eager-clear the stash, so a ready server never keeps the
 Reply permanently in use.  (Model-level object-store query; lives here — alongside
-`getReply?` and the reply-link helpers — so the `endpointReceiveDual` primitive can
+`getReply?` and the reply-link helpers — so the `endpointReceive` primitive can
 reject an already-stashed `rid` without an IPC→Lifecycle import cycle.) -/
 noncomputable def replyIsStashed (st : SystemState) (rid : SeLe4n.ReplyId) : Bool :=
   st.objects.fold (init := false) fun acc _oid obj =>
@@ -5830,7 +5830,7 @@ is always valid; `some rid` is valid iff the Reply is **present**, **free**
 `replyIdEstablishFresh` in Bool form (under `pendingReceiveReplyWellFormed`, where
 every stasher is `.blockedOnReceive`, `!replyIsStashed` coincides with the
 ∀-over-all-TCBs unstashed clause).  Mirrors the API-side `resolveRecvReplyId` check
-so the `endpointReceiveDual` / `endpointReceiveDualOnCore` primitives **structurally
+so the `endpointReceive` / `endpointReceiveOnCore` primitives **structurally
 reject** an absent / in-use / already-stashed `rid` rather than stranding a
 `.blockedOnReceive` receiver whose stash violates `pendingReceiveReplyWellFormed`
 (which a later `Call` would then fail closed on).

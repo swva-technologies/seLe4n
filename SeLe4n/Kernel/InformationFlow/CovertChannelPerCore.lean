@@ -93,7 +93,7 @@ from the plan: `.call` runs `endpointCallCrossCoreDispatchChecked`, `.reply` run
 (`IPC/CrossCore/EndpointReplyRecv.lean`: reply leg, donation pop, capability-installing
 receive leg, post-receive donation, and a faulted
 caller's fault answer), `.receive` runs
-the per-core `endpointReceiveDualWithCapsOnCore`,
+the per-core `endpointReceiveWithCapsOnCore`,
 the two notification arms run their bound / wait cross-core dispatches, and
 `.tcbSuspend` runs `suspendThreadOnCore`.
 
@@ -103,14 +103,14 @@ re-routes *where* a transition lands, never *what authority* it demands — and
 
 **Read `.policyGated` as a property of the arm, not of the named function.**
 Two of these entries name an operation that performs no flow check itself:
-`.receive` runs the *unchecked* `endpointReceiveDualWithCapsOnCore` because its enclosing
+`.receive` runs the *unchecked* `endpointReceiveWithCapsOnCore` because its enclosing
 arm has already rejected a denied `endpoint→receiver` flow with `.flowDenied`
 before reaching it, and `replyRecvTransferOnCore` likewise runs under the arm's
 `securityFlowsTo` guard on `replier→prevCaller`.  That is the same convention the
 canonical boundary uses (`cspaceDelete` names `cspaceDeleteSlot`, not a
 `…Checked` wrapper): the entry names the operation reached, the class records how
 authority is derived on the path that reaches it.  Stated here because
-`.policyGated "endpointReceiveDualWithCapsOnCore"` would otherwise read as a claim that
+`.policyGated "endpointReceiveWithCapsOnCore"` would otherwise read as a claim that
 the function gates, which it does not. -/
 noncomputable def crossCoreEnforcementEntries : List EnforcementClass :=
   [ .policyGated "endpointCallCrossCoreDispatchChecked"
@@ -121,12 +121,12 @@ noncomputable def crossCoreEnforcementEntries : List EnforcementClass :=
   -- none of the capabilities it was carrying — so a transfer happened or not
   -- depending on which side reached the endpoint first.  The live operation is
   -- now the WithCaps wrapper.
-  , .policyGated "endpointReceiveDualWithCapsOnCore"
+  , .policyGated "endpointReceiveWithCapsOnCore"
   , .policyGated "notificationSignalBoundCrossCoreDispatchChecked"
   , .policyGated "notificationWaitCrossCoreDispatchChecked"
   , .capabilityOnly "suspendThreadOnCore"
   -- PR #861 review round 10: the `.send` arm was still boot-pinned through
-  -- `endpointSendDualWithCaps`; rerouted, so its live operation is now this one.
+  -- `endpointSendWithCaps`; rerouted, so its live operation is now this one.
   , .policyGated "endpointSendCrossCoreDispatchChecked"
   -- Round 10, same finding on the resume side.  WS-SX SX4: the arm runs seL4's
   -- `restart` (`restartThreadOnCore`), which cancels a blocked target's IPC
@@ -166,7 +166,7 @@ since SM8.E.3 carries the two-phase-locking bracket the per-object lock
 discipline introduces) and the fourteen live cross-core wrappers.
 
 The canonical entries are **kept**, not replaced: the canonical list is the
-one `enforcementBoundaryComplete` maps every `SyscallId` against, and the
+one `enforcementBoundaryComplete` maps every `OperationId` against, and the
 single-core wrappers it names are still in the tree, so both surfaces are
 classified. -/
 noncomputable def enforcementBoundaryPerCore : List EnforcementClass :=
@@ -227,7 +227,7 @@ theorem enforcementBoundary_prefix_of_perCore :
     enforcementBoundary <+: enforcementBoundaryPerCore :=
   ⟨crossCoreEnforcementEntries, rfl⟩
 
-/-- SM8.B.7 (completeness, part 2): every `SyscallId` still maps to an entry
+/-- SM8.B.7 (completeness, part 2): every `OperationId` still maps to an entry
 present in the per-core boundary.
 
 `enforcementBoundaryComplete` checks the same property of the canonical list;
@@ -246,8 +246,8 @@ the canonical list still names the single-core wrappers.
 Decided rather than argued, and with `decide` rather than `native_decide` — the
 Lean runtime evaluator stays out of the trusted computing base (AF4-A). -/
 noncomputable def enforcementBoundaryPerCoreComplete : Bool :=
-  SyscallId.all.all (fun sid =>
-    let name := syscallIdToEnforcementName sid
+  OperationId.all.all (fun sid =>
+    let name := operationEnforcementName sid
     enforcementBoundaryPerCore.any (fun ec =>
       match ec with
       | .policyGated n | .capabilityOnly n | .readOnly n => n == name))
@@ -257,7 +257,7 @@ theorem enforcementBoundaryPerCore_is_complete : enforcementBoundaryPerCoreCompl
 
 /-- SM8.B.6: **the operation each syscall reaches under SMP.**
 
-Differs from `syscallIdToEnforcementName` at exactly the fourteen arms the SMP
+Differs from `operationEnforcementName` at exactly the fourteen arms the SMP
 work re-routed — seven from SM6, `.send` and `.tcbResume` from PR #861 review
 round 10, the two SM7.D/SM7.F architecture wrappers still live (the in-place
 retype's third left with it at WS-ZA ZA5.4 part 14), and the two
@@ -265,11 +265,11 @@ priority-control arms from round 12; every other syscall
 reaches the same operation it did before SMP, so it falls through to the
 canonical mapping rather than being restated (a second full copy would be a
 second thing to keep in sync). -/
-noncomputable def syscallIdToEnforcementNamePerCore : SyscallId → String
+noncomputable def operationEnforcementNamePerCore : OperationId → String
   | .call                => "endpointCallCrossCoreDispatchChecked"
   | .reply               => "endpointReplyCrossCoreDispatchChecked"
   | .replyRecv           => "replyRecvTransferOnCore"
-  | .receive             => "endpointReceiveDualWithCapsOnCore"
+  | .receive             => "endpointReceiveWithCapsOnCore"
   | .notificationSignal  => "notificationSignalBoundCrossCoreDispatchChecked"
   | .notificationWait    => "notificationWaitCrossCoreDispatchChecked"
   | .tcbSuspend          => "suspendThreadOnCore"
@@ -280,9 +280,9 @@ noncomputable def syscallIdToEnforcementNamePerCore : SyscallId → String
   | .tcbSetPriority      => "setPriorityOnCore"
   | .tcbSetMCPriority    => "setMCPriorityOnCore"
   | .tcbSetAffinity      => "setThreadCpuAffinityOnCore"
-  | sid                  => syscallIdToEnforcementName sid
+  | sid                  => operationEnforcementName sid
 
-/-- SM8.B.7 (completeness, part 2b — **the SMP half**): every `SyscallId` maps,
+/-- SM8.B.7 (completeness, part 2b — **the SMP half**): every `OperationId` maps,
 *through the per-core mapping*, to an entry present in the per-core boundary.
 
 This is the theorem the fourth review round asked for.  Its predecessor audited
@@ -291,8 +291,8 @@ the canonical table, whose `.call` entry is the single-core `endpointCallChecked
 live SMP dispatch actually reaches.  This one is built from the live cross-core
 wrapper names, so that hole is closed. -/
 noncomputable def enforcementBoundaryPerCoreCompleteCrossCore : Bool :=
-  SyscallId.all.all (fun sid =>
-    let name := syscallIdToEnforcementNamePerCore sid
+  OperationId.all.all (fun sid =>
+    let name := operationEnforcementNamePerCore sid
     enforcementBoundaryPerCore.any (fun ec =>
       match ec with
       | .policyGated n | .capabilityOnly n | .readOnly n => n == name))
@@ -310,9 +310,9 @@ their boot-pinned operations, and round 12 observed that the three SM7.D/SM7.F
 architecture wrappers had been live per-core arms all along without appearing
 here.  Round 37 added `.tcbSetAffinity`, found by the widened routing gate.
 WS-ZA ZA5.4 part 14 removed `.lifecycleRetype` with the in-place retype. -/
-theorem syscallIdToEnforcementNamePerCore_differs_at_fourteen :
-    (SyscallId.all.filter (fun sid =>
-      decide (syscallIdToEnforcementNamePerCore sid ≠ syscallIdToEnforcementName sid))).length
+theorem operationEnforcementNamePerCore_differs_at_fourteen :
+    (OperationId.all.filter (fun sid =>
+      decide (operationEnforcementNamePerCore sid ≠ operationEnforcementName sid))).length
       = 14 := by decide
 
 /-- SM8.B.7: **a cross-core wrapper carries the same enforcement class as the
@@ -329,17 +329,17 @@ Computing it from the difference makes the checked set exactly the re-routed
 set by construction, so a new re-route enters this theorem the moment the
 mapping changes and the two inventories cannot part company again. -/
 theorem enforcementBoundaryPerCore_crossCore_classes_match :
-    ((SyscallId.all.filter (fun sid =>
-        decide (syscallIdToEnforcementNamePerCore sid
-          ≠ syscallIdToEnforcementName sid))).all (fun sid =>
+    ((OperationId.all.filter (fun sid =>
+        decide (operationEnforcementNamePerCore sid
+          ≠ operationEnforcementName sid))).all (fun sid =>
         let canonical := enforcementBoundary.find? (fun ec =>
           match ec with
           | .policyGated n | .capabilityOnly n | .readOnly n =>
-              n == syscallIdToEnforcementName sid)
+              n == operationEnforcementName sid)
         let perCore := enforcementBoundaryPerCore.find? (fun ec =>
           match ec with
           | .policyGated n | .capabilityOnly n | .readOnly n =>
-              n == syscallIdToEnforcementNamePerCore sid)
+              n == operationEnforcementNamePerCore sid)
         match canonical, perCore with
         | some (.policyGated _), some (.policyGated _) => true
         | some (.capabilityOnly _), some (.capabilityOnly _) => true
@@ -1801,7 +1801,7 @@ theorem endpointPolicyRestricted_perCore_is_necessary :
           EndpointFlowPolicy.uniform (some { canFlow := fun a b => a.id == 0 && b.id == 0 }),
           ⟨0⟩, ⟨0⟩, ⟨0⟩, by decide, rfl, ?_⟩
   intro hRestricted
-  have := hRestricted bootCoreId ⟨0⟩ ⟨legacyMaskAllows 1⟩ rfl ⟨0⟩ ⟨0⟩ (by decide)
+  have := hRestricted bootCoreId ⟨0⟩ ⟨securityLabelMaskAllows 1⟩ rfl ⟨0⟩ ⟨0⟩ (by decide)
   exact absurd this (by decide)
 
 -- ============================================================================

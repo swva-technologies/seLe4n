@@ -96,7 +96,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
             tid executingCore st entryReportResolved entryReportLookupFor
             (dispatchOperandCheckedK .replyRecv (SeLe4n.CPtr.ofWord capWord) tid executingCore 0
               (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext length extraCaps label
-                tid executingCore (syscallRequiredRight .replyRecv))
+                tid executingCore (operationRequiredRight .replyRecv))
               st entryReportGeneral
               (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext)
                 entryReportResolved
@@ -127,7 +127,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
             (SeLe4n.readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg))
           length extraCaps label) tid executingCore 0
         (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext length extraCaps label
-          tid executingCore (syscallRequiredRight .replyRecv))
+          tid executingCore (operationRequiredRight .replyRecv))
         _ st _ (entryReportPushOk 1)
         (replyLookupRefusalW true tid (replyRecvReplyAddr tcb.registerContext)
           (entryReportPushErrorW 1)

@@ -865,7 +865,7 @@ theorem observableSlotsConfinedToCores_of_framed_suffix {st stMid st' : SystemSt
    fun c hc => (by rw [hMach] : st'.machine.regsOnCore c = _).trans (h.regs c hc)⟩
 
 -- SM8.B.2, relocated at **WS-RR RR8.12**:
--- `endpointReceiveDualWithCapsOnCore_scheduler_eq` is declared in
+-- `endpointReceiveWithCapsOnCore_scheduler_eq` is declared in
 -- `IPC/CrossCore/EndpointReply.lean`, beside the transition it frames — the
 -- production replenish-queue frame the `.receive` scheduler footprint owes reads
 -- it, and this module is staged.  A frame lemma about a production transition
@@ -874,13 +874,13 @@ theorem observableSlotsConfinedToCores_of_framed_suffix {st stMid st' : SystemSt
 
 /-- SM8.B.2 (PR #873 round 7): and the register banks, by the same case
 analysis. -/
-theorem endpointReceiveDualWithCapsOnCore_machine_eq (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_machine_eq (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) :
-    (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1.machine
-      = (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1.machine := by
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+    (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1.machine
+      = (endpointReceiveOnCore endpointId receiver replyId executingCore st).1.machine := by
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
     cases res with
     | error e => rfl
@@ -897,18 +897,18 @@ WithCaps per-core receive — the form `endpointReplyRecvOnCore` now runs — is
 bare receive's write set. The capability install writes no core at all, so the
 two forms declare the same per-core footprint and every pin taken against the
 bare set still describes the live leg. -/
-theorem endpointReceiveDualWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     observableSlotsConfinedToCores st
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1
-      (endpointReceiveDualWriteSet st endpointId executingCore) := by
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1
+      (endpointReceiveWriteSet st endpointId executingCore) := by
   have h := observableSlotsConfinedToCores.append
-    (endpointReceiveDualOnCore_confinedToCores endpointId receiver replyId executingCore st
+    (endpointReceiveOnCore_confinedToCores endpointId receiver replyId executingCore st
       hObjInv)
     (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-      (endpointReceiveDualWithCapsOnCore_scheduler_eq endpointId receiver replyId executingCore st)
-      (endpointReceiveDualWithCapsOnCore_machine_eq endpointId receiver replyId executingCore st))
+      (endpointReceiveWithCapsOnCore_scheduler_eq endpointId receiver replyId executingCore st)
+      (endpointReceiveWithCapsOnCore_machine_eq endpointId receiver replyId executingCore st))
   simpa using h
 
 -- **WS-RR RR8.12 Cut 8b (`v0.35.145`)**: `endpointReplyRecvWriteSet` moved out of this module,
@@ -1562,21 +1562,21 @@ theorem resumeThreadOnCore_confinedToCores (st st' : SystemState)
 -- ============================================================================
 --
 -- PR #861 review round 10 found this arm calling the boot-pinned
--- `endpointSendDualWithCaps`. Both of its scheduling effects target the boot
+-- `endpointSendWithCaps`. Both of its scheduling effects target the boot
 -- core: a rendezvous receiver is woken with `ensureRunnable` (so a receiver
 -- homed elsewhere lands on a run queue its own core never dispatches from) and
 -- a sender with nobody waiting is descheduled with `removeRunnable` (so a
 -- sender blocking on a secondary core stays current and runnable there). The
--- arm is rerouted through `endpointSendDualWithCapsOnCore`; this section is the
+-- arm is rerouted through `endpointSendWithCapsOnCore`; this section is the
 -- per-core audit that reroute owes.
 
 -- SM8.B.2, relocated at **WS-RR RR8.12**: `endpointSendWriteSet` is declared in
--- `IPC/CrossCore/EndpointSend.lean`, beside `endpointSendDualOnCore` and beside
+-- `IPC/CrossCore/EndpointSend.lean`, beside `endpointSendOnCore` and beside
 -- the production scheduler-domain footprint `schedLockSet_endpointSendOnCore` that
 -- reads it.  This module is staged and imports `Kernel.API`, so a core list
 -- declared here is unreachable from the footprint the syscall seam brackets over.
 
-/-- SM8.B.2 (**the bare cross-core send bound**): `endpointSendDualOnCore` writes
+/-- SM8.B.2 (**the bare cross-core send bound**): `endpointSendOnCore` writes
 no core outside `endpointSendWriteSet`.
 
 Rendezvous path: pop the receive queue, store the receiver's message, **wake it
@@ -1586,13 +1586,13 @@ migration, so the affinity the wake reads is the affinity the write set read.
 Block path: enqueue the sender, store its blocked state, **deschedule it on its
 own core** — `[] ++ [] ++ [executingCore]`. Every fail-closed arm returns the
 pre-state and writes nothing. -/
-theorem endpointSendDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
+theorem endpointSendOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
     observableSlotsConfinedToCores st
-      (endpointSendDualOnCore endpointId sender payload executingCore st).1
+      (endpointSendOnCore endpointId sender payload executingCore st).1
       (endpointSendWriteSet st endpointId executingCore) := by
-  unfold endpointSendDualOnCore endpointSendWriteSet endpointCallReceiver?
+  unfold endpointSendOnCore endpointSendWriteSet endpointCallReceiver?
   cases hEp : st.getEndpoint? endpointId with
   | none =>
     simp only []
@@ -1657,14 +1657,14 @@ theorem endpointSendDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
 /-- SM8.B.2: the WithCaps send leaves the bare send's run queues in place — every
 arm either *is* the bare send's post-state or is that state after an
 `ipcUnwrapCaps`, which preserves the scheduler. -/
-theorem endpointSendDualWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjId)
+theorem endpointSendWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
-    (endpointSendDualWithCapsOnCore endpointId sender payload
+    (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1.scheduler
-      = (endpointSendDualOnCore endpointId sender payload executingCore st).1.scheduler := by
-  unfold endpointSendDualWithCapsOnCore
-  cases hSend : endpointSendDualOnCore endpointId sender payload executingCore st with
+      = (endpointSendOnCore endpointId sender payload executingCore st).1.scheduler := by
+  unfold endpointSendWithCapsOnCore
+  cases hSend : endpointSendOnCore endpointId sender payload executingCore st with
   | mk stSend res =>
     cases res with
     | error e => rfl
@@ -1676,14 +1676,14 @@ theorem endpointSendDualWithCapsOnCore_scheduler_eq (endpointId : SeLe4n.ObjId)
         | (rename_i h; exact receiveTransferCaps_scheduler_eq h)
 
 /-- SM8.B.2: and the register banks, by the same case analysis. -/
-theorem endpointSendDualWithCapsOnCore_machine_eq (endpointId : SeLe4n.ObjId)
+theorem endpointSendWithCapsOnCore_machine_eq (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) :
-    (endpointSendDualWithCapsOnCore endpointId sender payload
+    (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1.machine
-      = (endpointSendDualOnCore endpointId sender payload executingCore st).1.machine := by
-  unfold endpointSendDualWithCapsOnCore
-  cases hSend : endpointSendDualOnCore endpointId sender payload executingCore st with
+      = (endpointSendOnCore endpointId sender payload executingCore st).1.machine := by
+  unfold endpointSendWithCapsOnCore
+  cases hSend : endpointSendOnCore endpointId sender payload executingCore st with
   | mk stSend res =>
     cases res with
     | error e => rfl
@@ -1698,19 +1698,19 @@ theorem endpointSendDualWithCapsOnCore_machine_eq (endpointId : SeLe4n.ObjId)
 the form `dispatchWithCap_send_delegates` says the live arm calls — is confined to
 the bare send's write set. The extra leg is `ipcUnwrapCaps`, which writes no core
 at all, so the two forms declare the same per-core footprint. -/
-theorem endpointSendDualWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
+theorem endpointSendWithCapsOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     observableSlotsConfinedToCores st
-      (endpointSendDualWithCapsOnCore endpointId sender payload
+      (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1
       (endpointSendWriteSet st endpointId executingCore) := by
   have h := observableSlotsConfinedToCores.append
-    (endpointSendDualOnCore_confinedToCores endpointId sender payload executingCore st hObjInv)
+    (endpointSendOnCore_confinedToCores endpointId sender payload executingCore st hObjInv)
     (observableSlotsConfinedToCores_nil_of_scheduler_machine_eq
-      (endpointSendDualWithCapsOnCore_scheduler_eq endpointId sender payload
+      (endpointSendWithCapsOnCore_scheduler_eq endpointId sender payload
         executingCore st)
-      (endpointSendDualWithCapsOnCore_machine_eq endpointId sender payload
+      (endpointSendWithCapsOnCore_machine_eq endpointId sender payload
         executingCore st))
   simpa using h
 
@@ -1728,7 +1728,7 @@ theorem endpointSendCrossCoreDispatchChecked_confinedToCores (ctx : LabelingCont
       (endpointSendWriteSet st endpointId executingCore) := by
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore_confinedToCores endpointId sender payload
+  · exact endpointSendWithCapsOnCore_confinedToCores endpointId sender payload
       executingCore st hObjInv
   · exact observableSlotsConfinedToCores_of_eq _ rfl
 

@@ -1336,7 +1336,7 @@ fn deliver_unknown_syscall(frame: &mut TrapFrame) {
         }
     }
     frame.set_return_frame(crate::svc_dispatch::error_frame_regs(
-        crate::svc_dispatch::DispatchError::InvalidSyscallId.kernel_error_discriminant(),
+        crate::svc_dispatch::DispatchError::UnknownSyscall.kernel_error_discriminant(),
     ));
 }
 
@@ -1502,7 +1502,7 @@ pub extern "C" fn handle_synchronous_exception(frame: &mut TrapFrame) {
                 // seL4's `UnknownSyscall` fault — delivered to the thread's
                 // fault handler (so a handler can emulate the call), not an
                 // `invalidSyscallNumber` frame handed back to the thread.
-                Err(crate::svc_dispatch::DispatchError::InvalidSyscallId) => {
+                Err(crate::svc_dispatch::DispatchError::UnknownSyscall) => {
                     deliver_unknown_syscall(frame);
                 }
             }
@@ -2758,7 +2758,7 @@ mod tests {
     // seam `dispatch_svc` in `tests/readiness_gate_before_mark.rs`.  The
     // frames the unknown-syscall paths publish on a *ready* core moved to
     // `tests/readiness_gate_after_mark.rs`
-    // (`unknown_syscall_id_on_ready_core_publishes_status_frame`,
+    // (`unknown_syscall_on_ready_core_publishes_status_frame`,
     // `wide_syscall_number_on_ready_core_is_unknown_syscall`).
 
     /// **WS-RR RR4.25**: the low ESR bits (IL, ISS) do not change the class —

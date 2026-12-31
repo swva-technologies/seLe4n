@@ -809,10 +809,10 @@ private def runCodeWriteObligationChecks : IO Unit := do
 /-- The page's first word, as the range's start. -/
 private def flushStart : UInt64 := vaddrPage.toNat.toUInt64
 
-private def flushDecoded (sid : SyscallId) (start stop : UInt64) : SyscallDecodeResult :=
+private def flushDecoded (sid : OperationId) (start stop : UInt64) : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 2, extraCaps := 0, label := 0 },
-    syscallId := sid,
+    operation := sid,
     msgRegs := #[⟨start⟩, ⟨stop⟩] }
 
 /-- The compiled address-space flush, as the dispatch runs it
@@ -837,14 +837,14 @@ private def getAddressRun (f : SeLe4n.ObjId) (c : CoreId) (st : SystemState) :
 private def runUnifyInstructionChecks : IO Unit := do
   IO.println "-- §3.12 SX77.1 seL4's cache maintenance and GetAddress"
   assertBool "the unify keeps discriminant 29, at seL4's label 42"
-    (SyscallId.vspaceUnifyInstruction.toNat == 29 &&
-      SyscallId.ofNat? 29 == some .vspaceUnifyInstruction &&
-      SyscallId.vspaceUnifyInstruction.label? == some 42)
+    (OperationId.vspaceUnifyInstruction.toNat == 29 &&
+      OperationId.ofNat? 29 == some .vspaceUnifyInstruction &&
+      OperationId.vspaceUnifyInstruction.label? == some 42)
   assertBool "no cache operation and no GetAddress asks a capability right, as in seL4"
-    ([SyscallId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+    ([OperationId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
       .vspaceCleanInvalidateData, .pageCleanData, .pageInvalidateData,
       .pageCleanInvalidateData, .pageUnifyInstruction, .pageGetAddress].all
-      fun sid => syscallRequiredRight sid == none)
+      fun sid => operationRequiredRight sid == none)
   assertBool "the unify operand encodes to op tag 2 carrying the page base"
     ((ICacheInvalidation.unifyPage paddrPage).toOpTag == 2 &&
      (ICacheInvalidation.unifyPage paddrPage).toPaddr == 0x2000)
@@ -942,7 +942,7 @@ private def runUnifyInstructionChecks : IO Unit := do
         cacheable := true } (cacheState [(SeLe4n.Slot.ofNat 0, vspCap)]) with
   | .error _ => assertBool "the live scenario maps the page" false
   | .ok ((), stLive) =>
-    for sid in [SyscallId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
+    for sid in [OperationId.vspaceUnifyInstruction, .vspaceCleanData, .vspaceInvalidateData,
         .vspaceCleanInvalidateData] do
       assertBool s!"the live {repr sid} dispatch succeeds with a read-only capability"
         (match dispatchSyscallAsCurrent (flushDecoded sid flushStart (flushStart + 0x40))

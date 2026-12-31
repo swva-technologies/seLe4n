@@ -130,8 +130,8 @@ theorem lowerWitnessIndex_below_boundary :
     (`kernelTrusted`, domain 3) to the upper one (`highUntrusted`, domain 2). -/
 def declassificationPolicy : SeLe4n.Kernel.DeclassificationPolicy :=
   { canDeclassify := fun src dst =>
-      src.id == (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted).id &&
-        dst.id == (SeLe4n.Kernel.embedLegacyLabel .highUntrusted).id }
+      src.id == (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted).id &&
+        dst.id == (SeLe4n.Kernel.embedSecurityLabel .highUntrusted).id }
 
 /-- The exerciser's declassification policy as the boot-installed mask: one
 bit, `kernelTrusted` (domain 3) to `highUntrusted` (domain 2), at
@@ -156,17 +156,17 @@ def deploymentLabeling : SeLe4n.Kernel.DeploymentLabeling :=
     hSeparated := by decide
     hEndpointObjectCoherence := fun _ => SeLe4n.Kernel.securityFlowsTo_refl _
     declassMask := declassificationMask
-    auditMonitorClearance := some (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted) }
+    auditMonitorClearance := some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) }
 
 /-- The exerciser's policy authorizes exactly one pair: the boot domain to the
     upper one. -/
 theorem declassificationPolicy_canDeclassify_iff (src dst : SeLe4n.Kernel.SecurityDomain) :
     declassificationPolicy.canDeclassify src dst = true ↔
-      src = SeLe4n.Kernel.embedLegacyLabel .kernelTrusted ∧
-        dst = SeLe4n.Kernel.embedLegacyLabel .highUntrusted := by
+      src = SeLe4n.Kernel.embedSecurityLabel .kernelTrusted ∧
+        dst = SeLe4n.Kernel.embedSecurityLabel .highUntrusted := by
   obtain ⟨s⟩ := src
   obtain ⟨d⟩ := dst
-  simp [declassificationPolicy, SeLe4n.Kernel.embedLegacyLabel,
+  simp [declassificationPolicy, SeLe4n.Kernel.embedSecurityLabel,
     SeLe4n.Kernel.SecurityLabel.kernelTrusted, SeLe4n.Kernel.SecurityLabel.highUntrusted,
     SeLe4n.Kernel.SecurityDomain.id, ← UInt64.toNat_inj]
 
@@ -175,7 +175,7 @@ theorem declassificationPolicy_canDeclassify_iff (src dst : SeLe4n.Kernel.Securi
 theorem validatedAuditMonitorClearance_eq :
     SeLe4n.Kernel.validatedAuditMonitorClearance
         (SeLe4n.Kernel.deploymentLabelingContext deploymentLabeling) =
-      some (SeLe4n.Kernel.embedLegacyLabel .kernelTrusted) := by
+      some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) := by
   decide
 
 -- ============================================================================

@@ -104,11 +104,11 @@ namespace RecordsStep
 
 /-- **The per-core receive keeps the address-space records and every fault
 record parked**, from a receiver parked on nothing. -/
-theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
+theorem endpointReceiveOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId} {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (hQ : queueHeadBlockedConsistent st) (hRcv : NotParkedAt st receiver) :
-    RecordsStep st (_root_.SeLe4n.Kernel.endpointReceiveDualOnCore endpointId receiver replyId c st).1 := by
-  unfold _root_.SeLe4n.Kernel.endpointReceiveDualOnCore
+    RecordsStep st (_root_.SeLe4n.Kernel.endpointReceiveOnCore endpointId receiver replyId c st).1 := by
+  unfold _root_.SeLe4n.Kernel.endpointReceiveOnCore
   split
   · rename_i ep hEp
     have hEpO := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hEp
@@ -231,16 +231,16 @@ theorem endpointReceiveDualOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n
   · split <;> exact refl hInv
 
 /-- The send with capability transfer. -/
-theorem endpointSendDualWithCapsOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
+theorem endpointSendWithCapsOnCore {endpointId : SeLe4n.ObjId} {sender : SeLe4n.ThreadId}
     {payload : SendPayload} {c : CoreId} {st : SystemState}
     (hInv : st.objects.invExt) (hQ : queueHeadBlockedConsistent st)
     (hSnd : NotParkedAt st sender) :
-    RecordsStep st (_root_.SeLe4n.Kernel.endpointSendDualWithCapsOnCore endpointId sender payload
+    RecordsStep st (_root_.SeLe4n.Kernel.endpointSendWithCapsOnCore endpointId sender payload
       c st).1 := by
-  unfold _root_.SeLe4n.Kernel.endpointSendDualWithCapsOnCore
-  have S := endpointSendDualOnCore (endpointId := endpointId) (payload := payload) (c := c)
+  unfold _root_.SeLe4n.Kernel.endpointSendWithCapsOnCore
+  have S := endpointSendOnCore (endpointId := endpointId) (payload := payload) (c := c)
     hInv hQ hSnd
-  generalize _root_.SeLe4n.Kernel.endpointSendDualOnCore endpointId sender payload c st = r at S
+  generalize _root_.SeLe4n.Kernel.endpointSendOnCore endpointId sender payload c st = r at S
   obtain ⟨st1, res⟩ := r
   dsimp only at S ⊢
   cases res with
@@ -261,20 +261,20 @@ theorem endpointSendCrossCoreDispatchChecked {ctx : LabelingContext} {endpointId
       payload c st).1 := by
   unfold _root_.SeLe4n.Kernel.endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore hInv hQ hSnd
+  · exact endpointSendWithCapsOnCore hInv hQ hSnd
   · exact refl hInv
 
 /-- The receive with capability transfer. -/
-theorem endpointReceiveDualWithCapsOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
+theorem endpointReceiveWithCapsOnCore {endpointId : SeLe4n.ObjId} {receiver : SeLe4n.ThreadId}
     {replyId : Option SeLe4n.ReplyId}
     {c : CoreId} {st : SystemState} (hInv : st.objects.invExt)
     (hQ : queueHeadBlockedConsistent st) (hRcv : NotParkedAt st receiver) :
-    RecordsStep st (_root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore endpointId receiver
+    RecordsStep st (_root_.SeLe4n.Kernel.endpointReceiveWithCapsOnCore endpointId receiver
       replyId c st).1 := by
-  unfold _root_.SeLe4n.Kernel.endpointReceiveDualWithCapsOnCore
-  have S := endpointReceiveDualOnCore (endpointId := endpointId) (replyId := replyId) (c := c)
+  unfold _root_.SeLe4n.Kernel.endpointReceiveWithCapsOnCore
+  have S := endpointReceiveOnCore (endpointId := endpointId) (replyId := replyId) (c := c)
     hInv hQ hRcv
-  generalize _root_.SeLe4n.Kernel.endpointReceiveDualOnCore endpointId receiver replyId c st = r at S
+  generalize _root_.SeLe4n.Kernel.endpointReceiveOnCore endpointId receiver replyId c st = r at S
   obtain ⟨st1, res⟩ := r
   dsimp only at S ⊢
   cases res with

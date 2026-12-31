@@ -268,7 +268,7 @@ theorem dispatchCapabilityOnly_bankAgree {decoded : SyscallDecodeResult}
       hO hC (irqHandlerSetNotification_savedRegsKeptOffCore B hB P.dequeued hRT
         hC.currentKept hC.residentKept hN)
   unfold dispatchCapabilityOnly at hK
-  cases hId : decoded.syscallId <;> rw [hId] at hK <;> simp only [Option.some.injEq,
+  cases hId : decoded.operation <;> rw [hId] at hK <;> simp only [Option.some.injEq,
     reduceCtorEq] at hK
   all_goals subst hK
   all_goals cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
@@ -480,7 +480,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
       obtain ⟨hRt, hRtInv⟩ := receiveReturnSchedContext_stepCovers e'
         (Syscall.wordReceiveBlocks (callerSyscallWord stC tid)) stC tid hIC
       obtain ⟨hV, hVInv⟩ := stepCovers_of_pair_eq
-        (endpointReceiveDualWithCapsOnCore_stepCovers e' hRtInv) hRecv
+        (endpointReceiveWithCapsOnCore_stepCovers e' hRtInv) hRecv
       obtain ⟨hD, hDInv⟩ := applyReceiveRendezvousDonation_stepCovers e' hVInv hHand
       obtain ⟨w1, i1⟩ := receiveArmCompletion_savedRegsWrittenFree (e := e') (base := st)
         hRtInv (fun w hw => hHC w (by
@@ -489,7 +489,7 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
         (w0.trans ((savedRegsWrittenFree.receiveReturn _ stC tid hIC).trans w1))).trans
         (bankFrame.stageDeliveredMessage_caller _ i1)).bankAgree hA
     · cases h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case none.auditRead =>
     repeat' split at h
@@ -740,7 +740,7 @@ theorem dispatchSyscallChecked_bankAgree {ctx : LabelingContext}
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

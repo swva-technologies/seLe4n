@@ -683,7 +683,7 @@ theorem RetypeWindowFrame.step {st s : SystemState} {src dst : CSpaceAddr}
         simp only [Bool.and_eq_true, decide_eq_true_eq]
         exact ⟨C.sizePos, by have := C.fits; omega⟩
       simp only [Bool.and_eq_true, Bool.not_eq_true', decide_eq_false_iff_not,
-        C.device, hW, lifecycleRetypeAuthority_of_target F.target, hRA, hCan, and_true]
+        C.device, hW, untypedRetypeAuthority_of_target F.target, hRA, hCan, and_true]
       exact ⟨trivial, C.allocSize⟩
   · -- What the carve leaves.
     obtain ⟨g, hL', hC', hU', hSlots', hFresh', -⟩ :=

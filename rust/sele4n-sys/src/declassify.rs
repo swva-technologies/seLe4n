@@ -12,7 +12,7 @@
 //! argument capability.
 
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
-use sele4n_types::{CPtr, KernelResult, SyscallId};
+use sele4n_types::{CPtr, KernelResult, OperationId};
 
 /// Authorize and record a declassification into the object named by
 /// `target_cap`, invoked on `audit_cap`.
@@ -73,7 +73,7 @@ pub fn declassify(
         cap_addr: audit_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::Declassify,
+        operation: OperationId::Declassify,
         reply_cap: CPtr::NULL,
     })
 }
@@ -156,7 +156,7 @@ pub fn declassify_signal(
         // capability's.  One extra capability, the notification.
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::DeclassifySignal,
+        operation: OperationId::DeclassifySignal,
         reply_cap: CPtr::NULL,
     })
 }

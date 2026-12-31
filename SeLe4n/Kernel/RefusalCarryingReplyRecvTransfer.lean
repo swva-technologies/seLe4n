@@ -63,7 +63,7 @@ the leg runs and the entry state is handed to the leg alone. -/
     | .ok (returnedSc?, st1q) =>
       match receiveTransferCapsDone req none target st1q with
       | (replySummary, st1p) =>
-      match endpointReceiveDualWithCapsOnCore epId tid (some rid) executingCore
+      match endpointReceiveWithCapsOnCore epId tid (some rid) executingCore
           (receiveReturnSchedContext true
             (replyRecvAnswerCaller answer st1p prevCaller replySummary.capInfo) tid) with
       | (s, .error e) =>

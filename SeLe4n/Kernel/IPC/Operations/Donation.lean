@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.DualQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
@@ -43,7 +43,7 @@ The donation logic is split across two sibling modules:
   entry point `endpointReplyWithDonation` (`endpointCallWithDonation` was
   deleted at `v0.35.192` and `endpointReplyRecvWithDonation` at `v0.36.49` — see
   the tombstones below). These unavoidably depend on
-  `SeLe4n.Kernel.IPC.DualQueue.Transport`, so re-exporting this file from
+  `SeLe4n.Kernel.IPC.EndpointQueue.Transport`, so re-exporting this file from
   the operations hub would reintroduce the `Operations -> Donation ->
   Transport -> Core -> Operations` import cycle closed by AI4-A.
 
@@ -641,7 +641,7 @@ client's own reservation and the work is charged where it belongs.
 
 This is the step `replyRecvPostReceiveDonation` performs, lifted out of it so
 that `.receive` performs *the same one*.  It did not: the `.receive`
-dispatch arm ran `endpointReceiveDualWithCapsOnCore` and staged frames, with no
+dispatch arm ran `endpointReceiveWithCapsOnCore` and staged frames, with no
 donation anywhere on the path, so a passive server taking its **first** request
 with `seL4_Recv` received no budget while the same server taking its second and
 later requests with `seL4_ReplyRecv` was charged correctly — two API paths

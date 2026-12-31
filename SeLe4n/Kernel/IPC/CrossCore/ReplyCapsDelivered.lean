@@ -51,7 +51,7 @@ theorem ReplyFrameCounted.of_decode {st : SystemState} {tid : SeLe4n.ThreadId}
     (hFrame : ∀ tcb, st.getTcb? tid = some tcb → tcb.registerContext = rf)
     (hD : Architecture.RegisterDecode.decodeSyscallArgsFromState op st tid
       SeLe4n.arm64DefaultLayout rf 32 = .ok d)
-    (hO : Architecture.RegisterDecode.syscallReadsOverflow d.syscallId = true) :
+    (hO : Architecture.RegisterDecode.operationReadsOverflow d.operation = true) :
     ReplyFrameCounted st tid := by
   intro stcb hS
   have hRf := hFrame stcb hS

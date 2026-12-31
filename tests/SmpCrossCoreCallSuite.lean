@@ -67,9 +67,9 @@ open SeLe4n.Testing
 -- principals -- the promoted head on a pop, the old tail on an enqueue.
 #check @lockSet_endpointCallOnCore_covers_queueNeighbour
 #check @lockSet_endpointSendOnCore_covers_queueNeighbour
-#check @lockSetForSyscall_call_covers_queueNeighbour
-#check @lockSetForSyscall_send_covers_queueNeighbour
-#check @lockSetForSyscall_replyRecv_isSome_iff
+#check @lockSetForOperation_call_covers_queueNeighbour
+#check @lockSetForOperation_send_covers_queueNeighbour
+#check @lockSetForOperation_replyRecv_isSome_iff
 #check @declaredLockSetForAbiEntry_binds_decode
 #check @SeLe4n.Kernel.lockSet_endpointCallOnCore_correct
 #check @SeLe4n.Kernel.lockSet_endpointCallOnCore_covers_queueNeighbour
@@ -471,8 +471,8 @@ private def runRendezvousChecks : IO Unit := do
 #check @determineTargetCore_eq_threadHomeCore
 -- SM6.D.3–D.6 named per-core conjuncts + exactness:
 -- SM6.D.2 per-operation preservation (the six operations + companions):
-#check @endpointSendDual_preserves_ipcInvariantFull_perCore
-#check @endpointReceiveDual_preserves_ipcInvariantFull_perCore
+#check @endpointSend_preserves_ipcInvariantFull_perCore
+#check @endpointReceive_preserves_ipcInvariantFull_perCore
 #check @endpointCall_preserves_ipcInvariantFull_perCore
 #check @endpointReply_preserves_ipcInvariantFull_perCore
 #check @endpointReplyRecv_preserves_ipcInvariantFull_perCore
@@ -494,11 +494,11 @@ private def runRendezvousChecks : IO Unit := do
 #check @notificationSignalOnCore_preserves_ipcInvariantFull_perCore
 #check @notificationWaitOnCore_preserves_ipcInvariantFull_perCore
 #check @endpointReplyOnCore_post_agrees
-#check @endpointReceiveDualOnCore_post_agrees
+#check @endpointReceiveOnCore_post_agrees
 #check @endpointReplyOnCore_preserves_ipcInvariantFull
-#check @endpointReceiveDualOnCore_preserves_ipcInvariantFull
+#check @endpointReceiveOnCore_preserves_ipcInvariantFull
 #check @endpointReplyOnCore_preserves_ipcInvariantFull_perCore
-#check @endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
+#check @endpointReceiveOnCore_preserves_ipcInvariantFull_perCore
 #check @endpointReplyOnCore_reuse_freshens
 #check @endpointReplyRecvOnCore_preserves_ipcInvariantFull
 -- WS-RR RR3.12 — the reply chain's relaxed-invariant surface:
@@ -529,14 +529,14 @@ private def runRendezvousChecks : IO Unit := do
 #check @readyThread_endpointQueueFresh
 #check @readyThread_ownsNoDonation
 -- SM6.D completion — the capability-carrying (WithCaps) trio:
-#check @endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore
-#check @endpointReceiveDualWithCaps_preserves_ipcInvariantFull_perCore
+#check @endpointSendWithCaps_preserves_ipcInvariantFull_perCore
+#check @endpointReceiveWithCaps_preserves_ipcInvariantFull_perCore
 #check @endpointCallWithCaps_preserves_ipcInvariantFull_perCore
 -- WS-RR RR3.11 — the badge surface the WithCaps bundles establish (a message holds
 -- no capability, so the transfer installs only what it resolves from a CNode):
 #check @pendingMessagesSatisfy
-#check @endpointSendDualWithCaps_preserves_badgeWellFormed
-#check @endpointReceiveDualWithCaps_preserves_badgeWellFormed
+#check @endpointSendWithCaps_preserves_badgeWellFormed
+#check @endpointReceiveWithCaps_preserves_badgeWellFormed
 #check @endpointCallWithCaps_preserves_badgeWellFormed
 -- WS-RR RR3.11 — instance/congruence surface of the in-flight family (kept
 -- complete alongside the boundedness instances even where no composite consumes
@@ -918,10 +918,10 @@ example (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
         ∀ ep, tcb.ipcState ≠ .blockedOnReceive ep)
     (hSenderNotReply : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
-    (hStep : endpointSendDualWithCaps endpointId sender payload
+    (hStep : endpointSendWithCaps endpointId sender payload
              st = .ok (summary, st')) :
     ipcInvariantFull_perCore st' c :=
-  endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore endpointId sender payload
+  endpointSendWithCaps_preserves_ipcInvariantFull_perCore endpointId sender payload
     st st' summary hInv hObjInv hRings
     
     hSenderNotRecv hSenderNotReply hStep c
@@ -1064,7 +1064,7 @@ private def bracketCNodeValue : CNode :=
 in `x1`) on the capability at slot 1 (`x0 = 1`). -/
 private def bracketCaller : TCB :=
   { ((mkTcb 401 40 none).withCSpaceRoot bracketCNode) with registerContext := SeLe4n.RegisterFile.withGprs 0x1000 0x8000 (fun r => if r == 0 then 1
-      else if r == 1 then SyscallId.tcbSuspend.msgInfoWithLabel 0
+      else if r == 1 then OperationId.tcbSuspend.msgInfoWithLabel 0
       else if r == 7 then Syscall.call.word else 0) }
 
 private def bracketState : SystemState :=
@@ -1081,25 +1081,25 @@ private def bracketState : SystemState :=
 /-- The step the bracket wraps, at those same words. -/
 private def bracketStepFn (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreStep harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
+    (syscallNum := Syscall.call.number.toUInt32) (x0 := 1)
+    (x1 := OperationId.tcbSuspend.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
     (x6 := 0) (elr := 0) (spsr := 0) (spEl0 := 0) (x30 := 0) st
 
 private def bracketRun (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreBracketedStep harnessLabelingContext bootCoreId
     (trapped := .ofRegisterFile { (default : RegisterFile) with
-      x0 := 1, x1 := SyscallId.tcbSuspend.msgInfoWithLabel 0, x7 := Syscall.call.word }) st
+      x0 := 1, x1 := OperationId.tcbSuspend.msgInfoWithLabel 0, x7 := Syscall.call.word }) st
 
 /-- `.cspaceMint` (a `Call`, label 22) — an arm this cut leaves undeclared, for the fallback. -/
 private def undeclaredRun (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreBracketedStep harnessLabelingContext bootCoreId
     (trapped := .ofRegisterFile { (default : RegisterFile) with
-      x0 := 1, x1 := SyscallId.cspaceMint.msgInfoWithLabel 0, x7 := Syscall.call.word }) st
+      x0 := 1, x1 := OperationId.cspaceMint.msgInfoWithLabel 0, x7 := Syscall.call.word }) st
 
 private def undeclaredBare (st : SystemState) :=
   SeLe4n.Testing.dispatchCrossCoreStep harnessLabelingContext bootCoreId
-    (syscallId := Syscall.call.number.toUInt32) (x0 := 1)
-    (x1 := SyscallId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
+    (syscallNum := Syscall.call.number.toUInt32) (x0 := 1)
+    (x1 := OperationId.cspaceMint.msgInfoWithLabel 0) (x2 := 0) (x3 := 0) (x4 := 0) (x5 := 0)
     (x6 := 0) (elr := 0) (spsr := 0) (spEl0 := 0) (x30 := 0) st
 
 /-- WS-RR RR7.12: the bracket, exercised. -/
@@ -1141,7 +1141,7 @@ never runs, so no executable can evaluate them.  What their groups here read off
 one state is stated for every state: one decode for both domains
 (`declaredSchedulerLockSetForAbiEntry_shares_decode`), the unified footprint
 holding both domains' members and covering the writes
-(`unifiedLockSetForSyscall_coversWrites`), and the bracket's own coverage
+(`unifiedLockSetForOperation_coversWrites`), and the bracket's own coverage
 proofs. -/
 
 def runSmpCrossCoreCallChecks : IO Unit := do

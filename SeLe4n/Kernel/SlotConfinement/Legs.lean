@@ -387,7 +387,7 @@ theorem preReceiveReturnMigration_confinedToCores (st stClean : SystemState)
   · exact observableSlotsConfinedToCores_refl _ _
 
 /-- **`v0.35.161`**: and so the migrated return — the pop, then the migration — is
-as silent as the bare pop was, which is what keeps `endpointReceiveDualWriteSet`'s
+as silent as the bare pop was, which is what keeps `endpointReceiveWriteSet`'s
 block-path entry at the executing core alone. -/
 theorem cleanupPreReceiveDonationMigrated_confinedToCores (st st' : SystemState)
     (receiver : SeLe4n.ThreadId)
@@ -826,15 +826,15 @@ theorem endpointReplyOnCore_confinedToCores (replier target : SeLe4n.ThreadId)
 -- §4a SM6.C — the receive leg
 -- ============================================================================
 
--- SM8.B.2, relocated at **WS-RR RR8.12**: `endpointReceiveDualWriteSet` is
--- declared in `IPC/CrossCore/EndpointReply.lean`, beside `endpointReceiveDualOnCore`
+-- SM8.B.2, relocated at **WS-RR RR8.12**: `endpointReceiveWriteSet` is
+-- declared in `IPC/CrossCore/EndpointReply.lean`, beside `endpointReceiveOnCore`
 -- and beside the production scheduler-domain footprint
 -- `schedLockSet_endpointReceiveOnCore` that reads it.  This module imports
 -- `Kernel.API`, which the footprint cannot, so a core list declared here would
 -- be unreachable from the footprint the syscall seam brackets over.
 
 /-- SM8.B.2 (**SM6.C, cross-core** — the `replyRecv` receive leg): a cross-core
-endpoint receive's per-core writes stay inside `endpointReceiveDualWriteSet`.
+endpoint receive's per-core writes stay inside `endpointReceiveWriteSet`.
 
 Three shapes, all covered:
 
@@ -852,13 +852,13 @@ Three shapes, all covered:
   `[executingCore]`.
 
 Every fail-closed arm returns the pre-state. -/
-theorem endpointReceiveDualOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
+theorem endpointReceiveOnCore_confinedToCores (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId) (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     observableSlotsConfinedToCores st
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1
-      (endpointReceiveDualWriteSet st endpointId executingCore) := by
-  unfold endpointReceiveDualOnCore endpointReceiveDualWriteSet
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1
+      (endpointReceiveWriteSet st endpointId executingCore) := by
+  unfold endpointReceiveOnCore endpointReceiveWriteSet
   cases hEp : st.getEndpoint? endpointId with
   | none =>
     simp only []

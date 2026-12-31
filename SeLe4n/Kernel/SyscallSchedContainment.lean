@@ -119,7 +119,7 @@ theorem schedLockSet_notificationWaitOnCore_coversWrites
 (the donation after it: `schedLockSet_sendSignalOnCore_coversWrites`).
 
 Stated of the **bound** arm, which is the one the live dispatch routes to and the
-one `schedLockSetForSyscall` names (Cut 7); the bare signal's footprint is
+one `schedLockSetForOperation` names (Cut 7); the bare signal's footprint is
 registered as superseded in `SchedFootprintCensus` and its coverage would be a
 claim about a transition no syscall reaches. -/
 theorem schedLockSet_notificationSignalBoundOnCore_coversWrites
@@ -525,16 +525,16 @@ theorem schedLockSet_endpointReceiveOnCore_coversWrites (endpointId : SeLe4n.Obj
     (summary : CapTransferSummary) (sgi : Option (CoreId × Concurrency.SgiKind)) (S : LockSet)
     (hObjInv : st.objects.invExt) (hHeads : queueHeadBlockedConsistent st)
     (hS : LockSet.ofList? (schedLockSet_endpointReceiveOnCore st endpointId receiver replyId executingCore) = some S)
-    (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st = (st1, .ok (dequeued, summary, sgi)))
+    (hLeg : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st = (st1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :
     footprintCoversWrites S st st' := by
   have hLegConf : observableSlotsConfinedToCores st st1
-      (endpointReceiveDualWriteSet st endpointId executingCore) := by
-    have h := endpointReceiveDualWithCapsOnCore_confinedToCores endpointId receiver replyId executingCore st hObjInv
+      (endpointReceiveWriteSet st endpointId executingCore) := by
+    have h := endpointReceiveWithCapsOnCore_confinedToCores endpointId receiver replyId executingCore st hObjInv
     rw [hLeg] at h
     exact h
   have hDonConf := applyReceiveRendezvousDonation_confinedToCores st1 st' receiver dequeued hHand
-  refine footprintCoversWrites_of_confined S (endpointReceiveDualWriteSet st endpointId executingCore)
+  refine footprintCoversWrites_of_confined S (endpointReceiveWriteSet st endpointId executingCore)
     (endpointReceiveHandoffReplenishCores st endpointId receiver replyId.isSome) st st'
     (LockSet.ofList?_pairs hS) ?_ ?_
   · exact observableSlotsConfinedToCores_mono (fun c hc => by simpa using hc)
@@ -551,14 +551,14 @@ theorem endpointReceiveLegAndHandoff_replenishQueueOnCore_ne (endpointId : SeLe4
     (st st1 st' : SystemState) (dequeued : SeLe4n.ThreadId) (summary : CapTransferSummary)
     (sgi : Option (CoreId × Concurrency.SgiKind)) (c : CoreId) (hObjInv : st.objects.invExt)
     (hne : c ∉ endpointReceiveLegReplenishCores st endpointId receiver replyId executingCore)
-    (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st =
+    (hLeg : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st =
       (st1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :
     st'.scheduler.replenishQueueOnCore c = st.scheduler.replenishQueueOnCore c := by
   unfold endpointReceiveLegReplenishCores at hne
   rw [hLeg] at hne
   simp only [List.mem_append, not_or] at hne
-  have hR1 := endpointReceiveDualWithCapsOnCore_replenishQueueOnCore_ne endpointId receiver
+  have hR1 := endpointReceiveWithCapsOnCore_replenishQueueOnCore_ne endpointId receiver
     replyId executingCore st st1 dequeued summary sgi c hObjInv hne.1 hLeg
   have hR2 := applyReceiveRendezvousDonation_replenishQueueOnCore_ne st1 st' receiver dequeued c
     hne.2 hHand
@@ -604,7 +604,7 @@ theorem schedLockSet_receiveCancellingHolder_coversWrites (endpointId : SeLe4n.O
         (receiveLegState (cancelReplyHolder st holder) receiver) endpointId
         receiver replyId executingCore ++
         receiveReturnReplenishCores (cancelReplyHolder st holder) receiver))
-    (hLeg : endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore
+    (hLeg : endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore
       (receiveLegState (cancelReplyHolder st holder) receiver) =
         (st1, .ok (dequeued, summary, sgi)))
     (hHand : applyReceiveRendezvousDonation st1 receiver dequeued = .ok st') :

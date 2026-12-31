@@ -545,7 +545,7 @@ requires).
 | `msgRegs.*Array.*RegValue` (`Model/Object/Types.lean`) | 10541 | kept (the old CV4.3 is deleted; the array is specification only, WS-ZA ZA4.7) |
 | `writeFfiRegistersToTcb`, `writeReturnFrameToTcb`, `readReturnFrame` definitions; `readReturnFrame_writeReturnFrame`, `readReturnValue_eq_readReturnFrame_x0`, `writeReturnFrameToTcb_preserves_projection`, `writeFfiRegistersToTcb_id_when_not_tcb` | 10624, 10978–10980, 10999, 11000, 11050 | kept |
 | `saveOutgoingContext_effectiveBucketPriority_eq`'s congruence | 20102 | kept |
-| `replyRegisters : Option (Array SeLe4n.RegValue) := none` (`Locks/LockSetForSyscall.lean`) | 20902 | kept (the old CV4.3 is deleted) |
+| `replyRegisters : Option (Array SeLe4n.RegValue) := none` (`Locks/LockSetForOperation.lean`) | 20902 | kept (the old CV4.3 is deleted) |
 | `scheduleEffectiveOnCore`'s `saveOutgoingContextOnCore` composition | 22094 | kept |
 
 Five anchors change: CV1.1 two, CV1.2 one, CV2.1 one, CV3.1 one — each in the row named, with the row's own anchors re-swept.

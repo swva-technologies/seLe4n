@@ -17,8 +17,8 @@ import SeLe4n.Kernel.Capability.Invariant
 /-!
 # WS-RR RR2.14 — `ipcUnwrapCaps` preserves the whole IPC invariant bundle
 
-Every capability-carrying IPC transition (`endpointSendDualWithCaps{,OnCore}`,
-`endpointCallWithCaps{,OnCore}`, `endpointReceiveDualWithCaps`) is its bare
+Every capability-carrying IPC transition (`endpointSendWithCaps{,OnCore}`,
+`endpointCallWithCaps{,OnCore}`, `endpointReceiveWithCaps`) is its bare
 transition followed by `ipcUnwrapCaps`, which installs the transferred
 capabilities into the receiver's CSpace.  The per-conjunct preservation lemmas
 for that step all existed; what did not exist was the **assembly**, so each
@@ -50,7 +50,7 @@ open SeLe4n.Model
 -- `ipcUnwrapCaps_reply_backward` transport the second rests on, moved UP to
 -- `Structural/PerOperation.lean`, beside the other `ipcUnwrapCaps` conjunct
 -- frames.  The `*WithCaps` `ipcInvariantFull` bundles (in
--- `Structural/DualQueueMembership.lean`, upstream of this module) now
+-- `Structural/EndpointQueueMembership.lean`, upstream of this module) now
 -- **establish** both conjuncts instead of threading them, and an establisher
 -- has to be reachable from the bundle that calls it.  Both rest only on
 -- `IPC/Operations/CapTransfer.lean`'s transport drivers, so the move is a

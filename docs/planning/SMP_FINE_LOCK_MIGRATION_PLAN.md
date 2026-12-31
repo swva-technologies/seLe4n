@@ -136,7 +136,7 @@ The end-state is blocked by **commit partitioning**: `modifyGetKernelState`
 read-then-write, so even after every syscall is bracketed, fine locks buy the
 model-fidelity tie only — WCRT/concurrency change only when the commit itself
 is partitioned and the entry lock removed
-(`LockSetForSyscall.lean` runtime-scope note is authoritative; the end-state
+(`LockSetForOperation.lean` runtime-scope note is authoritative; the end-state
 docs frame the two as alternatives, `SMP_TLB_SHOOTDOWN_PLAN.md`
 §"Kernel-entry serialisation"). This plan **implements** the partitioned
 commit (Track D) rather than registering it as debt.
@@ -167,9 +167,9 @@ commit (Track D) rather than registering it as debt.
 > such a delete is refused exactly as one with a live child is.  This is a
 > change to the delete guard, not to propagation.
 >
-> **Also owed — route the live `.receive` through `endpointReceiveDualWithCaps`.**
+> **Also owed — route the live `.receive` through `endpointReceiveWithCaps`.**
 > The live receive arm runs no capability unwrap (`API.lean` says so in place),
-> so `endpointReceiveDualWithCaps` is a verified function with zero live
+> so `endpointReceiveWithCaps` is a verified function with zero live
 > callers, and the parked-sender ordering transfers nothing.  Until it is wired,
 > the taint model must not declare receive-side CSpace sinks.  Wiring it changes
 > live IPC semantics, the return frame's `extraCaps` count, the golden trace and
@@ -327,7 +327,7 @@ PR body per the vulnerability rule.
   `ipcTransferSingleCap`, deleting the synthetic slot-0 literal
   (`CapTransfer.lean`).
 - *Step 4 (constructors/fixtures):* update message builders, the live WithCaps
-  callers (`endpointSendDualWithCaps` / `endpointCallWithCaps`), and any
+  callers (`endpointSendWithCaps` / `endpointCallWithCaps`), and any
   `IpcMessage.caps` fixtures.
 - *Step 5 (proof):* `transferred_child_is_cdt_descendant_of_real_source`;
   repair the CDT-frame lemmas the type change touches.
@@ -403,16 +403,16 @@ PR body per the vulnerability rule.
 ### Track C — SM3.C.9 fine locks (object domain, dispatch entry)
 
 **PR 6 — Resolver generalization (signature only).** Generalize production
-`lockSetForSyscall` from `(sid, callerTid, targetTid, st)` to decoded-driven
+`lockSetForOperation` from `(sid, callerTid, targetTid, st)` to decoded-driven
 resolution (IPC operands are endpoint/notification ObjIds, not ThreadIds);
 `.tcbSuspend` preserved, all others still `none` with
-`lockSetForSyscall_undeclared_none` re-stated. Production placement referencing
+`lockSetForOperation_undeclared_none` re-stated. Production placement referencing
 only production `LockSetTransitions` footprints (the staged
 `EndpointCall`/`FineLockFlow` resolvers stay staged — partition-safe).
 
 **PR 7 — IPC hot-path footprint declarations.** One coherent PR, one arm per
 step: **send, call, reply, replyRecv, receive, signal, wait**. Each step
-declares that arm's `lockSetForSyscall` footprint from the decoded operands +
+declares that arm's `lockSetForOperation` footprint from the decoded operands +
 its coverage proof (the transition's write set ⊆ the declared footprint).
 Send/call feed the PR 3/4 caps optional. The other 32 arms stay `none`.
 
@@ -512,17 +512,17 @@ a fail-closed dressing.
 track rests on, stated over the model and provable today.
 
 *What the tree already has, and it is two different things.*  RR7.11 gave the
-eight declared arms their "coverage", and `LockSetForSyscall.lean`'s own
+eight declared arms their "coverage", and `LockSetForOperation.lean`'s own
 docstring distinguishes the two shapes it comes in.  The **membership** form —
-`lockSetForSyscall_<arm>_covers_writes`, for the seven arms `.send`, `.call`,
+`lockSetForOperation_<arm>_covers_writes`, for the seven arms `.send`, `.call`,
 `.receive`, `.reply`, `.replyRecv`, `.notificationSignal` and
 `.notificationWait`, with `_covers_capsWrites` / `_covers_redonation` /
 `_covers_boundDelivery` siblings where the arm has a conditional member — says
 the locks *someone listed* are in the declared set; it is a presence statement
 about a hand-written write set, and the project's own rule for that shape is
 that a presence check is not a relation check.  The **quantified** form —
-`lockSetForSyscall_{send,call}_object_writes_declared`, over RR7.8's
-`endpointSendDualWithCaps_object_writes_declared` — says *every object the step
+`lockSetForOperation_{send,call}_object_writes_declared`, over RR7.8's
+`endpointSendWithCaps_object_writes_declared` — says *every object the step
 changes* has its lock declared, "which is stronger", in the file's words,
 "because it quantifies over every object rather than over the members someone
 listed".  Only the second is a coverage relation, and it exists for **two** of
@@ -739,7 +739,7 @@ time.
   mode (SM9.C precedent).
 - **Two-optional bookkeeping** (PR 3) — consistency tiers move +2; the reply
   optional stops being outermost.
-- **Partition violation** (PR 6–8) — production `lockSetForSyscall` cannot import
+- **Partition violation** (PR 6–8) — production `lockSetForOperation` cannot import
   staged `EndpointCall`/`FineLockFlow`; the resolver references only production
   `LockSetTransitions`. `scripts/check_production_staging_partition.sh` gates it.
 - **Naming gate** — no workstream-ID tokens in identifiers, non-docs comments, or
@@ -804,7 +804,7 @@ were invisible while the receive installed nothing at all.
 
 `.receive` installed what a parked sender was carrying from v0.33.77.
 `.replyRecv` is reply-then-receive, and its receive leg ran inside
-`endpointReplyRecvOnCore`, which called the **bare** `endpointReceiveDualOnCore` — so the
+`endpointReplyRecvOnCore`, which called the **bare** `endpointReceiveOnCore` — so the
 identical defect survived on that arm: a caps-carrying send that parked and was
 later collected by a `.replyRecv` rather than a `.receive` transferred nothing,
 and the arm's staged `extraCaps` reported zero.  That arm is how an seL4-MCS
@@ -816,7 +816,7 @@ Closed by threading the receiver's CSpace root and receive slot through
 stage the honest installed count.  The 59 figure recorded here counted prose;
 the real surgery was **nine** applications plus the cross-core non-interference
 carriage (`endpointReplyRecvWriteSet` and the two theorems gained the two
-parameters, and `endpointReceiveDualWithCapsOnCore` gained its own
+parameters, and `endpointReceiveWithCapsOnCore` gained its own
 scheduler/machine frame lemmas, confinement bound and NI instantiation — the
 capability install writes no core, so the declared per-core footprint is
 unchanged).
@@ -825,8 +825,8 @@ The cut also corrected an inventory claim that had gone stale one round earlier:
 `crossCoreTransitionIsLiveArm` still marked the *bare* per-core receive a live
 arm on the strength of two facts — that `.receive` invoked it directly and that
 it was `endpointReplyRecvOnCore`'s receive leg — neither of which survives.  The live-arm
-claim moved to a new `.endpointReceiveDualWithCaps` entry (which is also what
-`syscallDelegates_receive` already names), and the bare transition joined
+claim moved to a new `.endpointReceiveWithCaps` entry (which is also what
+`operationDelegates_receive` already names), and the bare transition joined
 `.notificationSignal` and `.endpointReply` as a below-API entry.
 
 Regression: `chain12dReplyRecvCapTransferArrivalOrder` runs both arrival
@@ -851,7 +851,7 @@ is still wanted on its own terms.
 **CLOSED at v0.34.82 (WS-RR RR7.33)**, with the decision this row was waiting
 for made explicitly: **the fail-closed branch is not wanted on its own terms**,
 and the parameter is gone from `ipcUnwrapCaps`, `ipcUnwrapCapsLoop`, and — since
-the deadness propagates — from `endpointSendDualWithCaps`,
+the deadness propagates — from `endpointSendWithCaps`,
 `endpointCallWithCaps`, their `OnCore` and cross-core-dispatch wrappers, the
 flow-checked wrappers, and the syscall dispatch arms that fed them
 `gate.cspaceRoot`.

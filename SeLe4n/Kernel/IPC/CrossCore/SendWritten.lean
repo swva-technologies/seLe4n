@@ -11,11 +11,11 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointSend
 # A send, decided on the state it is handed
 
 The compiled send arm runs no part of the specification's send
-(`endpointSendDualOnCore`).  It reads, before any write, whether the send's
+(`endpointSendOnCore`).  It reads, before any write, whether the send's
 writes can be made (`sendRendezvousWritable`, `sendBlockWritable`); where they
 can, it writes them in place, and where they cannot it answers the refusal the
 specification answers, with the state it was handed
-(`endpointSendDualOnCore_rendezvous_refused`, `endpointSendDualOnCore_block_refused`).
+(`endpointSendOnCore_rendezvous_refused`, `endpointSendOnCore_block_refused`).
 
 WS-WQ: the writable checks ask only what the specification's pop and enqueue
 ask of the threads.  A ring's writes need no guard of their own: each maps one
@@ -65,17 +65,17 @@ theorem sendRendezvous_writable_eq (st : SystemState) (endpointId : SeLe4n.ObjId
 /-- What a send rendezvous asks of the state, read before it writes: the sender
 stored as a TCB and the receive side's first waiter an unreserved TCB.  Where it
 fails the specification's send refuses with `objectNotFound`
-(`endpointSendDualOnCore_rendezvous_refused`). -/
+(`endpointSendOnCore_rendezvous_refused`). -/
 @[inline] def sendRendezvousWritable (st : SystemState) (sender r : SeLe4n.ThreadId) : Bool :=
   (st.getTcb? sender).isSome && !r.isReserved && (st.getTcb? r).isSome
 
-theorem endpointSendDualOnCore_rendezvous_writable (st : SystemState)
+theorem endpointSendOnCore_rendezvous_writable (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (sender r : SeLe4n.ThreadId) (rt : TCB)
     (payload : SendPayload) (executingCore : Concurrency.CoreId)
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.recvHead = some r)
     (hT : st.getTcb? r = some rt) (hS : (st.getTcb? sender).isSome = true)
     (hRes : r.isReserved = false) :
-    endpointSendDualOnCore endpointId sender payload executingCore st =
+    endpointSendOnCore endpointId sender payload executingCore st =
       ((wakeThread (storeSendRendezvous st endpointId r
           (sendPayloadMessage st sender payload)) r executingCore).1,
         .ok (wakeThread (storeSendRendezvous st endpointId r
@@ -85,7 +85,7 @@ theorem endpointSendDualOnCore_rendezvous_writable (st : SystemState)
     (sendPayloadMessage st sender payload)
     ((SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE) hH
     ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hRes
-  unfold endpointSendDualOnCore
+  unfold endpointSendOnCore
   simp only [hE, hH, hSTcb]
   revert h
   split
@@ -99,16 +99,16 @@ theorem endpointSendDualOnCore_rendezvous_writable (st : SystemState)
       obtain ⟨rfl, rfl⟩ := h
       simp only [hPop, hRC]
 
-theorem endpointSendDualOnCore_rendezvous_refused (st : SystemState)
+theorem endpointSendOnCore_rendezvous_refused (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (sender r : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : Concurrency.CoreId)
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.recvHead = some r)
     (hW : sendRendezvousWritable st sender r = false) :
-    endpointSendDualOnCore endpointId sender payload executingCore st =
+    endpointSendOnCore endpointId sender payload executingCore st =
       (st, .error .objectNotFound) := by
   have hE' := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
   have hH' : ep.headOf true = some r := hH
-  unfold endpointSendDualOnCore
+  unfold endpointSendOnCore
   simp only [hE, hH]
   cases hS : st.getTcb? sender with
   | none => rfl
@@ -153,7 +153,7 @@ theorem sendBlock_writable_eq (endpointId : SeLe4n.ObjId) (sender : SeLe4n.Threa
     (hH : ep.recvHead = none)
     (hR : st.objects[sender.toObjId]? = some (.tcb t))
     (hA : enqueueAdmits t = true) (hRes : sender.isReserved = false) :
-    endpointSendDualOnCore endpointId sender payload executingCore st =
+    endpointSendOnCore endpointId sender payload executingCore st =
       (recordSendCap (removeRunnableOnCore (storeSendBlock st endpointId sender ep.waitHeadCode)
         sender executingCore) sender payload.badge payload.grant payload.grantReply, .ok none) := by
   obtain ⟨hEnq, ⟨rt', hT, _⟩, _, hL⟩ :=
@@ -161,7 +161,7 @@ theorem sendBlock_writable_eq (endpointId : SeLe4n.ObjId) (sender : SeLe4n.Threa
       (enqueueSideAdmits_send_of_recvHead_none hH) hRes
   have hL' := hL (storeLeavesIndexAndTypes_of_getTcb?
     ((SystemState.getTcb?_eq_some_iff _ _ _).mpr hR))
-  unfold endpointSendDualOnCore storeSendBlock
+  unfold endpointSendOnCore storeSendBlock
   simp only [(SystemState.getEndpoint?_eq_some_iff _ _ _).mpr hE, hH, hEnq]
   generalize storeEndpointEnqueue st endpointId false sender ep.waitHeadCode = S at hT hL' ⊢
   have h1 : storeTcbIpcStateAndMessage S sender (.blockedOnSend endpointId) none =
@@ -185,15 +185,15 @@ unreserved TCB that may be enqueued (`enqueueAdmits`). -/
   | some _ => .alreadyWaiting
   | none => .objectNotFound
 
-theorem endpointSendDualOnCore_block_refused (st : SystemState)
+theorem endpointSendOnCore_block_refused (st : SystemState)
     (endpointId : SeLe4n.ObjId) (ep : Endpoint) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) (executingCore : Concurrency.CoreId)
     (hE : st.getEndpoint? endpointId = some ep) (hH : ep.recvHead = none)
     (hW : sendBlockWritable st sender = false) :
-    endpointSendDualOnCore endpointId sender payload executingCore st =
+    endpointSendOnCore endpointId sender payload executingCore st =
       (st, .error (sendBlockRefusal st sender)) := by
   have hE' := (SystemState.getEndpoint?_eq_some_iff _ _ _).mp hE
-  unfold endpointSendDualOnCore sendBlockRefusal
+  unfold endpointSendOnCore sendBlockRefusal
   simp only [hE, hH]
   unfold endpointQueueEnqueue
   simp only [SystemState.getObject?, hE']

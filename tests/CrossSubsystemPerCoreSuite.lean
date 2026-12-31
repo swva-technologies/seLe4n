@@ -147,8 +147,8 @@ open SeLe4n.Kernel.Concurrency
 #check @registerDecodeConsistent_smp_of_singleCore_and_idle
 #check @schedContextRunQueueConsistent_smp_of_singleCore_and_idle
 #check @cleanupNoStaleSchedRef_smp_of_singleCore_and_idle
-#check @endpointSendDual_preserves_ipcSchedulerContractPredicates_smp
-#check @endpointReceiveDual_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointSend_preserves_ipcSchedulerContractPredicates_smp
+#check @endpointReceive_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointCall_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointReply_preserves_ipcSchedulerContractPredicates_smp
 #check @endpointReplyRecv_preserves_ipcSchedulerContractPredicates_smp
@@ -591,8 +591,8 @@ private def writeSetSurfaceElaborates : Bool :=
   have _ := @cspaceCopy_preservesFieldsOutside
   have _ := @cspaceMove_preservesFieldsOutside
   have _ := @cspaceDeleteSlot_preservesFieldsOutside
-  have _ := @endpointSendDual_preservesFieldsOutside
-  have _ := @endpointReceiveDual_preservesFieldsOutside
+  have _ := @endpointSend_preservesFieldsOutside
+  have _ := @endpointReceive_preservesFieldsOutside
   true
 
 def runCrossSubsystemPerCoreChecks : IO Unit := do

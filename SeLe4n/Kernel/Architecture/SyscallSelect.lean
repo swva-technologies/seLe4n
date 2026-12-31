@@ -70,7 +70,7 @@ inductive CapType where
 
 /-- The operations a label selects on an object of kind `k` (seL4's per-object
 `decode*Invocation`). -/
-def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
+def kindTakesLabel (sid : OperationId) : KernelObjectType → Bool
   | .cnode => sid == .cspaceMint || sid == .cspaceCopy || sid == .cspaceMove ||
       sid == .cspaceDelete || sid == .cspaceRevoke || sid == .mintReplyCap
   | .untyped => sid == .untypedRetype
@@ -105,7 +105,7 @@ def kindTakesLabel (sid : SyscallId) : KernelObjectType → Bool
 /-- The object kind each labelled operation invokes, by capability type: the
 operation a label names is selected only on a capability of the type it takes
 (seL4's per-object `decode*Invocation`). -/
-def labelledOperationTakes (sid : SyscallId) : CapType → Bool
+def labelledOperationTakes (sid : OperationId) : CapType → Bool
   | .object (some k) => kindTakesLabel sid k
   | .object none => true
   | .replyCap => false
@@ -130,15 +130,15 @@ receiver reads; a reply
 capability is replied through; a failed lookup and an empty slot select
 `base`, whose gate refuses them; every other type is decoded
 by the label. -/
-@[inline] def invocationOperation (base : SyscallId) (ty : Option CapType) (label : Nat) :
-    Option SyscallId :=
+@[inline] def invocationOperation (base : OperationId) (ty : Option CapType) (label : Nat) :
+    Option OperationId :=
   match ty with
   | none => some base
   | some .replyCap => some .reply
   | some (.object (some .endpoint)) => some base
   | some (.object (some .notification)) => some .notificationSignal
   | some t =>
-      match SyscallId.ofLabel? label with
+      match OperationId.ofLabel? label with
       | some op => if labelledOperationTakes op t then some op else none
       | none => none
 
@@ -146,25 +146,25 @@ by the label. -/
 endpoint capability are IPC whatever the label (seL4's `decodeInvocation`,
 `performInvocation_Endpoint`), so a message cannot be turned into a kernel
 operation by its label. -/
-theorem invocationOperation_endpoint (base : SyscallId) (label : Nat) :
+theorem invocationOperation_endpoint (base : OperationId) (label : Nat) :
     invocationOperation base (some (.object (some .endpoint))) label = some base := rfl
 
 /-- **The label selects nothing on a notification**: Send, NBSend and Call on a
 notification capability signal it whatever the label (`sendSignal`). -/
-theorem invocationOperation_notification (base : SyscallId) (label : Nat) :
+theorem invocationOperation_notification (base : OperationId) (label : Nat) :
     invocationOperation base (some (.object (some .notification))) label =
       some .notificationSignal := rfl
 
 /-- `labelledOperationTakes` answers `false` on both IPC object kinds, so no
 labelled operation (model-only ones included) is ever selected on them. -/
-theorem labelledOperationTakes_ipc (sid : SyscallId) :
+theorem labelledOperationTakes_ipc (sid : OperationId) :
     labelledOperationTakes sid (.object (some .endpoint)) = false ∧
       labelledOperationTakes sid (.object (some .notification)) = false := ⟨rfl, rfl⟩
 
 /-- **seL4's `handleRecv` switch**: a notification is waited on; every other
 type, a failed lookup and an empty slot select the receive, whose gate faults
 on all but an endpoint. -/
-def receiveOperation (ty : Option CapType) : SyscallId :=
+def receiveOperation (ty : Option CapType) : OperationId :=
   match ty with
   | some (.object (some .notification)) => .notificationWait
   | _ => .receive
@@ -177,7 +177,7 @@ a `ReplyRecv` whose reply register names a reply capability (or none the
 lookup finds) and whose capability register names an endpoint, which is the
 model's fused reply-receive. -/
 @[inline] def Syscall.selectOperation (sys : Syscall) (ty : Option CapType) (label : Nat) :
-    Option SyscallId :=
+    Option OperationId :=
   match sys with
   | .yield => some .yield
   | .call => invocationOperation .call ty label
@@ -213,25 +213,25 @@ capability.  `none` when the lookup fails or the slot is empty. -/
 @[inline] def msgInfoWordLabel (w : UInt64) : Nat := (w >>> 12).toNat
 
 /-- The label a message-info word carries, read through a narrow word: a
-label of `256` or more names no operation (`SyscallId.ofLabel?_ge`), so every
+label of `256` or more names no operation (`OperationId.ofLabel?_ge`), so every
 such label reads as `256` (`ofLabel?_labelOfWordSmall`). -/
 @[inline] def labelOfWordSmall (w : UInt64) : Nat :=
   if (w >>> 12) < 256 then wordToNatSmall (w >>> 12) else 256
 
 /-- No operation's label is `256` or more. -/
-theorem SyscallId.ofLabel?_ge {n : Nat} (h : 256 ≤ n) : SyscallId.ofLabel? n = none := by
-  unfold SyscallId.ofLabel?
+theorem OperationId.ofLabel?_ge {n : Nat} (h : 256 ≤ n) : OperationId.ofLabel? n = none := by
+  unfold OperationId.ofLabel?
   split <;> first | rfl | omega
 
 theorem ofLabel?_labelOfWordSmall (w : UInt64) :
-    SyscallId.ofLabel? (labelOfWordSmall w) = SyscallId.ofLabel? (msgInfoWordLabel w) := by
+    OperationId.ofLabel? (labelOfWordSmall w) = OperationId.ofLabel? (msgInfoWordLabel w) := by
   unfold labelOfWordSmall msgInfoWordLabel
   split
   · next h =>
     rw [wordToNatSmall_eq (Nat.lt_trans (UInt64.lt_iff_toNat_lt.mp h) (by decide))]
   · next h =>
     have := UInt64.le_iff_toNat_le.mp (UInt64.not_lt.mp h)
-    rw [SyscallId.ofLabel?_ge (Nat.le_refl _), SyscallId.ofLabel?_ge (by simpa using this)]
+    rw [OperationId.ofLabel?_ge (Nat.le_refl _), OperationId.ofLabel?_ge (by simpa using this)]
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -242,7 +242,7 @@ the type of the capability `x0` names, and the label `x1` carries.  `none`
 when `x7` names none of the eleven syscalls or the label names no operation of
 the capability's type. -/
 @[inline] def selectedOperation (st : SystemState) (tcb : TCB)
-    (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Option SyscallId :=
+    (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Option OperationId :=
   match Syscall.ofWord? (SeLe4n.readRegWord regs layout.syscallNumReg) with
   | none => none
   | some sys =>
@@ -253,7 +253,7 @@ the capability's type. -/
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
 /-- **The internal code of the selected operation**, the number the router and
-the decode branch on (`SyscallId.toNat`); `SyscallId.encodingBound`, which names
+the decode branch on (`OperationId.toNat`); `OperationId.encodingBound`, which names
 no operation, when nothing is selected, so the decode refuses the call
 `invalidSyscallNumber`, as seL4's `decodeInvocation` refuses a label its
 object does not take (`seL4_IllegalOperation`). -/
@@ -261,23 +261,23 @@ object does not take (`seL4_IllegalOperation`). -/
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Nat :=
   match selectedOperation st tcb layout regs with
   | some op => op.toNat
-  | none => SyscallId.encodingBound
+  | none => OperationId.encodingBound
 
 /-- A selected code names the operation selected, and no code names an
 operation when none is selected. -/
 theorem ofNat?_selectedOperationCode (st : SystemState) (tcb : TCB)
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) :
-    SyscallId.ofNat? (selectedOperationCode st tcb layout regs) =
+    OperationId.ofNat? (selectedOperationCode st tcb layout regs) =
       selectedOperation st tcb layout regs := by
   unfold selectedOperationCode
   cases selectedOperation st tcb layout regs with
-  | some op => exact SyscallId.ofNat_toNat op
+  | some op => exact OperationId.ofNat_toNat op
   | none => rfl
 
 /-! ## The selection as compiled
 
 `selectedOperationCode` builds an `Option CapType` around the invoked
-capability's type and an `Option SyscallId` around the operation, and its
+capability's type and an `Option OperationId` around the operation, and its
 lookup returns an `Except`; a kernel entry allocates nothing, so the compiled
 entry runs `selectedOperationCodeK` instead (`@[csimp]`
 `selectedOperationCode_eq_k`).  It answers the code itself: the lookup in
@@ -286,38 +286,38 @@ the selection written over codes, an object's kind passed as the kind
 (`selectionCodeOfKind`) so no `CapType.object` is built. -/
 
 /-- **The code `Syscall.selectOperation` answers**: the selected operation's
-code, `SyscallId.encodingBound` when it selects none. -/
+code, `OperationId.encodingBound` when it selects none. -/
 noncomputable def selectionCode (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
   match sys.selectOperation ty label with
   | some op => op.toNat
-  | none => SyscallId.encodingBound
+  | none => OperationId.encodingBound
 
 /-- The code a label selects on a capability of type `t`. -/
 def labelCode (t : CapType) (label : Nat) : Nat :=
-  match SyscallId.ofLabel? label with
-  | some op => if labelledOperationTakes op t then op.toNat else SyscallId.encodingBound
-  | none => SyscallId.encodingBound
+  match OperationId.ofLabel? label with
+  | some op => if labelledOperationTakes op t then op.toNat else OperationId.encodingBound
+  | none => OperationId.encodingBound
 
 /-- `invocationOperation`'s code. -/
-def invocationCode (base : SyscallId) (ty : Option CapType) (label : Nat) : Nat :=
+def invocationCode (base : OperationId) (ty : Option CapType) (label : Nat) : Nat :=
   match ty with
   | none => base.toNat
-  | some .replyCap => SyscallId.reply.toNat
+  | some .replyCap => OperationId.reply.toNat
   | some (.object (some .endpoint)) => base.toNat
-  | some (.object (some .notification)) => SyscallId.notificationSignal.toNat
+  | some (.object (some .notification)) => OperationId.notificationSignal.toNat
   | some t => labelCode t label
 
 /-- **`selectionCode` written over codes**, so no `Option` is built. -/
 def selectionCodeImpl (sys : Syscall) (ty : Option CapType) (label : Nat) : Nat :=
   match sys with
-  | .yield => SyscallId.yield.toNat
+  | .yield => OperationId.yield.toNat
   | .call => invocationCode .call ty label
   | .send | .nbSend => invocationCode .send ty label
   | .recv | .nbRecv | .wait | .nbWait | .nbSendRecv | .nbSendWait =>
       (receiveOperation ty).toNat
   | .replyRecv =>
       match receiveOperation ty with
-      | .receive => SyscallId.replyRecv.toNat
+      | .receive => OperationId.replyRecv.toNat
       | op => op.toNat
 
 theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat) :
@@ -325,7 +325,7 @@ theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat)
   have hInv : ∀ base, invocationCode base ty label =
       match invocationOperation base ty label with
       | some op => op.toNat
-      | none => SyscallId.encodingBound := by
+      | none => OperationId.encodingBound := by
     intro base
     unfold invocationCode invocationOperation labelCode
     split <;> try rfl
@@ -337,152 +337,152 @@ theorem selectionCodeImpl_eq (sys : Syscall) (ty : Option CapType) (label : Nat)
 
 /-- The code a label selects on an object of kind `k`. -/
 def labelCodeOfKind (k : KernelObjectType) (label : Nat) : Nat :=
-  match SyscallId.ofLabel? label with
-  | some op => if kindTakesLabel op k then op.toNat else SyscallId.encodingBound
-  | none => SyscallId.encodingBound
+  match OperationId.ofLabel? label with
+  | some op => if kindTakesLabel op k then op.toNat else OperationId.encodingBound
+  | none => OperationId.encodingBound
 
 /-- **The code a label names, read straight off the label**: `ofLabel?`'s
 answer as an operation code (`encodingBound` for none), so no `Option` cell is
 read (`labelOperationCode_eq`). -/
 def labelOperationCode (label : Nat) : Nat :=
   match label with
-  | 1 => SyscallId.untypedRetype.toNat
-  | 6 => SyscallId.tcbSetPriority.toNat
-  | 7 => SyscallId.tcbSetMCPriority.toNat
-  | 9 => SyscallId.tcbSetTimeoutEndpoint.toNat
-  | 10 => SyscallId.tcbSetIPCBuffer.toNat
-  | 11 => SyscallId.tcbSetSpace.toNat
-  | 12 => SyscallId.tcbSuspend.toNat
-  | 13 => SyscallId.tcbResume.toNat
-  | 14 => SyscallId.tcbBindNotification.toNat
-  | 15 => SyscallId.tcbUnbindNotification.toNat
-  | 18 => SyscallId.cspaceRevoke.toNat
-  | 19 => SyscallId.cspaceDelete.toNat
-  | 21 => SyscallId.cspaceCopy.toNat
-  | 22 => SyscallId.cspaceMint.toNat
-  | 23 => SyscallId.cspaceMove.toNat
-  | 26 => SyscallId.irqControlGet.toNat
-  | 27 => SyscallId.irqHandlerAck.toNat
-  | 28 => SyscallId.irqHandlerSetNotification.toNat
-  | 29 => SyscallId.irqHandlerClear.toNat
-  | 33 => SyscallId.schedContextConfigure.toNat
-  | 34 => SyscallId.schedContextBind.toNat
-  | 35 => SyscallId.schedContextUnbind.toNat
-  | 36 => SyscallId.schedContextUnbindObject.toNat
-  | 37 => SyscallId.schedContextConsumed.toNat
-  | 38 => SyscallId.schedContextYieldTo.toNat
-  | 39 => SyscallId.vspaceCleanData.toNat
-  | 40 => SyscallId.vspaceInvalidateData.toNat
-  | 41 => SyscallId.vspaceCleanInvalidateData.toNat
-  | 42 => SyscallId.vspaceUnifyInstruction.toNat
-  | 44 => SyscallId.pageTableMap.toNat
-  | 45 => SyscallId.pageTableUnmap.toNat
-  | 46 => SyscallId.vspaceMap.toNat
-  | 47 => SyscallId.vspaceUnmap.toNat
-  | 48 => SyscallId.pageCleanData.toNat
-  | 49 => SyscallId.pageInvalidateData.toNat
-  | 50 => SyscallId.pageCleanInvalidateData.toNat
-  | 51 => SyscallId.pageUnifyInstruction.toNat
-  | 52 => SyscallId.pageGetAddress.toNat
-  | 53 => SyscallId.asidControlMakePool.toNat
-  | 54 => SyscallId.asidPoolAssign.toNat
-  | 60 => SyscallId.mintReplyCap.toNat
-  | 61 => SyscallId.declassify.toNat
-  | 62 => SyscallId.auditRead.toNat
-  | 63 => SyscallId.auditDrain.toNat
-  | 64 => SyscallId.declassifySignal.toNat
-  | 66 => SyscallId.tcbSetAffinity.toNat
-  | _ => SyscallId.encodingBound
+  | 1 => OperationId.untypedRetype.toNat
+  | 6 => OperationId.tcbSetPriority.toNat
+  | 7 => OperationId.tcbSetMCPriority.toNat
+  | 9 => OperationId.tcbSetTimeoutEndpoint.toNat
+  | 10 => OperationId.tcbSetIPCBuffer.toNat
+  | 11 => OperationId.tcbSetSpace.toNat
+  | 12 => OperationId.tcbSuspend.toNat
+  | 13 => OperationId.tcbResume.toNat
+  | 14 => OperationId.tcbBindNotification.toNat
+  | 15 => OperationId.tcbUnbindNotification.toNat
+  | 18 => OperationId.cspaceRevoke.toNat
+  | 19 => OperationId.cspaceDelete.toNat
+  | 21 => OperationId.cspaceCopy.toNat
+  | 22 => OperationId.cspaceMint.toNat
+  | 23 => OperationId.cspaceMove.toNat
+  | 26 => OperationId.irqControlGet.toNat
+  | 27 => OperationId.irqHandlerAck.toNat
+  | 28 => OperationId.irqHandlerSetNotification.toNat
+  | 29 => OperationId.irqHandlerClear.toNat
+  | 33 => OperationId.schedContextConfigure.toNat
+  | 34 => OperationId.schedContextBind.toNat
+  | 35 => OperationId.schedContextUnbind.toNat
+  | 36 => OperationId.schedContextUnbindObject.toNat
+  | 37 => OperationId.schedContextConsumed.toNat
+  | 38 => OperationId.schedContextYieldTo.toNat
+  | 39 => OperationId.vspaceCleanData.toNat
+  | 40 => OperationId.vspaceInvalidateData.toNat
+  | 41 => OperationId.vspaceCleanInvalidateData.toNat
+  | 42 => OperationId.vspaceUnifyInstruction.toNat
+  | 44 => OperationId.pageTableMap.toNat
+  | 45 => OperationId.pageTableUnmap.toNat
+  | 46 => OperationId.vspaceMap.toNat
+  | 47 => OperationId.vspaceUnmap.toNat
+  | 48 => OperationId.pageCleanData.toNat
+  | 49 => OperationId.pageInvalidateData.toNat
+  | 50 => OperationId.pageCleanInvalidateData.toNat
+  | 51 => OperationId.pageUnifyInstruction.toNat
+  | 52 => OperationId.pageGetAddress.toNat
+  | 53 => OperationId.asidControlMakePool.toNat
+  | 54 => OperationId.asidPoolAssign.toNat
+  | 60 => OperationId.mintReplyCap.toNat
+  | 61 => OperationId.declassify.toNat
+  | 62 => OperationId.auditRead.toNat
+  | 63 => OperationId.auditDrain.toNat
+  | 64 => OperationId.declassifySignal.toNat
+  | 66 => OperationId.tcbSetAffinity.toNat
+  | _ => OperationId.encodingBound
 
 theorem labelOperationCode_eq (label : Nat) :
     labelOperationCode label =
-      match SyscallId.ofLabel? label with
+      match OperationId.ofLabel? label with
       | some op => op.toNat
-      | none => SyscallId.encodingBound := by
-  cases h : SyscallId.ofLabel? label with
+      | none => OperationId.encodingBound := by
+  cases h : OperationId.ofLabel? label with
   | none =>
     unfold labelOperationCode
-    split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?])
+    split <;> first | rfl | (exfalso; simp_all [OperationId.ofLabel?])
   | some op =>
-    have hl := SyscallId.label?_ofLabel? h
-    cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> rfl
+    have hl := OperationId.label?_ofLabel? h
+    cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> rfl
 
 /-- **`labelCodeOfKind` as compiled**: seL4's per-object `decode*Invocation`
 switch, the kind first and then the label, each arm a jump on the label alone
 (`labelCodeOfKind_eq_direct`).  The global form reads the label through
-`SyscallId.ofLabel?`, an `Option` cell, and then tests the kind; this one
+`OperationId.ofLabel?`, an `Option` cell, and then tests the kind; this one
 reads no memory but the jump table. -/
 def labelCodeOfKindDirect (k : KernelObjectType) (label : Nat) : Nat :=
   match k with
   | .tcb =>
     match label with
-    | 6 => SyscallId.tcbSetPriority.toNat
-    | 7 => SyscallId.tcbSetMCPriority.toNat
-    | 9 => SyscallId.tcbSetTimeoutEndpoint.toNat
-    | 10 => SyscallId.tcbSetIPCBuffer.toNat
-    | 11 => SyscallId.tcbSetSpace.toNat
-    | 12 => SyscallId.tcbSuspend.toNat
-    | 13 => SyscallId.tcbResume.toNat
-    | 14 => SyscallId.tcbBindNotification.toNat
-    | 15 => SyscallId.tcbUnbindNotification.toNat
-    | 66 => SyscallId.tcbSetAffinity.toNat
-    | _ => SyscallId.encodingBound
+    | 6 => OperationId.tcbSetPriority.toNat
+    | 7 => OperationId.tcbSetMCPriority.toNat
+    | 9 => OperationId.tcbSetTimeoutEndpoint.toNat
+    | 10 => OperationId.tcbSetIPCBuffer.toNat
+    | 11 => OperationId.tcbSetSpace.toNat
+    | 12 => OperationId.tcbSuspend.toNat
+    | 13 => OperationId.tcbResume.toNat
+    | 14 => OperationId.tcbBindNotification.toNat
+    | 15 => OperationId.tcbUnbindNotification.toNat
+    | 66 => OperationId.tcbSetAffinity.toNat
+    | _ => OperationId.encodingBound
   | .cnode =>
     match label with
-    | 18 => SyscallId.cspaceRevoke.toNat
-    | 19 => SyscallId.cspaceDelete.toNat
-    | 21 => SyscallId.cspaceCopy.toNat
-    | 22 => SyscallId.cspaceMint.toNat
-    | 23 => SyscallId.cspaceMove.toNat
-    | 60 => SyscallId.mintReplyCap.toNat
-    | _ => SyscallId.encodingBound
+    | 18 => OperationId.cspaceRevoke.toNat
+    | 19 => OperationId.cspaceDelete.toNat
+    | 21 => OperationId.cspaceCopy.toNat
+    | 22 => OperationId.cspaceMint.toNat
+    | 23 => OperationId.cspaceMove.toNat
+    | 60 => OperationId.mintReplyCap.toNat
+    | _ => OperationId.encodingBound
   | .vspaceRoot =>
     match label with
-    | 39 => SyscallId.vspaceCleanData.toNat
-    | 40 => SyscallId.vspaceInvalidateData.toNat
-    | 41 => SyscallId.vspaceCleanInvalidateData.toNat
-    | 42 => SyscallId.vspaceUnifyInstruction.toNat
-    | _ => SyscallId.encodingBound
+    | 39 => OperationId.vspaceCleanData.toNat
+    | 40 => OperationId.vspaceInvalidateData.toNat
+    | 41 => OperationId.vspaceCleanInvalidateData.toNat
+    | 42 => OperationId.vspaceUnifyInstruction.toNat
+    | _ => OperationId.encodingBound
   | .untyped =>
     match label with
-    | 1 => SyscallId.untypedRetype.toNat
-    | _ => SyscallId.encodingBound
+    | 1 => OperationId.untypedRetype.toNat
+    | _ => OperationId.encodingBound
   | .schedContext =>
     match label with
-    | 34 => SyscallId.schedContextBind.toNat
-    | 35 => SyscallId.schedContextUnbind.toNat
-    | 36 => SyscallId.schedContextUnbindObject.toNat
-    | 37 => SyscallId.schedContextConsumed.toNat
-    | 38 => SyscallId.schedContextYieldTo.toNat
-    | _ => SyscallId.encodingBound
+    | 34 => OperationId.schedContextBind.toNat
+    | 35 => OperationId.schedContextUnbind.toNat
+    | 36 => OperationId.schedContextUnbindObject.toNat
+    | 37 => OperationId.schedContextConsumed.toNat
+    | 38 => OperationId.schedContextYieldTo.toNat
+    | _ => OperationId.encodingBound
   | .frame =>
     match label with
-    | 46 => SyscallId.vspaceMap.toNat
-    | 47 => SyscallId.vspaceUnmap.toNat
-    | 48 => SyscallId.pageCleanData.toNat
-    | 49 => SyscallId.pageInvalidateData.toNat
-    | 50 => SyscallId.pageCleanInvalidateData.toNat
-    | 51 => SyscallId.pageUnifyInstruction.toNat
-    | 52 => SyscallId.pageGetAddress.toNat
-    | _ => SyscallId.encodingBound
+    | 46 => OperationId.vspaceMap.toNat
+    | 47 => OperationId.vspaceUnmap.toNat
+    | 48 => OperationId.pageCleanData.toNat
+    | 49 => OperationId.pageInvalidateData.toNat
+    | 50 => OperationId.pageCleanInvalidateData.toNat
+    | 51 => OperationId.pageUnifyInstruction.toNat
+    | 52 => OperationId.pageGetAddress.toNat
+    | _ => OperationId.encodingBound
   | .pageTable =>
     match label with
-    | 44 => SyscallId.pageTableMap.toNat
-    | 45 => SyscallId.pageTableUnmap.toNat
-    | _ => SyscallId.encodingBound
-  | .endpoint | .notification | .reply | .asidPool => SyscallId.encodingBound
+    | 44 => OperationId.pageTableMap.toNat
+    | 45 => OperationId.pageTableUnmap.toNat
+    | _ => OperationId.encodingBound
+  | .endpoint | .notification | .reply | .asidPool => OperationId.encodingBound
 
 @[csimp] theorem labelCodeOfKind_eq_direct : @labelCodeOfKind = @labelCodeOfKindDirect := by
   funext k label
   unfold labelCodeOfKind
-  cases h : SyscallId.ofLabel? label with
+  cases h : OperationId.ofLabel? label with
   | none =>
     unfold labelCodeOfKindDirect
     cases k <;> simp only <;>
-      (split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?]))
+      (split <;> first | rfl | (exfalso; simp_all [OperationId.ofLabel?]))
   | some op =>
-    have hl := SyscallId.label?_ofLabel? h
-    cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> cases k <;> rfl
+    have hl := OperationId.label?_ofLabel? h
+    cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> cases k <;> rfl
 
 /-- **`labelCode` as compiled**, the capability's type first and then the label
 (`labelCode_eq_direct`); an object capability whose object is gone takes every
@@ -491,36 +491,36 @@ def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
   match t with
   | .object (some k) => labelCodeOfKindDirect k label
   | .object none => labelOperationCode label
-  | .replyCap => SyscallId.encodingBound
+  | .replyCap => OperationId.encodingBound
   | .auditTrail =>
     match label with
-    | 61 => SyscallId.declassify.toNat
-    | 62 => SyscallId.auditRead.toNat
-    | 63 => SyscallId.auditDrain.toNat
-    | 64 => SyscallId.declassifySignal.toNat
-    | _ => SyscallId.encodingBound
+    | 61 => OperationId.declassify.toNat
+    | 62 => OperationId.auditRead.toNat
+    | 63 => OperationId.auditDrain.toNat
+    | 64 => OperationId.declassifySignal.toNat
+    | _ => OperationId.encodingBound
   | .schedControl =>
     match label with
-    | 33 => SyscallId.schedContextConfigure.toNat
-    | _ => SyscallId.encodingBound
+    | 33 => OperationId.schedContextConfigure.toNat
+    | _ => OperationId.encodingBound
   | .irqControl =>
     match label with
-    | 26 => SyscallId.irqControlGet.toNat
-    | _ => SyscallId.encodingBound
+    | 26 => OperationId.irqControlGet.toNat
+    | _ => OperationId.encodingBound
   | .irqHandler =>
     match label with
-    | 27 => SyscallId.irqHandlerAck.toNat
-    | 28 => SyscallId.irqHandlerSetNotification.toNat
-    | 29 => SyscallId.irqHandlerClear.toNat
-    | _ => SyscallId.encodingBound
+    | 27 => OperationId.irqHandlerAck.toNat
+    | 28 => OperationId.irqHandlerSetNotification.toNat
+    | 29 => OperationId.irqHandlerClear.toNat
+    | _ => OperationId.encodingBound
   | .asidControl =>
     match label with
-    | 53 => SyscallId.asidControlMakePool.toNat
-    | _ => SyscallId.encodingBound
+    | 53 => OperationId.asidControlMakePool.toNat
+    | _ => OperationId.encodingBound
   | .asidPool =>
     match label with
-    | 54 => SyscallId.asidPoolAssign.toNat
-    | _ => SyscallId.encodingBound
+    | 54 => OperationId.asidPoolAssign.toNat
+    | _ => OperationId.encodingBound
 
 @[csimp] theorem labelCode_eq_direct : @labelCode = @labelCodeDirect := by
   funext t label
@@ -533,40 +533,40 @@ def labelCodeDirect (t : CapType) (label : Nat) : Nat :=
     | none =>
       unfold labelCode labelCodeDirect
       rw [labelOperationCode_eq]
-      cases SyscallId.ofLabel? label <;> rfl
+      cases OperationId.ofLabel? label <;> rfl
   | _ =>
     unfold labelCode
-    cases h : SyscallId.ofLabel? label with
+    cases h : OperationId.ofLabel? label with
     | none =>
       unfold labelCodeDirect
       try simp only
-      all_goals first | rfl | (split <;> first | rfl | (exfalso; simp_all [SyscallId.ofLabel?]))
+      all_goals first | rfl | (split <;> first | rfl | (exfalso; simp_all [OperationId.ofLabel?]))
     | some op =>
-      have hl := SyscallId.label?_ofLabel? h
-      cases op <;> simp [SyscallId.label?] at hl <;> subst hl <;> rfl
+      have hl := OperationId.label?_ofLabel? h
+      cases op <;> simp [OperationId.label?] at hl <;> subst hl <;> rfl
 
 /-- `invocationCode` on an object of kind `k`, the kind passed alone. -/
-def invocationCodeOfKind (base : SyscallId) (k : KernelObjectType) (label : Nat) : Nat :=
+def invocationCodeOfKind (base : OperationId) (k : KernelObjectType) (label : Nat) : Nat :=
   match k with
   | .endpoint => base.toNat
-  | .notification => SyscallId.notificationSignal.toNat
+  | .notification => OperationId.notificationSignal.toNat
   | k => labelCodeOfKind k label
 
 /-- **`selectionCode` on an object of kind `k`**, the kind passed alone so no
 `CapType.object` is built (`selectionCodeOfKind_eq`). -/
 def selectionCodeOfKind (sys : Syscall) (k : KernelObjectType) (label : Nat) : Nat :=
   match sys with
-  | .yield => SyscallId.yield.toNat
+  | .yield => OperationId.yield.toNat
   | .call => invocationCodeOfKind .call k label
   | .send | .nbSend => invocationCodeOfKind .send k label
   | .recv | .nbRecv | .wait | .nbWait | .nbSendRecv | .nbSendWait =>
       match k with
-      | .notification => SyscallId.notificationWait.toNat
-      | _ => SyscallId.receive.toNat
+      | .notification => OperationId.notificationWait.toNat
+      | _ => OperationId.receive.toNat
   | .replyRecv =>
       match k with
-      | .notification => SyscallId.notificationWait.toNat
-      | _ => SyscallId.replyRecv.toNat
+      | .notification => OperationId.notificationWait.toNat
+      | _ => OperationId.replyRecv.toNat
 
 theorem selectionCodeOfKind_eq (sys : Syscall) (k : KernelObjectType) (label : Nat) :
     selectionCodeOfKind sys k label = selectionCode sys (some (.object (some k))) label := by
@@ -582,7 +582,7 @@ capture reads them from the trapped frame before it is saved. -/
 noncomputable def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord capWord infoWord : UInt64) :
     Nat :=
   match Syscall.ofWord? sysWord with
-  | none => SyscallId.encodingBound
+  | none => OperationId.encodingBound
   | some sys =>
     let label := msgInfoWordLabel infoWord
     lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
@@ -604,15 +604,15 @@ noncomputable def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord c
           | .asidControl _ => selectionCodeImpl sys (some .asidControl) label
           | .asidPool _ => selectionCodeImpl sys (some .asidPool) label)
 
-/-- A selection reads its label only through `SyscallId.ofLabel?`. -/
+/-- A selection reads its label only through `OperationId.ofLabel?`. -/
 theorem selectionCodeImpl_congr_label (sys : Syscall) (ty : Option CapType) {a b : Nat}
-    (h : SyscallId.ofLabel? a = SyscallId.ofLabel? b) :
+    (h : OperationId.ofLabel? a = OperationId.ofLabel? b) :
     selectionCodeImpl sys ty a = selectionCodeImpl sys ty b := by
   unfold selectionCodeImpl invocationCode labelCode
   cases sys <;> simp only [h]
 
 theorem selectionCodeOfKind_congr_label (sys : Syscall) (k : KernelObjectType) {a b : Nat}
-    (h : SyscallId.ofLabel? a = SyscallId.ofLabel? b) :
+    (h : OperationId.ofLabel? a = OperationId.ofLabel? b) :
     selectionCodeOfKind sys k a = selectionCodeOfKind sys k b := by
   unfold selectionCodeOfKind invocationCodeOfKind labelCodeOfKind
   cases sys <;> simp only [h]
@@ -622,7 +622,7 @@ no full-width word becomes a `Nat` (`operationCodeOfWords_eq_impl`). -/
 def operationCodeOfWordsImpl (st : SystemState) (tcb : TCB) (sysWord capWord infoWord : UInt64) :
     Nat :=
   match Syscall.ofWord? sysWord with
-  | none => SyscallId.encodingBound
+  | none => OperationId.encodingBound
   | some sys =>
     let label := labelOfWordSmall infoWord
     lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
@@ -693,20 +693,20 @@ TCB for selects nothing. -/
     (layout : SeLe4n.SyscallRegisterLayout) (regs : SeLe4n.RegisterFile) : Nat :=
   match st.getTcb? tid with
   | some tcb => selectedOperationCode st tcb layout regs
-  | none => SyscallId.encodingBound
+  | none => OperationId.encodingBound
 
 
 /-- No label names the send or the call: both are IPC, selected by the
 syscall and an endpoint capability, never by a message label. -/
-theorem SyscallId.ofLabel?_ne_ipc {l : Nat} {sid : SyscallId} (h : SyscallId.ofLabel? l = some sid) :
+theorem OperationId.ofLabel?_ne_ipc {l : Nat} {sid : OperationId} (h : OperationId.ofLabel? l = some sid) :
     sid ≠ .send ∧ sid ≠ .call := by
-  have hl := SyscallId.label?_ofLabel? h
-  constructor <;> (rintro rfl; simp [SyscallId.label?] at hl)
+  have hl := OperationId.label?_ofLabel? h
+  constructor <;> (rintro rfl; simp [OperationId.label?] at hl)
 
 /-- An invocation selects the send or the call only as its own IPC operation
 `base`. -/
-theorem invocationOperation_ipc {base : SyscallId} {ty : Option CapType} {label : Nat}
-    {op : SyscallId} (h : invocationOperation base ty label = some op)
+theorem invocationOperation_ipc {base : OperationId} {ty : Option CapType} {label : Nat}
+    {op : OperationId} (h : invocationOperation base ty label = some op)
     (hop : op = .send ∨ op = .call) : op = base := by
   unfold invocationOperation at h
   split at h
@@ -720,7 +720,7 @@ theorem invocationOperation_ipc {base : SyscallId} {ty : Option CapType} {label 
       split at h
       · injection h with h; subst h
         exact absurd hop (by
-          have := SyscallId.ofLabel?_ne_ipc ho
+          have := OperationId.ofLabel?_ne_ipc ho
           rintro (h | h) <;> simp_all)
       · cases h
     · cases h
@@ -732,8 +732,8 @@ frame's syscall word answers the same operation the selection answered
 route and the sender-frame reads a rendezvous makes of that frame. -/
 theorem blockedSenderCode_of_selected {st : SystemState} {tcb : TCB}
     {layout : SeLe4n.SyscallRegisterLayout} {regs : SeLe4n.RegisterFile}
-    (h : selectedOperationCode st tcb layout regs = SyscallId.send.toNat ∨
-      selectedOperationCode st tcb layout regs = SyscallId.call.toNat) :
+    (h : selectedOperationCode st tcb layout regs = OperationId.send.toNat ∨
+      selectedOperationCode st tcb layout regs = OperationId.call.toNat) :
     SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode layout regs =
       selectedOperationCode st tcb layout regs := by
   have hS : ∃ op, selectedOperation st tcb layout regs = some op ∧ (op = .send ∨ op = .call) ∧
@@ -745,8 +745,8 @@ theorem blockedSenderCode_of_selected {st : SystemState} {tcb : TCB}
       simp only [hO] at h ⊢
       refine ⟨op, rfl, ?_, rfl⟩
       rcases h with h | h
-      · exact .inl (SyscallId.toNat_injective h)
-      · exact .inr (SyscallId.toNat_injective h)
+      · exact .inl (OperationId.toNat_injective h)
+      · exact .inr (OperationId.toNat_injective h)
   obtain ⟨op, hO, hop, hC⟩ := hS
   rw [hC]
   unfold selectedOperation at hO
@@ -775,8 +775,8 @@ frame** (`blockedSenderCode_of_selected`, read off the thread's TCB): a thread
 the store holds no TCB for selects nothing, never a send or a call. -/
 theorem blockedSenderCode_of_threadOperationCode {st : SystemState} {tid : SeLe4n.ThreadId}
     {layout : SeLe4n.SyscallRegisterLayout} {regs : SeLe4n.RegisterFile}
-    (h : threadOperationCode st tid layout regs = SyscallId.send.toNat ∨
-      threadOperationCode st tid layout regs = SyscallId.call.toNat) :
+    (h : threadOperationCode st tid layout regs = OperationId.send.toNat ∨
+      threadOperationCode st tid layout regs = OperationId.call.toNat) :
     SeLe4n.Kernel.Architecture.RegisterDecode.blockedSenderCode layout regs =
       threadOperationCode st tid layout regs := by
   unfold threadOperationCode at h ⊢

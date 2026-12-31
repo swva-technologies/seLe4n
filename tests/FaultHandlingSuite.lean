@@ -429,7 +429,7 @@ private def faultReplyArm (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
       match SeLe4n.Testing.invokeCapThroughEntry harnessLabelingContext
         { capAddr := SeLe4n.CPtr.ofNat 0,
           msgInfo := { length := mi.length, extraCaps := 0, label := mi.label },
-          syscallId := .reply, msgRegs := msg.registers }
+          operation := .reply, msgRegs := msg.registers }
         replier core
         (Capability.of (.replyCap rid) (AccessRightSet.ofList [.write])) 3 st with
       | .ok ((), s) => (s, .ok ())
@@ -1181,7 +1181,7 @@ private def runEntryFrameDecodeChecks : IO Unit := do
 -- §6f  The unknown-syscall producer (PR #887 review)
 -- ============================================================================
 
-/-- An `SVC` whose syscall number (`x7`) names no `SyscallId`: the prefilter
+/-- An `SVC` whose syscall number (`x7`) names no `OperationId`: the prefilter
 rejects it and the trap layer routes it to the unknown-syscall seam instead of
 handing the thread an error frame.  The ELR of an `SVC` addresses the
 instruction *after* it. -/
@@ -1301,7 +1301,7 @@ private def orphanOldVs : SeLe4n.ObjId := ⟨1103⟩
 private def setSpaceDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 2, extraCaps := 3, label := 0 },
-    syscallId := .tcbSetSpace,
+    operation := .tcbSetSpace,
     msgRegs := #[SeLe4n.RegValue.ofNat 0, SeLe4n.RegValue.ofNat 0] }
 
 /-- The handler's CSpace for a SetSpace on `st`: the root CNode's slot 0 its
@@ -1350,7 +1350,7 @@ private def faultSlotOf (st : SystemState) (tid : SeLe4n.ThreadId) : Option Capa
 private def resumeTcbDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0,
     msgInfo := { length := 0, extraCaps := 0, label := 0 },
-    syscallId := .tcbResume, msgRegs := #[] }
+    operation := .tcbResume, msgRegs := #[] }
 
 private def runConfigureAndResumeChecks : IO Unit := do
   IO.println "--- §7d configure a fault handler, resume past a double fault ---"
@@ -1500,7 +1500,7 @@ private def svcX30 : UInt64 := 0xBEEF
 
 /-- Dispatch `sid` from core 0's current thread (the faulter) with `x0` = the
 CPtr and an empty message, through the typed ABI entry the hardware calls. -/
-private def seamDispatch (ctx : LabelingContext) (sid : SyscallId) (cptr : UInt64) :
+private def seamDispatch (ctx : LabelingContext) (sid : OperationId) (cptr : UInt64) :
     Except KernelError (SyscallOutcome × SystemState) :=
   SeLe4n.Testing.dispatchOperationFromAbi ctx c0 sid cptr 0 0 0 0 0 0
     svcElr svcSpsr svcSpEl0 svcX30 stRunning
@@ -1671,7 +1671,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
     let cn : KernelObject := .cnode (rootCnode.insert (SeLe4n.Slot.ofNat 3) cap)
     { stRunning with objects := stRunning.objects.insert cnRoot cn }
   let deleteAt3 (st : SystemState) :=
-    SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 SyscallId.cspaceDelete 3 0 0 0 0 0 0
+    SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 OperationId.cspaceDelete 3 0 0 0 0 0 0
       svcElr svcSpsr svcSpEl0 svcX30 st
   assertBool "a delete whose message is shorter than its argument, through a CNode capability that carries its right, is refused truncatedMessage"
     (seamErrorFrame (deleteAt3 (cnodeCapAt3 [.read, .write])) .truncatedMessage)
@@ -1694,7 +1694,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
       (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList []))
     let cn : KernelObject := .cnode (rootCnode.insert (SeLe4n.Slot.ofNat 3) cap)
     { stRunning with objects := stRunning.objects.insert cnRoot cn }
-  let declassifyAt3 := SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 SyscallId.declassify 3
+  let declassifyAt3 := SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 OperationId.declassify 3
       0 0 0 0 0 0 svcElr svcSpsr svcSpEl0 svcX30 auditCapAt3
   assertBool "a declassifying syscall at the same CPtr returns the error AND records it — the refusal ledger's partition, not the handler's"
     (match declassifyAt3 with
@@ -1704,7 +1704,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
            (match st.declassificationRefusals.recent.get
                stRunning.declassificationRefusals.nextSlot with
             | some r => decide (r.reason = KernelError.illegalAuthority) &&
-                        decide (r.syscall = SyscallId.declassify)
+                        decide (r.operation = OperationId.declassify)
             | none => false)
      | _ => false)
   -- seL4 drops an NBSend's invoke-phase lookup fault (`handleInvocation`
@@ -1713,7 +1713,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
   -- whose one extra capability (`lookupExtraCaps`) does not resolve.
   let nbDeclassifyBadExtra := SeLe4n.Testing.dispatchFromAbi seamCtx c0
       Syscall.nbSend.number.toUInt32 3
-      (SyscallId.declassify.msgInfoWithLabel
+      (OperationId.declassify.msgInfoWithLabel
         (MessageInfo.encode { length := 0, extraCaps := 1, label := 0 }).toUInt64)
       0 0 0 0 0 svcElr svcSpsr svcSpEl0 svcX30
       (SeLe4n.Testing.withSenderCapAddrs auditCapAt3 faulter
@@ -1725,7 +1725,7 @@ private def runSyscallCapFaultChecks : IO Unit := do
            (match st.declassificationRefusals.recent.get
                stRunning.declassificationRefusals.nextSlot with
             | some r => decide (r.reason = KernelError.failedLookup false (.guardMismatch 64 0 62)) &&
-                        decide (r.syscall = SyscallId.declassify)
+                        decide (r.operation = OperationId.declassify)
             | none => false)
      | _ => false)
 
@@ -1811,16 +1811,16 @@ private def runRestartChecks : IO Unit := do
 /-- The `.reply` decode a fault handler issues: seL4's `seL4_Reply` on the reply
 capability the fault Call gave it, carrying the restart frame. -/
 private def replyDecoded : SyscallDecodeResult :=
-  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := restartInfo, syscallId := .reply,
+  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := restartInfo, operation := .reply,
     msgRegs := restartRegs }
 
 private def resumeDecoded : SyscallDecodeResult :=
-  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := resumeInfo, syscallId := .reply,
+  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := resumeInfo, operation := .reply,
     msgRegs := #[] }
 
 /-- The same reply with the handler's **nonzero** label: "do not continue". -/
 private def abandonDecoded : SyscallDecodeResult :=
-  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := abandonInfo, syscallId := .reply,
+  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := abandonInfo, operation := .reply,
     msgRegs := restartRegs }
 
 private def replyGate : SyscallGate :=
@@ -1921,7 +1921,7 @@ seL4-MCS `replyRegister`).  The reply payload is empty, so the answer is the
 label alone. -/
 private def handlerReplyRecvOnCore1 (label : Nat) (st : SystemState) :
     Except KernelError (SyscallOutcome × SystemState) :=
-  SeLe4n.Testing.dispatchOperationFromAbi entryLabeling c1 SyscallId.replyRecv
+  SeLe4n.Testing.dispatchOperationFromAbi entryLabeling c1 OperationId.replyRecv
     handlerCPtr.toNat.toUInt64
     (MessageInfo.encode { length := 0, extraCaps := 0, label := label }).toUInt64
     0 0 0 0 replyCapCPtr.toNat.toUInt64 0 0 0 0 (withHandlerReplyCap st)
@@ -1930,7 +1930,7 @@ private def handlerReplyRecvOnCore1 (label : Nat) (st : SystemState) :
 fault reply this would be a vmFault resume, which restarts at the fault's PC. -/
 private def serverReplyDecoded : SyscallDecodeResult :=
   { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := { length := 1, extraCaps := 0, label := 0 },
-    syscallId := .reply, msgRegs := #[SeLe4n.RegValue.ofNat 0x77] }
+    operation := .reply, msgRegs := #[SeLe4n.RegValue.ofNat 0x77] }
 
 private def serverReplyGate : SyscallGate :=
   { callerId := orphan, cspaceRootCap := some (cnodeCapOf cnRoot 0 62), capAddr := SeLe4n.CPtr.ofNat 0,
@@ -2070,7 +2070,7 @@ private def runReplyRecvBoundSignalChecks : IO Unit := do
           ipcStateOf st faulter == some .ready)
     assertBool "pre: under the denied labelling the word may not flow to the handler"
       (!receiveCompletesSignal handlerSignalDeniedCtx (withHandlerReplyCap pre) handler)
-    match SeLe4n.Testing.dispatchOperationFromAbi handlerSignalDeniedCtx c1 SyscallId.replyRecv
+    match SeLe4n.Testing.dispatchOperationFromAbi handlerSignalDeniedCtx c1 OperationId.replyRecv
         handlerCPtr.toNat.toUInt64
         (MessageInfo.encode { length := 0, extraCaps := 0, label := 0 }).toUInt64
         0 0 0 0 replyCapCPtr.toNat.toUInt64 0 0 0 0 (withHandlerReplyCap pre) with

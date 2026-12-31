@@ -97,9 +97,9 @@ theorem cspaceMoveChecked_flowDenied
   unfold cspaceMoveChecked
   simp [hDeny]
 
-/-- WS-H8: When the policy allows flow, endpointReceiveDualChecked behaves
+/-- WS-H8: When the policy allows flow, endpointReceiveChecked behaves
 identically to the unchecked receive. -/
-theorem endpointReceiveDualChecked_eq_endpointReceiveDual_when_allowed
+theorem endpointReceiveChecked_eq_endpointReceive_when_allowed
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
@@ -111,14 +111,14 @@ theorem endpointReceiveDualChecked_eq_endpointReceiveDual_when_allowed
     -- WS-SM SM8.C: the endpoint's own override must admit the flow too.
     (hOverride : endpointOverrideAllows ctx endpointId (ctx.endpointLabelOf endpointId)
                (ctx.threadLabelOf receiver) = true) :
-    endpointReceiveDualChecked ctx endpointId receiver replyId st =
-      endpointReceiveDual endpointId receiver replyId st := by
-  unfold endpointReceiveDualChecked
+    endpointReceiveChecked ctx endpointId receiver replyId st =
+      endpointReceive endpointId receiver replyId st := by
+  unfold endpointReceiveChecked
   simp [endpointFlowGate_of ctx endpointId _ _ hTwoWay hOverride]
 
-/-- WS-H8: When the policy denies flow, endpointReceiveDualChecked returns
+/-- WS-H8: When the policy denies flow, endpointReceiveChecked returns
 `flowDenied`. -/
-theorem endpointReceiveDualChecked_flowDenied
+theorem endpointReceiveChecked_flowDenied
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
@@ -126,15 +126,15 @@ theorem endpointReceiveDualChecked_flowDenied
     (st : SystemState)
     (hDeny : securityFlowsTo (ctx.endpointLabelOf endpointId)
                (ctx.threadLabelOf receiver) = false) :
-    endpointReceiveDualChecked ctx endpointId receiver replyId st =
+    endpointReceiveChecked ctx endpointId receiver replyId st =
       .error .flowDenied := by
-  unfold endpointReceiveDualChecked
+  unfold endpointReceiveChecked
   simp [endpointFlowGate_false_of_securityFlowsTo_false ctx endpointId _ _ hDeny]
 
 /-- A receiver whose label does not flow to the endpoint's is refused
 `flowDenied` before anything is written: a higher thread cannot join a lower
 endpoint's receive queue, which the lower domain observes. -/
-theorem endpointReceiveDualChecked_flowDenied_of_receiverAbove
+theorem endpointReceiveChecked_flowDenied_of_receiverAbove
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
@@ -142,9 +142,9 @@ theorem endpointReceiveDualChecked_flowDenied_of_receiverAbove
     (st : SystemState)
     (hAbove : securityFlowsTo (ctx.threadLabelOf receiver)
                (ctx.endpointLabelOf endpointId) = false) :
-    endpointReceiveDualChecked ctx endpointId receiver replyId st =
+    endpointReceiveChecked ctx endpointId receiver replyId st =
       .error .flowDenied := by
-  unfold endpointReceiveDualChecked
+  unfold endpointReceiveChecked
   simp [endpointFlowGate_false_of_dstFlowsToSrc_false ctx endpointId _ _ hAbove]
 
 /-- WS-H8: notificationSignalChecked denied → no state change. -/
@@ -178,8 +178,8 @@ theorem cspaceMoveChecked_denied_preserves_state
   intro ⟨st', h⟩
   simp [cspaceMoveChecked, hDeny] at h
 
-/-- WS-H8: endpointReceiveDualChecked denied → no state change. -/
-theorem endpointReceiveDualChecked_denied_preserves_state
+/-- WS-H8: endpointReceiveChecked denied → no state change. -/
+theorem endpointReceiveChecked_denied_preserves_state
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
@@ -187,9 +187,9 @@ theorem endpointReceiveDualChecked_denied_preserves_state
     (hDeny : securityFlowsTo (ctx.endpointLabelOf endpointId)
                (ctx.threadLabelOf receiver) = false) :
     ¬∃ (r : SeLe4n.ThreadId) (st' : SystemState),
-      endpointReceiveDualChecked ctx endpointId receiver replyId st = .ok (r, st') := by
+      endpointReceiveChecked ctx endpointId receiver replyId st = .ok (r, st') := by
   intro ⟨r, st', h⟩
-  simp [endpointReceiveDualChecked,
+  simp [endpointReceiveChecked,
     endpointFlowGate_false_of_securityFlowsTo_false ctx endpointId _ _ hDeny] at h
 
 /-- WS-H8: `notificationSignalChecked` either delegates or returns `flowDenied`. -/
@@ -231,26 +231,26 @@ theorem enforcement_sufficiency_cspaceMove
   | true => left; exact ⟨rfl, by simp [cspaceMoveChecked, hFlow]⟩
   | false => right; exact ⟨rfl, by simp [cspaceMoveChecked, hFlow]⟩
 
-/-- WS-H8: `endpointReceiveDualChecked` either delegates or returns `flowDenied`. -/
-theorem enforcement_sufficiency_endpointReceiveDual
+/-- WS-H8: `endpointReceiveChecked` either delegates or returns `flowDenied`. -/
+theorem enforcement_sufficiency_endpointReceive
     (ctx : LabelingContext) (endpointId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st : SystemState) :
     -- Stated against `endpointFlowGate`, the predicate the wrapper
-    -- branches on (see `enforcement_sufficiency_endpointSendDual`).
+    -- branches on (see `enforcement_sufficiency_endpointSend`).
     (endpointFlowGate ctx endpointId (ctx.endpointLabelOf endpointId)
         (ctx.threadLabelOf receiver) = true ∧
-       endpointReceiveDualChecked ctx endpointId receiver replyId st =
-         endpointReceiveDual endpointId receiver replyId st) ∨
+       endpointReceiveChecked ctx endpointId receiver replyId st =
+         endpointReceive endpointId receiver replyId st) ∨
     (endpointFlowGate ctx endpointId (ctx.endpointLabelOf endpointId)
         (ctx.threadLabelOf receiver) = false ∧
-       endpointReceiveDualChecked ctx endpointId receiver replyId st =
+       endpointReceiveChecked ctx endpointId receiver replyId st =
          .error .flowDenied) := by
   cases hFlow : endpointFlowGate ctx endpointId (ctx.endpointLabelOf endpointId)
       (ctx.threadLabelOf receiver) with
-  | true => left; exact ⟨rfl, by simp [endpointReceiveDualChecked, hFlow]⟩
-  | false => right; exact ⟨rfl, by simp [endpointReceiveDualChecked, hFlow]⟩
+  | true => left; exact ⟨rfl, by simp [endpointReceiveChecked, hFlow]⟩
+  | false => right; exact ⟨rfl, by simp [endpointReceiveChecked, hFlow]⟩
 
 -- ============================================================================
 -- WS-H8/Q1: Updated enforcement boundary classification
@@ -368,16 +368,16 @@ Stated separately from the `securityFlowsTo` form below because the two now say
 different things: this is what the wrapper branched on, and that one is the half
 every pre-SM8.C consumer asked for. Deriving the second from the first keeps
 one proof of the branch rather than two. -/
-theorem enforcementSoundness_endpointSendDualChecked_gate
+theorem enforcementSoundness_endpointSendChecked_gate
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st : SystemState) (r : CapTransferSummary) (st' : SystemState)
-    (hStep : endpointSendDualChecked ctx endpointId sender payload
+    (hStep : endpointSendChecked ctx endpointId sender payload
               st = .ok (r, st')) :
     endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
       (ctx.endpointLabelOf endpointId) = true := by
-  unfold endpointSendDualChecked at hStep
+  unfold endpointSendChecked at hStep
   cases h : endpointFlowGate ctx endpointId (ctx.threadLabelOf sender)
       (ctx.endpointLabelOf endpointId) with
   | true => rfl
@@ -390,16 +390,16 @@ the enforcement layer to non-interference hypotheses.
 For any checked wrapper: if the operation succeeds (returns `.ok`), then
 the `securityFlowsTo` check must have evaluated to `true`, meaning the
 operation's source domain is authorized to flow to the destination domain. -/
-theorem enforcementSoundness_endpointSendDualChecked
+theorem enforcementSoundness_endpointSendChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (st : SystemState) (r : CapTransferSummary) (st' : SystemState)
-    (hStep : endpointSendDualChecked ctx endpointId sender payload
+    (hStep : endpointSendChecked ctx endpointId sender payload
               st = .ok (r, st')) :
     securityFlowsTo (ctx.threadLabelOf sender) (ctx.endpointLabelOf endpointId) = true := by
   exact endpointFlowGate_implies_securityFlowsTo ctx endpointId _ _
-    (enforcementSoundness_endpointSendDualChecked_gate ctx endpointId sender payload
+    (enforcementSoundness_endpointSendChecked_gate ctx endpointId sender payload
       st r st' hStep)
 
 /-- WS-H8/A-35: Enforcement soundness for notificationSignalChecked. -/
@@ -440,29 +440,29 @@ theorem enforcementSoundness_cspaceMoveChecked
     rw [this] at hStep; simp at hStep
 
 /-- WS-SM SM8.C: enforcement soundness at the gate for the checked receive. -/
-theorem enforcementSoundness_endpointReceiveDualChecked_gate
+theorem enforcementSoundness_endpointReceiveChecked_gate
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st : SystemState) (r : SeLe4n.ThreadId) (st' : SystemState)
-    (hStep : endpointReceiveDualChecked ctx endpointId receiver replyId st = .ok (r, st')) :
+    (hStep : endpointReceiveChecked ctx endpointId receiver replyId st = .ok (r, st')) :
     endpointFlowGate ctx endpointId (ctx.endpointLabelOf endpointId)
       (ctx.threadLabelOf receiver) = true := by
-  unfold endpointReceiveDualChecked at hStep
+  unfold endpointReceiveChecked at hStep
   cases h : endpointFlowGate ctx endpointId (ctx.endpointLabelOf endpointId)
       (ctx.threadLabelOf receiver) with
   | true => rfl
   | false => simp [h] at hStep
 
-/-- WS-H8/A-35: Enforcement soundness for endpointReceiveDualChecked. -/
-theorem enforcementSoundness_endpointReceiveDualChecked
+/-- WS-H8/A-35: Enforcement soundness for endpointReceiveChecked. -/
+theorem enforcementSoundness_endpointReceiveChecked
     (ctx : LabelingContext)
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st : SystemState) (r : SeLe4n.ThreadId) (st' : SystemState)
-    (hStep : endpointReceiveDualChecked ctx endpointId receiver replyId st = .ok (r, st')) :
+    (hStep : endpointReceiveChecked ctx endpointId receiver replyId st = .ok (r, st')) :
     twoWayLabelGate (ctx.endpointLabelOf endpointId) (ctx.threadLabelOf receiver) = true :=
-  (Bool.and_eq_true _ _ ▸ enforcementSoundness_endpointReceiveDualChecked_gate ctx endpointId
+  (Bool.and_eq_true _ _ ▸ enforcementSoundness_endpointReceiveChecked_gate ctx endpointId
       receiver replyId st r st' hStep).1
 
 -- ============================================================================
@@ -821,7 +821,7 @@ invisible to the low observer.
 theorem proves that a denied operation returns `.error .flowDenied` without
 modifying state. This theorem bundles the property for all 3 original
 policy-gated wrappers as a representative witness. The WS-H8 extensions
-(notificationSignal, cspaceCopy, cspaceMove, endpointReceiveDual) have
+(notificationSignal, cspaceCopy, cspaceMove, endpointReceive) have
 their own denied-preserves-state proofs in Soundness.lean above.
 
 The full NI composition (linking checked dispatch to low-equivalence
@@ -831,13 +831,13 @@ theorem checkedDispatch_flowDenied_preserves_state :
     st,
       securityFlowsTo (ctx.threadLabelOf sender) (ctx.endpointLabelOf epId) = false →
       ¬∃ (r : CapTransferSummary) (st' : SystemState),
-        endpointSendDualChecked ctx epId sender payload
+        endpointSendChecked ctx epId sender payload
         st = .ok (r, st')) ∧
     (∀ ctx src dst rights badge st,
       securityFlowsTo (ctx.objectLabelOf src.cnode) (ctx.objectLabelOf dst.cnode) = false →
       ¬∃ st', cspaceMintChecked ctx src dst rights badge st = .ok ((), st')) :=
   ⟨fun ctx epId sender payload st hDeny =>
-    endpointSendDualChecked_denied_preserves_state ctx epId sender payload
+    endpointSendChecked_denied_preserves_state ctx epId sender payload
       st hDeny,
    fun ctx src dst rights badge st hDeny =>
     cspaceMintChecked_denied_preserves_state ctx src dst rights badge st hDeny⟩
@@ -847,8 +847,8 @@ theorem checkedDispatch_flowDenied_preserves_state :
     This is a classification witness documenting which operations are checked.
     V6-L: Updated from 7 to 11 entries to match all policy-gated wrappers. -/
 noncomputable def checkedDispatchEnforcementCoverage : List String :=
-  [ "endpointSendDualChecked" -- .send → endpointSendDualChecked
-  , "endpointReceiveDualChecked" -- .receive → endpointReceiveDualChecked
+  [ "endpointSendChecked" -- .send → endpointSendChecked
+  , "endpointReceiveChecked" -- .receive → endpointReceiveChecked
   , "endpointCallChecked" -- .call → endpointCallChecked (U5-B)
   , "endpointReplyChecked" -- .reply → endpointReplyChecked (U5-C)
   , "endpointReplyRecvChecked" -- .replyRecv → endpointReplyRecvChecked (V2-C)
@@ -888,10 +888,10 @@ theorem checkedDispatchEnforcementCoverage_complete :
     `cspaceMintChecked`, `notificationWaitChecked`, `endpointReplyRecvChecked`.) -/
 theorem enforcementBridge_to_NonInterferenceStep
     (ctx : LabelingContext) (st st' : SystemState) :
-    -- 1. endpointSendDualChecked: success implies sender→endpoint flow allowed
+    -- 1. endpointSendChecked: success implies sender→endpoint flow allowed
     (∀ eid sender payload
     (r : CapTransferSummary),
-      endpointSendDualChecked ctx eid sender payload
+      endpointSendChecked ctx eid sender payload
         st = .ok (r, st') →
       securityFlowsTo (ctx.threadLabelOf sender) (ctx.endpointLabelOf eid) = true) ∧
     -- 2. notificationSignalChecked: success implies signaler→notification flow allowed
@@ -906,9 +906,9 @@ theorem enforcementBridge_to_NonInterferenceStep
     (∀ src dst,
       cspaceMoveChecked ctx src dst st = .ok ((), st') →
       securityFlowsTo (ctx.objectLabelOf src.cnode) (ctx.objectLabelOf dst.cnode) = true) ∧
-    -- 5. endpointReceiveDualChecked: success implies endpoint↔receiver flow allowed
+    -- 5. endpointReceiveChecked: success implies endpoint↔receiver flow allowed
     (∀ eid receiver replyId r,
-      endpointReceiveDualChecked ctx eid receiver replyId st = .ok (r, st') →
+      endpointReceiveChecked ctx eid receiver replyId st = .ok (r, st') →
       twoWayLabelGate (ctx.endpointLabelOf eid) (ctx.threadLabelOf receiver) = true) ∧
     -- 6. endpointCallChecked: success implies caller→endpoint flow allowed
     (∀ eid caller payload r,
@@ -933,7 +933,7 @@ theorem enforcementBridge_to_NonInterferenceStep
       twoWayLabelGate (ctx.endpointLabelOf eid) (ctx.threadLabelOf receiver) = true) := by
   exact ⟨
     fun eid sender payload r hStep =>
-      enforcementSoundness_endpointSendDualChecked ctx eid sender payload
+      enforcementSoundness_endpointSendChecked ctx eid sender payload
         st r st' hStep,
     fun ntfnId signaler badge hStep =>
       enforcementSoundness_notificationSignalChecked ctx ntfnId signaler badge st st' hStep,
@@ -942,7 +942,7 @@ theorem enforcementBridge_to_NonInterferenceStep
     fun src dst hStep =>
       enforcementSoundness_cspaceMoveChecked ctx src dst st st' hStep,
     fun eid receiver replyId r hStep =>
-      enforcementSoundness_endpointReceiveDualChecked ctx eid receiver replyId st r st' hStep,
+      enforcementSoundness_endpointReceiveChecked ctx eid receiver replyId st r st' hStep,
     fun eid caller payload r hStep =>
       enforcementSoundness_endpointCallChecked ctx eid caller payload st r st' hStep,
     fun replier target payload hStep =>

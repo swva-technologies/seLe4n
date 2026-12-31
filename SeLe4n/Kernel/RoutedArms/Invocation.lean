@@ -35,7 +35,7 @@ results reported, the arm's refusal pushed from its words
 The compiler's budget is doubled, as for `replyRecvRoutedArm`: with WS-SX
 SX77.1's nine invocations the arm passes the default. -/
 @[noinline] def invocationRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
+    (tid : SeLe4n.ThreadId) (sid : OperationId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
     SystemState :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>

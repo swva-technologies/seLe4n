@@ -26,14 +26,14 @@ capacities of P6.  The exit and reply messages are the unit
 `Hypervisor/ExitMessage`.
 
 **Types only, nothing dispatched.**  The operations are their own
-enumeration, `HypervisorOp`, beside `SyscallId`; the object kinds are
+enumeration, `HypervisorOp`, beside `OperationId`; the object kinds are
 `HypervisorObjectType`, beside `KernelObjectType`; the targets are
 `HypervisorCapTarget`, beside `CapTarget`.  None of the kernel's matches over
 those types sees them yet.  The change that adds the object kinds, after the
 32-bit object id window (`HYPERVISOR_SUPPORT_PLAN.md` §4), joins each to the
 type beside it, so the kernel's matches are edited once.  What this unit
 fixes now is the numbering, and the theorems hold it apart from what the
-kernel already uses: no label is one `SyscallId.label?` answers
+kernel already uses: no label is one `OperationId.label?` answers
 (`HypervisorOp.label_ne_syscallLabel`), every object tag past the last
 `KernelObjectType.toNat`, every target tag past the last `CapTarget.tagWord`.
 
@@ -446,7 +446,7 @@ noncomputable def InterruptState.ofWord? (w : UInt64) : Option InterruptState :=
 
 /-- **Every operation of the hypervisor interface** (VZ2.1 and VZ2.4; the
 plan's §6.1).  Each is selected, once dispatched, by its label on the
-capability type it is invoked on, as every labelled `SyscallId` is
+capability type it is invoked on, as every labelled `OperationId` is
 (`Syscall.selectOperation`). -/
 inductive HypervisorOp where
   /-- Install a page table as a stage-2 intermediate table at a guest address
@@ -654,7 +654,7 @@ noncomputable def HypervisorOp.invokedOn : HypervisorOp → List InterfaceCapTyp
   | .untypedReclaim => [kernelObject .untyped]
 
 /-- **The right the invoked capability must carry**, by the kernel's rule
-(`syscallRequiredRight`): an operation that writes kernel state carries the
+(`operationRequiredRight`): an operation that writes kernel state carries the
 write right, and a read the read right.  The frame maps and unmaps take none,
 as `Page_Map` and `Page_Unmap` take none: the frame capability's rights mask
 the mapping's instead (`MapRights`).  The share takes the grant right, since

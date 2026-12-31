@@ -28,7 +28,7 @@ gate, arm and taint step (`signalOperandArmThenTaintR`), its results reported. -
 @[noinline] def signalRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (xc : Nat) (st : SystemState) : SystemState :=
   dispatchOperandCheckedKW .notificationSignal (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-    (signalOperandArmThenTaintR ctx tid executingCore (syscallRequiredRight .notificationSignal))
+    (signalOperandArmThenTaintR ctx tid executingCore (operationRequiredRight .notificationSignal))
     st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
     entryReportLookup entryReportLookupAtW
 

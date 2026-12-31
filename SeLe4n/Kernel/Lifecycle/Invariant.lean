@@ -325,7 +325,7 @@ theorem untypedStage_preserves_untypedMemoryInvariant
   have hSlotA : st.slotCapAt authority = some cap := by
     rw [SystemState.slotCapAt_of_object hObjA]; exact hLkA
   have hTgt : cap.target = .object untypedId := by
-    unfold lifecycleRetypeAuthority at hAuth
+    unfold untypedRetypeAuthority at hAuth
     simpa using hAuth
   refine ⟨ut, cap, hObj, hSlotA, ?_⟩
   -- Nothing records the child: every recorded object is in the store.

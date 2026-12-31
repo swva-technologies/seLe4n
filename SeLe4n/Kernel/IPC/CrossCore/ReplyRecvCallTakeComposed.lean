@@ -164,7 +164,7 @@ theorem callTake_receive (lends : Bool) (Q : SystemState) (epId : SeLe4n.ObjId)
     (hG : ReplyRecvArm.CallReady lends Q epId tid s sTcb rid) (hF : sTcb.ipcFaultSend = false)
     (hR : registerRoutedSyscall (blockedSenderCode SeLe4n.arm64DefaultLayout sTcb.registerContext)
       SeLe4n.arm64DefaultLayout sTcb.registerContext 32 = .call capAddr mi) :
-    endpointReceiveDualWithCapsOnCore epId tid (some rid) core Q =
+    endpointReceiveWithCapsOnCore epId tid (some rid) core Q =
         (receiveCallTakeState Q epId s sTcb tid rid, .ok (s, { results := #[] }, none)) ∧
       rendezvousDequeuedCall (receiveCallTakeState Q epId s sTcb tid rid) s = true ∧
       applyRendezvousCallDonation (receiveCallTakeState Q epId s sTcb tid rid) tid s =

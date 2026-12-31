@@ -11,7 +11,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReceiveHandoffRefusal
 WS-SX SX53.3 (checks-first): the receive's endpoint leg is the per-core receive,
 its capability transfer and the rendezvous hand-off.  The transfer never
 refuses (`receiveTransferCaps_ok`) and keeps what the hand-off reads, so the leg refuses exactly as the receive
-(`dualReceiveRefusal?`) and then the donation (`handoffRefusal?`) read the
+(`endpointReceiveRefusal?`) and then the donation (`handoffRefusal?`) read the
 state the leg is handed.
 -/
 
@@ -27,23 +27,23 @@ the receive's, else the hand-off donation's. -/
 @[inline] def receiveLegRefusal? (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (st : SystemState) (unbound : Bool := false) :
     Option KernelError :=
-  match dualReceiveRefusal? endpointId receiver replyId st unbound with
+  match endpointReceiveRefusal? endpointId receiver replyId st unbound with
   | some e => some e
   | none => handoffRefusal? endpointId receiver replyId st unbound
 
 /-- **The receive leg refuses as `receiveLegRefusal?` reads**, on any state. -/
 theorem receiveLeg_refusal (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (c : Concurrency.CoreId) (st : SystemState) :
-    refusalOf (match endpointReceiveDualWithCapsOnCore endpointId receiver replyId c st with
+    refusalOf (match endpointReceiveWithCapsOnCore endpointId receiver replyId c st with
       | (st', .ok (dequeued, summary, _sgi)) =>
           match applyReceiveRendezvousDonation st' receiver dequeued with
           | .error e => .error e
           | .ok stDon => .ok ((), Architecture.stageDeliveredMessage stDon receiver summary.capInfo)
       | (_, .error e) => .error e) = receiveLegRefusal? endpointId receiver replyId st := by
-  have hR := endpointReceiveDualOnCore_refusal endpointId receiver replyId c st
+  have hR := endpointReceiveOnCore_refusal endpointId receiver replyId c st
   unfold receiveLegRefusal?
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hD : endpointReceiveDualOnCore endpointId receiver replyId c st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hD : endpointReceiveOnCore endpointId receiver replyId c st with
   | mk st' r =>
   rw [hD] at hR
   cases r with
@@ -54,7 +54,7 @@ theorem receiveLeg_refusal (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.Thread
     rw [← hR]
     dsimp only
     have hDon := fun (sF : SystemState) (hF : handoffReadsKept sF st') =>
-      endpointReceiveDualOnCore_donationRefusal endpointId receiver replyId c hD hF
+      endpointReceiveOnCore_donationRefusal endpointId receiver replyId c hD hF
     by_cases hN : (receiveRendezvousSender? st endpointId).isNone = true
     · rw [ite_eq_left hN]
       dsimp only

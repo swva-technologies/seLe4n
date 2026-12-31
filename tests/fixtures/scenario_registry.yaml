@@ -462,7 +462,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRegisterDecodeTrace
     subsystem: Architecture
-    description: "register decode success: syscall=SeLe4n.Model.SyscallId.send, capAddr=0, msgRegs"
+    description: "register decode success: syscall=SeLe4n.Model.OperationId.send, capAddr=0, msgRegs"
   RDT-003:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRegisterDecodeTrace
@@ -668,7 +668,7 @@ scenarios:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRustXvalVectors
     subsystem: ABI
-    description: "SyscallId roundtrip ok: all 47 variants"
+    description: "OperationId roundtrip ok: all 47 variants"
   XVAL-003:
     source: SeLe4n/Testing/MainTraceHarness.lean
     function: runRustXvalVectors

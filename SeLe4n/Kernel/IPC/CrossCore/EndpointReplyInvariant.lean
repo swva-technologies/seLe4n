@@ -31,7 +31,7 @@ invisibility keystone) cannot disturb it.  The reply store step reuses the
 single-core per-step preservation lemmas verbatim.
 
 **WS-SM SM6.D closure** (§4–§10): the two cross-core reply-path legs,
-`endpointReplyOnCore` and `endpointReceiveDualOnCore`, preserve the **whole
+`endpointReplyOnCore` and `endpointReceiveOnCore`, preserve the **whole
 nineteen-conjunct bundle** and every core's per-core view of it, via the
 off-scheduler agreement dichotomy against their single-core counterparts (both
 spines run the same object-store sequence and diverge only in scheduler
@@ -470,7 +470,7 @@ theorem cleanupPreReceiveDonationMigrated_waitRingsConsistent {st st' : SystemSt
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D: agreement dichotomy for the cross-core receive leg.  Either
 the cross-core transition failed (post-state = pre-state), or the single-core
-`endpointReceiveDual` succeeds from the same pre-state with the same rendezvous
+`endpointReceive` succeeds from the same pre-state with the same rendezvous
 thread and the two post-states agree off-scheduler — the Call-rendezvous path
 is *identical* (no scheduler step), the Send-rendezvous path diverges in the
 sender wake (`wakeThread` vs `ensureRunnable`, lookup-invisible on the
@@ -478,15 +478,15 @@ just-stored `.ready` sender), and the block path diverges in the final
 per-core deschedule.  Both spines read the stash guard `replyStashValid` at
 the *same* input state, so the representation-dependent fold never needs
 cross-state alignment. -/
-theorem endpointReceiveDualOnCore_post_agrees
+theorem endpointReceiveOnCore_post_agrees
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState) (hObjInv : st.objects.invExt) :
-    (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 = st ∨
-    ∃ sender r1, endpointReceiveDual endpointId receiver replyId st = .ok (sender, r1) ∧
+    (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 = st ∨
+    ∃ sender r1, endpointReceive endpointId receiver replyId st = .ok (sender, r1) ∧
       OffSchedulerAgrees r1
-        (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
-  unfold endpointReceiveDualOnCore
+        (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
+  unfold endpointReceiveOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => left; simp only; split <;> rfl
   | some ep =>
@@ -531,7 +531,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                     refine ⟨sender, st4, ?_, OffSchedulerAgrees.refl _⟩
                     have hG : (senderTcb.ipcCanGrant || senderTcb.ipcCanGrantReply) = true := by
                       rw [hRid] at hLk; simpa using hLk
-                    unfold endpointReceiveDual SystemState.getObject?
+                    unfold endpointReceive SystemState.getObject?
                     simp only [hEpRaw, hHead, hPop, hSIpc, hStore1, hLink, hStore2, hG,
                       Option.isSome_some, Bool.and_true, ↓reduceIte]
           · -- A `Call` that links no reply: both spines ready the caller, make it
@@ -548,7 +548,7 @@ theorem endpointReceiveDualOnCore_post_agrees
               | ok st4 =>
                 right
                 refine ⟨sender, st4, ?_, OffSchedulerAgrees.refl _⟩
-                unfold endpointReceiveDual SystemState.getObject?
+                unfold endpointReceive SystemState.getObject?
                 simp only [hEpRaw, hHead, hPop, hSIpc, hStore1, hStore2, hLk, Bool.false_eq_true,
                   ↓reduceIte]
         | ready | blockedOnSend _ | blockedOnReceive _ | blockedOnNotification _
@@ -585,7 +585,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                   storeTcbIpcStateAndMessage_offSchedulerAgrees receiver .ready
                     (some (blockedSenderMessage st1 sender senderTcb)) hRel0 hInvEns hInvWake hStore2
                 refine ⟨sender, st4SC, ?_, hAgree4⟩
-                unfold endpointReceiveDual SystemState.getObject?
+                unfold endpointReceive SystemState.getObject?
                 simp only [hEpRaw, hHead, hPop, hSIpc, ite_eq_right Bool.false_ne_true,
                   hStore1, hStore2SC]
     | none =>
@@ -648,7 +648,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                 | some _ => rw [e] at hSome; cases hSome
               right
               refine ⟨receiver, removeRunnable st2 receiver, ?_, ?_⟩
-              · unfold endpointReceiveDual SystemState.getObject?
+              · unfold endpointReceive SystemState.getObject?
                 simp only [hEpRaw, hHead, hChecked, hEnq, hStore1, hGetR]
               · exact (removeRunnable_offSchedulerAgrees st2 receiver).symm.trans
                   (hRel2.trans (removeRunnableOnCore_offSchedulerAgrees st2' receiver executingCore))
@@ -671,7 +671,7 @@ theorem endpointReceiveDualOnCore_post_agrees
                     (st2.recordReplyStasher (SeLe4n.ReplyId.linkCode replyId) receiver) receiver.toObjId
                     (.tcb { rTcb with pendingReceiveReplyCode := SeLe4n.ReplyId.linkCode replyId })
                   refine ⟨receiver, removeRunnable stStashed receiver, ?_, ?_⟩
-                  · unfold endpointReceiveDual SystemState.getObject?
+                  · unfold endpointReceive SystemState.getObject?
                     simp only [hEpRaw, hHead, hChecked, hEnq, hStore1, hGetR,
                       ite_eq_left hValid, hStash]
                   · refine (removeRunnable_offSchedulerAgrees stStashed receiver).symm.trans
@@ -693,10 +693,10 @@ theorem endpointReceiveDualOnCore_post_agrees
 open SeLe4n.Model.SystemState in
 /-- WS-SM SM6.D (SM6.C closure): the cross-core receive leg preserves the
 **whole nineteen-conjunct bundle**, unconditionally over success/failure.
-Hypotheses mirror `endpointReceiveDual_preserves_ipcInvariantFull`, with TCB
+Hypotheses mirror `endpointReceive_preserves_ipcInvariantFull`, with TCB
 lookups routed through the typed `getTcb?` and the threaded post-state facts
 stated at the cross-core post-state. -/
-theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
+theorem endpointReceiveOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState)
@@ -711,12 +711,12 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
     (hReceiverReady : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         tcb.ipcState = .ready) :
     ipcInvariantFull
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 := by
-  rcases endpointReceiveDualOnCore_post_agrees endpointId receiver replyId executingCore st
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 := by
+  rcases endpointReceiveOnCore_post_agrees endpointId receiver replyId executingCore st
     hObjInv with hPre | ⟨sender, r1, hStep1, hAgree⟩
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointReceiveDual_preserves_ipcInvariantFull endpointId receiver sender replyId st r1
+      (endpointReceive_preserves_ipcInvariantFull endpointId receiver sender replyId st r1
         hInv hObjInv hRings hStackValid
         
       hReplyIdValid hReceiverNotRecv
@@ -724,10 +724,10 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull
         hStep1)
 
 open SeLe4n.Model.SystemState in
-/-- WS-SM SM6.D flagship (cross-core receive): `endpointReceiveDualOnCore`
+/-- WS-SM SM6.D flagship (cross-core receive): `endpointReceiveOnCore`
 preserves **every core's** view of the IPC invariant bundle.  No idle-core
 assumption. -/
-theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
+theorem endpointReceiveOnCore_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId)
     (st : SystemState)
@@ -743,9 +743,9 @@ theorem endpointReceiveDualOnCore_preserves_ipcInvariantFull_perCore
         tcb.ipcState = .ready)
     (c : CoreId) :
     ipcInvariantFull_perCore
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 c :=
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
-    (endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
+    (endpointReceiveOnCore_preserves_ipcInvariantFull endpointId receiver replyId
       executingCore st (ipcInvariantFull_of_smp hInv) hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv
       hReceiverReady)
@@ -1071,7 +1071,7 @@ theorem endpointReplyOnCore_reuse_freshens
 -- §10  WS-RR RR2 closure audit — the capability-carrying live `.receive` arm
 -- ============================================================================
 --
--- `endpointReceiveDualWithCapsOnCore` is the transition the live `.receive` arm
+-- `endpointReceiveWithCapsOnCore` is the transition the live `.receive` arm
 -- (and `endpointReplyRecvOnCore`'s receive leg) actually runs; §9's bundle covers only the
 -- bare per-core receive inside it.  The pre-SM10 audit counted the receive arm
 -- as covered on the strength of the bare form — measuring the wrong function,
@@ -1084,14 +1084,14 @@ theorem endpointReplyOnCore_reuse_freshens
 
 open SeLe4n.Model.SystemState in
 -- WS-SM SM6.C, relocated at **WS-RR RR8.12**:
--- `endpointReceiveDualOnCore_preserves_objects_invExt` moved to
+-- `endpointReceiveOnCore_preserves_objects_invExt` moved to
 -- `IPC/CrossCore/EndpointReply.lean`, beside the transition it frames.  An
 -- `objects.invExt` preservation is a frame, and this project homes a frame with the
 -- write it is about; sitting here it was *downstream* of the module that declares
 -- the transition, so the receive leg's own home-core frame -- which needs invExt at
 -- the post-leg state to reach the capability installation -- could not consult it.
--- Third instance of that layering in this cut, after `endpointReceiveDualWriteSet`
--- and `endpointReceiveDualWithCapsOnCore_scheduler_eq`.
+-- Third instance of that layering in this cut, after `endpointReceiveWriteSet`
+-- and `endpointReceiveWithCapsOnCore_scheduler_eq`.
 
 /-- **WS-RR RR2 (closure audit): the transition the live `.receive` arm really
 calls preserves the whole IPC invariant bundle.**
@@ -1102,7 +1102,7 @@ sender's capabilities.  WS-ZA ZA4.7: those capabilities are resolved from the
 sender's own CSpace at the rendezvous (`receiveTransferCaps_frame`), so their
 badges are valid because the badges at rest there are -- a conjunct of the
 bundle itself, not a hypothesis about the delivered message. -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
+theorem endpointReceiveWithCapsOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
@@ -1117,14 +1117,14 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
     (hReceiverReady : ∀ (tcb : TCB), st.getTcb? receiver = some tcb →
         tcb.ipcState = .ready) :
     ipcInvariantFull
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
-  have hBare := endpointReceiveDualOnCore_preserves_ipcInvariantFull endpointId receiver replyId
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
+  have hBare := endpointReceiveOnCore_preserves_ipcInvariantFull endpointId receiver replyId
     executingCore st hInv hObjInv hRings hStackValid
       hReplyIdValid hReceiverNotRecv hReceiverReady
-  have hBareInv := endpointReceiveDualOnCore_preserves_objects_invExt endpointId receiver replyId
+  have hBareInv := endpointReceiveOnCore_preserves_objects_invExt endpointId receiver replyId
     executingCore st hObjInv
-  unfold endpointReceiveDualWithCapsOnCore
-  cases hRecv : endpointReceiveDualOnCore endpointId receiver replyId executingCore st with
+  unfold endpointReceiveWithCapsOnCore
+  cases hRecv : endpointReceiveOnCore endpointId receiver replyId executingCore st with
   | mk stRecv res =>
     rw [hRecv] at hBare hBareInv
     cases res with
@@ -1149,8 +1149,8 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull
 
 open SeLe4n.Model.SystemState in
 /-- WS-RR RR2 (closure audit): the per-core bundle form for the live `.receive`
-arm, mirroring `endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore`. -/
-theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
+arm, mirroring `endpointSendWithCapsOnCore_preserves_ipcInvariantFull_perCore`. -/
+theorem endpointReceiveWithCapsOnCore_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (executingCore : CoreId) (st : SystemState)
@@ -1166,9 +1166,9 @@ theorem endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
         tcb.ipcState = .ready)
     (c : CoreId) :
     ipcInvariantFull_perCore
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 c :=
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
-    (endpointReceiveDualWithCapsOnCore_preserves_ipcInvariantFull endpointId receiver replyId executingCore st (ipcInvariantFull_of_smp hInv)
+    (endpointReceiveWithCapsOnCore_preserves_ipcInvariantFull endpointId receiver replyId executingCore st (ipcInvariantFull_of_smp hInv)
       hObjInv hRings hStackValid hReplyIdValid
       hReceiverNotRecv hReceiverReady)
 

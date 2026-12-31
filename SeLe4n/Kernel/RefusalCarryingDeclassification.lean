@@ -41,9 +41,9 @@ open Architecture.RegisterDecode (routedAudited)
 /-- The decode record a routed declassification or audit call stands for, as
 far as its arm reads it: the syscall, the operand address and the layout's
 message registers read from the caller's file (`dispatchWithCapChecked_eq_auditedArmSpec`). -/
-@[inline] def auditedDecoded (sid : SyscallId) (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) :
+@[inline] def auditedDecoded (sid : OperationId) (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) :
     SyscallDecodeResult :=
-  { capAddr, msgInfo := ⟨routedLength regs, 0, 0, 0⟩, syscallId := sid,
+  { capAddr, msgInfo := ⟨routedLength regs, 0, 0, 0⟩, operation := sid,
     msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs),
     inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size,
     canReply := Syscall.wordCanReply (readRegWord regs SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -51,9 +51,9 @@ message registers read from the caller's file (`dispatchWithCapChecked_eq_audite
 
 /-- The gate a routed declassification or audit call's arm reads: only its
 required right (`dispatchWithCapChecked_eq_auditedArmSpec`). -/
-@[inline] def auditedGate (tid : SeLe4n.ThreadId) (capAddr : SeLe4n.CPtr) (sid : SyscallId) : SyscallGate :=
+@[inline] def auditedGate (tid : SeLe4n.ThreadId) (capAddr : SeLe4n.CPtr) (sid : OperationId) : SyscallGate :=
   { callerId := tid, cspaceRootCap := none, capAddr,
-    requiredRight := syscallRequiredRight sid }
+    requiredRight := operationRequiredRight sid }
 
 /-- **The general form**: `dispatchWithCapChecked`'s arm for a routed
 declassification or audit call, on the record and gate it reads
@@ -62,7 +62,7 @@ admitted form does not take.  It matches on the syscall and runs that call's
 arm alone, and inlined at a caller naming the syscall the match folds, so each
 call's compiled path carries no other syscall's arm; an identifier
 `routedAudited` refuses never reaches the last branch. -/
-noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (cap : Capability) : Kernel Unit :=
   match sid with
@@ -73,7 +73,7 @@ noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capA
           match resolveDeclassifyTarget tid xc st with
           | .error e => .error e
           | .ok (_, targetId) =>
-            declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy
+            declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
               executingCore targetId st
     | _ => fun _ => .error (.invalidCapability 0)
   | .declassifySignal =>
@@ -83,7 +83,7 @@ noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capA
         match resolveDeclassifySignalTarget tid xc st with
         | .error e => .error e
         | .ok (ntfnCap, notifId) =>
-          match notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext ctx)
+          match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
                   ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
           | (st', .ok _) =>
               .ok ((), st')
@@ -102,7 +102,7 @@ noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capA
               match decodeAuditReadOp args.opcode args.index args.chunk with
               | none => .error .invalidSyscallArgument
               | some op =>
-                  match auditReadFromCore (liftLegacyContext ctx)
+                  match auditReadFromCore (liftLabelingContext ctx)
                       (validatedAuditMonitorClearance ctx)
                       executingCore op st with
                   | .error e => .error e
@@ -119,7 +119,7 @@ noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capA
               (auditedDecoded .auditDrain capAddr regs) with
           | .error e => .error e
           | .ok args =>
-              match auditDrainVisiblePrefix (liftLegacyContext ctx)
+              match auditDrainVisiblePrefix (liftLabelingContext ctx)
                   (validatedAuditMonitorClearance ctx)
                   executingCore args.count st with
               | .error e => .error e
@@ -130,7 +130,7 @@ noncomputable def auditedArmSpec (ctx : LabelingContext) (sid : SyscallId) (capA
 
 /-- An audit call's arm reads no extra capability: its specification is the
 same at every extra-capability count. -/
-theorem auditedArmSpec_audit_xc (ctx : LabelingContext) (sid : SyscallId) (capAddr : SeLe4n.CPtr)
+theorem auditedArmSpec_audit_xc (ctx : LabelingContext) (sid : OperationId) (capAddr : SeLe4n.CPtr)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (xc : Nat) (cap : Capability) (hSid : sid = .auditRead ∨ sid = .auditDrain) :
     auditedArmSpec ctx sid capAddr regs tid executingCore xc cap =
@@ -143,13 +143,13 @@ only through the right. -/
 theorem dispatchWithCapChecked_eq_auditedArmSpec (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (h : routedAudited decoded.syscallId = true)
+    (h : routedAudited decoded.operation = true)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
-    (hRight : gate.requiredRight = syscallRequiredRight decoded.syscallId) :
+    (hRight : gate.requiredRight = operationRequiredRight decoded.operation) :
     dispatchWithCapChecked ctx decoded tid executingCore gate cap =
-      auditedArmSpec ctx decoded.syscallId decoded.capAddr regs tid executingCore
+      auditedArmSpec ctx decoded.operation decoded.capAddr regs tid executingCore
         decoded.msgInfo.extraCaps cap := by
   rcases decoded with ⟨capAddr, msgInfo, sid, msgRegs, inlineCount, overflowCount⟩
   have hR : ∀ i, i < 4 → Architecture.SyscallArgDecode.requireMsgReg msgRegs i =
@@ -169,7 +169,7 @@ theorem dispatchWithCapChecked_eq_auditedArmSpec (ctx : LabelingContext)
 
 /-- Whether a `.declassify` of `targetId` by the subject `actorTid` is admitted:
 the checks `declassifyObjectFromCore` makes, in its order — the target is
-present, the base lattice denies the flow (`legacyLattice_canFlow_embed`: the
+present, the base lattice denies the flow (`securityLabelLattice_canFlow_embed`: the
 embedded legacy relation is `securityFlowsTo`), the declassification policy
 permits it, and the trail has room. -/
 @[inline] def declassifyAdmitted (ctx : LabelingContext) (st : SystemState)
@@ -251,7 +251,7 @@ noncomputable def declassifyTargetSpec (ctx : LabelingContext) (executingCore : 
   match cap.target with
   | .object targetId =>
       fun st =>
-        declassifyObjectFromCore (liftLegacyContext ctx) ctx.declassificationPolicy
+        declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
           executingCore targetId st
   | _ => fun _ => .error (.invalidCapability 0)
 
@@ -284,16 +284,16 @@ theorem auditedArmSpec_declassify_admitted (ctx : LabelingContext)
       .ok ((), { st with
         declassificationAudit := st.declassificationAudit.append
           (declassifyStoreEvent executingCore
-            { subject := actorTid, domain := embedLegacyLabel (ctx.threadLabelOf actorTid) }
-            (embedLegacyLabel (ctx.threadLabelOf actorTid))
-            (embedLegacyLabel (ctx.objectLabelOf targetId)) targetId st) }) := by
+            { subject := actorTid, domain := embedSecurityLabel (ctx.threadLabelOf actorTid) }
+            (embedSecurityLabel (ctx.threadLabelOf actorTid))
+            (embedSecurityLabel (ctx.objectLabelOf targetId)) targetId st) }) := by
   simp only [declassifyAdmitted, AuditRing.hasRoom_eq, Bool.and_eq_true, Bool.not_eq_eq_eq_not,
     Bool.not_true, decide_eq_true_eq] at hA
   obtain ⟨⟨⟨hPresent, hFlow⟩, hDecl⟩, hRoom⟩ := hA
   obtain ⟨ty, hTy⟩ := Option.isSome_iff_exists.mp hPresent
   simp only [declassifyTargetSpec, hT,
     declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-    declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+    declassificationDecision, liftLabelingContext, securityLabelLattice_canFlow_embed,
       LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
     Bool.false_eq_true, ↓reduceIte, recordDeclassificationChecked, hRoom,
     declassificationActorOf]
@@ -333,7 +333,7 @@ theorem auditedArmSpec_declassify_refused (ctx : LabelingContext)
     by_cases hFlow : securityFlowsTo (ctx.threadLabelOf actorTid) (ctx.objectLabelOf targetId) = true
     · simp only [declassifyTargetSpec, hT,
         declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-        declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+        declassificationDecision, liftLabelingContext, securityLabelLattice_canFlow_embed,
       hFlow,
         Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     · simp only [Bool.not_eq_true] at hFlow
@@ -343,14 +343,14 @@ theorem auditedArmSpec_declassify_refused (ctx : LabelingContext)
           intro h; simp [hFlow, hDecl, h, AuditRing.hasRoom_eq] at hA
         simp only [declassifyTargetSpec,
           hT, declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+          declassificationDecision, liftLabelingContext, securityLabelLattice_canFlow_embed,
       LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
           Option.isNone_some, Bool.false_eq_true, ↓reduceIte, recordDeclassificationChecked, hRoom,
           Bool.not_true]
       · simp only [Bool.not_eq_true] at hDecl
         simp only [declassifyTargetSpec,
           hT, declassifyObjectFromCore, hCur, hTy, authorizeDeclassificationOnCore,
-          declassificationDecision, liftLegacyContext, legacyLattice_canFlow_embed,
+          declassificationDecision, liftLabelingContext, securityLabelLattice_canFlow_embed,
       LabelingContext.declassificationPolicy_embed, hFlow, hDecl,
           Option.isNone_some, Bool.false_eq_true, ↓reduceIte, 
           Bool.not_false]
@@ -381,8 +381,8 @@ before any write (`declassifyRefusal`), or the general one
       if declassifyAdmitted ctx st actorTid targetId then
         withTaintWordsAt st actorTid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
           .ok ((), declassifyPerform executingCore actorTid
-            (embedLegacyLabel (ctx.threadLabelOf actorTid))
-            (embedLegacyLabel (ctx.objectLabelOf targetId)) targetId
+            (embedSecurityLabel (ctx.threadLabelOf actorTid))
+            (embedSecurityLabel (ctx.objectLabelOf targetId)) targetId
             (!declassifyTargetHoldsContent st targetId) st.declassificationAudit.epochWord
             st.declassificationAudit.lengthWord a0 a1 a2 a3 a4 a5 a6 a7 ac as st)
       else .error (declassifyRefusal ctx st actorTid targetId, st)
@@ -418,14 +418,14 @@ theorem declassifyTargetArmR_eq (ctx : LabelingContext) (executingCore : Concurr
     | _ => rfl
 
 /-- A capability the declassifications' type gate admits is the audit trail's. -/
-theorem auditTrail_of_declassifyAccepted {sid : SyscallId} {st : SystemState} {cap : Capability}
+theorem auditTrail_of_declassifyAccepted {sid : OperationId} {st : SystemState} {cap : Capability}
     (hSid : sid = .declassify ∨ sid = .declassifySignal)
-    (h : syscallTargetAccepted sid st cap = true) : ∃ code, cap.target = .auditTrail code := by
+    (h : operationTargetAccepted sid st cap = true) : ∃ code, cap.target = .auditTrail code := by
   cases hT : cap.target with
   | auditTrail code => exact ⟨code, rfl⟩
   | _ =>
     rcases hSid with rfl | rfl <;>
-      simp [syscallTargetAccepted, syscallObjectKind?, hT] at h
+      simp [operationTargetAccepted, operationObjectKind?, hT] at h
 
 /-- **`.declassify` behind its operand check**: the idle-object check, the
 audit-trail type and the trail's right of the classic lookup, then the object
@@ -440,11 +440,11 @@ it releases into, extra capability 0, resolved allocation-free
     | none => .error (.invalidCapability 0, st)
     | some cap =>
       if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-      else if !syscallTargetAccepted .declassify st cap then .error (.invalidCapability 0, st)
-      else if cap.admitsRight (syscallRequiredRight .declassify) then
+      else if !operationTargetAccepted .declassify st cap then .error (.invalidCapability 0, st)
+      else if cap.admitsRight (operationRequiredRight .declassify) then
         resolveDeclassifyTargetK tid xc st (fun e => .error (e, st))
           (fun tcap _ => declassifyTargetArmR ctx executingCore tcap st)
-      else .error (syscallMissingRightError .declassify, st)
+      else .error (operationMissingRightError .declassify, st)
 
 /-- A declassification's plan operand, once its invoked capability resolves,
 is extra capability 0's capability. -/
@@ -467,7 +467,7 @@ theorem declassifyPlanOperand?_of_resolved (st : SystemState) (tid : SeLe4n.Thre
 step, on every capability the operand resolves to. -/
 theorem declassifyOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .declassify)
+    (hSid : decoded.operation = .declassify)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
@@ -477,13 +477,13 @@ theorem declassifyOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
     declassifyOperandArmR ctx tid executingCore decoded.msgInfo.extraCaps
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
   rw [show st.declassificationAuditEpoch = st.declassificationAudit.epochWord.toNat from rfl,
     show st.declassificationAudit.length = st.declassificationAudit.lengthWord.toNat from rfl]
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, hSid,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     declassifyTaintStep_eq st tid decoded hSid,
     declassifyPlanOperand?_of_resolved st tid decoded.capAddr decoded.msgInfo.extraCaps tcb ref hTcb hRef]
   generalize SystemState.lookupSlotCap st ref = operand
@@ -492,13 +492,13 @@ theorem declassifyOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
   · simp only [declassifyOperandArmR]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    by_cases hType : syscallTargetAccepted .declassify st cap = false
+    by_cases hType : operationTargetAccepted .declassify st cap = false
     · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-    replace hType : syscallTargetAccepted .declassify st cap = true := by simpa using hType
-    by_cases hRight : cap.admitsRight (syscallRequiredRight .declassify) = true
+    replace hType : operationTargetAccepted .declassify st cap = true := by simpa using hType
+    by_cases hRight : cap.admitsRight (operationRequiredRight .declassify) = true
     · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
       have hSpec := dispatchWithCapChecked_eq_auditedArmSpec ctx decoded regs tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } cap
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } cap
         (by rw [hSid]; rfl) hRegs hLen rfl
       rw [hSid] at hSpec
       rw [hSpec]
@@ -518,27 +518,27 @@ theorem declassifyOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
 
 /-! ## Walking the ring's live window -/
 
-/-- `auditEntryVisibleTo` at the embedded legacy context (`liftLegacyContext`),
-read without building it (`auditEntryVisibleLegacy_eq`). -/
-@[inline] def auditEntryVisibleLegacy (ctx : LabelingContext) (reader : SecurityDomain)
+/-- `auditEntryVisibleTo` at the embedded legacy context (`liftLabelingContext`),
+read without building it (`auditEntryVisibleLabeled_eq`). -/
+@[inline] def auditEntryVisibleLabeled (ctx : LabelingContext) (reader : SecurityDomain)
     (e : DeclassificationEvent) : Bool :=
-  DomainFlowPolicy.legacyLattice.canFlow e.srcDomain reader &&
-    DomainFlowPolicy.legacyLattice.canFlow e.dstDomain reader &&
-    DomainFlowPolicy.legacyLattice.canFlow e.actor.domain reader &&
-    DomainFlowPolicy.legacyLattice.canFlow (embedLegacyLabel (ctx.objectLabelOf e.targetObject))
+  DomainFlowPolicy.securityLabelLattice.canFlow e.srcDomain reader &&
+    DomainFlowPolicy.securityLabelLattice.canFlow e.dstDomain reader &&
+    DomainFlowPolicy.securityLabelLattice.canFlow e.actor.domain reader &&
+    DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel (ctx.objectLabelOf e.targetObject))
       reader
 
-theorem auditEntryVisibleLegacy_eq (ctx : LabelingContext) (reader : SecurityDomain) :
-    auditEntryVisibleLegacy ctx reader = auditEntryVisibleTo (liftLegacyContext ctx) reader := rfl
+theorem auditEntryVisibleLabeled_eq (ctx : LabelingContext) (reader : SecurityDomain) :
+    auditEntryVisibleLabeled ctx reader = auditEntryVisibleTo (liftLabelingContext ctx) reader := rfl
 
-@[simp] theorem liftLegacyContext_policy (ctx : LabelingContext) :
-    (liftLegacyContext ctx).policy = .legacyLattice := rfl
+@[simp] theorem liftLabelingContext_policy (ctx : LabelingContext) :
+    (liftLabelingContext ctx).policy = .securityLabelLattice := rfl
 
-@[simp] theorem liftLegacyContext_threadDomainOf (ctx : LabelingContext) (t : SeLe4n.ThreadId) :
-    (liftLegacyContext ctx).threadDomainOf t = embedLegacyLabel (ctx.threadLabelOf t) := rfl
+@[simp] theorem liftLabelingContext_threadDomainOf (ctx : LabelingContext) (t : SeLe4n.ThreadId) :
+    (liftLabelingContext ctx).threadDomainOf t = embedSecurityLabel (ctx.threadLabelOf t) := rfl
 
-@[simp] theorem liftLegacyContext_objectDomainOf (ctx : LabelingContext) (o : SeLe4n.ObjId) :
-    (liftLegacyContext ctx).objectDomainOf o = embedLegacyLabel (ctx.objectLabelOf o) := rfl
+@[simp] theorem liftLabelingContext_objectDomainOf (ctx : LabelingContext) (o : SeLe4n.ObjId) :
+    (liftLabelingContext ctx).objectDomainOf o = embedSecurityLabel (ctx.objectLabelOf o) := rfl
 
 /-- The trail is the ring's window from position `0`. -/
 theorem AuditRing.toList_eq_window (r : AuditRing) : r.toList = r.window 0 r.length := by
@@ -549,7 +549,7 @@ walked in place (`auditWindowAllVisible_eq`). -/
 def auditWindowAllVisible (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
     (i n : UInt64) : Bool :=
   if h : n = 0 then true
-  else auditEntryVisibleLegacy ctx reader (r.entryAt i) &&
+  else auditEntryVisibleLabeled ctx reader (r.entryAt i) &&
     auditWindowAllVisible ctx reader r (i + 1) (n - 1)
   termination_by n.toNat
   decreasing_by
@@ -559,7 +559,7 @@ def auditWindowAllVisible (ctx : LabelingContext) (reader : SecurityDomain) (r :
 theorem auditWindowAllVisible_eq (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) (i n : UInt64) (hB : i.toNat + n.toNat < 2 ^ 64) :
       auditWindowAllVisible ctx reader r i n =
-        (r.window i.toNat n.toNat).all (auditEntryVisibleLegacy ctx reader) := by
+        (r.window i.toNat n.toNat).all (auditEntryVisibleLabeled ctx reader) := by
   unfold auditWindowAllVisible
   by_cases h : n = 0
   · rw [dite_eq_left h, AuditRing.window_words_zero r h]
@@ -575,7 +575,7 @@ theorem auditWindowAllVisible_eq (ctx : LabelingContext) (reader : SecurityDomai
 theorem auditWindowAllVisible_trail (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) :
     auditWindowAllVisible ctx reader r 0 r.lengthWord =
-      r.toList.all (auditEntryVisibleLegacy ctx reader) := by
+      r.toList.all (auditEntryVisibleLabeled ctx reader) := by
   rw [auditWindowAllVisible_eq _ _ _ _ _ (by simpa using r.lengthWord.toNat_lt),
     AuditRing.toList_eq_window]
   rfl
@@ -586,12 +586,12 @@ noncomputable def auditWindowVisibleCount (ctx : LabelingContext) (reader : Secu
     Nat → Nat → Nat → Nat
   | _, 0, acc => acc
   | i, n + 1, acc => auditWindowVisibleCount ctx reader r (i + 1) n
-      (if auditEntryVisibleLegacy ctx reader (r.entry i) then acc + 1 else acc)
+      (if auditEntryVisibleLabeled ctx reader (r.entry i) then acc + 1 else acc)
 
 theorem auditWindowVisibleCount_eq (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) : ∀ (n i acc : Nat),
       auditWindowVisibleCount ctx reader r i n acc =
-        acc + ((r.window i n).filter (auditEntryVisibleLegacy ctx reader)).length
+        acc + ((r.window i n).filter (auditEntryVisibleLabeled ctx reader)).length
   | 0, _, acc => by simp [auditWindowVisibleCount]
   | n + 1, i, acc => by
       rw [AuditRing.window_succ, List.filter_cons]
@@ -606,13 +606,13 @@ noncomputable def auditWindowFindVisible (ctx : LabelingContext) (reader : Secur
     Nat → Nat → Nat → Nat
   | _, 0, _ => 0
   | i, n + 1, k =>
-    if auditEntryVisibleLegacy ctx reader (r.entry i) then
+    if auditEntryVisibleLabeled ctx reader (r.entry i) then
       (if k = 0 then i + 1 else auditWindowFindVisible ctx reader r (i + 1) n (k - 1))
     else auditWindowFindVisible ctx reader r (i + 1) n k
 
 theorem auditWindowFindVisible_eq (ctx : LabelingContext) (reader : SecurityDomain)
     (r : AuditRing) : ∀ (n i k : Nat),
-      ((r.window i n).filter (auditEntryVisibleLegacy ctx reader))[k]? =
+      ((r.window i n).filter (auditEntryVisibleLabeled ctx reader))[k]? =
         match auditWindowFindVisible ctx reader r i n k with
         | 0 => none
         | j + 1 => some (r.entry j)
@@ -651,35 +651,35 @@ theorem auditedDecoded_msgReg (regs : SeLe4n.RegisterFile) (i : Nat) (hi : i < 4
 building its `some`: whether the clearance dominates every legacy subject
 label (`validatedAuditMonitorClearance_eq_some`). -/
 @[inline] def auditClearanceDominates (m : SecurityDomain) : Bool :=
-  DomainFlowPolicy.legacyLattice.canFlow ⟨0⟩ m && DomainFlowPolicy.legacyLattice.canFlow ⟨1⟩ m &&
-    DomainFlowPolicy.legacyLattice.canFlow ⟨2⟩ m && DomainFlowPolicy.legacyLattice.canFlow ⟨3⟩ m
+  DomainFlowPolicy.securityLabelLattice.canFlow ⟨0⟩ m && DomainFlowPolicy.securityLabelLattice.canFlow ⟨1⟩ m &&
+    DomainFlowPolicy.securityLabelLattice.canFlow ⟨2⟩ m && DomainFlowPolicy.securityLabelLattice.canFlow ⟨3⟩ m
 
 theorem validatedAuditMonitorClearance_eq_some (ctx : LabelingContext) (m : SecurityDomain)
     (hM : ctx.auditMonitorClearance = some m) (hD : auditClearanceDominates m = true) :
     validatedAuditMonitorClearance ctx = some m := by
   simp only [auditClearanceDominates, Bool.and_eq_true] at hD
   obtain ⟨⟨⟨h0, h1⟩, h2⟩, h3⟩ := hD
-  simp only [validatedAuditMonitorClearance, hM, legacySubjectLabels, List.all_cons, List.all_nil,
-    embedLegacyLabel, h0, h1, h2, h3, Bool.and_true, ↓reduceIte]
+  simp only [validatedAuditMonitorClearance, hM, allSecurityLabels, List.all_cons, List.all_nil,
+    embedSecurityLabel, h0, h1, h2, h3, Bool.and_true, ↓reduceIte]
 
 /-- Whether an audit call through `cap` is refused `.truncatedMessage`: the
 target is the trail and the capability carries the call's right, the checks
 its arm makes first, and the frame's message is shorter than the call's
 arguments (`truncationMinimum`), read off the message-info word
 (`routedLength`). -/
-@[inline] def auditTruncated (sid : SyscallId) (regs : SeLe4n.RegisterFile) (cap : Capability) :
+@[inline] def auditTruncated (sid : OperationId) (regs : SeLe4n.RegisterFile) (cap : Capability) :
     Bool :=
   match cap.target with
   | .auditTrail _ =>
-    cap.admitsRight (syscallRequiredRight sid) &&
+    cap.admitsRight (operationRequiredRight sid) &&
       decide (routedLength regs < Architecture.SyscallArgDecode.truncationMinimum sid)
   | _ => false
 
 /-- A call `auditTruncated` does not refuse, on the trail with its right, is
 long enough. -/
-theorem auditTruncated_false_le {sid : SyscallId} {regs : SeLe4n.RegisterFile} {cap : Capability}
+theorem auditTruncated_false_le {sid : OperationId} {regs : SeLe4n.RegisterFile} {cap : Capability}
     {code : UInt64} (hTr : auditTruncated sid regs cap = false) (hT : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight (syscallRequiredRight sid) = true) :
+    (hRight : cap.admitsRight (operationRequiredRight sid) = true) :
     Architecture.SyscallArgDecode.truncationMinimum sid ≤ routedLength regs := by
   unfold auditTruncated at hTr
   rw [hT] at hTr
@@ -688,7 +688,7 @@ theorem auditTruncated_false_le {sid : SyscallId} {regs : SeLe4n.RegisterFile} {
 
 /-- **A truncated audit call is the specification's refusal**: its target and
 right checked, its decode refuses `.truncatedMessage` before any argument. -/
-theorem auditedArmSpec_audit_truncated (ctx : LabelingContext) (sid : SyscallId)
+theorem auditedArmSpec_audit_truncated (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState)
     (hSid : sid = .auditRead ∨ sid = .auditDrain) (hTr : auditTruncated sid regs cap = true) :
@@ -714,9 +714,9 @@ entry of the trail (`auditDrainViewComplete`, walked in place). -/
     (executingCore : Concurrency.CoreId) (cap : Capability) : Bool :=
   match cap.target, ctx.auditMonitorClearance, st.scheduler.currentOnCore executingCore with
   | .auditTrail _, some m, some reader =>
-      cap.admitsRight (syscallRequiredRight .auditDrain) && auditClearanceDominates m &&
-        DomainFlowPolicy.legacyLattice.canFlow m (embedLegacyLabel (ctx.threadLabelOf reader)) &&
-        auditWindowAllVisible ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+      cap.admitsRight (operationRequiredRight .auditDrain) && auditClearanceDominates m &&
+        DomainFlowPolicy.securityLabelLattice.canFlow m (embedSecurityLabel (ctx.threadLabelOf reader)) &&
+        auditWindowAllVisible ctx (embedSecurityLabel (ctx.threadLabelOf reader))
           st.declassificationAudit 0 st.declassificationAudit.lengthWord
   | _, _, _ => false
 
@@ -775,8 +775,8 @@ theorem validatedAuditMonitorClearance_eq (ctx : LabelingContext) (m : SecurityD
   · rw [validatedAuditMonitorClearance_eq_some ctx m hM hD, ite_eq_left hD]
   · rw [ite_eq_right hD]
     simp only [auditClearanceDominates, Bool.and_eq_true, not_and] at hD
-    simp only [validatedAuditMonitorClearance, hM, legacySubjectLabels, List.all_cons, List.all_nil,
-      embedLegacyLabel, Bool.and_true, Bool.and_eq_true]
+    simp only [validatedAuditMonitorClearance, hM, allSecurityLabels, List.all_cons, List.all_nil,
+      embedSecurityLabel, Bool.and_true, Bool.and_eq_true]
     split
     · next hAll =>
       exact absurd hAll.2.2.2 (hD ⟨⟨hAll.1, hAll.2.1⟩, hAll.2.2.1⟩)
@@ -805,13 +805,13 @@ theorem auditedArmSpec_auditDrain_admitted (ctx : LabelingContext) (capAddr : Se
     have hL := Nat.not_lt.mpr (auditTruncated_false_le hTr hT hRight)
     have hV := validatedAuditMonitorClearance_eq_some ctx m hM hDom
     rw [auditWindowAllVisible_trail, List.all_eq_true] at hAll
-    have hComplete : auditLogVisibleTo (liftLegacyContext ctx)
-        (embedLegacyLabel (ctx.threadLabelOf reader)) st.declassificationAuditLog =
+    have hComplete : auditLogVisibleTo (liftLabelingContext ctx)
+        (embedSecurityLabel (ctx.threadLabelOf reader)) st.declassificationAuditLog =
           st.declassificationAuditLog := by
       unfold auditLogVisibleTo
       rw [List.filter_eq_self]
       intro a ha
-      rw [← auditEntryVisibleLegacy_eq]
+      rw [← auditEntryVisibleLabeled_eq]
       exact hAll a ha
     simp only [auditedArmSpec, auditedDecoded, hT,
       extractAuditAuthority, auditedGate, hRight, ↓reduceIte,
@@ -819,8 +819,8 @@ theorem auditedArmSpec_auditDrain_admitted (ctx : LabelingContext) (capAddr : Se
       Architecture.SyscallArgDecode.requireMessageLength, hL,
       auditedDecoded_msgReg regs 0 (by decide), bind, Except.bind, pure,
       Except.pure, hV, auditDrainVisiblePrefix, auditMonitorGate, auditReaderDomain, hCur,
-      Option.map_some, auditMonitorAuthorized, auditDrainViewComplete, liftLegacyContext_policy,
-      liftLegacyContext_threadDomainOf, hComplete, hMon, decide_true, Bool.and_true]
+      Option.map_some, auditMonitorAuthorized, auditDrainViewComplete, liftLabelingContext_policy,
+      liftLabelingContext_threadDomainOf, hComplete, hMon, decide_true, Bool.and_true]
     change _ = if st.declassificationAudit.drainAdmitted
         (min (SeLe4n.RegValue.val ⟨auditedArgWord regs 0⟩) st.declassificationAudit.length) then
           _ else _
@@ -843,10 +843,10 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
     (hA : auditDrainAdmitted ctx st executingCore cap = false) :
     auditedArmSpec ctx .auditDrain capAddr regs tid executingCore 0 cap st =
       .error .illegalAuthority := by
-  by_cases hRight : cap.admitsRight (syscallRequiredRight .auditDrain) = true
+  by_cases hRight : cap.admitsRight (operationRequiredRight .auditDrain) = true
   · have hL := Nat.not_lt.mpr (auditTruncated_false_le hTr hT hRight)
-    have hNot : (auditMonitorGate (liftLegacyContext ctx) (validatedAuditMonitorClearance ctx) st
-        executingCore && auditDrainViewComplete (liftLegacyContext ctx) st executingCore) = false := by
+    have hNot : (auditMonitorGate (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx) st
+        executingCore && auditDrainViewComplete (liftLabelingContext ctx) st executingCore) = false := by
       unfold auditDrainAdmitted at hA
       rw [hT] at hA
       cases hM : ctx.auditMonitorClearance with
@@ -862,7 +862,7 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
           simp only [hRight, Bool.true_and, Bool.and_eq_false_iff] at hA
           by_cases hDom : auditClearanceDominates m = true
           · simp only [hDom, ↓reduceIte, auditMonitorGate, auditReaderDomain, hCur, Option.map_some,
-              auditMonitorAuthorized, liftLegacyContext_policy, liftLegacyContext_threadDomainOf,
+              auditMonitorAuthorized, liftLabelingContext_policy, liftLabelingContext_threadDomainOf,
               auditDrainViewComplete, Bool.and_eq_false_iff]
             rcases hA with (hD | hF) | hV
             · simp [hDom] at hD
@@ -872,10 +872,10 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
               simp only [decide_eq_false_iff_not]
               intro hEq
               have hAll : st.declassificationAuditLog.all
-                  (auditEntryVisibleLegacy ctx (embedLegacyLabel (ctx.threadLabelOf reader))) = true := by
+                  (auditEntryVisibleLabeled ctx (embedSecurityLabel (ctx.threadLabelOf reader))) = true := by
                 rw [List.all_eq_true]
                 intro a ha
-                rw [auditEntryVisibleLegacy_eq]
+                rw [auditEntryVisibleLabeled_eq]
                 rw [← hEq] at ha
                 unfold auditLogVisibleTo at ha
                 exact (List.mem_filter.mp ha).2
@@ -894,7 +894,7 @@ theorem auditedArmSpec_auditDrain_refused (ctx : LabelingContext) (capAddr : SeL
 /-- An audit call's general form: the specification's arm, whose taint step is
 the identity (`auditTaintStep_eq`), every refusal carrying the state it was
 handed.  Inlined, so a caller naming the syscall runs that call's arm alone. -/
-noncomputable def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs : SeLe4n.RegisterFile)
+noncomputable def auditGeneralR (ctx : LabelingContext) (sid : OperationId) (regs : SeLe4n.RegisterFile)
     (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
@@ -905,7 +905,7 @@ noncomputable def auditGeneralR (ctx : LabelingContext) (sid : SyscallId) (regs 
 /-- An audit call on a capability that does not target the audit trail is
 refused `.invalidCapability` before anything else is read
 (`extractAuditAuthority`, the target checked first). -/
-theorem auditedArmSpec_audit_not_trail (ctx : LabelingContext) (sid : SyscallId)
+theorem auditedArmSpec_audit_not_trail (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (cap : Capability) (st : SystemState)
     (hSid : sid = .auditRead ∨ sid = .auditDrain)
@@ -945,26 +945,26 @@ that resolves (`auditTaintStep_eq`): the arm checks the type and the right in
 the gate's order. -/
 theorem auditOperand_spec (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .auditRead ∨ decoded.syscallId = .auditDrain)
+    (hSid : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
     (st : SystemState) (tcb : TCB) (ref : CSpaceAddr)
     (hRef : lookupSlot tcb decoded.capAddr st = .ok ref) :
     RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st =
       match SystemState.lookupSlotCap st ref with
       | none => .error (.invalidCapability 0, st)
       | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else auditGeneralR ctx decoded.syscallId regs decoded.capAddr tid executingCore cap st := by
-  have hR : routedAudited decoded.syscallId = true := by
+        else auditGeneralR ctx decoded.operation regs decoded.capAddr tid executingCore cap st := by
+  have hR : routedAudited decoded.operation = true := by
     rcases hSid with h | h <;> rw [h] <;> rfl
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded)
       (by rcases hSid with h | h <;> rw [h] <;> decide), RefusalCarrying.ofKernel,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, auditTaintStep_eq st tid decoded hSid]
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, auditTaintStep_eq st tid decoded hSid]
   rcases SystemState.lookupSlotCap st ref with _ | cap
   · rfl
   · simp only
@@ -976,28 +976,28 @@ theorem auditOperand_spec (ctx : LabelingContext) (decoded : SyscallDecodeResult
       -- The gate's type and right restate the arm's own target-first checks.
       by_cases hT : ∃ code, cap.target = .auditTrail code
       · obtain ⟨code, hTc⟩ := hT
-        have hAcc : syscallTargetAccepted decoded.syscallId st cap = true := by
-          rcases hSid with h | h <;> simp [syscallTargetAccepted, h, hTc]
-        by_cases hRt : cap.admitsRight (syscallRequiredRight decoded.syscallId) = true
+        have hAcc : operationTargetAccepted decoded.operation st cap = true := by
+          rcases hSid with h | h <;> simp [operationTargetAccepted, h, hTc]
+        by_cases hRt : cap.admitsRight (operationRequiredRight decoded.operation) = true
         · simp only [hAcc, hRt, Bool.not_true, Bool.false_eq_true, ↓reduceIte]
-          rcases auditedArmSpec ctx decoded.syscallId decoded.capAddr regs tid executingCore 0 cap
+          rcases auditedArmSpec ctx decoded.operation decoded.capAddr regs tid executingCore 0 cap
             st with _ | ⟨⟨⟩, post⟩ <;> rfl
         · have hNo := dispatchWithCapChecked_audit_insufficient_right_denied ctx
-            (auditedDecoded decoded.syscallId decoded.capAddr regs) tid executingCore
-            (auditedGate tid decoded.capAddr decoded.syscallId) cap st hSid hTc
+            (auditedDecoded decoded.operation decoded.capAddr regs) tid executingCore
+            (auditedGate tid decoded.capAddr decoded.operation) cap st hSid hTc
             (by simpa [auditedGate] using hRt)
-          have hNo' : auditedArmSpec ctx decoded.syscallId decoded.capAddr regs tid executingCore 0
+          have hNo' : auditedArmSpec ctx decoded.operation decoded.capAddr regs tid executingCore 0
               cap st = .error .illegalAuthority :=
             (congrFun (dispatchWithCapChecked_eq_auditedArmSpec ctx
-              (auditedDecoded decoded.syscallId decoded.capAddr regs) regs tid executingCore
-              (auditedGate tid decoded.capAddr decoded.syscallId) cap hR (fun _ _ => rfl) rfl
+              (auditedDecoded decoded.operation decoded.capAddr regs) regs tid executingCore
+              (auditedGate tid decoded.capAddr decoded.operation) cap hR (fun _ _ => rfl) rfl
               rfl) st).symm.trans hNo
           simp only [hAcc, hRt, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hNo']
-          rcases hSid with h | h <;> simp [h, syscallMissingRightError]
-      · have hNA : syscallTargetAccepted decoded.syscallId st cap = false := by
+          rcases hSid with h | h <;> simp [h, operationMissingRightError]
+      · have hNA : operationTargetAccepted decoded.operation st cap = false := by
           rcases hSid with h | h <;> cases hTc : cap.target <;>
-            simp_all [syscallTargetAccepted, syscallObjectKind?]
-        rw [auditedArmSpec_audit_not_trail ctx decoded.syscallId decoded.capAddr regs tid
+            simp_all [operationTargetAccepted, operationObjectKind?]
+        rw [auditedArmSpec_audit_not_trail ctx decoded.operation decoded.capAddr regs tid
           executingCore cap st hSid (fun code h => hT ⟨code, h⟩)]
         simp [hNA]
 
@@ -1005,7 +1005,7 @@ theorem auditOperand_spec (ctx : LabelingContext) (decoded : SyscallDecodeResult
 step, on every capability the operand resolves to. -/
 theorem auditDrainOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .auditDrain)
+    (hSid : decoded.operation = .auditDrain)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
@@ -1014,7 +1014,7 @@ theorem auditDrainOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecod
     auditDrainOperandArmR ctx regs decoded.capAddr tid executingCore
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
   rw [auditOperand_spec ctx decoded regs tid executingCore (.inr hSid) hRegs hLen st tcb ref hRef,
@@ -1422,7 +1422,7 @@ noncomputable def refusalTagsSlotCode (rl : RefusalLedger) (slot : Nat) : Nat :=
   if h : slot < refusalRingSize then
     let s := rl.slots.get ⟨slot, h⟩
     if s.occupied then
-      s.originatingCore.val + refusalTagSlots * (s.syscall.toNat +
+      s.originatingCore.val + refusalTagSlots * (s.operation.toNat +
         refusalTagSlots * KernelError.discriminantOfCode s.reasonCode) + 1
     else 0
   else 0
@@ -1524,32 +1524,32 @@ noncomputable def auditReadFastCode (ctx : LabelingContext) (reader : SecurityDo
 /-- The visible view's entries, found in place. -/
 theorem auditLogVisibleTo_getElem? (ctx : LabelingContext) (reader : SecurityDomain)
     (st : SystemState) (k : Nat) :
-    (auditLogVisibleTo (liftLegacyContext ctx) reader st.declassificationAuditLog)[k]? =
+    (auditLogVisibleTo (liftLabelingContext ctx) reader st.declassificationAuditLog)[k]? =
       match auditWindowFindVisible ctx reader st.declassificationAudit 0
           st.declassificationAudit.length k with
       | 0 => none
       | j + 1 => some (st.declassificationAudit.entry j) := by
   unfold auditLogVisibleTo
-  rw [← auditEntryVisibleLegacy_eq, show st.declassificationAuditLog =
+  rw [← auditEntryVisibleLabeled_eq, show st.declassificationAuditLog =
     st.declassificationAudit.toList from rfl, AuditRing.toList_eq_window, auditWindowFindVisible_eq]
 
 /-- The visible view's length, counted in place. -/
 theorem auditLogVisibleTo_length (ctx : LabelingContext) (reader : SecurityDomain)
     (st : SystemState) :
-    (auditLogVisibleTo (liftLegacyContext ctx) reader st.declassificationAuditLog).length =
+    (auditLogVisibleTo (liftLabelingContext ctx) reader st.declassificationAuditLog).length =
       auditWindowVisibleCount ctx reader st.declassificationAudit 0
         st.declassificationAudit.length 0 := by
   unfold auditLogVisibleTo
-  rw [← auditEntryVisibleLegacy_eq, show st.declassificationAuditLog =
+  rw [← auditEntryVisibleLabeled_eq, show st.declassificationAuditLog =
     st.declassificationAudit.toList from rfl, AuditRing.toList_eq_window,
     auditWindowVisibleCount_eq, Nat.zero_add]
 
 /-- A field-count code is the specification's chunk count, for a monitor. -/
 theorem auditFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index w : Nat) (f : AuditReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : auditFieldCountCode ctx reader st.declassificationAudit index f = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.fieldChunkCount index f) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.fieldChunkCount index f) =
       .ok w := by
   unfold auditFieldCountCode at h
   simp only [auditExportedChunkCount_eq index] at h
@@ -1566,9 +1566,9 @@ theorem auditFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDom
 /-- A field-chunk code is the specification's chunk, for a monitor. -/
 theorem auditFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index chunk w : Nat) (f : AuditReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : auditFieldWordCode ctx reader st.declassificationAudit index chunk f = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.field index f chunk) =
       .ok w := by
   unfold auditFieldWordCode at h
   simp only [auditExportedChunkCount_eq index, auditExportedChunk_eq index] at h
@@ -1590,7 +1590,7 @@ theorem auditFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDoma
 theorem auditBasisCountCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index w : Nat)
     (h : auditBasisCountCode ctx reader st.declassificationAudit index = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.basisByteCount index) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.basisByteCount index) =
       .ok w := by
   unfold auditBasisCountCode at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?]
@@ -1608,7 +1608,7 @@ theorem auditBasisCountCode_spec (ctx : LabelingContext) (m reader : SecurityDom
 theorem auditBasisWordCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index chunk w : Nat)
     (h : auditBasisWordCode ctx reader st.declassificationAudit index chunk = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.basisChunk index chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.basisChunk index chunk) =
       .ok w := by
   unfold auditBasisWordCode at h
   simp only [auditReadWord, auditLogVisibleTo_getElem?]
@@ -1669,10 +1669,10 @@ theorem refusalScalarSlotCode_some {rl : RefusalLedger} {slot w : Nat}
 /-- A refusal-ledger opcode's code is the specification's word, for a monitor. -/
 theorem refusalFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot w : Nat) (f : RefusalReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalScalarSlotCode st.declassificationRefusals slot
       (fun x => refusalFieldCountCode x f) = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalSlotFieldChunkCount slot f) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalSlotFieldChunkCount slot f) =
       .ok w := by
   obtain ⟨hs, r, hr, hf⟩ := refusalScalarSlotCode_some (fun _ => rfl) h
   simp only [auditReadWord, hIs, ↓reduceIte, hs, dite_true, RefusalLedger.slotView_eq, hr, auditFieldChunkCount?_eq_code]
@@ -1685,10 +1685,10 @@ theorem refusalFieldCountCode_spec (ctx : LabelingContext) (m reader : SecurityD
 
 theorem refusalFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot chunk w : Nat) (f : RefusalReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalScalarSlotCode st.declassificationRefusals slot
       (fun x => refusalFieldWordCode x f chunk) = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalSlotField slot f chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalSlotField slot f chunk) =
       .ok w := by
   obtain ⟨hs, r, hr, hf⟩ := refusalScalarSlotCode_some (fun _ => rfl) h
   simp only [auditReadWord, hIs, ↓reduceIte, hs, dite_true, RefusalLedger.slotView_eq, hr, auditFieldChunkCount?_eq_code]
@@ -1704,9 +1704,9 @@ theorem refusalFieldWordCode_spec (ctx : LabelingContext) (m reader : SecurityDo
 
 theorem refusalReceiverCountCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot w : Nat)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalSlotCode st.declassificationRefusals slot refusalReceiverCountCode = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalReceiverChunkCount slot) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalReceiverChunkCount slot) =
       .ok w := by
   obtain ⟨hs, r, hr, hf⟩ := refusalSlotCode_some h
   simp only [auditReadWord, hIs, ↓reduceIte, hs, dite_true, RefusalLedger.slotView_eq, hr, auditFieldChunkCount?_eq_code]
@@ -1725,10 +1725,10 @@ theorem refusalReceiverCountCode_spec (ctx : LabelingContext) (m reader : Securi
 
 theorem refusalReceiverWordCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot chunk w : Nat)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalSlotCode st.declassificationRefusals slot
       (fun x => refusalReceiverWordCode x chunk) = w + 1) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalReceiverChunk slot chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalReceiverChunk slot chunk) =
       .ok w := by
   obtain ⟨hs, r, hr, hf⟩ := refusalSlotCode_some h
   simp only [auditReadWord, hIs, ↓reduceIte, hs, dite_true, RefusalLedger.slotView_eq, hr, auditFieldChunkCount?_eq_code]
@@ -1766,12 +1766,12 @@ theorem auditChainCode_some {ctx : LabelingContext} {reader : SecurityDomain} {s
 dominates. -/
 theorem auditReadFastCode_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (opcode index chunk w : Nat)
-    (hMon : DomainFlowPolicy.legacyLattice.canFlow m reader = true)
+    (hMon : DomainFlowPolicy.securityLabelLattice.canFlow m reader = true)
     (h : auditReadFastCode ctx reader st opcode index chunk = w + 1) :
     (match decodeAuditReadOp opcode index chunk with
      | none => (.error .invalidSyscallArgument : Except KernelError Nat)
-     | some op => auditReadWord (liftLegacyContext ctx) (some m) reader st op) = .ok w := by
-  have hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true := hMon
+     | some op => auditReadWord (liftLabelingContext ctx) (some m) reader st op) = .ok w := by
+  have hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true := hMon
   unfold auditReadFastCode at h
   dsimp only at h
   match opcode, h with
@@ -1956,9 +1956,9 @@ theorem auditReadFastRefusal_of_ge {ctx : LabelingContext} {reader : SecurityDom
 /-- A refused field-count code is the specification's refusal, for a monitor. -/
 theorem auditFieldCountCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index : Nat) (f : AuditReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : auditFieldCountCode ctx reader st.declassificationAudit index f = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.fieldChunkCount index f) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.fieldChunkCount index f) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index
         fun _ => .auditFieldTooLarge) := by
   unfold auditFieldCountCode at h
@@ -1979,9 +1979,9 @@ theorem auditFieldCountCode_refused (ctx : LabelingContext) (m reader : Security
 /-- A refused field-chunk code is the specification's refusal, for a monitor. -/
 theorem auditFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index chunk : Nat) (f : AuditReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : auditFieldWordCode ctx reader st.declassificationAudit index chunk f = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.field index f chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.field index f chunk) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index fun j =>
         auditChunkRefusal
           (auditExportedChunkCount (st.declassificationAudit.entry j) f)) := by
@@ -2007,7 +2007,7 @@ theorem auditFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityD
 theorem auditBasisCountCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index : Nat)
     (h : auditBasisCountCode ctx reader st.declassificationAudit index = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.basisByteCount index) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.basisByteCount index) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index
         fun _ => .auditFieldTooLarge) := by
   unfold auditBasisCountCode at h
@@ -2028,7 +2028,7 @@ theorem auditBasisCountCode_refused (ctx : LabelingContext) (m reader : Security
 theorem auditBasisWordCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (index chunk : Nat)
     (h : auditBasisWordCode ctx reader st.declassificationAudit index chunk = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.basisChunk index chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.basisChunk index chunk) =
       .error (auditEntryRefusal ctx reader st.declassificationAudit index fun j =>
         if (st.declassificationAudit.entry j).authorizationBasis.render.utf8ByteSize ≤
             maxAuditDesignationBytes then .invalidArgument auditReadChunkWord
@@ -2101,13 +2101,13 @@ theorem refusalScalarSlotCode_eq_slotCode {rl : RefusalLedger} {slot : Nat}
 `invalidArgument` of the index word. -/
 theorem refusalSlotRead_absent (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot : Nat)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (hNone : ∀ hs : slot < refusalRingSize, st.declassificationRefusals.recent.get ⟨slot, hs⟩ = none)
     (op : AuditReadOp)
     (hOp : op = .refusalSlotTags slot ∨ (∃ f, op = .refusalSlotFieldChunkCount slot f) ∨
       (∃ f chunk, op = .refusalSlotField slot f chunk) ∨ op = .refusalReceiverChunkCount slot ∨
       (∃ chunk, op = .refusalReceiverChunk slot chunk)) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st op =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st op =
       .error (.invalidArgument auditReadIndexWord) := by
   by_cases hs : slot < refusalRingSize
   · rcases hOp with rfl | ⟨f, rfl⟩ | ⟨f, chunk, rfl⟩ | rfl | ⟨chunk, rfl⟩ <;>
@@ -2119,10 +2119,10 @@ theorem refusalSlotRead_absent (ctx : LabelingContext) (m reader : SecurityDomai
 /-- A refused ledger field-count code is the specification's refusal. -/
 theorem refusalFieldCountCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot : Nat) (f : RefusalReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalScalarSlotCode st.declassificationRefusals slot
       (fun x => refusalFieldCountCode x f) = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalSlotFieldChunkCount slot f) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalSlotFieldChunkCount slot f) =
       .error (refusalSlotRefusal st.declassificationRefusals slot fun _ => .auditFieldTooLarge) := by
   rw [refusalScalarSlotCode_eq_slotCode (fun _ => rfl)] at h
   rcases refusalSlot_codeRefusal st.declassificationRefusals slot
@@ -2143,10 +2143,10 @@ theorem refusalFieldCountCode_refused (ctx : LabelingContext) (m reader : Securi
 /-- A refused ledger field-chunk code is the specification's refusal. -/
 theorem refusalFieldWordCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot chunk : Nat) (f : RefusalReadField)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalScalarSlotCode st.declassificationRefusals slot
       (fun x => refusalFieldWordCode x f chunk) = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalSlotField slot f chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalSlotField slot f chunk) =
       .error (refusalSlotRefusal st.declassificationRefusals slot fun x =>
         auditChunkRefusal (refusalFieldCount x f)) := by
   rw [refusalScalarSlotCode_eq_slotCode (fun _ => rfl)] at h
@@ -2170,9 +2170,9 @@ theorem refusalFieldWordCode_refused (ctx : LabelingContext) (m reader : Securit
 /-- A refused receiver chunk-count code is the specification's refusal. -/
 theorem refusalReceiverCountCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot : Nat)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalSlotCode st.declassificationRefusals slot refusalReceiverCountCode = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalReceiverChunkCount slot) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalReceiverChunkCount slot) =
       .error (refusalSlotRefusal st.declassificationRefusals slot fun _ => .auditFieldTooLarge) := by
   rcases refusalSlot_codeRefusal st.declassificationRefusals slot
       refusalReceiverCountCode (fun _ => .auditFieldTooLarge) with
@@ -2195,10 +2195,10 @@ theorem refusalReceiverCountCode_refused (ctx : LabelingContext) (m reader : Sec
 /-- A refused receiver chunk code is the specification's refusal. -/
 theorem refusalReceiverWordCode_refused (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (slot chunk : Nat)
-    (hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true)
+    (hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true)
     (h : refusalSlotCode st.declassificationRefusals slot
       (fun x => refusalReceiverWordCode x chunk) = 0) :
-    auditReadWord (liftLegacyContext ctx) (some m) reader st (.refusalReceiverChunk slot chunk) =
+    auditReadWord (liftLabelingContext ctx) (some m) reader st (.refusalReceiverChunk slot chunk) =
       .error (refusalSlotRefusal st.declassificationRefusals slot fun x =>
         match x.refusedReceiver with
         | none => .invalidArgument auditReadChunkWord
@@ -2232,13 +2232,13 @@ clearance dominates: a read whose code is `0` is refused with
 `auditReadFastRefusal`. -/
 theorem auditReadFastRefusal_spec (ctx : LabelingContext) (m reader : SecurityDomain)
     (st : SystemState) (opcode index chunk : Nat)
-    (hMon : DomainFlowPolicy.legacyLattice.canFlow m reader = true)
+    (hMon : DomainFlowPolicy.securityLabelLattice.canFlow m reader = true)
     (h : auditReadFastCode ctx reader st opcode index chunk = 0) :
     (match decodeAuditReadOp opcode index chunk with
      | none => (.error .invalidSyscallArgument : Except KernelError Nat)
-     | some op => auditReadWord (liftLegacyContext ctx) (some m) reader st op) =
+     | some op => auditReadWord (liftLabelingContext ctx) (some m) reader st op) =
       .error (auditReadFastRefusal ctx reader st opcode index chunk) := by
-  have hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m) reader = true := hMon
+  have hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m) reader = true := hMon
   unfold auditReadFastCode at h
   dsimp only at h
   match opcode, h with
@@ -2326,7 +2326,7 @@ position `j` (`auditWindowFindWord_toNat`). -/
 def auditWindowFindWord (ctx : LabelingContext) (reader : SecurityDomain) (r : AuditRing)
     (i n k : UInt64) : UInt64 :=
   if h : n = 0 then 0
-  else if auditEntryVisibleLegacy ctx reader (r.entryAt i) then
+  else if auditEntryVisibleLabeled ctx reader (r.entryAt i) then
     (if k = 0 then i + 1 else auditWindowFindWord ctx reader r (i + 1) (n - 1) (k - 1))
   else auditWindowFindWord ctx reader r (i + 1) (n - 1) k
   termination_by n.toNat
@@ -2387,7 +2387,7 @@ def auditWindowCountWord (ctx : LabelingContext) (reader : SecurityDomain) (r : 
     (i n acc : UInt64) : UInt64 :=
   if h : n = 0 then acc
   else auditWindowCountWord ctx reader r (i + 1) (n - 1)
-    (if auditEntryVisibleLegacy ctx reader (r.entryAt i) then acc + 1 else acc)
+    (if auditEntryVisibleLabeled ctx reader (r.entryAt i) then acc + 1 else acc)
   termination_by n.toNat
   decreasing_by
     have := wordCount_pred h
@@ -2421,7 +2421,7 @@ theorem auditWindowVisibleCount_le (ctx : LabelingContext) (reader : SecurityDom
     (r : AuditRing) (n i acc : Nat) :
     auditWindowVisibleCount ctx reader r i n acc ≤ acc + n := by
   rw [auditWindowVisibleCount_eq]
-  have := List.length_filter_le (auditEntryVisibleLegacy ctx reader) (r.window i n)
+  have := List.length_filter_le (auditEntryVisibleLabeled ctx reader) (r.window i n)
   simp only [AuditRing.window, List.length_map, List.length_range] at this
   simp only [AuditRing.window]
   omega
@@ -2729,13 +2729,13 @@ theorem refusalFieldChunkWord_toNat (s : RefusalSlot) (f : RefusalReadField) (ch
 set_option compiler.extract_closed false in
 /-- A refusal slot's three tags, packed in words, as a code. -/
 @[inline] def refusalTagsWordCode (s : RefusalSlot) : UInt64 :=
-  UInt64.ofNat s.originatingCore.val + 65536 * (UInt64.ofNat s.syscall.toNat +
+  UInt64.ofNat s.originatingCore.val + 65536 * (UInt64.ofNat s.operation.toNat +
     65536 * UInt64.ofNat (KernelError.discriminantOfCode s.reasonCode)) + 1
 
 theorem refusalTagsWordCode_toNat (s : RefusalSlot) :
     (refusalTagsWordCode s).toNat = refusalTagsWord (s.toRefusalWith none) + 1 := by
   have hC := refusalTagSlots_bounds_core s.originatingCore
-  have hS := refusalTagSlots_bounds_syscall s.syscall
+  have hS := refusalTagSlots_bounds_syscall s.operation
   have hD : KernelError.discriminantOfCode s.reasonCode < 63 := by
     rw [← KernelError.toDiscriminant_ofPayloadWords s.reasonCode 0 0 0 0 0]
     exact KernelError.toDiscriminant_lt _
@@ -3146,7 +3146,7 @@ each a closed constant; equal to the specification's arm
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (cap : Capability) :
     RefusalCarrying Unit :=
   fun st =>
-    if cap.admitsRight (syscallRequiredRight .auditRead) then
+    if cap.admitsRight (operationRequiredRight .auditRead) then
       if auditedArgWord regs 0 < 30 then
         match ctx.auditMonitorClearance with
         | none => .error (.illegalAuthority, st)
@@ -3155,8 +3155,8 @@ each a closed constant; equal to the specification's arm
             match st.scheduler.currentOnCore executingCore with
             | none => .error (.illegalState, st)
             | some reader =>
-              if DomainFlowPolicy.legacyLattice.canFlow m
-                  (embedLegacyLabel (ctx.threadLabelOf reader)) then
+              if DomainFlowPolicy.securityLabelLattice.canFlow m
+                  (embedSecurityLabel (ctx.threadLabelOf reader)) then
                 let opcode := (auditedArgWord regs 0).toUInt32.toNat
                 if opcode = 12 then
                   if st.declassificationRefusals.version < 576460752303423488 then
@@ -3164,10 +3164,10 @@ each a closed constant; equal to the specification's arm
                       (refusalStatusWordAt st.declassificationRefusals) st)
                   else .error (.auditFieldTooLarge, st)
                 else
-                  let code := auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+                  let code := auditReadWordCode ctx (embedSecurityLabel (ctx.threadLabelOf reader))
                     st opcode (auditedArgWord regs 1) (auditedArgWord regs 2)
                   if code = 0 then
-                    .error (auditReadWordRefusal ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+                    .error (auditReadWordRefusal ctx (embedSecurityLabel (ctx.threadLabelOf reader))
                       st opcode (auditedArgWord regs 1) (auditedArgWord regs 2), st)
                   else .ok ((), auditReadPerform tid (code - 1) st)
               else .error (.illegalAuthority, st)
@@ -3184,7 +3184,7 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     auditReadTrailR ctx regs tid executingCore cap st =
       auditGeneralR ctx .auditRead regs capAddr tid executingCore cap st := by
   unfold auditReadTrailR auditGeneralR
-  cases hRight : cap.admitsRight (syscallRequiredRight .auditRead) with
+  cases hRight : cap.admitsRight (operationRequiredRight .auditRead) with
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte, auditedArmSpec, hT, extractAuditAuthority,
       auditedGate, hRight]
@@ -3213,16 +3213,16 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     cases hCur : st.scheduler.currentOnCore executingCore with
     | none => simp only [Option.map_none]
     | some reader =>
-    simp only [Option.map_some, liftLegacyContext_threadDomainOf]
-    cases hMon : DomainFlowPolicy.legacyLattice.canFlow m
-        (embedLegacyLabel (ctx.threadLabelOf reader)) with
+    simp only [Option.map_some, liftLabelingContext_threadDomainOf]
+    cases hMon : DomainFlowPolicy.securityLabelLattice.canFlow m
+        (embedSecurityLabel (ctx.threadLabelOf reader)) with
     | false =>
-      have hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m)
-          (embedLegacyLabel (ctx.threadLabelOf reader)) = false := hMon
+      have hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m)
+          (embedSecurityLabel (ctx.threadLabelOf reader)) = false := hMon
       simp only [hIs, Bool.false_eq_true, ↓reduceIte]
     | true =>
-    have hIs : auditMonitorAuthorized (liftLegacyContext ctx) (some m)
-        (embedLegacyLabel (ctx.threadLabelOf reader)) = true := hMon
+    have hIs : auditMonitorAuthorized (liftLabelingContext ctx) (some m)
+        (embedSecurityLabel (ctx.threadLabelOf reader)) = true := hMon
     have hOpN : (auditedArgWord regs 0).toUInt32.toNat = (auditedArgWord regs 0).toNat := by
       rw [UInt64.toNat_toUInt32]
       exact Nat.mod_eq_of_lt (Nat.lt_trans hN (by decide))
@@ -3243,31 +3243,31 @@ theorem auditReadTrailR_eq (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     simp only [hTwelve, ↓reduceIte]
     by_cases hZ : (auditedArgWord regs 0).toNat = 0
     · have hS := hSpec _ (by rw [hZ]; rfl)
-      have hW := auditStatusWordCode_toNat ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+      have hW := auditStatusWordCode_toNat ctx (embedSecurityLabel (ctx.threadLabelOf reader))
         st.declassificationAudit
       rw [hS]
       simp only [hZ]
       show (if auditStatusWordCode ctx _ st.declassificationAudit = 0 then _ else _) = _
       by_cases hFit : auditStatusWord (auditWindowVisibleCount ctx
-          (embedLegacyLabel (ctx.threadLabelOf reader)) st.declassificationAudit 0
+          (embedSecurityLabel (ctx.threadLabelOf reader)) st.declassificationAudit 0
           st.declassificationAudit.length 0) st.declassificationAudit.epoch < 2 ^ 64
       · rw [ite_eq_left hFit] at hW
-        have hNe : ¬ auditStatusWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader))
+        have hNe : ¬ auditStatusWordCode ctx (embedSecurityLabel (ctx.threadLabelOf reader))
             st.declassificationAudit = 0 := fun h => by rw [h] at hW; cases hW
         rw [ite_eq_right hNe, ite_eq_left hFit]
         have hP := wordCount_pred hNe
         rw [hW] at hP
         rw [← UInt64.ofNat_toNat (x := auditReadWordCode _ _ _ _ _ _ - 1)]
-        rw [show (auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st 0
+        rw [show (auditReadWordCode ctx (embedSecurityLabel (ctx.threadLabelOf reader)) st 0
           (auditedArgWord regs 1) (auditedArgWord regs 2) - 1).toNat = _ from Nat.succ.inj hP]
         rfl
       · rw [ite_eq_right hFit] at hW
         rw [ite_eq_left (UInt64.toNat_inj.mp hW), ite_eq_right hFit]
         rfl
-    have hC := auditReadWordCode_eq ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
+    have hC := auditReadWordCode_eq ctx (embedSecurityLabel (ctx.threadLabelOf reader)) st
       (auditedArgWord regs 0).toNat hZ hTwelve (auditedArgWord regs 1) (auditedArgWord regs 2)
     rw [auditReadWordRefusal_eq _ _ _ _ hZ]
-    generalize auditReadWordCode ctx (embedLegacyLabel (ctx.threadLabelOf reader)) st
+    generalize auditReadWordCode ctx (embedSecurityLabel (ctx.threadLabelOf reader)) st
       (auditedArgWord regs 0).toNat (auditedArgWord regs 1) (auditedArgWord regs 2) = code at hC ⊢
     by_cases h0 : code = 0
     · have hR := hRef (by rw [← hC, h0]; rfl)
@@ -3306,7 +3306,7 @@ refused `invalidCapability` (`auditReadOperandArmR_eq`). -/
 step, on every capability the operand resolves to. -/
 theorem auditReadOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .auditRead)
+    (hSid : decoded.operation = .auditRead)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
@@ -3315,7 +3315,7 @@ theorem auditReadOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecode
     auditReadOperandArmR ctx regs decoded.capAddr tid executingCore
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
   rw [auditOperand_spec ctx decoded regs tid executingCore (.inl hSid) hRegs hLen st tcb ref hRef,
@@ -3349,7 +3349,7 @@ noncomputable def declassifySignalTargetSpec (ctx : LabelingContext)
   match cap.target with
   | .object notifId =>
     fun st =>
-        match notificationSignalDeclassifiedCrossCoreDispatch (liftLegacyContext ctx)
+        match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
                 ctx.declassificationPolicy notifId cap.signalBadge executingCore st with
         | (st', .ok _) =>
             .ok ((), st')
@@ -3603,12 +3603,12 @@ theorem auditedArmSpec_declassifySignal_planRefused (ctx : LabelingContext)
   simp only [declassifySignalTargetSpec, hT,
     notificationSignalDeclassifiedCrossCoreDispatch,
     notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
-    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
-    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed]
+    liftLabelingContext_threadDomainOf, liftLabelingContext_objectDomainOf, declassifiedSignalPlan,
+    declassifiedSignalHopAuthorization, liftLabelingContext_policy, securityLabelLattice_canFlow_embed]
   have hR' := hR
   simp only [declassifySignalHopRefused, Bool.and_eq_true, Bool.not_eq_true'] at hR'
-  simp only [hR'.1, hR'.2, ↓reduceIte, declassificationDecision, liftLegacyContext_policy,
-    legacyLattice_canFlow_embed,
+  simp only [hR'.1, hR'.2, ↓reduceIte, declassificationDecision, liftLabelingContext_policy,
+    securityLabelLattice_canFlow_embed,
       LabelingContext.declassificationPolicy_embed, Bool.false_eq_true]
 
 /-- `.declassifySignal`'s general form: the specification's arm, then its fused
@@ -3661,13 +3661,13 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
             !st.declassificationAudit.hasRoom then
           .error .auditLogCapacityExceeded
         else .ok ((), donateToSignalled st (declassifySignalRecord executingCore signaler
-          (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
+          (embedSecurityLabel (ctx.threadLabelOf signaler)) (embedSecurityLabel (ctx.objectLabelOf nid))
           nid (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) st1) nid) := by
   simp only [declassifySignalTargetSpec, hT,
     notificationSignalDeclassifiedCrossCoreDispatch,
     notificationSignalDeclassifiedOnCore, hCur, hN, declassificationActorOf,
-    liftLegacyContext_threadDomainOf, liftLegacyContext_objectDomainOf, declassifiedSignalPlan,
-    declassifiedSignalHopAuthorization, liftLegacyContext_policy, legacyLattice_canFlow_embed]
+    liftLabelingContext_threadDomainOf, liftLabelingContext_objectDomainOf, declassifiedSignalPlan,
+    declassifiedSignalHopAuthorization, liftLabelingContext_policy, securityLabelLattice_canFlow_embed]
   have hLen := congrArg List.length (notificationSignalBoundOnCore_declassificationAuditLog_eq nid
     cap.signalBadge executingCore st)
   simp only [SystemState.declassificationAuditLog, AuditRing.length_toList] at hLen
@@ -3678,7 +3678,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
     · have hDecl : ctx.declassifiesLabels (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid) = true := by
         simpa [declassifySignalHopRefused, hFlow] using hR
       simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-        liftLegacyContext_policy, legacyLattice_canFlow_embed,
+        liftLabelingContext_policy, securityLabelLattice_canFlow_embed,
         LabelingContext.declassificationPolicy_embed, hDecl]
   · rw [hS] at hLen
     simp only at hLen
@@ -3691,7 +3691,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
       · have hRoom1 : st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
           rw [hLen]; exact hRoom
         simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-          liftLegacyContext_policy, legacyLattice_canFlow_embed,
+          liftLabelingContext_policy, securityLabelLattice_canFlow_embed,
           LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
           recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
           hRoom1, hRoom, AuditRing.hasRoom_eq, declassifySignalRecord, Bool.not_false, withTaintWordsAt_eq,
@@ -3700,7 +3700,7 @@ theorem auditedArmSpec_declassifySignal_authorized (ctx : LabelingContext)
       · have hRoom1 : ¬ st1.declassificationAudit.length < maxDeclassificationAuditEntries := by
           rw [hLen]; exact hRoom
         simp only [hFlow, Bool.false_eq_true, ↓reduceIte, declassificationDecision,
-          liftLegacyContext_policy, legacyLattice_canFlow_embed,
+          liftLabelingContext_policy, securityLabelLattice_canFlow_embed,
           LabelingContext.declassificationPolicy_embed, hDecl, declassifiedHopRecords,
           recordDeclassifiedHops, recordDeclassifiedHopsFrom, recordDeclassificationChecked,
           hRoom1, hRoom, AuditRing.hasRoom_eq, Bool.not_false, decide_false, Bool.true_and, Bool.not_false]
@@ -3731,7 +3731,7 @@ theorem declassifySignalGeneralR_of_signal (ctx : LabelingContext) (tid : SeLe4n
           (st.taintWordsAt tid.toObjId) (st.taintWordsAt nid)
           st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
           (donateToSignalled st (declassifySignalRecord executingCore signaler
-            (embedLegacyLabel (ctx.threadLabelOf signaler)) (embedLegacyLabel (ctx.objectLabelOf nid))
+            (embedSecurityLabel (ctx.threadLabelOf signaler)) (embedSecurityLabel (ctx.objectLabelOf nid))
             nid (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid)) S) nid)) := by
   unfold declassifySignalGeneralR
   rw [auditedArmSpec_declassifySignal_authorized ctx executingCore cap st nid signaler ntfn
@@ -3791,8 +3791,8 @@ specification (`declassifySignalTargetArmR_eq`). -/
                 withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
                 withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
                 .ok ((), declassifySignalWokenPerform executingCore tid signaler
-                  (embedLegacyLabel (ctx.threadLabelOf signaler))
-                  (embedLegacyLabel (ctx.objectLabelOf nid)) nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
+                  (embedSecurityLabel (ctx.threadLabelOf signaler))
+                  (embedSecurityLabel (ctx.objectLabelOf nid)) nid ⟨k⟩ (ntfnSuccessorCode st ⟨k⟩)
                   cap.signalBadge
                   (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                   st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
@@ -3813,8 +3813,8 @@ specification (`declassifySignalTargetArmR_eq`). -/
                       withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
                       withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
                       .ok ((), declassifySignalBoundPerform executingCore tid signaler
-                        (embedLegacyLabel (ctx.threadLabelOf signaler))
-                        (embedLegacyLabel (ctx.objectLabelOf nid)) nid t epId
+                        (embedSecurityLabel (ctx.threadLabelOf signaler))
+                        (embedSecurityLabel (ctx.objectLabelOf nid)) nid t epId
                         (ep.headCodeOf true)
                         (WaitRing.removeHead st.objects (ep.headCodeOf true) t.word)
                         cap.signalBadge
@@ -3832,8 +3832,8 @@ specification (`declassifySignalTargetArmR_eq`). -/
                 withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
                 withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
                 .ok ((), declassifySignalStoredPerform executingCore tid signaler
-                  (embedLegacyLabel (ctx.threadLabelOf signaler))
-                  (embedLegacyLabel (ctx.objectLabelOf nid))
+                  (embedSecurityLabel (ctx.threadLabelOf signaler))
+                  (embedSecurityLabel (ctx.objectLabelOf nid))
                   nid cap.signalBadge
                   (!securityFlowsTo (ctx.threadLabelOf signaler) (ctx.objectLabelOf nid))
                   st.declassificationAudit.epochWord st.declassificationAudit.lengthWord
@@ -4024,11 +4024,11 @@ notification it signals, extra capability 0, resolved allocation-free
     | none => .error (.invalidCapability 0, st)
     | some cap =>
       if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-      else if !syscallTargetAccepted .declassifySignal st cap then .error (.invalidCapability 0, st)
-      else if cap.admitsRight (syscallRequiredRight .declassifySignal) then
+      else if !operationTargetAccepted .declassifySignal st cap then .error (.invalidCapability 0, st)
+      else if cap.admitsRight (operationRequiredRight .declassifySignal) then
         resolveDeclassifySignalTargetK tid xc st (fun e => .error (e, st))
           (fun ncap _ => declassifySignalTargetArmR ctx tid executingCore ncap st)
-      else .error (syscallMissingRightError .declassifySignal, st)
+      else .error (operationMissingRightError .declassifySignal, st)
 
 /-- What `resolveDeclassifySignalTarget` answers is extra capability 0's
 capability, as the taint planner reads it. -/
@@ -4054,7 +4054,7 @@ theorem resolveDeclassifySignalTarget_ok (tid : SeLe4n.ThreadId) (xc : Nat) (st 
 taint step, on every capability the operand resolves to. -/
 theorem declassifySignalOperandArmR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSid : decoded.syscallId = .declassifySignal)
+    (hSid : decoded.operation = .declassifySignal)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs)
@@ -4064,13 +4064,13 @@ theorem declassifySignalOperandArmR_eq (ctx : LabelingContext) (decoded : Syscal
     declassifySignalOperandArmR ctx tid executingCore decoded.msgInfo.extraCaps
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
         (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
         st.declassificationAudit.length st.declassificationTaint) st := by
   rw [show st.declassificationAuditEpoch = st.declassificationAudit.epochWord.toNat from rfl,
     show st.declassificationAudit.length = st.declassificationAudit.lengthWord.toNat from rfl]
   simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, hSid,
-    syscallInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
     declassifySignalTaintStep_eq st tid decoded hSid _ _ _ _ _ (decode_taintWordsAt st tid.toObjId)
       (decode_taintWordsAt st _),
     declassifyPlanOperand?_of_resolved st tid decoded.capAddr decoded.msgInfo.extraCaps tcb ref hTcb hRef]
@@ -4080,13 +4080,13 @@ theorem declassifySignalOperandArmR_eq (ctx : LabelingContext) (decoded : Syscal
   · simp only [declassifySignalOperandArmR]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    by_cases hType : syscallTargetAccepted .declassifySignal st cap = false
+    by_cases hType : operationTargetAccepted .declassifySignal st cap = false
     · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-    replace hType : syscallTargetAccepted .declassifySignal st cap = true := by simpa using hType
-    by_cases hRight : cap.admitsRight (syscallRequiredRight .declassifySignal) = true
+    replace hType : operationTargetAccepted .declassifySignal st cap = true := by simpa using hType
+    by_cases hRight : cap.admitsRight (operationRequiredRight .declassifySignal) = true
     · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
       have hSpec := dispatchWithCapChecked_eq_auditedArmSpec ctx decoded regs tid executingCore
-        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } cap
+        { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } cap
         (by rw [hSid]; rfl) hRegs hLen rfl
       rw [hSid] at hSpec
       rw [hSpec]
@@ -4107,7 +4107,7 @@ theorem declassifySignalOperandArmR_eq (ctx : LabelingContext) (decoded : Syscal
 /-! ## The routed dispatch -/
 
 /-- A routed declassification or audit call's arm behind the operand check. -/
-@[inline] def auditedOperandArmR (ctx : LabelingContext) (sid : SyscallId)
+@[inline] def auditedOperandArmR (ctx : LabelingContext) (sid : OperationId)
     (regs : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : Option Capability → RefusalCarrying Unit :=
   match sid with
@@ -4123,7 +4123,7 @@ operand address, syscall and arguments read from the caller's register file
 
 A specification: the compiled entry runs the arm out of line
 (`syscallEntryRoutedK`), so no code is generated for it. -/
-noncomputable def dispatchAuditedCheckedR (ctx : LabelingContext) (sid : SyscallId)
+noncomputable def dispatchAuditedCheckedR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc
@@ -4131,20 +4131,20 @@ noncomputable def dispatchAuditedCheckedR (ctx : LabelingContext) (sid : Syscall
 
 theorem dispatchAuditedCheckedR_eq (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (regs : SeLe4n.RegisterFile) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hRouted : routedAudited decoded.syscallId = true)
+    (hRouted : routedAudited decoded.operation = true)
     (hRegs : Architecture.SyscallArgDecode.MsgRegsAgreeBelow decoded.msgRegs
       (SeLe4n.arm64DefaultLayout.msgRegs.map (readReg regs)) 4)
     (hLen : decoded.msgInfo.length = routedLength regs) :
-    dispatchAuditedCheckedR ctx decoded.syscallId decoded.capAddr regs tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    dispatchAuditedCheckedR ctx decoded.operation decoded.capAddr regs tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
-  have hNotYield : decoded.syscallId ≠ .yield := by
+  have hNotYield : decoded.operation ≠ .yield := by
     intro h; rw [h] at hRouted; cases hRouted
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := fun h => by rw [h] at hRouted; cases hRouted)
   intro st tcb ref hTcb hRef
-  rcases hs : decoded.syscallId <;> rw [hs] at hRouted <;>
+  rcases hs : decoded.operation <;> rw [hs] at hRouted <;>
     simp only [routedAudited, Bool.false_eq_true] at hRouted <;>
-    simp only [auditedOperandArmR, syscallExtraCapCount, syscallReceivesOnCap, Bool.false_eq_true,
+    simp only [auditedOperandArmR, operationExtraCapCount, operationReceivesOnCap, Bool.false_eq_true,
       ↓reduceIte]
   all_goals first
     | (have h := declassifyOperandArmR_eq ctx decoded regs tid executingCore hs hRegs hLen st tcb

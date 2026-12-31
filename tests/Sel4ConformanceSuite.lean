@@ -64,18 +64,18 @@ def frameFor (sys : Syscall) : RegisterFile :=
       writeReg rf ⟨i⟩ (if i == 7 then sys.word else i.toUInt64 + ((5 : UInt64) <<< 12)))
     (default : RegisterFile)
 
-/-- **WS-SX SX44: the rights rows.**  Every syscall's row, `syscallRequiredRight`
+/-- **WS-SX SX44: the rights rows.**  Every syscall's row, `operationRequiredRight`
 asks the row's right, and a capability with no rights admits exactly the
 syscalls whose right is `none`. -/
 def runRightRows : IO Unit := do
-  expect "rights rows name every syscall in order" (sel4RightRows.map (·.op) == SyscallId.all)
+  expect "rights rows name every syscall in order" (sel4RightRows.map (·.op) == OperationId.all)
   let bare : Capability := (Capability.of (.object ⟨1⟩) (AccessRightSet.ofList []))
   for r in sel4RightRows do
-    expect s!"right of {reprStr r.op}" (SeLe4n.Kernel.syscallRequiredRight r.op == r.seLe4nRight)
+    expect s!"right of {reprStr r.op}" (SeLe4n.Kernel.operationRequiredRight r.op == r.seLe4nRight)
     expect s!"rightless capability on {reprStr r.op}"
-      (bare.admitsRight (SeLe4n.Kernel.syscallRequiredRight r.op) == (SeLe4n.Kernel.syscallRequiredRight r.op).isNone)
-  for op in [SyscallId.schedContextBind, .vspaceMap, .vspaceUnmap, .untypedRetype, .yield] do
-    expect s!"{reprStr op} asks no right" ((SeLe4n.Kernel.syscallRequiredRight op).isNone)
+      (bare.admitsRight (SeLe4n.Kernel.operationRequiredRight r.op) == (SeLe4n.Kernel.operationRequiredRight r.op).isNone)
+  for op in [OperationId.schedContextBind, .vspaceMap, .vspaceUnmap, .untypedRetype, .yield] do
+    expect s!"{reprStr op} asks no right" ((SeLe4n.Kernel.operationRequiredRight op).isNone)
 
 /-- Every syscall row agrees with the `Syscall` predicates, and the register
 decode reads the registers the row names from where seL4 reads them. -/
@@ -83,7 +83,7 @@ def runSyscallRows : IO Unit := do
   for r in sel4SyscallRows do
     expect s!"syscall {r.name} predicates" (syscallRowAgrees r)
     let rf := frameFor r.sys
-    match decodeSyscallArgs SyscallId.send.toNat arm64DefaultLayout rf with
+    match decodeSyscallArgs OperationId.send.toNat arm64DefaultLayout rf with
     | .error _ => expect s!"syscall {r.name} decodes" false
     | .ok (d : SyscallDecodeResult) =>
       expect s!"syscall {r.name} x0 is the capability" (d.capAddr == CPtr.ofWord (readRegWord rf ⟨0⟩))
@@ -113,7 +113,7 @@ def runErrors : IO Unit := do
 /-- A decoded message of the given words. -/
 private def decodedOf (regs : Array RegValue) : SyscallDecodeResult :=
   { capAddr := CPtr.ofNat 0, msgInfo := { length := regs.size, extraCaps := 0, label := 0 },
-    syscallId := .send, msgRegs := regs }
+    operation := .send, msgRegs := regs }
 
 /-- The full-width word the word-first decodes are tested at. -/
 private def wideWord : UInt64 := ((1 : UInt64) <<< 63) + 5

@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.DualQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 import SeLe4n.Kernel.Capability.Operations
 import SeLe4n.Kernel.Architecture.Fault
 

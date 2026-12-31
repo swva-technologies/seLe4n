@@ -14,8 +14,8 @@ boot-pinned re-bucket.  So the property to check is transitive — the
 operation an arm reaches, and everything *it* reaches, must not hardcode the
 boot core in a scheduler effect.
 
-This script checks that.  It starts from `syscallIdToEnforcementNamePerCore`
-(the total `SyscallId → String` map recording which operation each syscall
+This script checks that.  It starts from `operationEnforcementNamePerCore`
+(the total `OperationId → String` map recording which operation each syscall
 actually reaches under SMP), walks the call graph of Lean definitions to a
 bounded depth, and fails on any boot-pinned primitive reached along the way.
 Exceptions live in `scripts/per_core_routing_allowlist.json`, one entry per
@@ -812,21 +812,21 @@ def index_definitions() -> dict[str, str]:
 
 ARM = re.compile(r"^([ \t]*)\|\s*\.([A-Za-z][A-Za-z0-9]*)\s*=>", re.M)
 COL0 = re.compile(r"^[A-Za-z@/]")
-# The definitions whose `SyscallId` arms are live dispatch paths.  Anything else
-# matching on `SyscallId` in `API.lean` — the authority table, the lock-set
+# The definitions whose `OperationId` arms are live dispatch paths.  Anything else
+# matching on `OperationId` in `API.lean` — the authority table, the lock-set
 # table, delegation-theorem statements — is not a code path and must not be
 # walked (round 20).
 DISPATCH_DEFS = re.compile(r"^dispatch(WithCap|CapabilityOnly|Syscall)")
-GUARD = re.compile(r"^([ \t]*)(?:else )?if decoded\.syscallId = \.([A-Za-z][A-Za-z0-9]*) then\b(.*)$", re.M)
+GUARD = re.compile(r"^([ \t]*)(?:else )?if decoded\.operation = \.([A-Za-z][A-Za-z0-9]*) then\b(.*)$", re.M)
 
 
 def dispatch_arm_bodies(path: str) -> dict[str, list[str]]:
-    """Map a `SyscallId` constructor to the text of each dispatch arm matching it.
+    """Map a `OperationId` constructor to the text of each dispatch arm matching it.
 
     PR #861 review round 20: **one entry per arm, not one concatenated blob.**
     A syscall commonly has two production roots — the unchecked arm and the
     information-flow-checked one — and `.send` is the case in point
-    (`endpointSendDualWithCapsOnCore` vs `endpointSendCrossCoreDispatchChecked`).
+    (`endpointSendWithCapsOnCore` vs `endpointSendCrossCoreDispatchChecked`).
     Concatenating them let the checked arm satisfy root verification while the
     unchecked arm was never walked, so a boot-pinned regression confined to it
     would have left this gate green.
@@ -854,7 +854,7 @@ def dispatch_arm_bodies(path: str) -> dict[str, list[str]]:
     marks = [(text[:m.start()].count("\n"), len(m.group(1)), m.group(2))
              for m in ARM.finditer(text)]
     # Round 20: an arm counts only if it sits inside a *dispatch* definition.
-    # `API.lean` also matches on `SyscallId` for the authority table
+    # `API.lean` also matches on `OperationId` for the authority table
     # (`| .send => .write`) and inside delegation-theorem statements, and those
     # are not code paths.  Walking them produced spurious reach — a theorem
     # statement's `∀`-bound names resolve to unrelated definitions.
@@ -886,7 +886,7 @@ def dispatch_arm_bodies(path: str) -> dict[str, list[str]]:
                 break
         out.setdefault(sid, []).append("\n".join(lines[ln:end]))
     # A syscall that invokes no capability is dispatched by a guard ahead of
-    # the caller's CSpace lookup (`else if decoded.syscallId = .yield then
+    # the caller's CSpace lookup (`else if decoded.operation = .yield then
     # dispatchYield executingCore st`), not by a `| .ctor =>` arm.  The guard
     # is that syscall's live arm: its text is the rest of the guard line plus
     # every deeper-indented line under it.  Reading only the `| .ctor =>`
@@ -914,7 +914,7 @@ def parse_map(path: str, fn: str) -> dict[str, str]:
     block-comment sample below the real arm would otherwise *override* it,
     since the later regex match wins the dict write; round 44)."""
     text = read_code(path)
-    i = text.index(f"def {fn} : SyscallId → String")
+    i = text.index(f"def {fn} : OperationId → String")
     j = TOP.search(text, text.index("\n", i) + 1)
     seg = text[i: j.start() if j else len(text)]
     out = {}
@@ -924,15 +924,15 @@ def parse_map(path: str, fn: str) -> dict[str, str]:
 
 
 def parse_live_arm_syscalls(path: str) -> set[str]:
-    """The `SyscallId`s the cross-core NI inventory claims as live arms.
+    """The `OperationId`s the cross-core NI inventory claims as live arms.
 
-    Read from `crossCoreLiveArmSyscall`'s `=> some .<syscall>` arms — through
+    Read from `crossCoreLiveArmOperation`'s `=> some .<syscall>` arms — through
     the code view, because the pattern matches *anywhere* in the segment and a
     docstring citing an arm shape would otherwise register a phantom entry,
     suppressing the missing-inventory finding for that syscall (round 44).
     """
     text = read_code(path)
-    i = text.index("def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId")
+    i = text.index("def crossCoreLiveArmOperation : CrossCoreTransition → Option OperationId")
     j = TOP.search(text, text.index("\n", i) + 1)
     seg = text[i: j.start() if j else len(text)]
     return set(re.findall(r"=>\s*some\s+\.([A-Za-z][A-Za-z0-9]*)", seg))
@@ -968,8 +968,8 @@ def strip_arm_patterns(body: str) -> str:
     round-15 gate defects.
 
     Stripping only `|`-prefixed patterns is not enough, which the fix's own first
-    attempt proved: `decoded.syscallId = .schedContextUnbind` in the
-    `syscallDelegates` arm reintroduced the bare name with no `|` in sight.  The
+    attempt proved: `decoded.operation = .schedContextUnbind` in the
+    `operationDelegates` arm reintroduced the bare name with no `|` in sight.  The
     boundary that actually separates the two is the *leading dot*.
     """
     return LEADING_DOT_CTOR.sub(" ", body)
@@ -1042,9 +1042,9 @@ def main() -> int:
     # environment.  Resolution is a question about the data tables and the
     # dispatch source, which text answers correctly.
     bodies = index_definitions()
-    canonical = parse_map(CANON, "syscallIdToEnforcementName")
+    canonical = parse_map(CANON, "operationEnforcementName")
     percore = dict(canonical)
-    percore.update(parse_map(MAPFILE, "syscallIdToEnforcementNamePerCore"))
+    percore.update(parse_map(MAPFILE, "operationEnforcementNamePerCore"))
     # Enforcement-boundary labels and Lean definition names are two namespaces;
     # where they differ, an alias names the definition the arm reaches.  Missing
     # aliases are rejected below rather than skipped, and every resolution —
@@ -1068,7 +1068,7 @@ def main() -> int:
         # that map's strings are enforcement-boundary labels and several
         # (`setPriority`, `setMCPriority`) are not Lean definitions at all —
         # which is the fail-open `unresolved` below now rejects.
-        pre_smp = {"send": "endpointSendDualWithCaps",
+        pre_smp = {"send": "endpointSendWithCaps",
                    "call": "endpointCallWithCaps"}
         detected = {f[0] for f in scan(pre_smp, bodies, depth, {})}
         expected = set(pre_smp)
@@ -1144,7 +1144,7 @@ def main() -> int:
         # traps must really be present in the bytes on disk, so the witness
         # cannot drift vacuous by losing them.
         fixture = (
-            "def dispatchWithCapWitness (st : Nat) : SyscallId → Nat\n"
+            "def dispatchWithCapWitness (st : Nat) : OperationId → Nat\n"
             "  | .tcbResume =>\n"
             "    resumeThreadOnCore st  -- resumeThread\n"
             "  /- a retired sample:\n"
@@ -1153,16 +1153,16 @@ def main() -> int:
             "  -/\n"
             "  | .send => endpointSendWitnessRoot st\n"
             "def dispatchSyscallWitness (st : Nat) : Nat :=\n"
-            "    if decoded.syscallId = .yieldWitness then yieldWitnessRoot st\n"
+            "    if decoded.operation = .yieldWitness then yieldWitnessRoot st\n"
             "    else\n"
             "    match st with\n"
             "    | _ => otherRoot st\n"
-            "def syscallMapWitness : SyscallId → String\n"
+            "def syscallMapWitness : OperationId → String\n"
             "  | .send => \"realLabel\"\n"
             "/- an old sample:\n"
             "  | .send => \"phantomLabel\"\n"
             "-/\n"
-            "def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId\n"
+            "def crossCoreLiveArmOperation : CrossCoreTransition → Option OperationId\n"
             "  /- prose citing the arm shape `| .x => some .phantomSyscall` -/\n"
             "  | .realTransition => some .realSyscall\n"
             "def after := 1\n"
@@ -1257,7 +1257,7 @@ def main() -> int:
     unverified = []
     # Round 20: every arm is verified and walked, not just the one that happens
     # to name the mapped root.  `.send` has two production arms — the unchecked
-    # one calls `endpointSendDualWithCapsOnCore`, the checked one
+    # one calls `endpointSendWithCapsOnCore`, the checked one
     # `endpointSendCrossCoreDispatchChecked` — so requiring only that *some* arm
     # mentions the mapped operation let a boot-pinned regression hide in the
     # other.  `extra_roots` carries each arm's own callees into the scan below.
@@ -1345,7 +1345,7 @@ def main() -> int:
     # and 14 rerouted five arms and gave three of them inventory entries; the
     # miss was found by a reviewer, one arm at a time, because nothing checked
     # the pairing.  This does: an operation whose signature takes a `CoreId` is
-    # a per-core form, and its syscall must appear in `crossCoreLiveArmSyscall`.
+    # a per-core form, and its syscall must appear in `crossCoreLiveArmOperation`.
     inventory = parse_live_arm_syscalls(NIFILE)
     missing_entry = []
     for sid, root in sorted(percore.items()):
@@ -1359,7 +1359,7 @@ def main() -> int:
               "non-interference entry, so nothing bounds what it writes remotely:")
         for sid, root in missing_entry:
             print(f"  .{sid} -> `{root}` (takes a CoreId; absent from "
-                  f"crossCoreLiveArmSyscall)")
+                  f"crossCoreLiveArmOperation)")
         print("[per-core-routing] Add the entry with its write set and confinement")
         print("[per-core-routing] proof, or allowlist (syscall, \"cross-core-inventory\")")
         print("[per-core-routing] with the reason its per-core writes are unobservable.")

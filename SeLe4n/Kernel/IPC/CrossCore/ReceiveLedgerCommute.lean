@@ -380,12 +380,12 @@ theorem cleanupPreReceiveDonationMigrated_ledger (st : SystemState) (r) :
       rw [show replenishHomeOfSchedContext (recordPhysicalWrites s1 ws) =
         replenishHomeOfSchedContext s1 from rfl, migrateSchedContextReplenishment_ledger]; rfl
 /-- **The receive body commutes with a recording**: it records nothing itself. -/
-theorem endpointReceiveDualOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
+theorem endpointReceiveOnCore_ledger (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId) (rid : Option SeLe4n.ReplyId)
     (ec : CoreId) (st : SystemState) :
-    endpointReceiveDualOnCore e r rid ec (recordPhysicalWrites st ws) =
-      (recordPhysicalWrites (endpointReceiveDualOnCore e r rid ec st).1 ws,
-        (endpointReceiveDualOnCore e r rid ec st).2) := by
-  unfold endpointReceiveDualOnCore
+    endpointReceiveOnCore e r rid ec (recordPhysicalWrites st ws) =
+      (recordPhysicalWrites (endpointReceiveOnCore e r rid ec st).1 ws,
+        (endpointReceiveOnCore e r rid ec st).2) := by
+  unfold endpointReceiveOnCore
   rw [getEndpoint?_ledger]
   cases st.getEndpoint? e with
   | none => dsimp only; rw [getObject?_ledger]; split <;> rfl
@@ -687,15 +687,15 @@ theorem replyRecvPostReceiveDonation_ledger (tid nt : SeLe4n.ThreadId) (ret) (st
     · rw [descheduleAtPlacement_ledger]; rfl
 
 /-- **The receive commutes with a recording** where the dequeued sender asks to transfer nothing (`receiveCapRequest`), so the transfer records nothing. -/
-theorem endpointReceiveDualWithCapsOnCore_ledger_of_noCaps (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId)
+theorem endpointReceiveWithCapsOnCore_ledger_of_noCaps (e : SeLe4n.ObjId) (r : SeLe4n.ThreadId)
     (rid : Option SeLe4n.ReplyId) (ec : CoreId) (st : SystemState)
     (hNoCaps : receiveCapRequest st e = none) :
-    endpointReceiveDualWithCapsOnCore e r rid ec (recordPhysicalWrites st ws) =
-      (recordPhysicalWrites (endpointReceiveDualWithCapsOnCore e r rid ec st).1 ws,
-        (endpointReceiveDualWithCapsOnCore e r rid ec st).2) := by
-  unfold endpointReceiveDualWithCapsOnCore
-  rw [endpointReceiveDualOnCore_ledger, receiveCapRequest_ledger, receiveRendezvousSender?_ledger, hNoCaps]
-  rcases endpointReceiveDualOnCore e r rid ec st with ⟨s1, _ | ⟨sender, sgi⟩⟩
+    endpointReceiveWithCapsOnCore e r rid ec (recordPhysicalWrites st ws) =
+      (recordPhysicalWrites (endpointReceiveWithCapsOnCore e r rid ec st).1 ws,
+        (endpointReceiveWithCapsOnCore e r rid ec st).2) := by
+  unfold endpointReceiveWithCapsOnCore
+  rw [endpointReceiveOnCore_ledger, receiveCapRequest_ledger, receiveRendezvousSender?_ledger, hNoCaps]
+  rcases endpointReceiveOnCore e r rid ec st with ⟨s1, _ | ⟨sender, sgi⟩⟩
   · rfl
   · dsimp only
     split
@@ -709,14 +709,14 @@ theorem replyRecvReceiveTail_ledger (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
     (rid : SeLe4n.ReplyId) (ec : CoreId)
     (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (Z : SystemState)
     (hNoCaps : receiveCapRequest (receiveReturnSchedContext true Z tid) epId = none) :
-    (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
+    (match endpointReceiveWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true (recordPhysicalWrites Z ws) tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
           match replyRecvPostReceiveDonation tid nextThread ret? st2 with
           | .error e => .error e
           | .ok ((), st3) => .ok (summary, st3)) =
-    (match endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
+    (match endpointReceiveWithCapsOnCore epId tid (some rid) ec
         (receiveReturnSchedContext true Z tid) with
       | (_, .error e) => (Except.error e : Except KernelError (CapTransferSummary × SystemState))
       | (st2, .ok (nextThread, summary, _)) =>
@@ -725,8 +725,8 @@ theorem replyRecvReceiveTail_ledger (epId : SeLe4n.ObjId) (tid : SeLe4n.ThreadId
           | .ok ((), st3) => .ok (summary, st3)).map
       (fun p : CapTransferSummary × SystemState => (p.1, recordPhysicalWrites p.2 ws)) := by
   rw [receiveReturnSchedContext_ledger,
-    endpointReceiveDualWithCapsOnCore_ledger_of_noCaps ws _ _ _ _ _ hNoCaps]
-  rcases endpointReceiveDualWithCapsOnCore epId tid (some rid) ec
+    endpointReceiveWithCapsOnCore_ledger_of_noCaps ws _ _ _ _ _ hNoCaps]
+  rcases endpointReceiveWithCapsOnCore epId tid (some rid) ec
       (receiveReturnSchedContext true Z tid) with ⟨st2, _ | ⟨nt, summary, x⟩⟩
   · rfl
   · dsimp only

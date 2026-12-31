@@ -15,8 +15,8 @@ SeLe4n.Kernel.default_configTimeSlicePositive	a closed statement over concrete d
 SeLe4n.Kernel.default_notificationLinksAgree	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.default_replenishmentPipelineOrder	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.default_schedulerInvariantStructuralExtended_smp	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.embedLegacyLabel_kernelTrusted	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.embedLegacyLabel_public	a closed statement over concrete definitions: elaborating it is a build-time check
+SeLe4n.Kernel.embedSecurityLabel_kernelTrusted	a closed statement over concrete definitions: elaborating it is a build-time check
+SeLe4n.Kernel.embedSecurityLabel_public	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.enforcementBoundaryExtended_eq_canonical	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.enforcementBoundaryExtended_matches_canonical	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.enforcementBoundary_is_complete	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -80,7 +80,7 @@ SeLe4n.Kernel.schedulerInvariant_perCore_to_structuralExtended	named by the kept
 SeLe4n.Kernel.securityFlowsTo_prevents_label_escalation	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.staleEndpoint_shares_staleNotification	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.sumReplenishments_nil	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.syscallDelegates_irqControlGet	a closed statement over concrete definitions: elaborating it is a build-time check
+SeLe4n.Kernel.operationDelegates_irqControlGet	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.bootTableCapacity_eq_pow	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.default_objectCount_le_maxObjects	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.mkEmptyIntermediateState_valid	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -143,8 +143,8 @@ SeLe4n.Model.Capability.toNonNull?_null	a closed statement over concrete definit
 SeLe4n.Model.KernelError.ofDiscriminant?_retired_mappingConflict	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.KernelObjectType.variants_count_exactly_eleven	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.SchedulerState.default_replenishQueueOnCore	named by the kept SeLe4n.Kernel.default_replenishmentPipelineOrder
-SeLe4n.Model.SyscallId.all_length	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Model.SyscallId.ofNat?_retired	a closed statement over concrete definitions: elaborating it is a build-time check
+SeLe4n.Model.OperationId.all_length	a closed statement over concrete definitions: elaborating it is a build-time check
+SeLe4n.Model.OperationId.ofNat?_retired	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.SystemState.bootEmpty_eq	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Model.SystemState.default_yieldLinksAgree	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.Boot.bootFromPlatform_empty	a closed statement over concrete definitions: elaborating it is a build-time check

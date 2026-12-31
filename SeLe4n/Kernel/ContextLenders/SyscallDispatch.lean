@@ -93,7 +93,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (hDq : st.currentDequeuedUnique) (hW : endpointWaitersLabelsEqual ctx st)
     (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ k, dispatchCapabilityOnly decoded cap tid ec = some k →
-      dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
+      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap k st
         = .ok ((), st') → LendersStage ctx st st')
     (h : dispatchWithCapChecked ctx decoded tid ec gate cap st = .ok ((), st')) :
     LendersStage ctx st st' := by
@@ -108,7 +108,7 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
   | none =>
   rw [hC] at h
   dsimp only at h
-  cases hId : decoded.syscallId <;> rw [hId] at h <;> dsimp only at h
+  cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
   case auditRead =>
     repeat' split at h
@@ -318,19 +318,19 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     (P : ∀ tcb, st.getObject? tid.toObjId = some (.tcb tcb) → ∀ cap,
       LendersDispatchPremises ctx decoded tid ec
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId } cap st)
+          requiredRight := operationRequiredRight decoded.operation } cap st)
     (hCaller : CallerReady st tid) (hDq : st.currentDequeuedUnique)
     (hW : endpointWaitersLabelsEqual ctx st) (hA : notificationLabelsAgree ctx st)
     (hCapOnly : ∀ gate cap k st'', LendersDispatchPremises ctx decoded tid ec gate cap st →
       dispatchCapabilityOnly decoded cap tid ec = some k →
-      dispatchCapabilityOnlyChecked ctx decoded.syscallId decoded.msgInfo.extraCaps tid cap k st
+      dispatchCapabilityOnlyChecked ctx decoded.operation decoded.msgInfo.extraCaps tid cap k st
         = .ok ((), st'') → LendersStage ctx st st'')
     (h : dispatchSyscallChecked ctx decoded tid ec st = .ok ((), st')) :
     LendersStage ctx st st' := by
   unfold dispatchSyscallChecked at h
   split at h
   · cases h
-  by_cases hY : decoded.syscallId = .yield
+  by_cases hY : decoded.operation = .yield
   · simp only [hY, ↓reduceIte, dispatchYield] at h
     split at h
     · cases h

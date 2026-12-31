@@ -3,7 +3,7 @@
 //! `SeLe4n/Kernel/Hypervisor/Interface/Spec.lean`.
 //!
 //! Types only: the kernel dispatches none of these operations yet.  Every
-//! label is past the last one [`crate::SyscallId::label`] answers (66), every
+//! label is past the last one [`crate::OperationId::label`] answers (66), every
 //! object tag past the retype tags, every target tag past the kernel's
 //! capability target words, and `sele4n-abi`'s test
 //! `hypervisor_interface` holds this module and the Lean one to
@@ -747,12 +747,12 @@ impl HypervisorOp {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::syscall::SyscallId;
+    use crate::syscall::OperationId;
 
     #[test]
     fn labels_follow_every_kernel_label() {
-        for raw in 0..SyscallId::ENCODING_BOUND {
-            if let Some(sid) = SyscallId::from_u64(raw) {
+        for raw in 0..OperationId::ENCODING_BOUND {
+            if let Some(sid) = OperationId::from_u64(raw) {
                 if let Some(l) = sid.label() {
                     for op in HypervisorOp::ALL {
                         assert_ne!(l, op.label(), "{sid:?} takes {op:?}'s label");

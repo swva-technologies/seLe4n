@@ -19,27 +19,27 @@ import SeLe4n.Kernel.IPC.Invariant.CapTransferBundle
 
 Audit blocker 3: `SeLe4n/Kernel/IPC/CrossCore/EndpointSend.lean` contained **zero**
 occurrences of `preserves_ipcInvariantFull`, while its call-side sibling carried
-seven — and `endpointSendDualWithCapsOnCore` is what `API.dispatchWithCapChecked`'s
+seven — and `endpointSendWithCapsOnCore` is what `API.dispatchWithCapChecked`'s
 `.send` arm actually calls, since PR #861 round 12 re-routed `.send` at
 `v0.33.5`. SM8's registered debt (b) named the gap correctly; SM6.D's scope note
-did not, citing `endpointSendDualWithCaps_preserves_ipcInvariantFull_perCore` —
+did not, citing `endpointSendWithCaps_preserves_ipcInvariantFull_perCore` —
 a theorem about the *single-core, boot-pinned* function that stopped being the
 live arm at that re-route.
 
 This module closes it, along the shortest sound route rather than by
 transcribing the 2805-line call-side invariant module:
 
-* §1 — the **agreement dichotomy** `endpointSendDualOnCore_post_agrees`: either
+* §1 — the **agreement dichotomy** `endpointSendOnCore_post_agrees`: either
   the cross-core send failed (post-state = pre-state), or the single-core
-  `endpointSendDual` succeeds from the same pre-state and the two post-states
+  `endpointSend` succeeds from the same pre-state and the two post-states
   agree **off-scheduler**. The two transitions run the same pop / store or the
   same enqueue / store and differ only in the final scheduling step —
   `wakeThread` vs `ensureRunnable` (lookup-invisible on the just-stored `.ready`
   receiver) and `removeRunnableOnCore` vs `removeRunnable` (scheduler-only).
-  This is the `endpointReceiveDualOnCore_post_agrees` pattern the register's
+  This is the `endpointReceiveOnCore_post_agrees` pattern the register's
   remediation note pointed at.
 * §3 — the bundle itself, and §4 its per-core form, both composed from the
-  single-core `endpointSendDual_preserves_ipcInvariantFull` through
+  single-core `endpointSend_preserves_ipcInvariantFull` through
   `ipcInvariantFull_of_getElem_eq`.
 * §5 — the capability-carrying forms, composing §3/§4 with
   `ipcUnwrapCaps_preserves_ipcInvariantFull` (RR2.14's shared assembly).
@@ -57,7 +57,7 @@ open SeLe4n.Kernel.Concurrency
 open SeLe4n.Model.SystemState in
 /-- WS-RR RR2.14: agreement dichotomy for the cross-core send. Either the
 transition failed (the per-core form is fail-closed, so the post-state is the
-pre-state), or the single-core `endpointSendDual` succeeds from the same
+pre-state), or the single-core `endpointSend` succeeds from the same
 pre-state and the two post-states agree off-scheduler.
 
 The rendezvous leg diverges only in the receiver wake (`wakeThread` vs
@@ -65,13 +65,13 @@ The rendezvous leg diverges only in the receiver wake (`wakeThread` vs
 has just written the receiver `.ready` and the wake's object write re-inserts
 that same value; the block leg diverges only in the final deschedule, which is
 a scheduler-only record update. -/
-theorem endpointSendDualOnCore_post_agrees
+theorem endpointSendOnCore_post_agrees
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
-    (endpointSendDualOnCore endpointId sender payload executingCore st).1 = st ∨
-    ∃ r1, endpointSendDual endpointId sender payload st = .ok ((), r1) ∧
-      OffSchedulerAgrees r1 (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
-  unfold endpointSendDualOnCore endpointSendDual SystemState.getObject?
+    (endpointSendOnCore endpointId sender payload executingCore st).1 = st ∨
+    ∃ r1, endpointSend endpointId sender payload st = .ok ((), r1) ∧
+      OffSchedulerAgrees r1 (endpointSendOnCore endpointId sender payload executingCore st).1 := by
+  unfold endpointSendOnCore endpointSend SystemState.getObject?
   cases hEp : st.getEndpoint? endpointId with
   | none => left; simp only; split <;> rfl
   | some ep =>
@@ -131,11 +131,11 @@ theorem endpointSendDualOnCore_post_agrees
 /-- WS-RR RR2.14: the cross-core send preserves the object-store
 invariant. Needed by the capability-carrying form, whose `ipcUnwrapCaps` leg
 runs on the send's post-state. -/
-theorem endpointSendDualOnCore_preserves_objects_invExt
+theorem endpointSendOnCore_preserves_objects_invExt
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
-    (endpointSendDualOnCore endpointId sender payload executingCore st).1.objects.invExt := by
-  unfold endpointSendDualOnCore
+    (endpointSendOnCore endpointId sender payload executingCore st).1.objects.invExt := by
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact hObjInv
   | some ep =>
@@ -180,12 +180,12 @@ theorem endpointSendDualOnCore_preserves_objects_invExt
 
 /-- WS-UC UC3: the cross-core send shrinks no object table, so a boot-sized
 store stays boot-sized across it. -/
-theorem endpointSendDualOnCore_objects_capacity_le
+theorem endpointSendOnCore_objects_capacity_le
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     st.objects.capacity ≤
-      (endpointSendDualOnCore endpointId sender payload executingCore st).1.objects.capacity := by
-  unfold endpointSendDualOnCore
+      (endpointSendOnCore endpointId sender payload executingCore st).1.objects.capacity := by
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only; split <;> exact Nat.le_refl _
   | some ep =>
@@ -241,7 +241,7 @@ open SeLe4n.Model.SystemState in
 **whole nineteen-conjunct** IPC invariant bundle, unconditionally over
 success/failure.
 
-Hypotheses mirror `endpointSendDual_preserves_ipcInvariantFull` exactly, with
+Hypotheses mirror `endpointSend_preserves_ipcInvariantFull` exactly, with
 the two threaded post-state conjuncts (`blockedThreadsPendingMessageConsistent`,
 `replyCallerLinkageReciprocal`) stated at the cross-core post-state — the same
 two the single-core theorem threads, and the two WS-RR RR3 is chartered to
@@ -250,7 +250,7 @@ de-thread across the whole surface. Nothing new is threaded here.
 The proof is the agreement dichotomy: every conjunct reads only the object
 store, so the bundle transports across the off-scheduler agreement
 (`ipcInvariantFull_of_getElem_eq`). -/
-theorem endpointSendDualOnCore_preserves_ipcInvariantFull
+theorem endpointSendOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
@@ -261,14 +261,14 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull
         ∀ ep, tcb.ipcState ≠ .blockedOnReply ep)
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound) :
-    ipcInvariantFull (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
+    ipcInvariantFull (endpointSendOnCore endpointId sender payload executingCore st).1 := by
   have hSenderNotUnboundT : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
       tcb.schedContextBinding ≠ .unbound := hSenderNotUnbound
-  rcases endpointSendDualOnCore_post_agrees endpointId sender payload executingCore st hObjInv with
+  rcases endpointSendOnCore_post_agrees endpointId sender payload executingCore st hObjInv with
     hPre | ⟨r1, hStep1, hAgree⟩
   · rw [hPre]; exact hInv
   · exact ipcInvariantFull_of_objectsAgreeOffSchedulerLinks hAgree.objects
-      (endpointSendDual_preserves_ipcInvariantFull st r1 endpointId sender payload hInv hObjInv hRings
+      (endpointSend_preserves_ipcInvariantFull st r1 endpointId sender payload hInv hObjInv hRings
         
         hSenderNotRecv
         (fun tcb hRaw => hSenderNotReply tcb ((getTcb?_eq_some_iff st sender tcb).mpr hRaw))
@@ -277,7 +277,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull
 open SeLe4n.Model.SystemState in
 /-- **WS-RR RR2.15**: the per-core form — the cross-core send preserves **every
 core's** view of the IPC invariant bundle, with no idle-core assumption. -/
-theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
+theorem endpointSendOnCore_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
@@ -290,9 +290,9 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
         tcb.schedContextBinding ≠ .unbound)
     (c : CoreId) :
     ipcInvariantFull_perCore
-      (endpointSendDualOnCore endpointId sender payload executingCore st).1 c :=
+      (endpointSendOnCore endpointId sender payload executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
-    (endpointSendDualOnCore_preserves_ipcInvariantFull endpointId sender payload executingCore st
+    (endpointSendOnCore_preserves_ipcInvariantFull endpointId sender payload executingCore st
       (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv hSenderNotReply hSenderNotUnbound)
 
@@ -301,7 +301,7 @@ theorem endpointSendDualOnCore_preserves_ipcInvariantFull_perCore
 -- ============================================================================
 
 open SeLe4n.Model.SystemState in
-/-- **WS-RR RR2.14 (the live arm)**: `endpointSendDualWithCapsOnCore` — the
+/-- **WS-RR RR2.14 (the live arm)**: `endpointSendWithCapsOnCore` — the
 transition `API.dispatchWithCapChecked`'s `.send` arm really calls — preserves
 the whole IPC invariant bundle.
 
@@ -312,7 +312,7 @@ right (`SendPayload`); the capabilities it transfers are resolved from the
 sender's own CSpace at the rendezvous (`receiveTransferCaps_frame`), so their
 badges are valid because the badges at rest there are -- a conjunct of the
 bundle itself, not a hypothesis about the syscall's argument. -/
-theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
+theorem endpointSendWithCapsOnCore_preserves_ipcInvariantFull
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull st)
@@ -324,16 +324,16 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
     (hSenderNotUnbound : ∀ (tcb : TCB), st.getTcb? sender = some tcb →
         tcb.schedContextBinding ≠ .unbound) :
     ipcInvariantFull
-      (endpointSendDualWithCapsOnCore endpointId sender payload
+      (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1 := by
-  have hBare := endpointSendDualOnCore_preserves_ipcInvariantFull endpointId sender
+  have hBare := endpointSendOnCore_preserves_ipcInvariantFull endpointId sender
     payload executingCore st hInv
     hObjInv hRings hSenderNotRecv
     hSenderNotReply hSenderNotUnbound
-  have hBareInv := endpointSendDualOnCore_preserves_objects_invExt endpointId sender
+  have hBareInv := endpointSendOnCore_preserves_objects_invExt endpointId sender
     payload executingCore st hObjInv
-  unfold endpointSendDualWithCapsOnCore
-  cases hSend : endpointSendDualOnCore endpointId sender
+  unfold endpointSendWithCapsOnCore
+  cases hSend : endpointSendOnCore endpointId sender
       payload executingCore st with
   | mk stSend res =>
     rw [hSend] at hBare hBareInv
@@ -356,11 +356,11 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull
                (hO ▸ hBareInv) (fun i c hc b hb => hCaps hBare.badgeWellFormed.2 i c hc b hb) hU)
 
 open SeLe4n.Model.SystemState in
-/-- **WS-RR RR2.15 (the live arm, per core)**: `endpointSendDualWithCapsOnCore`
+/-- **WS-RR RR2.15 (the live arm, per core)**: `endpointSendWithCapsOnCore`
 preserves **every core's** view of the IPC invariant bundle. This is the
 theorem SM6.D's scope note claimed and cited the retired single-core function
 for; it is now about the function the live `.send` dispatch actually runs. -/
-theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
+theorem endpointSendWithCapsOnCore_preserves_ipcInvariantFull_perCore
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState)
     (hInv : ipcInvariantFull_smp st)
@@ -373,10 +373,10 @@ theorem endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull_perCore
         tcb.schedContextBinding ≠ .unbound)
     (c : CoreId) :
     ipcInvariantFull_perCore
-      (endpointSendDualWithCapsOnCore endpointId sender payload
+      (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1 c :=
   ipcInvariantFull_perCore_of_full
-    (endpointSendDualWithCapsOnCore_preserves_ipcInvariantFull endpointId sender payload
+    (endpointSendWithCapsOnCore_preserves_ipcInvariantFull endpointId sender payload
       executingCore st
       (ipcInvariantFull_of_smp hInv) hObjInv hRings
       hSenderNotRecv hSenderNotReply hSenderNotUnbound)

@@ -277,29 +277,29 @@ theorem receiveTransferCaps_mappingStage
 
 /-! ### Send -/
 
-theorem endpointSendDualOnCore_mappingStage {endpointId : SeLe4n.ObjId}
+theorem endpointSendOnCore_mappingStage {endpointId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload} {executingCore : CoreId}
     {st : SystemState} :
-    MappingStage H st (endpointSendDualOnCore endpointId sender payload executingCore st).1 :=
+    MappingStage H st (endpointSendOnCore endpointId sender payload executingCore st).1 :=
   fun hInv => by
-    rcases endpointSendDualOnCore_post_agrees endpointId sender payload executingCore st hInv
+    rcases endpointSendOnCore_post_agrees endpointId sender payload executingCore st hInv
       with h | ⟨r1, hS, hA⟩
     · rw [h]; exact ⟨hInv, id, id, .refl _⟩
     · exact MappingStage.of_postAgrees
-        (fun h => endpointSendDualOnCore_preserves_objects_invExt _ _ _ _ _ h)
-        (endpointSendDualOnCore_objects_capacity_le _ _ _ _ _)
-        (fun h => endpointSendDual_kindPreservingWrite _ _ _ _ _ h hS) hA (by pending_kept) hInv
+        (fun h => endpointSendOnCore_preserves_objects_invExt _ _ _ _ _ h)
+        (endpointSendOnCore_objects_capacity_le _ _ _ _ _)
+        (fun h => endpointSend_kindPreservingWrite _ _ _ _ _ h hS) hA (by pending_kept) hInv
 
 /-- The send with capability transfer keeps the mappings recorded. -/
-theorem endpointSendDualWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjId}
+theorem endpointSendWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjId}
     {sender : SeLe4n.ThreadId} {payload : SendPayload}
     {executingCore : CoreId} {st : SystemState} :
-    MappingStage H st (endpointSendDualWithCapsOnCore endpointId sender payload
+    MappingStage H st (endpointSendWithCapsOnCore endpointId sender payload
       executingCore st).1 := by
-  unfold endpointSendDualWithCapsOnCore
-  have hSend : MappingStage H _ _ := endpointSendDualOnCore_mappingStage (H := H) (endpointId := endpointId) (sender := sender)
+  unfold endpointSendWithCapsOnCore
+  have hSend : MappingStage H _ _ := endpointSendOnCore_mappingStage (H := H) (endpointId := endpointId) (sender := sender)
     (payload := payload) (executingCore := executingCore) (st := st)
-  generalize endpointSendDualOnCore endpointId sender payload executingCore st = r at hSend
+  generalize endpointSendOnCore endpointId sender payload executingCore st = r at hSend
   obtain ⟨st1, res⟩ := r
   dsimp only at hSend ⊢
   cases res with
@@ -318,33 +318,33 @@ theorem endpointSendCrossCoreDispatchChecked_mappingStage {ctx : LabelingContext
       executingCore st).1 := by
   unfold endpointSendCrossCoreDispatchChecked
   split
-  · exact endpointSendDualWithCapsOnCore_mappingStage
+  · exact endpointSendWithCapsOnCore_mappingStage
   · exact MappingStage.refl _
 
 /-! ### Receive -/
 
-theorem endpointReceiveDualOnCore_mappingStage {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveOnCore_mappingStage {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId} {executingCore : CoreId}
     {st : SystemState} :
-    MappingStage H st (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 :=
+    MappingStage H st (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 :=
   fun hInv => by
-    rcases endpointReceiveDualOnCore_post_agrees endpointId receiver replyId executingCore st hInv
+    rcases endpointReceiveOnCore_post_agrees endpointId receiver replyId executingCore st hInv
       with h | ⟨sender, r1, hS, hA⟩
     · rw [h]; exact ⟨hInv, id, id, .refl _⟩
     · exact MappingStage.of_postAgrees
-        (fun h => endpointReceiveDualOnCore_preserves_objects_invExt _ _ _ _ _ h)
-        (endpointReceiveDualOnCore_objects_capacity_le _ _ _ _ _)
-        (fun h => endpointReceiveDual_kindPreservingWrite _ _ _ _ _ _ h hS) hA (by pending_kept) hInv
+        (fun h => endpointReceiveOnCore_preserves_objects_invExt _ _ _ _ _ h)
+        (endpointReceiveOnCore_objects_capacity_le _ _ _ _ _)
+        (fun h => endpointReceive_kindPreservingWrite _ _ _ _ _ _ h hS) hA (by pending_kept) hInv
 
-theorem endpointReceiveDualWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjId}
+theorem endpointReceiveWithCapsOnCore_mappingStage {endpointId : SeLe4n.ObjId}
     {receiver : SeLe4n.ThreadId} {replyId : Option SeLe4n.ReplyId}
 
     {executingCore : CoreId} {st : SystemState} :
-    MappingStage H st (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
-  unfold endpointReceiveDualWithCapsOnCore
-  have hRcv : MappingStage H _ _ := endpointReceiveDualOnCore_mappingStage (H := H) (endpointId := endpointId)
+    MappingStage H st (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore st).1 := by
+  unfold endpointReceiveWithCapsOnCore
+  have hRcv : MappingStage H _ _ := endpointReceiveOnCore_mappingStage (H := H) (endpointId := endpointId)
     (receiver := receiver) (replyId := replyId) (executingCore := executingCore) (st := st)
-  generalize endpointReceiveDualOnCore endpointId receiver replyId executingCore st = r at hRcv
+  generalize endpointReceiveOnCore endpointId receiver replyId executingCore st = r at hRcv
   obtain ⟨st1, res⟩ := r
   dsimp only at hRcv ⊢
   cases res with

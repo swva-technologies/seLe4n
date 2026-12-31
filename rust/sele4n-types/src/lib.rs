@@ -10,7 +10,7 @@
 //! - **`KernelError`**: 56-variant error enum (discriminants 0–60, 11, 35, 37, 56 and 57 retired) matching `SeLe4n.Model.KernelError`
 //!   (plus the `UnknownKernelError` sentinel at 255)
 //! - **`AccessRight` / `AccessRights`**: Capability rights with bitmask operations
-//! - **`SyscallId`**: 34-variant syscall identifier enum
+//! - **`OperationId`**: 34-variant syscall identifier enum
 //! - **`hypervisor`**: the hypervisor interface's operations, object tags,
 //!   capability targets, VCPU registers and capacities (WS-VZ VZ2; types only)
 //!
@@ -99,10 +99,10 @@ pub const ERROR_LABEL_BASE: u64 = (1 << 52) - 256;
 // The range is exactly the top of seL4's 52-bit label field.
 const _: () = assert!(ERROR_LABEL_BASE == 0xF_FFFF_FFFF_FF00);
 const _: () = assert!(ERROR_LABEL_BASE + 255 == (1 << 52) - 1);
-pub use syscall::{Syscall, SyscallId};
+pub use syscall::{OperationId, Syscall};
 
 // AN8-E (R-HAL-L2): The 52-line AK4-H audit-notes block previously inlined
 // here is canonical-archived in `docs/AUDIT_NOTES.md` so this file stays
 // lean. Cross-references for the current `KernelError` discriminants and
-// `SyscallId` variants live next to their source-of-truth definitions in
+// `OperationId` variants live next to their source-of-truth definitions in
 // `error.rs` and `syscall.rs` respectively.

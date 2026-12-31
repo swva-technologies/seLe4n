@@ -154,7 +154,7 @@ import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 -- `.tcbSuspend` cross-core dispatch wiring (the phase's tracked follow-on).
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 -- WS-RR RR7.22 (residual): the cancellation sweep's queue shape — the
--- `dualQueueSystemInvariant` carriage across `removeFromAllEndpointQueues`
+-- `endpointQueueSystemInvariant` carriage across `removeFromAllEndpointQueues`
 -- followed by the field clear, together with the one queue-shape fact
 -- `ipcInvariantFull` does not entail (`sweptThreadBoundaryCoherent`, stated
 -- rather than assumed, the way RR7.22 stated `splicePredecessorBlocked`).

@@ -103,7 +103,7 @@ theorem endpointReplyRecvAnsweringOnCore {answer : Option FaultReplyOutcome}
       (Kernel.receiveReturnSchedContext true
         (Kernel.replyRecvAnswerCaller answer st1p prevCaller rs.capInfo) tid) :=
     of_ledger_eq (by ledger_close) (by ledger_close)
-  have f := of_pair hRecv (endpointReceiveDualWithCapsOnCore (P := P) (endpointId := epId)
+  have f := of_pair hRecv (endpointReceiveWithCapsOnCore (P := P) (endpointId := epId)
     (receiver := tid) (replyId := some rid) (c := c) hBadge)
   have g : WritesStage P 0 st2 st' := of_ledger_eq (by ledger_close) (by ledger_close)
   exact ((((((a.trans b).trans d).trans e).trans f).trans g)).mono (by omega)
@@ -346,7 +346,7 @@ theorem receiveResolvedArm {ctx : LabelingContext} {decoded : SyscallDecodeResul
     have a : WritesStage P 0 st (Kernel.receiveReturnSchedContext
         (Syscall.wordReceiveBlocks (Kernel.callerSyscallWord st tid)) st tid) :=
       of_ledger_eq (by ledger_close) (by ledger_close)
-    have b := of_pair hRecv (endpointReceiveDualWithCapsOnCore (P := P) (endpointId := epId)
+    have b := of_pair hRecv (endpointReceiveWithCapsOnCore (P := P) (endpointId := epId)
       (receiver := tid) (c := c) hBadge)
     have d : WritesStage P 0 st1 stDon := of_ledger_eq (by ledger_close) (by ledger_close)
     exact ((((a.trans b).trans d).trans (hStage _ _ _))).mono (by omega)
@@ -390,7 +390,7 @@ theorem endpointReplyRecvAnsweringBodyThen {answer : Option FaultReplyOutcome}
       (Kernel.receiveReturnSchedContext true
         (Kernel.replyRecvAnswerCaller answer st1p prevCaller rs.capInfo) tid) :=
     of_ledger_eq (by ledger_close) (by ledger_close)
-  have f := of_pair hRecv (endpointReceiveDualWithCapsOnCore (P := P) (receiver := tid)
+  have f := of_pair hRecv (endpointReceiveWithCapsOnCore (P := P) (receiver := tid)
     (replyId := some rid) (c := c) hBadge)
   have g : WritesStage P 0 st2 st' := of_ledger_eq (by ledger_close) (by ledger_close)
   exact ((((((a.trans b).trans d).trans e).trans f).trans g)).mono (by omega)
@@ -458,13 +458,13 @@ theorem replyRecvAnsweringThen {ctx : LabelingContext}
 
 /-- A typed invocation resolves its capability, which writes nothing, and
 hands on to its operation. -/
-theorem syscallInvokeTyped {α : Type} {sid : SyscallId} {gate : SyscallGate}
+theorem operationInvokeTyped {α : Type} {sid : OperationId} {gate : SyscallGate}
     {xf : Option (SeLe4n.CPtr × LookupFault)} {op : Capability → Kernel α} {n : Nat}
     {st st' : SystemState} {v : α}
     (hop : ∀ {cap s'} {w : α}, op cap st = .ok (w, s') → WritesStage P n st s')
-    (h : Kernel.syscallInvokeTyped sid gate xf op st = .ok (v, st')) :
+    (h : Kernel.operationInvokeTyped sid gate xf op st = .ok (v, st')) :
     WritesStage P n st st' := by
-  unfold Kernel.syscallInvokeTyped at h
+  unfold Kernel.operationInvokeTyped at h
   split at h
   · split at h <;> cases h
   rename_i cap s1 hR
@@ -491,15 +491,15 @@ theorem dispatchReplyRecvAfterReply_writes {ctx : LabelingContext} {decoded : Sy
       st st' := by
   unfold Kernel.dispatchReplyRecvAfterReply at h
   split at h
-  · exact (syscallInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
+  · exact (operationInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
   · split at h
-    · exact (syscallInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
+    · exact (operationInvokeTyped hDisp h).mono (Nat.le_max_left _ _)
     · exact (replyRecvAnsweringThen hBadge hStage h).mono (Nat.le_max_right _ _)
 
 /-- The capability-only arms' label gates: the notification bind writes nothing
 to the ledger, and the other two gates are their continuation's.  The ASID
 pool gate's bound is a premise (it is the untyped side's step). -/
-theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : SyscallId} {xc : Nat}
+theorem dispatchCapabilityOnlyChecked {ctx : LabelingContext} {sid : OperationId} {xc : Nat}
     {tid : SeLe4n.ThreadId} {cap : Capability} {k : Kernel Unit} {n : Nat}
     {st st' : SystemState} {u : Unit}
     (hk : ∀ {s'} {v : Unit}, k st = .ok (v, s') → WritesStage P n st s')

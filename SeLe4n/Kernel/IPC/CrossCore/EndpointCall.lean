@@ -14,8 +14,8 @@
 -- landing note per the implement-the-improvement rule; see
 -- WS-SM SM6.)
 
-import SeLe4n.Kernel.IPC.DualQueue.Transport
-import SeLe4n.Kernel.IPC.DualQueue.WithCaps
+import SeLe4n.Kernel.IPC.EndpointQueue.Transport
+import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
@@ -39,7 +39,7 @@ lifts the single-core `endpointCall` rendezvous (the blocking RPC send) to a
   sender CNode read, endpoint write, receiver TCB write on rendezvous, donated
   SchedContext write) under which the transition is two-phase-locked.
 
-The single-core `endpointCall` (in `IPC.DualQueue.Transport`) remains the
+The single-core `endpointCall` (in `IPC.EndpointQueue.Transport`) remains the
 canonical bootCore form: `endpointCallOnCore … bootCoreId` is its cross-core
 generalisation, and `removeRunnableOnCore … bootCoreId = removeRunnable`
 definitionally (the SM5.A backward-compatibility bridge pattern).
@@ -276,7 +276,7 @@ destination is the first member that has to be read from the state.
 
 The receiver is the endpoint's receive-queue head, as it is for the call; the
 destination is `rendezvousCapsDestination?`, the expression
-`endpointSendDualWithCaps` itself evaluates. -/
+`endpointSendWithCaps` itself evaluates. -/
 noncomputable def lockSet_endpointSendOnCore (st : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (cnodeRootObjId : SeLe4n.ObjId)
     (payload : SendPayload := .frame none false false) : LockSet :=
@@ -733,8 +733,8 @@ derivation tree** (the edge and both of its maps). Nothing else in the transfer 
 Both are declared, and each theorem below names one. The destination is the
 resolver's own output, so there is no gap between "the lock the bracket takes"
 and "the object the transfer writes": `rendezvousCapsDestination?` is the
-expression `endpointSendDualWithCaps` and `endpointCallWithCaps` evaluate
-(`endpointSendDualWithCaps_writes_destination`,
+expression `endpointSendWithCaps` and `endpointCallWithCaps` evaluate
+(`endpointSendWithCaps_writes_destination`,
 `endpointCallWithCaps_writes_destination`), read from the same pre-state.
 -/
 
@@ -990,7 +990,7 @@ means as a theorem, and what the registered `capTransferReceiverCnode` domain
 was registered for. It composes three facts that were each true and separately
 stated: the transfer changes no object but the CNode of the receive slot its
 receiver's IPC buffer names (`ipcUnwrapCaps_object_cases`), that CNode is the
-resolver's own output (`endpointSendDualWithCaps_writes_destination`: both read
+resolver's own output (`endpointSendWithCaps_writes_destination`: both read
 the same pre-state; the capability lookup before the transfer writes no object,
 `receiveTransferCaps_frame`), and the resolver's output is declared
 (`lockSet_endpointSendOnCore_covers_capsDestination`).
@@ -1012,16 +1012,16 @@ state-level member declares it too.
 Stated contrapositively — *changed implies declared* — because that is the
 shape a 2PL consumer needs: it asks of an object it is about to write whether
 it holds the lock, not of a lock whether something used it. -/
-theorem endpointSendDualWithCaps_object_writes_declared
+theorem endpointSendWithCaps_object_writes_declared
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (cnodeRootObjId : SeLe4n.ObjId)
     (st st' st'' : SystemState) (recvRoot : SeLe4n.ObjId)
     (summary : CapTransferSummary) (oid : SeLe4n.ObjId)
-    (hSend : endpointSendDual endpointId sender payload st = .ok ((), st'))
+    (hSend : endpointSend endpointId sender payload st = .ok ((), st'))
     (hDest : rendezvousCapsDestination? st endpointId sender payload = some recvRoot)
     (hObjInv : st'.objects.invExt)
-    (hStep : endpointSendDualWithCaps endpointId sender payload st
+    (hStep : endpointSendWithCaps endpointId sender payload st
       = .ok (summary, st''))
     (hChanged : ¬ SystemState.objectAgreesOffDerivationMetadataAt st'' st' oid) :
     (cnodeLock oid, AccessMode.write)
@@ -1030,7 +1030,7 @@ theorem endpointSendDualWithCaps_object_writes_declared
   · subst hEq
     exact lockSet_endpointSendOnCore_covers_capsDestination st endpointId sender
       cnodeRootObjId payload oid hDest
-  · exact absurd (endpointSendDualWithCaps_writes_destination endpointId sender payload st st' st'' summary
+  · exact absurd (endpointSendWithCaps_writes_destination endpointId sender payload st st' st'' summary
       oid hSend hObjInv hStep (by rw [hDest]; exact fun h => hEq (Option.some.inj h).symm)) hChanged
 
 /-- **WS-RR RR7.8**: and the same capstone on the `.call` arm — the same

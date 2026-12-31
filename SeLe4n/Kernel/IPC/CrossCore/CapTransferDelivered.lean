@@ -241,7 +241,7 @@ the byte's `toNat` cannot build a big number where the word's could. -/
     exact Nat.lt_of_le_of_lt Nat.and_le_right (by decide)
   omega
 
-theorem routedExtraCaps_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : SeLe4n.CPtr}
+theorem routedExtraCaps_eq {rf : SeLe4n.RegisterFile} {sid : OperationId} {capAddr : SeLe4n.CPtr}
     {mi : MessageInfo}
     (hR : Architecture.RegisterDecode.registerRoutedSyscall
       (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf)
@@ -276,7 +276,7 @@ theorem routedExtraCaps_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr
       cases hD; rfl
   · cases hR
 
-theorem routedLength_eq {rf : SeLe4n.RegisterFile} {sid : SyscallId} {capAddr : SeLe4n.CPtr}
+theorem routedLength_eq {rf : SeLe4n.RegisterFile} {sid : OperationId} {capAddr : SeLe4n.CPtr}
     {mi : MessageInfo}
     (hR : Architecture.RegisterDecode.registerRoutedSyscall
       (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf)
@@ -358,7 +358,7 @@ theorem frameCapRequestOf_zero (st : SystemState) (tcb : TCB) : frameCapRequestO
 to transfer (`senderFrameCapRequest`) is the request for the count its
 message-info word names, under its capability's grant right. -/
 theorem senderFrameCapRequest_routed (st : SystemState) (tid : SeLe4n.ThreadId) (stcb : TCB)
-    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : SyscallId)
+    (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo) (sid : OperationId)
     (g : Bool) (hRf : stcb.registerContext = rf)
     (hR : Architecture.RegisterDecode.registerRoutedSyscall
       (Architecture.RegisterDecode.blockedSenderCode SeLe4n.arm64DefaultLayout rf)
@@ -381,7 +381,7 @@ theorem senderFrameCapRequest_routed (st : SystemState) (tid : SeLe4n.ThreadId) 
 
 theorem sendCapRequest_routed (st : SystemState) (epId : SeLe4n.ObjId) (tid r : SeLe4n.ThreadId)
     (stcb : TCB) (rf : SeLe4n.RegisterFile) (capAddr : SeLe4n.CPtr) (mi : MessageInfo)
-    (sid : SyscallId) (b : Option SeLe4n.Badge) (g gr : Bool)
+    (sid : OperationId) (b : Option SeLe4n.Badge) (g gr : Bool)
     (hRecv : (st.getEndpoint? epId).bind (·.recvHead) = some r)
     (hS : st.getTcb? tid = some stcb) (hRf : stcb.registerContext = rf)
     (hR : Architecture.RegisterDecode.registerRoutedSyscall

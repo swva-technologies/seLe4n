@@ -1291,21 +1291,21 @@ theorem declassifiedSignalReceiver_flow_ordinary_of_coherent (ctx : LabelingCont
     (notificationId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (hAgree : notificationLabelsAgree ctx st)
     (hRecv : declassifiedSignalReceiver? st notificationId = some receiver) :
-    (liftLegacyContext ctx).objectDomainOf notificationId =
-        (liftLegacyContext ctx).threadDomainOf receiver ∧
-      declassifiedSignalHopAuthorization (liftLegacyContext ctx) declPolicy
-        ((liftLegacyContext ctx).objectDomainOf notificationId)
-        ((liftLegacyContext ctx).threadDomainOf receiver) = .ok .ordinary := by
+    (liftLabelingContext ctx).objectDomainOf notificationId =
+        (liftLabelingContext ctx).threadDomainOf receiver ∧
+      declassifiedSignalHopAuthorization (liftLabelingContext ctx) declPolicy
+        ((liftLabelingContext ctx).objectDomainOf notificationId)
+        ((liftLabelingContext ctx).threadDomainOf receiver) = .ok .ordinary := by
   have hLabel := notificationLabelsAgree_signalReceiver_label hAgree
     (by unfold declassifiedSignalReceiver? at hRecv; exact hRecv)
-  have hDom : (liftLegacyContext ctx).objectDomainOf notificationId =
-      (liftLegacyContext ctx).threadDomainOf receiver := by
-    show embedLegacyLabel (ctx.objectLabelOf notificationId) =
-      embedLegacyLabel (ctx.threadLabelOf receiver)
+  have hDom : (liftLabelingContext ctx).objectDomainOf notificationId =
+      (liftLabelingContext ctx).threadDomainOf receiver := by
+    show embedSecurityLabel (ctx.objectLabelOf notificationId) =
+      embedSecurityLabel (ctx.threadLabelOf receiver)
     rw [hLabel]
   refine ⟨hDom, declassifiedSignalHopAuthorization_ordinary _ _ _ _ ?_⟩
   rw [hDom]
-  exact DomainFlowPolicy.legacyLattice_reflexive _
+  exact DomainFlowPolicy.securityLabelLattice_reflexive _
 
 -- ============================================================================
 -- §10  WS-SM SM9.C.1 — the ordinary path, attribution, and the ordering

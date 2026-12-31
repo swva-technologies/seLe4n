@@ -141,7 +141,7 @@ open SeLe4n.Kernel.Architecture
 #check @SeLe4n.Kernel.CarveRequest.object_embeddedIdentityMatches
 #check @SeLe4n.Kernel.CarveRequest.capability_eq
 #check @SeLe4n.Kernel.untypedRetypeObject_ok_writes
-#check @SeLe4n.Kernel.lifecycleRetypeAuthority_of_target
+#check @SeLe4n.Kernel.untypedRetypeAuthority_of_target
 #check @SeLe4n.Kernel.untypedRetypeObject_ok_carved
 #check @SeLe4n.Kernel.untypedRetypeObject_ok_kernelCapability
 #check @SeLe4n.Kernel.untypedRetypeObject_ok_tcb_notQueued
@@ -244,11 +244,11 @@ private def scenario (cap : Capability) : Option SystemState :=
 
 /-- Two-register decode (asid, vaddr) — the words the retired address-space
 unmap and unify read, which no operation reads now. -/
-private def decode2 (sid : SeLe4n.Model.SyscallId) (asid vaddr : Nat) :
+private def decode2 (sid : SeLe4n.Model.OperationId) (asid vaddr : Nat) :
     SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat 0
   , msgInfo   := { length := 2, extraCaps := 0, label := 0 }
-  , syscallId := sid
+  , operation := sid
   , msgRegs   := #[SeLe4n.RegValue.ofNat asid, SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + vaddr)] }
 
 /-- Permission words (bit 0 read, 1 write, 2 execute, 3 user, 4 cacheable). -/
@@ -274,7 +274,7 @@ private def decodeMap (vaddr frameSlot : Nat) (perms : Nat := permsRUC) :
     SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat frameSlot
   , msgInfo   := { length := 3, extraCaps := 1, label := 0 }
-  , syscallId := .vspaceMap
+  , operation := .vspaceMap
   , msgRegs   := pageMapRegs (SeLe4n.VAddr.userWindowBase + vaddr) perms }
 
 /-- The attacker's map `d`, its address space the capability at `rootSlot`
@@ -342,11 +342,11 @@ private def isNoOperationSelected (r : Except KernelError (Unit × SystemState))
 
 /-- A flush of `[start, stop)`, offsets from the user window's base, on the
 capability at slot 0 — WS-SX SX77.1, seL4's range form. -/
-private def decodeRange (sid : SeLe4n.Model.SyscallId) (start stop : Nat) :
+private def decodeRange (sid : SeLe4n.Model.OperationId) (start stop : Nat) :
     SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat 0
   , msgInfo   := { length := 2, extraCaps := 0, label := 0 }
-  , syscallId := sid
+  , operation := sid
   , msgRegs   := #[SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + start),
                    SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + stop)] }
 
@@ -375,7 +375,7 @@ itself records, then clears that record. -/
 private def decodeFrameUnmap (capSlot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat capSlot
   , msgInfo   := { length := 0, extraCaps := 0, label := 0 }
-  , syscallId := .vspaceUnmap
+  , operation := .vspaceUnmap
   , msgRegs   := #[] }
 
 /-- The mapping record on the attacker's capability at `slot`. -/
@@ -811,7 +811,7 @@ itself); the window one object at `dstSlot`, the kernel drawing `child`. -/
 private def decodeCarveAt (utSlot tag child index depth dstSlot : Nat) : SeededCall :=
   { d := { capAddr   := SeLe4n.CPtr.ofNat utSlot
          , msgInfo   := { length := 6, extraCaps := 1, label := 0 }
-         , syscallId := .untypedRetype
+         , operation := .untypedRetype
          , msgRegs   := #[SeLe4n.RegValue.ofNat (tag % 256), SeLe4n.RegValue.ofNat (tag / 256),
                           SeLe4n.RegValue.ofNat index, SeLe4n.RegValue.ofNat depth,
                           SeLe4n.RegValue.ofNat dstSlot, SeLe4n.RegValue.ofNat 1]
@@ -839,7 +839,7 @@ address space extra capability 0 (WS-SX SX6.3, D6), staged by `ownerStaged`. -/
 private def decodeOwnMap (vaddr frameSlot perms : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat frameSlot
   , msgInfo   := { length := 3, extraCaps := 1, label := 0 }
-  , syscallId := .vspaceMap
+  , operation := .vspaceMap
   , msgRegs   := pageMapRegs (SeLe4n.VAddr.userWindowBase + vaddr) perms }
 
 /-- The owner's invocation `d` run with the capability at `rootSlot` staged as
@@ -1015,7 +1015,7 @@ writable root capability. -/
 private def decodeRevoke (slot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat slotOwnCnRW
   , msgInfo   := { length := 1, extraCaps := 0, label := 0 }
-  , syscallId := .cspaceRevoke
+  , operation := .cspaceRevoke
   , msgRegs   := #[SeLe4n.RegValue.ofNat slot] }
 
 /-- `.cspaceCopy` of `src` to `dst` in the owner's CSpace root, in seL4's
@@ -1028,7 +1028,7 @@ the source's. -/
 private def decodeCopyAt (radix src dst : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat slotOwnCnGrant
   , msgInfo   := { length := 5, extraCaps := 1, label := 0 }
-  , syscallId := .cspaceCopy
+  , operation := .cspaceCopy
   , msgRegs   := #[SeLe4n.RegValue.ofNat dst, SeLe4n.RegValue.ofNat radix,
                    SeLe4n.RegValue.ofNat src, SeLe4n.RegValue.ofNat radix,
                    SeLe4n.RegValue.ofNat 31] }
@@ -1045,7 +1045,7 @@ them). -/
 private def setSpaceDecoded (tcbSlot : Nat) (rootData : Nat := 0) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat tcbSlot
   , msgInfo   := { length := 2, extraCaps := 3, label := 0 }
-  , syscallId := .tcbSetSpace
+  , operation := .tcbSetSpace
   , msgRegs   := #[SeLe4n.RegValue.ofNat rootData, SeLe4n.RegValue.ofNat 0] }
 
 /-- A slot of the owner's CSpace root no SetSpace scenario fills before it
@@ -1107,7 +1107,7 @@ private def runAll (st : SystemState) :
   | .call d :: ds =>
     -- WS-SX SX6.3 (D6): a map names the owner's address space as extra
     -- capability 0.
-    let r := match d.d.syscallId with
+    let r := match d.d.operation with
       | .vspaceMap => ownerStaged d.d slotOwnVsp st
       | _ => dispatchSyscallAsCurrent d carveOwner Concurrency.bootCoreId st
     match r with
@@ -1472,7 +1472,7 @@ writable root capability. -/
 private def decodeDelete (slot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat slotOwnCnRW
   , msgInfo   := { length := 1, extraCaps := 0, label := 0 }
-  , syscallId := .cspaceDelete
+  , operation := .cspaceDelete
   , msgRegs   := #[SeLe4n.RegValue.ofNat slot] }
 
 /-- `Page_Unmap` (`.vspaceUnmap`) on the owner's frame capability at
@@ -1481,7 +1481,7 @@ records and clears the record. -/
 private def decodeOwnUnmap (frameSlot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat frameSlot
   , msgInfo   := { length := 0, extraCaps := 0, label := 0 }
-  , syscallId := .vspaceUnmap
+  , operation := .vspaceUnmap
   , msgRegs   := #[] }
 
 /-- The mapping record on the capability in the owner's root at `slot`. -/
@@ -2026,7 +2026,7 @@ address, MR1 the attributes word; the address space is extra capability 0
 private def decodeTableMap (tableSlot vaddr : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat tableSlot
   , msgInfo   := { length := 2, extraCaps := 1, label := 0 }
-  , syscallId := .pageTableMap
+  , operation := .pageTableMap
   , msgRegs   := #[SeLe4n.RegValue.ofNat (SeLe4n.VAddr.userWindowBase + vaddr), SeLe4n.RegValue.ofNat 0] }
 
 /-- WS-BP BP7.2: `.vspaceMap` of the frame at `frameSlot` naming the raw
@@ -2036,14 +2036,14 @@ address below the window, or an unaligned one; the address space is staged by
 private def decodeRawMap (rawVaddr frameSlot perms : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat frameSlot
   , msgInfo   := { length := 3, extraCaps := 1, label := 0 }
-  , syscallId := .vspaceMap
+  , operation := .vspaceMap
   , msgRegs   := pageMapRegs rawVaddr perms }
 
 /-- WS-BP BP7.2: `.pageTableMap` naming the raw virtual address `rawVaddr`. -/
 private def decodeRawTableMap (tableSlot rawVaddr : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat tableSlot
   , msgInfo   := { length := 2, extraCaps := 1, label := 0 }
-  , syscallId := .pageTableMap
+  , operation := .pageTableMap
   , msgRegs   := #[SeLe4n.RegValue.ofNat rawVaddr, SeLe4n.RegValue.ofNat 0] }
 
 /-- `.pageTableMap` of the table at `tableSlot` into the address space at
@@ -2061,7 +2061,7 @@ private def tableMapSt (tableSlot rootSlot vaddr : Nat) (st : SystemState) :
 private def decodeTableUnmap (tableSlot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat tableSlot
   , msgInfo   := { length := 0, extraCaps := 0, label := 0 }
-  , syscallId := .pageTableUnmap
+  , operation := .pageTableUnmap
   , msgRegs   := #[] }
 
 /-- Where the table at `oid` records itself installed. -/
@@ -2407,7 +2407,7 @@ extra capability 0 (`extraCaps` of them staged). -/
 private def decodeAssign (poolSlot : Nat) (extraCaps : Nat := 1) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat poolSlot
   , msgInfo   := { length := 0, extraCaps := extraCaps, label := 0 }
-  , syscallId := .asidPoolAssign
+  , operation := .asidPoolAssign
   , msgRegs   := #[] }
 
 /-- The assign under `ctx`, the root the capability at `rootSlot`. -/
@@ -2565,7 +2565,7 @@ private def makeScenario : SystemState :=
 private def decodeMakePool (dst : Nat) (extraCaps : Nat := 2) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat 0
   , msgInfo   := { length := 2, extraCaps := extraCaps, label := 0 }
-  , syscallId := .asidControlMakePool
+  , operation := .asidControlMakePool
   , msgRegs   := #[SeLe4n.RegValue.ofNat dst, SeLe4n.RegValue.ofNat 4] }
 
 /-- The make-pool with the untyped at `utSlot` and the root at slot 2. -/
@@ -2610,7 +2610,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
     let decodeAssignMade : SyscallDecodeResult :=
       { capAddr   := SeLe4n.CPtr.ofNat 5
       , msgInfo   := { length := 0, extraCaps := 1, label := 0 }
-      , syscallId := .asidPoolAssign
+      , operation := .asidPoolAssign
       , msgRegs   := #[] }
     let assignMade (s : SystemState) : Except KernelError (Unit × SystemState) :=
       dispatchSyscallCheckedAsCurrent SeLe4n.Kernel.harnessLabelingContext decodeAssignMade
@@ -2626,7 +2626,7 @@ private def runAsidControlMakePoolChecks : IO Unit := do
     let decodeDeletePool : SyscallDecodeResult :=
       { capAddr   := SeLe4n.CPtr.ofNat 2
       , msgInfo   := { length := 1, extraCaps := 0, label := 0 }
-      , syscallId := .cspaceDelete
+      , operation := .cspaceDelete
       , msgRegs   := #[SeLe4n.RegValue.ofNat 5] }
     match dispatchSyscallAsCurrent decodeDeletePool makeCaller Concurrency.bootCoreId st' with
     | .error e => throw (IO.userError s!"  FAIL: the pool capability's delete was refused: {repr e}")
@@ -2938,7 +2938,7 @@ the owner's IPC buffer by `bindStep`. -/
 private def decodeBindNotification (tcbSlot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat tcbSlot
   , msgInfo   := { length := 0, extraCaps := 1, label := 0 }
-  , syscallId := .tcbBindNotification
+  , operation := .tcbBindNotification
   , msgRegs   := #[] }
 
 /-- Dispatch `d` with `extra` named as its extra capability 0 in the owner's IPC
@@ -3043,7 +3043,7 @@ owner's IPC buffer by `bindStep`. -/
 private def decodeBindSchedContext (scSlot : Nat) : SyscallDecodeResult :=
   { capAddr   := SeLe4n.CPtr.ofNat scSlot
   , msgInfo   := { length := 0, extraCaps := 1, label := 0 }
-  , syscallId := .schedContextBind
+  , operation := .schedContextBind
   , msgRegs   := #[] }
 
 /-- The scheduling-context code of the thread at `oid` (its id plus one, `0`
@@ -3127,7 +3127,7 @@ private def runThreadFinaliseChecks : IO Unit := do
     -- thread stays, unbound and runnable on no core.  (WS-ZA ZA5.4 part 25)
     let resumeSc : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 12, msgInfo := { length := 0, extraCaps := 0, label := 0 },
-        syscallId := .tcbResume, msgRegs := #[] }
+        operation := .tcbResume, msgRegs := #[] }
     -- A carved context holds no budget until it is configured, and seL4's
     -- resume enqueues a thread only when its context is schedulable
     -- (`schedContext_resume`, WS-ZA ZA6.33), so the context is given a budget
@@ -3192,7 +3192,7 @@ private def runThreadFinaliseChecks : IO Unit := do
     -- wherever its placement puts it.
     let resume : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 12, msgInfo := { length := 0, extraCaps := 0, label := 0 },
-        syscallId := .tcbResume, msgRegs := #[] }
+        operation := .tcbResume, msgRegs := #[] }
     match runAll st0 [resume] with
     | .error e => assertBool s!"resuming the carved thread succeeds (got {repr e})" false
     | .ok stR => do
@@ -3251,7 +3251,7 @@ private def runThreadFinaliseChecks : IO Unit := do
         (shared.getTcb? ⟨960⟩).map (·.runNextCode) == some 961)
     let suspend : SyscallDecodeResult :=
       { capAddr := SeLe4n.CPtr.ofNat 12, msgInfo := { length := 0, extraCaps := 0, label := 0 },
-        syscallId := .tcbSuspend, msgRegs := #[] }
+        operation := .tcbSuspend, msgRegs := #[] }
     match runAll shared [suspend] with
     | .error e => assertBool s!"suspending the first queued thread succeeds (got {repr e})" false
     | .ok stS => do

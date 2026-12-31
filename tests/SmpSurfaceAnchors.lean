@@ -601,7 +601,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- WS-SM SM8.C then took the boundary itself from 54 to 55 with the live
      -- declassification entry point (`.declassify`), which is policy-gated in
      -- the canonical list and re-routed per-core like the rest.
-     have _x := @SeLe4n.Kernel.syscallIdToEnforcementNamePerCore
+     have _x := @SeLe4n.Kernel.operationEnforcementNamePerCore
      have _c := SeLe4n.Kernel.enforcementBoundaryPerCore_is_complete_crossCore
      -- (Eight since PR #870 round 7: SM9.A's CC-8, the audit-trail occupancy;
      -- nine since v0.37.115: CC-9, the retype's heap admission.)
@@ -674,8 +674,8 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- …and the faithful lift of the legacy 2x2 lattice, which is what lets a
      -- deployment configure a downgrade along the one pair `linearOrder`
      -- over-approximated and actually reach the declassification policy.
-     have _y := @SeLe4n.Kernel.DomainFlowPolicy.legacyLattice
-     have _q := @SeLe4n.Kernel.legacyLattice_canFlow_embed
+     have _y := @SeLe4n.Kernel.DomainFlowPolicy.securityLabelLattice
+     have _q := @SeLe4n.Kernel.securityLabelLattice_canFlow_embed
      have _w := @SeLe4n.Kernel.linearOrder_is_not_faithful_to_legacy
      true)
   -- WS-SM SM8.D: information flow under fine locks.  The headline is that a
@@ -877,8 +877,8 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- correctly and hands back the caller's own preloaded `x0`.
      have _sr := @SeLe4n.Kernel.dispatchArm_auditRead_matches_returnShape
      have _sd := @SeLe4n.Kernel.dispatchArm_auditDrain_matches_returnShape
-     have _lr := @SeLe4n.Kernel.syscallDelegates_auditRead
-     have _ld := @SeLe4n.Kernel.syscallDelegates_auditDrain
+     have _lr := @SeLe4n.Kernel.operationDelegates_auditRead
+     have _ld := @SeLe4n.Kernel.operationDelegates_auditDrain
      have _ll := @SeLe4n.Kernel.auditReadFromCore_toUInt64_lossless
      -- Fail-closed by default: an unconfigured deployment has NO audit reader,
      -- which keeps the 256-entry cliff as the conservative default.  PR #870
@@ -892,11 +892,11 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      have _rd := @SeLe4n.Kernel.dispatchWithCapChecked_auditRead_default_denied
      have _ns := @SeLe4n.Kernel.unconfiguredDeployment_audit_never_succeeds
      -- Both syscalls are in the ABI and value-returning.
-     decide (SeLe4n.Model.SyscallId.auditRead.toNat = 31
-       ∧ SeLe4n.Model.SyscallId.auditDrain.toNat = 32
-       ∧ SeLe4n.Model.SyscallId.count = 54
-       ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .auditRead = .word
-       ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .auditDrain = .word))
+     decide (SeLe4n.Model.OperationId.auditRead.toNat = 31
+       ∧ SeLe4n.Model.OperationId.auditDrain.toNat = 32
+       ∧ SeLe4n.Model.OperationId.count = 54
+       ∧ SeLe4n.Kernel.Architecture.operationReturnShape .auditRead = .word
+       ∧ SeLe4n.Kernel.Architecture.operationReturnShape .auditDrain = .word))
 
 
   -- ------------------------------------------------------------------
@@ -937,7 +937,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      have _t := @SeLe4n.Kernel.refusalSeamClass_total
      -- The refuted design, kept refuted: a hand-maintained "declassifying
      -- syscalls" list stays true when SM9.C's second one joins neither it nor
-     -- the gate.  Totality over `SyscallId` is what makes the omission a
+     -- the gate.  Totality over `OperationId` is what makes the omission a
      -- compile error.
      have _lg := @SeLe4n.Kernel.refusalSeam_list_gate_insufficient
      have _w := @SeLe4n.Platform.FFI.recordSyscallRefusal
@@ -1061,7 +1061,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
   assertBool "SM9.C.8/.C.9: the syscall, its registries, and the tie to the live arm"
     (-- The arm is tied to the dispatch by a theorem, not by a reading of the arm.
      have _dl := @SeLe4n.Kernel.dispatchWithCapChecked_declassifySignal_delegates
-     have _sd := @SeLe4n.Kernel.syscallDelegates_declassifySignal
+     have _sd := @SeLe4n.Kernel.operationDelegates_declassifySignal
      -- An unconfigured deployment performs no downgrade through the arm.
      have _df := @SeLe4n.Kernel.dispatchWithCapChecked_declassifySignal_default_no_downgrade
      -- The lock-set footprint: the ordinary signal's, plus the state-level write
@@ -1076,10 +1076,10 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      -- delegation-backed — lives in `NonInterferenceCrossCore`, outside this
      -- file's import set; `SmpInformationFlowSuite` §11.6 checks it.)
      decide (SeLe4n.Kernel.refusalSeamClass .declassifySignal = .records
-       ∧ SeLe4n.Model.SyscallId.declassifySignal.toNat = 33
-       ∧ SeLe4n.Model.SyscallId.count = 54
-       ∧ SeLe4n.Kernel.syscallRequiredRight .declassifySignal = some .write
-       ∧ SeLe4n.Kernel.Architecture.syscallReturnShape .declassifySignal = .unit))
+       ∧ SeLe4n.Model.OperationId.declassifySignal.toNat = 33
+       ∧ SeLe4n.Model.OperationId.count = 54
+       ∧ SeLe4n.Kernel.operationRequiredRight .declassifySignal = some .write
+       ∧ SeLe4n.Kernel.Architecture.operationReturnShape .declassifySignal = .unit))
 
   assertBool "SM9.C.1 (audit cut): a refused signal is the policy's one refusal"
     (-- The refusal is `.declassificationDenied`, and the family members the
@@ -1118,7 +1118,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
            = true))
 
   assertBool "SM9.D.7: the content-flow classification is total and reach-checked"
-    (-- Total over `SyscallId` with no wildcard, so a new syscall is a missing
+    (-- Total over `OperationId` with no wildcard, so a new syscall is a missing
      -- case at elaboration; but totality over the wrong domain proves nothing,
      -- which is why the *completeness* of the classification is a Tier-1 reach
      -- gate (`scripts/check_content_flow_coverage.py`) rather than a theorem.
@@ -1256,7 +1256,7 @@ def runSmpSurfaceAnchorChecks : IO Unit := do
      have _ri := @SeLe4n.Kernel.refusalSeamClass_records_iff
      decide (SeLe4n.Kernel.refusalSeamClass .declassify = .records
        ∧ SeLe4n.Kernel.refusalSeamClass .declassifySignal = .records
-       ∧ (SeLe4n.Model.SyscallId.all.filter
+       ∧ (SeLe4n.Model.OperationId.all.filter
            (fun s => SeLe4n.Kernel.refusalSeamClass s == .records)).length = 2))
 
   IO.println "============================================================"

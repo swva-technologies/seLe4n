@@ -159,7 +159,7 @@ negation), as the `u32` the HAL dispatches on.  Exact only for a word that
 names one of the eleven syscalls (`syscallNumberFits`); the syscall entry
 admits no other (`syscallEntryContextOrFaulted`), since the HAL routes every
 other word to the unknown-syscall entry with the full word (WS-SX SX7.2). -/
-@[inline] def syscallId (c : @& InFlightContext) : UInt32 :=
+@[inline] def syscallNum (c : @& InFlightContext) : UInt32 :=
   SeLe4n.Model.Syscall.numberOfWord c.x7
 
 /-- **Does `x7` name a syscall?**  The HAL's `Syscall::from_word(frame.x7())`
@@ -169,8 +169,8 @@ syscalls is not dispatched as one. -/
   (SeLe4n.Model.Syscall.ofWord? c.x7).isSome
 
 /-- A fitting `x7` is the syscall number's word: nothing is lost. -/
-theorem syscallId_toUInt64 (c : InFlightContext) (h : c.syscallNumberFits = true) :
-    SeLe4n.Model.Syscall.wordOfNumber c.syscallId = c.x7 := by
+theorem syscallNum_toUInt64 (c : InFlightContext) (h : c.syscallNumberFits = true) :
+    SeLe4n.Model.Syscall.wordOfNumber c.syscallNum = c.x7 := by
   simp only [syscallNumberFits, SeLe4n.Model.Syscall.ofWord?] at h
   split at h
   · rename_i hlt
@@ -179,7 +179,7 @@ theorem syscallId_toUInt64 (c : InFlightContext) (h : c.syscallNumberFits = true
       simp only [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32]
       have : (0 - c.x7).toNat < 4294967296 := by simpa [UInt64.lt_iff_toNat_lt] using hlt
       omega
-    simp only [syscallId, SeLe4n.Model.Syscall.wordOfNumber, SeLe4n.Model.Syscall.numberOfWord, hw]
+    simp only [syscallNum, SeLe4n.Model.Syscall.wordOfNumber, SeLe4n.Model.Syscall.numberOfWord, hw]
     simp
   · simp at h
 

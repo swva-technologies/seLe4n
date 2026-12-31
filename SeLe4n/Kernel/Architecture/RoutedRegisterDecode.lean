@@ -37,7 +37,7 @@ open SeLe4n.Kernel.Architecture.SyscallArgDecode (truncationMinimum)
 private theorem decodeSyscallArgsFromState_of_routedInline
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : SyscallId)
+    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : OperationId)
     (hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ layout.msgRegs.all (·.val < regCount) = true)
     (hC : decodeCapPtr (readReg regs layout.capPtrReg) = .ok capAddr)
@@ -45,7 +45,7 @@ private theorem decodeSyscallArgsFromState_of_routedInline
     (hLen : msgInfo.length ≤ layout.msgRegs.size)
     (hS : opCode = sid.toNat) :
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
-      .ok { capAddr, msgInfo, syscallId := sid,
+      .ok { capAddr, msgInfo, operation := sid,
             msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -54,27 +54,27 @@ private theorem decodeSyscallArgsFromState_of_routedInline
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
   rw [ite_eq_left hB]
-  have hId : decodeSyscallCode opCode = .ok sid := by
-    simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
+  have hId : decodeOperationCode opCode = .ok sid := by
+    simp only [decodeOperationCode, hS, OperationId.ofNat_toNat]
   have hW : CPtr.ofWord (readRegWord regs layout.capPtrReg) = capAddr :=
     Except.ok.inj ((decodeCapPtr_readReg regs layout.capPtrReg).symm.trans hC)
   simp only [hW, hM, hId, hLen, ↓reduceIte]
 
 /-- What a routed read of a syscall that reads no overflow word pins about the
 decode, whatever the message length: as `decodeSyscallArgsFromState_of_routed`,
-no IPC-buffer word read (`syscallReadsOverflow`). -/
+no IPC-buffer word read (`operationReadsOverflow`). -/
 private theorem decodeSyscallArgsFromState_of_routedNoOverflow
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : SyscallId)
+    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : OperationId)
     (hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ layout.msgRegs.all (·.val < regCount) = true)
     (hC : decodeCapPtr (readReg regs layout.capPtrReg) = .ok capAddr)
     (hM : decodeMsgInfo (readReg regs layout.msgInfoReg) = .ok msgInfo)
-    (hNo : syscallReadsOverflow sid = false)
+    (hNo : operationReadsOverflow sid = false)
     (hS : opCode = sid.toNat) :
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
-      .ok { capAddr, msgInfo, syscallId := sid,
+      .ok { capAddr, msgInfo, operation := sid,
             msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -86,8 +86,8 @@ private theorem decodeSyscallArgsFromState_of_routedNoOverflow
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
   rw [ite_eq_left hB]
-  have hId : decodeSyscallCode opCode = .ok sid := by
-    simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
+  have hId : decodeOperationCode opCode = .ok sid := by
+    simp only [decodeOperationCode, hS, OperationId.ofNat_toNat]
   have hW : CPtr.ofWord (readRegWord regs layout.capPtrReg) = capAddr :=
     Except.ok.inj ((decodeCapPtr_readReg regs layout.capPtrReg).symm.trans hC)
   simp only [hW, hM, hId, hLen, ↓reduceIte, mergeOverflowWords, hNo, Bool.false_eq_true,
@@ -99,7 +99,7 @@ fits the inline registers, or the syscall reads no overflow word
 private theorem decodeSyscallArgsFromState_of_routed
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : SyscallId)
+    (capAddr : CPtr) (msgInfo : MessageInfo) (sid : OperationId)
     (hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ layout.msgRegs.all (·.val < regCount) = true)
     (hC : decodeCapPtr (readReg regs layout.capPtrReg) = .ok capAddr)
@@ -108,7 +108,7 @@ private theorem decodeSyscallArgsFromState_of_routed
       syscallNumberReadsOverflow opCode = false)
     (hS : opCode = sid.toNat) :
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
-      .ok { capAddr, msgInfo, syscallId := sid,
+      .ok { capAddr, msgInfo, operation := sid,
             msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -117,7 +117,7 @@ private theorem decodeSyscallArgsFromState_of_routed
   · exact decodeSyscallArgsFromState_of_routedInline st tid layout regs regCount capAddr msgInfo
       sid hB hC hM hLen hS
   · rw [hS] at hNo
-    simp only [syscallNumberReadsOverflow, SyscallId.ofNat_toNat] at hNo
+    simp only [syscallNumberReadsOverflow, OperationId.ofNat_toNat] at hNo
     exact decodeSyscallArgsFromState_of_routedNoOverflow st tid layout regs regCount capAddr
       msgInfo sid hB hC hM hNo hS
 
@@ -127,7 +127,7 @@ theorem decodeSyscallArgsFromState_of_routedSignal
     (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .signal capAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .notificationSignal ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .notificationSignal ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 := by
   unfold registerRoutedSyscall at h
   split at h
@@ -159,7 +159,7 @@ theorem decodeSyscallArgsFromState_of_routedWait
     (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .wait capAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .notificationWait ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .notificationWait ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 := by
   unfold registerRoutedSyscall at h
   split at h
@@ -192,7 +192,7 @@ theorem decodeSyscallArgsFromState_of_routedYield
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
     (h : registerRoutedSyscall opCode layout regs regCount = .yield) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .yield ∧ decoded.overflowCount = 0 := by
+      decoded.operation = .yield ∧ decoded.overflowCount = 0 := by
   unfold registerRoutedSyscall at h
   split at h
   · next hB =>
@@ -225,7 +225,7 @@ theorem decodeSyscallArgsFromState_of_routedSend
     (capAddr : CPtr) (msgInfo : MessageInfo)
     (h : registerRoutedSyscall opCode layout regs regCount = .send capAddr msgInfo) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .send ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .send ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧ decoded.msgInfo = msgInfo ∧ msgInfo.extraCaps = 0 ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) := by
   unfold registerRoutedSyscall at h
@@ -245,7 +245,7 @@ theorem decodeSyscallArgsFromState_of_routedSend
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
-      exact ⟨_, hD .send ‹_ = SyscallId.send.toNat›, rfl, rfl, rfl, rfl,
+      exact ⟨_, hD .send ‹_ = OperationId.send.toNat›, rfl, rfl, rfl, rfl,
         ‹msgInfo.extraCaps = 0›, rfl⟩
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
@@ -262,7 +262,7 @@ theorem decodeSyscallArgsFromState_of_routedCall
     (capAddr : CPtr) (msgInfo : MessageInfo)
     (h : registerRoutedSyscall opCode layout regs regCount = .call capAddr msgInfo) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .call ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .call ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧ decoded.msgInfo = msgInfo ∧ msgInfo.extraCaps = 0 ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) := by
   unfold registerRoutedSyscall at h
@@ -282,7 +282,7 @@ theorem decodeSyscallArgsFromState_of_routedCall
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
-      exact ⟨_, hD .call ‹_ = SyscallId.call.toNat›, rfl, rfl, rfl, rfl,
+      exact ⟨_, hD .call ‹_ = OperationId.call.toNat›, rfl, rfl, rfl, rfl,
         ‹msgInfo.extraCaps = 0›, rfl⟩
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
@@ -299,7 +299,7 @@ theorem decodeSyscallArgsFromState_of_routedReply
     (capAddr : CPtr) (msgInfo : MessageInfo)
     (h : registerRoutedSyscall opCode layout regs regCount = .reply capAddr msgInfo) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .reply ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .reply ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧ decoded.msgInfo = msgInfo ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) := by
   unfold registerRoutedSyscall at h
@@ -319,7 +319,7 @@ theorem decodeSyscallArgsFromState_of_routedReply
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
-      exact ⟨_, hD .reply ‹_ = SyscallId.reply.toNat›, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨_, hD .reply ‹_ = OperationId.reply.toNat›, rfl, rfl, rfl, rfl, rfl⟩
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
@@ -335,7 +335,7 @@ theorem decodeSyscallArgsFromState_of_routedReceive
     (capAddr : CPtr) (canReply : Bool) (replyAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .receive capAddr canReply replyAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .receive ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .receive ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧ decoded.canReply = canReply ∧
       decoded.replyCPtr = replyAddr := by
   unfold registerRoutedSyscall at h
@@ -371,7 +371,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecv
     (capAddr : CPtr) (msgInfo : MessageInfo)
     (h : registerRoutedSyscall opCode layout regs regCount = .replyRecv capAddr msgInfo) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = .replyRecv ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = .replyRecv ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧ decoded.msgInfo = msgInfo ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) ∧
       decoded.replyCPtr = CPtr.ofWord (readRegWord regs layout.replyReg) := by
@@ -392,7 +392,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecv
       repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
       cases h
-      exact ⟨_, hD .replyRecv ‹_ = SyscallId.replyRecv.toNat›, rfl, rfl, rfl, rfl, rfl, rfl⟩
+      exact ⟨_, hD .replyRecv ‹_ = OperationId.replyRecv.toNat›, rfl, rfl, rfl, rfl, rfl, rfl⟩
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
@@ -405,10 +405,10 @@ the layout's message registers. -/
 theorem decodeSyscallArgsFromState_of_routedInvoke
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr)
+    (sid : OperationId) (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .invoke sid capAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = sid ∧ routedInvocation sid = true ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = sid ∧ routedInvocation sid = true ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) ∧
       truncationMinimum sid ≤ decoded.msgInfo.length := by
@@ -444,10 +444,10 @@ overflow words, its words the layout's message registers. -/
 theorem decodeSyscallArgsFromState_of_routedAudited
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr)
+    (sid : OperationId) (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .audited sid capAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = sid ∧ routedAudited sid = true ∧ decoded.capAddr = capAddr ∧
+      decoded.operation = sid ∧ routedAudited sid = true ∧ decoded.capAddr = capAddr ∧
       decoded.overflowCount = 0 ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) ∧
       decodeMsgInfo (readReg regs layout.msgInfoReg) = .ok decoded.msgInfo := by
@@ -485,19 +485,19 @@ overflow word, its words the layout's message registers and then overflow slot
 theorem decodeSyscallArgsFromState_of_routedOverflowOne
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr)
+    (sid : OperationId) (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .overflowOne sid capAddr) :
     routedOverflowOne sid = true ∧
     ∃ msgInfo, msgInfo.length = layout.msgRegs.size + 1 ∧
       decodeSyscallArgsFromState opCode st tid layout regs regCount =
       match readOverflowWord st tid 0 with
       | .error _ => .ok (clampToInline
-          { capAddr, msgInfo, syscallId := sid,
+          { capAddr, msgInfo, operation := sid,
             msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
             replyCPtr := CPtr.ofWord (readRegWord regs layout.replyReg) })
-      | .ok w => .ok { capAddr, msgInfo, syscallId := sid,
+      | .ok w => .ok { capAddr, msgInfo, operation := sid,
                        msgRegs := layout.msgRegs.map (readReg regs) ++ #[(⟨w⟩ : RegValue)],
                        inlineCount := layout.msgRegs.size, overflowCount := 1,
                        canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -537,10 +537,10 @@ theorem decodeSyscallArgsFromState_of_routedOverflowOne
           unfold decodeSyscallArgsFromStateImpl
           simp only [decodeMsgInfoWord_readReg]
           rw [ite_eq_left hB]
-          have hId : decodeSyscallCode opCode = .ok sid := by
-            simp only [decodeSyscallCode, hN, SyscallId.ofNat_toNat]
+          have hId : decodeOperationCode opCode = .ok sid := by
+            simp only [decodeOperationCode, hN, OperationId.ofNat_toNat]
           simp only [hM, hId, hLen1, Nat.not_succ_le_self, ↓reduceIte, mergeOverflowWords,
-            syscallReadsOverflow_of_routedOverflowOne hR,
+            operationReadsOverflow_of_routedOverflowOne hR,
             Array.size_map, Nat.add_sub_cancel_left, List.range_one, List.mapM_cons,
             List.mapM_nil, bind, Except.bind, pure, Except.pure]
           cases readOverflowWord st tid 0 <;> rfl
@@ -554,9 +554,9 @@ theorem decodeSyscallArgsFromState_of_routedOverflowOne
 not read (`clampToInline`, seL4's `handleInvocation` with no IPC buffer): the
 default layout's inline words, as `sid`, at `capAddr`, its message info's
 length the four registers'. -/
-noncomputable def clampedFrameDecode (sid : SyscallId) (rf : RegisterFile) (capAddr : CPtr)
+noncomputable def clampedFrameDecode (sid : OperationId) (rf : RegisterFile) (capAddr : CPtr)
     (mi : MessageInfo) : SyscallDecodeResult :=
-  { capAddr, msgInfo := { mi with length := 4 }, syscallId := sid,
+  { capAddr, msgInfo := { mi with length := 4 }, operation := sid,
     msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf),
     inlineCount := 4, overflowCount := 0,
     canReply := Syscall.wordCanReply (readRegWord rf SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -565,11 +565,11 @@ noncomputable def clampedFrameDecode (sid : SyscallId) (rf : RegisterFile) (capA
 /-- A long frame's merge, an overflow slot of which does not read, is the
 clamped decode. -/
 theorem mergeOverflowWords_clamped (st : SystemState) (tid : ThreadId) (rf : RegisterFile)
-    (sid : SyscallId) (capAddr : CPtr) (mi : MessageInfo)
-    (hRd : syscallReadsOverflow sid = true)
+    (sid : OperationId) (capAddr : CPtr) (mi : MessageInfo)
+    (hRd : operationReadsOverflow sid = true)
     (hE : ∃ e, (List.range (mi.length - 4)).mapM (readOverflowWord st tid) = .error e) :
     mergeOverflowWords st tid
-        { capAddr, msgInfo := mi, syscallId := sid,
+        { capAddr, msgInfo := mi, operation := sid,
           msgRegs := SeLe4n.arm64DefaultLayout.msgRegs.map (readReg rf),
           inlineCount := SeLe4n.arm64DefaultLayout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord rf SeLe4n.arm64DefaultLayout.syscallNumReg),
@@ -595,7 +595,7 @@ theorem decodeSyscallArgsFromState_of_routedSendLong
     msgInfo.extraCaps = 0 ∧
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr, msgInfo, syscallId := .send,
+        { capAddr, msgInfo, operation := .send,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -636,8 +636,8 @@ theorem decodeSyscallArgsFromState_of_routedSendLong
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        have hId : decodeSyscallCode opCode = .ok .send := by
-          simp only [decodeSyscallCode, hS.1, SyscallId.ofNat_toNat]
+        have hId : decodeOperationCode opCode = .ok .send := by
+          simp only [decodeOperationCode, hS.1, OperationId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
       · repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -657,7 +657,7 @@ theorem decodeSyscallArgsFromState_of_routedCallLong
     msgInfo.extraCaps = 0 ∧
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr, msgInfo, syscallId := .call,
+        { capAddr, msgInfo, operation := .call,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -700,8 +700,8 @@ theorem decodeSyscallArgsFromState_of_routedCallLong
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        have hId : decodeSyscallCode opCode = .ok .call := by
-          simp only [decodeSyscallCode, hS.1, SyscallId.ofNat_toNat]
+        have hId : decodeOperationCode opCode = .ok .call := by
+          simp only [decodeOperationCode, hS.1, OperationId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
       · repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -719,7 +719,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong
     layout.msgRegs.size < msgInfo.length ∧ msgInfo.length ≤ maxMessageRegisters ∧
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr, msgInfo, syscallId := .reply,
+        { capAddr, msgInfo, operation := .reply,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -759,8 +759,8 @@ theorem decodeSyscallArgsFromState_of_routedReplyLong
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        have hId : decodeSyscallCode opCode = .ok .reply := by
-          simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
+        have hId : decodeOperationCode opCode = .ok .reply := by
+          simp only [decodeOperationCode, hS, OperationId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
       · repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -776,7 +776,7 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecvLong
     layout.msgRegs.size < msgInfo.length ∧ msgInfo.length ≤ maxMessageRegisters ∧
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr, msgInfo, syscallId := .replyRecv,
+        { capAddr, msgInfo, operation := .replyRecv,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -818,8 +818,8 @@ theorem decodeSyscallArgsFromState_of_routedReplyRecvLong
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        have hId : decodeSyscallCode opCode = .ok .replyRecv := by
-          simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
+        have hId : decodeOperationCode opCode = .ok .replyRecv := by
+          simp only [decodeOperationCode, hS, OperationId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
       · repeat' (first | (cases h; done) | split at h |
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
@@ -846,8 +846,8 @@ theorem registerRoutedSyscall_send_length
       cases h
       rcases hLen with hLen | hNo
       · exact hLen
-      · simp only [‹opCode = SyscallId.send.toNat›,
-          syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow,
+      · simp only [‹opCode = OperationId.send.toNat›,
+          syscallNumberReadsOverflow, OperationId.ofNat_toNat, operationReadsOverflow,
           Bool.true_eq_false] at hNo
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
@@ -876,8 +876,8 @@ theorem registerRoutedSyscall_call_length
       cases h
       rcases hLen with hLen | hNo
       · exact hLen
-      · simp only [‹opCode = SyscallId.call.toNat›,
-          syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow,
+      · simp only [‹opCode = OperationId.call.toNat›,
+          syscallNumberReadsOverflow, OperationId.ofNat_toNat, operationReadsOverflow,
           Bool.true_eq_false] at hNo
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
@@ -938,7 +938,7 @@ decodes to runs `len` words, past the layout's message registers, to at most
 theorem decodeSyscallArgsFromState_of_routedOverflowed
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr) (len : Nat)
+    (sid : OperationId) (capAddr : CPtr) (len : Nat)
     (h : registerRoutedSyscall opCode layout regs regCount = .overflowed sid capAddr len) :
     ∃ msgInfo, decodeMsgInfo (readReg regs layout.msgInfoReg) = .ok msgInfo ∧
     msgInfo.length = len ∧
@@ -946,7 +946,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed
     routedOverflowOne sid = true ∧
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr, msgInfo, syscallId := sid,
+        { capAddr, msgInfo, operation := sid,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -984,7 +984,7 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed
           routedOverflowOne sid = true ∧
           decodeSyscallArgsFromState opCode st tid layout regs regCount =
             mergeOverflowWords st tid
-              { capAddr, msgInfo, syscallId := sid,
+              { capAddr, msgInfo, operation := sid,
                 msgRegs := layout.msgRegs.map (readReg regs),
                 inlineCount := layout.msgRegs.size, overflowCount := 0,
                 canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -997,8 +997,8 @@ theorem decodeSyscallArgsFromState_of_routedOverflowed
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        have hId : decodeSyscallCode opCode = .ok sid := by
-          simp only [decodeSyscallCode, hN, SyscallId.ofNat_toNat]
+        have hId : decodeOperationCode opCode = .ok sid := by
+          simp only [decodeOperationCode, hN, OperationId.ofNat_toNat]
         simp only [hM, hId, hLen, ↓reduceIte]
       split at h
       · split at h <;> cases h
@@ -1022,10 +1022,10 @@ overflow words, its words the layout's message registers. -/
 theorem decodeSyscallArgsFromState_of_routedShortArgs
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr)
+    (sid : OperationId) (capAddr : CPtr)
     (h : registerRoutedSyscall opCode layout regs regCount = .shortArgs sid capAddr) :
     ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.syscallId = sid ∧ (routedInvocation sid || routedOverflowOne sid) = true ∧
+      decoded.operation = sid ∧ (routedInvocation sid || routedOverflowOne sid) = true ∧
       decoded.capAddr = capAddr ∧ decoded.overflowCount = 0 ∧
       decoded.msgRegs = layout.msgRegs.map (readReg regs) ∧
       decoded.msgInfo.length < truncationMinimum sid := by
@@ -1087,18 +1087,18 @@ theorem decodeSyscallArgsFromState_of_routedRefused
       -- the syscall number the decode refuses
       all_goals
         obtain ⟨hE, hN⟩ : e = .invalidSyscallNumber ∧
-            SyscallId.ofNat? opCode = none := by
+            OperationId.ofNat? opCode = none := by
           first
           | (rcases unroutedSyscall_eq h with h' | ⟨h', hN⟩
              · cases h'
              · cases h'; exact ⟨rfl, hN⟩)
-          | (cases h; exact ⟨rfl, ‹SyscallId.ofNat? _ = none›⟩)
+          | (cases h; exact ⟨rfl, ‹OperationId.ofNat? _ = none›⟩)
         subst hE
         rw [decodeSyscallArgsFromState_eq_impl]
         unfold decodeSyscallArgsFromStateImpl
         simp only [decodeMsgInfoWord_readReg]
         rw [ite_eq_left hB]
-        simp only [hM, decodeSyscallCode, hN]
+        simp only [hM, decodeOperationCode, hN]
   · cases h
 
 /-- The decode of a frame past the layout's message registers naming `sid`,
@@ -1106,7 +1106,7 @@ in bounds: the overflow words merged onto the mapped layout registers. -/
 private theorem decodeSyscallArgsFromState_of_routedPast
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (msgInfo : MessageInfo) (sid : SyscallId)
+    (msgInfo : MessageInfo) (sid : OperationId)
     (hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ layout.msgRegs.all (·.val < regCount) = true)
     (hM : decodeMsgInfo (readReg regs layout.msgInfoReg) = .ok msgInfo)
@@ -1114,7 +1114,7 @@ private theorem decodeSyscallArgsFromState_of_routedPast
     (hS : opCode = sid.toNat) :
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       mergeOverflowWords st tid
-        { capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg), msgInfo, syscallId := sid,
+        { capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg), msgInfo, operation := sid,
           msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -1123,8 +1123,8 @@ private theorem decodeSyscallArgsFromState_of_routedPast
   unfold decodeSyscallArgsFromStateImpl
   simp only [decodeMsgInfoWord_readReg]
   rw [ite_eq_left hB]
-  have hId : decodeSyscallCode opCode = .ok sid := by
-    simp only [decodeSyscallCode, hS, SyscallId.ofNat_toNat]
+  have hId : decodeOperationCode opCode = .ok sid := by
+    simp only [decodeOperationCode, hS, OperationId.ofNat_toNat]
   simp only [hM, hId, hLen, ↓reduceIte]
 
 /-- What a routed capability-carrying send or call pins about the decode: it
@@ -1135,13 +1135,13 @@ registers, as `sid`, at `capAddr`, and a longer one merges its overflow words
 theorem decodeSyscallArgsFromState_of_routedTransferring
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : SyscallId) (capAddr : CPtr) (msgInfo : MessageInfo)
+    (sid : OperationId) (capAddr : CPtr) (msgInfo : MessageInfo)
     (h : registerRoutedSyscall opCode layout regs regCount = .transferring sid capAddr msgInfo) :
     (sid = .send ∨ sid = .call) ∧ msgInfo.extraCaps ≠ 0 ∧
     msgInfo.length ≤ maxMessageRegisters ∧
     (msgInfo.length ≤ layout.msgRegs.size →
       decodeSyscallArgsFromState opCode st tid layout regs regCount =
-        .ok { capAddr, msgInfo, syscallId := sid,
+        .ok { capAddr, msgInfo, operation := sid,
               msgRegs := layout.msgRegs.map (readReg regs),
               inlineCount := layout.msgRegs.size, overflowCount := 0,
               canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -1149,7 +1149,7 @@ theorem decodeSyscallArgsFromState_of_routedTransferring
     (layout.msgRegs.size < msgInfo.length →
       decodeSyscallArgsFromState opCode st tid layout regs regCount =
         mergeOverflowWords st tid
-          { capAddr, msgInfo, syscallId := sid,
+          { capAddr, msgInfo, operation := sid,
             msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
@@ -1181,7 +1181,7 @@ theorem decodeSyscallArgsFromState_of_routedTransferring
             rcases hLen with hL | hNo
             · omega
             · rw [‹opCode = _›] at hNo
-              simp [syscallNumberReadsOverflow, SyscallId.ofNat_toNat, syscallReadsOverflow] at hNo⟩)
+              simp [syscallNumberReadsOverflow, OperationId.ofNat_toNat, operationReadsOverflow] at hNo⟩)
     · rw [ite_eq_right hLen] at h
       replace hLen := (not_or.mp hLen).1
       repeat' (first | (cases h; done) | split at h |
@@ -1199,11 +1199,11 @@ of a send, a call or a reply its code names (`blockedSenderCode`). -/
 theorem decodeSyscallArgsFromState_code_swap
     {st : SystemState} {tid : ThreadId} {layout : SyscallRegisterLayout}
     {regs : RegisterFile} {regCount : Nat} {c₁ c₂ : Nat} {d : SyscallDecodeResult}
-    {s₂ : SyscallId}
+    {s₂ : OperationId}
     (h : decodeSyscallArgsFromState c₁ st tid layout regs regCount = .ok d)
-    (h₂ : SyscallId.ofNat? c₂ = some s₂)
-    (hO : syscallReadsOverflow s₂ = syscallReadsOverflow d.syscallId) :
-    decodeSyscallArgsFromState c₂ st tid layout regs regCount = .ok { d with syscallId := s₂ } := by
+    (h₂ : OperationId.ofNat? c₂ = some s₂)
+    (hO : operationReadsOverflow s₂ = operationReadsOverflow d.operation) :
+    decodeSyscallArgsFromState c₂ st tid layout regs regCount = .ok { d with operation := s₂ } := by
   rw [decodeSyscallArgsFromState_eq_impl] at h ⊢
   unfold decodeSyscallArgsFromStateImpl at h ⊢
   by_cases hB : layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
@@ -1213,9 +1213,9 @@ theorem decodeSyscallArgsFromState_code_swap
     | error e => simp only [hM] at h; split at h <;> cases h
     | ok mi =>
     simp only [hM] at h ⊢
-    unfold decodeSyscallCode at h ⊢
+    unfold decodeOperationCode at h ⊢
     rw [h₂]
-    cases hC : SyscallId.ofNat? c₁ with
+    cases hC : OperationId.ofNat? c₁ with
     | none => simp only [hC] at h; cases h
     | some s₁ =>
     simp only [hC] at h ⊢
@@ -1225,9 +1225,9 @@ theorem decodeSyscallArgsFromState_code_swap
     · rw [ite_eq_right hLen] at h ⊢
       unfold mergeOverflowWords at h ⊢
       dsimp only at h ⊢
-      by_cases h1 : syscallReadsOverflow s₁ = true
+      by_cases h1 : operationReadsOverflow s₁ = true
       · rw [ite_eq_left h1] at h
-        have hd : d.syscallId = s₁ := by
+        have hd : d.operation = s₁ := by
           split at h <;> (simp only [pure, Except.pure, Except.ok.injEq] at h; subst h; rfl)
         rw [hd, h1] at hO
         rw [ite_eq_left hO]
@@ -1236,15 +1236,15 @@ theorem decodeSyscallArgsFromState_code_swap
       · rw [ite_eq_right h1] at h
         simp only [pure, Except.pure, Except.ok.injEq] at h
         subst h
-        have h2 : ¬ syscallReadsOverflow s₂ = true := by rw [hO]; exact h1
+        have h2 : ¬ operationReadsOverflow s₂ = true := by rw [hO]; exact h1
         rw [ite_eq_right h2]; rfl
   · rw [ite_eq_right hB] at h; cases h
 
 /-- A blocked sender's code names a send or a call, both of which read the
 overflow words. -/
 theorem blockedSenderCode_names (layout : SyscallRegisterLayout) (regs : RegisterFile) :
-    ∃ s, SyscallId.ofNat? (blockedSenderCode layout regs) = some s ∧
-      syscallReadsOverflow s = true := by
+    ∃ s, OperationId.ofNat? (blockedSenderCode layout regs) = some s ∧
+      operationReadsOverflow s = true := by
   unfold blockedSenderCode
   split
   · exact ⟨.call, rfl, rfl⟩
@@ -1258,9 +1258,9 @@ theorem decodeSyscallArgsFromState_blockedSender
     {st : SystemState} {tid : ThreadId} {layout : SyscallRegisterLayout}
     {regs : RegisterFile} {regCount : Nat} {c : Nat} {d : SyscallDecodeResult}
     (h : decodeSyscallArgsFromState c st tid layout regs regCount = .ok d)
-    (hO : syscallReadsOverflow d.syscallId = true) :
+    (hO : operationReadsOverflow d.operation = true) :
     ∃ s, decodeSyscallArgsFromState (blockedSenderCode layout regs) st tid layout regs regCount =
-      .ok { d with syscallId := s } := by
+      .ok { d with operation := s } := by
   obtain ⟨s, hs, hsO⟩ := blockedSenderCode_names layout regs
   exact ⟨s, decodeSyscallArgsFromState_code_swap h hs (by rw [hsO, hO])⟩
 
@@ -1271,14 +1271,14 @@ code, so a route names the code it was routed under. -/
 private theorem registerRoutedSyscall_code
     {opCode : Nat} {layout : SyscallRegisterLayout} {regs : RegisterFile} {regCount : Nat}
     {r : RegisterRoutedSyscall} (h : registerRoutedSyscall opCode layout regs regCount = r) :
-    (∀ a m, r = .send a m → opCode = SyscallId.send.toNat) ∧
-    (∀ a m, r = .sendLong a m → opCode = SyscallId.send.toNat) ∧
-    (∀ a m, r = .call a m → opCode = SyscallId.call.toNat) ∧
-    (∀ a m, r = .callLong a m → opCode = SyscallId.call.toNat) ∧
-    (∀ a m, r = .reply a m → opCode = SyscallId.reply.toNat) ∧
-    (∀ a m, r = .replyLong a m → opCode = SyscallId.reply.toNat) ∧
-    (∀ a m, r = .replyRecv a m → opCode = SyscallId.replyRecv.toNat) ∧
-    (∀ a m, r = .replyRecvLong a m → opCode = SyscallId.replyRecv.toNat) ∧
+    (∀ a m, r = .send a m → opCode = OperationId.send.toNat) ∧
+    (∀ a m, r = .sendLong a m → opCode = OperationId.send.toNat) ∧
+    (∀ a m, r = .call a m → opCode = OperationId.call.toNat) ∧
+    (∀ a m, r = .callLong a m → opCode = OperationId.call.toNat) ∧
+    (∀ a m, r = .reply a m → opCode = OperationId.reply.toNat) ∧
+    (∀ a m, r = .replyLong a m → opCode = OperationId.reply.toNat) ∧
+    (∀ a m, r = .replyRecv a m → opCode = OperationId.replyRecv.toNat) ∧
+    (∀ a m, r = .replyRecvLong a m → opCode = OperationId.replyRecv.toNat) ∧
     (∀ s a m, r = .transferring s a m → opCode = s.toNat) := by
   unfold registerRoutedSyscall at h
   split at h
@@ -1309,7 +1309,7 @@ theorem registerRoutedSyscall_code_of_send {opCode : Nat} {layout : SyscallRegis
     (h : registerRoutedSyscall opCode layout regs regCount = .send capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .sendLong capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .transferring .send capAddr msgInfo) :
-    opCode = SyscallId.send.toNat := by
+    opCode = OperationId.send.toNat := by
   rcases h with h | h | h
   · exact (registerRoutedSyscall_code h).1 _ _ rfl
   · exact (registerRoutedSyscall_code h).2.1 _ _ rfl
@@ -1322,7 +1322,7 @@ theorem registerRoutedSyscall_code_of_call {opCode : Nat} {layout : SyscallRegis
     (h : registerRoutedSyscall opCode layout regs regCount = .call capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .callLong capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .transferring .call capAddr msgInfo) :
-    opCode = SyscallId.call.toNat := by
+    opCode = OperationId.call.toNat := by
   rcases h with h | h | h
   · exact (registerRoutedSyscall_code h).2.2.1 _ _ rfl
   · exact (registerRoutedSyscall_code h).2.2.2.1 _ _ rfl
@@ -1330,7 +1330,7 @@ theorem registerRoutedSyscall_code_of_call {opCode : Nat} {layout : SyscallRegis
 
 /-- A routed capability-carrying send or call was routed under its own code. -/
 theorem registerRoutedSyscall_code_of_transferring {opCode : Nat}
-    {layout : SyscallRegisterLayout} {regs : RegisterFile} {regCount : Nat} {sid : SyscallId}
+    {layout : SyscallRegisterLayout} {regs : RegisterFile} {regCount : Nat} {sid : OperationId}
     {capAddr : CPtr} {msgInfo : MessageInfo}
     (h : registerRoutedSyscall opCode layout regs regCount = .transferring sid capAddr msgInfo) :
     opCode = sid.toNat :=
@@ -1342,7 +1342,7 @@ theorem registerRoutedSyscall_code_of_reply {opCode : Nat} {layout : SyscallRegi
     {regs : RegisterFile} {regCount : Nat} {capAddr : CPtr} {msgInfo : MessageInfo}
     (h : registerRoutedSyscall opCode layout regs regCount = .reply capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .replyLong capAddr msgInfo) :
-    opCode = SyscallId.reply.toNat := by
+    opCode = OperationId.reply.toNat := by
   rcases h with h | h
   · exact (registerRoutedSyscall_code h).2.2.2.2.1 _ _ rfl
   · exact (registerRoutedSyscall_code h).2.2.2.2.2.1 _ _ rfl
@@ -1353,7 +1353,7 @@ theorem registerRoutedSyscall_code_of_replyRecv {opCode : Nat} {layout : Syscall
     {regs : RegisterFile} {regCount : Nat} {capAddr : CPtr} {msgInfo : MessageInfo}
     (h : registerRoutedSyscall opCode layout regs regCount = .replyRecv capAddr msgInfo ∨
       registerRoutedSyscall opCode layout regs regCount = .replyRecvLong capAddr msgInfo) :
-    opCode = SyscallId.replyRecv.toNat := by
+    opCode = OperationId.replyRecv.toNat := by
   rcases h with h | h
   · exact (registerRoutedSyscall_code h).2.2.2.2.2.2.1 _ _ rfl
   · exact (registerRoutedSyscall_code h).2.2.2.2.2.2.2.1 _ _ rfl

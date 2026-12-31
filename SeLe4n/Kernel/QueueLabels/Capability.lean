@@ -1213,9 +1213,9 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
-    (hNB : ∀ o, decoded.syscallId = .tcbBindNotification → cap.target ≠ .object o)
-    (hNA : ∀ pool, decoded.syscallId = .asidPoolAssign → cap.target ≠ .asidPool pool)
-    (hNP : decoded.syscallId ≠ .tcbSetPriority) (hNM : decoded.syscallId ≠ .tcbSetMCPriority)
+    (hNB : ∀ o, decoded.operation = .tcbBindNotification → cap.target ≠ .object o)
+    (hNA : ∀ pool, decoded.operation = .asidPoolAssign → cap.target ≠ .asidPool pool)
+    (hNP : decoded.operation ≠ .tcbSetPriority) (hNM : decoded.operation ≠ .tcbSetMCPriority)
     (hB : reachableDeleteBundle st) (hD : st.currentDequeuedUnique)
     (hHd : holdersNameTheirContexts st) (hReady : st.retypeReady)
     (hStep : k st = .ok ((), st')) :
@@ -1224,7 +1224,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
   have hRings := hB.1.waitRingsConsistent
   have hRq := hB.1.runQueueRefined
   unfold dispatchCapabilityOnly at hArm
-  cases hSy : decoded.syscallId <;> simp only [hSy] at hArm <;> try cases hArm
+  cases hSy : decoded.operation <;> simp only [hSy] at hArm <;> try cases hArm
   case cspaceDelete =>
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object cnodeId =>
@@ -1289,7 +1289,7 @@ theorem dispatchCapabilityOnly_queueLabelsFrame
     cases hTgt : cap.target <;> simp only [hTgt] at hStep
     case object oid =>
       try dsimp only [] at hStep
-      cases hR : resolveCallerCapSlot tid decoded.capAddr (syscallRequiredRight .vspaceUnmap) st with
+      cases hR : resolveCallerCapSlot tid decoded.capAddr (operationRequiredRight .vspaceUnmap) st with
       | error e => simp only [hR] at hStep; cases hStep
       | ok r =>
           obtain ⟨slot, _, _⟩ := r
@@ -1672,7 +1672,7 @@ theorem dispatchCapabilityOnly_priority_queueLabelsStage (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (cap : Capability) (tid : SeLe4n.ThreadId)
     (executingCore : CoreId) (k : Kernel Unit) (st st' : SystemState)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
-    (hP : decoded.syscallId = .tcbSetPriority ∨ decoded.syscallId = .tcbSetMCPriority)
+    (hP : decoded.operation = .tcbSetPriority ∨ decoded.operation = .tcbSetMCPriority)
     (hInv : st.objects.invExt) (hRings : waitRingsConsistent st) (hRq : st.runQueueRefined)
     (hD : st.currentDequeuedUnique) (hStep : k st = .ok ((), st')) :
     QueueLabelsStage ctx st st' := by

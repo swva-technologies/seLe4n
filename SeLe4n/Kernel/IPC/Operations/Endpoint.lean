@@ -20,7 +20,7 @@ out of this file.**
 
 The donation primitive graph currently flows:
 
-  `Donation.lean` → `DualQueue/Transport.lean` → `DualQueue/Core.lean`
+  `Donation.lean` → `EndpointQueue/Transport.lean` → `EndpointQueue/Core.lean`
                  → `Operations` (hub) → `Operations/Endpoint.lean` (this file)
 
 If the cleanup helpers are moved back to `Donation.lean`, the hub re-export
@@ -55,8 +55,8 @@ finding ID, the affected site, and the remediation applied.
 
 - **I-L3 — `popHead_returns_head` external composition.**
   `endpointQueuePopHead_returns_head` (defined in `IPC/Invariant/Defs.lean`) is
-  referenced across more than one caller — `endpointSendDualWithCaps`
-  (DualQueue/WithCaps.lean) among them — without a local composition wrapper.
+  referenced across more than one caller — `endpointSendWithCaps`
+  (EndpointQueue/WithCaps.lean) among them — without a local composition wrapper.
   (The note named `endpointCallWithDonation` as the other until `v0.35.192`
   deleted it; the live Call path reads the same theorem through
   `endpointCallCrossCoreDispatch`.) The theorem is non-fragile (invariant-independent)
@@ -659,7 +659,7 @@ theorem lookupTcb_some_objects
 
 Look the thread up, apply `f` to its TCB, store the result at the same key.
 Every `storeTcb*` writer below (and `storeTcbQueueLinks` in
-`IPC/DualQueue/Core.lean`) is this with a field update for `f`, so the shape is
+`IPC/EndpointQueue/Core.lean`) is this with a field update for `f`, so the shape is
 written once and its frame facts — the scheduler, the machine, every other
 object, notification objects, object-store integrity — are proved once, here,
 for every `f` (`modifyTcb_ok_decompose` and the `modifyTcb_*` frames below).
@@ -1728,7 +1728,7 @@ theorem storeTcbIpcStateAndMessage_fromTcb_eq
 
 /-- IPC de-threading D3 (Finding F-1): complete a receive — set the receiver `.ready`
 with the delivered message **and** clear its server-first `pendingReceiveReply` stash.
-Used by the **non-Call** receive-completion wakes (`endpointSendDual` rendezvous,
+Used by the **non-Call** receive-completion wakes (`endpointSend` rendezvous,
 `notificationSignalBound{,OnCore}`): the receive completed without a `Call`, so the
 stashed reply object is moot and the `pendingReceiveReplyWellFormed` discipline ("a
 thread that is not `.blockedOnReceive` holds no server-first reply stash") requires it
@@ -9655,7 +9655,7 @@ import chain.
 AK1-A (I-H01): This is the defensive-fallback variant that absorbs any
 `returnDonatedSchedContext` error by returning `st` unchanged. It is retained
 for backward compatibility with the existing frame-lemma infrastructure in
-`IPC/Invariant/Defs.lean`. Production code (`endpointReceiveDual`) must use
+`IPC/Invariant/Defs.lean`. Production code (`endpointReceive`) must use
 `cleanupPreReceiveDonationChecked` below to propagate errors per the
 codebase's error-propagation policy (AJ1-A / AI4-A). Under `ipcInvariantFull`
 the `.error` branch is unreachable — see
@@ -9710,7 +9710,7 @@ theorem cleanupPreReceiveDonation_elimPops {P : SystemState → Prop} {st : Syst
 
 /-- AK1-A (I-H01 / HIGH): Error-propagating variant of `cleanupPreReceiveDonation`.
 
-Production code (the `endpointReceiveDual` no-sender blocking path) uses this
+Production code (the `endpointReceive` no-sender blocking path) uses this
 variant so that a `returnDonatedSchedContext` failure surfaces as a kernel
 error rather than being silently absorbed. The defensive-fallback
 `cleanupPreReceiveDonation` is retained as a SystemState-returning helper so
@@ -11261,7 +11261,7 @@ noncomputable def notificationWaitPark
                       -- does not modify waiter's TCB, so tcb is still valid in st1
                       --
                       -- WS-RR RR3.5: clear `pendingMessage` **atomically** with the
-                      -- block, exactly as `endpointReceiveDual`'s block path does
+                      -- block, exactly as `endpointReceive`'s block path does
                       -- (PR #873 round 11).  A waiter that already collected a
                       -- message stays `.ready` holding it -- `stageDeliveredMessage`
                       -- reads it at the delivering syscall's boundary and does not

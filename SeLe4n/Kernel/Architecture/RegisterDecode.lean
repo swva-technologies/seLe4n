@@ -162,8 +162,8 @@ theorem decodeMsgInfoWord_readReg (rf : RegisterFile) (r : RegName) :
     operation from the syscall, the invoked capability's type and the label.
     Returns `invalidSyscallNumber` for a code naming no operation, which is the
     selection's answer when nothing is selected. -/
-@[inline] def decodeSyscallCode (opCode : Nat) : Except KernelError SyscallId :=
-  match SyscallId.ofNat? opCode with
+@[inline] def decodeOperationCode (opCode : Nat) : Except KernelError OperationId :=
+  match OperationId.ofNat? opCode with
   | some sid => .ok sid
   | none     => .error .invalidSyscallNumber
 
@@ -173,14 +173,14 @@ it carries is read as that IPC's (seL4 copies a blocked sender's message
 registers at the rendezvous whatever its capability now names). -/
 @[inline] def blockedSenderCode (layout : SyscallRegisterLayout) (regs : RegisterFile) : Nat :=
   match Syscall.ofWord? (readRegWord regs layout.syscallNumReg) with
-  | some .call => SyscallId.call.toNat
-  | _ => SyscallId.send.toNat
+  | some .call => OperationId.call.toNat
+  | _ => OperationId.send.toNat
 
-/-- No number at or above `SyscallId.encodingBound` names a syscall. -/
-theorem syscallId_ofNat?_eq_none_of_ge {k : Nat} (hk : SyscallId.encodingBound ≤ k) :
-    SyscallId.ofNat? k = none := by
-  have h := SyscallId.ofNat?_isSome_iff k
-  simp only [show ¬ k < SyscallId.encodingBound from Nat.not_lt.mpr hk, decide_false,
+/-- No number at or above `OperationId.encodingBound` names a syscall. -/
+theorem operationId_ofNat?_eq_none_of_ge {k : Nat} (hk : OperationId.encodingBound ≤ k) :
+    OperationId.ofNat? k = none := by
+  have h := OperationId.ofNat?_isSome_iff k
+  simp only [show ¬ k < OperationId.encodingBound from Nat.not_lt.mpr hk, decide_false,
     Bool.false_and] at h
   exact Option.not_isSome_iff_eq_none.mp (by simp [h])
 
@@ -211,13 +211,13 @@ theorem syscallId_ofNat?_eq_none_of_ge {k : Nat} (hk : SyscallId.encodingBound �
   -- Read and decode fixed-position registers
   let capAddr ← decodeCapPtr (readReg regs layout.capPtrReg)
   let msgInfo ← decodeMsgInfo (readReg regs layout.msgInfoReg)
-  let syscallId ← decodeSyscallCode opCode
+  let operation ← decodeOperationCode opCode
   -- AK4-A.2: Populate inlineCount/overflowCount with inline-only accounting.
   -- Legacy register-only decoder — `overflowCount` is always 0; callers that
   -- require IPC-buffer merge must use `decodeSyscallArgsFromState` instead.
   -- WS-SX SX7.3: the reply register and `handleRecv`'s `canReply`, read off
   -- the trapped words as seL4-MCS reads `replyRegister` and the syscall number.
-  pure { capAddr, msgInfo, syscallId, msgRegs := msgRegVals,
+  pure { capAddr, msgInfo, operation, msgRegs := msgRegVals,
          inlineCount := msgRegVals.size, overflowCount := 0,
          canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
          replyCPtr := CPtr.ofWord (readRegWord regs layout.replyReg) }
@@ -239,7 +239,7 @@ capability's badge, and every other invocation's arguments are its registers.
 A long message-info word on one of those reads no IPC-buffer word and cannot be
 refused or clamped by the buffer.  No wildcard: a new syscall states its
 answer. -/
-def syscallReadsOverflow : SyscallId → Bool
+def operationReadsOverflow : OperationId → Bool
   | .send | .call | .reply | .replyRecv | .schedContextConfigure
   | .cspaceMint | .cspaceCopy | .untypedRetype => true
   | .notificationSignal | .declassifySignal | .receive | .notificationWait | .yield
@@ -295,7 +295,7 @@ open SeLe4n.Kernel.Architecture.IpcBufferRead in
     reject every such Rust-encoded syscall — the critical `R-ABI-C01`
     finding.
 
-    **Only the words a syscall uses are read** (`syscallReadsOverflow`): an
+    **Only the words a syscall uses are read** (`operationReadsOverflow`): an
     IPC send, call, reply or reply-receive, whose transfer copies them, and a
     five-word invocation, whose decoder reads its fifth argument.  A receive,
     a wait, a yield, a signal and every other invocation read none, however
@@ -328,7 +328,7 @@ noncomputable def decodeSyscallArgsFromState (opCode : Nat)
              msgRegs       := base.msgRegs,
              inlineCount   := inlineSize,
              overflowCount := 0 }
-  else if syscallReadsOverflow base.syscallId then
+  else if operationReadsOverflow base.operation then
     -- Merge overflow slots from the caller's IPC buffer; a buffer the kernel
     -- cannot read clamps the message to its inline words (`clampToInline`).
     let overflowNeeded := totalLen - inlineSize
@@ -344,7 +344,7 @@ noncomputable def decodeSyscallArgsFromState (opCode : Nat)
   else
     -- A syscall that reads no word past the inline registers (a receive, a
     -- wait, a yield, a signal, an invocation of at most four arguments:
-    -- `syscallReadsOverflow`) reads none from the IPC buffer, however long
+    -- `operationReadsOverflow`) reads none from the IPC buffer, however long
     -- its message-info word says the message is.
     pure { base with
              msgRegs       := base.msgRegs,
@@ -367,7 +367,7 @@ noncomputable def decodeSyscallArgsWith (opCode : Nat) (readOverflow : Nat → E
              msgRegs       := base.msgRegs,
              inlineCount   := inlineSize,
              overflowCount := 0 }
-  else if syscallReadsOverflow base.syscallId then
+  else if operationReadsOverflow base.operation then
     let overflowNeeded := totalLen - inlineSize
     match (List.range overflowNeeded).mapM readOverflow with
     | .ok overflowNats =>
@@ -426,10 +426,10 @@ theorem arrayMapM_validateRegBound (rs : Array RegName) (regs : RegisterFile)
 
 /-- `decodeSyscallArgsFromState`'s overflow merge, from the inline decode: the
 words past the inline registers, for a syscall that reads them
-(`syscallReadsOverflow`); none, for one that does not. -/
+(`operationReadsOverflow`); none, for one that does not. -/
 noncomputable def mergeOverflowWords (st : SystemState) (tid : ThreadId)
     (base : SyscallDecodeResult) : Except KernelError SyscallDecodeResult :=
-  if syscallReadsOverflow base.syscallId then
+  if operationReadsOverflow base.operation then
     let inlineSize := base.msgRegs.size
     let overflowNeeded := base.msgInfo.length - inlineSize
     match (List.range overflowNeeded).mapM (readOverflowWord st tid) with
@@ -481,17 +481,17 @@ noncomputable def decodeSyscallArgsFromStateImpl (opCode : Nat)
     let capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg)
     -- The code is asked first and the message info's refusal still answers
     -- first: a code naming no operation builds no message info.
-    match decodeSyscallCode opCode with
+    match decodeOperationCode opCode with
     | .error e =>
       match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
       | .error e' => .error e'
       | .ok _ => .error e
-    | .ok syscallId =>
+    | .ok operation =>
     match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
     | .error e => .error e
     | .ok msgInfo =>
       let base : SyscallDecodeResult :=
-        { capAddr, msgInfo, syscallId, msgRegs := layout.msgRegs.map (readReg regs),
+        { capAddr, msgInfo, operation, msgRegs := layout.msgRegs.map (readReg regs),
           inlineCount := layout.msgRegs.size, overflowCount := 0,
           canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
           replyCPtr := CPtr.ofWord (readRegWord regs layout.replyReg) }
@@ -513,8 +513,8 @@ noncomputable def decodeSyscallArgsFromStateImpl (opCode : Nat)
   try rfl
   rw [decodeCapPtr_readReg, decodeMsgInfoWord_readReg]
   rcases decodeMsgInfo (readReg regs layout.msgInfoReg) with e | msgInfo
-  · rcases decodeSyscallCode opCode with e' | syscallId <;> rfl
-  rcases decodeSyscallCode opCode with e | syscallId
+  · rcases decodeOperationCode opCode with e' | operation <;> rfl
+  rcases decodeOperationCode opCode with e | operation
   · rfl
   simp only [Array.size_map]
   split
@@ -532,16 +532,16 @@ noncomputable def decodeSyscallArgsFromStateImpl (opCode : Nat)
   if layout.capPtrReg.val < regCount ∧ layout.msgInfoReg.val < regCount ∧
       layout.syscallNumReg.val < regCount ∧ regsBelow layout.msgRegs regCount = true then
     let capAddr := CPtr.ofWord (readRegWord regs layout.capPtrReg)
-    match decodeSyscallCode opCode with
+    match decodeOperationCode opCode with
     | .error e =>
       match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
       | .error e' => .error e'
       | .ok _ => .error e
-    | .ok syscallId =>
+    | .ok operation =>
     match decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with
     | .error e => .error e
     | .ok msgInfo =>
-      .ok { capAddr, msgInfo, syscallId, msgRegs := layout.msgRegs.map (readReg regs),
+      .ok { capAddr, msgInfo, operation, msgRegs := layout.msgRegs.map (readReg regs),
             inlineCount := layout.msgRegs.size, overflowCount := 0,
             canReply := Syscall.wordCanReply (readRegWord regs layout.syscallNumReg),
             replyCPtr := CPtr.ofWord (readRegWord regs layout.replyReg) }
@@ -556,7 +556,7 @@ theorem decodeSyscallArgsFromStateImpl_eq_head (opCode : Nat) (st : SystemState)
         else mergeOverflowWords st tid base) := by
   unfold decodeSyscallArgsFromStateImpl decodeSyscallHead
   split
-  · rcases decodeSyscallCode opCode with e | syscallId
+  · rcases decodeOperationCode opCode with e | operation
     · rcases decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) <;> rfl
     · rcases decodeMsgInfoWord (readRegWord regs layout.msgInfoReg) with e | msgInfo
       · rfl
@@ -567,7 +567,7 @@ theorem decodeSyscallArgsFromStateImpl_eq_head (opCode : Nat) (st : SystemState)
     operation, the message info's capability count and the reply operand. -/
 theorem mergeOverflowWords_head (st : SystemState) (tid : ThreadId) (base : SyscallDecodeResult) :
     ∃ d, mergeOverflowWords st tid base = .ok d ∧ d.capAddr = base.capAddr ∧
-      d.syscallId = base.syscallId ∧ d.msgInfo.extraCaps = base.msgInfo.extraCaps ∧
+      d.operation = base.operation ∧ d.msgInfo.extraCaps = base.msgInfo.extraCaps ∧
       d.canReply = base.canReply ∧ d.replyCPtr = base.replyCPtr := by
   unfold mergeOverflowWords
   split
@@ -590,9 +590,9 @@ theorem decodeCapPtr_roundtrip (c : CPtr) :
   rfl
 
 /-- Round-trip: an operation's own code decodes to it. -/
-theorem decodeSyscallCode_roundtrip (s : SyscallId) :
-    decodeSyscallCode s.toNat = .ok s := by
-  simp only [decodeSyscallCode, SyscallId.ofNat_toNat]
+theorem decodeOperationCode_roundtrip (s : OperationId) :
+    decodeOperationCode s.toNat = .ok s := by
+  simp only [decodeOperationCode, OperationId.ofNat_toNat]
 
 /-- Round-trip: encoding then decoding a MessageInfo recovers the original,
     provided the fields satisfy seL4 message-info bounds.
@@ -634,10 +634,10 @@ theorem decode_components_roundtrip (decoded : SyscallDecodeResult)
     (hUnw : decoded.msgInfo.capsUnwrapped ≤ MessageInfo.maxCapsUnwrapped := by omega) :
     decodeCapPtr (encodeCapPtr decoded.capAddr) = .ok decoded.capAddr ∧
     decodeMsgInfo (encodeMsgInfo decoded.msgInfo) = .ok decoded.msgInfo ∧
-    decodeSyscallCode decoded.syscallId.toNat = .ok decoded.syscallId :=
+    decodeOperationCode decoded.operation.toNat = .ok decoded.operation :=
   ⟨decodeCapPtr_roundtrip decoded.capAddr,
    decodeMsgInfo_roundtrip decoded.msgInfo hLen hCaps hLabel hUnw,
-   decodeSyscallCode_roundtrip decoded.syscallId⟩
+   decodeOperationCode_roundtrip decoded.operation⟩
 
 -- ============================================================================
 -- Message register extraction lemmas
@@ -686,11 +686,11 @@ theorem extractMessageRegisters_roundtrip
 -- Error exclusivity — each error variant maps to exactly one failure mode
 -- ============================================================================
 
-/-- If decodeSyscallCode fails, the code names no operation. -/
-theorem decodeSyscallCode_error_iff (opCode : Nat) :
-    decodeSyscallCode opCode = .error .invalidSyscallNumber ↔
-    SyscallId.ofNat? opCode = none := by
-  simp [decodeSyscallCode]
+/-- If decodeOperationCode fails, the code names no operation. -/
+theorem decodeOperationCode_error_iff (opCode : Nat) :
+    decodeOperationCode opCode = .error .invalidSyscallNumber ↔
+    OperationId.ofNat? opCode = none := by
+  simp [decodeOperationCode]
   constructor
   · intro h; split at h <;> simp_all
   · intro h; simp [h]
@@ -831,7 +831,7 @@ theorem decodeSyscallArgsFromState_ok_implies_base_ok
 -- ============================================================================
 
 /-- AK4-A.4: Every successful state-aware decode preserves `capAddr`,
-    `msgInfo`, and `syscallId` from the base decode, but for a message the
+    `msgInfo`, and `operation` from the base decode, but for a message the
     buffer cannot supply, whose length is clamped to the inline count
     (`clampToInline`, seL4's `handleInvocation`).  The merge stage only extends
     `msgRegs` and sets the count fields. -/
@@ -844,7 +844,7 @@ theorem decodeSyscallArgsFromState_header_preserved
     decoded.capAddr = base.capAddr ∧
     (decoded.msgInfo = base.msgInfo ∨
       decoded.msgInfo = { base.msgInfo with length := base.msgRegs.size }) ∧
-    decoded.syscallId = base.syscallId := by
+    decoded.operation = base.operation := by
   unfold decodeSyscallArgsFromState at hOk
   rw [hBase] at hOk
   simp only [bind, Except.bind] at hOk
@@ -883,14 +883,14 @@ theorem decodeSyscallArgsFromState_msgInfo_eq
   (decodeSyscallArgsFromState_header_preserved
     st tid layout regs regCount decoded base hBase hOk).2.1
 
-/-- AK4-A.4: `syscallId` is preserved through IPC-buffer merge. -/
-theorem decodeSyscallArgsFromState_syscallId_eq
+/-- AK4-A.4: `operation` is preserved through IPC-buffer merge. -/
+theorem decodeSyscallArgsFromState_operation_eq
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
     (decoded base : SyscallDecodeResult)
     (hBase : decodeSyscallArgs opCode layout regs regCount = .ok base)
     (hOk : decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded) :
-    decoded.syscallId = base.syscallId :=
+    decoded.operation = base.operation :=
   (decodeSyscallArgsFromState_header_preserved
     st tid layout regs regCount decoded base hBase hOk).2.2
 
@@ -986,14 +986,14 @@ theorem decodeSyscallArgsFromState_size_invariant
 
 /-- **A syscall that reads no overflow word reads no IPC buffer**: its decode
 is the inline decode whatever the message length and whatever the state holds
-(`syscallReadsOverflow`), so a long signal cannot be refused by an unmapped
+(`operationReadsOverflow`), so a long signal cannot be refused by an unmapped
 buffer, as seL4's `seL4_Signal` reads no message. -/
 theorem decodeSyscallArgsFromState_of_no_overflow
     (st : SystemState) (tid : ThreadId)
     (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
     (base : SyscallDecodeResult)
     (hBase : decodeSyscallArgs opCode layout regs regCount = .ok base)
-    (hNo : syscallReadsOverflow base.syscallId = false) :
+    (hNo : operationReadsOverflow base.operation = false) :
     decodeSyscallArgsFromState opCode st tid layout regs regCount =
       .ok { base with inlineCount := base.msgRegs.size, overflowCount := 0 } := by
   unfold decodeSyscallArgsFromState
@@ -1038,7 +1038,7 @@ inductive RegisterRoutedSyscall where
   /-- WS-ZA ZA5.1: a capability invocation the IPC forms do not route
       (`routedInvocation`), with no overflow words: the syscall and its
       operand address; its arguments are the layout's message registers. -/
-  | invoke (sid : SyscallId) (capAddr : CPtr)
+  | invoke (sid : OperationId) (capAddr : CPtr)
   /-- WS-ZA ZA5.2, ZA5.5: a capability invocation with exactly one overflow
       word (`routedOverflowOne`: the scheduling-context configure, whose fifth
       argument is the domain, the service register, whose fifth is whether
@@ -1046,7 +1046,7 @@ inductive RegisterRoutedSyscall where
       the badge): the syscall and its operand
       address; its first four arguments are the layout's message registers and
       the fifth is overflow slot 0 of the caller's IPC buffer. -/
-  | overflowOne (sid : SyscallId) (capAddr : CPtr)
+  | overflowOne (sid : OperationId) (capAddr : CPtr)
   /-- A send with no capabilities to transfer whose message runs past the
       layout's message registers: its operand address and its message info;
       the first words are the inline message registers and the rest the
@@ -1070,23 +1070,23 @@ inductive RegisterRoutedSyscall where
       its operand address and its message info.  Its message is read as the
       send's or the call's is; the capabilities are looked up at the
       rendezvous. -/
-  | transferring (sid : SyscallId) (capAddr : CPtr) (msgInfo : MessageInfo)
+  | transferring (sid : OperationId) (capAddr : CPtr) (msgInfo : MessageInfo)
   /-- WS-ZA ZA5.13: a declassification or an audit call (`routedAudited`) with
       no overflow words: the syscall and its operand address; its arguments
       are the layout's message registers. -/
-  | audited (sid : SyscallId) (capAddr : CPtr)
+  | audited (sid : OperationId) (capAddr : CPtr)
   /-- A five-word invocation (`routedOverflowOne`) whose message runs past
       the layout's message registers and its first overflow word: the
       syscall, its operand address and its message length.  The decode reads
       its overflow slots, and the dispatch reads only the inline words and
       slot 0.  It carries the
       length alone, a number, so the route builds no message info. -/
-  | overflowed (sid : SyscallId) (capAddr : CPtr) (len : Nat)
+  | overflowed (sid : OperationId) (capAddr : CPtr) (len : Nat)
   /-- A five-word invocation (`routedOverflowOne`) whose message fits the
       layout's message registers: the syscall and its operand address.  Its
       fifth argument is missing, so the decode of its arguments refuses once
       the capability is found. -/
-  | shortArgs (sid : SyscallId) (capAddr : CPtr)
+  | shortArgs (sid : OperationId) (capAddr : CPtr)
   /-- A message-info word the decode refuses: the decode's refusal, before
       anything else is read. -/
   | refused (e : KernelError)
@@ -1100,7 +1100,7 @@ and mint and the untyped retype carry argument words past the registers and are
 routed as `overflowOne` or `overflowed` (`routedOverflowOne`); the
 declassification and audit calls, whose taint steps are not the identity or
 whose targets are checked first, are routed as `audited` (`routedAudited`). -/
-def routedInvocation : SyscallId → Bool
+def routedInvocation : OperationId → Bool
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .mintReplyCap
   | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
@@ -1116,12 +1116,12 @@ def routedInvocation : SyscallId → Bool
   | _ => false
 
 /-- The routed invocation syscall number `n` names, if any. -/
-@[inline] def routedInvocationSid? (n : Nat) : Option SyscallId :=
-  match SyscallId.ofNat? n with
+@[inline] def routedInvocationSid? (n : Nat) : Option OperationId :=
+  match OperationId.ofNat? n with
   | some sid => if routedInvocation sid then some sid else none
   | none => none
 
-theorem routedInvocationSid?_some {n : Nat} {sid : SyscallId}
+theorem routedInvocationSid?_some {n : Nat} {sid : OperationId}
     (h : routedInvocationSid? n = some sid) :
     routedInvocation sid = true ∧ n = sid.toNat := by
   unfold routedInvocationSid? at h
@@ -1130,7 +1130,7 @@ theorem routedInvocationSid?_some {n : Nat} {sid : SyscallId}
     split at h
     · next hR =>
       cases h
-      exact ⟨hR, (SyscallId.toNat_ofNat hOf).symm⟩
+      exact ⟨hR, (OperationId.toNat_ofNat hOf).symm⟩
     · cases h
   · cases h
 
@@ -1139,18 +1139,18 @@ theorem routedInvocationSid?_some {n : Nat} {sid : SyscallId}
 overflow words (one for the configure and the CNode copy,
 two for the CNode mint and three for the untyped retype, WS-SX SX6.3), whose
 taint step is the identity and whose rights are checked in the classic order. -/
-def routedOverflowOne : SyscallId → Bool
+def routedOverflowOne : OperationId → Bool
   | .schedContextConfigure | .cspaceMint | .cspaceCopy
   | .untypedRetype => true
   | _ => false
 
 /-- The one-overflow-word invocation syscall number `n` names, if any. -/
-@[inline] def routedOverflowOneSid? (n : Nat) : Option SyscallId :=
-  match SyscallId.ofNat? n with
+@[inline] def routedOverflowOneSid? (n : Nat) : Option OperationId :=
+  match OperationId.ofNat? n with
   | some sid => if routedOverflowOne sid then some sid else none
   | none => none
 
-theorem routedOverflowOneSid?_some {n : Nat} {sid : SyscallId}
+theorem routedOverflowOneSid?_some {n : Nat} {sid : OperationId}
     (h : routedOverflowOneSid? n = some sid) :
     routedOverflowOne sid = true ∧ n = sid.toNat := by
   unfold routedOverflowOneSid? at h
@@ -1159,24 +1159,24 @@ theorem routedOverflowOneSid?_some {n : Nat} {sid : SyscallId}
     split at h
     · next hR =>
       cases h
-      exact ⟨hR, (SyscallId.toNat_ofNat hOf).symm⟩
+      exact ⟨hR, (OperationId.toNat_ofNat hOf).symm⟩
     · cases h
   · cases h
 
 /-- WS-ZA ZA5.13: the calls the register file routes as `audited`: the two
 declassifications, which record into the audit trail and carry a taint step,
 and the audit read and drain, which check their target before their right. -/
-def routedAudited : SyscallId → Bool
+def routedAudited : OperationId → Bool
   | .declassify | .declassifySignal | .auditRead | .auditDrain => true
   | _ => false
 
 /-- The audited syscall number `n` names, if any. -/
-@[inline] def routedAuditedSid? (n : Nat) : Option SyscallId :=
-  match SyscallId.ofNat? n with
+@[inline] def routedAuditedSid? (n : Nat) : Option OperationId :=
+  match OperationId.ofNat? n with
   | some sid => if routedAudited sid then some sid else none
   | none => none
 
-theorem routedAuditedSid?_some {n : Nat} {sid : SyscallId}
+theorem routedAuditedSid?_some {n : Nat} {sid : OperationId}
     (h : routedAuditedSid? n = some sid) :
     routedAudited sid = true ∧ n = sid.toNat := by
   unfold routedAuditedSid? at h
@@ -1185,7 +1185,7 @@ theorem routedAuditedSid?_some {n : Nat} {sid : SyscallId}
     split at h
     · next hR =>
       cases h
-      exact ⟨hR, (SyscallId.toNat_ofNat hOf).symm⟩
+      exact ⟨hR, (OperationId.toNat_ofNat hOf).symm⟩
     · cases h
   · cases h
 
@@ -1193,12 +1193,12 @@ theorem routedAuditedSid?_some {n : Nat} {sid : SyscallId}
 refuses is refused as the decode refuses it, before anything else is read; any
 other takes the decode. -/
 @[inline] def unroutedSyscall (n : Nat) : RegisterRoutedSyscall :=
-  match SyscallId.ofNat? n with
+  match OperationId.ofNat? n with
   | some _ => .viaDecode
   | none => .refused .invalidSyscallNumber
 
 theorem unroutedSyscall_eq {n : Nat} {r : RegisterRoutedSyscall} (h : unroutedSyscall n = r) :
-    r = .viaDecode ∨ (r = .refused .invalidSyscallNumber ∧ SyscallId.ofNat? n = none) := by
+    r = .viaDecode ∨ (r = .refused .invalidSyscallNumber ∧ OperationId.ofNat? n = none) := by
   unfold unroutedSyscall at h
   split at h
   · exact .inl h.symm
@@ -1208,7 +1208,7 @@ theorem unroutedSyscall_eq {n : Nat} {r : RegisterRoutedSyscall} (h : unroutedSy
 the syscall number: `registerRoutedSyscallOf`'s tail, equal to reading it once per
 route (`routedShortTail_eq`). -/
 @[inline] def routedShortTail (capAddr : CPtr) (len n : Nat) : RegisterRoutedSyscall :=
-  match SyscallId.ofNat? n with
+  match OperationId.ofNat? n with
   | some sid =>
     if routedInvocation sid then
       if len < truncationMinimum sid then .shortArgs sid capAddr else .invoke sid capAddr
@@ -1233,34 +1233,34 @@ theorem routedShortTail_eq (capAddr : CPtr) (len n : Nat) :
           | none => unroutedSyscall n := by
   unfold routedShortTail routedInvocationSid? routedAuditedSid? routedOverflowOneSid?
     unroutedSyscall
-  cases SyscallId.ofNat? n with
+  cases OperationId.ofNat? n with
   | none => rfl
   | some sid => cases sid <;> rfl
 
 /-- Whether syscall number `n` reads a message word past the inline registers
-(`syscallReadsOverflow`); a number the decode refuses is routed as a long
+(`operationReadsOverflow`); a number the decode refuses is routed as a long
 message, whose tail refuses it as the short one's does. -/
 @[inline] def syscallNumberReadsOverflow (n : Nat) : Bool :=
-  match SyscallId.ofNat? n with
-  | some sid => syscallReadsOverflow sid
+  match OperationId.ofNat? n with
+  | some sid => operationReadsOverflow sid
   | none => true
 
 /-- A syscall that reads its overflow words is one the router routes past the
 inline registers: an IPC call or a five-word invocation. -/
-theorem syscallReadsOverflow_eq_true_iff (sid : SyscallId) :
-    syscallReadsOverflow sid = true ↔
+theorem operationReadsOverflow_eq_true_iff (sid : OperationId) :
+    operationReadsOverflow sid = true ↔
       sid = .send ∨ sid = .call ∨ sid = .reply ∨ sid = .replyRecv ∨
         routedOverflowOne sid = true := by
   cases sid <;> decide
 
 /-- A one-overflow-word invocation reads its overflow word. -/
-theorem syscallReadsOverflow_of_routedOverflowOne {sid : SyscallId}
-    (h : routedOverflowOne sid = true) : syscallReadsOverflow sid = true := by
+theorem operationReadsOverflow_of_routedOverflowOne {sid : OperationId}
+    (h : routedOverflowOne sid = true) : operationReadsOverflow sid = true := by
   cases sid <;> first | rfl | (simp [routedOverflowOne] at h)
 
 /-- A five-word invocation's truncation minimum is its five words, so a
 message clamped to the four registers is short of it. -/
-theorem truncationMinimum_of_routedOverflowOne {sid : SyscallId}
+theorem truncationMinimum_of_routedOverflowOne {sid : OperationId}
     (h : routedOverflowOne sid = true) : 4 < truncationMinimum sid := by
   cases sid <;> first | (simp [routedOverflowOne] at h; done) | decide
 
@@ -1270,7 +1270,7 @@ syscall that reads its overflow words reaches it (`syscallNumberReadsOverflow`):
 a five-word invocation, `overflowOne` at five words and `overflowed` past
 them. -/
 @[inline] def routedLongTail (capAddr : CPtr) (len size n : Nat) : RegisterRoutedSyscall :=
-  match SyscallId.ofNat? n with
+  match OperationId.ofNat? n with
   | some sid =>
     if routedOverflowOne sid then
       if len = size + 1 then .overflowOne sid capAddr else .overflowed sid capAddr len
@@ -1283,7 +1283,7 @@ theorem routedLongTail_eq (capAddr : CPtr) (len size n : Nat) :
       | some sid => if len = size + 1 then .overflowOne sid capAddr else .overflowed sid capAddr len
       | none => unroutedSyscall n := by
   unfold routedLongTail routedOverflowOneSid? unroutedSyscall
-  cases SyscallId.ofNat? n with
+  cases OperationId.ofNat? n with
   | none => rfl
   | some sid => cases sid <;> rfl
 
@@ -1298,7 +1298,7 @@ kernel entry would build it. -/
 /-- The routed syscall a register file names once its registers are in bounds
     (`registerRoutedSyscall`), for the operation `opCode` selected
     (`SyscallSelect.selectedOperationCode`): the router reads the code only
-    through `SyscallId.ofNat?` and its equalities with operation codes, so
+    through `OperationId.ofNat?` and its equalities with operation codes, so
     every code past them routes alike (`registerRoutedSyscallOf_unnumbered`). -/
 @[inline] def registerRoutedSyscallOf (opCode : Nat) (layout : SyscallRegisterLayout)
     (regs : RegisterFile) : RegisterRoutedSyscall :=
@@ -1310,36 +1310,36 @@ kernel entry would build it. -/
       opCode
     if msgInfo.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false then
-      if opCode = SyscallId.notificationSignal.toNat then
+      if opCode = OperationId.notificationSignal.toNat then
         .signal capAddr
-      else if opCode = SyscallId.notificationWait.toNat then
+      else if opCode = OperationId.notificationWait.toNat then
         .wait capAddr
-      else if opCode = SyscallId.yield.toNat then
+      else if opCode = OperationId.yield.toNat then
         .yield
-      else if opCode = SyscallId.send.toNat then
+      else if opCode = OperationId.send.toNat then
         if msgInfo.extraCaps = 0 then .send capAddr msgInfo
         else .transferring .send capAddr msgInfo
-      else if opCode = SyscallId.call.toNat then
+      else if opCode = OperationId.call.toNat then
         if msgInfo.extraCaps = 0 then .call capAddr msgInfo
         else .transferring .call capAddr msgInfo
-      else if opCode = SyscallId.reply.toNat then
+      else if opCode = OperationId.reply.toNat then
         .reply capAddr msgInfo
-      else if opCode = SyscallId.receive.toNat then
+      else if opCode = OperationId.receive.toNat then
         .receive capAddr (Syscall.wordCanReply (readRegWord regs layout.syscallNumReg))
           (CPtr.ofWord (readRegWord regs layout.replyReg))
-      else if opCode = SyscallId.replyRecv.toNat then
+      else if opCode = OperationId.replyRecv.toNat then
         .replyRecv capAddr msgInfo
       else
         routedShortTail capAddr msgInfo.length opCode
-    else if opCode = SyscallId.send.toNat then
+    else if opCode = OperationId.send.toNat then
       if msgInfo.extraCaps = 0 then .sendLong capAddr msgInfo
       else .transferring .send capAddr msgInfo
-    else if opCode = SyscallId.call.toNat then
+    else if opCode = OperationId.call.toNat then
       if msgInfo.extraCaps = 0 then .callLong capAddr msgInfo
       else .transferring .call capAddr msgInfo
-    else if opCode = SyscallId.reply.toNat then
+    else if opCode = OperationId.reply.toNat then
       .replyLong capAddr msgInfo
-    else if opCode = SyscallId.replyRecv.toNat then
+    else if opCode = OperationId.replyRecv.toNat then
       .replyRecvLong capAddr msgInfo
     else
       routedLongTail capAddr msgInfo.length layout.msgRegs.size
@@ -1368,7 +1368,7 @@ word past the inline registers is the word less one, converted
 whose size nothing bounds (`routedLongTailW_eq`). -/
 @[inline] def routedLongTailW (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 120)
     (len size n : Nat) : RegisterRoutedSyscall :=
-  match SyscallId.ofNat? n with
+  match OperationId.ofNat? n with
   | some sid =>
     if routedOverflowOne sid then
       if h0 : lw = 0 then .overflowed sid capAddr len
@@ -1382,7 +1382,7 @@ theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 12
     (size n : Nat) :
     routedLongTailW capAddr lw hlw lw.toNat size n = routedLongTail capAddr lw.toNat size n := by
   unfold routedLongTailW routedLongTail
-  cases SyscallId.ofNat? n with
+  cases OperationId.ofNat? n with
   | none => rfl
   | some sid =>
     simp only
@@ -1406,36 +1406,36 @@ theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 12
       opCode
     if msgInfo.length ≤ layout.msgRegs.size ∨
         syscallNumberReadsOverflow opCode = false then
-      if opCode = SyscallId.notificationSignal.toNat then
+      if opCode = OperationId.notificationSignal.toNat then
         .signal capAddr
-      else if opCode = SyscallId.notificationWait.toNat then
+      else if opCode = OperationId.notificationWait.toNat then
         .wait capAddr
-      else if opCode = SyscallId.yield.toNat then
+      else if opCode = OperationId.yield.toNat then
         .yield
-      else if opCode = SyscallId.send.toNat then
+      else if opCode = OperationId.send.toNat then
         if msgInfo.extraCaps = 0 then .send capAddr msgInfo
         else .transferring .send capAddr msgInfo
-      else if opCode = SyscallId.call.toNat then
+      else if opCode = OperationId.call.toNat then
         if msgInfo.extraCaps = 0 then .call capAddr msgInfo
         else .transferring .call capAddr msgInfo
-      else if opCode = SyscallId.reply.toNat then
+      else if opCode = OperationId.reply.toNat then
         .reply capAddr msgInfo
-      else if opCode = SyscallId.receive.toNat then
+      else if opCode = OperationId.receive.toNat then
         .receive capAddr (Syscall.wordCanReply (readRegWord regs layout.syscallNumReg))
           (CPtr.ofWord (readRegWord regs layout.replyReg))
-      else if opCode = SyscallId.replyRecv.toNat then
+      else if opCode = OperationId.replyRecv.toNat then
         .replyRecv capAddr msgInfo
       else
         routedShortTail capAddr msgInfo.length opCode
-    else if opCode = SyscallId.send.toNat then
+    else if opCode = OperationId.send.toNat then
       if msgInfo.extraCaps = 0 then .sendLong capAddr msgInfo
       else .transferring .send capAddr msgInfo
-    else if opCode = SyscallId.call.toNat then
+    else if opCode = OperationId.call.toNat then
       if msgInfo.extraCaps = 0 then .callLong capAddr msgInfo
       else .transferring .call capAddr msgInfo
-    else if opCode = SyscallId.reply.toNat then
+    else if opCode = OperationId.reply.toNat then
       .replyLong capAddr msgInfo
-    else if opCode = SyscallId.replyRecv.toNat then
+    else if opCode = OperationId.replyRecv.toNat then
       .replyRecvLong capAddr msgInfo
     else
       routedLongTailW capAddr (msgLengthWord (readRegWord regs layout.msgInfoReg))
@@ -1453,20 +1453,20 @@ theorem routedLongTailW_eq (capAddr : CPtr) (lw : UInt64) (hlw : lw.toNat ≤ 12
   simp only [msgLengthWord] at h ⊢
   simp only [h]
 
-/-- Two numbers that name no syscall, nor any number below `SyscallId.encodingBound`,
+/-- Two numbers that name no syscall, nor any number below `OperationId.encodingBound`,
 route alike. -/
 theorem registerRoutedSyscallOf_unnumbered (layout : SyscallRegisterLayout) (regs : RegisterFile)
-    {n m : Nat} (hn : SyscallId.encodingBound ≤ n) (hm : SyscallId.encodingBound ≤ m) :
+    {n m : Nat} (hn : OperationId.encodingBound ≤ n) (hm : OperationId.encodingBound ≤ m) :
     registerRoutedSyscallOf n layout regs = registerRoutedSyscallOf m layout regs := by
-  have hOf : ∀ k, SyscallId.encodingBound ≤ k → SyscallId.ofNat? k = none := by
+  have hOf : ∀ k, OperationId.encodingBound ≤ k → OperationId.ofNat? k = none := by
     intro k hk
-    have h := SyscallId.ofNat?_isSome_iff k
-    simp only [show ¬ k < SyscallId.encodingBound from Nat.not_lt.mpr hk, decide_false,
+    have h := OperationId.ofNat?_isSome_iff k
+    simp only [show ¬ k < OperationId.encodingBound from Nat.not_lt.mpr hk, decide_false,
       Bool.false_and] at h
     exact Option.not_isSome_iff_eq_none.mp (by simp [h])
-  have hNe : ∀ k j, SyscallId.encodingBound ≤ k → j < SyscallId.encodingBound → (k = j) = False :=
+  have hNe : ∀ k j, OperationId.encodingBound ≤ k → j < OperationId.encodingBound → (k = j) = False :=
     fun k j hk hj => eq_false (by omega)
-  have hSid : ∀ (sid : SyscallId), sid.toNat < SyscallId.encodingBound := by
+  have hSid : ∀ (sid : OperationId), sid.toNat < OperationId.encodingBound := by
     intro sid; cases sid <;> decide
   unfold registerRoutedSyscallOf routedShortTail routedLongTail syscallNumberReadsOverflow
   simp only [hOf n hn, hOf m hm, hNe n _ hn (hSid _), hNe m _ hm (hSid _)]
@@ -1535,16 +1535,16 @@ theorem registerRoutedSyscall_viaDecode (rf : RegisterFile) :
   | ok mi =>
   simp only [hM] at h
   generalize hN : opCode = n at h
-  cases hS : SyscallId.ofNat? n with
+  cases hS : OperationId.ofNat? n with
   | none =>
-    have hNe : ∀ s : SyscallId, n ≠ s.toNat := by
-      intro s hs; subst hs; rw [SyscallId.ofNat_toNat] at hS; cases hS
+    have hNe : ∀ s : OperationId, n ≠ s.toNat := by
+      intro s hs; subst hs; rw [OperationId.ofNat_toNat] at hS; cases hS
     simp only [hNe, ite_false, routedShortTail, routedLongTail, hS] at h
     split at h <;> cases h
   | some sid =>
-  have hn := SyscallId.toNat_ofNat hS
+  have hn := OperationId.toNat_ofNat hS
   subst hn
-  cases sid <;> simp only [routedShortTail, routedLongTail, SyscallId.ofNat_toNat] at h <;>
+  cases sid <;> simp only [routedShortTail, routedLongTail, OperationId.ofNat_toNat] at h <;>
     simp (config := { decide := true }) at h <;>
     (repeat' split at h) <;>
     first

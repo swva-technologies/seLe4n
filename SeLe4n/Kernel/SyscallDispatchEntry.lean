@@ -21,7 +21,7 @@ import SeLe4n.Kernel.Scheduler.Operations.Selection
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
 import SeLe4n.Kernel.Scheduler.Operations.ReschedulePending
 import SeLe4n.Kernel.Concurrency.Runtime
-import SeLe4n.Kernel.Concurrency.Locks.LockSetForSyscall
+import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 -- WS-LS LS2.4: the atomic step the seam commits, the footprint the entry's own
 -- decode declares for it, and the proof that the footprint covers the step's
 -- writes — the three fields of the seam's `BracketSpec`.
@@ -586,7 +586,7 @@ footprint is a proof obligation, not a runtime branch.
 
 `execCore` is the core the syscall executes on.  `trapped` is the context the
 caller trapped with, whole (`v0.36.47` audit): the step reads the syscall
-number (`x7`, `InFlightContext.syscallId`; WS-ZA ZA6.27), the six message
+number (`x7`, `InFlightContext.syscallNum`; WS-ZA ZA6.27), the six message
 registers, the reply register (`x6`) and the fault window (`pc`, `pstate`, `sp`,
 `x30`) off it here, so no word the HAL passes beside the frame can disagree
 with the frame the entry saves, so the closure the entry hands
@@ -599,14 +599,14 @@ step's own application and the record is never built at runtime. -/
     BracketSpec (Architecture.SyscallOutcome × PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × Option SeLe4n.ThreadId) where
-  declared := declaredUnifiedLockSetForAbiEntry ctx execCore trapped.syscallId
+  declared := declaredUnifiedLockSetForAbiEntry ctx execCore trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6
-  step := syscallDispatchCrossCoreStep ctx execCore trapped.syscallId
+  step := syscallDispatchCrossCoreStep ctx execCore trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30
   inv := fun st => st.objects.invExt ∧ queueHeadBlockedConsistent st
   covers := fun st S hInv hS =>
-    syscallDispatchCrossCoreStep_coversWrites ctx execCore trapped.syscallId
+    syscallDispatchCrossCoreStep_coversWrites ctx execCore trapped.syscallNum
       trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
       trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st S hInv
       (by simpa only [SeLe4n.GhostFn.read_ofFn] using hS)
@@ -630,7 +630,7 @@ theorem syscallDispatchCrossCoreBracketedStep_run (ctx : LabelingContext)
     (execCore : CoreId) (trapped : Architecture.InFlightContext)
     (st : SystemState) :
     syscallDispatchCrossCoreBracketedStep ctx execCore trapped st
-      = syscallDispatchCrossCoreStep ctx execCore trapped.syscallId
+      = syscallDispatchCrossCoreStep ctx execCore trapped.syscallNum
           trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
           trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st := rfl
 
@@ -660,7 +660,7 @@ noncomputable def syscallDispatchCrossCoreBracketedStepWords (ctx : LabelingCont
       PerCoreFlags ×
       Architecture.IcacheOwed × Architecture.PhysicalWriteLedger ×
       Architecture.RestoreTarget × UInt64) × SystemState :=
-  syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallId
+  syscallDispatchCrossCoreStepWords ctx execCore trapped.syscallNum
     trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4 trapped.x5
     trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 st
 
@@ -696,7 +696,7 @@ endpoint with a sender names none, and one the step then refuses only reads
 words the step never uses.  A code, so the entry builds no `Option`. -/
 @[noinline] def rendezvousSenderCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : UInt64 :=
-  if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
+  if opCode.toNat = OperationId.receive.toNat ∨ opCode.toNat = OperationId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
       lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
@@ -732,9 +732,9 @@ seL4's `doReplyTransfer` capability transfer).  A thread the step then takes no
 capability for only has three words read that the step never uses. -/
 @[noinline] def transferReceiverCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (capWord : UInt64) : UInt64 :=
-  if opCode.toNat = SyscallId.receive.toNat ∨ opCode.toNat = SyscallId.replyRecv.toNat then
+  if opCode.toNat = OperationId.receive.toNat ∨ opCode.toNat = OperationId.replyRecv.toNat then
     tid.word
-  else if opCode.toNat = SyscallId.send.toNat ∨ opCode.toNat = SyscallId.call.toNat then
+  else if opCode.toNat = OperationId.send.toNat ∨ opCode.toNat = OperationId.call.toNat then
     match st.getTcb? tid with
     | some tcb =>
       lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
@@ -753,7 +753,7 @@ capability for only has three words read that the step never uses. -/
             | _ => 0
           | none => 0)
     | none => 0
-  else if opCode.toNat = SyscallId.reply.toNat then
+  else if opCode.toNat = OperationId.reply.toNat then
     match st.getTcb? tid with
     | some tcb =>
       lookupSlotK tcb (SeLe4n.CPtr.ofWord capWord) st
@@ -783,7 +783,7 @@ The reply-receive's other receive path, its receive leg's, is the caller's own
 has three words read that the step never uses. -/
 @[noinline] def replyRecvAnsweredCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
     (opCode : UInt32) (replyWord : UInt64) : UInt64 :=
-  if opCode.toNat = SyscallId.replyRecv.toNat then
+  if opCode.toNat = OperationId.replyRecv.toNat then
     match st.getTcb? tid with
     | some tcb =>
       lookupSlotK tcb (SeLe4n.CPtr.ofWord replyWord) st
@@ -946,11 +946,11 @@ otherwise, and the entry then captures nothing. -/
 
 /-- The operation thread `k`'s trapped words select (`operationCodeOfWords`),
 as the capture keys on it; `0` when `k` names no thread. -/
-@[inline] def entryOperationCode (st : SystemState) (k : UInt64) (syscallId : UInt32)
+@[inline] def entryOperationCode (st : SystemState) (k : UInt64) (syscallNum : UInt32)
     (capWord msgInfo : UInt64) : UInt32 :=
   match st.getTcb? ⟨k⟩ with
   | some tcb =>
-    (operationCodeOfWords st tcb (Syscall.wordOfNumber syscallId) capWord msgInfo).toUInt32
+    (operationCodeOfWords st tcb (Syscall.wordOfNumber syscallNum) capWord msgInfo).toUInt32
   | none => 0
 
 /-- Thread `k`'s saved message-info word; `0` when `k` names no thread. -/
@@ -989,7 +989,7 @@ overflow reads nothing.
 **WS-ZA ZA5.2**: the words land in the core's persistent buffer, run by run
 (`captureOverflowRuns`), so no address list, run list, batch array or cell per
 word is built: the entry allocates nothing for its overflow words. -/
-@[inline] def captureEntryWords (execCore : CoreId) (syscallId : UInt32)
+@[inline] def captureEntryWords (execCore : CoreId) (syscallNum : UInt32)
     (capWord msgInfo replyWord : UInt64) : BaseIO UInt64 := do
   let tidW ← Platform.FFI.modifyGetKernelState fun st => (entryCallerCode st execCore, st)
   if tidW = 0 then pure 0 else do
@@ -998,7 +998,7 @@ word is built: the entry allocates nothing for its overflow words. -/
     -- frame before it is saved, on the state the step runs on; the captures
     -- below are keyed on it, as the step's decode is
     let opCode ← Platform.FFI.modifyGetKernelState fun st =>
-      (entryOperationCode st tidW syscallId capWord msgInfo, st)
+      (entryOperationCode st tidW syscallNum capWord msgInfo, st)
     let stop := Architecture.IpcBufferRead.overflowStopW msgInfo
     let n0 ← captureOverflowRuns tidW stop stop 0 0
     let n1 ← captureSenderCapAddrs tidW msgInfo n0
@@ -1149,7 +1149,7 @@ def syscallDispatchCrossCoreEntry : BaseIO UInt64 := do
   -- into this core's entry-word buffer and handed to the model in the atomic
   -- step, so the decode reads what the thread wrote; the committed state drops
   -- the buffer (WS-ZA ZA5.2).
-  let wordCount ← captureEntryWords execCore trapped.syscallId trapped.x0 msgInfo trapped.x6
+  let wordCount ← captureEntryWords execCore trapped.syscallNum trapped.x0 msgInfo trapped.x6
   let wordBytes ← Platform.FFI.ffiEntryWordBuffer
   -- The kernel heap's free bytes, read as a word before the atomic step and
   -- written into the state right after the words (`withKernelHeapFreeBytes`),
@@ -1253,7 +1253,7 @@ theorem syscallDispatchCrossCoreEntry_def :
           | .ok trapped => pure trapped
           | .error tag => return tag
         let msgInfo := trapped.x1
-        let wordCount ← captureEntryWords execCore trapped.syscallId trapped.x0 msgInfo trapped.x6
+        let wordCount ← captureEntryWords execCore trapped.syscallNum trapped.x0 msgInfo trapped.x6
         let wordBytes ← Platform.FFI.ffiEntryWordBuffer
         let heapFree ← Platform.FFI.ffiKernelHeapFreeBytes
         let ((tag, w0, w1, w2, w3, w4, w5, rest), restoreKind, restoreContext,
@@ -1304,17 +1304,17 @@ outcome the challenge fears — breaks this theorem. -/
 theorem vacatedCore_next_syscall_rejected
     (ctx : LabelingContext) (execCore : CoreId)
     (pre post : SystemState)
-    (syscallId : UInt32)
+    (syscallNum : UInt32)
     (x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64)
     (hVacated :
       (CoreDispatch.scheduleLocalSuccessor pre post execCore).scheduler.currentOnCore
         execCore = none) :
-    Platform.FFI.syscallDispatchFromAbi ctx execCore syscallId x0 x1 x2 x3 x4 x5
+    Platform.FFI.syscallDispatchFromAbi ctx execCore syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30
         (CoreDispatch.scheduleLocalSuccessor pre post execCore)
       = Except.ok (.returns (Architecture.errorFrame .illegalState false),
                    CoreDispatch.scheduleLocalSuccessor pre post execCore) :=
-  Platform.FFI.syscallDispatchFromAbi_illegalState_when_no_current ctx execCore syscallId
+  Platform.FFI.syscallDispatchFromAbi_illegalState_when_no_current ctx execCore syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 _ hVacated
 
 -- ============================================================================
@@ -1373,7 +1373,7 @@ theorem syscallEntrySpill_getTcb? {frame : Option Architecture.InFlightContext}
     (t : SeLe4n.ThreadId) :
     (Platform.FFI.writeFfiRegistersToTcb (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n) tid
-        trapped.syscallId trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4
+        trapped.syscallNum trapped.x0 trapped.x1 trapped.x2 trapped.x3 trapped.x4
         trapped.x5 trapped.x6).getTcb? t =
       (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n).getTcb? t := by
@@ -1402,7 +1402,7 @@ theorem syscallEntrySpill_getTcb? {frame : Option Architecture.InFlightContext}
     saveCapturedSyscallFrame_current_saves st e trapped hEl0 hInv tid hCur' tcb hT'
   rw [hRf]
   simp [Platform.FFI.ffiRegistersHeld, Architecture.InFlightContext.snapshot,
-    Architecture.InFlightContext.syscallId_toUInt64 trapped hFits]
+    Architecture.InFlightContext.syscallNum_toUInt64 trapped hFits]
 
 /-- **…so the spill keeps every core's bank match as it found it**: it writes no
 bank and no scheduler state, and every TCB reads back unchanged. -/
@@ -1416,7 +1416,7 @@ theorem syscallEntrySpill_contextMatchesCurrentOnCore_iff
     (c : CoreId) :
     contextMatchesCurrentOnCore (Platform.FFI.writeFfiRegistersToTcb
         (Architecture.IpcBufferRead.syncUserWords
-        (Architecture.saveCapturedSyscallFrame st e frame) bytes n) tid trapped.syscallId trapped.x0 trapped.x1
+        (Architecture.saveCapturedSyscallFrame st e frame) bytes n) tid trapped.syscallNum trapped.x0 trapped.x1
         trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6) c ↔
       contextMatchesCurrentOnCore (Architecture.IpcBufferRead.syncUserWords
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n) c := by
@@ -1479,7 +1479,7 @@ theorem syscallEntrySpill_contextMatchesCurrentOnCore
         (Architecture.saveCapturedSyscallFrame st e frame) bytes n).scheduler.currentOnCore e = some tid) :
     contextMatchesCurrentOnCore (Platform.FFI.writeFfiRegistersToTcb
         (Architecture.IpcBufferRead.syncUserWords
-        (Architecture.saveCapturedSyscallFrame st e frame) bytes n) tid trapped.syscallId trapped.x0 trapped.x1
+        (Architecture.saveCapturedSyscallFrame st e frame) bytes n) tid trapped.syscallNum trapped.x0 trapped.x1
         trapped.x2 trapped.x3 trapped.x4 trapped.x5 trapped.x6) e :=
   (syscallEntrySpill_contextMatchesCurrentOnCore_iff hAdm st e bytes n hInv tid hCur e).mpr
     (syscallEntrySaved_contextMatchesCurrentOnCore hAdm st e bytes n hInv)
@@ -1502,11 +1502,11 @@ write only touches one field" is a property of `recordSyscallRefusal`, while
 "the seam reads only the flags" is a property of the seam, and only their
 conjunction says the runtime is unaffected. -/
 theorem rescheduleSgisFromFlags_recordSyscallRefusal_eq
-    (ctx : LabelingContext) (executingCore : CoreId) (syscallId : UInt32)
+    (ctx : LabelingContext) (executingCore : CoreId) (opCode : UInt32)
     (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
     (pending : PerCoreFlags) (post : SystemState) :
     rescheduleSgisFromFlags pending
-        (Platform.FFI.recordSyscallRefusal ctx executingCore syscallId tid ke x0
+        (Platform.FFI.recordSyscallRefusal ctx executingCore opCode tid ke x0
           post).scheduler.reschedulePending
       = rescheduleSgisFromFlags pending post.scheduler.reschedulePending := by
   rw [Platform.FFI.recordSyscallRefusal_scheduler_eq]
@@ -1557,8 +1557,8 @@ theorem retypeReady_syncUserWords {st : SystemState} (bytes : ByteArray) (n : Na
 
 /-- The ABI argument spill writes one thread's registers alone. -/
 theorem retypeReady_writeFfiRegistersToTcb {st : SystemState} (tid : SeLe4n.ThreadId)
-    (syscallId : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (R : st.retypeReady) :
-    (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6).retypeReady := by
+    (syscallNum : UInt32) (x0 x1 x2 x3 x4 x5 x6 : UInt64) (R : st.retypeReady) :
+    (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6).retypeReady := by
   unfold Platform.FFI.writeFfiRegistersToTcb
   exact R.updateTcb _ _
 

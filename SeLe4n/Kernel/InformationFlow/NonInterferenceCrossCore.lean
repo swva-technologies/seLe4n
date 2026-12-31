@@ -171,21 +171,21 @@ theorem resumeThreadOnCore_crossCoreNonInterference (ctx : LabelingContext)
 /-- SM8.B.2 (**the live unchecked `.send` non-interference**): a cross-core send is
 invisible on every core outside `endpointSendWriteSet`, with no hypothesis on the
 clearance of the sender or of the woken receiver. -/
-theorem endpointSendDualWithCapsOnCore_crossCoreNonInterference (ctx : LabelingContext)
+theorem endpointSendWithCapsOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
     (hne : c ∉ endpointSendWriteSet st endpointId executingCore)
     (hShared : sharedViewUnchanged ctx observer st
-      (endpointSendDualWithCapsOnCore endpointId sender payload
+      (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1) :
     projectStateOnCore ctx observer
-        (endpointSendDualWithCapsOnCore endpointId sender payload
+        (endpointSendWithCapsOnCore endpointId sender payload
           executingCore st).1 c
       = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer hne
-    (endpointSendDualWithCapsOnCore_confinedToCores endpointId sender payload
+    (endpointSendWithCapsOnCore_confinedToCores endpointId sender payload
       executingCore st hObjInv)
     hShared
 
@@ -705,18 +705,18 @@ theorem endpointReplyOnCore_crossCoreNonInterference (ctx : LabelingContext)
 /-- SM8.B.2 (SM6.C): a cross-core **receive** — the `replyRecv` receive leg — is
 invisible to any core outside its write set: the woken sender's home core on a
 rendezvous, the receiver's own core when it blocks. -/
-theorem endpointReceiveDualOnCore_crossCoreNonInterference (ctx : LabelingContext)
+theorem endpointReceiveOnCore_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (st : SystemState) (c : CoreId)
     (hObjInv : st.objects.invExt)
-    (hne : c ∉ endpointReceiveDualWriteSet st endpointId executingCore)
+    (hne : c ∉ endpointReceiveWriteSet st endpointId executingCore)
     (hShared : sharedViewUnchanged ctx observer st
-      (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1) :
+      (endpointReceiveOnCore endpointId receiver replyId executingCore st).1) :
     projectStateOnCore ctx observer
-        (endpointReceiveDualOnCore endpointId receiver replyId executingCore st).1 c
+        (endpointReceiveOnCore endpointId receiver replyId executingCore st).1 c
       = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer hne
-    (endpointReceiveDualOnCore_confinedToCores endpointId receiver replyId executingCore st
+    (endpointReceiveOnCore_confinedToCores endpointId receiver replyId executingCore st
       hObjInv)
     hShared
 
@@ -726,27 +726,27 @@ return writes no observable slot of any core
 any core outside its leg's write set, read on the state the return leaves.
 The frame the live `.receive` arm's leg runs on (`receiveLegState`), and, with
 `blocks := true`, the frame `.replyRecv`'s receive leg runs on: the inventory's
-`.endpointReceiveDualWithCaps` entry names it, because a live entry names the
+`.endpointReceiveWithCaps` entry names it, because a live entry names the
 function the dispatch calls (SM8.B.2, PR #873 round 7) and since WS-SX SX8.2 both
-receive-shaped arms run the return before `endpointReceiveDualWithCapsOnCore`. -/
+receive-shaped arms run the return before `endpointReceiveWithCapsOnCore`. -/
 theorem receiveWithReturn_crossCoreNonInterference (ctx : LabelingContext)
     (observer : IfObserver) (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId) (executingCore : CoreId) (blocks : Bool)
     (st : SystemState) (c : CoreId) (hObjInv : st.objects.invExt)
-    (hne : c ∉ endpointReceiveDualWriteSet (receiveReturnSchedContext blocks st receiver)
+    (hne : c ∉ endpointReceiveWriteSet (receiveReturnSchedContext blocks st receiver)
       endpointId executingCore)
     (hShared : sharedViewUnchanged ctx observer st
-      (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore
+      (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore
         (receiveReturnSchedContext blocks st receiver)).1) :
     projectStateOnCore ctx observer
-        (endpointReceiveDualWithCapsOnCore endpointId receiver replyId executingCore
+        (endpointReceiveWithCapsOnCore endpointId receiver replyId executingCore
           (receiveReturnSchedContext blocks st receiver)).1 c
       = projectStateOnCore ctx observer st c :=
   crossCoreNonInterference_ofCores ctx observer (cs := [] ++ _)
     (by simpa only [List.nil_append] using hne)
     (observableSlotsConfinedToCores.append
       (receiveReturnSchedContext_confinedToCores blocks st receiver)
-      (endpointReceiveDualWithCapsOnCore_confinedToCores endpointId receiver replyId executingCore
+      (endpointReceiveWithCapsOnCore_confinedToCores endpointId receiver replyId executingCore
         _ (receiveReturnSchedContext_objects_invExt blocks st receiver hObjInv)))
     hShared
 
@@ -946,11 +946,11 @@ theorem footprint_receiver_at_notification_label (ctx : LabelingContext)
     (st : SystemState) (receiver : SeLe4n.ThreadId)
     (hAgree : notificationLabelsAgree ctx st)
     (hIn : (declassifiedSignalEffectFootprint st notificationId).receiver = some receiver) :
-    (liftLegacyContext ctx).objectDomainOf notificationId =
-        (liftLegacyContext ctx).threadDomainOf receiver ∧
-      declassifiedSignalHopAuthorization (liftLegacyContext ctx) declPolicy
-        ((liftLegacyContext ctx).objectDomainOf notificationId)
-        ((liftLegacyContext ctx).threadDomainOf receiver) = .ok .ordinary :=
+    (liftLabelingContext ctx).objectDomainOf notificationId =
+        (liftLabelingContext ctx).threadDomainOf receiver ∧
+      declassifiedSignalHopAuthorization (liftLabelingContext ctx) declPolicy
+        ((liftLabelingContext ctx).objectDomainOf notificationId)
+        ((liftLabelingContext ctx).threadDomainOf receiver) = .ok .ordinary :=
   declassifiedSignalReceiver_flow_ordinary_of_coherent ctx declPolicy st notificationId receiver
     hAgree (by simpa using hIn)
 
@@ -1482,7 +1482,7 @@ inductive CrossCoreTransition where
   | endpointCallDispatch
   /-- SM6 — the **live** `.send` arm: the WithCaps cross-core send. Added in
   PR #861 review round 10, which found the arm still routed to the boot-pinned
-  `endpointSendDualWithCaps`. -/
+  `endpointSendWithCaps`. -/
   | endpointSendDispatch
   /-- SM8.B — the **live** `.schedContextUnbind` arm: clear-and-requeue on the
   bound thread's home core. Added in PR #861 review round 14, after this cut's
@@ -1523,11 +1523,11 @@ inductive CrossCoreTransition where
   /-- SM6.C — the **live** `.reply` arm: reply and donation return. -/
   | endpointReplyDispatch
   /-- SM6.C — the bare cross-core receive, below both live receive-shaped arms. -/
-  | endpointReceiveDual
+  | endpointReceive
   /-- SM6.C — the **live** receive: the form that installs a parked send's
   capabilities, which `.receive` reaches directly and `.replyRecv` reaches as its
   second leg (PR #873 rounds 6 and 7). -/
-  | endpointReceiveDualWithCaps
+  | endpointReceiveWithCaps
   /-- SM6.C — the **live** `.replyRecv` arm, `replyRecvTransferOnCore`: both legs,
   the donation pop and re-donation, and a faulted caller's
   fault answer.  (Audit IPC-2,
@@ -1643,8 +1643,8 @@ noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
    .schedContextUnbindDispatch, .schedContextBindDispatch, .schedContextConfigureDispatch,
    .setThreadCpuAffinityDispatch,
    .notificationSignal, .notificationSignalBound, .sendSignalDispatch, .waitDispatch,
-   .notificationWait, .endpointReply, .endpointReplyDispatch, .endpointReceiveDual,
-   .endpointReceiveDualWithCaps,
+   .notificationWait, .endpointReply, .endpointReplyDispatch, .endpointReceive,
+   .endpointReceiveWithCaps,
    .endpointReplyRecvDispatch, .deschedule, .cancelIpcBlocking,
    .suspendThreadDispatch, .resumeThreadDispatch,
    .setPriorityDispatch, .setMCPriorityDispatch,
@@ -1683,7 +1683,7 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
   | .endpointCall => niName! endpointCallOnCore_crossCoreNonInterference
   | .endpointCallDispatch => niName! endpointCallCrossCoreDispatch_crossCoreNonInterference
   | .endpointSendDispatch =>
-      niName! endpointSendDualWithCapsOnCore_crossCoreNonInterference
+      niName! endpointSendWithCapsOnCore_crossCoreNonInterference
   | .schedContextUnbindDispatch =>
       niName! schedContextUnbindAllOnCore_crossCoreNonInterference
   | .schedContextBindDispatch =>
@@ -1700,8 +1700,8 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
   | .endpointReply => niName! endpointReplyOnCore_crossCoreNonInterference
   | .endpointReplyDispatch =>
       niName! endpointReplyCrossCoreDispatch_crossCoreNonInterference
-  | .endpointReceiveDual => niName! endpointReceiveDualOnCore_crossCoreNonInterference
-  | .endpointReceiveDualWithCaps =>
+  | .endpointReceive => niName! endpointReceiveOnCore_crossCoreNonInterference
+  | .endpointReceiveWithCaps =>
       niName! receiveWithReturn_crossCoreNonInterference
   | .endpointReplyRecvDispatch => niName! endpointReplyRecvOnCore_crossCoreNonInterference
   | .deschedule => niName! descheduleThread_crossCoreNonInterference
@@ -1785,15 +1785,15 @@ then seL4-MCS's `completeSignal` donation or `receiveSignal`'s
 alone (`.notificationWait`) is a below-API leg (WS-SX SX8.2).
 
 **Being a leg does not stop something being a live arm** (PR #861 review round
-8) — but it does not make something one either. `endpointReceiveDualOnCore` was
+8) — but it does not make something one either. `endpointReceiveOnCore` was
 a second entry of that kind while the `.receive` arm invoked it directly; it is
 not any more. Both receive-shaped live arms now reach
-`endpointReceiveDualWithCapsOnCore` (`.receive` since PR #873 round 6,
+`endpointReceiveWithCapsOnCore` (`.receive` since PR #873 round 6,
 `endpointReplyRecvOnCore`'s second leg since round 7), which installs a parked send's
 capabilities and is therefore *not* the bare transition. So the bare receive
 joins `.notificationSignal` and `.endpointReply` as a below-API entry and
-`.endpointReceiveDualWithCaps` carries the live-arm claim — along with
-`syscallDelegates_receive`, whose statement already names the WithCaps form.
+`.endpointReceiveWithCaps` carries the live-arm claim — along with
+`operationDelegates_receive`, whose statement already names the WithCaps form.
 Leaving the claim on the bare entry would have been the round-5 error exactly:
 an inventory naming a theorem about a function the dispatch no longer calls. -/
 noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
@@ -1816,8 +1816,8 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .endpointReplyDispatch => true
   -- PR #873 round 7: the bare receive is a below-API transition now — both
   -- receive-shaped live arms reach the WithCaps form.
-  | .endpointReceiveDual => false
-  | .endpointReceiveDualWithCaps => true
+  | .endpointReceive => false
+  | .endpointReceiveWithCaps => true
   | .endpointReplyRecvDispatch => true
   | .deschedule => false
   | .cancelIpcBlocking => false
@@ -1884,15 +1884,15 @@ it proves anything about *this* transition, so `.receive` could have cited the
 `tcbSuspend` theorem and counted as backed. That was the same defect one level
 up — a claim held by a string rather than by a type.
 
-So the evidence now carries a **proof of `syscallDelegates sid`**, a proposition
-computed from the syscall in `API.lean`. `syscallDelegates .receive` and
-`syscallDelegates .tcbSuspend` are different propositions, so a proof cannot be
+So the evidence now carries a **proof of `operationDelegates sid`**, a proposition
+computed from the syscall in `API.lean`. `operationDelegates .receive` and
+`operationDelegates .tcbSuspend` are different propositions, so a proof cannot be
 borrowed between arms; and every syscall without a delegation theorem maps to
 `False`, so evidence for it cannot be constructed at all. -/
 inductive LiveArmEvidence where
   /-- A proof that this arm's syscall delegates to the named implementation.
   The proposition is indexed by `sid`, so the proof is not transferable. -/
-  | delegationProof (sid : SyscallId) (proof : syscallDelegates sid)
+  | delegationProof (sid : OperationId) (proof : operationDelegates sid)
   /-- No delegation theorem yet: the classification rests on reading the arm.
   Honest, and weaker — this is the state the three drifts happened in. -/
   | readOffTheArm (note : String)
@@ -1904,13 +1904,13 @@ noncomputable def LiveArmEvidence.isDelegationBacked : LiveArmEvidence → Bool
 
 /-- SM8.B.2: the syscall a delegation-backed entry is tied to, so the tie can be
 checked against the transition rather than taken on trust. -/
-noncomputable def LiveArmEvidence.syscall? : LiveArmEvidence → Option SyscallId
+noncomputable def LiveArmEvidence.operation? : LiveArmEvidence → Option OperationId
   | .delegationProof sid _ => some sid
   | .readOffTheArm _ => none
 
 /-- SM8.B.2: the syscall each live arm belongs to — `none` for the below-API
 transitions, which are not syscall arms at all. -/
-noncomputable def crossCoreLiveArmSyscall : CrossCoreTransition → Option SyscallId
+noncomputable def crossCoreLiveArmOperation : CrossCoreTransition → Option OperationId
   | .wake => none
   | .endpointCall => none
   | .endpointCallDispatch => some .call
@@ -1926,8 +1926,8 @@ noncomputable def crossCoreLiveArmSyscall : CrossCoreTransition → Option Sysca
   | .waitDispatch => some .notificationWait
   | .endpointReply => none
   | .endpointReplyDispatch => some .reply
-  | .endpointReceiveDual => none
-  | .endpointReceiveDualWithCaps => some .receive
+  | .endpointReceive => none
+  | .endpointReceiveWithCaps => some .receive
   | .endpointReplyRecvDispatch => some .replyRecv
   | .deschedule => none
   | .cancelIpcBlocking => none
@@ -1961,9 +1961,9 @@ noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvid
   | .endpointCall => .readOffTheArm "below-API transition; live arm is .endpointCallDispatch"
   | .endpointCallDispatch =>
       .readOffTheArm "checked `.call` arm calls endpointCallCrossCoreDispatch; delegation theorem pending"
-  | .endpointSendDispatch => .delegationProof .send syscallDelegates_send
+  | .endpointSendDispatch => .delegationProof .send operationDelegates_send
   | .schedContextUnbindDispatch =>
-      .delegationProof .schedContextUnbind syscallDelegates_schedContextUnbind
+      .delegationProof .schedContextUnbind operationDelegates_schedContextUnbind
   | .schedContextBindDispatch =>
       .readOffTheArm "capability-only `.schedContextBind` arm; delegation theorem pending"
   | .setThreadCpuAffinityDispatch =>
@@ -1980,58 +1980,58 @@ noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvid
   | .endpointReply => .readOffTheArm "below-API transition; live arm is .endpointReplyDispatch"
   | .endpointReplyDispatch =>
       .readOffTheArm "checked `.reply` arm calls endpointReplyCrossCoreDispatch; delegation theorem pending"
-  | .endpointReceiveDual =>
-      .readOffTheArm "below-API transition; live arm is .endpointReceiveDualWithCaps"
-  | .endpointReceiveDualWithCaps => .delegationProof .receive syscallDelegates_receive
+  | .endpointReceive =>
+      .readOffTheArm "below-API transition; live arm is .endpointReceiveWithCaps"
+  | .endpointReceiveWithCaps => .delegationProof .receive operationDelegates_receive
   | .endpointReplyRecvDispatch =>
       .readOffTheArm "checked `.replyRecv` arm calls replyRecvTransferOnCore; delegation theorem pending"
   | .deschedule => .readOffTheArm "below-API primitive, not a syscall arm"
   | .cancelIpcBlocking => .readOffTheArm "below-API composite; live arm is .suspendThreadDispatch"
-  | .suspendThreadDispatch => .delegationProof .tcbSuspend syscallDelegates_tcbSuspend
-  | .resumeThreadDispatch => .delegationProof .tcbResume syscallDelegates_tcbResume
+  | .suspendThreadDispatch => .delegationProof .tcbSuspend operationDelegates_tcbSuspend
+  | .resumeThreadDispatch => .delegationProof .tcbResume operationDelegates_tcbResume
   | .setPriorityDispatch =>
-      .delegationProof .tcbSetPriority syscallDelegates_tcbSetPriority
+      .delegationProof .tcbSetPriority operationDelegates_tcbSetPriority
   | .setMCPriorityDispatch =>
-      .delegationProof .tcbSetMCPriority syscallDelegates_tcbSetMCPriority
-  | .vspaceMapDispatch => .delegationProof .vspaceMap syscallDelegates_vspaceMap
-  | .vspaceUnmapDispatch => .delegationProof .vspaceUnmap syscallDelegates_vspaceUnmap
-  | .cspaceDeleteDispatch => .delegationProof .cspaceDelete syscallDelegates_cspaceDelete
-  | .cspaceRevokeDispatch => .delegationProof .cspaceRevoke syscallDelegates_cspaceRevoke
-  | .declassifyDispatch => .delegationProof .declassify syscallDelegates_declassify
+      .delegationProof .tcbSetMCPriority operationDelegates_tcbSetMCPriority
+  | .vspaceMapDispatch => .delegationProof .vspaceMap operationDelegates_vspaceMap
+  | .vspaceUnmapDispatch => .delegationProof .vspaceUnmap operationDelegates_vspaceUnmap
+  | .cspaceDeleteDispatch => .delegationProof .cspaceDelete operationDelegates_cspaceDelete
+  | .cspaceRevokeDispatch => .delegationProof .cspaceRevoke operationDelegates_cspaceRevoke
+  | .declassifyDispatch => .delegationProof .declassify operationDelegates_declassify
   | .declassifySignalDispatch =>
-      .delegationProof .declassifySignal syscallDelegates_declassifySignal
-  | .auditReadDispatch => .delegationProof .auditRead syscallDelegates_auditRead
-  | .auditDrainDispatch => .delegationProof .auditDrain syscallDelegates_auditDrain
+      .delegationProof .declassifySignal operationDelegates_declassifySignal
+  | .auditReadDispatch => .delegationProof .auditRead operationDelegates_auditRead
+  | .auditDrainDispatch => .delegationProof .auditDrain operationDelegates_auditDrain
   | .untypedRetypeDispatch =>
-      .delegationProof .untypedRetype syscallDelegates_untypedRetype
-  | .tcbSetSpaceDispatch => .delegationProof .tcbSetSpace syscallDelegates_tcbSetSpace
+      .delegationProof .untypedRetype operationDelegates_untypedRetype
+  | .tcbSetSpaceDispatch => .delegationProof .tcbSetSpace operationDelegates_tcbSetSpace
   | .setIPCBufferDispatch =>
-      .delegationProof .tcbSetIPCBuffer syscallDelegates_tcbSetIPCBuffer
+      .delegationProof .tcbSetIPCBuffer operationDelegates_tcbSetIPCBuffer
   | .setTimeoutEndpointDispatch =>
-      .delegationProof .tcbSetTimeoutEndpoint syscallDelegates_tcbSetTimeoutEndpoint
-  | .yieldDispatch => .delegationProof .yield syscallDelegates_yield
+      .delegationProof .tcbSetTimeoutEndpoint operationDelegates_tcbSetTimeoutEndpoint
+  | .yieldDispatch => .delegationProof .yield operationDelegates_yield
   | .schedContextConsumedDispatch =>
-      .delegationProof .schedContextConsumed syscallDelegates_schedContextConsumed
+      .delegationProof .schedContextConsumed operationDelegates_schedContextConsumed
   | .pageGetAddressDispatch =>
-      .delegationProof .pageGetAddress syscallDelegates_pageGetAddress
+      .delegationProof .pageGetAddress operationDelegates_pageGetAddress
   | .schedContextYieldToDispatch =>
-      .delegationProof .schedContextYieldTo syscallDelegates_schedContextYieldTo
+      .delegationProof .schedContextYieldTo operationDelegates_schedContextYieldTo
   | .schedContextUnbindObjectDispatch =>
-      .delegationProof .schedContextUnbindObject syscallDelegates_schedContextUnbindObject
+      .delegationProof .schedContextUnbindObject operationDelegates_schedContextUnbindObject
   | .irqHandlerSetNotificationDispatch =>
-      .delegationProof .irqHandlerSetNotification syscallDelegates_irqHandlerSetNotification
+      .delegationProof .irqHandlerSetNotification operationDelegates_irqHandlerSetNotification
   | .irqHandlerClearDispatch =>
-      .delegationProof .irqHandlerClear syscallDelegates_irqHandlerClear
+      .delegationProof .irqHandlerClear operationDelegates_irqHandlerClear
 
 /-- SM8.B.2 (**the tie is checked, not assumed**): a delegation-backed entry
 names the syscall its own transition belongs to. Round 11's example — the
 `.receive` entry citing the `tcbSuspend` theorem — is now excluded twice over:
 by the indexed proposition, and by this. -/
 theorem crossCoreLiveArmEvidence_syscall_matches (t : CrossCoreTransition) :
-    (crossCoreLiveArmEvidence t).syscall?.isSome = true →
-      (crossCoreLiveArmEvidence t).syscall? = crossCoreLiveArmSyscall t := by
-  cases t <;> simp [crossCoreLiveArmEvidence, crossCoreLiveArmSyscall,
-    LiveArmEvidence.syscall?]
+    (crossCoreLiveArmEvidence t).operation?.isSome = true →
+      (crossCoreLiveArmEvidence t).operation? = crossCoreLiveArmOperation t := by
+  cases t <;> simp [crossCoreLiveArmEvidence, crossCoreLiveArmOperation,
+    LiveArmEvidence.operation?]
 
 /-- SM8.B.2: **how many live arms are mechanically tied to the dispatch.**
 
@@ -2089,8 +2089,8 @@ noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   | .waitDispatch => true
   | .endpointReply => true
   | .endpointReplyDispatch => true
-  | .endpointReceiveDual => true
-  | .endpointReceiveDualWithCaps => true
+  | .endpointReceive => true
+  | .endpointReceiveWithCaps => true
   | .endpointReplyRecvDispatch => true
   | .deschedule => true
   | .cancelIpcBlocking => true

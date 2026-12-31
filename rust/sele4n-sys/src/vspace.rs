@@ -7,7 +7,7 @@ use sele4n_abi::args::{CacheFlushArgs, PagePerms, PageTableMapArgs, VSpaceMapArg
 use sele4n_abi::{invoke_syscall, IpcBuffer, MessageInfo, SyscallRequest, SyscallResponse};
 #[cfg(test)]
 use sele4n_types::KernelError;
-use sele4n_types::{CPtr, KernelResult, SyscallId, VAddr};
+use sele4n_types::{CPtr, KernelResult, OperationId, VAddr};
 
 /// Map a frame into a virtual address space — seL4's `seL4_ARM_Page_Map`.
 ///
@@ -57,7 +57,7 @@ pub fn vspace_map(
         cap_addr: frame_cap,
         msg_info: MessageInfo::new_const(3, 1, 0),
         msg_regs: [encoded[0], encoded[1], encoded[2], 0],
-        syscall_id: SyscallId::VSpaceMap,
+        operation: OperationId::VSpaceMap,
         reply_cap: CPtr::NULL,
     })
 }
@@ -78,7 +78,7 @@ pub fn vspace_map(
 /// left: 39, 30 or 21 where the level-1, level-2 or leaf table is missing.
 ///
 /// Lean: `pageTableMap` (Architecture/PageTableInstall.lean), dispatched as
-/// `SyscallId.pageTableMap` in `API.lean` (WS-BP BP7.1, WS-SX SX6.3).
+/// `OperationId.pageTableMap` in `API.lean` (WS-BP BP7.1, WS-SX SX6.3).
 #[inline]
 pub fn page_table_map(
     table_cap: CPtr,
@@ -96,7 +96,7 @@ pub fn page_table_map(
         cap_addr: table_cap,
         msg_info: MessageInfo::new_const(2, 1, 0),
         msg_regs: [encoded[0], encoded[1], 0, 0],
-        syscall_id: SyscallId::PageTableMap,
+        operation: OperationId::PageTableMap,
         reply_cap: CPtr::NULL,
     })
 }
@@ -114,7 +114,7 @@ pub fn page_table_unmap(table_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: table_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::PageTableUnmap,
+        operation: OperationId::PageTableUnmap,
         reply_cap: CPtr::NULL,
     })
 }
@@ -134,7 +134,7 @@ pub fn page_table_unmap(table_cap: CPtr) -> KernelResult<SyscallResponse> {
 /// address space whose security label is not the pool's.
 ///
 /// Lean: `asidPoolAssign` (Architecture/AsidPoolAssign.lean), dispatched as
-/// `SyscallId.asidPoolAssign` in `API.lean` (WS-SX SX53.2 part 3).
+/// `OperationId.asidPoolAssign` in `API.lean` (WS-SX SX53.2 part 3).
 #[inline]
 pub fn asid_pool_assign(
     pool_cap: CPtr,
@@ -146,7 +146,7 @@ pub fn asid_pool_assign(
         cap_addr: pool_cap,
         msg_info: MessageInfo::new_const(0, 1, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::AsidPoolAssign,
+        operation: OperationId::AsidPoolAssign,
         reply_cap: CPtr::NULL,
     })
 }
@@ -170,7 +170,7 @@ pub fn asid_pool_assign(
 /// label has none free.
 ///
 /// Lean: `asidControlMakePool` (Architecture/AsidControlMakePool.lean),
-/// dispatched as `SyscallId.asidControlMakePool` in `API.lean` (WS-SX SX53.2
+/// dispatched as `OperationId.asidControlMakePool` in `API.lean` (WS-SX SX53.2
 /// part 6).
 #[inline]
 pub fn asid_control_make_pool(
@@ -187,7 +187,7 @@ pub fn asid_control_make_pool(
         cap_addr: control_cap,
         msg_info: MessageInfo::new_const(2, 2, 0),
         msg_regs: [index.raw(), depth, 0, 0],
-        syscall_id: SyscallId::AsidControlMakePool,
+        operation: OperationId::AsidControlMakePool,
         reply_cap: CPtr::NULL,
     })
 }
@@ -207,20 +207,20 @@ pub fn vspace_unmap(frame_cap: CPtr) -> KernelResult<SyscallResponse> {
         cap_addr: frame_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0, 0, 0, 0],
-        syscall_id: SyscallId::VSpaceUnmap,
+        operation: OperationId::VSpaceUnmap,
         reply_cap: CPtr::NULL,
     })
 }
 
 /// One cache maintenance invocation: `op` on `cap` with the range `[start, end)`.
 #[inline]
-fn cache_flush(cap: CPtr, op: SyscallId, start: u64, end: u64) -> KernelResult<SyscallResponse> {
+fn cache_flush(cap: CPtr, op: OperationId, start: u64, end: u64) -> KernelResult<SyscallResponse> {
     let encoded = CacheFlushArgs { start, end }.encode();
     invoke_syscall(SyscallRequest {
         cap_addr: cap,
         msg_info: MessageInfo::new_const(2, 0, 0),
         msg_regs: [encoded[0], encoded[1], 0, 0],
-        syscall_id: op,
+        operation: op,
         reply_cap: CPtr::NULL,
     })
 }
@@ -239,7 +239,7 @@ fn cache_flush(cap: CPtr, op: SyscallId, start: u64, end: u64) -> KernelResult<S
 /// Lean: `Architecture.vspaceFlush .clean` (Architecture/CacheFlush/Spec.lean).
 #[inline]
 pub fn vspace_clean_data(vspace_cap: CPtr, start: u64, end: u64) -> KernelResult<SyscallResponse> {
-    cache_flush(vspace_cap, SyscallId::VSpaceCleanData, start, end)
+    cache_flush(vspace_cap, OperationId::VSpaceCleanData, start, end)
 }
 
 /// **WS-SX SX77.1**: invalidate `[start, end)` of an address space — seL4's
@@ -254,7 +254,7 @@ pub fn vspace_invalidate_data(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(vspace_cap, SyscallId::VSpaceInvalidateData, start, end)
+    cache_flush(vspace_cap, OperationId::VSpaceInvalidateData, start, end)
 }
 
 /// **WS-SX SX77.1**: clean and invalidate `[start, end)` of an address space —
@@ -265,7 +265,12 @@ pub fn vspace_clean_invalidate_data(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(vspace_cap, SyscallId::VSpaceCleanInvalidateData, start, end)
+    cache_flush(
+        vspace_cap,
+        OperationId::VSpaceCleanInvalidateData,
+        start,
+        end,
+    )
 }
 
 /// **WS-SX SX77.1**: publish freshly written instructions in `[start, end)` of
@@ -281,7 +286,7 @@ pub fn vspace_unify_instruction(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(vspace_cap, SyscallId::VSpaceUnifyInstruction, start, end)
+    cache_flush(vspace_cap, OperationId::VSpaceUnifyInstruction, start, end)
 }
 
 /// **WS-SX SX77.1**: clean `[start, end)` of a mapped frame, as offsets into
@@ -297,7 +302,7 @@ pub fn vspace_unify_instruction(
 /// Lean: `Architecture.pageFlush .clean` (Architecture/CacheFlush/Spec.lean).
 #[inline]
 pub fn page_clean_data(frame_cap: CPtr, start: u64, end: u64) -> KernelResult<SyscallResponse> {
-    cache_flush(frame_cap, SyscallId::PageCleanData, start, end)
+    cache_flush(frame_cap, OperationId::PageCleanData, start, end)
 }
 
 /// **WS-SX SX77.1**: invalidate `[start, end)` of a mapped frame — seL4's
@@ -310,7 +315,7 @@ pub fn page_invalidate_data(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(frame_cap, SyscallId::PageInvalidateData, start, end)
+    cache_flush(frame_cap, OperationId::PageInvalidateData, start, end)
 }
 
 /// **WS-SX SX77.1**: clean and invalidate `[start, end)` of a mapped frame —
@@ -321,7 +326,7 @@ pub fn page_clean_invalidate_data(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(frame_cap, SyscallId::PageCleanInvalidateData, start, end)
+    cache_flush(frame_cap, OperationId::PageCleanInvalidateData, start, end)
 }
 
 /// **WS-SX SX77.1**: publish freshly written instructions in `[start, end)` of
@@ -333,7 +338,7 @@ pub fn page_unify_instruction(
     start: u64,
     end: u64,
 ) -> KernelResult<SyscallResponse> {
-    cache_flush(frame_cap, SyscallId::PageUnifyInstruction, start, end)
+    cache_flush(frame_cap, OperationId::PageUnifyInstruction, start, end)
 }
 
 /// **WS-SX SX77.1**: the physical address of a frame — seL4's
@@ -348,7 +353,7 @@ pub fn page_get_address(frame_cap: CPtr) -> KernelResult<u64> {
         cap_addr: frame_cap,
         msg_info: MessageInfo::new_const(0, 0, 0),
         msg_regs: [0; 4],
-        syscall_id: SyscallId::PageGetAddress,
+        operation: OperationId::PageGetAddress,
         reply_cap: CPtr::NULL,
     })?;
     Ok(resp.msg_regs[0])

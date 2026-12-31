@@ -18,7 +18,7 @@ import SeLe4n.Kernel.InformationFlow.Invariant.Composition
 `donationOwnerFlowsToHolder` — every lent SchedContext's owner has a label its
 holder's dominates — across the checked send and the checked call.  The send
 binds no SchedContext, so it transports the fact by the binding frame
-(`endpointSendDualOnCore_sameSchedContextBindings`); the call's donation is the
+(`endpointSendOnCore_sameSchedContextBindings`); the call's donation is the
 one write that lends, and the fact there is a consequence of the caller's gate
 and the receiver's (`rendezvousReceiverFlow`).
 
@@ -47,12 +47,12 @@ a step on both paths: it writes `ipcState`s, queue links and the endpoint, and
 only `.call` donates.  The `.call` chain has had this frame since RR2
 (`endpointCallOnCore_sameSchedContextBindings`); its send counterpart did not
 exist, so a consumer still had to carry the donation fact by hand across a send. -/
-theorem endpointSendDualOnCore_sameSchedContextBindings
+theorem endpointSendOnCore_sameSchedContextBindings
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     sameSchedContextBindings st
-      (endpointSendDualOnCore endpointId sender payload executingCore st).1 := by
-  unfold endpointSendDualOnCore
+      (endpointSendOnCore endpointId sender payload executingCore st).1 := by
+  unfold endpointSendOnCore
   cases hEp : st.getEndpoint? endpointId with
   | none => simp only []; split <;> exact sameSchedContextBindings.refl st
   | some ep =>
@@ -110,18 +110,18 @@ theorem endpointSendDualOnCore_sameSchedContextBindings
 
 /-- WS-RR RR8.16: and neither does the caps-carrying form — the transfer writes
 CNodes and the derivation tree. -/
-theorem endpointSendDualWithCapsOnCore_sameSchedContextBindings
+theorem endpointSendWithCapsOnCore_sameSchedContextBindings
     (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (executingCore : CoreId) (st : SystemState) (hObjInv : st.objects.invExt) :
     sameSchedContextBindings st
-      (endpointSendDualWithCapsOnCore endpointId sender payload
+      (endpointSendWithCapsOnCore endpointId sender payload
         executingCore st).1 := by
-  have hSend := endpointSendDualOnCore_sameSchedContextBindings endpointId sender
+  have hSend := endpointSendOnCore_sameSchedContextBindings endpointId sender
     payload executingCore st hObjInv
-  have hSendInv := endpointSendDualOnCore_preserves_objects_invExt endpointId sender
+  have hSendInv := endpointSendOnCore_preserves_objects_invExt endpointId sender
     payload executingCore st hObjInv
-  unfold endpointSendDualWithCapsOnCore
-  cases hStep : endpointSendDualOnCore endpointId sender
+  unfold endpointSendWithCapsOnCore
+  cases hStep : endpointSendOnCore endpointId sender
       payload executingCore st with
   | mk st' res =>
     rw [hStep] at hSend hSendInv
@@ -162,7 +162,7 @@ theorem endpointSendCrossCoreDispatchChecked_preserves_donationOwnerFlowsToHolde
   unfold endpointSendCrossCoreDispatchChecked
   split
   · exact donationOwnerFlowsToHolder_of_sameSchedContextBindings hPre
-      (endpointSendDualWithCapsOnCore_sameSchedContextBindings endpointId sender payload
+      (endpointSendWithCapsOnCore_sameSchedContextBindings endpointId sender payload
         executingCore st hObjInv)
   · exact hPre
 

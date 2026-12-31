@@ -58,7 +58,7 @@ theorem slotCap_back_of_storeObject {st st' : SystemState} {k : SeLe4n.ObjId}
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 reply-objects fold): frame lemmas for the atomic reply-link
 -- (`SystemState.linkCallerReply`) and the server-first stash store that the
--- folded `endpointReceiveDual` now performs.  `linkCallerReply` writes a
+-- folded `endpointReceive` now performs.  `linkCallerReply` writes a
 -- `.reply` (via `linkReply`) then a caller `.tcb` (only `replyObject`); the
 -- stash writes a receiver `.tcb` (only `pendingReceiveReply`).  None of these
 -- fields is read by `badgeWellFormed` or `allPendingMessagesBounded`, so each
@@ -1324,17 +1324,17 @@ theorem endpointReply_preserves_waitRingsConsistent
 -- U4-K: Endpoint operation allPendingMessagesBounded preservation
 -- ============================================================================
 
-/-- U4-K: endpointSendDual preserves allPendingMessagesBounded.
+/-- U4-K: endpointSend preserves allPendingMessagesBounded.
 Path A: PopHead + storeTcbIpcStateAndMessage(receiver, msg) + ensureRunnable.
 Path B: Enqueue + storeTcbIpcStateAndMessage(sender, msg) + removeRunnable. -/
-theorem endpointSendDual_preserves_allPendingMessagesBounded
+theorem endpointSend_preserves_allPendingMessagesBounded
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : allPendingMessagesBounded st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     allPendingMessagesBounded st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   have hMsgBounded := sendPayloadMessage_bounded st sender payload
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
@@ -1390,16 +1390,16 @@ theorem endpointSendDual_preserves_allPendingMessagesBounded
                 st1 st2 sender _ _ (by intro m hm; cases hm)
                 hObjInv1 hStore hInv1)
 
-/-- U4-K: endpointSendDual preserves badgeWellFormed.
+/-- U4-K: endpointSend preserves badgeWellFormed.
 All steps store TCBs or endpoints (not notifications, not CNodes). -/
-theorem endpointSendDual_preserves_badgeWellFormed
+theorem endpointSend_preserves_badgeWellFormed
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId) (payload : SendPayload)
     (hInv : badgeWellFormed st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointSendDual endpointId sender payload st = .ok ((), st')) :
+    (hStep : endpointSend endpointId sender payload st = .ok ((), st')) :
     badgeWellFormed st' := by
-  unfold endpointSendDual SystemState.getObject? at hStep
+  unfold endpointSend SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj =>
@@ -1452,12 +1452,12 @@ theorem endpointSendDual_preserves_badgeWellFormed
               (storeTcbIpcStateAndMessage_preserves_badgeWellFormed
                 st1 st2 sender _ _ hInv1 hObjInv1 hStore)
 
-/-- U4-K: endpointReceiveDual preserves allPendingMessagesBounded.
+/-- U4-K: endpointReceive preserves allPendingMessagesBounded.
 Path A (sender waiting): PopHead + storeTcbIpcStateAndMessage(sender, none) +
   [ensureRunnable|id] + storeTcbPendingMessage(receiver, senderMsg).
   The senderMsg was bounded in the pre-state by the invariant.
 Path B (no sender): Enqueue + storeTcbIpcState + removeRunnable. -/
-theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
+theorem endpointReceive_preserves_pendingMessagesSatisfy
     {P : IpcMessage → Prop}
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
@@ -1467,9 +1467,9 @@ theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
     -- sender's registers, so the property has to hold of that read.
     (hBSM : ∀ s t u, P (blockedSenderMessage s t u))
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     pendingMessagesSatisfy P st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj =>
@@ -1640,29 +1640,29 @@ theorem endpointReceiveDual_preserves_pendingMessagesSatisfy
                       exact hInv2 t tcb' m hObjPre hPend
                   exact removeRunnable_preserves_pendingMessagesSatisfy stStashed receiver hInv3
 
-/-- U4-K: endpointReceiveDual preserves allPendingMessagesBounded — the boundedness
+/-- U4-K: endpointReceive preserves allPendingMessagesBounded — the boundedness
 instance of the generic in-flight transport above. -/
-theorem endpointReceiveDual_preserves_allPendingMessagesBounded
+theorem endpointReceive_preserves_allPendingMessagesBounded
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState)
     (hInv : allPendingMessagesBounded st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     allPendingMessagesBounded st' :=
-  endpointReceiveDual_preserves_pendingMessagesSatisfy endpointId receiver senderId replyId
+  endpointReceive_preserves_pendingMessagesSatisfy endpointId receiver senderId replyId
     st st' hInv blockedSenderMessage_bounded hObjInv hStep
 
-/-- U4-K: endpointReceiveDual preserves badgeWellFormed. -/
-theorem endpointReceiveDual_preserves_badgeWellFormed
+/-- U4-K: endpointReceive preserves badgeWellFormed. -/
+theorem endpointReceive_preserves_badgeWellFormed
     (endpointId : SeLe4n.ObjId) (receiver senderId : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     (st st' : SystemState)
     (hInv : badgeWellFormed st)
     (hObjInv : st.objects.invExt)
-    (hStep : endpointReceiveDual endpointId receiver replyId st = .ok (senderId, st')) :
+    (hStep : endpointReceive endpointId receiver replyId st = .ok (senderId, st')) :
     badgeWellFormed st' := by
-  unfold endpointReceiveDual SystemState.getObject? at hStep
+  unfold endpointReceive SystemState.getObject? at hStep
   cases hObj : st.objects[endpointId]? with
   | none => simp [hObj] at hStep
   | some obj =>
@@ -2040,7 +2040,7 @@ theorem endpointCall_preserves_badgeWellFormed
 
 /-- U4-K: endpointReplyRecv preserves allPendingMessagesBounded.
 Reply part: storeTcbIpcStateAndMessage(replyTarget, msg) + ensureRunnable.
-Then delegates to endpointReceiveDual. -/
+Then delegates to endpointReceive. -/
 theorem endpointReplyRecv_preserves_allPendingMessagesBounded
     (st st' : SystemState) (endpointId : SeLe4n.ObjId)
     (receiver replyTarget : SeLe4n.ThreadId) (msg : IpcMessage)
@@ -2077,12 +2077,12 @@ theorem endpointReplyRecv_preserves_allPendingMessagesBounded
         cases hRO : tcb.replyObject with
         | none =>
           simp only [hRO] at hStep
-          cases hRecv : endpointReceiveDual endpointId receiver replyId ((ensureRunnable st1 replyTarget)) with
+          cases hRecv : endpointReceive endpointId receiver replyId ((ensureRunnable st1 replyTarget)) with
           | error e => simp [hRecv] at hStep
           | ok pair =>
             simp only [hRecv, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact endpointReceiveDual_preserves_allPendingMessagesBounded
+            exact endpointReceive_preserves_allPendingMessagesBounded
               endpointId receiver pair.1 replyId _ _ (hInv2) (hObjInv2) hRecv
         | some rid =>
           simp only [hRO] at hStep
@@ -2093,12 +2093,12 @@ theorem endpointReplyRecv_preserves_allPendingMessagesBounded
             simp only [hCons] at hStep
             have hInv3 := removeCallerReplyFrame_preserves_allPendingMessagesBounded _ _ replyTarget rid hObjInv2 hInv2 hCons
             have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInv2 hCons
-            cases hRecv : endpointReceiveDual endpointId receiver replyId (st3) with
+            cases hRecv : endpointReceive endpointId receiver replyId (st3) with
             | error e => simp [hRecv] at hStep
             | ok pair =>
               simp only [hRecv, Except.ok.injEq, Prod.mk.injEq] at hStep
               obtain ⟨_, hEq⟩ := hStep; subst hEq
-              exact endpointReceiveDual_preserves_allPendingMessagesBounded
+              exact endpointReceive_preserves_allPendingMessagesBounded
                 endpointId receiver pair.1 replyId _ _ (hInv3) (hObjInv3) hRecv
 
 /-- U4-K: endpointReplyRecv preserves badgeWellFormed. -/
@@ -2137,12 +2137,12 @@ theorem endpointReplyRecv_preserves_badgeWellFormed
         cases hRO : tcb.replyObject with
         | none =>
           simp only [hRO] at hStep
-          cases hRecv : endpointReceiveDual endpointId receiver replyId ((ensureRunnable st1 replyTarget)) with
+          cases hRecv : endpointReceive endpointId receiver replyId ((ensureRunnable st1 replyTarget)) with
           | error e => simp [hRecv] at hStep
           | ok pair =>
             simp only [hRecv, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact endpointReceiveDual_preserves_badgeWellFormed
+            exact endpointReceive_preserves_badgeWellFormed
               endpointId receiver pair.1 replyId _ _ (hInv2) (hObjInv2) hRecv
         | some rid =>
           simp only [hRO] at hStep
@@ -2153,12 +2153,12 @@ theorem endpointReplyRecv_preserves_badgeWellFormed
             simp only [hCons] at hStep
             have hInv3 := removeCallerReplyFrame_preserves_badgeWellFormed _ _ replyTarget rid hObjInv2 hInv2 hCons
             have hObjInv3 := removeCallerReplyFrame_preserves_objects_invExt _ _ replyTarget rid hObjInv2 hCons
-            cases hRecv : endpointReceiveDual endpointId receiver replyId (st3) with
+            cases hRecv : endpointReceive endpointId receiver replyId (st3) with
             | error e => simp [hRecv] at hStep
             | ok pair =>
               simp only [hRecv, Except.ok.injEq, Prod.mk.injEq] at hStep
               obtain ⟨_, hEq⟩ := hStep; subst hEq
-              exact endpointReceiveDual_preserves_badgeWellFormed
+              exact endpointReceive_preserves_badgeWellFormed
                 endpointId receiver pair.1 replyId _ _ (hInv3) (hObjInv3) hRecv
 
 end SeLe4n.Kernel

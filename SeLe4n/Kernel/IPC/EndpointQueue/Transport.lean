@@ -7,8 +7,8 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.IPC.DualQueue.Core
-import SeLe4n.Kernel.IPC.DualQueue.SenderMessage
+import SeLe4n.Kernel.IPC.EndpointQueue.Core
+import SeLe4n.Kernel.IPC.EndpointQueue.SenderMessage
 
 namespace SeLe4n.Kernel
 
@@ -289,7 +289,7 @@ orders deliver one message, and no caller can hand the send words its frame
 does not hold.  The payload bound holds by construction
 (`sendPayloadMessage_bounded`): a body is cut to its declared length, at most
 `maxMessageRegisters` (seL4's `seL4_MsgMaxLength`). -/
-noncomputable def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
+noncomputable def endpointSend (endpointId : SeLe4n.ObjId) (sender : SeLe4n.ThreadId)
     (payload : SendPayload) : Kernel Unit :=
   fun st =>
     match st.getObject? endpointId with
@@ -347,10 +347,10 @@ noncomputable def endpointSendDual (endpointId : SeLe4n.ObjId) (sender : SeLe4n.
 if it will block.**
 
 Read from the endpoint's send queue at the *pre*-state, which is exactly what
-`endpointReceiveDual` and `endpointReceiveDualOnCore` branch on — so this is the
+`endpointReceive` and `endpointReceiveOnCore` branch on — so this is the
 receive's rendezvous classification, not an approximation of it.
 
-**Why it has to be a function.**  `endpointSendDualWithCaps` has always had this
+**Why it has to be a function.**  `endpointSendWithCaps` has always had this
 gate on its own side (`hasReceiver`, read from the ring's head before the send)
 and the receive side never did, because the receive-side unwrap had no live
 caller to expose it.  Once PR #873 wired `.receive` and `.replyRecv` through the
@@ -515,7 +515,7 @@ receive:
 * **No-sender block** (receiver → `.blockedOnReceive`): `replyId` is stashed on
   the now-blocked receiver (`pendingReceiveReply`) as the server-first reply
   object a later `Call` rendezvous links to; `none` clears any stale stash. -/
-noncomputable def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
+noncomputable def endpointReceive (endpointId : SeLe4n.ObjId) (receiver : SeLe4n.ThreadId)
     (replyId : Option SeLe4n.ReplyId)
     : Kernel SeLe4n.ThreadId :=
   fun st =>
@@ -668,7 +668,7 @@ noncomputable def endpointReceiveDual (endpointId : SeLe4n.ObjId) (receiver : Se
 /-- WS-F1/WS-E4/M-12: Call operation — send then block for reply, with message transfer.
 
 If a receiver is queued: handshake with receiver (deliver the caller's message, read from
-its frame as `endpointSendDual` reads it), then block caller for reply.
+its frame as `endpointSend` reads it), then block caller for reply.
 WS-H1/M-02: The caller's `blockedOnReply` records the receiver's ThreadId as `replyTarget`.
 The block for reply happens only when the call links the receiver's stashed reply
 object (seL4 `sendIPC`, `do_call`, `reply != NULL && (canGrant || canGrantReply)`,
@@ -829,7 +829,7 @@ noncomputable def endpointReply (_replier : SeLe4n.ThreadId) (target : SeLe4n.Th
                 | none => .ok ((), ensureRunnable st' target)
         | _ => .error .replyCapInvalid
 
-/-- WS-H12a: endpointReplyRecv now uses endpointReceiveDual instead of legacy
+/-- WS-H12a: endpointReplyRecv now uses endpointReceive instead of legacy
 endpointAwaitReceive. After completing the reply, the receiver enters the
 wait-ring receive path: if a sender is already waiting, an immediate
 rendezvous occurs; otherwise the receiver enqueues on receive side.
@@ -845,7 +845,7 @@ noncomputable def endpointReplyRecv
     (msg : IpcMessage)
     -- WS-SM SM6.D (#7.1 fold): the reply object the server supplies for the
     -- *next* caller on the receive leg (seL4-MCS `ReplyRecv` provides a fresh
-    -- reply object); threaded into the folded `endpointReceiveDual` so a Call
+    -- reply object); threaded into the folded `endpointReceive` so a Call
     -- rendezvous on the receive leg links atomically.  `none` = no reply object.
     (replyId : Option SeLe4n.ReplyId) : Kernel Unit :=
   fun st =>
@@ -881,7 +881,7 @@ noncomputable def endpointReplyRecv
                     -- WS-H12a: Full wait-ring receive path after reply
                     -- WS-SM SM6.D (#7.1 fold): the receive leg threads the
                     -- server-supplied reply object for the next caller.
-                    match endpointReceiveDual endpointId receiver replyId st3 with
+                    match endpointReceive endpointId receiver replyId st3 with
                     | .error e => .error e
                     | .ok (_, st4) => .ok ((), st4)
         | _ => .error .replyCapInvalid
@@ -897,14 +897,14 @@ noncomputable def endpointReplyRecv
 -- The invariant holds because ALL production paths that create `blockedOnReply`
 -- set an explicit `replyTarget`:
 -- - `endpointCall` (line 1737): `.blockedOnReply endpointId`
--- - `endpointReceiveDual` call path (line 1655): `.blockedOnReply endpointId`
+-- - `endpointReceive` call path (line 1655): `.blockedOnReply endpointId`
 
 -- AJ1-C (M-02): Pre-send receiver linking. The theorem
 -- `endpointQueuePopHead_returns_head` (IPC/Invariant/Defs.lean) proves that
 -- `endpointQueuePopHead` dequeues the queue head, linking the pre-inspected
 -- receiver in `endpointCallCrossCoreDispatch` (the live `.call` arm; the note
 -- named the single-core `endpointCallWithDonation` until `v0.35.192` deleted it)
--- and `endpointSendDualWithCaps` to the thread actually dequeued by the
+-- and `endpointSendWithCaps` to the thread actually dequeued by the
 -- underlying call.
 
 -- ============================================================================

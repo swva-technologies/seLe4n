@@ -36,7 +36,7 @@ message registers, its results reported. -/
   | some (.tcb tcb) =>
     dispatchOperandCheckedKW .reply (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
       (replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext length
-        extraCaps label tid executingCore (syscallRequiredRight .reply))
+        extraCaps label tid executingCore (operationRequiredRight .reply))
       st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
       entryReportLookup entryReportLookupAtW
   | _ => entryReportGeneral (.error (.illegalState, st))

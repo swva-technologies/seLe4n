@@ -592,7 +592,7 @@ theorem notificationSignalCheckedArmR_eq_general (ctx : LabelingContext)
 theorem notificationSignalCheckedArmR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (hSig : decoded.syscallId = .notificationSignal) :
+    (hSig : decoded.operation = .notificationSignal) :
     notificationSignalCheckedArmR ctx tid executingCore cap =
       RefusalCarrying.ofKernel (dispatchWithCapChecked ctx decoded tid executingCore gate cap) := by
   rw [notificationSignalCheckedArmR_eq_general]
@@ -624,12 +624,12 @@ noncomputable def signalTaintPlanOf (st : SystemState) (tid : SeLe4n.ThreadId)
           { edges := signalTaintEdges st tid nid
             cleared := signalClearedNotification st nid
             bypassed := signalBypassedNotification st nid
-            originates := syscallRecordsDeclassification decoded.syscallId }
-      | _ => { originates := syscallRecordsDeclassification decoded.syscallId }
-  | none => { originates := syscallRecordsDeclassification decoded.syscallId }
+            originates := operationRecordsDeclassification decoded.operation }
+      | _ => { originates := operationRecordsDeclassification decoded.operation }
+  | none => { originates := operationRecordsDeclassification decoded.operation }
 
 theorem syscallTaintPlan_eq_signalTaintPlanOf (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (hSig : decoded.syscallId = .notificationSignal) :
+    (decoded : SyscallDecodeResult) (hSig : decoded.operation = .notificationSignal) :
     syscallTaintPlan st tid decoded =
       signalTaintPlanOf st tid decoded (syscallOperandCap? st tid decoded.capAddr) := by
   simp only [syscallTaintPlan, contentFlowClass, hSig, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
@@ -657,7 +657,7 @@ decode to the pre-state's taint at the caller (`hT`) and at the notification
 (`hN`). -/
 theorem signalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (operand : Option Capability)
-    (hSig : decoded.syscallId = .notificationSignal) (preEpoch : Nat)
+    (hSig : decoded.operation = .notificationSignal) (preEpoch : Nat)
     (preLength : Nat) (wT wN : TaintWords)
     (hT : wT.decode = st.declassificationTaint tid.toObjId)
     (hN : wN.decode = st.declassificationTaint (operandObjectId operand))
@@ -668,7 +668,7 @@ theorem signalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         post := by
   rcases operand with _ | cap
   · simp [signalTaintPlanOf, signalTaintCaseOf, signalTaintStep, applySyscallTaintAfter, hSig,
-      syscallRecordsDeclassification, applyOrigination, applyTaintStep]
+      operationRecordsDeclassification, applyOrigination, applyTaintStep]
   · cases hTgt : cap.target with
     | object nid =>
       simp only [operandObjectId, capObjectId, hTgt] at hN
@@ -676,12 +676,12 @@ theorem signalTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
         capObjectId, hTgt, signalTaintEdges, signalClearedNotification,
         signalBypassedNotification]
       cases signalDelivery st nid <;>
-        simp [signalTaintStep, applySyscallTaintAfter, hSig, syscallRecordsDeclassification,
+        simp [signalTaintStep, applySyscallTaintAfter, hSig, operationRecordsDeclassification,
           applyOrigination, applyTaintStep,
           joinTaintAt_toWords_of_decode _ _ hT, joinTaintAt_toWords_of_decode _ _ hN]
     | _ =>
       simp [signalTaintPlanOf, signalTaintCaseOf, signalTaintCaseOfCap, signalTaintStep, hTgt,
-        applySyscallTaintAfter, hSig, syscallRecordsDeclassification, applyOrigination,
+        applySyscallTaintAfter, hSig, operationRecordsDeclassification, applyOrigination,
         applyTaintStep]
 
 /-- The signal's gate and arm, from the capability its operand resolved to:
@@ -694,7 +694,7 @@ refusal carrying the state it was handed (`signalOperandArmThenTaintR_eq`). -/
     (taintTag : UInt8) (taintThread : UInt64) (sink : SeLe4n.ObjId) (cap : Capability) : RefusalCarrying Unit :=
   fun st =>
     if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-    else if !syscallTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
+    else if !operationTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
     else if cap.admitsRight requiredRight then
       withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
       withTaintWordsAt st sink fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
@@ -704,7 +704,7 @@ refusal carrying the state it was handed (`signalOperandArmThenTaintR_eq`). -/
           .ok ((), signalTaintStep (SignalTaintCase.ofCode taintTag taintThread) sink
             ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
             stPost)
-    else .error (syscallMissingRightError .notificationSignal, st)
+    else .error (operationMissingRightError .notificationSignal, st)
 
 /-- The signal's slot check, then `signalResolvedArmThenTaintR` on the
 capability found.  Inlined, so the slot read builds no `some`. -/
@@ -724,17 +724,17 @@ theorem signalOperandArmThenTaintR_eq (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (preEpoch : Nat) (preLength : Nat)
     (st : SystemState) (ref : CSpaceAddr)
-    (hSig : decoded.syscallId = .notificationSignal)
+    (hSig : decoded.operation = .notificationSignal)
     (hRef : gate.lookupSlot st = .ok ref) :
     signalOperandArmThenTaintR ctx tid executingCore gate.requiredRight
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore gate none
         (signalTaintPlanOf st tid decoded (SystemState.lookupSlotCap st ref))
         preEpoch preLength st.declassificationTaint) st := by
-  have hNR : decoded.syscallId ≠ .replyRecv := by rw [hSig]; decide
+  have hNR : decoded.operation ≠ .replyRecv := by rw [hSig]; decide
   simp only [signalOperandArmThenTaintR, dispatchCheckedArmThenTaint, RefusalCarrying.ofKernel,
     dispatchSyscallArmChecked_of_ne hNR,
-    hSig, syscallInvokeTyped, syscallResolveCap, hRef]
+    hSig, operationInvokeTyped, syscallResolveCap, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   simp only [signalTaintStep_eq st tid decoded operand hSig _ _ _ _
     (decode_taintWordsAt st tid.toObjId) (decode_taintWordsAt st (operandObjectId operand))]
@@ -743,7 +743,7 @@ theorem signalOperandArmThenTaintR_eq (ctx : LabelingContext)
   · dsimp only
     refine (SignalTaintCase.withCode_ofCode _ (fun tc =>
       (if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-      else if !syscallTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
+      else if !operationTargetAccepted .notificationSignal st cap then .error (.invalidCapability 0, st)
       else if cap.admitsRight gate.requiredRight then
         withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
         withTaintWordsAt st (capObjectId cap) fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
@@ -753,14 +753,14 @@ theorem signalOperandArmThenTaintR_eq (ctx : LabelingContext)
             .ok ((), signalTaintStep tc (capObjectId cap)
               ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
               stPost)
-      else .error (syscallMissingRightError .notificationSignal, st) :
+      else .error (operationMissingRightError .notificationSignal, st) :
         Except (KernelError × SystemState) (Unit × SystemState)))).trans ?_
     simp only [signalTaintCaseOf, operandObjectId]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted .notificationSignal st cap = false
+    · by_cases hType : operationTargetAccepted .notificationSignal st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted .notificationSignal st cap = true := by simpa using hType
+      replace hType : operationTargetAccepted .notificationSignal st cap = true := by simpa using hType
       by_cases hRight : cap.admitsRight gate.requiredRight = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true, withTaintWordsAt_eq,
           TaintWords.mk_fields]
@@ -1005,7 +1005,7 @@ wait and its pair returns. -/
 theorem notificationWaitCheckedArmR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (hWait : decoded.syscallId = .notificationWait) :
+    (hWait : decoded.operation = .notificationWait) :
     notificationWaitCheckedArmR ctx tid executingCore cap =
       RefusalCarrying.ofKernel (dispatchWithCapChecked ctx decoded tid executingCore gate cap) := by
   funext st
@@ -1037,7 +1037,7 @@ waiter and the notification's is cleared (`syscallTaintPlan`'s
 decode to the pre-state's taint at the notification each capability names
 (`hN`). -/
 theorem waitTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (hWait : decoded.syscallId = .notificationWait)
+    (decoded : SyscallDecodeResult) (hWait : decoded.operation = .notificationWait)
     (preEpoch : Nat) (preLength : Nat) (wN : Capability → TaintWords)
     (hN : ∀ cap, (wN cap).decode = st.declassificationTaint (capObjectId cap))
     (post : SystemState) :
@@ -1049,12 +1049,12 @@ theorem waitTaintStep_eq (st : SystemState) (tid : SeLe4n.ThreadId)
   simp only [syscallTaintPlan, contentFlowClass, hWait, contentFlowEdges, replyRecvOperandFreeEdges, reduceCtorEq, ↓reduceIte, contentFlowClears,
     contentFlowBypassed]
   rcases syscallOperandCap? st tid decoded.capAddr with _ | cap
-  · simp [applySyscallTaintAfter, syscallRecordsDeclassification,
+  · simp [applySyscallTaintAfter, operationRecordsDeclassification,
       applyOrigination, applyTaintStep]
   · have h := hN cap
     cases hTgt : cap.target <;> simp only [capObjectId, hTgt] at h <;>
       simp [hTgt, waitTaintStepOfCap, waitTaintEdges, applySyscallTaintAfter,
-        syscallRecordsDeclassification, applyOrigination, 
+        operationRecordsDeclassification, applyOrigination, 
         applyTaintStep, joinTaintAt_toWords_of_decode _ _ h]
 
 /-- The wait's slot check, gate, the capture of the notification's taint words
@@ -1069,31 +1069,31 @@ operand resolved to, every refusal carrying the state it was handed
     | none => .error (.invalidCapability 0, st)
     | some cap =>
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
-        else if !syscallTargetAccepted .notificationWait st cap then .error (.invalidCapability 0, st)
+        else if !operationTargetAccepted .notificationWait st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
           withTaintWordsAt st (capObjectId cap) fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
           match notificationWaitCheckedArmR ctx tid executingCore cap st with
           | .error refusal => .error refusal
           | .ok ((), stPost) =>
               .ok ((), waitTaintStepOfCap cap tid ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ stPost)
-        else .error (syscallMissingRightError .notificationWait, st)
+        else .error (operationMissingRightError .notificationWait, st)
 
 theorem waitOperandArmThenTaintR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (preEpoch : Nat) (preLength : Nat)
     (st : SystemState) (ref : CSpaceAddr)
-    (hWait : decoded.syscallId = .notificationWait)
+    (hWait : decoded.operation = .notificationWait)
     (hRef : gate.lookupSlot st = .ok ref)
     (hOperand : syscallOperandCap? st tid decoded.capAddr = SystemState.lookupSlotCap st ref) :
     waitOperandArmThenTaintR ctx tid executingCore gate.requiredRight
         (SystemState.lookupSlotCap st ref) st =
       RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore gate none
         (syscallTaintPlan st tid decoded) preEpoch preLength st.declassificationTaint) st := by
-  have hNR : decoded.syscallId ≠ .replyRecv := by rw [hWait]; decide
+  have hNR : decoded.operation ≠ .replyRecv := by rw [hWait]; decide
   simp only [dispatchCheckedArmThenTaint, RefusalCarrying.ofKernel,
     dispatchSyscallArmChecked_of_ne hNR,
-    hWait, syscallInvokeTyped, syscallResolveCap, hRef]
+    hWait, operationInvokeTyped, syscallResolveCap, hRef]
   simp only [waitTaintStep_eq st tid decoded hWait _ _ (fun cap => st.taintWordsAt (capObjectId cap))
     (fun cap => decode_taintWordsAt st _), hOperand]
   generalize SystemState.lookupSlotCap st ref = operand
@@ -1102,9 +1102,9 @@ theorem waitOperandArmThenTaintR_eq (ctx : LabelingContext)
   · simp only [waitOperandArmThenTaintR]
     by_cases hIdle : SeLe4n.Kernel.capTargetsReservedKernelObject cap = true
     · simp only [hIdle, ↓reduceIte]
-    · by_cases hType : syscallTargetAccepted .notificationWait st cap = false
+    · by_cases hType : operationTargetAccepted .notificationWait st cap = false
       · simp only [hIdle, hType, Bool.not_false, Bool.false_eq_true, ↓reduceIte]
-      replace hType : syscallTargetAccepted .notificationWait st cap = true := by simpa using hType
+      replace hType : operationTargetAccepted .notificationWait st cap = true := by simpa using hType
       by_cases hRight : cap.admitsRight gate.requiredRight = true
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true, withTaintWordsAt_eq,
           TaintWords.mk_fields]
@@ -1202,7 +1202,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId)
     (arm : Option Capability → RefusalCarrying Unit)
     (armReport : Option Capability → SystemState → SystemState)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (st : SystemState)
     (hArm : ∀ (tcb : TCB) (ref : CSpaceAddr),
       st.getObject? tid.toObjId = some (.tcb tcb) →
@@ -1210,21 +1210,21 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
       arm (SystemState.lookupSlotCap st ref) st =
         RefusalCarrying.ofKernelReporting (armReport (SystemState.lookupSlotCap st ref))
           (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
           (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
           st.declassificationAudit.length st.declassificationTaint) st)
     (hOrder : ∀ (tcb : TCB), st.getObject? tid.toObjId = some (.tcb tcb) →
-      decoded.syscallId ≠ .replyRecv ∨
+      decoded.operation ≠ .replyRecv ∨
       replyRecvAnsweringReply? ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId } decoded tid st = none ∨
+          requiredRight := operationRequiredRight decoded.operation } decoded tid st = none ∨
       ∃ epId, replyRecvReceiveEndpoint ctx
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-          requiredRight := syscallRequiredRight decoded.syscallId } tid st = .ok epId) :
+          requiredRight := operationRequiredRight decoded.operation } tid st = .ok epId) :
     dispatchOperandCheckedR decoded.capAddr tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) arm st =
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) arm st =
       RefusalCarrying.ofKernelReporting
-        (operandReport decoded.capAddr tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) armReport)
+        (operandReport decoded.capAddr tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) armReport)
         (dispatchSyscallChecked ctx decoded tid executingCore) st := by
   rw [dispatchSyscallChecked_eq_impl]
   simp only [dispatchOperandCheckedR, RefusalCarrying.ofKernelReporting, dispatchSyscallCheckedImpl,
@@ -1241,32 +1241,32 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
       rw [dispatchCheckedImplArm_of_entryOrder (hOrder tcb hTcb), dispatchCheckedArmThenTaintFused_eq]
       rw [lookupSlotK_eq]
       have hXf : decodedExtraCapsFault? st tid decoded =
-          extraCapsLookupFault? st tcb (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) :=
+          extraCapsLookupFault? st tcb (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) :=
         callerExtraCapsFault?_of_tcb hTcb _
-      have hXfR : decoded.syscallId = .replyRecv →
+      have hXfR : decoded.operation = .replyRecv →
           extraCapsLookupFault? st tcb
-            (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) = none := by
+            (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) = none := by
         intro hSid
         rw [← hXf]
         unfold decodedExtraCapsFault?
         exact callerExtraCapsFault?_receive st tid _ _ (by rw [hSid]; rfl)
-      have hA := fun xf (hx : decoded.syscallId = .replyRecv → xf = none) =>
+      have hA := fun xf (hx : decoded.operation = .replyRecv → xf = none) =>
         dispatchSyscallArmChecked_of_entryOrder (executingCore := executingCore) (xf := xf)
           (hOrder tcb hTcb) hx
       rw [hXf]
       rcases hRef : lookupSlot tcb decoded.capAddr st with
         f | ⟨cn, sl⟩
-      · simp only [dispatchCheckedArmThenTaint, hA _ hXfR, syscallInvokeTyped, syscallResolveCap,
+      · simp only [dispatchCheckedArmThenTaint, hA _ hXfR, operationInvokeTyped, syscallResolveCap,
           SyscallGate.lookupSlot_mk, hRef, KernelError.lookupRefused_word]
         cases extraCapsLookupFault? st tcb
-          (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) <;> rfl
+          (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) <;> rfl
       · dsimp only
-        cases hX : extraCapsLookupFault? st tcb (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) with
+        cases hX : extraCapsLookupFault? st tcb (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) with
         | some p =>
           obtain ⟨a, f⟩ := p
-          have hXs : decoded.syscallId = .replyRecv → some (a, f) = none := fun h =>
+          have hXs : decoded.operation = .replyRecv → some (a, f) = none := fun h =>
             hX ▸ hXfR h
-          simp only [dispatchCheckedArmThenTaint, hA _ hXs, syscallInvokeTyped, syscallResolveCap,
+          simp only [dispatchCheckedArmThenTaint, hA _ hXs, operationInvokeTyped, syscallResolveCap,
             SyscallGate.lookupSlot_mk, hRef]
           cases SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
           | none => simp [syscallResolveRefusal, capHeldNone]
@@ -1277,7 +1277,7 @@ theorem dispatchOperandCheckedR_eq_reporting_at (ctx : LabelingContext)
           dsimp only
           by_cases hN : capHeldNone (SystemState.lookupSlotCap st { cnode := cn, slot := sl }) = true
           · rw [ite_eq_left hN, ite_eq_left hN]
-            simp only [dispatchCheckedArmThenTaint, hA none (fun _ => rfl), syscallInvokeTyped,
+            simp only [dispatchCheckedArmThenTaint, hA none (fun _ => rfl), operationInvokeTyped,
               syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
             revert hN
             cases SystemState.lookupSlotCap st { cnode := cn, slot := sl } with
@@ -1309,19 +1309,19 @@ theorem dispatchOperandCheckedR_eq_at (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (arm : Option Capability → RefusalCarrying Unit)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (st : SystemState)
     (hArm : ∀ (tcb : TCB) (ref : CSpaceAddr),
       st.getObject? tid.toObjId = some (.tcb tcb) →
       lookupSlot tcb decoded.capAddr st = .ok ref →
       arm (SystemState.lookupSlotCap st ref) st =
         RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
           (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
           st.declassificationAudit.length st.declassificationTaint) st)
-    (hNR : decoded.syscallId ≠ .replyRecv) :
+    (hNR : decoded.operation ≠ .replyRecv) :
     dispatchOperandCheckedR decoded.capAddr tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) arm st =
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) arm st =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) st := by
   rw [dispatchOperandCheckedR_eq_reporting_at ctx decoded tid executingCore arm (fun _ s => s)
     hNotYield st (fun tcb ref hT hR => hArm tcb ref hT hR) (fun _ _ => Or.inl hNR),
@@ -1334,18 +1334,18 @@ theorem dispatchOperandCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (arm : Option Capability → RefusalCarrying Unit)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (hArm : ∀ (st : SystemState) (tcb : TCB) (ref : CSpaceAddr),
       st.getObject? tid.toObjId = some (.tcb tcb) →
       lookupSlot tcb decoded.capAddr st = .ok ref →
       arm (SystemState.lookupSlotCap st ref) st =
         RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
           (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
           st.declassificationAudit.length st.declassificationTaint) st)
-    (hNR : decoded.syscallId ≠ .replyRecv) :
+    (hNR : decoded.operation ≠ .replyRecv) :
     dispatchOperandCheckedR decoded.capAddr tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) arm =
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) arm =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
   funext st
   exact dispatchOperandCheckedR_eq_at ctx decoded tid executingCore arm hNotYield st
@@ -1388,27 +1388,27 @@ theorem dispatchOperandCheckedR_agrees_at (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
     (arm : Option Capability → RefusalCarrying Unit)
-    (hNotYield : decoded.syscallId ≠ .yield)
+    (hNotYield : decoded.operation ≠ .yield)
     (st : SystemState)
     (hArm : ∀ (tcb : TCB) (ref : CSpaceAddr),
       st.getObject? tid.toObjId = some (.tcb tcb) →
       lookupSlot tcb decoded.capAddr st = .ok ref →
       RefusalCarrying.Agrees st (arm (SystemState.lookupSlotCap st ref) st)
         (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
           (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
           st.declassificationAudit.length st.declassificationTaint st))
-    (hNR : decoded.syscallId ≠ .replyRecv) :
+    (hNR : decoded.operation ≠ .replyRecv) :
     RefusalCarrying.Agrees st
       (dispatchOperandCheckedR decoded.capAddr tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) arm st)
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) arm st)
       (dispatchSyscallChecked ctx decoded tid executingCore st) := by
   by_cases hAll : ∀ (tcb : TCB) (ref : CSpaceAddr),
       st.getObject? tid.toObjId = some (.tcb tcb) →
       lookupSlot tcb decoded.capAddr st = .ok ref →
       arm (SystemState.lookupSlotCap st ref) st =
         RefusalCarrying.ofKernel (dispatchCheckedArmThenTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId } none
+          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation } none
           (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
           st.declassificationAudit.length st.declassificationTaint) st
   · exact RefusalCarrying.agrees_of_eq
@@ -1427,7 +1427,7 @@ theorem dispatchOperandCheckedR_agrees_at (ctx : LabelingContext)
         cases hR'
         simp only [RefusalCarrying.ofKernel, hSpec]) hNR
     rcases dispatchOperandCheckedR_arm_cases decoded.capAddr tid executingCore
-        (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) arm
+        (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) arm
         (fun _ _ => .ok ((), s)) st with hEq | ⟨tcb', ref', hT', hR', h1, h2⟩
     · exact RefusalCarrying.agrees_of_eq (hEq.trans hConst)
     · rw [hT] at hT'
@@ -1461,13 +1461,13 @@ noncomputable def dispatchSignalCheckedR (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc
     (signalOperandArmThenTaintR ctx tid executingCore
-      (syscallRequiredRight .notificationSignal))
+      (operationRequiredRight .notificationSignal))
 
 theorem dispatchSignalCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (hSig : decoded.syscallId = .notificationSignal) :
-    dispatchSignalCheckedR ctx decoded.capAddr tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    (hSig : decoded.operation = .notificationSignal) :
+    dispatchSignalCheckedR ctx decoded.capAddr tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ (by rw [hSig]; decide)
     (hNR := by rw [hSig]; decide)
@@ -1475,7 +1475,7 @@ theorem dispatchSignalCheckedR_eq (ctx : LabelingContext)
   rw [syscallTaintPlan_eq_signalTaintPlanOf st tid decoded hSig,
     syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef]
   have hArm := signalOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref hSig hRef
   simp only [hSig] at hArm ⊢
@@ -1489,19 +1489,19 @@ A specification: the compiled entry runs the arm out of line
 noncomputable def dispatchWaitCheckedR (ctx : LabelingContext) (capAddr : SeLe4n.CPtr)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (xc : Nat) : RefusalCarrying Unit :=
   dispatchOperandCheckedR capAddr tid executingCore xc
-    (waitOperandArmThenTaintR ctx tid executingCore (syscallRequiredRight .notificationWait))
+    (waitOperandArmThenTaintR ctx tid executingCore (operationRequiredRight .notificationWait))
 
 theorem dispatchWaitCheckedR_eq (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId)
-    (hWait : decoded.syscallId = .notificationWait) :
-    dispatchWaitCheckedR ctx decoded.capAddr tid executingCore (syscallExtraCapCount decoded.syscallId decoded.msgInfo.extraCaps) =
+    (hWait : decoded.operation = .notificationWait) :
+    dispatchWaitCheckedR ctx decoded.capAddr tid executingCore (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) =
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ (by rw [hWait]; decide)
     (hNR := by rw [hWait]; decide)
   intro st tcb ref hTcb hRef
   have hArm := waitOperandArmThenTaintR_eq ctx decoded tid executingCore
-    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := syscallRequiredRight decoded.syscallId }
+    { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight decoded.operation }
     st.declassificationAuditEpoch st.declassificationAudit.length
     st ref hWait hRef (syscallOperandCap?_of_resolved st tid _ tcb ref hTcb hRef)
   simp only [hWait] at hArm ⊢

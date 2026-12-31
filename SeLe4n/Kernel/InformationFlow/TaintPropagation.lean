@@ -44,7 +44,7 @@ transitions buys three things a per-arm write does not:
   producers still write *only* the trail
   (`authorizeDeclassificationOnCore_frame`), which keeps SM8.C's rule true.
 * **a classification whose domain is exhaustive of what it polices.**  Every
-  live arm is a `SyscallId`, and `contentFlowClass` is total on it with no
+  live arm is a `OperationId`, and `contentFlowClass` is total on it with no
   wildcard, so a new syscall is a missing case at elaboration.  §3.7 of the plan
   warns that totality over the wrong domain proves nothing — which is why the
   *sub*-transition question ("does any callee move content the declared edges do
@@ -81,7 +81,7 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 
 /-- WS-SM SM9.D.7: **how a syscall moves declassified content.**
 
-The classification the propagation planner branches on.  Total on `SyscallId`
+The classification the propagation planner branches on.  Total on `OperationId`
 with **no wildcard**, so a new syscall is a missing case at elaboration rather
 than a silent `.inert`. -/
 inductive ContentFlowClass where
@@ -96,7 +96,7 @@ inductive ContentFlowClass where
 /-- WS-SM SM9.D.7: **the classification of every syscall.**
 
 Written as an exhaustive match with no wildcard: the enumeration is
-`SyscallId`'s own, which is exhaustive of the live dispatch arms, so adding a
+`OperationId`'s own, which is exhaustive of the live dispatch arms, so adding a
 syscall without deciding how it moves content does not elaborate.
 
 The `.inert` arms are not "assumed harmless".  Each falls into one of three
@@ -145,7 +145,7 @@ must forget provenance.  The **eight** content-moving arms are the seven-strong 
 declassifying signal (PR #873 round 8: the count said seven, from before
 `.declassifySignal` joined them — the arm whose whole point is that it moves
 content, omitted from the inventory that says which arms do). -/
-noncomputable def contentFlowClass : SyscallId → ContentFlowClass
+noncomputable def contentFlowClass : OperationId → ContentFlowClass
   -- The IPC surface: a message or a badge crosses between objects.
   | .send => .movesContent
   | .receive => .movesContent
@@ -233,15 +233,15 @@ noncomputable def contentFlowClass : SyscallId → ContentFlowClass
   | .auditDrain => .inert
 
 /-- WS-SM SM9.D.7: the classification is total — every syscall the ABI admits
-has one, by construction.  Stated over `SyscallId.all` so a constructor added
+has one, by construction.  Stated over `OperationId.all` so a constructor added
 without an arm fails `mem_all` as well as elaboration. -/
-theorem contentFlowClass_total (sid : SyscallId) :
+theorem contentFlowClass_total (sid : OperationId) :
     contentFlowClass sid = .inert ∨ contentFlowClass sid = .movesContent := by
   cases sid <;> simp [contentFlowClass]
 
 /-- WS-SM SM9.D.7: the content-moving arms, named.  The list a reader checks
 against the propagation planners below, and against the Tier-1 reach gate. -/
-theorem contentFlowClass_moves_iff (sid : SyscallId) :
+theorem contentFlowClass_moves_iff (sid : OperationId) :
     contentFlowClass sid = .movesContent ↔
       (sid = .send ∨ sid = .receive ∨ sid = .call ∨ sid = .reply ∨ sid = .replyRecv ∨
         sid = .notificationSignal ∨ sid = .notificationWait ∨ sid = .declassifySignal) := by
@@ -254,14 +254,14 @@ and folding them would be wrong in both directions.  `.declassify` moves no
 content between objects (it re-labels one in place) yet records the downgrade
 that must originate a tag; `.notificationWait` moves content and records nothing.
 
-Total on `SyscallId`, so a constructor added tomorrow cannot elaborate without an
+Total on `OperationId`, so a constructor added tomorrow cannot elaborate without an
 answer here.  The answer is checked rather than trusted: the Tier-1 content-flow
 gate walks the elaborated call graph from each dispatch arm and fails the build
 on any arm that reaches a writer of `SystemState.declassificationAuditLog` while
 this returns `false`.  That is what makes it safe for `applySyscallTaint` to skip
 the trail diff on the other 32 arms — the skip is licensed by a checked
 reachability fact, not by this list being remembered. -/
-noncomputable def syscallRecordsDeclassification : SyscallId → Bool
+noncomputable def operationRecordsDeclassification : OperationId → Bool
   -- WS-SM SM8.C.9: the declassification authority — `declassifyObjectFromCore`
   -- appends the hop it authorized.
   | .declassify => true
@@ -291,19 +291,19 @@ noncomputable def syscallRecordsDeclassification : SyscallId → Bool
 
 The set as a checked value rather than as prose, so widening it is a visible
 change to a theorem and not a quiet edit to a `match`. -/
-theorem syscallRecordsDeclassification_iff (sid : SyscallId) :
-    syscallRecordsDeclassification sid = true ↔
+theorem operationRecordsDeclassification_iff (sid : OperationId) :
+    operationRecordsDeclassification sid = true ↔
       (sid = .declassify ∨ sid = .declassifySignal) := by
-  cases sid <;> simp [syscallRecordsDeclassification]
+  cases sid <;> simp [operationRecordsDeclassification]
 
 /-- WS-SM SM9.D.13a: recording and moving content are independent — the reason
 this is its own classifier.  `.declassify` records without moving and
 `.notificationWait` moves without recording, so neither predicate implies the
 other in either direction. -/
-theorem syscallRecordsDeclassification_independent_of_class :
-    syscallRecordsDeclassification .declassify = true ∧
+theorem operationRecordsDeclassification_independent_of_class :
+    operationRecordsDeclassification .declassify = true ∧
       contentFlowClass .declassify = .inert ∧
-      syscallRecordsDeclassification .notificationWait = false ∧
+      operationRecordsDeclassification .notificationWait = false ∧
       contentFlowClass .notificationWait = .movesContent := by
   refine ⟨rfl, rfl, rfl, rfl⟩
 
@@ -426,9 +426,9 @@ structure TaintPlan where
       **The fail-open shape is real, so it is not left to convention.**  A future
       declassifying syscall that forgot this flag would originate nothing and
       lose every chain through it — a *missed* chain, the direction this module
-      must never err in.  So `syscallRecordsDeclassification` is total on
-      `SyscallId` (a new constructor cannot elaborate without an answer), its set
-      is pinned as a value by `syscallRecordsDeclassification_iff`, and the
+      must never err in.  So `operationRecordsDeclassification` is total on
+      `OperationId` (a new constructor cannot elaborate without an answer), its set
+      is pinned as a value by `operationRecordsDeclassification_iff`, and the
       Tier-1 content-flow gate checks that answer against the elaborated call
       graph: an arm that reaches a writer of `declassificationAuditLog` while
       answering `false` fails the build. -/
@@ -489,7 +489,7 @@ notification capability of a `.notificationSignal`, extra capability 0 of a
 `.declassifySignal` (`declassifyPlanOperand?`). -/
 noncomputable def signalPlanOperand? (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : Option Capability :=
-  if decoded.syscallId = .declassifySignal then
+  if decoded.operation = .declassifySignal then
     declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
   else syscallOperandCap? st tid decoded.capAddr
 
@@ -613,7 +613,7 @@ edge to over-approximate.
 declares none, and it is worth saying which reason that is.  It used to be "the
 live receive installs nothing", which was true: the `.receive` arm ran the bare
 per-core receive and performed no capability unwrap.  Since PR #873 round 6 it
-runs `endpointReceiveDualWithCapsOnCore` and *does* install what a parked sender
+runs `endpointReceiveWithCapsOnCore` and *does* install what a parked sender
 was carrying, so that justification is gone.
 
 The one that remains is the standing scope decision: a **CNode holds no tracked
@@ -802,7 +802,7 @@ whose reply still answers runs the reply (the after-reply route), and its
 content must carry its provenance to the caller there too. -/
 noncomputable def replyRecvOperandFreeEdges (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List TaintFlowEdge :=
-  if decoded.syscallId = .replyRecv then replyRecvReplyLegEdges st tid decoded else []
+  if decoded.operation = .replyRecv then replyRecvReplyLegEdges st tid decoded else []
 
 /-- WS-SM SM9.D.8-.D.11: **the edges a content-moving syscall declares.**
 
@@ -825,7 +825,7 @@ noncomputable def contentFlowEdges (st : SystemState) (tid : SeLe4n.ThreadId)
   match syscallOperandCap? st tid decoded.capAddr with
   | none => replyRecvOperandFreeEdges st tid decoded
   | some cap =>
-    match decoded.syscallId with
+    match decoded.operation with
     | .send =>
         match cap.target with
         | .object epId => senderTaintEdges st tid epId
@@ -1035,10 +1035,10 @@ moves nothing — folding them would make "inert arms bypass nothing" unprovable
 for the twenty-nine arms where it is still exactly true. -/
 noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) : List SeLe4n.ObjId :=
-  -- Total on `SyscallId` with no wildcard, like the three content-flow
+  -- Total on `OperationId` with no wildcard, like the three content-flow
   -- planners: a second bare-downgrade syscall added tomorrow must decide its
   -- idle-target list here or fail to elaborate.
-  match decoded.syscallId with
+  match decoded.operation with
   | .declassify =>
       match declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps with
       | some cap =>
@@ -1065,10 +1065,10 @@ noncomputable def declassifyBypassedTargets (st : SystemState) (tid : SeLe4n.Thr
 /-- WS-SM SM9.D.13a (PR #873 round 7): every arm but `.declassify` bypasses
 nothing here — the fact `syscallTaintPlan_eq_inert` rests on. -/
 @[simp] theorem declassifyBypassedTargets_of_ne (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId ≠ .declassify) :
+    (decoded : SyscallDecodeResult) (h : decoded.operation ≠ .declassify) :
     declassifyBypassedTargets st tid decoded = [] := by
   unfold declassifyBypassedTargets
-  cases hSid : decoded.syscallId <;> simp_all
+  cases hSid : decoded.operation <;> simp_all
 
 /-- WS-SM SM9.D.10: the objects a content-moving syscall's delivery bypassed. -/
 noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
@@ -1076,10 +1076,10 @@ noncomputable def contentFlowBypassed (st : SystemState) (tid : SeLe4n.ThreadId)
   match syscallOperandCap? st tid decoded.capAddr with
   | none => []
   | some cap =>
-    -- Total on `SyscallId` with no wildcard, like its two planner siblings: a
+    -- Total on `OperationId` with no wildcard, like its two planner siblings: a
     -- new delivering syscall must decide what its delivery bypasses or fail to
     -- elaborate.  Shape fallbacks stay per-arm wrong-capability refusals.
-    match decoded.syscallId with
+    match decoded.operation with
     | .notificationSignal =>
         match cap.target with
         | .object nid => signalBypassedNotification st nid
@@ -1142,7 +1142,7 @@ everything it has computed since — this very wait included — derives from it
 Discarding the held copy does not un-observe it.  Clearing the waiter there
 would erase provenance of content the thread actually read, and a later
 downgrade by that thread would record no predecessor — a missed chain, the
-direction this module must never err in.  `endpointReceiveDual`'s block path
+direction this module must never err in.  `endpointReceive`'s block path
 discards a stale `pendingMessage` the same way and is not a clear for the same
 reason; the only thing that may clear a TCB's taint is its own destruction,
 the final delete's retire (`withTaintCleared`), which runs before its id can be
@@ -1152,11 +1152,11 @@ noncomputable def contentFlowClears (st : SystemState) (tid : SeLe4n.ThreadId)
   match syscallOperandCap? st tid decoded.capAddr with
   | none => []
   | some cap =>
-    -- Total on `SyscallId` with no wildcard, like `contentFlowEdges` above: a
+    -- Total on `OperationId` with no wildcard, like `contentFlowEdges` above: a
     -- new content-moving syscall must decide its cleared transports here or
     -- fail to elaborate, so a consumed transport cannot silently keep stale
     -- provenance.  Shape fallbacks stay per-arm wrong-capability refusals.
-    match decoded.syscallId with
+    match decoded.operation with
     | .notificationWait =>
         match cap.target with
         | .object nid => [nid]
@@ -1193,8 +1193,8 @@ noncomputable def syscallTaintPlan (st : SystemState) (tid : SeLe4n.ThreadId)
   -- Set from its own classifier, not from the content-flow class: `.declassify`
   -- is `.inert` and records, so folding the two would silence exactly the arm
   -- whose whole purpose is to record.
-  let originates := syscallRecordsDeclassification decoded.syscallId
-  match contentFlowClass decoded.syscallId with
+  let originates := operationRecordsDeclassification decoded.operation
+  match contentFlowClass decoded.operation with
   -- PR #873 round 7: an inert arm still carries `bypassed`, because `.declassify`
   -- is inert *and* records — it releases the content an object already holds, so
   -- against an idle target it releases nothing and must originate nothing there.
@@ -1254,7 +1254,7 @@ somewhere else, and a bare downgrade of an idle target released none.  So no
 inert arm bypasses anything, and `noRelease` — which `.declassify` alone can
 populate — is the one movement-adjacent field this theorem cannot claim. -/
 @[simp] theorem syscallTaintPlan_inert (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : contentFlowClass decoded.syscallId = .inert) :
+    (decoded : SyscallDecodeResult) (h : contentFlowClass decoded.operation = .inert) :
     (syscallTaintPlan st tid decoded).edges = [] ∧
       (syscallTaintPlan st tid decoded).cleared = [] ∧
       (syscallTaintPlan st tid decoded).bypassed = [] := by
@@ -1263,11 +1263,11 @@ populate — is the one movement-adjacent field this theorem cannot claim. -/
 /-- WS-SM SM9.D.13a: an inert arm that cannot record plans literally nothing —
 the pre-SM9.D.13a statement, kept for the 30 arms it still holds of. -/
 theorem syscallTaintPlan_eq_inert (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : contentFlowClass decoded.syscallId = .inert)
-    (hRec : syscallRecordsDeclassification decoded.syscallId = false) :
+    (decoded : SyscallDecodeResult) (h : contentFlowClass decoded.operation = .inert)
+    (hRec : operationRecordsDeclassification decoded.operation = false) :
     syscallTaintPlan st tid decoded = TaintPlan.inert := by
-  have hNe : decoded.syscallId ≠ .declassify := by
-    intro hEq; rw [hEq] at hRec; simp [syscallRecordsDeclassification] at hRec
+  have hNe : decoded.operation ≠ .declassify := by
+    intro hEq; rw [hEq] at hRec; simp [operationRecordsDeclassification] at hRec
   simp [syscallTaintPlan, h, hRec, hNe, TaintPlan.inert]
 
 /-- WS-SM SM9.D.13a: the plan's recording flag **is** the syscall's classifier —
@@ -1275,9 +1275,9 @@ the tie that lets a consumer read either one. -/
 @[simp] theorem syscallTaintPlan_originates (st : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) :
     (syscallTaintPlan st tid decoded).originates =
-      syscallRecordsDeclassification decoded.syscallId := by
+      operationRecordsDeclassification decoded.operation := by
   simp only [syscallTaintPlan]
-  cases h : contentFlowClass decoded.syscallId <;> simp
+  cases h : contentFlowClass decoded.operation <;> simp
 
 -- ============================================================================
 -- §3  WS-SM SM9.D.12 / SM9.D.13a — applying a plan
@@ -1388,7 +1388,7 @@ theorem newlyRecordedEvents_of_drop (pre post : SystemState) (k : Nat)
 
 /-- WS-SM SM9.D.13a: **the drain writes the trail and still originates nothing.**
 
-The load-bearing exemption behind `syscallRecordsDeclassification .auditDrain =
+The load-bearing exemption behind `operationRecordsDeclassification .auditDrain =
 false`.  The Tier-1 content-flow gate finds `.auditDrain` reaching a writer of
 `declassificationAuditLog` — correctly, since the drain rewrites the field — and
 would otherwise report it as an arm that records while claiming not to.  It does
@@ -1461,8 +1461,8 @@ entry applies a plan on *every* successful syscall.  Inert scheduling, CSpace an
 VSpace calls, and the whole IPC path were paying for a diff that is provably empty
 for them.
 
-The skip is licensed, not assumed.  `syscallRecordsDeclassification` is total on
-`SyscallId`, its set is pinned by `syscallRecordsDeclassification_iff`, and the
+The skip is licensed, not assumed.  `operationRecordsDeclassification` is total on
+`OperationId`, its set is pinned by `operationRecordsDeclassification_iff`, and the
 Tier-1 content-flow gate fails the build on any dispatch arm that reaches a writer
 of `declassificationAuditLog` while classified as non-recording — so an arm is
 skipped here only when it demonstrably has nothing to contribute.  For an arm that
@@ -2451,9 +2451,9 @@ theorem applySyscallTaint_inert (pre post : SystemState) :
 no declassification and names no bypassed target — so the taint step leaves the
 committed state as it is (`applySyscallTaint_inert`). -/
 theorem syscallTaintPlan_yield (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.syscallId = .yield) :
+    (decoded : SyscallDecodeResult) (h : decoded.operation = .yield) :
     syscallTaintPlan st tid decoded = TaintPlan.inert := by
-  simp [syscallTaintPlan, contentFlowClass, syscallRecordsDeclassification,
+  simp [syscallTaintPlan, contentFlowClass, operationRecordsDeclassification,
     declassifyBypassedTargets, h, TaintPlan.inert]
 
 -- ----------------------------------------------------------------------------
@@ -2753,7 +2753,7 @@ theorem taintOrigination_actor (plan : TaintPlan) (pre post : SystemState)
 so every per-site corollary below reads the same resolution. -/
 private theorem mem_movesContent_edges {st : SystemState} {tid : SeLe4n.ThreadId}
     {decoded : SyscallDecodeResult} {e : TaintFlowEdge}
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
     (hMem : e ∈ contentFlowEdges st tid decoded) :
     e ∈ (syscallTaintPlan st tid decoded).edges ∧
       (syscallTaintPlan st tid decoded).cleared = contentFlowClears st tid decoded := by
@@ -2779,8 +2779,8 @@ so the object the plan tags is the object the delivery wakes. -/
 theorem taintPropagation_send_to_receiver (st post : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (cap : Capability) (epId : SeLe4n.ObjId)
     (receiver : SeLe4n.ThreadId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .send ∨ decoded.syscallId = .call)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .send ∨ decoded.operation = .call)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object epId)
     (hRecv : (st.getEndpoint? epId).bind (·.recvHead) = some receiver)
@@ -2804,8 +2804,8 @@ where a proxy would over-approximate to every queued sender. -/
 theorem taintPropagation_receive_from_sender (st post : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (cap : Capability) (epId : SeLe4n.ObjId)
     (sender : SeLe4n.ThreadId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .receive ∨ decoded.syscallId = .replyRecv)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .receive ∨ decoded.operation = .replyRecv)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object epId)
     (hSender : (st.getEndpoint? epId).bind (·.sendHead) = some sender)
@@ -2827,7 +2827,7 @@ theorem taintPropagation_receive_from_sender (st post : SystemState) (tid : SeLe
 -- Three receive-side theorems are deliberately GONE, not moved — and PR #873
 -- round 8 corrected *why*.  The reason recorded here was "they assert capability
 -- provenance on a path that installs nothing", which stopped being true at round
--- 6: both `.receive` arms run `endpointReceiveDualWithCapsOnCore` and install
+-- 6: both `.receive` arms run `endpointReceiveWithCapsOnCore` and install
 -- what a parked sender was carrying, and `.replyRecv`'s leg has since joined
 -- them.  Leaving that reason in place presented a fixed bug as the justification
 -- for an absence it does not justify.
@@ -2855,8 +2855,8 @@ server's provenance to the caller the reply object records. -/
 theorem taintPropagation_reply_to_caller (st post : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (cap : Capability) (rid : SeLe4n.ReplyId)
     (caller : SeLe4n.ThreadId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .reply)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .reply)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .replyCap rid)
     (hCaller : (st.getReply? rid).bind (·.caller) = some caller)
@@ -2880,8 +2880,8 @@ capability is read, so its edge does not wait on the operand. -/
 theorem taintPropagation_replyRecv_reply_to_prevCaller (st post : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (rcap : Capability)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .replyRecv)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .replyRecv)
     (hXc : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps = none)
     (hRCap : syscallOperandCap? st tid decoded.replyCPtr = some rcap)
     (hRTarget : rcap.target = .replyCap rid)
@@ -2920,8 +2920,8 @@ and what closes the stale-notification false positive. -/
 theorem taintPropagation_signal_to_notification (st post : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (cap : Capability)
     (nid : SeLe4n.ObjId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .notificationSignal ∨ decoded.syscallId = .declassifySignal)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .notificationSignal ∨ decoded.operation = .declassifySignal)
     (hCap : signalPlanOperand? st tid decoded = some cap)
     (hTarget : cap.target = .object nid)
     (hNoWaiter : declassifiedSignalReceiver? st nid = none)
@@ -2957,8 +2957,8 @@ would miss the design's own scenario half the time. -/
 theorem taintPropagation_wait_from_notification (st post : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (cap : Capability)
     (nid : SeLe4n.ObjId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .notificationWait)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .notificationWait)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object nid)
     (hNe : tid.toObjId ≠ nid)
@@ -2990,8 +2990,8 @@ commit recorded — which is the property the bound-delivery ordering needed and
 the reason the clear and the origination can no longer fight. -/
 theorem waitClearsNotificationTaint (st post : SystemState) (tid : SeLe4n.ThreadId)
     (decoded : SyscallDecodeResult) (cap : Capability) (nid : SeLe4n.ObjId)
-    (hClass : contentFlowClass decoded.syscallId = .movesContent)
-    (hSid : decoded.syscallId = .notificationWait)
+    (hClass : contentFlowClass decoded.operation = .movesContent)
+    (hSid : decoded.operation = .notificationWait)
     (hCap : syscallOperandCap? st tid decoded.capAddr = some cap)
     (hTarget : cap.target = .object nid) :
     (applySyscallTaint (syscallTaintPlan st tid decoded) st post).declassificationTaint nid =
@@ -3051,7 +3051,7 @@ and the subject's are both carried through the commit unchanged. -/
 theorem declassify_idle_notification_bypassed (st : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (cap : Capability)
     (nid : SeLe4n.ObjId) (ntfn : SeLe4n.Model.Notification)
-    (hSid : decoded.syscallId = .declassify)
+    (hSid : decoded.operation = .declassify)
     (hCap : declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps = some cap)
     (hTarget : cap.target = .object nid)
     (hNtfn : st.getNotification? nid = some ntfn)
@@ -3072,7 +3072,7 @@ downgrade really released. -/
 theorem declassify_pending_notification_not_bypassed (st : SystemState)
     (tid : SeLe4n.ThreadId) (decoded : SyscallDecodeResult) (cap : Capability)
     (nid : SeLe4n.ObjId) (ntfn : SeLe4n.Model.Notification) (b : SeLe4n.Badge)
-    (hSid : decoded.syscallId = .declassify)
+    (hSid : decoded.operation = .declassify)
     (hCap : declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps = some cap)
     (hTarget : cap.target = .object nid)
     (hNtfn : st.getNotification? nid = some ntfn)
@@ -3388,7 +3388,7 @@ footprint gap rather than a property of this layer, and **WS-RR RR7.7 + RR7.8
 closed it**: the send and call footprints declare the transfer's destination
 CSpace root and the state-level lock its CDT write needs, resolved from the same
 pre-state expression the transitions evaluate
-(`endpointSendDualWithCaps_object_writes_declared`,
+(`endpointSendWithCaps_object_writes_declared`,
 `endpointCallWithCaps_object_writes_declared`).  The
 `UncoveredLockDomain.capTransferReceiverCnode` entry that recorded it is
 deleted.

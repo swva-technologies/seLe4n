@@ -56,7 +56,7 @@ WS-AN Phase AN9 closes every hardware-binding deferred item from
   Lean `extern` may be declared only under `feature = "hw_target"`,
   so a host build compiles no call path to a bare-metal symbol.
 - **SVC FFI dispatch** (AN9-F / DEF-R-HAL-L14): typed
-  `SyscallArgs` + `SyscallId` + `dispatch_svc`.  WS-RC R2.B closed
+  `SyscallArgs` + `OperationId` + `dispatch_svc`.  WS-RC R2.B closed
   the Lean side with a thin BaseIO wrapper around the new pure
   `syscallDispatchFromAbi` entry point, which spills the FFI
   register values into the current TCB and invokes the verified
@@ -126,7 +126,7 @@ WS-AN Phase AN9 closes every hardware-binding deferred item from
   `KERNEL_ABORT` class halts on the syndrome alone, and `build.rs` pins
   the gate-before-classify order) — an EL1 abort is the kernel's own
   bug and is never delivered as a user thread's fault — and a syscall
-  number outside `SyscallId` takes `deliver_unknown_syscall`
+  number outside `OperationId` takes `deliver_unknown_syscall`
   (`lean_handle_unknown_syscall`), delivered as an `unknownSyscall`
   fault rather than returned as an `invalidSyscallNumber` frame, with
   the same fail-closed status frame when no core is Lean-ready.
@@ -406,7 +406,7 @@ provides the organizational infrastructure for hardware binding:
 - **`VSpaceBackend` class** (`SeLe4n/Kernel/Architecture/VSpaceBackend.lean`) —
   abstract page map/unmap/lookup with round-trip correctness obligations and
   per-page permissions support (WS-H11).
-  The `VSpaceRoot` satisfies this via `hashMapVSpaceBackend` (WS-G6/WS-H11).
+  The `VSpaceRoot` satisfies this via `translationViewVSpaceBackend` (WS-G6/WS-H11).
 - **TLB model** (`SeLe4n/Kernel/Architecture/TlbModel.lean`) —
   abstract `TlbState` with `adapterFlushTlb`/`adapterFlushTlbByAsid` operations
   and `tlbConsistent` invariant (WS-H11). Ready for ARM ISB/DSB barrier binding.

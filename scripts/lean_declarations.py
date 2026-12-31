@@ -547,7 +547,7 @@ def _type_members(toks: list[Tok], k: int, end: int, d: Decl) -> list[Decl]:
     """Constructors and structure fields, and the `deriving` clause.
 
     Members are not declarations of the map; they are indexed so that a
-    reference to `SyscallId.send` resolves to `SyscallId` rather than to an
+    reference to `OperationId.send` resolves to `OperationId` rather than to an
     unrelated declaration that happens to share the name.
     """
     out: list[Decl] = []

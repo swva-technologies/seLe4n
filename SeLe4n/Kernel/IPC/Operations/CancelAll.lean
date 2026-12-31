@@ -3,8 +3,8 @@ Copyright (C) 2026 seLe4n contributors
 SPDX-License-Identifier: GPL-3.0-or-later
 -/
 import SeLe4n.Kernel.Lifecycle.Suspend
-import SeLe4n.Kernel.IPC.DualQueue.PopInPlace
-import SeLe4n.Kernel.IPC.DualQueue.RemoveInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.PopInPlace
+import SeLe4n.Kernel.IPC.EndpointQueue.RemoveInPlace
 import SeLe4n.Kernel.IPC.Operations.NotificationBind
 import SeLe4n.Kernel.IPC.Operations.DonationPopInPlace
 import SeLe4n.Kernel.IPC.Operations.UnheldContextPopInPlace

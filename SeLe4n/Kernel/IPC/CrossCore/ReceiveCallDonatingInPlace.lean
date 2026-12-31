@@ -78,7 +78,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
     (hT : st.objects[s.toObjId]? = some (.tcb sTcb))
     (hG : receiveCallDonatesInPlace st endpointId receiver s sTcb rid = true)
     (hS : BlockedSenderShort st endpointId s sTcb len) :
-    endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
         (receiveCallTakeState st endpointId s sTcb receiver rid,
           .ok (s, { results := #[] }, none)) ∧
       applyReceiveRendezvousDonation (receiveCallTakeState st endpointId s sTcb receiver rid)
@@ -225,7 +225,7 @@ theorem receiveCallDonatingTake_delivered (st : SystemState) (endpointId : SeLe4
       rw [hSnd]
       simp only [hTs]
       exact hS.1
-    unfold endpointReceiveDualWithCapsOnCore
+    unfold endpointReceiveWithCapsOnCore
     rw [hTake]
     simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte]
     rfl
@@ -283,7 +283,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hS : BlockedSenderShort st endpointId s sTcb len)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -300,7 +300,7 @@ theorem receiveCallDonatingTake_delivered_ok (st S1 S2 : SystemState) (endpointI
     rw [hSnd]
     simp only [hTs]
     exact hS.1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -473,7 +473,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
         .callLong capAddr mi)
     (hRead : ∀ j, j < mi.length - 4 →
       ∃ w, Architecture.IpcBufferRead.ipcBufferReadMr st s j = .ok w)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -491,7 +491,7 @@ theorem receiveCallDonatingLongTake_delivered_ok (st S1 S2 : SystemState)
     rw [hSnd]
     simp only [hTs]
     exact (blockedSender_of_routedLong st s sTcb capAddr mi hR hRead hF).1
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1
@@ -580,7 +580,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     (hDL : callLendsNothing st receiver sTcb = false)
     (hRx : ∃ rt, st.getTcb? receiver = some rt)
     (hF : sTcb.ipcFaultSend = true) (hf : sTcb.faultWords.fault? = some f)
-    (h1 : endpointReceiveDualWithCapsOnCore endpointId receiver (some rid) core st =
+    (h1 : endpointReceiveWithCapsOnCore endpointId receiver (some rid) core st =
       (S1, .ok (d, summary, sgi)))
     {rr dn : Bool} {holder : SeLe4n.ThreadId}
     (h2 : receiveRendezvousHandoffG rr dn holder S1 receiver d = .ok S2) :
@@ -599,7 +599,7 @@ theorem receiveFaultDonatingTake_delivered_ok (st S1 S2 : SystemState)
     unfold receiveCapRequest
     rw [hSnd]
     simp only [hTs, blockedSenderCapRequest, hF, ↓reduceIte]
-  unfold endpointReceiveDualWithCapsOnCore at h1
+  unfold endpointReceiveWithCapsOnCore at h1
   simp only [hSnd, hReq, Option.isNone_some, Bool.false_eq_true, ↓reduceIte] at h1
   split at h1
   · cases h1

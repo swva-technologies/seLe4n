@@ -34,7 +34,7 @@ open SeLe4n.Model
 -- `ipcUnwrapCaps` `_preserves_badgeWellFormed`) moved UP to
 -- `IPC/Invariant/Structural/PerOperation.lean`, beside the other `ipcUnwrapCaps`
 -- conjunct frames.  The `*WithCaps` `ipcInvariantFull` bundles (in
--- `Structural/DualQueueMembership.lean`) now **establish** `badgeWellFormed`
+-- `Structural/EndpointQueueMembership.lean`) now **establish** `badgeWellFormed`
 -- instead of threading it on their own post-state, and an establisher has to be
 -- reachable from the bundle that calls it -- this module is downstream of those
 -- bundles, so the lemmas could not stay here.  Every consumer below resolves them
@@ -402,7 +402,7 @@ case leaves the state unchanged
 
 -- V3-F (M-PRF-3): See `resolveAddressBits_callers_check_rights` in API.lean.
 -- All callers of `resolveAddressBits` perform post-resolution rights checks.
--- The machine-checked proof lives in API.lean where `syscallInvokeTyped` is
+-- The machine-checked proof lives in API.lean where `operationInvokeTyped` is
 -- defined, avoiding circular imports.
 
 

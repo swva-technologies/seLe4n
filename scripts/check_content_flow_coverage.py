@@ -2,11 +2,11 @@
 """Fail if a live syscall arm moves content its taint classification does not admit.
 
 WS-SM SM9.D.7.  `contentFlowClass` (`InformationFlow/TaintPropagation.lean`) is
-a **total** `SyscallId -> ContentFlowClass`, so a new syscall is a missing case
+a **total** `OperationId -> ContentFlowClass`, so a new syscall is a missing case
 at elaboration.  That is necessary and not sufficient, and WS-SM SM9 §3.7
 says why in the sharpest
 form the plan reaches: *totality over the wrong domain proves nothing about the
-right one*.  `SyscallId` is exhaustive of dispatch **arms**; the taint
+right one*.  `OperationId` is exhaustive of dispatch **arms**; the taint
 propagation is about **sub-transitions**, and no type in the tree enumerates
 those.
 
@@ -1092,7 +1092,7 @@ run_cmd do
   -- (C3) WS-SM SM9.D.13a: **who can append to the audit trail.**
   --
   -- `applySyscallTaint` skips the origination diff for every arm
-  -- `syscallRecordsDeclassification` calls non-recording, which is what keeps two
+  -- `operationRecordsDeclassification` calls non-recording, which is what keeps two
   -- O(n) trail walks off the IPC path.  That skip is only sound if those arms
   -- really cannot append -- and "really cannot" is a reachability fact about the
   -- elaborated call graph, not something a hand-written `match` can be trusted to
@@ -1181,12 +1181,12 @@ run_cmd do
 
 
 def return_shapes() -> dict[str, str]:
-    """`syscallReturnShape`'s own arms — the WS-RA total map from syscall to
+    """`operationReturnShape`'s own arms — the WS-RA total map from syscall to
     the shape of the value it hands back."""
     src = code_view(SHAPE)
-    m = re.search(r"^(?:noncomputable )?def syscallReturnShape", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def operationReturnShape", src, re.M)
     if m is None:
-        raise RuntimeError("`syscallReturnShape` not found in SyscallReturn.lean")
+        raise RuntimeError("`operationReturnShape` not found in SyscallReturn.lean")
     body = src[m.end():]
     nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
@@ -1195,7 +1195,7 @@ def return_shapes() -> dict[str, str]:
     for arm, shape in re.findall(r"\|\s*\.([A-Za-z][A-Za-z0-9']*)\s*=>\s*\.([A-Za-z]+)", body):
         out[arm] = shape
     if not out:
-        raise RuntimeError("`syscallReturnShape` parsed to no arms")
+        raise RuntimeError("`operationReturnShape` parsed to no arms")
     return out
 
 
@@ -1281,16 +1281,16 @@ def arm_roots() -> dict[str, set[str]]:
 
 
 def recording_classification() -> dict[str, bool]:
-    """`syscallRecordsDeclassification`'s own arms, read off its source.
+    """`operationRecordsDeclassification`'s own arms, read off its source.
 
     Multi-constructor arms (`| .a | .b => false`) are expanded, since that is how
     the 31 non-recording syscalls are actually written.
     """
     src = code_view(TAINT)
-    m = re.search(r"^(?:noncomputable )?def syscallRecordsDeclassification : SyscallId → Bool$", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def operationRecordsDeclassification : OperationId → Bool$", src, re.M)
     if m is None:
         raise RuntimeError(
-            "`syscallRecordsDeclassification` not found in TaintPropagation.lean")
+            "`operationRecordsDeclassification` not found in TaintPropagation.lean")
     body = src[m.end():]
     nxt = re.search(r"\n(?:@\[[^\]\n]*\][ \t]*)?(?:private )?(?:noncomputable )?(?:def|theorem|abbrev|instance)\s", body)
     if nxt is not None:
@@ -1301,14 +1301,14 @@ def recording_classification() -> dict[str, bool]:
         for arm in re.findall(r"\.([A-Za-z][A-Za-z0-9']*)", arms):
             out[arm] = (verdict == "true")
     if not out:
-        raise RuntimeError("`syscallRecordsDeclassification` parsed to no arms")
+        raise RuntimeError("`operationRecordsDeclassification` parsed to no arms")
     return out
 
 
 def classification() -> dict[str, str]:
     """`contentFlowClass`'s own arms, read off its source."""
     src = code_view(TAINT)
-    m = re.search(r"^(?:noncomputable )?def contentFlowClass : SyscallId → ContentFlowClass$", src, re.M)
+    m = re.search(r"^(?:noncomputable )?def contentFlowClass : OperationId → ContentFlowClass$", src, re.M)
     if m is None:
         raise RuntimeError("`contentFlowClass` not found in TaintPropagation.lean")
     body = src[m.end():]
@@ -1470,7 +1470,7 @@ def main() -> int:
     cls = classification()
     roots = arm_roots()
     # Only arms the classification knows about are in scope: an arm name parsed
-    # out of the dispatch source that is not a `SyscallId` is a parse artefact,
+    # out of the dispatch source that is not a `OperationId` is a parse artefact,
     # not a syscall.
     roots = {k: v for k, v in roots.items() if arm_of(k) in cls}
 
@@ -1800,7 +1800,7 @@ def main() -> int:
     # (C3) WS-SM SM9.D.13a: the recording classification must match the reach.
     #
     # `applySyscallTaint` skips the origination diff — two O(n) walks of the audit
-    # trail — for every arm `syscallRecordsDeclassification` calls non-recording.
+    # trail — for every arm `operationRecordsDeclassification` calls non-recording.
     # That skip is what keeps the trail off the IPC hot path, and it is sound only
     # while those arms genuinely cannot append.  An arm that reaches a writer of
     # `declassificationAudit` while classified `false` would record a downgrade
@@ -1823,7 +1823,7 @@ def main() -> int:
         declared = records.get(arm)
         if declared is None:
             failures.append(
-                f"  `.{arm}` has no `syscallRecordsDeclassification` arm, so "
+                f"  `.{arm}` has no `operationRecordsDeclassification` arm, so "
                 f"whether its commit can append to the audit trail is undeclared")
             continue
         # An arm that writes the trail without being able to append to it is
@@ -1834,7 +1834,7 @@ def main() -> int:
             failures.append(
                 f"  `.{arm}` reaches {audit_hits[key]} audit-trail write(s) "
                 f"({', '.join(audit_detail.get(key, [])[:3])}) but "
-                f"`syscallRecordsDeclassification` says it cannot record — "
+                f"`operationRecordsDeclassification` says it cannot record — "
                 f"`applySyscallTaint` would skip the origination diff and lose "
                 f"every causal chain through this arm")
         elif declared and not reached:
@@ -1847,7 +1847,7 @@ def main() -> int:
     # (B) no vacuous classification.  A content-moving arm must either write a
     # content channel or deliver through the WS-RA return frame.
     #
-    # The excuse used to be derived from `syscallReturnShape` — any arm whose
+    # The excuse used to be derived from `operationReturnShape` — any arm whose
     # shape was not `.unit` was taken to move content.  That reads the ABI, not
     # the implementation: the shape says a value comes back, never that the value
     # is still drawn from kernel state.  Delete the `pendingMessage` delivery from

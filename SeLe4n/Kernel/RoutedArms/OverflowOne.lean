@@ -37,7 +37,7 @@ the invoked capability's type does not take (`labelOperandArmR`).  The
 five-word invocation whose overflow slot does not read: its message clamped to the inline words, as seL4's `handleInvocation` clamps a
 message with no IPC buffer, it is short of its fifth argument. -/
 @[noinline] def shortArgsRoutedArm (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
-    (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState)
+    (sid : OperationId) (capWord : UInt64) (xc : Nat) (st : SystemState)
     (unselected : Bool := false) : SystemState :=
   dispatchOperandCheckedKW sid (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
     (labelOperandArmR sid unselected) st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
@@ -48,7 +48,7 @@ message with no IPC buffer, it is short of its fifth argument. -/
 refusal reported under the entry's resolved or lookup continuation as the
 dispatch told them apart, a result under the first. -/
 @[noinline] def overflowOneRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
-    (tid : SeLe4n.ThreadId) (sid : SyscallId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
+    (tid : SeLe4n.ThreadId) (sid : OperationId) (capWord : UInt64) (xc : Nat) (st : SystemState) :
     SystemState :=
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>

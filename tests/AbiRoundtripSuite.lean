@@ -26,7 +26,7 @@ The suite closes the gap noted by the v0.29.0 audit:
 >  Lean kernel — would have caught R-ABI-C01 immediately."
 
 **Coverage:** Boundary scenarios for the 5-arg syscalls:
-- `schedContextConfigure` (syscallId 17) — 5 args, MR[4] in IPC buffer.
+- `schedContextConfigure` (operation code 17) — 5 args, MR[4] in IPC buffer.
 
 Plus a representative 4-arg syscall (`cspaceMint`) and a 2-arg syscall
 (`cspaceCopy`) exercising the short (no-overflow) path.
@@ -51,7 +51,7 @@ private def expect (label : String) (cond : Bool) : IO Unit :=
     to a fresh page with the overflow words written where seL4's
     `seL4_IPCBuffer` holds them, `msg[4 + i]`. -/
 private def buildAbiState
-    (syscallId : Nat) (msgLen : Nat)
+    (opCode : Nat) (msgLen : Nat)
     (inlineRegs : Array UInt64) (overflowRegs : Array UInt64)
     : SeLe4n.Model.SystemState :=
   Id.run do
@@ -69,7 +69,7 @@ private def buildAbiState
     let regFile : SeLe4n.RegName → SeLe4n.RegValue := fun r =>
       if r.val == 0 then ⟨0⟩                       -- capPtr
       else if r.val == 1 then SeLe4n.RegValue.ofNat msgLen             -- msgInfo (length field, low 7 bits)
-      else if r.val == 7 then SeLe4n.RegValue.ofNat syscallId          -- syscallId
+      else if r.val == 7 then SeLe4n.RegValue.ofNat opCode          -- opCode
       else if r.val == 2 then SeLe4n.RegValue.ofNat ((inlineRegs[0]? |>.getD 0).toNat)
       else if r.val == 3 then SeLe4n.RegValue.ofNat ((inlineRegs[1]? |>.getD 0).toNat)
       else if r.val == 4 then SeLe4n.RegValue.ofNat ((inlineRegs[2]? |>.getD 0).toNat)
@@ -106,13 +106,13 @@ private def regsOf (st : SeLe4n.Model.SystemState) (tid : SeLe4n.ThreadId)
     WS-SX SX6.4: seL4-MCS's `SchedControl_ConfigureFlags` words (budget,
     period, extra refills, badge, flags); the context is extra cap 0. -/
 private def t03_sched_context_configure_full_abi : IO Unit := do
-  let syscallId := 17  -- schedContextConfigure
+  let opCode := 17  -- schedContextConfigure
   let msgLen := 5
   let inline : Array UInt64 := #[1000, 10000, 2, 0xBEEF]  -- x2..x5
   let overflow : Array UInt64 := #[1]                      -- MR[4] = flags (sporadic)
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout
           (regsOf st tid) 32 with
   | .error e =>
     throw <| IO.userError s!"decode failed: {toString e}"
@@ -131,13 +131,13 @@ private def t03_sched_context_configure_full_abi : IO Unit := do
 /-- AK4-G-T04: schedContextConfigure with a budget above its period →
     seL4-MCS's `RangeError(MIN_BUDGET, period)`. -/
 private def t04_sc_configure_budget_above_period_rejected : IO Unit := do
-  let syscallId := 17
+  let opCode := 17
   let msgLen := 5
   let inline : Array UInt64 := #[10001, 10000, 0, 0]
   let overflow : Array UInt64 := #[0]
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout
           (regsOf st tid) 32 with
   | .error _ =>
     throw <| IO.userError "base decode unexpectedly failed"
@@ -154,14 +154,14 @@ private def t04_sc_configure_budget_above_period_rejected : IO Unit := do
 depth and the source index and depth inline, the rights word and the badge
 from overflow slots 0 and 1. -/
 private def t05_cspace_mint_no_overflow : IO Unit := do
-  let syscallId := 4  -- cspaceMint
+  let opCode := 4  -- cspaceMint
   let msgLen := 6
   -- destIndex 10, depth 64, srcIndex 20, depth 64, rights r|w|g, badge 42
   let inline : Array UInt64 := #[10, 64, 20, 64]
   let overflow : Array UInt64 := #[0x07, 42]
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout
           (regsOf st tid) 32 with
   | .error e =>
     throw <| IO.userError s!"decode failed: {toString e}"
@@ -180,13 +180,13 @@ private def t05_cspace_mint_no_overflow : IO Unit := do
 /-- AK4-G-T06: cspaceMint whose rights word sets bits past the rights: they
     are ignored, as seL4's `rightsFromWord` ignores them. -/
 private def t06_cspace_mint_rights_bits_ignored : IO Unit := do
-  let syscallId := 4
+  let opCode := 4
   let msgLen := 6
   let inline : Array UInt64 := #[10, 64, 20, 64]
   let overflow : Array UInt64 := #[0x200007, 42]
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout
           (regsOf st tid) 32 with
   | .error _ =>
     throw <| IO.userError "base decode unexpectedly failed"
@@ -199,13 +199,13 @@ private def t06_cspace_mint_rights_bits_ignored : IO Unit := do
 /-- AK4-G-T07: cspaceCopy (5 words): the destination index and depth and the
 source index and depth inline, the rights word from overflow slot 0. -/
 private def t07_cspace_copy_minimal : IO Unit := do
-  let syscallId := 5  -- cspaceCopy
+  let opCode := 5  -- cspaceCopy
   let msgLen := 5
   let inline : Array UInt64 := #[2, 5, 1, 13]
   let overflow : Array UInt64 := #[0x07]
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   let tid : SeLe4n.ThreadId := ⟨900⟩
-  match decodeSyscallArgsFromState syscallId st tid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st tid SeLe4n.arm64DefaultLayout
           (regsOf st tid) 32 with
   | .error e =>
     throw <| IO.userError s!"decode failed: {toString e}"
@@ -250,14 +250,14 @@ private def t08_size_invariant_across_syscalls : IO Unit := do
     inline words (`clampToInline`), as seL4 clamps a message with no IPC
     buffer. -/
 private def t10_unknown_tid_fails : IO Unit := do
-  let syscallId := 17
+  let opCode := 17
   let msgLen := 5
   let inline : Array UInt64 := #[7, 10, 256, 128]
   let overflow : Array UInt64 := #[0]
-  let st := buildAbiState syscallId msgLen inline overflow
+  let st := buildAbiState opCode msgLen inline overflow
   -- Use a non-existent tid for the decode call
   let bogusTid : SeLe4n.ThreadId := ⟨9999⟩
-  match decodeSyscallArgsFromState syscallId st bogusTid SeLe4n.arm64DefaultLayout
+  match decodeSyscallArgsFromState opCode st bogusTid SeLe4n.arm64DefaultLayout
           (regsOf st ⟨900⟩) 32 with
   | .ok decoded =>
     expect "unknown tid clamped to the inline words"

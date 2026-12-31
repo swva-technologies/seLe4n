@@ -1162,9 +1162,9 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.endpointCall
   , `SeLe4n.Kernel.endpointCallChecked
   , `SeLe4n.Kernel.endpointCallWithCaps
-  , `SeLe4n.Kernel.endpointReceiveDual
-  , `SeLe4n.Kernel.endpointReceiveDualChecked
-  , `SeLe4n.Kernel.endpointReceiveDualWithCaps
+  , `SeLe4n.Kernel.endpointReceive
+  , `SeLe4n.Kernel.endpointReceiveChecked
+  , `SeLe4n.Kernel.endpointReceiveWithCaps
   -- The receive leg's specification forms (WS-SX SX53.3, checks first): the
   -- arms run `endpointReceiveLegC`, the leg's refusal read on the state it is
   -- handed (`receiveLegRefusalCode?`) before the out-of-line take
@@ -1172,7 +1172,7 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`endpointReceiveLegC_eq`, `endpointReceiveLegR_checked`).
   , `SeLe4n.Kernel.endpointReceiveLegR
   , `SeLe4n.Kernel.endpointReceiveRendezvousR
-  , `SeLe4n.Kernel.endpointReceiveDualWithCapsOnCoreCode
+  , `SeLe4n.Kernel.endpointReceiveWithCapsOnCoreCode
   -- The call and fault takes' proof forms: the compiled take runs one body
   -- for the donating and the plain shape (`performReceiveCallLending`,
   -- `performReceiveCallLendingLong`, `performFaultReceiveLending`), equal to
@@ -1199,9 +1199,9 @@ def nonExecutedTransitionsPlain : List Name :=
   -- (`replyRecvTransferOnCore_of_no_fault`); the composite's theorems name it.
   , `SeLe4n.Kernel.endpointReplyRecvOnCore
   , `SeLe4n.Kernel.endpointReplyWithDonation
-  , `SeLe4n.Kernel.endpointSendDual
-  , `SeLe4n.Kernel.endpointSendDualChecked
-  , `SeLe4n.Kernel.endpointSendDualWithCaps
+  , `SeLe4n.Kernel.endpointSend
+  , `SeLe4n.Kernel.endpointSendChecked
+  , `SeLe4n.Kernel.endpointSendWithCaps
   , `SeLe4n.Kernel.ensureRunnable
   , `SeLe4n.Kernel.faultAbandon
   -- WS-ZA ZA6.31: a specification the fault, unknown-syscall and FP/SIMD

@@ -92,12 +92,12 @@ theorem endpointReplyRecvAnsweringBodyR_error
   have h5 := h4.trans (k' := 0) (of_ledger_eq (st' := Kernel.receiveReturnSchedContext true stA tid)
     (by ledger_close) (by ledger_close))
   generalize Kernel.receiveReturnSchedContext true stA tid = X at h5 h
-  generalize hV : Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V at h
+  generalize hV : Kernel.endpointReceiveWithCapsOnCore epId tid (some rid) core X = V at h
   obtain ⟨st2, r2⟩ := V
   cases r2 with
   | error e2 =>
     cases h
-    rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+    rw [endpointReceiveWithCapsOnCore_error_state hV]
     exact (h5.trans (replyRecvNothingReceived _ _ _)).mono (by omega)
   | ok v =>
   obtain ⟨next, summary', sgi'⟩ := v
@@ -180,11 +180,11 @@ theorem endpointReplyRecvAnsweringBodyThenRStopped
   have h5 := h4.trans (k' := 0) (of_ledger_eq (st' := Kernel.receiveReturnSchedContext true stA tid)
     (by ledger_close) (by ledger_close))
   generalize Kernel.receiveReturnSchedContext true stA tid = X at h5 ⊢
-  generalize hV : Kernel.endpointReceiveDualWithCapsOnCore epId tid (some rid) core X = V
+  generalize hV : Kernel.endpointReceiveWithCapsOnCore epId tid (some rid) core X = V
   obtain ⟨st2, r2⟩ := V
   cases r2 with
   | error e2 =>
-    rw [endpointReceiveDualWithCapsOnCore_error_state hV]
+    rw [endpointReceiveWithCapsOnCore_error_state hV]
     exact (h5.trans (replyRecvNothingReceived _ _ _)).mono (by omega)
   | ok v =>
   obtain ⟨next, summary', sgi'⟩ := v
@@ -321,10 +321,10 @@ theorem syscallEntryChecked {ctx : LabelingContext}
 spill writes a register file, then the checked entry, or a refusal's reported
 state with a capability-fault delivery or a refusal record. -/
 theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st st' : SystemState} {outcome : Architecture.SyscallOutcome}
     (hW : st.pendingPhysicalWrites.length ≤ ledgerCapacity)
-    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallId x0 x1 x2 x3 x4 x5
+    (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
     WritesStage anyWrite armWriteBound st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
@@ -334,13 +334,13 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
   split at h
   · cases h; exact refl _ _ _
   have hWr : WritesStage anyWrite 0 st
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6) :=
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) :=
     of_ledger_eq (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
       (by rw [Platform.FFI.writeFfiRegistersToTcb_eq_updateTcb]; ledger_close)
   have hPop : ∀ s : SystemState, WritesStage anyWrite 0 s s.popEntryReport := fun s =>
     of_ledger_eq (by ledger_close) (by ledger_close)
   have hC : WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e
-      (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
+      (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
     ((hWr.trans (cancelReceiveBusyReply ctx e badgeAny stageAny)).trans (hPop _)).mono (by omega)
   have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
       WritesStage anyWrite 0 s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
@@ -369,7 +369,7 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
         exact (hC.trans (hRec _ _ _)).mono (by decide)
   · rename_i hE
     cases h
-    have hW' : (Platform.FFI.writeFfiRegistersToTcb st tid syscallId x0 x1 x2 x3 x4 x5
+    have hW' : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5
         x6).pendingPhysicalWrites.length ≤ ledgerCapacity := by
       obtain ⟨ws, eq, l, -⟩ := hWr.mono (Nat.le_refl 0)
       rw [eq, List.eq_nil_of_length_eq_zero (Nat.le_zero.mp l), List.append_nil]; exact hW
@@ -386,11 +386,11 @@ theorem pending_length_le_of_drained {k : Nat} {st st' : SystemState}
 drained start: the ABI dispatch, then the return staging, the scheduling point
 and the activation, which write none. -/
 theorem syscallDispatchCrossCoreStep_ledger {ctx : LabelingContext} {e : Concurrency.CoreId}
-    {syscallId : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
+    {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState} (hD : st.pendingPhysicalWrites = []) :
-    (syscallDispatchCrossCoreStep ctx e syscallId x0 x1 x2 x3 x4 x5
+    (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st).1.2.2.2.1.toList.length ≤ armWriteBound := by
-  obtain ⟨outcome, st', hA⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallId
+  obtain ⟨outcome, st', hA⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
     x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 st
   rw [syscallDispatchCrossCoreStep_of_ok hA]
   dsimp only
@@ -410,14 +410,14 @@ theorem syscallDispatchCrossCoreBracketedStepWords_ledger (ctx : LabelingContext
     (syscallDispatchCrossCoreBracketedStepWords ctx e trapped st).1.2.2.2.2.2.2.2.2.2.1.toList.length
       ≤ armWriteBound := by
   have hL := syscallDispatchCrossCoreStep_ledger (ctx := ctx) (e := e)
-    (syscallId := trapped.syscallId) (x0 := trapped.x0) (x1 := trapped.x1) (x2 := trapped.x2)
+    (syscallNum := trapped.syscallNum) (x0 := trapped.x0) (x1 := trapped.x1) (x2 := trapped.x2)
     (x3 := trapped.x3) (x4 := trapped.x4) (x5 := trapped.x5) (x6 := trapped.x6)
     (elr := trapped.pc) (spsr := trapped.pstate) (spEl0 := trapped.sp) (x30 := trapped.x30) hD
   rw [syscallDispatchCrossCoreBracketedStepWords_eq_impl]
   unfold syscallDispatchCrossCoreBracketedStepWordsImpl
   rw [syscallDispatchCrossCoreStepWords_eq]
   revert hL
-  generalize syscallDispatchCrossCoreStep ctx e trapped.syscallId trapped.x0 trapped.x1 trapped.x2
+  generalize syscallDispatchCrossCoreStep ctx e trapped.syscallNum trapped.x0 trapped.x1 trapped.x2
     trapped.x3 trapped.x4 trapped.x5 trapped.x6 trapped.pc trapped.pstate trapped.sp trapped.x30 _ = r
   obtain ⟨⟨o, a, b, c, d, f⟩, s⟩ := r
   intro hL
