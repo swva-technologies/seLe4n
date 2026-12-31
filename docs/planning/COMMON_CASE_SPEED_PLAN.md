@@ -1,11 +1,11 @@
 # WS-PF — The common case at seL4's speed
 
 > **Workstream**: WS-PF (per-operation cost of the compiled kernel).
-> **Status**: planned, registered at `v0.38.25`, docs only. No row has started.
+> **Status**: active. Registered at `v0.38.25`; PF1 landed at `v0.38.27`.
 > **Rows**: PF1–PF9, numbered in the order they are implemented. PF9 runs
 > beside the others on the Raspberry Pi 5 bench; no other row runs in parallel.
 > **Placement**: a track beside the queue in `docs/REGISTERED_DEBT.md`, with
-> four fixed points: PF1 is the first PR after `v0.38.31` and PF2 follows it;
+> four fixed points: PF1 landed at `v0.38.27` (moved to the front, the owner's foundations-first order of 2026-12-31) and PF2 follows it;
 > PF4 lands after the core-count window; PF5 and PF6 land after the file layout
 > move; **PF7 lands before WS-CB opens** (the owner's card, 2026-12-31).
 > **Baseline**: measured on `main` at `v0.38.22` (`d6c74a3`) and again at
@@ -76,7 +76,7 @@ and a compiler change enters only where it was measured (PF2).
 
 | Row | Change | Basis | Target |
 |---|---|---|---|
-| PF1 | Per-operation instruction counts in CI. The exerciser prints each round trip's count (PMU cycle counter under `-icount shift=0`); a budget file holds one ceiling per operation, which may only fall; seL4's sel4bench figures, built for the same emulator, print beside them. Once the test root task runs (WS-SX SX84), the counts include exception entry and exit. Tests and scripts only | no per-operation figure in CI | every PR shows its effect per operation |
+| PF1 | **Landed `v0.38.27`.** Per-operation instruction counts in CI. The allocation exerciser prints each round trip's count, read on either side of `dispatch_svc`; on `raspi5b` under `-icount shift=0` a QEMU plugin (`scripts/qemu_plugin_vcpu_instructions.c`) gives each PE its own count, since the cycle counter there counts every PE. `tests/fixtures/operation_cost_budget.json` holds one ceiling per operation and the median, `scripts/check_operation_cost.py` fails a reading above its ceiling, a gain it has not locked in, and a ceiling raised without a reason; seL4's sel4bench figures for the same emulator print beside them. Once the test root task runs (WS-SX SX84), the counts include exception entry and exit. Tests and scripts only | no per-operation figure in CI | every PR shows its effect per operation |
 | PF2 | A word read is one load. The Lean archive is compiled without `-mstrict-align`, except the modules reached before the MMU is on (from `lean_boot_table_word`), which keep it; a check derives that set from the reach graph and holds the flags to it. `WordVec` reads and writes take a word index and are inlined. No extern: the kernel's externs are all `BaseIO` by gate, and the compiler already makes one load of Lean's own byte reads once alignment is not forced (checked on the toolchain's clang) | about 30 instructions a read, 29 reads a signal; the flag alone measured 6% | every operation at least 10% lower |
 | PF3 | Long messages in one pass per side: the entry capture reads the words the message declares with one bounded copy, and the rendezvous writes them as one physical-write ledger range, so the kernel still reads memory only at entry. The ledger's owner agrees the record | 68% of a 120-word message | a 120-word message costs a short one plus under 400 |
 | PF4 | Entry and exit at seL4's shape. The entry stub saves the registers once, straight into the running thread's register words (a per-core pointer set at each switch), so entry neither copies the frame nor folds it into the TCB, and the model's TCB still holds them as it does today; those words are held exclusively, checked as the state cell is; one per-core pending-work word, set by whatever creates work (shootdown, stall, residency, FP owner, reschedule), so an idle exit tests one word; the translation base and ASID are reloaded only when the next thread's address space differs; entry counters, heap readings and the entry report exist only in exerciser builds, held by an image symbol check. Agreed with the core-count window's per-core block and the one-entry step of the minimal trusted Rust plan, which edit the same code | about 3,750 a signal | under 300 when idle |

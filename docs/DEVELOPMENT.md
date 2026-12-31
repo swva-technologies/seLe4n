@@ -478,6 +478,21 @@ and cache it under the setup script's hash.  A console line is one lock acquisit
 before its own MMU is on.  The other QEMU scripts and the board need artefacts
 BP8.4 and BP8.5 produced and the board boot, BP8.6, produces.
 
+**Operation costs (WS-PF PF1).** The Lean-linked exerciser run on `raspi5b`
+also holds each operation's instruction count to
+`tests/fixtures/operation_cost_budget.json`: the allocation driver prints
+`instructions=<n>` on every routed line, from a QEMU plugin
+(`scripts/qemu_plugin_vcpu_instructions.c`, built against the header
+`scripts/setup_rpi5_machine.sh` keeps) that gives each PE its own count, and
+`scripts/check_operation_cost.py` fails a reading above its ceiling, a gain more
+than 1% below it that the file has not taken, or a ceiling raised against
+`origin/main` (`SELE4N_OPERATION_COST_BASE` names another revision) whose entry
+carries no `raised` reason. The run's log is kept as
+`.lake/build/exerciser-rpi5.log`; to lower the ceilings after a speed change, run
+`python3 scripts/check_operation_cost.py --log .lake/build/exerciser-rpi5.log --board rpi5 --update`.
+The figures are exact and the same on every run of one image; on `virt` the
+distribution's QEMU has no plugin, so its readings are printed and not held.
+
 The board itself (WS-BP BP8.6) runs on a bench: the computer beside the
 Raspberry Pi 5 serves its boot files over TFTP, reads its debug UART and
 power-cycles it through a Shelly plug.  `scripts/rpi5_bench_host_setup.sh`

@@ -71,6 +71,27 @@ exerciser_parse_args() {
 # period.)
 exerciser_boot() {
     local label="$1" deadline extra=(-icount "shift=0,sleep=off")
+    # WS-PF PF1: on the Raspberry Pi 5's emulator, which this repository builds
+    # with its plugin interface, the Lean-linked image's cost readings come
+    # from `scripts/qemu_plugin_vcpu_instructions.c`, one count per PE (the
+    # cycle counter under `-icount` counts every PE).  A plugin that cannot be
+    # built leaves EXERCISER_PER_PE_COUNTS at 0, and the cost check refuses
+    # the board.
+    EXERCISER_PER_PE_COUNTS=0
+    if [[ "${LEAN_KERNEL}" -eq 1 && "${QEMU_BOARD}" == rpi5 ]]; then
+        local header plugin
+        header="$(dirname "${QEMU_BIN}")/qemu-plugin.h"
+        qemu_temp_file plugin qemu_vcpu_instructions
+        # shellcheck disable=SC2046  # pkg-config's flags are words
+        if [[ -f "${header}" ]] && cc -O2 -shared -fPIC -Wall -Wextra -Werror \
+                $(pkg-config --cflags glib-2.0) -I "$(dirname "${header}")" \
+                -o "${plugin}" "${REPO_ROOT}/scripts/qemu_plugin_vcpu_instructions.c"; then
+            extra+=(-plugin "${plugin}")
+            EXERCISER_PER_PE_COUNTS=1
+        else
+            log_section "TRACE" "the per-PE instruction plugin could not be built against ${header}"
+        fi
+    fi
     qemu_build_image "${LEAN_KERNEL}" 1
     qemu_cut_image
     qemu_temp_file EXERCISER_LOG qemu_exercisers
@@ -2055,7 +2076,7 @@ for driver in drivers:
         # evidence is each pinned scenario's operation, routed words and answer, as the
         # exerciser printed them beside its reading, routed by the same
         # router.  A tool that cannot run, or answers nonzero, fails the gate.
-        routed_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: routed op=([0-9]+) x7=(0x[0-9a-f]+) x1=(0x[0-9a-f]+) answered (0x[0-9a-f]+|blocked|resumed)")
+        routed_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: routed op=([0-9]+) x7=(0x[0-9a-f]+) x1=(0x[0-9a-f]+) answered (0x[0-9a-f]+|blocked|resumed) instructions=[0-9]+")
         # A round trip is evidence for its arm only if its reading's window
         # entered the kernel through the syscall entry: a trip the HAL refused
         # before the kernel ran measured no arm.
@@ -2299,6 +2320,33 @@ PY
         tail -n 60 "${EXERCISER_LOG}"
         return 1
     fi
+    # WS-PF PF1: each operation's instruction count, which the allocation
+    # driver prints on every routed line, held to its ceiling in
+    # `tests/fixtures/operation_cost_budget.json`; a ceiling raised against the
+    # base revision (`origin/main` unless SELE4N_OPERATION_COST_BASE names
+    # another) needs its reason.  The Lean-linked image alone runs the driver.
+    local driver
+    for driver in "$@"; do
+        if [[ "${LEAN_KERNEL}" -eq 1 && ( "${driver}" == all || "${driver}" == heap-allocations-per-syscall ) ]]; then
+            if [[ "${QEMU_BOARD}" != rpi5 ]]; then
+                log_section "TRACE" "${label}: operation costs are held on raspi5b alone: this QEMU's cycle counter counts every PE"
+                break
+            fi
+            if [[ "${EXERCISER_PER_PE_COUNTS:-0}" -ne 1 ]]; then
+                record_failure "TRACE" "${label}: no per-PE instruction counts (the plugin did not load), so no operation cost was read"
+                return 1
+            fi
+            # The log is kept where `--update` can read it after the run.
+            mkdir -p "${REPO_ROOT}/.lake/build"
+            cp "${EXERCISER_LOG}" "${REPO_ROOT}/.lake/build/exerciser-${QEMU_BOARD}.log"
+            if ! python3 "${REPO_ROOT}/scripts/check_operation_cost.py" --log "${EXERCISER_LOG}" \
+                    --board "${QEMU_BOARD}" --base "${SELE4N_OPERATION_COST_BASE:-origin/main}"; then
+                record_failure "TRACE" "${label}: an operation's instruction count is off its ceiling"
+                return 1
+            fi
+            break
+        fi
+    done
     log_section "TRACE" "PASS: ${label} ($(wc -l < "${EXERCISER_LOG}") lines, every banner a whole line)"
     return 0
 }

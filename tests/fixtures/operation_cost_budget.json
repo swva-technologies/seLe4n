@@ -1,0 +1,384 @@
+{
+ "about": "One measured round trip per operation and its instruction ceiling, per board, read by scripts/check_operation_cost.py. A ceiling only falls (--update); raising one needs a 'raised' reason on its entry.",
+ "sel4": {
+  "source": "sel4bench on seL4 8ba0f98b (sel4bench 18f9d5f0), qemu-arm-virt AArch64 cortex-a57, MCS, fast path, release, -icount shift=0; user to user, so exception entry and exit included",
+  "figures": {
+   "Call": 208,
+   "ReplyRecv": 264,
+   "Send": 777,
+   "Signal": 448,
+   "SignalWakes": 696,
+   "Yield": 472,
+   "PageMap": 631,
+   "Call10Words": 933
+  }
+ },
+ "boards": {
+  "rpi5": {
+   "operations": [
+    {
+     "operation": "Call, server waiting, short message",
+     "scenario": "call",
+     "ceiling": 15432,
+     "sel4": "Call"
+    },
+    {
+     "operation": "ReplyRecv, reply and wait",
+     "scenario": "reply-recv",
+     "ceiling": 21357,
+     "sel4": "ReplyRecv"
+    },
+    {
+     "operation": "Send to a waiting receiver",
+     "scenario": "send-to-receiver",
+     "ceiling": 13388,
+     "sel4": "Send"
+    },
+    {
+     "operation": "Send that blocks",
+     "scenario": "send-blocks",
+     "ceiling": 12116
+    },
+    {
+     "operation": "Signal, nobody waiting",
+     "scenario": "signal",
+     "ceiling": 9344,
+     "sel4": "Signal"
+    },
+    {
+     "operation": "Signal to a waiting thread",
+     "scenario": "signal-to-waiter",
+     "ceiling": 11987,
+     "sel4": "SignalWakes"
+    },
+    {
+     "operation": "Yield",
+     "scenario": "yield",
+     "ceiling": 10266,
+     "sel4": "Yield"
+    },
+    {
+     "operation": "Map a page",
+     "scenario": "mapped-frame-map",
+     "ceiling": 17180,
+     "sel4": "PageMap"
+    },
+    {
+     "operation": "Call refused at decode",
+     "scenario": "call-wrong-kind-refused",
+     "ceiling": 8708
+    },
+    {
+     "operation": "Long message, about 120 words",
+     "scenario": "tail-send-to-receiver",
+     "ceiling": 448692,
+     "sel4": "Call10Words"
+    },
+    {
+     "operation": "operation 0 (median of its 69 round trips)",
+     "scenario": "suspend-wait-wake-root",
+     "ceiling": 16946
+    },
+    {
+     "operation": "operation 1 (median of its 152 round trips)",
+     "scenario": "grant-reply-root-receives",
+     "ceiling": 15462
+    },
+    {
+     "operation": "operation 2 (median of its 108 round trips)",
+     "scenario": "unheld-take-caps-partner-calls",
+     "ceiling": 20437
+    },
+    {
+     "operation": "operation 3 (median of its 67 round trips)",
+     "scenario": "caps-long-unwrap-call-take-partner-replies",
+     "ceiling": 17624
+    },
+    {
+     "operation": "operation 4 (median of its 24 round trips)",
+     "scenario": "frame-read-only-mint",
+     "ceiling": 16963
+    },
+    {
+     "operation": "operation 5 (median of its 23 round trips)",
+     "scenario": "irq-control-copy",
+     "ceiling": 15967
+    },
+    {
+     "operation": "operation 6 (median of its 6 round trips)",
+     "scenario": "cspace-move-source-empty",
+     "ceiling": 12236
+    },
+    {
+     "operation": "operation 7 (median of its 335 round trips)",
+     "scenario": "window-full-delete-1",
+     "ceiling": 21139
+    },
+    {
+     "operation": "operation 9 (median of its 45 round trips)",
+     "scenario": "four-pages-frame-map-4",
+     "ceiling": 17180
+    },
+    {
+     "operation": "operation 10 (median of its 22 round trips)",
+     "scenario": "populated-cycle-9-unmap-stale",
+     "ceiling": 10731
+    },
+    {
+     "operation": "operation 14 (median of its 117 round trips)",
+     "scenario": "signal-long-message",
+     "ceiling": 14023
+    },
+    {
+     "operation": "operation 15 (median of its 158 round trips)",
+     "scenario": "third-root-waits",
+     "ceiling": 12171
+    },
+    {
+     "operation": "operation 16 (median of its 120 round trips)",
+     "scenario": "chain-server-reply-recv-installs-cap",
+     "ceiling": 39429
+    },
+    {
+     "operation": "operation 17 (median of its 59 round trips)",
+     "scenario": "held-take-reply-recv-long-carved-configure",
+     "ceiling": 12540
+    },
+    {
+     "operation": "operation 18 (median of its 78 round trips)",
+     "scenario": "held-take-reply-recv-installs-cap-bind-lender",
+     "ceiling": 12703
+    },
+    {
+     "operation": "operation 19 (median of its 57 round trips)",
+     "scenario": "sched-context-unbind-waiting",
+     "ceiling": 10715
+    },
+    {
+     "operation": "operation 20 (median of its 172 round trips)",
+     "scenario": "postpone-suspend",
+     "ceiling": 11605
+    },
+    {
+     "operation": "operation 21 (median of its 215 round trips)",
+     "scenario": "queued-sender-long-resume-partner",
+     "ceiling": 11887
+    },
+    {
+     "operation": "operation 22 (median of its 73 round trips)",
+     "scenario": "unlinked-call-take-caller-set-priority",
+     "ceiling": 11889
+    },
+    {
+     "operation": "operation 23 (median of its 3 round trips)",
+     "scenario": "tcb-set-mc-priority",
+     "ceiling": 11472
+    },
+    {
+     "operation": "operation 24 (median of its 12 round trips)",
+     "scenario": "root-ipc-buffer-back",
+     "ceiling": 18911
+    },
+    {
+     "operation": "operation 25 (median of its 7 round trips)",
+     "scenario": "cross-core-home-root",
+     "ceiling": 10078
+    },
+    {
+     "operation": "operation 26 (median of its 7 round trips)",
+     "scenario": "bind-carved-notification",
+     "ceiling": 11770
+    },
+    {
+     "operation": "operation 27 (median of its 3 round trips)",
+     "scenario": "bound-signal-unbind-root",
+     "ceiling": 9541
+    },
+    {
+     "operation": "operation 28 (median of its 38 round trips)",
+     "scenario": "unheld-long-take-caps-reply-cap-mint",
+     "ceiling": 11696
+    },
+    {
+     "operation": "operation 29 (median of its 5 round trips)",
+     "scenario": "vspace-unify-instruction-unmapped",
+     "ceiling": 10042
+    },
+    {
+     "operation": "operation 30 (median of its 3 round trips)",
+     "scenario": "declassify",
+     "ceiling": 11399
+    },
+    {
+     "operation": "operation 31 (median of its 27 round trips)",
+     "scenario": "audit-read-refusal-tags",
+     "ceiling": 9500
+    },
+    {
+     "operation": "operation 32 (median of its 5 round trips)",
+     "scenario": "audit-drain",
+     "ceiling": 9451
+    },
+    {
+     "operation": "operation 33 (median of its 4 round trips)",
+     "scenario": "declassified-signal-bound",
+     "ceiling": 14666
+    },
+    {
+     "operation": "operation 35 (median of its 11 round trips)",
+     "scenario": "cspace-revoke",
+     "ceiling": 14543
+    },
+    {
+     "operation": "operation 36 (median of its 203 round trips)",
+     "scenario": "untyped-retype-busy-reply-sender",
+     "ceiling": 23927
+    },
+    {
+     "operation": "operation 38 (median of its 69 round trips)",
+     "scenario": "unheld-take-caps-sender-set-space",
+     "ceiling": 29038
+    },
+    {
+     "operation": "operation 39 (median of its 34 round trips)",
+     "scenario": "populated-table-map-2",
+     "ceiling": 13371
+    },
+    {
+     "operation": "operation 40 (median of its 20 round trips)",
+     "scenario": "page-table-unmap-populated",
+     "ceiling": 17701
+    },
+    {
+     "operation": "operation 41 (median of its 34 round trips)",
+     "scenario": "caps-no-grant-send-yield",
+     "ceiling": 10442
+    },
+    {
+     "operation": "operation 42 (median of its 2 round trips)",
+     "scenario": "sched-context-consumed",
+     "ceiling": 9809
+    },
+    {
+     "operation": "operation 43 (median of its 3 round trips)",
+     "scenario": "timeout-no-donation-yield-to",
+     "ceiling": 11664
+    },
+    {
+     "operation": "operation 44 (median of its 2 round trips)",
+     "scenario": "irq-handler-ack",
+     "ceiling": 9361
+    },
+    {
+     "operation": "operation 45 (median of its 5 round trips)",
+     "scenario": "irq-control-get-occupied",
+     "ceiling": 12232
+    },
+    {
+     "operation": "operation 46 (median of its 7 round trips)",
+     "scenario": "irq-handler-set-notification",
+     "ceiling": 16276
+    },
+    {
+     "operation": "operation 47 (median of its 2 round trips)",
+     "scenario": "irq-handler-clear",
+     "ceiling": 13423
+    },
+    {
+     "operation": "operation 48 (median of its 4 round trips)",
+     "scenario": "sched-context-unbind-object-notification",
+     "ceiling": 11713
+    },
+    {
+     "operation": "operation 49 (median of its 6 round trips)",
+     "scenario": "empty-pool-root-asid-pool-assign",
+     "ceiling": 12227
+    },
+    {
+     "operation": "operation 50 (median of its 5 round trips)",
+     "scenario": "asid-control-make-pool-four-page-untyped",
+     "ceiling": 13344
+    },
+    {
+     "operation": "operation 51 (median of its 2 round trips)",
+     "scenario": "vspace-clean-data-short",
+     "ceiling": 8883
+    },
+    {
+     "operation": "operation 52 (median of its 2 round trips)",
+     "scenario": "vspace-invalidate-data-short",
+     "ceiling": 8889
+    },
+    {
+     "operation": "operation 53 (median of its 2 round trips)",
+     "scenario": "vspace-clean-invalidate-data-short",
+     "ceiling": 8946
+    },
+    {
+     "operation": "operation 54 (median of its 2 round trips)",
+     "scenario": "page-clean-data-short",
+     "ceiling": 8898
+    },
+    {
+     "operation": "operation 55 (median of its 2 round trips)",
+     "scenario": "page-invalidate-data-short",
+     "ceiling": 8886
+    },
+    {
+     "operation": "operation 56 (median of its 2 round trips)",
+     "scenario": "page-clean-invalidate-data-short",
+     "ceiling": 8892
+    },
+    {
+     "operation": "operation 57 (median of its 2 round trips)",
+     "scenario": "page-unify-instruction-short",
+     "ceiling": 8897
+    },
+    {
+     "operation": "operation 58 (median of its 1 round trips)",
+     "scenario": "page-get-address",
+     "ceiling": 9508
+    },
+    {
+     "operation": "operation 59 (median of its 4 round trips)",
+     "scenario": "tcb-set-timeout-endpoint-not-endpoint",
+     "ceiling": 11210
+    },
+    {
+     "operation": "operation 60 (median of its 3 round trips)",
+     "scenario": "tcb-read-registers-range",
+     "ceiling": 10055
+    },
+    {
+     "operation": "operation 61 (median of its 4 round trips)",
+     "scenario": "tcb-write-registers-short",
+     "ceiling": 10264
+    },
+    {
+     "operation": "operation 62 (median of its 3 round trips)",
+     "scenario": "tcb-copy-registers",
+     "ceiling": 14996
+    },
+    {
+     "operation": "operation 63 (median of its 1 round trips)",
+     "scenario": "untyped-describe",
+     "ceiling": 9500
+    },
+    {
+     "operation": "operation 64 (median of its 3 round trips)",
+     "scenario": "cnode-slot-occupied",
+     "ceiling": 9604
+    },
+    {
+     "operation": "operation 65 (median of its 35 round trips)",
+     "scenario": "overflowed-page-table-map",
+     "ceiling": 9624
+    }
+   ],
+   "median": {
+    "operation": "median of every round trip",
+    "ceiling": 13771
+   }
+  }
+ }
+}

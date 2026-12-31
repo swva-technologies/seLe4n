@@ -94,6 +94,10 @@ log "building TF-A's rpi5 BL31 and fetching the Pi 5's device tree (scripts/firm
 "${SOURCE_DIR}/scripts/firmware" "${MACHINE_ROOT}/firmware" bl31.bin bcm2712-rpi-5-b.dtb >&2
 cp "${SOURCE_DIR}/scripts/rpi5-boot" "${MACHINE_ROOT}/rpi5-boot"
 cp "${SOURCE_DIR}/build/dtmerge" "${MACHINE_ROOT}/dtmerge"
+# WS-PF PF1: the plugin interface's header, which the operation-cost gate
+# compiles `scripts/qemu_plugin_vcpu_instructions.c` against; the source tree
+# is not kept.
+cp "${SOURCE_DIR}/build/qemu-bundle/usr/local/include/qemu-plugin.h" "${MACHINE_ROOT}/qemu-plugin.h"
 
 cp "${SOURCE_DIR}/build/qemu-system-aarch64" "${MACHINE_BIN}.partial"
 strip "${MACHINE_BIN}.partial" 2>/dev/null || true

@@ -22547,16 +22547,17 @@ fn print_routed(trip: &RoundTrip, core: usize, which: &str, outcome: &Dispatched
     };
     let (x7, x1) = frame_words(trip);
     let name = trip.name;
+    let instructions = LAST_DISPATCH_CYCLES.load(Ordering::Relaxed);
     match outcome {
         Dispatched::Returned(regs) => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered {:#x}",
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered {:#x} instructions={instructions}",
             regs[1]
         ),
         Dispatched::Resumed => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered resumed"
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered resumed instructions={instructions}"
         ),
         _ => crate::kprintln_fmt!(
-            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered blocked"
+            "[smp-test] heap-allocations-per-syscall: {name}: core {core}{which}: routed op={op} x7={x7:#x} x1={x1:#x} answered blocked instructions={instructions}"
         ),
     }
 }
@@ -28707,6 +28708,53 @@ static LAST_ROUND_TRIP_CALLS: core::sync::atomic::AtomicU64 = core::sync::atomic
 #[cfg(feature = "hw_target")]
 const RETYPE_RESET_CALLS: u64 = 1 << 16;
 
+/// The cycles of the last `dispatch_svc` call [`dispatch_round_trip_once`]
+/// made, read off the PE's cycle counter (`PMCCNTR_EL0`) on either side of the
+/// call with interrupts masked.  Under QEMU's `-icount shift=0` the counter
+/// advances one per instruction retired by any PE; the cost gate's plugin
+/// (`scripts/qemu_plugin_vcpu_instructions.c`) replaces each reading with this
+/// PE's own count, so the difference is the call's instruction count (WS-PF
+/// PF1), which the routed line prints and `scripts/check_operation_cost.py`
+/// holds to its budget on `raspi5b`.
+#[cfg(feature = "hw_target")]
+static LAST_DISPATCH_CYCLES: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// The cycle counter, behind an `isb` so it is read in program order.  The
+/// first read on a PE turns the counter on: `PMCR_EL0.E` and `.LC` (a 64-bit
+/// counter), `PMCNTENSET_EL0.C`, and `PMCCFILTR_EL0` counting EL1 and EL0 and,
+/// with `NSH`, EL2, where the kernel runs when the PE has the Virtualization
+/// Host Extensions.
+#[cfg(feature = "hw_target")]
+fn dispatch_cycles() -> u64 {
+    let pmcr = crate::read_sysreg!("pmcr_el0");
+    if pmcr & 0x41 != 0x41 {
+        crate::write_sysreg!("pmccfiltr_el0", 1 << 27);
+        crate::write_sysreg!("pmcr_el0", pmcr | 0x41);
+        crate::write_sysreg!("pmcntenset_el0", 1 << 31);
+    }
+    crate::barriers::isb();
+    #[cfg(target_arch = "aarch64")]
+    {
+        let cycles: u64;
+        // SAFETY: an `mrs` of the cycle counter, which the lines above enabled
+        // for this level, and `hint #91`, a NOP to the architecture; neither
+        // touches memory.  Under the cost gate's QEMU plugin
+        // (`scripts/qemu_plugin_vcpu_instructions.c`) the hint is where the
+        // plugin replaces x9 with this PE's own instructions retired.
+        unsafe {
+            core::arch::asm!(
+                "mrs x9, pmccntr_el0",
+                "hint #91",
+                out("x9") cycles,
+                options(nomem, nostack, preserves_flags)
+            );
+        }
+        cycles
+    }
+    #[cfg(not(target_arch = "aarch64"))]
+    0
+}
+
 /// One call of [`dispatch_round_trip_at`]: the trip issued once, whatever it
 /// answers.
 #[cfg(feature = "hw_target")]
@@ -28790,7 +28838,10 @@ fn dispatch_round_trip_once(
         // The `SVC` arm's own order: the classification, then the dispatch.
         let class = crate::trap::classify_synchronous_exception(ROUND_TRIP_ESR);
         let dispatched = if class == crate::trap::sync_class::SVC {
-            crate::svc_dispatch::dispatch_svc(syscall_word)
+            let start = dispatch_cycles();
+            let dispatched = crate::svc_dispatch::dispatch_svc(syscall_word);
+            LAST_DISPATCH_CYCLES.store(dispatch_cycles().wrapping_sub(start), Ordering::Relaxed);
+            dispatched
         } else {
             Err(crate::svc_dispatch::DispatchError::UnknownSyscall)
         };

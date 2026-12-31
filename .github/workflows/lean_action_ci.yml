@@ -525,6 +525,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      # WS-PF PF1: the Lean-linked exerciser run holds each operation's
+      # instruction count to `tests/fixtures/operation_cost_budget.json`, and a
+      # ceiling raised against `origin/main`'s copy needs its reason; a pull
+      # request's checkout carries only its merge ref, so main is fetched.
+      - name: Fetch main for the operation-cost budget's base
+        run: git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+
       # The host half is this run's build job's: it built the kernel, the host
       # archives and every test root the compiled-reach gate reads, so the
       # archive lane restores it (restore only, as the smoke and full lanes do)
