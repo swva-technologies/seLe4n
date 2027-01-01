@@ -458,15 +458,12 @@ noncomputable def pagePermissionsOfWords (rights attr : UInt64) : PagePermission
     on the word before it is made a number.  The rights and attributes words
     are masked by the invoked frame capability's rights first
     (`maskedPageMapRights`, `maskedPageMapAttr`, WS-SX SX44), as seL4 masks
-    them.  Then this kernel's W^X layer at the ABI (`VSpaceBoot`'s first
-    layer): a writable and executable mapping is refused `.policyDenied`
-    before any capability is resolved for the frame, the answer
-    `vspaceMapPage`'s own layer gives. -/
+    them.  A writable and executable mapping is admitted, as seL4 admits it:
+    keeping a page from being writable and executable at once is user
+    space's policy. -/
 @[inline] def vspaceMapArgsOfWords (words : PageMapArgs) (capRead capWrite : Bool) (asid : ASID)
     (frame : CPtr) : Except KernelError VSpaceMapArgs :=
   if !wordLtNat words.vaddr VAddr.canonicalBound then .error (.invalidArgument 0)
-  else if !(pagePermissionsOfWords (maskedPageMapRights words.rights capRead capWrite)
-      (maskedPageMapAttr words.attr capRead)).wxCompliant then .error .policyDenied
   else .ok { asid  := asid
              vaddr := VAddr.ofWord words.vaddr
              frame := frame

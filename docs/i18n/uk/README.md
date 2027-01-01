@@ -145,7 +145,7 @@ seLe4n — мікроядро, побудоване з нуля на Lean 4. К�
   посилання на батька, першого нащадка й сусіда (база відображень seL4),
   узгодженість яких із деревом доведено; видалення, відкликання (цикл
   `cteRevoke` seL4) і перенесення слота йдуть за посиланнями
-- **VSpace** — таблиці сторінок ARMv8 з W^X для кожного кадру та перевірками
+- **VSpace** — таблиці сторінок ARMv8 з перевірками
   типу пам'яті, що відхиляють некешований псевдонім ОЗП
 
 ### Безпека та верифікація
@@ -343,7 +343,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -379,7 +379,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **Інформаційні потоки** | Нетранзитивне невтручання між розділами сконфігурованої системи | Налаштовувана політика з N доменами, межа застосування, закріплена `enforcementBoundaryExtended_count`, теорема про невтручання для кожного кроку і керований capability журнал аудиту для кожного дозволеного розсекречування |
 | **Обмежена затримка** | Немає формальної межі WCRT | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, доведено над модулями живості |
 | **Сховище об'єктів** | Об'єкти за фізичними адресами, у пам'яті свого untyped | Масив, індексований ідентифікатором об'єкта: пошук чи запис — одна комірка; CNode — пласкі масиви слотів, як у seL4; потоки, endpoint, сповіщення, reply, контексти планування та CNode будуються в діапазоні свого untyped, решта видів — далі в WS-UC |
-| **Відображення пам'яті** | W^X ядро не забезпечує | W^X для кожного кадру як інваріант; перевірки типу пам'яті відхиляють некешований псевдонім ОЗП |
+| **Відображення пам'яті** | W^X ядро не забезпечує | Перевірки типу пам'яті відхиляють некешований псевдонім ОЗП |
 | **Доведення** | Isabelle/HOL, над кодом на C через уточнення | Lean 4, поряд із виконуваними переходами; нуль sorry/axiom (кількість у таблиці вище) |
 | **Платформа** | HAL на рівні C | Клас типів `PlatformBinding` з типізованими контрактами межі; апаратний шар на Rust, інструкції якого переходять на Lean (`AArch64Primitives`) |
 

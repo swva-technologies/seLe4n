@@ -17,7 +17,7 @@ import SeLe4n.Kernel.Architecture.TimerModel
 -- AG6-C/AG6-D: the ARMv8 `VSpaceBackend` instance and its refinement proof,
 -- integrated into no execution path (`SELE4N_SPEC.md` §8.15.1, item 4:
 -- "test-anchored, not production-imported") and, until `v0.35.76`, in no
--- library root either -- built by `tests/WxDefenseSuite.lean` alone, which put
+-- library root either -- built by `tests/UserPageRightsSuite.lean` alone, which put
 -- it outside every Tier 1 census's environment.  Staged so that CI builds it on
 -- every PR and the censuses see it; §8.15.1's roadmap item 3 (the RPi5
 -- `VSpaceBackend` selection) is what would promote it.

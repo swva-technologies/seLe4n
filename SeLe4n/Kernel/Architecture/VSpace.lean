@@ -341,14 +341,13 @@ noncomputable def vspaceMapPage (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr) (pad
     match resolveAsidRoot st asid with
     | none => .error .asidNotBound
     | some (rootId, root) =>
-        if !perms.wxCompliant then .error .policyDenied
         -- PR #845 review (P2): reject an unaligned physical address *here* so
         -- the caller sees `.alignmentError` rather than the `.targetSlotOccupied`
         -- that `VSpaceRoot.mapPage`'s structural guard would otherwise surface.
-        -- The guard below it is the defense-in-depth layer, exactly as with
-        -- `wxCompliant`; this arm exists to keep the error code honest.  WS-BP
-        -- BP7.2: the virtual address likewise — `mapPage` refuses both.
-        else if !pageMappingAligned vaddr paddr then .error .alignmentError
+        -- The guard below it is the defense-in-depth layer; this arm exists to
+        -- keep the error code honest.  WS-BP BP7.2: the virtual address
+        -- likewise — `mapPage` refuses both.
+        if !pageMappingAligned vaddr paddr then .error .alignmentError
         else
           -- An entry already in use: seL4's `seL4_DeleteFirst` ("Virtual
           -- address already mapped", `pte_ptr_get_present`), read on the leaf
@@ -753,10 +752,8 @@ theorem vspaceMapPage_tlbShootdown_eq (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr
     · cases hStep
     · split at hStep
       · cases hStep
-      · split at hStep
-        · cases hStep
-        · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlbShootdown (fun _ _ => rfl) hStep
-          rw [hF]; exact SeLe4n.Model.storeObject_tlbShootdown_eq _ _ _ _ hS
+      · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlbShootdown (fun _ _ => rfl) hStep
+        rw [hF]; exact SeLe4n.Model.storeObject_tlbShootdown_eq _ _ _ _ hS
 
 /-- WS-SM SM7.B: `vspaceUnmapPageWithFlush` frames the TLB-shootdown
 state — the flush composition adds only a `tlb` write. -/
@@ -886,10 +883,8 @@ theorem vspaceMapPage_perCoreTlb_eq (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     · cases hStep
     · split at hStep
       · cases hStep
-      · split at hStep
-        · cases hStep
-        · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.perCoreTlb (fun _ _ => rfl) hStep
-          rw [hF]; exact SeLe4n.Model.storeObject_perCoreTlb_eq _ _ _ _ hS
+      · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.perCoreTlb (fun _ _ => rfl) hStep
+        rw [hF]; exact SeLe4n.Model.storeObject_perCoreTlb_eq _ _ _ _ hS
 
 /-- WS-SM SM7.F: `vspaceMapPageWithFlush` frames the per-core TLB views —
 the flush composition adds only a scalar `tlb` write, leaving every core's
@@ -922,10 +917,8 @@ theorem vspaceMapPage_perCoreICache_eq (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAdd
     · cases hStep
     · split at hStep
       · cases hStep
-      · split at hStep
-        · cases hStep
-        · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.perCoreICache (fun _ _ => rfl) hStep
-          rw [hF]; exact SeLe4n.Model.storeObject_perCoreICache_eq _ _ _ _ hS
+      · obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.perCoreICache (fun _ _ => rfl) hStep
+        rw [hF]; exact SeLe4n.Model.storeObject_perCoreICache_eq _ _ _ _ hS
 
 /-- WS-SM SM7.D: `vspaceMapPageWithFlush` frames the per-core instruction
 caches. -/
@@ -1078,16 +1071,13 @@ theorem vspaceMapPage_tlb_eq
     rw [hRes] at hStep; simp at hStep
     split at hStep
     · simp at hStep
-    · split at hStep
-      · simp at hStep
-      · cases hMapF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hMapF] at hStep; simp at hStep
-        | some root' =>
-          rw [hMapF] at hStep; simp at hStep
-          have hMap := mapPage_of_mapPageFresh hMapF
-          obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlb (fun _ _ => rfl) hStep
-          rw [hF]; unfold storeObject at hS; cases hS
-          rfl
+    · cases hMapF : root.mapPageFresh (leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMapF] at hStep; simp at hStep
+      | some root' =>
+        rw [hMapF] at hStep; simp at hStep
+        obtain ⟨st1, hS, hF⟩ := storeThenWriteEntry_field SystemState.tlb (fun _ _ => rfl) hStep
+        rw [hF]; unfold storeObject at hS; cases hS
+        rfl
 
 /-- AJ4-B: `vspaceUnmapPage` does not modify the TLB. -/
 theorem vspaceUnmapPage_tlb_eq
@@ -1145,10 +1135,7 @@ theorem vspaceMapPage_entry_consistent_frame
     rw [hRes] at hStep; simp at hStep
     split at hStep
     · simp at hStep
-    · rename_i hWx
-      split at hStep
-      case isTrue hUnaligned => simp at hStep
-      cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
+    · cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
       | none => rw [hMapPageF] at hStep; simp at hStep
       | some root' =>
         rw [hMapPageF] at hStep; simp at hStep
@@ -1375,9 +1362,7 @@ theorem vspaceMapPage_resolveAsidRoot_isSome
     rw [hRes] at hStep; simp at hStep
     split at hStep
     · simp at hStep
-    · split at hStep
-      case isTrue hUnaligned => simp at hStep
-      cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
+    · cases hMapPageF : root₀.mapPageFresh (leafDescriptorAt st rootId₀ vaddr) vaddr paddr perms with
       | none => rw [hMapPageF] at hStep; simp at hStep
       | some root' =>
         rw [hMapPageF] at hStep; simp at hStep

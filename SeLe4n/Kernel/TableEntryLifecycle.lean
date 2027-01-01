@@ -354,9 +354,9 @@ root with the epoch beside the translation, then writes the page's leaf entry
 with the translation's descriptor and the epoch (the one entry the leaf clause
 reads at that address), then the frame. -/
 theorem tagFrameMapping_tableFactsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
+    {frameId : SeLe4n.ObjId} {st st' : SystemState} {e : UInt64}
     (hObjInv : st.objects.invExt) (hMapped : asidRootMaps st asid vaddr)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) :
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) :
     tableFactsKept st st' ∧ st'.objects.invExt := by
   obtain ⟨f, rootId, root, st1, stW, hRes, hObj, -, -, -, h1, hW, h2, -, hIW, hFW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hObjInv h
@@ -391,10 +391,10 @@ theorem tagFrameMapping_tableFactsKept {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAdd
 /-- **The epoch tag keeps the table entries agreeing with the table links and
 the translations** where the root its ASID resolves to maps the address. -/
 theorem tagFrameMapping_preserves_tableEntriesAgree {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
+    {frameId : SeLe4n.ObjId} {st st' : SystemState} {e : UInt64}
     (hObjInv : st.objects.invExt) (hMapped : asidRootMaps st asid vaddr)
     (hRefs : tableRefsRecorded st) (hA : tableEntriesAgree st)
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) : tableEntriesAgree st' :=
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) : tableEntriesAgree st' :=
   ((tagFrameMapping_tableFactsKept hObjInv hMapped h).1 hRefs hA).2
 
 /-- **The live frame map keeps every table recorded and the agreement**: the

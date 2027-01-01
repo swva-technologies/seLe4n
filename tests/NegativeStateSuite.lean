@@ -1389,12 +1389,12 @@ def runWSH11Checks : IO Unit := do
     |>.withMappableRoot vspaceOid asid
     |>.withLifecycleObjectType vspaceOid .vspaceRoot).buildChecked
 
-  -- H-02: W^X violation must be rejected
+  -- A writable and executable mapping is admitted, as seL4 admits it: keeping
+  -- a page from being writable and executable at once is user space's policy.
   let wxPerms : PagePermissions := { write := true, execute := true }
-  expectErr "W^X violation rejected"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st)
-    .policyDenied
-  IO.println "negative check passed [WS-H11 W^X violation correctly rejected]"
+  match (SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush asid (fixtureUserVAddr 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) st with
+  | .ok _ => IO.println "positive check passed [WS-H11 writable and executable mapping admitted, as seL4]"
+  | .error e => throw <| IO.userError s!"writable and executable mapping refused: {repr e}"
 
   -- A-05: Address bounds violation must be rejected (vspaceMapPageChecked)
   let hugeAddr : SeLe4n.PAddr := (SeLe4n.PAddr.ofNat (2^48 + 1))
@@ -2474,18 +2474,14 @@ private def runWSKGLifecycleVSpaceChecks : IO Unit := do
     (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodePageMapArgs twoRegDecode)
     .invalidMessageInfo
 
-  -- K-G-NEG-12: vspaceMapPageChecked with W^X violation (perms = write+execute)
+  -- K-G-NEG-12 (a writable and executable map refused) went with the user-page
+  -- W^X check: seL4 admits that map, as the positive check above shows.
   let vspaceAsid : SeLe4n.ASID := ⟨5⟩
   let vspaceState : SystemState :=
     (BootstrapBuilder.empty
       |>.withObject ⟨400⟩ (.vspaceRoot { asid := vspaceAsid })
       |>.withLifecycleObjectType ⟨400⟩ .vspaceRoot
       |>.buildChecked)
-  let wxPerms := PagePermissions.ofNat 6  -- bits 1+2 = write+execute
-  expectErr "K-G-NEG-12 vspaceMap W^X violation"
-    ((SeLe4n.Kernel.Architecture.vspaceMapPageChecked vspaceAsid (SeLe4n.VAddr.ofNat 4096) (SeLe4n.PAddr.ofNat 8192) wxPerms) vspaceState)
-    .policyDenied
-
   -- K-G-NEG-13: vspaceUnmapPage with no existing mapping → translationFault
   expectErr "K-G-NEG-13 vspaceUnmap no mapping"
     ((SeLe4n.Kernel.Architecture.vspaceUnmapPage vspaceAsid (SeLe4n.VAddr.ofNat 4096)) vspaceState)

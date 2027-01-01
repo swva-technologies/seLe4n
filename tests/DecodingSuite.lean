@@ -447,10 +447,10 @@ private def vspaceMapMaskedByFrameRights : IO Unit := do
     (match perms 3 0 true false with
      | some p => p.read && !p.write && p.execute
      | none => false)
-  expect "SAD-010b writable-executable through a read-write cap is still refused (W^X)"
-    (match vspaceMapArgsOfWords ⟨0x1000, 3, 0⟩ true true ⟨1⟩ (SeLe4n.CPtr.ofNat 2) with
-     | .error .policyDenied => true
-     | _ => false)
+  expect "SAD-010b writable-executable through a read-write cap is admitted, as seL4"
+    (match perms 3 0 true true with
+     | some p => p.read && p.write && p.execute
+     | none => false)
 
 /-- SAD-011: pagePermissionsOfWords — the words are total; read/write come from
 the rights word and execute/cacheable from the attributes word. -/

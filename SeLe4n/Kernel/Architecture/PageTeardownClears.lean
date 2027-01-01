@@ -52,7 +52,7 @@ theorem teardownWellFormed_of_tables_eq {st st' : SystemState}
   refine ⟨hO ▸ h1, ?_⟩
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-    Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+    Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
   rw [hO, SystemState.asidLookup_of_objects_eq hA hO]
   exact h3
@@ -71,13 +71,12 @@ theorem teardownWellFormed_of_roots_sub {st st' : SystemState} (hInv : st'.objec
   refine ⟨hInv, ?_⟩
   unfold Architecture.vspaceInvariantBundle Architecture.vspaceAsidRootsUnique
     Architecture.vspaceRootNonOverlap Architecture.asidBindingsConsistent
-    Architecture.wxExclusiveInvariant Architecture.boundedAddressTranslation
+    Architecture.boundedAddressTranslation
     Architecture.vspaceCrossAsidIsolation Architecture.canonicalAddressInvariant at h3 ⊢
-  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c4, c5, -, c7⟩ := h3
+  obtain ⟨-, c2, ⟨c3a, -, c3d⟩, c5, -, c7⟩ := h3
   refine ⟨Architecture.vspaceAsidRootsUnique_holds _,
     fun o r h => c2 o r ((hR _ _).1 h), ⟨fun a o hT => ?_, SystemState.asidLookup_invalid _,
       fun o r h hv => c3d o r ((hR _ _).1 h) hv⟩,
-    fun o r v p q h => c4 o r v p q ((hR _ _).1 h),
     fun o r v p q h => c5 o r v p q ((hR _ _).1 h),
     Architecture.vspaceCrossAsidIsolation_holds _,
     fun o r v p q h => c7 o r v p q ((hR _ _).1 h)⟩

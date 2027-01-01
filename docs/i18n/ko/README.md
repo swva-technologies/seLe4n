@@ -130,7 +130,7 @@ seLe4n은 Lean 4로 처음부터 만든 마이크로커널입니다. 모든 커�
 - **슬롯으로 연결된 capability 파생 트리** — 각 슬롯은 부모, 첫 자식, 형제 링크(seL4의
   매핑 데이터베이스)를 가지며 트리와의 일치가 증명되어 있습니다. 삭제, 취소(seL4의
   `cteRevoke` 루프), 슬롯 이전은 링크를 따라갑니다
-- **VSpace** — 프레임별 W^X를 강제하는 ARMv8 페이지 테이블과, RAM의 비캐시 별칭을
+- **VSpace** — ARMv8 페이지 테이블과, RAM의 비캐시 별칭을
   거부하는 메모리 타입 검사
 
 ### 보안과 검증
@@ -313,7 +313,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -349,7 +349,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **정보 흐름** | 구성된 시스템의 파티션 사이의 비추이적 비간섭 | 설정 가능한 N 도메인 정책, `enforcementBoundaryExtended_count`로 고정된 강제 경계, 단계별 비간섭 정리, 승인된 모든 기밀 해제에 대한 capability 제어 감사 기록 |
 | **유계 지연** | 형식적 WCRT 상한 없음 | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, 활성 모듈에서 증명 |
 | **객체 저장소** | 물리 주소에 있는, 그 untyped의 메모리 안의 객체 | 객체 ID로 색인되는 배열: 조회나 쓰기가 셀 하나. CNode는 seL4와 같이 평면 슬롯 배열. 스레드, 엔드포인트, 알림, 응답, 스케줄링 컨텍스트, CNode는 untyped의 범위 안에 만들어지며, 나머지 종류는 WS-UC에서 이어집니다 |
-| **메모리 매핑** | 커널이 W^X를 강제하지 않음 | 프레임별 W^X를 불변식으로 강제. 메모리 타입 검사가 RAM의 비캐시 별칭을 거부 |
+| **메모리 매핑** | 커널이 W^X를 강제하지 않음 | 메모리 타입 검사가 RAM의 비캐시 별칭을 거부 |
 | **증명** | Isabelle/HOL, 정제를 통해 C 코드 대상 | Lean 4, 실행 가능한 전이와 같은 곳. sorry/axiom 0(개수는 위 표) |
 | **플랫폼** | C 수준 HAL | 타입이 있는 경계 계약을 가진 `PlatformBinding` 타입클래스, 그리고 명령이 Lean으로 옮겨 가는 Rust 하드웨어 계층(`AArch64Primitives`) |
 

@@ -48,34 +48,20 @@ the current VSpaceRoot exclusion invariant).  Instead, it provides the
 compose when the H3 boot pipeline is wired to real silicon.  See
 `docs/REGISTERED_DEBT.md`'s workstream registry for WS-AN's closure.
 
-## Safety note on `insertIdentity`
+## The kernel's own mappings are write-or-execute exclusive
 
 The `insertIdentity` helper used to build the boot root writes the
-translation view directly rather than routing through
-`VSpaceRoot.mapPage` (which enforces `perms.wxCompliant`).  This bypass
-is **safe by construction** because the three permission constants
-(`permsTextRX`, `permsDataRW`, `permsMmioRW`) are each statically
-verified `wxCompliant` by the three per-constant `decide` theorems
-below; a future developer who adds a non-compliant permission constant
-would see `rpi5BootVSpaceRoot_translationsSafe` fail at module build
-time.
+translation view directly.  The three permission constants (`permsTextRX`,
+`permsDataRW`, `permsMmioRW`) are each statically verified `wxCompliant` by
+the per-constant `decide` theorems below; a future developer who adds a
+non-compliant constant would see `rpi5BootVSpaceRoot_translationsSafe` fail
+at module build time.  The HAL's own map states the same for the kernel's
+image (`BLOCK_NORMAL` is PXN, the text read-only).
 
-## Four-layer W^X defense composition
-
-AK3-B and AK5-C enumerate the four-layer W^X defense:
-
-1. **API-layer** — `vspaceMapArgsOfWords` rejects W+X perms at the ABI, read
-   off seL4's rights and attributes words (`.policyDenied`).
-2. **VSpace backend** — `vspaceMapPage` returns `.error .policyDenied` on
-   non-compliant permissions.
-3. **Page-table encoder** — `pageTableDescriptorToPerms` rejects W+X descriptor
-   encodings.
-4. **Hardware SCTLR_EL1.WXN bit** — enforced by the HAL at MMU init.
-
-This module proves that the **boot-time VSpaceRoot itself** — populated
-before the kernel's own W^X gates run — does not introduce any W+X mappings.
-The composition with the four API-time layers above guarantees that NO code
-path, boot or runtime, can establish a writable+executable mapping on RPi5.
+A user page is another matter: it is mapped with the rights its mapping asks
+for, a writable and executable set included, as seL4's `Page_Map` maps it.
+Keeping a user page from being writable and executable at once is user
+space's policy.
 -/
 
 namespace SeLe4n.Platform.RPi5.VSpaceBoot

@@ -50,10 +50,9 @@ the runtime copy is the page's leaf entry, which the tag writes beside it. -/
     VSpaceRoot :=
   r.withEpochs (·.insert vaddr epoch)
 
-/-- WS-ZA ZA5.4: the frame a mapping's epoch tag leaves: its counter advanced.
-WS-SX SX43 (D72): and its sticky mode set from the mapping's rights. -/
-@[inline] def frameWithNextEpoch (perms : PagePermissions) (f : FrameObject) : FrameObject :=
-  { f with mapEpoch := f.mapEpoch + 1, writeMode := f.writeMode || perms.write, executeMode := f.executeMode || perms.execute }
+/-- WS-ZA ZA5.4: the frame a mapping's epoch tag leaves: its counter advanced. -/
+@[inline] def frameWithNextEpoch (f : FrameObject) : FrameObject :=
+  { f with mapEpoch := f.mapEpoch + 1 }
 
 /-- WS-ZA ZA5.4: the frame's map epoch, read as a word. -/
 @[inline] def frameMapEpochOf (st : SystemState) (frameId : SeLe4n.ObjId) : UInt64 :=
@@ -109,7 +108,7 @@ def vspaceMapPerformAt (ec : Concurrency.CoreId) (asid : SeLe4n.ASID)
   let d := Architecture.leafDescriptorAt st3 rootId vaddr
   let st4 := st3.storeVSpaceRootWith rootId (rootWithEpoch vaddr epoch)
   let st4 := Architecture.writeLeafEntryState rootId vaddr d epoch st4
-  let st5 := st4.storeFrameWith frameId (frameWithNextEpoch perms)
+  let st5 := st4.storeFrameWith frameId frameWithNextEpoch
   recordFrameMappingAt st5 cnode slot { asid := asid, vaddr := vaddr, epoch := epoch }
 
 /-- WS-ZA ZA5.4: **the frame map's checks**, read from the state before any
@@ -133,7 +132,6 @@ for `args.asid`. -/
   args.vaddr.isCanonical &&
   decide (frame.base.toNat < 2 ^ st.machine.physicalAddressWidth) &&
   frame.base.toNat % Architecture.pageBytes == 0 &&
-  args.perms.wxCompliant &&
   Architecture.pageMappingAligned args.vaddr frame.base &&
   (match st.getVSpaceRoot? rootId with
    | some root =>
@@ -159,7 +157,6 @@ physical address width by a shift and for page alignment on its word, so no
   args.vaddr.isCanonical &&
   wordBelowPow2 frame.base.word st.machine.physicalAddressWidth &&
   frame.base.word % 4096 == 0 &&
-  args.perms.wxCompliant &&
   Architecture.pageMappingAligned args.vaddr frame.base &&
   (match st.getVSpaceRoot? rootId with
    | some root =>
@@ -179,15 +176,15 @@ physical address width by a shift and for page alignment on its word, so no
 -- An admitted map is its writes
 -- ============================================================================
 
-/-- A fresh, aligned, W^X-compliant mapping is `rootWithMapping`. -/
+/-- A fresh, aligned mapping is `rootWithMapping`. -/
 theorem mapPage_eq_rootWithMapping {root : VSpaceRoot} {vaddr : SeLe4n.VAddr}
-    {paddr : SeLe4n.PAddr} {perms : PagePermissions} (hWx : perms.wxCompliant = true)
+    {paddr : SeLe4n.PAddr} {perms : PagePermissions}
     (hAl : Architecture.pageMappingAligned vaddr paddr = true) :
     root.mapPage vaddr paddr perms = some (rootWithMapping vaddr paddr perms root) := by
   unfold Architecture.pageMappingAligned at hAl
   simp only [Bool.and_eq_true, beq_iff_eq, Architecture.pageBytes] at hAl
   unfold VSpaceRoot.mapPage
-  simp [hWx, hAl.1, hAl.2, rootWithMapping]
+  simp [hAl.1, hAl.2, rootWithMapping]
 
 /-- **The address-space step of an admitted map is `vspaceMapStepAt`**: a fresh
 map posts no shootdown, and its root store is the in-slot write. -/
@@ -198,7 +195,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
     (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hAs : root.asid = asid)
     (hVa : asid ≠ SeLe4n.ASID.invalid)
     (hH : st.asidHolds asid rootId = true) (hF : Architecture.leafDescriptorAt st rootId vaddr = 0)
-    (hWx : perms.wxCompliant = true) (hAl : Architecture.pageMappingAligned vaddr paddr = true)
+    (hAl : Architecture.pageMappingAligned vaddr paddr = true)
     (hCanon : vaddr.isCanonical = true)
     (hBound : paddr.toNat < 2 ^ st.machine.physicalAddressWidth)
     (hPg : paddr.toNat % Architecture.pageBytes = 0) :
@@ -213,7 +210,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
     simp [Architecture.leafTranslationAt?, hF]
   have hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms =
       some (rootWithMapping vaddr paddr perms root) := by
-    rw [hF]; simp [VSpaceRoot.mapPageFresh, mapPage_eq_rootWithMapping (root := root) hWx hAl]
+    rw [hF]; simp [VSpaceRoot.mapPageFresh, mapPage_eq_rootWithMapping (root := root) hAl]
   let f := rootWithMapping vaddr paddr perms
   have hf : (f root).asid = root.asid := rfl
   let st1 := st.storeVSpaceRootWith rootId f
@@ -241,7 +238,7 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt
     hPg, bne_self_eq_false]
   unfold Architecture.vspaceMapPageWithFlush Architecture.vspaceMapPage
   rw [hRes]
-  simp only [hWx, hAl, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hMap,
+  simp only [hAl, Bool.not_true, Bool.false_eq_true, ↓reduceIte, hMap,
     Architecture.storeThenWriteLeaf]
   rw [Architecture.storeThenWriteEntry_of_store hStore]
   rfl
@@ -251,7 +248,7 @@ beside the translation in the root, the page's leaf entry written with its
 descriptor `d` and the epoch (WS-SX SX53.3 part 3.5.4), the counter advanced in
 the frame. -/
 theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
-    (rootId frameId : SeLe4n.ObjId) {perms : PagePermissions} (st : SystemState) (root : VSpaceRoot) (fr : FrameObject)
+    (rootId frameId : SeLe4n.ObjId) (st : SystemState) (root : VSpaceRoot) (fr : FrameObject)
     {d : UInt64}
     (hR : st.objects[rootId]? = some (.vspaceRoot root)) (hAs : root.asid = asid)
     (hVa : asid ≠ SeLe4n.ASID.invalid)
@@ -259,11 +256,11 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     (hNe : rootId ≠ frameId)
     (hRoom : mapEpochRoomFor fr.mapEpoch = true)
     (hD : Architecture.leafDescriptorAt st rootId vaddr = d) :
-    tagFrameMapping asid vaddr frameId perms st =
+    tagFrameMapping asid vaddr frameId st =
       .ok (fr.mapEpoch + 1, (Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex vaddr)
         d (fr.mapEpoch + 1)
         (st.storeVSpaceRootWith rootId (rootWithEpoch vaddr (fr.mapEpoch + 1)))).storeFrameWith
-        frameId (frameWithNextEpoch perms)) := by
+        frameId frameWithNextEpoch) := by
   have hIn : st.objects.findsKey rootId = true :=
     ObjectStore.findsKey_of_getElem? hR
   have hRes := resolveAsidRoot_of_holds hVa hH hR hAs
@@ -282,7 +279,7 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
     rw [Architecture.writeSlotEntryState_get?_of_not_table (by decide)
       (fun t h => by rw [hFr4] at h; cases h)]
     exact hFr4
-  have hS2 := SystemState.storeObject_frame_eq_storeFrameWith hFrW (frameWithNextEpoch perms)
+  have hS2 := SystemState.storeObject_frame_eq_storeFrameWith hFrW frameWithNextEpoch
   unfold tagFrameMapping
   simp only [Architecture.storeThenWriteLeaf]
   rw [hG, hRes]
@@ -291,8 +288,8 @@ theorem tagFrameMapping_eq_inSlot (asid : SeLe4n.ASID) (vaddr : SeLe4n.VAddr)
       = .vspaceRoot (rootWithEpoch vaddr (fr.mapEpoch + 1) root) from rfl, hD,
     Architecture.storeThenWriteEntry_of_store hS1]
   dsimp only
-  rw [show (KernelObject.frame { fr with mapEpoch := fr.mapEpoch + 1, writeMode := fr.writeMode || perms.write, executeMode := fr.executeMode || perms.execute })
-      = .frame (frameWithNextEpoch perms fr) from rfl, hS2]
+  rw [show (KernelObject.frame { fr with mapEpoch := fr.mapEpoch + 1 })
+      = .frame (frameWithNextEpoch fr) from rfl, hS2]
 
 /-- **The record of an admitted map is its in-slot write.** -/
 theorem cspaceRecordFrameMapping_eq_recordAt (st : SystemState) (addr : CSpaceAddr)
@@ -374,7 +371,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
     (SystemState.getVSpaceRoot?_eq_some_iff st rootId root).1 hGR
   simp only [hFA, hV, hGR, Bool.true_and, Bool.and_eq_true, Bool.not_eq_true',
     beq_iff_eq, decide_eq_true_eq] at hA
-  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hWin, hLive⟩, -⟩, hCanon⟩, hBound⟩, hPg⟩, hWx⟩, hAl⟩,
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨hWin, hLive⟩, -⟩, hCanon⟩, hBound⟩, hPg⟩, hAl⟩,
     ⟨hAs, hVa⟩⟩, hFresh⟩, hH⟩, hRoom⟩ := hA
   have hNe : rootId ≠ frameObjId := by
     intro h; rw [h, hFr] at hR; cases hR
@@ -382,7 +379,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
     ObjectStore.findsKey_of_getElem? hR
   -- the address-space step
   have hStep := vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt ec args.asid args.vaddr
-    frame.base args.perms rootId root st hR hAs hVa hH hFresh hWx hAl hCanon hBound hPg
+    frame.base args.perms rootId root st hR hAs hVa hH hFresh hAl hCanon hBound hPg
   let f := rootWithMapping args.vaddr frame.base args.perms
   let st3 := vspaceMapStepAt ec args.asid args.vaddr frame.base args.perms rootId st
   obtain ⟨hO3, hA3⟩ := vspaceMapStepAt_objects ec args.asid args.vaddr frame.base args.perms rootId st
@@ -418,7 +415,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
     refine SystemState.asidHolds_of_asidLookup ?_
     rw [SystemState.asidLookup_congr (SystemState.asidPoolView_congr hA3' hP3)]
     exact SystemState.asidLookup_of_asidHolds hH
-  have hTag := tagFrameMapping_eq_inSlot args.asid args.vaddr rootId frameObjId (perms := args.perms) st3 (f root) frame
+  have hTag := tagFrameMapping_eq_inSlot args.asid args.vaddr rootId frameObjId st3 (f root) frame
     hR3 hAs hVa hH3 hFr3 hNe hRoom (d := Architecture.leafDescriptorAt st3 rootId args.vaddr) rfl
   have hEpoch : frameMapEpochOf st3 frameObjId = frame.mapEpoch := by
     unfold frameMapEpochOf; simp only [SystemState.getFrame?, hFr3]
@@ -426,7 +423,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
   let st4r := st3.storeVSpaceRootWith rootId (rootWithEpoch args.vaddr (frame.mapEpoch + 1))
   let st4 := Architecture.writeSlotEntryState rootId 4 (Architecture.leafEntryIndex args.vaddr)
     (Architecture.leafDescriptorAt st3 rootId args.vaddr) (frame.mapEpoch + 1) st4r
-  let st5 := st4.storeFrameWith frameObjId (frameWithNextEpoch args.perms)
+  let st5 := st4.storeFrameWith frameObjId frameWithNextEpoch
   have hO4r : st4r.objects = st3.objects.insert rootId
       (.vspaceRoot (rootWithEpoch args.vaddr (frame.mapEpoch + 1) (f root))) :=
     SystemState.storeVSpaceRootWith_objects hR3 _
@@ -442,7 +439,7 @@ theorem vspaceMapFromFrameCap_of_admitted (tid : SeLe4n.ThreadId) (ec : Concurre
     rw [hKeep4 _ (fun t h => by rw [hFr4r] at h; cases h)]; exact hFr4r
   have hK4 : st4.objects.findsKey frameObjId = true :=
     ObjectStore.findsKey_of_getElem? hFr4
-  have hO5 : st5.objects = st4.objects.insert frameObjId (.frame (frameWithNextEpoch args.perms frame)) :=
+  have hO5 : st5.objects = st4.objects.insert frameObjId (.frame (frameWithNextEpoch frame)) :=
     SystemState.storeFrameWith_objects hFr4 _
   obtain ⟨cn, hCn, hLk⟩ : ∃ cn, st.objects[frameSlot.cnode]? = some (.cnode cn) ∧
       cn.lookup frameSlot.slot = some frameCap := by
@@ -509,7 +506,6 @@ theorem vspaceMapFromFrameCap_of_epochExhausted (tid : SeLe4n.ThreadId) (ec : Co
     (hCanon : args.vaddr.isCanonical = true)
     (hBound : frame.base.toNat < 2 ^ st.machine.physicalAddressWidth)
     (hPg : frame.base.toNat % Architecture.pageBytes = 0)
-    (hWx : args.perms.wxCompliant = true)
     (hAl : Architecture.pageMappingAligned args.vaddr frame.base = true)
     (hRA : Architecture.resolveAsidRoot st args.asid = some (rid, root))
     (hFresh : Architecture.leafDescriptorAt st rid args.vaddr = 0)
@@ -528,7 +524,7 @@ theorem vspaceMapFromFrameCap_of_epochExhausted (tid : SeLe4n.ThreadId) (ec : Co
   have hKR : st.objects.findsKey rid = true :=
     ObjectStore.findsKey_of_getElem? hR
   have hStep := vspaceMapPageCheckedWithShootdownFromStatePerCore_eq_stepAt ec args.asid args.vaddr
-    frame.base args.perms rid root st hR hAs hVa hH hFresh hWx hAl hCanon hBound hPg
+    frame.base args.perms rid root st hR hAs hVa hH hFresh hAl hCanon hBound hPg
   let f := rootWithMapping args.vaddr frame.base args.perms
   let st3 := vspaceMapStepAt ec args.asid args.vaddr frame.base args.perms rid st
   obtain ⟨hO3, hA3⟩ := vspaceMapStepAt_objects ec args.asid args.vaddr frame.base args.perms rid st
@@ -564,7 +560,7 @@ theorem vspaceMapFromFrameCap_of_epochExhausted (tid : SeLe4n.ThreadId) (ec : Co
     rw [SystemState.asidLookup_congr (SystemState.asidPoolView_congr hA3' hP3)]
     exact SystemState.asidLookup_of_asidHolds hH
   have hRes3 := resolveAsidRoot_of_holds (root := f root) hVa hH3 hR3 hAs
-  have hTag : tagFrameMapping args.asid args.vaddr frameObjId args.perms st3 =
+  have hTag : tagFrameMapping args.asid args.vaddr frameObjId st3 =
       .error .resourceExhausted := by
     unfold tagFrameMapping
     simp only [Architecture.storeThenWriteLeaf]

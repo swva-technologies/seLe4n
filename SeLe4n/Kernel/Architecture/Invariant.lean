@@ -433,8 +433,8 @@ private theorem advanceTimerState_preserves_vspaceInvariantBundle
     (ticks : UInt64) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (advanceTimerState ticks st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hWx, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
 
 /-- WS-E3/H-07: Register writes preserve VSpace invariant bundle.
 Register-only state changes do not affect the object store or ASID table. -/
@@ -442,8 +442,8 @@ private theorem writeRegisterState_preserves_vspaceInvariantBundle
     (reg : SeLe4n.RegName) (value : UInt64) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (writeRegisterState reg value st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hWx, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨by exact hUniq, by exact hNonOverlap, by exact hConsist, by exact hBound, by exact hCrossAsid, by exact hCanonical⟩
 
 -- ============================================================================
 -- X1-F/G: Context-switch atomic operation preserves proofLayerInvariantBundle
@@ -456,8 +456,8 @@ private theorem contextSwitchState_preserves_vspaceInvariantBundle
     (newTid : SeLe4n.ThreadId) (newRegs : SeLe4n.RegisterFile) (st : SystemState)
     (hInv : vspaceInvariantBundle st) :
     vspaceInvariantBundle (contextSwitchState newTid newRegs st) := by
-  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
-  exact ⟨hUniq, hNonOverlap, hConsist, hWx, hBound, hCrossAsid, hCanonical⟩
+  rcases hInv with ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
+  exact ⟨hUniq, hNonOverlap, hConsist, hBound, hCrossAsid, hCanonical⟩
 
 /-- X1-G: Context-switch preserves `contextMatchesCurrent` when the loaded
     registers match the new thread's saved context.

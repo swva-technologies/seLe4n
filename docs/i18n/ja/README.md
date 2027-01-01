@@ -141,7 +141,7 @@ seL4 のユーザーから見える ABI そのものを保ちながら、Lean �
   へのリンク（seL4 のマッピングデータベース）を持ち、木との一致が証明されていま
   す。削除、取り消し（seL4 の `cteRevoke` ループ）、スロットの転送はリンクをたど
   ります
-- **VSpace** — フレームごとに W^X を強制する ARMv8 ページテーブルと、RAM の非キ
+- **VSpace** — ARMv8 ページテーブルと、RAM の非キ
   ャッシュエイリアスを拒否するメモリタイプ検査
 
 ### セキュリティと検証
@@ -331,7 +331,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -368,7 +368,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **情報フロー** | 設定されたシステムのパーティション間の非推移的な非干渉 | 設定可能な N ドメインポリシー、`enforcementBoundaryExtended_count` で固定される強制境界、ステップごとの非干渉定理、承認された各機密解除に対するケイパビリティ制御の監査記録 |
 | **有界な遅延** | 形式的な WCRT 上界はない | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`。活性モジュール上で証明 |
 | **オブジェクトストア** | 物理アドレス上、その untyped のメモリ内のオブジェクト | オブジェクト ID で添字付けされた配列。参照も書き込みも 1 セル。CNode は seL4 と同じく平坦なスロット配列。スレッド、エンドポイント、通知、応答、スケジューリングコンテキスト、CNode は untyped の範囲内に構築され、残りの種類は WS-UC で続きます |
-| **メモリマッピング** | カーネルは W^X を強制しない | フレームごとの W^X を不変条件として強制。メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |
+| **メモリマッピング** | カーネルは W^X を強制しない | メモリタイプ検査が RAM の非キャッシュエイリアスを拒否 |
 | **証明** | Isabelle/HOL、C に対する詳細化 | Lean 4、実行可能な遷移と同じ場所。sorry/axiom ゼロ（件数は上の表） |
 | **プラットフォーム** | C レベルの HAL | 型付き境界契約を持つ `PlatformBinding` 型クラス。命令が Lean へ移行中の Rust のハードウェア層（`AArch64Primitives`） |
 

@@ -382,8 +382,8 @@ theorem writeSlotEntry_runQueueStage {rootId : SeLe4n.ObjId} {level index : Nat}
       (fun _ h => KernelObject.noConfusion h) (fun _ h => KernelObject.noConfusion h)) h
 
 theorem tagFrameMapping_runQueueStage {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr}
-    {frameId : SeLe4n.ObjId} {perms : PagePermissions} {st st' : SystemState} {e : UInt64}
-    (h : tagFrameMapping asid vaddr frameId perms st = .ok (e, st')) : RunQueueStage st st' := by
+    {frameId : SeLe4n.ObjId} {st st' : SystemState} {e : UInt64}
+    (h : tagFrameMapping asid vaddr frameId st = .ok (e, st')) : RunQueueStage st st' := by
   refine RunQueueStage.of_invExt fun hInv => ?_
   obtain ⟨f, rootId, root, st1, stW, -, hRootPre, -, -, -, h1, hW, h2, -, -, hFrameW⟩ :=
     tagFrameMapping_ok_objects asid vaddr frameId hInv h

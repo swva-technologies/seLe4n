@@ -157,64 +157,30 @@ noncomputable def ARMv8VSpace.hwLookupAddr (vs : ARMv8VSpace) (va : VAddr) : Opt
 -- AG6-C-iii: mapPage with table creation
 -- ============================================================================
 
-/-- AK3-B (A-H01 / HIGH): Convert abstract `PagePermissions` to hardware
-    `PageAttributes`, failing closed on W+X combinations.
-
-    W+X (writable + executable) is always rejected at encode time — this is
-    the innermost (L3) layer of the four-layer W^X defense-in-depth pipeline:
-
-      L0 `vspaceMapPage` wrapper      — rejects W+X before resolution
-      L1 `ARMv8VSpace.mapPage`        — rejects W+X before descriptor write
-      L2 `VSpaceRoot.mapPage`         — rejects W+X before HashMap insert
-      L3 `fromPagePermissions`        — rejects W+X at hardware encode
-      L4 SCTLR.WXN = 1 (AK5-C)        — hardware-level enforcement
-
-    Returning `Option PageAttributes` forces callers to handle the W+X
-    rejection explicitly. -/
-noncomputable def fromPagePermissions (perms : PagePermissions) : Option PageAttributes :=
-  -- AK3-B.1: Fail closed on W+X (defense-in-depth layer 3)
-  if perms.write && perms.execute then
-    none
-  else
-    some
-      { attrIndex  := userPageAttrIndex perms.cacheable
-        ap         := if perms.write then
-                        if perms.user then .rwAll else .rwEL1
-                      else
-                        if perms.user then .roAll else .roEL1
-        sh         := .innerShareable
-        af         := true
-        pxn        := !perms.execute || perms.user
-        uxn        := !perms.execute || !perms.user
-        contiguous := false
-        dirty      := perms.write
-      }
-
-/-- AK3-B.1: Successful `fromPagePermissions` excludes W+X. -/
-theorem fromPagePermissions_wx_excludes_W_and_X
-    (perms : PagePermissions) (hw : PageAttributes)
-    (h : fromPagePermissions perms = some hw) :
-    ¬ (perms.write = true ∧ perms.execute = true) := by
-  unfold fromPagePermissions at h
-  split at h
-  · simp at h
-  · rename_i hNot
-    intro ⟨hw', hx⟩
-    apply hNot
-    simp [hw', hx]
+/-- Convert abstract `PagePermissions` to hardware `PageAttributes`.  Total:
+    a writable and executable set is encoded as asked, as seL4's
+    `makeUserPagePTE` encodes it; keeping a page from being writable and
+    executable at once is user space's policy. -/
+noncomputable def fromPagePermissions (perms : PagePermissions) : PageAttributes :=
+  { attrIndex  := userPageAttrIndex perms.cacheable
+    ap         := if perms.write then
+                    if perms.user then .rwAll else .rwEL1
+                  else
+                    if perms.user then .roAll else .roEL1
+    sh         := .innerShareable
+    af         := true
+    pxn        := !perms.execute || perms.user
+    uxn        := !perms.execute || !perms.user
+    contiguous := false
+    dirty      := perms.write
+  }
 
 /-- **The staged backend's memory type is the live one's**: a page the backend
 encodes carries `userPageAttrIndex`'s MAIR index, the index the live
 descriptor (`userPageAttributes`) carries, so a non-cacheable page is
 Device-nGnRnE in both. -/
-theorem fromPagePermissions_attrIndex
-    (perms : PagePermissions) (hw : PageAttributes)
-    (h : fromPagePermissions perms = some hw) :
-    hw.attrIndex = userPageAttrIndex perms.cacheable := by
-  unfold fromPagePermissions at h
-  split at h
-  · simp at h
-  · cases h; rfl
+theorem fromPagePermissions_attrIndex (perms : PagePermissions) :
+    (fromPagePermissions perms).attrIndex = userPageAttrIndex perms.cacheable := rfl
 
 /-- Ensure a table entry exists at the given level, creating one if needed. -/
 private noncomputable def ensureTable (mem : Memory) (alloc : BumpAllocator) (tableBase : PAddr)
@@ -232,43 +198,30 @@ private noncomputable def ensureTable (mem : Memory) (alloc : BumpAllocator) (ta
       some (mem'', alloc', newPage)
   | _ => none
 
-/-- AK3-B (A-H01 / HIGH): Map a virtual address to a physical address
-    with given permissions. W^X-compliant permissions required.
-
-    Four-layer W^X defense:
-    - L1 (this function) rejects W+X at VSpaceBackend entry
-    - L2 delegates to `vs.shadow.mapPage` which ALSO rejects W+X
-    - L3 calls `fromPagePermissions` which returns `none` on W+X
-    - All three layers must reject independently (defense-in-depth)
-
-    Updates both the hardware page table and the shadow HashMap. -/
+/-- Map a virtual address to a physical address with given permissions, any
+    set included, as seL4 maps it.  Updates both the hardware page table and
+    the shadow map. -/
 noncomputable def ARMv8VSpace.mapPage (vs : ARMv8VSpace) (va : VAddr) (pa : PAddr)
     (perms : PagePermissions) : Option ARMv8VSpace :=
-  -- AK3-B.3: L1 W^X gate — reject before any state mutation
-  if !perms.wxCompliant then none
-  else
-    -- Shadow conflict check (also prevents hardware overwrite)
-    match vs.shadow.mapPage va pa perms with
+  -- Shadow conflict check (also prevents hardware overwrite)
+  match vs.shadow.mapPage va pa perms with
+  | none => none
+  | some shadow' =>
+    match ensureTable vs.pageTableMemory vs.allocator vs.ttbr (l0Index va) .l0 with
     | none => none
-    | some shadow' =>
-      match ensureTable vs.pageTableMemory vs.allocator vs.ttbr (l0Index va) .l0 with
+    | some (mem1, alloc1, l1base) =>
+      match ensureTable mem1 alloc1 l1base (l1Index va) .l1 with
       | none => none
-      | some (mem1, alloc1, l1base) =>
-        match ensureTable mem1 alloc1 l1base (l1Index va) .l1 with
+      | some (mem2, alloc2, l2base) =>
+        match ensureTable mem2 alloc2 l2base (l2Index va) .l2 with
         | none => none
-        | some (mem2, alloc2, l2base) =>
-          match ensureTable mem2 alloc2 l2base (l2Index va) .l2 with
-          | none => none
-          | some (mem3, alloc3, l3base) =>
-            -- AK3-B.1: L3 gate — fromPagePermissions returns Option
-            match fromPagePermissions perms with
-            | none => none
-            | some attrs =>
-              let mem4 := writeDescriptor mem3 l3base (l3Index va) (.page pa attrs)
-              some { vs with
-                pageTableMemory := mem4
-                allocator := alloc3
-                shadow := shadow' }
+        | some (mem3, alloc3, l3base) =>
+          let mem4 := writeDescriptor mem3 l3base (l3Index va)
+            (.page pa (fromPagePermissions perms))
+          some { vs with
+            pageTableMemory := mem4
+            allocator := alloc3
+            shadow := shadow' }
 
 -- ============================================================================
 -- AG6-C-iv: unmapPage
@@ -312,26 +265,20 @@ noncomputable def ARMv8VSpace.unmapPage (vs : ARMv8VSpace) (va : VAddr)
 -- AG6-C-v: VSpaceBackend proof obligations
 -- ============================================================================
 
-/-- mapPage preserves the ASID. AK3-B: adds wxCompliant guard case. -/
+/-- mapPage preserves the ASID. -/
 theorem ARMv8VSpace.mapPage_preserves_asid
     (vs vs' : ARMv8VSpace) (va : VAddr) (pa : PAddr) (perms : PagePermissions)
     (hMap : vs.mapPage va pa perms = some vs') : vs'.asid = vs.asid := by
   simp only [mapPage] at hMap
   split at hMap
-  · -- AK3-B.3: !perms.wxCompliant case
-    exact absurd hMap (by simp)
+  · exact absurd hMap (by simp)
   · split at hMap
     · exact absurd hMap (by simp)
     · split at hMap
       · exact absurd hMap (by simp)
       · split at hMap
         · exact absurd hMap (by simp)
-        · split at hMap
-          · exact absurd hMap (by simp)
-          · split at hMap
-            · -- AK3-B.1: fromPagePermissions = none case
-              exact absurd hMap (by simp)
-            · have := Option.some.inj hMap; subst this; rfl
+        · have := Option.some.inj hMap; subst this; rfl
 
 /-- unmapPage preserves the ASID (AI2-B: updated for Except return). -/
 theorem ARMv8VSpace.unmapPage_preserves_asid
@@ -348,30 +295,23 @@ theorem ARMv8VSpace.unmapPage_preserves_asid
       · simp at hUnmap
     · simp at hUnmap
 
-/-- mapPage updates the shadow via VSpaceRoot.mapPage. AK3-B: accounts for
-    wxCompliant and fromPagePermissions guards. -/
+/-- mapPage updates the shadow via VSpaceRoot.mapPage. -/
 theorem ARMv8VSpace.mapPage_shadow_eq
     (vs vs' : ARMv8VSpace) (va : VAddr) (pa : PAddr) (perms : PagePermissions)
     (hMap : vs.mapPage va pa perms = some vs') :
     ∃ shadow', vs.shadow.mapPage va pa perms = some shadow' ∧ vs'.shadow = shadow' := by
   simp only [mapPage] at hMap
   split at hMap
-  · -- AK3-B.3: !perms.wxCompliant
-    exact absurd hMap (by simp)
-  · split at hMap
+  · exact absurd hMap (by simp)
+  · rename_i shadow' hShadow
+    split at hMap
     · exact absurd hMap (by simp)
-    · rename_i shadow' hShadow
-      split at hMap
+    · split at hMap
       · exact absurd hMap (by simp)
       · split at hMap
         · exact absurd hMap (by simp)
-        · split at hMap
-          · exact absurd hMap (by simp)
-          · split at hMap
-            · -- AK3-B.1: fromPagePermissions = none
-              exact absurd hMap (by simp)
-            · have := Option.some.inj hMap; subst this
-              exact ⟨shadow', hShadow, rfl⟩
+        · have := Option.some.inj hMap; subst this
+          exact ⟨shadow', hShadow, rfl⟩
 
 /-- unmapPage updates the shadow via VSpaceRoot.unmapPage (AI2-B: Except). -/
 theorem ARMv8VSpace.unmapPage_shadow_eq

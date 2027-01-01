@@ -71,10 +71,9 @@ def rootServerBufferPerms : PagePermissions :=
   { read := true, write := true, execute := false, user := true, cacheable := true }
 
 /-- The buffer frame: the reservation's first page, mapped once under epoch 1,
-    the counter's value (`tagFrameMapping` hands out the next epoch, 2).  WS-SX SX43 (D72): that mapping is writable, so the frame's
-    mode is write, as the map would have left it. -/
+    the counter's value (`tagFrameMapping` hands out the next epoch, 2). -/
 def rootServerFrame (r : RootServerReservation) : FrameObject :=
-  { base := r.pageAddr 0, mapEpoch := 1, writeMode := true }
+  { base := r.pageAddr 0, mapEpoch := 1 }
 
 /-- The level-`l` table: the reservation's page `l`, installed in address space
     `vsId` at the slot the walk to the buffer address takes.  WS-SX SX53.3 part
@@ -1618,7 +1617,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
         · rename_i h5; subst h5; rw [hC] at hf; cases hf
         split
         · rename_i h6; subst h6; rw [hT] at hf; cases hf
-        · exact hf), rfl, FrameObject.modeLe_refl _⟩)
+        · exact hf), rfl⟩)
   refine ⟨?_, ?_, rootServerObjects_tableRefsRecorded hT hC hV hI hO hMaps.2.2.1,
     rootServerObjects_clearTablesInvalid hT hC hV hI hO hMaps.2.2.2⟩
   · intro rid root v p perms ep hR hA hM hE
@@ -1654,7 +1653,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       refine ⟨⟨t.cspaceRoot, r.cnodeSlot 0⟩, rootServerFrameCap r vs.asid, r.objId 0,
         rootServerFrame r, ?_,
         (by rw [rootServerFrameCap, show ((frameCapability (r.objId 0)).setMapped vs.asid r.bufferVAddr 1).target =
-          (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]), ?_, rfl, ?_,
+          (frameCapability (r.objId 0)).target from rfl, frameCapability, Capability.of_target]), ?_, rfl,
         by rw [rootServerVSpace_asid]; rfl⟩
       · have hne : ∀ i, i ≠ 0 → i < 2 ^ 64 → r.cnodeSlot 0 ≠ r.cnodeSlot i := fun i hi hw e => hi (by
           have := congrArg SeLe4n.Slot.word e
@@ -1671,7 +1670,6 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
           ite_eq_right (hne 3 (by decide) (by decide)),
           ite_eq_right (hne 2 (by decide) (by decide)), ite_eq_right (hne 1 (by decide) (by decide)), ite_eq_left rfl]
       · rw [hO]; exact rootServerObjects_frame _
-      · exact ⟨fun _ => ⟨rfl, rfl⟩, fun h => by cases h⟩
     split at hR
     · rename_i h5; cases hR
     split at hR
@@ -1681,7 +1679,7 @@ theorem installRootServer_liveMappingsRecorded {config : PlatformConfig} {ist : 
       have hF : leafWordsFall ist.state (installRootServer config ist).state rid :=
         leafWordsFall_of_words fun i => .inl
           (rootServerObjects_entryWords_other hT hC hV hI hO hMaps.2.2.1 n4 (by decide) i)
-      exact hKept _ _ _ _ _ (hMaps.1 rid root v p perms ep hR hA (leafTranslationAt?_of_fall hF hM) (leafEntryLive_of_fall hF hE))
+      exact hKept _ _ _ _ (hMaps.1 rid root v p perms ep hR hA (leafTranslationAt?_of_fall hF hM) (leafEntryLive_of_fall hF hE))
   · intro tid t' s cap hT' hc
     rcases rootServerObjects_cases r t cn vs (fun k => ist.state.objects[k]?) tid with
       e | ⟨i, hi, e⟩ | e | e | e

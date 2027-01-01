@@ -182,7 +182,7 @@ and the answer-first equality (SX31), the caller's
 answer in the reply step (SX32), a refused reply letting the receive run with the pop checked first (SX33), the refused receive's report and the wrappers carrying their callee's state (SX34), the capability install checked first with the generated C's bound (SX35), ReplyRecv's receive capability resolved after the reply with the passive server current until the scheduling point (SX36, D63), the donation push's linked-frame refusal proven unreachable by freshness (SX37, D65, D67), the after-reply route allocation-free with its QEMU scenarios and the passive server's (SX38, D66), the gate on state
 held across a write (SX39, D68), specifications never compiling (SX40, D69), the composed path's
 remaining QEMU scenarios (SX41), page-table teardown with its stale frame records proven dead (SX42, D71),
-per-frame W^X, sticky (SX43, D72),
+per-frame W^X, sticky (SX43, D72; removed at `v@@VERSION@@`, as seL4),
 per-invocation rights as `Option AccessRight` (SX44), a call answered by
 nothing resuming at its `SVC` (SX45, D73), the dead and duplicate theorems
 deleted behind a liveness gate (SX46), the Tier 3 Lean snippets read by the
@@ -1198,9 +1198,10 @@ below); before that nothing past the extent is Normal and cache maintenance
 there fails closed.  (2) **W^X at EL1**: the text `[_start, __text_end)`
 is read-only and executable, the read-only data read-only and never executable,
 and every writable page never executable.  The retired single Normal descriptor
-was writable and PXN-clear while `SCTLR_EL1.WXN` is set — which makes a writable
+was writable and PXN-clear while `SCTLR_EL1.WXN` was set — which makes a writable
 page execute-never — so the first fetch after `enable_mmu` would have faulted,
-invisible only because no image had run.  A new mapping picks one of
+invisible only because no image had run.  (Since `v@@VERSION@@` WXN is clear, as
+seL4 leaves it; the descriptors alone keep the kernel W^X.)  A new mapping picks one of
 `BLOCK_KERNEL_TEXT` / `BLOCK_KERNEL_RODATA` / `BLOCK_NORMAL` by what it maps;
 `no_page_is_writable_and_executable_and_the_text_executes` walks every page.
 (3) **The section boundaries are `link.ld`'s, assigned inside the sections they
@@ -1804,8 +1805,8 @@ reachable state held a frame and `.vspaceMap` succeeded on none** — the
 fail-closed cost, registered and closed by slice 2's live untyped carve (the
 next paragraph).  (4) **`decodeVSpaceMapArgsChecked`
 is retired** with the operand it bounded; the PA-width bound on the frame's
-`base` is `vspaceMapPageCheckedWithFlushFromState`'s, and W^X is refused at the
-decode (`PagePermissions.ofNat?`).  (5) **The retired reading lives in the
+`base` is `vspaceMapPageCheckedWithFlushFromState`'s (W^X was refused at the
+decode, `PagePermissions.ofNat?`, until `v@@VERSION@@` removed it, as seL4).  (5) **The retired reading lives in the
 witness**: `tests/VSpaceCapabilityBindingSuite.lean` §5c drives a raw-address
 MR2 beside the live arm, and a frame held without address-space authority is
 still refused.

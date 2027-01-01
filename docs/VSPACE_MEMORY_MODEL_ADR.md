@@ -43,7 +43,7 @@ proof-friendly and explicitly extensible.
 | WS-G3 | Added `asidTable : Std.HashMap ASID ObjId` for O(1) ASID resolution; `asidTableConsistent` invariant; `vspaceInvariantBundle` extended to 3 conjuncts. |
 | WS-H11 | Enriched mappings to `HashMap VAddr (PAddr × PagePermissions)` with W^X enforcement; `vspaceInvariantBundle` extended to 5 conjuncts (+ `wxExclusiveInvariant` + `boundedAddressTranslation`); `VSpaceBackend` enriched with permissions; `MachineConfig.wellFormed` enforces `endAddr ≤ 2^physicalAddressWidth`; abstract TLB model (`TlbState`, `adapterFlushTlb`, `tlbConsistent`). |
 | WS-Q2 | Migrated `mappings` (and the other kernel stores) to the verified Robin Hood table: `mappings : RHTable VAddr (PAddr × PagePermissions)` (`Model/Object/Structures.lean`); the ASID table joined as `asidTable : RHTable` (`Model/State.lean`). |
-| Later (through WS-SM) | `vspaceInvariantBundle` grew to 7 conjuncts (+ `vspaceCrossAsidIsolation`, `canonicalAddressInvariant`, `VSpaceInvariant.lean`); the ARMv8 4-level walk (AG6) and the SM7 shootdown protocol sit above this model. |
+| Later (through WS-SM) | `vspaceInvariantBundle` grew to 7 conjuncts (+ `vspaceCrossAsidIsolation`, `canonicalAddressInvariant`, `VSpaceInvariant.lean`), and is six since `v@@VERSION@@` removed `wxExclusiveInvariant` with the rest of user-page W^X, as seL4; the ARMv8 4-level walk (AG6) and the SM7 shootdown protocol sit above this model. |
 
 ## Consequences
 
@@ -52,7 +52,7 @@ proof-friendly and explicitly extensible.
 - Removes VSpace placeholder status from the executable model.
 - Enables deterministic map→lookup→unmap trace evidence.
 - Provides a stable proof and API surface for WS-B5/WS-B6/WS-B7 follow-on work.
-- (WS-H11) Per-page permissions with W^X enforcement at insertion time.
+- (WS-H11) Per-page permissions (W^X enforcement at insertion time until `v@@VERSION@@`; user pages are now mapped as seL4 maps them).
 - (WS-H11) Abstract TLB model enables reasoning about cache maintenance sequences.
 
 ### Deferred (first two since delivered)

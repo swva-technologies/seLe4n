@@ -152,7 +152,7 @@ folgenden Punkte verweisen darauf.
   seine Verweise auf Eltern, erstes Kind und Geschwister (die Mapping-Datenbank
   von seL4), bewiesen übereinstimmend mit dem Baum; Löschen, Widerruf (die
   `cteRevoke`-Schleife von seL4) und Slot-Transfer laufen über die Verweise
-- **VSpace** — ARMv8-Seitentabellen mit W^X pro Frame und
+- **VSpace** — ARMv8-Seitentabellen mit
   Speichertyp-Prüfungen, die einen ungecachten Alias von RAM ablehnen
 
 ### Sicherheit und Verifikation
@@ -355,7 +355,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -392,7 +392,7 @@ Datei steht in der Codebase-Karte.
 | **Informationsfluss** | Intransitive Nichtinterferenz zwischen den Partitionen eines konfigurierten Systems | Konfigurierbare Richtlinie mit N Domänen, eine durch `enforcementBoundaryExtended_count` festgelegte Durchsetzungsgrenze, ein Nichtinterferenz-Theorem pro Schritt und ein capability-gesteuerter Audit-Pfad für jede genehmigte Deklassifizierung |
 | **Beschränkte Latenz** | Keine formale WCRT-Schranke | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, bewiesen über die Liveness-Module |
 | **Objektspeicher** | Objekte an physischen Adressen, im Speicher ihres Untyped | Ein nach Objekt-ID indiziertes Array: Lesen oder Schreiben ist eine Zelle; CNodes sind flache Slot-Arrays wie in seL4; Threads, Endpoints, Notifications, Replies, Scheduling-Kontexte und CNodes werden im Bereich ihres Untyped gebaut, die übrigen Arten folgen in WS-UC |
-| **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | W^X pro Frame als Invariante erzwungen; Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |
+| **Speicher-Mapping** | W^X vom Kernel nicht erzwungen | Speichertyp-Prüfungen lehnen einen ungecachten Alias von RAM ab |
 | **Beweise** | Isabelle/HOL, über den C-Code per Verfeinerung | Lean 4, neben den ausführbaren Übergängen; null sorry/axiom (Anzahl in der Tabelle oben) |
 | **Plattform** | HAL auf C-Ebene | Typklasse `PlatformBinding` mit typisierten Grenzverträgen; eine Hardwareschicht in Rust, deren Befehle nach Lean wandern (`AArch64Primitives`) |
 

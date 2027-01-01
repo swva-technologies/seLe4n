@@ -75,8 +75,8 @@ run_check_with_timeout "TRACE" lake exe decoding_suite
 run_check_with_timeout "TRACE" lake exe badge_overflow_suite
 # AK3-C.5 + AK3-L: InterruptDispatch regression suite.
 run_check_with_timeout "TRACE" lake exe interrupt_dispatch_suite
-# AK3-B: W^X four-layer defense regression suite.
-run_check_with_timeout "TRACE" lake exe wx_defense_suite
+# User page rights: each set admitted and encoded as asked, as seL4.
+run_check_with_timeout "TRACE" lake exe user_page_rights_suite
 # AK3-E + AK3-J: decode validation regression suite.
 run_check_with_timeout "TRACE" lake exe decode_validation_suite
 # AK4-G (R-ABI-C01): End-to-end ABI round-trip suite —

@@ -662,20 +662,18 @@ theorem vspaceMapPage_preserves_projection
     simp only [hResolve] at hStep
     split at hStep
     · cases hStep
-    · split at hStep
-      · cases hStep
-      · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
-        | none => rw [hMap] at hStep; cases hStep
-        | some root' =>
-          rw [hMap] at hStep
-          simp only at hStep
-          have hHigh := hRootHigh rootId root hResolve
-          exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
-            hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
-            (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
-              (Architecture.mapPage_of_mapPageFresh hMap)).1
-            (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
-              (Architecture.mapPage_of_mapPageFresh hMap)).2 hHigh hLabels hStep
+    · cases hMap : root.mapPageFresh (Architecture.leafDescriptorAt st rootId vaddr) vaddr paddr perms with
+      | none => rw [hMap] at hStep; cases hStep
+      | some root' =>
+        rw [hMap] at hStep
+        simp only at hStep
+        have hHigh := hRootHigh rootId root hResolve
+        exact storeThenWriteEntry_root_preserves_projection (pre := Architecture.recordPhysicalWrites st _)
+          hObjInv (Architecture.resolveAsidRoot_some_implies_obj st asid rootId root hResolve).2.1
+          (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
+            (Architecture.mapPage_of_mapPageFresh hMap)).1
+          (VSpaceRoot.mapPage_top_eq root root' vaddr paddr perms
+            (Architecture.mapPage_of_mapPageFresh hMap)).2 hHigh hLabels hStep
 
 /-- WS-H9: vspaceMapPage preserves low-equivalence. -/
 theorem vspaceMapPage_preserves_lowEquivalent

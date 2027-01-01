@@ -194,8 +194,8 @@ theorem vspaceMapPageCheckedWithShootdownFromStatePerCore {ec : Concurrency.Core
                 (by omega)
 
 theorem tagFrameMapping_pending {asid : SeLe4n.ASID} {vaddr : SeLe4n.VAddr} {fid : SeLe4n.ObjId}
-    {perms : PagePermissions} {st st' : SystemState} {ep : UInt64}
-    (h : Kernel.tagFrameMapping asid vaddr fid perms st = .ok (ep, st')) :
+    {st st' : SystemState} {ep : UInt64}
+    (h : Kernel.tagFrameMapping asid vaddr fid st = .ok (ep, st')) :
     st'.pendingPhysicalWrites = st.pendingPhysicalWrites := by
   unfold Kernel.tagFrameMapping at h
   repeat' split at h

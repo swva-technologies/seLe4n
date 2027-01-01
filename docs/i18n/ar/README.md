@@ -120,7 +120,7 @@ seLe4n نواة مصغّرة (microkernel) مبنية من الصفر بلغة L
 - **شجرة اشتقاق القدرات المربوطة عبر الخانات** — تحفظ كل خانة روابط الأب والابن
   الأول والأخ (قاعدة بيانات التعيين في seL4)، مع برهان توافقها مع الشجرة؛ وتسير
   عمليات الحذف والإبطال (حلقة `cteRevoke` في seL4) ونقل الخانات على هذه الروابط
-- **VSpace** — جداول صفحات ARMv8 مع فرض W^X لكل إطار، وفحوص لنوع الذاكرة ترفض
+- **VSpace** — جداول صفحات ARMv8 مع فحوص لنوع الذاكرة ترفض
   الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM
 
 ### الأمان والتحقق
@@ -301,7 +301,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -337,7 +337,7 @@ rust/                            sele4n-types, sele4n-abi, sele4n-sys, sele4n-ha
 | **تدفق المعلومات** | عدم تداخل لا متعدٍّ بين أقسام نظام مُهيّأ | سياسة قابلة للضبط بعدد N من النطاقات، وحدّ إنفاذ يثبّته `enforcementBoundaryExtended_count`، ومبرهنة عدم تداخل لكل خطوة، وسجل تدقيق محكوم بالقدرات لكل رفع سرية مأذون |
 | **زمن استجابة محدود** | لا حدّ WCRT رسمي | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`، مُبرهَن على وحدات الحيوية |
 | **مخزن الكائنات** | كائنات في عناوين فيزيائية، داخل ذاكرة untyped الخاصة بها | مصفوفة مفهرسة بمعرّف الكائن: البحث أو الكتابة خانة واحدة؛ وعُقد CNode مصفوفات خانات مسطّحة كما في seL4؛ وتُبنى الخيوط ونقاط النهاية والإشعارات والردود وسياقات الجدولة وعُقد CNode داخل نطاق untyped الخاص بها، وتلحق بها بقية الأنواع في WS-UC |
-| **تعيين الذاكرة** | لا تفرض النواة W^X | فرض W^X لكل إطار لامتغيّرًا؛ وفحوص نوع الذاكرة ترفض الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM |
+| **تعيين الذاكرة** | لا تفرض النواة W^X | فحوص نوع الذاكرة ترفض الاسم المستعار غير المخزَّن مؤقتًا لذاكرة RAM |
 | **البراهين** | Isabelle/HOL، على شيفرة C عبر التنقيح | Lean 4، بجوار الانتقالات القابلة للتنفيذ؛ صفر sorry/axiom (العدد في الجدول أعلاه) |
 | **المنصة** | HAL على مستوى C | صنف الأنواع `PlatformBinding` بعقود حدود مُنمَّطة؛ وطبقة عتاد بلغة Rust تنتقل تعليماتها إلى Lean (`AArch64Primitives`) |
 

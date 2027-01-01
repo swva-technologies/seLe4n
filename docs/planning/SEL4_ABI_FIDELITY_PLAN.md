@@ -1632,7 +1632,11 @@ A different answer changes only the rows that cite it.
   is refused until the retype: seLe4n hardening beyond seL4's ABI, kept under
   the owner's standing rule. The exact per-frame count and the scan of every
   root were set aside: both need a footprint with no static bound. SX43
-  implements it.
+  implements it. **Withdrawn at `v@@VERSION@@`** (owner's choice
+  2027-01-01, "remove it, exactly as seL4"): the mode read one frame's
+  history across labels, so a read-only holder's executable map decided a
+  writer's refusal. The mode, Page_Map's writable-and-executable refusal and
+  `wxExclusiveInvariant` are gone; user space keeps its pages W^X.
 - **D73. SX45 split; a self-suspend resumes past its `SVC`.** *The owner's
   rulings (2026-11-30) on SX45's measurement, under D32.* SX45 as first
   written held four pieces, measured before writing at about 9–16 sessions
@@ -1952,7 +1956,7 @@ SX53.2 and has no PR of its own.
 | SX40 | `v0.37.70` | Specifications never compile |
 | SX41 | `v0.37.71` | The composed path's remaining QEMU scenarios |
 | SX42 | `v0.37.72` | Page-table teardown |
-| SX43 | `v0.37.73` | Per-frame W^X as an invariant |
+| SX43 | `v0.37.73` | Per-frame W^X as an invariant (removed at `v@@VERSION@@`, as seL4) |
 | SX44 | `v0.37.74` | Per-invocation rights as `Option AccessRight` |
 | SX45 | `v0.37.75` | A call answered by nothing resumes at its SVC |
 | SX46 | `v0.37.78` | Dead and duplicate theorems deleted, and a liveness gate |
@@ -2267,7 +2271,7 @@ SX81–SX84 consumes an open row of SX69–SX80.
 
 | Sub-task | Change | Proofs | Gates and fixtures |
 |---|---|---|---|
-| SX82.1 | The build packs a separately built ELF beside the kernel image (the Pi firmware loads it as a second file, QEMU with `-device loader`); the boot parses its program headers with a bounded parser, maps each loadable segment as frames with W^X per frame, gives the root task their capabilities (`userImageFrames`), sets the entry point and stack, and makes the thread runnable on the boot core. Kernel and program are linked separately | The parser total and bounded, every refused header named; segments inside the image and the user window, disjoint from the reservation and every untyped; W^X per frame kept | A malformed-image suite (overlapping, writable-and-executable, out-of-window and truncated segments refused); the boot map and image fixtures |
+| SX82.1 | The build packs a separately built ELF beside the kernel image (the Pi firmware loads it as a second file, QEMU with `-device loader`); the boot parses its program headers with a bounded parser, maps each loadable segment as frames by its ELF flags, refusing a writable-and-executable segment (boot policy: since `v@@VERSION@@` Page_Map refuses none), gives the root task their capabilities (`userImageFrames`), sets the entry point and stack, and makes the thread runnable on the boot core. Kernel and program are linked separately | The parser total and bounded, every refused header named; segments inside the image and the user window, disjoint from the reservation and every untyped; no segment writable and executable | A malformed-image suite (overlapping, writable-and-executable, out-of-window and truncated segments refused); the boot map and image fixtures |
 
 ### SX83 — seL4's debug print in debug builds
 

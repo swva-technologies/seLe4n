@@ -26,7 +26,7 @@ Hardware target: Raspberry Pi 5 (BCM2712, Cortex-A76, 48-bit VA, 40-bit PA —
 - `PageAttributes`: Hardware descriptor attribute fields
 - `PageTableDescriptor`: `invalid | block | table | page` — per ARM ARM D8.3
 - Encode/decode to/from `UInt64` with roundtrip proof
-- W^X enforcement theorem bridging to existing `PagePermissions.wxCompliant`
+- W^X bridge theorem: a W^X hardware descriptor reads as `PagePermissions.wxCompliant`
 - 4-level page table walk (structural, no fuel) with determinism proof
 
 ## References
@@ -224,7 +224,7 @@ noncomputable def uint64ToDescriptor (raw : UInt64) (level : PageTableLevel) : P
       .table addr
 
 -- ============================================================================
--- AG6-A-v: W^X enforcement
+-- AG6-A-v: W^X bridge (the kernel's own boot mappings)
 -- ============================================================================
 
 /-- An access permission is read-only (no write access). -/

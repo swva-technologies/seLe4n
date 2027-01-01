@@ -144,8 +144,9 @@ pointers into it.
   its parent, first-child and sibling links (seL4's mapping database), proven
   to agree with the tree; delete, revoke (seL4's `cteRevoke` loop) and slot
   transfer walk the links
-- **VSpace** — ARMv8 page tables with W^X enforced per frame and memory-type
-  checks that refuse an uncached alias of RAM
+- **VSpace** — ARMv8 page tables, rights and attributes masked as seL4 masks
+  them, and memory-type checks that refuse an uncached alias of RAM; the
+  kernel's own mappings are W^X
 
 ### Security and verification
 
@@ -363,7 +364,7 @@ SeLe4n/
 │   ├── Capability/              CSpace operations, derivation tree, authority proofs
 │   ├── IPC/                     Priority wait rings, donation, faults, cross-core IPC
 │   ├── Lifecycle/               Untyped retype, carve and reset, thread suspend/resume
-│   ├── Architecture/            VSpace (W^X), page tables, TLB/cache, decode, AArch64 primitives
+│   ├── Architecture/            VSpace, page tables, TLB/cache, decode, AArch64 primitives
 │   ├── InformationFlow/         N-domain policy, projection, enforcement, NI proofs
 │   ├── Concurrency/             Lock model, memory model, per-core runtime
 │   └── CrossSubsystem.lean      Cross-subsystem invariant composition
@@ -399,7 +400,7 @@ per-file inventory, see the codebase map.
 | **Information flow** | Intransitive non-interference between the partitions of a configured system | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, a non-interference theorem per step, and a capability-gated audit trail for every authorized declassification |
 | **Bounded latency** | No formal WCRT bound | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, proven over the liveness modules |
 | **Object store** | Objects at physical addresses, in their untyped's memory | An array indexed by object id: a lookup or a write is one cell; CNodes are flat slot arrays as in seL4; threads, endpoints, notifications, replies, scheduling contexts and CNodes are built in their untyped's range, and the other kinds follow in WS-UC |
-| **Memory mapping** | W^X not enforced by the kernel | W^X enforced per frame as an invariant; memory-type checks refuse an uncached alias of RAM |
+| **Memory mapping** | W^X of user pages left to user space | The same; memory-type checks refuse an uncached alias of RAM |
 | **Proofs** | Isabelle/HOL, over C via refinement | Lean 4, co-located with the executable transitions; zero sorry/axiom (count in the [Current state](#current-state) table) |
 | **Platform** | C-level HAL | `PlatformBinding` typeclass with typed boundary contracts; a Rust hardware layer, whose instructions are moving into Lean (`AArch64Primitives`) |
 

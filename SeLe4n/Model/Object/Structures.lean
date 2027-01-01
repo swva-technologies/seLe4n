@@ -17,9 +17,9 @@ namespace SeLe4n.Model
 
 /-- WS-H11/H-02: Per-page permission attributes modeled after ARM64 page table descriptors.
 
-Each mapping carries read/write/execute/user-access and cacheability flags. The
-kernel enforces W^X (write XOR execute) as an invariant — no mapping may have both
-`write` and `execute` set simultaneously. -/
+Each mapping carries read/write/execute/user-access and cacheability flags. A user
+mapping may be writable and executable at once, as seL4's may; the kernel's own
+boot mappings are write-or-execute exclusive (`wxCompliant`). -/
 structure PagePermissions where
   read : Bool := true
   write : Bool := false
@@ -56,7 +56,8 @@ Fields: `read := true`, all others `false` except `cacheable := true`. -/
 noncomputable def PagePermissions.readOnly : PagePermissions :=
   { read := true, write := false, execute := false, user := false, cacheable := true }
 
-/-- WS-H11/H-02: W^X policy — a page permission set must not have both write and execute. -/
+/-- WS-H11/H-02: W^X — a permission set that is not both writable and executable.
+The kernel's own boot mappings hold it; user mappings need not, as in seL4. -/
 def PagePermissions.wxCompliant (p : PagePermissions) : Bool :=
   !(p.write && p.execute)
 
@@ -66,8 +67,7 @@ theorem PagePermissions.readOnly_wxCompliant : PagePermissions.readOnly.wxCompli
 
 /-- WS-K-D: Decode a raw `Nat` permissions word to `PagePermissions` using
 a bitfield layout: bit 0=read, 1=write, 2=execute, 3=user, 4=cacheable.
-Every `Nat` maps to a valid `PagePermissions` — W^X enforcement happens
-downstream in `vspaceMapPage`.
+Every `Nat` maps to a valid `PagePermissions`; no combination is refused.
 
 **AK7-J (F-M08 / MEDIUM) — masked-to-5-bits semantics:** `ofNat` is total
 and silently masks any bits ≥ 5 (e.g., `ofNat (2^10)` produces
@@ -342,16 +342,15 @@ noncomputable def lookupAddr (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) : Option
 
 /-- **The root after a page is mapped**: the translation recorded in the
 proof-only view, which forgets any epoch the address held (the leaf entry's
-second word is written `0` until the tag gives it one).  `none` for a W+X
-permission set (AK3-B defense in depth) or an unaligned address (WS-BP BP7.2):
-both addresses page-aligned, the key a hardware walk reaches.  Whether the
-address is already mapped is the caller's question, asked of the leaf entry
-(`vspaceMapPage`), as seL4 asks `pte_ptr_get_present`.  Computes nothing past
-its two checks. -/
+second word is written `0` until the tag gives it one).  `none` for an
+unaligned address (WS-BP BP7.2): both addresses page-aligned, the key a hardware
+walk reaches.  Any permission set is admitted, a writable and executable one
+included, as seL4's `makeUserPagePTE` admits it.  Whether the address is already
+mapped is the caller's question, asked of the leaf entry (`vspaceMapPage`), as
+seL4 asks `pte_ptr_get_present`.  Computes nothing past its check. -/
 noncomputable def mapPage (root : VSpaceRoot) (vaddr : SeLe4n.VAddr) (paddr : SeLe4n.PAddr)
     (perms : PagePermissions := PagePermissions.readOnly) : Option VSpaceRoot :=
-  if !perms.wxCompliant then none
-  else if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
+  if paddr.toNat % SeLe4n.pageBytes != 0 || vaddr.toNat % SeLe4n.pageBytes != 0 then none
   else some ((root.withMappings (·.insert vaddr (paddr, perms))).withEpochs (·.erase vaddr))
 
 /-- **PR #845 review (P2)**: every physical address installed by `mapPage` is
@@ -363,11 +362,9 @@ theorem mapPage_pageAligned {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
   unfold mapPage at hMap
   split at hMap
   · exact absurd hMap (by simp)
-  · split at hMap
-    · exact absurd hMap (by simp)
-    · rename_i hAligned
-      simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hAligned
-      exact hAligned.1
+  · rename_i hAligned
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hAligned
+    exact hAligned.1
 
 /-- **WS-BP BP7.2**: every virtual address `mapPage` installs is page-aligned —
 the key a hardware walk reaches, so the model's mappings and the machine's
@@ -379,11 +376,9 @@ theorem mapPage_vaddrAligned {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
   unfold mapPage at hMap
   split at hMap
   · exact absurd hMap (by simp)
-  · split at hMap
-    · exact absurd hMap (by simp)
-    · rename_i hAligned
-      simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hAligned
-      exact hAligned.2
+  · rename_i hAligned
+    simp only [Bool.or_eq_true, bne_iff_ne, ne_eq, not_or, Decidable.not_not] at hAligned
+    exact hAligned.2
 
 /-- **A successful `mapPage` is the recorded translation**: what it builds. -/
 theorem mapPage_eq_some {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
@@ -393,9 +388,7 @@ theorem mapPage_eq_some {root root' : VSpaceRoot} {vaddr : SeLe4n.VAddr}
   unfold mapPage at hMap
   split at hMap
   · simp at hMap
-  · split at hMap
-    · simp at hMap
-    · exact (Option.some.inj hMap).symm
+  · exact (Option.some.inj hMap).symm
 
 /-- **The root after a page is unmapped**: the translation and its epoch
 erased from the proof-only views.  Whether the address was mapped is the
@@ -552,22 +545,12 @@ structure FrameObject where
       makes (`FrameMapping.epoch`, `VSpaceRoot.mappingEpochs`) and advances it,
       so no two mappings of one frame share an epoch while the frame exists. -/
   mapEpoch : UInt64 := 0
-  /-- **WS-SX SX43 (D72): the frame's sticky write-or-execute mode**, as two
-      flags: unset (neither), write (`writeMode`) or execute (`executeMode`).
-      The first mapping that grants write or execute sets its flag
-      (`withMappingMode`), Page_Map refuses a mapping granting the other right
-      (`modeConflicts`), so the two are never both set, and nothing clears
-      them while the frame exists: only a retype makes a frame, unset. -/
-  writeMode : Bool := false
-  /-- WS-SX SX43 (D72): the execute half of the frame's mode (`writeMode`). -/
-  executeMode : Bool := false
 
 /-- Equality of `FrameObject`s, decided field by field, for proofs only: no kernel
 code compares two whole, so none is compiled (the suites run generated
 copies). -/
 noncomputable instance instDecidableEqFrameObject : DecidableEq FrameObject := fun x y =>
-  decidable_of_iff (x.base = y.base ∧ x.isDevice = y.isDevice ∧ x.mapEpoch = y.mapEpoch ∧
-      x.writeMode = y.writeMode ∧ x.executeMode = y.executeMode) (by
+  decidable_of_iff (x.base = y.base ∧ x.isDevice = y.isDevice ∧ x.mapEpoch = y.mapEpoch) (by
     cases x; cases y; simp)
 
 namespace FrameObject
@@ -579,67 +562,6 @@ def wellFormed (f : FrameObject) : Prop :=
 
 noncomputable instance (f : FrameObject) : Decidable f.wellFormed :=
   inferInstanceAs (Decidable (_ = _))
-
-/-- **WS-SX SX43 (D72): the frame's mode refuses a mapping granting the right
-it excludes**: a frame mapped writable no executable mapping, a frame mapped
-executable no writable one, until it is retyped.  Per-frame W^X, seLe4n
-hardening beyond seL4's ABI. -/
-@[inline] def modeConflicts (f : FrameObject) (p : PagePermissions) : Bool :=
-  (f.writeMode && p.execute) || (f.executeMode && p.write)
-
-/-- **WS-SX SX43 (D72): the mode a mapping leaves**: the first mapping that
-grants write or execute sets that flag; a set flag stays. -/
-@[inline] def withMappingMode (p : PagePermissions) (f : FrameObject) : FrameObject :=
-  { f with writeMode := f.writeMode || p.write, executeMode := f.executeMode || p.execute }
-
-/-- **WS-SX SX43 (D72): the frame's mode admits a mapping's rights**: a
-writable mapping only while the mode is write alone, an executable one only
-while it is execute alone, and a mapping granting neither always. -/
-def modeAdmits (f : FrameObject) (p : PagePermissions) : Prop :=
-  (p.write = true → f.writeMode = true ∧ f.executeMode = false) ∧
-    (p.execute = true → f.executeMode = true ∧ f.writeMode = false)
-
-/-- **One frame's mode admits at least what another's admits.** -/
-def modeLe (f f' : FrameObject) : Prop := ∀ p, f.modeAdmits p → f'.modeAdmits p
-
-theorem modeLe_refl (f : FrameObject) : f.modeLe f := fun _ h => h
-
-/-- **A mapping its frame's mode does not refuse only widens what the mode
-admits.** -/
-theorem modeLe_withMappingMode {f : FrameObject} {p : PagePermissions}
-    (hC : f.modeConflicts p = false) (hWx : p.wxCompliant = true) :
-    f.modeLe (f.withMappingMode p) := by
-  intro q hq
-  unfold modeConflicts at hC
-  unfold PagePermissions.wxCompliant at hWx
-  obtain ⟨hqw, hqx⟩ := hq
-  unfold modeAdmits withMappingMode
-  dsimp only
-  cases hw : f.writeMode <;> cases hx : f.executeMode <;> cases hpw : p.write <;>
-    cases hpx : p.execute <;> cases hqw' : q.write <;> cases hqx' : q.execute <;>
-    simp_all
-
-/-- **The mode a mapping leaves admits it**, when the mode does not refuse it
-and it is W^X compliant. -/
-theorem modeAdmits_withMappingMode {f : FrameObject} {p : PagePermissions}
-    (hC : f.modeConflicts p = false) (hWx : p.wxCompliant = true) :
-    (f.withMappingMode p).modeAdmits p := by
-  unfold modeConflicts at hC
-  unfold PagePermissions.wxCompliant at hWx
-  unfold modeAdmits withMappingMode
-  dsimp only
-  cases hw : f.writeMode <;> cases hx : f.executeMode <;> cases hpw : p.write <;>
-    cases hpx : p.execute <;> simp_all
-
-/-- **No frame's mode admits a writable and an executable mapping.** -/
-theorem modeAdmits_not_execute_of_write {f : FrameObject} {p q : PagePermissions}
-    (hp : f.modeAdmits p) (hw : p.write = true) (hq : f.modeAdmits q) : q.execute = false := by
-  cases hx : q.execute
-  · rfl
-  · have h1 := (hp.1 hw).2
-    have h2 := (hq.2 hx).1
-    rw [h1] at h2
-    cases h2
 
 end FrameObject
 

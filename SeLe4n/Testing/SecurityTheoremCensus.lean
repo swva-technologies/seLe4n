@@ -536,9 +536,8 @@ def authorityTheorems : List Name := [
   ``SeLe4n.Kernel.untypedStage_authority_leaf,
   ``SeLe4n.Kernel.untypedStage_authority_noUntypedBelow]
 
-/-- Address-space isolation: ASID reuse flushes, distinct ASIDs never share a translation, flushes restore TLB consistency, and a mapping is W^X. -/
+/-- Address-space isolation: ASID reuse flushes, distinct ASIDs never share a translation, flushes restore TLB consistency, and the hardware descriptor of W^X permissions is W^X. -/
 def addressSpaceTheorems : List Name := [
-  ``SeLe4n.Kernel.Architecture.VSpaceRoot_mapPage_wxCompliant,
   ``SeLe4n.Kernel.Architecture.adapterFlushTlbByAsidHw_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.adapterFlushTlbByAsid_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.adapterFlushTlbHw_preserves_tlbConsistent,
@@ -549,11 +548,9 @@ def addressSpaceTheorems : List Name := [
   ``SeLe4n.Model.PagePermissions.readOnly_wxCompliant,
   ``SeLe4n.Kernel.Architecture.vspaceMapPageWithFlush_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.vspaceMapPage_then_flush_preserves_tlbConsistent,
-  ``SeLe4n.Kernel.Architecture.vspaceMapPage_wxCompliant_of_ok,
   ``SeLe4n.Kernel.Architecture.vspaceUnmapPageWithFlush_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.vspaceUnmapPage_fullFlush_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.vspaceUnmapPage_then_flush_preserves_tlbConsistent,
-  ``SeLe4n.Kernel.Architecture.wxInvariant_fourLayer_defense,
   ``SeLe4n.Kernel.Architecture.hwDescriptor_wxCompliant_bridge,
   ``SeLe4n.Kernel.Architecture.pageTableUnmap_preserves_tlbConsistent,
   ``SeLe4n.Kernel.Architecture.tlbConsistent_of_objects_eq,

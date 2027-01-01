@@ -700,7 +700,7 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     //
     // Reuses the boot core's `BOOT_L1_TABLE` (a read-only global
     // populated by the primary's `init_mmu`).  Applies the AK5-C
-    // SCTLR_EL1 bitmap including W^X (WXN).
+    // SCTLR_EL1 bitmap (WXN clear, as seL4 leaves it).
     //
     // WS-BP BP8.2: this core prints nothing before this call.  With
     // translation off the console cannot take its ticket lock
@@ -716,7 +716,7 @@ pub extern "C" fn rust_secondary_main(context_id: u64) -> ! {
     crate::kprintln!(
         "[smp] core ",
         core_id,
-        ": MMU enabled (WXN, SA, SA0, EIS, EOS)"
+        ": MMU enabled (SA, SA0, EIS, EOS)"
     );
     // The v0.36.2 audit: this PE's `CTR_EL0` admits the cache-maintenance
     // stride, or this PE parks and the boot core's Phase-7 wait counts it

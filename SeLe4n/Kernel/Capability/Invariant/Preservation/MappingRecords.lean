@@ -143,8 +143,7 @@ theorem FinaliseFrameAny.liveMappingsRecorded {st st' : SystemState} (h : Finali
       Architecture.leafWordsFall_of_objectsFall h.write.objectsFall rid⟩)
     (SystemState.mappingRecordsKept.of_fwd
       (fun r cap hc _ => ⟨r, cap, (h.slotCapAt r).trans hc, rfl, rfl⟩)
-      (fun _ f hf => ⟨f, h.write.keeps hf (not_finaliseWritableAny_frame f), rfl,
-        FrameObject.modeLe_refl _⟩))
+      (fun _ f hf => ⟨f, h.write.keeps hf (not_finaliseWritableAny_frame f), rfl⟩))
     h.threadSlotsDrawnFrom (.of_pools_eq h.asidPools h.asidPoolView)
     (fun hT => Architecture.tableRefsRecorded_of_objectsFall hT h.write.objectsFall
       (fun _ pt hp => ⟨pt, h.write.keeps hp (fun hw => finaliseWritableAny.not_pageTable hw rfl), rfl⟩))
@@ -237,7 +236,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
     hL.2.1.of_drawnFrom (cspaceDeleteSlotFinalising_threadSlotsDrawnFrom ec hW.1 h),
     hK addr st st' hW hL.2.2.1 hL.2.2.2 h⟩
   obtain ⟨r, hr, ha, hm, he, -, hBk⟩ := hS rid r' hR
-  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hq, hmap⟩ :=
+  obtain ⟨s, cap, fid, f, hc, ht, hf, hb, hmap⟩ :=
     hL.1 rid r v p perms e hr (hBk hB) (Architecture.leafTranslationAt?_of_fall he hM)
       (Architecture.leafEntryLive_of_fall he hE)
   by_cases hs : s = addr
@@ -252,7 +251,7 @@ theorem cspaceDeleteSlotFinalising_preserves_liveMappingsRecorded (ec : Concurre
     unfold mappedPageLive at hNot
     simp only [hRes, Architecture.leafMapsTo_of_translation hM, hE] at hNot
     simp at hNot
-  · refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, hq, ha ▸ hmap⟩
+  · refine ⟨s, cap, fid, f, ?_, ht, ?_, hb, ha ▸ hmap⟩
     · rw [hEq]
       rcases retireFinalisedObject_cases ec (slotRetireTarget st addr.cnode addr.slot)
           (st.slotFinalObject addr.cnode addr.slot) st2 with ⟨-, hR⟩ | ⟨-, hR⟩
@@ -351,11 +350,11 @@ theorem cspaceClearFrameMapping_preserves_liveMappingsRecorded {addr : CSpaceAdd
     · rw [hR] at hq; cases hq; cases hv
   have hB0 : st.asidLookup r.asid = some rid := by
     rw [storeObject_asidLookup hStore hInv (SystemState.asidPoolAt?_of_kind hO)] at hB; exact hB
-  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hq, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM0 hE0
+  obtain ⟨w, c, fid, f, hc, ht, hf, hb, hmap⟩ := hL.1 rid r v p perms e hR0 hB0 hM0 hE0
   by_cases hw : w = addr
   · subst hw; subst hb
     exact absurd hmap (hS c fid f rid r v perms e hc ht hf hR0 hB0 hM0 hE0)
-  · refine ⟨w, c, fid, f, ?_, ht, ?_, hb, hq, hmap⟩
+  · refine ⟨w, c, fid, f, ?_, ht, ?_, hb, hmap⟩
     · exact (SystemState.slotCapAt_storeObject_ne hInv hO hStore
         (fun s' hs => CNode.lookup_insert_ne cn addr.slot s' _ (Ne.symm hs)
           (CNode.slotsUnique_holds _)) w hw).trans hc
@@ -446,7 +445,7 @@ theorem vspaceUnmapFrameCap_preserves_liveMappingsRecorded (ec : Concurrency.Cor
     hSh.mappingRoots
     (SystemState.mappingRecordsKept.of_fwd
       (fun r cap hc _ => ⟨r, cap, (hV.slotCapAt r).trans hc, rfl, rfl⟩)
-      (fun _ f hf => ⟨f, hV.keeps_frame hf, rfl, FrameObject.modeLe_refl _⟩))
+      (fun _ f hf => ⟨f, hV.keeps_frame hf, rfl⟩))
     hV.threadSlotsDrawnFrom
     (.of_pools_eq hT1 hV1) (tableRefsRecorded_of_teardown
       (hEq ▸ unmapLivePagesState_objectsFall ec _ st hW) hV)
@@ -788,10 +787,10 @@ theorem exchangeSlots_preserves_liveMappingsRecorded {st : SystemState} {a b : S
     rw [hO] at hf; cases hf
     simp [KernelObject.holdsSlots] at hH
   have hK : SystemState.mappingRecordsKept st st2 := by
-    rintro asid v p q e ⟨r, cap, fid, f, hc, ht, hf, hbase, hq, hm⟩
+    rintro asid v p e ⟨r, cap, fid, f, hc, ht, hf, hbase, hm⟩
     have hra : r ≠ a := fun e => by subst e; exact hNe ha hNa hXa hHxa hc ht hf
     have hrb : r ≠ b := fun e => by subst e; exact hNe hb hNb hXb hHxb hc ht hf
-    refine ⟨r, cap, fid, f, ?_, ht, ?_, hbase, hq, hm⟩
+    refine ⟨r, cap, fid, f, ?_, ht, ?_, hbase, hm⟩
     · rw [F2.slotCapAt, ite_eq_right hrb, F1.slotCapAt, ite_eq_right hra]; exact hc
     · rcases w fid with e' | ⟨pre, post, hpre, -, hv, -⟩
       · exact e'.trans hf
