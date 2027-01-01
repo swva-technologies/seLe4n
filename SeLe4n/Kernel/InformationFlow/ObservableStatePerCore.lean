@@ -1109,16 +1109,16 @@ theorem onCore_tlbShootdown (ctx : LabelingContext) (L : SecurityLabel)
   onCore_perCore_independence ctx L rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rfl rfl rfl rfl rfl rfl
 
 /-- SM8.C.8 / SM9.A / WS-ZA ZA5.10: the mounted declassification audit trail —
-its ring, and with it the trail and the epoch — is invisible on every core.
+its ring, and with it the trail and the epoch — is invisible on every core to
+an observer not cleared for every label (`auditTrailObservable`).
 
 The read-set half of `declassificationAudit_write_preserves_projection`,
-lifted to the per-core observer.  The trail is outside `ObservableState`, so
-an audited downgrade moves no per-core view, *and* it is readable through a
-capability-gated, clearance-filtered syscall, which is why SM9.A.4a states the
-reader's flow argument over `auditObservationalEquivalence` rather than over
-`lowEquivalent`.  The epoch is a count of entries the reader may *not* see, so
-being outside the read set is also what makes a drain — the only writer that
-moves it — invisible to every per-core observer.
+lifted to the per-core observer.  The trail is shown whole or not at all, so an
+audited downgrade moves no such observer's view.  The epoch counts entries the
+observer may *not* see, so hiding the ring is also what makes a drain — the only
+writer that moves it — invisible to that observer.  An observer cleared for
+every label sees the ring; what its own read and drain answer is
+`auditRead_answersAlike` and `auditDrain_answersAlike`.
 
 WS-ZA ZA5.10: the ring is one field, so one write covers what the list trail
 and the epoch field each stated: any ring, any epoch, any slots. -/
@@ -1131,12 +1131,12 @@ theorem onCore_declassificationAudit (ctx : LabelingContext) (L : SecurityLabel)
     (projectAuditTrail_eq_of_hidden _ _ h)
 
 /-- SM9.B.8: the mounted declassification **refusal ledger** is invisible on
-every core.
+every core to an observer not cleared for every label.
 
 The read-set half of `declassificationRefusals_write_preserves_projection`.
-Both halves are needed and neither implies the other: being outside the
-projection says the seam's refusal write moves no observer's view, and being
-outside the per-core read set says the same on a core other than the one the
+Both halves are needed and neither implies the other: the projection's says the
+seam's refusal write does not move the observer's view, and the per-core one
+says the same on a core other than the one the
 refused syscall executed on — which is the statement the cross-core
 non-interference inventory consumes for a syscall that can be refused on any
 core. -/

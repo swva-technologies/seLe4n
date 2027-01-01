@@ -130,24 +130,19 @@ theorem updateSchedContext_lowEquivalent_pair {s₁ s₂ : SystemState} (s : SeL
     · subst e
       have hSelf : ∀ x : SystemState, x.objects.invExt →
           (x.updateSchedContext s f).objects[s.toObjId]? =
-            match x.objects[s.toObjId]? with
-            | some (.schedContext sc) => some (.schedContext (f sc))
-            | o => o := fun x hI => by
+            match x.getSchedContext? s with
+            | some sc => some (.schedContext (f sc))
+            | none => x.objects[s.toObjId]? := fun x hI => by
         cases h : x.getSchedContext? s with
         | some sc =>
-          rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp h]
           exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mp
             (by rw [SystemState.updateSchedContext_getSchedContext?_self _ _ _ hI, h]; rfl)
         | none =>
           rw [SystemState.updateSchedContext_eq_self_of_none h]
-          split
-          · rename_i sc hsc
-            rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hsc] at h; cases h
-          · rfl
       rw [hSelf _ hI₁, hSelf _ hI₂]
       rcases hL.slotCases hO with ⟨h₁, h₂⟩ | ⟨o₁, o₂, h₁, h₂, hT, hP⟩
-      · rw [h₁, h₂]
-      · rw [h₁, h₂]
+      · simp only [SystemState.getSchedContext?, h₁, h₂]
+      · simp only [SystemState.getSchedContext?, h₁, h₂]
         cases o₁ <;> cases o₂ <;> simp [KernelObject.objectType] at hT <;>
           first | exact congrArg some (hf _ _ hP) | exact congrArg some hP
     · rw [SystemState.updateSchedContext_objects_ne _ _ _ _ e hI₁,

@@ -970,8 +970,9 @@ of thing and an auditor needs all three:
   describing a transition the kernel does not run.
 
 The audit trail is **not** a component. It is written on every authorized
-downgrade, and it is deliberately outside `ObservableState` — so it is not part
-of what the footprint bounds for an observer, and the property that covers it is
+downgrade, and only an observer cleared for every label sees it
+(`auditTrailObservable`), so it is not part of what the footprint bounds for any
+other observer, and the property that covers it is
 recording (`declassifiedSignal_never_unaudited`), not confinement. -/
 structure DeclassificationEffectFootprint where
   /-- The notification object the badge is written into. -/

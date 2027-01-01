@@ -49,11 +49,11 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.30` (`lakefile.toml`) |
+| **Package version** | `0.38.31` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
-| **Production LoC** | 709,029 across 857 Lean files |
-| **Test LoC** | 84,943 across 67 Lean test suites |
-| **Proved declarations** | 28,689 theorem/lemma declarations (zero sorry/axiom) |
+| **Production LoC** | 722,284 across 893 Lean files |
+| **Test LoC** | 86,173 across 69 Lean test suites |
+| **Proved declarations** | 29,099 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
 | **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
@@ -1766,13 +1766,24 @@ internal; nothing a thread writes names one.
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
   thread where its TCB is visible; IPC buffers lie outside the view and a
-  blocked sender's badge bits stay erased.  The theorems cover only steps whose
-  acting thread the observer cannot see, and take as premises that a save
-  lands in a hidden TCB or one holding the bank, that the executing core's
-  resident thread is hidden at its save and settle, that every yield link is
-  labelled (`yieldLinksLabelled`: proved at boot and across every entry but the
-  syscall entry, where it is assumed until the visible-caller theorem), and
-  that a thread's label is its TCB's.
+  blocked sender's badge bits stay erased.  Since `v0.38.31` an observer
+  cleared for every label also sees the audit trail and the refusal ledger
+  (`projectAuditTrail`), and no other observer sees any of them.  For a hidden
+  caller the theorems take as premises that a save lands in a hidden TCB or one
+  holding the bank, that the executing core's resident thread is hidden at its
+  save and settle, and that a thread's label is its TCB's; that every yield
+  link is labelled (`yieldLinksLabelled`) is proved at boot and across every
+  entry.  For a caller the observer sees, the two-run theorems
+  (`VisibleCaller/`, `answersAlike`) cover the calls that act only on objects
+  they name: on two states that look the same to the observer, both are refused
+  for one reason or both are done and still look the same.  The object and
+  CNode slots a call names are taken visible and holding nothing hidden
+  (`slotShown`), which SX53.7 is to prove; two concrete states meet the
+  premises (`cnodePremises_satisfiable`), and without them a hidden
+  capability's slot shows as occupied (`hiddenSlot_occupancy_differs`).  Calls
+  that block, wake, suspend or delete a thread, IPC, and the address resolution
+  before each call are not covered yet; `docs/CLAIM_EVIDENCE_INDEX.md` lists
+  both sides.
 - **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
   `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
   seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
@@ -7146,8 +7157,8 @@ Every kernel object has a decidable well-formedness predicate:
   (`recordedSince`, `@[csimp]` to `recordedSinceOfRing`).  `auditLogBounded`
   holds of every ring (`AuditRing.bounded`).  `initialiseKernelState` installs
   the ring with its own slot array (`SystemState.withFreshAuditRing`, the
-  state itself), so the first record after boot writes in place.  The ring is
-  outside `ObservableState`, as the list was.
+  state itself), so the first record after boot writes in place.  Only an
+  observer cleared for every label sees the ring (`projectAuditTrail`).
 - **The taint lives in the object it describes** (`v0.36.161`, WS-ZA ZA5.11).
   A thread and a notification carry their declassification taint as scalar
   fields: eight `UInt64` tag words, the count in use and a saturated bit
@@ -13376,7 +13387,8 @@ Three properties bound what the per-core observer can learn.
 
 2. **The read set is bounded, and excludes every other core.**
    `onCore_perCore_independence` proves the per-core observable state is a
-   function of the six shared state components plus the observer core's
+   function of the shared state components (since `v0.38.31` the audit trail
+   and refusal ledger among them, for an observer cleared for every label) plus the observer core's
    five scheduler slots and its register bank — nothing else. A write to
    another core's scheduler slot or register bank is therefore invisible,
    as are components outside the read set on *any* core: the CBS
