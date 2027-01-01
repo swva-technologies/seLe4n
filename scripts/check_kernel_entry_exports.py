@@ -427,10 +427,11 @@ def rust_fn_signature(
     return params, (None if ret == "()" else ret)
 
 
-#: The Lean compiler's C for the host library: one `.c` per module, each
-#: exported function given a `LEAN_EXPORT` prototype.  Built by the same
-#: `lake build SeLe4n:static SeLe4nExerciser:static` that produces
-#: `ARCHIVE` and `EXERCISER_ARCHIVE`.
+#: The Lean compiler's C: one `.c` per module, each exported function given a
+#: `LEAN_EXPORT` prototype.  The gate reads the C of exactly the modules whose
+#: sources it reads (`lean_sources`), and builds that C first
+#: (`generated_c_files`): a `.c` left under this directory by another tree —
+#: a restored build cache, a renamed module — is not this tree's C.
 IR_ROOT = REPO / ".lake" / "build" / "ir"
 
 #: A `LEAN_EXPORT` prototype or definition: the return type, the name and the
@@ -512,9 +513,34 @@ def lean_export_prototypes_in(c_text: str) -> dict[str, tuple[list[str], str]]:
     return found
 
 
-def lean_export_prototypes(ir_root: Path) -> dict[str, tuple[list[str], str]]:
+def generated_c_files(sources: dict[str, str]) -> list[Path]:
+    """The generated C of every module in `sources` (keyed by path relative to
+    the repository), built by Lake from this tree before it is read.
+
+    The nightly restored `.lake/build` from another commit's cache and ran this
+    gate after building only the two static libraries, so the C of the
+    `SeLe4n.Testing` modules under `IR_ROOT` was the older tree's: it declared
+    `sele4n_build_carved_object` with a 64-bit object id beside the kernel's
+    32-bit one, and the gate read both.  Building each module's `c` facet makes
+    every file read this tree's; a module whose C is still missing afterwards
+    is refused, since an unread module is not an agreeing one."""
+    modules = sorted(rel[: -len(".lean")].replace("/", ".") for rel in sources)
+    if not modules:
+        sys.exit("[FAIL] no Lean module to read generated C for — the derivation is broken")
+    subprocess.run(
+        ["lake", "build", *(f"+{m}:c" for m in modules)],
+        cwd=REPO, check=True, stdout=subprocess.DEVNULL,
+    )
+    files = [IR_ROOT / (rel[: -len(".lean")] + ".c") for rel in sorted(sources)]
+    missing = [str(f.relative_to(REPO)) for f in files if not f.is_file()]
+    if missing:
+        sys.exit(f"[FAIL] Lake built no generated C for {len(missing)} module(s), e.g. {missing[0]}")
+    return files
+
+
+def lean_export_prototypes(c_files: list[Path]) -> dict[str, tuple[list[str], str]]:
     found: dict[str, tuple[list[str], str]] = {}
-    for path in sorted(ir_root.rglob("*.c")):
+    for path in c_files:
         found.update(lean_export_prototypes_in(path.read_text(errors="surrogateescape")))
     return found
 
@@ -607,12 +633,12 @@ def lean_extern_prototypes_in(c_text: str) -> dict[str, tuple[list[str], str]]:
     return found
 
 
-def lean_extern_prototypes(ir_root: Path) -> dict[str, set[tuple[tuple[str, ...], str]]]:
+def lean_extern_prototypes(c_files: list[Path]) -> dict[str, set[tuple[tuple[str, ...], str]]]:
     """Every top-level C declaration across the generated C, keyed by symbol,
     with every distinct prototype seen for it — two files disagreeing about one
     symbol is itself reported."""
     found: dict[str, set[tuple[tuple[str, ...], str]]] = {}
-    for path in sorted(ir_root.rglob("*.c")):
+    for path in c_files:
         text = path.read_text(errors="surrogateescape")
         for symbol, (params, ret) in lean_extern_prototypes_in(text).items():
             found.setdefault(symbol, set()).add((tuple(params), ret))
@@ -2497,15 +2523,13 @@ def main() -> int:
         )
         for symbol in stale_exported:
             print(f"         {symbol}")
-    prototypes = lean_export_prototypes(IR_ROOT)
+    c_files = generated_c_files(sources)
+    prototypes = lean_export_prototypes(c_files)
     hal_functions = hal_extern_functions()
     signature_mismatches = signature_violations(hal_functions, prototypes, exports)
     signatures_checked = sum(
         1 for symbol, _, _, _ in hal_functions if symbol in exports or symbol in prototypes
     )
-    if not IR_ROOT.is_dir():
-        failed = True
-        print(f"[FAIL] {IR_ROOT} does not exist — the generated C the signatures are checked against")
     if signature_mismatches:
         failed = True
         print(
@@ -2517,7 +2541,7 @@ def main() -> int:
     # Post-BP4.5 ABI audit: the other direction — every HAL definition the
     # generated C calls, held to the declaration the compiler wrote for it.
     hal_definitions = hal_extern_definitions()
-    extern_prototypes = lean_extern_prototypes(IR_ROOT)
+    extern_prototypes = lean_extern_prototypes(c_files)
     provided_mismatches = provided_signature_violations(hal_definitions, extern_prototypes)
     provided_checked = sum(1 for symbol, _, _, _ in hal_definitions if symbol in extern_prototypes)
     if provided_checked == 0:
