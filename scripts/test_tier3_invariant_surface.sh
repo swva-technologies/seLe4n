@@ -1318,7 +1318,7 @@ run_negative_check "INVARIANT" rg -n 'wakeAbortedDonationHolder|cancelAbortedHol
 # docstring has named since SM6.D and the structure did not have.  The field is
 # what keeps the OD4 push inside `maxLockSetSize`: the push reads the previous
 # head off an object the call footprint already write-locks.
-run_check "INVARIANT" rg -n '^  scReplyCode : UInt64 := 0$' SeLe4n/Kernel/SchedContext/Types.lean
+run_check "INVARIANT" rg -n '^  scReplyCode : UInt32 := 0$' SeLe4n/Kernel/SchedContext/Types.lean
 # ...and it participates in structural equality, or a push would be invisible to
 # every caller that compares states with `==`.  Relation, not presence: the field
 # can exist while the comparator ignores it, which is the shape that masked
@@ -4534,7 +4534,7 @@ run_check "INVARIANT" rg -n '^theorem finaliseThreadReleaseCores_unheld($|[ ({:\
 # trap.S gates every return (build.rs).
 run_check "INVARIANT" rg -n -U 'def syscallDispatchCrossCoreEntry [^\n]*(\n[^\n]*){0,110}\n  Concurrency\.fireRaisedReschedules rest\.1\n([ \t]*(--[^\n]*)?\n)*  Concurrency\.stallChangedCores committedCodes execCore\n' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U 'restoreAsidOnCore post execCore, post\.scheduler\.currentCode\), post\)' SeLe4n/Kernel/SyscallDispatchEntry.lean
-run_check "INVARIANT" rg -n '^def stallChangedCores \(codes : SeLe4n\.WordVec numCores\) \(execCore : CoreId\) : BaseIO Unit :=$' SeLe4n/Kernel/Concurrency/Runtime.lean
+run_check "INVARIANT" rg -n '^def stallChangedCores \(codes : SeLe4n\.WordVec32 numCores\) \(execCore : CoreId\) : BaseIO Unit :=$' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem stallChangedCores_eq($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem threadRetirable_currentNowhere($|[ ({:\[\]])' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_check "INVARIANT" rg -n -U '@\[extern "ffi_stall_if_changed"\]\nopaque ffiStallIfChanged ' SeLe4n/Platform/FFI.lean
@@ -4551,7 +4551,7 @@ run_check "INVARIANT" rg -n -U 'StallOutcome::NotAtUser \| crate::remote_stall::
 run_check "INVARIANT" rg -n -U 'pub extern "C" fn user_exit_gate\(frame: &mut TrapFrame\) \{\n    let core = crate::per_cpu::current_core_id_from_tpidr\(\);\n([ \t]*\n)*    crate::remote_stall::settle_frame_kind_for_exit\(\);\n([ \t]*\n)*    let _gate_frame = InFlightFrame::publish_in\(in_flight_frames\(\), core as usize, frame\);\n([ \t]*\n)*    let waited = crate::remote_stall::await_remote_saves_in\(\n        crate::remote_stall::save_words\(\),\n        &crate::remote_stall::STALL_REQUESTED,(\n[^\n]*){0,12}\n    if waited == crate::remote_stall::SaveWait::TimedOut \{(\n[^\n]*){0,4}\n        crate::gic::halt_all\(\)' rust/sele4n-hal/src/trap.rs
 run_check "INVARIANT" rg -n -U '        loop \{\n([ \t]*(//[^\n]*)?\n)*            if requested\n                \.get\(core\)\n                \.is_some_and\(\|r\| r\.load\(Ordering::SeqCst\)\)\n            \{\n                serve_request\(core\);\n            \}\n([ \t]*(//[^\n]*)?\n)*            let owed = owed_word\.load\(Ordering::Relaxed\);\n            if saves_met\(words, core, owed\)\n                && owed_word\n                    \.compare_exchange\(owed, 0, Ordering::Relaxed, Ordering::Relaxed\)\n                    \.is_ok\(\)\n            \{' rust/sele4n-hal/src/remote_stall.rs
 run_check "INVARIANT" rg -n 'cargo test -p sele4n-hal --lib remote_stall::loom_model -- --test-threads=1' scripts/test_loom_remote_stall.sh
-run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
+run_check "INVARIANT" rg -n '^noncomputable def stallsOn \(decided : SeLe4n\.WordVec32 numCores\) \(e : CoreId\)' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^theorem stallsOn_of_taken($|[ ({:\[\]])' SeLe4n/Kernel/Concurrency/Runtime.lean
 run_check "INVARIANT" rg -n '^structure RemoteSaveObligation \(e d : CoreId\)' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/RemoteSave.lean
 run_check "INVARIANT" rg -n '^theorem saveCapturedTrapFrame_saves_resident($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/RemoteSave.lean
@@ -4671,7 +4671,7 @@ run_check "INVARIANT" rg -n '^theorem writeReturnFrameToTcb_savedRegsKeptOffCore
 run_check "INVARIANT" rg -n -U '^def savedRegsKeptExcept \(W : SeLe4n\.ThreadId → Prop\) \(pre post : SystemState\) : Prop :=\n  ∀ t, ¬ W t → post\.savedRegs t = pre\.savedRegs t$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegisters.lean
 run_check "INVARIANT" rg -n -U '^def savedRegsWrittenFree \(e : CoreId\) \(base pre post : SystemState\) : Prop :=\n  ∀ t, post\.savedRegs t = pre\.savedRegs t ∨ offCoreFree e base t$' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(hInv : st\.objects\.invExt\) :\n    savedRegsKeptExcept \(· = v\) st \(Lifecycle\.Suspend\.cancelIpcBlocking st v tcb\) :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
-run_check "INVARIANT" rg -n -U '^    \(hL : finalisingDeleteBundle s\) \(target : UInt64\) :\n    savedRegsWrittenFree e st s \(finaliseFinalObject target s\) :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
+run_check "INVARIANT" rg -n -U '^    \(hL : finalisingDeleteBundle s\) \(target : UInt32\) :\n    savedRegsWrittenFree e st s \(finaliseFinalObject target s\) :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(retireFinalObject ec target finalWord st\)\.savedRegs t = st\.savedRegs t ∨ offCoreFree e st t :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    ∀ t, s.\.savedRegs t = s\.savedRegs t ∨ offCoreFree e st t ∨ offCoreFree e s. t :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
 run_check "INVARIANT" rg -n -U '^    \(h : cspaceDeleteSlotZombie ec addr st = \.ok \(\(\), st.\)\) : savedRegsKeptOffCore e st st. :=' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/SavedRegistersFinalise.lean
@@ -4842,7 +4842,7 @@ run_negative_check "INVARIANT" rg -n 'replyStasherCode|objectStashesReply' SeLe4
 # field written at every stash and cleared lazily: each read re-checks the named
 # thread.  The receive's admission and the delete's unstash read it in O(1); the
 # whole-table scan survives only as the derived view proven equal to it.
-run_check "INVARIANT" rg -n '^  stasherCode : UInt64 +:= 0$' SeLe4n/Model/Object/Reply.lean
+run_check "INVARIANT" rg -n '^  stasherCode : UInt32 +:= 0$' SeLe4n/Model/Object/Reply.lean
 run_check "INVARIANT" rg -n -U '\(st..\.recordReplyStasher \(SeLe4n\.ReplyId\.linkCode replyId\) receiver\)' SeLe4n/Kernel/IPC/EndpointQueue/Transport.lean
 run_check "INVARIANT" rg -n -U 'if r\.caller\.isNone && !st\.replyStashedAt rid r then \.ok \(some rid\)' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n -U 'if r\.caller\.isNone && !st\.replyStashedAt rid r then \.ok \(some rid\)' SeLe4n/Kernel/API.lean
@@ -4940,7 +4940,7 @@ run_check "INVARIANT" rg -n -U 'def retirableKind[^\n]*\n  match st\.getObjectTy
 # marked on its untyped's id pool, which the reset reads.
 run_check "INVARIANT" rg -n '^inductive CarvedFrom \(R : CarveRecords\) : SeLe4n\.ObjId → SeLe4n\.ObjId → Prop$' SeLe4n/Model/Object/Structures.lean
 run_check "INVARIANT" rg -n '^theorem recordsChild_retire \{R : CarveRecords\} \{v x y : SeLe4n\.ObjId\}$' SeLe4n/Model/Object/Structures.lean
-run_check "INVARIANT" rg -n -U '@\[noinline\] def strandFinalObject \(named : UInt64\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
+run_check "INVARIANT" rg -n -U '@\[noinline\] def strandFinalObject \(named : UInt32\) \(st : SystemState\) : SystemState :=\n  \{ st with idPools := strandFinalPools named st\.idPools \}$' SeLe4n/Kernel/Capability/FinalRetire.lean
 run_negative_check "INVARIANT" rg -n 'leaveFinalObject|leavesAsidPool|leftObjectCarves' SeLe4n tests
 # WS-SX SX53.4: the last capability to an ASID pool runs seL4's deleteASIDPool:
 # every ASID it binds released, the table slot freed while it names the pool,
@@ -5346,7 +5346,7 @@ run_check "INVARIANT" rg -n '^  untypedNamed : ∀ r u, namesAt cap r u → ut u
 run_check "INVARIANT" rg -n '^def Chunked \(q : SlotRef → Prop\) \(l : List SlotRef\) : Prop :=$' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n '^theorem (succ_cases|pred_cases|neighbour|insertAfter|append_last) ' SeLe4n/Model/Object/DerivationOrder.lean
 run_check "INVARIANT" rg -n -U '^def capIsFinal \(st : SystemState\) \(cnode : SeLe4n\.ObjId\) \(slot : SeLe4n\.Slot\) : Bool :=\n  match st\.slotCapAt ⟨cnode, slot⟩ with\n  \| none => true\n  \| some c =>\n    match c\.target with\n    \| \.object x => st\.linksMissObject ⟨cnode, slot⟩ x\.word$' SeLe4n/Model/CapabilityFinality.lean
-run_check "INVARIANT" rg -n -U '^@\[inline\] def linksMissObject \(st : SystemState\) \(r : SlotRef\) \(o : UInt64\) : Bool :=\n  !st\.linkNamesObject r \.firstChild o && !st\.linkNamesObject r \.prev o &&\n    !st\.linkNamesObject r \.next o$' SeLe4n/Model/CapabilityFinality.lean
+run_check "INVARIANT" rg -n -U '^@\[inline\] def linksMissObject \(st : SystemState\) \(r : SlotRef\) \(o : UInt32\) : Bool :=\n  !st\.linkNamesObject r \.firstChild o && !st\.linkNamesObject r \.prev o &&\n    !st\.linkNamesObject r \.next o$' SeLe4n/Model/CapabilityFinality.lean
 run_negative_check "INVARIANT" rg -n 'objects\.fold|List\.all|\.toList|deriving' SeLe4n/Model/CapabilityFinality.lean
 run_check "INVARIANT" rg -n -U '^def capFinalSpec \(st : SystemState\) \(r : SlotRef\) : Prop :=\n  ∀ o, namesAt st\.slotCapAt r o → ∀ r'"'"', r'"'"' ≠ r → ¬ namesAt st\.slotCapAt r'"'"' o$' SeLe4n/Model/CapabilityFinality.lean
 run_check "INVARIANT" rg -n '^theorem (capIsFinal_eq_true_iff_links|linksFinal_iff_of_shape|capIsFinal_iff_of_shape) ' SeLe4n/Model/CapabilityFinality.lean
@@ -6947,7 +6947,7 @@ run_check "INVARIANT" rg -n '^theorem asidControlMakePool_preserves_ipcInvariant
 run_check "INVARIANT" rg -n '^theorem asidControlMakePool_preserves_projection($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/RetypeNonInterference.lean
 run_check "INVARIANT" rg -n '^theorem projectAsidPools_makePool_hidden($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^  , \(SeLe4n\.Slot\.ofNat asidControlSlot, Capability\.asidControl\)$' SeLe4n/Platform/Exerciser/Deployment.lean
-run_check "INVARIANT" rg -n '^          \| \.asidPool p => p\.word$' SeLe4n/Platform/FFI.lean
+run_check "INVARIANT" rg -n '^          \| \.asidPool p => p\.word64$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^const ASID_CONTROL_SLOT: u64 = 57;$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^        RoundTrip \{\n            returns: refused\(REVOCATION_REQUIRED\),\n            \.\.asid_control_make_pool\("asid-control-make-pool-revoke-first", FRAME_CAP, MOVE_SLOT\)\n        \},$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n -U '^            if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, ""\) != Some\(true\) \{\n                return Some\(false\);\n            \}\n            if !empty_pool_fill_cleanup\(\) \{\n                return Some\(false\);\n            \}\n            for first in \[true, false\] \{\n[^\n]*\n                if heap_allocations_round_trip\(&DELETE_ASID_CONTROL, which\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -9263,7 +9263,7 @@ run_check "INVARIANT" rg -n 'audit drain of one entry .new visible length 1.' te
 # that names an FP register or writes CPACR_EL1 outside the boot prologues.
 run_check "INVARIANT" rg -n '^  fpContext : SeLe4n\.FpContext := default$' SeLe4n/Model/Object/Types.lean
 run_check "INVARIANT" rg -n '^                       fpContext := default,$' SeLe4n/Kernel/InformationFlow/Projection.lean
-run_check "INVARIANT" rg -n '^  fpOwnerCode : WordVec numCores :=$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  fpOwnerCode : WordVec32 numCores :=$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_load_eq_own_context($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 # PR #904 (v0.36.41): a remotely vacated core's frame reaches its resident
@@ -9271,7 +9271,7 @@ run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owner($|[ ({:\[\]]
 # positives name the relation (the save keyed on the resident record; the settle
 # applied to the committed state in each entry), and the witness computes the
 # retired readings beside the live ones.
-run_check "INVARIANT" rg -n '^  residentCode : WordVec numCores :=$' SeLe4n/Machine.lean
+run_check "INVARIANT" rg -n '^  residentCode : WordVec32 numCores :=$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n -U '^(noncomputable )?def saveVacatedFrameOnCore[^\n]*(\n([ \t][^\n]*)?)*    \| none, some tid =>\n      match st\.getTcb\? tid with\n      \| some _ => st\.updateTcb tid fun t => \{ t with registerContext := saved \}$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 run_check "INVARIANT" rg -n -U '^  \| some ic =>\n    let rf := ic\.snapshot\n    saveVacatedFrameOnCore \(saveTrapFrameOnCore st c rf\) c rf \(restartAtSvc rf\)$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 run_check "INVARIANT" rg -n '^  let st2 := deferResidentElsewhere \(dispatchVacatedCore st c\) c$' SeLe4n/Kernel/Scheduler/CoreDispatch.lean
@@ -10426,7 +10426,7 @@ run_check "INVARIANT" rg -n '^theorem endpointReceiveLegR_eq($|[ ({:\[\]])' SeLe
 # rendezvous once per inline site (it doubled RefusalCarryingEndpoint.c and
 # RefusalCarryingReplyRecv.c when inlined twice).  The out-of-line arm takes
 # words and the state; the returned leg's fallback is that arm, not the leg.
-run_check "INVARIANT" rg -n -U '^@\[noinline\] def endpointReceiveReturnedRendezvousPerform \(blocks : Bool\) \(epId : SeLe4n\.ObjId\)\n    \(tid : SeLe4n\.ThreadId\) \(replyCode : UInt64\) \(executingCore : Concurrency\.CoreId\)\n    \(st : SystemState\) :' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
+run_check "INVARIANT" rg -n -U '^@\[noinline\] def endpointReceiveReturnedRendezvousPerform \(blocks : Bool\) \(epId : SeLe4n\.ObjId\)\n    \(tid : SeLe4n\.ThreadId\) \(replyCode : UInt32\) \(executingCore : Concurrency\.CoreId\)\n    \(st : SystemState\) :' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n -U '^    else endpointReceiveReturnedRendezvousR blocks epId tid replyCode executingCore st\n\ntheorem endpointReceiveReturnedLegR_eq' SeLe4n/Kernel/RefusalCarryingEndpoint.lean
 run_check "INVARIANT" rg -n '^theorem receiveReturnSchedContext_confinedToCores($|[ ({:\[\]])' SeLe4n/Kernel/SlotConfinement/SchedContextArms.lean
 run_check "INVARIANT" rg -n '^theorem receiveWithReturn_crossCoreNonInterference($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/NonInterferenceCrossCore.lean
