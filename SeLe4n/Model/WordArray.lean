@@ -939,11 +939,6 @@ theorem ext {v w : WordVec n} (h : ∀ i : Fin n, v.get i = w.get i) : v = w := 
 /-- The words, each read through `f`, as a vector (a proof view). -/
 noncomputable def map {α : Type} (f : UInt64 → α) (v : WordVec n) : Vector α n := Vector.ofFn fun i => f (v.get i)
 
-@[simp] theorem get_map {α : Type} (f : UInt64 → α) (v : WordVec n) (i : Fin n) :
-    (v.map f).get i = f (v.get i) := by
-  unfold map
-  exact Vector.getElem_ofFn i.isLt
-
 theorem byteCount_toNat {n : Nat} (h : 8 * n < USize.size) :
     ((8 : UInt64) * n.toUInt64).toNat = 8 * n := by
   have := USize.size_le
@@ -1140,7 +1135,7 @@ def zero (n : Nat) (h : 8 * n < USize.size) : WordVec32 n :=
 @[simp] theorem unshare_eq (v : WordVec32 n) : v.unshare = v := by
   cases v; simp [unshare]
 
-instance : DecidableEq (WordVec32 n) := fun a b =>
+noncomputable instance : DecidableEq (WordVec32 n) := fun a b =>
   if h : a.words = b.words then isTrue (by cases a; cases b; simp only at h; subst h; rfl)
   else isFalse (fun e => h (e ▸ rfl))
 

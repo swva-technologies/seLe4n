@@ -341,7 +341,7 @@ capability holds this of its two words (`Capability.targetWord_fits`), so readin
 an id back from the word loses nothing (`CapTarget.word_ofTagWords`). -/
 def CapTarget.WordFits (k w : UInt64) : Prop := (k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000
 
-instance (k w : UInt64) : Decidable (CapTarget.WordFits k w) :=
+noncomputable instance (k w : UInt64) : Decidable (CapTarget.WordFits k w) :=
   inferInstanceAs (Decidable ((k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000))
 
 /-- A 32-bit word, zero-extended, fits every constructor. -/

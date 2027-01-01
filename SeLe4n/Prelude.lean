@@ -164,9 +164,6 @@ namespace ObjId
 
 @[simp] theorem val_mk (w : UInt32) : (ObjId.mk w).val = w.toNat := rfl
 
-theorem val_lt (id : ObjId) : id.val < 2 ^ 64 :=
-  Nat.lt_trans id.word.toNat_lt_size (by decide)
-
 /-- The id\'s number is below `2 ^ 32`: its word is 32 bits. -/
 theorem val_lt32 (id : ObjId) : id.val < 2 ^ 32 := id.word.toNat_lt_size
 
@@ -267,10 +264,6 @@ register, a capability cell or a table index. -/
 @[simp] theorem ThreadId.word64_toNat (id : ThreadId) : id.word64.toNat = id.word.toNat :=
   UInt32.toNat_toUInt64 _
 
-/-- The 64-bit word is zero exactly when the word is. -/
-@[simp] theorem ThreadId.word64_eq_zero_iff (id : ThreadId) : id.word64 = 0 ↔ id.word = 0 := by
-  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, ThreadId.word64_toNat]; rfl
-
 /-- Two ids with one 64-bit word are one id. -/
 @[simp] theorem ThreadId.word64_inj {a b : ThreadId} : a.word64 = b.word64 ↔ a = b := by
   cases a; cases b
@@ -303,23 +296,6 @@ theorem ext {a b : ThreadId} (h : a.val = b.val) : a = b := by
 A word out of range is refused, never truncated. -/
 @[inline] def ofWord64? (w : UInt64) : Option ThreadId :=
   if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
-
-theorem ofWord64?_eq_some_iff {w : UInt64} {x : ThreadId} : ofWord64? w = some x ↔ w = x.word64 := by
-  rcases x with ⟨k⟩
-  unfold ofWord64? word64
-  by_cases hlt : w < 0x100000000
-  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
-    simp only [hlt, ↓reduceIte, Option.some.injEq, ThreadId.mk.injEq]
-    constructor
-    · rintro rfl; apply UInt64.toNat_inj.mp
-      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
-    · rintro rfl; simp
-  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
-    rintro rfl
-    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
-
-@[simp] theorem ofWord64?_word64 (x : ThreadId) : ofWord64? x.word64 = some x :=
-  ofWord64?_eq_some_iff.mpr rfl
 
 end ThreadId
 
@@ -701,18 +677,6 @@ structure SchedContextId where
 register, a capability cell or a table index. -/
 @[inline] def SchedContextId.word64 (id : SchedContextId) : UInt64 := id.word.toUInt64
 
-/-- The 64-bit word's number is the word's. -/
-@[simp] theorem SchedContextId.word64_toNat (id : SchedContextId) : id.word64.toNat = id.word.toNat :=
-  UInt32.toNat_toUInt64 _
-
-/-- The 64-bit word is zero exactly when the word is. -/
-@[simp] theorem SchedContextId.word64_eq_zero_iff (id : SchedContextId) : id.word64 = 0 ↔ id.word = 0 := by
-  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, SchedContextId.word64_toNat]; rfl
-
-/-- Two ids with one 64-bit word are one id. -/
-@[simp] theorem SchedContextId.word64_inj {a b : SchedContextId} : a.word64 = b.word64 ↔ a = b := by
-  cases a; cases b
-  rw [← UInt64.toNat_inj, SchedContextId.word64_toNat, SchedContextId.word64_toNat, UInt32.toNat_inj, SchedContextId.mk.injEq]
 /-- Equality of scheduling-context ids, decided on their words: a word comparison, inlined at each use, so no comparison is
 compiled on its own. -/
 @[inline] instance instDecidableEqSchedContextId : DecidableEq SchedContextId := fun a b =>
@@ -858,28 +822,6 @@ theorem optCode_ofLinkCode_eq_succ_iff (n : UInt32) (s : SchedContextId) :
 
 
 
-/-- The SchedContextId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
-A word out of range is refused, never truncated. -/
-@[inline] def ofWord64? (w : UInt64) : Option SchedContextId :=
-  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
-
-theorem ofWord64?_eq_some_iff {w : UInt64} {x : SchedContextId} : ofWord64? w = some x ↔ w = x.word64 := by
-  rcases x with ⟨k⟩
-  unfold ofWord64? word64
-  by_cases hlt : w < 0x100000000
-  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
-    simp only [hlt, ↓reduceIte, Option.some.injEq, SchedContextId.mk.injEq]
-    constructor
-    · rintro rfl; apply UInt64.toNat_inj.mp
-      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
-    · rintro rfl; simp
-  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
-    rintro rfl
-    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
-
-@[simp] theorem ofWord64?_word64 (x : SchedContextId) : ofWord64? x.word64 = some x :=
-  ofWord64?_eq_some_iff.mpr rfl
-
 end SchedContextId
 
 /-- Reply object identifier. WS-SM SM6.D: Reply objects are first-class kernel
@@ -897,19 +839,6 @@ deriving DecidableEq
 /-- The id's 64-bit machine word: its 32-bit word, zero-extended, for a
 register, a capability cell or a table index. -/
 @[inline] def ReplyId.word64 (id : ReplyId) : UInt64 := id.word.toUInt64
-
-/-- The 64-bit word's number is the word's. -/
-@[simp] theorem ReplyId.word64_toNat (id : ReplyId) : id.word64.toNat = id.word.toNat :=
-  UInt32.toNat_toUInt64 _
-
-/-- The 64-bit word is zero exactly when the word is. -/
-@[simp] theorem ReplyId.word64_eq_zero_iff (id : ReplyId) : id.word64 = 0 ↔ id.word = 0 := by
-  rw [← UInt64.toNat_inj, ← UInt32.toNat_inj, ReplyId.word64_toNat]; rfl
-
-/-- Two ids with one 64-bit word are one id. -/
-@[simp] theorem ReplyId.word64_inj {a b : ReplyId} : a.word64 = b.word64 ↔ a = b := by
-  cases a; cases b
-  rw [← UInt64.toNat_inj, ReplyId.word64_toNat, ReplyId.word64_toNat, UInt32.toNat_inj, ReplyId.mk.injEq]
 
 /-- `ReplyId`'s default, for proofs only: no kernel code asks for one, so it
 compiles to nothing (WS-KI KI2). -/
@@ -1054,28 +983,6 @@ theorem ofNat_toNat (id : ReplyId) : ReplyId.ofNat id.toNat = id := ofNat_val id
 theorem toObjId_injective (a b : ReplyId) (h : a.toObjId = b.toObjId) : a = b := by
   cases a; cases b; simp only [toObjId, ObjId.mk.injEq] at h; subst h; rfl
 
-
-/-- The ReplyId a 64-bit word names: the word when it is below `2 ^ 32`, else none.
-A word out of range is refused, never truncated. -/
-@[inline] def ofWord64? (w : UInt64) : Option ReplyId :=
-  if w < 0x100000000 then some ⟨w.toUInt32⟩ else none
-
-theorem ofWord64?_eq_some_iff {w : UInt64} {x : ReplyId} : ofWord64? w = some x ↔ w = x.word64 := by
-  rcases x with ⟨k⟩
-  unfold ofWord64? word64
-  by_cases hlt : w < 0x100000000
-  · have hn : w.toNat < 2 ^ 32 := by rw [UInt64.lt_iff_toNat_lt] at hlt; simpa using hlt
-    simp only [hlt, ↓reduceIte, Option.some.injEq, ReplyId.mk.injEq]
-    constructor
-    · rintro rfl; apply UInt64.toNat_inj.mp
-      rw [UInt32.toNat_toUInt64, UInt64.toNat_toUInt32, Nat.mod_eq_of_lt hn]
-    · rintro rfl; simp
-  · simp only [hlt, ↓reduceIte, reduceCtorEq, false_iff]
-    rintro rfl
-    exact hlt (by rw [UInt64.lt_iff_toNat_lt, UInt32.toNat_toUInt64]; simpa using k.toNat_lt_size)
-
-@[simp] theorem ofWord64?_word64 (x : ReplyId) : ofWord64? x.word64 = some x :=
-  ofWord64?_eq_some_iff.mpr rfl
 
 end ReplyId
 
