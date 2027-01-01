@@ -169,17 +169,17 @@ scheduler may differ. -/
 theorem ipcInvariantFull_readsOnly_storeAgrees :
     ReadsOnly objectStoreAgrees ipcInvariantFull :=
   fun _ _ hA h =>
-  ⟨ipcInvariant_readsOnly_storeAgrees hA h.ipcInvariant,
-   allPendingMessagesBounded_readsOnly_storeAgrees hA h.allPendingMessagesBounded,
+  ⟨(ipcInvariant_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.ipcInvariant,
+   (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.allPendingMessagesBounded,
    badgeWellFormed_readsOnly_storeAgrees hA h.badgeWellFormed,
-   blockedThreadsPendingMessageConsistent_readsOnly_storeAgrees hA
+   (blockedThreadsPendingMessageConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA
      h.blockedThreadsPendingMessageConsistent,
-   donationChainAcyclic_readsOnly_storeAgrees hA h.donationChainAcyclic,
-   donationOwnerValid_readsOnly_storeAgrees hA h.donationOwnerValid,
-   donationBudgetTransfer_readsOnly_storeAgrees hA h.donationBudgetTransfer,
-   replyCallerLinkage_readsOnly_storeAgrees hA h.replyCallerLinkage,
-   pendingReceiveReplyWellFormed_readsOnly_storeAgrees hA h.pendingReceiveReplyWellFormed,
-   donationOwnerUnique_readsOnly_storeAgrees hA h.donationOwnerUnique,
+   (donationChainAcyclic_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.donationChainAcyclic,
+   (donationOwnerValid_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.donationOwnerValid,
+   (donationBudgetTransfer_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.donationBudgetTransfer,
+   (replyCallerLinkage_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.replyCallerLinkage,
+   (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.pendingReceiveReplyWellFormed,
+   (donationOwnerUnique_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_getElem_eq) hA h.donationOwnerUnique,
    notificationBindingReciprocal_readsOnly_storeAgrees hA h.notificationBindingReciprocal⟩
 
 /-- WS-OD OD1.3: `invExt` survives an insert, so a chain of them can be read

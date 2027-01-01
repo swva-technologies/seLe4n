@@ -613,10 +613,11 @@ theorem vspaceInvariantBundle_readsOnly_taintWritten :
 
 /-! ### The wait rings -/
 
-theorem waitRingsConsistent_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (hInv : waitRingsConsistent st) :
-    waitRingsConsistent { st with objects := O } := by
+theorem waitRingsConsistent_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten waitRingsConsistent := by
+  intro st post ⟨hA, hF⟩ hInv
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   have hE := objectsAgreeOffTaint.getElem?_eq hA
   refine waitRingsConsistent_of_ringFrame hInv (fun k o' hO' hH' => ?_)
     (fun k o tid tcb hO _ _ hF => ?_) (fun tid ty oid hT _ => ?_) (fun tid tx oid hT hB => ?_)
@@ -716,9 +717,11 @@ theorem crossSubsystemInvariant_readsOnly_taintWritten :
 
 /-! ### The run queues and the mapping records -/
 
-theorem runQueueRefined_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : st.runQueueRefined) :
-    SystemState.runQueueRefined { st with objects := O } := by
+theorem runQueueRefined_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten SystemState.runQueueRefined := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   have hL : ∀ c t, SystemState.runLinkOn { st with objects := O } c t = st.runLinkOn c t :=
     fun c t => by
       have e := SystemState.getTcb?_map_of_objectsAgreeOffTaint hA (fun x => x.runLinkOn c) (fun _ => rfl) t
@@ -728,21 +731,27 @@ theorem runQueueRefined_of_objectsAgreeOffTaint
           first | rfl | cases e | exact Option.some.inj e
   exact SystemState.runQueueRefined_of_frame hL rfl rfl h
 
-theorem liveMappingsRecorded_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : st.liveMappingsRecorded) :
-    SystemState.liveMappingsRecorded { st with objects := O } :=
-  SystemState.liveMappingsRecorded.of_mappingFactsKept
-    (SystemState.mappingFactsKept.of_objectsAgreeOffTaint hA)
-    (.of_pools_eq rfl (asidPoolView_of_objectsAgreeOffTaint hA)) h
+theorem liveMappingsRecorded_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten SystemState.liveMappingsRecorded := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact
+    SystemState.liveMappingsRecorded.of_mappingFactsKept
+      (SystemState.mappingFactsKept.of_objectsAgreeOffTaint hA)
+      (.of_pools_eq rfl (asidPoolView_of_objectsAgreeOffTaint hA)) h
 
 /-- WS-ZA ZA6.6: a word write keeps every yield-link code — neither a thread's
 `yieldToCode` nor a context's `yieldFromCode` is a taint word — so the two link
 ends still agree. -/
-theorem yieldLinksAgree_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : st.yieldLinksAgree) :
-    SystemState.yieldLinksAgree { st with objects := O } :=
-  SystemState.yieldLinksAgree_of_kept
-    (YieldLinksKept.of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA) h
+theorem yieldLinksAgree_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten SystemState.yieldLinksAgree := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact
+    SystemState.yieldLinksAgree_of_kept
+      (YieldLinksKept.of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA) h
 
 /-- WS-ZA ZA6.4: a word write keeps every context's refills — a context holds
 no taint word — and writes no release queue, so the refill state stays sound. -/
@@ -770,9 +779,11 @@ theorem refillsSound_of_objectsAgreeOffTaint
 /-- WS-ZA ZA6.3: a word write keeps every release link — a context holds no
 taint word, and a thread or a notification holds no release link — and writes
 no scheduler slot. -/
-theorem releaseQueueRefined_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : st.releaseQueueRefined) :
-    SystemState.releaseQueueRefined { st with objects := O } := by
+theorem releaseQueueRefined_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten SystemState.releaseQueueRefined := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   refine SystemState.releaseStateAgree.refined (st := st)
     ⟨.of_objReleaseLinkOn fun k c => ?_, rfl⟩ h
   show SystemState.objReleaseLinkOn O[k]? c = _
@@ -817,15 +828,15 @@ theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
     crossSubsystemInvariant_readsOnly_taintWritten ⟨hA, rfl⟩ bCross,
     tlbConsistent_of_objectsAgreeOffTaint hA bTlb,
     schedulerInvariantBundleExtended_readsOnly_taintWritten ⟨hA, rfl⟩ bSchedExt,
-    waitRingsConsistent_of_objectsAgreeOffTaint hA bNtfn, bPending,
+    waitRingsConsistent_readsOnly_taintWritten ⟨hA, rfl⟩ bNtfn, bPending,
     tlbInvalidationConsistent_perCore_readsOnly_taintWritten ⟨hA, rfl⟩ bPerCoreTlb,
     icacheCoherent_perCore_readsOnly_taintWritten ⟨hA, rfl⟩ bIcache, bAck, bAudit,
-    runQueueRefined_of_objectsAgreeOffTaint hA bRun,
-    liveMappingsRecorded_of_objectsAgreeOffTaint hA bMap,
-    releaseQueueRefined_of_objectsAgreeOffTaint hA bRel,
-    refillsSound_of_objectsAgreeOffTaint hA (releaseQueueRefined_of_objectsAgreeOffTaint hA bRel)
+    runQueueRefined_readsOnly_taintWritten ⟨hA, rfl⟩ bRun,
+    liveMappingsRecorded_readsOnly_taintWritten ⟨hA, rfl⟩ bMap,
+    releaseQueueRefined_readsOnly_taintWritten ⟨hA, rfl⟩ bRel,
+    refillsSound_of_objectsAgreeOffTaint hA (releaseQueueRefined_readsOnly_taintWritten ⟨hA, rfl⟩ bRel)
       bRefill,
-    yieldLinksAgree_of_objectsAgreeOffTaint hA bYield,
+    yieldLinksAgree_readsOnly_taintWritten ⟨hA, rfl⟩ bYield,
     bBook.of_kept (.of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA rfl rfl rfl hC),
     notificationLinksAgree_of_kept (by
       first

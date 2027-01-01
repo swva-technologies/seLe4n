@@ -2264,7 +2264,7 @@ theorem descheduleThread_preserves_ipcInvariant
     (st : SystemState) (tid : SeLe4n.ThreadId) (executingCore : CoreId)
     (hIpc : ipcInvariant st) :
     ipcInvariant (descheduleThread st tid executingCore).1 :=
-  ipcInvariant_readsOnly_runLinksWritten (descheduleThread_objectsAgreeOffRunLinks st tid executingCore) hIpc
+  (ipcInvariant_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (descheduleThread_objectsAgreeOffRunLinks st tid executingCore) hIpc
 
 /-- WS-SM SM6.E: the cross-core cancellation preserves `ipcInvariant` — the
 object-level effect is exactly the single-core teardown's
@@ -3590,7 +3590,7 @@ theorem cancelSuspendDonation_ipcInvariantStage (st st' : SystemState)
 theorem removeRunnableOnCore_ipcInvariantStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (c : CoreId) : IpcInvariantStage st (removeRunnableOnCore st tid c) :=
   ⟨removeRunnableOnCore_objects_invExt st tid c,
-   fun _ h => ipcInvariant_readsOnly_runLinksWritten
+   fun _ h => (ipcInvariant_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
     (removeRunnableOnCore_objectsAgreeOffRunLinks st tid c) h⟩
 
 /-- WS-RR RR2.17: the pending-state clear is a stage — it writes one TCB. -/

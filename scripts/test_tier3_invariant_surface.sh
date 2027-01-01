@@ -10023,7 +10023,7 @@ run_check "INVARIANT" rg -n '^theorem syscallDispatchEntryState_preserves_refill
 # The 21st conjunct (WS-ZA ZA6.6): the yield link's two ends agree; boot (every boot thread and context codes 0), the taint-word frame and
 # the payoffs carrying it through every kernel entry.
 run_check "INVARIANT" rg -n 'SystemState\.yieldLinksAgree_of_clear fun k' SeLe4n/Platform/Boot.lean
-run_check "INVARIANT" rg -n '^theorem yieldLinksAgree_of_objectsAgreeOffTaint($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TaintWordFrame.lean
+run_check "INVARIANT" rg -n '^theorem yieldLinksAgree_readsOnly_taintWritten($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/TaintWordFrame.lean
 run_check "INVARIANT" rg -n '^theorem syscallDispatchEntryState_preserves_yieldLinksAgree($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Entry.lean
 run_check "INVARIANT" rg -n '^theorem runQueueStage_of_objectsAgreeOffNotificationLinks($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/RunQueueAgreement/Capability.lean
 run_check "INVARIANT" rg -n 'notificationLinksAgree_of_clear fun k' SeLe4n/Platform/Boot.lean

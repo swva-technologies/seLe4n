@@ -1386,7 +1386,7 @@ theorem endpointSend_preserves_allPendingMessagesBounded
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact allPendingMessagesBounded_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 sender
+            exact (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 sender
               (storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded
                 st1 st2 sender _ _ (by intro m hm; cases hm)
                 hObjInv1 hStore hInv1)
@@ -1931,7 +1931,7 @@ theorem endpointCall_preserves_allPendingMessagesBounded
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact allPendingMessagesBounded_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 caller
+            exact (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 caller
               (storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded
                 st1 st2 caller _ _ (by intro m hm; cases hm)
                 hObjInv1 hStore hInv1)

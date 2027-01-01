@@ -501,7 +501,7 @@ theorem endpointSend_preserves_ipcInvariant
           | ok st2 =>
             simp only [hMsg, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            refine ipcInvariant_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+            refine (ipcInvariant_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
             have hInv2 := storeTcbIpcStateAndMessage_preserves_ipcInvariant st1 st2 sender (.blockedOnSend endpointId) none hInv1 hObjInv1 hMsg
             exact fun oid ntfn h => hInv2 oid ntfn ((removeRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
 

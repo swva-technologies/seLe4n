@@ -764,8 +764,8 @@ theorem applySyscallTaint_waitRingsConsistent (plan : TaintPlan) (pre x : System
     (h : waitRingsConsistent x) : waitRingsConsistent (applySyscallTaint plan pre x) :=
   waitRingsConsistent_of_objects_eq
     (st := { x with objects := (applySyscallTaint plan pre x).objects }) rfl
-    (Architecture.waitRingsConsistent_of_objectsAgreeOffTaint
-      (applySyscallTaint_objectsAgreeOffTaint plan pre x) h)
+    (Architecture.waitRingsConsistent_readsOnly_taintWritten
+      ⟨(applySyscallTaint_objectsAgreeOffTaint plan pre x), rfl⟩ h)
 
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
 SX36.2): the holder current there stays, and another holder's deschedule does
