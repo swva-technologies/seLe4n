@@ -2259,6 +2259,37 @@ theorem retireMemoryObject_fields (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
     · rw [c2, s2, m2]
       exact ⟨rfl, rfl, rfl⟩
 
+/-- **The retire writes neither the declassification trail nor the refusal
+ledger.** -/
+theorem retireFinalObject_auditRecords (ec : Concurrency.CoreId) (target named : UInt32)
+    (st : SystemState) :
+    (retireFinalObject ec target named st).declassificationAudit = st.declassificationAudit ∧
+    (retireFinalObject ec target named st).declassificationRefusals =
+      st.declassificationRefusals := by
+  have hCarved : ∀ (s : SystemState) (x : SeLe4n.ObjId),
+      (retireCarvedObject s x).declassificationAudit = s.declassificationAudit ∧
+      (retireCarvedObject s x).declassificationRefusals = s.declassificationRefusals := by
+    intro s x; unfold retireCarvedObject; repeat' split
+    all_goals exact ⟨rfl, rfl⟩
+  have hErased : ∀ (s : SystemState) (x : SeLe4n.ObjId),
+      (eraseRetiredObject s x).declassificationAudit = s.declassificationAudit ∧
+      (eraseRetiredObject s x).declassificationRefusals = s.declassificationRefusals := by
+    intro s x; rw [eraseRetiredObject_eq]; split <;> exact ⟨rfl, rfl⟩
+  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, -, -, e⟩
+  · rw [e]; exact ⟨rfl, rfl⟩
+  · rw [e]
+    have hE := hErased (st.retireCarve ⟨target⟩) ⟨target⟩
+    generalize eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩ = s at hE
+    unfold retireMemoryObject
+    split
+    · obtain ⟨_, _, _, h⟩ := asidReleaseRound_eq_with ec (releasedAsid s ⟨target⟩ _)
+        (retireCarvedObject s ⟨target⟩)
+      rw [h]; exact ⟨(hCarved _ _).1.trans hE.1, (hCarved _ _).2.trans hE.2⟩
+    · split
+      · obtain ⟨_, _, _, _, _, h⟩ := deleteAsidPoolAt_eq_with ec ⟨target⟩ _ s
+        rw [h]; exact hE
+      · exact ⟨(hCarved _ _).1.trans hE.1, (hCarved _ _).2.trans hE.2⟩
+
 /-- **The retire writes no derivation edge, no scheduler and no machine
 state**: of the tree, its carve records alone. -/
 theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt32) (st : SystemState) :

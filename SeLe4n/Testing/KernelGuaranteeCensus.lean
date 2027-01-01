@@ -1031,6 +1031,7 @@ def ipcGuarantees : List Name := [
   ``SeLe4n.Kernel.syscallDispatchEntryState_preserves_residentsHaveTcbs,
   ``SeLe4n.Kernel.syscallDispatchEntryState_preserves_yieldLinkedNotResident,
   ``SeLe4n.Kernel.syscallDispatchEntryState_preserves_yieldLinksAgree,
+  ``SeLe4n.Kernel.syscallDispatchEntryState_preserves_yieldLinksLabelled,
   ``SeLe4n.Kernel.syscallDispatchEntryState_queueLabelsStage,
   ``SeLe4n.Kernel.syscallDispatchFromAbi_capFault_not_dispatchable,
   ``SeLe4n.Kernel.syscallDispatchFromAbi_lendersStage,

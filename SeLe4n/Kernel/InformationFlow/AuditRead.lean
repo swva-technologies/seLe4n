@@ -136,6 +136,7 @@ not need the throughput, so it stays a deliberate non-goal, revisitable if
 throughput ever demands it.
 -/
 import SeLe4n.Kernel.InformationFlow.Declassification
+import SeLe4n.Kernel.InformationFlow.Projection
 -- WS-SM SM9.B.10: the canonical `KernelError` numbering (WS-RA's
 -- `toDiscriminant` / `ofDiscriminant?` pair).  The refusal ledger exports a
 -- record's reason, and a second numbering would be a second source of truth —
@@ -2516,20 +2517,6 @@ because subject and object domains land in the same embedded range.
 The drain's `auditDrainViewComplete` guard (§5) stays alongside it as defense
 in depth: validation closes the hole for the live context by construction, and
 the guard closes it at the transition for **any** context. -/
-
-/-- WS-SM SM9.A.3 (PR #870 review): the four legacy security labels — the
-entire subject-label space of the live kernel. -/
-noncomputable def allSecurityLabels : List SecurityLabel :=
-  [{ confidentiality := .low,  integrity := .untrusted },
-   { confidentiality := .low,  integrity := .trusted },
-   { confidentiality := .high, integrity := .untrusted },
-   { confidentiality := .high, integrity := .trusted }]
-
-/-- WS-SM SM9.A.3: the enumeration is complete — `cases` over the two
-two-valued fields. -/
-theorem mem_allSecurityLabels (l : SecurityLabel) : l ∈ allSecurityLabels := by
-  obtain ⟨c, i⟩ := l
-  cases c <;> cases i <;> decide
 
 /-- WS-SM SM9.A.3: **every subject domain the live context can assign is an
 embedded legacy label.**  The range fact that makes the dominance obligation

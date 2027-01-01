@@ -82,6 +82,9 @@ open Lean Elab Command Meta SeLe4n.Testing.ClaimSubject
 /-- Hand-written subjects, for a name that puts its subject after a property
 word.  Each pin names an operation or model function the statement mentions. -/
 def pinnedSubjects : List (Name × Name) := [
+  (``SeLe4n.Kernel.cnodePremises_satisfiable, ``SeLe4n.Kernel.hasCdtChildren),
+  (``SeLe4n.Kernel.hiddenSlot_occupancy_differs, ``SeLe4n.Model.SystemState.lookupSlotCap),
+  (``SeLe4n.Kernel.syscallDispatchEntryState_preserves_yieldLinksLabelled, ``SeLe4n.Kernel.syscallDispatchCrossCoreBracketedStepWords),
   (``SeLe4n.CPtr.toNat_guardWord, ``SeLe4n.CPtr.guardWord),
   (``SeLe4n.Kernel.Architecture.foldlM_enqueueShootdown_preserves_ackBounded, ``SeLe4n.Kernel.Architecture.enqueueShootdown),
   (``SeLe4n.Kernel.Architecture.foldl_enqueueShootdownOrCoalesce_preserves_ackBounded, ``SeLe4n.Kernel.Architecture.enqueueShootdownOrCoalesce),

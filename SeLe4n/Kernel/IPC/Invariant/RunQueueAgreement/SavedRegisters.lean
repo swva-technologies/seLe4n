@@ -244,9 +244,10 @@ code (`YieldToCodesUnset`, the run-queue stage's `live` field). -/
 theorem yieldCode_of_unset {st base : SystemState} {k : SeLe4n.ObjId}
     (hU : YieldToCodesUnset st base) (hL : (objYieldCodes st.objects[k]?).1 ≠ 0) :
     (objYieldCodes base.objects[k]?).1 ≠ 0 := by
-  rcases hU k id with h | h
+  rcases hU k with h | h | h
   · exact absurd h hL
   · rw [← h]; exact hL
+  · exact h.elim
 
 /-- WS-ZA ZA6.24: **the yield completion writes the context's recorded yielder
 alone**: `setConsumed`'s consumed-time words; the link clear writes no

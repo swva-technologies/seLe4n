@@ -98,7 +98,8 @@ theorem lowEquivalent_smp_of_views {st st' : SystemState}
   refine ObservableState.ext_fragments ?_ ?_
   · simp only [projectStateOnCore_sharedFragment, SharedObservableFragment.mk.injEq]
     exact ⟨hShared.objects, hShared.irqSignalLines, hShared.objectIndex,
-      hShared.domainSchedule, hShared.memory, hShared.freeIds, hShared.asidPools, hShared.resident⟩
+      hShared.domainSchedule, hShared.memory, hShared.freeIds, hShared.asidPools, hShared.resident,
+      hShared.auditTrail⟩
   · simp only [projectStateOnCore_perCoreFragment, PerCoreObservableFragment.mk.injEq]
     exact ⟨hRun c, hCur c, projectActiveDomainOnCore_frame _ _ (hAD c),
       projectDomainTimeRemainingOnCore_frame _ _ (hDTR c),
@@ -136,10 +137,12 @@ theorem sharedViewUnchanged_of_parts {st st' : SystemState}
     (hDomSched : st'.scheduler.domainSchedule = st.scheduler.domainSchedule)
     (hPools : st'.idPools = st.idPools := by first | rfl | assumption)
     (hAsidPools : st'.asidPools = st.asidPools := by first | rfl | assumption)
-    (hResident : projectResident ctx observer st' = projectResident ctx observer st := by first | rfl | assumption | exact projectResident_eq_of_machine_eq (by assumption) | exact projectResident_eq_of_machine (by assumption)) :
+    (hResident : projectResident ctx observer st' = projectResident ctx observer st := by first | rfl | assumption | exact projectResident_eq_of_machine_eq (by assumption) | exact projectResident_eq_of_machine (by assumption))
+    (hTrail : projectAuditTrail observer st' = projectAuditTrail observer st := by
+      first | rfl | assumption | audit_trail_kept) :
     sharedViewUnchanged ctx observer st st' := by
   refine ⟨hObj, ?_, ?_, ?_, ?_, projectFreeIds_eq_of_idPools_eq ctx observer hPools,
-    projectAsidPools_eq_of_asidPools_eq ctx observer hAsidPools, hResident⟩
+    projectAsidPools_eq_of_asidPools_eq ctx observer hAsidPools, hResident, hTrail⟩
   · funext irq; simp only [projectIrqSignalLines]; rw [hIrq]
   · simp only [projectObjectIndex]; rw [hIndex]
   · simp only [projectDomainSchedule]; rw [hDomSched]
@@ -166,6 +169,8 @@ theorem lowEquivalent_smp_of_objectsSchedulerWrite {st st' : SystemState}
   have hQ : st'.irqSignalLines = st.irqSignalLines := by rw [hD.eq]
   have hP : st'.idPools = st.idPools := by rw [hD.eq]
   have hAP : st'.asidPools = st.asidPools := by rw [hD.eq]
+  have hAT : projectAuditTrail observer st' = projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (by rw [hD.eq]) (by rw [hD.eq])
   exact lowEquivalent_smp_of_views
     (sharedViewUnchanged_of_parts hObj hI hQ (by rw [hM]) hDS) hRun
     (fun c => projectCurrentOnCore_frame _ _ (hCur c)) hAD hDTR hDSI
@@ -319,6 +324,8 @@ theorem lowEquivalent_smp_of_regsWrite {st st' : SystemState} (c : CoreId)
   have hQ : st'.irqSignalLines = st.irqSignalLines := by rw [hSt]
   have hP : st'.idPools = st.idPools := by rw [hSt]
   have hAP : st'.asidPools = st.asidPools := by rw [hSt]
+  have hAT : projectAuditTrail observer st' = projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (by rw [hSt]) (by rw [hSt])
   have hProjObj : projectObjects ctx observer st' = projectObjects ctx observer st := by
     unfold projectObjects SystemState.getObject?; rw [hO]
   refine lowEquivalent_smp_of_views
@@ -381,6 +388,8 @@ theorem lowEquivalent_smp_of_currentWrite {st st' : SystemState} (c : CoreId)
   have hQ : st'.irqSignalLines = st.irqSignalLines := by rw [hSt]
   have hP : st'.idPools = st.idPools := by rw [hSt]
   have hAP : st'.asidPools = st.asidPools := by rw [hSt]
+  have hAT : projectAuditTrail observer st' = projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (by rw [hSt]) (by rw [hSt])
   have hProjObj : projectObjects ctx observer st' = projectObjects ctx observer st := by
     unfold projectObjects SystemState.getObject?; rw [hO]
   refine lowEquivalent_smp_of_views
