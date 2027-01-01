@@ -4222,6 +4222,12 @@ def SystemState.objectsAgreeOffTaint (st st' : SystemState) : Prop :=
   ∀ k : SeLe4n.ObjId,
     (st'.objects[k]?).map KernelObject.eraseTaint = (st.objects[k]?).map KernelObject.eraseTaint
 
+/-- WS-SX SX59: **a step that writes at most taint words into the store**:
+`post` is `pre` with another object store, which holds `pre`'s objects up to
+their taint words.  The frame of `ReadsOnly` facts about the taint step. -/
+abbrev SystemState.taintWritten (pre post : SystemState) : Prop :=
+  pre.objectsAgreeOffTaint post ∧ post = { pre with objects := post.objects }
+
 namespace SystemState.objectsAgreeOffTaint
 
 theorem refl (st : SystemState) : objectsAgreeOffTaint st st := fun _ => rfl

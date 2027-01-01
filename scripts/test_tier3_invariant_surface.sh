@@ -1107,7 +1107,7 @@ run_negative_check "INVARIANT" bash -lc 'rg -U -n "let newTail[^\n]*(\n([ \t][^\
 # a thread that has one is not the tail.
 # No bundle conjunct reads the scheduler, so pointwise store agreement carries
 # the whole bundle, and the frame's name promises no scheduler hypothesis.
-run_check "INVARIANT" rg -n '^theorem ipcInvariantFull_of_storeAgrees($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/QueueSplicePreservation.lean
+run_check "INVARIANT" rg -n '^theorem ipcInvariantFull_readsOnly_storeAgrees($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/QueueSplicePreservation.lean
 run_negative_check "INVARIANT" rg -n '_of_storeAgrees_of_scheduler_eq' --glob '*.lean' SeLe4n tests
 # WS-RR RR7.22 (residual, remediation): the cancelled caller's donated
 # SchedContext goes back — seL4-MCS's `reply_remove` — with the fact that makes
@@ -11793,7 +11793,7 @@ run_check "INVARIANT" rg -n '^theorem applySyscallTaint_objectsAgreeOffTaint($|[
 run_check "INVARIANT" rg -n '^@\[simp\] theorem applyTaintStep_declassificationTaint($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem liveTaintEdges_mem_or_no_content($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/TaintPropagation.lean
 run_check "INVARIANT" rg -n '^theorem projectState_of_objectsAgreeOffTaint($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Projection.lean
-run_check "INVARIANT" rg -n '^theorem ipcInvariantFull_of_objectsAgreeOffTaint($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/LookupCongruence.lean
+run_check "INVARIANT" rg -n '^theorem ipcInvariantFull_readsOnly_offTaint($|[ ({:\[\]])' SeLe4n/Kernel/IPC/Invariant/LookupCongruence.lean
 
 # SM9.D tests: the eight runtime groups, their load-bearing negatives, the
 # surface anchors and the golden-fixture lines.
@@ -15552,7 +15552,7 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^structure cancelIpcBlockingArmPremise
 # would retract it.
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^theorem cancelIpcBlockingOnCore_preserves_ipcInvariantFull[^\n]*(\n([ \t][^\n]*)?)*\(h[A-Za-z]* : (descheduledHolderHigh|replenishQueueAffinityConsistent)" SeLe4n/Kernel/IPC/Invariant/CancellationBundle.lean'
 # The lift goes through the factored tool rather than re-deriving the
-# conjuncts: `ipcInvariantFull_of_objectsAgreeOffRunLinks` carries the whole
+# conjuncts: `ipcInvariantFull_readsOnly_runLinksWritten` carries the whole
 # bundle across the scheduler steps, and a proof that unfolds the bundle instead
 # would be a second nineteen-conjunct argument.  (The relation anchor above, in
 # the WS-OD block, pins the application.)

@@ -8,6 +8,7 @@
 -/
 
 import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # The whole invariant bundle across a taint-word write
@@ -229,9 +230,11 @@ variable {st : SystemState} {O : SeLe4n.Model.ObjectStore}
 
 /-! ### The scheduler conjuncts -/
 
-theorem schedulerInvariantBundle_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedulerInvariantBundle st) :
-    schedulerInvariantBundle { st with objects := O } := by
+theorem schedulerInvariantBundle_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedulerInvariantBundle := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨h1, h2, ?_⟩
   unfold currentThreadValid at *
@@ -243,9 +246,11 @@ theorem schedulerInvariantBundle_of_objectsAgreeOffTaint
     obtain ⟨w, ht'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA ht
     exact ⟨_, ht'⟩
 
-theorem timeSlicePositive_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : timeSlicePositive st) :
-    timeSlicePositive { st with objects := O } := by
+theorem timeSlicePositive_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten timeSlicePositive := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro tid hr
   have h1 := h tid hr
   split
@@ -254,9 +259,11 @@ theorem timeSlicePositive_of_objectsAgreeOffTaint
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
-theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : currentTimeSlicePositive st) :
-    currentTimeSlicePositive { st with objects := O } := by
+theorem currentTimeSlicePositive_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten currentTimeSlicePositive := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   unfold currentTimeSlicePositive at *
   split at h
   · rename_i hc; simp only [hc]
@@ -268,9 +275,11 @@ theorem currentTimeSlicePositive_of_objectsAgreeOffTaint
       rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h; exact h
     · trivial
 
-theorem contextMatchesCurrent_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : contextMatchesCurrent st) :
-    contextMatchesCurrent { st with objects := O } := by
+theorem contextMatchesCurrent_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten contextMatchesCurrent := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   unfold contextMatchesCurrent at *
   split at h
   · rename_i tid hc
@@ -282,17 +291,21 @@ theorem contextMatchesCurrent_of_objectsAgreeOffTaint
     · trivial
   · rename_i hc; simp [hc]
 
-theorem runnableThreadsAreTCBs_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : runnableThreadsAreTCBs st) :
-    runnableThreadsAreTCBs { st with objects := O } := by
+theorem runnableThreadsAreTCBs_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten runnableThreadsAreTCBs := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro tid hr
   obtain ⟨t, ht⟩ := h tid hr
   obtain ⟨w, ht'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA ht
   exact ⟨_, ht'⟩
 
-theorem schedulerPriorityMatch_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedulerPriorityMatch st) :
-    schedulerPriorityMatch { st with objects := O } := by
+theorem schedulerPriorityMatch_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedulerPriorityMatch := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro tid hr
   have h1 := h tid hr
   split
@@ -301,22 +314,26 @@ theorem schedulerPriorityMatch_of_objectsAgreeOffTaint
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
-theorem schedulerInvariantBundleFull_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedulerInvariantBundleFull st) :
-    schedulerInvariantBundleFull { st with objects := O } := by
+theorem schedulerInvariantBundleFull_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedulerInvariantBundleFull := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2, h3, h5, h6, h7, h8, h9⟩ := h
-  exact ⟨schedulerInvariantBundle_of_objectsAgreeOffTaint hA h1,
-    timeSlicePositive_of_objectsAgreeOffTaint hA h2,
-    currentTimeSlicePositive_of_objectsAgreeOffTaint hA h3,
-    contextMatchesCurrent_of_objectsAgreeOffTaint hA h5,
-    runnableThreadsAreTCBs_of_objectsAgreeOffTaint hA h6,
-    schedulerPriorityMatch_of_objectsAgreeOffTaint hA h7, h8, h9⟩
+  exact ⟨schedulerInvariantBundle_readsOnly_taintWritten ⟨hA, rfl⟩ h1,
+    timeSlicePositive_readsOnly_taintWritten ⟨hA, rfl⟩ h2,
+    currentTimeSlicePositive_readsOnly_taintWritten ⟨hA, rfl⟩ h3,
+    contextMatchesCurrent_readsOnly_taintWritten ⟨hA, rfl⟩ h5,
+    runnableThreadsAreTCBs_readsOnly_taintWritten ⟨hA, rfl⟩ h6,
+    schedulerPriorityMatch_readsOnly_taintWritten ⟨hA, rfl⟩ h7, h8, h9⟩
 
 /-! ### The scheduling-context conjuncts -/
 
-theorem budgetPositive_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : budgetPositive st) :
-    budgetPositive { st with objects := O } := by
+theorem budgetPositive_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten budgetPositive := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro tid hr
   have h1 := h tid hr
   split
@@ -327,9 +344,11 @@ theorem budgetPositive_of_objectsAgreeOffTaint
     exact h1
   · trivial
 
-theorem currentBudgetPositive_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : currentBudgetPositive st) :
-    currentBudgetPositive { st with objects := O } := by
+theorem currentBudgetPositive_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten currentBudgetPositive := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   unfold currentBudgetPositive at *
   split at h
   · rename_i hc; simp [hc]
@@ -343,15 +362,19 @@ theorem currentBudgetPositive_of_objectsAgreeOffTaint
       exact h
     · trivial
 
-theorem schedContextsWellFormed_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : schedContextsWellFormed st) :
-    schedContextsWellFormed { st with objects := O } := fun oid sc h2 =>
-  h oid sc ((objectsAgreeOffTaint.inert_iff hA oid rfl).mp h2)
+theorem schedContextsWellFormed_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedContextsWellFormed := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact fun oid sc h2 =>
+    h oid sc ((objectsAgreeOffTaint.inert_iff hA oid rfl).mp h2)
 
-theorem schedContextBindingConsistent_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : schedContextBindingConsistent st) :
-    schedContextBindingConsistent { st with objects := O } := by
+theorem schedContextBindingConsistent_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedContextBindingConsistent := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2⟩ := h
   refine ⟨fun tid t hT scId hb => ?_, fun scId sc hS tid hb => ?_⟩
   · obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
@@ -361,10 +384,11 @@ theorem schedContextBindingConsistent_of_objectsAgreeOffTaint
     obtain ⟨w, hT'⟩ := objectsAgreeOffTaint.tcb_fwd_eq hA hT
     exact ⟨_, hT', hB⟩
 
-theorem effectiveParamsMatchRunQueue_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : effectiveParamsMatchRunQueue st) :
-    effectiveParamsMatchRunQueue { st with objects := O } := by
+theorem effectiveParamsMatchRunQueue_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten effectiveParamsMatchRunQueue := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro tid hr
   have h1 := h tid hr
   split
@@ -373,23 +397,26 @@ theorem effectiveParamsMatchRunQueue_of_objectsAgreeOffTaint
     rw [(SystemState.getTcb?_eq_some_iff _ _ _).mpr h0] at h1; exact h1
   · trivial
 
-theorem schedulerInvariantBundleExtended_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : schedulerInvariantBundleExtended st) :
-    schedulerInvariantBundleExtended { st with objects := O } := by
+theorem schedulerInvariantBundleExtended_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten schedulerInvariantBundleExtended := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
-  exact ⟨schedulerInvariantBundleFull_of_objectsAgreeOffTaint hA h1,
-    budgetPositive_of_objectsAgreeOffTaint hA h2,
-    currentBudgetPositive_of_objectsAgreeOffTaint hA h3,
-    schedContextsWellFormed_of_objectsAgreeOffTaint hA h4, h5,
-    schedContextBindingConsistent_of_objectsAgreeOffTaint hA h6,
-    effectiveParamsMatchRunQueue_of_objectsAgreeOffTaint hA h7⟩
+  exact ⟨schedulerInvariantBundleFull_readsOnly_taintWritten ⟨hA, rfl⟩ h1,
+    budgetPositive_readsOnly_taintWritten ⟨hA, rfl⟩ h2,
+    currentBudgetPositive_readsOnly_taintWritten ⟨hA, rfl⟩ h3,
+    schedContextsWellFormed_readsOnly_taintWritten ⟨hA, rfl⟩ h4, h5,
+    schedContextBindingConsistent_readsOnly_taintWritten ⟨hA, rfl⟩ h6,
+    effectiveParamsMatchRunQueue_readsOnly_taintWritten ⟨hA, rfl⟩ h7⟩
 
 /-! ### The capability conjuncts -/
 
-theorem cspaceLookupSound_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : cspaceLookupSound st) :
-    cspaceLookupSound { st with objects := O } := by
+theorem cspaceLookupSound_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten cspaceLookupSound := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2⟩ := h
   refine ⟨fun cid cn slot cap hC hL => ?_, fun oid o slot cap hO hS => ?_⟩
   · rw [objectsAgreeOffTaint.lookupSlotCap_eq hA]
@@ -398,41 +425,50 @@ theorem cspaceLookupSound_of_objectsAgreeOffTaint
     rw [objectsAgreeOffTaint.slotCapAt_eq hA]
     exact h2 oid o0 slot cap h0 (by rw [← KernelObject.slotCap_withTaintWords o0 w]; exact hS)
 
-theorem cdtCompleteness_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : cdtCompleteness st) :
-    cdtCompleteness { st with objects := O } := by
+theorem cdtCompleteness_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten cdtCompleteness := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro ref hm
   obtain ⟨o, hO, hS⟩ := h ref hm
   obtain ⟨w, hO'⟩ := objectsAgreeOffTaint.some_fwd_eq hA hO
   exact ⟨_, hO', by rw [KernelObject.slotCap_withTaintWords]; exact hS⟩
 
-theorem cnodeCapGeometry_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : cnodeCapGeometry st) :
-    cnodeCapGeometry { st with objects := O } := by
+theorem cnodeCapGeometry_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten cnodeCapGeometry := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro oid o slot cap hO hS
   obtain ⟨o0, w, h0, rfl⟩ := objectsAgreeOffTaint.some_back_eq hA hO
   exact cnodeCapGeometryAt_congr (objectsAgreeOffTaint.getCNode?_eq hA) _
     (h oid o0 slot cap h0 (by rw [← KernelObject.slotCap_withTaintWords o0 w]; exact hS))
 
-theorem capTargetKindBacked_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : capTargetKindBacked st) :
-    capTargetKindBacked { st with objects := O } := by
+theorem capTargetKindBacked_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten capTargetKindBacked := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   intro oid o slot cap hO hS
   obtain ⟨o0, w, h0, rfl⟩ := objectsAgreeOffTaint.some_back_eq hA hO
   exact capTargetKindBackedAt_congr (objectsAgreeOffTaint.getReply?_eq hA) _
     (h oid o0 slot cap h0 (by rw [← KernelObject.slotCap_withTaintWords o0 w]; exact hS))
 
-theorem cdtLinksAgree_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : cdtLinksAgree st) :
-    cdtLinksAgree { st with objects := O } := by
+theorem cdtLinksAgree_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten cdtLinksAgree := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   refine ⟨by rw [objectsAgreeOffTaint.slotLinkAt_eq hA]; exact h.1, fun r ⟨o, ho, hs⟩ => ?_⟩
   obtain ⟨o0, w, h0, rfl⟩ := objectsAgreeOffTaint.some_back_eq hA ho
   exact h.2 r ⟨o0, h0, by cases o0 <;> exact hs⟩
 
-theorem capTreeShape_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : SystemState.CapTreeShape st) :
-    SystemState.CapTreeShape { st with objects := O } := by
+theorem capTreeShape_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten SystemState.CapTreeShape := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   have e1 : SystemState.slotCapAt { st with objects := O } = st.slotCapAt :=
     funext (objectsAgreeOffTaint.slotCapAt_eq hA)
   have e2 : SystemState.objectPresent { st with objects := O } = st.objectPresent :=
@@ -446,21 +482,21 @@ theorem capabilityInvariantBundle_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (hI : O.invExt)
     (h : capabilityInvariantBundle st) : capabilityInvariantBundle { st with objects := O } := by
   obtain ⟨h1, h2, h3, h4, -, h6, h7, h8⟩ := h
-  exact ⟨cspaceLookupSound_of_objectsAgreeOffTaint hA h1,
-    cdtCompleteness_of_objectsAgreeOffTaint hA h2, h3,
-    cnodeCapGeometry_of_objectsAgreeOffTaint hA h4, hI,
-    capTargetKindBacked_of_objectsAgreeOffTaint hA h6,
-    cdtLinksAgree_of_objectsAgreeOffTaint hA h7,
-    capTreeShape_of_objectsAgreeOffTaint hA h8⟩
+  exact ⟨cspaceLookupSound_readsOnly_taintWritten ⟨hA, rfl⟩ h1,
+    cdtCompleteness_readsOnly_taintWritten ⟨hA, rfl⟩ h2, h3,
+    cnodeCapGeometry_readsOnly_taintWritten ⟨hA, rfl⟩ h4, hI,
+    capTargetKindBacked_readsOnly_taintWritten ⟨hA, rfl⟩ h6,
+    cdtLinksAgree_readsOnly_taintWritten ⟨hA, rfl⟩ h7,
+    capTreeShape_readsOnly_taintWritten ⟨hA, rfl⟩ h8⟩
 
 /-! ### The IPC and coupling conjuncts -/
 
 theorem coreIpcInvariantBundle_of_objectsAgreeOffTaint
     (hA : st.objectsAgreeOffTaint { st with objects := O }) (hI : O.invExt)
     (h : coreIpcInvariantBundle st) : coreIpcInvariantBundle { st with objects := O } :=
-  ⟨schedulerInvariantBundle_of_objectsAgreeOffTaint hA h.1,
+  ⟨schedulerInvariantBundle_readsOnly_taintWritten ⟨hA, rfl⟩ h.1,
     capabilityInvariantBundle_of_objectsAgreeOffTaint hA hI h.2.1,
-    ipcInvariantFull_of_objectsAgreeOffTaint hA h.2.2⟩
+    ipcInvariantFull_readsOnly_offTaint hA h.2.2⟩
 
 /-- The shape every "a thread in this state is not runnable" conjunct shares:
 a statement about each stored thread blind to its words. -/
@@ -472,10 +508,11 @@ private theorem forall_tcb_of_objectsAgreeOffTaint
   obtain ⟨t0, w, h0, rfl⟩ := objectsAgreeOffTaint.tcb_back_eq hA hT
   exact hP tid t0 w (h tid t0 h0)
 
-theorem ipcSchedulerCoherenceComponent_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : ipcSchedulerCoherenceComponent st) :
-    ipcSchedulerCoherenceComponent { st with objects := O } := by
+theorem ipcSchedulerCoherenceComponent_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten ipcSchedulerCoherenceComponent := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
   exact ⟨forall_tcb_of_objectsAgreeOffTaint hA (fun _ _ _ x => x) h1,
     fun tid t e hT => forall_tcb_of_objectsAgreeOffTaint hA
@@ -495,10 +532,11 @@ theorem ipcSchedulerCoherenceComponent_of_objectsAgreeOffTaint
         tid ∉ st.scheduler.runnable)
       (fun _ _ _ x => x) (fun tid t hT e => h6 tid t e hT) tid t hT e⟩
 
-theorem currentThreadDequeueCoherent_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : currentThreadDequeueCoherent st) :
-    currentThreadDequeueCoherent { st with objects := O } := by
+theorem currentThreadDequeueCoherent_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten currentThreadDequeueCoherent := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨h1, h2, h3⟩ := h
   refine ⟨?_, ?_, ?_⟩
   · unfold currentThreadIpcReady at *
@@ -530,18 +568,21 @@ theorem ipcSchedulerCouplingInvariantBundle_of_objectsAgreeOffTaint
     (h : ipcSchedulerCouplingInvariantBundle st) :
     ipcSchedulerCouplingInvariantBundle { st with objects := O } :=
   ⟨coreIpcInvariantBundle_of_objectsAgreeOffTaint hA hI h.1,
-    ipcSchedulerCoherenceComponent_of_objectsAgreeOffTaint hA h.2.1,
-    contextMatchesCurrent_of_objectsAgreeOffTaint hA h.2.2.1,
-    currentThreadDequeueCoherent_of_objectsAgreeOffTaint hA h.2.2.2⟩
+    ipcSchedulerCoherenceComponent_readsOnly_taintWritten ⟨hA, rfl⟩ h.2.1,
+    contextMatchesCurrent_readsOnly_taintWritten ⟨hA, rfl⟩ h.2.2.1,
+    currentThreadDequeueCoherent_readsOnly_taintWritten ⟨hA, rfl⟩ h.2.2.2⟩
 
 /-! ### The lifecycle and VSpace conjuncts -/
 
-theorem lifecycleInvariantBundle_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : lifecycleInvariantBundle st) :
-    lifecycleInvariantBundle { st with objects := O } := fun oid => by
-  have e := objectsAgreeOffTaint.map_blind hA KernelObject.objectType
-    KernelObject.objectType_withTaintWords oid
-  exact (h oid).trans e.symm
+theorem lifecycleInvariantBundle_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten lifecycleInvariantBundle := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact fun oid => by
+    have e := objectsAgreeOffTaint.map_blind hA KernelObject.objectType
+      KernelObject.objectType_withTaintWords oid
+    exact (h oid).trans e.symm
 
 /-- WS-SX SX53.2 part 8: a word write keeps every ASID binding: a pool holds no
 taint word, so every pool object reads as before. -/
@@ -550,9 +591,11 @@ theorem asidPoolView_of_objectsAgreeOffTaint
     SystemState.asidPoolView { st with objects := O } = st.asidPoolView :=
   SystemState.asidPoolView_congr rfl (objectsAgreeOffTaint.asidPoolAt? hA)
 
-theorem vspaceInvariantBundle_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : vspaceInvariantBundle st) :
-    vspaceInvariantBundle { st with objects := O } := by
+theorem vspaceInvariantBundle_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten vspaceInvariantBundle := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   have hV : ∀ oid r, O[oid]? = some (KernelObject.vspaceRoot r) ↔
       st.objects[oid]? = some (KernelObject.vspaceRoot r) :=
     fun oid _ => objectsAgreeOffTaint.inert_iff hA oid rfl
@@ -622,24 +665,31 @@ theorem tlbEntryConsistent_of_objectsAgreeOffTaint
     tlbEntryConsistent { st with objects := O } e ↔ tlbEntryConsistent st e := by
   unfold tlbEntryConsistent; rw [resolveAsidRoot_of_objectsAgreeOffTaint hA]
 
-theorem tlbInvalidationConsistent_perCore_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : tlbInvalidationConsistent_perCore st) :
-    tlbInvalidationConsistent_perCore { st with objects := O } := fun c e he => by
-  rcases h c e he with h1 | h2
-  · exact .inl ((tlbEntryConsistent_of_objectsAgreeOffTaint hA e).mpr h1)
-  · exact .inr h2
+theorem tlbInvalidationConsistent_perCore_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten tlbInvalidationConsistent_perCore := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact fun c e he => by
+    rcases h c e he with h1 | h2
+    · exact .inl ((tlbEntryConsistent_of_objectsAgreeOffTaint hA e).mpr h1)
+    · exact .inr h2
 
-theorem icacheCoherent_perCore_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O }) (h : icacheCoherent_perCore st) :
-    icacheCoherent_perCore { st with objects := O } := fun c l hl =>
-  ⟨(tlbEntryConsistent_of_objectsAgreeOffTaint hA _).mpr (h c l hl).1, (h c l hl).2⟩
+theorem icacheCoherent_perCore_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten icacheCoherent_perCore := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
+  exact fun c l hl =>
+    ⟨(tlbEntryConsistent_of_objectsAgreeOffTaint hA _).mpr (h c l hl).1, (h c l hl).2⟩
 
 /-! ### The cross-subsystem conjuncts -/
 
-theorem crossSubsystemInvariant_of_objectsAgreeOffTaint
-    (hA : st.objectsAgreeOffTaint { st with objects := O })
-    (h : crossSubsystemInvariant st) : crossSubsystemInvariant { st with objects := O } := by
+theorem crossSubsystemInvariant_readsOnly_taintWritten :
+    ReadsOnly SystemState.taintWritten crossSubsystemInvariant := by
+  intro st post ⟨hA, hF⟩ h
+  rw [hF] at hA ⊢
+  generalize post.objects = O at hA ⊢
   obtain ⟨d3, d4, d5, d6, d7, d9, d10⟩ := h
   have hP := objectsAgreeOffTaint.present_iff hA
   refine ⟨fun oid ep hE => ?_, fun oid n hN tid ht => ?_,
@@ -758,18 +808,18 @@ theorem proofLayerInvariantBundle_of_objectsAgreeOffTaint
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
           bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   have hI' := hI bCap.2.2.2.2.1
-  exact ⟨schedulerInvariantBundleFull_of_objectsAgreeOffTaint hA bSched,
+  exact ⟨schedulerInvariantBundleFull_readsOnly_taintWritten ⟨hA, rfl⟩ bSched,
     capabilityInvariantBundle_of_objectsAgreeOffTaint hA hI' bCap,
     coreIpcInvariantBundle_of_objectsAgreeOffTaint hA hI' bCoreIpc,
     ipcSchedulerCouplingInvariantBundle_of_objectsAgreeOffTaint hA hI' bCoupling,
-    lifecycleInvariantBundle_of_objectsAgreeOffTaint hA bLifecycle,
-    vspaceInvariantBundle_of_objectsAgreeOffTaint hA bVSpace,
-    crossSubsystemInvariant_of_objectsAgreeOffTaint hA bCross,
+    lifecycleInvariantBundle_readsOnly_taintWritten ⟨hA, rfl⟩ bLifecycle,
+    vspaceInvariantBundle_readsOnly_taintWritten ⟨hA, rfl⟩ bVSpace,
+    crossSubsystemInvariant_readsOnly_taintWritten ⟨hA, rfl⟩ bCross,
     tlbConsistent_of_objectsAgreeOffTaint hA bTlb,
-    schedulerInvariantBundleExtended_of_objectsAgreeOffTaint hA bSchedExt,
+    schedulerInvariantBundleExtended_readsOnly_taintWritten ⟨hA, rfl⟩ bSchedExt,
     waitRingsConsistent_of_objectsAgreeOffTaint hA bNtfn, bPending,
-    tlbInvalidationConsistent_perCore_of_objectsAgreeOffTaint hA bPerCoreTlb,
-    icacheCoherent_perCore_of_objectsAgreeOffTaint hA bIcache, bAck, bAudit,
+    tlbInvalidationConsistent_perCore_readsOnly_taintWritten ⟨hA, rfl⟩ bPerCoreTlb,
+    icacheCoherent_perCore_readsOnly_taintWritten ⟨hA, rfl⟩ bIcache, bAck, bAudit,
     runQueueRefined_of_objectsAgreeOffTaint hA bRun,
     liveMappingsRecorded_of_objectsAgreeOffTaint hA bMap,
     releaseQueueRefined_of_objectsAgreeOffTaint hA bRel,

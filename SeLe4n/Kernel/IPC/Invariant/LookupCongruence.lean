@@ -864,9 +864,9 @@ theorem badgeWellFormed_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
 
 /-- WS-ZA ZA5.11: the capability half of `badgeWellFormed` carries across a
 word write: no word is a capability slot. -/
-theorem capabilityBadgesWellFormed_of_objectsAgreeOffTaint {s1 s2 : SystemState}
-    (hA : s1.objectsAgreeOffTaint s2) (h : capabilityBadgesWellFormed s1) :
-    capabilityBadgesWellFormed s2 :=
+theorem capabilityBadgesWellFormed_readsOnly_offTaint :
+    ReadsOnly SystemState.objectsAgreeOffTaint capabilityBadgesWellFormed :=
+  fun _ _ hA h =>
   capabilityBadgesWellFormed_of_slotCap_back h fun oid o' hO =>
     (hA.some_iff oid o' hO).elim fun o ⟨ho, e⟩ => ⟨o, ho, by
       have e' := congrArg KernelObject.slotCap e
@@ -875,11 +875,12 @@ theorem capabilityBadgesWellFormed_of_objectsAgreeOffTaint {s1 s2 : SystemState}
 /-- WS-ZA ZA5.11: **the whole bundle carries across the taint step** — two
 states whose stores agree off the taint words satisfy `ipcInvariantFull`
 interchangeably (`ipcReadViewAgreement.of_objectsAgreeOffTaint`). -/
-theorem ipcInvariantFull_of_objectsAgreeOffTaint {s1 s2 : SystemState}
-    (hA : s1.objectsAgreeOffTaint s2) (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
+theorem ipcInvariantFull_readsOnly_offTaint :
+    ReadsOnly SystemState.objectsAgreeOffTaint ipcInvariantFull :=
+  fun _ _ hA h =>
   ipcInvariantFull_of_readViewAgreement (.of_objectsAgreeOffTaint hA)
     (.of_objectsAgreeOffTaint hA)
-    (capabilityBadgesWellFormed_of_objectsAgreeOffTaint hA h.badgeWellFormed.2) h
+    (capabilityBadgesWellFormed_readsOnly_offTaint hA h.badgeWellFormed.2) h
 
 /-- WS-ZA ZA6.3: `ipcInvariant` reads the notifications alone, which hold no
 scheduler link. -/
