@@ -2691,10 +2691,10 @@ end SystemState.allTablesInvExtK
 
 /-- The object store's cell for `id`, as stored.  Every typed read below is
 compiled through this one lookup (each by a `@[csimp]` equation beside it), and
-this lookup through `objectEntryOfWord` (`objectEntry?_eq_ofWord`): the
-out-of-line `ObjectStore.getWord?` is compiled once rather than in every module
-a read is inlined into, and it returns the slot's own cell, so the read
-allocates nothing.  Proofs reason about `st.objects[id]?`. -/
+this lookup through the out-of-line `objectEntryAt` (`objectEntry?_eq_ofWord`),
+so the read is compiled once rather than in every module a read is inlined into,
+and it returns the slot's own cell, so the read allocates nothing.  Proofs
+reason about `st.objects[id]?`. -/
 noncomputable def SystemState.objectEntry? (st : SystemState) (id : SeLe4n.ObjId) :
     Option KernelObject :=
   st.objects.get? id
@@ -2702,11 +2702,18 @@ noncomputable def SystemState.objectEntry? (st : SystemState) (id : SeLe4n.ObjId
 theorem SystemState.objects_get?_eq_objectEntry? (st : SystemState) (id : SeLe4n.ObjId) :
     st.objects[id]? = st.objectEntry? id := rfl
 
-/-- **`objectEntry?` as compiled**: the read by the id's zero-extended word,
-which the caller forms where it loads the id (`ObjectStore.getWord?`). -/
+/-- **The compiled object read**, out of line, by an id's zero-extended word.  It
+takes the 64-bit word rather than the id, so the zero extension happens where
+the caller loads the id, which costs nothing, and not on entry, where a 32-bit
+argument's upper half is undefined and would cost an instruction on every read. -/
+@[noinline] def SystemState.objectEntryAt (st : SystemState) (w : UInt64) :
+    Option KernelObject :=
+  st.objects.getWord? w
+
+/-- **`objectEntry?` as compiled**: `objectEntryAt` at the id's word. -/
 @[inline] def SystemState.objectEntryOfWord (st : SystemState) (id : SeLe4n.ObjId) :
     Option KernelObject :=
-  st.objects.getWord? id.word64
+  st.objectEntryAt id.word64
 
 @[csimp] theorem SystemState.objectEntry?_eq_ofWord :
     @SystemState.objectEntry? = @SystemState.objectEntryOfWord := by

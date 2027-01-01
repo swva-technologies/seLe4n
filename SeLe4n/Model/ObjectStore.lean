@@ -141,14 +141,11 @@ word does not place goes through `slotIndex` (`get?_eq_impl`). -/
     · rw [dite_eq_left hl, dite_eq_left (s.hCap ▸ hl)]
     · rw [dite_eq_right hl, dite_eq_right (s.hCap ▸ hl)]
 
-/-- **A read by an id's zero-extended word**, out of line: the compiled form of
-every typed read (`SystemState.objectEntry?`).  It takes the 64-bit word rather
-than the id, so the zero extension happens where the id is loaded, which costs
-nothing, and not on entry, where a 32-bit argument's upper half is undefined and
-would cost an instruction on every read.  An id's word always converts to the
-platform's index word and back, so only an id at or past the array's end
-leaves the first arm (`getWord?_word64`). -/
-@[noinline] def getWord? (s : ObjectStore) (w : UInt64) : Option KernelObject :=
+/-- **A read by an id's zero-extended word**: the body of every compiled typed
+read (`SystemState.objectEntryAt`).  An id's word always converts to the
+platform's index word and back, so only an id at or past the array's end leaves
+the first arm (`getWord?_word64`). -/
+@[inline] def getWord? (s : ObjectStore) (w : UInt64) : Option KernelObject :=
   let i := w.toUSize
   if h : i.toUInt64 = w ∧ i < s.slots.usize then s.slots.uget i (usize_lt_array_size h.2)
   else if w < 0x100000000 then
