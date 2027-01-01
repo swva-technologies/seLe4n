@@ -1535,7 +1535,7 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
               have hInvPost := dispatchWithCapChecked_preserves_ipcInvariantFull
                 ctx decoded tid executingCore _ cap st stPost (hPack s _ cap hRz) hReady hInvk
               rw [← hStep]
-              exact ipcInvariantFull_of_objectsAgreeOffTaint
+              exact ipcInvariantFull_readsOnly_offTaint
                 (checkedArmTaint_objectsAgreeOffTaint _) hInvPost
       | cnode _ | endpoint _ | notification _ | vspaceRoot _ | untyped _
       | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp only [hT] at hStep; cases hStep

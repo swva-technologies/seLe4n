@@ -11,6 +11,7 @@ import SeLe4n.Kernel.IPC.Invariant.CallReplyRecv
 import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation
 import SeLe4n.Kernel.IPC.Invariant.WaitingThreadHelpers
 import SeLe4n.Kernel.IPC.Invariant.ReadViewAgreement
+import SeLe4n.Model.ReadsOnly
 
 /-! # IPC Structural Preservation — Part 2 (StoreObjectFrame)
 
@@ -33,9 +34,9 @@ open SeLe4n.Model
 
 /-- A notification pop or unlink rewrites only a TCB's ring links, which no
 pending message reads. -/
-theorem allPendingMessagesBounded_of_ntfnLinksRewritten {st st' : SystemState}
-    (h : ntfnLinksRewritten st st') (hInv : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' := by
+theorem allPendingMessagesBounded_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten allPendingMessagesBounded := by
+  intro st st' h hInv
   intro tid tcb msg hT hM
   ntfn_links_back h at tcb hT
   exact hInv tid tcb msg hT hM
@@ -864,7 +865,7 @@ theorem notificationSignal_preserves_allPendingMessagesBounded
               simp only
               have hInv1 := storeObject_notification_preserves_allPendingMessagesBounded
                 _ pair.2 notificationId _ hD.2.1 hStore
-                (allPendingMessagesBounded_of_ntfnLinksRewritten hD hInv)
+                (allPendingMessagesBounded_readsOnly_ntfnLinksRewritten hD hInv)
               -- R3-A/M-16: storeTcbIpcStateAndMessage replaces storeTcbIpcState
               cases hIpc : storeTcbSignalWoken pair.2 waiter badge with
               | error e => simp
@@ -1385,7 +1386,7 @@ theorem endpointSend_preserves_allPendingMessagesBounded
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact allPendingMessagesBounded_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 sender
+            exact (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 sender
               (storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded
                 st1 st2 sender _ _ (by intro m hm; cases hm)
                 hObjInv1 hStore hInv1)
@@ -1448,7 +1449,7 @@ theorem endpointSend_preserves_badgeWellFormed
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact badgeWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_badgeWellFormed st2 sender
+            exact badgeWellFormed_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_badgeWellFormed st2 sender
               (storeTcbIpcStateAndMessage_preserves_badgeWellFormed
                 st1 st2 sender _ _ hInv1 hObjInv1 hStore)
 
@@ -1507,7 +1508,7 @@ theorem endpointReceive_preserves_pendingMessagesSatisfy
                 have hInv2 := storeTcbIpcStateAndMessage_preserves_pendingMessagesSatisfy
                   stPop st2 sender _ _ (by intro m hm; cases hm) hObjInv1 hStore hInv1
                 have hObjInv2 := storeTcbIpcStateAndMessage_preserves_objects_invExt stPop st2 sender _ _ hObjInv1 hStore
-                have hInv3 := pendingMessagesSatisfy_of_readViewAgreement
+                have hInv3 := pendingMessagesSatisfy_readsOnly_readView
                   (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 sender true hObjInv2) hInv2
                 have hObjInv3 := SystemState.updateTcb_preserves_objects_invExt st2 sender
                   ((TCB.inactiveAfterCall true)) hObjInv2
@@ -1869,7 +1870,7 @@ theorem endpointCall_preserves_allPendingMessagesBounded
               simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               have hObjInv2 := storeTcbReceiveComplete_preserves_objects_invExt stPop st2 receiver _ hObjInv1 hStore
-              exact allPendingMessagesBounded_of_readViewAgreement
+              exact allPendingMessagesBounded_readsOnly_readView
                 (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt st2 receiver hObjInv2)))
                 (removeRunnable_preserves_allPendingMessagesBounded _ caller
@@ -1930,7 +1931,7 @@ theorem endpointCall_preserves_allPendingMessagesBounded
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact allPendingMessagesBounded_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 caller
+            exact (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_allPendingMessagesBounded st2 caller
               (storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded
                 st1 st2 caller _ _ (by intro m hm; cases hm)
                 hObjInv1 hStore hInv1)
@@ -2034,7 +2035,7 @@ theorem endpointCall_preserves_badgeWellFormed
           | ok st2 =>
             simp only [hStore, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            exact badgeWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_badgeWellFormed st2 caller
+            exact badgeWellFormed_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_badgeWellFormed st2 caller
               (storeTcbIpcStateAndMessage_preserves_badgeWellFormed
                 st1 st2 caller _ _ hInv1 hObjInv1 hStore)
 

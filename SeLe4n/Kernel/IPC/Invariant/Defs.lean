@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.IPC.EndpointQueue
 import SeLe4n.Kernel.IPC.WaitRing.Held
+import SeLe4n.Model.ReadsOnly
 
 namespace SeLe4n.Kernel
 
@@ -1348,35 +1349,11 @@ def pendingReceiveReplyWellFormed (st : SystemState) : Prop :=
     st.getTcb? tid = some tcb → tcb.pendingReceiveReply = some rid →
     ∃ r, st.getReply? rid = some r ∧ SeLe4n.ThreadId.linkIs r.stasherCode tid = true)
 
-/-- WS-ZA ZA4.5: the stash reads TCBs' IPC state and stash field and Reply
-objects, none of which a run-queue write touches. -/
-theorem pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
-  have back : ∀ {t : SeLe4n.ThreadId} {tcb' : TCB}, st'.getTcb? t = some tcb' →
-      ∃ tcb, st.getTcb? t = some tcb ∧ tcb'.ipcState = tcb.ipcState ∧
-        tcb'.pendingReceiveReply = tcb.pendingReceiveReply := by
-    intro t tcb' hT
-    have hT' := (SystemState.getTcb?_eq_some_iff _ t tcb').mp hT
-    run_links_back hA at tcb' hT'
-    exact ⟨tcb', (SystemState.getTcb?_eq_some_iff _ t tcb').mpr hT', rfl, rfl⟩
-  refine ⟨fun tid tcb' rid hT hP => ?_, fun t1 t2 c1 c2 rid h1 h2 p1 p2 => ?_,
-    fun tid tcb' rid hT hP => ?_⟩
-  · obtain ⟨tcb, hT0, hI, hP0⟩ := back hT
-    obtain ⟨⟨ep, hEp⟩, ⟨r, hr, hc⟩⟩ := h.1 tid tcb rid hT0 (hP0 ▸ hP)
-    exact ⟨⟨ep, hI.trans hEp⟩, ⟨r, (hA.getReply? rid).trans hr, hc⟩⟩
-  · obtain ⟨d1, h1', _, q1⟩ := back h1
-    obtain ⟨d2, h2', _, q2⟩ := back h2
-    exact h.2.1 t1 t2 d1 d2 rid h1' h2' (q1 ▸ p1) (q2 ▸ p2)
-  · obtain ⟨tcb, hT0, _, hP0⟩ := back hT
-    obtain ⟨r, hr, hs⟩ := h.2.2 tid tcb rid hT0 (hP0 ▸ hP)
-    exact ⟨r, (hA.getReply? rid).trans hr, hs⟩
-
 /-- WS-ZA ZA4.4: a rewrite of notification-queue links keeps every TCB's IPC
 state and stashed reply, and every Reply. -/
-theorem pendingReceiveReplyWellFormed_of_ntfnLinksRewritten {st st' : SystemState}
-    (hA : ntfnLinksRewritten st st') (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
+theorem pendingReceiveReplyWellFormed_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten pendingReceiveReplyWellFormed := by
+  intro st st' hA h
   have back : ∀ {t : SeLe4n.ThreadId} {tcb' : TCB}, st'.getTcb? t = some tcb' →
       ∃ tcb, st.getTcb? t = some tcb ∧ tcb'.ipcState = tcb.ipcState ∧
         tcb'.pendingReceiveReply = tcb.pendingReceiveReply := by
@@ -1491,75 +1468,16 @@ theorem ipcInvariant_of_objects_eq {st st' : SystemState}
   intro oid ntfn hL
   exact h oid ntfn (hObjs ▸ hL)
 
-/-- WS-ZA ZA4.5: a step that writes only run-queue links keeps every
-notification. -/
-theorem ipcInvariant_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : ipcInvariant st) : ipcInvariant st' :=
-  fun oid ntfn hL => h oid ntfn (hA.get_notification_iff.mp hL)
-
 open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: the IPC/scheduler contract reads each thread's `ipcState` and
-the run queue, so a step that writes only fields outside the IPC read view and
-leaves the scheduler alone keeps it. -/
-theorem ipcSchedulerContractPredicates_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (hS : st'.scheduler = st.scheduler)
-    (h : ipcSchedulerContractPredicates st) : ipcSchedulerContractPredicates st' := by
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro tid tcb hT; run_links_back hA at tcb hT; rw [hS]; exact h1 tid tcb hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h2 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h3 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h4 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h5 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h6 tid tcb e hT
-
 open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: a property of every delivered message survives a step that
-writes only fields outside the IPC read view. -/
-theorem pendingMessagesSatisfy_of_objectsAgreeOffRunLinks {P : IpcMessage → Prop}
-    {st st' : SystemState} (hA : st'.objectsAgreeOffRunLinks st)
-    (h : pendingMessagesSatisfy P st) : pendingMessagesSatisfy P st' := by
-  intro tid tcb m hT hm
-  run_links_back hA at tcb hT
-  exact h tid tcb m hT hm
-
-open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: blocked threads' empty message slots survive a step that
-writes only fields outside the IPC read view (`ipcState` and `pendingMessage`
-are inside it). -/
-theorem blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-    {st st' : SystemState} (hA : st'.objectsAgreeOffRunLinks st)
-    (h : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent st' := by
-  intro tid tcb hT
-  run_links_back hA at tcb hT
-  exact h tid tcb hT
-
-theorem allPendingMessagesBounded_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' :=
-  pendingMessagesSatisfy_of_objectsAgreeOffRunLinks hA h
-
 /-- WS-ZA ZA4.5: badge well-formedness across stores that agree off the
 run-queue links (notifications and every object's slots are untouched). -/
-theorem badgeWellFormed_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
-    (hA : s2.objectsAgreeOffRunLinks s1) (h : badgeWellFormed s1) : badgeWellFormed s2 :=
+theorem badgeWellFormed_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten badgeWellFormed :=
+  fun _ _ hA h =>
   ⟨fun oid n b hO hb => h.1 oid n b (hA.get_notification_iff.mp hO) hb,
    capabilityBadgesWellFormed_of_slotCap_back h.2 fun _ _ hO =>
      let ⟨o, ho, hs, _⟩ := hA.slots_back hO; ⟨o, ho, hs⟩⟩
-
-/-- WS-ZA ZA4.7: the scheduler bundle reads the scheduler and whether the
-current thread's TCB exists. -/
-theorem schedulerInvariantBundle_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (hS : st'.scheduler = st.scheduler)
-    (h : schedulerInvariantBundle st) : schedulerInvariantBundle st' := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨hS ▸ h1, hS ▸ h2, ?_⟩
-  unfold currentThreadValid at h3 ⊢
-  rw [hS]
-  cases hC : st.scheduler.currentOnCore bootCoreId with
-  | none => trivial
-  | some x => rw [hC] at h3; exact hA.exists_tcb_iff.mpr h3
 
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 fold): upstream reply-link / server-first-stash frames.
@@ -1957,26 +1875,11 @@ def ipcStateQueueConsistent (st : SystemState) : Prop :=
         ∃ ep, st.objects[epId]? = some (.endpoint ep)
     | _ => True
 
-/-- WS-ZA ZA4.5: a step writing only run-queue links keeps every blocked
-thread's endpoint. -/
-theorem ipcStateQueueConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : ipcStateQueueConsistent st) :
-    ipcStateQueueConsistent st' := by
-  intro tid tcb hT
-  run_links_back hA at tcb hT
-  have hPre := h tid tcb hT
-  revert hPre
-  dsimp only [TCB.ipcState_mk, TCB.ofCodes_ipcCodes]
-  split <;> intro hPre
-  all_goals first
-    | trivial
-    | (obtain ⟨ep, hEp⟩ := hPre; exact ⟨ep, hA.get_endpoint_iff.mpr hEp⟩)
-
 /-- WS-ZA ZA4.4: a rewrite of notification-queue links keeps every TCB's IPC
 state and every endpoint. -/
-theorem ipcStateQueueConsistent_of_ntfnLinksRewritten {st st' : SystemState}
-    (hA : ntfnLinksRewritten st st') (h : ipcStateQueueConsistent st) :
-    ipcStateQueueConsistent st' := by
+theorem ipcStateQueueConsistent_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten ipcStateQueueConsistent := by
+  intro st st' hA h
   intro tid tcb hT
   ntfn_links_back hA at tcb hT
   have hPre := h tid tcb hT
@@ -5096,105 +4999,12 @@ theorem objectStoreAgrees_of_objects_eq {st st' : SystemState}
     (hObjs : st'.objects = st.objects) : objectStoreAgrees st st' :=
   fun k => by rw [hObjs]
 
-theorem ipcInvariant_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : ipcInvariant st) : ipcInvariant st' := by
-  intro oid ntfn hL
-  rw [hA] at hL
-  exact h oid ntfn hL
-
-theorem allPendingMessagesBounded_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' := by
-  intro tid tcb msg hTcb hMsg
-  rw [hA] at hTcb
-  exact h tid tcb msg hTcb hMsg
-
-theorem badgeWellFormed_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : badgeWellFormed st) :
-    badgeWellFormed st' :=
+theorem badgeWellFormed_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees badgeWellFormed :=
+  fun _ _ hA h =>
   ⟨fun oid ntfn badge hLk hP => h.1 oid ntfn badge (by rw [hA] at hLk; exact hLk) hP,
    fun oid cn slot cap badge hLk hS hB =>
      h.2 oid cn slot cap badge (by rw [hA] at hLk; exact hLk) hS hB⟩
-
-theorem blockedThreadsPendingMessageConsistent_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st')
-    (h : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent st' := by
-  intro tid tcb hTcb
-  rw [hA] at hTcb
-  exact h tid tcb hTcb
-
-theorem donationChainAcyclic_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationChainAcyclic st) :
-    donationChainAcyclic st' := by
-  intro tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
-  rw [hA] at h1 h2
-  exact h tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
-
-theorem donationOwnerValid_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationOwnerValid st) :
-    donationOwnerValid st' := by
-  intro tid tcb scId owner hTcb hBind
-  rw [hA] at hTcb
-  obtain ⟨⟨sc, hSc, hBound⟩, ownerTcb, hOwner, hUnbound, hBlk⟩ :=
-    h tid tcb scId owner hTcb hBind
-  exact ⟨⟨sc, by rw [hA]; exact hSc, hBound⟩,
-    ownerTcb, by rw [hA]; exact hOwner, hUnbound, hBlk⟩
-
-theorem donationBudgetTransfer_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationBudgetTransfer st) :
-    donationBudgetTransfer st' := by
-  intro tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
-  rw [hA] at h1 h2
-  exact h tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
-
-theorem replyCallerLinkage_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : replyCallerLinkage st) :
-    replyCallerLinkage st' := by
-  obtain ⟨⟨hFwd, hBwd⟩, hHas⟩ := h
-  refine ⟨⟨?_, ?_⟩, ?_⟩
-  · intro tid tcb rid hTcb hRep
-    rw [hA] at hTcb
-    obtain ⟨r, hR, hCaller⟩ := hFwd tid tcb rid hTcb hRep
-    exact ⟨r, by rw [hA]; exact hR, hCaller⟩
-  · intro rid r tid hR hCaller
-    rw [hA] at hR
-    obtain ⟨tcb, hTcb, hRep, ep, hBlk⟩ := hBwd rid r tid hR hCaller
-    exact ⟨tcb, by rw [hA]; exact hTcb, hRep, ep, hBlk⟩
-  · intro tid tcb ep hTcb hBlk
-    rw [hA] at hTcb
-    exact hHas tid tcb ep hTcb hBlk
-
-theorem pendingReceiveReplyWellFormed_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
-  obtain ⟨hWf, hInj, hRec⟩ := h
-  refine ⟨?_, ?_, ?_⟩
-  · intro tid tcb rid hTcb hStash
-    unfold SystemState.getTcb? at hTcb
-    rw [hA] at hTcb
-    obtain ⟨hRecv, r, hR, hCaller⟩ := hWf tid tcb rid hTcb hStash
-    refine ⟨hRecv, r, ?_, hCaller⟩
-    unfold SystemState.getReply? at hR ⊢
-    rw [hA]; exact hR
-  · intro tid1 tid2 tcb1 tcb2 rid hT1 hT2 hS1 hS2
-    unfold SystemState.getTcb? at hT1 hT2
-    rw [hA] at hT1 hT2
-    exact hInj tid1 tid2 tcb1 tcb2 rid hT1 hT2 hS1 hS2
-  · intro tid tcb rid hTcb hStash
-    unfold SystemState.getTcb? at hTcb
-    rw [hA] at hTcb
-    obtain ⟨r, hR, hS⟩ := hRec tid tcb rid hTcb hStash
-    refine ⟨r, ?_, hS⟩
-    unfold SystemState.getReply? at hR ⊢
-    rw [hA]; exact hR
-
-theorem donationOwnerUnique_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationOwnerUnique st) :
-    donationOwnerUnique st' := by
-  intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
-  rw [hA] at h1 h2
-  exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
 
 /-- WS-RR RR3.12: `ipcInvariantFull` with `donationOwnerValid` relaxed at one
 thread — the honest post-state of a **bare** reply delivery.

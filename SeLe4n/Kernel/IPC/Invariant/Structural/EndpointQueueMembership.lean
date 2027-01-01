@@ -13,6 +13,7 @@ import SeLe4n.Kernel.IPC.Invariant.WaitingThreadHelpers
 import SeLe4n.Kernel.IPC.Invariant.Structural.StoreObjectFrame
 import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
 import SeLe4n.Kernel.IPC.Invariant.ReadViewAgreement
+import SeLe4n.Model.ReadsOnly
 
 /-! # IPC Structural Preservation — Part 3 (EndpointQueueMembership)
 
@@ -41,8 +42,8 @@ rewriting each endpoint read, and a thread's `ipcState` read back through `hA`. 
 local macro "transfer_off_run_links " hA:term:max h:term:max : tactic =>
   `(tactic| first
     | exact $h
-    | exact ipcStateQueueConsistent_of_objectsAgreeOffRunLinks $hA $h
-    | exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks $hA $h
+    | exact (ipcStateQueueConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) $hA $h
+    | exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) $hA $h
     | exact donationBudgetTransfer_of_sameSchedContextBindings
         (sameSchedContextBindings.of_objectsAgreeOffRunLinks $hA) $h
     | (intro tcb hT; run_links_back $hA at tcb hT; exact $h tcb hT)
@@ -496,7 +497,7 @@ theorem ensureRunnable_preserves_ipcStateQueueConsistent
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : ipcStateQueueConsistent st) :
     ipcStateQueueConsistent (ensureRunnable st tid) :=
-  ipcStateQueueConsistent_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st tid) hInv
+  (ipcStateQueueConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st tid) hInv
 
 /-- WS-L3/L3-C3 helper: `removeRunnable` preserves `ipcStateQueueConsistent`.
 `removeRunnable` only modifies the scheduler, not objects. -/
@@ -504,7 +505,7 @@ theorem removeRunnable_preserves_ipcStateQueueConsistent
     (st : SystemState) (tid : SeLe4n.ThreadId)
     (hInv : ipcStateQueueConsistent st) :
     ipcStateQueueConsistent (removeRunnable st tid) :=
-  ipcStateQueueConsistent_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st tid) hInv
+  (ipcStateQueueConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st tid) hInv
 
 /-- WS-L3/L3-C3 helper: `storeTcbIpcStateAndMessage` preserves
 `ipcStateQueueConsistent` when the new ipcState satisfies the invariant
@@ -751,7 +752,7 @@ theorem endpointSend_preserves_ipcStateQueueConsistent
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hObjInvEnq : st1.objects.invExt :=
               endpointQueueEnqueue_preserves_objects_invExt endpointId false sender st st1 hObjInv hEnq
-            exact ipcStateQueueConsistent_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_ipcStateQueueConsistent _ _ <|
+            exact (ipcStateQueueConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_ipcStateQueueConsistent _ _ <|
               storeTcbIpcStateAndMessage_preserves_ipcStateQueueConsistent _ _ _ _ _ hObjInvEnq hMsg
                 (endpointQueueEnqueue_preserves_ipcStateQueueConsistent endpointId false sender st st1
                   hObjInv hEnq hInv)
@@ -816,7 +817,7 @@ theorem endpointReceive_preserves_ipcStateQueueConsistent
                     SystemState.updateTcb_preserves_objects_invExt st2 sender ((TCB.inactiveAfterCall true))
                       (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)
                   exact storeTcbIpcStateAndMessage_preserves_ipcStateQueueConsistent _ _ _ _ _ hObjInvEns hPM
-                    (ipcStateQueueConsistent_of_readViewAgreement
+                    (ipcStateQueueConsistent_readsOnly_readView
                       (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 sender true hObjInvMsgS)
                       (storeTcbIpcStateAndMessage_preserves_ipcStateQueueConsistent _ _ _ _ _ hObjInvPop hMsg hInvPop trivial)) trivial
             rw [ite_eq_left hLk] at hStep
@@ -1257,7 +1258,7 @@ theorem notificationSignal_preserves_ipcStateQueueConsistent
             exact ensureRunnable_preserves_ipcStateQueueConsistent _ _ <|
               storeTcbSignalWoken_preserves_ipcStateQueueConsistent _ _ _ _ hObjInv1 hMsg
                 (storeObject_notification_preserves_ipcStateQueueConsistent _ pair1.2 notificationId _
-                  ⟨ntfn, hObjD⟩ hD.2.1 hStore1 (ipcStateQueueConsistent_of_ntfnLinksRewritten hD hInv))
+                  ⟨ntfn, hObjD⟩ hD.2.1 hStore1 (ipcStateQueueConsistent_readsOnly_ntfnLinksRewritten hD hInv))
       | none =>
         -- Accumulate path: storeObject (notification) only
         simp only [hWaiters] at hStep
@@ -1379,7 +1380,7 @@ theorem endpointCall_preserves_ipcStateQueueConsistent
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               have hObjInvPop : stPop.objects.invExt :=
                 endpointQueuePopHead_preserves_objects_invExt endpointId true st stPop receiver _tcb hObjInv hPop
-              exact ipcStateQueueConsistent_of_readViewAgreement
+              exact ipcStateQueueConsistent_readsOnly_readView
                 (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                     (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ (by assumption) hMsg))))
@@ -1436,7 +1437,7 @@ theorem endpointCall_preserves_ipcStateQueueConsistent
             simp only [hMsg, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, rfl⟩ := hStep
             have hObjInvEnq := endpointQueueEnqueue_preserves_objects_invExt endpointId false caller st st1 hObjInv hEnq
-            exact ipcStateQueueConsistent_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_ipcStateQueueConsistent _ _ <|
+            exact (ipcStateQueueConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| removeRunnable_preserves_ipcStateQueueConsistent _ _ <|
               storeTcbIpcStateAndMessage_preserves_ipcStateQueueConsistent _ _ _ _ _ hObjInvEnq hMsg
                 (endpointQueueEnqueue_preserves_ipcStateQueueConsistent endpointId false caller st st1
                   hObjInv hEnq hInv)
@@ -2528,17 +2529,9 @@ theorem blockedOnReplyHasReplyObject_of_objects_eq {st st' : SystemState}
   rw [hObjs] at hTcb
   exact h tid tcb ep hTcb hBlk
 
-/-- WS-ZA ZA4.5: a step writing only run-queue links frames the third clause. -/
-theorem blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : blockedOnReplyHasReplyObject st) :
-    blockedOnReplyHasReplyObject st' := by
-  intro tid tcb ep hTcb hBlk
-  run_links_back hA at tcb hTcb
-  exact h tid tcb ep hTcb hBlk
-
-theorem blockedOnReplyHasReplyObject_of_ntfnLinksRewritten {st st' : SystemState}
-    (hA : ntfnLinksRewritten st st') (h : blockedOnReplyHasReplyObject st) :
-    blockedOnReplyHasReplyObject st' := by
+theorem blockedOnReplyHasReplyObject_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten blockedOnReplyHasReplyObject := by
+  intro st st' hA h
   intro tid tcb ep hTcb hBlk
   ntfn_links_back hA at tcb hTcb
   exact h tid tcb ep hTcb hBlk
@@ -2873,11 +2866,11 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               have hP2 := storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject
                 pair.2.2 st2 pair.1 (some (sendPayloadMessage st caller payload)) hObjInv1 hP1 hMsg
-              exact blockedOnReplyHasReplyObject_of_readViewAgreement
+              exact blockedOnReplyHasReplyObject_readsOnly_readView
                 (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                     (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ (by assumption) hMsg))))
-                (blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks
+                ((blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
                   ((removeRunnable_objectsAgreeOffRunLinks _ caller).trans
                     (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1)) hP2)
         rw [ite_eq_left hLk] at hStep
@@ -2898,7 +2891,7 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
                 pair.2.2 st2 pair.1 .ready (some (sendPayloadMessage st caller payload)) hObjInv1 hP1 (by simp) hMsg
             have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
             have hP3 : blockedOnReplyHasReplyObject (ensureRunnable st2 pair.1) :=
-              blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
+              (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
             cases hIpc : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) caller (.blockedOnReply endpointId) none with
             | error e => simp [hIpc] at hStep
             | ok st4 =>
@@ -2915,7 +2908,7 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
                 have hP5 : blockedOnReplyHasReplyObject st5 :=
                   linkServerStashedReply_establishes_blockedOnReplyHasReplyObject st4 st5 caller pair.1 hObjInv4 hThirdExc4 hLink
                 refine ?_
-                exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st5 caller) hP5
+                exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st5 caller) hP5
       | none =>
         cases hEnq : endpointQueueEnqueue endpointId false caller st with
         | error e => simp [hHead, hEnq] at hStep
@@ -2932,7 +2925,7 @@ theorem endpointCall_establishes_blockedOnReplyHasReplyObject
             have hP2 : blockedOnReplyHasReplyObject st2 :=
               storeTcbIpcStateAndMessage_nonBlocked_preserves_blockedOnReplyHasReplyObject
                 st1 st2 caller (.blockedOnCall endpointId) none hObjInv1 hP1 (by simp) hMsg
-            exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 caller) hP2
+            exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 caller) hP2
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D2: `endpointReceive` **establishes** the third clause of
@@ -2989,7 +2982,7 @@ theorem endpointReceive_establishes_blockedOnReplyHasReplyObject
                 have hObjInvEns : (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)).objects.invExt := SystemState.updateTcb_preserves_objects_invExt st2 pair.1 ((TCB.inactiveAfterCall true))
                       (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)
                 have hP3 : blockedOnReplyHasReplyObject (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) :=
-                  blockedOnReplyHasReplyObject_of_readViewAgreement (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)) hP2
+                  blockedOnReplyHasReplyObject_readsOnly_readView (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)) hP2
                 revert hStep
                 cases hPend : storeTcbIpcStateAndMessage (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) receiver .ready _ with
                 | ok st4 =>
@@ -3042,7 +3035,7 @@ theorem endpointReceive_establishes_blockedOnReplyHasReplyObject
                   pair.2.2 st2 pair.1 .ready none hObjInvPop hP1 (by simp) hMsg
               have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
               have hP3 : blockedOnReplyHasReplyObject (ensureRunnable st2 pair.1) :=
-                blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
+                (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
               revert hStep
               cases hPend : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) receiver .ready _ with
               | ok st4 =>
@@ -3081,7 +3074,7 @@ theorem endpointReceive_establishes_blockedOnReplyHasReplyObject
               | none =>
                 simp only [hGetR, Except.ok.injEq, Prod.mk.injEq] at hStep
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
-                exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 receiver) hP2
+                exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 receiver) hP2
               | some rTcb =>
                 simp only [hGetR] at hStep
                 -- WS-SM SM6.D (PR #827 review #6): the `.ok` outcome forces the stash guard
@@ -3109,7 +3102,7 @@ theorem endpointReceive_establishes_blockedOnReplyHasReplyObject
                     simp only [KernelObject.tcb.injEq] at ho
                     subst ho
                     exact hP2 receiver rTcb ep' hRecvObj (by simpa using hb)
-                  exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver) hPStash
+                  exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks stStashed receiver) hPStash
 
 open SeLe4n.Model.SystemState in
 /-- WS-RR RR3.8: `linkCallerReply` **establishes** `replyCallerLinkageReciprocal`.
@@ -3424,7 +3417,7 @@ theorem endpointSend_preserves_blockedOnReplyHasReplyObject
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hP2 := storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject
               pair.2.2 st2 pair.1 (some (sendPayloadMessage st sender payload)) hObjInv1 hP1 hMsg
-            exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
+            exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
       | none =>
         cases hEnq : endpointQueueEnqueue endpointId false sender st with
         | error e => simp [hHead, hEnq] at hStep
@@ -3439,7 +3432,7 @@ theorem endpointSend_preserves_blockedOnReplyHasReplyObject
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hP2 := storeTcbIpcStateAndMessage_nonBlocked_preserves_blockedOnReplyHasReplyObject
               st1 st2 sender (.blockedOnSend endpointId) none hObjInv1 hP1 (by simp) hMsg
-            exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 sender) hP2
+            exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 sender) hP2
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D2: storing any **non-TCB** object frames the third clause — the
@@ -3987,7 +3980,7 @@ theorem notificationSignal_preserves_blockedOnReplyHasReplyObject
       next => contradiction
       next st1 hSO =>
         have hInv1 := storeObject_nonTcb_preserves_blockedOnReplyHasReplyObject
-          _ st1 notificationId (.notification _) (fun tcb => by simp) hD.2.1 hSO (blockedOnReplyHasReplyObject_of_ntfnLinksRewritten hD hInv)
+          _ st1 notificationId (.notification _) (fun tcb => by simp) hD.2.1 hSO (blockedOnReplyHasReplyObject_readsOnly_ntfnLinksRewritten hD hInv)
         have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction
@@ -3996,7 +3989,7 @@ theorem notificationSignal_preserves_blockedOnReplyHasReplyObject
           obtain ⟨_, rfl⟩ := hStep
           have hInv2 := storeTcbSignalWoken_nonBlocked_preserves_blockedOnReplyHasReplyObject
             st1 st2 waiter _ hObjInv1 hInv1 hSM
-          exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
+          exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
             hInv2
     | none =>
       simp only [hWaiters] at hStep
@@ -4054,7 +4047,7 @@ theorem notificationWaitPark_preserves_blockedOnReplyHasReplyObject
             next st2 hSI =>
               simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
               obtain ⟨_, rfl⟩ := hStep
-              exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 waiter)
+              exact (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 waiter)
                 (storeTcbIpcStateAndMessage_fromTcb_nonBlocked_preserves_blockedOnReplyHasReplyObject
                   st1 st2 waiter waiterTcb (.blockedOnNotification notificationId) none hObjInv1 hInv1
                   (by simp) hSI)
@@ -4095,7 +4088,7 @@ theorem endpointReply_preserves_blockedOnReplyHasReplyObject
         have hP := storeTcbIpcStateAndMessage_nonBlocked_preserves_blockedOnReplyHasReplyObject
           st st'' target .ready (some msg) hObjInv hInv (by simp) hMsg
         have hMid : blockedOnReplyHasReplyObject (ensureRunnable st'' target) :=
-          blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st'' target) hP
+          (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st'' target) hP
         have hObjInvMid : (ensureRunnable st'' target).objects.invExt := by
           apply ensureRunnable_objects_invExt
           exact storeTcbIpcStateAndMessage_preserves_objects_invExt st st'' target .ready (some msg) hObjInv hMsg
@@ -4160,7 +4153,7 @@ theorem endpointReplyRecv_preserves_blockedOnReplyHasReplyObject
           st stReplied replyTarget .ready (some msg) hObjInv hInv (by simp) hMsg
         have hObjInvE : (ensureRunnable stReplied replyTarget).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
         have hPE : blockedOnReplyHasReplyObject (ensureRunnable stReplied replyTarget) :=
-          blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks stReplied replyTarget) hPR
+          (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks stReplied replyTarget) hPR
         -- PR #827 #3 fold: peel the atomic consume (no-op when unlinked).
         cases hRO : tcb.replyObject with
         | none =>
@@ -4246,7 +4239,7 @@ theorem endpointCallWithCaps_establishes_blockedOnReplyHasReplyObject
     obtain ⟨recvRoot, hT⟩ := endpointCallWithCaps_transfer_of hCall hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks hAR hPMid
+    have hMidR := (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_blockedOnReplyHasReplyObject _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -4286,7 +4279,7 @@ theorem endpointReceiveWithCaps_establishes_blockedOnReplyHasReplyObject
       obtain ⟨⟨_, _⟩, rfl⟩ := hStep
       obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
       have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-      have hMidR := blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks hAR hPMid
+      have hMidR := (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
       rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
       · exact hMidR
       · exact ipcUnwrapCaps_preserves_blockedOnReplyHasReplyObject _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -4314,7 +4307,7 @@ theorem endpointSendWithCaps_preserves_blockedOnReplyHasReplyObject
     obtain ⟨recvRoot, hT⟩ := endpointSendWithCaps_transfer_of hSend hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks hAR hPMid
+    have hMidR := (blockedOnReplyHasReplyObject_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_blockedOnReplyHasReplyObject _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -9318,7 +9311,7 @@ theorem endpointSend_preserves_pendingReceiveReplyWellFormed
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hP2 := storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed
               pair.2.2 st2 pair.1 (some (sendPayloadMessage st sender payload)) hObjInv1 hP1 hMsg
-            exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
+            exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
       | none =>
         cases hEnq : endpointQueueEnqueue endpointId false sender st with
         | error e => simp [hHead, hEnq] at hStep
@@ -9333,7 +9326,7 @@ theorem endpointSend_preserves_pendingReceiveReplyWellFormed
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hP2 := storeTcbIpcStateAndMessage_notReceiving_preserves_pendingReceiveReplyWellFormed
               st1 st2 sender (.blockedOnSend endpointId) none hObjInv1 hP1 ?_ hMsg
-            · exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 sender) hP2
+            · exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 sender) hP2
             · -- the enqueue preserves the sender's `ipcState`; carry `hSenderNotRecv` to `st1`.
               intro tcb' hTcb' ep' h
               obtain ⟨tcb0, hTcb0, hIpcEq⟩ := endpointQueueEnqueue_tcb_ipcState_backward
@@ -9385,7 +9378,7 @@ theorem endpointCall_preserves_pendingReceiveReplyWellFormed
             obtain ⟨_, hEq⟩ := hStep; subst hEq
             have hP2 := storeTcbIpcStateAndMessage_notReceiving_preserves_pendingReceiveReplyWellFormed
               st1 st2 caller (.blockedOnCall endpointId) none hObjInv1 hP1 ?_ hMsg
-            · exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 caller) hP2
+            · exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) <| (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 caller) hP2
             · -- caller's `ipcState` is preserved by the enqueue; carry `hCallerNotRecv` to `st1`.
               intro tcb' hTcb' ep' h
               obtain ⟨tcb0, hTcb0, hIpcEq⟩ := endpointQueueEnqueue_tcb_ipcState_backward
@@ -9415,11 +9408,11 @@ theorem endpointCall_preserves_pendingReceiveReplyWellFormed
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               have hP2 := storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed
                 pair.2.2 st2 pair.1 (some (sendPayloadMessage st caller payload)) hObjInv1 hP1 hMsg
-              exact pendingReceiveReplyWellFormed_of_readViewAgreement
+              exact pendingReceiveReplyWellFormed_readsOnly_readView
                 (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt _ _
                     (storeTcbReceiveComplete_preserves_objects_invExt _ _ _ _ (by assumption) hMsg))))
-                (pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+                ((pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
                   ((removeRunnable_objectsAgreeOffRunLinks _ caller).trans
                     (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1)) hP2)
         rw [ite_eq_left hLk] at hStep
@@ -9510,7 +9503,7 @@ theorem endpointCall_preserves_pendingReceiveReplyWellFormed
                   rw [hStep3]; exact (ensureRunnable_objectsAgreeOffRunLinks _ _).get_reply_iff.mpr (by rw [hStep1]; exact hRobj)
                 -- Apply the `linkServerStashedReply` frame from the post-pop PRR `hP1`.
                 refine ?_
-                refine pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+                refine (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
                   (removeRunnable_objectsAgreeOffRunLinks st5 caller) ?_
                 refine linkServerStashedReply_preserves_pendingReceiveReplyWellFormed st4 st5 caller pair.1 hObjInv4 ?_ ?_ ?_ hLink
                 · -- hC1Other at `st4`.
@@ -9652,7 +9645,7 @@ theorem notificationWaitPark_preserves_pendingReceiveReplyWellFormed
               have hLookup1 : lookupTcb st1 waiter = some waiterTcb :=
                 lookupTcb_preserved_by_storeObject_notification hLookup hObj hObjInv hSO
               rw [storeTcbIpcStateAndMessage_fromTcb_eq hLookup1] at hSI
-              exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+              exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
                 (removeRunnable_objectsAgreeOffRunLinks st2 waiter)
                 (storeTcbIpcStateAndMessage_notReceiving_preserves_pendingReceiveReplyWellFormed
                   st1 st2 waiter (.blockedOnNotification notificationId) none hObjInv1 hInv1
@@ -9690,7 +9683,7 @@ theorem notificationSignal_preserves_pendingReceiveReplyWellFormed
       next st1 hSO =>
         have hInv1 := storeObject_nonTcbReply_preserves_pendingReceiveReplyWellFormed
           _ st1 notificationId (.notification _) (fun t => by simp)
-          (fun r => by rw [hObjD]; simp) hD.2.1 (pendingReceiveReplyWellFormed_of_ntfnLinksRewritten hD hInv) hSO
+          (fun r => by rw [hObjD]; simp) hD.2.1 (pendingReceiveReplyWellFormed_readsOnly_ntfnLinksRewritten hD hInv) hSO
         have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         -- The waiter heads the queue, hence `.blockedOnNotification`.
         obtain ⟨wTcb0, hWTcb0, hWIpc0⟩ :=
@@ -9705,7 +9698,7 @@ theorem notificationSignal_preserves_pendingReceiveReplyWellFormed
           obtain ⟨_, rfl⟩ := hStep
           have hInv2 := storeTcbSignalWoken_notReceiving_preserves_pendingReceiveReplyWellFormed
             st1 st2 waiter _ hObjInv1 hInv1 ?_ hSM
-          · exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+          · exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
               (ensureRunnable_objectsAgreeOffRunLinks _ waiter)
               hInv2
           · intro tcb' hTcb' ep h
@@ -10398,7 +10391,7 @@ theorem endpointReceive_preserves_pendingReceiveReplyWellFormed
                 have hObjInvEns : (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)).objects.invExt := SystemState.updateTcb_preserves_objects_invExt st2 pair.1 ((TCB.inactiveAfterCall true))
                       (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)
                 have hP3 : pendingReceiveReplyWellFormed (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) :=
-                  pendingReceiveReplyWellFormed_of_readViewAgreement (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)) hP2
+                  pendingReceiveReplyWellFormed_readsOnly_readView (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true (storeTcbIpcStateAndMessage_preserves_objects_invExt _ _ _ _ _ (by assumption) hMsg)) hP2
                 revert hStep
                 cases hPend : storeTcbIpcStateAndMessage (st2.updateTcb pair.1 (TCB.inactiveAfterCall true)) receiver .ready _ with
                 | ok st4 =>
@@ -10489,7 +10482,7 @@ theorem endpointReceive_preserves_pendingReceiveReplyWellFormed
                   pair.2.2 st2 pair.1 _ none hObjInvPop hP1 hHeadNotRecvPop hMsg
               have hObjInvEns : (ensureRunnable st2 pair.1).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
               have hP3 : pendingReceiveReplyWellFormed (ensureRunnable st2 pair.1) :=
-                pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
+                (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks st2 pair.1) hP2
               revert hStep
               cases hPend : storeTcbIpcStateAndMessage (ensureRunnable st2 pair.1) receiver .ready _ with
               | ok st4 =>
@@ -10546,7 +10539,7 @@ theorem endpointReceive_preserves_pendingReceiveReplyWellFormed
               | none =>
                 simp only [hGetR, Except.ok.injEq, Prod.mk.injEq] at hStep
                 obtain ⟨_, hEq⟩ := hStep; subst hEq
-                exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks st2 receiver) hP2
+                exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks st2 receiver) hP2
               | some rTcb =>
                 simp only [hGetR] at hStep
                 -- WS-SM SM6.D (PR #827 review #6): the `.ok` outcome forces the stash guard
@@ -10606,7 +10599,7 @@ theorem endpointReceive_preserves_pendingReceiveReplyWellFormed
                       · obtain ⟨_, _, _, hr0⟩ := hFreeR
                         exact SeLe4n.ReplyId.ofLinkCode_linkCode (some rid) (fun e => hr0 (Option.some.inj e))
                       · exact ⟨endpointId, by rw [hRecvBlk]⟩
-                  exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnable_objectsAgreeOffRunLinks stStashed receiver) hPStash
+                  exact (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (removeRunnable_objectsAgreeOffRunLinks stStashed receiver) hPStash
 
 open SeLe4n.Model.SystemState in
 /-- D3 (Step 4): `ipcUnwrapCaps` frames `pendingReceiveReplyWellFormed`. Cap transfer
@@ -10706,7 +10699,7 @@ theorem endpointReceiveWithCaps_preserves_pendingReceiveReplyWellFormed
       obtain ⟨⟨_, _⟩, rfl⟩ := hStep
       obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
       have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-      have hMidR := pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks hAR hPMid
+      have hMidR := (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
       rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
       · exact hMidR
       · exact ipcUnwrapCaps_preserves_pendingReceiveReplyWellFormed _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -10737,7 +10730,7 @@ theorem endpointSendWithCaps_preserves_pendingReceiveReplyWellFormed
     obtain ⟨recvRoot, hT⟩ := endpointSendWithCaps_transfer_of hSend hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks hAR hPMid
+    have hMidR := (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_pendingReceiveReplyWellFormed _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -10768,7 +10761,7 @@ theorem endpointCallWithCaps_preserves_pendingReceiveReplyWellFormed
     obtain ⟨recvRoot, hT⟩ := endpointCallWithCaps_transfer_of hCall hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks hAR hPMid
+    have hMidR := (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hPMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_pendingReceiveReplyWellFormed _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -11169,7 +11162,7 @@ theorem endpointReply_preserves_pendingReceiveReplyWellFormed
         have hP := storeTcbIpcStateAndMessage_notReceiving_preserves_pendingReceiveReplyWellFormed
           st st'' target .ready (some msg) hObjInv hInv hNotRecv hMsg
         have hMid : pendingReceiveReplyWellFormed (ensureRunnable st'' target) :=
-          pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+          (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks)
             (ensureRunnable_objectsAgreeOffRunLinks st'' target) hP
         have hObjInvMid : (ensureRunnable st'' target).objects.invExt := by
           apply ensureRunnable_objects_invExt
@@ -11340,7 +11333,7 @@ theorem endpointReplyRecv_preserves_pendingReceiveReplyWellFormed
               rw [hIpc] at hBlk; cases hBlk) hMsg
         have hObjInvE : (ensureRunnable stReplied replyTarget).objects.invExt := ensureRunnable_objects_invExt _ _ (by assumption)
         have hPE : pendingReceiveReplyWellFormed (ensureRunnable stReplied replyTarget) :=
-          pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks stReplied replyTarget) hPR
+          (pendingReceiveReplyWellFormed_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) (ensureRunnable_objectsAgreeOffRunLinks stReplied replyTarget) hPR
         -- `replyTarget` was `.blockedOnReply` and is now `.ready`: on no ring either side.
         have hQHBCE : waitRingsConsistent (ensureRunnable stReplied replyTarget) :=
           waitRingsConsistent_of_objectsAgreeOffRunLinks (ensureRunnable_objectsAgreeOffRunLinks _ _)
@@ -12267,7 +12260,7 @@ theorem endpointSendWithCaps_preserves_allPendingMessagesBounded
     obtain ⟨recvRoot, hT⟩ := endpointSendWithCaps_transfer_of hSend hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := allPendingMessagesBounded_of_objectsAgreeOffRunLinks hAR hMid
+    have hMidR := (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_allPendingMessagesBounded _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -12399,7 +12392,7 @@ theorem endpointSendWithCaps_preserves_blockedThreadsPendingMessageConsistent
     obtain ⟨recvRoot, hT⟩ := endpointSendWithCaps_transfer_of hSend hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks hAR hMid
+    have hMidR := (blockedThreadsPendingMessageConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -12426,7 +12419,7 @@ theorem endpointCallWithCaps_preserves_blockedThreadsPendingMessageConsistent
     obtain ⟨recvRoot, hT⟩ := endpointCallWithCaps_transfer_of hCall hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks hAR hMid
+    have hMidR := (blockedThreadsPendingMessageConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -12463,7 +12456,7 @@ theorem endpointReceiveWithCaps_preserves_blockedThreadsPendingMessageConsistent
       obtain ⟨⟨_, _⟩, rfl⟩ := hStep
       obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
       have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-      have hMidR := blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks hAR hMid
+      have hMidR := (blockedThreadsPendingMessageConsistent_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
       rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
       · exact hMidR
       · exact ipcUnwrapCaps_preserves_blockedThreadsPendingMessageConsistent _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -12502,7 +12495,7 @@ theorem endpointReceiveWithCaps_preserves_allPendingMessagesBounded
       obtain ⟨⟨_, _⟩, rfl⟩ := hStep
       obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
       have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-      have hMidR := allPendingMessagesBounded_of_objectsAgreeOffRunLinks hAR hMid
+      have hMidR := (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
       rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
       · exact hMidR
       · exact ipcUnwrapCaps_preserves_allPendingMessagesBounded _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU
@@ -12529,7 +12522,7 @@ theorem endpointCallWithCaps_preserves_allPendingMessagesBounded
     obtain ⟨recvRoot, hT⟩ := endpointCallWithCaps_transfer_of hCall hStepW
     obtain ⟨stR, caps, hO, hS, _, hOr⟩ := receiveTransferCaps_frame hT
     have hAR : stR.objectsAgreeOffRunLinks stMid := fun _ => by rw [hO]
-    have hMidR := allPendingMessagesBounded_of_objectsAgreeOffRunLinks hAR hMid
+    have hMidR := (allPendingMessagesBounded_readsOnly_readView.mono fun _ _ => ipcReadViewAgreement.of_objectsAgreeOffRunLinks) hAR hMid
     rcases hOr with rfl | ⟨rtcb, slot?, hU⟩
     · exact hMidR
     · exact ipcUnwrapCaps_preserves_allPendingMessagesBounded _ _ _ _ stR _ _ (hO ▸ hObjInvMid) hMidR hU

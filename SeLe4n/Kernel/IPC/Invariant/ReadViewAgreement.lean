@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.IPC.Invariant.Defs
 import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # IPC read-view agreement
@@ -689,50 +690,49 @@ theorem getReply?_iff {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
 end ipcReadViewAgreement
 
 /-- Read-view transport of pending-message boundedness. -/
-theorem allPendingMessagesBounded_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : allPendingMessagesBounded s1) : allPendingMessagesBounded s2 := by
+theorem allPendingMessagesBounded_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement allPendingMessagesBounded := by
+  intro s1 s2 hView h
   intro tid tcb msg hObj hPend
   run_links_back hView at tcb hObj
   exact h tid tcb msg hObj hPend
 
 /-- Read-view transport of the generic in-flight-message family. -/
-theorem pendingMessagesSatisfy_of_readViewAgreement {P : IpcMessage → Prop} {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : pendingMessagesSatisfy P s1) : pendingMessagesSatisfy P s2 := by
+theorem pendingMessagesSatisfy_readsOnly_readView {P : IpcMessage → Prop} :
+    ReadsOnly ipcReadViewAgreement (pendingMessagesSatisfy P) := by
+  intro s1 s2 hView h
   intro tid tcb msg hObj hPend
   run_links_back hView at tcb hObj
   exact h tid tcb msg hObj hPend
 
 /-- Read-view transport of the notification half of `badgeWellFormed`. -/
-theorem notificationBadgesWellFormed_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : notificationBadgesWellFormed s1) : notificationBadgesWellFormed s2 := by
+theorem notificationBadgesWellFormed_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement notificationBadgesWellFormed := by
+  intro s1 s2 hView h
   intro oid ntfn badge hObj hBadge
   obtain ⟨ntfn₀, hL, hB, _⟩ := hView.notification oid ntfn hObj
   exact h oid ntfn₀ badge hL (hB.trans hBadge)
 
 /-- Read-view transport of notification well-formedness. -/
-theorem ipcInvariant_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : ipcInvariant s1) : ipcInvariant s2 := by
+theorem ipcInvariant_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement ipcInvariant := by
+  intro s1 s2 hView h
   intro oid ntfn hObj
   obtain ⟨ntfn₀, hL, _, hW⟩ := hView.notification oid ntfn hObj
   exact hW (h oid ntfn₀ hL)
 
 /-- Read-view transport of `blockedThreadsPendingMessageConsistent`. -/
-theorem blockedThreadsPendingMessageConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : blockedThreadsPendingMessageConsistent s1) :
-    blockedThreadsPendingMessageConsistent s2 := by
+theorem blockedThreadsPendingMessageConsistent_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement blockedThreadsPendingMessageConsistent := by
+  intro s1 s2 hView h
   intro tid tcb hObj
   run_links_back hView at tcb hObj
   exact h tid tcb hObj
 
 /-- Read-view transport of `queueHeadBlockedConsistent`. -/
-theorem queueHeadBlockedConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : queueHeadBlockedConsistent s1) : queueHeadBlockedConsistent s2 := by
+theorem queueHeadBlockedConsistent_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement queueHeadBlockedConsistent := by
+  intro s1 s2 hView h
   intro epId ep hd tcb hEp hTcb
   have hEp := hView.endpoint _ _ hEp
   run_links_back hView at tcb hTcb
@@ -740,9 +740,9 @@ theorem queueHeadBlockedConsistent_of_readViewAgreement {s1 s2 : SystemState}
 
 /-- Read-view transport of `ipcStateQueueConsistent`: a thread's `ipcState` is
 in the view, and an endpoint a blocked thread names is still there. -/
-theorem ipcStateQueueConsistent_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : ipcStateQueueConsistent s1) : ipcStateQueueConsistent s2 := by
+theorem ipcStateQueueConsistent_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement ipcStateQueueConsistent := by
+  intro s1 s2 hView h
   intro tid tcb hTcb
   obtain ⟨t0, h0, e⟩ := hView.tcb _ tcb hTcb
   have hI := congrArg TCB.ipcState e
@@ -756,17 +756,17 @@ theorem ipcStateQueueConsistent_of_readViewAgreement {s1 s2 : SystemState}
   cases t0.ipcState <;> simp only [] <;> first | exact fwd _ | exact fun _ => trivial
 
 /-- Read-view transport of `donationChainAcyclic`. -/
-theorem donationChainAcyclic_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : donationChainAcyclic s1) : donationChainAcyclic s2 := by
+theorem donationChainAcyclic_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement donationChainAcyclic := by
+  intro s1 s2 hView h
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
   run_links_back hView at tcb1 h1; run_links_back hView at tcb2 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
 
 /-- Read-view transport of `donationOwnerValid`. -/
-theorem donationOwnerValid_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : donationOwnerValid s1) : donationOwnerValid s2 := by
+theorem donationOwnerValid_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement donationOwnerValid := by
+  intro s1 s2 hView h
   intro tid tcb scId owner hTcb hBind
   run_links_back hView at tcb hTcb
   obtain ⟨⟨sc, hSc, hBound⟩, ⟨ownerTcb, hOwner, hUnbound, hReply⟩⟩ :=
@@ -776,17 +776,17 @@ theorem donationOwnerValid_of_readViewAgreement {s1 s2 : SystemState}
   exact ⟨⟨sc', hSc', hBT.trans hBound⟩, ⟨_, hOwner, hUnbound, hReply⟩⟩
 
 /-- Read-view transport of `donationBudgetTransfer`. -/
-theorem donationBudgetTransfer_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : donationBudgetTransfer s1) : donationBudgetTransfer s2 := by
+theorem donationBudgetTransfer_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement donationBudgetTransfer := by
+  intro s1 s2 hView h
   intro tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
   run_links_back hView at tcb1 h1; run_links_back hView at tcb2 h2
   exact h tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
 
 /-- Read-view transport of `replyCallerLinkageReciprocal`. -/
-theorem replyCallerLinkageReciprocal_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : replyCallerLinkageReciprocal s1) : replyCallerLinkageReciprocal s2 := by
+theorem replyCallerLinkageReciprocal_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement replyCallerLinkageReciprocal := by
+  intro s1 s2 hView h
   refine ⟨fun tid tcb rid hTcb hRep => ?_, fun rid r tid hRep hCaller => ?_⟩
   · run_links_back hView at tcb hTcb
     obtain ⟨r, hR, hBack⟩ := h.1 tid tcb rid hTcb hRep
@@ -797,24 +797,24 @@ theorem replyCallerLinkageReciprocal_of_readViewAgreement {s1 s2 : SystemState}
     exact ⟨_, hTcb, hFwd, hBlk⟩
 
 /-- Read-view transport of `blockedOnReplyHasReplyObject`. -/
-theorem blockedOnReplyHasReplyObject_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : blockedOnReplyHasReplyObject s1) : blockedOnReplyHasReplyObject s2 := by
+theorem blockedOnReplyHasReplyObject_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement blockedOnReplyHasReplyObject := by
+  intro s1 s2 hView h
   intro tid tcb ep hTcb hIpc
   run_links_back hView at tcb hTcb
   exact h tid tcb ep hTcb hIpc
 
 /-- Read-view transport of `replyCallerLinkage`. -/
-theorem replyCallerLinkage_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : replyCallerLinkage s1) : replyCallerLinkage s2 :=
-  ⟨replyCallerLinkageReciprocal_of_readViewAgreement hView h.1,
-   blockedOnReplyHasReplyObject_of_readViewAgreement hView h.2⟩
+theorem replyCallerLinkage_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement replyCallerLinkage :=
+  fun _ _ hView h =>
+  ⟨replyCallerLinkageReciprocal_readsOnly_readView hView h.1,
+   blockedOnReplyHasReplyObject_readsOnly_readView hView h.2⟩
 
 /-- Read-view transport of `pendingReceiveReplyWellFormed`. -/
-theorem pendingReceiveReplyWellFormed_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : pendingReceiveReplyWellFormed s1) : pendingReceiveReplyWellFormed s2 := by
+theorem pendingReceiveReplyWellFormed_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement pendingReceiveReplyWellFormed := by
+  intro s1 s2 hView h
   refine ⟨fun tid tcb rid hTcb hStash => ?_,
           fun tid₁ tid₂ tcb₁ tcb₂ rid h1 h2 hS1 hS2 => ?_,
           fun tid tcb rid hTcb hStash => ?_⟩
@@ -834,9 +834,9 @@ theorem pendingReceiveReplyWellFormed_of_readViewAgreement {s1 s2 : SystemState}
     exact ⟨r, (hView.getReply?_iff _ _).mpr hR, hS⟩
 
 /-- Read-view transport of `donationOwnerUnique`. -/
-theorem donationOwnerUnique_of_readViewAgreement {s1 s2 : SystemState}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : donationOwnerUnique s1) : donationOwnerUnique s2 := by
+theorem donationOwnerUnique_readsOnly_readView :
+    ReadsOnly ipcReadViewAgreement donationOwnerUnique := by
+  intro s1 s2 hView h
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
   run_links_back hView at tcb1 h1; run_links_back hView at tcb2 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
@@ -854,17 +854,17 @@ theorem ipcInvariantFull_of_readViewAgreement_of_reciprocal {s1 s2 : SystemState
     (hCapBadges : capabilityBadgesWellFormed s2)
     (hNBR : notificationBindingReciprocal s2)
     (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
-  ⟨ipcInvariant_of_readViewAgreement hView h.ipcInvariant,
-   allPendingMessagesBounded_of_readViewAgreement hView h.allPendingMessagesBounded,
-   ⟨notificationBadgesWellFormed_of_readViewAgreement hView h.badgeWellFormed.1, hCapBadges⟩,
-   blockedThreadsPendingMessageConsistent_of_readViewAgreement hView
+  ⟨ipcInvariant_readsOnly_readView hView h.ipcInvariant,
+   allPendingMessagesBounded_readsOnly_readView hView h.allPendingMessagesBounded,
+   ⟨notificationBadgesWellFormed_readsOnly_readView hView h.badgeWellFormed.1, hCapBadges⟩,
+   blockedThreadsPendingMessageConsistent_readsOnly_readView hView
      h.blockedThreadsPendingMessageConsistent,
-   donationChainAcyclic_of_readViewAgreement hView h.donationChainAcyclic,
-   donationOwnerValid_of_readViewAgreement hView h.donationOwnerValid,
-   donationBudgetTransfer_of_readViewAgreement hView h.donationBudgetTransfer,
-   replyCallerLinkage_of_readViewAgreement hView h.replyCallerLinkage,
-   pendingReceiveReplyWellFormed_of_readViewAgreement hView h.pendingReceiveReplyWellFormed,
-   donationOwnerUnique_of_readViewAgreement hView h.donationOwnerUnique,
+   donationChainAcyclic_readsOnly_readView hView h.donationChainAcyclic,
+   donationOwnerValid_readsOnly_readView hView h.donationOwnerValid,
+   donationBudgetTransfer_readsOnly_readView hView h.donationBudgetTransfer,
+   replyCallerLinkage_readsOnly_readView hView h.replyCallerLinkage,
+   pendingReceiveReplyWellFormed_readsOnly_readView hView h.pendingReceiveReplyWellFormed,
+   donationOwnerUnique_readsOnly_readView hView h.donationOwnerUnique,
    hNBR⟩
 
 /-- The master transport for a write that moves no binding code: the

@@ -1056,7 +1056,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
         -- the resolver exactly as the Call arm below does (round 11) -- and on
         -- the HOLDER, which is the thread the pop unbound (PR #897 review).
         have hDesched : ipcInvariantFull (descheduleAtPlacement st holder) :=
-          ipcInvariantFull_of_objectsAgreeOffRunLinks
+          ipcInvariantFull_readsOnly_runLinksWritten
             (descheduleAtPlacement_objectsAgreeOffRunLinks _ _) hInv
         have hDeschedInvExt : (descheduleAtPlacement st holder).objects.invExt :=
           descheduleAtPlacement_preserves_objects_invExt st holder hObjInv
@@ -1077,7 +1077,7 @@ theorem replyRecvPostReceiveDonation_preserves_ipcInvariantFull
           · exact hObjInv
           · exact descheduleAtPlacement_preserves_objects_invExt _ _ hObjInv
         have hSInv : ipcInvariantFull (replyRecvHolderDeschedule tid holder st) :=
-          ipcInvariantFull_of_objectsAgreeOffRunLinks hA hInv
+          ipcInvariantFull_readsOnly_runLinksWritten hA hInv
         have hSNotOwner : ∀ (tid' : SeLe4n.ThreadId) (tcb : TCB)
             (scId : SeLe4n.SchedContextId),
             (replyRecvHolderDeschedule tid holder st).getTcb? tid'

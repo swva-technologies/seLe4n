@@ -234,6 +234,11 @@ def objectsAgreeOffRunLinks (st' st : SystemState) : Prop :=
     (st'.objects[x]?).map KernelObject.withoutRunLinks =
       (st.objects[x]?).map KernelObject.withoutRunLinks
 
+/-- WS-SX SX59: **a step that writes at most run-queue fields**, read forward:
+`post` holds `pre`'s objects up to those fields (`objectsAgreeOffRunLinks`).
+The frame of `ReadsOnly` facts about the run-queue writers. -/
+abbrev runLinksWritten (pre post : SystemState) : Prop := post.objectsAgreeOffRunLinks pre
+
 namespace objectsAgreeOffRunLinks
 
 theorem refl (st : SystemState) : objectsAgreeOffRunLinks st st := fun _ => rfl

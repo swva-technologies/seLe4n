@@ -45,7 +45,7 @@ Every one of them therefore goes through the one-TCB-rewrite lever
 (`insertObjects_tcbFieldUpdate_preserves_ipcInvariantFull`), whose nine
 field-agreement obligations all discharge by `rfl`. The run-queue removal
 transports because no conjunct reads the scheduler: it agrees with its
-pre-state off the run links (`ipcInvariantFull_of_objectsAgreeOffRunLinks`).
+pre-state off the run links (`ipcInvariantFull_readsOnly_runLinksWritten`).
 -/
 
 namespace SeLe4n.Kernel

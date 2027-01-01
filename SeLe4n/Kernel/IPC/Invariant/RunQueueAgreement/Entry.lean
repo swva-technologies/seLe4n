@@ -764,8 +764,8 @@ theorem applySyscallTaint_waitRingsConsistent (plan : TaintPlan) (pre x : System
     (h : waitRingsConsistent x) : waitRingsConsistent (applySyscallTaint plan pre x) :=
   waitRingsConsistent_of_objects_eq
     (st := { x with objects := (applySyscallTaint plan pre x).objects }) rfl
-    (Architecture.waitRingsConsistent_of_objectsAgreeOffTaint
-      (applySyscallTaint_objectsAgreeOffTaint plan pre x) h)
+    (Architecture.waitRingsConsistent_readsOnly_taintWritten
+      ⟨(applySyscallTaint_objectsAgreeOffTaint plan pre x), rfl⟩ h)
 
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
 SX36.2): the holder current there stays, and another holder's deschedule does
@@ -970,7 +970,7 @@ theorem cancelReceiveBusyReply_faultFacts {ctx : LabelingContext} {e : CoreId}
         hX, hS⟩⟩ <;>
       refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid ∧
           waitRingsConsistent x)
-        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
+        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_readsOnly_readView
           (ipcReadViewAgreement.of_objectsAgreeOffTaint
             (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
           by rw [applySyscallTaint_scheduler]; exact hx.2.1,

@@ -244,7 +244,7 @@ theorem notificationSignalBoundOnCore_preserves_ipcInvariantFull
         obtain ⟨tr, hTrGet, hTrReady⟩ :=
           storeTcbSignalBoundWoken_getTcb?_ipcState p.2 st2 t _ hObj1 hStore
         show ipcInvariantFull (wakeThread st2 t executingCore).1
-        exact ipcInvariantFull_of_objectsAgreeOffRunLinks
+        exact ipcInvariantFull_readsOnly_runLinksWritten
           (wakeThread_objectsAgreeOffRunLinks_of_ready st2 t executingCore tr hTrGet hTrReady hObj2)
           hFull2
 

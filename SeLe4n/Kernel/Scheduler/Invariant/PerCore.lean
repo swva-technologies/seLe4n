@@ -12,6 +12,7 @@ import SeLe4n.Kernel.Scheduler.Invariant
 -- require `schedContextRunQueueConsistent` (CrossSubsystem).
 import SeLe4n.Kernel.CrossSubsystem
 import SeLe4n.Model.State
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # WS-SM SM4.C — Per-core scheduler invariant migration
@@ -1795,9 +1796,9 @@ theorem allThreadsTimeSlicePositive_of_objects_eq {st st' : SystemState}
   exact h tid tcb htcb
 
 /-- WS-ZA ZA4.5: the same past the run-queue links — a slice is not a link. -/
-theorem allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : allThreadsTimeSlicePositive st) :
-    allThreadsTimeSlicePositive st' := by
+theorem allThreadsTimeSlicePositive_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten allThreadsTimeSlicePositive := by
+  intro st st' hA h
   intro tid tcb' htcb
   obtain ⟨tcb, h0, hE⟩ := hA.getTcb?_some' htcb
   rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.timeSlice hE]

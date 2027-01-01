@@ -110,7 +110,7 @@ theorem scheduleEffectiveOnCore_preserves_ipcInvariantFull (st : SystemState) (c
   split at hStep
   · cases hStep
   · cases hStep
-    exact ipcInvariantFull_of_objectsAgreeOffRunLinks
+    exact ipcInvariantFull_readsOnly_runLinksWritten
       ((parkUnfundedHeadOnCore_objectsAgreeOffRunLinks
         (idleFallbackOnCore (saveOutgoingContextOnCore st c) c) c).trans
         (idleFallbackOnCore_objectsAgreeOffRunLinks (saveOutgoingContextOnCore st c) c)) hS
@@ -118,7 +118,7 @@ theorem scheduleEffectiveOnCore_preserves_ipcInvariantFull (st : SystemState) (c
     · split at hStep
       · cases hStep
         rename_i tid _ _ _ _ _
-        exact ipcInvariantFull_of_objectsAgreeOffRunLinks
+        exact ipcInvariantFull_readsOnly_runLinksWritten
           ((SystemState.objectsAgreeOffRunLinks.of_objects_eq
             (restoreIncomingContextOnCore_objects
               ((saveOutgoingContextOnCore st c).runRemoveOnCore c tid) c tid)).trans
