@@ -16273,11 +16273,11 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // WS-SX SX8.3: the same unlinked reply object, the receive leg meeting
         // a queued Call: the partner is left without a context after the
         // server's delete, and a third thread carved in the server's slot is
-        // bound the context and queues a Call; the root task, holding none,
-        // answers the partner and takes the Call, which lends it the caller's
-        // context (`performReplyRecvArmCallTakeDelivered` on the unlinked
-        // arm).  The partner is suspended, the reply returns the context, the
-        // caller restarts the root task and suspends itself, and it is unbound
+        // bound the context and queues a Call; the root task, bound to its own
+        // context, answers the partner and takes the Call, which lends it
+        // nothing (`performReplyRecvArmCallTakeDelivered` on the unlinked arm
+        // at no lend).  The partner is suspended, the reply answers the
+        // caller, the caller restarts the root task and suspends itself, and it is unbound
         // before its delete.
         retype(
             "untyped-retype-unlinked-call-take-server",
@@ -19480,10 +19480,10 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // has just signalled, so the call is queued on the endpoint's send
         // queue (seL4's `sendIPC` with no receiver: the caller blocks on
         // send, `canDonate` held); the root task's receive then dequeues the
-        // caller, binds the reply object to it and takes its context (seL4-MCS
-        // `receiveIPC` meeting a waiting caller: `reply_push` and
-        // `schedContext_donate`, the root task holding none), and its reply
-        // hands the context back.  Then the server loop with a caller queued
+        // caller and binds the reply object to it, lending nothing (seL4-MCS
+        // `receiveIPC` meeting a waiting caller: `reply_push` lends only to a
+        // server holding no context, and the root task holds its own), and
+        // its reply answers the caller.  Then the server loop with a caller queued
         // behind a client it is answering: the partner's call taken, the
         // third thread resumed and its priority set while it is ready and
         // queued (lowered below the root task's and raised back, each
@@ -19491,8 +19491,9 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // the ready thread (rescheduled at once, seL4's `setPriority` of the
         // current thread), the third thread's call queued, the root task
         // raising its own priority back, and its reply-receive answering the
-        // partner and taking the queued caller at once, its context lent to the
-        // root task again until the root task's reply.  The ticks are masked
+        // partner and taking the queued caller at once, again lending nothing,
+        // until the root task's reply.  The partner runs on a context of its
+        // own (WS-SX SX61.1).  The ticks are masked
         // across the whole sequence, so no budget runs out between steps, and
         // at each switch exactly one thread is runnable.
         kernel_step("mask-ticks", MASK_TICKS_STEP),
@@ -19779,7 +19780,8 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         // WS-SX SX28: a server bound to its own scheduling context taking a
         // queued Call on the rendezvous arm.  The root task, bound to its own
         // context since boot (WS-SX SX60.1), receives the partner's Call
-        // (which lends nothing: the partner holds no context), the chain
+        // (which lends nothing: the root task holds a context; the partner runs
+        // on a round-robin context of its own, WS-SX SX61.1), the chain
         // thread, bound to the image's context, queues a Call, and the root
         // task's reply-receive answers the partner and takes the queued Call
         // in place lending nothing, as seL4-MCS's `reply_push` lends only to a
@@ -28906,16 +28908,14 @@ struct CallTakeFamily {
 }
 
 /// The reply-receive Call-take families.
-/// - The held arm (the held take's set-up): the root task keeps the context
-///   the partner lent and the caller holds none, so nothing is lent again;
-///   the held take's teardown suspends and deletes the caller.
-/// - The unheld arm (the orphan take's set-up, the caller bound to a carved
-///   context): the caller's context is lent to the root task, whose reply
-///   returns it.
+/// - The held arm (the held take's set-up): the carved server keeps the
+///   context the partner lent and the caller holds none, so nothing is lent
+///   again; the held take's teardown suspends and deletes the caller.
 /// - A server holding its own context on the rendezvous arm (its own
-///   scenario's set-up and teardown), the unheld arm (the orphan take's) and
-///   the unlinked arm (the unlinked Call take's): the root task, bound to a
-///   carved context, takes the Call lending nothing.
+///   scenario's set-up and teardown), the unheld arm (the orphan take's, the
+///   caller bound to a carved context) and the unlinked arm (the unlinked
+///   Call take's): the root task, bound to its own context (WS-SX SX60.1),
+///   takes the Call lending nothing.
 #[cfg(feature = "hw_target")]
 const CALL_TAKE_FAMILIES: [CallTakeFamily; 4] = [
     CallTakeFamily {
@@ -31940,21 +31940,27 @@ fn fault_entries() -> Option<bool> {
     }
     // WS-SX SX41: the Call takes answering a fault.  Each scenario above runs
     // again with the third thread queueing a capability-free `Call` where it
-    // queued a send, and the root task's reply-receive, at one word and at 120
+    // queued a send, and the handler's reply-receive, at one word and at 120
     // words, restarts the partner over the arm and takes the Call in place
     // (`performReplyRecvArmCallFaultTakeDelivered`,
     // `performReplyRecvArmCallFaultTakeDeliveredLong`):
-    // - the rendezvous arm, the root task holding no context, so the caller's
-    //   context, the image's, is lent to it;
-    // - the unlinked arm, the caller bound to a carved context it lends;
-    // - the rendezvous arm with the root task bound to a carved context of its
-    //   own, so nothing is lent and the caller holds none;
-    // - the held arm, whose server keeps the context the fault lent, so
-    //   nothing is lent again.
+    // - the rendezvous arm, the handler a carved passive thread the fault lent
+    //   the partner's context to: the reply hands it back, and the caller's
+    //   own context is lent to the handler in its place;
+    // - the unlinked and unheld arms, answered by the root task, bound to its
+    //   own context (WS-SX SX60.1), so nothing is lent;
+    // - the rendezvous arm with the root task as the handler, so nothing is
+    //   lent;
+    // - the held arm, whose carved server keeps the context the fault lent,
+    //   so nothing is lent again;
+    // - the donated arm, the caller bound to a carved context it lends to the
+    //   passive handler.
     // Only the reply-receive is measured; each scenario's set-up is measured
-    // by the scenarios above.  A lent context goes back by the root task's
-    // reply, which takes the root task off its core, so the caller restarts
-    // it before suspending itself; a caller that lent nothing is suspended.
+    // by the scenarios above.  A lent context goes back by the handler's
+    // reply, which leaves the handler with no context to run on, so the
+    // caller restarts the parked root task before suspending itself and the
+    // root task deletes the handler; a caller that lent nothing is
+    // suspended.
     let call_take_restorer_calls = partner_step(
         "fault-call-take-restorer-calls",
         CALL,
@@ -32162,10 +32168,10 @@ fn fault_entries() -> Option<bool> {
         ),
     ];
     // A server holding its own context answering a fault on the unheld and
-    // unlinked arms: each fault's set-up and unlink, then the root task bound
-    // to a carved context of its own in the deleted server's slot, so the
-    // Call it takes lends nothing; the partner, answered, lets the context go
-    // while the root task waits.
+    // unlinked arms: each fault's set-up and unlink, then the root task,
+    // bound to its own context (WS-SX SX60.1), takes the Call lending
+    // nothing; the partner, answered, wakes the waiting root task and
+    // suspends itself.
     let own_context_arm_fault_takes = [
         (
             fault_take_reply_recv(
