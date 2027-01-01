@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Kernel.API
-import SeLe4n.Kernel.InformationFlow.VisibleCaller.Basic
+import SeLe4n.Kernel.InformationFlow.VisibleCaller.CNodeView
 
 /-!
 # The object reads, for a caller the observer sees
@@ -75,38 +75,8 @@ theorem untypedDescribeOnCore_answersAlike {u : SeLe4n.ObjId} {fi : UInt64} {c :
       (Lifecycle.ObjectQueries.describeReplyFile · x.regionBase.word x.regionSizeWord
         (Lifecycle.ObjectQueries.boolWord x.isDevice) fi true) hI₁ hI₂ hL
 
-/-- **Every capability of a CNode names something the observer sees**, so the
-view redacts none of its slots.  A premise of the arms that read a CNode: the
-capability-authority invariant gives it, since the target's label flows to the
-CNode's wherever a capability may sit. -/
-def slotTargetsShown (ctx : LabelingContext) (observer : IfObserver) (cn : CNode) : Prop :=
-  ∀ s cap, cn.lookup s = some cap → capTargetObservable ctx observer cap.target = true
-
-/-- Two CNodes that project the same and redact no slot hold the same
-capability in every slot. -/
-theorem slotTargetsShown.lookup_eq {a b : CNode} (ha : slotTargetsShown ctx observer a)
-    (hb : slotTargetsShown ctx observer b)
-    (h : projectKernelObject ctx observer (.cnode a) = projectKernelObject ctx observer (.cnode b))
-    (s : SeLe4n.Slot) : a.lookup s = b.lookup s := by
-  have hF : ∀ cn : CNode, slotTargetsShown ctx observer cn →
-      (cn.filterSlots fun _ cap => capTargetObservable ctx observer cap.target).lookup s =
-        cn.lookup s := fun cn hcn => by
-    have e := congrFun (CNode.slots_filterSlots cn
-      fun _ cap => capTargetObservable ctx observer cap.target) s
-    show (cn.filterSlots _).slots s = cn.slots s
-    rw [e]
-    show (cn.lookup s).filter _ = cn.lookup s
-    cases hc : cn.lookup s with
-    | none => rfl
-    | some cap => simp [hcn s cap hc]
-  simp only [projectKernelObject, KernelObject.cnode.injEq] at h
-  have e := congrArg (CNode.lookup · s) h
-  simp only [CNode.lookup_withoutLinks] at e
-  rw [hF a ha, hF b hb] at e
-  exact e
-
 /-- **`CNode_SlotOccupied` tells a visible caller nothing outside the view**,
-where the CNode redacts no slot in either run. -/
+where the slot it asks of holds nothing the view hides in either run. -/
 theorem cnodeSlotOccupiedOnCore_answersAlike {n : SeLe4n.ObjId} {q : SeLe4n.Slot} {c : CoreId}
     {caller : SeLe4n.ThreadId} {s₁ s₂ : SystemState}
     (hI₁ : s₁.objects.invExt) (hI₂ : s₂.objects.invExt)
@@ -114,8 +84,7 @@ theorem cnodeSlotOccupiedOnCore_answersAlike {n : SeLe4n.ObjId} {q : SeLe4n.Slot
     (hCur : s₁.scheduler.currentOnCore c = some caller)
     (hCaller : threadObservable ctx observer caller = true)
     (hN : objectObservable ctx observer n = true)
-    (hS₁ : ∀ cn, s₁.getCNode? n = some cn → slotTargetsShown ctx observer cn)
-    (hS₂ : ∀ cn, s₂.getCNode? n = some cn → slotTargetsShown ctx observer cn) :
+    (hS₁ : slotShown ctx observer s₁ ⟨n, q⟩) (hS₂ : slotShown ctx observer s₂ ⟨n, q⟩) :
     answersAlike ctx observer (Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore n q c s₁)
       (Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore n q c s₂) := by
   unfold Lifecycle.ObjectQueries.cnodeSlotOccupiedOnCore
@@ -125,16 +94,14 @@ theorem cnodeSlotOccupiedOnCore_answersAlike {n : SeLe4n.ObjId} {q : SeLe4n.Slot
     show SlotOccupancy.occupied cn.cells q.toNat = (slotArrayGet cn.cells q).isSome
     unfold slotArrayGet SlotOccupancy.occupied
     by_cases h : q.toNat < cn.cells.size <;> simp [Array.getD, h]
-  rcases hL.slotCases hN with ⟨h₁, h₂⟩ | ⟨o₁, o₂, h₁, h₂, hT, hP⟩
-  · simp only [SystemState.getCNode?, h₁, h₂]; exact rfl
-  · cases o₁ <;> cases o₂ <;> simp [KernelObject.objectType] at hT <;>
-      simp only [SystemState.getCNode?, h₁, h₂] <;> try exact rfl
-    rename_i a b
-    have e := slotTargetsShown.lookup_eq (hS₁ a ((SystemState.getCNode?_eq_some_iff _ _ _).mpr h₁))
-      (hS₂ b ((SystemState.getCNode?_eq_some_iff _ _ _).mpr h₂)) hP q
-    simp only [hOcc, e]
+  have e := hL.lookupSlotCap (a := ⟨n, q⟩) hN hS₁ hS₂
+  rcases hL.cnodeCases hN with ⟨e₁, e₂⟩ | ⟨x, y, e₁, e₂, _, _⟩
+  · rw [e₁, e₂]; exact rfl
+  · rw [lookupSlotCap_eq_getCNode?, lookupSlotCap_eq_getCNode?, e₁, e₂] at e
+    have e' : x.lookup q = y.lookup q := e
+    simp only [e₁, e₂, hOcc, e']
     exact registersWrite_lowEquivalent_pair caller
-      (·.withConsumedMsg (Lifecycle.ObjectQueries.boolWord (b.lookup q).isSome) true) hI₁ hI₂ hL
+      (·.withConsumedMsg (Lifecycle.ObjectQueries.boolWord (y.lookup q).isSome) true) hI₁ hI₂ hL
 
 /-- **One context updated in two runs**, by an update that keeps two contexts
 projecting the same (`hf`): `updateTcb_lowEquivalent_pair`'s twin. -/
