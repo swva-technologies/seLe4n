@@ -12680,6 +12680,30 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [CHAIN_REPLY_OBJECT_SLOT, CHAIN_REPLY_CAP_SLOT, 0, 0],
         ),
+        // WS-SX SX61.1: the reply's delete handed the context back to the
+        // partner, so the server, blocked waiting, holds none: it is bound a
+        // helper context to run to its receive, and the partner takes the
+        // helper back before its call lends it its own.
+        retype(
+            "untyped-retype-waited-helper-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "waited-helper-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "waited-bind-server",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         signal("waited-wake-server"),
         partner_step("waited-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
         invocation(
@@ -12698,6 +12722,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
                 true,
             ),
             CHAIN_REPLY_CAP,
+        ),
+        invocation(
+            "waited-partner-unbinds-server",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
         ),
         partner_step(
             "waited-partner-calls",
@@ -12721,6 +12751,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "waited-helper-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         // WS-ZA ZA6.34: the server's delete orphaned the partner, blocked on
         // the carved reply, which still heads the context the server held
@@ -24742,7 +24778,7 @@ const BOUND_THREAD_CAP: u64 = CHAIN_TCB_CAP;
 const BOUND_ENDPOINT_CAP: u64 = STACK_TOP_TCB_CAP;
 /// The bound scenario's setup, unmeasured.
 #[cfg(feature = "hw_target")]
-const BOUND_SIGNAL_SETUP: [RoundTrip; 11] = [
+const BOUND_SIGNAL_SETUP: [RoundTrip; 14] = [
     retype(
         "untyped-retype-bound-thread",
         UNTYPED_CAP,
@@ -24761,6 +24797,28 @@ const BOUND_SIGNAL_SETUP: [RoundTrip; 11] = [
         TCB_SET_PRIORITY,
         BOUND_THREAD_CAP,
         PARTNER_PRIORITY,
+        ROOT_IPC_BUFFER,
+    ),
+    // WS-SX SX61.1: the second thread holds a context of its own, so it never
+    // runs without one.
+    retype(
+        "untyped-retype-bound-thread-context",
+        UNTYPED_CAP,
+        [SCHED_CONTEXT_TYPE, CNODE_CAP, RESTORER_CONTEXT_SLOT],
+        ROOT_IPC_BUFFER,
+    ),
+    configure(
+        "bound-thread-context-configure",
+        ROOT_IPC_BUFFER,
+        RESTORER_CONTEXT_CAP,
+        SCHED_CONTEXT_PERIOD,
+        SCHED_CONTEXT_PERIOD,
+    ),
+    cap_argument(
+        "bound-thread-bind-context",
+        SCHED_CONTEXT_BIND,
+        RESTORER_CONTEXT_CAP,
+        BOUND_THREAD_CAP,
         ROOT_IPC_BUFFER,
     ),
     retype(
@@ -24936,7 +24994,13 @@ const UPPER_THREAD_DELETE: RoundTrip = invocation(
 /// receive and unbinds its notification), then the endpoint's and the two
 /// notifications'.
 #[cfg(feature = "hw_target")]
-const BOUND_SIGNAL_TEARDOWN: [RoundTrip; 6] = [
+const BOUND_SIGNAL_TEARDOWN: [RoundTrip; 7] = [
+    invocation(
+        "bound-thread-context-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [RESTORER_CONTEXT_SLOT, 0, 0, 0],
+    ),
     invocation(
         "bound-irq-handler-clear",
         IRQ_HANDLER_CLEAR,
@@ -27656,6 +27720,14 @@ const CAP_FAULT_UNMAPPED_BUFFER_INFO: u64 = (1 << 12) | 4;
 const RESTORER_TCB_SLOT: u64 = CHAIN_TCB_SLOT;
 #[cfg(feature = "hw_target")]
 const RESTORER_TCB_CAP: u64 = cap_address(RESTORER_TCB_SLOT);
+/// WS-SX SX61.1: the root CNode slot of the third thread's own scheduling
+/// context, carved and bound with the thread, so it never runs without one; a
+/// slot no boot capability and no other scenario names.
+#[cfg(feature = "hw_target")]
+const RESTORER_CONTEXT_SLOT: u64 = 46;
+/// Its capability address.
+#[cfg(feature = "hw_target")]
+const RESTORER_CONTEXT_CAP: u64 = cap_address(RESTORER_CONTEXT_SLOT);
 
 /// One overflow capability fault queued and answered: the partner resumed,
 /// the root task's trap queued on its handler's endpoint, the partner's
@@ -29190,6 +29262,177 @@ fn suspend_partner() -> bool {
         return false;
     }
     release_partner_context()
+}
+
+/// WS-SX SX61.1: the root CNode slot of the passive handler
+/// ([`handler_ready`]): the server slot, which no fault scenario names.
+#[cfg(feature = "hw_target")]
+const HANDLER_TCB_SLOT: u64 = SERVER_TCB_SLOT;
+/// Its capability address.
+#[cfg(feature = "hw_target")]
+const HANDLER_TCB_CAP: u64 = SERVER_TCB_CAP;
+/// WS-SX SX61.1: the root CNode slot of the context the passive handler runs
+/// to its receive on; a slot no boot capability and no other scenario names.
+#[cfg(feature = "hw_target")]
+const HANDLER_CONTEXT_SLOT: u64 = 47;
+/// Its capability address.
+#[cfg(feature = "hw_target")]
+const HANDLER_CONTEXT_CAP: u64 = cap_address(HANDLER_CONTEXT_SLOT);
+
+/// WS-SX SX61.1: a passive fault handler, unmeasured.  The root task holds its
+/// own context throughout, so a scenario whose handler must hold none (a fault
+/// lends the faulting thread's context only to a receiver without one,
+/// seL4-MCS `sendIPC`'s `canDonate`) gets a carved handler standing in for
+/// it, as a seL4 root task runs a passive server: carved with the root task's
+/// CSpace and VSpace, at the partner's priority, with its IPC buffer at
+/// `buffer_vaddr` on `buffer_frame`, run on a helper context to its receive
+/// with `REPLY_CAP` on the endpoint (restarting the root task, which parked
+/// for it), then left passive by the root task unbinding the helper.
+#[cfg(feature = "hw_target")]
+fn handler_ready(buffer_vaddr: u64, buffer_frame: u64) -> bool {
+    let b = ROOT_BUFFER_NOW.load(Ordering::Relaxed);
+    let steps = [
+        retype(
+            "untyped-retype-passive-handler",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, HANDLER_TCB_SLOT],
+            b,
+        ),
+        set_space(
+            "passive-handler-set-space",
+            HANDLER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            b,
+        ),
+        set_priority(
+            "passive-handler-set-priority",
+            TCB_SET_PRIORITY,
+            HANDLER_TCB_CAP,
+            PARTNER_PRIORITY,
+            b,
+        ),
+        set_ipc_buffer(
+            "passive-handler-ipc-buffer",
+            HANDLER_TCB_CAP,
+            buffer_vaddr,
+            buffer_frame,
+            b,
+        ),
+        retype(
+            "untyped-retype-passive-handler-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            b,
+        ),
+        configure(
+            "passive-handler-context-configure",
+            b,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "passive-handler-bind",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            HANDLER_TCB_CAP,
+            b,
+        ),
+        invocation(
+            "passive-handler-resume",
+            TCB_RESUME,
+            HANDLER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "passive-handler-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "passive-handler-restarts-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "passive-handler-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "passive-handler-unbind",
+            SCHED_CONTEXT_UNBIND,
+            HANDLER_CONTEXT_CAP,
+            [0; 4],
+        ),
+    ];
+    unmeasured_all(&steps, "the passive handler was not made ready")
+}
+
+/// WS-SX SX61.1: the root task off its core, unmeasured, where it waited as
+/// the handler before: it suspends itself, and the thread that runs next
+/// restarts it ([`handler_retire`]).
+#[cfg(feature = "hw_target")]
+const ROOT_PARKS: RoundTrip = self_suspend(invocation(
+    "root-parks-for-handler",
+    TCB_SUSPEND,
+    ROOT_TCB_CAP,
+    [0; 4],
+));
+
+/// WS-SX SX61.1: the passive handler, current and done, restarts the root
+/// task and suspends itself; the root task deletes it and its helper context
+/// (a context the handler still holds on loan is unbound by the delete,
+/// seL4-MCS `finaliseCap`'s `schedContext_unbindTCB`); unmeasured.
+#[cfg(feature = "hw_target")]
+fn handler_retire() -> bool {
+    let steps = [
+        invocation(
+            "passive-handler-restarts-root-again",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "passive-handler-suspends",
+            TCB_SUSPEND,
+            HANDLER_TCB_CAP,
+            [0; 4],
+        )),
+    ];
+    unmeasured_all(&steps, "the passive handler was not retired") && handler_delete()
+}
+
+/// WS-SX SX61.1: the passive handler and its helper context deleted by the
+/// root task, unmeasured: the end of [`handler_retire`], and the whole of it
+/// where the handler cannot run to park itself (it answered a Call that lent
+/// it the caller's context, and the answer took the context back).
+#[cfg(feature = "hw_target")]
+fn handler_delete() -> bool {
+    let steps = [
+        invocation(
+            "passive-handler-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "passive-handler-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
+        ),
+    ];
+    unmeasured_all(&steps, "the passive handler was not deleted")
 }
 
 /// WS-SX SX61.1: whether [`resume_partner_bound`] bound the boot's spare
@@ -30937,6 +31180,26 @@ fn fault_entries() -> Option<bool> {
                 FRAME_CAP,
                 FRAME_VADDR,
             ),
+            retype(
+                "fault-long-restorer-context-carve",
+                UNTYPED_CAP,
+                [SCHED_CONTEXT_TYPE, CNODE_CAP, RESTORER_CONTEXT_SLOT],
+                FRAME_VADDR,
+            ),
+            configure(
+                "fault-long-restorer-context-configure",
+                FRAME_VADDR,
+                RESTORER_CONTEXT_CAP,
+                SCHED_CONTEXT_PERIOD,
+                SCHED_CONTEXT_PERIOD,
+            ),
+            cap_argument(
+                "fault-long-restorer-bind",
+                SCHED_CONTEXT_BIND,
+                RESTORER_CONTEXT_CAP,
+                RESTORER_TCB_CAP,
+                FRAME_VADDR,
+            ),
         ]
     };
     if !unmeasured_all(&MOVE_SETUP_PAGE, "the long fault reply's page setup failed")
@@ -31305,47 +31568,19 @@ fn fault_entries() -> Option<bool> {
         ]
     };
     let held_fault_teardown: &[_] = &const {
-        [
-            invocation(
-                "held-fault-carved-delete",
-                CSPACE_DELETE,
-                CNODE_CAP,
-                [STACK_TOP_TCB_SLOT, 0, 0, 0],
-            ),
-            invocation(
-                "held-fault-resume-partner",
-                TCB_RESUME,
-                PARTNER_TCB_CAP,
-                [0; 4],
-            ),
-            partner_step(
-                "held-fault-root-waits",
-                WAIT,
-                NOTIFICATION_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            invocation(
-                "held-fault-unbind",
-                SCHED_CONTEXT_UNBIND,
-                SCHED_CONTEXT_CAP,
-                [0; 4],
-            ),
-            signal("held-fault-partner-wakes-root"),
-            self_suspend(invocation(
-                "held-fault-partner-suspends",
-                TCB_SUSPEND,
-                PARTNER_TCB_CAP,
-                [0; 4],
-            )),
-        ]
+        [invocation(
+            "held-fault-carved-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [STACK_TOP_TCB_SLOT, 0, 0, 0],
+        )]
     };
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
         for (reply_recv, delivered) in held_fault_reply_recvs.iter().zip(held_fault_delivered) {
-            if !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
-                || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
+            if !handler_ready(FRAME_VADDR, FRAME_CAP)
+                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured(&ROOT_PARKS, "the root task did not park")
                 || heap_allocations_trap(&fault_trip(2, delivered), which) != Some(true)
                 || !unmeasured_all(&held_fault_lend, "the held fault's carved context failed")
                 || heap_allocations_round_trip_resuming(reply_recv, which, Some(fault_restart(2)))
@@ -31353,6 +31588,7 @@ fn fault_entries() -> Option<bool> {
                 || !unmeasured(&wake_handler, "the waiting handler was not woken")
                 || !suspend_partner()
                 || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !handler_retire()
             {
                 return Some(false);
             }
@@ -31423,8 +31659,9 @@ fn fault_entries() -> Option<bool> {
             .iter()
             .zip(held_fault_take_delivered)
         {
-            if !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
-                || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
+            if !handler_ready(FRAME_VADDR, FRAME_CAP)
+                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured(&ROOT_PARKS, "the root task did not park")
                 || heap_allocations_trap(&fault_trip(2, delivered), which) != Some(true)
                 || !unmeasured_all(&held_fault_lend, "the held fault's carved context failed")
                 || !queue_take_sender()
@@ -31432,6 +31669,7 @@ fn fault_entries() -> Option<bool> {
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !suspend_partner()
                 || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !handler_retire()
             {
                 return Some(false);
             }
@@ -31495,26 +31733,17 @@ fn fault_entries() -> Option<bool> {
                 "the third thread's call did not queue",
             )
     };
-    let call_take_lends_image: &[_] = &const {
+    // WS-SX SX61.1: the third thread lends a carved context rather than its
+    // own here, so its own is unbound first and bound back after
+    // (`restorer_context_back`).
+    let call_take_lends_carved: &[_] = &const {
         [
-            configure(
-                "fault-call-take-configure",
-                FRAME_VADDR,
-                SCHED_CONTEXT_CAP,
-                SCHED_CONTEXT_BUDGET,
-                SCHED_CONTEXT_PERIOD,
+            invocation(
+                "fault-call-take-release-restorer-context",
+                SCHED_CONTEXT_UNBIND,
+                RESTORER_CONTEXT_CAP,
+                [0; 4],
             ),
-            cap_argument(
-                "fault-call-take-bind-restorer",
-                SCHED_CONTEXT_BIND,
-                SCHED_CONTEXT_CAP,
-                RESTORER_TCB_CAP,
-                FRAME_VADDR,
-            ),
-        ]
-    };
-    let carve_call_take_context = |bound: u64| {
-        [
             retype(
                 "untyped-retype-fault-call-take-context",
                 UNTYPED_CAP,
@@ -31532,13 +31761,29 @@ fn fault_entries() -> Option<bool> {
                 "fault-call-take-bind-carved",
                 SCHED_CONTEXT_BIND,
                 STACK_TOP_TCB_CAP,
-                bound,
+                RESTORER_TCB_CAP,
                 FRAME_VADDR,
             ),
         ]
     };
-    let call_take_lends_carved = carve_call_take_context(RESTORER_TCB_CAP);
-    let call_take_root_owns = carve_call_take_context(ROOT_TCB_CAP);
+    let restorer_context_back: &[_] = &const {
+        [
+            configure(
+                "fault-call-take-restorer-context-configure",
+                FRAME_VADDR,
+                RESTORER_CONTEXT_CAP,
+                SCHED_CONTEXT_PERIOD,
+                SCHED_CONTEXT_PERIOD,
+            ),
+            cap_argument(
+                "fault-call-take-restorer-context-back",
+                SCHED_CONTEXT_BIND,
+                RESTORER_CONTEXT_CAP,
+                RESTORER_TCB_CAP,
+                FRAME_VADDR,
+            ),
+        ]
+    };
     let lent_call_returned = |reply: u64| {
         [
             partner_step(
@@ -31569,8 +31814,8 @@ fn fault_entries() -> Option<bool> {
             )),
         ]
     };
-    let unbind_image_from_restorer = invocation(
-        "fault-call-take-unbind-restorer",
+    let unbind_image_from_partner = invocation(
+        "fault-call-take-unbind-partner",
         SCHED_CONTEXT_UNBIND,
         SCHED_CONTEXT_CAP,
         [0; 4],
@@ -31593,18 +31838,6 @@ fn fault_entries() -> Option<bool> {
                 0,
                 [0, 0],
                 true,
-            ),
-            invocation(
-                "fault-own-call-take-unbind-root",
-                SCHED_CONTEXT_UNBIND,
-                STACK_TOP_TCB_CAP,
-                [0; 4],
-            ),
-            invocation(
-                "fault-own-call-take-context-delete",
-                CSPACE_DELETE,
-                CNODE_CAP,
-                [STACK_TOP_TCB_SLOT, 0, 0, 0],
             ),
             signal("fault-own-call-take-partner-wakes-root"),
             self_suspend(invocation(
@@ -31783,14 +32016,14 @@ fn fault_entries() -> Option<bool> {
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
         for reply_recv in rendezvous_call_takes.iter() {
-            if !resume_partner_bound()
-                || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
+            if !handler_ready(FRAME_VADDR, FRAME_CAP)
+                || !unmeasured_all(&held_fault_setup, "the partner was not bound and resumed")
+                || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
             }
             unmeasured_trap(&fault_trip(2, "cap-fault-delivered-to-call-take"));
-            if !unmeasured_all(&call_take_lends_image, "the caller's context was not bound")
-                || !queue_take_caller()
+            if !queue_take_caller()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !suspend_partner()
                 || !unmeasured_all(
@@ -31798,9 +32031,10 @@ fn fault_entries() -> Option<bool> {
                     "the lent context did not return",
                 )
                 || !unmeasured(
-                    &unbind_image_from_restorer,
-                    "the caller's context was not unbound",
+                    &unbind_image_from_partner,
+                    "the partner's context was not unbound",
                 )
+                || !handler_delete()
             {
                 return Some(false);
             }
@@ -31812,21 +32046,10 @@ fn fault_entries() -> Option<bool> {
             unmeasured_trap(&fault_trip(2, "unlinked-cap-fault-delivered-to-call-take"));
             if !unmeasured_all(&unlinked_long_unlink, "the unlinked fault's unlink failed")
                 || !unmeasured(&unlinked_fault_rebind, "the context was not bound again")
-                || !unmeasured_all(
-                    &call_take_lends_carved,
-                    "the caller's context was not carved",
-                )
                 || !queue_take_caller()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !suspend_partner()
-                || !unmeasured_all(
-                    &lent_call_returned(CHAIN_REPLY_CAP),
-                    "the lent context did not return",
-                )
-                || !unmeasured(
-                    &carved_context_delete,
-                    "the caller's context was not deleted",
-                )
+                || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !unmeasured(
                     &unlinked_fault_unbind_partner,
                     "the context was not unbound",
@@ -31840,10 +32063,7 @@ fn fault_entries() -> Option<bool> {
             }
         }
         for reply_recv in own_context_call_takes.iter() {
-            if !unmeasured_all(
-                &call_take_root_owns,
-                "the root task's context was not bound",
-            ) || !resume_partner_bound()
+            if !resume_partner_bound()
                 || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             {
                 return Some(false);
@@ -31857,15 +32077,17 @@ fn fault_entries() -> Option<bool> {
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !unmeasured_all(
                     &own_context_released,
-                    "the root task's context was not released",
+                    "the partner did not wake the root task",
                 )
+                || !release_partner_context()
             {
                 return Some(false);
             }
         }
         for reply_recv in held_call_takes.iter() {
-            if !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
-                || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
+            if !handler_ready(FRAME_VADDR, FRAME_CAP)
+                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
             }
@@ -31876,6 +32098,7 @@ fn fault_entries() -> Option<bool> {
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !suspend_partner()
                 || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !handler_retire()
             {
                 return Some(false);
             }
@@ -31887,10 +32110,7 @@ fn fault_entries() -> Option<bool> {
             unmeasured_trap(&fault_trip(2, "unheld-cap-fault-delivered-to-take"));
             let queued = || {
                 if *call {
-                    unmeasured_all(
-                        &call_take_lends_carved,
-                        "the caller's context was not carved",
-                    ) && queue_take_caller()
+                    queue_take_caller()
                 } else {
                     queue_take_sender()
                 }
@@ -31898,20 +32118,8 @@ fn fault_entries() -> Option<bool> {
             if !unmeasured_all(&unheld_fault_unlink, "the unheld fault's unlink failed")
                 || !queued()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
-                || !(if *call {
-                    suspend_partner()
-                        && unmeasured_all(
-                            &lent_call_returned(CHAIN_REPLY_CAP),
-                            "the lent context did not return",
-                        )
-                        && unmeasured(
-                            &carved_context_delete,
-                            "the caller's context was not deleted",
-                        )
-                } else {
-                    unmeasured(&take_suspend_restorer, "the third thread was not suspended")
-                        && suspend_partner()
-                })
+                || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
+                || !suspend_partner()
                 || !unmeasured(
                     &unlinked_fault_unbind_partner,
                     "the context was not unbound",
@@ -31925,8 +32133,9 @@ fn fault_entries() -> Option<bool> {
             }
         }
         for (reply_recv, call) in donated_fault_takes.iter() {
-            if !unmeasured_all(&held_fault_setup, "the donated fault's setup failed")
-                || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
+            if !handler_ready(FRAME_VADDR, FRAME_CAP)
+                || !unmeasured_all(&held_fault_setup, "the donated fault's setup failed")
+                || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
             }
@@ -31951,6 +32160,10 @@ fn fault_entries() -> Option<bool> {
                             &carved_context_delete,
                             "the caller's context was not deleted",
                         )
+                        && unmeasured_all(
+                            &restorer_context_back,
+                            "the third thread's context was not bound back",
+                        )
                 } else {
                     unmeasured_by_either(
                         &take_suspend_restorer,
@@ -31964,6 +32177,7 @@ fn fault_entries() -> Option<bool> {
                     &unlinked_fault_unbind_partner,
                     "the context was not unbound",
                 )
+                || !handler_delete()
             {
                 return Some(false);
             }
@@ -31984,15 +32198,12 @@ fn fault_entries() -> Option<bool> {
                 unmeasured_all(&unheld_fault_unlink, "the unheld fault's unlink failed")
             } else {
                 unlinked()
-            }) || !unmeasured_all(
-                &call_take_root_owns,
-                "the root task's context was not bound",
-            ) || !queue_take_caller()
+            }) || !queue_take_caller()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !unmeasured_all(
                     &own_context_released,
-                    "the root task's context was not released",
+                    "the partner did not wake the root task",
                 )
                 || !unmeasured(
                     &unlinked_fault_unbind_partner,
@@ -32123,6 +32334,15 @@ fn fault_entries() -> Option<bool> {
         &partner_buffer_clear,
         "the partner's IPC buffer slot was not emptied",
     ) || !unmeasured(&restorer_delete, "the third thread was not deleted")
+        || !unmeasured(
+            &invocation(
+                "fault-long-restorer-context-delete",
+                CSPACE_DELETE,
+                CNODE_CAP,
+                [RESTORER_CONTEXT_SLOT, 0, 0, 0],
+            ),
+            "the third thread's context was not deleted",
+        )
         || !unmeasured_all(
             &MOVE_TEARDOWN[4..],
             "the long fault reply's page teardown failed",

@@ -1134,6 +1134,8 @@ for driver in drivers:
             "cnode-slot-occupied", "cnode-slot-occupied-past-end", "vspace-unmap", "vspace-unmap-first",
             "vspace-root-delete", "vspace-unmap-moved", "vspace-map-beneath", "vspace-unmap-stale", "wait-blocks", "wait-on-carved", "wait-pending",
             "waited-partner-calls", "waited-reply-cap-mint", "waited-root-waits",
+            "untyped-retype-waited-helper-context", "waited-helper-context-configure",
+            "waited-bind-server", "waited-partner-unbinds-server", "waited-helper-context-delete",
             "waited-server-delete", "waited-server-receives", "waited-server-resumes-partner",
             "waited-server-waits", "waited-server-wakes-root", "waited-wake-server", "yield",
             # The long, short-argument and refused forms the register file
