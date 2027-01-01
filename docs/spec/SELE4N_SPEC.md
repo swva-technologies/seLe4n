@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.31` (`lakefile.toml`) |
+| **Package version** | `0.38.32` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -1761,7 +1761,7 @@ internal; nothing a thread writes names one.
   guest's label, and one that only writes a guest's registers or capabilities
   needs a label that flows to the guest's. Left to D81, by name (each writes
   its target on the capability alone and answers its caller one bit or more of
-  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (its heap-admission bit, CC-9, retired at `vUC11`: a retype reads only its untyped's memory and the id range its untyped lies in, which carries one label); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
+  the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (its heap-admission bit, CC-9, retired at `v0.38.32`: a retype reads only its untyped's memory and the id range its untyped lies in, which carries one label); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
   What the non-interference theorems observe includes register state since
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
@@ -5594,7 +5594,7 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   (`ObjectStore.fits`, the first conjunct of `untypedRetypeAdmittedAt`), so its
   store is the in-place write (`storedState_eq_room`).  Since v0.38.13 the
   window's and the carve's index arithmetic run on 64-bit words, joined to the
-  specification by `CarveRequest.objectW_eq` with no premise.  Since `vUC11`
+  specification by `CarveRequest.objectW_eq` with no premise.  Since `v0.38.32`
   the slot is the only capacity a carve asks beyond its untyped's region: the
   kernel heap's capacity check, its free-bytes field and its entry read retired
   with WS-UC UC11.
@@ -6923,7 +6923,7 @@ store's capacity for `n` more objects.  The region's refusal carries the
 untyped's own bytes left (`untypedMemoryLeft`, seL4's `memoryLeft`), and so
 does a single carve's refusal for a child id with no slot of the object store,
 asked after every other check (`untypedRetypeRefusalWith`).  No check reads
-the kernel heap: from `v0.37.115` to `vUC11` one did, and its admission bit was
+the kernel heap: from `v0.37.115` to `v0.38.32` one did, and its admission bit was
 the accepted covert channel CC-9; WS-UC UC11 retired both, since every carve's
 cells lie in its untyped's range.  Only then do the carves run
 (`untypedRetypeWindowWrites`).  On tables that hold `invExt`, an admitted
@@ -13531,7 +13531,7 @@ number, the WS-W mitigation note, the severity, whether the channel is
 trail the caller's own syscall outcome) and
 whether SMP gives it one instance per core — four model-visible, four
 hardware-only, five per-core (CC-9, the retype's heap admission, retired at
-`vUC11`),
+`v0.38.32`),
 each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,

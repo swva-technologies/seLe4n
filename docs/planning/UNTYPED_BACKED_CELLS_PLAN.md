@@ -518,7 +518,7 @@ either order; each consumes only UC8.1.
 
 ### UC11 — Retire the heap capacity (D6)
 
-- **Landed at `vUC11`.** The free-bytes field, its entry read, the FFI
+- **Landed at `v0.38.32`.** The free-bytes field, its entry read, the FFI
   extern and the HAL export are gone; every heap size, the window's heap words
   and the heap theorems with them. The admission keeps the other half of
   `heapAdmitted`, the object store's slot for the child (`ObjectStore.fits`),
