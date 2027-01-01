@@ -3509,7 +3509,7 @@ run_check "INVARIANT" rg -n -U '^  memory : projectMemory ctx observer st. = pro
 # WS-SX SX53.1 part 2 (D87): the window checks its ids only for the address
 # space; its admission takes the pools' soundness and the tree's shape in place
 # of the self, collision, interrupt-node, idle and sentinel checks.
-run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded\n          else\n            match retypeWindowAddressRefusal st untypedId 0 count with$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
+run_check "INVARIANT" rg -n -U 'def untypedRetypeWindowRefusalWith[^\n]*(\n([ \t][^\n]*)?)*          else if drawableObjIds st\.idPools untypedId < count then\n            some \.objectStoreCapacityExceeded\n          else\n            retypeWindowAddressRefusal st untypedId 0 count$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean
 run_negative_check "INVARIANT" rg -n 'retypeWindowIdsRefusal' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindow.lean SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n -U '^theorem untypedRetypeWindow_admitsEveryCarve[^\n]*\n[^\n]*\n    \(hInv : st\.objects\.invExt\) \(hB : st\.bookkeepingAgrees\)$' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
 run_check "INVARIANT" rg -n '^theorem windowObjId_admissible($|[ ({:\[\]])' SeLe4n/Kernel/Lifecycle/Operations/RetypeWindowAdmission.lean
@@ -5459,7 +5459,7 @@ run_check "INVARIANT" rg -n '^  pstate : UInt64 := 0$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^  rf\.pstate % 16 == 0$' SeLe4n/Kernel/Architecture/TrapFrameSave.lean
 # PR #904 (v0.36.41): the syscall entry's save rewinds a vacated core's frame to
 # its SVC, so the resident thread re-issues the syscall its deschedule interrupted.
-run_check "INVARIANT" rg -n -U '^            \(Architecture\.saveCapturedSyscallFrame\n              \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n                stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n              execCore frame\) wordBytes\n            \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n -U '^          \(Architecture\.saveCapturedSyscallFrame\n            \(Architecture\.StalledFrameSave\.saveStalledFrames st execCore\n              stallCode₀ stalled₀ stallKind₀ stallCode₁ stalled₁ stallKind₁\)\n            execCore frame\) wordBytes\n          \(wordToNatSmall wordCount\)\)$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_negative_check "INVARIANT" rg -n 'Architecture\.saveCapturedTrapFrame st execCore frame' SeLe4n/Kernel/SyscallDispatchEntry.lean
 # WS-BP BP7.8: the sender's overflow words are read from RAM and synced into the
 # model before the decode, at the seam and in its structural marker.  WS-ZA
@@ -5481,7 +5481,7 @@ run_check "INVARIANT" rg -n '^        let n2 ← captureOverflowRuns ks sstop ss
 run_check "INVARIANT" rg -n '^    let n1 ← captureSenderCapAddrs tidW msgInfo n0$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n '^        captureSenderCapAddrs ks sInfo n2$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^    if captured\.is_none\(\) \{\n        crate::gic::halt_all\(\);$' rust/sele4n-hal/src/ffi.rs
-run_check "INVARIANT" rg -n '^          \(Architecture\.IpcBufferRead\.syncUserWords$' SeLe4n/Kernel/SyscallDispatchEntry.lean
+run_check "INVARIANT" rg -n '^        \(Architecture\.IpcBufferRead\.syncUserWords$' SeLe4n/Kernel/SyscallDispatchEntry.lean
 run_check "INVARIANT" rg -n -U '^          let st := Architecture\.saveCapturedTrapFrame st0 c \(some frame\)\n          let pending0 := reschedulePendingSnapshot st\n          let mid := faultEntryStepState lctx st ectx w coreId$' SeLe4n/Kernel/FaultEntry.lean
 run_check "INVARIANT" rg -n -U '^          let st := Architecture\.saveCapturedSyscallFrame st0 c \(some frame\)\n          let pending0 := reschedulePendingSnapshot st\n          let mid := unknownSyscallEntryStepState lctx st ectx w coreId$' SeLe4n/Kernel/FaultEntry.lean
 # An unknown syscall's restart PC is the SVC itself, seL4's FaultIP (lel_syscall
@@ -10245,8 +10245,8 @@ run_check "INVARIANT" rg -n '^theorem rescheduleSgisFromFlags_recordSyscallRefus
 # diagnosis says it is (three conjuncts fail `isDefEq` for structural reasons).
 run_check "INVARIANT" rg -n '^theorem proofLayerInvariantBundle_setDeclassificationRefusals($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/Invariant.lean
 run_check "INVARIANT" rg -n '^theorem recordSyscallRefusal_preserves_proofLayerInvariantBundle($|[ ({:\[\]])' SeLe4n/Platform/FFI.lean
-run_check "INVARIANT" rg -n -U 'the accepted-channel inventory is nine — the ledger adds none"\n    \(decide \(acceptedCovertChannelsPerCore\.length = 9\) &&\n     decide \(CovertChannelId\.all\.length = 9\)\)$' tests/SmpInformationFlowSuite.lean
-run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore\.length = 9 := by rfl$' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
+run_check "INVARIANT" rg -n -U 'the accepted-channel inventory is eight — the ledger adds none"\n    \(decide \(acceptedCovertChannelsPerCore\.length = 8\) &&\n     decide \(CovertChannelId\.all\.length = 8\)\)$' tests/SmpInformationFlowSuite.lean
+run_check "INVARIANT" rg -n '^theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore\.length = 8 := by rfl$' SeLe4n/Kernel/InformationFlow/CovertChannelPerCore.lean
 run_check "INVARIANT" rg -n 'flooding the ring evicts, but the eviction is COUNTED' tests/SmpInformationFlowSuite.lean
 
 # SM9.B tests: the six runtime groups, their load-bearing negatives, and the
