@@ -6568,26 +6568,114 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        // A receive that completes its thread's active bound notification
-        // (seL4-MCS `receiveIPC`: `completeSignal` before the endpoint is
-        // looked at): the notification bound to the root task and signalled,
-        // then a receive on the endpoint returns the badge without blocking;
-        // the same through a ReplyRecv, whose reply half finds no caller to
-        // answer and is skipped.
+        // WS-SX SX61.1: the root task holds a context throughout, so the
+        // donations are shown on a carved receiver with none: it runs to a
+        // receive on a helper context, bound to the notification, and the root
+        // task takes the helper back.  The notification carries the scheduling
+        // context (`schedContext_bindNtfn`), and no tick may charge it, so the
+        // timer is masked until the context is unbound again.
+        // The notification's pending signal, left by the scenarios before,
+        // polled off first, so the receiver's receive blocks.
+        issued_as(
+            partner_step(
+                "donation-notification-polled",
+                WAIT,
+                NOTIFICATION_CAP,
+                0,
+                [0, 0],
+                false,
+            ),
+            crate::svc_dispatch::Syscall::NBRecv,
+        ),
+        retype(
+            "untyped-retype-donation-receiver",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, HANDLER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "donation-receiver-set-space",
+            HANDLER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "donation-receiver-set-priority",
+            TCB_SET_PRIORITY,
+            HANDLER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        set_ipc_buffer(
+            "donation-receiver-ipc-buffer",
+            HANDLER_TCB_CAP,
+            FRAME_VADDR,
+            FRAME_CAP,
+            FRAME_VADDR,
+        ),
         cap_argument(
-            "bound-signal-bind-root",
+            "bound-signal-bind-receiver",
             TCB_BIND_NOTIFICATION,
-            ROOT_TCB_CAP,
+            HANDLER_TCB_CAP,
             NOTIFICATION_CAP,
             FRAME_VADDR,
         ),
-        // WS-SX SX8.2: the notification carries the scheduling context
-        // (`schedContext_bindNtfn`), so the receive that completes its signal
-        // donates it to the root task, which holds none
-        // (`maybeDonateSchedContext` in `completeSignal`); the reply-receive's
-        // completion then finds the root task holding a context and donates
-        // nothing.  No tick may charge the donated context, so the timer is
-        // masked until the context is unbound again.
+        retype(
+            "untyped-retype-donation-receiver-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "donation-receiver-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "donation-receiver-bind-context",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            HANDLER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "donation-receiver-resume",
+            TCB_RESUME,
+            HANDLER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "donation-root-parks-for-receiver",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "donation-receiver-restarts-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        with_reply(
+            partner_step(
+                "donation-receiver-receives",
+                RECEIVE,
+                ENDPOINT_CAP,
+                0,
+                [0, 0],
+                true,
+            ),
+            REPLY_CAP,
+        ),
+        invocation(
+            "donation-receiver-unbind-context",
+            SCHED_CONTEXT_UNBIND,
+            HANDLER_CONTEXT_CAP,
+            [0; 4],
+        ),
         kernel_step("donation-mask-ticks", MASK_TICKS_STEP),
         cap_argument(
             "donation-bind-notification-context",
@@ -6596,7 +6684,38 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             NOTIFICATION_CAP,
             FRAME_VADDR,
         ),
+        // WS-SX SX8.2: each of seL4's donation and return sites.  The root
+        // task's signal wakes the bound receiver and donates the
+        // notification's context to it, which holds none (the bound-thread
+        // wake); the root task parks, and the receiver, running on the
+        // context, restarts it.  A receive and a reply-receive that complete
+        // the receiver's own active signal (seL4-MCS `receiveIPC`:
+        // `completeSignal` before the endpoint is looked at) return the badge
+        // without blocking and donate nothing, the receiver holding the
+        // context; the reply-receive's reply half finds no caller and is
+        // skipped.  Then the receiver blocks in a Wait (`receiveSignal`'s
+        // `maybeReturnSchedContext`), and the root task's signal wakes the
+        // waiter and donates the context back (`sendSignal`'s waiting-queue
+        // wake); it blocks in a receive with its bound notification
+        // (`receiveIPC`'s return), and the root task's signal wakes the bound
+        // receiver and donates; it blocks in a reply-receive (the receive
+        // leg's return), and the root task unbinds the context, now bound to
+        // no thread, from the notification, so its signal donates nothing and
+        // leaves the receiver runnable with no context to run on.
         signal("bound-signal-signal"),
+        self_suspend(invocation(
+            "donation-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "donation-receiver-restarts-root-again",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
+        signal("bound-signal-receive-signal"),
         partner_step(
             "bound-signal-receive",
             RECEIVE,
@@ -6617,50 +6736,30 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             ),
             REPLY_CAP,
         ),
-        // WS-SX SX8.2: each of seL4's return sites, then the donation that
-        // wakes the root task.  The root task is the only thread that blocks
-        // here, so the sequence does not depend on which thread core 0 runs:
-        // the partner, resumed, is the only other runnable thread, runs while
-        // the root task is blocked, and suspends itself, which leaves the root
-        // task current.  The root task, holding the notification's context,
-        // blocks in a Wait (`receiveSignal`'s `maybeReturnSchedContext`); the
-        // partner's signal wakes the waiter and donates the context back
-        // (`sendSignal`'s waiting-queue wake).  It blocks in a receive with
-        // its bound notification (`receiveIPC`'s return); the partner's
-        // signal wakes the bound receiver and donates (the bound-thread wake).
-        // It blocks in a reply-receive, whose reply half finds no caller (the
-        // receive leg's return); the partner unbinds the context, now bound
-        // to no thread, from the notification, so its signal donates nothing.
-        invocation(
-            "donation-resume-partner-wait",
-            TCB_RESUME,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        ),
         partner_step(
-            "donation-root-wait-returns",
+            "donation-receiver-wait-returns",
             WAIT,
             NOTIFICATION_CAP,
             0,
             [0, 0],
             true,
         ),
-        signal("donation-partner-signals-waiter"),
+        signal("donation-root-signals-waiter"),
         self_suspend(invocation(
-            "donation-partner-suspends-wait",
+            "donation-root-parks-wait",
             TCB_SUSPEND,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         )),
         invocation(
-            "donation-resume-partner-receive",
+            "donation-receiver-restarts-root-wait",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
             partner_step(
-                "donation-root-receive-returns",
+                "donation-receiver-receive-returns",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -6669,22 +6768,22 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             ),
             REPLY_CAP,
         ),
-        signal("donation-partner-signals-bound-receiver"),
+        signal("donation-root-signals-bound-receiver"),
         self_suspend(invocation(
-            "donation-partner-suspends-receive",
+            "donation-root-parks-receive",
             TCB_SUSPEND,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         )),
         invocation(
-            "donation-resume-partner-reply-recv",
+            "donation-receiver-restarts-root-receive",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
             partner_step(
-                "donation-root-reply-recv-returns",
+                "donation-receiver-reply-recv-returns",
                 REPLY_RECV,
                 ENDPOINT_CAP,
                 0,
@@ -6694,24 +6793,30 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         invocation(
-            "donation-partner-unbinds-context",
+            "donation-root-unbinds-context",
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
         ),
-        signal("donation-partner-signals-unbound"),
-        self_suspend(invocation(
-            "donation-partner-suspends-reply-recv",
-            TCB_SUSPEND,
-            PARTNER_TCB_CAP,
-            [0; 4],
-        )),
+        signal("donation-root-signals-unbound"),
         kernel_step("donation-unmask-ticks", UNMASK_TICKS_STEP),
         invocation(
-            "bound-signal-unbind-root",
+            "bound-signal-unbind-receiver",
             TCB_UNBIND_NOTIFICATION,
-            ROOT_TCB_CAP,
+            HANDLER_TCB_CAP,
             [0; 4],
+        ),
+        invocation(
+            "donation-receiver-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "donation-receiver-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
         ),
         // SX7's acceptance: an NBSend whose capability does not resolve drops
         // the fault and resumes (`handleInvocation` with `isBlocking = false`);
@@ -19522,6 +19627,28 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CHAIN_TCB_CAP,
             [0; 4],
         ),
+        // WS-SX SX61.1: the partner runs on a context of its own, as
+        // seL4-MCS runs no thread without one.
+        retype(
+            "untyped-retype-queued-caller-partner-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "queued-caller-partner-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "queued-caller-bind-partner",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "queued-caller-resume-partner",
             TCB_RESUME,
@@ -19643,6 +19770,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
         ),
+        invocation(
+            "queued-caller-partner-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
+        ),
         // WS-SX SX28: a server bound to its own scheduling context taking a
         // queued Call on the rendezvous arm.  The root task, bound to its own
         // context since boot (WS-SX SX60.1), receives the partner's Call
@@ -19677,6 +19810,28 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_BIND,
             SCHED_CONTEXT_CAP,
             CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        // WS-SX SX61.1: the partner runs on a context of its own, as
+        // seL4-MCS runs no thread without one.
+        retype(
+            "untyped-retype-own-context-call-take-partner-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "own-context-call-take-partner-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "own-context-call-take-bind-partner",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
             FRAME_VADDR,
         ),
         invocation(
@@ -19778,6 +19933,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "own-context-call-take-partner-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
         ),
         // WS-SX SX41: the take above again at 120 words, granting a capability,
         // and both
@@ -19926,6 +20087,28 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CHAIN_TCB_CAP,
             [0; 4],
         ),
+        // WS-SX SX61.1: the partner runs on a context of its own, as
+        // seL4-MCS runs no thread without one.
+        retype(
+            "untyped-retype-queued-caller-long-partner-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "queued-caller-long-partner-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "queued-caller-long-bind-partner",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "queued-caller-long-resume-partner",
             TCB_RESUME,
@@ -20046,6 +20229,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "queued-caller-long-partner-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
         ),
         kernel_step("unmask-ticks", UNMASK_TICKS_STEP),
         // WS-SX SX27: the rendezvous arm's Call take above again, the reply
@@ -20186,6 +20375,28 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             TCB_SUSPEND,
             CHAIN_TCB_CAP,
             [0; 4],
+        ),
+        // WS-SX SX61.1: the partner runs on a context of its own, as
+        // seL4-MCS runs no thread without one.
+        retype(
+            "untyped-retype-queued-caller-caps-partner-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "queued-caller-caps-partner-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "queued-caller-caps-bind-partner",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
         ),
         invocation(
             "queued-caller-caps-resume-partner",
@@ -20348,6 +20559,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
         ),
+        invocation(
+            "queued-caller-caps-partner-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
+        ),
         kernel_step("unmask-ticks", UNMASK_TICKS_STEP),
         // WS-SX SX27: the rendezvous arm's Call take above again, the reply at
         // 120 words granting a capability the partner installs: the root task's
@@ -20487,6 +20704,28 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             TCB_SUSPEND,
             CHAIN_TCB_CAP,
             [0; 4],
+        ),
+        // WS-SX SX61.1: the partner runs on a context of its own, as
+        // seL4-MCS runs no thread without one.
+        retype(
+            "untyped-retype-queued-caller-long-caps-partner-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "queued-caller-long-caps-partner-context-configure",
+            FRAME_VADDR,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "queued-caller-long-caps-bind-partner",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
         ),
         invocation(
             "queued-caller-long-caps-resume-partner",
@@ -20648,6 +20887,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "queued-caller-long-caps-partner-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
         ),
         kernel_step("unmask-ticks", UNMASK_TICKS_STEP),
         // WS-ZA ZA6.34: a reply stack three frames deep, and a final delete
@@ -28702,7 +28947,7 @@ const CALL_TAKE_FAMILIES: [CallTakeFamily; 4] = [
         queue: None,
         teardown: (
             "own-context-call-take-root-replies",
-            "own-context-call-take-caller-delete",
+            "own-context-call-take-partner-context-delete",
         ),
         context: CallTakeContext::Kept,
         reply: REPLY_CAP,
@@ -30040,14 +30285,16 @@ fn reply_recv_receive_cap_after_reply() -> bool {
             return false;
         }
     }
-    // A passive server (WS-SX SX38): the root task's receive takes the
-    // partner's call and its context on loan; its reply-receive answers the
-    // partner, hands the context back (the pop) and finds its receive refused
-    // by the flow gate, so it receives nothing and, holding no context, leaves
-    // its core at the scheduling point (WS-SX SX36.2).  The partner, running on
-    // the context, restarts the root task and suspends itself, and the root
-    // task unbinds the context.  The timer is masked across the sequence, so
-    // no tick switches the threads between steps.
+    // A passive server (WS-SX SX38): a carved thread with no context of its
+    // own (WS-SX SX61.1: the root task is bound throughout), blocked
+    // receiving, takes the partner's call and its context on loan; its
+    // reply-receive answers the partner, hands the context back (the pop) and
+    // finds its receive refused by the flow gate, so it receives nothing and,
+    // holding no context, leaves its core at the scheduling point (WS-SX
+    // SX36.2).  The partner, running on the context, restarts the parked root
+    // task and suspends itself, and the root task unbinds the context and
+    // deletes the server.  The timer is masked across the sequence, so no tick
+    // switches the threads between steps.
     let passive_setup = [
         configure(
             "reply-recv-after-reply-passive-configure",
@@ -30069,17 +30316,7 @@ fn reply_recv_receive_cap_after_reply() -> bool {
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        with_reply(
-            partner_step(
-                "reply-recv-after-reply-passive-root-receives",
-                RECEIVE,
-                ENDPOINT_CAP,
-                0,
-                [0, 0],
-                true,
-            ),
-            REPLY_CAP,
-        ),
+        ROOT_PARKS,
         partner_step(
             "reply-recv-after-reply-passive-partner-calls",
             CALL,
@@ -30124,9 +30361,11 @@ fn reply_recv_receive_cap_after_reply() -> bool {
     let ticks = crate::interrupts::disable_interrupts();
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured_all(&passive_setup, "the passive server's setup failed")
+        if !handler_ready(FRAME_VADDR, FRAME_CAP)
+            || !unmeasured_all(&passive_setup, "the passive server's setup failed")
             || heap_allocations_trap(&passive_reply_recv, which) != Some(true)
             || !unmeasured_all(&passive_teardown, "the passive server's teardown failed")
+            || !handler_delete()
         {
             crate::interrupts::restore_interrupts(ticks);
             return false;
@@ -32503,6 +32742,28 @@ fn fp_alternates_across_domains(which: &str) -> bool {
             PARTNER_PRIORITY,
             ROOT_IPC_BUFFER,
         ),
+        // WS-SX SX61.1: the upper thread runs on a round-robin context of its
+        // own, carved in its domain, so each yield keeps it runnable.
+        retype(
+            "untyped-retype-fp-domains-upper-context",
+            UPPER_UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, HANDLER_CONTEXT_SLOT],
+            ROOT_IPC_BUFFER,
+        ),
+        configure(
+            "fp-domains-upper-context-configure",
+            ROOT_IPC_BUFFER,
+            HANDLER_CONTEXT_CAP,
+            SCHED_CONTEXT_PERIOD,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "fp-domains-upper-bind-context",
+            SCHED_CONTEXT_BIND,
+            HANDLER_CONTEXT_CAP,
+            UPPER_THREAD_CAP,
+            ROOT_IPC_BUFFER,
+        ),
         invocation(
             "fp-domains-upper-resume",
             TCB_RESUME,
@@ -32551,6 +32812,14 @@ fn fp_alternates_across_domains(which: &str) -> bool {
     unmeasured(
         &UPPER_THREAD_DELETE,
         "the upper-domain thread was not deleted",
+    ) && unmeasured(
+        &invocation(
+            "fp-domains-upper-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [HANDLER_CONTEXT_SLOT, 0, 0, 0],
+        ),
+        "the upper-domain thread's context was not deleted",
     )
 }
 
