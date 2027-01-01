@@ -181,9 +181,11 @@ theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
 
 /-- A target word read from a slot, checked against its constructor: a word
 naming an id (`CapTarget.WordFits`) that is not below `2 ^ 32` is refused and
-read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`). -/
+read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`).
+The word is tested first: every written slot fails that one comparison, so the
+constructor is read only for a word at or past `2 ^ 32`. -/
 @[inline] def clampTargetWord (k w : UInt64) : UInt64 :=
-  if (k == 0 || k == 1 || k == 7) && !(w < 0x100000000) then 0 else w
+  if !(w < 0x100000000) && (k == 0 || k == 1 || k == 7) then 0 else w
 
 theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetWord k w) := by
   intro hk
