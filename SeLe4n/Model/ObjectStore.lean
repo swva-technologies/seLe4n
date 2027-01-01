@@ -141,6 +141,35 @@ word does not place goes through `slotIndex` (`get?_eq_impl`). -/
     · rw [dite_eq_left hl, dite_eq_left (s.hCap ▸ hl)]
     · rw [dite_eq_right hl, dite_eq_right (s.hCap ▸ hl)]
 
+/-- **A read by an id's zero-extended word**, out of line: the compiled form of
+every typed read (`SystemState.objectEntry?`).  It takes the 64-bit word rather
+than the id, so the zero extension happens where the id is loaded, which costs
+nothing, and not on entry, where a 32-bit argument's upper half is undefined and
+would cost an instruction on every read.  An id's word always converts to the
+platform's index word and back, so only an id at or past the array's end
+leaves the first arm (`getWord?_word64`). -/
+@[noinline] def getWord? (s : ObjectStore) (w : UInt64) : Option KernelObject :=
+  let i := w.toUSize
+  if h : i.toUInt64 = w ∧ i < s.slots.usize then s.slots.uget i (usize_lt_array_size h.2)
+  else if w < 0x100000000 then
+    let n := slotIndex ⟨w.toUInt32⟩
+    if h : n < s.slots.size then s.slots[n] else none
+  else none
+
+/-- `getWord?` at an id's word is `get?`. -/
+theorem getWord?_word64 (s : ObjectStore) (id : SeLe4n.ObjId) : s.getWord? id.word64 = s.get? id := by
+  rw [get?_eq_impl]
+  unfold getWord? getImpl
+  dsimp only
+  by_cases h : id.word64.toUSize.toUInt64 = id.word64 ∧ id.word64.toUSize < s.slots.usize
+  · rw [dite_eq_left h, dite_eq_left h]
+  · rw [dite_eq_right h, dite_eq_right h]
+    have hw : id.word64 < 0x100000000 := by
+      rw [UInt64.lt_iff_toNat_lt]; simpa [SeLe4n.ObjId.word64] using id.word.toNat_lt_size
+    have hid : (⟨id.word64.toUInt32⟩ : SeLe4n.ObjId) = id := by
+      cases id; simp [SeLe4n.ObjId.word64]
+    rw [ite_eq_left hw, hid]
+
 /-- Proof-bounded lookup (required by `GetElem?`). -/
 instance : GetElem ObjectStore SeLe4n.ObjId KernelObject (fun s id => (s.get? id).isSome) where
   getElem s id h := (s.get? id).get h

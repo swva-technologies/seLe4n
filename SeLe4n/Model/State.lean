@@ -2690,16 +2690,28 @@ theorem objects {st : SystemState} (h : st.allTablesInvExtK) : st.objects.invExt
 end SystemState.allTablesInvExtK
 
 /-- The object store's cell for `id`, as stored.  Every typed read below is
-compiled through this one lookup (each by a `@[csimp]` equation beside it): it
-is `@[noinline]` so the read is compiled once rather than in every module a
-read is inlined into, and it returns the slot's own cell, so the read allocates
-nothing.  Proofs reason about `st.objects[id]?`. -/
-@[noinline] def SystemState.objectEntry? (st : SystemState) (id : SeLe4n.ObjId) :
+compiled through this one lookup (each by a `@[csimp]` equation beside it), and
+this lookup through `objectEntryOfWord` (`objectEntry?_eq_ofWord`): the
+out-of-line `ObjectStore.getWord?` is compiled once rather than in every module
+a read is inlined into, and it returns the slot's own cell, so the read
+allocates nothing.  Proofs reason about `st.objects[id]?`. -/
+noncomputable def SystemState.objectEntry? (st : SystemState) (id : SeLe4n.ObjId) :
     Option KernelObject :=
   st.objects.get? id
 
 theorem SystemState.objects_get?_eq_objectEntry? (st : SystemState) (id : SeLe4n.ObjId) :
     st.objects[id]? = st.objectEntry? id := rfl
+
+/-- **`objectEntry?` as compiled**: the read by the id's zero-extended word,
+which the caller forms where it loads the id (`ObjectStore.getWord?`). -/
+@[inline] def SystemState.objectEntryOfWord (st : SystemState) (id : SeLe4n.ObjId) :
+    Option KernelObject :=
+  st.objects.getWord? id.word64
+
+@[csimp] theorem SystemState.objectEntry?_eq_ofWord :
+    @SystemState.objectEntry? = @SystemState.objectEntryOfWord := by
+  funext st id
+  exact (st.objects.getWord?_word64 id).symm
 
 abbrev Kernel := SeLe4n.KernelM SystemState KernelError
 
