@@ -657,7 +657,8 @@ the SM9.A PR #870 round-7 cut, when the audit trail's capacity refusal was
 recognised as the occupancy channel's irreducible receiver surface.  CC-9, the
 retype's heap admission bit (registered at `v0.37.115`), retired with the heap
 check at WS-UC UC11, when every carve's cells moved into its untyped's memory
-and no retype reads a capacity other labels share. -/
+so a retype reads only its untyped's memory and the id range its untyped
+lies in, which carries one label (`idPoolsLabelled`). -/
 noncomputable def acceptedCovertChannelsPerCore : List CovertChannel :=
   [ acceptedCovertChannel_scheduling_perCore
   , acceptedCovertChannel_machineTimer
