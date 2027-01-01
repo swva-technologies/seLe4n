@@ -1469,22 +1469,6 @@ theorem ipcInvariant_of_objects_eq {st st' : SystemState}
   exact h oid ntfn (hObjs ▸ hL)
 
 open SeLe4n.Model.SystemState in
-/-- WS-ZA ZA4.7: the IPC/scheduler contract reads each thread's `ipcState` and
-the run queue, so a step that writes only fields outside the IPC read view and
-leaves the scheduler alone keeps it. -/
-theorem ipcSchedulerContractPredicates_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (hS : st'.scheduler = st.scheduler)
-    (h : ipcSchedulerContractPredicates st) : ipcSchedulerContractPredicates st' := by
-  obtain ⟨h1, h2, h3, h4, h5, h6⟩ := h
-  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · intro tid tcb hT; run_links_back hA at tcb hT; rw [hS]; exact h1 tid tcb hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h2 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h3 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h4 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h5 tid tcb e hT
-  · intro tid tcb e hT; run_links_back hA at tcb hT; rw [hS]; exact h6 tid tcb e hT
-
-open SeLe4n.Model.SystemState in
 open SeLe4n.Model.SystemState in
 /-- WS-ZA ZA4.5: badge well-formedness across stores that agree off the
 run-queue links (notifications and every object's slots are untouched). -/
@@ -1494,19 +1478,6 @@ theorem badgeWellFormed_readsOnly_runLinksWritten :
   ⟨fun oid n b hO hb => h.1 oid n b (hA.get_notification_iff.mp hO) hb,
    capabilityBadgesWellFormed_of_slotCap_back h.2 fun _ _ hO =>
      let ⟨o, ho, hs, _⟩ := hA.slots_back hO; ⟨o, ho, hs⟩⟩
-
-/-- WS-ZA ZA4.7: the scheduler bundle reads the scheduler and whether the
-current thread's TCB exists. -/
-theorem schedulerInvariantBundle_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (hS : st'.scheduler = st.scheduler)
-    (h : schedulerInvariantBundle st) : schedulerInvariantBundle st' := by
-  obtain ⟨h1, h2, h3⟩ := h
-  refine ⟨hS ▸ h1, hS ▸ h2, ?_⟩
-  unfold currentThreadValid at h3 ⊢
-  rw [hS]
-  cases hC : st.scheduler.currentOnCore bootCoreId with
-  | none => trivial
-  | some x => rw [hC] at h3; exact hA.exists_tcb_iff.mpr h3
 
 -- ============================================================================
 -- WS-SM SM6.D (#7.1 fold): upstream reply-link / server-first-stash frames.
