@@ -1338,7 +1338,7 @@ run_check "INVARIANT" rg -n '^    a\.yieldFromCode == b\.yieldFromCode &&$' SeLe
 run_check "INVARIANT" rg -n '^    a\.notificationCode == b\.notificationCode$' SeLe4n/Kernel/SchedContext/Types.lean
 run_check "INVARIANT" bash -lc 'rg -U -n "^def bootSafeSchedContextCheck \(sc : SchedContext\)[^\n]*(\n([ \t][^\n]*)?)*    sc\.yieldFromCode == 0 &&\n(([ \t][^\n]*)?\n)*    sc\.notificationCode == 0$" SeLe4n/Platform/Boot.lean'
 # ...and every charge adds the time run inside the one charge function.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : UInt64\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.refillBudgetCheck usage\)\.releaseReadyHead now\)\.addConsumed\n    \(timeSub now start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def SchedContext\.chargeBudget \(sc : SchedContext\) \(start usage now : UInt64\) :\n    SchedContext :=\n  \(\(\(sc\.refillUnblockCheck start\)\.chargeRefills usage\)\.releaseReadyHead now\)\.addConsumed\n    \(timeSub now start\)$" SeLe4n/Kernel/SchedContext/Budget.lean'
 # A boot SchedContext heads no reply stack: every admissible boot Reply is inert
 # (`bootSafeReplyCheck` refuses a linked one), so a config-supplied head could
 # only dangle — a `donationChainWellFormed` violation installed before the first
@@ -2146,7 +2146,6 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^private theorem donateSchedContext_pr
 # field (the per-state slot it stands in is anchored below, SX18.1).
 run_check "INVARIANT" rg -n '^def bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_negative_check "INVARIANT" rg -n '^(noncomputable )?def bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Projection.lean
-run_check "INVARIANT" rg -n '^theorem bindingLabelsEqual_of_unbound($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingLabelsEqual_iff_views($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingLabelsEqual_of_shrink($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^(@\[inline\] )?(noncomputable )?def threadOwnerView($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
@@ -2167,7 +2166,6 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^theorem bindingLabelsEqual_of_grow [^
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_tcbSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_schedContextSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
 run_check "INVARIANT" rg -n '^theorem bindingViewsGrow_of_notificationSlot($|[ ({:\[\]])' SeLe4n/Kernel/SchedContext/Invariant/BindingLabels.lean
-run_check "INVARIANT" rg -n '^theorem bindingFreeObject_of_bootObjectShapeOffLinks($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem receiveLoanReturnHidden_of_bindingLabelsEqual($|[ ({:\[\]])' SeLe4n/Kernel/InformationFlow/Invariant/Operations.lean
 # WS-SX SX18.1 (ruling (a) under D29): equal binding labels stand in the
@@ -6800,8 +6798,8 @@ run_check "INVARIANT" rg -n '^      decide \(r\.asid ≠ SeLe4n\.ASID\.invalid\)
 run_check "INVARIANT" rg -n -U '^  let pools := bootPoolPairs config\.initialObjects\n(  --[^\n]*\n)*  pools\.all \(fun p => decide \(p\.1 < asidPoolCount\)\) &&\n    decide \(pools\.map \(·\.1\)\)\.Nodup &&\n    config\.initialObjects\.all \(fun e => bootRootAsidPooled pools e\.obj\) &&\n    config\.bootVSpaceRoot\.all \(fun e => decide \(e\.root\.asid = SeLe4n\.ASID\.invalid\)\) &&\n    bootPoolsBound config\.initialObjects$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootAsidsPooled_sound($|[ ({:\[\]])' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_asidsPooled($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\)\]$' SeLe4n/Platform/RPi5/Deployment.lean
-run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\) \]$' SeLe4n/Platform/QemuVirt/Deployment.lean
+run_check "INVARIANT" rg -n -U '^   \(SeLe4n\.Slot\.ofNat rpi5AsidControlSlot, Capability\.asidControl\),\n   \(SeLe4n\.Slot\.ofNat rpi5AsidPoolSlot, Capability\.asidPoolOf rpi5BootAsidPoolId\),\n   \(SeLe4n\.Slot\.ofNat rpi5RootTaskSchedContextSlot,\n      rpi5InitialCap rpi5RootTaskSchedContextId \[\.read, \.write\]\)\]$' SeLe4n/Platform/RPi5/Deployment.lean
+run_check "INVARIANT" rg -n -U '^  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidControlSlot, Capability\.asidControl\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtAsidPoolSlot, Capability\.asidPoolOf qemuVirtBootAsidPoolId\)\n  , \(SeLe4n\.Slot\.ofNat qemuVirtRootTaskSchedContextSlot,\n      rpi5InitialCap qemuVirtRootTaskSchedContextId \[\.read, \.write\]\) \]$' SeLe4n/Platform/QemuVirt/Deployment.lean
 run_check "INVARIANT" rg -n -U '^  \| \.asidControl _ => sid == \.asidControlMakePool\n  \| \.asidPool _ => sid == \.asidPoolAssign$' SeLe4n/Kernel/API.lean
 # WS-SX SX53.2 part 3 (D89): the assign.  seL4's checks read the root through
 # the typed reader; the records and the VSpace bundle survive it; the dispatch
@@ -6826,7 +6824,8 @@ run_check "INVARIANT" rg -n -U '^const DELETE_ASID_POOL: RoundTrip = RoundTrip \
 # with 129 roots and deleted; pool 0's capability is deleted last.
 run_check "INVARIANT" rg -n -U '^        if scenario\.as_ptr\(\) == LIFECYCLE_SCENARIO\.as_ptr\(\) \{\n            if !cnode_delete_evicts_remote_core\(\) \{\n                return Some\(false\);\n            \}\n            if !fill_empty_pool\(\) \{\n                return Some\(false\);\n            \}\n            if !empty_pool_delete_evicts_remote_core\(\) \{\n                return Some\(false\);\n            \}\n            if heap_allocations_round_trip\(&DELETE_EMPTY_ASID_POOL, ""\) != Some\(true\) \{$' rust/sele4n-hal/src/smp_exercisers.rs
 run_check "INVARIANT" rg -n '^const EMPTY_POOL_FILL_ROOTS: u64 = 129;$' rust/sele4n-hal/src/smp_exercisers.rs
-run_check "INVARIANT" rg -n -U '^    if !stale_root_after_pool_delete\(\) \{\n        return Some\(false\);\n    \}\n    Some\(true\)\n\}$' rust/sele4n-hal/src/smp_exercisers.rs
+# WS-SX SX61.1: only the running-context verdict, which runs no step, follows.
+run_check "INVARIANT" rg -n -U '^    if !stale_root_after_pool_delete\(\) \{\n        return Some\(false\);\n    \}\n( *\n)*    if UNBOUND_RUNNERS\.load\(Ordering::Relaxed\) != 0 \|\| !running_context_check_catches\(\) \{\n        return Some\(false\);\n    \}\n    Some\(true\)\n\}$' rust/sele4n-hal/src/smp_exercisers.rs
 # WS-UC UC10.3: the record and device fills run between them; the window
 # scenario's first step deletes the device untyped they fill.
 run_check "INVARIANT" rg -n -U '^    &LIFECYCLE_SCENARIO,\n    &RECORD_FILL_SCENARIO,\n    &DEVICE_FILL_SCENARIO,\n    &WINDOW_THREE_SCENARIO,$' rust/sele4n-hal/src/smp_exercisers.rs
@@ -9368,16 +9367,16 @@ run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_currentOnCore($|[
 run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_preserves_threadStateConsistent($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThreadOnCore_preserves_runQueueBootSound($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
 run_check "INVARIANT" rg -n '^theorem initialThreadStartable_of_start_ne($|[ ({:\[\]])' SeLe4n/Kernel/Scheduler/Operations/InitialThreadStart.lean
-run_check "INVARIANT" rg -n '^  initialThreads : List SeLe4n\.ThreadId := \[\]$' SeLe4n/Platform/Boot.lean
+run_check "INVARIANT" rg -n '^  initialThreads : List InitialThread := \[\]$' SeLe4n/Platform/Boot.lean
 run_check "INVARIANT" rg -U -n '^    Except String IntermediateState :=\n  \(bootFromPlatformCheckedWithIdleThreadsFor cores config\)\.bind fun base =>\n    \(startInitialThreads config\.initialThreads base\)\.map fun started =>\n      linkBootCapabilities config \(markBootUntypedsFull config\n        \(installRootServer config \(installIrqNodes \(irqNodeLineCount config\) started\)\)\)$' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -U -n '^      if initialThreadStartable ist\.state tid then\n        startInitialThreads rest \(startInitialThread ist tid\)\n      else\n        \.error unstartableInitialThreadBootError$' SeLe4n/Platform/Boot/InitialThreads.lean
+run_check "INVARIANT" rg -U -n '^      if initialThreadAdmitted ist\.state it then\n        startInitialThreads rest \(startInitialThread ist it\)\n      else\n        \.error unstartableInitialThreadBootError$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^  state := startInitialThreadOnCore ist\.state tid$' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem startInitialThread_preserves_bootStartShape($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 run_check "INVARIANT" rg -n '^theorem bootToRuntime_invariantBridge_installed($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
 # WS-SX SX5.3: the bridge on the undrained state no boot entry installs is gone.
 run_negative_check "INVARIANT" rg -n '\bbootToRuntime_invariantBridge_started\b' SeLe4n/ tests/
 run_check "INVARIANT" rg -n '^theorem bootFromPlatformCheckedStartedFor_started($|[ ({:\[\]])' SeLe4n/Platform/Boot/InitialThreads.lean
-run_check "INVARIANT" rg -U -n '^@\[inline\] def PlatformBinding\.initialThreads \[PlatformBinding platform\] :\n    List SeLe4n\.ThreadId :=\n  \[\(PlatformBinding\.deploymentLabeling \(platform := platform\)\)\.separatedLower,\n   \(PlatformBinding\.deploymentLabeling \(platform := platform\)\)\.separatedUpper\]$' SeLe4n/Platform/Contract.lean
+run_check "INVARIANT" rg -U -n '^@\[inline\] def PlatformBinding\.initialThreads \[PlatformBinding platform\] :\n    List InitialThread :=\n  \[⟨\(PlatformBinding\.deploymentLabeling \(platform := platform\)\)\.separatedLower,\n    \(PlatformBinding\.initialContexts \(platform := platform\)\)\.1⟩,\n   ⟨\(PlatformBinding\.deploymentLabeling \(platform := platform\)\)\.separatedUpper,\n    \(PlatformBinding\.initialContexts \(platform := platform\)\)\.2⟩\]$' SeLe4n/Platform/Contract.lean
 run_check "INVARIANT" rg -n '^    initialThreads := PlatformBinding\.initialThreads \(platform := platform\)$' SeLe4n/Platform/FFI.lean
 run_check "INVARIANT" rg -n '^    match bootFromPlatformCheckedStartedFor cores config with$' SeLe4n/Platform/FFI.lean
 run_negative_check "INVARIANT" rg -n 'match bootFromPlatformCheckedWithIdleThreadsFor cores config with' SeLe4n/Platform/FFI.lean

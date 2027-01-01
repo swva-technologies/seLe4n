@@ -219,21 +219,6 @@ theorem bindInitialContextOnCore_objects_of_other (st : SystemState) (tid : SeLe
   · rw [h] at e; cases e; exact absurd rfl (hT t)
   · rw [h] at e; cases e; exact absurd rfl (hS sc)
 
-/-- **WS-SX SX60.1** (field frame): the bind writes the object store alone. -/
-theorem updateTcb_frame (st : SystemState) (tid : SeLe4n.ThreadId) (g : TCB → TCB) :
-    st.updateTcb tid g = { st with objects := (st.updateTcb tid g).objects } := by
-  cases hT : st.getTcb? tid with
-  | none => rw [SystemState.updateTcb_eq_self_of_none hT]
-  | some t => rw [SystemState.updateTcb_eq_of_some hT]
-
-theorem updateSchedContext_frame (st : SystemState) (scId : SeLe4n.SchedContextId)
-    (g : SeLe4n.Kernel.SchedContext → SeLe4n.Kernel.SchedContext) :
-    st.updateSchedContext scId g =
-      { st with objects := (st.updateSchedContext scId g).objects } := by
-  cases hS : st.getSchedContext? scId with
-  | none => rw [SystemState.updateSchedContext_eq_self_of_none hS]
-  | some sc => rw [SystemState.updateSchedContext_eq_of_some hS]
-
 /-- **WS-SX SX60.1**: the bind writes the object store only. -/
 theorem bindInitialContextOnCore_frame (st : SystemState) (tid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
@@ -245,8 +230,8 @@ theorem bindInitialContextOnCore_frame (st : SystemState) (tid : SeLe4n.ThreadId
     { st with objects := ((st.updateSchedContext scId (initialContextOf
       st.scheduler.configDefaultTimeSlice st.machine.timer tid)).updateTcb tid fun t =>
         { t with scBindingScCode := scId.word, scBindingOwnerCode := 0 }).objects }
-  rw [updateTcb_frame]
+  rw [SystemState.updateTcb_eq_objects_update]
   generalize ((st.updateSchedContext scId _).updateTcb tid _).objects = o
-  rw [updateSchedContext_frame st scId]
+  rw [SystemState.updateSchedContext_eq_objects_update st scId]
 
 end SeLe4n.Kernel

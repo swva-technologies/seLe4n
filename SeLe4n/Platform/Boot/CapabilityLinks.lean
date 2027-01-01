@@ -792,22 +792,6 @@ theorem getTcb?_map_of_agree {st st' : SystemState}
   have e := congrArg (Option.map f) (hA.getTcb? t)
   simpa only [Option.map_map, Function.comp_def, hf] using e
 
-/-- A context reads the same after link writes: it holds no slot. -/
-theorem getSchedContext?_of_agree {st st' : SystemState}
-    (hA : SystemState.objectsAgreeOffDerivationLinks st' st) (scId : SeLe4n.SchedContextId) :
-    st'.getSchedContext? scId = st.getSchedContext? scId := by
-  cases h : st.getSchedContext? scId with
-  | some sc =>
-    exact (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr
-      ((hA.obj_iff (fun _ e => by cases e)).mpr ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h))
-  | none =>
-    cases h' : st'.getSchedContext? scId with
-    | none => rfl
-    | some sc =>
-      rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mpr ((hA.obj_iff (fun _ e => by cases e)).mp
-        ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp h'))] at h
-      cases h
-
 theorem runLinkOn_of_agree {st st' : SystemState}
     (hA : SystemState.objectsAgreeOffDerivationLinks st' st)
     (c : SeLe4n.Kernel.Concurrency.CoreId) (t : SeLe4n.ThreadId) :
@@ -926,7 +910,7 @@ theorem linkBootCapabilities_bootLinkedShape (config : PlatformConfig) (ist : In
       (linkBootSlots_reach ist.state (bootLinkOrder config ist.state)) hInv₀ hMaps
      h),
     schedContextBindingConsistent_transfer (getTcb?_map_of_agree hA _ (fun _ => rfl))
-      (fun scId => congrArg (Option.map _) (getSchedContext?_of_agree hA scId)) hSCB⟩
+      (fun scId => congrArg (Option.map _) (hA.getSchedContext? scId)) hSCB⟩
   · have e := (hA oid).map_withoutLinks
     rw [hO] at e
     cases h0 : ist.state.objects[oid]? with

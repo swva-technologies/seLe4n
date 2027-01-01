@@ -162,14 +162,6 @@ theorem rpi5Exerciser_validatedAuditMonitorClearance :
       some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) :=
   Exerciser.validatedAuditMonitorClearance_eq
 
-/-- **WS-SX SX60.1**: the exerciser starts its initial threads on its own
-    configured contexts (`Exerciser.rootTaskSchedContextId`,
-    `Exerciser.untrustedSchedContextId`). -/
-theorem rpi5Exerciser_initialContexts :
-    PlatformBinding.initialContexts (platform := RPi5ExerciserPlatform) =
-      (SeLe4n.SchedContextId.ofObjId Exerciser.rootTaskSchedContextId,
-        SeLe4n.SchedContextId.ofObjId Exerciser.untrustedSchedContextId) := rfl
-
 /-- The exerciser's labeling declares the shipped witnesses, so its boot starts
     the shipped initial threads. -/
 theorem rpi5Exerciser_initialThreads :

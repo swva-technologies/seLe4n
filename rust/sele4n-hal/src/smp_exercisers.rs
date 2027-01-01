@@ -29700,10 +29700,9 @@ static ROOT_BUFFER_NOW: core::sync::atomic::AtomicU64 =
 #[cfg(feature = "hw_target")]
 fn in_root_buffer(trip: &RoundTrip) -> RoundTrip {
     RoundTrip {
-        caps_or_badges: match trip.caps_or_badges {
-            Some((_, caps, path)) => Some((ROOT_BUFFER_NOW.load(Ordering::Relaxed), caps, path)),
-            None => None,
-        },
+        caps_or_badges: trip
+            .caps_or_badges
+            .map(|(_, caps, path)| (ROOT_BUFFER_NOW.load(Ordering::Relaxed), caps, path)),
         ..*trip
     }
 }
@@ -31138,12 +31137,12 @@ fn fault_entries() -> Option<bool> {
     let ticks = crate::interrupts::disable_interrupts();
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured_all(&donating_setup, "the donating fault's setup failed")
+        if !unmeasured_all(donating_setup, "the donating fault's setup failed")
             || heap_allocations_trap(&fault_trip(2, "cap-fault-donating-delivered"), which)
                 != Some(true)
             || !fault_delivered("cap-fault-donating-delivered")
             || heap_allocations_round_trip(&donating_reply, which) != Some(true)
-            || !unmeasured_all(&donating_teardown, "the donating fault's teardown failed")
+            || !unmeasured_all(donating_teardown, "the donating fault's teardown failed")
         {
             return Some(false);
         }
@@ -31349,7 +31348,7 @@ fn fault_entries() -> Option<bool> {
             || !unmeasured_all(&unlinked_fault_unlink, "the unlinked fault's unlink failed")
             || heap_allocations_round_trip(&unlinked_fault_reply, which) != Some(true)
             || !unmeasured_all(
-                &unlinked_fault_teardown,
+                unlinked_fault_teardown,
                 "the unlinked fault's teardown failed",
             )
         {
@@ -31448,7 +31447,7 @@ fn fault_entries() -> Option<bool> {
         )
         || !unmeasured(&root_buffer, "the handler's IPC buffer was not set")
         || !unmeasured(&partner_buffer, "the partner's IPC buffer was not set")
-        || !unmeasured_all(&restorer_setup, "the third thread's setup failed")
+        || !unmeasured_all(restorer_setup, "the third thread's setup failed")
     {
         return Some(false);
     }
@@ -31689,7 +31688,7 @@ fn fault_entries() -> Option<bool> {
             || !unmeasured_all(&unlinked_long_unlink, "the unlinked fault's unlink failed")
             || heap_allocations_round_trip(&unlinked_fault_long_reply, which) != Some(true)
             || !unmeasured_all(
-                &unlinked_fault_teardown,
+                unlinked_fault_teardown,
                 "the unlinked fault's teardown failed",
             )
         {
@@ -31818,15 +31817,15 @@ fn fault_entries() -> Option<bool> {
         let which = if first { " (first call)" } else { "" };
         for (reply_recv, delivered) in held_fault_reply_recvs.iter().zip(held_fault_delivered) {
             if !handler_ready(FRAME_VADDR, FRAME_CAP)
-                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured_all(held_fault_setup, "the held fault's setup failed")
                 || !unmeasured(&ROOT_PARKS, "the root task did not park")
                 || heap_allocations_trap(&fault_trip(2, delivered), which) != Some(true)
-                || !unmeasured_all(&held_fault_lend, "the held fault's carved context failed")
+                || !unmeasured_all(held_fault_lend, "the held fault's carved context failed")
                 || heap_allocations_round_trip_resuming(reply_recv, which, Some(fault_restart(2)))
                     != Some(true)
                 || !unmeasured(&wake_handler, "the waiting handler was not woken")
                 || !suspend_partner()
-                || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !unmeasured_all(held_fault_teardown, "the held fault's teardown failed")
                 || !handler_retire()
             {
                 return Some(false);
@@ -31899,15 +31898,15 @@ fn fault_entries() -> Option<bool> {
             .zip(held_fault_take_delivered)
         {
             if !handler_ready(FRAME_VADDR, FRAME_CAP)
-                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured_all(held_fault_setup, "the held fault's setup failed")
                 || !unmeasured(&ROOT_PARKS, "the root task did not park")
                 || heap_allocations_trap(&fault_trip(2, delivered), which) != Some(true)
-                || !unmeasured_all(&held_fault_lend, "the held fault's carved context failed")
+                || !unmeasured_all(held_fault_lend, "the held fault's carved context failed")
                 || !queue_take_sender()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !suspend_partner()
-                || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !unmeasured_all(held_fault_teardown, "the held fault's teardown failed")
                 || !handler_retire()
             {
                 return Some(false);
@@ -32262,7 +32261,7 @@ fn fault_entries() -> Option<bool> {
         let which = if first { " (first call)" } else { "" };
         for reply_recv in rendezvous_call_takes.iter() {
             if !handler_ready(FRAME_VADDR, FRAME_CAP)
-                || !unmeasured_all(&held_fault_setup, "the partner was not bound and resumed")
+                || !unmeasured_all(held_fault_setup, "the partner was not bound and resumed")
                 || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
@@ -32321,7 +32320,7 @@ fn fault_entries() -> Option<bool> {
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !unmeasured_all(
-                    &own_context_released,
+                    own_context_released,
                     "the partner did not wake the root task",
                 )
                 || !release_partner_context()
@@ -32331,18 +32330,18 @@ fn fault_entries() -> Option<bool> {
         }
         for reply_recv in held_call_takes.iter() {
             if !handler_ready(FRAME_VADDR, FRAME_CAP)
-                || !unmeasured_all(&held_fault_setup, "the held fault's setup failed")
+                || !unmeasured_all(held_fault_setup, "the held fault's setup failed")
                 || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
             }
             unmeasured_trap(&fault_trip(2, "held-cap-fault-delivered-to-call-take"));
-            if !unmeasured_all(&held_fault_lend, "the held fault's carved context failed")
+            if !unmeasured_all(held_fault_lend, "the held fault's carved context failed")
                 || !queue_take_caller()
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !suspend_partner()
-                || !unmeasured_all(&held_fault_teardown, "the held fault's teardown failed")
+                || !unmeasured_all(held_fault_teardown, "the held fault's teardown failed")
                 || !handler_retire()
             {
                 return Some(false);
@@ -32379,7 +32378,7 @@ fn fault_entries() -> Option<bool> {
         }
         for (reply_recv, call) in donated_fault_takes.iter() {
             if !handler_ready(FRAME_VADDR, FRAME_CAP)
-                || !unmeasured_all(&held_fault_setup, "the donated fault's setup failed")
+                || !unmeasured_all(held_fault_setup, "the donated fault's setup failed")
                 || !unmeasured(&ROOT_PARKS, "the root task did not park")
             {
                 return Some(false);
@@ -32387,7 +32386,7 @@ fn fault_entries() -> Option<bool> {
             unmeasured_trap(&fault_trip(2, "donated-cap-fault-delivered-to-take"));
             let queued = if *call {
                 unmeasured_all(
-                    &call_take_lends_carved,
+                    call_take_lends_carved,
                     "the caller's context was not carved",
                 ) && queue_take_caller()
             } else {
@@ -32406,7 +32405,7 @@ fn fault_entries() -> Option<bool> {
                             "the caller's context was not deleted",
                         )
                         && unmeasured_all(
-                            &restorer_context_back,
+                            restorer_context_back,
                             "the third thread's context was not bound back",
                         )
                 } else {
@@ -32414,7 +32413,7 @@ fn fault_entries() -> Option<bool> {
                         &take_suspend_restorer,
                         "the third thread was not suspended",
                     ) && unmeasured_all(
-                        &donated_partner_restarts_root,
+                        donated_partner_restarts_root,
                         "the partner did not restart the root task",
                     )
                 })
@@ -32447,7 +32446,7 @@ fn fault_entries() -> Option<bool> {
                 || heap_allocations_round_trip(reply_recv, which) != Some(true)
                 || !unmeasured(&take_suspend_restorer, "the third thread was not suspended")
                 || !unmeasured_all(
-                    &own_context_released,
+                    own_context_released,
                     "the partner did not wake the root task",
                 )
                 || !unmeasured(

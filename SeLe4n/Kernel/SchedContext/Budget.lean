@@ -2583,12 +2583,6 @@ theorem SchedContext.chargeRefills_period (sc : SchedContext) (u : UInt64) :
   · exact sc.roundRobinCharge_period u
   · exact sc.refillBudgetCheck_period u
 
-/-- A charge leaves whether the context is round robin. -/
-theorem SchedContext.chargeRefills_roundRobin (sc : SchedContext) (u : UInt64) :
-    (sc.chargeRefills u).roundRobin = sc.roundRobin := by
-  unfold SchedContext.roundRobin
-  rw [(sc.chargeRefills_period u).1, (sc.chargeRefills_period u).2]
-
 /-- The unblock check leaves whether the context is round robin. -/
 theorem SchedContext.refillUnblockCheck_roundRobin (sc : SchedContext) (t : UInt64) :
     (sc.refillUnblockCheck t).roundRobin = sc.roundRobin := by
