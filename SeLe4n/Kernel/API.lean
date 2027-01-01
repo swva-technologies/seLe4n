@@ -7697,6 +7697,15 @@ theorem objectLabelGate_ok {ctx : LabelingContext} {sid : OperationId} {tid : Se
   · exact objectReadLabelGate_ok h
   · exact objectReadWriteLabelGate_ok h
 
+/-- **A yieldTo that runs joins labels that flow both ways**: the context's to
+its caller's, and the caller's to the context's. -/
+theorem objectLabelGate_yieldTo_admits {ctx : LabelingContext} {tid : SeLe4n.ThreadId}
+    {objId : SeLe4n.ObjId} {k : Kernel Unit} {st : SystemState} {r : Unit × SystemState}
+    (h : objectLabelGate ctx .schedContextYieldTo tid objId k st = .ok r) :
+    securityFlowsTo (ctx.objectLabelOf objId) (ctx.threadLabelOf tid) = true ∧
+      securityFlowsTo (ctx.threadLabelOf tid) (ctx.objectLabelOf objId) = true :=
+  objectReadWriteLabelGate_admits h
+
 /-- **The read gate behind an arm's decode**, for a call that reads message
 words: checked after the arguments decode and before anything is read into the
 answer, so a message short of its arguments is still refused `truncatedMessage`

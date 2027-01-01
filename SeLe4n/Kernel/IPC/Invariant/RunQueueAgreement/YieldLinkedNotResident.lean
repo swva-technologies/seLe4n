@@ -101,16 +101,17 @@ theorem linkedOnUnlinked.clearUserWords {L : SeLe4n.ObjId → Prop} {X : SystemS
       split <;> rfl)
 
 /-- **The payoff's composition** (WS-ZA ZA6.29 form): from a state with no
-linked thread current or resident, a step that links only threads of `L` and
-makes no linked thread resident but one of `L` (`YieldLinkLiveFrameOn`), makes
-only unlinked threads current, and leaves every current or resident thread of
-`L` unlinked reaches one. -/
-theorem yieldLinkedNotResident_of_liveOn {L : SeLe4n.ObjId → Prop} {pre post : SystemState}
+linked thread current or resident, a step that sets only links of `L` and
+makes no linked thread resident but one whose link is of `L` (`YieldLinkLiveFrameOn`), makes
+only unlinked threads current, and leaves every current or resident thread
+that `L` may link (`K`) unlinked reaches one. -/
+theorem yieldLinkedNotResident_of_liveOn {L : SeLe4n.ObjId → UInt32 → Prop} {K : SeLe4n.ObjId → Prop}
+    {pre post : SystemState} (hLK : ∀ k n, L k n → K k)
     (hPre : pre.yieldLinkedNotResident) (hL : YieldLinkLiveFrameOn L post pre)
-    (hC : currentsRecordUnlinked post pre) (hLU : linkedOnUnlinked L post) :
+    (hC : currentsRecordUnlinked post pre) (hLU : linkedOnUnlinked K post) :
     post.yieldLinkedNotResident := by
   intro d tid t hR hT
-  by_cases hk : L tid.toObjId
+  by_cases hk : K tid.toObjId
   · exact hLU d tid t hR hk hT
   have pre0 : (pre.scheduler.currentOnCore d = some tid ∨ pre.machine.residentOnCore d = some tid) →
       (objYieldCodes pre.objects[tid.toObjId]?).1 = 0 := fun h =>
@@ -119,12 +120,12 @@ theorem yieldLinkedNotResident_of_liveOn {L : SeLe4n.ObjId → Prop} {pre post :
     rw [objYieldCodes_of_getTcb? hT] at h0; exact h0
   rcases hR with h | h
   · rcases hC d tid h with h' | h'
-    · exact post0 (hL.unset.zero hk (pre0 (Or.inl h')))
+    · exact post0 (hL.unset.zero (fun n h => hk (hLK _ n h)) (pre0 (Or.inl h')))
     · exact h' t hT
   · rcases hL.residents d tid h with h' | h' | h'
-    · exact post0 (hL.unset.zero hk (pre0 (Or.inr h')))
+    · exact post0 (hL.unset.zero (fun n h => hk (hLK _ n h)) (pre0 (Or.inr h')))
     · exact post0 h'
-    · exact absurd h' hk
+    · exact absurd (hLK _ _ h') hk
 
 /-- **The payoff's composition**: from a state with no linked thread current or
 resident, a step that links no thread, makes no linked thread resident
@@ -132,7 +133,8 @@ resident, a step that links no thread, makes no linked thread resident
 theorem yieldLinkedNotResident_of_live {pre post : SystemState}
     (hPre : pre.yieldLinkedNotResident) (hL : YieldLinkLiveFrame post pre)
     (hC : currentsRecordUnlinked post pre) : post.yieldLinkedNotResident :=
-  yieldLinkedNotResident_of_liveOn hPre (hL.toOn fun _ => False) hC fun _ _ _ _ h => h.elim
+  yieldLinkedNotResident_of_liveOn (K := fun _ => False) (fun _ _ h => h) hPre
+    (hL.toOn fun _ _ => False) hC fun _ _ _ _ h => h.elim
 
 theorem currentsRecordUnlinked.clearLedgers {pre X : SystemState}
     (h : currentsRecordUnlinked X pre) : currentsRecordUnlinked

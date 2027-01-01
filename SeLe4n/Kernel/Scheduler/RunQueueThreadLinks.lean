@@ -3152,12 +3152,12 @@ theorem RunQueueEntryStage.trans {st st' st'' : SystemState}
     let ⟨h', r'⟩ := h1.1 h r
     h2.2 h' r' r'' (h1.2 h r r' d)⟩
 
-/-- WS-ZA ZA6.29: **a link stage that links only threads of `L`**: the link
-stage with its `live` frame let through the threads a step may link
+/-- WS-ZA ZA6.29: **a link stage that sets only yield links of `L`**: the link
+stage with its `live` frame let through the links a step may set
 (`YieldLinkLiveFrameOn`).  The syscall entry's stage is one with `L` the
-executing core's current thread, which the yieldTo invocation links; every
+admitted links of the executing core's current thread, which the yieldTo invocation links; every
 link stage is one for any `L` (`RunQueueLinkStage.toOn`). -/
-structure RunQueueLinkStageOn (L : SeLe4n.ObjId → Prop) (st st' : SystemState) : Prop where
+structure RunQueueLinkStageOn (L : SeLe4n.ObjId → UInt32 → Prop) (st st' : SystemState) : Prop where
   links : st.objects.invExt → st.runQueueRefined → st'.objects.invExt ∧ st'.runQueueRefined
   release : st.objects.invExt → st.runQueueRefined → st.releaseQueueRefined →
     st'.releaseQueueRefined
@@ -3171,10 +3171,10 @@ structure RunQueueLinkStageOn (L : SeLe4n.ObjId → Prop) (st st' : SystemState)
   live : st.objects.invExt → st.runQueueRefined → YieldLinkLiveFrameOn L st' st
 
 theorem RunQueueLinkStage.toOn {st st' : SystemState} (h : RunQueueLinkStage st st')
-    (L : SeLe4n.ObjId → Prop) : RunQueueLinkStageOn L st st' :=
+    (L : SeLe4n.ObjId → UInt32 → Prop) : RunQueueLinkStageOn L st st' :=
   ⟨h.links, h.release, h.refills, h.yield, h.notificationLinks, fun h' r => (h.live h' r).toOn L⟩
 
-theorem RunQueueLinkStageOn.trans {L : SeLe4n.ObjId → Prop} {st st' st'' : SystemState}
+theorem RunQueueLinkStageOn.trans {L : SeLe4n.ObjId → UInt32 → Prop} {st st' st'' : SystemState}
     (h1 : RunQueueLinkStageOn L st st') (h2 : RunQueueLinkStageOn L st' st'') :
     RunQueueLinkStageOn L st st'' :=
   ⟨fun h r => (h1.links h r).elim h2.links,
@@ -3186,18 +3186,18 @@ theorem RunQueueLinkStageOn.trans {L : SeLe4n.ObjId → Prop} {st st' st'' : Sys
       h2.notificationLinks h' r' (h1.notificationLinks h r n),
     fun h r => let ⟨h', r'⟩ := h1.links h r; (h2.live h' r').trans (h1.live h r)⟩
 
-/-- WS-ZA ZA6.29: **a whole kernel entry that links only threads of `L`**. -/
-def RunQueueEntryStageOn (L : SeLe4n.ObjId → Prop) (st st' : SystemState) : Prop :=
+/-- WS-ZA ZA6.29: **a whole kernel entry that sets only yield links of `L`**. -/
+def RunQueueEntryStageOn (L : SeLe4n.ObjId → UInt32 → Prop) (st st' : SystemState) : Prop :=
   RunQueueLinkStageOn L st st' ∧
   (st.objects.invExt → st.runQueueRefined → st'.runQueueRefined →
     st.currentDequeuedUnique → st'.currentDequeuedUnique)
 
-/-- A kernel entry that links no thread links only threads of any `L`. -/
+/-- A kernel entry that links no thread sets only links of any `L`. -/
 theorem RunQueueEntryStage.toOn {st st' : SystemState} (h : RunQueueEntryStage st st')
-    (L : SeLe4n.ObjId → Prop) : RunQueueEntryStageOn L st st' :=
+    (L : SeLe4n.ObjId → UInt32 → Prop) : RunQueueEntryStageOn L st st' :=
   ⟨h.1.toOn L, h.2⟩
 
-theorem RunQueueEntryStageOn.trans {L : SeLe4n.ObjId → Prop} {st st' st'' : SystemState}
+theorem RunQueueEntryStageOn.trans {L : SeLe4n.ObjId → UInt32 → Prop} {st st' st'' : SystemState}
     (h1 : RunQueueEntryStageOn L st st') (h2 : RunQueueEntryStageOn L st' st'') :
     RunQueueEntryStageOn L st st'' :=
   ⟨h1.1.trans h2.1, fun h r r'' d =>
@@ -3206,15 +3206,15 @@ theorem RunQueueEntryStageOn.trans {L : SeLe4n.ObjId → Prop} {st st' st'' : Sy
 
 /-- The link half and the placement half from a state with the three
 properties. -/
-theorem RunQueueEntryStageOn.of_inv {L : SeLe4n.ObjId → Prop} {st st' : SystemState}
+theorem RunQueueEntryStageOn.of_inv {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
     (hL : RunQueueLinkStageOn L st st')
     (H : st.objects.invExt → st.runQueueRefined → st.currentDequeuedUnique →
       RunQueueEntryStageOn L st st') : RunQueueEntryStageOn L st st' :=
   ⟨hL, fun h r r' d => (H h r d).2 h r r' d⟩
 
-/-- An entry that links only threads of `L` from a state whose object store
+/-- An entry that sets only links of `L` from a state whose object store
 keeps its invariant. -/
-theorem RunQueueEntryStageOn.of_invExt {L : SeLe4n.ObjId → Prop} {st st' : SystemState}
+theorem RunQueueEntryStageOn.of_invExt {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
     (H : st.objects.invExt → RunQueueEntryStageOn L st st') : RunQueueEntryStageOn L st st' :=
   ⟨⟨fun h r => (H h).1.links h r,
       fun h r q => (H h).1.release h r q, fun S h r q s => (H h).1.refills S h r q s,
@@ -3233,6 +3233,27 @@ theorem currentObjOn_congr {st st' : SystemState} {e : CoreId}
     (h : st'.scheduler.currentOnCore e = st.scheduler.currentOnCore e) :
     currentObjOn st' e = currentObjOn st e := by
   unfold currentObjOn; rw [h]
+
+/-- **The yield links a step on core `e` may set**: of the thread current on `e`,
+to a context `A` admits for it. -/
+def currentLinksOn (st : SystemState) (e : CoreId) (A : SeLe4n.ObjId → UInt32 → Prop) :
+    SeLe4n.ObjId → UInt32 → Prop :=
+  fun k n => currentObjOn st e k ∧ A k n
+
+/-- The links a step may set are read off core `e`'s slot: a step keeping that
+slot keeps them. -/
+theorem currentLinksOn_congr {st st' : SystemState} {e : CoreId}
+    {A : SeLe4n.ObjId → UInt32 → Prop}
+    (h : st'.scheduler.currentOnCore e = st.scheduler.currentOnCore e) :
+    currentLinksOn st' e A = currentLinksOn st e A := by
+  unfold currentLinksOn; rw [currentObjOn_congr h]
+
+/-- The links a step may set widen. -/
+theorem RunQueueEntryStageOn.mono {L L' : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
+    (hL : ∀ k n, L k n → L' k n) (h : RunQueueEntryStageOn L st st') :
+    RunQueueEntryStageOn L' st st' :=
+  ⟨⟨h.1.links, h.1.release, h.1.refills, h.1.yield, h.1.notificationLinks,
+    fun h' r => (h.1.live h' r).mono hL⟩, h.2⟩
 
 /-- **A scheduling point**: steps inside core `c`'s point, then the dispatch
 that closes it, make a kernel entry's worth of steps. -/

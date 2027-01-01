@@ -7654,9 +7654,10 @@ Every kernel object has a decidable well-formedness predicate:
     (`bootFromPlatformCheckedStartedFor_yieldLinkedNotResident`), as does the
     default state.  Since `v0.36.192` (ZA6.29) the yieldTo invocation's linked
     branch sets its caller's code, so the dispatch chain's stage is
-    `RunQueueEntryStageOn (currentObjOn st e)`: its `live` field
-    (`YieldLinkLiveFrameOn L`) lets a step set the yield-to code of the
-    executing core's current thread at the entry and of no other thread
+    `RunQueueEntryStageOn (currentLinksOn st e ctx.yieldLinkAdmits)`: its
+    `live` field (`YieldLinkLiveFrameOn L`) lets a step set the yield-to code of
+    the executing core's current thread at the entry, to a context whose label
+    flows to that thread's (the arm's flow gate), and no other code
     (`YieldToCodesSetOnly`).  The payoff reads it through the activation: the
     linked caller is descheduled before the scheduling point and, current on
     the executing core at the entry, is resident on no other core

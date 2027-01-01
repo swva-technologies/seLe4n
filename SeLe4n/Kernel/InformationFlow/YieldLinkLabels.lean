@@ -23,7 +23,8 @@ so `RunQueueEntryStage.yieldLinksLabelled` carries it across every such stage.
 The timer, reschedule, fault, unknown-syscall, FP/SIMD and interrupt entries
 each have one (`perCoreTimerTickEntryState_runQueueEntryStage` and its
 siblings).  The syscall entry sets one code, the yieldTo invocation's on its
-caller, past the arm's flow gate; that entry's case is registered debt.
+caller, past the arm's flow gate, so its stage sets only links the labels admit
+(`syscallDispatchEntryState_preserves_yieldLinksLabelled`).
 
 The boot installs no link (`bootFromPlatformCheckedStartedFor_yieldLinksLabelled`),
 so the invariant holds of the started boot under every labelling.
@@ -73,5 +74,21 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStage.yieldLinksLabelled
     (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hY : yieldLinksLabelled ctx st) :
     yieldLinksLabelled ctx st' :=
   hY.of_unset (h.1.live hInv hR).unset
+
+/-- **The syscall entry keeps the yield links labelled**: the one code it may set
+is the yieldTo invocation's on its caller, and the arm's flow gate admits the
+context named only where its label flows to the caller's. -/
+theorem syscallDispatchEntryState_preserves_yieldLinksLabelled (ctx : LabelingContext)
+    (e : Concurrency.CoreId) (trapped : Architecture.InFlightContext)
+    (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
+    (st : SystemState) (E : EntryPremises st) (hReady : st.retypeReady)
+    (hY : yieldLinksLabelled ctx st) :
+    yieldLinksLabelled ctx (Architecture.IpcBufferRead.clearUserWords
+      (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
+        (Architecture.IpcBufferRead.syncUserWords
+          (Architecture.saveCapturedSyscallFrame st e frame) bytes n)).2) :=
+  hY.of_setOnly (fun _ _ h => h.2)
+    ((syscallDispatchEntryState_runQueueEntryStage ctx e trapped frame bytes n st E hReady).1.live
+      E.objInv E.refined).unset
 
 end SeLe4n.Kernel

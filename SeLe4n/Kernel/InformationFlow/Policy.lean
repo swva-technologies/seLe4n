@@ -977,6 +977,12 @@ namespace LabelingContext
 @[inline] def threadLabelOf (ctx : LabelingContext) (tid : SeLe4n.ThreadId) : SecurityLabel :=
   ctx.threadLabels.applyW tid.word64
 
+/-- **The yield links the labels admit**: a thread's slot yielding to a context
+whose object label flows to the thread's label.  The completion of the yield
+carries the context's consumed time into the thread's registers. -/
+def yieldLinkAdmits (ctx : LabelingContext) (k : SeLe4n.ObjId) (n : UInt32) : Prop :=
+  securityFlowsTo (ctx.objectLabelOf ⟨n⟩) (ctx.threadLabelOf ⟨k.word⟩) = true
+
 /-- An endpoint's flow label. -/
 @[inline] def endpointLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
   ctx.endpointLabels.applyW oid.word64
