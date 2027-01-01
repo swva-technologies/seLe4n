@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.27` (`lakefile.toml`) |
+| **Package version** | `0.38.28` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -10201,9 +10201,9 @@ type-level structural promotion:
   ready queues below).  Since `v0.37.203` (WS-WQ WQ3.2)
   each link pair is one word holding two 32-bit thread codes
   (`waitPrevWord` / `waitNextWord`, `runLeadPrevWord` / `runLeadNextWord`),
-  so the kernel addresses at most 2^32 objects; the notification label
-  invariant records that every stored thread key and queue head fits, and
-  the boot checks it.  Waiters are ordered by base
+  so the kernel addresses at most 2^32 objects.  Since `v0.38.28` (WS-UC
+  UC8) a thread id is itself a 32-bit word, so every code fits by its type
+  and no invariant or boot check restates it.  Waiters are ordered by base
   priority, first-come within a priority, as seL4-MCS's `tcbAppend`; a wait
   walks only the run leaders to find its place (`WaitRing.insertPoint`), a
   signal pops the head, and a priority change re-sorts a waiting thread
@@ -10568,8 +10568,15 @@ the compiled kernel reads and writes the words, so a copy, a move, a mint or a
 delete builds nothing and no slot keeps a spare record.
 
 **Ids, slots and links are machine words** (`v0.37.174`).  `ObjId`,
-`ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one `UInt64`
-(`word`); `val` and `toNat` are the proof view, and `ofNat` truncates.  A link
+`ThreadId`, `SchedContextId`, `ReplyId` and `Slot` each hold one machine word
+(`word`); `val` and `toNat` are the proof view, and `ofNat` truncates.  Since
+`v0.38.28` (WS-UC UC8) every object id is a `UInt32` and every link to an
+object is a 32-bit word (the per-core id vectors are `WordVec32`, a CNode
+slot's derivation links are 32-bit cells); `word64` widens an id, `ofWord64?`
+refuses a word past `2^32` rather than truncating it, and a capability's
+target word stays 64-bit beside its range field.  The Tier 2
+`narrow_literal_gate` refuses a numeral past its fixed-width type's range in
+kernel code, the one place a narrower word wraps without a trace.  A link
 is the word of what it names and 0 is no link, as in seL4: a CNode slot's four
 derivation links are eight little-endian words in one byte array
 (`Model/WordArray.lean`), its occupancy list is two words a slot
