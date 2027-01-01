@@ -4493,7 +4493,21 @@ Hardware-mode kernel state lives in two `IO.Ref` cells:
   idle slots are reserved by `PlatformConfig.wellFormed`
   (`idleSlotsReserved`), so a successful checked boot has them empty
   (`bootFromPlatformChecked_ok_idleSlotsFreshAt`) and the idle fold
-  overwrites no config object.  The per-core store the boot folds
+  overwrites no config object.  **WS-SX SX60.2**: as seL4-MCS's
+  `create_idle_thread` configures `ksIdleThreadSC`, each core's idle
+  thread runs on its own scheduling context: the store puts core `c`'s
+  idle context (`idleContextOf c`, round robin with the boot time slice
+  as budget and period, released at 0) at `idleSchedContextId c`, just
+  past the idle threads' ids inside the same reserved window
+  (`isIdleObjId` spans `2 * numCores` ids, so no capability names it and
+  no configuration places an object there,
+  `bootFromPlatformChecked_ok_idleContextSlotsFreshAt`), and binds the
+  idle TCB to it; the idle pairs name each other
+  (`schedContextBindingConsistent` in `bootStartShape`).  The tick never
+  charges a thread on its core's idle context
+  (`timerTickChargeCurrentOnCore_idle`, seL4's `chargeBudget` leaving
+  `ksIdleSC` alone), so the idle context never changes, and no thread
+  runs without a scheduling context.  The per-core store the boot folds
   **is** the kernel model's `storeIdleThreadOnCore` applied to the
   intermediate state's `state` (`Platform.Boot.storeIdleThread_state`,
   by `rfl`), with the four `IntermediateState` witnesses the
