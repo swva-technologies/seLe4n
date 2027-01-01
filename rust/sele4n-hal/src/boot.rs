@@ -25,7 +25,7 @@
 //!          bounded window, or the system halts (WS-BP BP6.3)
 
 /// Kernel version string — matches Lean lakefile.toml version.
-const KERNEL_VERSION: &str = "0.38.28";
+const KERNEL_VERSION: &str = "0.38.29";
 
 /// **PR #889 review round 23**: how long the handoff waits for every declared
 /// PE to serve the kernel before refusing the topology.
@@ -887,7 +887,7 @@ mod tests {
         // update this test in lockstep with `lakefile.toml`.
         // `scripts/check_version_sync.sh` (Tier 0) provides the
         // canonical drift check; this test is the local pin.
-        assert_eq!(KERNEL_VERSION, "0.38.28");
+        assert_eq!(KERNEL_VERSION, "0.38.29");
     }
 
     /// The cores a fixed build starts are the Lean binding's: the board's
