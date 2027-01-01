@@ -429,7 +429,7 @@ noncomputable def popHeldReplyHeadRefusal? (st : SystemState) (holder : SeLe4n.T
 /-- `returnDonatedRefusal?` of the outer caller's word. -/
 def returnDonatedRefusalWord? (st : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
-    (outer : UInt64) : Option KernelError :=
+    (outer : UInt32) : Option KernelError :=
   match st.getSchedContext? scId with
   | some sc =>
     if sc.boundThread != some serverTid then some (.invalidArgument 0)
@@ -452,7 +452,7 @@ def returnDonatedRefusalWord? (st : SystemState) (serverTid : SeLe4n.ThreadId)
 
 theorem returnDonatedRefusalWord?_eq (st : SystemState) (serverTid : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (originalOwner : SeLe4n.ThreadId)
-    (outer : UInt64) :
+    (outer : UInt32) :
     returnDonatedRefusalWord? st serverTid scId originalOwner outer =
       returnDonatedRefusal? st serverTid scId originalOwner (SeLe4n.ThreadId.ofLinkCode outer) := by
   unfold returnDonatedRefusalWord? returnDonatedRefusal?
@@ -460,7 +460,7 @@ theorem returnDonatedRefusalWord?_eq (st : SystemState) (serverTid : SeLe4n.Thre
 
 /-- `keepDonatedRefusal?` of the outer caller's word. -/
 def keepDonatedRefusalWord? (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) : Option KernelError :=
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) : Option KernelError :=
   match st.getSchedContext? scId with
   | some sc =>
     if !sc.boundThread.isEqSome holder then some (.invalidArgument 0)
@@ -482,7 +482,7 @@ def keepDonatedRefusalWord? (st : SystemState) (holder : SeLe4n.ThreadId)
   | none => some .objectNotFound
 
 theorem keepDonatedRefusalWord?_eq (st : SystemState) (holder : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (outer : UInt64) :
+    (scId : SeLe4n.SchedContextId) (outer : UInt32) :
     keepDonatedRefusalWord? st holder scId outer =
       keepDonatedRefusal? st holder scId (SeLe4n.ThreadId.ofLinkCode outer) := by
   unfold keepDonatedRefusalWord? keepDonatedRefusal?

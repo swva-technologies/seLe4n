@@ -43,23 +43,23 @@ it. -/
 
 /-- A context placed on core `c`'s release queue between codes `p` and `n`,
 released at `t`. -/
-@[inline] def SchedContext.joinRelease (c : Concurrency.CoreId) (n p : UInt64) (t : UInt64)
+@[inline] def SchedContext.joinRelease (c : Concurrency.CoreId) (n p : UInt32) (t : UInt64)
     (sc : SchedContext) : SchedContext :=
   { sc with releaseCoreCode := coreWord c, releaseNextCode := n, releasePrevCode := p,
             releaseAt := t }
 
 /-- A queued context's successor replaced. -/
-@[inline] def SchedContext.withReleaseNext (n : UInt64) (sc : SchedContext) : SchedContext :=
+@[inline] def SchedContext.withReleaseNext (n : UInt32) (sc : SchedContext) : SchedContext :=
   { sc with releaseNextCode := n }
 
 /-- A queued context's predecessor replaced. -/
-@[inline] def SchedContext.withReleasePrev (p : UInt64) (sc : SchedContext) : SchedContext :=
+@[inline] def SchedContext.withReleasePrev (p : UInt32) (sc : SchedContext) : SchedContext :=
   { sc with releasePrevCode := p }
 
 /-- The release link a context holds on core `c`: its successor's code, its
 release time and its predecessor's code while it is on `c`'s queue. -/
 noncomputable def SchedContext.releaseLinkOn (sc : SchedContext) (c : Concurrency.CoreId) :
-    Option (UInt64 × UInt64 × UInt64) :=
+    Option (UInt32 × UInt64 × UInt32) :=
   if sc.releaseCoreCode = coreWord c then
     some (sc.releaseNextCode, sc.releaseAt, sc.releasePrevCode) else none
 
@@ -167,11 +167,11 @@ noncomputable def _root_.SeLe4n.Model.KernelObject.withoutRelease : KernelObject
 @[simp] theorem _root_.SeLe4n.Kernel.SchedContext.withoutRelease_leaveRelease (sc : SchedContext) :
     sc.leaveRelease.withoutRelease = sc.withoutRelease := rfl
 @[simp] theorem _root_.SeLe4n.Kernel.SchedContext.withoutRelease_joinRelease (sc : SchedContext)
-    (c : CoreId) (n p t : UInt64) : (sc.joinRelease c n p t).withoutRelease = sc.withoutRelease := rfl
+    (c : CoreId) (n p : UInt32) (t : UInt64) : (sc.joinRelease c n p t).withoutRelease = sc.withoutRelease := rfl
 @[simp] theorem _root_.SeLe4n.Kernel.SchedContext.withoutRelease_withReleasePrev (sc : SchedContext)
-    (p : UInt64) : (sc.withReleasePrev p).withoutRelease = sc.withoutRelease := rfl
+    (p : UInt32) : (sc.withReleasePrev p).withoutRelease = sc.withoutRelease := rfl
 @[simp] theorem _root_.SeLe4n.Kernel.SchedContext.withoutRelease_withReleaseNext (sc : SchedContext)
-    (n : UInt64) : (sc.withReleaseNext n).withoutRelease = sc.withoutRelease := rfl
+    (n : UInt32) : (sc.withReleaseNext n).withoutRelease = sc.withoutRelease := rfl
 
 /-- The release fields hold no refill: a context reads the same refills with
 them cleared. -/
@@ -425,13 +425,13 @@ end objectsAgreeOffReleaseLinks
 its successor's code, release time and predecessor's code while it is on `c`'s
 queue, none when it is on another core's, on none, or is no context. -/
 noncomputable def releaseLinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) :
-    Option (UInt64 × UInt64 × UInt64) :=
+    Option (UInt32 × UInt64 × UInt32) :=
   match st.getSchedContext? s with
   | some sc => sc.releaseLinkOn c
   | none => none
 
 /-- `s`'s successor code on core `c`'s queue (`0` off it), read as one field. -/
-@[inline] def releaseNextOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt64 :=
+@[inline] def releaseNextOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt32 :=
   match st.getSchedContext? s with
   | some sc => if sc.releaseCoreCode = coreWord c then sc.releaseNextCode else 0
   | none => 0
@@ -445,7 +445,7 @@ noncomputable def releaseLinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.Sche
 /-- `s`'s predecessor code on core `c`'s queue as its link holds it (`0` off
 it), read as one field.  The head's is not meaningful: `releasePredOn` reads
 the head word first. -/
-@[inline] def releasePrevOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt64 :=
+@[inline] def releasePrevOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt32 :=
   match st.getSchedContext? s with
   | some sc => if sc.releaseCoreCode = coreWord c then sc.releasePrevCode else 0
   | none => 0
@@ -548,7 +548,7 @@ theorem ReleaseLinksAgree.mapSchedContextInPlace (st : SystemState) (s : SeLe4n.
 
 /-- An object's release link on core `c`: a context's, none for any other
 object or an empty slot. -/
-noncomputable def objReleaseLinkOn : Option KernelObject → CoreId → Option (UInt64 × UInt64 × UInt64)
+noncomputable def objReleaseLinkOn : Option KernelObject → CoreId → Option (UInt32 × UInt64 × UInt32)
   | some (.schedContext sc), c => sc.releaseLinkOn c
   | _, _ => none
 
@@ -703,7 +703,7 @@ theorem default_releaseQueueRefined : (default : SystemState).releaseQueueRefine
     (fun c => by
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
+    (fun c => SeLe4n.WordVec32.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
     (fun c => congrArg UInt64.toNat
       (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c))
     (fun c s => by
@@ -733,13 +733,13 @@ Each walk reads the contexts directly, with no link function built, and is
 the corresponding `ReleaseChain` walk over `releaseNextOn` / `releaseAtOn`. -/
 
 /-- The contexts read from code `h` along core `c`'s links, at most `f` of them. -/
-noncomputable def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt64 → List SeLe4n.SchedContextId
+noncomputable def releaseWalk (st : SystemState) (c : CoreId) : Nat → UInt32 → List SeLe4n.SchedContextId
   | 0, _ => []
   | f + 1, h => if h = 0 then [] else decode h :: releaseWalk st c f (st.releaseNextOn c (decode h))
 
 /-- The code of the member of core `c`'s queue after which a context released
 at `t` goes (`p` for the head). -/
-noncomputable def releasePredBefore (st : SystemState) (c : CoreId) (t : UInt64) : Nat → UInt64 → UInt64 → UInt64
+noncomputable def releasePredBefore (st : SystemState) (c : CoreId) (t : UInt64) : Nat → UInt32 → UInt32 → UInt32
   | 0, p, _ => p
   | f + 1, p, h =>
     if h = 0 then p
@@ -755,7 +755,7 @@ theorem releasePredBefore_eq (st : SystemState) (c : CoreId) (t : UInt64) :
 
 /-- `releasePredBefore` with its bound on a word (`releasePredBeforeW_eq`): what
 compiled code runs, so a turn subtracts no number. -/
-def releasePredBeforeW (st : SystemState) (c : CoreId) (t : UInt64) (fuel p h : UInt64) : UInt64 :=
+def releasePredBeforeW (st : SystemState) (c : CoreId) (t : UInt64) (fuel : UInt64) (p : UInt32) (h : UInt32) : UInt32 :=
   if _hf : fuel = 0 then p
   else if h = 0 then p
   else if t < st.releaseAtOn c (decode h) then p
@@ -768,7 +768,7 @@ def releasePredBeforeW (st : SystemState) (c : CoreId) (t : UInt64) (fuel p h : 
     omega
 
 theorem releasePredBeforeW_eq (st : SystemState) (c : CoreId) (t : UInt64) :
-    ∀ (fuel p h : UInt64), st.releasePredBeforeW c t fuel p h =
+    ∀ (fuel : UInt64) (p : UInt32) (h : UInt32), st.releasePredBeforeW c t fuel p h =
       st.releasePredBefore c t fuel.toNat p h := by
   intro fuel
   induction hm : fuel.toNat generalizing fuel with
@@ -792,7 +792,7 @@ theorem releasePredBeforeW_eq (st : SystemState) (c : CoreId) (t : UInt64) :
       · exact ih _ hf1 _ _
 
 /-- The walk bounded by core `c`'s count word is the walk bounded by its count. -/
-theorem releasePredBeforeW_count (st : SystemState) (c : CoreId) (t p h : UInt64) :
+theorem releasePredBeforeW_count (st : SystemState) (c : CoreId) (t : UInt64) (p : UInt32) (h : UInt32) :
     st.releasePredBeforeW c t (st.scheduler.releaseCountWordOnCore c) p h =
       st.releasePredBefore c t (st.scheduler.releaseCountOnCore c) p h :=
   releasePredBeforeW_eq st c t _ p h
@@ -809,7 +809,7 @@ theorem nodup_nonzero_length_le (l : List SeLe4n.SchedContextId) (hnd : l.Nodup)
     intro n hn
     obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hn
     have := hz x hx
-    have hlt : x.val < 2 ^ 64 := UInt64.toNat_lt x.word
+    have hlt : x.val < 2 ^ 64 := UInt64.toNat_lt x.word64
     simp only [List.mem_range'_1]; omega
   simpa using h1.length_le_of_subset h2
 
@@ -830,13 +830,13 @@ theorem releaseCountWord_pred (st : SystemState) (sch : SchedulerState) (c : Cor
 
 /-- The code of `s`'s predecessor on core `c`'s queue, `0` when `s` is the
 head: the head word says so, and any other member's link names it. -/
-@[inline] def releasePredOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt64 :=
+@[inline] def releasePredOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) : UInt32 :=
   if st.scheduler.releaseHeadOnCore c = code s then 0 else st.releasePrevOn c s
 
 /-! ## The edits -/
 
 /-- The context code `n` names, if any, given the predecessor `p`. -/
-noncomputable def releaseSetPrev (st : SystemState) (n p : UInt64) : SystemState :=
+noncomputable def releaseSetPrev (st : SystemState) (n p : UInt32) : SystemState :=
   if n = 0 then st else st.mapSchedContextInPlace (decode n) (SchedContext.withReleasePrev p)
 
 /-- WS-ZA ZA6.3: unlink `s` from core `c`'s release queue through the links:
@@ -855,7 +855,7 @@ noncomputable def releaseUnlinkOn (st : SystemState) (c : CoreId) (s : SeLe4n.Sc
 
 /-- `releaseSetPrev`'s object write: the context code `n` names, if any, given
 the predecessor `p`, in its slot. -/
-@[noinline] def releaseSetPrevObjects (objs : SeLe4n.Model.ObjectStore) (n p : UInt64) :
+@[noinline] def releaseSetPrevObjects (objs : SeLe4n.Model.ObjectStore) (n p : UInt32) :
     SeLe4n.Model.ObjectStore :=
   if n = 0 then objs
   else objs.mapValueAt (decode n).toObjId (mapSchedContextObject (SchedContext.withReleasePrev p))
@@ -864,7 +864,7 @@ the predecessor `p`, in its slot. -/
 and the successor `n`: each neighbour (when `s` has one) linked to the other,
 and `s` marked on no queue, each context in its slot. -/
 @[noinline] def releaseUnlinkObjects (objs : SeLe4n.Model.ObjectStore)
-    (s : SeLe4n.SchedContextId) (p n : UInt64) : SeLe4n.Model.ObjectStore :=
+    (s : SeLe4n.SchedContextId) (p n : UInt32) : SeLe4n.Model.ObjectStore :=
   let o := (releaseSetPrevObjects objs n p).mapValueAt s.toObjId
     (mapSchedContextObject SchedContext.leaveRelease)
   if p = 0 then o
@@ -872,7 +872,7 @@ and `s` marked on no queue, each context in its slot. -/
 
 /-- WS-ZA ZA6.3: `releaseUnlinkOn`'s scheduler writes: the head takes over `n`
 when `s` was the head (`p = 0`), and the count drops. -/
-@[noinline] def releaseUnlinkScheduler (sch : SchedulerState) (c : CoreId) (count : UInt64) (p n : UInt64) :
+@[noinline] def releaseUnlinkScheduler (sch : SchedulerState) (c : CoreId) (count : UInt64) (p n : UInt32) :
     SchedulerState :=
   (if p = 0 then sch.setReleaseHeadOnCore c n else sch).setReleaseCountWordOnCore c
     (if count = 0 then 0 else count - 1)
@@ -882,7 +882,7 @@ when `s` was the head (`p = 0`), and the count drops. -/
 (`releaseUnlinkObjects`, `releaseUnlinkScheduler`), so every read is taken
 before the state is written and the update reuses the state's cell. -/
 @[noinline] def releaseUnlinkWrite (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (count : UInt64) (p n : UInt64) : SystemState :=
+    (count : UInt64) (p n : UInt32) : SystemState :=
   { st with objects := releaseUnlinkObjects st.objects s p n
             scheduler := releaseUnlinkScheduler st.scheduler c count p n }
 
@@ -934,7 +934,7 @@ noncomputable def releaseLinkIn (st : SystemState) (c : CoreId) (s : SeLe4n.Sche
 the successor `n`: `s` linked between them at `t` on core `c`, and each
 neighbour (when it has one) linked to `s`, each context in its slot. -/
 @[noinline] def releaseLinkObjects (objs : SeLe4n.Model.ObjectStore) (c : CoreId)
-    (s : SeLe4n.SchedContextId) (t : UInt64) (p n : UInt64) : SeLe4n.Model.ObjectStore :=
+    (s : SeLe4n.SchedContextId) (t : UInt64) (p n : UInt32) : SeLe4n.Model.ObjectStore :=
   let o := (releaseSetPrevObjects objs n (code s)).mapValueAt s.toObjId
     (mapSchedContextObject (SchedContext.joinRelease c n p t))
   if p = 0 then o
@@ -943,14 +943,14 @@ neighbour (when it has one) linked to `s`, each context in its slot. -/
 /-- WS-ZA ZA6.3: `releaseLinkIn`'s scheduler writes: `s` is the head when it has
 no predecessor (`p = 0`), and the count rises. -/
 @[noinline] def releaseLinkScheduler (sch : SchedulerState) (c : CoreId)
-    (s : SeLe4n.SchedContextId) (count : UInt64) (p : UInt64) : SchedulerState :=
+    (s : SeLe4n.SchedContextId) (count : UInt64) (p : UInt32) : SchedulerState :=
   (if p = 0 then sch.setReleaseHeadOnCore c (code s) else sch).setReleaseCountWordOnCore c (count + 1)
 
 /-- WS-ZA ZA6.3: `releaseLinkIn`'s writes, handed the count, the predecessor `p`
 and the successor `n` it read: one record update whose fields are calls, as
 `releaseUnlinkWrite` is. -/
 @[noinline] def releaseLinkWrite (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId)
-    (t : UInt64) (count : UInt64) (p n : UInt64) : SystemState :=
+    (t : UInt64) (count : UInt64) (p n : UInt32) : SystemState :=
   { st with objects := releaseLinkObjects st.objects c s t p n
             scheduler := releaseLinkScheduler st.scheduler c s count p }
 
@@ -1003,13 +1003,13 @@ def releaseInsertOn (st : SystemState) (c : CoreId) (s : SeLe4n.SchedContextId) 
   simp [SchedContext.leaveRelease, SchedContext.releaseLinkOn]
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_withReleaseNext (sc : SchedContext)
-    (n : UInt64) (c : CoreId) :
+    (n : UInt32) (c : CoreId) :
     (sc.withReleaseNext n).releaseLinkOn c = (sc.releaseLinkOn c).map fun l => (n, l.2) := by
   unfold SchedContext.withReleaseNext SchedContext.releaseLinkOn
   by_cases h : sc.releaseCoreCode = coreWord c <;> simp [h]
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_joinRelease (sc : SchedContext)
-    (c c' : CoreId) (n p t : UInt64) :
+    (c c' : CoreId) (n p : UInt32) (t : UInt64) :
     (sc.joinRelease c n p t).releaseLinkOn c' = if c' = c then some (n, t, p) else none := by
   unfold SchedContext.joinRelease SchedContext.releaseLinkOn
   by_cases h : c' = c
@@ -1018,7 +1018,7 @@ theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_joinRelease (sc : SchedC
     simp [h, this]
 
 theorem _root_.SeLe4n.Kernel.SchedContext.releaseLinkOn_withReleasePrev (sc : SchedContext)
-    (p : UInt64) (c : CoreId) :
+    (p : UInt32) (c : CoreId) :
     (sc.withReleasePrev p).releaseLinkOn c = (sc.releaseLinkOn c).map fun l => (l.1, l.2.1, p) := by
   unfold SchedContext.withReleasePrev SchedContext.releaseLinkOn
   by_cases h : sc.releaseCoreCode = coreWord c <;> simp [h]
@@ -1055,7 +1055,7 @@ theorem releaseLinkOn_mapSchedContextInPlace_ne (st : SystemState) (s : SeLe4n.S
 /-! ### What the previous-link write leaves -/
 
 /-- The write names one context's predecessor and leaves every other link. -/
-theorem releaseLinkOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releaseLinkOn_releaseSetPrev (st : SystemState) (n p : UInt32) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     (st.releaseSetPrev n p).releaseLinkOn c y =
       if n ≠ 0 ∧ y = decode n then (st.releaseLinkOn c y).map fun l => (l.1, l.2.1, p)
@@ -1073,7 +1073,7 @@ theorem releaseLinkOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : Core
       | some sc => simp [SchedContext.releaseLinkOn_withReleasePrev]
     · rw [ite_eq_right (fun e => hy e.2), releaseLinkOn_mapSchedContextInPlace_ne _ _ _ _ hy]
 
-theorem releaseNextOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releaseNextOn_releaseSetPrev (st : SystemState) (n p : UInt32) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     (st.releaseSetPrev n p).releaseNextOn c y = st.releaseNextOn c y := by
   rw [releaseNextOn_eq, releaseNextOn_eq, releaseLinkOn_releaseSetPrev]
@@ -1081,7 +1081,7 @@ theorem releaseNextOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : Core
   · rw [ite_eq_left e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
   · rw [ite_eq_right e]
 
-theorem releaseAtOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releaseAtOn_releaseSetPrev (st : SystemState) (n p : UInt32) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     (st.releaseSetPrev n p).releaseAtOn c y = st.releaseAtOn c y := by
   rw [releaseAtOn_eq, releaseAtOn_eq, releaseLinkOn_releaseSetPrev]
@@ -1089,7 +1089,7 @@ theorem releaseAtOn_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId
   · rw [ite_eq_left e]; rcases st.releaseLinkOn c y with _ | ⟨a, b, d⟩ <;> rfl
   · rw [ite_eq_right e]
 
-theorem releaseLinkOn_isSome_releaseSetPrev (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releaseLinkOn_isSome_releaseSetPrev (st : SystemState) (n p : UInt32) (c : CoreId)
     (y : SeLe4n.SchedContextId) :
     ((st.releaseSetPrev n p).releaseLinkOn c y).isSome = (st.releaseLinkOn c y).isSome := by
   rw [releaseLinkOn_releaseSetPrev]
@@ -1097,12 +1097,12 @@ theorem releaseLinkOn_isSome_releaseSetPrev (st : SystemState) (n p : UInt64) (c
   · exact Option.isSome_map
   · rfl
 
-theorem releasePrevOn_releaseSetPrev_ne (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releasePrevOn_releaseSetPrev_ne (st : SystemState) (n p : UInt32) (c : CoreId)
     {y : SeLe4n.SchedContextId} (h : ¬(n ≠ 0 ∧ y = decode n)) :
     (st.releaseSetPrev n p).releasePrevOn c y = st.releasePrevOn c y := by
   rw [releasePrevOn_eq, releasePrevOn_eq, releaseLinkOn_releaseSetPrev, ite_eq_right h]
 
-theorem releasePrevOn_releaseSetPrev_self (st : SystemState) (n p : UInt64) (c : CoreId)
+theorem releasePrevOn_releaseSetPrev_self (st : SystemState) (n p : UInt32) (c : CoreId)
     {y : SeLe4n.SchedContextId} (h : n ≠ 0 ∧ y = decode n)
     (hy : (st.releaseLinkOn c y).isSome) :
     (st.releaseSetPrev n p).releasePrevOn c y = p := by
@@ -1111,7 +1111,7 @@ theorem releasePrevOn_releaseSetPrev_self (st : SystemState) (n p : UInt64) (c :
   | none => rw [e] at hy; cases hy
   | some l => rfl
 
-theorem releaseSetPrev_getSchedContext?_isSome (st : SystemState) (n p : UInt64)
+theorem releaseSetPrev_getSchedContext?_isSome (st : SystemState) (n p : UInt32)
     (y : SeLe4n.SchedContextId) :
     ((st.releaseSetPrev n p).getSchedContext? y).isSome = (st.getSchedContext? y).isSome := by
   unfold releaseSetPrev
@@ -1133,7 +1133,7 @@ theorem firstCode_ne_zero_and_iff {B : List SeLe4n.SchedContextId} (h0 : ∀ x �
     exact eq_comm
 
 /-- The link function a core's links read as. -/
-noncomputable def nextOfLinks (L : SeLe4n.SchedContextId → Option (UInt64 × UInt64 × UInt64)) (x : SeLe4n.SchedContextId) : UInt64 :=
+noncomputable def nextOfLinks (L : SeLe4n.SchedContextId → Option (UInt32 × UInt64 × UInt32)) (x : SeLe4n.SchedContextId) : UInt32 :=
   match L x with | some (n, _) => n | none => 0
 
 theorem releaseNextOn_eq_nextOfLinks (st : SystemState) (c : CoreId) :
@@ -1293,8 +1293,8 @@ theorem releaseLinkOn_isSome_iff_queued (st : SystemState) (c : CoreId) (s : SeL
     (st.releaseLinkOn c s).isSome = true ↔ st.releaseQueuedOn c s = true := by
   rw [releaseQueuedOn_eq]
 
-theorem nextOfLinks_map_some {L : SeLe4n.SchedContextId → Option (UInt64 × UInt64 × UInt64)} {z : SeLe4n.SchedContextId}
-    {n : UInt64} (h : (L z).isSome) :
+theorem nextOfLinks_map_some {L : SeLe4n.SchedContextId → Option (UInt32 × UInt64 × UInt32)} {z : SeLe4n.SchedContextId}
+    {n : UInt32} (h : (L z).isSome) :
     (match (L z).map (fun l => (n, l.2)) with | some (m, _) => m | none => 0) = n := by
   cases e : L z with
   | none => rw [e] at h; cases h
@@ -1894,7 +1894,7 @@ noncomputable def releaseEntriesOn (st : SystemState) (c : CoreId) : List (SeLe4
 
 /-! ## The edits write the release fields alone -/
 
-theorem releaseSetPrev_agree (st : SystemState) (n p : UInt64) :
+theorem releaseSetPrev_agree (st : SystemState) (n p : UInt32) :
     objectsAgreeOffReleaseLinks (st.releaseSetPrev n p) st := by
   unfold releaseSetPrev
   split
@@ -2459,7 +2459,7 @@ theorem releaseCore?_beq_eq (sc : SchedContext) (c : CoreId) :
 
 /-! ## The edits keep the object table's invariant -/
 
-theorem releaseSetPrev_objects_invExt (st : SystemState) (n p : UInt64)
+theorem releaseSetPrev_objects_invExt (st : SystemState) (n p : UInt32)
     (hInv : st.objects.invExt) : (st.releaseSetPrev n p).objects.invExt := by
   unfold releaseSetPrev
   split
@@ -2529,7 +2529,7 @@ theorem _root_.SeLe4n.Model.SchedulerState.releaseOnly.trans {a b d : SchedulerS
                     releaseCount := d.releaseCount } := h₂
     _ = _ := by rw [h₁]
 
-theorem _root_.SeLe4n.Model.SchedulerState.releaseOnly.setReleaseHeadOnCore {a b : SchedulerState} (h : b.releaseOnly a) (c : CoreId) (v : UInt64) :
+theorem _root_.SeLe4n.Model.SchedulerState.releaseOnly.setReleaseHeadOnCore {a b : SchedulerState} (h : b.releaseOnly a) (c : CoreId) (v : UInt32) :
     (b.setReleaseHeadOnCore c v).releaseOnly a :=
   SchedulerState.releaseOnly.trans (b := b) rfl h
 
@@ -2636,7 +2636,7 @@ theorem storeLeavesIndexAndTypes_eq {st' st : SystemState}
 
 end releaseOnlyWrite
 
-theorem releaseSetPrev_releaseOnlyWrite (st : SystemState) (n p : UInt64) :
+theorem releaseSetPrev_releaseOnlyWrite (st : SystemState) (n p : UInt32) :
     releaseOnlyWrite (st.releaseSetPrev n p) st := by
   unfold releaseSetPrev
   split
@@ -3101,7 +3101,7 @@ theorem releasePlace_noRefillStranded {st : SystemState} (h : st.releaseNoRefill
 counts. -/
 noncomputable def _root_.SeLe4n.Model.SchedulerState.releaseSlots (sch : SchedulerState) :
     SeLe4n.Erased (Vector SeLe4n.Kernel.ReplenishQueue SeLe4n.Kernel.Concurrency.numCores) ×
-      SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores × SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores :=
+      SeLe4n.WordVec32 SeLe4n.Kernel.Concurrency.numCores × SeLe4n.WordVec SeLe4n.Kernel.Concurrency.numCores :=
   (sch.replenishQueue, sch.releaseHeadCode, sch.releaseCount)
 
 /-- WS-ZA ZA6.3: `st'` holds `st`'s release queues exactly — every context's

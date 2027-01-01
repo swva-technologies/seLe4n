@@ -650,7 +650,7 @@ theorem insertObjects_notificationQueue_preserves_ipcInvariantFull
 
 /-- WS-WQ: a notification a waiter rejoins holds no pending badge, so its
 rejoined form is well formed whatever its first waiter. -/
-theorem notificationQueueWellFormed_rejoined (n : Notification) (h' : UInt64)
+theorem notificationQueueWellFormed_rejoined (n : Notification) (h' : UInt32)
     (hP : n.hasPendingBadge = false) :
     notificationQueueWellFormed (SchedContext.PriorityManagement.notificationRejoined n h') := by
   unfold notificationQueueWellFormed SchedContext.PriorityManagement.notificationRejoined
@@ -3555,7 +3555,7 @@ out an object nothing the bundle reads names (`eraseWrite_preserves_ipcInvariant
 `erasedTargetDetached_of_admitted`), and the recorded retire after it
 touches only the memory kinds (`finalRetireWrite.memoryKindOrAbsent`). -/
 theorem retireFinalObject_preserves_ipcInvariantFull (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hObjInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hObjInv : st.objects.invExt)
     (hInv : ipcInvariantFull st) :
     ipcInvariantFull (retireFinalObject ec target finalWord st) ∧
       (retireFinalObject ec target finalWord st).objects.invExt := by

@@ -74,9 +74,9 @@ namespace LinkField
 
 end LinkField
 
-/-- The word a link holds for its target's CNode: 0 for no target, else the
-CNode's id itself (seL4's mapping-database pointer; no object sits at id 0). -/
-@[inline] def linkNodeCode : Option SlotRef → UInt64
+/-- The cell a link holds for its target's CNode: 0 for no target, else the
+CNode's id word itself (seL4's mapping-database pointer; no object sits at id 0). -/
+@[inline] def linkNodeCode : Option SlotRef → UInt32
   | none => 0
   | some r => r.cnode.word
 
@@ -88,7 +88,7 @@ target). -/
 
 /-- The link two words hold: none when the CNode word is 0, else the slot those
 words name. -/
-noncomputable def decodeLink (c w : UInt64) : Option SlotRef :=
+noncomputable def decodeLink (c : UInt32) (w : UInt64) : Option SlotRef :=
   if c = 0 then none else some ⟨⟨c⟩, ⟨w⟩⟩
 
 /-- A link's words read back as the link, for a target at a nonzero id. -/
@@ -144,12 +144,13 @@ theorem setLinkWordAt_eq (a : WordArray) (s : SeLe4n.Slot) (k : Nat) (kw : UInt6
   omega
 
 /-- The CNode word of link `f` of slot `s` in link words `a` (0 when it has no
-target). -/
-@[inline] def nodeWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
-  | .lastChild => linkWordAt a s 0 0 rfl (by decide)
-  | .firstChild => linkWordAt a s 2 16 rfl (by decide)
-  | .next => linkWordAt a s 4 32 rfl (by decide)
-  | .prev => linkWordAt a s 6 48 rfl (by decide)
+target): a 32-bit cell, an id's word, held zero-extended in its 64-bit word
+(`writeLinkIn`) and read back as the cell. -/
+@[inline] def nodeWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt32
+  | .lastChild => (linkWordAt a s 0 0 rfl (by decide)).toUInt32
+  | .firstChild => (linkWordAt a s 2 16 rfl (by decide)).toUInt32
+  | .next => (linkWordAt a s 4 32 rfl (by decide)).toUInt32
+  | .prev => (linkWordAt a s 6 48 rfl (by decide)).toUInt32
 
 /-- The slot word of link `f` of slot `s` in link words `a`. -/
 @[inline] def slotWordIn (a : WordArray) (s : SeLe4n.Slot) : LinkField → UInt64
@@ -158,38 +159,39 @@ target). -/
   | .next => linkWordAt a s 5 40 rfl (by decide)
   | .prev => linkWordAt a s 7 56 rfl (by decide)
 
-/-- Write link `f` of slot `s` in link words `a`, as its two words `c` and `w`. -/
-@[inline] def writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
-    WordArray :=
+/-- Write link `f` of slot `s` in link words `a`, as its CNode cell `c`
+(zero-extended) and its slot word `w`. -/
+@[inline] def writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32)
+    (w : UInt64) : WordArray :=
   match f with
-  | .lastChild => setLinkWordAt (setLinkWordAt a s 0 0 rfl (by decide) c) s 1 8 rfl (by decide) w
-  | .firstChild => setLinkWordAt (setLinkWordAt a s 2 16 rfl (by decide) c) s 3 24 rfl (by decide) w
-  | .next => setLinkWordAt (setLinkWordAt a s 4 32 rfl (by decide) c) s 5 40 rfl (by decide) w
-  | .prev => setLinkWordAt (setLinkWordAt a s 6 48 rfl (by decide) c) s 7 56 rfl (by decide) w
+  | .lastChild => setLinkWordAt (setLinkWordAt a s 0 0 rfl (by decide) c.toUInt64) s 1 8 rfl (by decide) w
+  | .firstChild => setLinkWordAt (setLinkWordAt a s 2 16 rfl (by decide) c.toUInt64) s 3 24 rfl (by decide) w
+  | .next => setLinkWordAt (setLinkWordAt a s 4 32 rfl (by decide) c.toUInt64) s 5 40 rfl (by decide) w
+  | .prev => setLinkWordAt (setLinkWordAt a s 6 48 rfl (by decide) c.toUInt64) s 7 56 rfl (by decide) w
 
 theorem nodeWordIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) :
-    nodeWordIn a s f = a.get (linkBase s f) := by
+    nodeWordIn a s f = (a.get (linkBase s f)).toUInt32 := by
   cases f <;> simp only [nodeWordIn, linkWordAt_eq, linkBase, LinkField.offset, Nat.add_zero]
 
 theorem slotWordIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) :
     slotWordIn a s f = a.get (linkBase s f + 1) := by
   cases f <;> simp only [slotWordIn, linkWordAt_eq, linkBase, LinkField.offset]
 
-theorem writeLinkIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
-    writeLinkIn a s f c w = (a.set (linkBase s f) c).set (linkBase s f + 1) w := by
+theorem writeLinkIn_eq (a : WordArray) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
+    writeLinkIn a s f c w = (a.set (linkBase s f) c.toUInt64).set (linkBase s f + 1) w := by
   cases f <;> simp only [writeLinkIn, setLinkWordAt_eq, linkBase, LinkField.offset, Nat.add_zero]
 
 @[simp] theorem bytes_size_writeLinkIn (a : WordArray) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : UInt64) : (writeLinkIn a s f c w).bytes.size = a.bytes.size := by
+    (c : UInt32) (w : UInt64) : (writeLinkIn a s f c w).bytes.size = a.bytes.size := by
   rw [writeLinkIn_eq]; simp
 
 /-- Reading back a write: the link written, for a slot whose words lie inside the
 array; every other link as before. -/
-theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w : UInt64)
+theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c : UInt32) (w : UInt64)
     (hb : 8 * (linkBase s f + 1) + 8 ≤ a.bytes.size) (i : Nat) :
     (writeLinkIn a s f c w).get i =
-      if i = linkBase s f + 1 then w else if i = linkBase s f then c else a.get i := by
-  have h1 : linkBase s f + 1 < (a.set (linkBase s f) c).size := by
+      if i = linkBase s f + 1 then w else if i = linkBase s f then c.toUInt64 else a.get i := by
+  have h1 : linkBase s f + 1 < (a.set (linkBase s f) c.toUInt64).size := by
     simp only [WordArray.size, WordArray.bytes_size_set]; omega
   have h0 : linkBase s f < a.size := by simp only [WordArray.size]; omega
   rw [writeLinkIn_eq]
@@ -201,7 +203,7 @@ theorem get_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w :
     · rw [ite_eq_right e0, WordArray.get_set_ne _ (Ne.symm e0)]
 
 /-- The CNode word of link `f` of slot `s` (0 when it has no target). -/
-@[inline] def linkNodeWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : UInt64 :=
+@[inline] def linkNodeWord (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : UInt32 :=
   nodeWordIn node.links s f
 
 /-- The slot word of link `f` of slot `s`. -/
@@ -213,17 +215,17 @@ noncomputable def linkAt (node : CNode) (s : SeLe4n.Slot) (f : LinkField) : Opti
   decodeLink (node.linkNodeWord s f) (node.linkSlotWord s f)
 
 /-- Write link `f` of slot `s` in place, as its two words `c` and `w`. -/
-@[inline] def setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64) :
+@[inline] def setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64) :
     CNode :=
   { node with
     links := writeLinkIn node.links s f c w
     links_size := by rw [bytes_size_writeLinkIn]; exact node.links_size }
 
-@[simp] theorem lookup_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c w : UInt64)
+@[simp] theorem lookup_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField) (c : UInt32) (w : UInt64)
     (s' : SeLe4n.Slot) : (node.setLinkWords s f c w).lookup s' = node.lookup s' := rfl
 
 @[simp] theorem radixWidth_setLinkWords (node : CNode) (s : SeLe4n.Slot) (f : LinkField)
-    (c w : UInt64) : (node.setLinkWords s f c w).radixWidth = node.radixWidth := rfl
+    (c : UInt32) (w : UInt64) : (node.setLinkWords s f c w).radixWidth = node.radixWidth := rfl
 
 /-- **Every link word is 0**: the CNode holds no derivation link.  The boot check
 reads it (a boot CNode derives nothing), and so does every fresh CNode. -/
@@ -232,7 +234,7 @@ def linksClear (node : CNode) : Bool := node.links.allZero
 theorem linkAt_of_linksClear {node : CNode} (h : node.linksClear = true)
     (s : SeLe4n.Slot) (f : LinkField) : node.linkAt s f = none := by
   have hz : node.linkNodeWord s f = 0 := by
-    unfold linkNodeWord; rw [nodeWordIn_eq]; exact WordArray.get_of_allZero h _
+    unfold linkNodeWord; rw [nodeWordIn_eq, WordArray.get_of_allZero h _]; rfl
   unfold linkAt; rw [hz]; rfl
 
 theorem linkBase_ne {s s' : SeLe4n.Slot} {f f' : LinkField} (h : ¬ (s' = s ∧ f' = f)) :
@@ -249,7 +251,7 @@ theorem linkBase_ne {s s' : SeLe4n.Slot} {f f' : LinkField} (h : ¬ (s' = s ∧ 
 
 /-- **Writing a link's words** in link words `a` sets that link, for a slot whose
 words lie inside the array, and leaves every other link. -/
-theorem decode_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c w : UInt64)
+theorem decode_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c : UInt32) (w : UInt64)
     (hb : 8 * (linkBase s f + 1) + 8 ≤ a.bytes.size) (s' : SeLe4n.Slot) (f' : LinkField) :
     decodeLink (nodeWordIn (writeLinkIn a s f c w) s' f') (slotWordIn (writeLinkIn a s f c w) s' f') =
       if s' = s ∧ f' = f then decodeLink c w
@@ -258,7 +260,7 @@ theorem decode_writeLinkIn (a : WordArray) {s : SeLe4n.Slot} {f : LinkField} (c 
   by_cases he : s' = s ∧ f' = f
   · obtain ⟨rfl, rfl⟩ := he
     have hne : linkBase s' f' ≠ linkBase s' f' + 1 := Nat.ne_of_lt (Nat.lt_succ_self _)
-    simp only [hne, ite_false, ite_true, and_self]
+    simp only [hne, ite_false, ite_true, and_self, UInt32.toUInt32_toUInt64]
   · have ⟨n1, n2, n3, n4⟩ := linkBase_ne he
     simp only [Ne.symm n1, Ne.symm n2, Ne.symm n3, Ne.symm n4, ite_false, he]
 
@@ -280,7 +282,7 @@ theorem linkBytes_lt_count {s : SeLe4n.Slot} {n : Nat} (hs : s.toNat < n) (f : L
 /-- **Writing a link's words** sets that link, for a slot inside the CNode, and
 leaves every other link. -/
 theorem linkAt_setLinkWords (node : CNode) {s : SeLe4n.Slot} (hs : s.toNat < 2 ^ node.radixWidth)
-    (f : LinkField) (c w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
+    (f : LinkField) (c : UInt32) (w : UInt64) (s' : SeLe4n.Slot) (f' : LinkField) :
     (node.setLinkWords s f c w).linkAt s' f' =
       if s' = s ∧ f' = f then decodeLink c w else node.linkAt s' f' :=
   decode_writeLinkIn node.links c w (node.links_size ▸ linkBytes_lt hs f) s' f'

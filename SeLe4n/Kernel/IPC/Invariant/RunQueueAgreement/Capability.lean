@@ -99,7 +99,7 @@ theorem withCdt_runQueueStage (st : SystemState) (cdt : CapDerivationTree) :
 /-- One slot-link write rewrites a CNode, which holds no run-queue state, or a
 thread's slot-link words, which are not run-queue state. -/
 theorem _root_.SeLe4n.Model.SystemState.RunQueueStage.setSlotLinkWords (st : SystemState)
-    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : SeLe4n.Model.LinkField) (c w : UInt64) :
+    (o : SeLe4n.ObjId) (s : SeLe4n.Slot) (f : SeLe4n.Model.LinkField) (c : UInt32) (w : UInt64) :
     RunQueueStage st (st.setSlotLinkWords o s f c w) := by
   cases hcn : st.objects[o]? with
   | none =>
@@ -324,7 +324,7 @@ theorem RunQueueStage.of_retireTouched {st st' : SystemState}
       · first | (rw [hN _ t1] at hx'; cases hx') | (rw [hN _ t2] at hx'; cases hx')
 
 /-- **The final-delete retire is a run-queue stage.** -/
-theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_runQueueStage (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) : RunQueueStage st (retireFinalObject ec target finalWord st) :=
   have hS := (retireFinalObject_fields ec target finalWord st).2.1
   have hL := fun hInv c t => retireFinalObject_runLinkOn ec target finalWord (st := st) hInv c t
@@ -1059,7 +1059,7 @@ theorem insert {st st' : SystemState} {k : SeLe4n.ObjId} {o : KernelObject}
 
 /-- A context's notification code rewritten. -/
 theorem notificationCodeWrite {st : SystemState} {s : SeLe4n.SchedContextId}
-    {sc : SchedContext} (hS : st.getSchedContext? s = some sc) (c : UInt64) (hInv : st.objects.invExt) :
+    {sc : SchedContext} (hS : st.getSchedContext? s = some sc) (c : UInt32) (hInv : st.objects.invExt) :
     objectsAgreeOffNotificationLinks
       (st.updateSchedContext s (fun sc => { sc with notificationCode := c })) st :=
   .insert hInv (congrArg SystemState.objects (SystemState.updateSchedContext_eq_of_some hS _))
@@ -1067,7 +1067,7 @@ theorem notificationCodeWrite {st : SystemState} {s : SeLe4n.SchedContextId}
 
 /-- A notification's context code rewritten. -/
 theorem notificationLinkInsert {st : SystemState} {n : SeLe4n.ObjId}
-    {ntfn : Notification} (h1 : st.objects[n]? = some (.notification ntfn)) (c : UInt64)
+    {ntfn : Notification} (h1 : st.objects[n]? = some (.notification ntfn)) (c : UInt32)
     (hInv : st.objects.invExt) :
     objectsAgreeOffNotificationLinks
       { st with objects := st.objects.insert n (.notification { ntfn with schedContextCode := c }) } st :=

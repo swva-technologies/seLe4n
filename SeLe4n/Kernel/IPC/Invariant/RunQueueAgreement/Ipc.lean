@@ -51,7 +51,7 @@ macro_rules | `(tactic| run_queue_stage_step) => `(tactic|
 /-- A join keeps the run-queue agreement when it writes no queued thread
 (`hK`: WS-WQ WQ3.3, the run links share the pair it writes). -/
 theorem linkNtfnWaiter_runQueueStage {st st' : SystemState} {w : SeLe4n.ThreadId}
-    {headCode : UInt64} (h : linkNtfnWaiter st w headCode = st')
+    {headCode : UInt32} (h : linkNtfnWaiter st w headCode = st')
     (hK : st.objects.invExt → st.runQueueRefined → ∀ (k : SeLe4n.ObjId) (t0 : TCB),
       st.objects[k]? = some (.tcb t0) → t0.runCoreCode < SeLe4n.Kernel.Concurrency.numCores →
       (linkNtfnWaiter st w headCode).objects[k]? = st.objects[k]?) :
@@ -236,7 +236,7 @@ members of the notification's ring, which the block's stores leave as the
 entry state held them, and the waiter, which is on no run queue. -/
 theorem notificationWait_link_keepsQueued {st st1 st2 : SystemState}
     {notificationId : SeLe4n.ObjId} {ntfn n' : Notification} {waiter : SeLe4n.ThreadId}
-    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt64}
+    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt32}
     (hN : st.getNotification? notificationId = some ntfn)
     (hT : lookupTcb st waiter = some tcb)
     (hS1 : storeObject notificationId (.notification n') st = .ok ((), st1))
@@ -287,7 +287,7 @@ onto the waiter list, then its deschedule — core `c`'s current thread blocked
 and descheduled. -/
 theorem notificationWait_block_runQueueEntryStage {st st1 st2 : SystemState}
     {notificationId : SeLe4n.ObjId} {ntfn n' : Notification} {waiter : SeLe4n.ThreadId}
-    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt64}
+    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt32}
     {c : Concurrency.CoreId}
     (hN : st.getNotification? notificationId = some ntfn)
     (hT : lookupTcb st waiter = some tcb)

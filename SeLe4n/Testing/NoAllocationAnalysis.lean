@@ -151,7 +151,7 @@ def leafClass (n : Name) : Option (List SiteClass) :=
   | `UInt8.land | `UInt8.lor | `UInt64.land | `UInt64.lor | `UInt64.mod | `UInt64.div | `UInt64.sub | `UInt64.shiftLeft
   | `UInt64.shiftRight | `UInt64.complement | `UInt64.mul | `UInt64.add | `USize.add
   | `USize.mul | `USize.mod
-  | `Bool.toUInt64
+  | `Bool.toUInt64 | `Bool.toUInt32 | `UInt32.land
   | `UInt8.ofNat | `UInt8.ofNatLT | `UInt16.ofNat | `UInt32.ofNat | `UInt64.ofNat
   | `UInt64.ofNatLT | `USize.ofNat | `UInt8.toUInt64 | `UInt32.toUInt64
   | `UInt64.toUInt8 | `UInt64.toUInt32 | `UInt64.toUSize | `USize.toUInt64 | `UInt8.toNat

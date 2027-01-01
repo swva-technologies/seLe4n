@@ -30,29 +30,30 @@ open SeLe4n.Model
 
 /-- **The table entry `index` of the top level of `root` names**, `0` where the
 root owns no table page or `index` is past its 512 entries. -/
-noncomputable def topTableWord (root : VSpaceRoot) (index : Nat) : UInt64 :=
-  if root.tableBased && decide (index < 512) then root.topEntries.secondWord index else 0
+noncomputable def topTableWord (root : VSpaceRoot) (index : Nat) : UInt32 :=
+  if root.tableBased && decide (index < 512) then
+    (root.topEntries.secondWord index).toUInt32 else 0
 
 /-- **The table entry `index` of the page table `table` names**, `0` where
 `table` is `0` or no page table. -/
-noncomputable def nextTableWord (st : SystemState) (table : UInt64) (index : Nat) : UInt64 :=
+noncomputable def nextTableWord (st : SystemState) (table : UInt32) (index : Nat) : UInt32 :=
   if table = 0 then 0
   else match st.getPageTable? ⟨table⟩ with
-    | some t => t.entries.secondWord index
+    | some t => (t.entries.secondWord index).toUInt32
     | none => 0
 
 /-- The walk below a top level, over the entry read `next`: one read per level.
 The recursion takes the read, not the state, so a walk reads a state only
 through its objects, and one over two states with the same objects is the same
 walk by definition. -/
-noncomputable def walkEntries (top : Nat → UInt64) (next : UInt64 → Nat → UInt64) : Nat → Nat → UInt64
+noncomputable def walkEntries (top : Nat → UInt32) (next : UInt32 → Nat → UInt32) : Nat → Nat → UInt32
   | 0, _ => 0
   | 1, index => top index
   | level + 2, index => next (walkEntries top next (level + 1) (index >>> 9)) index
 
 /-- **The page table at `(level, index)` below the top level of `root`**, one
 entry read per level. -/
-noncomputable def walkTableFrom (st : SystemState) (root : VSpaceRoot) (level index : Nat) : UInt64 :=
+noncomputable def walkTableFrom (st : SystemState) (root : VSpaceRoot) (level index : Nat) : UInt32 :=
   walkEntries (topTableWord root) (nextTableWord st) level index
 
 theorem walkTableFrom_zero (st : SystemState) (root : VSpaceRoot) (index : Nat) :
@@ -69,7 +70,7 @@ theorem walkTableFrom_succ (st : SystemState) (root : VSpaceRoot) (level index :
 its object id: `0` where the walk stops short of it, there is no such address
 space or `level` is no level a table sits at (1, 2 or 3).  seL4's
 `lookupPTSlot`. -/
-noncomputable def walkTable (st : SystemState) (rootId : SeLe4n.ObjId) (level index : Nat) : UInt64 :=
+noncomputable def walkTable (st : SystemState) (rootId : SeLe4n.ObjId) (level index : Nat) : UInt32 :=
   match st.getVSpaceRoot? rootId with
   | some root => if level ≤ 3 then walkTableFrom st root level index else 0
   | none => 0
@@ -77,28 +78,29 @@ noncomputable def walkTable (st : SystemState) (rootId : SeLe4n.ObjId) (level in
 /-! ### The walk on machine words -/
 
 /-- `topTableWord` with the index a word. -/
-@[inline] def topTableWordW (root : VSpaceRoot) (index : UInt64) : UInt64 :=
-  if root.tableBased && index < 512 then root.topEntries.secondWordW index else 0
+@[inline] def topTableWordW (root : VSpaceRoot) (index : UInt64) : UInt32 :=
+  if root.tableBased && index < 512 then
+    (root.topEntries.secondWordW index).toUInt32 else 0
 
 /-- `nextTableWord` with the index a word.  Out of line: every level of every
 walk shares one copy of the entry read. -/
-@[noinline] def nextTableWordW (st : SystemState) (table index : UInt64) : UInt64 :=
+@[noinline] def nextTableWordW (st : SystemState) (table : UInt32) (index : UInt64) : UInt32 :=
   if table == 0 then 0
   else match st.getPageTable? ⟨table⟩ with
-    | some t => t.entries.secondWordW index
+    | some t => (t.entries.secondWordW index).toUInt32
     | none => 0
 
 /-- The table entry `index` of the top level of the address space at `rootId`
 names. -/
 @[noinline] def rootTableWordW (st : SystemState) (rootId : SeLe4n.ObjId) (index : UInt64) :
-    UInt64 :=
+    UInt32 :=
   match st.getVSpaceRoot? rootId with
   | some root => topTableWordW root index
   | none => 0
 
 /-- `walkTable` as compiled: at most three entry reads (`walkTableW_eq`). -/
 @[noinline] def walkTableW (st : SystemState) (rootId : SeLe4n.ObjId) (level index : UInt64) :
-    UInt64 :=
+    UInt32 :=
   if level == 3 then
     nextTableWordW st (nextTableWordW st (rootTableWordW st rootId (index >>> 18)) (index >>> 9))
       index
@@ -114,7 +116,7 @@ theorem topTableWordW_eq (root : VSpaceRoot) (index : UInt64) :
     rw [decide_eq_decide, UInt64.lt_iff_toNat_lt]; rfl
   rw [h]
 
-theorem nextTableWordW_eq (st : SystemState) (table index : UInt64) :
+theorem nextTableWordW_eq (st : SystemState) (table : UInt32) (index : UInt64) :
     nextTableWordW st table index = nextTableWord st table index.toNat := by
   unfold nextTableWordW nextTableWord
   simp only [TableEntries.secondWordW_eq, beq_iff_eq]

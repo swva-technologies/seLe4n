@@ -466,6 +466,7 @@ theorem timerTickTimeoutOnCore (ctx : LabelingContext) (st : SystemState)
       (of_ledger_eq (k := 0) (by unfold timerTickOnCorePrepared; ledger_close)
         (by unfold timerTickOnCorePrepared; ledger_close))).mono (by omega)
 
+set_option maxHeartbeats 800000 in
 /-- The per-core timer step with the timeout fault: the clock and the domain
 accounting write nothing. -/
 theorem perCoreTimerTickTimeoutStep (ctx : LabelingContext) (st : SystemState) (coreId : UInt64) :

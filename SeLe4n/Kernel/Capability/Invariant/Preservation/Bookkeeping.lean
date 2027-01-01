@@ -135,7 +135,7 @@ theorem _root_.SeLe4n.Model.SystemState.bookkeepingAgreesBut.of_carves
   carvesPooled := hC
 
 /-- **Marking an object lost keeps the agreement**, that object excused. -/
-theorem loseCarve_preserves_bookkeepingAgrees {st : SystemState} (named : UInt64)
+theorem loseCarve_preserves_bookkeepingAgrees {st : SystemState} (named : UInt32)
     (hB : st.bookkeepingAgrees) : (st.loseCarve named).bookkeepingAgreesBut (· = ⟨named⟩) :=
   hB.of_carves (.inl rfl) (by
     show carvesPooled (st.cdt.withCarves (·.lose _)).carves _ _
@@ -496,7 +496,7 @@ theorem retireMemoryObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
 retire**: it leaves the carve records with the store, or its range is marked
 stranded; so the agreement holds with no object excused. -/
 theorem retireFinalObject_preserves_bookkeepingAgrees (ec : Concurrency.CoreId)
-    (target named : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target named : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hT : target = 0 ∨ target = named)
     (hB : st.bookkeepingAgreesBut (· = ⟨named⟩)) :
     (retireFinalObject ec target named st).bookkeepingAgrees := by
@@ -569,7 +569,7 @@ theorem cspaceDeleteSlotFinalising_preserves_bookkeepingAgrees (ec : Concurrency
       retireFinalObject_preserves_bookkeepingAgrees ec _ _ _ hFr.invExt
         (slotRetireTarget_zero_or_final st addr.cnode addr.slot) (hFr.bookkeepingAgrees hB2)⟩
 
-theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt64) (st : SystemState)
+theorem finaliseFinalObject_preserves_bookkeepingAgrees (target : UInt32) (st : SystemState)
     (hInv : st.objects.invExt) (hB : st.bookkeepingAgrees) :
     (finaliseFinalObject target st).objects.invExt ∧
       (finaliseFinalObject target st).bookkeepingAgrees :=

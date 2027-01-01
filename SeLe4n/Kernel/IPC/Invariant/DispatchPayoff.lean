@@ -1876,7 +1876,7 @@ private theorem witnessSt3_links : schedContextLinkInvariant witnessSt3 := by
     fun c => (default_state_perCoreInitialized c).2.2.1
   refine ⟨⟨?_, ?_⟩, fun c s t hMem => ?_,
     fun c s t hMem => ?_, SystemState.releaseQueueRefined_of_empty
-      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
+      (fun c => by rw [hQ c]; rfl) (fun c => SeLe4n.WordVec32.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)
       (fun c => congrArg UInt64.toNat (SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le (by decide)) c)) (fun c s => ?_)⟩
   · intro tid tcb hLk scId hB
     rw [witnessSt3_lookup] at hLk
@@ -2363,7 +2363,7 @@ theorem syscallDispatchQuiescence_inhabited_call :
     injection hTgt with hObj
     subst hObj
     intro ep receiverTid hEp
-    have hW : (⟨witnessCapEndpoint.targetWord⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.ofNat 7 := rfl
+    have hW : (⟨witnessCapEndpoint.targetWord.toUInt32⟩ : SeLe4n.ObjId) = SeLe4n.ObjId.ofNat 7 := rfl
     rw [hW, witnessSt3_getEndpoint_seven] at hEp
     cases hEp
   · intro epId replyIdOpt hSy

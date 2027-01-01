@@ -392,7 +392,7 @@ theorem cspaceDeleteSlotTeardown_preserves_projection {ec : CoreId} {addr : CSpa
 object, the threads waiting on it, the thread a notification is bound to, and
 what a thread's, a context's or a reply's finalisation writes. -/
 def retireHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (target : UInt64) : Prop :=
+    (target : UInt32) : Prop :=
   target ≠ 0 →
     objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false ∧
     waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st ∧
@@ -451,7 +451,7 @@ theorem replyFinaliseHidden (h : spaceRootWrite st s) {x : SeLe4n.ObjId}
   have e : t.pendingReceiveReplyCode = t0.pendingReceiveReplyCode := by rw [hE]
   exact hR.2.1 tid t0 ((SystemState.getTcb?_eq_some_iff _ _ _).mpr h0) (e ▸ hp)
 
-theorem retireHidden (h : spaceRootWrite st s) {target : UInt64}
+theorem retireHidden (h : spaceRootWrite st s) {target : UInt32}
     (hH : SeLe4n.Kernel.retireHidden ctx observer st target) :
     SeLe4n.Kernel.retireHidden ctx observer s target := by
   intro h0

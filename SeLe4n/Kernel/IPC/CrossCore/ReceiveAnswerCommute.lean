@@ -261,7 +261,7 @@ theorem linkCallerReply_answer (Z : SystemState) (c : SeLe4n.ThreadId) (rid : Se
           (.inl (fun e => h (SeLe4n.ThreadId.toObjId_injective _ _ e)))
       · rfl
 
-theorem recordReplyStasher_answer (Z : SystemState) (code : UInt64) (t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_answer (Z : SystemState) (code : UInt32) (t : SeLe4n.ThreadId) :
     (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ)).recordReplyStasher code t =
       (Z.recordReplyStasher code t).mapTcbInPlace r (TCB.withAnswerSlots ρ μ id κ) := by
   unfold SystemState.recordReplyStasher
@@ -373,7 +373,7 @@ theorem storeObject_tcb_answer (Z : SystemState) (x : SeLe4n.ThreadId) (t : TCB)
       (.inl (fun e => hx (SeLe4n.ThreadId.toObjId_injective _ _ e).symm))
 
 /-- The stasher record writes a Reply only: every thread reads as it was. -/
-theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : UInt64) (recv t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_getTcb?_inPlace (Z : SystemState) (code : UInt32) (recv t : SeLe4n.ThreadId) :
     (Z.recordReplyStasher code recv).getTcb? t = Z.getTcb? t := by
   unfold SystemState.recordReplyStasher
   by_cases hk : code = 0

@@ -25,7 +25,7 @@ open SeLe4n.Model
 
 /-- WS-ZA ZA6.6: the yield codes a slot holds: a thread's yield-to code first,
 a context's yield-from code second, `0` for every other end. -/
-noncomputable def objYieldCodes : Option KernelObject → UInt64 × UInt64
+noncomputable def objYieldCodes : Option KernelObject → UInt32 × UInt32
   | some (.tcb t) => (t.yieldToCode, 0)
   | some (.schedContext sc) => (0, sc.yieldFromCode)
   | _ => (0, 0)
@@ -41,7 +41,7 @@ theorem objYieldCodes_of_getSchedContext? {st : SystemState} {s : SeLe4n.SchedCo
   rw [(SystemState.getSchedContext?_eq_some_iff _ _ _).mp h]; rfl
 
 /-- A slot whose yield-from code is set holds a context. -/
-theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
+theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.ObjId} {n : UInt32}
     (h : (objYieldCodes st.objects[k]?).2 = n) (hn : n ≠ 0) :
     ∃ sc, st.getSchedContext? (SeLe4n.SchedContextId.ofObjId k) = some sc ∧
       sc.yieldFromCode = n := by
@@ -54,7 +54,7 @@ theorem getSchedContext?_of_objYieldCodes_snd {st : SystemState} {k : SeLe4n.Obj
       | exact ⟨_, (SystemState.getSchedContext?_eq_some_iff _ _ _).mpr hO, h⟩
 
 /-- A slot whose yield-to code is set holds a thread. -/
-theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : UInt64}
+theorem getTcb?_of_objYieldCodes_fst {st : SystemState} {k : SeLe4n.ObjId} {n : UInt32}
     (h : (objYieldCodes st.objects[k]?).1 = n) (hn : n ≠ 0) :
     ∃ t, st.getTcb? (SeLe4n.ThreadId.ofObjId k) = some t ∧ t.yieldToCode = n := by
   cases hO : st.objects[k]? with
@@ -699,7 +699,7 @@ theorem completeYieldFrom_yieldToCode_zero (st : SystemState) (s : SeLe4n.SchedC
   · exact h0 _ h
 
 /-- ...and so does a held context's completion. -/
-theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : UInt64)
+theorem completeHeldYield_yieldToCode_zero (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) (tid : SeLe4n.ThreadId)
     (h0 : ∀ t, st.getTcb? tid = some t → t.yieldToCode = 0) {t' : TCB}
     (h : (completeHeldYield st held).getTcb? tid = some t') : t'.yieldToCode = 0 := by
@@ -735,7 +735,7 @@ theorem completeYieldFrom_yieldFromCode_self (st : SystemState) (s : SeLe4n.Sche
     · exact cancelYieldFrom_yieldFromCode_self _ s (setConsumed_preserves_objects_invExt _ _ _ hInv) h
   · rename_i hS; rw [hS] at h; cases h
 
-theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : UInt64)
+theorem completeHeldYield_preserves_objects_invExt (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) : (completeHeldYield st held).objects.invExt := by
   unfold completeHeldYield
   split
@@ -857,7 +857,7 @@ theorem completeYieldFrom_preserves_yieldLinksAgree (st : SystemState) (s : SeLe
         (yieldLinksAgree_of_kept (setConsumed_yieldLinksKept _ _ _ hInv) h)
   · exact h
 
-theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : UInt64)
+theorem completeHeldYield_preserves_yieldLinksAgree (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) (h : st.yieldLinksAgree) :
     (completeHeldYield st held).yieldLinksAgree := by
   unfold completeHeldYield
@@ -913,7 +913,7 @@ theorem completeYieldFrom_yieldToCodesUnset (st : SystemState) (s : SeLe4n.Sched
         (.of_kept (setConsumed_yieldLinksKept _ _ _ hInv))
   · exact .refl _ st
 
-theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt64)
+theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) : YieldToCodesUnset (completeHeldYield st held) st := by
   unfold completeHeldYield
   split
@@ -925,7 +925,7 @@ theorem completeHeldYield_yieldToCodesUnset (st : SystemState) (held : UInt64)
 back, so handing it the context's consumed time and cancelling its link from
 either end is one write sequence. -/
 theorem completeYieldFrom_eq_completeYieldTo (st : SystemState) (s : SeLe4n.SchedContextId)
-    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : UInt64}
+    (hInv : st.objects.invExt) (h : st.yieldLinksAgree) {sc : SchedContext} {k : UInt32}
     (hS : st.getSchedContext? s = some sc) (hk : sc.yieldFromCode = k) (hk0 : k ≠ 0) :
     completeYieldFrom st s = completeYieldTo st ⟨k⟩ := by
   have hba : (objYieldCodes st.objects[s.toObjId]?).2 =

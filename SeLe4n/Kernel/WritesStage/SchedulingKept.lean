@@ -41,14 +41,14 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.LedgerKept Concurrency
   | (unfold descheduleUnboundHolder; (repeat' split) <;> simp_all; done)
 
 /-- `updateTcbAtCode` keeps `physicalWrites`. -/
-@[simp] theorem updateTcbAtCode_physicalWrites (a0 : SystemState) (a1 : UInt64) (a2 : (TCB → TCB)) :
+@[simp] theorem updateTcbAtCode_physicalWrites (a0 : SystemState) (a1 : UInt32) (a2 : (TCB → TCB)) :
     (SystemState.updateTcbAtCode a0 a1 a2).physicalWrites = a0.physicalWrites := by
   first
   | (unfold SystemState.updateTcbAtCode; ledger_pure; done)
   | (unfold SystemState.updateTcbAtCode; (repeat' split) <;> simp_all; done)
 
 /-- `updateTcbAtCode` keeps `physicalWritesDrained`. -/
-@[simp] theorem updateTcbAtCode_physicalWritesDrained (a0 : SystemState) (a1 : UInt64) (a2 : (TCB → TCB)) :
+@[simp] theorem updateTcbAtCode_physicalWritesDrained (a0 : SystemState) (a1 : UInt32) (a2 : (TCB → TCB)) :
     (SystemState.updateTcbAtCode a0 a1 a2).physicalWritesDrained = a0.physicalWritesDrained := by
   first
   | (unfold SystemState.updateTcbAtCode; ledger_pure; done)
@@ -69,14 +69,14 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.LedgerKept Concurrency
   | (unfold SystemState.mapTcbInPlace; (repeat' split) <;> simp_all; done)
 
 /-- `runSpliceLinks` keeps `physicalWrites`. -/
-@[simp] theorem runSpliceLinks_physicalWrites (a0 : SystemState) (a1 : CoreId) (a2 : SeLe4n.ThreadId) (a3 : SeLe4n.Priority) (a4 : UInt64) (a5 : UInt64) :
+@[simp] theorem runSpliceLinks_physicalWrites (a0 : SystemState) (a1 : CoreId) (a2 : SeLe4n.ThreadId) (a3 : SeLe4n.Priority) (a4 : UInt32) (a5 : UInt32) :
     (SystemState.runSpliceLinks a0 a1 a2 a3 a4 a5).physicalWrites = a0.physicalWrites := by
   first
   | (unfold SystemState.runSpliceLinks; ledger_pure; done)
   | (unfold SystemState.runSpliceLinks; (repeat' split) <;> simp_all; done)
 
 /-- `runSpliceLinks` keeps `physicalWritesDrained`. -/
-@[simp] theorem runSpliceLinks_physicalWritesDrained (a0 : SystemState) (a1 : CoreId) (a2 : SeLe4n.ThreadId) (a3 : SeLe4n.Priority) (a4 : UInt64) (a5 : UInt64) :
+@[simp] theorem runSpliceLinks_physicalWritesDrained (a0 : SystemState) (a1 : CoreId) (a2 : SeLe4n.ThreadId) (a3 : SeLe4n.Priority) (a4 : UInt32) (a5 : UInt32) :
     (SystemState.runSpliceLinks a0 a1 a2 a3 a4 a5).physicalWritesDrained = a0.physicalWritesDrained := by
   first
   | (unfold SystemState.runSpliceLinks; ledger_pure; done)
@@ -471,14 +471,14 @@ open SeLe4n.Model SeLe4n.Kernel SeLe4n.Kernel.LedgerKept Concurrency
   | (unfold tickClockedState; (repeat' split) <;> simp_all; done)
 
 /-- `pokeReleasedResident` keeps `physicalWrites`. -/
-@[simp] theorem pokeReleasedResident_physicalWrites (a0 : SystemState) (a1 : CoreId) (a2 : UInt64) (a3 : UInt64) :
+@[simp] theorem pokeReleasedResident_physicalWrites (a0 : SystemState) (a1 : CoreId) (a2 : UInt32) (a3 : UInt32) :
     (CoreDispatch.pokeReleasedResident a0 a1 a2 a3).physicalWrites = a0.physicalWrites := by
   first
   | (unfold CoreDispatch.pokeReleasedResident; ledger_pure; done)
   | (unfold CoreDispatch.pokeReleasedResident; (repeat' split) <;> simp_all; done)
 
 /-- `pokeReleasedResident` keeps `physicalWritesDrained`. -/
-@[simp] theorem pokeReleasedResident_physicalWritesDrained (a0 : SystemState) (a1 : CoreId) (a2 : UInt64) (a3 : UInt64) :
+@[simp] theorem pokeReleasedResident_physicalWritesDrained (a0 : SystemState) (a1 : CoreId) (a2 : UInt32) (a3 : UInt32) :
     (CoreDispatch.pokeReleasedResident a0 a1 a2 a3).physicalWritesDrained = a0.physicalWritesDrained := by
   first
   | (unfold CoreDispatch.pokeReleasedResident; ledger_pure; done)

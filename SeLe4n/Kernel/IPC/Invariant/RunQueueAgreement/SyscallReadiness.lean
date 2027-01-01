@@ -97,7 +97,7 @@ theorem descheduleAtThenWrite_readyKeptStage {S : SeLe4n.ThreadId → Prop} (st 
 
 theorem notificationWait_block_readyKeptStage {st st1 st2 : SystemState}
     {notificationId : SeLe4n.ObjId} {ntfn n' : Notification} {waiter : SeLe4n.ThreadId}
-    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt64}
+    {tcb : TCB} {s : ThreadIpcState} {m : Option IpcMessage} {headCode : UInt32}
     {c : CoreId}
     (hN : st.getNotification? notificationId = some ntfn)
     (hT : lookupTcb st waiter = some tcb)
@@ -1047,7 +1047,7 @@ theorem finaliseReadyChain_cases {S : SeLe4n.ThreadId → Prop} (st : SystemStat
 
 /-- **A finalisation blocks no thread**: every step of its walk extends the
 chain (`finaliseReadyChain_cases`). -/
-theorem finaliseFinalObject_readyChain {S : SeLe4n.ThreadId → Prop} (target : UInt64)
+theorem finaliseFinalObject_readyChain {S : SeLe4n.ThreadId → Prop} (target : UInt32)
     {st s : SystemState} (hInv : st.objects.invExt) (hR : st.runQueueRefined)
     (h : ReadyChain S st s) : ReadyChain S st (finaliseFinalObject target s) := by
   obtain ⟨c1, c2, c3, c4, c5, c6, c7, c8, c9, c10, c11, c12, c13, c14, c15, c16⟩ :=
@@ -2151,7 +2151,7 @@ theorem completeSignalAdmits_of_reciprocal {ctx : LabelingContext} {tid : SeLe4n
           intro h
           simp only [SeLe4n.ThreadId.optCode, SeLe4n.ThreadId.val, SeLe4n.ThreadId.toObjId,
             SeLe4n.ObjId.val, Nat.add_right_cancel_iff] at h
-          have e : ntfn.boundTCBCode = tid.word := UInt64.toNat_inj.mp h
+          have e : ntfn.boundTCBCode = tid.word := UInt32.toNat_inj.mp h
           exact ⟨e, e ▸ h0⟩
       have hR : tid.isReserved = false := by
         simp [SeLe4n.ThreadId.isReserved, hW.2]

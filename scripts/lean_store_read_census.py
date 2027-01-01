@@ -168,6 +168,7 @@ _TABLE_OPS = {
     # out-of-line slot number they fall back to, and the slot-number forms
     # their proofs go through.
     "getImpl": "read",
+    "getWord?": "read",
     "mapValueAtSlot": "write",
     "insertNoResizeSlot": "write",
     "insertNoResizeCold": "write",
@@ -1658,6 +1659,9 @@ ACCESSOR_BODIES = {
               # The stored-entry lookup every accessor above is compiled
               # through (`@[csimp]`); kind-agnostic, as `getObject?` is.
               "SystemState.objectEntry?",
+              # Its compiled form (`objectEntry?_eq_ofWord`): the same read
+              # keyed by the id's zero-extended word.
+              "SystemState.objectEntryAt",
               # WS-SX SX53.2 part 8: the ASID pool object's accessor, read by
               # the pool view, the lookup's entry word and the free-slot scan.
               "SystemState.asidPoolAt?")

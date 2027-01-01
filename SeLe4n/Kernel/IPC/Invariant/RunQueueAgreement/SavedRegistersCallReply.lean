@@ -479,7 +479,7 @@ theorem of_storeTcbIpcStateAndMessage_fromTcb {st st' : SystemState} {tid : SeLe
     refine of_storeObject_tcb_after (lookupTcb_some_objects _ _ _ hL) ?_ (.refl hInv) hSt
     rfl
 
-theorem of_recordReplyStasher (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+theorem of_recordReplyStasher (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : savedRegsUnwritten st (st.recordReplyStasher code recv) :=
   ⟨.of_map fun x => by rw [SystemState.recordReplyStasher_getTcb? st code recv hInv x],
     SystemState.recordReplyStasher_objects_invExt st code recv hInv⟩

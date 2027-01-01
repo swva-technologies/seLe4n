@@ -25,7 +25,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 the caller one frame below the popped head being `k`: a holder that owns the
 context (`own = 0`) keeps owning it, as seL4 writes nothing to it; a holder
 that has it on loan owes it to the caller below. -/
-@[inline] def heldPopOwnerCode (own k : UInt64) : UInt64 :=
+@[inline] def heldPopOwnerCode (own k : UInt32) : UInt32 :=
   if own == 0 then 0 else k
 
 /-- **The held pop, in place** (seL4-MCS's `reply_pop` where the recipient
@@ -70,7 +70,7 @@ which it is the specification's). -/
 /-- The binding the held pop writes, as codes: on a holder whose context code
 names `scId`, `heldPopOwner?` at the caller `k` is the caller `heldPopOwnerCode`
 reads. -/
-theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : UInt64) (h0 : scId.word ≠ 0) :
+theorem heldPopOwner?_ofCodes (scId : SeLe4n.SchedContextId) (own k : UInt32) (h0 : scId.word ≠ 0) :
     heldPopOwner? (SchedContextBinding.ofCodes scId.word own) (SeLe4n.ThreadId.ofLinkCode k) =
       SeLe4n.ThreadId.ofLinkCode (heldPopOwnerCode own k) := by
   unfold heldPopOwner? heldPopOwnerCode SchedContextBinding.ofCodes
@@ -220,7 +220,7 @@ theorem keepDonatedSchedContextResolved_eq_inPlace (st : SystemState)
 /-- The owner code `holder` holds (`0` where it is not stored): the code
 `heldPopOwnerCode` reads, so the gate asks the pop's outer check of the caller
 the pop records, as the specification does (`heldPopOuter?`). -/
-@[inline] def heldHolderOwnerCode (st : SystemState) (holder : SeLe4n.ThreadId) : UInt64 :=
+@[inline] def heldHolderOwnerCode (st : SystemState) (holder : SeLe4n.ThreadId) : UInt32 :=
   match st.getTcb? holder with
   | some ht => ht.scBindingOwnerCode
   | none => 0

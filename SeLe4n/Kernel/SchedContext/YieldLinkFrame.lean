@@ -202,7 +202,7 @@ theorem completeYieldFrom_objectsAgreeOffYield (st : SystemState) (s : SeLe4n.Sc
   · exact .refl st
 
 /-- **A held context's completion writes the yield writes alone.** -/
-theorem completeHeldYield_objectsAgreeOffYield (st : SystemState) (held : UInt64)
+theorem completeHeldYield_objectsAgreeOffYield (st : SystemState) (held : UInt32)
     (hInv : st.objects.invExt) : objectsAgreeOffYield (completeHeldYield st held) st := by
   unfold completeHeldYield
   split

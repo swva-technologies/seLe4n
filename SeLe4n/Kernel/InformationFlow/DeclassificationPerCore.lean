@@ -2234,7 +2234,7 @@ theorem declassificationSubjectDomain_is_core_selected :
         declassificationSubjectDomainOnCore ctx st c₂ := by
   refine ⟨{ policy := { canFlow := fun _ _ => false }
             objectDomainOf := fun _ => ⟨0⟩
-            threadDomainOf := fun tid => ⟨tid.word⟩
+            threadDomainOf := fun tid => ⟨tid.word64⟩
             endpointDomainOf := fun _ => ⟨0⟩ },
           { (default : SystemState) with scheduler :=
               (((default : SystemState).scheduler.setCurrentOnCore bootCoreId

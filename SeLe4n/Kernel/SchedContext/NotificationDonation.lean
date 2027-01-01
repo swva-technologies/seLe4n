@@ -254,7 +254,7 @@ theorem maybeDonateSchedContext_eq_bind {st : SystemState} {n : SeLe4n.ObjId}
 (`schedContextDonateAdmitted`) asked before any write, then the bind's writes in
 place (`schedContextBindPerform`, compiled as its `Impl`).  The context word is
 the context's id (`0` for none), read with no arithmetic. -/
-@[noinline] def maybeDonateSchedContextFast (st : SystemState) (nCode tCode : UInt64) :
+@[noinline] def maybeDonateSchedContextFast (st : SystemState) (nCode tCode : UInt32) :
     SystemState :=
   match st.getNotification? ⟨nCode⟩ with
   | none => st
@@ -475,7 +475,7 @@ conjunct, so this is seL4's guard on every reachable state. -/
         decide (tcb.schedContextBinding.scId? = some (SeLe4n.SchedContextId.ofObjId vS.val))
 
 /-- Whether a thread link code names `t`, read on the code. -/
-theorem decide_ofLinkCode_eq_some (c : UInt64) (t : SeLe4n.ThreadId) :
+theorem decide_ofLinkCode_eq_some (c : UInt32) (t : SeLe4n.ThreadId) :
     decide (SeLe4n.ThreadId.ofLinkCode c = some t) = SeLe4n.ThreadId.linkIs c t := by
   cases h : SeLe4n.ThreadId.linkIs c t
   · exact decide_eq_false fun e => by
@@ -484,7 +484,7 @@ theorem decide_ofLinkCode_eq_some (c : UInt64) (t : SeLe4n.ThreadId) :
 
 /-- Whether a binding's codes hold context `s`, read on the codes: the owner code
 is not asked, since a context held on loan is held. -/
-theorem decide_ofCodes_scId?_eq (a b : UInt64) (s : SeLe4n.SchedContextId) :
+theorem decide_ofCodes_scId?_eq (a b : UInt32) (s : SeLe4n.SchedContextId) :
     decide ((SchedContextBinding.ofCodes a b).scId? = some s) =
       SeLe4n.SchedContextId.linkIs a s := by
   have e := SchedContextBinding.scId?_ofCodes_eq_some_iff a b s
@@ -938,7 +938,7 @@ theorem maybeReturnSchedContext_of_guard_false {st : SystemState} {n : SeLe4n.Ob
 /-- **The compiled return**, the ids passed as their codes: seL4's
 guard asked before any write, then seL4's three writes in place.  The context
 word is the context's id (`0` for none), read with no arithmetic. -/
-@[noinline] def maybeReturnSchedContextFast (st : SystemState) (nCode tCode : UInt64) :
+@[noinline] def maybeReturnSchedContextFast (st : SystemState) (nCode tCode : UInt32) :
     SystemState :=
   match st.getNotification? ⟨nCode⟩ with
   | none => st
@@ -1492,7 +1492,7 @@ theorem receiveReturnSchedContext_getEndpoint? (blocks : Bool) (st : SystemState
   · rw [e, hs]
 
 /-- **The compiled receive return.** -/
-@[noinline] def receiveReturnSchedContextFast (blocks : Bool) (st : SystemState) (tCode : UInt64) :
+@[noinline] def receiveReturnSchedContextFast (blocks : Bool) (st : SystemState) (tCode : UInt32) :
     SystemState :=
   if blocks then
     match st.getTcb? ⟨tCode⟩ with

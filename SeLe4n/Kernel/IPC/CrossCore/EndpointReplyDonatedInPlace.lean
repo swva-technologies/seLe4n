@@ -158,7 +158,7 @@ theorem replyRecvPopDonation_eq_inPlace (S : SystemState) (rid : SeLe4n.ReplyId)
 /-- **The pop commutes with a delivery** to a thread other than the holder. -/
 theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (holder owner : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (holder owner : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) :
     returnDonatedSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) holder owner
         scId =
@@ -221,7 +221,7 @@ theorem returnDonatedSchedContextInPlace_msg (r : SeLe4n.ThreadId)
 
 section SettleMoves
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
 
 theorem releasePlace_mapTcbInPlace (st : SystemState) (g : TCB → TCB) (c : CoreId)
     (s : SeLe4n.SchedContextId) :
@@ -299,7 +299,7 @@ end SettleMoves
 the holder. -/
 theorem popDonationSettledInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (c holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (home : CoreId) :
     popDonationSettledInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home =
       (popDonationSettledInPlace st c holder scId home).mapTcbInPlace r
@@ -310,7 +310,7 @@ theorem popDonationSettledInPlace_msg (r : SeLe4n.ThreadId)
 
 theorem replyDonationPopInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (c holder : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (c holder : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (home : CoreId)
     (keep : Bool := false) (core : CoreId := bootCoreId) :
     replyDonationPopInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) c holder scId home

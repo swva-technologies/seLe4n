@@ -47,7 +47,7 @@ no endpoint. -/
 (`receiveTaintSourceCode`), `0` for an empty slot.  Out of line, so a refused
 receive's caller names the slot and no capability is built. -/
 @[noinline] def receiveSlotSourceCode (st : @& SystemState) (cnode : SeLe4n.ObjId)
-    (slot : SeLe4n.Slot) : UInt64 :=
+    (slot : SeLe4n.Slot) : UInt32 :=
   match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
   | some cap => receiveTaintSourceCode st cap
   | none => 0
@@ -83,7 +83,7 @@ apart. -/
     (onLookupAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (afterErr : KernelError → SystemState → β)
     (afterAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
-    (afterFlow : UInt64 → SystemState → β) : β :=
+    (afterFlow : UInt32 → SystemState → β) : β :=
   if !(st.scheduler.currentOnCore executingCore).isEqSome tid then
     kPre (.error (.illegalState, st))
   else
@@ -216,7 +216,7 @@ theorem replyRecvOperandCheckedKW_eq {β : Type} (ctx : LabelingContext)
     (after : SystemState → (Unit → β) → β)
     (afterErr : KernelError → SystemState → β)
     (afterAtW : SeLe4n.CPtr → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
-    (afterFlow : UInt64 → SystemState → β)
+    (afterFlow : UInt32 → SystemState → β)
     (afterK : SeLe4n.ReplyId → SeLe4n.ThreadId → Option SeLe4n.Badge → Bool → β) (tcb : TCB)
     (hArmK : armK = fun c s noCap => noCapRefusalW noCap kArmOk kArmErr
       (fun e s => after s fun _ => onLookup e s) (arm c s))
@@ -419,7 +419,7 @@ function of its own. -/
     (checked : Capability → RefusalCarrying Unit)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kRefused : KernelError → SystemState → β)
-    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt32 → UInt32 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       SystemState → β) : β :=
@@ -459,7 +459,7 @@ theorem replyRecvOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
-    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt32 → UInt32 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       SystemState → β)
@@ -504,7 +504,7 @@ theorem replyRecvLongOperandArmThenTaintKE_eq {β : Type} (ctx : LabelingContext
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
     (operand : Option Capability) (st : SystemState) (kOk : SystemState → β)
     (kErr kRefused : KernelError → SystemState → β)
-    (kStep : UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
+    (kStep : UInt32 → UInt32 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       UInt64 → UInt64 → UInt64 → Bool → Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 →
       SystemState → β)
@@ -693,7 +693,7 @@ refuses first, with `.flowDenied` on the state it was handed, so the report is
 the refusal decoder on that error's words over the entry refusal's step on the
 captured words (`replyRecvRoutedArmK_flowRefused`). -/
 @[inline] def replyRecvFlowRefusalReport (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (rf : SeLe4n.RegisterFile) (extraCaps : Nat) (sourceCode : UInt64) (st : SystemState) :
+    (rf : SeLe4n.RegisterFile) (extraCaps : Nat) (sourceCode : UInt32) (st : SystemState) :
     SystemState :=
   let answered := replyRecvAnsweringCallerCode ctx tid
     (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.replyReg) extraCaps st
@@ -716,7 +716,7 @@ share one call. -/
     (executingCore : Concurrency.CoreId) (tid : SeLe4n.ThreadId) (capWord : UInt64)
     (rf : SeLe4n.RegisterFile) (rh : Bool) (rn : SeLe4n.ObjId) (rg : UInt64) (rz : UInt8) (long :
         Bool)
-    (length extraCaps label : Nat) (sourceCode : UInt64) (s : SystemState) : SystemState :=
+    (length extraCaps label : Nat) (sourceCode : UInt32) (s : SystemState) : SystemState :=
   replyRecvAfterReplyRouted ctx executingCore tid capWord rf rh rn rg rz long length extraCaps
       label s
     fun _ => replyRecvFlowRefusalReport ctx tid rf extraCaps sourceCode s

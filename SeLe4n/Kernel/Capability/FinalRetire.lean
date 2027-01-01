@@ -123,11 +123,18 @@ theorem isIrqNodeObjId_irqNodeIdW (l : UInt64) :
     isIrqNodeObjId InterruptLineSet.capacity (irqNodeIdW l) = decide (l < 320) := by
   have h := l.toNat_lt
   have hl : (l < 320) ↔ l.toNat < 320 := UInt64.lt_iff_toNat_lt
-  have hw : (irqNodeIdW l).toNat = (0x7006 + l.toNat) % 2 ^ 64 := UInt64.toNat_add _ _
+  have hw : (irqNodeIdW l).toNat = if l.toNat < 4294938618 then 0x7006 + l.toNat else 0 := by
+    rw [irqNodeIdW_eq, irqNodeId_eq_impl]; unfold irqNodeIdImpl
+    by_cases hn : l.toNat < 4294938618
+    · rw [ite_eq_left hn, ite_eq_left hn]
+      show (0x7006 + UInt32.ofNat l.toNat).toNat = _
+      have h0 : (0x7006 : UInt32).toNat = 0x7006 := rfl
+      rw [UInt32.toNat_add, UInt32.toNat_ofNat', h0]; omega
+    · rw [ite_eq_right hn, ite_eq_right hn]; rfl
   rw [Bool.eq_iff_iff]
   simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq, hw, hl, irqNodeIdBase,
     show InterruptLineSet.capacity = 320 from rfl]
-  omega
+  split <;> omega
 
 /-- `retirableIrqNode` as compiled: the range test on the line's word. -/
 @[inline] def retirableIrqNodeW (st : SystemState) (l : UInt64) : Bool :=
@@ -150,8 +157,7 @@ writes no object (`retireIrqNode`).  An `.object` capability is typed by the
 object it names, so a page table, a frame or a root is retired only through its
 own capability, after the finalisation has detached or unmapped what it held
 (`slotRetireTarget_kind`). -/
-@[inline] def slotRetireTarget (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    UInt64 :=
+@[inline] def slotRetireTarget (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : UInt32 :=
   match st.slotCapAt ⟨cnode, slot⟩ with
   | some c =>
     match c.target with
@@ -352,8 +358,7 @@ the slot holds (`threadSlotKind`), and nothing otherwise.  The space and buffer
 sets retire through it, without the finalisation a delete runs, so it retires
 only the kinds those sets finalise: never a page table, whose retire needs its
 detach first (seL4's `finaliseCap` dispatching on the capability's type). -/
-@[inline] def threadSlotRetireTarget (st : SystemState) (tcb : SeLe4n.ObjId) (slot : SeLe4n.Slot) :
-    UInt64 :=
+@[inline] def threadSlotRetireTarget (st : SystemState) (tcb : SeLe4n.ObjId) (slot : SeLe4n.Slot) : UInt32 :=
   match st.slotCapAt ⟨tcb, slot⟩ with
   | some c =>
     match c.target with
@@ -440,7 +445,7 @@ link names, and the endpoint word its state keeps records the call and is read
 by no operation and no invariant, so the endpoint is freed when its last
 capability goes (seL4's `finaliseCap`).  On the codes, so no state is built
 (`ThreadIpcState.ofCodes`: states `1` to `4` are on the object word itself). -/
-@[inline] def ipcCodesName (objCode stateCode : UInt64) (x : SeLe4n.ObjId) : Bool :=
+@[inline] def ipcCodesName (objCode : UInt32) (stateCode : UInt64) (x : SeLe4n.ObjId) : Bool :=
   (stateCode == 1 || stateCode == 2 || stateCode == 3 || stateCode == 4) && objCode == x.word
 
 /-- **Whether an object names `x` by its id outside a slot**: a thread blocked
@@ -517,7 +522,7 @@ it: a run-queue neighbour code only through a core code naming a core
 (`SchedContextBinding.ofCodes`).  The retire reads none of these: under the
 reachable invariants and the binding pair no object names a retirable thread
 (`threadRetirable.namedByNone`). -/
-@[inline] def objectNamesThread (o : KernelObject) (v : UInt64) : Bool :=
+@[inline] def objectNamesThread (o : KernelObject) (v : UInt32) : Bool :=
   match o with
   | .tcb t =>
     SeLe4n.ThreadId.linkIs t.waitNextCode ⟨v⟩ || SeLe4n.ThreadId.linkIs t.waitPrevCode ⟨v⟩ ||
@@ -669,7 +674,7 @@ def retireMemoryObject (executingCore : Concurrency.CoreId) (x : SeLe4n.ObjId)
 /-- **An object left in the store without a capability** (`named`, the word
 `slotFinalObject` read; nothing for `0`): its id range is marked, so no untyped
 of the range is reset while it lives (`retypeResetAdmitted`). -/
-@[inline] def strandFinalPools (named : UInt64) (pools : IdPools) : IdPools :=
+@[inline] def strandFinalPools (named : UInt32) (pools : IdPools) : IdPools :=
   if named = 0 then pools else strandObjId pools ⟨named⟩
 
 /-- **What a final delete does with an object it leaves in the store**: its id
@@ -677,7 +682,7 @@ range is marked (`strandFinalPools`), as the object lies in its untyped's
 memory.  Out of line, so the pools are written over the state it is handed.
 WS-SX SX53.4: an ASID pool is retired like every other memory object
 (`deleteAsidPoolAt`), so none is left here. -/
-@[noinline] def strandFinalObject (named : UInt64) (st : SystemState) : SystemState :=
+@[noinline] def strandFinalObject (named : UInt32) (st : SystemState) : SystemState :=
   { st with idPools := strandFinalPools named st.idPools }
 
 /-- Leaving no object writes nothing. -/
@@ -693,7 +698,7 @@ line's next `seL4_IRQControl_Get`. -/
 
 /-- **Whether the final-delete retire takes `target` out**: there is a target,
 and the finalisation left it retirable (`finalRetireAdmitted`). -/
-@[inline] def finalRetireTaken (st : SystemState) (target : UInt64) : Bool :=
+@[inline] def finalRetireTaken (st : SystemState) (target : UInt32) : Bool :=
   target != 0 && finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId)
 
 /-- **Retire what a final delete destroyed** (`target`, `named`: the words
@@ -706,7 +711,7 @@ acknowledged round.  When the target word is `0` or the target is one `finalReti
 object the capability named outlives it (`strandFinalObject`).  An interrupt
 node never reaches it: the kernel keeps its nodes (`retireFinalisedObject`
 retires a node's line instead, `retireIrqNode`). -/
-def retireFinalObject (executingCore : Concurrency.CoreId) (target named : UInt64)
+def retireFinalObject (executingCore : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) : SystemState :=
   if finalRetireTaken st target then
     retireMemoryObject executingCore (⟨target⟩ : SeLe4n.ObjId)
@@ -720,7 +725,7 @@ def retireFinalObject (executingCore : Concurrency.CoreId) (target named : UInt6
 /-- **The retire's two shapes**: the object the capability named, if any, is
 left in the store and marked (`strandFinalObject`), or the target leaves the
 carve records and the store. -/
-theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) :
     (finalRetireTaken st target = false ∧
       retireFinalObject ec target named st = strandFinalObject named st) ∨
@@ -742,7 +747,7 @@ theorem retireFinalObject_cases (ec : Concurrency.CoreId) (target named : UInt64
 /-- **The final-delete retire returns only its target's id**, or marks the
 pool of the object it leaves in the store: any property of the pools both keep,
 the retire keeps. -/
-theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (Q : IdPools → Prop) (h0 : Q st.idPools)
     (hStep : target ≠ 0 → ∀ P, Q P → Q (returnObjId P (⟨target⟩ : SeLe4n.ObjId)))
     (hStrand : named ≠ 0 → ∀ P, Q P → Q (strandObjId P (⟨named⟩ : SeLe4n.ObjId))) :
@@ -790,7 +795,7 @@ theorem retireFinalObject_idPools_of_return (ec : Concurrency.CoreId) (target na
 /-- WS-SX SX53.4: **the retire frees at most one slot of the pool table**: an
 ASID pool's delete frees the slot that names it (`deleteAsidPoolAt`), and no
 other step writes the table. -/
-theorem retireFinalObject_asidPools (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_asidPools (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) : (retireFinalObject ec target named st).asidPools = st.asidPools ∨
       ∃ k, st.asidPools.poolAt? k = some ⟨target⟩ ∧
         (retireFinalObject ec target named st).asidPools = st.asidPools.clearSlot k := by
@@ -817,7 +822,7 @@ theorem retireFinalObject_asidPools (ec : Concurrency.CoreId) (target named : UI
 
 /-- WS-SX SX53.4: **each slot of the pool table reads after the retire as it
 did, or is freed**. -/
-theorem retireFinalObject_poolAt?_cases (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_poolAt?_cases (ec : Concurrency.CoreId) (target : UInt32) (named : UInt32)
     (st : SystemState) (k : Nat) :
     (retireFinalObject ec target named st).asidPools.poolAt? k = st.asidPools.poolAt? k ∨
       (retireFinalObject ec target named st).asidPools.poolAt? k = none := by
@@ -830,7 +835,7 @@ theorem retireFinalObject_poolAt?_cases (ec : Concurrency.CoreId) (target named 
 
 /-- WS-SX SX53.4: **a slot the retire leaves naming a pool named it before**
 (the pool table only loses slots). -/
-theorem retireFinalObject_poolAt? (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_poolAt? (ec : Concurrency.CoreId) (target : UInt32) (named : UInt32)
     (st : SystemState) {k : Nat} {o : SeLe4n.ObjId}
     (h : (retireFinalObject ec target named st).asidPools.poolAt? k = some o) :
     st.asidPools.poolAt? k = some o := by
@@ -1482,7 +1487,7 @@ theorem retireMemoryObject_frame (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
 
 /-- **What the retire does to the carve records**: a target it takes out leaves
 them; nothing else writes them. -/
-noncomputable def finalRetireCarves (st : SystemState) (target : UInt64) :
+noncomputable def finalRetireCarves (st : SystemState) (target : UInt32) :
     CarveRecords → CarveRecords :=
   if finalRetireTaken st target then (·.retire ⟨target⟩) else id
 
@@ -1490,7 +1495,7 @@ noncomputable def finalRetireCarves (st : SystemState) (target : UInt64) :
 the machine are unchanged, and the tree but for its carve records
 (`finalRetireCarves`); and the objects change by a final-delete
 retire write of the target. -/
-theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     (retireFinalObject ec target named st).objects.invExt ∧
     (retireFinalObject ec target named st).scheduler = st.scheduler ∧
@@ -1514,7 +1519,7 @@ theorem retireFinalObject_frame (ec : Concurrency.CoreId) (target named : UInt64
 /-- WS-SX SX53.2 part 5, part 8: **the retire binds no ASID**: it keeps the
 pool table and clears at most the erased root's entry in its pool object
 (`retireCarvedObject`), so every binding after it was one before it. -/
-theorem retireFinalObject_asidLookup_sub (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_asidLookup_sub (ec : Concurrency.CoreId) (target : UInt32) (named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (a : SeLe4n.ASID) (o : SeLe4n.ObjId) :
     (retireFinalObject ec target named st).asidLookup a = some o → st.asidLookup a = some o :=
   SystemState.asidLookup_of_poolsBindWithin_sub (fun _ _ h => retireFinalObject_poolAt? ec target named st h)
@@ -1571,7 +1576,7 @@ theorem finalRetireWrite.touched {st st' : SystemState} {x : SeLe4n.ObjId}
 
 /-- **The retire writes an object only as its admission allows**: none, or as
 the admitted retire of its target (`finalRetireAdmitted`). -/
-theorem retireFinalObject_admitted (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_admitted (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) :
     (retireFinalObject ec target named st).objects = st.objects ∨
       finalRetireAdmitted st (⟨target⟩ : SeLe4n.ObjId) = true := by
@@ -1671,7 +1676,7 @@ theorem threadRetirable_parts {st : SystemState} {x : SeLe4n.ObjId}
     cases o with
     | tcb t =>
       simp only [Bool.and_eq_true, beq_iff_eq, Bool.not_eq_eq_eq_not, Bool.not_true] at h
-      exact ⟨t, rfl, congrArg UInt64.toNat h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+      exact ⟨t, rfl, congrArg UInt32.toNat h.1.1.1, h.1.1.2, h.1.2, h.2⟩
     | _ => cases h
 
 /-- **A retired thread runs on no core**: the retire admits a thread only when
@@ -1686,7 +1691,7 @@ theorem threadRetirable_currentNowhere {st : SystemState} {x : SeLe4n.ObjId}
   obtain ⟨t, -, hTid, -, -, hHeld⟩ := threadRetirable_parts h
   intro hCur
   have hId : t.tid = ⟨x.word⟩ := by
-    cases hT : t.tid; simp_all; exact UInt64.toNat_inj.mp hTid
+    cases hT : t.tid; simp_all; exact UInt32.toNat_inj.mp hTid
   have hNot : threadCurrentOnSomeCore st t.tid = false := by
     unfold threadHeldOnSomeCore at hHeld
     simp only [Bool.or_eq_false_iff] at hHeld
@@ -1775,7 +1780,7 @@ theorem finalRetireAdmitted.slotCap {st : SystemState} {x : SeLe4n.ObjId}
 /-- **What the retire touches, key by key**: what it held, or a kind
 `retireTouched` admits on both sides, or a thread or scheduling context the
 retire admitted as detached (`schedulingObjectRetirable`), now absent. -/
-theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_touched (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) :
     (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
       (retireTouched st.objects[oid]? ∧
@@ -1875,7 +1880,7 @@ theorem finalRetireWrite.memoryKindOrAbsent {st st' : SystemState} {x : SeLe4n.O
 /-- **What the retire leaves at each key**: what it held, or — where it held no
 thread and no capability — nothing, or (WS-SX SX53.2 part 8) the
 pool whose entry it clears. -/
-theorem retireFinalObject_key (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_key (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (oid : SeLe4n.ObjId) :
     (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
       ((∀ o, st.objects[oid]? = some o → ∀ s, o.slotCap s = none) ∧
@@ -1916,7 +1921,7 @@ theorem retireFinalObject_key (ec : Concurrency.CoreId) (target named : UInt64)
 the sibling of `retireFinalObject_key`, which forgets them; a key it writes is
 left empty or holding a pool, neither of which holds a binding word. -/
 theorem retireFinalObject_bindingWordsKeptOrCleared (ec : Concurrency.CoreId)
-    (target named : UInt64) (st : SystemState) (hInv : st.objects.invExt) :
+    (target named : UInt32) (st : SystemState) (hInv : st.objects.invExt) :
     bindingWordsKeptOrCleared st (retireFinalObject ec target named st) := fun x => by
   rcases retireFinalObject_key ec target named st hInv x with e | ⟨-, -, hn | ⟨p, hp⟩⟩
   · exact .inl (by rw [e])
@@ -1924,7 +1929,7 @@ theorem retireFinalObject_bindingWordsKeptOrCleared (ec : Concurrency.CoreId)
   · exact .inr (by rw [hp]; rfl)
 
 /-- **The retire makes no thread**: a thread after it was there before. -/
-theorem retireFinalObject_tcb_back (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tcb_back (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : (retireFinalObject ec target named st).objects[oid]? = some (.tcb t)) :
     st.objects[oid]? = some (.tcb t) := by
@@ -1936,7 +1941,7 @@ theorem retireFinalObject_tcb_back (ec : Concurrency.CoreId) (target named : UIn
 /-- **The retire keeps every thread but one it admits as detached**, key by
 key: a thread stays, or the retire guard admitted it (`threadRetirable`) and it
 is gone. -/
-theorem retireFinalObject_tcb_cases (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tcb_cases (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) :
     (retireFinalObject ec target named st).objects[oid]? = some (.tcb t) ∨
@@ -1954,7 +1959,7 @@ theorem retireFinalObject_tcb_cases (ec : Concurrency.CoreId) (target named : UI
 
 /-- **The retire keeps a thread that holds a capability**: a thread with a
 filled space slot is not quiescent, so the retire guard refuses it. -/
-theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {tid : SeLe4n.ThreadId} {t : TCB}
     (h : st.getTcb? tid = some t) {s : SeLe4n.Slot} (hs : (t.spaceSlotCap s).isSome = true) :
     (retireFinalObject ec target named st).getTcb? tid = some t := by
@@ -1969,7 +1974,7 @@ theorem retireFinalObject_getTcb?_of_slotCap (ec : Concurrency.CoreId) (target n
     rw [this] at hs; cases hs
 
 /-- **The retire keeps every thread the retire guard refuses.** -/
-theorem retireFinalObject_tcb_kept (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tcb_kept (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) (hR : threadRetirable st oid = false) :
     (retireFinalObject ec target named st).objects[oid]? = some (.tcb t) := by
@@ -1978,7 +1983,7 @@ theorem retireFinalObject_tcb_kept (ec : Concurrency.CoreId) (target named : UIn
   · rw [hR] at h'; cases h'
 
 /-- **The retire keeps every slot's capability**: a key it changes held none. -/
-theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (r : SlotRef) :
     (retireFinalObject ec target named st).slotCapAt r = st.slotCapAt r := by
   rw [SystemState.slotCapAt_eq_bind, SystemState.slotCapAt_eq_bind]
@@ -1996,7 +2001,7 @@ theorem retireFinalObject_slotCapAt (ec : Concurrency.CoreId) (target named : UI
     rw [l, r']
 
 /-- **The retire keeps every CNode slot lookup.** -/
-theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (r : SlotRef) :
     SystemState.lookupSlotCap (retireFinalObject ec target named st) r =
       SystemState.lookupSlotCap st r := by
@@ -2017,7 +2022,7 @@ theorem retireFinalObject_lookupSlotCap (ec : Concurrency.CoreId) (target named 
     · rw [hq]
 
 /-- **The retire makes no untyped**: a key that held none holds none after. -/
-theorem retireFinalObject_getUntyped?_none (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_getUntyped?_none (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {u : SeLe4n.ObjId}
     (h : st.getUntyped? u = none) :
     (retireFinalObject ec target named st).getUntyped? u = none := by
@@ -2206,7 +2211,7 @@ roots**: the passive erase keeps every root
 (`eraseRetiredObject_preserves_teardownWellFormed`), and the recorded retire
 takes one carved object out (`retireMemoryObject_preserves_teardownWellFormed`). -/
 theorem retireFinalObject_preserves_teardownWellFormed (ec : Concurrency.CoreId)
-    (target named : UInt64) (st : SystemState) (hW : teardownWellFormed st) :
+    (target named : UInt32) (st : SystemState) (hW : teardownWellFormed st) :
     teardownWellFormed (retireFinalObject ec target named st) ∧
       vspaceRootsShrink st (retireFinalObject ec target named st) := by
   rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, -, -, e⟩
@@ -2229,7 +2234,7 @@ theorem retireFinalObject_zero (ec : Concurrency.CoreId) (st : SystemState) :
     retireFinalObject ec 0 0 st = st := strandFinalObject_zero st
 
 /-- A retire with no target writes no object. -/
-theorem retireFinalObject_zero_objects (ec : Concurrency.CoreId) (named : UInt64)
+theorem retireFinalObject_zero_objects (ec : Concurrency.CoreId) (named : UInt32)
     (st : SystemState) : (retireFinalObject ec 0 named st).objects = st.objects := rfl
 
 theorem eraseRetiredObject_fields (st : SystemState) (x : SeLe4n.ObjId) :
@@ -2256,7 +2261,7 @@ theorem retireMemoryObject_fields (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
 
 /-- **The retire writes no derivation edge, no scheduler and no machine
 state**: of the tree, its carve records alone. -/
-theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
+theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt32) (st : SystemState) :
     (retireFinalObject ec target named st).cdt =
       st.cdt.withCarves (finalRetireCarves st target) ∧
     (retireFinalObject ec target named st).scheduler = st.scheduler ∧
@@ -2305,7 +2310,7 @@ target is an erasable kind, so the passive erase takes its taint words out
 (`retireFinalObject_target_taint_empty`), and the retire rewrites no other
 thread's or notification's words.  So the id it frees carries no taint, and an
 object a later carve puts there inherits none. -/
-theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     (retireFinalObject ec target named st).objects = st.objects ∨
       (retireFinalObject ec target named st).declassificationTaint =
@@ -2326,7 +2331,7 @@ theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named 
 
 /-- **The retire writes no derivation edge**: of the tree, its carve records
 alone. -/
-theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target named : UInt64) (st : SystemState) :
+theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target named : UInt32) (st : SystemState) :
     (retireFinalObject ec target named st).cdt =
       st.cdt.withCarves (finalRetireCarves st target) :=
   (retireFinalObject_fields ec target named st).1
@@ -2338,7 +2343,7 @@ theorem retireFinalObject_cdt (ec : Concurrency.CoreId) (target named : UInt64) 
 /-- **The retire keeps every key a predicate admits**, when the predicate admits
 neither the target nor (WS-SX SX53.2 part 8) the pool the table names for the ASID of a root at
 the target that the ASID binds. -/
-theorem retireFinalObject_objects_of_excluded (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_objects_of_excluded (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) (p : SeLe4n.ObjId → Bool)
     (hx : target ≠ 0 → p (⟨target⟩ : SeLe4n.ObjId) = false)
     (hP : target ≠ 0 → ∀ (root : VSpaceRoot) (k : SeLe4n.ObjId),
@@ -2364,7 +2369,7 @@ theorem filter_bne_filter {l : List SeLe4n.ObjId} {x : SeLe4n.ObjId} {p : SeLe4n
 /-- **The retire keeps the interrupt table, and the object index
 on the keys a predicate admits**, when the predicate does not admit the
 target. -/
-theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (p : SeLe4n.ObjId → Bool)
     (hx : target ≠ 0 → p (⟨target⟩ : SeLe4n.ObjId) = false) :
     (retireFinalObject ec target named st).irqSignalLines = st.irqSignalLines ∧
@@ -2411,7 +2416,7 @@ theorem retireFinalObject_tables (ec : Concurrency.CoreId) (target named : UInt6
 
 /-- **The retire keeps a busy passive object**: one whose own links are not
 quiescent is not admitted. -/
-theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId}
     (hP : passiveKernelObject st.objects[o]?) (hKeep : passiveObjectQuiescent st o = false) :
     (retireFinalObject ec target named st).objects[o]? = st.objects[o]? := by
@@ -2427,7 +2432,7 @@ theorem retireFinalObject_passive_kept (ec : Concurrency.CoreId) (target named :
 
 /-- **The retire keeps every key holding no carved, passive or pool
 object** — a thread or a scheduling context. -/
-theorem retireFinalObject_kept_of_unretirable (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_kept_of_unretirable (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId}
     (hC : ¬ carvedAt st o) (hP : ¬ erasableKernelObject st.objects[o]?)
     (hA : ∀ p, st.objects[o]? ≠ some (.asidPool p)) :
@@ -2444,7 +2449,7 @@ theorem retireFinalObject_kept_of_unretirable (ec : Concurrency.CoreId) (target 
 /-- **The retire keeps every scheduling context but one it admits as
 detached**: a context stays, or the retire guard admitted it
 (`schedContextRetirable`) and it is gone. -/
-theorem retireFinalObject_schedContext_cases (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_schedContext_cases (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) :
     (retireFinalObject ec target named st).objects[o]? = some (.schedContext sc) ∨
@@ -2456,7 +2461,7 @@ theorem retireFinalObject_schedContext_cases (ec : Concurrency.CoreId) (target n
   · exact .inr ⟨hn, schedulingObjectRetirable_schedContext hR h⟩
 
 /-- **The retire keeps every scheduling context the retire guard refuses.** -/
-theorem retireFinalObject_schedContext (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_schedContext (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {sc : SchedContext}
     (h : st.objects[o]? = some (.schedContext sc)) (hR : schedContextRetirable st o = false) :
     (retireFinalObject ec target named st).objects[o]? = some (.schedContext sc) := by
@@ -2466,7 +2471,7 @@ theorem retireFinalObject_schedContext (ec : Concurrency.CoreId) (target named :
 
 /-- **What the retire leaves at a key that is not an ASID pool (WS-SX SX53.2
 part 8) was there before.** -/
-theorem retireFinalObject_back (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_back (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {o : SeLe4n.ObjId} {obj : KernelObject}
     (h : (retireFinalObject ec target named st).objects[o]? = some obj)
     (hNP : ∀ p, obj ≠ .asidPool p := by intro _ e; cases e) :
@@ -2480,7 +2485,7 @@ theorem retireFinalObject_back (ec : Concurrency.CoreId) (target named : UInt64)
 scheduler field, keeps every context the guard refuses, and erases only one the
 guard admits — linked into no core's release queue (`schedContextRetirable`) —
 so every key reads the same release link on every core. -/
-theorem retireFinalObject_releaseStateAgree (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_releaseStateAgree (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     SystemState.releaseStateAgree (retireFinalObject ec target named st) st := by
   refine ⟨.of_objReleaseLinkOn fun k c => ?_,
@@ -2524,7 +2529,7 @@ theorem objYieldCodes_of_retireTouched {o : Option KernelObject} (h : retireTouc
 a context only when the guard admits it, and the guard admits neither with a
 yield link end (`threadLinksQuiescent`, `schedContextRetirable`), so every key
 reads the codes it read. -/
-theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     YieldLinksKept (retireFinalObject ec target named st) st := fun k => by
   rcases retireFinalObject_touched ec target named st hInv k with e | ⟨t1, t2⟩ | ⟨hn, -, hR⟩
@@ -2553,7 +2558,7 @@ theorem retireFinalObject_yieldLinksKept (ec : Concurrency.CoreId) (target named
 a notification only when it is quiescent (`passiveObjectQuiescent`: bound to no
 context) and a context only when the guard admits it (`schedContextRetirable`:
 bound to no notification), so every key reads the codes it read. -/
-theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_notificationLinksKept (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) :
     NotificationLinksKept (retireFinalObject ec target named st) st := fun k => by
   rcases retireFinalObject_key ec target named st hInv k with e | ⟨-, -, hpost⟩
@@ -2622,7 +2627,7 @@ theorem schedContextRetirable_false_of_scReply {st : SystemState} {x : SeLe4n.Ob
 -- ============================================================================
 
 /-- **A thread after the retire is the thread before it**, at its key. -/
-theorem retireFinalObject_tcb_post (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tcb_post (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : (retireFinalObject ec target named st).objects[oid]? = some (.tcb t)) :
     (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? := by
@@ -2631,7 +2636,7 @@ theorem retireFinalObject_tcb_post (ec : Concurrency.CoreId) (target named : UIn
 /-- **The retire keeps every thread but a quiescent one it erases**: a thread
 stays, or it is gone and it was stored under its own id, quiescent, held by no
 core and no idle thread. -/
-theorem retireFinalObject_tcb_kept_or_quiescent (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_tcb_kept_or_quiescent (ec : Concurrency.CoreId) (target named : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {oid : SeLe4n.ObjId} {t : TCB}
     (h : st.objects[oid]? = some (.tcb t)) :
     (retireFinalObject ec target named st).objects[oid]? = st.objects[oid]? ∨
@@ -2652,7 +2657,7 @@ theorem threadQuiescent_runLinkOn {t : TCB} (h : threadQuiescent t = true) (c : 
 
 /-- **The retire keeps every run-queue link**: a thread it keeps keeps its
 links, and the thread it erases was on no core's queue. -/
-theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target named : UInt32)
     {st : SystemState} (hObjInv : st.objects.invExt) (c : Concurrency.CoreId)
     (t : SeLe4n.ThreadId) :
     (retireFinalObject ec target named st).runLinkOn c t = st.runLinkOn c t := by
@@ -2684,7 +2689,7 @@ theorem retireFinalObject_runLinkOn (ec : Concurrency.CoreId) (target named : UI
 /-- **The retire keeps the state fields monotone**: every thread but the one it
 erases is kept, and that one was suspended, so it was neither runnable nor
 active. -/
-theorem retireFinalObject_stateMono (ec : Concurrency.CoreId) (target named : UInt64)
+theorem retireFinalObject_stateMono (ec : Concurrency.CoreId) (target named : UInt32)
     {st : SystemState} (hObjInv : st.objects.invExt) :
     SystemState.StateMono st (retireFinalObject ec target named st) := by
   refine SystemState.StateMono.of_pointwise_erase (fun t x hx => ?_) (fun t x' hx' hc => ?_)

@@ -320,7 +320,7 @@ theorem completeYieldFrom (s : SystemState) (c : SeLe4n.SchedContextId)
 
 /-- A thread finalisation's completion of its held context's yield, the context
 it held hidden. -/
-theorem completeHeldYield (s : SystemState) (held : UInt64)
+theorem completeHeldYield (s : SystemState) (held : UInt32)
     (hInv : s.objects.invExt)
     (hX : held ≠ 0 → objectObservable ctx observer
       (⟨held⟩ : SeLe4n.SchedContextId).toObjId = false) :
@@ -333,7 +333,7 @@ theorem completeHeldYield (s : SystemState) (held : UInt64)
 /-- WS-ZA ZA6.7: the completion of a yield to a hidden context, from the
 yielder's end. -/
 theorem completeYieldTo (s : SystemState) (y : SeLe4n.ThreadId) (hInv : s.objects.invExt)
-    (hX : ∀ t (k : UInt64), s.getTcb? y = some t → t.yieldToCode = k → k ≠ 0 →
+    (hX : ∀ t (k : UInt32), s.getTcb? y = some t → t.yieldToCode = k → k ≠ 0 →
       objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false) :
     projectedObjectsWrite ctx observer s (SeLe4n.Kernel.completeYieldTo s y) := by
   unfold SeLe4n.Kernel.completeYieldTo
@@ -463,7 +463,7 @@ end waitFrame
 /-- **A ring's close is hidden when everything waiting on its holder is**: it
 writes only the ring's members (`removeLinks_get_of_not_waiter`). -/
 theorem hiddenObjectsWrite.removeLinks_ring {ctx : LabelingContext} {observer : IfObserver}
-    {s : SystemState} {x : SeLe4n.ObjId} {h : UInt64} {q : List WaitRing.Word}
+    {s : SystemState} {x : SeLe4n.ObjId} {h : UInt32} {q : List WaitRing.Word}
     (hq : waitRing s x h q) {t : WaitRing.Word} (ht : t ∈ q) (hW : waitersHidden ctx observer x s) :
     hiddenObjectsWrite ctx observer s { s with objects := WaitRing.removeLinks s.objects h t } := by
   refine ⟨rfl, fun k hk => removeLinks_get_of_not_waiter hq ht k fun tcb' hT' hb => ?_⟩
@@ -989,7 +989,7 @@ theorem finaliseThreadUnbindSchedContext_hidden (ctx : LabelingContext)
 
 /-- **Every thread a TCB's four ring links name is hidden.** -/
 def ringLinksHidden (ctx : LabelingContext) (observer : IfObserver) (t : TCB) : Prop :=
-  ∀ v : UInt64, (v = t.waitPrevCode ∨ v = t.waitNextCode ∨ v = t.runLeadPrevCode ∨
+  ∀ v : UInt32, (v = t.waitPrevCode ∨ v = t.waitNextCode ∨ v = t.runLeadPrevCode ∨
     v = t.runLeadNextCode) → v ≠ 0 → objectObservable ctx observer ⟨v⟩ = false
 
 /-- It reads the four ring links alone. -/
@@ -1005,7 +1005,7 @@ theorem ringLinksHidden.of_ringLinks {ctx : LabelingContext} {observer : IfObser
 /-- **A ring's close over `t` is hidden when `t` and the threads its four ring
 links name are**: it writes only those (`WaitRing.removeLinks_get_off_of_tcb`). -/
 theorem hiddenObjectsWrite.removeLinks_ofLinks {ctx : LabelingContext} {observer : IfObserver}
-    {s : SystemState} (h : UInt64) {t : SeLe4n.ThreadId} {tcb : TCB}
+    {s : SystemState} (h : UInt32) {t : SeLe4n.ThreadId} {tcb : TCB}
     (hTo : s.objects[t.toObjId]? = some (.tcb tcb))
     (hT : objectObservable ctx observer t.toObjId = false)
     (hR : ringLinksHidden ctx observer tcb) :
@@ -1036,7 +1036,7 @@ the ring's close writes only the waiter and those
 are rewritten in their slots. -/
 theorem storeNotificationBlockedCancelled_hidden (ctx : LabelingContext)
     (observer : IfObserver) (s : SystemState) (x : SeLe4n.ObjId) (t : SeLe4n.ThreadId)
-    (h : UInt64) {tcb : TCB} (hInv : s.objects.invExt)
+    (h : UInt32) {tcb : TCB} (hInv : s.objects.invExt)
     (hTo : s.objects[t.toObjId]? = some (.tcb tcb))
     (hX : objectObservable ctx observer x = false)
     (hT : objectObservable ctx observer t.toObjId = false)
@@ -1926,7 +1926,7 @@ notification is bound to.  Each walk step keeps the step invariant
 (`finaliseStepInvariant`), the hidden waiters (`waitFrame.waitersHidden`) and
 the projection; the unbind runs first, on the pre-state itself. -/
 theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (target : UInt64) {st : SystemState} (h : ipcReachable st)
+    (target : UInt32) {st : SystemState} (h : ipcReachable st)
     (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2039,7 +2039,7 @@ theorem finaliseFinalObject_preserves_projection (ctx : LabelingContext) (observ
 (`finaliseFinalObject_preserves_projection`) and the retire is
 (`retireFinalObject_preserves_projection`). -/
 private theorem finaliseThenRetire_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt32) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2090,7 +2090,7 @@ theorem setIrqLineSignal_preserves_projection (ctx : LabelingContext) (observer 
 
 /-- …so the retire of a hidden node is. -/
 theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (st : SystemState) {target : UInt64} (hN : retireTargetsIrqNode target = true)
+    (st : SystemState) {target : UInt32} (hN : retireTargetsIrqNode target = true)
     (hx : objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false) :
     projectState ctx observer (retireIrqNode st (⟨target⟩ : SeLe4n.ObjId)) =
       projectState ctx observer st :=
@@ -2098,7 +2098,7 @@ theorem retireIrqNode_preserves_projection (ctx : LabelingContext) (observer : I
     (by rw [retireTargetsIrqNode_irqNodeId hN]; exact hx)
 
 theorem retireFinalisedObject_preserves_projection (ctx : LabelingContext)
-    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt64) {st : SystemState}
+    (observer : IfObserver) (ec : CoreId) (target finalWord : UInt32) {st : SystemState}
     (h : ipcReachable st) (hLc : lentContextHeadsLenderFrame st)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hW : target ≠ 0 → waitersHidden ctx observer (⟨target⟩ : SeLe4n.ObjId) st)
@@ -2136,7 +2136,7 @@ thread's own writes (its link and its saved return registers) are erased by the
 projection. -/
 theorem activateThreadOnCore_preserves_projection (ctx : LabelingContext)
     (observer : IfObserver) (s : SystemState) (c : CoreId) (hInv : s.objects.invExt)
-    (hX : ∀ tid t (k : UInt64), s.scheduler.currentOnCore c = some tid → s.getTcb? tid = some t →
+    (hX : ∀ tid t (k : UInt32), s.scheduler.currentOnCore c = some tid → s.getTcb? tid = some t →
       t.yieldToCode = k → k ≠ 0 →
       objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false)
     (hR : c = Concurrency.bootCoreId → ∀ tid, s.scheduler.currentOnCore c = some tid →

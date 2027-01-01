@@ -165,7 +165,7 @@ noncomputable def objectIdsUniqueTransparent (objs : List ObjectEntry) : Bool :=
 -- `objectIdsUnique` detects duplicates to prevent silent data loss.
 
 /-- Whether no entry of `objs` carries the id word `w`: a scan on words. -/
-def idWordAbsent (w : UInt64) : List ObjectEntry → Bool
+def idWordAbsent (w : UInt32) : List ObjectEntry → Bool
   | [] => true
   | e :: rest => e.id.word != w && idWordAbsent w rest
 
@@ -181,7 +181,7 @@ through `objectIdsUnique_eq_transparent` rather than unfolding the scan. -/
 @[irreducible] def objectIdsUnique (objs : List ObjectEntry) : Bool :=
   objectIdWordsDistinct objs
 
-private theorem idWordAbsent_eq (w : UInt64) (objs : List ObjectEntry) :
+private theorem idWordAbsent_eq (w : UInt32) (objs : List ObjectEntry) :
     idWordAbsent w objs = !(objs.map (·.id.toNat)).contains w.toNat := by
   induction objs with
   | nil => rfl
@@ -189,7 +189,7 @@ private theorem idWordAbsent_eq (w : UInt64) (objs : List ObjectEntry) :
       simp only [idWordAbsent, List.map_cons, List.contains_cons, ih, Bool.not_or]
       congr 1
       cases h : (e.id.word == w) <;> cases h' : (w.toNat == e.id.toNat) <;> simp_all
-      · exact h (UInt64.toNat_inj.mp (by simpa [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using h'.symm))
+      · exact h (UInt32.toNat_inj.mp (by simpa [SeLe4n.ObjId.toNat, SeLe4n.ObjId.val] using h'.symm))
       · exact h' (by subst h; rfl)
 
 /-- **WS-BP BP3.3**: `objectIdsUnique` is its transparent variant, so a concrete
@@ -849,10 +849,10 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
     (SeLe4n.ReplyId.ofLinkCode replyObjectCode).any (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
     (SeLe4n.ReplyId.ofLinkCode pendingReceiveReplyCode).any
       (fun rid => SeLe4n.Kernel.isIdleWindowObjId rid.toObjId) ||
-    (SeLe4n.ThreadId.ofLinkCode waitNextCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode waitPrevCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode runLeadNextCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId ||
-    (SeLe4n.ThreadId.ofLinkCode runLeadPrevCode.toUInt64).any SeLe4n.Kernel.isIdleWindowThreadId
+    (SeLe4n.ThreadId.ofLinkCode waitNextCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode waitPrevCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadNextCode).any SeLe4n.Kernel.isIdleWindowThreadId ||
+    (SeLe4n.ThreadId.ofLinkCode runLeadPrevCode).any SeLe4n.Kernel.isIdleWindowThreadId
 
 /-- PR #889 review round 8: the TCB reference check in projection form —
     the same Boolean, read off the fields rather than the constructor.  Proved
@@ -885,7 +885,7 @@ def topEntriesNameIdleSlotBelow (t : TableEntries) : Nat → Bool
   | 0 => false
   | n + 1 =>
     SeLe4n.Kernel.isIdleWindowObjId
-        ⟨SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)⟩ ||
+        ⟨(SeLe4n.Kernel.Architecture.le64At t.bytes (TableEntries.entryOffset n + 8)).toUInt32⟩ ||
       topEntriesNameIdleSlotBelow t n
 
 /-- Entries all invalid name no idle slot: an invalid entry's object word is
@@ -7984,7 +7984,7 @@ private theorem bootEntryBind_root? {k : Nat} {a : SeLe4n.ASID} (hk : a.poolSlot
           rcases hI : entry.id with ⟨w⟩
           rcases r with ⟨w'⟩
           simp only [asidEntryWord, hI] at e
-          rw [e]
+          exact SeLe4n.ObjId.word64_inj.mp e
         exact .inr ⟨hId, root, rfl, rfl⟩
       · rw [AsidPoolEntries.root?_write_ne _ _ hi] at h
         exact .inl h
@@ -9489,7 +9489,7 @@ theorem proofLayerInvariantBundle_of_bootLinkedShape (ist : IntermediateState)
       rw [hSch]
       show ((default : SchedulerState).replenishQueueOnCore c).entries = []
       rw [(default_state_perCoreInitialized c).2.2.1]; rfl)
-    (fun c => by rw [hSch]; exact SeLe4n.WordVec.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
+    (fun c => by rw [hSch]; exact SeLe4n.WordVec32.get_zero _ (SeLe4n.WordVec.fits_of_le SeLe4n.Kernel.Concurrency.numCores_le_wordVec) c)
     (fun c => by
       rw [hSch]
       exact congrArg UInt64.toNat

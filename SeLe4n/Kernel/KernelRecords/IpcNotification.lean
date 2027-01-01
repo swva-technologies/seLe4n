@@ -44,7 +44,7 @@ theorem detachNtfnHead (st : SystemState) (head : SeLe4n.ThreadId) (hInv : st.ob
     RecordsCoreFrame st (_root_.SeLe4n.Kernel.detachNtfnHead st head) :=
   of_ntfnLinksRewritten (detachNtfnHead_linksRewritten st head hInv)
 
-theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt64)
+theorem linkNtfnWaiter (st : SystemState) (w : SeLe4n.ThreadId) (headCode : UInt32)
     (hInv : st.objects.invExt) :
     RecordsCoreFrame st (_root_.SeLe4n.Kernel.linkNtfnWaiter st w headCode) :=
   of_ntfnLinksRewritten (linkNtfnWaiter_linksRewritten st w headCode hInv)

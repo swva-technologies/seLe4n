@@ -1386,7 +1386,7 @@ theorem lowEquivalent_smp_symm {a b : SystemState} (h : lowEquivalent_smp ctx ob
 /-- The context core `c`'s current thread yielded to is hidden. -/
 def activationContextHidden (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
     (c : CoreId) : Prop :=
-  ∀ tid t (k : UInt64), st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some t →
+  ∀ tid t (k : UInt32), st.scheduler.currentOnCore c = some tid → st.getTcb? tid = some t →
     t.yieldToCode = k → k ≠ 0 →
     objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false
 
@@ -1421,7 +1421,7 @@ theorem activateThreadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
 /-- What core `c`'s activation reads: its current thread, the context that
 thread's link names, and that context's consumed time. -/
 noncomputable def activationRead (st : SystemState) (c : CoreId) :
-    Option (SeLe4n.ThreadId × UInt64 × Option UInt64) :=
+    Option (SeLe4n.ThreadId × UInt32 × Option UInt64) :=
   match st.scheduler.currentOnCore c with
   | some tid =>
     match st.getTcb? tid with
@@ -1518,7 +1518,7 @@ theorem lowEquivalent_smp_withMachine {s s' : SystemState}
   exact (congrArg (fun x : SystemState => { x with machine := M }) h.1).trans rfl
 
 theorem activationRead_currentOnCore {st : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
-    {k : UInt64} {w : Option UInt64} (h : activationRead st c = some (tid, k, w)) :
+    {k : UInt32} {w : Option UInt64} (h : activationRead st c = some (tid, k, w)) :
     st.scheduler.currentOnCore c = some tid := by
   unfold activationRead at h
   split at h

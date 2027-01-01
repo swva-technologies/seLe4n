@@ -398,7 +398,7 @@ theorem linkCallerReply {caller : SeLe4n.ThreadId} {rid : SeLe4n.ReplyId} {st st
           (by rw [(SystemState.getTcb?_eq_some_iff st1 caller tcb).mp hT]; rfl))
       · simp at h
 
-theorem recordReplyStasher (st : SystemState) (code : UInt64) (recv : SeLe4n.ThreadId)
+theorem recordReplyStasher (st : SystemState) (code : UInt32) (recv : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) : RecordsFrame st (st.recordReplyStasher code recv) := by
   rcases SystemState.recordReplyStasher_eq_or st code recv with h | ⟨_, _, _, hR, hS⟩
   · rw [h]; exact refl hInv

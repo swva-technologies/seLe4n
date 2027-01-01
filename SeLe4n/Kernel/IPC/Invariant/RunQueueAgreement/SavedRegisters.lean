@@ -232,7 +232,7 @@ theorem offCoreFree_of_yieldCode {e : CoreId} {base : SystemState} {t : SeLe4n.T
 /-- **A context's recorded yielder is linked**: on a state whose links agree, the
 thread a context names as its yielder holds a yield-to code. -/
 theorem yieldCode_of_yieldFrom {st : SystemState} {s : SeLe4n.SchedContextId}
-    {sc : SchedContext} {k : UInt64} (hA : st.yieldLinksAgree)
+    {sc : SchedContext} {k : UInt32} (hA : st.yieldLinksAgree)
     (hS : st.getSchedContext? s = some sc) (hC : sc.yieldFromCode = k ∧ k ≠ 0) :
     (objYieldCodes st.objects[(⟨k⟩ : SeLe4n.ThreadId).toObjId]?).1 ≠ 0 := by
   have h := (hA (⟨k⟩ : SeLe4n.ThreadId).toObjId s.toObjId).mpr

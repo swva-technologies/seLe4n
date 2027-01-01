@@ -71,7 +71,7 @@ local macro "transfer_off_run_links " hA:term:max h:term:max : tactic =>
 section RecordReplyStasherFrames
 open SeLe4n.Model.SystemState
 
-variable {st : SystemState} {code : UInt64} {recv : SeLe4n.ThreadId}
+variable {st : SystemState} {code : UInt32} {recv : SeLe4n.ThreadId}
 
 theorem recordReplyStasher_preserves_ipcStateQueueConsistent (hObjInv : st.objects.invExt)
     (h : ipcStateQueueConsistent st) : ipcStateQueueConsistent (st.recordReplyStasher code recv) := by

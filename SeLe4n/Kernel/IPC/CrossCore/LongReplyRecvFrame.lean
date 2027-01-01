@@ -91,7 +91,7 @@ theorem deliverLongReplyRecvFrame_getTcb?_ne (X : SystemState) (r s t : SeLe4n.T
 /-! ## The blocking reply-receive -/
 
 theorem ipcBufferReadsAgree_storeEndpointEnqueue (st : SystemState) (epId : SeLe4n.ObjId)
-    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt64) :
+    (isReceiveQ : Bool) (tid : SeLe4n.ThreadId) (h : UInt32) :
     ipcBufferReadsAgree (storeEndpointEnqueue st epId isReceiveQ tid h) st := by
   unfold storeEndpointEnqueue
   have a1 := ipcBufferReadsAgree_modifyObject st epId
@@ -108,7 +108,7 @@ the server's queue links, IPC state and pending reply code, and the reply
 object's stasher record, never a VSpace root, a buffer address or the
 machine. -/
 theorem ipcBufferReadsAgree_storeReceiveBlock (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid : SeLe4n.ThreadId) (tc rc : UInt64) :
+    (tid : SeLe4n.ThreadId) (tc rc : UInt32) :
     ipcBufferReadsAgree (storeReceiveBlock st epId tid tc rc) st := by
   unfold storeReceiveBlock
   have a1 := ipcBufferReadsAgree_storeEndpointEnqueue st epId true tid tc

@@ -1260,7 +1260,7 @@ private def boundNotificationEntry (bound : Nat) : SeLe4n.Platform.Boot.ObjectEn
   { id := ⟨3⟩
     obj := .notification
       { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-        boundTCBCode := (UInt64.ofNat bound) }
+        boundTCBCode := (UInt32.ofNat bound) }
     hSlots := fun _ h => KernelObject.noConfusion h,
     hMappings := fun _ h => KernelObject.noConfusion h }
 
@@ -1317,7 +1317,7 @@ private def bootRefusesCrossLabelNotificationBinding : IO Unit := do
       expect "boot_same_label_binding_admitted"
         (SeLe4n.Kernel.notificationLabelsCoherent st ctx &&
           (match st.getNotification? ⟨3⟩ with
-           | some n => n.boundTCBCode == UInt64.ofNat SeLe4n.Kernel.harnessLowerWitnessIndex
+           | some n => n.boundTCBCode == UInt32.ofNat SeLe4n.Kernel.harnessLowerWitnessIndex
            | none => false))
         "the installed state keeps the binding and is label-coherent"
 
@@ -1363,9 +1363,9 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
   let pairs : List (String × SeLe4n.Platform.Boot.PlatformConfig) :=
     [ ("thread_bound", cfgOf { witnessTcb upper with scBindingScCode := 3 } sc ntfn),
       ("thread_lent", cfgOf
-          { witnessTcb upper with scBindingScCode := 3, scBindingOwnerCode := (UInt64.ofNat lower) } sc ntfn),
+          { witnessTcb upper with scBindingScCode := 3, scBindingOwnerCode := (UInt32.ofNat lower) } sc ntfn),
       ("context_bound", cfgOf (witnessTcb upper)
-          { sc with boundThreadCode := (UInt64.ofNat upper) }
+          { sc with boundThreadCode := (UInt32.ofNat upper) }
           ntfn),
       ("notification_bound", cfgOf (witnessTcb upper) sc { ntfn with schedContextCode := 3 }) ]
   for (name, cfg) in pairs do
@@ -1986,7 +1986,7 @@ private def schedContextUnbind_seL4_semantics : IO Unit := do
       (caller.toObjId, .tcb ((mkTcb 1).withCSpaceRoot cnId)),
       (other.toObjId, .tcb (mkTcb 2)),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := (UInt64.ofNat thread), notificationCode := (UInt64.ofNat ntfnCode) }),
+        boundThreadCode := (UInt32.ofNat thread), notificationCode := (UInt32.ofNat ntfnCode) }),
       (nA, .notification ntfnLinked),
       (cnId, .cnode (CNode.ofList 4 [(SeLe4n.Slot.ofNat 0, (Capability.of (.object scObj) w))]))
     ]
@@ -2029,7 +2029,7 @@ private def finalise_clears_notification_link : IO Unit := do
   let nB : SeLe4n.ObjId := ⟨81⟩
   let ntfn (code : Nat) : Notification :=
     { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-      schedContextCode := (UInt64.ofNat code) }
+      schedContextCode := (UInt32.ofNat code) }
   let st : SystemState := mkState [
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
         notificationCode := nA.word }),
@@ -2079,9 +2079,9 @@ private def notificationDonation_seL4_semantics : IO Unit := do
       SystemState :=
     mkState [
       (waiter.toObjId,
-        .tcb { mkTcb 2 with boundNotificationCode := nA.word, scBindingScCode := (UInt64.ofNat tcbSc) }),
+        .tcb { mkTcb 2 with boundNotificationCode := nA.word, scBindingScCode := (UInt32.ofNat tcbSc) }),
       (scObj, .schedContext { SeLe4n.Kernel.SchedContext.empty scId with
-        boundThreadCode := (UInt64.ofNat scThread), notificationCode := nA.word }),
+        boundThreadCode := (UInt32.ofNat scThread), notificationCode := nA.word }),
       (otherSc, .schedContext (SeLe4n.Kernel.SchedContext.empty
         (SeLe4n.SchedContextId.ofObjId otherSc))),
       (nA, .notification ntfn)] current

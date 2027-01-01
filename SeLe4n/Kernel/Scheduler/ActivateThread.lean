@@ -192,7 +192,7 @@ theorem activateThreadAt_of_noLinks (st : SystemState) (coreId : UInt64)
 context, the activation is `completeYieldTo` of it with the bank mirroring the
 two registers. -/
 theorem activateThreadOnCore_of_linked (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (t : TCB) (k : UInt64) (hC : st.scheduler.currentOnCore c = some tid)
+    (t : TCB) (k : UInt32) (hC : st.scheduler.currentOnCore c = some tid)
     (hT : st.getTcb? tid = some t) (hY : t.yieldToCode = k) (hk : k ≠ 0) :
     activateThreadOnCore st c = completeCurrentYield st c tid ⟨k⟩ := by
   unfold activateThreadOnCore
@@ -416,7 +416,7 @@ yielder, and the core's register bank, the thread's live context, holds the same
 two registers — seL4-MCS's `schedContext_completeYieldTo(ksCurThread)` at
 `activateThread`. -/
 theorem activateThreadOnCore_completes (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
-    (t : TCB) (k : UInt64) (sc : SchedContext) (hInv : st.objects.invExt)
+    (t : TCB) (k : UInt32) (sc : SchedContext) (hInv : st.objects.invExt)
     (hC : st.scheduler.currentOnCore c = some tid) (hT : st.getTcb? tid = some t)
     (hY : t.yieldToCode = k) (hk : k ≠ 0) (hS : st.getSchedContext? ⟨k⟩ = some sc) :
     (activateThreadOnCore st c).getTcb? tid =

@@ -31,13 +31,13 @@ namespace SeLe4n.Model
 pending message and its stashed receive reply. -/
 @[inline] def TCB.withMessageSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
     (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (t : TCB) : TCB :=
+    (π : UInt32 → UInt32) (t : TCB) : TCB :=
   { t with registerContext := ρ t.registerContext, pendingMessage := μ t.pendingMessage,
            pendingReceiveReplyCode := π t.pendingReceiveReplyCode }
 
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-  (π : UInt64 → UInt64) (t : TCB)
+  (π : UInt32 → UInt32) (t : TCB)
 @[simp] theorem TCB.withMessageSlots_priority : (TCB.withMessageSlots ρ μ π t).priority = t.priority := rfl
 @[simp] theorem TCB.withMessageSlots_domain : (TCB.withMessageSlots ρ μ π t).domain = t.domain := rfl
 @[simp] theorem TCB.withMessageSlots_runCoreCode :
@@ -55,13 +55,13 @@ end
 pending message, its stashed receive reply and its fault kind.  Proof-only:
 no transition runs it, so it is compiled nowhere. -/
 noncomputable def TCB.withAnswerSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat) (t : TCB) : TCB :=
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) (κ : Nat → Nat) (t : TCB) : TCB :=
   { t with registerContext := ρ t.registerContext, pendingMessage := μ t.pendingMessage,
            pendingReceiveReplyCode := π t.pendingReceiveReplyCode, faultKind := κ t.faultKind }
 
 section
 variable (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-  (π : UInt64 → UInt64) (κ : Nat → Nat) (t : TCB)
+  (π : UInt32 → UInt32) (κ : Nat → Nat) (t : TCB)
 @[simp] theorem TCB.withAnswerSlots_priority : (TCB.withAnswerSlots ρ μ π κ t).priority = t.priority := rfl
 @[simp] theorem TCB.withAnswerSlots_domain : (TCB.withAnswerSlots ρ μ π κ t).domain = t.domain := rfl
 @[simp] theorem TCB.withAnswerSlots_runCoreCode :
@@ -80,7 +80,7 @@ end
 /-- The delivery's message-slot write is the answer-slot write that keeps the
 fault kind, which is how every message-slot commutation below is stated. -/
 theorem TCB.withMessageSlots_eq_answerSlots (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) :
     TCB.withMessageSlots ρ μ π = TCB.withAnswerSlots ρ μ π id := rfl
 
 /-- The delivered frame is an answer-slot write: the registers staged and the
@@ -129,7 +129,7 @@ end ObjectsKept
 section AnswerSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) (κ : Nat → Nat)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) (κ : Nat → Nat)
 
 /-- The thread's read through the delivery: itself, or its message slots
 rewritten. -/
@@ -264,7 +264,7 @@ theorem enqueueRunnableOnCore_answer (st : SystemState) (c : CoreId) (t : SeLe4n
     | none => rfl
     | some tcb => exact hBody tcb.priority
 
-theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+theorem runUnlinkLinks_answer (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt32) :
     (st.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)).runUnlinkLinks t pv nx =
       (st.runUnlinkLinks t pv nx).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold SystemState.runUnlinkLinks
@@ -384,7 +384,7 @@ theorem detachNtfnHead_answer (Z : SystemState) (tid : SeLe4n.ThreadId) :
   rw [WaitRing.removeLinks_mapValueAt (withAnswerSlots_ringBlind ρ μ π κ)]
 
 /-- A thread joining a ring commutes with the answer. -/
-theorem linkNtfnWaiter_answer (Z : SystemState) (tid : SeLe4n.ThreadId) (h : UInt64) :
+theorem linkNtfnWaiter_answer (Z : SystemState) (tid : SeLe4n.ThreadId) (h : UInt32) :
     linkNtfnWaiter (Z.mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ)) tid h =
       (linkNtfnWaiter Z tid h).mapTcbInPlace r (TCB.withAnswerSlots ρ μ π κ) := by
   unfold linkNtfnWaiter SystemState.mapTcbInPlace
@@ -402,7 +402,7 @@ commutation above at a kept fault kind (`TCB.withMessageSlots_eq_answerSlots`). 
 section MessageSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
 
 /-- The thread's read through the delivery: itself, or its message slots
 rewritten. -/
@@ -488,7 +488,7 @@ theorem enqueueRunnableOnCore_msg (st : SystemState) (c : CoreId) (t : SeLe4n.Th
   rw [TCB.withMessageSlots_eq_answerSlots] at *
   apply enqueueRunnableOnCore_answer <;> assumption
 
-theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt64) :
+theorem runUnlinkLinks_msg (st : SystemState) (t : SeLe4n.ThreadId) (pv nx : UInt32) :
     (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)).runUnlinkLinks t pv nx =
       (st.runUnlinkLinks t pv nx).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots] at *
@@ -543,7 +543,7 @@ theorem updateTcb_msg (st : SystemState) (x : SeLe4n.ThreadId) (f : TCB → TCB)
   apply updateTcb_answer <;> assumption
 
 /-- A thread joining a ring commutes with the delivery. -/
-theorem linkNtfnWaiter_msg (st : SystemState) (tid : SeLe4n.ThreadId) (h : UInt64) :
+theorem linkNtfnWaiter_msg (st : SystemState) (tid : SeLe4n.ThreadId) (h : UInt32) :
     linkNtfnWaiter (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) tid h =
       (linkNtfnWaiter st tid h).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   rw [TCB.withMessageSlots_eq_answerSlots]

@@ -82,7 +82,7 @@ theorem _root_.SeLe4n.Model.TCB.ringHeld_of_queued {t : TCB}
 theorem _root_.SeLe4n.Model.TCB.ringHeld_codes_of_zero {t : TCB} (hP : t.waitPrevWord = 0)
     (hN : t.waitNextWord = 0) : t.ringHeld.waitPrevCode = 0 ∧ t.ringHeld.waitNextCode = 0 := by
   unfold TCB.ringHeld TCB.waitPrevCode TCB.waitNextCode
-  simp only [hP, hN, ite_self]; exact ⟨rfl, rfl⟩
+  simp [hP, hN]
 
 /-- A ring holds `t`'s shared pair: `t` waits on a ring and is on no run queue. -/
 abbrev _root_.SeLe4n.Model.TCB.Holds (t : TCB) : Prop :=
@@ -93,11 +93,11 @@ theorem _root_.SeLe4n.Model.TCB.ringHeld_of_holds {t : TCB} (h : t.Holds) : t.ri
 
 theorem _root_.SeLe4n.Model.TCB.ringHeld_waitNextCode_of_not {t : TCB} (h : ¬ t.Holds) :
     t.ringHeld.waitNextCode = 0 := by
-  unfold TCB.ringHeld TCB.waitNextCode; dsimp only; rw [ite_eq_right h]; rfl
+  unfold TCB.ringHeld TCB.waitNextCode; dsimp only; rw [ite_eq_right h]
 
 theorem _root_.SeLe4n.Model.TCB.ringHeld_waitPrevCode_of_not {t : TCB} (h : ¬ t.Holds) :
     t.ringHeld.waitPrevCode = 0 := by
-  unfold TCB.ringHeld TCB.waitPrevCode; dsimp only; rw [ite_eq_right h]; rfl
+  unfold TCB.ringHeld TCB.waitPrevCode; dsimp only; rw [ite_eq_right h]
 
 theorem _root_.SeLe4n.Model.TCB.ringHeld_waitPrevCode_eq {x y : TCB}
     (hI : y.ipcState = x.ipcState) (hC : y.runCoreCode = x.runCoreCode)

@@ -1493,7 +1493,7 @@ private def runConfigureAndResumeChecks : IO Unit := do
   let stPlain := faultSuspendOnCore stRunning weak c3
   assertBool "control: a plain suspend records no fault"
     ((pendingFaultOf stPlain weak).isNone)
-  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 { orphanTcbCap with targetWord := weak.word } stPlain with
+  match SeLe4n.Testing.invokeWithCapAsCurrent harnessLabelingContext resumeTcbDecoded handler c1 { orphanTcbCap with targetWord := weak.word64, targetWord_fits := fun _ => CapTarget.toUInt64_lt _ } stPlain with
   | .ok (_, stW) =>
       assertBool "control: resuming an unfaulted thread does not touch its saved pc"
         (savedPcOf stW weak == some 0)

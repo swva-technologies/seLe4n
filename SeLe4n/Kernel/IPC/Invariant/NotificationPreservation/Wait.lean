@@ -478,7 +478,7 @@ theorem notificationWait_preserves_waitRingsConsistent
     (r : Option SeLe4n.Badge)
     (hConsist : waitRingsConsistent st)
     (hIpcInv : ipcInvariant st)
-    (hObjInv : st.objects.invExt) (hBook : st.bookkeepingAgrees)
+    (hObjInv : st.objects.invExt)
     (hWaiterNB : ∀ tcb, st.objects[waiter.toObjId]? = some (.tcb tcb) →
       tcb.ipcState.ringWait? = none)
     (hRQ : st.runQueueRefinedOnCore SeLe4n.Kernel.Concurrency.bootCoreId)
@@ -511,7 +511,7 @@ theorem notificationWait_preserves_waitRingsConsistent
       lookupTcb_some_link_ne hLk (by cases waiter; cases e; rfl)
     have hPk := notificationWaitPark_block_objectsRunStep hObjInv hRQ hP
     refine waitRingsConsistent_of_ringInsert hConsist hN trivial hW0 hw0
-      (hBook.word_lt_two_pow_32 hW0) hWNB hPN trivial rfl
+      hWNB hPN trivial rfl
       (fun _ _ hk hw => hConsist.fits_notification hN hk hw _)
       ⟨tw, hTw, ?_, ?_, ?_, ?_⟩ hPO (fun x _ _ tx ty hx hy => hPk.1 x tx ty hx hy)
       (by subst hL; rfl)

@@ -2066,11 +2066,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1 : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    waitPrevWord := tid2.word.toUInt32, waitNextWord := tid2.word.toUInt32, runLeadPrevWord := tid1.word.toUInt32, runLeadNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
+    waitPrevWord := tid2.word, waitNextWord := tid2.word, runLeadPrevWord := tid1.word, runLeadNextWord := tid1.word } (.blockedOnSend epId))
   let tcb2 : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    waitPrevWord := tid1.word.toUInt32, waitNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
+    waitPrevWord := tid1.word, waitNextWord := tid1.word } (.blockedOnSend epId))
   let ep : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let stQ := st1.withObjectStored epId (.endpoint ep)
       |>.withObjectStored tid1.toObjId (.tcb tcb1)
@@ -2140,7 +2140,7 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
     tid := hTid, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
     scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.donated scH vTid), scBindingOwnerCode := SeLe4n.Kernel.SchedContextBinding.ownerCode (.donated scH vTid),
-    waitPrevWord := hTid.word.toUInt32, waitNextWord := hTid.word.toUInt32, runLeadPrevWord := hTid.word.toUInt32, runLeadNextWord := hTid.word.toUInt32 } (.blockedOnCall epH))
+    waitPrevWord := hTid.word, waitNextWord := hTid.word, runLeadPrevWord := hTid.word, runLeadNextWord := hTid.word } (.blockedOnCall epH))
   -- The frame the victim's `Call` pushed: it heads `scH`, and `scH` names it back
   -- (`replyFrameHeadContext?` validates both directions).  `prev := none` makes it
   -- the bottom of the stack, so the pop's outer-caller resolution answers `none`
@@ -2270,15 +2270,15 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1_3q : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    waitPrevWord := tid3.word.toUInt32, waitNextWord := tid2.word.toUInt32, runLeadPrevWord := tid1.word.toUInt32, runLeadNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
+    waitPrevWord := tid3.word, waitNextWord := tid2.word, runLeadPrevWord := tid1.word, runLeadNextWord := tid1.word } (.blockedOnSend epId))
   let tcb2_3q : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    waitPrevWord := tid1.word.toUInt32, waitNextWord := tid3.word.toUInt32 } (.blockedOnSend epId))
+    waitPrevWord := tid1.word, waitNextWord := tid3.word } (.blockedOnSend epId))
   let tcb3_3q : TCB := (TCB.setIpcState {
     tid := tid3, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 12288),
-    waitPrevWord := tid2.word.toUInt32, waitNextWord := tid1.word.toUInt32 } (.blockedOnSend epId))
+    waitPrevWord := tid2.word, waitNextWord := tid1.word } (.blockedOnSend epId))
   let ep3q : Endpoint := ({ waitHeadCode := tid1.word } : Endpoint)
   let stQ3 := st1.withObjectStored epId (.endpoint ep3q)
       |>.withObjectStored tid1.toObjId (.tcb tcb1_3q)
@@ -2309,11 +2309,11 @@ private def runTimeoutEndpointTrace (_counter : IO.Ref Nat) (st1 : SystemState) 
   let tcb1Recv : TCB := (TCB.setIpcState {
     tid := tid1, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 4096),
-    waitPrevWord := tid2.word.toUInt32, waitNextWord := tid2.word.toUInt32, runLeadPrevWord := tid1.word.toUInt32, runLeadNextWord := tid1.word.toUInt32 } (.blockedOnReceive epId))
+    waitPrevWord := tid2.word, waitNextWord := tid2.word, runLeadPrevWord := tid1.word, runLeadNextWord := tid1.word } (.blockedOnReceive epId))
   let tcb2Recv : TCB := (TCB.setIpcState {
     tid := tid2, priority := ⟨50⟩, domain := ⟨0⟩,
     spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf ⟨10⟩ ⟨20⟩), ipcBuffer := (SeLe4n.VAddr.ofNat 8192),
-    waitPrevWord := tid1.word.toUInt32, waitNextWord := tid1.word.toUInt32 } (.blockedOnReceive epId))
+    waitPrevWord := tid1.word, waitNextWord := tid1.word } (.blockedOnReceive epId))
   let stRecvQ := st1.withObjectStored epId (.endpoint epRecv)
       |>.withObjectStored tid1.toObjId (.tcb tcb1Recv)
       |>.withObjectStored tid2.toObjId (.tcb tcb2Recv)

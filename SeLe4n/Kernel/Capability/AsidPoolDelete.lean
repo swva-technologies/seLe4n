@@ -361,9 +361,11 @@ theorem asidPoolEntryWordAt_ne_zero_of_resolve {st : SystemState} {id : SeLe4n.O
     by_cases hz : asidEntryWord id = 0
     · rw [ite_eq_left hz]
     · rw [ite_eq_right hz]
+      rw [show SeLe4n.ObjId.ofWord64? (asidEntryWord id) = some id from
+        SeLe4n.ObjId.ofWord64?_word64 id]
       dsimp only
-      rw [show (⟨asidEntryWord id⟩ : SeLe4n.ObjId) = id from rfl, hP]
-      dsimp only
+      rw [hP]
+      try dsimp only
       rw [ite_eq_left rfl]
       unfold asidPoolEntryWordAt at h0
       rw [hP] at h0

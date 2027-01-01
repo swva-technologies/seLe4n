@@ -25,7 +25,7 @@ open SeLe4n.Model SeLe4n.Kernel.Concurrency
 section MessageSlots
 
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
 
 theorem hasSufficientBudget_msg (st : SystemState) (t : TCB) :
     hasSufficientBudget (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) t =
@@ -80,7 +80,7 @@ end MessageSlots
 /-- **The donation commutes with a delivery** to a thread other than the donor. -/
 theorem donateSchedContextInPlace_msg (r : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (st : SystemState) (client server : SeLe4n.ThreadId)
+    (π : UInt32 → UInt32) (st : SystemState) (client server : SeLe4n.ThreadId)
     (scId : SeLe4n.SchedContextId) (hC : r ≠ client) :
     donateSchedContextInPlace (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) client server scId =
       (donateSchedContextInPlace st client server scId).mapTcbInPlace r
@@ -169,7 +169,7 @@ theorem releasePredOn_mapTcbInPlace (st : SystemState) :
   funext c s; unfold SystemState.releasePredOn SystemState.releasePrevOn
   rw [SystemState.getSchedContext?_mapTcbInPlace, SystemState.mapTcbInPlace_scheduler]
 
-theorem releaseSetPrev_mapTcbInPlace (st : SystemState) (n p : UInt64) :
+theorem releaseSetPrev_mapTcbInPlace (st : SystemState) (n p : UInt32) :
     (st.mapTcbInPlace r g).releaseSetPrev n p = (st.releaseSetPrev n p).mapTcbInPlace r g := by
   unfold SystemState.releaseSetPrev
   split

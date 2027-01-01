@@ -901,7 +901,7 @@ theorem receiveReturnSchedContext_objectIndexSetComplete (blocks : Bool) (st : S
 
 /-- The holder a receive's busy reply cancels is one the receiver flows to. -/
 theorem recvBusyReplyHolderCode_flows {tid : SeLe4n.ThreadId} {gate : SyscallGate}
-    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt64}
+    {decoded : SyscallDecodeResult} {st : SystemState} {k : UInt32}
     (h : recvBusyReplyHolderCode ctx tid gate decoded st = k) (hk : k ≠ 0) :
     securityFlowsTo (ctx.threadLabelOf tid) (ctx.threadLabelOf ⟨k⟩) = true := by
   unfold recvBusyReplyHolderCode at h
@@ -1055,7 +1055,7 @@ label**: the waiter the newcomer joins before is the first or one the walk
 reached over run leader links (`WaitRing.label_insertPoint`), and its
 predecessor and previous run leader are named by its own links
 (`WaitRing.LinksLabelled`). -/
-theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt64} {waiter t : SeLe4n.ThreadId}
+theorem ringJoinNeighbours_label {o : ObjectStore} {h : UInt32} {waiter t : SeLe4n.ThreadId}
     {c : SecurityLabel} (hL : WaitRing.LinksLabelled (threadWordLabel ctx) o)
     (hJ : WaitRing.JoinHeld o h waiter.word) (hH : h ≠ 0 → threadWordLabel ctx h = c)
     (ht : (ringJoinNeighbours o h waiter).Names t) : ctx.threadLabelOf t = c := by
@@ -1186,7 +1186,7 @@ theorem ringNeighbours_label {st : SystemState} {tid t : SeLe4n.ThreadId} {tcb :
     (hN : notificationLabelsAgree ctx st) (hT : st.objects[tid.toObjId]? = some (.tcb tcb))
     (hHd : tcb.ringHeld = tcb)
     (ht : tcb.ringNeighbours.Names t) : ctx.threadLabelOf t = ctx.threadLabelOf tid := by
-  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2.1
+  obtain ⟨hn, hp, hgn, hgp⟩ := (hN _ _ hT).2
   rw [hHd] at hn hp
   have key : ∀ v, WaitRing.LinkIn (threadWordLabel ctx) tid.toObjId.word v →
       SeLe4n.ThreadId.ofLinkCode v = some t → ctx.threadLabelOf t = ctx.threadLabelOf tid :=

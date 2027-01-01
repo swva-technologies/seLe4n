@@ -186,7 +186,7 @@ theorem storeLeavesIndexAndTypes_of_frame {s s' : SystemState}
 /-- **The stasher test of one key**: the thread there is blocked receiving with
 reply code `n` as its stash — what `SystemState.replyStashedAt` asks of the
 thread a Reply records. -/
-@[inline] def stasherTestAt (s : SystemState) (x : SeLe4n.ThreadId) (n : UInt64) : Bool :=
+@[inline] def stasherTestAt (s : SystemState) (x : SeLe4n.ThreadId) (n : UInt32) : Bool :=
   match s.getTcb? x with
   | some t => t.ipcStateCode == 1 && SeLe4n.ReplyId.linkIs t.pendingReceiveReplyCode ⟨n⟩
   | none => false
@@ -199,7 +199,7 @@ theorem replyStashedAt_eq_stasherTestAt (s : SystemState) (rid : SeLe4n.ReplyId)
 reads a thread's state and stash codes, which no run-queue link holds. -/
 theorem stasherTestAt_of_view {s s' : SystemState} {x : SeLe4n.ThreadId}
     (h : (s'.objects[x.toObjId]?).map KernelObject.withoutRunLinks =
-      (s.objects[x.toObjId]?).map KernelObject.withoutRunLinks) (n : UInt64) :
+      (s.objects[x.toObjId]?).map KernelObject.withoutRunLinks) (n : UInt32) :
     stasherTestAt s' x n = stasherTestAt s x n := by
   unfold stasherTestAt SystemState.getTcb?
   cases e : s.objects[x.toObjId]? with
@@ -373,9 +373,9 @@ section ReplyRecvDelivered
 
 /-- The stasher record commutes with a message-slot write: it rewrites one
 Reply, which holds no message slot. -/
-theorem storeReplyStasher_msg (st : SystemState) (r recv : SeLe4n.ThreadId) (rc : UInt64)
+theorem storeReplyStasher_msg (st : SystemState) (r recv : SeLe4n.ThreadId) (rc : UInt32)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) :
+    (π : UInt32 → UInt32) :
     storeReplyStasher (st.mapTcbInPlace r (TCB.withMessageSlots ρ μ π)) rc recv =
       (storeReplyStasher st rc recv).mapTcbInPlace r (TCB.withMessageSlots ρ μ π) := by
   unfold storeReplyStasher
@@ -384,7 +384,7 @@ theorem storeReplyStasher_msg (st : SystemState) (r recv : SeLe4n.ThreadId) (rc 
   · exact modifyObject_msg _ _ _ _ _ _ (fun o => by cases o <;> rfl)
 
 theorem storeReceiveBlock_msg (st : SystemState) (epId : SeLe4n.ObjId)
-    (tid r : SeLe4n.ThreadId) (tc rc : UInt64) (msg : IpcMessage)
+    (tid r : SeLe4n.ThreadId) (tc rc : UInt32) (msg : IpcMessage)
     (hNe : tid ≠ r) :
     storeReceiveBlock (st.mapTcbInPlace r (holdMessage msg)) epId tid tc rc =
       (storeReceiveBlock st epId tid tc rc).mapTcbInPlace r (holdMessage msg) := by

@@ -31,7 +31,7 @@ section DonationPop
 /-- The code of the caller one frame below the head `r` (`0` at the bottom of
 the stack): the thread a pop hands the context to as a loan, read as a code so
 the read builds nothing. -/
-@[inline] def popOuterCode (st : SystemState) (r : Reply) : UInt64 :=
+@[inline] def popOuterCode (st : SystemState) (r : Reply) : UInt32 :=
   match r.prev with
   | none => 0
   | some b =>
@@ -345,7 +345,7 @@ theorem TCB.schedContextBinding_beq_unbound (t : TCB) :
 /-- The id of the context a reply heads, `0` where it heads none. Context 0
 also reads `0`, so callers test the word with `SchedContextId.linkIs`, which
 never admits it. -/
-@[inline] def replyHeadContextCode (st : SystemState) (rid : SeLe4n.ReplyId) : UInt64 :=
+@[inline] def replyHeadContextCode (st : SystemState) (rid : SeLe4n.ReplyId) : UInt32 :=
   match st.getReply? rid with
   | some rp =>
     match rp.next with
@@ -356,7 +356,7 @@ never admits it. -/
 /-- **The thread bound to the context the reply `rid` heads**, as its code
 (`0` for none): seL4's `sc->scTcb` of the head reply's context, read before the
 first write. -/
-@[inline] def replyHeadHolderCode (st : SystemState) (rid : SeLe4n.ReplyId) : UInt64 :=
+@[inline] def replyHeadHolderCode (st : SystemState) (rid : SeLe4n.ReplyId) : UInt32 :=
   match st.getSchedContext? ⟨replyHeadContextCode st rid⟩ with
   | some sc => sc.boundThreadCode
   | none => 0
@@ -367,7 +367,7 @@ caller's, its reply object's and the server's slots local, the reply object
 heading the stack of a context the server is bound to, and the frame below (if
 any) another local reply linked up to it whose caller passes the pop's checks.
 Every read is a code, so the test builds nothing. -/
-@[inline] def replyPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : UInt64)
+@[inline] def replyPopsInPlace (st : SystemState) (c : SeLe4n.ThreadId) (cBinding : UInt32)
     (server : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) : Bool :=
   !c.isReserved && c.word != server.word && cBinding == 0 &&
   storeLeavesIndexAndTypes st c.toObjId .tcb &&
@@ -625,7 +625,7 @@ home of the thread it is now bound to (`settleReturnedContext`, the tail of
 scheduler (`schedContext_donate`'s `tcbSchedDequeue` of the thread it leaves).
 `fromCore` is the server's home, read before the first write. -/
 @[noinline] def cancelHeadReplyCallerInPlace (st : SystemState) (c server : SeLe4n.ThreadId)
-    (scId : SeLe4n.SchedContextId) (code : UInt64) (fromCore : CoreId) : SystemState :=
+    (scId : SeLe4n.SchedContextId) (code : UInt32) (fromCore : CoreId) : SystemState :=
   let torn := Lifecycle.Suspend.cancelReplyArmInPlace
     (returnDonatedSchedContextInPlace st server c scId) c code
   let post := SchedContextOps.settleReturnedContext torn

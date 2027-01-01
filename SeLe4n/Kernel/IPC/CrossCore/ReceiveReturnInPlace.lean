@@ -44,7 +44,7 @@ theorem releaseRemoveAnywhere_mapTcbInPlace (st : SystemState) (g : TCB → TCB)
 
 end ReleaseRemoveMoves
 
-theorem releaseSetPrev_keepsFinds (st : SystemState) (n p : UInt64) :
+theorem releaseSetPrev_keepsFinds (st : SystemState) (n p : UInt32) :
     (st.releaseSetPrev n p).objectsKeepFinds st := by
   unfold SystemState.releaseSetPrev
   split
@@ -270,7 +270,7 @@ end ReturnAgree
 
 section ReturnMessageSlots
 variable (r : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-  (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64)
+  (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32)
 
 /-- seL4's three writes commute with a message written into another thread. -/
 theorem schedContextReturnLinks_msg (st : SystemState) (vS : SeLe4n.ValidObjId)

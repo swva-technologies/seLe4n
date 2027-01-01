@@ -604,20 +604,20 @@ theorem mapSchedContextInPlace (st : SystemState) (s : SeLe4n.SchedContextId)
 theorem leaveRelease_core (sc : SchedContext) : sc.leaveRelease.releaseCore? = none := by
   simp [SchedContext.leaveRelease, SchedContext.releaseCore?]
 
-theorem withReleaseNext_core (sc : SchedContext) (n : UInt64) :
+theorem withReleaseNext_core (sc : SchedContext) (n : UInt32) :
     (sc.withReleaseNext n).releaseCore? = sc.releaseCore? := rfl
 
-theorem withReleasePrev_core (sc : SchedContext) (p : UInt64) :
+theorem withReleasePrev_core (sc : SchedContext) (p : UInt32) :
     (sc.withReleasePrev p).releaseCore? = sc.releaseCore? := rfl
 
-theorem releaseSetPrev (st : SystemState) (n p : UInt64) (d : Concurrency.CoreId) :
+theorem releaseSetPrev (st : SystemState) (n p : UInt32) (d : Concurrency.CoreId) :
     releaseCoresMoveOnlyTo (st.releaseSetPrev n p) st d := by
   unfold SystemState.releaseSetPrev
   split
   · exact refl st d
   · exact mapSchedContextInPlace _ _ _ d (fun sc => .inl (withReleasePrev_core sc _))
 
-theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n p : UInt64) (t : UInt64) :
+theorem joinRelease_core (sc : SchedContext) (c : Concurrency.CoreId) (n p : UInt32) (t : UInt64) :
     (sc.joinRelease c n p t).releaseCore? = some c :=
   (SchedContext.releaseCore?_eq_some_iff _ c).mpr rfl
 

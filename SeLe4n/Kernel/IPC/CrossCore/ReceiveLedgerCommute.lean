@@ -110,7 +110,7 @@ theorem linkCallerReply_ledger (st : SystemState) (c : SeLe4n.ThreadId) (rid : S
     cases S1.getTcb? c with
     | none => rfl
     | some t => dsimp only; split <;> rfl
-theorem recordReplyStasher_ledger (st : SystemState) (code : UInt64) (t : SeLe4n.ThreadId) :
+theorem recordReplyStasher_ledger (st : SystemState) (code : UInt32) (t : SeLe4n.ThreadId) :
     (recordPhysicalWrites st ws).recordReplyStasher code t =
       recordPhysicalWrites (st.recordReplyStasher code t) ws := by
   unfold SystemState.recordReplyStasher

@@ -1199,18 +1199,18 @@ private theorem labelledUntyped_inPartition (U : List (Nat × Nat)) (hU : U.leng
     refine ⟨⟨?_, ?_⟩, Or.inl ⟨_, labelledExtentsOf_getElem_lower U i hi hin, Nat.le_refl _,
       Nat.le_refl _⟩⟩
     · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
-        UInt64.toNat_ofNat', rpi5LowerWitnessIndex]; omega
+        UInt32.toNat_ofNat', rpi5LowerWitnessIndex]; omega
     · simp only [rpi5RootTaskUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
-        UInt64.toNat_ofNat', rpi5LowerWitnessIndex,
+        UInt32.toNat_ofNat', rpi5LowerWitnessIndex,
         confinedObjIdRangeSize]; omega
   · rw [rpi5LabelledUntypedId_of_not_lt hin]
     right
     refine ⟨⟨?_, ?_⟩, _, labelledExtentsOf_getElem_upper U i hi hin, Nat.le_refl _,
       Nat.le_refl _⟩
     · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
-        UInt64.toNat_ofNat', rpi5UpperDomainBase]; omega
+        UInt32.toNat_ofNat', rpi5UpperDomainBase]; omega
     · simp only [rpi5UpperUntypedId, SeLe4n.ObjId.toNat, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val,
-        UInt64.toNat_ofNat', rpi5UpperDomainBase,
+        UInt32.toNat_ofNat', rpi5UpperDomainBase,
         confinedObjIdRangeSize]; omega
 
 /-- **The console's device untyped is labelled**: its id is the boot domain's
@@ -1574,7 +1574,7 @@ theorem rpi5DeploymentBootStateAt_witnessesInstalled (v : BCM2712Config)
 /-- Every configured object is notification-inert: the deployment queues no
     thread on its notification and binds none to it. -/
 private theorem rpi5InitialObjectsFor_notificationInert (v : BCM2712Config) :
-    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.id e.obj = true := by
+    ∀ e ∈ rpi5InitialObjectsFor v, notificationInertObject e.obj = true := by
   intro e he
   unfold rpi5InitialObjectsFor withBootAsidPools at he
   rcases List.mem_append.mp he with he | he

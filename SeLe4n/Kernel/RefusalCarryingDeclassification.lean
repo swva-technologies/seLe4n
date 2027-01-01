@@ -1105,9 +1105,9 @@ theorem auditFieldChunkCount?_eq_code (v : Nat) :
   match f with
   | .srcDomain => e.srcDomain.word
   | .dstDomain => e.dstDomain.word
-  | .targetObject => e.targetObject.word
+  | .targetObject => e.targetObject.word64
   | .timestamp => e.stamp
-  | .actorSubject => e.actor.subject.word
+  | .actorSubject => e.actor.subject.word64
   | .actorDomain => e.actor.domain.word
 
 theorem auditExportedFieldValue_eq_word (index : Nat) (e : DeclassificationEvent)
@@ -2702,7 +2702,7 @@ theorem refusalSlotWordCode_toNat (rl : RefusalLedger) (slot : UInt64)
 /-- A refusal field's word. -/
 @[inline] def refusalSlotFieldWord (s : RefusalSlot) (f : RefusalReadField) : UInt64 :=
   match f with
-  | .subject => s.subject.word
+  | .subject => s.subject.word64
   | .subjectDomain => s.subjectDomain.word
   | .requestedTarget => s.requestedTarget.word
 
@@ -2748,7 +2748,7 @@ theorem refusalTagsWordCode_toNat (s : RefusalSlot) :
 
 /-- A refusal's receiver chunk count, in words. -/
 @[inline] def refusalReceiverCountWordCode (s : RefusalSlot) : UInt64 :=
-  if s.receiverNamed then wordChunkCountCode s.receiver.word else 1
+  if s.receiverNamed then wordChunkCountCode s.receiver.word64 else 1
 
 theorem refusalReceiverCountWordCode_toNat (s : RefusalSlot) :
     (refusalReceiverCountWordCode s).toNat =
@@ -2760,12 +2760,12 @@ theorem refusalReceiverCountWordCode_toNat (s : RefusalSlot) :
     show _ = if auditChunkCountN s.receiver.word.toNat = 0 then 0 else _
     rw [ite_eq_right]
     · rfl
-    · rw [auditChunkCountN_word]; split <;> omega
+    · rw [← SeLe4n.ThreadId.word64_toNat, auditChunkCountN_word]; split <;> omega
   · rfl
 
 /-- A refusal's receiver chunk, in words. -/
 @[inline] def refusalReceiverChunkWordCode (s : RefusalSlot) (chunk : UInt64) : UInt64 :=
-  if s.receiverNamed then wordChunkCode s.receiver.word chunk else 0
+  if s.receiverNamed then wordChunkCode s.receiver.word64 chunk else 0
 
 theorem refusalReceiverChunkWordCode_toNat (s : RefusalSlot) (chunk : UInt64) :
     (refusalReceiverChunkWordCode s chunk).toNat =
@@ -3120,7 +3120,7 @@ theorem auditReadWordRefusal_eq (ctx : LabelingContext) (reader : SecurityDomain
   | 18, _ | 19, _ | 20, _ =>
     exact refusalSlotWordRefusal_eq _ _ _ _ fun s => ⟨hR _ s none, hR _ s _⟩
   | 26, _ =>
-    exact refusalSlotWordRefusal_eq _ _ _ _ fun s => ⟨rfl, auditChunkRefusal_word s.receiver.word⟩
+    exact refusalSlotWordRefusal_eq _ _ _ _ fun s => ⟨rfl, auditChunkRefusal_word s.receiver.word64⟩
   | 28, _ =>
     simp only [UInt64.lt_iff_toNat_lt]
   | 29, _ =>
@@ -3417,7 +3417,7 @@ alone, so no result record is built across the call. -/
 words at every id. -/
 theorem taintWordsAt_mapTcbInPlace_withMessageSlots (X : SystemState) (w : SeLe4n.ThreadId)
     (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile) (μ : Option IpcMessage → Option IpcMessage)
-    (π : UInt64 → UInt64) (k : SeLe4n.ObjId) :
+    (π : UInt32 → UInt32) (k : SeLe4n.ObjId) :
     (X.mapTcbInPlace w (TCB.withMessageSlots ρ μ π)).taintWordsAt k = X.taintWordsAt k := by
   rw [SystemState.taintWordsAt_eq, SystemState.taintWordsAt_eq, SystemState.objects_mapTcbInPlace]
   by_cases hw : (w.toObjId == k) = true
@@ -3432,7 +3432,7 @@ the record reads the trail and the caller's words, which the write leaves. -/
 theorem declassifySignalRecord_mapTcbInPlace (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId) (hop : Bool)
     (X : SystemState) (w : SeLe4n.ThreadId) (ρ : SeLe4n.RegisterFile → SeLe4n.RegisterFile)
-    (μ : Option IpcMessage → Option IpcMessage) (π : UInt64 → UInt64) :
+    (μ : Option IpcMessage → Option IpcMessage) (π : UInt32 → UInt32) :
     declassifySignalRecord c tid actorDomain notifDomain nid hop
         (X.mapTcbInPlace w (TCB.withMessageSlots ρ μ π)) =
       (declassifySignalRecord c tid actorDomain notifDomain nid hop X).mapTcbInPlace w
@@ -3458,7 +3458,7 @@ the record the caller's hop owes written over the trail
 (`declassifySignalWoken_eq_writes`). -/
 @[inline] def declassifySignalWokenWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge) (hop : Bool)
     (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
@@ -3467,7 +3467,7 @@ the record the caller's hop owes written over the trail
 /-- The specification's woken signal and its records is the written form. -/
 theorem declassifySignalWoken_eq_writes (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge)
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge)
     (hop : Bool) (st : SystemState) :
     maybeDonateSchedContext
         (declassifySignalRecord c tid actorDomain notifDomain nid hop
@@ -3481,7 +3481,7 @@ actor's record (`declassifySignalWokenWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalWokenPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (waiter : SeLe4n.ThreadId) (nextCode : UInt64) (badge : SeLe4n.Badge) (hop : Bool)
+    (waiter : SeLe4n.ThreadId) (nextCode : UInt32) (badge : SeLe4n.Badge) (hop : Bool)
     (epoch : UInt64) (len : UInt64) (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :
     SystemState :=
@@ -3499,7 +3499,7 @@ stash itself (`TCB.signalBoundWoken`).  The removal is given the words it reads
 record across the writes. -/
 @[inline] def declassifySignalBoundWrites (c : Concurrency.CoreId) (tid : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt64)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt32)
     (badge : SeLe4n.Badge) (hop : Bool) (st : SystemState) : SystemState :=
   maybeDonateSchedContextFast
     (declassifySignalRecord c tid actorDomain notifDomain nid hop
@@ -3511,7 +3511,7 @@ actor's record (`declassifySignalBoundWrites`), then the fused taint step over
 the caller's and the notification's words captured before the signal. -/
 @[noinline] def declassifySignalBoundPerform (c : Concurrency.CoreId) (tid actor : SeLe4n.ThreadId)
     (actorDomain notifDomain : SecurityDomain) (nid : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt64)
+    (t : SeLe4n.ThreadId) (epId : SeLe4n.ObjId) (h headCode : UInt32)
     (badge : SeLe4n.Badge) (hop : Bool) (epoch len : UInt64)
     (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
     (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool) (st : SystemState) :

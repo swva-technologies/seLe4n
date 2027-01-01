@@ -33,12 +33,12 @@ first release of its registers captures into a context the thread owns,
 page table's entries are rebuilt the same way. -/
 def KernelObject.unshareImpl : KernelObject → KernelObject
   | .tcb t => .tcb { t with
-      tid := ⟨opaqueWord t.tid.word⟩
+      tid := ⟨opaqueWord32 t.tid.word⟩
       spaceCaps := t.spaceCaps.unshare
       spaceLinks := ⟨t.spaceLinks.1.unshare, by rw [WordArray.unshare_eq]; exact t.spaceLinks.2⟩
       registerContext := { t.registerContext with x0 := opaqueWord t.registerContext.x0 }
       fpContext := { t.fpContext with v0Lo := opaqueWord t.fpContext.v0Lo } }
-  | .endpoint e => .endpoint { e with waitHeadCode := opaqueWord e.waitHeadCode }
+  | .endpoint e => .endpoint { e with waitHeadCode := opaqueWord32 e.waitHeadCode }
   | .notification n => .notification { n with state := opaqueId n.state }
   | .cnode c => .cnode { c with
       caps := c.caps.unshare
@@ -52,8 +52,8 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       asid := opaqueId v.asid
       topEntries := v.topEntries.unshare }
   | .untyped u => .untyped { u with regionBase := SeLe4n.PAddr.ofWord (opaqueWord u.regionBase.word) }
-  | .schedContext sc => .schedContext { sc with scId := ⟨opaqueWord sc.scId.word⟩ }
-  | .reply r => .reply { r with replyId := ⟨opaqueWord r.replyId.word⟩ }
+  | .schedContext sc => .schedContext { sc with scId := ⟨opaqueWord32 sc.scId.word⟩ }
+  | .reply r => .reply { r with replyId := ⟨opaqueWord32 r.replyId.word⟩ }
   | .frame f => .frame { f with base := SeLe4n.PAddr.ofWord (opaqueWord f.base.word) }
   | .pageTable p => .pageTable { p with
       base := SeLe4n.PAddr.ofWord (opaqueWord p.base.word)
@@ -76,11 +76,11 @@ def KernelObject.unshareImpl : KernelObject → KernelObject
       SeLe4n.PAddr.ofWord_word, TableEntries.unshare]
   case tcb t =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, CapArray.unshare_eq,
-      WordArray.unshare_eq, opaqueWord]
+      WordArray.unshare_eq, opaqueWord, opaqueWord32]
   case asidPool p =>
     simp only [KernelObject.unshare, KernelObject.unshareImpl, SeLe4n.WordVec.unshare_eq, opaqueId]
   all_goals
-    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, opaqueWord,
+    simp only [KernelObject.unshare, KernelObject.unshareImpl, opaqueId, opaqueWord, opaqueWord32,
       SeLe4n.PAddr.ofWord_word]
 
 /-- **An object built from constant fields, given its own cells where it is

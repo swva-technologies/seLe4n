@@ -349,7 +349,7 @@ theorem rpi5_deploymentLabeling_idle_lowTrusted (c : SeLe4n.Kernel.Concurrency.C
   simp only [SeLe4n.Kernel.separationBoundary, rpi5UpperDomainBase, SeLe4n.Kernel.idleThreadId,
     SeLe4n.Kernel.idleThreadIdBase, SeLe4n.ThreadId.toNat, SeLe4n.ThreadId.ofNat,
     SeLe4n.ThreadId.val_mk] at hc ⊢
-  rw [UInt64.toNat_ofNat_of_lt' (by simp only [UInt64.size]; omega)]
+  rw [UInt32.toNat_ofNat_of_lt' (by simp only [UInt32.size]; omega)]
   omega
 
 /-- **WS-SM SM0.E / SM0.G**: structural pinning of the

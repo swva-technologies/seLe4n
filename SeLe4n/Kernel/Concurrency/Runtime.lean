@@ -369,15 +369,15 @@ def switchToThreadHwRejected : UInt64 := 1
     exists; SM5.C wires this into the per-core dispatch loop after a verified
     switch. -/
 def switchToThreadHw (tid : SeLe4n.ThreadId) (c : CoreId) : BaseIO UInt64 :=
-  if tid.word < 0xFFFFFFFFFFFFFFFF then
-    Platform.FFI.ffiSwitchToThread tid.word (UInt64.ofNat c.val)
+  if tid.word64 < 0xFFFFFFFFFFFFFFFF then
+    Platform.FFI.ffiSwitchToThread tid.word64 (UInt64.ofNat c.val)
   else
     pure switchToThreadHwRejected
 
 /-- The word test is the bound on the id's number. -/
 theorem word_lt_switchToThreadHwTidBound (tid : SeLe4n.ThreadId) :
-    tid.word < 0xFFFFFFFFFFFFFFFF ↔ tid.toNat < switchToThreadHwTidBound :=
-  UInt64.lt_iff_toNat_lt
+    tid.word64 < 0xFFFFFFFFFFFFFFFF ↔ tid.toNat < switchToThreadHwTidBound := by
+  rw [UInt64.lt_iff_toNat_lt, SeLe4n.ThreadId.word64_toNat]; rfl
 
 /-- **WS-SM SM5.B.7** structural marker: on an FFI-encodable `tid`
 (`tid.toNat < switchToThreadHwTidBound`), `switchToThreadHw` is a direct FFI
@@ -391,7 +391,9 @@ theorem switchToThreadHw_returns_baseio_uint64_marker
       Platform.FFI.ffiSwitchToThread (UInt64.ofNat tid.toNat) (UInt64.ofNat c.val) := by
   unfold switchToThreadHw
   rw [ite_eq_left ((word_lt_switchToThreadHwTidBound tid).mpr h),
-    show UInt64.ofNat tid.toNat = tid.word from UInt64.ofNat_toNat]
+    show UInt64.ofNat tid.toNat = tid.word64 by
+      rw [show tid.toNat = tid.word64.toNat by rw [SeLe4n.ThreadId.word64_toNat]; rfl]
+      exact UInt64.ofNat_toNat]
 
 /-- **WS-SM SM5.B.7** (PR #805 review P2-2 fail-closed witness): a `ThreadId`
 that is not FFI-encodable (`tid.toNat ≥ switchToThreadHwTidBound` — too large
@@ -945,26 +947,26 @@ save epoch is sampled, so the executing core resumes nothing until that core
 has saved the thread (`Platform.FFI.ffiStallIfChanged`; the model of the wait
 is `RemoteSaveObligation`).  Recursion, so the runtime builds no list and no
 closure. -/
-def stallChangedOver (codes : SeLe4n.WordVec numCores) (execCore : CoreId) :
+def stallChangedOver (codes : SeLe4n.WordVec32 numCores) (execCore : CoreId) :
     List CoreId → BaseIO Unit
   | [] => pure ()
   | c :: cs => do
       if c ≠ execCore then
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c)
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64
       stallChangedOver codes execCore cs
 
 /-- **The remote-core stall**: every core but the executing one, in core
 order, checked against the committed state's current-thread codes `codes`.
 Run by each committing entry that can take a thread off another core, after
 its commit and its `.reschedule` SGIs and before it returns. -/
-def stallChangedCores (codes : SeLe4n.WordVec numCores) (execCore : CoreId) : BaseIO Unit :=
+def stallChangedCores (codes : SeLe4n.WordVec32 numCores) (execCore : CoreId) : BaseIO Unit :=
   stallChangedOver codes execCore allCores
 
-theorem stallChangedOver_eq (codes : SeLe4n.WordVec numCores) (execCore : CoreId)
+theorem stallChangedOver_eq (codes : SeLe4n.WordVec32 numCores) (execCore : CoreId)
     (cores : List CoreId) :
     stallChangedOver codes execCore cores =
       (cores.filter fun c => decide (c ≠ execCore)).forM fun c =>
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c) := by
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64 := by
   induction cores with
   | nil => rfl
   | cons c cs ih =>
@@ -976,10 +978,10 @@ theorem stallChangedOver_eq (codes : SeLe4n.WordVec numCores) (execCore : CoreId
 
 /-- **Every other core is checked**: the stall is one check per core but the
 executing one, each against the committed code for that core. -/
-theorem stallChangedCores_eq (codes : SeLe4n.WordVec numCores) (execCore : CoreId) :
+theorem stallChangedCores_eq (codes : SeLe4n.WordVec32 numCores) (execCore : CoreId) :
     stallChangedCores codes execCore =
       (allCores.filter fun c => decide (c ≠ execCore)).forM fun c =>
-        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c) :=
+        Platform.FFI.ffiStallIfChanged c.val.toUInt64 (codes.get c).toUInt64 :=
   stallChangedOver_eq codes execCore allCores
 
 /-- **The HAL's stall check of core `c`, as a specification** (WS-ZA ZA6.11;
@@ -988,14 +990,14 @@ executing core `e`, and the committed state runs on `c` a thread other than the
 one `c` last decided to run (`decided`, the HAL record `PER_CPU_CURRENT_THREAD`
 as thread link words: `0` none, the thread's id otherwise).  The stall pokes, waits on and samples
 the save epoch of exactly these cores. -/
-noncomputable def stallsOn (decided : SeLe4n.WordVec numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
+noncomputable def stallsOn (decided : SeLe4n.WordVec32 numCores) (e : CoreId) (post : SeLe4n.Model.SystemState)
     (c : CoreId) : Bool :=
   c != e && decided.get c != post.scheduler.currentCode.get c
 
 /-- **Every core the commit took a thread off is stalled**: core `c ≠ e` ran `t`
 (the HAL record names it; no thread is the reserved id `⟨0⟩`) and the committed
 state does not. -/
-theorem stallsOn_of_taken (decided : SeLe4n.WordVec numCores) (e c : CoreId)
+theorem stallsOn_of_taken (decided : SeLe4n.WordVec32 numCores) (e c : CoreId)
     (post : SeLe4n.Model.SystemState) (t : SeLe4n.ThreadId) (hc : c ≠ e)
     (ht : t ≠ ⟨0⟩) (hRec : decided.get c = SeLe4n.ThreadId.linkCode (some t))
     (hTaken : post.scheduler.currentOnCore c ≠ some t) :
@@ -1011,13 +1013,13 @@ theorem stallsOn_of_taken (decided : SeLe4n.WordVec numCores) (e c : CoreId)
   simp [hc, hne]
 
 /-- A core whose committed thread is the one it decided is not stalled. -/
-theorem stallsOn_of_unchanged (decided : SeLe4n.WordVec numCores) (e c : CoreId)
+theorem stallsOn_of_unchanged (decided : SeLe4n.WordVec32 numCores) (e c : CoreId)
     (post : SeLe4n.Model.SystemState) (h : decided.get c = post.scheduler.currentCode.get c) :
     stallsOn decided e post c = false := by
   simp [stallsOn, h]
 
 /-- The executing core is never stalled. -/
-@[simp] theorem stallsOn_self (decided : SeLe4n.WordVec numCores) (e : CoreId)
+@[simp] theorem stallsOn_self (decided : SeLe4n.WordVec32 numCores) (e : CoreId)
     (post : SeLe4n.Model.SystemState) : stallsOn decided e post e = false := by
   simp [stallsOn]
 

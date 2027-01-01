@@ -1415,7 +1415,7 @@ when both the word it writes and the word it replaces name a hidden context
 (D34: the projection shows a binding word exactly where its context is seen). -/
 theorem storeObject_tcbBindingWords_preserves_projection
     (ctx : LabelingContext) (observer : IfObserver) {st st' : SystemState}
-    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt64}
+    {tid : SeLe4n.ThreadId} {t : TCB} {c o : UInt32}
     (hPrev : st.objects[tid.toObjId]? = some (.tcb t))
     (hHidden : objectObservable ctx observer tid.toObjId = false ∨
       (scWordShown ctx observer c = false ∧ scWordShown ctx observer t.scBindingScCode = false))
@@ -3827,7 +3827,7 @@ object it leaves in the store (`freeIdsKept_strandObjId`), and otherwise writes 
 projection omits (`retireFinalObject_objects_of_excluded`,
 `retireFinalObject_tables`, `retireFinalObject_fields`). -/
 theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer : IfObserver)
-    (ec : Concurrency.CoreId) (target finalWord : UInt64) {st : SystemState}
+    (ec : Concurrency.CoreId) (target finalWord : UInt32) {st : SystemState}
     (hObjInv : st.objects.invExt)
     (hx : target ≠ 0 → objectObservable ctx observer (⟨target⟩ : SeLe4n.ObjId) = false)
     (hNamed : finalWord ≠ 0 → objectObservable ctx observer (⟨finalWord⟩ : SeLe4n.ObjId) = false)
@@ -3879,7 +3879,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
 ids or marks a range, which keeps every range (`returnObjId_extent`,
 `strandObjId_extent`). -/
 theorem retireFinalObject_idPoolsLabelled {ctx : LabelingContext} (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) {st : SystemState} (hL : idPoolsLabelled ctx st) :
+    (target finalWord : UInt32) {st : SystemState} (hL : idPoolsLabelled ctx st) :
     idPoolsLabelled ctx (retireFinalObject ec target finalWord st) :=
   idPoolsLabelled_of_idPools_eq (st := { st with idPools := (retireFinalObject ec target finalWord st).idPools })
     (retireFinalObject_idPools_of_return ec target finalWord st

@@ -214,10 +214,10 @@ theorem pageAddr_injective (r : RootServerReservation) {i j : Nat} (hi : i ≤ 3
   omega
 
 /-- The reservation's four object ids are distinct. -/
-theorem objId_injective (r : RootServerReservation) {i j : Nat} (hi : i < 2 ^ 64)
-    (hj : j < 2 ^ 64) (h : r.objId i = r.objId j) : i = j := by
+theorem objId_injective (r : RootServerReservation) {i j : Nat} (hi : i < 2 ^ 32)
+    (hj : j < 2 ^ 32) (h : r.objId i = r.objId j) : i = j := by
   have := congrArg (fun o => o.word.toNat) h
-  simp only [objId, SeLe4n.ObjId.ofNat, UInt64.toNat_ofNat'] at this
+  simp only [objId, SeLe4n.ObjId.ofNat, UInt32.toNat_ofNat'] at this
   omega
 
 /-- **A reservation with its memory forgotten** — its pages and the extensions

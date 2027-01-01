@@ -42,7 +42,7 @@ open SeLe4n.Model
 
 /-- **The retire keeps every page table but its target**: it erases only its
 target among the objects that are neither untyped nor ASID pools. -/
-theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target finalWord : UInt64)
+theorem retireFinalObject_keeps_pageTable (ec : Concurrency.CoreId) (target finalWord : UInt32)
     (st : SystemState) (hInv : st.objects.invExt) {x : SeLe4n.ObjId} {pt : PageTableObject}
     (hp : st.objects[x]? = some (.pageTable pt)) :
     (retireFinalObject ec target finalWord st).objects[x]? = some (.pageTable pt) ∨
@@ -63,7 +63,7 @@ witnessing a live mapping is not, its witness naming it.  A thread slot's set
 retires no page table (`threadSlotRetireTarget_not_pageTable`): a page table's
 retire needs its detach first, which only the finalising delete runs. -/
 theorem retireFinalObject_preserves_liveMappingsRecorded (ec : Concurrency.CoreId)
-    (target finalWord : UInt64) (st : SystemState) (hInv : st.objects.invExt)
+    (target finalWord : UInt32) (st : SystemState) (hInv : st.objects.invExt)
     (hNamed : target ≠ 0 →
       ∀ r, ¬ SystemState.namesAt st.slotCapAt r (⟨target⟩ : SeLe4n.ObjId))
     (hPT : target ≠ 0 → ∀ pt : PageTableObject,

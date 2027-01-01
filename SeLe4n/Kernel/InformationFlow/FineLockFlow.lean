@@ -2490,7 +2490,7 @@ theorem suspendFootprint_splice_neighbors_under_endpoint_lock (st : SystemState)
     split at hBlocked <;> first | (cases hBlocked; rename_i h; rw [h]; rfl) | cases hBlocked
   -- A ring link names a thread waiting on the same endpoint: the victim's
   -- neighbour in the ring `ep` owns, not an arbitrary thread.
-  have hNbr : ∀ (v : UInt64) (u : SeLe4n.ThreadId), (victim.waitNextCode = v ∨ victim.waitPrevCode = v) →
+  have hNbr : ∀ (v : UInt32) (u : SeLe4n.ThreadId), (victim.waitNextCode = v ∨ victim.waitPrevCode = v) →
       SeLe4n.ThreadId.ofLinkCode v = some u →
       ∃ tcbU, st.getTcb? u = some tcbU ∧ tcbU.ipcState.ringWait? = some ep := by
     intro v u hv hu

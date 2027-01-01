@@ -143,7 +143,7 @@ theorem detachNtfnHead_answerReadsKept (c : SeLe4n.ThreadId) (X : SystemState) (
 
 /-- A thread joining a ring keeps what the stage reads. -/
 theorem linkNtfnWaiter_answerReadsKept (c : SeLe4n.ThreadId) (X : SystemState) (w : SeLe4n.ThreadId)
-    (h : UInt64) : answerReadsKept c X (linkNtfnWaiter X w h) :=
+    (h : UInt32) : answerReadsKept c X (linkNtfnWaiter X w h) :=
   answerReadsKept_of_linkRewrite c (WaitRing.LinkRewrite.insertLinks _ _ _ _)
 
 theorem endpointQueuePopHead_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (k : SeLe4n.ObjId)
@@ -438,7 +438,7 @@ theorem cleanupPreReceiveDonationMigrated_answerReadsKept (c : SeLe4n.ThreadId) 
   · exact migrateSchedContextReplenishment_answerReadsKept c _ _ _ _
   · exact .refl _
 
-theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : UInt64)
+theorem recordReplyStasher_answerReadsKept (c : SeLe4n.ThreadId) (Z : SystemState) (code : UInt32)
     (t : SeLe4n.ThreadId) :
     answerReadsKept c Z (Z.recordReplyStasher code t) := by
   unfold SystemState.recordReplyStasher
@@ -628,7 +628,7 @@ theorem mapValueAt (h : answerReadsKept c Z s) (k : SeLe4n.ObjId) (F : KernelObj
   · rfl
 
 theorem setSlotLinkWords (h : answerReadsKept c Z s) (o : SeLe4n.ObjId) (sl : SeLe4n.Slot) (f : LinkField)
-    (x w : UInt64) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
+    (x : UInt32) (w : UInt64) : answerReadsKept c Z (s.setSlotLinkWords o sl f x w) := by
   rw [setSlotLinkWords_eq_modifyObject _ _ _ _ _ _, SystemState.modifyObject_eq_mapValueAt _ _ _]
   exact h.mapValueAt o _ (fun o' _ => by cases o' <;> rfl)
 

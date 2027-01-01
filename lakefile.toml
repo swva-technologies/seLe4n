@@ -5,7 +5,7 @@
 # under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 
 name = "seLe4n"
-version = "0.38.27"
+version = "0.38.28"
 defaultTargets = ["sele4n"]
 
 # The AArch64 primitives' bodies (`SeLe4n/Kernel/Architecture/AArch64Primitives.lean`
@@ -635,4 +635,11 @@ supportInterpreter = true
 [[lean_exe]]
 name = "theorem_liveness_gate"
 root = "tests.TheoremLivenessGate"
+supportInterpreter = true
+
+# The narrow-literal gate (WS-UC UC8): no kernel numeral past its fixed-width
+# type's width, with planted witnesses (`SeLe4n/Testing/NarrowLiteralWitnesses.lean`).
+[[lean_exe]]
+name = "narrow_literal_gate"
+root = "tests.NarrowLiteralGate"
 supportInterpreter = true

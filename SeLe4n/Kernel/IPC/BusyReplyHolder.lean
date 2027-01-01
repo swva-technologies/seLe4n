@@ -28,7 +28,7 @@ open SeLe4n.Model
 not the receiver: the caller the reply is linked to, or the receiver that
 stashed it and still waits (`Reply.stasherCode`, `replyStashedAt`). -/
 @[inline] def busyReplyHolderCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (rid : SeLe4n.ReplyId) : UInt64 :=
+    (rid : SeLe4n.ReplyId) : UInt32 :=
   match st.getReply? rid with
   | none => 0
   | some r =>
@@ -58,7 +58,7 @@ takes no Reply lock.  Every reader of the record asks `replyStashedAt` before
 it reads the field, so it reads exactly this value, the one seL4's eager clear
 would leave (`replyStashedAt_stasherSeen`, `busyReplyHolderCode_eq_stasherSeen`,
 `finaliseReplyUnstash_eq_stasherSeen`). -/
-@[inline] def replyStasherSeen (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) : UInt64 :=
+@[inline] def replyStasherSeen (st : SystemState) (rid : SeLe4n.ReplyId) (r : Reply) : UInt32 :=
   if st.replyStashedAt rid r then r.stasherCode else 0
 
 /-- **The record read lazily answers as the record cleared eagerly**: whether a

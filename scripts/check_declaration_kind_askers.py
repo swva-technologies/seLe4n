@@ -1488,6 +1488,11 @@ def capture(repo: str | None = None) -> dict[str, dict[str, int]]:
 #: answer "yes" -- the owner.  Every other one asks a genuinely different
 #: question of them, or reports one fail-closed.
 ASKER_REASONS: dict[str, str] = {
+    "SeLe4n/Testing/NarrowLiteral.lean":
+        "Value and type questions, not the body one: `.defnInfo` reads the literal a "
+        "size constant unfolds to (`numDomains` in `Fin numDomains`), and "
+        "`.inductInfo`/`.ctorInfo` ask whether a type is a structure of one "
+        "fixed-width field, to find the width a numeral must fit.",
     "SeLe4n/Testing/StateHoldAnalysis.lean":
         "Type questions, not the body one: may a value of a TYPE hold the kernel "
         "state, a closure or another type's value, at run "
@@ -1748,6 +1753,7 @@ DECLARATION_KIND_ASKERS: dict[str, dict[str, int]] = {
     "SeLe4n/Testing/IpcDethreadingEnvironmentCensus.lean": {"defnInfo": 1},
     "SeLe4n/Testing/SpecCopy.lean": {"defnInfo": 4},
     "SeLe4n/Testing/StoreReadClassificationCensus.lean": {"inductInfo": 1},
+    "SeLe4n/Testing/NarrowLiteral.lean": {"ctorInfo": 1, "defnInfo": 1, "inductInfo": 1},
     "SeLe4n/Testing/StateHoldAnalysis.lean": {
         "ctorInfo": 8, "defnInfo": 1, "inductInfo": 4, "thmInfo": 1,
     },
