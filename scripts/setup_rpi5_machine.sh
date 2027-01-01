@@ -39,7 +39,7 @@
 set -euo pipefail
 
 RPI5_MACHINE_REPO="https://github.com/swva-technologies/rpi5_machine"
-RPI5_MACHINE_COMMIT="6c971386d0319cbdaf8f6c3510bbd6012e027887"
+RPI5_MACHINE_COMMIT="3f8ea1db39c4bca030c3d9ee8d89eff194e856fd"
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
@@ -59,8 +59,9 @@ elif [[ $# -gt 0 ]]; then
 fi
 
 # The binary is written last, after the build passed, so its presence means a
-# finished build at this pin.
-if [[ -x "${MACHINE_BIN}" ]]; then
+# finished build at this pin; an install made before the plugin header was kept
+# (WS-PF PF1) lacks it, and is rebuilt rather than accepted.
+if [[ -x "${MACHINE_BIN}" && -f "${MACHINE_ROOT}/qemu-plugin.h" ]]; then
     echo "${MACHINE_BIN}"
     exit 0
 fi
@@ -94,6 +95,10 @@ log "building TF-A's rpi5 BL31 and fetching the Pi 5's device tree (scripts/firm
 "${SOURCE_DIR}/scripts/firmware" "${MACHINE_ROOT}/firmware" bl31.bin bcm2712-rpi-5-b.dtb >&2
 cp "${SOURCE_DIR}/scripts/rpi5-boot" "${MACHINE_ROOT}/rpi5-boot"
 cp "${SOURCE_DIR}/build/dtmerge" "${MACHINE_ROOT}/dtmerge"
+# WS-PF PF1: the plugin interface's header, which the operation-cost gate
+# compiles `scripts/qemu_plugin_vcpu_instructions.c` against; the source tree
+# is not kept.
+cp "${SOURCE_DIR}/build/qemu-bundle/usr/local/include/qemu-plugin.h" "${MACHINE_ROOT}/qemu-plugin.h"
 
 cp "${SOURCE_DIR}/build/qemu-system-aarch64" "${MACHINE_BIN}.partial"
 strip "${MACHINE_BIN}.partial" 2>/dev/null || true

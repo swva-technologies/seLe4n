@@ -1,6 +1,6 @@
-# seLe4n में योगदान (Contributing to seLe4n)
+# seLe4n में योगदान
 
-seLe4n में योगदान देने के लिए धन्यवाद — Lean 4 में मशीन-जाँचित प्रमाणों (machine-checked proofs) के साथ लिखा गया एक उत्पादन-उन्मुख सूक्ष्म नाभिक (production-oriented microkernel)।
+seLe4n में योगदान देने के लिए धन्यवाद — यह उत्पादन-उन्मुख माइक्रोकर्नेल है, जो Lean 4 में लिखा गया है और जिसके प्रमाण मशीन से जाँचे गए हैं।
 
 ---
 
@@ -8,123 +8,86 @@ seLe4n में योगदान देने के लिए धन्य�
 
 ---
 
-## लाइसेंस (License)
+यह दस्तावेज़ [CONTRIBUTING.md](../../../CONTRIBUTING.md) का अनुवाद है; दोनों में अंतर होने पर अंग्रेज़ी संस्करण मान्य है।
 
-seLe4n [GNU General Public License v3.0 या बाद के संस्करण](../../../LICENSE) के अंतर्गत लाइसेंस प्राप्त है। पुल अनुरोध (pull request) प्रस्तुत करके या इस परियोजना में कोड का योगदान देकर, आप सहमत होते हैं कि आपके योगदान उसी GPL-3.0-or-later लाइसेंस के अंतर्गत लाइसेंस प्राप्त होंगे। आप यह भी प्रमाणित करते हैं कि आपके पास इस लाइसेंस के अंतर्गत योगदान प्रस्तुत करने का अधिकार है।
+## लाइसेंस
 
-अपवाद `rust/` के यूज़र-स्पेस क्रेट `sele4n-types`, `sele4n-abi` और `sele4n-sys` हैं: ये और इनमें किए गए योगदान MIT लाइसेंस के अंतर्गत हैं।
+seLe4n [GNU General Public License v3.0 या बाद के संस्करण](../../../LICENSE) के अंतर्गत लाइसेंस प्राप्त है। इस परियोजना में पुल रिक्वेस्ट या कोड जमा करके आप सहमत होते हैं कि आपका योगदान इसी GPL-3.0-or-later लाइसेंस के अंतर्गत होगा। आप यह भी प्रमाणित करते हैं कि आपको इस लाइसेंस के अंतर्गत योगदान जमा करने का अधिकार है।
 
-## 5-मिनट योगदानकर्ता पथ (5-Minute Contributor Path)
+अपवाद `rust/` के अंतर्गत उपयोगकर्ता-स्थान क्रेट `sele4n-types`, `sele4n-abi` और `sele4n-sys` हैं: ये MIT लाइसेंस के अंतर्गत हैं, और इनमें आपका योगदान प्रत्येक क्रेट की `LICENSE` फ़ाइल के MIT लाइसेंस के अंतर्गत होगा।
 
-1. **कार्यप्रवाह + मानक (Workflow + standards):** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
-2. **परीक्षण स्तर (Testing tiers):** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
-3. **CI नीति (CI policy):** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
-4. **परियोजना दायरा + कार्यधाराएँ (Project scope + workstreams):** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
-5. **सक्रिय ऑडिट निष्कर्ष (Active audit findings):** [`docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md`](../../../docs/dev_history/audits/AUDIT_COMPREHENSIVE_v0.17.13_PRE_RELEASE.md)
-6. **कार्यधारा इतिहास (Workstream history):** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
+केवल बिल्ड के समय उपयोग होने वाली Rust निर्भरताएँ MIT/Apache-2.0 के अंतर्गत हैं; उनका श्रेय [`THIRD_PARTY_LICENSES.md`](../../../THIRD_PARTY_LICENSES.md) में है। चलते समय की कर्नेल बाइनरी में कोई तृतीय-पक्ष क्रेट नहीं है।
 
-पूर्ण पुस्तिका (handbook): [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
+## 5 मिनट में योगदानकर्ता मार्ग
 
-## PR खोलने से पहले आवश्यक सत्यापन (Required Validation Before Opening a PR)
+1. **कार्यप्रवाह + मानक:** [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md)
+2. **परीक्षण स्तर:** [`docs/TESTING_FRAMEWORK_PLAN.md`](../../../docs/TESTING_FRAMEWORK_PLAN.md)
+3. **CI नीति:** [`docs/CI_POLICY.md`](../../../docs/CI_POLICY.md)
+4. **परियोजना का दायरा + वर्कस्ट्रीम:** [`docs/spec/SELE4N_SPEC.md`](../../../docs/spec/SELE4N_SPEC.md)
+5. **नवीनतम ऑडिट:** [`docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md`](../../../docs/audits/AUDIT_v0.30.11_COMPREHENSIVE.md)
+6. **दर्ज ऋण:** [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md)
 
-```bash
-./scripts/test_smoke.sh     # न्यूनतम द्वार (minimum gate) (टियर 0-2)
-./scripts/test_full.sh      # प्रमेय/अपरिवर्तनीय परिवर्तनों के लिए आवश्यक (टियर 0-3)
-```
+पूर्ण पुस्तिका: [`docs/gitbook/README.md`](../../../docs/gitbook/README.md)
 
-कोई भी PR प्रस्तुत करने से पहले कम से कम `test_smoke.sh` चलाएँ। यदि आपने प्रमेयों (theorems) या अपरिवर्तनीयों (invariants) में परिवर्तन किया है, तो `test_full.sh` चलाएँ।
+## ब्रांच नीति
 
-## PR आवश्यकताएँ (PR Requirements)
+- **कभी सीधे `main` पर पुश न करें।** एक फ़ीचर ब्रांच बनाएँ, उसे पुश करें और मेंटेनर को PR के ज़रिए मर्ज करने दें।
+- हर ब्रांच में काम का एक सुसंगत हिस्सा। अगर कोई हिस्सा अपेक्षा से बड़ा हो जाए, तो समीक्षा माँगने से पहले उसे बाँट दें।
+- वर्कस्ट्रीम पहचानकर्ता कमिट संदेशों और PR विवरण में लिखे जाते हैं, पहचानकर्ता नामों में नहीं ([`CLAUDE.md`](../../../CLAUDE.md) में "Internal-first naming" देखें)।
 
-- उन्नत की गई कार्यधारा ID (workstream ID) की पहचान करें
-- दायरा (scope) एक सुसंगत खंड (coherent slice) तक सीमित रखें
-- संक्रमण (transitions) नियतात्मक (deterministic) होने चाहिए (स्पष्ट सफलता/विफलता)
-- अपरिवर्तनीय/प्रमेय (invariant/theorem) अद्यतन कार्यान्वयन परिवर्तनों के साथ युग्मित (paired) होने चाहिए
-- दस्तावेज़ीकरण (documentation) उसी PR में समन्वयित करें
-- पूर्ण चेकलिस्ट [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) में देखें
+## प्री-कमिट हुक (अनिवार्य)
 
-## कोड शैली और परंपराएँ (Code Style and Conventions)
-
-### प्रकारित पहचानकर्ता (Typed Identifiers)
-
-`ThreadId`, `ObjId`, `CPtr`, `Slot`, `DomainId` आदि आवरण संरचनाएँ (wrapper structures) हैं, `Nat` उपनाम (aliases) नहीं। स्पष्ट `.toNat`/`.ofNat` का उपयोग करें।
-
-### Operations/Invariant विभाजन (Split)
-
-प्रत्येक कर्नेल उपप्रणाली (kernel subsystem) में `Operations.lean` (संक्रमण/transitions) और `Invariant.lean` (प्रमाण/proofs) अलग-अलग होते हैं। इस विभाजन को बनाए रखें।
-
-### शून्य sorry/axiom नीति (Zero sorry/axiom Policy)
-
-उत्पादन प्रमाण सतह (production proof surface) में `sorry` और `axiom` वर्जित हैं। ट्रैक किए गए अपवादों (tracked exceptions) में `TPI-D*` एनोटेशन होना चाहिए।
-
-### नियतात्मक शब्दार्थ (Deterministic Semantics)
-
-सभी संक्रमण स्पष्ट सफलता/विफलता लौटाते हैं। कभी भी अनियतात्मक शाखाएँ (non-deterministic branches) प्रस्तुत न करें।
-
-### नामकरण परंपरा (Naming Convention)
-
-प्रमेय/फ़ंक्शन/परिभाषा (theorem/function/definition) के नाम शब्दार्थ (semantics) का वर्णन करने चाहिए (स्थिति अद्यतन आकार, संरक्षित अपरिवर्तनीय, संक्रमण पथ)। पहचानकर्ता नामों में कार्यधारा ID (`WS-*`, `wsH*`, आदि) एन्कोड **न करें**।
-
-## मॉड्यूल निर्माण सत्यापन (Module Build Verification)
-
-**किसी भी `.lean` फ़ाइल को कमिट करने से पहले**, आपको यह सत्यापित करना **अनिवार्य** है कि विशिष्ट मॉड्यूल संकलित होता है:
+अपने पहले कमिट से पहले प्री-कमिट हुक इंस्टॉल करें:
 
 ```bash
-source ~/.elan/env && lake build <Module.Path>
+./scripts/install_git_hooks.sh
 ```
 
-उदाहरण के लिए, यदि आपने `SeLe4n/Model/ObjectStore.lean` को संशोधित किया:
-```bash
-lake build SeLe4n.Model.ObjectStore
-```
+हुक हर बदले गए `.lean` मॉड्यूल को `lake build <Module>` से बनाता है और `sorry` लाने वाले किसी भी कमिट को अस्वीकार करता है। **इसे `--no-verify` से बायपास न करें** — अगर यह कमिट रोकता है, तो मूल कारण ठीक करें।
 
-**`lake build` (डिफ़ॉल्ट लक्ष्य) पर्याप्त नहीं है।** डिफ़ॉल्ट लक्ष्य केवल `Main.lean` और परीक्षण निष्पादनयोग्यों (test executables) से पहुँच योग्य मॉड्यूल ही बनाता है।
+`scripts/setup_lean_env.sh` इंस्टॉलर को अपने-आप चलाता है; CI अपनी चेकआउट प्रति पर `./scripts/install_git_hooks.sh --check` चलाकर पुष्टि करता है कि इंस्टॉलर पूरा चला, इसलिए स्वचालित इंस्टॉल पथ में गड़बड़ी हर PR को विफल कर देती है।
 
-## प्री-कमिट हुक स्थापना (Pre-commit Hook Installation)
+## PR खोलने से पहले आवश्यक जाँच
 
 ```bash
-cp scripts/pre-commit-lean-build.sh .git/hooks/pre-commit
+./scripts/test_smoke.sh     # minimum gate (Tier 0-2)
+./scripts/test_full.sh      # required for theorem/invariant changes (Tier 0-3)
 ```
 
-हुक (hook) यह करता है:
-1. स्टेज की गई `.lean` फ़ाइलों का पता लगाता है
-2. प्रत्येक संशोधित मॉड्यूल को `lake build <Module.Path>` के माध्यम से बनाता है
-3. स्टेज की गई सामग्री में `sorry` की जाँच करता है
-4. यदि कोई निर्माण विफल होता है या sorry मिलता है तो **कमिट को अवरोधित** करता है
+Rust-पक्ष के बदलावों के लिए, पूरी Rust जाँच भी चलाएँ (जो CI और `test_smoke.sh` वास्तव में चलाते हैं — यह साधारण वर्कस्पेस परीक्षण के साथ `--features std` परीक्षण, ABI अनुरूपता परीक्षण-समूह, `cargo fmt --check` और सभी टार्गेट पर clippy जोड़ती है):
 
-`--no-verify` के साथ हुक को बायपास **न करें**।
+```bash
+./scripts/test_rust.sh
+```
 
-## दस्तावेज़ीकरण नियम (Documentation Rules)
+ABI या डिकोड परत के बदलावों के लिए यह भी चलाएँ:
 
-व्यवहार, प्रमेय, या कार्यधारा स्थिति बदलते समय, उसी PR में अद्यतन करें:
+```bash
+./scripts/test_abi_roundtrip.sh
+./scripts/test_rust_conformance.sh
+```
 
-1. `README.md` — `docs/codebase_map.json` से मेट्रिक्स समन्वय
-2. `docs/spec/SELE4N_SPEC.md`
-3. `docs/DEVELOPMENT.md`
-4. प्रभावित GitBook अध्याय — मूल (canonical) रूट दस्तावेज़ GitBook पर प्राथमिकता रखते हैं
-5. `docs/CLAIM_EVIDENCE_INDEX.md` यदि दावे (claims) बदलते हैं
-6. `docs/REGISTERED_DEBT.md` यदि कार्यधारा स्थिति बदलती है
-7. यदि Lean स्रोत बदले तो `docs/codebase_map.json` पुनः उत्पन्न करें
+## फ़ाइल आकार परिपाटी (2000 पंक्तियों की सीमा)
 
-## भेद्यता रिपोर्टिंग (Vulnerability Reporting)
+उत्पादन `.lean` मॉड्यूल **2000 पंक्तियों** से छोटे रहने चाहिए। यह एक दिशानिर्देश है, जाँच नहीं — कई प्रमाण-भारी मॉड्यूल इसे पार करते हैं (रखी गई सूची `docs/agent_guide/LARGE_FILES.md` में "Known large files" के अंतर्गत है) — और जहाँ विभाजन उचित हो, वहाँ उपाय एक पुनः-निर्यात हब और उप-मॉड्यूल है (उदाहरण: `SeLe4n/Kernel/IPC/Invariant/Structural.lean`, `SeLe4n/Kernel/Capability/Invariant/Preservation.lean` और `SeLe4n/Kernel/Lifecycle/Operations.lean`)। हब फ़ाइलें केवल आयात और पुनः-निर्यात करती हैं, इसलिए विभाजन के बाद मौजूदा `import` कथन बिना बदलाव काम करते रहते हैं।
 
-यदि आप किसी ऐसी सॉफ़्टवेयर भेद्यता (vulnerability) की खोज करते हैं जो CVE (Common Vulnerabilities and Exposures) पदनाम (designation) की गारंटी दे सकती है, तो कृपया तुरंत अनुरक्षकों (maintainers) को रिपोर्ट करें। इसमें शामिल हैं:
+अगर आपका बदलाव किसी फ़ाइल को सीमा से ऊपर ले जाता है, तो उसी PR में विभाजन की योजना बनाएँ — [`docs/REGISTERED_DEBT.md`](../../../docs/REGISTERED_DEBT.md) में WS-AN AN3-C / AN4-F / AN4-G विभाजन तरीका दिखाते हैं।
 
-- इस परियोजना के कोड में तर्क त्रुटियाँ (logic errors)
-- निर्भरताओं और टूलचेन में ज्ञात या संदिग्ध भेद्यताएँ
-- निर्माण और CI अवसंरचना (infrastructure) में असुरक्षित पैटर्न
-- मॉडल/विशिष्टता अंतराल (specification gaps) जो सुरक्षा-प्रासंगिक व्यवहार को पकड़ने में विफल रहते हैं
+`CHANGELOG.md` और अन्य दस्तावेज़ तथा ऐतिहासिक सामग्री इस सीमा से मुक्त हैं।
 
-## PR चेकलिस्ट (PR Checklist)
+## PR की आवश्यकताएँ
 
-- [ ] कार्यधारा ID (Workstream ID) पहचानी गई
-- [ ] दायरा एक सुसंगत खंड है
-- [ ] संक्रमण स्पष्ट और नियतात्मक हैं
-- [ ] अपरिवर्तनीय/प्रमेय अद्यतन कार्यान्वयन के साथ युग्मित हैं
-- [ ] `test_smoke.sh` पास होता है (न्यूनतम); प्रमेय परिवर्तनों के लिए `test_full.sh`
-- [ ] दस्तावेज़ीकरण समन्वयित है
-- [ ] कोई भी वेबसाइट-लिंक पथ नाम-परिवर्तित या हटाया नहीं गया (`scripts/website_link_manifest.txt` देखें)
+- आगे बढ़ाए गए वर्कस्ट्रीम बताएँ; प्रेरक ऑडिट या उप-कार्य का उल्लेख कमिट विवरण में करें, पहचानकर्ता नामों में **नहीं**।
+- दायरा काम के एक सुसंगत हिस्से तक सीमित रखें।
+- संक्रमण नियतात्मक होने चाहिए (स्पष्ट सफलता या विफलता)।
+- इनवेरिएंट और प्रमेयों के अद्यतन कार्यान्वयन के बदलावों के साथ हों।
+- उसी PR में दस्तावेज़ सिंक करें — README, SPEC, GitBook, चेंजलॉग प्रविष्टि फ़ाइल, और Lean स्रोत बदलने पर मेट्रिक्स (`./scripts/sync_documentation_metrics.sh`)।
+- `scripts/website_link_manifest.txt` अद्यतन किए बिना वेबसाइट से जुड़े किसी पथ का नाम न बदलें और न हटाएँ (Tier 0 इसे जाँचता है)।
+- `SeLe4n/` या `Main.lean` में कोई `sorry` / `axiom` / `native_decide` न लाएँ।
+- पूरी जाँच-सूची [`docs/DEVELOPMENT.md`](../../../docs/DEVELOPMENT.md) में है।
 
----
+## CI सुरक्षा टिप्पणी (DOC-M08)
 
-> यह दस्तावेज़ [English CONTRIBUTING.md](../../../CONTRIBUTING.md) का अनुवाद है।
+`.github/workflows/` के CI वर्कफ़्लो केवल `pull_request` ट्रिगर का उपयोग करते हैं (`pull_request_target` का नहीं)। यह जानबूझकर है: `pull_request` रिपॉज़िटरी के रहस्यों तक पहुँच के बिना PR के HEAD कमिट पर वर्कफ़्लो चलाता है, इसलिए कोई दुर्भावनापूर्ण PR टोकन नहीं निकाल सकता। जिन वर्कफ़्लो को लिखने की अनुमति चाहिए (जैसे रिलीज़ टैग करना), वे अपनी अलग सुरक्षित वर्कफ़्लो फ़ाइलों में हैं, जो केवल संरक्षित ब्रांच पर `push` होने पर चलती हैं और हाथ से समीक्षा की जाती हैं।
+
+नया वर्कफ़्लो जोड़ते समय डिफ़ॉल्ट रूप से `pull_request` का उपयोग करें। `pull_request_target` पर जाने के लिए PR विवरण में दर्ज सुरक्षा समीक्षा आवश्यक है।

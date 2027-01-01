@@ -228,20 +228,25 @@ pub fn acquire_kernel_entry_in(
     mut service: impl FnMut(usize) -> bool,
 ) -> bool {
     let ticket = lock.take_ticket();
-    let mut remaining = fuel;
-    while lock.peek_serving() != ticket {
-        if remaining == 0 {
-            return false;
-        }
-        remaining -= 1;
-        // Discharge our own shootdown obligation, if we owe one, so a
-        // holder blocked on our acknowledgment can finish and release.
-        // `service` returns false when nothing is outstanding, which is
-        // the common case and costs one atomic load.
-        let _serviced = service(core_id);
-        crate::cpu::wfe_bounded(crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS);
+    if lock.peek_serving() == ticket {
+        return true;
     }
-    true
+    cross_core_wait(|| {
+        let mut remaining = fuel;
+        while lock.peek_serving() != ticket {
+            if remaining == 0 {
+                return false;
+            }
+            remaining -= 1;
+            // Discharge our own shootdown obligation, if we owe one, so a
+            // holder blocked on our acknowledgment can finish and release.
+            // `service` returns false when nothing is outstanding, which is
+            // the common case and costs one atomic load.
+            let _serviced = service(core_id);
+            crate::cpu::wfe_bounded(crate::cpu::WFE_DEFAULT_TIMEOUT_TICKS);
+        }
+        true
+    })
 }
 
 /// **WS-SM SM5.I**: release `lock`.
@@ -585,6 +590,24 @@ pub mod ledger_high_water {
     #[must_use]
     pub fn high(entry: LedgerEntry) -> u32 {
         HIGH[entry as usize].load(Ordering::Relaxed)
+    }
+}
+
+/// Run `wait`, the executing PE's wait on other PEs: the spin for the
+/// kernel-entry lock, for a remote core to leave user mode or to save, or for
+/// a shootdown round's acknowledgements.  Callers wrap only the spin, after
+/// the check that finds nothing to wait for.  The exerciser image leaves its
+/// cycles out of the measured operation's instruction count (WS-PF PF1): how
+/// long it lasts depends on what the other PEs are doing, not on the operation.
+#[inline(always)]
+pub(crate) fn cross_core_wait<R>(wait: impl FnOnce() -> R) -> R {
+    #[cfg(all(feature = "smp_exercisers", feature = "hw_target"))]
+    {
+        crate::smp_exercisers::time_cross_core_wait(wait)
+    }
+    #[cfg(not(all(feature = "smp_exercisers", feature = "hw_target")))]
+    {
+        wait()
     }
 }
 

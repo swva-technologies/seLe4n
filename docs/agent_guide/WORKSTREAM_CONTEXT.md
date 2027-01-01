@@ -648,7 +648,7 @@ entry goes into the census under a kernel constant, never `.owed`; a new long
 operation stops at a preemption point with its progress in the object it
 works on, as the delete loop does.
 
-### WS-PF The common case at seL4's speed — PLANNED (registered v0.38.25, docs only; a track beside the queue; PF1 the first PR after v0.38.31; PF7 before WS-CB, the owner's card, 2026-12-31)
+### WS-PF The common case at seL4's speed — ACTIVE (registered v0.38.25; PF1 landed v0.38.27; a track beside the queue; PF7 before WS-CB, the owner's card, 2026-12-31)
 
 Measured at v0.38.22 under `-icount shift=0`, every common operation costs
 the compiled kernel 16 to 80 times seL4's instructions, from a fixed floor of
@@ -659,8 +659,13 @@ stages, rebuilt objects and repeated decodes; PF7 and PF8 add fast paths proved
 equal to the general path. Whole-program optimisation was measured at 4% and is
 not a row.
 Plan: [`COMMON_CASE_SPEED_PLAN.md`](../planning/COMMON_CASE_SPEED_PLAN.md).
-**Standing constraint once PF1 lands:** a PR may not raise an operation's
-budget; a speed PR lowers its own entries in the same PR.
+**Standing constraint (since v0.38.27):** the Lean-linked exerciser gate holds
+each operation's instruction count on `raspi5b` to
+`tests/fixtures/operation_cost_budget.json`. A PR that makes an operation
+cheaper lowers its ceiling in the same PR
+(`scripts/check_operation_cost.py --log LOG --board rpi5 --update`); one that
+makes it dearer raises the ceiling by hand and writes a `raised` reason on
+the entry.
 
 ### WS-AS Checks for what the proofs do not reach — PLANNED (registered v0.38.25, docs only; a track beside the queue)
 

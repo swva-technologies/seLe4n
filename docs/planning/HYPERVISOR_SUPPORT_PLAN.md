@@ -146,8 +146,8 @@ Odo's plan, the tree is right and the difference is named.
   `heap-allocations-per-syscall` (`scripts/qemu_exerciser_lib.sh:37`), with
   each carve's cell pin in `carve_cells` (`:287`). The QEMU lanes already boot
   `virt` at EL1 and at EL2 (`scripts/test_qemu.sh:305`,
-  `scripts/qemu_boot_lib.sh:74`). seLe4n pins rpi5_machine at `6c97138`
-  (`scripts/setup_rpi5_machine.sh:39`, moved at `v0.37.216`), which carries
+  `scripts/qemu_boot_lib.sh:74`). seLe4n pins rpi5_machine at `3f8ea1d`
+  (`scripts/setup_rpi5_machine.sh:42`, moved at `v0.38.27`, past `6c97138`), which carries
   the EL2 suite of Odo VM4.1–VM4.6 (`tests/guest/suite/stage2.c`, `vgic.c`,
   `traps.c`, `vhe.c`, `timer.c`) and the virtual-interface fix of `1d0ec36`.
   `vhe.c` runs code written for EL1 at EL2 under the host extensions by
@@ -615,7 +615,7 @@ lock.
 | Row | Work | Needs | Done when | Size |
 |-----|------|-------|-----------|------|
 | VZ1.1 | The Lean runtime (`rust/sele4n-hal/src/lean_runtime/`, F9) becomes a workspace crate the HAL depends on; the allocator and the panic path stay the linking program's, supplied through the crate's interface. Crate name describes what it is (no row ID). May land before the workstream opens (§4). **Landed at `v0.37.195`**: the crate `sele4n-lean-runtime`; its `Platform` trait names the allocator, the diagnostic line and the halt, installed once by `lean_runtime_platform!` (the kernel's in `rust/sele4n-hal/src/lean_platform.rs`); its C entry points compile under its `exports` feature, which `hw_target` turns on | — | the kernel image's survivor and reach pins are unchanged; the cross-build and heap gates read as before; a host test links the crate without the HAL; `THIRD_PARTY_LICENSES.md` unchanged (no dependency) | M |
-| VZ1.2 | Move seLe4n's rpi5_machine pin (`scripts/setup_rpi5_machine.sh:39`) to the commit carrying Odo VM4.1–VM4.7. **Met for VM4.1–VM4.6** by the pin `6c97138` (F12); the pin moves again only if VM4.7, read on the board, changes the model | Odo VM4.1–VM4.7 | every QEMU lane passes on the new pin | S |
+| VZ1.2 | Move seLe4n's rpi5_machine pin (`scripts/setup_rpi5_machine.sh:42`) to the commit carrying Odo VM4.1–VM4.7. **Met for VM4.1–VM4.6** by the pin `6c97138` (F12), which the pin `3f8ea1d` contains; the pin moves again only if VM4.7, read on the board, changes the model | Odo VM4.1–VM4.7 | every QEMU lane passes on the new pin | S |
 | VZ1.3 | Model: `ExceptionLevel` gains `el2`, and the trap entry classifies the level an exception came from (F2); the boot contract records the entry level and whether the host extensions are present; the stale audit note naming a deleted function (`InterruptDispatch.lean:442`) is rewritten to the new model | VZ1.2 | every theorem over the exception model is restated and proved; the trace fixture is unchanged | M |
 | VZ1.4 | Boot: entered at EL2 on a core with the host extensions (`ID_AA64MMFR1_EL1.VH`), stay: `HCR_EL2 = RW, E2H, TGE`; `CPTR_EL2` and `CNTHCTL_EL2` in their host-extension layouts; `VBAR_EL2`, `SCTLR_EL2`; secondaries the same. Entered at EL1, or at EL2 without the extensions, the path is today's. `scan_el1_entry` (F1) pins both sequences and still refuses an EL2 write elsewhere, tested by breaking the relation | VZ1.3 | `raspi5b` and `virt,virtualization=on` report EL2 on all four cores; `virt` at EL1 is unchanged | M |
 | VZ1.5 | Vectors and trap decode at EL2: the syndrome classes of native EL0 exceptions under `TGE`; the user-resume status mask (F2) lands at EL0t AArch64 in the EL2&0 regime; each redirected register name the HAL uses is a table row with the register it reaches | VZ1.4 | the table is a HAL constant the cross-build gate checks against the disassembly, failing when a row is broken | M |
