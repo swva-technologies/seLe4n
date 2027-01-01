@@ -32854,34 +32854,25 @@ fn check_running_context(name: &str) {
     }
 }
 
-/// The first idle thread's id, core 0's: `SeLe4n.Kernel.idleThreadIdBase`,
-/// core `c`'s idle thread at this plus `c` (`idleThreadId`).
-#[cfg(feature = "hw_target")]
-const IDLE_THREAD_ID_BASE: u64 = 0x7146;
-
 /// Whether a running-context word ([`lean_running_context_word`]) names a
-/// thread running with no scheduling context.  The idle threads are passed
-/// over, exactly the core count's reserved ids from [`IDLE_THREAD_ID_BASE`]:
-/// the model's idle threads hold no context yet, where seL4-MCS binds each
-/// `ksIdleThreadSC`.  WS-SX SX60.2 binds them and deletes this exception.
+/// thread running with no scheduling context.  Every thread is held to it,
+/// each core's idle thread included: it runs on its own idle context, as
+/// seL4-MCS's boot binds `ksIdleThreadSC` (WS-SX SX60.2).
 #[cfg(feature = "hw_target")]
 fn runs_without_context(word: u64) -> bool {
-    let thread = word >> 32;
-    let idle = (IDLE_THREAD_ID_BASE..IDLE_THREAD_ID_BASE + CORE_COUNT as u64).contains(&thread);
-    word != NO_RUNNING_THREAD && word & 0xFFFF_FFFF == 0 && !idle
+    word != NO_RUNNING_THREAD && word & 0xFFFF_FFFF == 0
 }
 
-/// The exception's planted cases: a user thread and the first id past the
-/// idle threads, both running with no context, are caught; an idle thread is
-/// passed over; a thread holding a context and an empty core are clean.
+/// The check's planted cases: a user thread and a thread at an idle thread's
+/// reserved id, both running with no context, are caught; a thread holding a
+/// context and an empty core are clean.
 #[cfg(feature = "hw_target")]
 fn running_context_check_catches() -> bool {
-    let caught = runs_without_context(7 << 32)
-        && runs_without_context((IDLE_THREAD_ID_BASE + CORE_COUNT as u64) << 32)
-        && runs_without_context((IDLE_THREAD_ID_BASE - 1) << 32);
-    let clean = !runs_without_context(IDLE_THREAD_ID_BASE << 32)
-        && !runs_without_context((IDLE_THREAD_ID_BASE + CORE_COUNT as u64 - 1) << 32)
-        && !runs_without_context((7 << 32) | 0x10)
+    /// Core 0's idle thread's id, `SeLe4n.Kernel.idleThreadIdBase`.
+    const IDLE_THREAD_ID: u64 = 0x7146;
+    let caught = runs_without_context(7 << 32) && runs_without_context(IDLE_THREAD_ID << 32);
+    let clean = !runs_without_context((7 << 32) | 0x10)
+        && !runs_without_context((IDLE_THREAD_ID << 32) | 0x714A)
         && !runs_without_context(NO_RUNNING_THREAD);
     if !(caught && clean) {
         crate::kprintln_fmt!(

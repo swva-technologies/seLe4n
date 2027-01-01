@@ -463,6 +463,23 @@ theorem idleThreadId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId)
   generalize c.val = k at h1
   omega
 
+/-- **WS-SX SX60.2**: no idle context sits at an interrupt node's id. -/
+theorem idleSchedContextId_toObjId_ne_irqNodeId (c : SeLe4n.Kernel.Concurrency.CoreId) {l : Nat}
+    (hl : l < InterruptLineSet.capacity) :
+    (SeLe4n.Kernel.idleSchedContextId c).toObjId ≠ irqNodeId l := by
+  intro h
+  have hcap : InterruptLineSet.capacity < 2 ^ 32 := by decide
+  have h1 : (SeLe4n.Kernel.idleSchedContextId c).val = (irqNodeId l).val :=
+    congrArg SeLe4n.ObjId.val h
+  rw [SeLe4n.Kernel.idleSchedContextId_val] at h1
+  simp only [irqNodeId, SeLe4n.ObjId.ofNat, SeLe4n.ObjId.val, UInt64.toNat_ofNat',
+    SeLe4n.Kernel.idleThreadIdBase, irqNodeIdBase, Nat.mod_eq_of_lt (by omega : 28678 + l < 2 ^ 64)] at h1
+  have hl' : l < 320 := hl
+  have hN := SeLe4n.Kernel.Concurrency.numCores_le_max
+  unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
+  generalize c.val = k at h1
+  omega
+
 /-- **The idle boot of a configuration that reserves the nodes' ids holds no
 object at any of them.** -/
 theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
@@ -488,7 +505,8 @@ theorem bootFromPlatformCheckedWithIdleThreadsFor_irqNode_none
     injection h with h
     subst h
     rw [foldl_storeIdleThread_objects_frame_of_not_idle _ _ _
-      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c hl)]
+      (fun c _ => idleThreadId_toObjId_ne_irqNodeId c hl)
+      (fun c _ => idleSchedContextId_toObjId_ne_irqNodeId c hl)]
     obtain ⟨_, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist0 hChecked
     cases hO : ist0.state.objects[irqNodeId l]? with
     | none => rfl

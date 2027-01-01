@@ -563,6 +563,12 @@ private theorem qemuVirt_initialThreads_not_idle :
     (∀ c, (⟨qemuVirtUntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
+/-- **WS-SX SX60.2**: no configured context is an idle context. -/
+private theorem qemuVirt_initialContexts_not_idle :
+    (∀ c, (⟨qemuVirtRootTaskSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) ∧
+    (∀ c, (⟨qemuVirtUntrustedSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) := by
+  decide
+
 private theorem qemuVirtDeployment_schedContext_idle (id : SeLe4n.ObjId)
     (hMem : schedContextEntry id ∈ qemuVirtInitialObjects) :
     qemuVirtDeploymentIdleState.state.getSchedContext? ⟨id.word⟩ =
@@ -590,7 +596,7 @@ private theorem qemuVirtDeployment_initialThreads_admitted :
       (List.mem_append_left _ (by simp [qemuVirtConfiguredObjects]))
     exact bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted _ _
       qemuVirtBoundPlatformConfig_idleBoot_allCores _ _ hT _ hS
-      qemuVirt_initialThreads_not_idle.1 (by decide) (by decide) (by decide)
+      qemuVirt_initialThreads_not_idle.1 qemuVirt_initialContexts_not_idle.1 (by decide) (by decide) (by decide)
   · rw [h]
     have hT := qemuVirtDeployment_tcb_idle qemuVirtUntrustedTcbId qemuVirtUntrustedThread
       (List.mem_append_left _ (by simp [qemuVirtConfiguredObjects]))
@@ -598,7 +604,7 @@ private theorem qemuVirtDeployment_initialThreads_admitted :
       (List.mem_append_left _ (by simp [qemuVirtConfiguredObjects]))
     exact bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted _ _
       qemuVirtBoundPlatformConfig_idleBoot_allCores _ _ hT _ hS
-      qemuVirt_initialThreads_not_idle.2 (by decide) (by decide) (by decide)
+      qemuVirt_initialThreads_not_idle.2 qemuVirt_initialContexts_not_idle.2 (by decide) (by decide) (by decide)
 
 private theorem qemuVirtDeployment_startInitialThreads :
     startInitialThreads (PlatformBinding.initialThreads (platform := QemuVirtPlatform))

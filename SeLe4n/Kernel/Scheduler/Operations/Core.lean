@@ -1401,15 +1401,31 @@ resolving thread is `timerTickBudgetOnCore` at the witnessed TCB. -/
 @[inline] def timerTickChargeCurrentOnCore (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId) :
     SystemState × Bool :=
   match st.getTcbWitnessed? tid with
-  | some ⟨tcb, hTcb⟩ => timerTickBudgetOnCore st c tid tcb hTcb
+  | some ⟨tcb, hTcb⟩ =>
+      if tcb.scBindingScCode = (idleSchedContextId c).word then (st, false)
+      else timerTickBudgetOnCore st c tid tcb hTcb
   | none => (st, false)
 
-/-- The charge at a resolving thread is the budget tick at its TCB. -/
+/-- The charge at a resolving thread not running on core `c`'s idle context is
+the budget tick at its TCB. -/
 theorem timerTickChargeCurrentOnCore_eq {st : SystemState} {c : CoreId}
-    {tid : SeLe4n.ThreadId} {tcb : TCB} (hTcb : st.getTcb? tid = some tcb) :
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hTcb : st.getTcb? tid = some tcb)
+    (hI : tcb.scBindingScCode ≠ (idleSchedContextId c).word) :
     timerTickChargeCurrentOnCore st c tid = timerTickBudgetOnCore st c tid tcb hTcb := by
   unfold timerTickChargeCurrentOnCore
   rw [SystemState.getTcbWitnessed?_eq_some hTcb]
+  exact ite_eq_right hI
+
+/-- **WS-SX SX60.2**: a thread running on core `c`'s idle context is charged
+nothing, as seL4-MCS's `chargeBudget` leaves `ksIdleSC` alone (the idle thread is
+never schedulable, so no time slice of it ends). -/
+theorem timerTickChargeCurrentOnCore_idle {st : SystemState} {c : CoreId}
+    {tid : SeLe4n.ThreadId} {tcb : TCB} (hTcb : st.getTcb? tid = some tcb)
+    (hI : tcb.scBindingScCode = (idleSchedContextId c).word) :
+    timerTickChargeCurrentOnCore st c tid = (st, false) := by
+  unfold timerTickChargeCurrentOnCore
+  rw [SystemState.getTcbWitnessed?_eq_some hTcb]
+  exact ite_eq_left hI
 
 /-- A thread the store does not hold is charged nothing. -/
 theorem timerTickChargeCurrentOnCore_none {st : SystemState} {c : CoreId}
@@ -1513,14 +1529,18 @@ theorem timerTickOnCore_cases (st : SystemState) (c : CoreId) :
     ((timerTickOnCorePrepared st c).scheduler.currentOnCore c = none ∧
         timerTickOnCore st c = rescheduleIfPendingOnCore (timerTickOnCorePrepared st c) c) ∨
     (∃ tid, (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid ∧
-        (timerTickOnCorePrepared st c).getTcb? tid = none ∧
+        ((timerTickOnCorePrepared st c).getTcb? tid = none ∨
+          ∃ tcb, (timerTickOnCorePrepared st c).getTcb? tid = some tcb ∧
+            tcb.scBindingScCode = (idleSchedContextId c).word) ∧
         timerTickOnCore st c = rescheduleIfPendingOnCore (timerTickOnCorePrepared st c) c) ∨
     (∃ tid tcb, ∃ hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb, ∃ st3,
         (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid ∧
+        tcb.scBindingScCode ≠ (idleSchedContextId c).word ∧
         timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, true) ∧
         timerTickOnCore st c = scheduleEffectiveOnCoreState st3 c) ∨
     (∃ tid tcb, ∃ hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb, ∃ st3,
         (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid ∧
+        tcb.scBindingScCode ≠ (idleSchedContextId c).word ∧
         timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, false) ∧
         timerTickOnCore st c = rescheduleIfPendingOnCore st3 c) := by
   rw [timerTickOnCore_eq_prepared]
@@ -1529,15 +1549,18 @@ theorem timerTickOnCore_cases (st : SystemState) (c : CoreId) :
   | some tid =>
     cases hTcb : (timerTickOnCorePrepared st c).getTcb? tid with
     | none =>
-      refine Or.inr (Or.inl ⟨tid, rfl, hTcb, ?_⟩)
+      refine Or.inr (Or.inl ⟨tid, rfl, Or.inl hTcb, ?_⟩)
       simp only [timerTickChargeCurrentOnCore_none hTcb]
     | some tcb =>
-      simp only [timerTickChargeCurrentOnCore_eq hTcb]
+      by_cases hI : tcb.scBindingScCode = (idleSchedContextId c).word
+      · refine Or.inr (Or.inl ⟨tid, rfl, Or.inr ⟨tcb, hTcb, hI⟩, ?_⟩)
+        simp only [timerTickChargeCurrentOnCore_idle hTcb hI]
+      simp only [timerTickChargeCurrentOnCore_eq hTcb hI]
       cases hB : timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb with
       | mk st3 b =>
         cases b
-        · exact Or.inr (Or.inr (Or.inr ⟨tid, tcb, hTcb, st3, rfl, hB, rfl⟩))
-        · exact Or.inr (Or.inr (Or.inl ⟨tid, tcb, hTcb, st3, rfl, hB, rfl⟩))
+        · exact Or.inr (Or.inr (Or.inr ⟨tid, tcb, hTcb, st3, rfl, hI, hB, rfl⟩))
+        · exact Or.inr (Or.inr (Or.inl ⟨tid, tcb, hTcb, st3, rfl, hI, hB, rfl⟩))
 
 /-- The local decision keeps whatever the state and the decision both keep. -/
 theorem rescheduleIfPendingOnCore_of {P : SystemState → Prop} (st : SystemState) (c : CoreId)
@@ -1558,8 +1581,8 @@ theorem timerTickOnCore_of {P : SystemState → Prop} (st : SystemState) (c : Co
     (hB : ∀ tid tcb (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb) st3 b,
       timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, b) → P st3) :
     P (timerTickOnCore st c) := by
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, hb, h⟩ |
-      ⟨tid, tcb, hTcb, st3, _, hb, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, _, hb, h⟩ |
+      ⟨tid, tcb, hTcb, st3, _, _, hb, h⟩ <;> rw [h]
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact rescheduleIfPendingOnCore_of _ c hPrep (hR _ hPrep)
   · exact hS _ (hB tid tcb hTcb st3 true hb)

@@ -57,20 +57,24 @@ open SeLe4n.Kernel.Concurrency (CoreId bootCoreId allCores
 unchanged, the idle thread resolves after the store, and every other thread's
 resolution is framed. -/
 theorem storeIdleThreadOnCore_preserves_runnableThreadsAreTCBsOnCore (st : SystemState)
-    (c c' : CoreId) (hInv : st.objects.invExt) (hRunnable : runnableThreadsAreTCBsOnCore st c') :
+    (c c' : CoreId) (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c)
+    (hRunnable : runnableThreadsAreTCBsOnCore st c') :
     runnableThreadsAreTCBsOnCore (storeIdleThreadOnCore st c) c' := by
   intro tid htid
   rw [storeIdleThreadOnCore_runQueueOnCore] at htid
   by_cases hEq : tid = idleThreadId c
   · subst hEq
     exact ⟨_, storeIdleThreadOnCore_getTcb?_self st c hInv⟩
-  · rw [storeIdleThreadOnCore_getTcb?_ne st c tid hInv hEq]
-    exact hRunnable tid htid
+  · obtain ⟨tcb, hT⟩ := hRunnable tid htid
+    rw [storeIdleThreadOnCore_getTcb?_ne st c tid hInv hEq
+      (idleSchedContextId_toObjId_ne_of_getTcb? hNo hT)]
+    exact ⟨tcb, hT⟩
 
 /-- The store keeps core `c'`'s current thread valid: the idle thread resolves
 after the store, and every other thread's resolution is framed. -/
 theorem storeIdleThreadOnCore_preserves_currentThreadValidOnCore (st : SystemState)
-    (c c' : CoreId) (hInv : st.objects.invExt) (hVal : currentThreadValidOnCore st c') :
+    (c c' : CoreId) (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c)
+    (hVal : currentThreadValidOnCore st c') :
     currentThreadValidOnCore (storeIdleThreadOnCore st c) c' := by
   unfold currentThreadValidOnCore at *
   rw [storeIdleThreadOnCore_currentOnCore]
@@ -82,8 +86,10 @@ theorem storeIdleThreadOnCore_preserves_currentThreadValidOnCore (st : SystemSta
     by_cases hEq : t = idleThreadId c
     · subst hEq
       exact ⟨_, storeIdleThreadOnCore_getTcb?_self st c hInv⟩
-    · rw [storeIdleThreadOnCore_getTcb?_ne st c t hInv hEq]
-      exact hVal
+    · obtain ⟨tcb, hT⟩ := hVal
+      rw [storeIdleThreadOnCore_getTcb?_ne st c t hInv hEq
+        (idleSchedContextId_toObjId_ne_of_getTcb? hNo hT)]
+      exact ⟨tcb, hT⟩
 
 /-- The store writes no scheduler field, so dequeue-on-dispatch consistency is
 kept on every core. -/
@@ -96,7 +102,7 @@ theorem storeIdleThreadOnCore_preserves_queueCurrentConsistentOnCore (st : Syste
 rewrites is not the running thread: every other thread's TCB and every core's
 active domain are framed. -/
 theorem storeIdleThreadOnCore_preserves_currentThreadInActiveDomainOnCore (st : SystemState)
-    (c c' : CoreId) (hInv : st.objects.invExt)
+    (c c' : CoreId) (hInv : st.objects.invExt) (hNo : idleContextSlotThreadFree st c)
     (hNotCur : st.scheduler.currentOnCore c' ≠ some (idleThreadId c))
     (hDom : currentThreadInActiveDomainOnCore st c') :
     currentThreadInActiveDomainOnCore (storeIdleThreadOnCore st c) c' := by
@@ -108,8 +114,16 @@ theorem storeIdleThreadOnCore_preserves_currentThreadInActiveDomainOnCore (st : 
     rw [hcur] at hDom hNotCur
     have hNe : t ≠ idleThreadId c := fun heq => hNotCur (congrArg some heq)
     dsimp only at hDom ⊢
-    rw [storeIdleThreadOnCore_getTcb?_ne st c t hInv hNe]
-    exact hDom
+    cases hT : st.getTcb? t with
+    | none =>
+      cases hA : (storeIdleThreadOnCore st c).getTcb? t with
+      | none => trivial
+      | some tcb' =>
+        rw [storeIdleThreadOnCore_getTcb?_of_after st c t hInv hNe hA] at hT; cases hT
+    | some tcb =>
+      rw [storeIdleThreadOnCore_getTcb?_ne st c t hInv hNe
+        (idleSchedContextId_toObjId_ne_of_getTcb? hNo hT), hT]
+      rw [hT] at hDom; exact hDom
 
 -- ============================================================================
 -- §2  No core stalls: the scheduling point always leaves a current thread
@@ -278,8 +292,7 @@ theorem storeIdleThreadOnCore_preserves_runQueueAffinityConsistentOnCore_self
     cases htcb
     rw [affinityAdmitsCore_some _ c c (readyIdleThread_cpuAffinity c)]
     simp
-  · rw [storeIdleThreadOnCore_getTcb?_ne st c tid hInv hEq] at htcb
-    exact hAff tid htid tcb htcb
+  · exact hAff tid htid tcb (storeIdleThreadOnCore_getTcb?_of_after st c tid hInv hEq htcb)
 
 /-- WS-SM SM5.E.4 (`∀ c` aggregate): core `c`'s idle thread is absent from every
 other core's run queue, simultaneously. -/

@@ -1508,6 +1508,12 @@ private theorem rpi5_initialThreads_not_idle :
     (∀ c, (⟨rpi5UntrustedTcbId.word⟩ : SeLe4n.ThreadId) ≠ Kernel.idleThreadId c) := by
   decide
 
+/-- **WS-SX SX60.2**: no configured context is an idle context. -/
+private theorem rpi5_initialContexts_not_idle :
+    (∀ c, (⟨rpi5RootTaskSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) ∧
+    (∀ c, (⟨rpi5UntrustedSchedContextId.word⟩ : SeLe4n.SchedContextId) ≠ Kernel.idleSchedContextId c) := by
+  decide
+
 /-- **WS-SX SX60.1**: a configured context is a context of the idle stage. -/
 private theorem rpi5Deployment_schedContext_idle (v : BCM2712Config) (hv : v.Admissible)
     (id : SeLe4n.ObjId) (hMem : schedContextEntry id ∈ rpi5InitialObjectsFor v) :
@@ -1536,7 +1542,7 @@ private theorem rpi5Deployment_rootTask_admitted (v : BCM2712Config) (hv : v.Adm
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _
     (rpi5Deployment_tcb_idle v hv rpi5RootTaskTcbId _ (rpi5RootTaskTcb_mem v)) _
     (rpi5Deployment_schedContext_idle v hv _ (rpi5RootTaskSchedContext_mem v))
-    rpi5_initialThreads_not_idle.1 (by decide) (by decide) (by decide)
+    rpi5_initialThreads_not_idle.1 rpi5_initialContexts_not_idle.1 (by decide) (by decide) (by decide)
 
 /-- **WS-BP BP7.11, WS-SX SX60.1**: the untrusted thread's pair is admitted on
     the idle stage. -/
@@ -1547,7 +1553,7 @@ private theorem rpi5Deployment_untrusted_admitted (v : BCM2712Config) (hv : v.Ad
     (rpi5BoundPlatformConfigAt_idleBoot_allCores v hv) _ _
     (rpi5Deployment_tcb_idle v hv rpi5UntrustedTcbId _ (rpi5UntrustedTcb_mem v)) _
     (rpi5Deployment_schedContext_idle v hv _ (rpi5UntrustedSchedContext_mem v))
-    rpi5_initialThreads_not_idle.2 (by decide) (by decide) (by decide)
+    rpi5_initialThreads_not_idle.2 rpi5_initialContexts_not_idle.2 (by decide) (by decide) (by decide)
 
 /-- **WS-BP BP7.11, WS-SX SX60.1**: both pairs are admitted on the idle stage —
     each thread configured, `.Inactive`, unqueued, with the default time slice,

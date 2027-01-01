@@ -186,8 +186,8 @@ theorem timerTickOnCore_savedRegsKeptExcept (st : SystemState) (c : CoreId)
     rw [hb] at hK hC
     refine ⟨hPK.trans (hK.mono fun t (ht : t = tid) => by rw [← hPcur, ht]; exact hCur),
       timerTickBudgetOnCore_preserves_objects_invExt _ c tid tcb st3 b hPInv hb, hC.trans hPcur⟩
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hb, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hb, h⟩ <;> rw [h]
   · exact rescheduleIfPendingOnCore_savedRegsKeptExcept hPK hPInv hPcur
   · exact rescheduleIfPendingOnCore_savedRegsKeptExcept hPK hPInv hPcur
   · obtain ⟨hK, hI, hC⟩ := hCharge tid tcb hTcb st3 true hCur hb

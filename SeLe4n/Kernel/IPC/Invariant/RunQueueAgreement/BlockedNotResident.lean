@@ -476,8 +476,8 @@ theorem timerTickOnCore_stateMono (st : SystemState) (c : CoreId)
       exact (hs.2.2 hInv hR).trans
         (handleRescheduleSgiOnCore_stateMono (handleRescheduleSgiOnCore_eq_state s c) hI hR')
     · exact hs.2.2 hInv hR
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hRr _ hP
   · exact hRr _ hP
   · obtain ⟨hI, hR'⟩ := hP.1 hInv hR

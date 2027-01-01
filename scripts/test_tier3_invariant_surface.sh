@@ -2603,13 +2603,15 @@ run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def stepPost \(step : S
 run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def stepPost \(step : SchedulerStep\)[^\n]*(\n([ \t][^\n]*)?)*processReplenishmentsDueOnCore st bootCoreId currentTime" SeLe4n/Kernel/Scheduler/Liveness/TraceModel.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def stepPost \(step : SchedulerStep\)[^\n]*(\n([ \t][^\n]*)?)*objects\.insert" SeLe4n/Kernel/Scheduler/Liveness/TraceModel.lean'
 # The per-core tick's charge is ONE definition, spelled exactly: the witnessed
-# lookup handing `timerTickBudgetOnCore` its proof, and the arm that charges a
-# thread the store does not hold nothing (WS-ZA ZA6.2: the tick is total).
+# lookup handing `timerTickBudgetOnCore` its proof, the arm that charges a
+# thread the store does not hold nothing (WS-ZA ZA6.2: the tick is total), and
+# the arm that leaves the idle context alone (WS-SX SX60.2, seL4's
+# `chargeBudget` skipping `ksIdleSC`).
 # A dependent match inline in the tick -- under its `have`-bound state -- is
 # opaque to definitional unification and broke `timerTickOnCore_eq_prepared`'s
 # `rfl`; the tick's own match tree stays non-dependent, so the negatives refuse
 # both the witnessed and the typed lookup coming back into it.
-run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def timerTickChargeCurrentOnCore \(st : SystemState\) \(c : CoreId\) \(tid : SeLe4n\.ThreadId\) :\n    SystemState × Bool :=\n  match st\.getTcbWitnessed\? tid with\n  \| some ⟨tcb, hTcb⟩ => timerTickBudgetOnCore st c tid tcb hTcb\n  \| none => \(st, false\)$" SeLe4n/Kernel/Scheduler/Operations/Core.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^@\[inline\] def timerTickChargeCurrentOnCore \(st : SystemState\) \(c : CoreId\) \(tid : SeLe4n\.ThreadId\) :\n    SystemState × Bool :=\n  match st\.getTcbWitnessed\? tid with\n  \| some ⟨tcb, hTcb⟩ =>\n      if tcb\.scBindingScCode = \(idleSchedContextId c\)\.word then \(st, false\)\n      else timerTickBudgetOnCore st c tid tcb hTcb\n  \| none => \(st, false\)$" SeLe4n/Kernel/Scheduler/Operations/Core.lean'
 run_check "INVARIANT" bash -lc 'rg -U -n "^def timerTickOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*match timerTickChargeCurrentOnCore st1 c tid with" SeLe4n/Kernel/Scheduler/Operations/Core.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def timerTickOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*getTcb(Witnessed)?\?" SeLe4n/Kernel/Scheduler/Operations/Core.lean'
 # The equation every SM5.D.2 headline is a corollary of is still `rfl`, and
@@ -2622,8 +2624,11 @@ run_check "INVARIANT" rg -n '^theorem timerTickChargeCurrentOnCore_none\b' SeLe4
 run_check "INVARIANT" bash -lc 'rg -U -n "^def timerTickBudgetOnCorePreempts \(st : SystemState\) \(c : CoreId\) \(tid : SeLe4n\.ThreadId\)\n    \(tcb : TCB\) \(hTcb : st\.getTcb\? tid = some tcb\) : Prop :=" SeLe4n/Kernel/Scheduler/Operations/PerCoreTimerTick.lean'
 # The idle install is a STORE -- the key may hold nothing, and a store is what
 # registers a new object in the index -- and nothing else: an idle thread is
-# never queued (seL4's posture), so the body writes no run queue.
-run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def storeIdleThreadOnCore \(st : SystemState\) \(c : CoreId\) : SystemState :=\n  st\.withObjectStored \(idleThreadId c\)\.toObjId \(KernelObject\.tcb \(readyIdleThread c\)\)$" SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean'
+# never queued (seL4's posture), so the body writes no run queue, and its idle
+# context (WS-SX SX60.2) is stored first and put on no release queue.
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def storeIdleThreadOnCore \(st : SystemState\) \(c : CoreId\) : SystemState :=\n  \(storeIdleContextOnCore st c\)\.withObjectStored \(idleThreadId c\)\.toObjId\n    \(KernelObject\.tcb \(readyIdleThread c\)\)$" SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean'
+run_check "INVARIANT" bash -lc 'rg -U -n "^noncomputable def storeIdleContextOnCore \(st : SystemState\) \(c : CoreId\) : SystemState :=\n  st\.withObjectStored \(idleSchedContextId c\)\.toObjId \(KernelObject\.schedContext \(idleContextOf c\)\)$" SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean'
+run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def storeIdleContextOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*(objects\.insert|runEnqueue|runRemove|setRunQueue|replenish)" SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean'
 run_negative_check "INVARIANT" bash -lc 'rg -U -n "^(noncomputable )?def storeIdleThreadOnCore \(st : SystemState\)[^\n]*(\n([ \t][^\n]*)?)*(objects\.insert|runEnqueue|runRemove|setRunQueue)" SeLe4n/Kernel/Scheduler/Operations/IdleStore.lean'
 # The timer suite charges a thread the fixture STORES and resolves it through
 # the witnessed lookup; a TCB fabricated beside the state cannot be charged.

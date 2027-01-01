@@ -698,22 +698,6 @@ theorem startInitialThread_preserves_bootStartShape (ist : IntermediateState)
     rw [hrq', hSch]
   · exact startInitialThreadOnCore_preserves_runQueueBootSound hStart hInv hRun bootCoreId hQueue
 
-/-- **WS-SX SX60.1**: the configured context a bind leaves is boot-shaped: well
-formed, its whole budget positive, bound to its thread, and every link word the
-boot shape reads kept from the stored context. -/
-theorem initialContextOf_shape (slice now : UInt64) (tid : SeLe4n.ThreadId) (sc : SchedContext)
-    (hS : 0 < slice.toNat) (hT : tid.word ≠ 0) :
-    let sc' := initialContextOf slice now tid sc
-    schedContextWellFormed sc' ∧ 0 < sc'.budgetRemaining.val ∧ sc'.boundThread = some tid ∧
-      sc'.scReply = sc.scReply ∧ sc'.releaseCoreCode = noReleaseCoreWord ∧
-      sc'.consumed = sc.consumed ∧ sc'.yieldFromCode = sc.yieldFromCode ∧
-      sc'.notificationCode = sc.notificationCode := by
-  refine ⟨?_, ?_, ?_, rfl, rfl, rfl, rfl, rfl⟩
-  · exact refillNew_schedContextWellFormed _ now (by exact hS) (Nat.le_refl _)
-  · exact hS
-  · simp only [initialContextOf, SchedContext.boundThread]
-    exact SeLe4n.ThreadId.ofLinkCode_linkCode _ (fun h => hT (by cases h; rfl))
-
 /-- **WS-SX SX60.1**: a thread the bind writes holds `scId`, bound. -/
 theorem boundToInitialContext_binding (scId : SeLe4n.SchedContextId) (t : TCB)
     (h : scId.word ≠ 0) : (boundToInitialContext scId t).schedContextBinding = .bound scId := by
@@ -1455,6 +1439,7 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
     (hx : (installRootServer config
       (installIrqNodes (irqNodeLineCount config) started)).state.objects[x]? ≠ none) :
     x.toNat ∈ labelledBootObjIds config ∨ (∃ c, (idleThreadId c).toObjId = x) ∨
+      (∃ c, (idleSchedContextId c).toObjId = x) ∨
       isIrqNodeObjId InterruptLineSet.capacity x = true ∨
       ∃ v, config.bootVSpaceRoot = some v ∧ v.id = x := by
   have hRoot : (installIrqNodes (irqNodeLineCount config) started).state.objects[x]? ≠ none ∨
@@ -1490,7 +1475,7 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
       (by unfold irqNodeLineCount; omega)] at hI
     split at hI
     · next hq =>
-      refine .inr (.inr (.inl ?_))
+      refine .inr (.inr (.inr (.inl ?_)))
       have hn : irqNodeLineCount config ≤ InterruptLineSet.capacity := by
         unfold irqNodeLineCount; exact Nat.min_le_right _ _
       simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq ⊢
@@ -1514,20 +1499,23 @@ theorem bootFromPlatformCheckedStartedFor_objId_cases
       by_cases hIdle : ∃ c ∈ cores, (idleThreadId c).toObjId = x
       · obtain ⟨c, -, hc⟩ := hIdle
         exact .inr (.inl ⟨c, hc⟩)
-      · rw [foldl_storeIdleThread_objects_frame_of_not_idle cores B x
-          (fun c hc e => hIdle ⟨c, hc, e⟩)] at hB
-        rcases bootFromPlatformChecked_ok_objId_cases config B hChecked x hB with
-          ⟨e, he, rfl⟩ | hv
-        · refine .inl ?_
-          unfold labelledBootObjIds
-          exact List.mem_append_left _ (List.mem_map.mpr ⟨e, he, rfl⟩)
-        · exact .inr (.inr (.inr hv))
+      by_cases hIdleS : ∃ c ∈ cores, (idleSchedContextId c).toObjId = x
+      · obtain ⟨c, -, hc⟩ := hIdleS
+        exact .inr (.inr (.inl ⟨c, hc⟩))
+      rw [foldl_storeIdleThread_objects_frame_of_not_idle cores B x
+        (fun c hc e => hIdle ⟨c, hc, e⟩) (fun c hc e => hIdleS ⟨c, hc, e⟩)] at hB
+      rcases bootFromPlatformChecked_ok_objId_cases config B hChecked x hB with
+        ⟨e, he, rfl⟩ | hv
+      · refine .inl ?_
+        unfold labelledBootObjIds
+        exact List.mem_append_left _ (List.mem_map.mpr ⟨e, he, rfl⟩)
+      · exact .inr (.inr (.inr (.inr hv)))
   · exact .inl hl
 
 /-- **WS-SX SX53.1 part 3 (D87): the started boot's objects and free ids fit
 the table** (`SystemState.idPoolsCounted`), from the configuration's placed
 ranges (`objIdRangesPlaced`).  Each range's free ids and the objects inside it
-fit the range; every object outside every range is an idle thread, an
+fit the range; every object outside every range is an idle thread or context, an
 interrupt node or the boot VSpace root, since every object the boot gives a
 label lies in a range; and the ranges, the idle threads, the nodes and the
 root together fit `maxObjects`.  With no range there is no free id, and the
@@ -1590,13 +1578,14 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
   have hOut : ∀ x ∈ S.state.objectIndex.filter
       (fun x => !(config.objIdRanges.map (bootIdPool S.state)).any (·.holds x)),
       x ∈ SeLe4n.Kernel.Concurrency.allCores.map (fun c => (idleThreadId c).toObjId) ++
+        SeLe4n.Kernel.Concurrency.allCores.map (fun c => (idleSchedContextId c).toObjId) ++
         (List.range InterruptLineSet.capacity).map irqNodeId ++
         (config.bootVSpaceRoot.map (·.id)).toList := by
     intro x hx
     obtain ⟨hxL, hn⟩ := List.mem_filter.mp hx
     have hP := (hFr.present x).mp ((S.hLifecycleConsistent.index x).mp hxL)
     rcases bootFromPlatformCheckedStartedFor_objId_cases cores config base started hBase hStart x hP
-      with hl | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
+      with hl | ⟨c, rfl⟩ | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
     · exfalso
       have hA := hLab' _ hl
       obtain ⟨r, hr, hIn⟩ := List.any_eq_true.mp hA
@@ -1605,23 +1594,26 @@ theorem bootFromPlatformCheckedStartedFor_idPoolsCounted
           rw [bootIdPool_holds _ (hTabled r hr)]; exact hIn⟩
       rw [hT] at hn
       exact absurd hn (by decide)
-    · exact List.mem_append_left _ (List.mem_append_left _
-        (List.mem_map.mpr ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, rfl⟩))
+    · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_left _
+        (List.mem_map.mpr ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, rfl⟩)))
+    · exact List.mem_append_left _ (List.mem_append_left _ (List.mem_append_right _
+        (List.mem_map.mpr ⟨c, SeLe4n.Kernel.Concurrency.mem_allCores c, rfl⟩)))
     · obtain ⟨hl, hk⟩ := irqNodeId_of_isIrqNodeObjId hq
       exact List.mem_append_left _ (List.mem_append_right _
         (List.mem_map.mpr ⟨_, List.mem_range.mpr hl, hk⟩))
     · exact List.mem_append_right _ (by simp [hv])
   have hOutLen := SeLe4n.Model.length_le_of_nodup_mem (hL.filter _) hOut
   have hO : (SeLe4n.Kernel.Concurrency.allCores.map (fun c => (idleThreadId c).toObjId) ++
+      SeLe4n.Kernel.Concurrency.allCores.map (fun c => (idleSchedContextId c).toObjId) ++
       (List.range InterruptLineSet.capacity).map irqNodeId ++
       (config.bootVSpaceRoot.map (·.id)).toList).length ≤
-      SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + 1 := by
+      2 * SeLe4n.Kernel.Concurrency.numCores + InterruptLineSet.capacity + 1 := by
     simp only [List.length_append, List.length_map, List.length_range,
       SeLe4n.Kernel.Concurrency.allCores_length]
-    cases config.bootVSpaceRoot <;> simp
+    cases config.bootVSpaceRoot <;> simp <;> omega
   have hSplit := length_filter_add_not
     (fun x => (config.objIdRanges.map (bootIdPool S.state)).any (·.holds x)) S.state.objectIndex
-  have hNM := SeLe4n.Kernel.Concurrency.numCores_le_max
+  have hNM := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
   omega
 
 /-- **WS-SX SX53.3 part 3.7.4.13: every object of the started boot has an id
@@ -1652,7 +1644,7 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
   have hP := ((installRootServer config
     (installIrqNodes (irqNodeLineCount config) started)).hLifecycleConsistent.index x).mp hx
   rcases bootFromPlatformCheckedStartedFor_objId_cases cores config base started hBase hStart x hP
-    with hl | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
+    with hl | ⟨c, rfl⟩ | ⟨c, rfl⟩ | hq | ⟨v, hv, rfl⟩
   · exact hLab _ hl
   · have hc := c.isLt
     have hv : (idleThreadId c).toObjId.toNat = idleThreadIdBase + c.val := idleThreadId_val c
@@ -1662,6 +1654,14 @@ theorem bootFromPlatformCheckedStartedFor_objectIndexBounded
     unfold idleThreadIdBase maxObjects at *
     have hk : c.val < 4096 := Nat.lt_of_lt_of_le hc hN
     generalize c.val = k at hk ⊢
+    omega
+  · have hc := c.isLt
+    have hv : (idleSchedContextId c).toObjId.toNat =
+        idleThreadIdBase + SeLe4n.Kernel.Concurrency.numCores + c.val := idleSchedContextId_val c
+    have hN := SeLe4n.Kernel.Concurrency.twoNumCores_le_max
+    unfold SeLe4n.Kernel.Concurrency.maxCoreCount at hN
+    rw [hv]
+    unfold idleThreadIdBase maxObjects at *
     omega
   · simp only [isIrqNodeObjId, Bool.and_eq_true, decide_eq_true_eq] at hq
     have := hq.2
@@ -1782,7 +1782,8 @@ thread `L` pairs it with. -/
 def bootContextsListed (L : List InitialThread) (st : SystemState) : Prop :=
   ∀ (s : SeLe4n.SchedContextId) (sc : SchedContext),
     st.objects[s.toObjId]? = some (.schedContext sc) →
-      ∀ t, sc.boundThread = some t → (⟨t, s⟩ : InitialThread) ∈ L
+      ∀ t, sc.boundThread = some t →
+        (⟨t, s⟩ : InitialThread) ∈ L ∨ ∃ c, t = idleThreadId c ∧ s = idleSchedContextId c
 
 /-- A step that writes no context keeps the pairs listed. -/
 theorem bootContextsListed.of_contextsKept {L : List InitialThread} {st st' : SystemState}
@@ -1833,7 +1834,7 @@ theorem startInitialThreads_contextsListed (L₀ : List InitialThread) :
               simp only [Bool.and_eq_true, bne_iff_ne, ne_eq] at hA
               exact hA.1.1.1.1.2)).2.2.1] at hB
           cases hB
-          exact hSub it (List.mem_cons_self ..)
+          exact .inl (hSub it (List.mem_cons_self ..))
     · cases h
 
 /-- **WS-SX SX60.1: every context the started boot leaves bound is bound to
@@ -1848,9 +1849,12 @@ theorem bootFromPlatformCheckedStartedFor_contextsListed
   have h0 : bootContextsListed config.initialThreads started.state :=
     startInitialThreads_contextsListed config.initialThreads _ (fun _ h => h) _ _ hStart
       (fun s sc hS t hB => by
-        rw [bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound cores config base hBase
-          _ sc hS] at hB
-        cases hB)
+        rcases bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound cores config base
+          hBase _ sc hS with h0 | ⟨c, -, hK, rfl⟩
+        · rw [h0] at hB; cases hB
+        · rw [idleContextOf_boundThread] at hB
+          cases hB
+          exact .inr ⟨c, rfl, SeLe4n.SchedContextId.toObjId_injective _ _ hK⟩)
   have h1 : bootContextsListed config.initialThreads
       (installIrqNodes (irqNodeLineCount config) started).state :=
     h0.of_contextsKept fun k sc hS => by
@@ -1872,8 +1876,8 @@ theorem bootFromPlatformCheckedStartedFor_contextsListed
     ((linkBootCapabilities_agree config _).obj_iff (fun _ e => by cases e)).mp hS
 
 /-- WS-SX SX10.1, SX60.1: **the state the started boot installs has equal
-binding labels under every labelling that labels each configured thread as its
-context** — the base case of the equal-binding-labels invariant.  The boot
+binding labels under every labelling that labels each configured thread, and
+each core's idle thread, as its context** — the base case of the equal-binding-labels invariant.  The boot
 binds each initial thread to its own context and nothing else
 (`bootFromPlatformCheckedStartedFor_contextsListed`); every binding is the
 reciprocal one (`schedContextBindingConsistent`), none is lent and no
@@ -1883,7 +1887,9 @@ theorem bootFromPlatformCheckedStartedFor_bindingLabelsEqual
     (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformCheckedStartedFor cores config = .ok ist) (ctx : LabelingContext)
     (hLab : ∀ it ∈ config.initialThreads,
-      ctx.threadLabelOf it.thread = ctx.objectLabelOf it.context.toObjId) :
+      ctx.threadLabelOf it.thread = ctx.objectLabelOf it.context.toObjId)
+    (hLabIdle : ∀ c, ctx.threadLabelOf (idleThreadId c) =
+      ctx.objectLabelOf (idleSchedContextId c).toObjId) :
     bindingLabelsEqual ctx ist.state := by
   obtain ⟨hShape, -, -, -, -, -, -, -, -, -, hSCB⟩ :=
     bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
@@ -1892,7 +1898,10 @@ theorem bootFromPlatformCheckedStartedFor_bindingLabelsEqual
   have hCtx : ∀ (s : SeLe4n.SchedContextId) (sc : SchedContext) (t : SeLe4n.ThreadId),
       ist.state.objects[s.toObjId]? = some (.schedContext sc) → sc.boundThread = some t →
         ctx.threadLabelOf t = ctx.objectLabelOf s.toObjId :=
-    fun s sc t hS hB => hLab ⟨t, s⟩ (hList s sc hS t hB)
+    fun s sc t hS hB => by
+      rcases hList s sc hS t hB with hM | ⟨c, rfl, rfl⟩
+      · exact hLab ⟨t, s⟩ hM
+      · exact hLabIdle c
   -- a thread holding a context's word holds it bound
   have hBound : ∀ (t : SeLe4n.ThreadId) (tcb : TCB) (s : SeLe4n.SchedContextId),
       ist.state.objects[t.toObjId]? = some (.tcb tcb) →
@@ -2574,14 +2583,15 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadStartable
 
 /-- **WS-SX SX60.1**: **on the all-cores idle boot, a configured pair is
 admitted** when its thread is startable there and its context is a configured
-one: every configured thread and context is unbound (`bootSafeObjectCheck`),
-so the bind may take them, and the bind moves nothing the start asks. -/
+one, not an idle one: every configured thread and context is unbound
+(`bootSafeObjectCheck`), so the bind may take them, and the bind moves nothing the start asks. -/
 theorem bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted
     (config : PlatformConfig) (ist : IntermediateState)
     (h : bootFromPlatformCheckedWithIdleThreads config = .ok ist)
     (it : InitialThread) (tcb : TCB) (hT : ist.state.getTcb? it.thread = some tcb)
     (sc : SchedContext) (hS : ist.state.getSchedContext? it.context = some sc)
-    (hNotIdle : ∀ c, it.thread ≠ idleThreadId c) (hLk : it.thread.isLinkable = true)
+    (hNotIdle : ∀ c, it.thread ≠ idleThreadId c)
+    (hNotIdleS : ∀ c, it.context ≠ idleSchedContextId c) (hLk : it.thread.isLinkable = true)
     (hSlice : 0 < tcb.timeSlice) (hNz : it.context.val ≠ 0 ∧ it.thread.word ≠ 0) :
     initialThreadAdmitted ist.state it = true := by
   have hBoot : 0 < ist.state.scheduler.configDefaultTimeSlice.toNat := by
@@ -2595,9 +2605,13 @@ theorem bootFromPlatformCheckedWithIdleThreads_initialThreadAdmitted
   have hInv := ist.hAllTables.objects.1
   rw [← bootFromPlatformCheckedWithIdleThreadsFor_allCores] at h
   have hTq := (bootFromPlatformCheckedWithIdleThreadsFor_ok_tcb_quiescent _ config ist h _ _
-    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).2
-  have hSu := bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound _ config ist h _ sc
-    ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS)
+    ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT)).2.1
+    (fun c e => hNotIdle c (congrArg (fun o : SeLe4n.ObjId => (⟨o.word⟩ : SeLe4n.ThreadId)) e))
+  have hSu : sc.boundThread = none := by
+    rcases bootFromPlatformCheckedWithIdleThreadsFor_ok_schedContext_unbound _ config ist h _ sc
+      ((SystemState.getSchedContext?_eq_some_iff _ _ _).mp hS) with h0 | ⟨c, -, hK, -⟩
+    · exact h0
+    · exact absurd (SeLe4n.SchedContextId.toObjId_injective _ _ hK) (hNotIdleS c)
   have hT0 : tcb.scBindingScCode = 0 := (SchedContextBinding.ofCodes_eq_unbound_iff _ _).mp hTq
   have hS0 : sc.boundThreadCode = 0 := by
     unfold SchedContext.boundThread SeLe4n.ThreadId.ofLinkCode at hSu

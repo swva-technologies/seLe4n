@@ -1275,10 +1275,11 @@ theorem timerTickOnCore_preempts_local (st : SystemState) (c : CoreId)
     (tid : SeLe4n.ThreadId) (tcb : TCB) (st3 : SystemState)
     (hCur : (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid)
     (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb)
+    (hI : tcb.scBindingScCode ≠ (idleSchedContextId c).word)
     (hBud : timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, true)) :
     timerTickOnCore st c = scheduleEffectiveOnCoreState st3 c := by
   rw [timerTickOnCore_eq_prepared]
-  simp only [hCur, timerTickChargeCurrentOnCore_eq hTcb, hBud]
+  simp only [hCur, timerTickChargeCurrentOnCore_eq hTcb hI, hBud]
 
 /-- WS-SM SM5.D.2 (preservation): the per-core timer tick preserves the RobinHood
 object-store invariant (`objects.invExt`) through the whole composition — the
@@ -1292,8 +1293,8 @@ theorem timerTickOnCore_preserves_objects_invExt (st : SystemState) (c : CoreId)
     rescheduleIfPendingOnCore_of (P := fun s => s.objects.invExt) s c hs
       (handleRescheduleSgiOnCore_preserves_objects_invExt _ c _ hs
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, _, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, _, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrep
   · exact hR _ hPrep
   · exact scheduleEffectiveOnCore_preserves_objects_invExt _ c _
@@ -1903,8 +1904,8 @@ theorem timerTickOnCore_preserves_currentThreadValidOnCore (st : SystemState) (c
     rescheduleIfPendingOnCore_of (P := fun s => currentThreadValidOnCore s c) s c hv
       (handleRescheduleSgiOnCore_preserves_currentThreadValidOnCore s c _ hs hv
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, _, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepInv hPrep
   · exact hR _ hPrepInv hPrep
   · exact scheduleEffectiveOnCore_establishes_currentThreadValidOnCore st3 c _
@@ -2132,8 +2133,8 @@ theorem timerTickOnCore_preserves_runnableThreadsAreTCBsOnCore (st : SystemState
     rescheduleIfPendingOnCore_of (P := fun s => runnableThreadsAreTCBsOnCore s c) s c hr
       (handleRescheduleSgiOnCore_preserves_runnableThreadsAreTCBsOnCore s c _ hs hr hv
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepInv hPrepRat hPrepCtv
   · exact hR _ hPrepInv hPrepRat hPrepCtv
   · exact scheduleEffectiveOnCore_preserves_runnableThreadsAreTCBsOnCore st3 c _
@@ -2289,8 +2290,8 @@ theorem timerTickOnCore_preserves_contextMatchesCurrentOnCore (st : SystemState)
     rescheduleIfPendingOnCore_of (P := fun s => contextMatchesCurrentOnCore s c) s c hx
       (handleRescheduleSgiOnCore_preserves_contextMatchesCurrentOnCore s c _ hs hx
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepInv hPrepCtx
   · exact hR _ hPrepInv hPrepCtx
   · exact scheduleEffectiveOnCore_establishes_contextMatchesCurrentOnCore st3 c _
@@ -2368,8 +2369,8 @@ theorem timerTickOnCore_preserves_runQueueUniqueOnCore (st : SystemState) (c : C
     rescheduleIfPendingOnCore_of (P := fun s => runQueueUniqueOnCore s.scheduler c) s c hs
       (handleRescheduleSgiOnCore_preserves_runQueueOnCore_nodup s c _ hs
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepNd
   · exact hR _ hPrepNd
   · exact scheduleEffectiveOnCore_preserves_runQueueOnCore_nodup st3 c _
@@ -2396,8 +2397,8 @@ theorem timerTickOnCore_preserves_queueCurrentConsistentOnCore (st : SystemState
     rescheduleIfPendingOnCore_of (P := fun s => queueCurrentConsistentOnCore s.scheduler c) s c hs
       (handleRescheduleSgiOnCore_preserves_queueCurrentConsistentOnCore s c _ hs
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepQcc
   · exact hR _ hPrepQcc
   · exact scheduleEffectiveOnCore_establishes_queueCurrentConsistentOnCore st3 c _
@@ -2567,8 +2568,8 @@ theorem timerTickOnCore_preserves_currentThreadInActiveDomainOnCore (st : System
     rescheduleIfPendingOnCore_of (P := fun s => currentThreadInActiveDomainOnCore s c) s c hd
       (handleRescheduleSgiOnCore_preserves_currentThreadInActiveDomainOnCore s c _ hs hd
         (handleRescheduleSgiOnCore_eq_state s c))
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hPrepInv hPrepDom
   · exact hR _ hPrepInv hPrepDom
   · exact scheduleEffectiveOnCore_establishes_currentThreadInActiveDomainOnCore st3 c _

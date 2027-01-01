@@ -2437,8 +2437,8 @@ theorem timerTickOnCore_runQueueEntryStage (st : SystemState) (c : Concurrency.C
     · exact hs.entry.trans (handleRescheduleSgiOnCore_runQueueEntryStage
         (handleRescheduleSgiOnCore_eq_state s c))
     · exact hs.entry
-  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ |
-      ⟨tid, tcb, hTcb, st3, hCur, hB, h⟩ <;> rw [h]
+  rcases timerTickOnCore_cases st c with ⟨_, h⟩ | ⟨_, _, _, h⟩ | ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ |
+      ⟨tid, tcb, hTcb, st3, hCur, _, hB, h⟩ <;> rw [h]
   · exact hR _ hP
   · exact hR _ hP
   · exact hP.entry.trans ((timerTickBudgetOnCore_runQueueWindowStage hB hCur hH).dispatch

@@ -238,9 +238,9 @@ example (st : SystemState) (c c' : CoreId) (h : c ≠ c')
 
 -- SM5.E.3: storing idle preserves the runnable-are-TCBs invariant.
 example (st : SystemState) (c : CoreId) (hInv : st.objects.invExt)
-    (hr : runnableThreadsAreTCBsOnCore st c) :
+    (hNo : idleContextSlotThreadFree st c) (hr : runnableThreadsAreTCBsOnCore st c) :
     runnableThreadsAreTCBsOnCore (storeIdleThreadOnCore st c) c :=
-  storeIdleThreadOnCore_preserves_runnableThreadsAreTCBsOnCore st c c hInv hr
+  storeIdleThreadOnCore_preserves_runnableThreadsAreTCBsOnCore st c c hInv hNo hr
 
 -- SM5.E.3: the store writes no run queue — idle stays off every queue.
 example (st : SystemState) (c c' : CoreId) :

@@ -143,14 +143,15 @@ theorem installBootVSpaceRoot_tablesAbsent (ist : IntermediateState) (id : SeLe4
   · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hk
     exact .inl hk
 
-/-- The idle threads are threads. -/
+/-- The idle threads are threads, and their contexts contexts. -/
 theorem foldl_storeIdleThread_tablesAbsent (L : List SeLe4n.Kernel.Concurrency.CoreId)
     (ist : IntermediateState) (h : tablesAbsent ist.state) :
     tablesAbsent (L.foldl storeIdleThread ist).state := by
   refine tablesAbsent_of_objects h fun k o hk => ?_
-  rcases foldl_storeIdleThread_objects_cases L ist k o hk with hPre | ⟨c, -, hO⟩
+  rcases foldl_storeIdleThread_objects_cases L ist k o hk with hPre | ⟨c, -, hO⟩ | ⟨c, -, hO⟩
   · exact .inl hPre
   · exact .inr (storesNoTable_of_tcb _ hO)
+  · subst hO; exact .inr ⟨fun _ e => (by cases e), fun _ e => (by cases e)⟩
 
 /-- WS-SX SX60.1: a bind rewrites a thread and a context. -/
 theorem bindInitialContext_tablesAbsent (ist : IntermediateState) (tid : SeLe4n.ThreadId)

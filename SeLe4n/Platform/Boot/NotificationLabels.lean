@@ -181,37 +181,17 @@ theorem idleThreadId_fitsB (c : SeLe4n.Kernel.Concurrency.CoreId) :
   simp only [UInt64.reduceToNat]
   omega
 
-/-- The fold over the idle threads, at one key: the pre-fold object, or a
-core's idle thread stored at that core's key. -/
-theorem foldl_storeIdleThread_objects_cases_at
-    (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
-    (oid : SeLe4n.ObjId) (obj : KernelObject)
-    (h : (L.foldl storeIdleThread ist).state.objects[oid]? = some obj) :
-    ist.state.objects[oid]? = some obj ∨
-      ∃ c ∈ L, oid = (idleThreadId c).toObjId ∧ obj = KernelObject.tcb (readyIdleThread c) := by
-  induction L generalizing ist with
-  | nil => exact Or.inl h
-  | cons x xs ih =>
-    simp only [List.foldl_cons] at h
-    rcases ih (storeIdleThread ist x) h with hStep | ⟨c, hc, hK, hEq⟩
-    · by_cases hKey : (idleThreadId x).toObjId = oid
-      · subst hKey
-        rw [storeIdleThread_objects_self ist x] at hStep
-        exact Or.inr ⟨x, List.mem_cons_self .., rfl,
-          by injection hStep with hStep; exact hStep.symm⟩
-      · rw [storeIdleThread_objects_ne ist x oid hKey] at hStep
-        exact Or.inl hStep
-    · exact Or.inr ⟨c, List.mem_cons.mpr (Or.inr hc), hK, hEq⟩
-
-/-- The idle threads are inert. -/
+/-- The idle threads and their contexts are inert. -/
 theorem foldl_storeIdleThread_notificationInertObjects
     (L : List SeLe4n.Kernel.Concurrency.CoreId) (ist : IntermediateState)
     (h : NotificationInertObjects ist.state) :
     NotificationInertObjects (L.foldl storeIdleThread ist).state := by
   intro k o hk
-  rcases foldl_storeIdleThread_objects_cases_at L ist k o hk with hPre | ⟨c, -, rfl, rfl⟩
+  rcases foldl_storeIdleThread_objects_cases_keyed L ist k o hk with
+    hPre | ⟨c, -, rfl, rfl⟩ | ⟨c, -, -, rfl⟩
   · exact h k o hPre
   · simp only [notificationInertObject, idleThreadId_fitsB, Bool.true_and]; rfl
+  · rfl
 
 /-- Starting a thread writes its scheduling state, its IPC state (`.ready`)
 and its run-queue fields: an inert thread stays inert. -/
