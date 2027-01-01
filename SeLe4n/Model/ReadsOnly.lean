@@ -34,20 +34,12 @@ def ReadsOnly (R : SystemState → SystemState → Prop) (inv : SystemState → 
 
 namespace ReadsOnly
 
-variable {R S : SystemState → SystemState → Prop} {inv p q : SystemState → Prop}
+variable {R S : SystemState → SystemState → Prop} {inv : SystemState → Prop}
 
 /-- A frame that implies a kept one keeps what it keeps. -/
 theorem mono (hRS : ∀ ⦃pre post : SystemState⦄, R pre post → S pre post)
     (h : ReadsOnly S inv) : ReadsOnly R inv :=
   fun _ _ hR hi => h (hRS hR) hi
-
-/-- Two invariants a frame keeps are kept together. -/
-theorem and (hp : ReadsOnly R p) (hq : ReadsOnly R q) : ReadsOnly R (fun s => p s ∧ q s) :=
-  fun _ _ hR hi => ⟨hp hR hi.1, hq hR hi.2⟩
-
-/-- A frame that fixes the whole state keeps every invariant. -/
-theorem of_eq (hR : ∀ ⦃pre post : SystemState⦄, R pre post → post = pre) : ReadsOnly R inv :=
-  fun _ _ hr hi => (hR hr) ▸ hi
 
 end ReadsOnly
 
