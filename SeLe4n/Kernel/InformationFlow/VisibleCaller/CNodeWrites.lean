@@ -54,7 +54,7 @@ theorem storeObject_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemState} {x 
     intro s s' o hp h
     unfold storeObject at h; cases h
     refine ⟨⟨?_, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-      fun _ => rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
+      fun _ => rfl, rfl, rfl, rfl, rfl, rfl⟩, fun _ => rfl⟩
     simp only [SystemState.objectIndex, hp, ite_true]
   have w₁ := hW hp₁ h₁
   have w₂ := hW hp₂ h₂
@@ -84,7 +84,7 @@ theorem lowEquivalent_smp_of_linkReach {st st' : SystemState} {cdt : CapDerivati
   have hF := h.fields
   refine lowEquivalent_smp_pair_of_storeAndQueueWrite (lowEquivalent_smp_refl st) ?_
     (storeAndQueueWrite.of_objects rfl) (congrArg ObservableState.objects hP) ?_
-  · refine ⟨?_, hLines, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [hF] <;> intros <;> rfl
+  · refine ⟨?_, hLines, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;> rw [hF] <;> intros <;> rfl
   · intro c; rw [hF]; rfl
 
 /-- Recording a derivation is invisible on every core. -/

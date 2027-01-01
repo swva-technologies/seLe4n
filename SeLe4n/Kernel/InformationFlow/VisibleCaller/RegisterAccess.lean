@@ -166,9 +166,9 @@ theorem recordPhysicalWrite_lowEquivalent (st : SystemState) (w : Architecture.P
     lowEquivalent_smp ctx observer (st.recordPhysicalWrite w) st :=
   lowEquivalent_smp_pair_of_storeAndQueueWrite (fun _ => rfl)
     ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-      rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl, rfl⟩
     ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-      rfl, rfl, rfl⟩ rfl (fun _ => rfl)
+      rfl, rfl, rfl, rfl, rfl⟩ rfl (fun _ => rfl)
 
 /-- The reply's overflow stores are outside the view. -/
 theorem readOverflowStore_lowEquivalent (r : SeLe4n.ThreadId) (src : SeLe4n.RegisterFile) :

@@ -1379,11 +1379,10 @@ theorem declassifyObjectFromCore_confinedToCores
 /-- SM8.C.9 (**the live `.declassify` arm, cross-core**): a declassification is
 invisible on every core.
 
-The audit trail is deliberately outside `ObservableState`
-(`declassificationAudit_write_preserves_projection`), so this is not merely
-"writes no scheduler slot" — it is that the one field it does write is one no
-observer reads. See the field's docstring for why projecting it would open a
-channel out of exactly the boundary the audit exists to police. -/
+The audit trail, the one field it writes, is in the view of an observer above
+every label alone (`projectAuditTrail`), and `hShared` says the shared view is
+unchanged: an observer that one label does not flow to has that by
+`declassificationAudit_write_preserves_projection`. -/
 theorem declassifyObjectFromCore_crossCoreNonInterference
     (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (declPolicy : DeclassificationPolicy) (executingCore : CoreId)
@@ -1447,12 +1446,9 @@ theorem auditDrainVisiblePrefix_confinedToCores
 /-- SM9.A.10 (**the live `.auditDrain` arm, cross-core**): a drain is invisible
 on every core.
 
-Like the declassification it is built beside, this is not merely "writes no
-scheduler slot": the field it does write, the audit ring holding the trail and
-the epoch, is one no observer reads
-(`declassificationAudit_write_preserves_projection`). The epoch's exclusion
-is the sharper of the two — it *counts* entries, including entries a partial
-reader may not see. -/
+Like the declassification it is built beside, the field it writes, the audit
+ring holding the trail and the epoch, is in the view of an observer above every
+label alone (`projectAuditTrail`), and `hShared` covers that view. -/
 theorem auditDrainVisiblePrefix_crossCoreNonInterference
     (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (executingCore : CoreId) (count : Nat)
