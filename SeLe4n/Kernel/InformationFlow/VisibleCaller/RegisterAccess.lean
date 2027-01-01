@@ -285,12 +285,6 @@ theorem writeRunningBank_lowEquivalent_pair {s₁ s₂ : SystemState} (c : CoreI
   · exact lowEquivalent_smp_modifyRegs_pair c f hL
   · exact hL
 
-/-- A bank write keeps the store. -/
-theorem writeRunningBank_objects (st : SystemState) (c : CoreId) (t : SeLe4n.ThreadId)
-    (f : SeLe4n.RegisterFile → SeLe4n.RegisterFile) :
-    (writeRunningBank st c t f).objects = st.objects := by
-  unfold writeRunningBank; split <;> rfl
-
 /-- **`TCB_CopyRegisters` tells a visible caller nothing outside the view**,
 where it asks for no suspend and no resume. -/
 theorem copyRegistersOnCore_answersAlike {dest src : SeLe4n.ValidThreadId}
@@ -322,8 +316,8 @@ theorem copyRegistersOnCore_answersAlike {dest src : SeLe4n.ValidThreadId}
       · have hW := registersWrite_lowEquivalent_pair dest.val
           (fun rf => Architecture.UserContext.copyUserRegisters (contextOf s₂ src.val) rf
             args.transferFrame args.transferInteger)
-          (by rw [writeRunningBank_objects]; exact hI₁)
-          (by rw [writeRunningBank_objects]; exact hI₂)
+          (by rw [Lifecycle.TcbRegisters.writeRunningBank_objects]; exact hI₁)
+          (by rw [Lifecycle.TcbRegisters.writeRunningBank_objects]; exact hI₂)
           (writeRunningBank_lowEquivalent_pair c dest.val
             (fun rf => Architecture.UserContext.copyUserRegisters (contextOf s₂ src.val) rf
               args.transferFrame args.transferInteger) hL hDst)

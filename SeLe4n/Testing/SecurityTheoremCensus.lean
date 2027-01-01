@@ -43,6 +43,8 @@ open Lean Elab Command
 
 /-- What a caller the observer sees can learn: a call answers alike on two states the observer cannot tell apart; and the premises on CNode slots can hold and are needed. -/
 def visibleCallerTheorems : List Name := [
+  ``SeLe4n.Kernel.objectObservable_of_flowsToThread,
+  ``SeLe4n.Kernel.mintMaskedRights_eq,
   ``SeLe4n.Kernel.vspaceFlush_answersAlike,
   ``SeLe4n.Kernel.pageFlush_answersAlike,
   ``SeLe4n.Kernel.asidPoolAssign_answersAlike,

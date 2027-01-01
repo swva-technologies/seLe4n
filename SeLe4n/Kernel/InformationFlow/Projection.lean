@@ -834,11 +834,6 @@ theorem auditTrailObservable_of_hidden {observer : IfObserver} {l : SecurityLabe
     have := List.all_eq_true.mp hA l (mem_allSecurityLabels l)
     rw [h] at this; cases this
 
-/-- An observer that cannot see one thread cannot see the trail. -/
-theorem auditTrailObservable_of_thread {ctx : LabelingContext} {observer : IfObserver}
-    {t : SeLe4n.ThreadId} (h : threadObservable ctx observer t = false) :
-    auditTrailObservable observer = false := auditTrailObservable_of_hidden h
-
 /-- An observer that cannot see one object cannot see the trail. -/
 theorem auditTrailObservable_of_object {ctx : LabelingContext} {observer : IfObserver}
     {o : SeLe4n.ObjId} (h : objectObservable ctx observer o = false) :

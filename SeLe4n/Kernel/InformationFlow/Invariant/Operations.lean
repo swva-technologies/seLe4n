@@ -3077,7 +3077,7 @@ monitor alone, whose clearance dominates every label
 (`validatedAuditMonitorClearance`).
 
 The premise holds wherever one label is hidden from the observer
-(`auditTrailObservable_of_thread`, `auditTrailObservable_of_object`), so whatever
+(`auditTrailObservable_of_object`), so whatever
 a hidden subject records or drains stays hidden.  A visible subject's write is
 the two-run theorems' (`VisibleCaller`).
 
