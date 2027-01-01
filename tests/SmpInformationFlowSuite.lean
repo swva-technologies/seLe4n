@@ -2218,10 +2218,12 @@ example (ctx : LabelingContext) (L : SecurityLabel) (s₁ s₂ : SystemState) (c
     (hAD : s₁.scheduler.activeDomainOnCore c = s₂.scheduler.activeDomainOnCore c)
     (hDTR : s₁.scheduler.domainTimeRemainingOnCore c = s₂.scheduler.domainTimeRemainingOnCore c)
     (hDSI : s₁.scheduler.domainScheduleIndexOnCore c = s₂.scheduler.domainScheduleIndexOnCore c)
-    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c) :
+    (hRegs : s₁.machine.regsOnCore c = s₂.machine.regsOnCore c)
+    (hTrail : projectAuditTrail (IfObserver.ofLabel L) s₁
+      = projectAuditTrail (IfObserver.ofLabel L) s₂) :
     ObservableState.onCore ctx c L s₁ = ObservableState.onCore ctx c L s₂ :=
   onCore_perCore_independence ctx L hObjects hIrq hIndex hDomSched hMem hPools
-    hAsidPools hResident hRQ hCur hAD hDTR hDSI hRegs
+    hAsidPools hResident hRQ hCur hAD hDTR hDSI hRegs hTrail
 
 -- SM8.A.4: a write to a different core's current slot is invisible.
 example (ctx : LabelingContext) (L : SecurityLabel) (s : SystemState) (c c' : CoreId)
@@ -2836,15 +2838,16 @@ example (ctx : LabelingContext) (observer : IfObserver)
       = auditReadWord (liftLabelingContext ctx) monitorClearance reader s₂ op :=
   auditRead_no_channel ctx observer monitorClearance reader s₁ s₂ op h
 
--- SM9.A.4b: the drain is invisible to every ordinary observer on every core —
--- it writes only the trail and the epoch, neither of which is projected.
+-- SM9.A.4b: the drain is invisible on every core to an observer not cleared for
+-- every label — it writes only the trail and the epoch, which that view hides.
 example (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
     (monitorClearance : Option SecurityDomain) (c : CoreId) (count : Nat)
     (st : SystemState) (n : Nat) (st' : SystemState) (viewCore : CoreId)
+    (hNoTrail : auditTrailObservable observer = false)
     (hStep : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     projectStateOnCore ctx observer st' viewCore = projectStateOnCore ctx observer st viewCore :=
   auditDrain_preserves_projectionOnCore ctx observer gctx monitorClearance c count st n st'
-    viewCore hStep
+    viewCore hNoTrail hStep
 
 -- SM9.A.9: the confused-deputy gate.  A capability carrying every right to an
 -- ordinary object is refused — authority is a `CapTarget`, not a right, which is
@@ -6347,7 +6350,7 @@ private def runLiveDeclassifyChecks : IO Unit := do
          decide (st.objectIds = niState.objectIds) &&
          decide (st.scheduler.currentOnCore c1 = niState.scheduler.currentOnCore c1) &&
          decide (st.machine.timer = niState.machine.timer))
-  assertBool "…and is invisible on EVERY core (the trail is outside the projection)"
+  assertBool "…and is invisible on EVERY core (a low observer is shown no trail)"
     (match liveDeclassRun liveDeclassLabeling with
      | none => false
      | some st => allCores.all (fun c =>
@@ -8344,8 +8347,8 @@ private def auditMixedState : SystemState :=
   { niState with declassificationAudit := AuditRing.ofList auditMixedTrail }
 
 /-- The SM9.A half: what the *reader* returns, and what it refuses.  The trail
-itself is outside `ObservableState` (a content channel out of exactly the
-boundary it polices), so these lines are the only record of the read side. -/
+itself is shown only to an observer cleared for every label, so these lines are
+the only record of what a partial reader gets. -/
 private def auditReaderTraceLines : List String :=
   [ -- The clearance filter, computed at both reader classes over the same trail.
     s!"[smp-information-flow] audit view: trail {auditMixedTrail.length} entries, \

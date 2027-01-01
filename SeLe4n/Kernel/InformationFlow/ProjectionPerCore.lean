@@ -149,7 +149,8 @@ noncomputable def projectStateOnCoreByLinks (ctx : LabelingContext) (observer : 
     memory := projectMemory ctx observer st
     freeIds := projectFreeIds ctx observer st
     asidPools := projectAsidPools ctx observer st
-    resident := projectResident ctx observer st }
+    resident := projectResident ctx observer st
+    auditTrail := projectAuditTrail observer st }
 
 theorem projectStateOnCoreByLinks_eq (ctx : LabelingContext) (observer : IfObserver)
     {st : SystemState} {c : CoreId} (h : st.runQueueRefinedOnCore c)

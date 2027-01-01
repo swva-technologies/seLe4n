@@ -2417,7 +2417,8 @@ theorem dispatchSyscallChecked_readyKeptStage (ctx : LabelingContext)
   · cases h
   rename_i stPost hD
   cases h
-  suffices hP : SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore)
+  suffices hP : SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st executingCore
+      ctx.yieldLinkAdmits)
       st stPost ∧ readyKeptStage (· = tid) st stPost from
     readyKeptStage.trans_links hP.1.1.links hP.2 (readyKeptStage.of_stage
       (SystemState.RunQueueStage.of_objectsAgreeOffTaint

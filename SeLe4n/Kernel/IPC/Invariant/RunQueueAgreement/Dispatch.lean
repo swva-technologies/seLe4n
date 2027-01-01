@@ -1101,7 +1101,7 @@ theorem dispatchCapabilityOnly_runQueueEntryStage
     all_goals try cases hStep
 
 /-- WS-ZA ZA6.29: **the capability-only dispatch is a kernel entry that links
-only the executing core's current thread**: the yieldTo arm links it
+only the executing core's current thread, to the context the capability names**: the yieldTo arm links it
 (`schedContextYieldToOnCore_runQueueEntryStage`); every other arm links no
 thread. -/
 theorem dispatchCapabilityOnly_runQueueEntryStageOn
@@ -1111,7 +1111,8 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
     (hRings : waitRingsConsistent st) (hD : st.currentDequeuedUnique)
     (hArm : dispatchCapabilityOnly decoded cap tid executingCore = some k)
     (hStep : k st = .ok ((), st')) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st executingCore
+      fun _ n => cap.target = .object ⟨n⟩) st st' := by
   by_cases hNY : decoded.operation = .schedContextYieldTo
   · unfold dispatchCapabilityOnly at hArm
     simp only [hNY] at hArm
@@ -1130,7 +1131,11 @@ theorem dispatchCapabilityOnly_runQueueEntryStageOn
           | ok stC =>
               simp only [hC] at hStep
               cases hStep
-              exact schedContextYieldToOnCore_runQueueEntryStage hC
+              refine (schedContextYieldToOnCore_runQueueEntryStage hC).mono fun _ n hL =>
+                ⟨hL.1, ?_⟩
+              obtain ⟨-, rfl⟩ := hL
+              show CapTarget.object scId = .object vScId.val
+              rw [validateObjIdArg_ok_val _ _ hVal]
     | _ => simp only [hTgt] at hStep; cases hStep
   · exact (dispatchCapabilityOnly_runQueueEntryStage decoded cap tid executingCore k st st' hInv hH
       hReady hRings hD hNY hArm hStep).toOn _
@@ -1883,7 +1888,8 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     · cases h
 
 /-- WS-ZA ZA6.29: **every arm `dispatchWithCapChecked` routes links only the
-executing core's current thread**: the yieldTo's capability-only arm links it,
+executing core's current thread, to a context its label admits**: the yieldTo's
+capability-only arm links it behind the flow gate,
 and every other arm links no thread. -/
 theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
@@ -1891,14 +1897,20 @@ theorem dispatchWithCapChecked_runQueueEntryStageOn (ctx : LabelingContext)
     (st st' : SystemState)
     (P : SyscallArmPremises st executingCore tid)
     (h : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st executingCore
+      ctx.yieldLinkAdmits) st st' := by
   by_cases hNY : decoded.operation = .schedContextYieldTo
   · unfold dispatchWithCapChecked at h
     cases hC : dispatchCapabilityOnly decoded cap tid executingCore with
     | some k =>
       rw [hC] at h
-      exact dispatchCapabilityOnly_runQueueEntryStageOn decoded cap tid executingCore k st st'
-        P.objInv P.holders P.ready P.rings P.dequeued hC (dispatchCapabilityOnlyChecked_ok hC h)
+      refine (dispatchCapabilityOnly_runQueueEntryStageOn decoded cap tid executingCore k st st'
+        P.objInv P.holders P.ready P.rings P.dequeued hC
+        (dispatchCapabilityOnlyChecked_ok hC h)).mono fun s n hL => ⟨hL.1, ?_⟩
+      obtain ⟨⟨t, hT, rfl⟩, hTgt⟩ := hL
+      rw [P.current] at hT; cases hT
+      simp only [dispatchCapabilityOnlyChecked, hNY, hTgt] at h
+      exact (objectLabelGate_yieldTo_admits h).1
     | none => exact absurd hC (dispatchCapabilityOnly_yieldTo_isSome hNY)
   · exact (dispatchWithCapChecked_runQueueEntryStage ctx decoded tid executingCore gate cap st st'
       P hNY h).toOn _
@@ -1912,7 +1924,8 @@ theorem dispatchSyscallChecked_runQueueEntryStage (ctx : LabelingContext)
     (executingCore : Concurrency.CoreId) (st st' : SystemState)
     (P : SyscallArmPremises st executingCore tid)
     (h : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st executingCore) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st executingCore
+      ctx.yieldLinkAdmits) st st' := by
   unfold dispatchSyscallChecked at h
   split at h
   · cases h

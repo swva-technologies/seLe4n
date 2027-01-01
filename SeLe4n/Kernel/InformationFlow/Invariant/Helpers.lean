@@ -185,6 +185,16 @@ theorem cspaceInsertSlot_asidPools {st st' : SystemState} {addr : CSpaceAddr} {c
 
 macro_rules | `(tactic| asid_pools_kept) => `(tactic| exact cspaceInsertSlot_asidPools (by assumption))
 
+/-- An insert into a slot keeps the audit trail's view: it is one store. -/
+theorem projectAuditTrail_cspaceInsertSlot {observer : IfObserver} {st st' : SystemState}
+    {addr : CSpaceAddr} {cap : Capability} (hStep : cspaceInsertSlot addr cap st = .ok ((), st')) :
+    projectAuditTrail observer st' = projectAuditTrail observer st := by
+  obtain ⟨_, _, _, _, hStore⟩ := cspaceInsertSlot_ok_decompose st st' addr cap hStep
+  exact projectAuditTrail_storeObject hStore
+
+macro_rules | `(tactic| audit_trail_kept) => `(tactic|
+    exact projectAuditTrail_cspaceInsertSlot (by assumption))
+
 -- ============================================================================
 -- WS-E3/H-09: Multi-step operation helpers for non-interference
 -- ============================================================================
@@ -558,6 +568,8 @@ theorem removeRunnable_preserves_projection
     projectMemory_eq_of_memory_eq ctx observer (removeRunnable st tid) st (by rw [hD])
   have hAsidPools : (removeRunnable st tid).asidPools = st.asidPools := by rw [hD]
   have hMach : (removeRunnable st tid).machine = st.machine := by rw [hD]
+  have hTrail : projectAuditTrail observer (removeRunnable st tid) = projectAuditTrail observer st :=
+    projectAuditTrail_eq_of_eq (by rw [hD]) (by rw [hD])
   simp only [projectState, hObj, hRun, hCur, hDom, hIrq, hIdx, hDTR, hDS, hDSI, hMR, hMem]
   congr 1
   pools_close

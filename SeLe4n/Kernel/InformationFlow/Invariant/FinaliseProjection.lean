@@ -60,24 +60,31 @@ open SeLe4n.Kernel.Concurrency (CoreId)
 A yield link carries the context's consumed time into the yielder's registers
 when it completes (`setConsumed`), so the link is a flow from the context to
 the yielder.  Read at the yielder's end, the slot whose yield-to code names a
-context: the yieldTo arm's flow gate (`objectReadLabelGate`, the context's
-object label to the caller's thread label) admits exactly the links this
-predicate allows, and it is the one step that sets a yield-to code
+context: the yieldTo arm's flow gate (`objectReadWriteLabelGate`) admits only
+links this predicate allows (`objectLabelGate_yieldTo_admits`), and it is the one step that sets a yield-to code
 (`YieldToCodesSetOnly`).  The context's end follows from the agreement of the
 two ends (`yieldLinksAgree`). -/
 def yieldLinksLabelled (ctx : LabelingContext) (st : SystemState) : Prop :=
   ∀ k : SeLe4n.ObjId, (objYieldCodes st.objects[k]?).1 ≠ 0 →
-    securityFlowsTo (ctx.objectLabelOf ⟨(objYieldCodes st.objects[k]?).1⟩)
-      (ctx.threadLabelOf ⟨k.word⟩) = true
+    ctx.yieldLinkAdmits k (objYieldCodes st.objects[k]?).1
+
+/-- **A step that sets only links the labels admit keeps every link labelled**:
+each slot's code is the pre-state's, clear, or admitted. -/
+theorem yieldLinksLabelled.of_setOnly {ctx : LabelingContext} {st st' : SystemState}
+    {L : SeLe4n.ObjId → UInt32 → Prop} (hL : ∀ k n, L k n → ctx.yieldLinkAdmits k n)
+    (hU : YieldToCodesSetOnly L st' st) (h : yieldLinksLabelled ctx st) :
+    yieldLinksLabelled ctx st' := fun k hk => by
+  rcases hU k with e | e | e
+  · exact absurd e hk
+  · rw [e] at hk ⊢; exact h k hk
+  · exact hL _ _ e
 
 /-- **A step that sets no yield-to code keeps every link labelled**: each slot's
 code is the pre-state's or clear. -/
 theorem yieldLinksLabelled.of_unset {ctx : LabelingContext} {st st' : SystemState}
     (hU : YieldToCodesUnset st' st) (h : yieldLinksLabelled ctx st) :
-    yieldLinksLabelled ctx st' := fun k hk => by
-  rcases hU k id with e | e
-  · exact absurd e hk
-  · rw [e] at hk ⊢; exact h k hk
+    yieldLinksLabelled ctx st' :=
+  h.of_setOnly (fun _ _ h => h.elim) hU
 
 /-- **Thread-object coherence**: a thread's label flows to its TCB's
 (`LabelingContextValid.threadObjectCoherence`). -/

@@ -196,10 +196,10 @@ theorem recordResidentThenActivate_runQueueEntryStage (st : SystemState) (c : Co
   obtain ⟨hO, hQ, hE, hC, hS⟩ := CoreDispatch.settleResidencyOnCore_frame st c
   refine SystemState.RunQueueEntryStage.of_frameThen
     (m := CoreDispatch.settleResidencyOnCore st c) hO hQ hE hC hS A fun h r =>
-    ⟨fun k hk => by
+    ⟨fun k => by
       rw [← hO]
       exact (A.1.live (hO ▸ h) (SystemState.runQueueRefined_of_frame
-        (fun c t => SystemState.runLinkOn_of_objects hO c t) hQ hE r)).unset k hk,
+        (fun c t => SystemState.runLinkOn_of_objects hO c t) hQ hE r)).unset k,
       fun d tid hR => ?_⟩
   rw [activateThreadOnCore_residentOnCore] at hR
   by_cases hd : d = c
@@ -396,7 +396,7 @@ theorem syscallEntryChecked_runQueueEntryStage {ctx : LabelingContext}
     (E : EntryPremises st) (hReady : st.retypeReady)
     (hNI : ∀ tid, st.scheduler.currentOnCore e = some tid → isIdleThreadId tid = false)
     (h : syscallEntryChecked ctx layout e regCount st = .ok ((), st')) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st e) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st e ctx.yieldLinkAdmits) st st' := by
   unfold syscallEntryChecked at h
   split at h
   · cases h
@@ -410,7 +410,7 @@ theorem syscallEntryChecked_runQueueEntryStage {ctx : LabelingContext}
   · cases h
   rename_i decoded hDec
   have hF := RunQueueStage.of_frame (st := st) (st' := st) rfl rfl rfl
-  exact (hF.entry.toOn (SystemState.currentObjOn st e)).trans
+  exact (hF.entry.toOn (SystemState.currentLinksOn st e ctx.yieldLinkAdmits)).trans
     (dispatchSyscallChecked_runQueueEntryStage ctx decoded tid e _ st'
       ((E.of_ipcFrame hF (IpcFrame.of_frame rfl fun _ => rfl)).arm hCur (hNI tid hCur) hReady) h)
 
@@ -1004,7 +1004,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     (E : EntryPremises st) (hReady : st.retypeReady)
     (h : Platform.FFI.syscallDispatchFromAbi ctx e syscallNum x0 x1 x2 x3 x4 x5
       x6 elr spsr spEl0 x30 st = .ok (outcome, st')) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st e) st st' := by
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st e ctx.yieldLinkAdmits) st st' := by
   unfold Platform.FFI.syscallDispatchFromAbi at h
   split at h
   · cases h; exact (RunQueueStage.refl _).entry.toOn _
@@ -1097,7 +1097,7 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
           (hRes := by rw [Platform.FFI.recordSyscallRefusal_machine_eq])).entry).toOn _
   · rename_i hE
     cases h
-    rw [← SystemState.currentObjOn_congr (st' := Platform.FFI.writeFfiRegistersToTcb st tid syscallNum
+    rw [← SystemState.currentLinksOn_congr (st' := Platform.FFI.writeFfiRegistersToTcb st tid syscallNum
       x0 x1 x2 x3 x4 x5 x6) (by rw [Platform.FFI.writeFfiRegistersToTcb_scheduler])]
     refine ((hW.entry.toOn _).trans (syscallEntryChecked_runQueueEntryStage E1
       (retypeReady_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hReady)
@@ -1148,7 +1148,7 @@ theorem syscallDispatchCrossCoreStep_runQueueEntryStage {ctx : LabelingContext} 
     {syscallNum : UInt32} {x0 x1 x2 x3 x4 x5 x6 elr spsr spEl0 x30 : UInt64}
     {st : SystemState}
     (E : EntryPremises st) (hReady : st.retypeReady) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st e) st
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st e ctx.yieldLinkAdmits) st
       (syscallDispatchCrossCoreStep ctx e syscallNum x0 x1 x2 x3 x4 x5
         x6 elr spsr spEl0 x30 st).2 := by
   obtain ⟨outcome, st', hD⟩ := Platform.FFI.syscallDispatchFromAbi_total ctx e syscallNum
@@ -1171,7 +1171,7 @@ theorem syscallDispatchEntryState_runQueueEntryStage (ctx : LabelingContext) (e 
     (frame : Option Architecture.InFlightContext) (bytes : ByteArray) (n : Nat)
     (st : SystemState)
     (E : EntryPremises st) (hReady : st.retypeReady) :
-    SystemState.RunQueueEntryStageOn (SystemState.currentObjOn st e) st
+    SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st e ctx.yieldLinkAdmits) st
       (Architecture.IpcBufferRead.clearUserWords
         (syscallDispatchCrossCoreBracketedStepWords ctx e trapped
           (Architecture.IpcBufferRead.syncUserWords
@@ -1193,9 +1193,10 @@ theorem syscallDispatchEntryState_runQueueEntryStage (ctx : LabelingContext) (e 
     (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
     (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
     (by rw [Architecture.IpcBufferRead.syncUserWords_scheduler])
-  have hL : SystemState.currentObjOn (Architecture.IpcBufferRead.syncUserWords
-      (Architecture.saveCapturedSyscallFrame st e frame) bytes n) e = SystemState.currentObjOn st e :=
-    SystemState.currentObjOn_congr (by
+  have hL : SystemState.currentLinksOn (Architecture.IpcBufferRead.syncUserWords
+      (Architecture.saveCapturedSyscallFrame st e frame) bytes n) e ctx.yieldLinkAdmits =
+      SystemState.currentLinksOn st e ctx.yieldLinkAdmits :=
+    SystemState.currentLinksOn_congr (by
       rw [Architecture.IpcBufferRead.syncUserWords_scheduler, saveCapturedSyscallFrame_scheduler])
   ((hS.entry.toOn _).trans (hL ▸ syscallDispatchCrossCoreStep_runQueueEntryStage
     (E.of_ipcFrame hS hF) (retypeReady_syscallEntrySynced e frame bytes n hReady))).trans (hC.entry.toOn _)
@@ -1340,9 +1341,9 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStage.refillsSound {st st' 
   (SystemState.refillsSound_iff_except _).mpr
     (h.1.refills _ hInv hR hRel ((SystemState.refillsSound_iff_except _).mp hS))
 
-/-- WS-ZA ZA6.29: and so does an entry that links only threads of `L`. -/
+/-- WS-ZA ZA6.29: and so does an entry that sets only yield links of `L`. -/
 theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStageOn.refillsSound
-    {L : SeLe4n.ObjId → Prop} {st st' : SystemState}
+    {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
     (h : SystemState.RunQueueEntryStageOn L st st') (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hRel : st.releaseQueueRefined) (hS : st.refillsSound) :
     st'.refillsSound :=
@@ -1418,10 +1419,10 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStage.yieldLinksAgree {st s
     (hR : st.runQueueRefined) (hY : st.yieldLinksAgree) : st'.yieldLinksAgree :=
   h.1.yield hInv hR hY
 
-/-- WS-ZA ZA6.29: and so does an entry that links only threads of `L` — the
+/-- WS-ZA ZA6.29: and so does an entry that sets only yield links of `L` — the
 yieldTo's link is set at both ends. -/
 theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStageOn.yieldLinksAgree
-    {L : SeLe4n.ObjId → Prop} {st st' : SystemState}
+    {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
     (h : SystemState.RunQueueEntryStageOn L st st') (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hY : st.yieldLinksAgree) : st'.yieldLinksAgree :=
   h.1.yield hInv hR hY
@@ -1492,9 +1493,9 @@ theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStage.notificationLinksAgre
     (hR : st.runQueueRefined) (hY : notificationLinksAgree st) : notificationLinksAgree st' :=
   h.1.notificationLinks hInv hR hY
 
-/-- WS-SX SX8.3: and so does an entry that links only threads of `L`. -/
+/-- WS-SX SX8.3: and so does an entry that sets only yield links of `L`. -/
 theorem _root_.SeLe4n.Model.SystemState.RunQueueEntryStageOn.notificationLinksAgree
-    {L : SeLe4n.ObjId → Prop} {st st' : SystemState}
+    {L : SeLe4n.ObjId → UInt32 → Prop} {st st' : SystemState}
     (h : SystemState.RunQueueEntryStageOn L st st') (hInv : st.objects.invExt)
     (hR : st.runQueueRefined) (hY : notificationLinksAgree st) : notificationLinksAgree st' :=
   h.1.notificationLinks hInv hR hY

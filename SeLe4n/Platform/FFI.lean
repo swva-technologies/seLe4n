@@ -3898,7 +3898,7 @@ Pipeline:
      for the syscalls `refusalSeamClass` admits.  Beside the report slot's
      clearing (7), this is the only way the committed error state differs
      from the argument-spilled one, it is
-     invisible to the caller and to every observer
+     invisible to the caller and to every observer not cleared for every label
      (`refusalLedger_write_is_caller_invisible`, `recordSyscallRefusal_frame`),
      and it preserves the bundle
      (`recordSyscallRefusal_preserves_proofLayerInvariantBundle`).
