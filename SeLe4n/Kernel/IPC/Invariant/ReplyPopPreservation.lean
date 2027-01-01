@@ -70,7 +70,7 @@ theorem applyReplyDonation_preserves_ipcInvariantFull
         (donationReturnOuterValid_of_stackValid
           (hStackValid scId holderVtid.val targetVtid.val) hRes) hR
     rw [hEq]
-    exact ipcInvariantFull_of_objectsAgreeOffRunLinks
+    exact ipcInvariantFull_readsOnly_runLinksWritten
       (removeRunnable_objectsAgreeOffRunLinks _ holderVtid.val)
       (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
         (.of_releaseLinks (SchedContextOps.settleReturnedContext_agree st'
@@ -154,7 +154,7 @@ theorem applyReplyDonation_establishes_ipcInvariantFull_of_except
           (donationReturnOuterValid_of_stackValid
             (hStackValid scId holderVtid.val targetVtid.val) hRes) hR
       rw [hEq]
-      exact ipcInvariantFull_of_objectsAgreeOffRunLinks
+      exact ipcInvariantFull_readsOnly_runLinksWritten
         (removeRunnable_objectsAgreeOffRunLinks _ holderVtid.val)
         (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
           (.of_releaseLinks (SchedContextOps.settleReturnedContext_agree st'

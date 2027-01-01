@@ -501,7 +501,7 @@ theorem endpointSend_preserves_ipcInvariant
           | ok st2 =>
             simp only [hMsg, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            refine ipcInvariant_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+            refine ipcInvariant_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
             have hInv2 := storeTcbIpcStateAndMessage_preserves_ipcInvariant st1 st2 sender (.blockedOnSend endpointId) none hInv1 hObjInv1 hMsg
             exact fun oid ntfn h => hInv2 oid ntfn ((removeRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
 
@@ -935,7 +935,7 @@ theorem endpointReceive_preserves_ipcInvariant
                 have hObjInvMsg : st2.objects.invExt :=
                   storeTcbIpcStateAndMessage_preserves_objects_invExt pair.2.2 st2 pair.1 _ none hObjInvPop hMsg
                 have hInv2 := storeTcbIpcStateAndMessage_preserves_ipcInvariant pair.2.2 st2 pair.1 .ready none hInv1 hObjInvPop hMsg
-                have hInv3 := ipcInvariant_of_readViewAgreement
+                have hInv3 := ipcInvariant_readsOnly_readView
                   (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall st2 pair.1 true hObjInvMsg) hInv2
                 have hObjInv3 := SystemState.updateTcb_preserves_objects_invExt st2 pair.1
                   ((TCB.inactiveAfterCall true)) hObjInvMsg

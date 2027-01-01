@@ -2046,7 +2046,7 @@ only run-queue links, and no conjunct reads the run queue. -/
 theorem ipcInvariantFull_runEnqueueAdmitted (S : SystemState) (c : CoreId)
     (t : SeLe4n.ThreadId) (p : SeLe4n.Priority) (h : ipcInvariantFull S) :
     ipcInvariantFull (S.runEnqueueAdmitted c t p) :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks
+  ipcInvariantFull_readsOnly_runLinksWritten
     (SystemState.runEnqueueAdmitted_objectsAgreeOffRunLinks S c t p) h
 
 /-- The guarded enqueue keeps the bundle: the admitted enqueue writes only run-queue

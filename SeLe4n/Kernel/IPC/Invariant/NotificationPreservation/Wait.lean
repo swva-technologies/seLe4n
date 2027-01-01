@@ -12,6 +12,7 @@ import SeLe4n.Kernel.IPC.Invariant.WaitingThreadHelpers
 import SeLe4n.Kernel.IPC.Invariant.NotificationQueue
 
 import SeLe4n.Kernel.IPC.Invariant.NotificationPreservation.Signal
+import SeLe4n.Model.ReadsOnly
 
 /-! # Notification Preservation — Badge, Waiter & Pending (AN3-D)
 
@@ -31,8 +32,9 @@ open SeLe4n.Model
 
 /-- WS-ZA ZA4.4: badges live in notifications and object slots, which a rewrite
 of notification-queue links leaves alone. -/
-theorem badgeWellFormed_of_ntfnLinksRewritten {st s : SystemState}
-    (hD : ntfnLinksRewritten st s) (h : badgeWellFormed st) : badgeWellFormed s :=
+theorem badgeWellFormed_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten badgeWellFormed :=
+  fun _ _ hD h =>
   ⟨fun oid ntfn b hN hB =>
     h.1 oid ntfn b ((hD.obj_iff _ _ (fun _ e => by cases e)).mp hN) hB,
    capabilityBadgesWellFormed_of_slotCap_back h.2 fun oid o' hO => by
@@ -46,9 +48,9 @@ theorem badgeWellFormed_of_ntfnLinksRewritten {st s : SystemState}
 
 /-- WS-ZA ZA4.4: a rewrite of notification-queue links keeps every TCB's IPC
 state and pending message. -/
-theorem blockedThreadsPendingMessageConsistent_of_ntfnLinksRewritten {st s : SystemState}
-    (hD : ntfnLinksRewritten st s) (h : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent s := by
+theorem blockedThreadsPendingMessageConsistent_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten blockedThreadsPendingMessageConsistent := by
+  intro st s hD h
   intro tid tcb hT
   ntfn_links_back hD at tcb hT
   have hC := h tid _ hT
@@ -233,7 +235,7 @@ theorem notificationSignal_preserves_badgeWellFormed
         simp only [hWaiters] at hStep; revert hStep
         -- WS-WQ: the ring unlink comes first and rewrites wait-queue links only.
         have hD := detachNtfnHead_linksRewritten st waiter hObjInv
-        obtain ⟨hNtfnD, hCapD⟩ := badgeWellFormed_of_ntfnLinksRewritten hD ⟨hNtfn, hCap⟩
+        obtain ⟨hNtfnD, hCapD⟩ := badgeWellFormed_readsOnly_ntfnLinksRewritten hD ⟨hNtfn, hCap⟩
         cases hStore1 : storeObject notificationId _ (detachNtfnHead st waiter) with
         | error e => simp
         | ok pair1 =>
@@ -572,7 +574,7 @@ theorem notificationSignal_preserves_blockedThreadsPendingMessageConsistent
       next st1 hSO =>
         have hInv1 := storeObject_nonTcb_preserves_blockedThreadsPendingMessageConsistent
           _ st1 notificationId (.notification _) (fun tcb => by simp) hD.2.1 hSO
-          (blockedThreadsPendingMessageConsistent_of_ntfnLinksRewritten hD hInv)
+          (blockedThreadsPendingMessageConsistent_readsOnly_ntfnLinksRewritten hD hInv)
         have hObjInv1 := storeObject_preserves_objects_invExt _ st1 notificationId _ hD.2.1 hSO
         split at hStep
         next => contradiction  -- storeTcbIpcStateAndMessage error

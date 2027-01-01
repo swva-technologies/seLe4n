@@ -412,7 +412,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
             st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
             hX, hS⟩⟩ <;>
           refine hTS queueHeadBlockedConsistent
-            (fun _ _ x hx => queueHeadBlockedConsistent_of_readViewAgreement
+            (fun _ _ x hx => queueHeadBlockedConsistent_readsOnly_readView
               (ipcReadViewAgreement.of_objectsAgreeOffTaint
                 (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx) ?_ <;>
           rw [hS]
@@ -436,7 +436,7 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
           RecordsFrame.of_objects_eq hI rfl rfl rfl)
       · rename_i fault hF _
         have hQR : queueHeadBlockedConsistent stR.popEntryReport :=
-          queueHeadBlockedConsistent_of_readViewAgreement (.of_getElem_eq (fun _ => rfl)) (hFF fault hF)
+          queueHeadBlockedConsistent_readsOnly_readView (.of_getElem_eq (fun _ => rfl)) (hFF fault hF)
         cases h
         unfold Platform.FFI.deliverSyscallCapFault
         exact (hW.trans hSP).trans (RecordsStage.faultDeliverAfterSpill ctx _ _ _ _ e tid hQR)

@@ -737,7 +737,7 @@ theorem endpointReplyOnCore_preserves_queueHeadBlockedConsistent (replier target
       · rw [storeTcbIpcStateAndMessage_preserves_objects_ne st st1 target _ _ _ hHd hInv
           hStore'] at hTcb
         exact hQ epId ep hd tcb hEp hTcb
-    have hQ2 := queueHeadBlockedConsistent_of_readViewAgreement (.of_objectsAgreeOffRunLinks
+    have hQ2 := queueHeadBlockedConsistent_readsOnly_readView (.of_objectsAgreeOffRunLinks
       (wakeThread_objectsAgreeOffRunLinks_of_ready st1 target c tr hTrGet hTrReady hInv1)) hQ1
     rcases hTail with ⟨-, hEq⟩ | ⟨rid, -, hR⟩
     · rw [hEq]; exact hQ2

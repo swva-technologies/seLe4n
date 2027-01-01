@@ -339,7 +339,7 @@ theorem updateTcb_stashCleared_preserves_ipcInvariantFull (s : SystemState)
     ⟨_, rfl⟩
   have h1 := storeObject_stashCleared_preserves_ipcInvariantFull s s1 tid t hInv hFull hT hS
   rw [SystemState.updateTcb_eq_of_some hT]
-  refine ipcInvariantFull_of_storeAgrees (fun k => ?_) h1
+  refine ipcInvariantFull_readsOnly_storeAgrees (fun k => ?_) h1
   show (s.objects.insert tid.toObjId _)[k]? = s1.objects[k]?
   by_cases hk : k = tid.toObjId
   · subst hk
@@ -505,7 +505,7 @@ theorem finaliseReplyStep_keepsIpcInvariantFull : FinaliseReplyStep finaliseLoan
   have hLk : lookupTcb s c = some t := lookupTcb_of_objects_of_not_reserved s c t hTo hNotRes
   have h0 := cancelIpcBlocking_replyArm_preserves_ipcInvariantFull s c t ep h.2.1 hLk hB h.1
     hResolves hOwed hHolder hStack
-  have h1 := ipcInvariantFull_of_objectsAgreeOffRunLinks
+  have h1 := ipcInvariantFull_readsOnly_runLinksWritten
     (cancelIpcBlockingReclaimed_objectsAgreeOffRunLinks c t s)
     (ipcInvariantFull_of_objectsAgreeOffSchedulerLinks
       (.of_releaseLinks (cancelIpcBlockingMigrated_agree c t s)) h0)
@@ -639,7 +639,7 @@ scheduler. -/
 theorem finaliseReleaseStep_keepsIpcInvariantFull :
     FinaliseReleaseStep (fun s => ipcInvariantFull s ∧ s.objects.invExt) := by
   intro s t h
-  refine ⟨ipcInvariantFull_of_storeAgrees (fun k => ?_) h.1,
+  refine ⟨ipcInvariantFull_readsOnly_storeAgrees (fun k => ?_) h.1,
     (FinaliseFrame.releaseCores s t h.2).invExt⟩
   rw [finaliseThreadReleaseCores_objects]
 

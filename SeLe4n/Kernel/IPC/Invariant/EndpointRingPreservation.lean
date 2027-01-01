@@ -18,6 +18,7 @@ import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyInvariant
 import SeLe4n.Kernel.IPC.Invariant.UnheldContextPop
 import SeLe4n.Kernel.IPC.WaitRing.StoreWaits
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Ipc
+import SeLe4n.Model.ReadsOnly
 
 /-! # The endpoint rings across a block and a rendezvous
 
@@ -231,10 +232,9 @@ theorem waitRingsConsistent_of_endpointPopWrite {st s st2 : SystemState}
 
 /-- A run-link write keeps every thread's IPC state, so a thread waiting on no
 ring before it waits on none after it. -/
-theorem offRing_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (h : st'.objectsAgreeOffRunLinks st) {k : SeLe4n.ObjId}
-    (hk : ∀ t, st.objects[k]? = some (.tcb t) → t.ipcState.ringWait? = none) :
-    ∀ t, st'.objects[k]? = some (.tcb t) → t.ipcState.ringWait? = none := by
+theorem offRing_readsOnly_runLinksWritten {k : SeLe4n.ObjId} :
+    ReadsOnly SystemState.runLinksWritten fun s => ∀ t, s.objects[k]? = some (.tcb t) → t.ipcState.ringWait? = none := by
+  intro st st' h hk
   intro tx hx
   obtain ⟨t, ht, eT⟩ := h.get_tcb' hx
   rw [TCB.proj_eq_of_withoutRunLinks_eq TCB.ipcState eT]; exact hk t ht
@@ -860,7 +860,7 @@ theorem offRing_of_endpointReply {st st' : SystemState} {replier target : SeLe4n
       | ok st1 =>
         simp only [hStore] at hStep
         have hO1 := offRing_of_storeIpc hObjInv hStore rfl hk
-        have hO2 := offRing_of_objectsAgreeOffRunLinks
+        have hO2 := offRing_readsOnly_runLinksWritten
           (ensureRunnable_objectsAgreeOffRunLinks st1 target) hO1
         have hI2 : (ensureRunnable st1 target).objects.invExt :=
           ensureRunnable_objects_invExt _ _

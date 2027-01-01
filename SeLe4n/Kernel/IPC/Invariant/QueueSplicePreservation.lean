@@ -11,6 +11,7 @@ import SeLe4n.Kernel.IPC.Invariant.EndpointPreservation
 import SeLe4n.Kernel.IPC.Invariant.Structural.PerOperation
 import SeLe4n.Kernel.IPC.Invariant.Structural.EndpointQueueMembership
 import SeLe4n.Kernel.IPC.EndpointQueue.RemoveInPlace
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # WS-WQ: an endpoint ring write carries the IPC bundle
@@ -157,29 +158,29 @@ theorem storeTcbSignalBoundWoken_preserves_ipcInvariantFull
       (storeTcbSignalBoundWoken_kindPreservingWrite hObjInv hStep) hNBR⟩
 
 /-- Notification binding reciprocity reads the object store only. -/
-theorem notificationBindingReciprocal_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st')
-    (h : notificationBindingReciprocal st) : notificationBindingReciprocal st' :=
+theorem notificationBindingReciprocal_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees notificationBindingReciprocal :=
+  fun _ _ hA h =>
   notificationBindingReciprocal.of_codes (.of_getElem_eq hA) h
 
 /-- WS-OD OD1.3: **the whole bundle transfers across pointwise store
 agreement.**  Every conjunct reads the object store and nothing else, so the
 scheduler may differ. -/
-theorem ipcInvariantFull_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st')
-    (h : ipcInvariantFull st) : ipcInvariantFull st' :=
-  ⟨ipcInvariant_of_storeAgrees hA h.ipcInvariant,
-   allPendingMessagesBounded_of_storeAgrees hA h.allPendingMessagesBounded,
-   badgeWellFormed_of_storeAgrees hA h.badgeWellFormed,
-   blockedThreadsPendingMessageConsistent_of_storeAgrees hA
+theorem ipcInvariantFull_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees ipcInvariantFull :=
+  fun _ _ hA h =>
+  ⟨ipcInvariant_readsOnly_storeAgrees hA h.ipcInvariant,
+   allPendingMessagesBounded_readsOnly_storeAgrees hA h.allPendingMessagesBounded,
+   badgeWellFormed_readsOnly_storeAgrees hA h.badgeWellFormed,
+   blockedThreadsPendingMessageConsistent_readsOnly_storeAgrees hA
      h.blockedThreadsPendingMessageConsistent,
-   donationChainAcyclic_of_storeAgrees hA h.donationChainAcyclic,
-   donationOwnerValid_of_storeAgrees hA h.donationOwnerValid,
-   donationBudgetTransfer_of_storeAgrees hA h.donationBudgetTransfer,
-   replyCallerLinkage_of_storeAgrees hA h.replyCallerLinkage,
-   pendingReceiveReplyWellFormed_of_storeAgrees hA h.pendingReceiveReplyWellFormed,
-   donationOwnerUnique_of_storeAgrees hA h.donationOwnerUnique,
-   notificationBindingReciprocal_of_storeAgrees hA h.notificationBindingReciprocal⟩
+   donationChainAcyclic_readsOnly_storeAgrees hA h.donationChainAcyclic,
+   donationOwnerValid_readsOnly_storeAgrees hA h.donationOwnerValid,
+   donationBudgetTransfer_readsOnly_storeAgrees hA h.donationBudgetTransfer,
+   replyCallerLinkage_readsOnly_storeAgrees hA h.replyCallerLinkage,
+   pendingReceiveReplyWellFormed_readsOnly_storeAgrees hA h.pendingReceiveReplyWellFormed,
+   donationOwnerUnique_readsOnly_storeAgrees hA h.donationOwnerUnique,
+   notificationBindingReciprocal_readsOnly_storeAgrees hA h.notificationBindingReciprocal⟩
 
 /-- WS-OD OD1.3: `invExt` survives an insert, so a chain of them can be read
 one step at a time. -/

@@ -10,6 +10,7 @@
 import SeLe4n.Kernel.Scheduler.Operations
 import SeLe4n.Kernel.IPC.EndpointQueue
 import SeLe4n.Kernel.IPC.WaitRing.Held
+import SeLe4n.Model.ReadsOnly
 
 namespace SeLe4n.Kernel
 
@@ -1350,9 +1351,9 @@ def pendingReceiveReplyWellFormed (st : SystemState) : Prop :=
 
 /-- WS-ZA ZA4.5: the stash reads TCBs' IPC state and stash field and Reply
 objects, none of which a run-queue write touches. -/
-theorem pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
+theorem pendingReceiveReplyWellFormed_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten pendingReceiveReplyWellFormed := by
+  intro st st' hA h
   have back : ∀ {t : SeLe4n.ThreadId} {tcb' : TCB}, st'.getTcb? t = some tcb' →
       ∃ tcb, st.getTcb? t = some tcb ∧ tcb'.ipcState = tcb.ipcState ∧
         tcb'.pendingReceiveReply = tcb.pendingReceiveReply := by
@@ -1374,9 +1375,9 @@ theorem pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks {st st' : Syste
 
 /-- WS-ZA ZA4.4: a rewrite of notification-queue links keeps every TCB's IPC
 state and stashed reply, and every Reply. -/
-theorem pendingReceiveReplyWellFormed_of_ntfnLinksRewritten {st st' : SystemState}
-    (hA : ntfnLinksRewritten st st') (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
+theorem pendingReceiveReplyWellFormed_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten pendingReceiveReplyWellFormed := by
+  intro st st' hA h
   have back : ∀ {t : SeLe4n.ThreadId} {tcb' : TCB}, st'.getTcb? t = some tcb' →
       ∃ tcb, st.getTcb? t = some tcb ∧ tcb'.ipcState = tcb.ipcState ∧
         tcb'.pendingReceiveReply = tcb.pendingReceiveReply := by
@@ -1493,8 +1494,9 @@ theorem ipcInvariant_of_objects_eq {st st' : SystemState}
 
 /-- WS-ZA ZA4.5: a step that writes only run-queue links keeps every
 notification. -/
-theorem ipcInvariant_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : ipcInvariant st) : ipcInvariant st' :=
+theorem ipcInvariant_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten ipcInvariant :=
+  fun _ _ hA h =>
   fun oid ntfn hL => h oid ntfn (hA.get_notification_iff.mp hL)
 
 open SeLe4n.Model.SystemState in
@@ -1516,9 +1518,9 @@ theorem ipcSchedulerContractPredicates_of_objectsAgreeOffRunLinks {st st' : Syst
 open SeLe4n.Model.SystemState in
 /-- WS-ZA ZA4.7: a property of every delivered message survives a step that
 writes only fields outside the IPC read view. -/
-theorem pendingMessagesSatisfy_of_objectsAgreeOffRunLinks {P : IpcMessage → Prop}
-    {st st' : SystemState} (hA : st'.objectsAgreeOffRunLinks st)
-    (h : pendingMessagesSatisfy P st) : pendingMessagesSatisfy P st' := by
+theorem pendingMessagesSatisfy_readsOnly_runLinksWritten {P : IpcMessage → Prop} :
+    ReadsOnly SystemState.runLinksWritten (pendingMessagesSatisfy P) := by
+  intro st st' hA h
   intro tid tcb m hT hm
   run_links_back hA at tcb hT
   exact h tid tcb m hT hm
@@ -1527,23 +1529,23 @@ open SeLe4n.Model.SystemState in
 /-- WS-ZA ZA4.7: blocked threads' empty message slots survive a step that
 writes only fields outside the IPC read view (`ipcState` and `pendingMessage`
 are inside it). -/
-theorem blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks
-    {st st' : SystemState} (hA : st'.objectsAgreeOffRunLinks st)
-    (h : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent st' := by
+theorem blockedThreadsPendingMessageConsistent_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten blockedThreadsPendingMessageConsistent := by
+  intro st st' hA h
   intro tid tcb hT
   run_links_back hA at tcb hT
   exact h tid tcb hT
 
-theorem allPendingMessagesBounded_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' :=
-  pendingMessagesSatisfy_of_objectsAgreeOffRunLinks hA h
+theorem allPendingMessagesBounded_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten allPendingMessagesBounded :=
+  fun _ _ hA h =>
+  pendingMessagesSatisfy_readsOnly_runLinksWritten hA h
 
 /-- WS-ZA ZA4.5: badge well-formedness across stores that agree off the
 run-queue links (notifications and every object's slots are untouched). -/
-theorem badgeWellFormed_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
-    (hA : s2.objectsAgreeOffRunLinks s1) (h : badgeWellFormed s1) : badgeWellFormed s2 :=
+theorem badgeWellFormed_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten badgeWellFormed :=
+  fun _ _ hA h =>
   ⟨fun oid n b hO hb => h.1 oid n b (hA.get_notification_iff.mp hO) hb,
    capabilityBadgesWellFormed_of_slotCap_back h.2 fun _ _ hO =>
      let ⟨o, ho, hs, _⟩ := hA.slots_back hO; ⟨o, ho, hs⟩⟩
@@ -1959,9 +1961,9 @@ def ipcStateQueueConsistent (st : SystemState) : Prop :=
 
 /-- WS-ZA ZA4.5: a step writing only run-queue links keeps every blocked
 thread's endpoint. -/
-theorem ipcStateQueueConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState}
-    (hA : st'.objectsAgreeOffRunLinks st) (h : ipcStateQueueConsistent st) :
-    ipcStateQueueConsistent st' := by
+theorem ipcStateQueueConsistent_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten ipcStateQueueConsistent := by
+  intro st st' hA h
   intro tid tcb hT
   run_links_back hA at tcb hT
   have hPre := h tid tcb hT
@@ -1974,9 +1976,9 @@ theorem ipcStateQueueConsistent_of_objectsAgreeOffRunLinks {st st' : SystemState
 
 /-- WS-ZA ZA4.4: a rewrite of notification-queue links keeps every TCB's IPC
 state and every endpoint. -/
-theorem ipcStateQueueConsistent_of_ntfnLinksRewritten {st st' : SystemState}
-    (hA : ntfnLinksRewritten st st') (h : ipcStateQueueConsistent st) :
-    ipcStateQueueConsistent st' := by
+theorem ipcStateQueueConsistent_readsOnly_ntfnLinksRewritten :
+    ReadsOnly ntfnLinksRewritten ipcStateQueueConsistent := by
+  intro st st' hA h
   intro tid tcb hT
   ntfn_links_back hA at tcb hT
   have hPre := h tid tcb hT
@@ -5096,44 +5098,44 @@ theorem objectStoreAgrees_of_objects_eq {st st' : SystemState}
     (hObjs : st'.objects = st.objects) : objectStoreAgrees st st' :=
   fun k => by rw [hObjs]
 
-theorem ipcInvariant_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : ipcInvariant st) : ipcInvariant st' := by
+theorem ipcInvariant_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees ipcInvariant := by
+  intro st st' hA h
   intro oid ntfn hL
   rw [hA] at hL
   exact h oid ntfn hL
 
-theorem allPendingMessagesBounded_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : allPendingMessagesBounded st) :
-    allPendingMessagesBounded st' := by
+theorem allPendingMessagesBounded_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees allPendingMessagesBounded := by
+  intro st st' hA h
   intro tid tcb msg hTcb hMsg
   rw [hA] at hTcb
   exact h tid tcb msg hTcb hMsg
 
-theorem badgeWellFormed_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : badgeWellFormed st) :
-    badgeWellFormed st' :=
+theorem badgeWellFormed_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees badgeWellFormed :=
+  fun _ _ hA h =>
   ⟨fun oid ntfn badge hLk hP => h.1 oid ntfn badge (by rw [hA] at hLk; exact hLk) hP,
    fun oid cn slot cap badge hLk hS hB =>
      h.2 oid cn slot cap badge (by rw [hA] at hLk; exact hLk) hS hB⟩
 
-theorem blockedThreadsPendingMessageConsistent_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st')
-    (h : blockedThreadsPendingMessageConsistent st) :
-    blockedThreadsPendingMessageConsistent st' := by
+theorem blockedThreadsPendingMessageConsistent_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees blockedThreadsPendingMessageConsistent := by
+  intro st st' hA h
   intro tid tcb hTcb
   rw [hA] at hTcb
   exact h tid tcb hTcb
 
-theorem donationChainAcyclic_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationChainAcyclic st) :
-    donationChainAcyclic st' := by
+theorem donationChainAcyclic_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees donationChainAcyclic := by
+  intro st st' hA h
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
   rw [hA] at h1 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 h1 h2 hB1 hB2
 
-theorem donationOwnerValid_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationOwnerValid st) :
-    donationOwnerValid st' := by
+theorem donationOwnerValid_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees donationOwnerValid := by
+  intro st st' hA h
   intro tid tcb scId owner hTcb hBind
   rw [hA] at hTcb
   obtain ⟨⟨sc, hSc, hBound⟩, ownerTcb, hOwner, hUnbound, hBlk⟩ :=
@@ -5141,16 +5143,16 @@ theorem donationOwnerValid_of_storeAgrees {st st' : SystemState}
   exact ⟨⟨sc, by rw [hA]; exact hSc, hBound⟩,
     ownerTcb, by rw [hA]; exact hOwner, hUnbound, hBlk⟩
 
-theorem donationBudgetTransfer_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationBudgetTransfer st) :
-    donationBudgetTransfer st' := by
+theorem donationBudgetTransfer_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees donationBudgetTransfer := by
+  intro st st' hA h
   intro tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
   rw [hA] at h1 h2
   exact h tid1 tid2 tcb1 tcb2 scId h1 h2 hNe hS1 hS2
 
-theorem replyCallerLinkage_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : replyCallerLinkage st) :
-    replyCallerLinkage st' := by
+theorem replyCallerLinkage_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees replyCallerLinkage := by
+  intro st st' hA h
   obtain ⟨⟨hFwd, hBwd⟩, hHas⟩ := h
   refine ⟨⟨?_, ?_⟩, ?_⟩
   · intro tid tcb rid hTcb hRep
@@ -5165,9 +5167,9 @@ theorem replyCallerLinkage_of_storeAgrees {st st' : SystemState}
     rw [hA] at hTcb
     exact hHas tid tcb ep hTcb hBlk
 
-theorem pendingReceiveReplyWellFormed_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : pendingReceiveReplyWellFormed st) :
-    pendingReceiveReplyWellFormed st' := by
+theorem pendingReceiveReplyWellFormed_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees pendingReceiveReplyWellFormed := by
+  intro st st' hA h
   obtain ⟨hWf, hInj, hRec⟩ := h
   refine ⟨?_, ?_, ?_⟩
   · intro tid tcb rid hTcb hStash
@@ -5189,9 +5191,9 @@ theorem pendingReceiveReplyWellFormed_of_storeAgrees {st st' : SystemState}
     unfold SystemState.getReply? at hR ⊢
     rw [hA]; exact hR
 
-theorem donationOwnerUnique_of_storeAgrees {st st' : SystemState}
-    (hA : objectStoreAgrees st st') (h : donationOwnerUnique st) :
-    donationOwnerUnique st' := by
+theorem donationOwnerUnique_readsOnly_storeAgrees :
+    ReadsOnly objectStoreAgrees donationOwnerUnique := by
+  intro st st' hA h
   intro tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2
   rw [hA] at h1 h2
   exact h tid1 tid2 tcb1 tcb2 scId1 scId2 owner h1 h2 hB1 hB2

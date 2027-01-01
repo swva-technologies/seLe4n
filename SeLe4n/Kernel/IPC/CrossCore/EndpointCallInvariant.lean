@@ -137,9 +137,9 @@ theorem endpointCallOnCore_preserves_ipcInvariant
         | ok st'' =>
           simp only
           have hInv2 := storeTcbIpcStateAndMessage_preserves_ipcInvariant st' st'' caller _ _ hInv1 hObj1 hMsg
-          refine ipcInvariant_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          refine ipcInvariant_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
           show ipcInvariant (removeRunnableOnCore st'' caller executingCore)
-          exact ipcInvariant_of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) hInv2
+          exact ipcInvariant_readsOnly_runLinksWritten (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) hInv2
     | some rHd =>
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
@@ -159,7 +159,7 @@ theorem endpointCallOnCore_preserves_ipcInvariant
             · simp only; exact hInv
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
-            exact ipcInvariant_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_ipcInvariant _ st2 pair.1 _ hInv1 hObj1 hMsg)
+            exact ipcInvariant_readsOnly_readView hAgNR (storeTcbReceiveComplete_preserves_ipcInvariant _ st2 pair.1 _ hInv1 hObj1 hMsg)
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -196,7 +196,7 @@ theorem endpointCallOnCore_preserves_ipcInvariant
               simp only
               have hInv5 := linkServerStashedReply_preserves_ipcInvariant st4 st5 caller pair.1 hInv4 hObjInv4 hLink
               show ipcInvariant (removeRunnableOnCore st5 caller executingCore)
-              exact ipcInvariant_of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) hInv5
+              exact ipcInvariant_readsOnly_runLinksWritten (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) hInv5
 
 open SeLe4n.Model.SystemState in
 /-- IPC de-threading D2 (per-core): the cross-core `wakeThread` of an already-`.ready`
@@ -210,7 +210,7 @@ theorem wakeThread_preserves_blockedOnReplyHasReplyObject_of_ready
     (hObjInv : st.objects.invExt)
     (hInv : blockedOnReplyHasReplyObject st) :
     blockedOnReplyHasReplyObject (wakeThread st wtid ec).1 :=
-  blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks
+  blockedOnReplyHasReplyObject_readsOnly_runLinksWritten
     (wakeThread_objectsAgreeOffRunLinks_of_ready st wtid ec wtcb hWGet hWReady hObjInv) hInv
 
 open SeLe4n.Model.SystemState in
@@ -246,9 +246,9 @@ theorem endpointCallOnCore_establishes_blockedOnReplyHasReplyObject
           simp only
           have hP2 := storeTcbIpcStateAndMessage_nonBlocked_preserves_blockedOnReplyHasReplyObject
             st' st'' caller (.blockedOnCall endpointId) none hObj1 hP1 (by simp) hMsg
-          refine blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          refine blockedOnReplyHasReplyObject_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
           show blockedOnReplyHasReplyObject (removeRunnableOnCore st'' caller executingCore)
-          exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st'' caller executingCore) hP2
+          exact blockedOnReplyHasReplyObject_readsOnly_runLinksWritten (removeRunnableOnCore_objectsAgreeOffRunLinks st'' caller executingCore) hP2
     | some rHd =>
       simp only
       by_cases hLk : callRendezvousLinks st rHd payload = true
@@ -268,7 +268,7 @@ theorem endpointCallOnCore_establishes_blockedOnReplyHasReplyObject
             · simp only; exact hInv
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
-            exact blockedOnReplyHasReplyObject_of_readViewAgreement hAgNR (storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject _ st2 pair.1 _ hObj1 hP1 hMsg)
+            exact blockedOnReplyHasReplyObject_readsOnly_readView hAgNR (storeTcbReceiveComplete_nonBlocked_preserves_blockedOnReplyHasReplyObject _ st2 pair.1 _ hObj1 hP1 hMsg)
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -303,7 +303,7 @@ theorem endpointCallOnCore_establishes_blockedOnReplyHasReplyObject
               simp only
               have hP5 := linkServerStashedReply_establishes_blockedOnReplyHasReplyObject st4 st5 caller pair.1 hObjInv4 hThirdExc hLink
               show blockedOnReplyHasReplyObject (removeRunnableOnCore st5 caller executingCore)
-              exact blockedOnReplyHasReplyObject_of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore) hP5
+              exact blockedOnReplyHasReplyObject_readsOnly_runLinksWritten (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore) hP5
 
 open SeLe4n.Model.SystemState in
 -- IPC de-threading D8 (cross-core receive/reply prep): the scheduler-op frames for the
@@ -316,14 +316,14 @@ theorem removeRunnableOnCore_preserves_pendingReceiveReplyWellFormed
     (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (h : pendingReceiveReplyWellFormed st) :
     pendingReceiveReplyWellFormed (removeRunnableOnCore st tid c) :=
-  pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) h
+  pendingReceiveReplyWellFormed_readsOnly_runLinksWritten (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) h
 
 /-- `removeRunnableOnCore` preserves `donationOwnerUnique` (objects unchanged). -/
 theorem removeRunnableOnCore_preserves_donationOwnerUnique
     (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (h : donationOwnerUnique st) :
     donationOwnerUnique (removeRunnableOnCore st tid c) :=
-  donationOwnerUnique_of_readViewAgreement (.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)) h
+  donationOwnerUnique_readsOnly_readView (.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)) h
 
 /-- The cross-core wake of an already-`.ready` thread preserves `donationOwnerUnique`
 (object-lookup-invisible re-insert — the §2 keystone — and the invariant reads only
@@ -333,7 +333,7 @@ theorem wakeThread_preserves_donationOwnerUnique_of_ready
     (hWGet : st.getTcb? wtid = some wtcb) (hWReady : wtcb.ipcState = .ready)
     (hObjInv : st.objects.invExt) (hInv : donationOwnerUnique st) :
     donationOwnerUnique (wakeThread st wtid ec).1 :=
-  donationOwnerUnique_of_readViewAgreement
+  donationOwnerUnique_readsOnly_readView
     (.of_objectsAgreeOffRunLinks (wakeThread_objectsAgreeOffRunLinks_of_ready st wtid ec wtcb hWGet hWReady hObjInv)) hInv
 
 /-! ### WS-RR RR8.16 (`v0.35.189`) — `wakeThread_sameSchedContextBindings_of_ready` moved
@@ -402,9 +402,9 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
         | error e => simp only; exact hInv
         | ok st'' =>
           simp only
-          refine blockedThreadsPendingMessageConsistent_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          refine blockedThreadsPendingMessageConsistent_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
           show blockedThreadsPendingMessageConsistent (removeRunnableOnCore st'' caller executingCore)
-          refine blockedThreadsPendingMessageConsistent_of_readViewAgreement
+          refine blockedThreadsPendingMessageConsistent_readsOnly_readView
             (.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)) ?_
           exact storeTcbIpcStateAndMessage_preserves_blockedThreadsPendingMessageConsistent
             st' st'' caller (.blockedOnCall endpointId) none hObj1 hMsg hInv1 (by simp)
@@ -428,7 +428,7 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
             · simp only; exact hInv
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
-            exact blockedThreadsPendingMessageConsistent_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_blockedThreadsPendingMessageConsistent _ st2 pair.1 _ hObj1 hMsg hInv1)
+            exact blockedThreadsPendingMessageConsistent_readsOnly_readView hAgNR (storeTcbReceiveComplete_preserves_blockedThreadsPendingMessageConsistent _ st2 pair.1 _ hObj1 hMsg hInv1)
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -449,7 +449,7 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
           have hObjW := wakeThread_preserves_objects_invExt st2 pair.1 executingCore hObj2
           have hInvW : blockedThreadsPendingMessageConsistent
               (wakeThread st2 pair.1 executingCore).1 :=
-            blockedThreadsPendingMessageConsistent_of_readViewAgreement
+            blockedThreadsPendingMessageConsistent_readsOnly_readView
               (.of_objectsAgreeOffRunLinks (wakeThread_objectsAgreeOffRunLinks_of_ready st2 pair.1 executingCore tr
                 hTrGet hTrReady hObj2)) hInv2
           cases hCS : storeTcbIpcStateAndMessage (wakeThread st2 pair.1 executingCore).1 caller
@@ -469,7 +469,7 @@ theorem endpointCallOnCore_preserves_blockedThreadsPendingMessageConsistent
               simp only
               show blockedThreadsPendingMessageConsistent
                 (removeRunnableOnCore st5 caller executingCore)
-              refine blockedThreadsPendingMessageConsistent_of_readViewAgreement
+              refine blockedThreadsPendingMessageConsistent_readsOnly_readView
                 (.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)) ?_
               exact linkServerStashedReply_preserves_blockedThreadsPendingMessageConsistent
                 st4 st5 caller pair.1 hObjInv4 hLink hInv4
@@ -809,8 +809,8 @@ open SeLe4n.Model.SystemState in
 /-! `allPendingMessagesBounded` and `badgeWellFormed` are likewise lookup-only,
 so the cross-core scheduler steps frame them; the message stores reuse the
 single-core per-step lemmas (the payload is bounded by the entry guards).
-The pointwise-lookup congruences (`allPendingMessagesBounded_of_readViewAgreement`,
-`badgeWellFormed_of_objectsAgreeOffRunLinks`) are imported from the production
+The pointwise-lookup congruences (`allPendingMessagesBounded_readsOnly_readView`,
+`badgeWellFormed_readsOnly_runLinksWritten`) are imported from the production
 `SeLe4n.Kernel.IPC.Invariant.LookupCongruence`. -/
 
 /-- `removeRunnableOnCore` frames pending-message boundedness. -/
@@ -818,7 +818,7 @@ theorem removeRunnableOnCore_preserves_allPendingMessagesBounded
     (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (h : allPendingMessagesBounded st) :
     allPendingMessagesBounded (removeRunnableOnCore st tid c) :=
-  allPendingMessagesBounded_of_readViewAgreement
+  allPendingMessagesBounded_readsOnly_readView
     (.of_objectsAgreeOffRunLinks (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _)) h
 
 /-- `removeRunnableOnCore` frames badge well-formedness. -/
@@ -826,7 +826,7 @@ theorem removeRunnableOnCore_preserves_badgeWellFormed
     (st : SystemState) (tid : SeLe4n.ThreadId) (c : CoreId)
     (h : badgeWellFormed st) :
     badgeWellFormed (removeRunnableOnCore st tid c) :=
-  badgeWellFormed_of_objectsAgreeOffRunLinks
+  badgeWellFormed_readsOnly_runLinksWritten
     (removeRunnableOnCore_objectsAgreeOffRunLinks _ _ _) h
 
 /-- The ready-thread cross-core wake frames pending-message boundedness. -/
@@ -836,7 +836,7 @@ theorem wakeThread_preserves_allPendingMessagesBounded_of_ready
     (hObjInv : st.objects.invExt)
     (h : allPendingMessagesBounded st) :
     allPendingMessagesBounded (wakeThread st tid ec).1 :=
-  allPendingMessagesBounded_of_readViewAgreement
+  allPendingMessagesBounded_readsOnly_readView
     (.of_objectsAgreeOffRunLinks (wakeThread_objectsAgreeOffRunLinks_of_ready st tid ec tcb hTcb hReady hObjInv)) h
 
 /-- The ready-thread cross-core wake frames badge well-formedness. -/
@@ -846,7 +846,7 @@ theorem wakeThread_preserves_badgeWellFormed_of_ready
     (hObjInv : st.objects.invExt)
     (h : badgeWellFormed st) :
     badgeWellFormed (wakeThread st tid ec).1 :=
-  badgeWellFormed_of_objectsAgreeOffRunLinks
+  badgeWellFormed_readsOnly_runLinksWritten
     (wakeThread_objectsAgreeOffRunLinks_of_ready st tid ec tcb hTcb hReady hObjInv) h
 
 /-- WS-SM SM6.A.1: the cross-core endpoint call preserves badge well-formedness.
@@ -880,7 +880,7 @@ theorem endpointCallOnCore_preserves_badgeWellFormed
           simp only
           have hInv2 := storeTcbIpcStateAndMessage_preserves_badgeWellFormed
             st' st'' caller _ _ hInv1 hObj1 hMsg
-          refine badgeWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          refine badgeWellFormed_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
           show badgeWellFormed (removeRunnableOnCore st'' caller executingCore)
           exact removeRunnableOnCore_preserves_badgeWellFormed st'' caller executingCore hInv2
     | some rHd =>
@@ -908,7 +908,7 @@ theorem endpointCallOnCore_preserves_badgeWellFormed
               (removeRunnableOnCore_objects_invExt _ _ _
                 (wakeThread_preserves_objects_invExt st2 pair.1 executingCore
                   (storeTcbReceiveComplete_preserves_objects_invExt _ st2 pair.1 _ hObj1 hMsg)))
-              (badgeWellFormed_of_objectsAgreeOffRunLinks hAgNR (storeTcbReceiveComplete_preserves_badgeWellFormed _ st2 pair.1 _ hInv1 hObj1 hMsg))
+              (badgeWellFormed_readsOnly_runLinksWritten hAgNR (storeTcbReceiveComplete_preserves_badgeWellFormed _ st2 pair.1 _ hInv1 hObj1 hMsg))
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -982,7 +982,7 @@ theorem endpointCallOnCore_preserves_allPendingMessagesBounded
           simp only
           have hInv2 := storeTcbIpcStateAndMessage_preserves_allPendingMessagesBounded
             st' st'' caller _ _ (fun m hm => by cases hm) hObj1 hMsg hInv1
-          refine allPendingMessagesBounded_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          refine allPendingMessagesBounded_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
           show allPendingMessagesBounded (removeRunnableOnCore st'' caller executingCore)
           exact removeRunnableOnCore_preserves_allPendingMessagesBounded st'' caller executingCore hInv2
     | some rHd =>
@@ -1006,7 +1006,7 @@ theorem endpointCallOnCore_preserves_allPendingMessagesBounded
             · simp only; exact hInv
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObj1 hMsg
-            exact allPendingMessagesBounded_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_allPendingMessagesBounded _ st2 pair.1 _ (fun m hm => by cases hm; exact hMsgBounded) hObj1 hMsg hInv1)
+            exact allPendingMessagesBounded_readsOnly_readView hAgNR (storeTcbReceiveComplete_preserves_allPendingMessagesBounded _ st2 pair.1 _ (fun m hm => by cases hm; exact hMsgBounded) hObj1 hMsg hInv1)
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -1089,9 +1089,9 @@ theorem endpointCallOnCore_preserves_pendingReceiveReplyWellFormed
           simp only
           have hP2 := storeTcbIpcStateAndMessage_notReceiving_preserves_pendingReceiveReplyWellFormed
             st1 st2 caller (.blockedOnCall endpointId) none hObjInv1 hP1 ?_ hMsg
-          · refine pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+          · refine pendingReceiveReplyWellFormed_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
             show pendingReceiveReplyWellFormed (removeRunnableOnCore st2 caller executingCore)
-            exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+            exact pendingReceiveReplyWellFormed_readsOnly_runLinksWritten
               (removeRunnableOnCore_objectsAgreeOffRunLinks st2 caller executingCore) hP2
           · intro tcb' hTcb' ep' h
             obtain ⟨tcb0, hTcb0, hIpcEq⟩ := endpointQueueEnqueue_tcb_ipcState_backward
@@ -1124,7 +1124,7 @@ theorem endpointCallOnCore_preserves_pendingReceiveReplyWellFormed
             · simp only; exact hInv
             simp only
             have hAgNR := endpointCallOnCore_noReply_readView pair.2.2 st2 pair.1 _ caller executingCore payload.rewindsCaller hObjInv1 hMsg
-            exact pendingReceiveReplyWellFormed_of_readViewAgreement hAgNR (storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed _ st2 pair.1 _ hObjInv1 hP1 hMsg)
+            exact pendingReceiveReplyWellFormed_readsOnly_readView hAgNR (storeTcbReceiveComplete_preserves_pendingReceiveReplyWellFormed _ st2 pair.1 _ hObjInv1 hP1 hMsg)
       rw [ite_eq_left hLk]
       cases hPop : endpointQueuePopHead endpointId true st with
       | error e => simp only; exact hInv
@@ -1236,7 +1236,7 @@ theorem endpointCallOnCore_preserves_pendingReceiveReplyWellFormed
                   obtain ⟨rr, hGetRR, hRec⟩ := hP1.2.2 tid tc0 ridX hTc0 (hStash0.trans hStash4)
                   exact ⟨rr, hReplyFrame ridX rr hGetRR, hRec⟩
               show pendingReceiveReplyWellFormed (removeRunnableOnCore st5 caller executingCore)
-              exact pendingReceiveReplyWellFormed_of_objectsAgreeOffRunLinks
+              exact pendingReceiveReplyWellFormed_readsOnly_runLinksWritten
                 (removeRunnableOnCore_objectsAgreeOffRunLinks st5 caller executingCore) hP5
 
 /-- WS-SM SM6.A.1, WS-WQ: the cross-core endpoint call preserves the **full** IPC

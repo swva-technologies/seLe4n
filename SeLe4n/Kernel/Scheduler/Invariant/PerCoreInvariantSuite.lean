@@ -2499,7 +2499,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
     · -- case #1: reset to configDefaultTimeSlice
       simp only [Prod.mk.injEq] at hStep
       obtain ⟨rfl, _⟩ := hStep
-      exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+      exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
         (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid _)
         (allThreadsTimeSlicePositive_of_insert_pos hInv rfl hConfigTS h)
     · -- case #2: decrement (guard: timeSlice > 1)
@@ -2524,7 +2524,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId) :=
           replenishOnCore_preserves_allThreadsTimeSlicePositive _ c scId h1
-        have h3 := allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+        have h3 := allThreadsTimeSlicePositive_readsOnly_runLinksWritten
           (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
@@ -2552,7 +2552,7 @@ theorem timerTickBudgetOnCore_preserves_allThreadsTimeSlicePositive
             { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) }
             c scId) :=
           replenishOnCore_preserves_allThreadsTimeSlicePositive _ c scId h1
-        have h3 := allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+        have h3 := allThreadsTimeSlicePositive_readsOnly_runLinksWritten
           (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ c tid
             (resolveInsertPriority
               { st with objects := st.objects.insert scId.toObjId (.schedContext scNew) } tid)) h2
@@ -3199,7 +3199,7 @@ theorem scheduleEffectiveOnCore_preserves_allThreadsTimeSlicePositive (st : Syst
     (hStep : scheduleEffectiveOnCore st c = .ok st')
     (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive st' :=
-  allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+  allThreadsTimeSlicePositive_readsOnly_runLinksWritten
     (scheduleEffectiveOnCore_objectsAgreeOffRunLinks st c st' hStep)
     (saveOutgoingContextOnCore_preserves_allThreadsTimeSlicePositive st c hInv h)
 
@@ -3226,7 +3226,7 @@ theorem preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive (st : SystemS
         -- the saved TCB is `{ prevTcb with registerContext := … }`, whose
         -- `timeSlice` is `prevTcb`'s — positive by `h` on the preempted thread.
         dsimp only [SystemState.rewriteObject]
-        exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+        exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
           (SystemState.runEnqueueOnCore_objectsAgreeOffRunLinks _ _ _ _)
           (allThreadsTimeSlicePositive_of_insert_pos hInv rfl (h prevTid prevTcb hprev) h)
       · exact h
@@ -3239,7 +3239,7 @@ theorem switchToThreadOnCore_preserves_allThreadsTimeSlicePositive (st : SystemS
     (hStep : switchToThreadOnCore st c tid = .ok st')
     (h : allThreadsTimeSlicePositive st) :
     allThreadsTimeSlicePositive st' :=
-  allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+  allThreadsTimeSlicePositive_readsOnly_runLinksWritten
     (switchToThreadOnCore_objectsAgreeOffRunLinks_preempt st c tid st' hStep)
     (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c tid hInv h)
 
@@ -3260,12 +3260,12 @@ theorem handleRescheduleSgiOnCore_preserves_allThreadsTimeSlicePositive (st : Sy
           simp only at hStep
           split at hStep
           · simp only [Except.ok.injEq] at hStep; subst hStep
-            exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+            exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
               (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
               (allThreadsTimeSlicePositive_of_objects_eq rfl
                 (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h))
           · simp only [Except.ok.injEq] at hStep; subst hStep
-            exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+            exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
                 (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c) h
       | some tid =>
           simp only at hStep
@@ -3277,12 +3277,12 @@ theorem handleRescheduleSgiOnCore_preserves_allThreadsTimeSlicePositive (st : Sy
                 (switchToThreadOnCore_preserves_allThreadsTimeSlicePositive st c tid sSw hInv hSw h)
             · split at hStep
               · simp only [Except.ok.injEq] at hStep; subst hStep
-                exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+                exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
                   (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c)
                   (allThreadsTimeSlicePositive_of_objects_eq rfl
                     (preemptCurrentOnCore_preserves_allThreadsTimeSlicePositive st c _ hInv h))
               · simp only [Except.ok.injEq] at hStep; subst hStep
-                exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+                exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
                   (parkUnfundedHeadOnCore_objectsAgreeOffRunLinks _ c) h
           · simp only [Except.ok.injEq] at hStep; subst hStep
             exact allThreadsTimeSlicePositive_of_objects_eq rfl h
@@ -3350,7 +3350,7 @@ theorem switchDomainOnCore_preserves_allThreadsTimeSlicePositive (st : SystemSta
   | nil => rw [switchDomainOnCoreState_nil _ _ hcase]; exact h
   | cons hd tl =>
     rw [switchDomainOnCoreState_cons st c hd tl hcase]
-    exact allThreadsTimeSlicePositive_of_objectsAgreeOffRunLinks
+    exact allThreadsTimeSlicePositive_readsOnly_runLinksWritten
       (requeueOutgoingOnCore_objectsAgreeOffRunLinks st c)
       (saveOutgoingContextOnCore_preserves_allThreadsTimeSlicePositive st c hInv h)
 

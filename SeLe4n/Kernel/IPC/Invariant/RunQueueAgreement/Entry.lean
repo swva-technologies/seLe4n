@@ -970,7 +970,7 @@ theorem cancelReceiveBusyReply_faultFacts {ctx : LabelingContext} {e : CoreId}
         hX, hS⟩⟩ <;>
       refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid ∧
           waitRingsConsistent x)
-        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_of_readViewAgreement
+        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_readsOnly_readView
           (ipcReadViewAgreement.of_objectsAgreeOffTaint
             (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
           by rw [applySyscallTaint_scheduler]; exact hx.2.1,

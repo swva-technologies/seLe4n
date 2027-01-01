@@ -79,10 +79,10 @@ theorem endpointCall_preserves_ipcInvariant
               obtain ⟨_, hEq⟩ := hStep; subst hEq
               have hObjInv2 := storeTcbReceiveComplete_preserves_objects_invExt pair.2.2 st2 pair.1 _ hObjInv1 hMsg
               have hInv2 := storeTcbReceiveComplete_preserves_ipcInvariant pair.2.2 st2 pair.1 _ hInv1 hObjInv1 hMsg
-              exact ipcInvariant_of_readViewAgreement
+              exact ipcInvariant_readsOnly_readView
                 (ipcReadViewAgreement.of_updateTcb_inactiveAfterCall _ caller payload.rewindsCaller
                   (removeRunnable_objects_invExt _ caller (ensureRunnable_objects_invExt st2 pair.1 hObjInv2)))
-                (ipcInvariant_of_objectsAgreeOffRunLinks
+                (ipcInvariant_readsOnly_runLinksWritten
                   ((removeRunnable_objectsAgreeOffRunLinks _ _).trans (ensureRunnable_objectsAgreeOffRunLinks _ _)) hInv2)
         rw [ite_eq_left hLk] at hStep
         -- Handshake: PopHead → storeTcbIpcStateAndMessage → ensureRunnable → storeTcbIpcState → removeRunnable
@@ -131,7 +131,7 @@ theorem endpointCall_preserves_ipcInvariant
           | ok st2 =>
             simp only [hMsg, Except.ok.injEq, Prod.mk.injEq] at hStep
             obtain ⟨_, hEq⟩ := hStep; subst hEq
-            refine ipcInvariant_of_objectsAgreeOffRunLinks (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
+            refine ipcInvariant_readsOnly_runLinksWritten (recordSendCap_objectsAgreeOffRunLinks _ _ _ _ _) ?_
             have hInv2 := storeTcbIpcStateAndMessage_preserves_ipcInvariant st1 st2 caller _ none hInv1 hObjInv1 hMsg
             exact fun oid ntfn h => hInv2 oid ntfn ((removeRunnable_objectsAgreeOffRunLinks _ _).get_notification_iff.mp h)
 

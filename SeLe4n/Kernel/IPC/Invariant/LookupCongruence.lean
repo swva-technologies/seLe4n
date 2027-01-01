@@ -15,6 +15,7 @@ import SeLe4n.Kernel.Scheduler.Operations.PerCoreWake
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCall
 import SeLe4n.Kernel.Scheduler.SchedulerLinkFrame
 import SeLe4n.Kernel.IPC.Invariant.ReadViewAgreement
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # WS-SM SM6.D — Pointwise-lookup congruence for the IPC invariant surface
@@ -920,9 +921,9 @@ theorem ipcInvariantFull_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
 two states whose object stores agree off the run-queue links satisfy the
 twenty-one conjuncts of `ipcInvariantFull` interchangeably.  This is the lever that carries the single-core whole-bundle
 theorems across the cross-core wake, whose run-queue placement differs. -/
-theorem ipcInvariantFull_of_objectsAgreeOffRunLinks {s1 s2 : SystemState}
-    (hA : s2.objectsAgreeOffRunLinks s1)
-    (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
+theorem ipcInvariantFull_readsOnly_runLinksWritten :
+    ReadsOnly SystemState.runLinksWritten ipcInvariantFull :=
+  fun _ _ hA h =>
   ipcInvariantFull_of_objectsAgreeOffSchedulerLinks (.of_runLinks hA) h
 
 /-- WS-ZA ZA6.3: a step writing only scheduler links (run-queue links on
@@ -946,13 +947,12 @@ theorem donationChainFrame.of_objectsAgreeOffSchedulerLinks {st st' : SystemStat
 theorem ipcInvariantFull_of_getElem_eq {s1 s2 : SystemState}
     (hEq : ∀ oid : SeLe4n.ObjId, s2.objects[oid]? = s1.objects[oid]?)
     (h : ipcInvariantFull s1) : ipcInvariantFull s2 :=
-  ipcInvariantFull_of_objectsAgreeOffRunLinks (.of_getElem_eq hEq) h
+  ipcInvariantFull_readsOnly_runLinksWritten (.of_getElem_eq hEq) h
 
 /-- WS-RR RR3.12: read-view transport of the relaxed donation-owner invariant. -/
-theorem donationOwnerValidExcept_of_readViewAgreement {s1 s2 : SystemState}
-    {woken : SeLe4n.ThreadId}
-    (hView : ipcReadViewAgreement s1 s2)
-    (h : donationOwnerValidExcept s1 woken) : donationOwnerValidExcept s2 woken := by
+theorem donationOwnerValidExcept_readsOnly_readView {woken : SeLe4n.ThreadId} :
+    ReadsOnly ipcReadViewAgreement fun s => donationOwnerValidExcept s woken := by
+  intro s1 s2 hView h
   intro tid tcb scId owner hTcb hBind
   run_links_back hView at tcb hTcb
   obtain ⟨⟨sc, hSc, hBound⟩, ⟨ownerTcb, hOwner, hUnbound, hCase⟩⟩ :=
@@ -971,16 +971,16 @@ theorem ipcInvariantFullExceptDonationOwner_of_objectsAgreeOffSchedulerLinks {s1
     ipcInvariantFullExceptDonationOwner s2 woken := by
   have hView : ipcReadViewAgreement s1 s2 := .of_objectsAgreeOffSchedulerLinks hA
   obtain ⟨h1, h2, h3, h4, h6, h7, h8, h9, hPend, hUniq, hBind⟩ := h
-  exact ⟨ipcInvariant_of_readViewAgreement hView h1,
-   allPendingMessagesBounded_of_readViewAgreement hView h2,
+  exact ⟨ipcInvariant_readsOnly_readView hView h1,
+   allPendingMessagesBounded_readsOnly_readView hView h2,
    badgeWellFormed_of_objectsAgreeOffSchedulerLinks hA h3,
-   blockedThreadsPendingMessageConsistent_of_readViewAgreement hView h4,
-   donationChainAcyclic_of_readViewAgreement hView h6,
-   donationOwnerValidExcept_of_readViewAgreement hView h7,
-   donationBudgetTransfer_of_readViewAgreement hView h8,
-   replyCallerLinkage_of_readViewAgreement hView h9,
-   pendingReceiveReplyWellFormed_of_readViewAgreement hView hPend,
-   donationOwnerUnique_of_readViewAgreement hView hUniq,
+   blockedThreadsPendingMessageConsistent_readsOnly_readView hView h4,
+   donationChainAcyclic_readsOnly_readView hView h6,
+   donationOwnerValidExcept_readsOnly_readView hView h7,
+   donationBudgetTransfer_readsOnly_readView hView h8,
+   replyCallerLinkage_readsOnly_readView hView h9,
+   pendingReceiveReplyWellFormed_readsOnly_readView hView hPend,
+   donationOwnerUnique_readsOnly_readView hView hUniq,
    .of_codes (.of_objectsAgreeOffSchedulerLinks hA) hBind⟩
 
 /-- The transition frame nearly every capability-only dispatch arm induces:
