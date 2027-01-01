@@ -166,11 +166,14 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
   | yieldStep {st st' : SystemState} (c : CoreId) (h : yieldOnCore st c = .ok st')
       (hH : yieldHidden ctx observer st c) : PerCoreNonInterferenceStep ctx observer st st'
   | activateHiddenYielder {st : SystemState} (c : CoreId) (hInv : st.objects.invExt)
-      (hX : activationContextHidden ctx observer st c) (hCur : currentHiddenOn ctx observer st c) :
+      (hX : activationContextHidden ctx observer st c) (hCur : currentHiddenOn ctx observer st c)
+      (hYL : yieldLinksLabelled ctx st) (hCoh : threadObjectsCoherent ctx) :
       PerCoreNonInterferenceStep ctx observer st (activateThreadOnCore st c)
   | schedContextYieldTo {st st' : SystemState} (s : SeLe4n.SchedContextId) (c : CoreId)
       (h : SchedContextOps.schedContextYieldToOnCore s c st = .ok st')
-      (hH : yieldToHidden ctx observer st c s) : PerCoreNonInterferenceStep ctx observer st st'
+      (hH : yieldToHidden ctx observer st c s) (hYL : yieldLinksLabelled ctx st)
+      (hAgree : st.yieldLinksAgree) (hCoh : threadObjectsCoherent ctx) :
+      PerCoreNonInterferenceStep ctx observer st st'
   | rescheduleSgi {st st' : SystemState} (c : CoreId) (h : schedulingPointHidden ctx observer st c)
       (hStep : handleRescheduleSgiOnCore st c = .ok st') : PerCoreNonInterferenceStep ctx observer st st'
   | rescheduleStep {st : SystemState} (coreId : UInt64)
@@ -181,11 +184,14 @@ inductive PerCoreNonInterferenceStep (ctx : LabelingContext) (observer : IfObser
       (frame : Option Architecture.InFlightContext)
       (h : rescheduleEntryHidden ctx observer st c coreId frame) :
       PerCoreNonInterferenceStep ctx observer st (perCoreRescheduleEntryState st c coreId frame)
-  | residencySettle {st : SystemState} (c : CoreId) (h : schedulingPointHidden ctx observer st c) :
+  | residencySettle {st : SystemState} (c : CoreId) (h : schedulingPointHidden ctx observer st c)
+      (hRes : residentObjectHiddenOn ctx observer
+        (CoreDispatch.deferResidentElsewhere (CoreDispatch.dispatchVacatedCore st c) c) c) :
       PerCoreNonInterferenceStep ctx observer st (CoreDispatch.settleResidencyOnCore st c)
   | residencyDefer {st : SystemState} (c : CoreId) (hInv : st.objects.invExt)
       (hCur : currentHiddenOn ctx observer st c)
-      (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false) :
+      (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false)
+      (hCoh : threadObjectsCoherent ctx) :
       PerCoreNonInterferenceStep ctx observer st (CoreDispatch.deferResidentElsewhere st c)
   | interruptEntry {st : SystemState} (c : CoreId) (coreId intId : UInt64)
       (frame : Option Architecture.InFlightContext)
@@ -207,13 +213,16 @@ theorem perCoreNonInterferenceStep_sound {ctx : LabelingContext} {observer : IfO
     exact budgetExhaustOnCore_lowEquivalent _ c tid k scId sc hSc ticks hT hS hInv
   | yieldCharge c tid h hT hS hInv => exact (yieldChargeOnCore_lowEquivalent h hT hS hInv).1
   | yieldStep c h hH => exact yieldOnCore_lowEquivalent h hH
-  | activateHiddenYielder c hInv hX hCur => exact activateThreadOnCore_lowEquivalent _ c hInv hX hCur
-  | schedContextYieldTo s c h hH => exact schedContextYieldToOnCore_lowEquivalent h hH
+  | activateHiddenYielder c hInv hX hCur hYL hCoh =>
+    exact activateThreadOnCore_lowEquivalent _ c hInv hX hCur hYL hCoh
+  | schedContextYieldTo s c h hH hYL hAgree hCoh =>
+    exact schedContextYieldToOnCore_lowEquivalent h hH hYL hAgree hCoh
   | rescheduleSgi c h hStep => exact handleRescheduleSgiOnCore_lowEquivalent _ _ c h hStep
   | rescheduleStep coreId h => exact perCoreRescheduleStep_lowEquivalent _ coreId h
   | rescheduleEntry c coreId frame h => exact perCoreRescheduleEntryState_lowEquivalent _ c coreId frame h
-  | residencySettle c h => exact settleResidencyOnCore_lowEquivalent _ c h
-  | residencyDefer c hInv hCur hIdle => exact deferResidentElsewhere_lowEquivalent _ c hInv hCur hIdle
+  | residencySettle c h hRes => exact settleResidencyOnCore_lowEquivalent _ c h hRes
+  | residencyDefer c hInv hCur hIdle hCoh =>
+    exact deferResidentElsewhere_lowEquivalent _ c hInv hCur hIdle hCoh
   | interruptEntry c coreId intId frame h => exact interruptEntryState_lowEquivalent _ c coreId intId frame h
 
 /-- **The secondary core's entry is the reschedule entry's constructor**: the
@@ -239,6 +248,8 @@ inductive ComposedNonInterferenceStep (ctx : LabelingContext) (observer : IfObse
   | switchDomain (c : CoreId)
       (hInv₁ : s₁.objects.invExt) (hInv₂ : s₂.objects.invExt)
       (hCur₁ : currentHiddenOn ctx observer s₁ c) (hCur₂ : currentHiddenOn ctx observer s₂ c)
+      (hCurObj₁ : currentObjectHiddenOn ctx observer s₁ c)
+      (hCurObj₂ : currentObjectHiddenOn ctx observer s₂ c)
       (hStep₁ : switchDomainOnCore s₁ c = .ok s₁') (hStep₂ : switchDomainOnCore s₂ c = .ok s₂') :
       ComposedNonInterferenceStep ctx observer s₁ s₂ s₁' s₂'
 
@@ -252,8 +263,8 @@ theorem composedNI_withSwitchDomain {ctx : LabelingContext} {observer : IfObserv
   | projectionPreserving h₁ h₂ =>
     exact fun c => ((perCoreNonInterferenceStep_sound h₁) c).trans
       ((hLow c).trans ((perCoreNonInterferenceStep_sound h₂) c).symm)
-  | switchDomain c hInv₁ hInv₂ hCur₁ hCur₂ h₁ h₂ =>
-    exact switchDomainOnCore_lowEquivalent_pair hLow hInv₁ hInv₂ hCur₁ hCur₂ h₁ h₂
+  | switchDomain c hInv₁ hInv₂ hCur₁ hCur₂ hO₁ hO₂ h₁ h₂ =>
+    exact switchDomainOnCore_lowEquivalent_pair hLow hInv₁ hInv₂ hCur₁ hCur₂ hO₁ hO₂ h₁ h₂
 
 /-- A run of paired steps. -/
 inductive ComposedNonInterferenceTrace (ctx : LabelingContext) (observer : IfObserver) :

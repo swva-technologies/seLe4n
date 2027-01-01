@@ -330,7 +330,7 @@ theorem endpointSendCrossCoreDispatchChecked_staged_preserves_projection
           simp only [Option.bind_some, Endpoint.recvHead] at ht
           split at ht <;> first | exact ht | cases ht)).trans hGate.symm) hSenderHigh)
   obtain ⟨hP2, hInv2⟩ := clearWokenReceiverStash_preserves_projection hRecv hInv1 hC
-  exact (stageWokenDelivery_preserves_projection ctx observer st2 _ _ hInv2).trans
+  exact (stageWokenDelivery_preserves_projection ctx observer st2 _ _ hRecv hInv2).trans
     (hP2.trans hP1)
 
 end SendProjection

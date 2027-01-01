@@ -655,6 +655,9 @@ import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
 -- single-core step and every per-core scheduler step, the timer entry's tick
 -- among them (`PerCoreNonInterferenceStep`, `niStepCoverage_perCore_count`).
 import SeLe4n.Kernel.InformationFlow.PerCoreNonInterferenceStep
+-- The yield links stay labelled (the context's label flows to the yielder's)
+-- across every entry but the syscall entry's yieldTo (`yieldLinksLabelled`).
+import SeLe4n.Kernel.InformationFlow.YieldLinkLabels
 -- WS-SX SX52: the per-core priority operations under the projection, their
 -- reschedule discharged from the hidden scheduling point it reads.
 import SeLe4n.Kernel.InformationFlow.PriorityNonInterference

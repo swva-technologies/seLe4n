@@ -2972,6 +2972,136 @@ private def runObjectReadFlowChecks : IO Unit := do
   assertBool "GetAddress of a public frame by a kernel-trusted caller is not flowDenied"
     (notFlowDenied (objectOp callerHigh .pageGetAddress orphanOldVs stFaultBound))
 
+/-- The labelling under which every thread is kernel-trusted and every object
+public, so an object's state may flow to every thread but no thread's to an
+object. -/
+private def publicObjectsCtx : LabelingContext :=
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun _ => SecurityLabel.kernelTrusted
+    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt fun _ => SecurityLabel.publicLabel }
+
+/-- The yield-to code of slot `k`: a thread's, else none. -/
+private def yieldToCodeAt (st : SystemState) (k : SeLe4n.ObjId) : UInt32 :=
+  match st.objects[k]? with
+  | some (.tcb t) => t.yieldToCode
+  | _ => 0
+
+/-- The executable reading of `yieldLinksLabelled`: every slot of the store's
+capacity that names a yield-to context names one whose object label flows to
+the slot's thread label. -/
+private def yieldLinksLabelledB (ctx : LabelingContext) (st : SystemState) : Bool :=
+  (List.range st.objects.capacity).all fun n =>
+    let k := SeLe4n.ObjId.ofNat n
+    yieldToCodeAt st k == 0 ||
+      securityFlowsTo (ctx.objectLabelOf ⟨yieldToCodeAt st k⟩) (ctx.threadLabelOf ⟨k.word⟩)
+
+/-- The labelling under which the thread `t` and its TCB are kernel-trusted and
+every other thread and object public: one table read as both labels. -/
+private def hiddenThreadCtx (t : SeLe4n.ThreadId) : LabelingContext :=
+  let label : Nat → SecurityLabel := fun n =>
+    if SeLe4n.ObjId.ofNat n = t.toObjId then SecurityLabel.kernelTrusted
+    else SecurityLabel.publicLabel
+  { entryLabeling with
+    threadLabels := entryLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt label
+    objectLabels := entryLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize
+      SeLe4n.Testing.harnessLabelTableSize_lt label }
+
+/-- The executable reading of the thread/object label coherence on every slot of
+the store's capacity: a thread's label and its TCB's flow both ways. -/
+private def labelsCoherentB (ctx : LabelingContext) (st : SystemState) : Bool :=
+  (List.range st.objects.capacity).all fun n =>
+    let a := ctx.threadLabelOf ⟨(SeLe4n.ObjId.ofNat n).word⟩
+    let b := ctx.objectLabelOf (SeLe4n.ObjId.ofNat n)
+    securityFlowsTo a b && securityFlowsTo b a
+
+/-- The state an invocation left, whether it ran or was refused. -/
+private def resultState
+    (r : SystemState × Except (KernelError × SystemState) (Unit × SystemState)) : SystemState :=
+  match r.2 with
+  | .ok (_, s) => s
+  | .error (_, s) => s
+
+/-- The fault-bound state rearranged so that a yieldTo by the handler links: seL4
+links only when the context's thread is homed on the caller's core and runs at
+the caller's priority or above (else the call returns at once).  Both threads
+are homed on core 1, the context's thread at 40 and the handler at 30. -/
+private def stYieldLinkable : SystemState :=
+  let base :=
+    (BootstrapBuilder.empty
+      |>.withObject cnRoot (.cnode rootCnode)
+      |>.withObject vsRoot (.vspaceRoot { asid := ⟨1⟩ })
+      |>.withObject epHandler (.endpoint {})
+      |>.withObject scFaulter.toObjId (.schedContext faulterSc)
+      |>.withObject faulter.toObjId
+          (.tcb { mkTcb 1121 40 (some c1) (some handlerCPtr) with
+                    scBindingScCode := SeLe4n.Kernel.SchedContextBinding.scCode (.bound scFaulter), scBindingOwnerCode := 0 })
+      |>.withObject handler.toObjId (.tcb (mkTcb 1122 30 (some c1) none))
+      |>.withObject replyH.toObjId (.reply { replyId := replyH })
+      |>.withIpcBufferFrame handler ⟨1190⟩ (SeLe4n.PAddr.ofNat 0x20_0000)
+      |>.build
+      |> (withReadOnlyBuffer · handler))
+  enqueueAllOnCore base c1 [(faulter, ⟨40⟩), (handler, ⟨30⟩)]
+
+/-- **A gated yieldTo keeps the yield links labelled.**  The yield links are an
+invariant the information-flow proofs assume at the syscall entry
+(`yieldLinksLabelled`; its preservation there is registered debt): the link a
+yieldTo sets names a context whose label the gate let flow to the caller.  Here
+a kernel-trusted caller yields to a public context, the gate admits it, the
+call sets the link, and every link is still labelled; the refused direction
+sets none.  The state the call and core 1's settle reach also meets, together,
+the premises the proofs take at core 1's next entry: a hidden current and
+resident thread, coherent labels, labelled links, a visible thread, and the
+state invariants. -/
+private def runYieldLinkLabelChecks : IO Unit := do
+  IO.println "--- a gated yieldTo keeps the yield links labelled ---"
+  let sc := scFaulter.toObjId
+  assertBool "the linkable state's yield links are labelled under both labellings"
+    (yieldLinksLabelledB publicObjectsCtx stYieldLinkable &&
+      yieldLinksLabelledB (secretObjectCtx sc) stYieldLinkable)
+  let admitted := objectOp publicObjectsCtx .schedContextYieldTo sc stYieldLinkable
+  assertBool "YieldTo a public context by a kernel-trusted caller is not flowDenied"
+    (notFlowDenied admitted)
+  assertBool "the admitted yieldTo sets the caller's yield link to the context"
+    (yieldToCodeAt (resultState admitted) handler.toObjId == sc.word)
+  assertBool "after the admitted yieldTo every yield link is labelled"
+    (yieldLinksLabelledB publicObjectsCtx (resultState admitted))
+  assertBool "the checker is not vacuous: it refuses that link under a labelling where the context's label does not flow to the caller's"
+    (!yieldLinksLabelledB (secretObjectCtx sc) (resultState admitted))
+  -- The premises the information-flow proofs take at the next entry on core 1
+  -- hold together on a state the kernel reached: the yieldTo above ran the
+  -- context's thread, and core 1's settle records it as resident.  Under a
+  -- labelling that hides that thread (thread and TCB alike) and shows the
+  -- yielder, the executing core's current and resident thread are hidden, the
+  -- thread and object labels agree, the yielder's link is labelled, the
+  -- observer still sees a thread, and the state's invariants hold.
+  let settled := CoreDispatch.settleResidencyOnCore (resultState admitted) c1
+  let hideRunner := hiddenThreadCtx faulter
+  let pub := SecurityLabel.publicLabel
+  assertBool "after the yieldTo and core 1's settle, the context's thread is current and resident on core 1"
+    (settled.scheduler.currentOnCore c1 == some faulter &&
+      settled.machine.residentOnCore c1 == some faulter)
+  assertBool "the executing core's resident and current thread are hidden from a public observer"
+    (!securityFlowsTo (hideRunner.objectLabelOf faulter.toObjId) pub &&
+      !securityFlowsTo (hideRunner.threadLabelOf faulter) pub)
+  assertBool "the yielder stays visible to that observer, its link in place"
+    (securityFlowsTo (hideRunner.threadLabelOf handler) pub &&
+      securityFlowsTo (hideRunner.objectLabelOf handler.toObjId) pub &&
+      yieldToCodeAt settled handler.toObjId == sc.word)
+  assertBool "thread and object labels agree on every slot, and every yield link is labelled"
+    (labelsCoherentB hideRunner settled && yieldLinksLabelledB hideRunner settled)
+  let ids := [faulter.toObjId, handler.toObjId, sc, cnRoot, vsRoot, epHandler, replyH.toObjId]
+  SeLe4n.Testing.assertStateInvariantsFor "the linkable state" ids stYieldLinkable
+  SeLe4n.Testing.assertStateInvariantsFor "the settled state after the yieldTo" ids settled
+  let refused := objectOp (secretObjectCtx sc) .schedContextYieldTo sc stYieldLinkable
+  assertBool "the same call from that state is refused flowDenied when the context is kernel-trusted"
+    (flowDeniedObjectsUnchanged refused)
+  assertBool "the refused yieldTo sets no link and every link stays labelled"
+    (yieldToCodeAt (resultState refused) handler.toObjId == 0 &&
+      yieldLinksLabelledB (secretObjectCtx sc) (resultState refused))
+
 /-- WS-ZA ZA6.22: a fault-blocked thread whose fault IPC is cancelled leaves the
 cancellation with no fault record, so the reply seam answers its next ordinary
 Call through the ordinary branch (`threadHasPendingFault`); before the clear it
@@ -3388,6 +3518,7 @@ def runFaultHandlingChecks : IO Unit := do
   runCancelledFaultChecks
   runRegisterFlowChecks
   runObjectReadFlowChecks
+  runYieldLinkLabelChecks
   runCancelAllFaultedWaiterChecks
   runReplySeamChecks
   runReplyRecvFaultAnswerChecks

@@ -185,7 +185,7 @@ theorem schedulingPointHidden.of_shrink {ctx : LabelingContext} {observer : IfOb
     (hS : schedulingPointShrink c st st') (hInv : st'.objects.invExt)
     (hRef : st'.runQueueRefined) : schedulingPointHidden ctx observer st' c :=
   ⟨hInv, hRef, fun t ht => h.queue t (hS.queue t ht), fun t ht => h.current t (hS.current t ht),
-    h.idle⟩
+    h.idle, h.coherent⟩
 
 section SuspendResumeProjection
 
@@ -310,7 +310,7 @@ theorem suspendTail_projection_schedulingPoint {st S2 st' : SystemState}
     have hLR := (handleRescheduleSgiOnCore_runQueueEntryStage
       (handleRescheduleSgiOnCore_eq_state S7 ec)).1.links hL7.1 hL7.2
     exact ⟨(hLE bootCoreId).trans hP0, ⟨hLR.1, hLR.2, queueHiddenOn_of_lowEquivalent (hLE ec)
-      hSP.queue, currentHiddenOn_of_lowEquivalent hLE hSP.current, hSP.idle⟩, hLR.2⟩
+      hSP.queue, currentHiddenOn_of_lowEquivalent hLE hSP.current, hSP.idle, hSP.coherent⟩, hLR.2⟩
   unfold Lifecycle.Suspend.suspendRescheduleState
   repeat' split
   all_goals first
@@ -562,7 +562,7 @@ theorem resumeThreadOnCore_preserves_projection {st st' : SystemState}
                 (fun x hx => hSched.queue x (hKB.queue x hx)),
               fun t ht => hSched.current t (hKB.current t (by
                 rwa [enqueueRunnableOnCore_currentOnCore] at ht)),
-              hSched.idle⟩
+              hSched.idle, hSched.coherent⟩
           have hR' := handleRescheduleOnCoreState_lowEquivalent _ executingCore hSP bootCoreId
           unfold lowEquivalentOnCore at hR'
           rw [projectStateOnCore_bootCore, projectStateOnCore_bootCore] at hR'

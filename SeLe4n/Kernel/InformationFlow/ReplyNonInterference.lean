@@ -395,6 +395,7 @@ theorem replyTransferOnCoreChecked_preserves_projection {replier callerTid : SeL
         subst h
         unfold replyTransferCaps at hX
         rw [stageDeliveredMessage_preserves_projection ctx observer stX callerTid _
+            (hValid.coherenceImpliesObjectHigh observer callerTid hCH)
             (receiveTransferCaps_objects_invExt hI hX),
           receiveTransferCaps_preserves_projection (hTransfer st1 hK) hI hX]
         exact hP

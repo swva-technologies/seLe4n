@@ -9262,7 +9262,9 @@ run_check "INVARIANT" rg -n 'audit drain of one entry .new visible length 1.' te
 # path refuses a thread a core still holds, and `fp_context.S` is the only code
 # that names an FP register or writes CPACR_EL1 outside the boot prologues.
 run_check "INVARIANT" rg -n '^  fpContext : SeLe4n\.FpContext := default$' SeLe4n/Model/Object/Types.lean
-run_check "INVARIANT" rg -n '^                       fpContext := default,$' SeLe4n/Kernel/InformationFlow/Projection.lean
+# v0.38.30: the projection shows a visible thread's FP context, so the save
+# lemmas take their target hidden; the erasure must not come back.
+run_negative_check "INVARIANT" rg -n '^ +fpContext := default,$' SeLe4n/Kernel/InformationFlow/Projection.lean
 run_check "INVARIANT" rg -n '^  fpOwnerCode : WordVec32 numCores :=$' SeLe4n/Machine.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_load_eq_own_context($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean
 run_check "INVARIANT" rg -n '^theorem fpAccessOnCore_retry_of_owner($|[ ({:\[\]])' SeLe4n/Kernel/Architecture/FpContext.lean

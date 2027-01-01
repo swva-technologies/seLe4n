@@ -103,6 +103,12 @@ structure ObservableState where
       own label's roots, so what it binds is that label's state
       (`projectAsidPools`). -/
   asidPools : Nat → Option SeLe4n.ObjId
+  /-- **Each core's resident thread, where the observer can see its TCB**
+      (`projectResident`): the thread whose EL0 context the core's hardware
+      still holds.  The core's next trap saves that context into the thread's
+      TCB, so whether a visible thread is resident somewhere is that thread's
+      state: two states that differ only there differ at the next trap. -/
+  resident : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId
 
 /-- Object observability gate under a labeling context. -/
 noncomputable def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
@@ -218,38 +224,11 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       .cnode (cn.filterSlots (fun _ cap =>
         capTargetObservable ctx observer cap.target)).withoutLinks
   | .tcb tcb =>
-      -- WS-H12c: Strip registerContext from projected TCBs. Register context
-      -- is saved/restored by schedule's inline context switch and is an
-      -- implementation detail of the scheduler, not a security-relevant
-      -- kernel object property. Projecting it away ensures that
-      -- saveOutgoingContext/restoreIncomingContext do not affect the
-      -- information-flow projection.
-      -- X5-I (L-6): Confirmed v0.22.17 audit — register stripping is sound at
-      -- the logical level. The projection model intentionally abstracts away
-      -- architectural register state for NI purposes.
-      -- AK6-G (NI-M01): Strip `pendingMessage`.
-      -- Historically the field survived projection (see commentary
-      -- below) because the NI invariants `runnableThreadIpcReady`,
-      -- `currentNotEndpointQueueHead`, and domain scheduling together made
-      -- cross-domain exposure "unreachable under the live invariants" —
-      -- but the projection itself is defined as a pure function of the
-      -- state and must not depend on a deployment-time invariant witness.
-      -- A malformed state or any path that bypasses the invariants would
-      -- expose cross-domain IPC to non-current observers. AK6-G closes
-      -- the covert channel by stripping the field structurally at
-      -- projection time.
-      --
-      -- M-07/AH5-A (historical rationale — now preserved as defense-in-
-      -- depth): `pendingMessage` leakage is unreachable under the NI
-      -- invariant conjunction:
-      --
-      -- 1. `runnableThreadIpcReady`: observable threads are in `.ready` IPC state,
-      --    meaning they have no pending message from a cross-domain sender.
-      -- 2. `currentNotEndpointQueueHead`: the current thread is not in any endpoint
-      --    queue, preventing it from receiving cross-domain messages while observable.
-      -- 3. Domain scheduling: only threads in the current domain are observable,
-      --    and IPC messages across domains require a domain switch.
-      --
+      -- Until v0.38.30 the projection erased the registers and the pending
+      -- message (WS-H12c, X5-I, AK6-G) and the FP context (WS-BP BP7.9), so no
+      -- theorem could see where a message's payload or a returned word went;
+      -- the three are now shown (below), and the save and frame-write lemmas
+      -- take their target hidden or already holding the bank.
       -- AI4-A: Also strip schedContextBinding — internal scheduling plumbing
       -- (donation chain state), not security-relevant observable state. Donation
       -- chain changes (returnDonatedSchedContext) modify only this field and must
@@ -278,7 +257,12 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
       -- notification lend's visible writes, so an observer cleared for the
       -- context the binding names sees them; the owner word also needs the
       -- owner visible.  The affinity is the thread's own, seen with it.
-      .tcb { tcb with registerContext := default,
+      -- The thread's registers, its FP/SIMD context and its pending message
+      -- stay visible: they are what a visible thread computes and receives.
+      -- At every kernel boundary the TCB holds them as the thread will run
+      -- with them (the exit restores from it); what the thread computes
+      -- between boundaries enters at the next trap as its own input.
+      .tcb { tcb with
                        scBindingScCode :=
                          if scWordShown ctx observer tcb.scBindingScCode then tcb.scBindingScCode
                          else 0,
@@ -287,15 +271,8 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                              threadWordShown ctx observer tcb.scBindingOwnerCode then
                            tcb.scBindingOwnerCode
                          else 0,
-                       pendingMessage := none,
                        replyObjectCode := 0,
                        pendingReceiveReplyCode := 0,
-                       -- WS-BP BP7.9: the saved FP/SIMD context is the thread's
-                       -- own register state, erased exactly as `registerContext`
-                       -- is; the lazy switch (`Architecture.fpAccessOnCore` /
-                       -- `fpReleaseOnCore`) writes it, and an observer that saw
-                       -- it would see every value the thread computed in FP.
-                       fpContext := default,
                        -- WS-ZA ZA4.5: the run-queue links (seL4's
                        -- `tcbSchedNext`/`tcbSchedPrev`) name the threads
                        -- queued beside this one on its core, whatever their
@@ -308,7 +285,10 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                        -- fault flag are the parked half of its message (seL4's
                        -- `blockingIPCBadge`/`blockingIPCCanGrant`/
                        -- `blockingIPCCanGrantReply`/`blockingIPCIsCall`);
-                       -- erased as `pendingMessage`, the field they replace, is.
+                       -- still erased: the run-queue frames
+                       -- (`objectsAgreeOffRunLinks`) clear them with the run
+                       -- links, so showing them waits on the visible-receive
+                       -- theorem, which needs them shown (registered debt).
                        ipcBadge := 0, ipcBadged := false, ipcCanGrant := false,
                        ipcCanGrantReply := false, ipcFaultSend := false,
                        -- The derivation links of the thread's three space slots
@@ -476,20 +456,6 @@ theorem projectKernelObject_objectType
     (ctx : LabelingContext) (observer : IfObserver) (obj : KernelObject) :
     (projectKernelObject ctx observer obj).objectType = obj.objectType := by
   cases obj <;> rfl
-
-/-- AK6-G (NI-M01): `projectKernelObject` strips cross-domain IPC from
-    projected TCBs. The projection erases `pendingMessage` regardless of the
-    source state — whatever inter-domain message is latched on the TCB, the
-    projection shows `none`. Combined with `projectObjects` gating by
-    `objectObservable`, this closes the covert channel through which an
-    observer could distinguish two states that differ only in a
-    cross-domain sender's message content. -/
-theorem projectKernelObject_erases_cross_domain_ipc
-    (ctx : LabelingContext) (observer : IfObserver) (tcb : TCB) :
-    match projectKernelObject ctx observer (.tcb tcb) with
-    | .tcb tcb' => tcb'.pendingMessage = none
-    | _ => True := by
-  simp [projectKernelObject]
 
 /-- WS-SM SM6.D (PR #822 review, Reply objects): `projectKernelObject` strips the
     forward TCB→Reply link (`replyObject`) from projected TCBs (resets it to
@@ -823,6 +789,69 @@ noncomputable def projectMachineRegs (ctx : LabelingContext) (observer : IfObser
   match (st.scheduler.currentOnCore bootCoreId) with
   | some tid => if threadObservable ctx observer tid then some st.machine.regs else none
   | none => none
+
+/-- **Each core's resident thread, where its TCB is observable**: shown by the
+same object label that decides whether the thread's saved registers are shown,
+since the core's next trap writes them. -/
+noncomputable def projectResident (ctx : LabelingContext) (observer : IfObserver)
+    (st : SystemState) : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId :=
+  fun c => match st.machine.residentOnCore c with
+    | some t => if objectObservable ctx observer t.toObjId then some t else none
+    | none => none
+
+/-- A step that keeps the machine keeps the residency view. -/
+theorem projectResident_eq_of_machine_eq {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} (h : st'.machine = st.machine) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  unfold projectResident; rw [h]
+
+/-- **Releasing a hidden thread from every core keeps the residency view**: the
+cores it leaves showed nobody before and after. -/
+theorem projectResident_releaseThread {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} {tid : SeLe4n.ThreadId}
+    (hM : st'.machine = st.machine.releaseThread tid)
+    (hT : objectObservable ctx observer tid.toObjId = false) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext d
+  unfold projectResident
+  rw [hM]
+  unfold MachineState.releaseThread
+  rw [MachineState.releaseThreadOnCores_residentOnCore]
+  by_cases hO : st.machine.residentOnCore d = some tid
+  · simp [hO, hT, SeLe4n.Kernel.Concurrency.mem_allCores]
+  · simp [hO]
+
+/-- **A residency record rewritten on one core** keeps the residency view when
+the thread it records and the one it replaces are hidden (or there is none). -/
+theorem projectResident_setResidentOnCore {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} {c : SeLe4n.Kernel.Concurrency.CoreId} {t? : Option SeLe4n.ThreadId}
+    (hM : st'.machine = st.machine.setResidentOnCore c t?)
+    (hNew : ∀ t, SeLe4n.ThreadId.linkNorm t? = some t → objectObservable ctx observer t.toObjId = false)
+    (hOld : ∀ t, st.machine.residentOnCore c = some t → objectObservable ctx observer t.toObjId = false) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext d
+  unfold projectResident
+  rw [hM]
+  by_cases hd : c = d
+  · subst hd
+    rw [MachineState.residentOnCore_setResidentOnCore_self_norm]
+    cases h1 : SeLe4n.ThreadId.linkNorm t? with
+    | none =>
+      cases h2 : st.machine.residentOnCore c with
+      | none => rfl
+      | some t => simp [hOld t h2]
+    | some t =>
+      simp only [hNew t h1]
+      cases h2 : st.machine.residentOnCore c with
+      | none => rfl
+      | some t' => simp [hOld t' h2]
+  · rw [MachineState.residentOnCore_setResidentOnCore_ne _ _ _ _ hd]
+
+/-- A step that keeps every core's residency record keeps the residency view. -/
+theorem projectResident_eq_of_machine {ctx : LabelingContext} {observer : IfObserver}
+    {st st' : SystemState} (h : ∀ c, st'.machine.residentOnCore c = st.machine.residentOnCore c) :
+    projectResident ctx observer st' = projectResident ctx observer st := by
+  funext c; simp only [projectResident, h c]
 
 /-- WS-I2/R-16: Address observability under optional memory-ownership metadata. -/
 noncomputable def memoryAddressObservable (ctx : LabelingContext) (observer : IfObserver)
@@ -1301,6 +1330,7 @@ noncomputable def projectState (ctx : LabelingContext) (observer : IfObserver) (
     memory := projectMemory ctx observer st
     freeIds := projectFreeIds ctx observer st
     asidPools := projectAsidPools ctx observer st
+    resident := projectResident ctx observer st
   }
 
 /-- WS-ZA ZA5.11: **a step that writes only taint words is invisible to every
@@ -1504,10 +1534,36 @@ macro "asid_pools_close" : tactic => `(tactic| first
   | (apply projectAsidPools_low; assumption; all_goals asid_pools_kept)
   | exact projectAsidPools_eq_of_asidPools_eq _ _ (by asid_pools_kept))
 
+/-- **Two low-equivalent runs whose steps keep the machine see equal residents
+after them.** -/
+theorem projectResident_low {ctx : LabelingContext} {observer : IfObserver}
+    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent ctx observer s₁ s₂)
+    (h₁ : s₁'.machine = s₁.machine) (h₂ : s₂'.machine = s₂.machine) :
+    projectResident ctx observer s₁' = projectResident ctx observer s₂' := by
+  have h := congrArg ObservableState.resident hLow
+  simp only [projectState] at h
+  unfold projectResident at h ⊢; rw [h₁, h₂]; exact h
+
+/-- **A step's machine is its pre-state's**: definitionally, by a hypothesis, by
+a simp lemma, or through a step's own frame lemma.  A module that proves a step
+keeps the machine registers that lemma as one more rule, newest first. -/
+syntax "machine_kept" : tactic
+macro_rules | `(tactic| machine_kept) => `(tactic| (simp; done))
+macro_rules | `(tactic| machine_kept) => `(tactic| exact storeObject_machine_eq _ _ _ _ (by assumption))
+macro_rules | `(tactic| machine_kept) => `(tactic| assumption)
+macro_rules | `(tactic| machine_kept) => `(tactic| rfl)
+
+/-- **Close the residency goal of a projection proof whose step keeps the
+machine**: over one run, or over two low-equivalent runs. -/
+macro "resident_close" : tactic => `(tactic| first
+  | (apply projectResident_low; assumption; all_goals machine_kept)
+  | exact projectResident_eq_of_machine_eq (by machine_kept))
+
 /-- WS-SX SX53.2 part 2: **close the pool components of a projection proof**,
-the free ids and the ASID pool table, as separate goals or as one conjunction. -/
+the free ids and the ASID pool table, and the residency record after them, as
+separate goals or as one conjunction. -/
 macro "pools_close" : tactic => `(tactic|
-  (((try (refine ⟨?_, ?_⟩)) <;> first | free_ids_close | asid_pools_close);
-    try asid_pools_close))
+  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
+    all_goals (try (first | free_ids_close | asid_pools_close | resident_close))))
 
 end SeLe4n.Kernel

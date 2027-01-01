@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.29` (`lakefile.toml`) |
+| **Package version** | `0.38.30` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 709,029 across 857 Lean files |
 | **Test LoC** | 84,943 across 67 Lean test suites |
@@ -1762,12 +1762,17 @@ internal; nothing a thread writes names one.
   needs a label that flows to the guest's. Left to D81, by name (each writes
   its target on the capability alone and answers its caller one bit or more of
   the target's state per call, until `pasRefined`): the CNode Delete, Revoke and MintReplyCap; Untyped Retype (CC-9 is its registered heap bit); the VSpace Map and Unmap and the eight cache operations; the scheduling context's Configure, Unbind and UnbindObject; the IRQ handler's Ack, SetNotification and Clear, the IRQ control's Get; the ASID control's MakePool; the TCB's UnbindNotification, Suspend, Resume, SetPriority, SetMCPriority, SetIPCBuffer, SetAffinity, SetSpace and SetTimeoutEndpoint; every capability lookup through another label's CNode (its guard and bits-left fault); the scheduling effect of Resume and of WriteRegisters' and CopyRegisters' resume flag, which may take the caller's core; and the write to the source slot that CNode Copy, Mint and Move make only on success (the derivation link, an untyped source set full, the emptied source).
-  What the non-interference theorems observe does not yet include register
-  state: `projectKernelObject` erases every thread's saved registers, FP
-  context and pending message, and IPC buffers lie outside the view, so the
-  destination of a message's payload or of a returned word is enforced by the
-  flow gates and not yet proved; and the theorems cover only steps whose acting
-  thread the observer cannot see.
+  What the non-interference theorems observe includes register state since
+  `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
+  FP context and pending message, and `projectResident` each core's resident
+  thread where its TCB is visible; IPC buffers lie outside the view and a
+  blocked sender's badge bits stay erased.  The theorems cover only steps whose
+  acting thread the observer cannot see, and take as premises that a save
+  lands in a hidden TCB or one holding the bank, that the executing core's
+  resident thread is hidden at its save and settle, that every yield link is
+  labelled (`yieldLinksLabelled`: proved at boot and across every entry but the
+  syscall entry, where it is assumed until the visible-caller theorem), and
+  that a thread's label is its TCB's.
 - **TCB register access as seL4 (WS-SX SX74.1).** `TCB_ReadRegisters`,
   `TCB_WriteRegisters` and `TCB_CopyRegisters` (operations 60–62) follow
   seL4 17.0.0's `tcb.c`: the suspend-source flag, the resume-target flag, the
