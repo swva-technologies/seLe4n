@@ -170,42 +170,6 @@ theorem cspaceMove {src dst : CSpaceAddr} {st st' : SystemState} (hInv : st.obje
     (h : _root_.SeLe4n.Kernel.cspaceMove src dst st = .ok ((), st')) : LendersFrame st st' :=
   of_kept (chainObjectsKept.cspaceMove hInv h) (RecordsFrame.cspaceMove hInv h)
 
-/-- The audit reads write nothing but their own trail. -/
-theorem auditReadFromCore {ctx : GenericLabelingContext} {monitorClearance : Option SecurityDomain}
-    {c : CoreId} {op : AuditReadOp} {st st' : SystemState} {w : Nat} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.auditReadFromCore ctx monitorClearance c op st = .ok (w, st')) :
-    LendersFrame st st' := by
-  rw [auditReadFromCore_frame _ _ _ _ _ _ _ h]; exact refl hInv
-
-theorem auditDrainVisiblePrefix {ctx : GenericLabelingContext}
-    {monitorClearance : Option SecurityDomain} {c : CoreId} {count n : Nat} {st st' : SystemState}
-    (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.auditDrainVisiblePrefix ctx monitorClearance c count st
-      = .ok (n, st')) :
-    LendersFrame st st' :=
-  of_kept (by
-      unfold _root_.SeLe4n.Kernel.auditDrainVisiblePrefix at h
-      split at h
-      · dsimp only at h
-        split at h
-        case isFalse => cases h
-        cases h; exact chainObjectsKept.of_objects_eq rfl
-      · cases h)
-    (RecordsFrame.auditDrainVisiblePrefix hInv h)
-
-theorem declassifyObjectFromCore {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {c : CoreId} {targetId : SeLe4n.ObjId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : _root_.SeLe4n.Kernel.declassifyObjectFromCore ctx declPolicy c targetId st
-      = .ok ((), st')) :
-    LendersFrame st st' := by
-  refine of_kept ?_ (RecordsFrame.declassifyObjectFromCore hInv h)
-  unfold _root_.SeLe4n.Kernel.declassifyObjectFromCore at h
-  repeat' split at h
-  all_goals first | (cases h; done) | skip
-  rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
-  exact chainObjectsKept.of_objects_eq rfl
-
 /-- Clearing a woken receiver's stash rewrites one thread's stash code. -/
 theorem clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) {st st' : SystemState}
     (hInv : st.objects.invExt)
@@ -221,12 +185,6 @@ theorem clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) {st st' : S
           (fun _ e => by cases e)
       · cases h; exact chainObjectsKept.refl _
     · cases h; exact chainObjectsKept.refl _
-
-theorem writeCallReturnWord (st : SystemState) (t : SeLe4n.ThreadId) (w : UInt64)
-    (hInv : st.objects.invExt) : LendersFrame st (Architecture.writeCallReturnWord st t w) :=
-  of_kept (Architecture.writeCallReturnWord_of_frame (chainObjectsKept st) (chainObjectsKept.refl _)
-      (fun f => chainObjectsKept.writeReturnFrameToTcb st t f hInv))
-    (RecordsFrame.writeCallReturnWord st t w hInv)
 
 theorem stageWokenDelivery (st : SystemState) (w? : Option SeLe4n.ThreadId) (n : Nat)
     (hInv : st.objects.invExt) : LendersFrame st (Architecture.stageWokenDelivery st w? n) :=

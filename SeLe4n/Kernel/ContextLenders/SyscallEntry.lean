@@ -214,11 +214,6 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
     have hRegs : lookupThreadRegisterContext tid st = .ok (tcb.registerContext, st) := by
       simp only [lookupThreadRegisterContext, hObj]
     rw [hS]
-    refine replyRecvEntryRefusalTaint_induct (fun x => LendersStep ctx st x)
-      (fun _ _ x hx => ⟨hx.stage.trans (LendersStage.of_viewsAgree
-          (contextStackViewsAgree_of_objectsAgreeOffTaint
-            (applySyscallTaint_objectsAgreeOffTaint _ _ _))),
-        applySyscallTaint_invExt hx.invExt⟩) ?_
     exact LendersStep.replyRecvTransferStoppedState hInv (resolveReplyRecvReplyR_some_caller hR)
   · -- WS-SX SX36.1: the after-reply stop, its receive read on the answered state
     obtain ⟨tid, tcb, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, hCur, hObj, hDec,
@@ -236,11 +231,6 @@ theorem LendersStep.cancelReceiveBusyReply (ctx : LabelingContext) (e : CoreId)
           (by simp only [replyRecvCallerGate, callerCspaceRoot, hObj]), hRes])
     have P0 := P tid _ decoded hCur hRegs hDec tcb hObj
     rw [hS]
-    refine replyRecvAfterReplyRefusalTaint_induct (fun x => LendersStep ctx st x)
-      (fun _ _ x hx => ⟨hx.stage.trans (LendersStage.of_viewsAgree
-          (contextStackViewsAgree_of_objectsAgreeOffTaint
-            (applySyscallTaint_objectsAgreeOffTaint _ _ _))),
-        applySyscallTaint_invExt hx.invExt⟩) ?_
     rcases replyRecvAnsweringThenR_stoppedState_cases ctx
         (replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded tid tcb) tid) decoded tid e rid
         prevCaller replyBadge replyGrant st with hE | ⟨st1, hR, hE⟩ | hE <;> rw [hE]
@@ -318,11 +308,7 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
     · rename_i fault hF
       split at h
       · cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _
-          (_root_.SeLe4n.Kernel.cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
-        rw [hL]
-        exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq rfl))
+        exact F.stage
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have W := (W1.andThen fun hI => QueueLabelsFrame.cancelReceiveBusyReply ctx e _ hI
@@ -336,11 +322,9 @@ theorem syscallDispatchFromAbi_lendersStage {ctx : LabelingContext} {e : CoreId}
     · split at h
       · cases h
         exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))))
+          (Architecture.recordErrorOverflow_objects _ _ _)))
       · cases h
-        exact F.stage.trans (LendersStage.of_kept (chainObjectsKept.of_objects_eq
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)))
+        exact F.stage
   · rename_i hE
     cases h
     exact F1.stage.trans (syscallEntryChecked_lendersStage F1.invExt (P.entry tid hCur) hR1

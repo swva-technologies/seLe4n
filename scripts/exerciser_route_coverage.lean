@@ -10,7 +10,11 @@
 import SeLe4n.Kernel.Architecture.RegisterDecode
 import SeLe4n.Kernel.Architecture.SyscallReturn
 import SeLe4n.Kernel.Architecture.SyscallSelect
-import SeLe4n.Kernel.InformationFlow.RefusalRecord
+import SeLe4n.Prelude
+import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Model.KernelError
+import SeLe4n.Model.KernelErrorWords
+import SeLe4n.Model.Object.Types
 import SeLe4n.Testing.ObjectRepr
 
 /-!
@@ -23,9 +27,7 @@ and every message-info shape the router distinguishes (the length and
 capability-count bits, every value of each) is routed by
 `registerRoutedSyscall` on the default layout, as the routed entry
 (`syscallEntryRoutedK`) routes a trapped thread's registers, and each result
-is named by its constructor and the syscall its arm is handed.  The
-declassifying syscalls, whose refusals the seam records
-(`refusalSeamClass = .records`), each need a measured refusal too.
+is named by its constructor and the syscall its arm is handed.
 
 The evidence is the exerciser's: one line per measured round trip with the
 operation it issued, the syscall word and the message-info word it loaded
@@ -69,7 +71,6 @@ def routeArm : RegisterRoutedSyscall → String × Option OperationId
   | .replyLong .. => ("replyLong", none)
   | .replyRecvLong .. => ("replyRecvLong", none)
   | .transferring sid _ _ => ("transferring", some sid)
-  | .audited sid _ => ("audited", some sid)
   | .overflowed sid _ _ => ("overflowed", some sid)
   | .shortArgs sid _ => ("shortArgs", some sid)
   | .refused _ => ("refused", none)
@@ -98,7 +99,7 @@ def capTypes : List (Option CapType) :=
   none :: (([CapType.object none] ++
     (((List.range 64).filterMap KernelObjectType.ofNat?) ++ [KernelObjectType.asidPool]).map
       (CapType.object ∘ some) ++
-    [CapType.replyCap, CapType.auditTrail, CapType.schedControl, CapType.irqControl,
+    [CapType.replyCap, CapType.schedControl, CapType.irqControl,
      CapType.irqHandler, CapType.asidControl,
      CapType.asidPool]).map some)
 
@@ -141,10 +142,6 @@ def requiredArms : List (String × Option OperationId) :=
     [(OperationId.encodingBound, Syscall.call.word, id)]
   (ops.flatMap fun (op, x7, info) => infoWords.map fun w => armOf op x7 (info w)).eraseDups
 
-/-- The syscalls whose refusals the seam records. -/
-def recordingSyscalls : List OperationId :=
-  OperationId.all.filter fun s => refusalSeamClass s == .records
-
 /-- One round trip of the evidence. -/
 structure Trip where
   name : String
@@ -175,10 +172,6 @@ def parseTrip (line : String) : Option Trip :=
     pure { name, op, x7, x1, label }
   | _ => none
 
-/-- Is a label word an error frame's? (`errorLabelWord`: the error label in
-the word's high bits, at or past `errorLabelBase`.) -/
-def isErrorLabel (w : UInt64) : Bool := (w >>> 12).toNat ≥ SeLe4n.Kernel.Architecture.errorLabelBase
-
 def main : IO UInt32 := do
   let stdin ← IO.getStdin
   let mut trips : Array Trip := #[]
@@ -205,11 +198,6 @@ def main : IO UInt32 := do
   for arm in required do
     if !trips.any (fun t => armOf t.op t.x7 t.x1 == arm) then
       failures := failures.push s!"the arm {armName arm} has no measured round trip"
-  for sid in recordingSyscalls do
-    if !trips.any (fun t => t.op == sid.toNat &&
-        (t.label.map isErrorLabel).getD false) then
-      failures := failures.push
-        s!"{toString sid}: its refusal is recorded by the seam, and no measured round trip is refused"
   IO.println s!"exerciser route coverage: {required.length} arms, {trips.size} measured round trips"
   for f in failures do IO.eprintln s!"FAIL: {f}"
   return if failures.isEmpty then 0 else 1

@@ -299,14 +299,12 @@ retypes at boot.
 SX6 (`v0.37.32`) made capability arguments extra capabilities, as seL4's
 `lookupExtraCaps` reads them: the dispatch prologue looks a message's extra
 capabilities up after the invoked capability and before the decode (a failed
-lookup is `CapFault` at the failing address; the declassifying calls return
-it, so the refusal ledger records it), and CNode Copy/Mint/Move, Untyped_Retype
+lookup is `CapFault` at the failing address), and CNode Copy/Mint/Move, Untyped_Retype
 (a window of up to 26 objects), IRQControl_Get, PageTable_Map, Page_Map (on the
 frame capability), SetPriority/SetMCPriority, BindNotification,
 SchedContext_Bind, SchedControl_ConfigureFlags, IRQHandler_SetNotification,
 SetSpace (fault endpoint, CSpace and VSpace roots, the handler in a fourth TCB
-slot), SetIPCBuffer, declassify (on the audit-trail capability) and the
-service calls (on a service-registry capability) take theirs from it.
+slot) and SetIPCBuffer take theirs from it.
 **Standing constraints for new code:** an invocation's capability argument is
 an extra capability (`callerExtraCapAddr?`, `callerExtraCapAddrK` in compiled
 arms), never a capability address in a message register; a missing one is
@@ -509,15 +507,14 @@ discriminant and reduces with `dsimp` or a `simp -iota`, not `split` or a
 
 SX36 (`v0.37.65`) resolves ReplyRecv's receive capability on the state the
 reply left (`dispatchReplyRecvAfterReply`), keeps the passive server current
-until the scheduling point (`dropReturnedContextCaller`), and carries exactly
-the taint edges of what each refusal did. It was wrapped under D32 (D66): the
+until the scheduling point (`dropReturnedContextCaller`). It was wrapped under D32 (D66): the
 after-reply route runs the general path, and its allocation-free form is
 SX38. **Standing constraints for new code:** a compiled refusal continuation
 over an inlined arm tells the refusal apart first (`noCapRefusalW`), so its
 join point is specialised per constructor and no exit builds an error, and is
 more than one call, so the compiler shares its join point rather than copying
 it into every exit; a specification with no compiled consumer is
-`noncomputable` (`replyRecvOperandArmThenTaintR`, `dispatchReplyRecvCheckedR`),
+`noncomputable` (`dispatchReplyRecvCheckedR`),
 checked by the absence of its symbol from every other C file.
 
 SX37 (`v0.37.66`) proves the donation push's linked-frame refusal unreachable by
@@ -1865,9 +1862,8 @@ and the reset preserves them (`untypedResetSlot_preserves_untypedMemoryInvariant
 finalising delete removes the mapping a frame capability recorded, and the retire
 on final delete (`retireFinalObject`, `retireMemoryObject`) erases the object
 (`retireCarvedObject`, `Lifecycle/Operations/CarvedObjectErase.lean`, the one
-object-store erase, registered in `WRITE_PRIMITIVE_BODIES`), releases a root's
-ASID and clears the freed id's taint.  An
-object the retire cannot take stays recorded on the child list, and the reset
+object-store erase, registered in `WRITE_PRIMITIVE_BODIES`), and releases a root's
+ASID.  An object the retire cannot take stays recorded on the child list, and the reset
 refuses until it leaves.  (3) **The reset zeroes nothing**: the carve zeroes a
 RAM page before any capability to it exists, so a page is scrubbed exactly when
 it is handed out.  (4) **It declares a static lock footprint**
@@ -2307,23 +2303,10 @@ not two**: with the gate gone there is no inert arm for a theorem to be stated
 over, so a result about an entry is a result about the program the hardware
 runs; a new entry does not grow a `…Live` twin.
 
-**The declassified badge is delivered, not only staged** (`v0.36.20`, BP7.7).
-SM9.C's data-carrying declassification is the one flow the kernel makes visible
-on purpose, and in the wait-before-signal ordering its badge reaches the waiter
-only through the return frame.  `tests/SyscallReturnAbiSuite.lean` §11 runs the
-whole path through the live bracketed entry step: the waiter's
-`.notificationWait` blocks on the boot core, a `kernelTrusted` signaller's
-`.declassifySignal` from core 1 — a downgrade the base lattice refuses and the
-policy authorizes — returns the unit frame, posts one `.reschedule` and writes
-one trail record, and the waiter's core, taking that `.reschedule`, stages a
-restore whose `x0` is the badge.  Two things new code must respect.  (1) **A
-witness of delivery reads the RESTORE TARGET**, `restoreTargetAt … |>.deliveredFrame?`,
-never the TCB's register context alone: the context is what the switch reads,
-the target is what the hardware receives, and only the second is the claim.
-(2) **Its control is the deny-all policy**, under which the signal is refused
-and the waiter's core resumes nothing — so the positive run is a statement about
-the policy rather than about the fixture.  Executing it on the image is BP8's.
-
+**A badge signalled before its waiter resumes is delivered, not only staged**
+(`v0.36.20`, BP7.7): `tests/SyscallReturnAbiSuite.lean` §11 runs the wait, a
+`.notificationSignal` from another core and the waiter's `.reschedule` through
+the live bracketed entry step, and asserts the restore target carries the badge.
 
 **Message registers past the fourth cross the kernel in both directions**
 (`v0.36.21`, BP7.8).  Both were owed and one was registered: the decode read a
@@ -2792,9 +2775,7 @@ code may assume:
   array (`CapArray`, `v0.37.175`): `CNode.cells`, `Capability.target` and any
   `Option Capability` are proof views, and compiled code passes a slot's words
   or its place, because a capability handed to an out-of-line function is
-  built on the heap.  Security domains, taint counts and the audit trail's
-  stamps, epoch and length are words too (`v0.37.176`), and the audit read
-  computes its answer in words.  Times, budgets and periods are words
+  built on the heap.  Security domains are words too (`v0.37.176`).  Times, budgets and periods are words
   (`v0.37.177`): add them with `timeAdd` (held at the greatest word), subtract
   with `timeSub`, and in a proof read them as numbers with `timeNat`.  A
   scheduling context names its
@@ -6274,8 +6255,7 @@ code may assume:
   guard discharges a deployment obligation instead of approximating it.  New
   contexts are built with `deploymentLabelingContext`, whose output is
   `LabelingContextValid` unconditionally (`deploymentLabelingContext_valid`),
-  and whose source carries the four policy fields — `memoryOwnership`,
-  `endpointPolicy`, `declassificationPolicy`, `auditMonitorClearance` — with
+  and whose source carries the two policy fields, `memoryOwnership` and `endpointPolicy`, with
   their fail-closed defaults (PR #889 review round 2), so a binding configures
   them where it declares its labeling rather than every hardware boot being
   forced to the defaults;
@@ -6871,7 +6851,7 @@ code may assume:
   `CONFIG_KERNEL_MCS`; the non-MCS layout's `VMFault 5` is not this ABI), and
   `faultLabel_ne_timeout` / `faultLabel_ne_debugException` pin the two
   reserved tags as never carried.  (15) **A failed capability lookup is a
-  fault, on every syscall the refusal ledger does not record** (PR #887
+  fault, on every syscall that invokes a capability** (PR #887
   review round 3): `syscallDispatchFromAbi` re-runs the dispatcher's prologue
   on the refusal arm (`syscallCapFaultOf`: decode, the gate, the *resolution*
   half of the lookup, `syscallResolveCap`) and, when the resolution fails with
@@ -6882,10 +6862,7 @@ code may assume:
   the send phase and `.receive` / `.notificationWait` / `.replyRecv` in the
   receive phase (`capFaultReceivePhase?`).  A resolved capability refused on
   rights or by its arm is still an error, a refusal raised before the lookup
-  is never delivered, and the two declassifying syscalls keep returning theirs
-  because SM9.B records them — the partition is pinned against
-  `refusalSeamClass` (`capFaultReceivePhase?_none_iff_records`), not listed
-  twice.  The context is the trap frame's window with the `SVC` as the restart
+  is never delivered.  The context is the trap frame's window with the `SVC` as the restart
   PC (`svcFaultIP`), so a payload-free reply re-issues the syscall, and
   `ELR_EL1`, `SPSR_EL1`, `SP_EL0`, `x30` cross the ABI for it
   (`lean_syscall_dispatch_cross_core` takes fifteen words).  The outcome is

@@ -46,7 +46,7 @@ M7 (audit remediation).
 Phases SM0–SM9 of the SMP multi-core workstream have landed: foundational SMP
 types and the lock hierarchy, the Rust HAL bring-up, verified lock primitives,
 per-object locks, per-core scheduler state and scheduling, cross-core IPC, TLB
-shootdown and cache maintenance, SMP information flow, and declassification.
+shootdown and cache maintenance, and SMP information flow.
 The syscall return ABI is complete.
 
 **WS-RR — the pre-1.0 remediation phase — is complete at v0.35.203**

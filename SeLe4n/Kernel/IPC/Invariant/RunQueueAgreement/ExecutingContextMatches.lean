@@ -129,15 +129,8 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
           rw [hEq]; exact residentsHaveTcbs_updateTcb hInv hRT
         obtain ⟨c1, i1⟩ := cancelReceiveBusyReply_stepCovers (otherCore e) ctx e _ iW
         refine ⟨contextMatchesCurrentOnCore_of_stepCovers_writtenFree c1 ?_ hSp, c1, i1⟩
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, hX⟩ := hA.stopped
+        obtain ⟨_, _, _, _, _, _, _, -, -, -, hX⟩ := hA.stopped
         rw [hX]
-        refine replyRecvEntryRefusalTaint_induct
-          (fun x => savedRegsWrittenFree (otherCore e)
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
-          (fun _ _ x hx => hx.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
-              (savedRegsKeptExcept.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) fun _ h => h.elim)) ?_
         exact (replyRecvTransferStoppedState_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW).1
       · -- WS-SX SX36.1: the after-reply stop covers the other cores and writes
         -- only the answered caller's saved registers
@@ -150,13 +143,6 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
         rw [hC0] at hCt
         cases hCt
         rw [hX]
-        refine replyRecvAfterReplyRefusalTaint_induct
-          (fun x => savedRegsWrittenFree (otherCore e)
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
-          (fun _ _ x hx => hx.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
-              (savedRegsKeptExcept.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) fun _ h => h.elim)) ?_
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact .refl _
@@ -189,12 +175,9 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
     split at h
     · rename_i fault _
       split at h
-      · -- a dropped fault: the refusal's state and its ledger record
+      · -- a dropped fault: the refusal's state
         cases h
-        refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 fault stR.popEntryReport
-        rw [hL]
-        exact (contextMatchesCurrentOnCore_frame (st := stR.popEntryReport) rfl rfl rfl).mpr hMR
+        exact contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv hMR
       · cases h
         refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
         have hF := writeFaultRegistersToTcb_keyFrame _ tid
@@ -220,16 +203,11 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
       · cases h
         refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
         exact (contextMatchesCurrentOnCore_frame
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (by rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine])
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))).mpr hMR
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (by rw [Architecture.recordErrorOverflow_machine])
+          (Architecture.recordErrorOverflow_objects _ _ _)).mpr hMR
       · cases h
-        refine contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv ?_
-        exact (contextMatchesCurrentOnCore_frame
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (by rw [Platform.FFI.recordSyscallRefusal_machine_eq])
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)).mpr hMR
+        exact contextMatchesCurrentOnCore_stageCallerReturnFor _ _ hDInv hMR
   · rename_i hE
     cases h
     have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hB

@@ -858,7 +858,7 @@ theorem of_kindPreserving_backward {st st' : SystemState}
       st'.objects[oid]? = some (.notification n) → st.objects[oid]? = some (.notification n)) :
     ntfnContextsAgree st st' := by
   refine of_notification_iff fun oid n => ⟨hB oid n, fun hn => ?_⟩
-  rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -, -⟩
+  rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -⟩
   · rw [e]; exact hn
   · rw [hn] at hp
     cases hp

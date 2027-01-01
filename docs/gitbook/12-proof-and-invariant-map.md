@@ -244,7 +244,7 @@ The payoff is at the dispatcher:
 |---------|--------|-------|
 | `dispatchCapabilityOnly_preserves_ipcInvariantFull` | every capability-gated arm | production, `Kernel/API.lean` |
 | `dispatchWithCapChecked_preserves_ipcInvariantFull` | + the flow-gated IPC arms | staged, `IPC/Invariant/DispatchPayoff.lean` |
-| `dispatchSyscallChecked_…` | + the lookup/taint prologue, at the kernel's dispatcher | staged, same module |
+| `dispatchSyscallChecked_…` | + the lookup prologue, at the kernel's dispatcher | staged, same module |
 
 Each holds under a **pre-state quiescence pack** — every field dischargeable
 before the step — with machine-checked inhabitation witnesses, so an
@@ -614,8 +614,7 @@ architecture layer with the scheduler bundle for the boot path.
 
 The security layer is its own stack: labels and a lattice (`Policy.lean`),
 state projection (`Projection.lean`), non-interference over every
-`NonInterferenceStep` constructor, taint propagation, declassification with a causal
-provenance trail, and the per-core (SMP) lift of all of it.
+`NonInterferenceStep` constructor, and the per-core (SMP) lift of all of it.
 
 Accepted covert channels are **enumerated rather than assumed away**:
 `acceptedCovertChannel_perCoreCount` pins the count, and each has a named

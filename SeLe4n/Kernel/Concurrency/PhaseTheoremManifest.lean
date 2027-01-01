@@ -49,7 +49,7 @@ three ways:
    (`…_theoremCount_eq_inventories` below), so an inventory that grows,
    shrinks, or is renamed fails this module's elaboration rather than
    silently invalidating a literal.
-2. **The phase set is total.**  `SmpCompletionPhase` enumerates all eleven
+2. **The phase set is total.**  `SmpCompletionPhase` enumerates all ten
    phases and `smpPhaseTheoremManifest_covers_all` proves every one of them
    has an entry.  Adding a phase without registering it does not compile —
    the SM9 shape is unrepresentable.
@@ -97,8 +97,9 @@ which is data.
 
 namespace SeLe4n.Kernel.Concurrency
 
-/-- The eleven phases of the SMP multi-core completion workstream, named for
-    what each one delivers.  Totality of this inductive is what makes an
+/-- The ten phases of the SMP multi-core completion workstream, named for
+    what each one delivers.  (SM9, the in-kernel declassification, was removed
+    with the calls it proved.)  Totality of this inductive is what makes an
     omitted phase impossible: `smpPhaseTheoremManifest_covers_all` quantifies
     over `all`, so a new constructor fails elaboration until it is
     registered. -/
@@ -121,8 +122,6 @@ inductive SmpCompletionPhase where
   | tlbShootdown
   /-- SM8 — per-core observable state, non-interference, fine-lock flow. -/
   | informationFlow
-  /-- SM9 — declassification completion: audit reader, refusal auditing, provenance. -/
-  | declassification
   /-- SM10 — release closure: the boot path, documentation, tests, the v1.0.0 tag. -/
   | releaseClosure
   deriving DecidableEq, Inhabited
@@ -131,7 +130,7 @@ inductive SmpCompletionPhase where
 def SmpCompletionPhase.all : List SmpCompletionPhase :=
   [ .foundations, .rustHal, .verifiedLockPrimitives, .perObjectLocks,
     .perCoreState, .perCoreScheduler, .crossCoreIpc, .tlbShootdown,
-    .informationFlow, .declassification, .releaseClosure ]
+    .informationFlow, .releaseClosure ]
 
 /-- `all` is exhaustive: adding a constructor without extending `all` fails
     this proof. -/
@@ -142,9 +141,8 @@ theorem SmpCompletionPhase.mem_all (p : SmpCompletionPhase) :
 /-- `all` lists no phase twice, so a per-phase count cannot be double-counted. -/
 theorem SmpCompletionPhase.all_nodup : SmpCompletionPhase.all.Nodup := by decide
 
-/-- WS-SM has eleven phases, SM0..SM10 inclusive.  The release-closure plan's
-    marker list said ten; SM0 is a phase, and the manifest counts it. -/
-theorem SmpCompletionPhase.all_length : SmpCompletionPhase.all.length = 11 := by decide
+/-- The manifest counts ten phases: SM0 to SM10 without the removed SM9. -/
+theorem SmpCompletionPhase.all_length : SmpCompletionPhase.all.length = 10 := by decide
 
 /-- What a phase's registered inventories are. -/
 inductive PhaseInventoryKind where
@@ -217,8 +215,8 @@ def smpPhaseTheoremManifest : List PhaseTheoremEntry :=
       kind := .theoremInventory,
       inventories := ["lockSetTheorems", "deadlockTheorems",
                       "serializabilityTheorems"],
-      entryCount := 279,
-      theoremCount := 170 },
+      entryCount := 271,
+      theoremCount := 166 },
     { phase := .perCoreState,
       label := "SM4 — per-core state",
       kind := .assumptionLedger,
@@ -248,12 +246,6 @@ def smpPhaseTheoremManifest : List PhaseTheoremEntry :=
       theoremCount := 0 },
     { phase := .informationFlow,
       label := "SM8 — information flow",
-      kind := .unregistered,
-      inventories := [],
-      entryCount := 0,
-      theoremCount := 0 },
-    { phase := .declassification,
-      label := "SM9 — declassification",
       kind := .unregistered,
       inventories := [],
       entryCount := 0,
@@ -342,7 +334,7 @@ theorem smpPhase_verifiedLockPrimitives_entryCount_eq_inventories :
 
 /-- SM3's registered **entry** count is the sum of its three surviving
     inventories' lengths (SM3.B lock sets, SM3.D deadlock freedom and SM3.E
-    serializability).  Of those 279 entries, 170 are propositions.  The SM3.A
+    serializability).  Of those 271 entries, 166 are propositions.  The SM3.A
     per-object-lock and SM3.C bracket inventories went with the lock words at
     WS-LS LS3.1: the surviving SM3.C theorems are stated over the ghost lock
     table and are pinned by the Tier 3 surface anchors. -/
@@ -377,14 +369,14 @@ theorem smpPhase_foundations_theoremCount_zero :
 theorem smpPhase_perCoreState_theoremCount_zero :
     smpPhaseTheoremCount .perCoreState = 0 := by decide
 
-/-- The six phases with no inventory of any kind contribute zero — an honest
+/-- The five phases with no inventory of any kind contribute zero — an honest
     gap rather than an estimate.
 
     They are not the whole gap.  `smpPhase_foundations_theoremCount_zero` and
     `smpPhase_perCoreState_theoremCount_zero` above say the same of SM0 and
     SM4, which *do* carry inventories — but assumption ledgers, which
-    `smpPhaseTheoremCount` excludes by design.  **Eight of eleven phases
-    therefore register zero theorems**, and closing only these six would leave
+    `smpPhaseTheoremCount` excludes by design.  **Seven of ten phases
+    therefore register zero theorems**, and closing only these five would leave
     SM0's and SM4's own theorems unmeasured.  Registered as debt in
     `docs/REGISTERED_DEBT.md` with closure target SM10.3.13. -/
 theorem smpPhase_unregistered_theoremCount_zero :
@@ -392,7 +384,6 @@ theorem smpPhase_unregistered_theoremCount_zero :
     ∧ smpPhaseTheoremCount .crossCoreIpc = 0
     ∧ smpPhaseTheoremCount .tlbShootdown = 0
     ∧ smpPhaseTheoremCount .informationFlow = 0
-    ∧ smpPhaseTheoremCount .declassification = 0
     ∧ smpPhaseTheoremCount .releaseClosure = 0 := by decide
 
 /-! ## The marker theorem
@@ -410,20 +401,20 @@ here is written twice. -/
     summands are each pinned to a real inventory length above.  Changing any
     inventory changes this number, and the Tier-0 gate fails until the
     manifest and `docs/smp_theorem_manifest.json` agree with the tree. -/
-theorem smp_inventoried_theorem_count : smpInventoriedTheoremCount = 669 := by
+theorem smp_inventoried_theorem_count : smpInventoriedTheoremCount = 665 := by
   decide
 
-/-- Entries in the same inventories: 835, of which 166 are `def`s rather than
+/-- Entries in the same inventories: 827, of which 162 are `def`s rather than
     proofs.  Kept beside the theorem count so the gap is a number a reader can
     see, not a caveat they have to be told. -/
-theorem smp_inventoried_entry_count : smpInventoriedEntryCount = 835 := by
+theorem smp_inventoried_entry_count : smpInventoriedEntryCount = 827 := by
   decide
 
 /-- The two differ, and by how much.  Stated so that collapsing them — quoting
     1111 as a theorem count, which this module did until `v0.34.27` — is a
     visible edit rather than a silent one. -/
 theorem smp_inventoried_theorem_count_lt_entry_count :
-    smpInventoriedTheoremCount + 166 = smpInventoriedEntryCount := by
+    smpInventoriedTheoremCount + 162 = smpInventoriedEntryCount := by
   decide
 
 /-- The total is the sum of the two phases that carry inventories today.

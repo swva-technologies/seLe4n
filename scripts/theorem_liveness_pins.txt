@@ -113,7 +113,6 @@ SeLe4n.Kernel.Architecture.trapFrameLayout_exact_fit	a closed statement over con
 SeLe4n.Kernel.Architecture.trapFrameLayout_extended_by_16	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.trapFrameLayout_offsets_monotone	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Architecture.trapFrameLayout_size_16_aligned	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Kernel.AuditRing.toList_empty	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.bklRelease_unheld	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.censusInventoryNamesNodup	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Kernel.Concurrency.releaseBudgetTicks_rpi5_range	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -154,7 +153,6 @@ SeLe4n.Platform.Boot.objectIdsUniqueTransparent_empty	a closed statement over co
 SeLe4n.Platform.Boot.objectIdsUnique_empty	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.Exerciser.rootIpcBufferVAddr_placed	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.Exerciser.rootTaskUntyped_below_rootServer	named by the kept SeLe4n.Platform.RPi5.rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer
-SeLe4n.Platform.Exerciser.validatedAuditMonitorClearance_eq	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.FFI.performPhysicalWrites_nil	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtBootRamExtensions_aligned	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtBootRamExtensions_exact	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -169,7 +167,6 @@ SeLe4n.Platform.QemuVirt.qemuVirtExerciserBoundPlatformConfig_rootSafe	a closed 
 SeLe4n.Platform.QemuVirt.qemuVirtExerciserBoundPlatformConfig_wellFormed	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtExerciser_boundary	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtExerciser_initialThreads	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.QemuVirt.qemuVirtExerciser_validatedAuditMonitorClearance	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtMmioRegions_in_deviceWindow	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtMmioRegions_pairwiseDisjoint	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.QemuVirt.qemuVirtRequiredMmioWindows_regions_eq	a closed statement over concrete definitions: elaborating it is a build-time check
@@ -185,7 +182,6 @@ SeLe4n.Platform.RPi5.rpi5ExerciserMeasured_rootTaskUntyped_below_rootServer	a cl
 SeLe4n.Platform.RPi5.rpi5Exerciser_bindMachineConfig	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.rpi5Exerciser_boundary	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.rpi5Exerciser_initialThreads	a closed statement over concrete definitions: elaborating it is a build-time check
-SeLe4n.Platform.RPi5.rpi5Exerciser_validatedAuditMonitorClearance	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.rpi5FirstGigabyteTop_eq_smallest	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.RPi5.rpi5Variants_head	a closed statement over concrete definitions: elaborating it is a build-time check
 SeLe4n.Platform.Sim.simBootContract_irqRangeValid_holds	a closed statement over concrete definitions: elaborating it is a build-time check

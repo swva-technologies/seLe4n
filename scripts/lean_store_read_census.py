@@ -1744,9 +1744,6 @@ WRITE_PRIMITIVE_BODIES = {
         "a scheduling context rewritten in its slot: the release queue's link writes",
     ("SeLe4n/Model/State.lean", "storeAsidPoolWith"):
         "an ASID pool rewritten in its slot: the assign's and the release's entry writes",
-    ("SeLe4n/Kernel/InformationFlow/TaintPropagation.lean",
-     "_root_.SeLe4n.Model.SystemState.mapObjectAt"):
-        "one id's object rewritten in its slot: its callers write only its taint words",
 }
 
 

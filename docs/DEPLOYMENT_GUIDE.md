@@ -199,11 +199,11 @@ The simulation platform (`SeLe4n/Platform/Sim/`) provides permissive contracts
 for testing. Production deployments must use hardware-specific contracts (e.g.,
 `SeLe4n/Platform/RPi5/Contract.lean` for Raspberry Pi 5).
 
-### 2.3 Endpoint flow overrides and the declassification policy (WS-SM SM8.C)
+### 2.3 Endpoint flow overrides
 
-Two `LabelingContext` fields govern flows the base lattice would otherwise
-decide on its own.  **Both default to the safe value, so a deployment that
-configures neither behaves exactly as it did before they existed.**
+One `LabelingContext` field governs flows the base lattice would otherwise
+decide on its own.  **It defaults to the safe value, so a deployment that does
+not configure it behaves exactly as it did before it existed.**
 
 #### `endpointPolicy` — per-endpoint flow overrides
 
@@ -250,82 +250,65 @@ facts, not conventions: `notificationSignalChecked_endpointPolicy_independent`,
 `notificationWaitChecked_endpointPolicy_independent`,
 `endpointReplyChecked_endpointPolicy_independent`.
 
-#### `declassMask` — authorized downgrade paths
+### 2.4 Declassifying with a trusted user-level program
 
-`LabelingContext.declassMask` names the domain pairs the `.declassify` syscall
-may downgrade along: bit `4 * src + dst` admits `src → dst` among the four
-legacy domains (`securityLabelMaskOf` builds it from a relation), and
-`LabelingContext.declassificationPolicy` reads it as a policy.  **It defaults
-to deny-all (0)**, so an
-unconfigured deployment cannot declassify at all: every `.declassify` returns
-`.declassificationDenied`.
+The kernel has no call that declassifies, and keeps no log of downgrades: as in
+seL4, it enforces the flow policy, and a trusted user-level program decides what
+may cross it.  The kernel's calls that did so, `declassify`, `declassify_signal`,
+`audit_read` and `audit_drain`, were removed in this version.
 
-Configure it only if your deployment has a *trusted downgrader* — a component
-whose job is to release sanitized information across a boundary the lattice
-forbids.  What the kernel does when it is configured:
+**What the program is.**  It receives from the secret side, checks or cleans
+what it received, sends the result to the public side, and keeps its own log.
+Nothing in the kernel checks that decision, so the program is in the
+deployment's trusted base: keep it small, give it no other job, and give it
+nothing but the capabilities listed here.
 
-1. Verifies the base lattice **denies** the flow (otherwise it is not a
-   declassification, and the syscall returns `.flowDenied`).
-2. Verifies `declassMask` **permits** the pair.
-3. Records one attributed entry in the audit ring `SystemState.declassificationAudit`
-   (read in order as `SystemState.declassificationAuditLog`).
+**How to build it under today's gates.**  A label that may hear the secret side
+and may also talk to the public one does not exist in the lattice, since the
+flow relation is transitive.  Use two threads in one address space:
 
-Neither security domain is a caller argument: the source is read off the thread
-the executing core is running, the destination off the target object's own
-labeling.  A caller cannot record a downgrade between two domains it has nothing
-to do with.
+1. A *reader* thread at the secret side's label.  It takes messages from the
+   secret side on an endpoint of that label, or reads a shared frame.
+2. A *writer* thread at the public side's label.  It sends on an endpoint of
+   the public label, or writes a frame shared with the public side.
+3. The frames the two threads share.  The reader writes the cleaned result
+   there and the writer takes it from there.  This memory is the one place where
+   content crosses, and only this program maps it.
 
-**`.declassify` moves no data.**  Its entire state effect is the audit entry
-(`authorizeDeclassificationOnCore_frame`).  It is a kernel-arbitrated,
-kernel-recorded *authorization*, not a transfer; the transfer is whatever the
-downgrader does next.
+Each kernel call either thread makes stays inside one label, so every gate
+admits it and no gate is bypassed.  The reader cannot wake the writer with a
+notification, because that signal would itself be a flow the policy denies; the
+writer polls the shared memory, or sleeps on a timer of its own label.
 
-**Operational consequence — the trail is bounded and fail-closed.**  The audit
-trail holds at most `maxDeclassificationAuditEntries` (256) entries.  At
-capacity, `.declassify` **refuses the downgrade** with
-`.auditLogCapacityExceeded` rather than dropping a record: an authorized
-downgrade the kernel did not record is precisely the failure the audit exists to
-prevent.  A deployment that declassifies routinely must therefore treat
-`.auditLogCapacityExceeded` as an operational alert.
+**What the setup must do**, beside the setup rules in `THREAT_MODEL.md` §6:
 
-**The reader and drain exist (WS-SM SM9.A, v0.33.42+).**  Two live syscalls
-close the 256-entry cliff: `.auditRead` (OperationId 31) and `.auditDrain`
-(OperationId 32), implemented in `SeLe4n/Kernel/InformationFlow/AuditRead.lean`
-behind a dedicated `CapTarget.auditTrail` capability. The clearance filter
-(`auditLogVisibleTo`) is a function of the reader's clearance alone; a
-**drain** additionally demands a complete view — the transition guard
-(`auditDrainViewComplete`) refuses any drain whose clearance hides a
-recorded source domain, because a partial-visibility drain would reveal
-the positions of hidden entries. **Deployment-mandatory knob**: the live
-`.auditRead`/`.auditDrain` arms consume the configured clearance only
-through `validatedAuditMonitorClearance` (`AuditRead.lean`), which admits
-it only when it dominates **all four** legacy security labels
-(`allSecurityLabels` — the kernel's entire subject/object label space)
-and validates to `none` otherwise. A deployment that declassifies at all
-must therefore configure `auditMonitorClearance` to dominate every legacy
-label — a clearance covering merely the domains the policy lets
-declassify is rejected whole, leaving **no monitor at all** (exactly the
-unconfigured posture) — and run a monitor that drains the trail; an
-unconfigured deployment has no audit reader and keeps the 256-per-boot
-cliff as its conservative default.
+- Create both threads, their address space and the shared frames from the
+  initialiser, before either domain runs.  The address space and the frames
+  have to be mapped for both threads, which no thread of one label should be
+  able to arrange later.
+- Give each thread its own CSpace, at its own label, holding only its endpoint
+  and its reply object.  Neither thread gets a capability to the frames, to the
+  address space or to the other thread.
+- Keep one more capability to each shared object in a CNode no domain can reach
+  (rule 3), so that no delete by either side is ever the last one.
+- Give neither domain a capability that reaches the program.
 
-**The declassification surface is wider than `.declassify` (SM9.B–SM9.D).**
-`.declassifySignal` (OperationId 33) is the data-carrying declassification — a
-bound notification signal whose badge may cross a boundary the base lattice
-denies, gated on the caller's hop into the notification and recorded when that
-hop is a downgrade.  The onward delivery needs no second authorization: a
-notification's waiters and bound thread carry its own label (the Wait and bind
-gates admit only equal labels, and the boot refuses a configuration whose
-notifications queue or bind a thread of another label, with
-`incoherentNotificationLabelsBootError`), so a boot configuration must label a
-notification and the threads it pre-binds or pre-queues alike. Refused
-downgrades are recorded too: the type-bounded refusal ledger
-(`SystemState.declassificationRefusals`, SM9.B) lets a monitor distinguish
-"no attempts" from "many attempts, all denied", read through `.auditRead`
-sub-operations behind the same monitor gate. Causal provenance
-(`DeclassificationTaint`, SM9.D) lets the monitor's laundering detector
-follow content through ordinary IPC between two downgrades instead of
-guessing from domains and timestamps.
+**What the proof will have to allow.**  The kernel does not check these
+authorities yet.  When it does (`SEL4_ABI_FIDELITY_PLAN.md`, SX53.6 to SX53.9),
+the program must be expressible, as it is in seL4, whose information-flow policy
+need not be transitive:
+
+- The flow policy over configured domains (SX53.6) accepts a domain of its own
+  for the program, with an edge from the secret domain to it and one from it to
+  the public domain, and no edge from secret to public.  So the well-formedness
+  it asks for cannot demand transitivity through such a domain, as
+  `DomainFlowPolicy.wellFormed` does today.
+- `pasRefined` (SX53.7) then needs no exception: the program's capabilities are
+  ordinary authority along those two edges, and one thread suffices in place of
+  the two above.
+- The non-interference theorem still holds between every two domains with no
+  path between them.  What the public domain learns of the secret one is what
+  the program sends, which is the program's responsibility and not the kernel's.
 
 ---
 
@@ -383,15 +366,10 @@ deployment analyses as it would any other user-level protocol.
   installs anything
 - [ ] **Endpoint overrides reviewed for availability** (SM8.C) -- a widening
   `endpointPolicy` override cannot leak (the gate conjoins), but a narrowing one
-  can refuse traffic policy intended to allow; review §2.x
-- [ ] **Declassification policy decided** (SM8.C/SM9) -- the default is deny-all
-  and `.declassify` is refused outright; if a trusted downgrader is configured,
-  treat `.auditLogCapacityExceeded` as an alert AND provision the read/drain
-  path (§2.3): grant the monitor a `CapTarget.auditTrail` capability, configure
-  `auditMonitorClearance` to dominate **all four** legacy security labels
-  (`validatedAuditMonitorClearance` rejects anything less, leaving no monitor
-  at all), and run a drain process -- an unconfigured deployment keeps the
-  256-per-boot fail-closed cliff
+  can refuse traffic policy intended to allow; review §2.3
+- [ ] **Downgrades decided** -- the kernel declassifies nothing; if secret
+  content must reach a public domain, build and review the trusted program of
+  §2.4
 - [ ] **Security advisory reviewed** -- read `docs/SECURITY_ADVISORY.md`
   (SA-1: starvation, SA-2: labeling, SA-3: covert channel)
 - [ ] **Test suite passed** -- run `./scripts/test_full.sh` with production

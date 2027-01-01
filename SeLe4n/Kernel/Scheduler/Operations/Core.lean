@@ -733,26 +733,6 @@ theorem markRefillKeyChange_extract_frame {F : Type} (extract : SystemState → 
   markRefillKeyChange_extract_frame (fun s => s.tlb) pre st scId
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markRefillKeyChange_declassificationAuditLog (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
-    (markRefillKeyChange pre st scId).declassificationAuditLog = st.declassificationAuditLog :=
-  markRefillKeyChange_extract_frame (fun s => s.declassificationAuditLog) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markRefillKeyChange_declassificationAuditEpoch (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
-    (markRefillKeyChange pre st scId).declassificationAuditEpoch = st.declassificationAuditEpoch :=
-  markRefillKeyChange_extract_frame (fun s => s.declassificationAuditEpoch) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markRefillKeyChange_declassificationRefusals (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
-    (markRefillKeyChange pre st scId).declassificationRefusals = st.declassificationRefusals :=
-  markRefillKeyChange_extract_frame (fun s => s.declassificationRefusals) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markRefillKeyChange_declassificationTaint (pre st : SystemState) (scId : SeLe4n.SchedContextId) :
-    (markRefillKeyChange pre st scId).declassificationTaint = st.declassificationTaint :=
-  markRefillKeyChange_extract_frame (fun s => s.declassificationTaint) pre st scId
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markRefillKeyChange_getTcb? (pre st : SystemState) (scId : SeLe4n.SchedContextId) (tid' : SeLe4n.ThreadId) :
     (markRefillKeyChange pre st scId).getTcb? tid' = st.getTcb? tid' := by
   unfold SystemState.getTcb?; rw [markRefillKeyChange_objects]

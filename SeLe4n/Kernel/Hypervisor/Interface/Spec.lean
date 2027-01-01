@@ -160,8 +160,8 @@ inductive HypervisorCapTarget where
   the one mapping made through it, and deleting it removes that mapping. -/
   | sharedRegion (frame : UInt32)
 
-/-- **A target's constructor word**, after `CapTarget.tagWord`'s last (7, the
-ASID pool): 8, 9, 10, 11. -/
+/-- **A target's constructor word**, after `CapTarget.tagWord`'s last (6, the
+ASID control; 7 is unused): 8, 9, 10, 11. -/
 noncomputable def HypervisorCapTarget.tagWord : HypervisorCapTarget → UInt64
   | .interruptLine _ _ => 8
   | .deviceControl _ => 9

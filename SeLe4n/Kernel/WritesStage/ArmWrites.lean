@@ -133,57 +133,6 @@ theorem faultDeliverOnCoreChecked {ctx : LabelingContext} {st : SystemState}
     · exact faultDeliverOnCore hBadge hStage
     · writes_kept
 
-/-- Recording declassified hops writes the audit trail alone. -/
-theorem recordDeclassifiedHopsFrom {c : Concurrency.CoreId} {actor : DeclassificationActor}
-    {tags : TaintWords} {rs : List DeclassifiedHopRecord} {st st' : SystemState}
-    (h : Kernel.recordDeclassifiedHopsFrom c actor tags rs st = some st') :
-    WritesStage P 0 st st' := by
-  induction rs generalizing st tags with
-  | nil => exact of_eq (Option.some.inj h).symm
-  | cons r rest ih =>
-    unfold Kernel.recordDeclassifiedHopsFrom at h
-    split at h
-    · cases h
-    · exact ((of_ledger_eq (k := 0) rfl rfl).trans (ih h)).mono (by omega)
-
-/-- A declassifying signal: the bound signal, then the audit records. -/
-theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
-    {dp : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
-    {c : Concurrency.CoreId} {st : SystemState} :
-    WritesStage P 0 st (Kernel.notificationSignalDeclassifiedOnCore ctx dp nid badge c st).1 := by
-  unfold Kernel.notificationSignalDeclassifiedOnCore
-  dsimp only
-  split
-  · exact refl P 0 st
-  split
-  · split <;> exact refl P 0 st
-  split
-  · exact refl P 0 st
-  split
-  · exact refl P 0 st
-  rename_i st1 _ hS
-  split
-  · exact refl P 0 st
-  rename_i st2 hR
-  have a : WritesStage P 0 st st1 := of_pair hS (of_ledger_eq (by ledger_close) (by ledger_close))
-  exact (a.trans (recordDeclassifiedHopsFrom hR)).mono (by omega)
-
-/-- The declassifying dispatch: the signal, then the donation. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch {ctx : GenericLabelingContext}
-    {dp : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
-    {c : Concurrency.CoreId} {st : SystemState} :
-    WritesStage P 0 st
-      (Kernel.notificationSignalDeclassifiedCrossCoreDispatch ctx dp nid badge c st).1 := by
-  unfold Kernel.notificationSignalDeclassifiedCrossCoreDispatch
-  have a := notificationSignalDeclassifiedOnCore (P := P) (ctx := ctx) (dp := dp) (nid := nid)
-    (badge := badge) (c := c) (st := st)
-  split
-  · rename_i st' _ hEq
-    rw [hEq] at a
-    exact (a.trans (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).mono (by omega)
-  · rename_i st' _ hEq
-    rw [hEq] at a; exact a
-
 /-- The checked bound signal: two flow gates, then seL4's `sendSignal`. -/
 theorem notificationSignalBoundCrossCoreDispatchChecked {ctx : LabelingContext}
     {nid : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
@@ -263,61 +212,6 @@ theorem foldl_kept {α : Type} (f : SystemState → α → SystemState)
   | a :: l, s => by
     obtain ⟨h1, h2⟩ := foldl_kept f hf l (f s a)
     exact ⟨h1.trans (hf s a).1, h2.trans (hf s a).2⟩
-
-/-- A taint join writes an object's taint words alone. -/
-theorem joinTaintAt_kept (s : SystemState) (k : SeLe4n.ObjId) (w : TaintWords) :
-    (Kernel.joinTaintAt s k w).physicalWrites = s.physicalWrites ∧
-      (Kernel.joinTaintAt s k w).physicalWritesDrained = s.physicalWritesDrained := by
-  unfold Kernel.joinTaintAt; split <;> exact ⟨by ledger_close, by ledger_close⟩
-
-/-- A taint clear writes an object's taint words alone. -/
-theorem clearTaintAt_kept (s : SystemState) (k : SeLe4n.ObjId) :
-    (Kernel.clearTaintAt s k).physicalWrites = s.physicalWrites ∧
-      (Kernel.clearTaintAt s k).physicalWritesDrained = s.physicalWritesDrained := by
-  unfold Kernel.clearTaintAt; split <;> exact ⟨by ledger_close, by ledger_close⟩
-
-/-- A taint step writes taint words alone: its ledger is the arm's. -/
-theorem applySyscallTaint {plan : TaintPlan} {pre post : SystemState} :
-    WritesStage P 0 post (Kernel.applySyscallTaint plan pre post) := by
-  unfold Kernel.applySyscallTaint Kernel.applyTaintStep
-  dsimp only
-  refine of_ledger_eq ?_ ?_ <;>
-  · first
-    | exact (foldl_kept _ (fun s p => joinTaintAt_kept s _ _) _ _).1.trans
-        ((foldl_kept _ (fun s k => clearTaintAt_kept s k) _ _).1.trans
-          (foldl_kept _ (fun s e => joinTaintAt_kept s _ _) _ _).1)
-    | exact (foldl_kept _ (fun s p => joinTaintAt_kept s _ _) _ _).2.trans
-        ((foldl_kept _ (fun s k => clearTaintAt_kept s k) _ _).2.trans
-          (foldl_kept _ (fun s e => joinTaintAt_kept s _ _) _ _).2)
-
-/-- ReplyRecv's two-leg taint writes taint words alone. -/
-theorem replyRecvAfterReplyTaint {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate} {rid : SeLe4n.ReplyId}
-    {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge} {replyGrant : Bool}
-    {st stPost : SystemState} :
-    WritesStage P 0 stPost (Kernel.replyRecvAfterReplyTaint ctx decoded tid c gate rid prevCaller
-      replyBadge replyGrant st stPost) := by
-  unfold Kernel.replyRecvAfterReplyTaint
-  refine WritesStage.trans (k := 0) (k' := 0) ?_ applySyscallTaint |>.mono (by omega)
-  split
-  · split
-    · exact applySyscallTaint
-    · exact refl P 0 stPost
-  · exact refl P 0 stPost
-
-/-- The checked arm's taint writes taint words alone. -/
-theorem checkedArmTaint {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {c : Concurrency.CoreId} {gate : SyscallGate}
-    {st stPost : SystemState} :
-    WritesStage P 0 stPost (Kernel.checkedArmTaint ctx decoded tid c gate st stPost) := by
-  unfold Kernel.checkedArmTaint
-  split
-  · split
-    · split
-      · exact replyRecvAfterReplyTaint
-      · exact applySyscallTaint
-    · exact applySyscallTaint
-  · exact applySyscallTaint
 
 /-- The receive arm on a resolved endpoint: a signal completion, a failed
 non-blocking receive, or the rendezvous followed by the delivered message's

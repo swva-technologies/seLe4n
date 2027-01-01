@@ -237,23 +237,6 @@ structure TCB where
       send or call that blocks.  seL4 decides the same question at the
       rendezvous from `tcbFault`. -/
   ipcFaultSend : Bool := false
-  /-- WS-ZA ZA5.11: **the thread's declassification provenance**, as plain
-      words: eight tag words, the count of those in use and the saturated bit,
-      read through `TCB.taintWords` (`SeLe4n.Kernel.TaintWords`) and written in
-      place by the taint step.  A carved thread starts with scalar zeros, the
-      empty taint, so a reused id names no provenance. -/
-  taintTag0 : UInt64 := 0
-  taintTag1 : UInt64 := 0
-  taintTag2 : UInt64 := 0
-  taintTag3 : UInt64 := 0
-  taintTag4 : UInt64 := 0
-  taintTag5 : UInt64 := 0
-  taintTag6 : UInt64 := 0
-  taintTag7 : UInt64 := 0
-  /-- How many of the tag words are in use. -/
-  taintCount : UInt64 := 0
-  /-- Tainted by everything. -/
-  taintSaturated : Bool := false
   /-- WS-ZA ZA6.6: **the scheduling context this thread has yielded to**,
       seL4-MCS's `tcb->tcbYieldTo`: the context's id itself, `0` for none (as
       seL4's `NULL`; id `0` is the reserved sentinel, so no link names it).
@@ -418,39 +401,6 @@ theorem TCB.setPendingFault_none_of_none {t : TCB} (h : t.pendingFault = none) :
     t.setPendingFault none = t := by
   have hk := (TCB.pendingFault_eq_none_iff t).1 h
   cases t; simp only [TCB.setPendingFault] at hk ⊢; rw [hk]
-
-/-- WS-ZA ZA5.11: the thread's taint words. -/
-@[inline] def TCB.taintWords (t : TCB) : SeLe4n.Kernel.TaintWords :=
-  { tag0 := t.taintTag0, tag1 := t.taintTag1, tag2 := t.taintTag2, tag3 := t.taintTag3,
-    tag4 := t.taintTag4, tag5 := t.taintTag5, tag6 := t.taintTag6, tag7 := t.taintTag7,
-    count := t.taintCount, saturated := t.taintSaturated }
-
-/-- WS-ZA ZA5.11: the thread with its taint words written. -/
-@[inline] def TCB.withTaintWords (t : TCB) (w : SeLe4n.Kernel.TaintWords) : TCB :=
-  { t with taintTag0 := w.tag0, taintTag1 := w.tag1, taintTag2 := w.tag2,
-           taintTag3 := w.tag3, taintTag4 := w.tag4, taintTag5 := w.tag5,
-           taintTag6 := w.tag6, taintTag7 := w.tag7, taintCount := w.count,
-           taintSaturated := w.saturated }
-
-@[simp] theorem TCB.taintWords_withTaintWords (t : TCB) (w : SeLe4n.Kernel.TaintWords) :
-    (t.withTaintWords w).taintWords = w := rfl
-
-@[simp] theorem TCB.withTaintWords_taintWords (t : TCB) : t.withTaintWords t.taintWords = t := rfl
-
-/-- WS-ZA ZA5.11: **discharges "this write keeps the thread's taint words"** —
-the obligation every thread write that is not the taint step owes, since a
-thread's taint words are one of its table back-links
-(`KernelObject.tableBackLinks`).  A record update leaving them alone closes by
-`rfl`; a generic update closes by the hypothesis its own caller supplied. -/
-macro "taint_words_kept" : tactic =>
-  `(tactic| first
-    | rfl
-    | (intro _; rfl)
-    | assumption
-    | (intro _; split <;> rfl)
-    | (intro _; dsimp only; split <;> rfl)
-    | (simp_all [TCB.taintWords, Notification.taintWords]; done)
-    | (intro _; simp_all [TCB.taintWords, Notification.taintWords]; done))
 
 /-- Closes `(f x).yieldToCode = x.yieldToCode` (or its `∀ x` form) for a TCB
 update that writes no yield link (WS-ZA ZA6.6): by definition, by assumption,
@@ -900,28 +850,28 @@ theorem TCB.timeSlice_sub_one_pos {t : UInt64} (h : ¬ t ≤ 1) : 0 < t - 1 := b
 /-- WS-ZA ZA5.2: the binding of a constructed TCB is the one its two code fields
 stand for, so a record update writing a binding's codes reads back that binding
 (`SchedContextBinding.ofCodes_codes`). -/
-@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).schedContextBinding =
+@[simp] theorem TCB.schedContextBinding_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).schedContextBinding =
       SeLe4n.Kernel.SchedContextBinding.ofCodes f17 f18 := rfl
 
 /-- The roots of a constructed TCB are the objects its first two space slots name, so a
 record update leaving the slots alone reads the old roots. -/
-@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).cspaceRoot =
+@[simp] theorem TCB.cspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).cspaceRoot =
       TCB.spaceCellObject (f4.view[0]'(by simp)) := rfl
 
-@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).vspaceRoot =
+@[simp] theorem TCB.vspaceRoot_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).vspaceRoot =
       TCB.spaceCellObject (f4.view[1]'(by simp)) := rfl
 
-@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
+@[simp] theorem TCB.ipcState_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).ipcState = ThreadIpcState.ofCodes f7 f56 := rfl
 
-@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
+@[simp] theorem TCB.replyObject_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).replyObject = SeLe4n.ReplyId.ofLinkCode f24 := rfl
 
-@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
+@[simp] theorem TCB.pendingReceiveReply_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).pendingReceiveReply = SeLe4n.ReplyId.ofLinkCode f25 := rfl
 
 theorem TCB.ofCodes_ipcCodes (t : TCB) :
     ThreadIpcState.ofCodes t.ipcObjectCode t.ipcStateCode = t.ipcState := rfl
@@ -957,11 +907,11 @@ a written link as the value written and an untouched link as the old view. -/
 @[inline] def TCB.waitNext (t : TCB) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode t.waitNextCode
 
-@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
+@[simp] theorem TCB.waitPrev_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).waitPrev = SeLe4n.ThreadId.ofLinkCode f44 := rfl
 
-@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75) :
-    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f61 f62 f63 f64 f65 f66 f67 f68 f69 f70 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
+@[simp] theorem TCB.waitNext_mk (f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75) :
+    (TCB.mk f1 f2 f3 f4 f5 f6 f7 f8 f9 f14 f15 f16 f17 f18 f20 f23 f24 f25 f26 f27 f28 f29 f30 f43 f44 f45 f46 f47 f56 f57 f58 f59 f60 f71 f72 f74 f75).waitNext = SeLe4n.ThreadId.ofLinkCode f45 := rfl
 
 /-- WS-WQ: the threads a ring write relinks beside the thread it moves: its two
 neighbours in the ring of waiters and its two in the ring of run leaders.  A
@@ -1345,8 +1295,6 @@ theorem TCB.ext {a b : TCB}
     (hIGrant : a.ipcCanGrant = b.ipcCanGrant)
     (hIGrantReply : a.ipcCanGrantReply = b.ipcCanGrantReply)
     (hIFault : a.ipcFaultSend = b.ipcFaultSend)
-    -- WS-ZA ZA5.11: and its taint words.
-    (hTaint : a.taintWords = b.taintWords)
     -- WS-ZA ZA6.6: and the context it has yielded to.
     (hYield : a.yieldToCode = b.yieldToCode)
     -- WS-WQ: and the run-leader links.
@@ -1373,8 +1321,6 @@ theorem TCB.ext {a b : TCB}
   have hBnC : a.boundNotificationCode = b.boundNotificationCode :=
     SeLe4n.ObjId.ofLinkCode_inj hBn
   clear hReply hPendReply hBn
-  simp only [TCB.taintWords, SeLe4n.Kernel.TaintWords.mk.injEq] at hTaint
-  obtain ⟨hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS⟩ := hTaint
   simp only [TCB.faultWords, ThreadFaultWords.mk.injEq] at hPendFault
   obtain ⟨hF0, hF1, hF2, hF3, hF4, hF5, hF6, hF7, hF8, hF9, hF10, hF11, hF12, hF13, hF14,
     hF15, hF16⟩ := hPendFault
@@ -1384,7 +1330,7 @@ theorem TCB.ext {a b : TCB}
          hPend, hRC, hBnC, hScC, hScO, hMcp,
          hCpuAff, hReplyC, hPendReplyC, hF0, hF1, hF2, hF3, hF4, hFp, hNPrevC, hNNextC,
          hRCore, hRPrio,
-         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hT0, hT1, hT2, hT3, hT4, hT5, hT6, hT7, hTC, hTS, hYield, hIGrantReply,
+         hIpcS, hIBadge, hIBadged, hIGrant, hIFault, hYield, hIGrantReply,
          hLPrev, hLNext⟩
 
 /-- Endpoint object model (WS-WQ, seL4 MCS's shape).
@@ -1531,23 +1477,6 @@ structure Notification where
       stored as the thread's id (`SeLe4n.ThreadId.linkCode`, `0` for none) and read through
       the view `Notification.boundTCB`, so a bind writes no `some` cell. -/
   boundTCBCode : UInt32 := 0
-  /-- WS-ZA ZA5.11: **the notification's declassification provenance**, as plain
-      words: eight tag words, the count of those in use and the saturated bit,
-      read through `TCB.taintWords` (`SeLe4n.Kernel.TaintWords`) and written in
-      place by the taint step.  A carved notification starts with scalar zeros, the
-      empty taint, so a reused id names no provenance. -/
-  taintTag0 : UInt64 := 0
-  taintTag1 : UInt64 := 0
-  taintTag2 : UInt64 := 0
-  taintTag3 : UInt64 := 0
-  taintTag4 : UInt64 := 0
-  taintTag5 : UInt64 := 0
-  taintTag6 : UInt64 := 0
-  taintTag7 : UInt64 := 0
-  /-- How many of the tag words are in use. -/
-  taintCount : UInt64 := 0
-  /-- Tainted by everything. -/
-  taintSaturated : Bool := false
   /-- **The scheduling context bound to this notification** (seL4-MCS's
       `ntfnSchedContext`), as the context's id (`0` is none), read through `Notification.schedContext`.  The context names
       the notification back (`SchedContext.notificationCode`, seL4-MCS's
@@ -1566,11 +1495,7 @@ copies). -/
 noncomputable instance instDecidableEqNotification : DecidableEq Notification := fun x y =>
   decidable_of_iff (x.state = y.state ∧ x.waitHeadCode = y.waitHeadCode ∧
       x.hasPendingBadge = y.hasPendingBadge ∧ x.pendingWord = y.pendingWord ∧
-      x.boundTCBCode = y.boundTCBCode ∧ x.taintTag0 = y.taintTag0 ∧
-      x.taintTag1 = y.taintTag1 ∧ x.taintTag2 = y.taintTag2 ∧ x.taintTag3 = y.taintTag3 ∧
-      x.taintTag4 = y.taintTag4 ∧ x.taintTag5 = y.taintTag5 ∧ x.taintTag6 = y.taintTag6 ∧
-      x.taintTag7 = y.taintTag7 ∧ x.taintCount = y.taintCount ∧
-      x.taintSaturated = y.taintSaturated ∧ x.schedContextCode = y.schedContextCode) (by
+      x.boundTCBCode = y.boundTCBCode ∧ x.schedContextCode = y.schedContextCode) (by
     cases x; cases y; simp)
 
 /-- The scheduling context bound to the notification, read from its code.
@@ -1580,26 +1505,6 @@ linked), written `schedContextCode := s.word`. -/
 @[reducible, inline] def Notification.schedContext (n : Notification) :
     Option SeLe4n.SchedContextId :=
   SeLe4n.SchedContextId.ofLinkCode n.schedContextCode
-
-/-- WS-ZA ZA5.11: the notification's taint words. -/
-@[inline] def Notification.taintWords (n : Notification) : SeLe4n.Kernel.TaintWords :=
-  { tag0 := n.taintTag0, tag1 := n.taintTag1, tag2 := n.taintTag2, tag3 := n.taintTag3,
-    tag4 := n.taintTag4, tag5 := n.taintTag5, tag6 := n.taintTag6, tag7 := n.taintTag7,
-    count := n.taintCount, saturated := n.taintSaturated }
-
-/-- WS-ZA ZA5.11: the notification with its taint words written. -/
-@[inline] def Notification.withTaintWords (n : Notification) (w : SeLe4n.Kernel.TaintWords) :
-    Notification :=
-  { n with taintTag0 := w.tag0, taintTag1 := w.tag1, taintTag2 := w.tag2,
-           taintTag3 := w.tag3, taintTag4 := w.tag4, taintTag5 := w.tag5,
-           taintTag6 := w.tag6, taintTag7 := w.tag7, taintCount := w.count,
-           taintSaturated := w.saturated }
-
-@[simp] theorem Notification.taintWords_withTaintWords (n : Notification)
-    (w : SeLe4n.Kernel.TaintWords) : (n.withTaintWords w).taintWords = w := rfl
-
-@[simp] theorem Notification.withTaintWords_taintWords (n : Notification) :
-    n.withTaintWords n.taintWords = n := rfl
 
 /-- WS-ZA ZA5.2: the bound thread, read from its code.  Reducible, so a record
 update that leaves the code alone reads the old value by `rfl`.  Written as
@@ -1613,21 +1518,21 @@ update that leaves the code alone reads the old value by `rfl`.  Written as
 @[inline] def Notification.pendingBadge (n : Notification) : Option SeLe4n.Badge :=
   if n.hasPendingBadge then some n.pendingWord else none
 
-@[simp] theorem Notification.pendingBadge_mk (s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = if h then some p else none := rfl
+@[simp] theorem Notification.pendingBadge_mk (s hd h p c b sc) :
+    (Notification.mk s hd h p c b sc).pendingBadge = if h then some p else none := rfl
 
-@[simp] theorem Notification.pendingBadge_mk_true (s hd p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd true p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = some p := rfl
+@[simp] theorem Notification.pendingBadge_mk_true (s hd p c b sc) :
+    (Notification.mk s hd true p c b sc).pendingBadge = some p := rfl
 
-@[simp] theorem Notification.pendingBadge_mk_false (s hd p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd false p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).pendingBadge = none := rfl
+@[simp] theorem Notification.pendingBadge_mk_false (s hd p c b sc) :
+    (Notification.mk s hd false p c b sc).pendingBadge = none := rfl
 
 /-- The first waiter, read from its scalar code. -/
 @[inline] def Notification.waitHead (n : Notification) : Option SeLe4n.ThreadId :=
   SeLe4n.ThreadId.ofLinkCode n.waitHeadCode
 
-@[simp] theorem Notification.waitHead_mk (s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc) :
-    (Notification.mk s hd h p c b w0 w1 w2 w3 w4 w5 w6 w7 tc ts sc).waitHead = SeLe4n.ThreadId.ofLinkCode hd := rfl
+@[simp] theorem Notification.waitHead_mk (s hd h p c b sc) :
+    (Notification.mk s hd h p c b sc).waitHead = SeLe4n.ThreadId.ofLinkCode hd := rfl
 
 @[simp] theorem Notification.ofLinkCode_waitHeadCode (n : Notification) :
     SeLe4n.ThreadId.ofLinkCode n.waitHeadCode = n.waitHead := rfl
@@ -1654,12 +1559,12 @@ noncomputable def Notification.queueEnds (n : Notification) : List SeLe4n.Thread
 write a wait, a wake and a cancellation make to it.  A queue with a first
 waiter is waiting and an empty one idle; no badge is pending (a notification
 with waiters holds none, and every caller writes it with the badge consumed or
-absent), and the binding, the taint and the scheduling context are carried. -/
+absent), and the binding and the scheduling context are carried. -/
 @[inline] def Notification.withWaitHead (n : Notification) (headCode : UInt32) : Notification :=
   { state := if headCode != 0 then .waiting else .idle
     waitHeadCode := headCode
     hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-    boundTCBCode := n.boundTCBCode, taintTag0 := n.taintTag0, taintTag1 := n.taintTag1, taintTag2 := n.taintTag2, taintTag3 := n.taintTag3, taintTag4 := n.taintTag4, taintTag5 := n.taintTag5, taintTag6 := n.taintTag6, taintTag7 := n.taintTag7, taintCount := n.taintCount, taintSaturated := n.taintSaturated, schedContextCode := n.schedContextCode }
+    boundTCBCode := n.boundTCBCode, schedContextCode := n.schedContextCode }
 
 @[simp] theorem Notification.withWaitHead_waitHeadCode (n : Notification) (c : UInt32) :
     (n.withWaitHead c).waitHeadCode = c := rfl
@@ -2216,11 +2121,6 @@ inductive OperationId where
   | tcbUnbindNotification  -- WS-SM SM6.B: unbind a TCB's bound notification
   | mintReplyCap           -- WS-SM SM6.D / PR #822 Phase H: derive a `.replyCap` from an `.object` cap to a retyped Reply
   | vspaceUnifyInstruction -- WS-SM SM7.D: publish freshly-written code (seL4 Page_Unify_Instruction)
-  | declassify             -- WS-SM SM8.C.9: authorize and audit a cross-domain downgrade
-  | auditRead              -- WS-SM SM9.A.6: read one word of the declassification audit trail
-  | auditDrain             -- WS-SM SM9.A.6: drain a prefix of the declassification audit trail
-  | declassifySignal       -- WS-SM SM9.C.8: a notification signal whose badge crosses a
-                           -- label boundary the base policy denies, audited per hop
   | cspaceRevoke           -- WS-RR RR8.16 (`v0.35.190`): revoke a capability's derivations
                            -- (seL4_CNode_Revoke), dispatched through `cspaceRevokeCdtFinalising`
   | untypedRetype          -- WS-BP BP7.1 (`v0.36.5`): carve a frame — or since slice 4
@@ -2344,10 +2244,6 @@ namespace OperationId
   | .tcbUnbindNotification => 27
   | .mintReplyCap          => 28
   | .vspaceUnifyInstruction => 29
-  | .declassify            => 30
-  | .auditRead             => 31
-  | .auditDrain            => 32
-  | .declassifySignal      => 33
   | .cspaceRevoke          => 35
   | .untypedRetype         => 36
   | .tcbSetSpace           => 38
@@ -2379,7 +2275,7 @@ namespace OperationId
   | .cnodeSlotOccupied => 64
 
 /-- Total number of modeled syscalls (variants). -/
-def count : Nat := 59
+def count : Nat := 55
 
 /-- One past the largest syscall number: every number below it is a variant's
     or a retired one. -/
@@ -2392,8 +2288,10 @@ def encodingBound : Nat := 65
     (`resetUntypedCap`), as the carve does (`retypeFreeIndex`) (WS-SX SX7.1);
     and `11` to `13`, the service registry's register, revoke and query: the
     kernel keeps no service registry, and naming is user space's, as in
-    seL4. -/
-noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
+    seL4; and `30` to `33`, the declassify, the audit trail's read and drain,
+    and the declassifying signal: a trusted user-level program declassifies,
+    as in seL4, and the kernel keeps no log of it. -/
+noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 30, 31, 32, 33, 34, 37]
 
 /-- Decode a natural number to a syscall identifier.
     Returns `none` for values outside the modeled set. -/
@@ -2424,10 +2322,6 @@ noncomputable def retiredNumbers : List Nat := [8, 11, 12, 13, 34, 37]
   | 27 => some .tcbUnbindNotification
   | 28 => some .mintReplyCap
   | 29 => some .vspaceUnifyInstruction
-  | 30 => some .declassify
-  | 31 => some .auditRead
-  | 32 => some .auditDrain
-  | 33 => some .declassifySignal
   | 35 => some .cspaceRevoke
   | 36 => some .untypedRetype
   | 38 => some .tcbSetSpace
@@ -2472,8 +2366,7 @@ noncomputable def all : List OperationId :=
   , .tcbSuspend, .tcbResume, .tcbSetPriority, .tcbSetMCPriority
   , .tcbSetIPCBuffer, .tcbSetAffinity
   , .tcbBindNotification, .tcbUnbindNotification
-  , .mintReplyCap, .vspaceUnifyInstruction, .declassify
-  , .auditRead, .auditDrain, .declassifySignal
+  , .mintReplyCap, .vspaceUnifyInstruction
   , .cspaceRevoke, .untypedRetype, .tcbSetSpace
   , .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed
   , .schedContextYieldTo, .irqHandlerAck, .irqControlGet
@@ -2805,7 +2698,9 @@ model-only operations take labels after seL4's last (56,
 selects: the IPC operations, which the capability's type selects, and the
 yield, a syscall of its own.  Labels 67 to 90 are held for the hypervisor's
 operations (WS-VZ VZ2), so the untyped description and the slot query take
-91 and 92 (WS-SX SX77.2).  The VSpace map is invoked on the frame
+91 and 92 (WS-SX SX77.2).  Labels 61 to 64 are retired, never reassigned: they
+selected the declassify, the audit trail's read and drain and the
+declassifying signal, which the kernel no longer performs.  The VSpace map is invoked on the frame
 capability (WS-SX SX6.3), under seL4's `ARMPageMap`; the unmap is invoked on
 the VSpace root, under seL4's `ARMPageUnmap`. -/
 noncomputable def label? : OperationId → Option Nat
@@ -2853,10 +2748,6 @@ noncomputable def label? : OperationId → Option Nat
   | .asidControlMakePool => some 53
   | .asidPoolAssign => some 54
   | .mintReplyCap => some 60
-  | .declassify => some 61
-  | .auditRead => some 62
-  | .auditDrain => some 63
-  | .declassifySignal => some 64
   | .tcbSetAffinity => some 66
   | .untypedDescribe => some 91
   | .cnodeSlotOccupied => some 92
@@ -2930,10 +2821,6 @@ noncomputable def ofLabel? : Nat → Option OperationId
   | 53 => some .asidControlMakePool
   | 54 => some .asidPoolAssign
   | 60 => some .mintReplyCap
-  | 61 => some .declassify
-  | 62 => some .auditRead
-  | 63 => some .auditDrain
-  | 64 => some .declassifySignal
   | 66 => some .tcbSetAffinity
   | 91 => some .untypedDescribe
   | 92 => some .cnodeSlotOccupied

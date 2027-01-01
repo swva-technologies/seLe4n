@@ -187,18 +187,6 @@ theorem sendSignalOnCore {n : SeLe4n.ObjId}
   sendSignalOnCore_induct (QueueLabelsFrame st) n badge c st hW
     (fun t _ _ _ => hW.trans (maybeDonateSchedContext _ n t hW.invExt hR1))
 
-theorem notificationSignalDeclassifiedCrossCoreDispatch {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
-    {c : CoreId} {st : SystemState} (E : EntryPremises st) :
-    QueueLabelsFrame st
-      (SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy nid badge c st).1 :=
-  have hS := notificationSignalDeclassifiedOnCore (ctx := ctx) (declPolicy := declPolicy)
-    (nid := nid) (badge := badge) (c := c) E.objInv E.rings E.refined
-  have hR1 := ((notificationSignalDeclassifiedOnCore_runQueueStage ctx declPolicy nid badge c st
-    E.ntfnHeads E.blocked E.rings).1.links E.objInv E.refined).2
-  notificationSignalDeclassifiedCrossCoreDispatch_induct (QueueLabelsFrame st) ctx declPolicy nid
-    badge c st hS (fun t _ _ _ => hS.trans (maybeDonateSchedContext _ nid t hS.invExt hR1))
-
 theorem notificationSignalBoundCrossCoreDispatchChecked {ctx : LabelingContext}
     {nid : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
     {c : CoreId} {st : SystemState} (E : EntryPremises st) :
@@ -367,20 +355,6 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact ((QueueLabelsFrame.of_frame (RecordsFrame.auditReadFromCore hInv hA)).andThen
-      fun hI => .of_frame (RecordsFrame.writeCallReturnWord _ _ _ hI)).stage
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact ((QueueLabelsFrame.of_frame (RecordsFrame.auditDrainVisiblePrefix hInv hA)).andThen
-      fun hI => .of_frame (RecordsFrame.writeCallReturnWord _ _ _ hI)).stage
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -485,20 +459,6 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
     · cases h; exact (QueueLabelsFrame.of_frame (RecordsFrame.writeReturnFrameToTcb _ _ _ hInv)).stage
     exact (QueueLabelsGatedFrame.completeSignalArm hInv P.rings P.refined hCR.ringWait_none
       P.unqueued h).stage
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    exact (QueueLabelsFrame.of_frame (RecordsFrame.declassifyObjectFromCore hInv h)).stage
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact (QueueLabelsFrame.of_fst_eq
-        (QueueLabelsFrame.notificationSignalDeclassifiedCrossCoreDispatch P.toEntryPremises) hSig).stage
-    · cases h
 
 /-- **The checked syscall dispatch keeps the endpoint waiters' labels**: the
 yield, the capability resolution (a read), the routed arm, and the taint pass,
@@ -522,19 +482,8 @@ theorem dispatchSyscallChecked_queueLabelsStage (ctx : LabelingContext)
         (P.placeable executingCore) hYieldOk)).stage
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  refine (dispatchWithCapChecked_queueLabelsStage ctx decoded tid executingCore _ cap _ stPost
-    P hDel hCR hD).trans (QueueLabelsStage.of_parts (EndpointWaitersShrink.of_views ?_).waiters
-      (NtfnLabelsKept.of_views ?_ ctx) (fun _ => EndpointQueueLabelsKept.of_views ?_ ctx)
-      ((SystemState.asidBindingsSub.of_pools_eq (checkedArmTaint_asidPools _)
-        (SystemState.asidPoolView_congr (checkedArmTaint_asidPools _)
-          (SystemState.objectsAgreeOffTaint.asidPoolAt? (checkedArmTaint_objectsAgreeOffTaint _)))).labelled
-        ctx)) <;>
-    exact RecordsFrame.views_of_erasure RecordsFrame.erasure_taint
-      (checkedArmTaint_objectsAgreeOffTaint _)
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_queueLabelsStage ctx decoded tid executingCore _ cap _ st'
+    P hDel hCR hD
 
 end SeLe4n.Kernel

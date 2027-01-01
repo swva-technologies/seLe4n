@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.Architecture.VSpaceUnmapPerform
 import SeLe4n.Kernel.Architecture.LeafEntryRead
-import SeLe4n.Model.TableReferences
+import SeLe4n.Model.State
 import SeLe4n.Kernel.SchedContext.Invariant.BindingLabels
 
 /-!

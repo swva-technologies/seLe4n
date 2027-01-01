@@ -24,11 +24,11 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The signal arm**: `dispatchOperandCheckedK` on the operand, the signal's
-gate, arm and taint step (`signalOperandArmThenTaintR`), its results reported. -/
+gate and arm (`signalOperandArmR`), its results reported. -/
 @[noinline] def signalRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (xc : Nat) (st : SystemState) : SystemState :=
   dispatchOperandCheckedKW .notificationSignal (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-    (signalOperandArmThenTaintR ctx tid executingCore (operationRequiredRight .notificationSignal))
+    (signalOperandArmR ctx tid executingCore (operationRequiredRight .notificationSignal))
     st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
     entryReportLookup entryReportLookupAtW
 

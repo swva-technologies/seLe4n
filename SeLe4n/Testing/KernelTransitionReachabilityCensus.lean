@@ -986,8 +986,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- answer, the state an audit call leaves with its reply written, and the two
   -- concrete states that meet the CNode premises.
   , `SeLe4n.Kernel.stateOf
-  , `SeLe4n.Kernel.auditReadReturned
-  , `SeLe4n.Kernel.auditDrainReturned
   , `SeLe4n.Kernel.CNodePremises.stored
   , `SeLe4n.Kernel.CNodePremises.objectsOnly
   , `SeLe4n.Kernel.CNodePremises.state
@@ -1114,19 +1112,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.advanceDomainOnCore
   , `SeLe4n.Kernel.advanceDomainOnCoreN
   , `SeLe4n.Kernel.applyReplyDonation
-  -- An audit call's general form: the specification's arm, refusal-carrying,
-  -- that `auditOperand_spec` and `auditReadTrailR_eq` state the routed audit
-  -- arms equal to.  Since the trail read and the drain refuse in place
-  -- (`auditReadTrailR`, `auditedArmSpec_auditDrain_refused`) no arm runs it.
-  , `SeLe4n.Kernel.auditGeneralR
-  -- The audited calls' specification arm (`dispatchWithCapChecked_eq_auditedArmSpec`).
-  -- WS-SX SX6.7: since the declassifying calls take their target as extra
-  -- capability 0, their general routed forms run the target-resolved arms
-  -- (`declassifyTargetSpec`, `declassifySignalTargetSpec`), each proven the
-  -- specification's on the audit-trail capability
-  -- (`auditedArmSpec_declassify_trail`, `auditedArmSpec_declassifySignal_trail`),
-  -- so no arm runs the specification itself.
-  , `SeLe4n.Kernel.auditedArmSpec
   -- WS-SX SX9.1: the bind perform's writes over the context and thread it
   -- read, the two-run theorem's statement of `schedContextBindPerform`, proven
   -- equal to it (`schedContextBindPerform_eq_body`); the kernel runs the perform.
@@ -1140,10 +1125,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- §4), which no committing seam runs; its predecessor
   -- `resolveCapAddressUnderWalkLocks` was pinned here for the same reason.
   , `SeLe4n.Kernel.cspaceWalkBracket
-  , `SeLe4n.Kernel.declassifyRun
-  , `SeLe4n.Kernel.declassifyStore
-  , `SeLe4n.Kernel.declassifyStoreFromCore
-  , `SeLe4n.Kernel.declassifyStoreOnCore
   , `SeLe4n.Kernel.descheduleThread
   -- #951: the local revoke's splice of the siblings it empties; it runs only
   -- inside `cspaceRevoke`, which is on this list.
@@ -1268,6 +1249,16 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.replyRecvLongRendezvousR
   , `SeLe4n.Kernel.replyRecvTransferOnCoreS
   , `SeLe4n.Kernel.endpointReplyRecvAnsweringBodyS
+  -- The after-reply route as the specification runs it and its two steps, each
+  -- refusal carried: the compiled route runs its written continuation form
+  -- (`replyRecvAfterReplyRunW_eq`, `replyRecvAfterReplyRunK_eq`), whose reply
+  -- step is the written step (`replyRecvAnsweringReplyLegR_stepK`) and whose
+  -- receive leg runs at the pop's code (`replyRecvReceiveLegCode_eq`).
+  , `SeLe4n.Kernel.replyRecvAfterReplyRunR
+  , `SeLe4n.Kernel.replyRecvAnsweringReplyLegR
+  , `SeLe4n.Kernel.replyRecvAnsweringReceiveLegR
+  , `SeLe4n.Kernel.replyRecvAnsweringReceiveLegS
+  , `SeLe4n.Kernel.replyRecvReceiveLegC
   -- The after-reply route's written run, which its continuation form is proven
   -- equal to under `liftReport` (`replyRecvAfterReplyRunK_eq`); the compiled
   -- route runs the continuation form, so no lookup refusal is built.
@@ -1305,16 +1296,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.performCallRendezvous
   , `SeLe4n.Kernel.storeCallRendezvous
   , `SeLe4n.Kernel.performCallDonating
-  -- The declassification's specification arm and its general form, which the
-  -- compiled target arm, refusing in place, is proven equal to
-  -- (`declassifyTargetArmR_eq`).
-  , `SeLe4n.Kernel.declassifyTargetSpec
-  , `SeLe4n.Kernel.declassifyGeneralR
-  -- The declassified signal's specification arm and its general form, which
-  -- the compiled target arm, total and written in place, is proven equal to
-  -- (`declassifySignalTargetArmR_eq`).
-  , `SeLe4n.Kernel.declassifySignalTargetSpec
-  , `SeLe4n.Kernel.declassifySignalGeneralR
   -- The reply dispatch's written state, which the checked reply transfer is
   -- proven to commit (`endpointReplyCrossCoreDispatch_written`); the compiled
   -- arms run `performReplyPopDelivered` / `performReplyPopDelivered`.
@@ -1385,10 +1366,6 @@ def nonExecutedTransitionsPlain : List Name :=
   , `SeLe4n.Kernel.notificationWaitChecked
   , `SeLe4n.Kernel.notificationWaitCrossCoreDispatch
   , `SeLe4n.Kernel.notificationWaitPark
-  -- WS-ZA ZA5.12: the origination pass over a list of recorded events, the
-  -- statement the fused declassify step's window recursion is proven equal
-  -- to (`originateWindow_eq`); the compiled step runs `originateWindow`.
-  , `SeLe4n.Kernel.originationPass
   -- WS-ZA ZA6.30: the reschedule entry's committed state, named for its
   -- non-interference theorem; `perCoreRescheduleEntry_commits` restates the
   -- entry, which builds the same state inline, over it.

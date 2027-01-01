@@ -311,18 +311,13 @@ MACHINERY_PINS = {
     # v0.38.30: the `machine_kept` / `resident_close` tactics, which close a
     # projection proof's resident-thread component from the step's machine
     # equality, with their `cspaceInsertSlot_preserves_machine` rule.
-    # v0.38.31: `audit_trail_kept` / `audit_trail_close`, the same for the
-    # audit trail's component, with their `projectAuditTrail_cspaceInsertSlot`
-    # rule.
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "syntax"): 3,
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro_rules"): 12,
-    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro"): 5,
-    ("SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean", "macro_rules"): 4,
-    # WS-ZA ZA5.11: the `taint_words_kept` tactic, which discharges "this
-    # thread write keeps the taint words"; a tactic macro mints no declaration.
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "syntax"): 2,
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro_rules"): 8,
+    ("SeLe4n/Kernel/InformationFlow/Projection.lean", "macro"): 4,
+    ("SeLe4n/Kernel/InformationFlow/Invariant/Helpers.lean", "macro_rules"): 3,
     # WS-ZA ZA6.6: the `yield_code_kept` tactic, which discharges "this thread
     # write keeps the yield link"; a tactic macro too.
-    ("SeLe4n/Model/Object/Types.lean", "macro"): 2,
+    ("SeLe4n/Model/Object/Types.lean", "macro"): 1,
     # WS-SX SX21: the `tcb_ntfn_kept` tactic, which discharges "this thread
     # write keeps its notification labels' share" (`TcbNtfnKept`); a tactic
     # macro mints no declaration.  (WS-WQ WQ2.1 retired its endpoint-queue
@@ -495,10 +490,6 @@ MACHINERY_PINS = {
     # defines one closed constant and no command, and it is named in
     # `nonExecutedTransitions`, so the census that would not see it does.
     ("SeLe4n/Testing/KernelTransitionReachabilityCensus.lean", "run_cmd"): 2,
-    # WS-ZA ZA5.12: the taint-reader census, decided over the elaborated
-    # environment.  One `run_cmd` -- the witness and the compiled-closure
-    # check; it mints no declaration and defines no command.
-    ("SeLe4n/Testing/TaintReaderCompiledReachCensus.lean", "run_cmd"): 1,
     # The census's own loop witness: a `local macro` minting a hygienic
     # clean family theorem, so the no-macro-scope-skip rule is exercised
     # at every elaboration.

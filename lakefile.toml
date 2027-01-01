@@ -34,7 +34,7 @@ name = "SeLe4nBoundaryProbes"
 roots = ["SeLe4n.Testing.BoundaryProbes", "SeLe4n.Testing.SpecCopy"]
 
 # The allocation exerciser (`SeLe4n/Platform/Exerciser.lean`): its deployment,
-# the labeling that permits the declassification and audit calls it measures,
+# the labeling that confines part of it,
 # and its two boards' entries, `lean_kernel_main_rpi5_exerciser` and
 # `lean_kernel_main_qemu_virt_exerciser`.  A library of its own so it stays
 # outside `SeLe4n.lean`'s import closure: the kernel's archive and the shipped

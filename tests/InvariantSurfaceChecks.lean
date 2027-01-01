@@ -43,7 +43,6 @@ import SeLe4n.Kernel.Scheduler.Operations.Preservation
 import SeLe4n.Kernel.Capability.Invariant.Preservation
 import SeLe4n.Kernel.IPC.Invariant.EndpointPreservation
 import SeLe4n.Kernel.Lifecycle.Invariant
-import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Architecture.VSpaceInvariant
 import SeLe4n.Kernel.InformationFlow.Invariant.Composition
 import SeLe4n.Kernel.API
@@ -250,7 +249,6 @@ open SeLe4n.Kernel.Concurrency
 #check @notificationLabelsAgree_signalWokenThread
 #check @notificationWaitCrossCoreDispatchChecked_label_of_ok
 #check @maybeDonateSchedContextFast_eq
-#check @donateToSignalled_declassificationAuditLog_eq
 #check @sendSignalOnCore_error_state
 #check @OnContextStack
 #check @contextLendersLabelsEqual
@@ -311,7 +309,6 @@ open SeLe4n.Kernel.Concurrency
 #check @chainObjectsKept.endpointSendOnCore
 #check @endpointSendCrossCoreDispatchChecked_lendersStage
 #check @LendersStep.notificationSignalBoundCrossCoreDispatchChecked
-#check @LendersStep.notificationSignalDeclassifiedCrossCoreDispatch
 #check @LendersStep.cancelIpcKeepingContexts
 #check @LendersStep.cancelReplyHolder
 #check @chainObjectsKept.notificationWaitOnCore
@@ -336,12 +333,10 @@ open SeLe4n.Kernel.Concurrency
 #check @replyRecvTransferOnCore_lendersStage
 #check @chainObjectsKept.cspaceMove
 #check @LendersFrame.cspaceMintWithCdt
-#check @LendersFrame.declassifyObjectFromCore
 #check @LendersDispatchPremises
 #check @clearStashStage_lendersStage
 #check @dispatchWithCapChecked_lendersStage_of_capabilityOnly
 #check @LendersFrame.yieldOnCore
-#check @applySyscallTaint_lendersStage
 #check @dispatchSyscallChecked_lendersStage_of_capabilityOnly
 #check @chainObjectsKept.mintReplyCapWithCdt
 #check @LendersFrame.setPriorityOnCore
@@ -399,15 +394,7 @@ open SeLe4n.Kernel.Concurrency
 #check @maybeDonateSchedContext_lowEquivalent
 #check @boundSignalHidden.woken
 #check @sendSignalOnCore_lowEquivalent
-#check @notificationSignalDeclassifiedCrossCoreDispatch_induct
-#check @notificationSignalDeclassifiedCrossCoreDispatch_snd
-#check @notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFull
-#check @notificationSignalDeclassifiedCrossCoreDispatch_stepCovers
-#check @notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage
-#check @notificationSignalDeclassifiedCrossCoreDispatch_recordsStage
-#check @notificationSignalDeclassifiedCrossCoreDispatch_mappingStage
 #check @maybeDonateSchedContext_onlyObjectsSchedulerDiffer
-#check @maybeDonateSchedContext_declassificationAuditLog_eq
 #check @maybeReturnSchedContext
 #check @maybeReturnSchedContextFast_eq
 #check @maybeReturnSchedContext_cases

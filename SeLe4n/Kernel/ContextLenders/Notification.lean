@@ -8,7 +8,12 @@
 -/
 
 import SeLe4n.Kernel.ContextLenders.Interrupt
-import SeLe4n.Kernel.InformationFlow.DeclassifiedSignal
+import SeLe4n.Kernel.IPC.CrossCore.NotificationBindDispatch
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
+import SeLe4n.Kernel.InformationFlow.Enforcement.Soundness
+import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Kernel.InformationFlow.Projection
+import SeLe4n.Kernel.Architecture.SyscallReturn
 
 /-! # The signal arms keep the lenders' flow
 
@@ -44,47 +49,6 @@ end LendersStep
 namespace LendersFrame
 
 
-/-- The declassifying wake: the bound signal's writes, then the audit trail;
-a refusal returns the state. -/
-theorem notificationSignalDeclassifiedOnCore (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (n : SeLe4n.ObjId) (badge : SeLe4n.Badge) (c : CoreId)
-    (st : SystemState) (hInv : st.objects.invExt) :
-    LendersFrame st
-      (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore ctx declPolicy n badge c st).1 := by
-  unfold _root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore
-  have S : LendersFrame st (_root_.SeLe4n.Kernel.notificationSignalBoundOnCore n badge c st).1 :=
-    ⟨(chainObjectsKept.notificationSignalBoundOnCore n badge c st hInv).linksShrink,
-     notificationSignalBoundOnCore_preserves_objects_invExt n badge c st hInv⟩
-  generalize _root_.SeLe4n.Kernel.notificationSignalBoundOnCore n badge c st = r at S
-  obtain ⟨st1, res⟩ := r
-  cases res <;> dsimp only at S ⊢ <;> repeat' split
-  all_goals first
-    | exact refl hInv
-    | (rename_i hRec
-       have hEq := recordDeclassifiedHops_frame _ _ _ _ _ hRec
-       exact ⟨S.links.trans (chainObjectsKept.of_objects_eq (by rw [hEq])).linksShrink,
-         by rw [hEq]; exact S.invExt⟩)
-
 end LendersFrame
-
-/-- **The declassifying signal**: the declassifying wake, then the donation to
-the woken thread, which carries the notification's label
-(`notificationLabelsAgree`): the declassification downgrades the signaller's
-hop, never the woken thread's. -/
-theorem LendersStep.notificationSignalDeclassifiedCrossCoreDispatch (lctx : LabelingContext)
-    (declPolicy : DeclassificationPolicy) (n : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (c : CoreId) (st : SystemState) (hInv : st.objects.invExt)
-    (hA : notificationLabelsAgree lctx st) :
-    LendersStep lctx st
-      (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext lctx)
-        declPolicy n badge c st).1 := by
-  have S := LendersFrame.notificationSignalDeclassifiedOnCore (liftLabelingContext lctx) declPolicy n
-    badge c st hInv
-  refine notificationSignalDeclassifiedCrossCoreDispatch_induct (fun s => LendersStep lctx st s)
-    (liftLabelingContext lctx) declPolicy n badge c st (.of_frame S) ?_
-  intro t _ hT _
-  exact (LendersStep.of_frame S).andThen fun h =>
-    LendersStep.maybeDonateSchedContext_ofNotificationLabel _ n t h
-      (notificationLabelsAgree_signalWokenThread hA hT)
 
 end SeLe4n.Kernel

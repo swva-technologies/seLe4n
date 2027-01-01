@@ -539,11 +539,6 @@ theorem objectIndexSetComplete {st st' : SystemState} {e : SeLe4n.ObjId}
   rw [w.rest]
   exact hC oid (w.objects_present_backward hInv hSome)
 
-theorem tableReferenceFrame {st st' : SystemState} {e : SeLe4n.ObjId}
-    (w : EndpointRingWrite st st' e) (hInv : st.objects.invExt) :
-    SystemState.TableReferenceFrame st st' :=
-  .of_map_tableBackLinks (w.kind hInv).tableBackLinks
-
 end EndpointRingWrite
 
 theorem endpointQueuePopHead_preserves_objects_invExt
@@ -601,21 +596,6 @@ theorem endpointQueueRemove_preserves_objectIndexSetComplete
     (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
     SeLe4n.Model.objectIndexSetComplete st' :=
   (endpointQueueRemove_ringWrite h).objectIndexSetComplete hInv hComplete
-
-theorem endpointQueueRemove_tableBackLinks
-    (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)
-    (st st' : SystemState) (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') (oid : SeLe4n.ObjId) :
-    (st'.objects[oid]?).map KernelObject.tableBackLinks =
-      (st.objects[oid]?).map KernelObject.tableBackLinks :=
-  ((endpointQueueRemove_ringWrite h).kind hInv).tableBackLinks oid
-
-theorem endpointQueueRemove_tableReferenceFrame
-    {endpointId : SeLe4n.ObjId} {isReceiveQ : Bool} {tid : SeLe4n.ThreadId}
-    {st st' : SystemState} (hInv : st.objects.invExt)
-    (h : endpointQueueRemove endpointId isReceiveQ tid st = .ok st') :
-    SystemState.TableReferenceFrame st st' :=
-  (endpointQueueRemove_ringWrite h).tableReferenceFrame hInv
 
 theorem endpointQueueRemove_objectIndexSet_eq
     (endpointId : SeLe4n.ObjId) (isReceiveQ : Bool) (tid : SeLe4n.ThreadId)

@@ -479,10 +479,7 @@ pub fn enter_lean_kernel(
         ///
         /// WS-RB RB3: `lean_kernel_main` on the Raspberry Pi 5 test image that
         /// carries the in-image drivers (`SeLe4n.Platform.RPi5.exerciserKernelMain`),
-        /// under the same contract.  It boots the exerciser's deployment and
-        /// labeling, which authorizes two downgrades and configures an audit
-        /// monitor so the allocation exerciser can measure the declassification
-        /// and audit calls; the shipped image keeps the deny-all labeling.
+        /// under the same contract.  It boots the exerciser's deployment.
         #[cfg(all(not(feature = "board_qemu_virt"), feature = "smp_exercisers"))]
         fn lean_kernel_main_rpi5_exerciser(dtb: Obj, console: u8) -> lean_runtime::LeanBaseIoUnit;
         /// # Safety
@@ -499,10 +496,7 @@ pub fn enter_lean_kernel(
         /// WS-ZA ZA5.13: `lean_kernel_main_qemu_virt` on the QEMU `virt` test
         /// image that carries the in-image drivers
         /// (`SeLe4n.Platform.QemuVirt.exerciserKernelMain`), under the same
-        /// contract.  It boots the exerciser's labeling, which authorizes two
-        /// downgrades and configures an audit monitor so the allocation
-        /// exerciser can measure the declassification and audit calls; the
-        /// shipped `virt` image keeps the deny-all labeling.
+        /// contract.  It boots the exerciser's deployment.
         #[cfg(all(feature = "board_qemu_virt", feature = "smp_exercisers"))]
         fn lean_kernel_main_qemu_virt_exerciser(
             dtb: Obj,

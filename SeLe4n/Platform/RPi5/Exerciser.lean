@@ -144,24 +144,6 @@ def exerciserKernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
 -- What differs, and what does not
 -- ============================================================================
 
-/-- **The shipped RPi5 labeling refuses the four calls the exerciser measures**:
-    its declassification policy denies every pair and it configures no audit
-    monitor. -/
-theorem rpi5_shippedLabeling_denies :
-    (∀ src dst, (PlatformBinding.labeling (platform := RPi5Platform)).declassificationPolicy.canDeclassify
-        src dst = false) ∧
-    (PlatformBinding.labeling (platform := RPi5Platform)).auditMonitorClearance = none ∧
-    SeLe4n.Kernel.validatedAuditMonitorClearance
-        (PlatformBinding.labeling (platform := RPi5Platform)) = none :=
-  ⟨fun a b => SeLe4n.Kernel.securityLabelMaskAllows_zero a b, rfl, rfl⟩
-
-/-- The exerciser's monitor clearance validates on the Pi 5. -/
-theorem rpi5Exerciser_validatedAuditMonitorClearance :
-    SeLe4n.Kernel.validatedAuditMonitorClearance
-        (PlatformBinding.labeling (platform := RPi5ExerciserPlatform)) =
-      some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) :=
-  Exerciser.validatedAuditMonitorClearance_eq
-
 /-- The exerciser's labeling declares the shipped witnesses, so its boot starts
     the shipped initial threads. -/
 theorem rpi5Exerciser_initialThreads :

@@ -9,7 +9,6 @@
 
 import SeLe4n.Kernel.API
 import SeLe4n.Kernel.KernelRecords.Capability
-import SeLe4n.Kernel.KernelRecords.Audit
 import SeLe4n.Kernel.KernelRecords.Tails
 import SeLe4n.Kernel.KernelRecords.SchedulingArms
 import SeLe4n.Kernel.KernelRecords.Delete
@@ -43,6 +42,59 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 open Architecture.RegisterDecode
 open Architecture.SyscallArgDecode
+
+namespace RecordsFrame
+
+/-- Clearing a woken receiver's stash rewrites one thread's stash code. -/
+theorem clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : _root_.SeLe4n.Kernel.clearWokenReceiverStash receiver? st = .ok ((), st')) :
+    RecordsFrame st st' := by
+  unfold _root_.SeLe4n.Kernel.clearWokenReceiverStash at h
+  split at h
+  · cases h; exact refl hInv
+  · split at h
+    · rename_i rTcb hT
+      split at h
+      · exact storeObject hInv h (by rw [(SystemState.getTcb?_eq_some_iff _ _ _).mp hT]; rfl)
+      · cases h; exact refl hInv
+    · cases h; exact refl hInv
+
+/-- The handler issue: the line's state, the handler capability's slot and its
+derivation edge. -/
+theorem irqControlGet {control dst : CSpaceAddr} {line : Nat} {st st' : SystemState}
+    (hInv : st.objects.invExt) (h : _root_.SeLe4n.Kernel.irqControlGet control dst line st = .ok ((), st')) :
+    RecordsFrame st st' := by
+  rw [_root_.SeLe4n.Kernel.irqControlGet_eq_signalThenInsert] at h
+  cases hR : irqControlLineRefusal st line with
+  | some e => rw [hR] at h; cases h
+  | none =>
+    rw [hR] at h
+    simp only at h
+    cases hI : _root_.SeLe4n.Kernel.cspaceInsertSlot dst (Capability.irqHandlerOf (UInt64.ofNat line))
+        (Architecture.setIrqLineSignal st line true) with
+    | error e => rw [hI] at h; cases h
+    | ok pr =>
+      obtain ⟨⟨⟩, st1⟩ := pr
+      rw [hI] at h
+      injection h with h
+      injection h with hu h
+      subst h
+      have F0 := of_objects_eq hInv (Architecture.setIrqLineSignal_objects st line true)
+        (Architecture.setIrqLineSignal_asidPools st line true)
+      have F1 := F0.trans (cspaceInsertSlot F0.invExt hI)
+      exact F1.trans (cdtAddChild st1 control dst .mint F1.invExt)
+
+theorem irqControlGetFromCap {tid : SeLe4n.ThreadId} {srcAddr : SeLe4n.CPtr}
+    {root? : Option SeLe4n.CPtr}
+    {args? : Except KernelError Architecture.SyscallArgDecode.IrqControlGetArgs} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : _root_.SeLe4n.Kernel.irqControlGetFromCap tid srcAddr root? args? st = .ok ((), st')) :
+    RecordsFrame st st' := by
+  obtain ⟨_, _, _, _, _, _, hG⟩ := irqControlGetFromCap_ok tid srcAddr root? args? st st' h
+  exact irqControlGet hInv hG
+
+end RecordsFrame
 
 /-- **The bind keeps the records**: neither word is in a record view. -/
 theorem RecordsFrame.schedContextBindNotification {vScId : SeLe4n.ValidObjId}
@@ -1176,18 +1228,6 @@ theorem sendSignalOnCore_recordsStage {n : SeLe4n.ObjId}
     (fun t _ _ _ => (RecordsStage.notificationSignalBoundOnCore hR).trans
       (maybeDonateSchedContext_recordsStage _ n t))
 
-/-- **The declassifying dispatch keeps the records**: the declassifying
-signal's stage, then the donation's. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch_recordsStage {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge}
-    {c : Concurrency.CoreId} {st : SystemState} (hR : ipcReachable st) :
-    RecordsStage st
-      (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy nid badge c st).1 :=
-  have hS := RecordsStage.notificationSignalDeclassifiedOnCore (ctx := ctx)
-    (declPolicy := declPolicy) (badge := badge) (c := c) hR
-  notificationSignalDeclassifiedCrossCoreDispatch_induct (RecordsStage st) ctx declPolicy nid
-    badge c st hS (fun t _ _ _ => hS.trans (maybeDonateSchedContext_recordsStage _ nid t))
-
 /-- **The checked bound signal keeps the records.** -/
 theorem notificationSignalBoundCrossCoreDispatchChecked_recordsStage {ctx : LabelingContext}
     {nid : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
@@ -1195,11 +1235,6 @@ theorem notificationSignalBoundCrossCoreDispatchChecked_recordsStage {ctx : Labe
     RecordsStage st (notificationSignalBoundCrossCoreDispatchChecked ctx nid signaler badge c st).1 :=
   notificationSignalBoundCrossCoreDispatchChecked_induct (RecordsStage st) ctx nid signaler badge
     c st (RecordsStage.refl _) (sendSignalOnCore_recordsStage hR)
-
-/-- The `Call`-gated reply write keeps the records. -/
-theorem writeCallReturnWord_recordsStage (x : SystemState) (t : SeLe4n.ThreadId)
-    (w : UInt64) : RecordsStage x (Architecture.writeCallReturnWord x t w) :=
-  .of_frameK fun hI => RecordsFrame.writeCallReturnWord x t w hI
 
 /-- **A receive that completes its bound notification keeps the records**: the
 checked wait's consumption, read with no reachability premise, and the badge
@@ -1326,20 +1361,6 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact (RecordsStage.of_frameK fun hI => RecordsFrame.auditReadFromCore hI hA).trans
-      (writeCallReturnWord_recordsStage _ _ _)
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact (RecordsStage.of_frameK fun hI => RecordsFrame.auditDrainVisiblePrefix hI hA).trans
-      (writeCallReturnWord_recordsStage _ _ _)
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -1439,26 +1460,6 @@ theorem dispatchWithCapChecked_recordsStage (ctx : LabelingContext)
         (RecordsStage.notificationWaitCrossCoreDispatchChecked P.deletes.1 hCaller) hW).trans
         (maybeReturnSchedContext_recordsStage _ _ _)
     · cases h
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    exact .of_frameK fun hI => RecordsFrame.declassifyObjectFromCore hI h
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact (RecordsStage.of_fst_eq (notificationSignalDeclassifiedCrossCoreDispatch_recordsStage P.deletes.1) hSig)
-    · cases h
-
-/-- **The taint pass keeps the records**: it writes the taint words alone. -/
-theorem applySyscallTaint_recordsStage (plan : TaintPlan) (pre post : SystemState) :
-    RecordsStage post (applySyscallTaint plan pre post) :=
-  .of_frameK fun hI => RecordsFrame.of_agreeOffTaint
-    (applySyscallTaint_objectsAgreeOffTaint _ _ _) (by rw [applySyscallTaint_frame])
-    (applySyscallTaint_invExt hI) (by rw [applySyscallTaint_machine])
 
 /-- **The checked syscall dispatch keeps the records**: the yield, the
 capability resolution (a read, so the arm runs on the dispatcher's state and
@@ -1482,15 +1483,8 @@ theorem dispatchSyscallChecked_recordsStage (ctx : LabelingContext)
       exact .of_coreFrameK fun hI => RecordsCoreFrame.yieldOnCore hI hYieldOk
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  refine RecordsStage.trans (b := stPost) ?_ (checkedArmTaint_induct (fun x => RecordsStage stPost x)
-    (fun _ _ _ h => RecordsStage.trans h (applySyscallTaint_recordsStage _ _ _))
-    (RecordsStage.refl stPost))
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact dispatchWithCapChecked_recordsStage ctx decoded tid executingCore _ cap _ stPost P
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_recordsStage ctx decoded tid executingCore _ cap _ st' P
     hCaller hD
 
 end SeLe4n.Kernel

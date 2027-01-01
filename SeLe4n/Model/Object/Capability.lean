@@ -17,7 +17,7 @@ import SeLe4n.Model.GhostMap
 import SeLe4n.Model.Erased
 import SeLe4n.Model.Object.SlotOccupancy
 import SeLe4n.Model.WordArray
-import SeLe4n.Kernel.InformationFlow.Taint
+import SeLe4n.Prelude
 
 namespace SeLe4n.Model
 
@@ -234,36 +234,10 @@ WS-E4/M-12: Added `replyCap` variant for one-shot reply capabilities.
 WS-SM SM6.D (seL4-MCS Reply objects): `replyCap` references a first-class
 `Reply` *object* by `ReplyId` (the single-use reply authority), not a raw
 sender `ThreadId`.  The reply path resolves the `ReplyId` to its `reply.caller`
-linkage and consumes it (`reply.caller := none`) on use.
-
-WS-SM SM9.A.9: added `auditTrail`, the authority to read (and, with `.write`,
-to drain) the declassification audit trail.
-
-It is a **target**, not a right, and that is the whole point.
-`API.syscallLookupCap` checks `cap.admitsRight gate.requiredRight` and **nothing
-about `cap.target`**, so an audit reader gated only on `.read` would be
-reachable by any thread holding any readable capability — which in practice is
-every thread, since its own TCB suffices.  That is exactly the confused deputy
-closed at v0.32.97, where a thread holding only a writable capability to its own
-TCB unmapped a page in a different address space; the fix there was
-binding the capability to the root its ASID resolves to, and the fix here is the same shape and cheaper,
-because the trail is a singleton with no operand to bind against
-(`API.extractAuditAuthority`).
-
-The trail is not an object in the store, so `.object` would be the wrong
-carrier: there is no `ObjId` to name.  Rights stay a second gate — `.read` for
-the reader, `.write` for the drain — so a monitoring deployment can hand out a
-read-only audit capability that cannot drain. -/
+linkage and consumes it (`reply.caller := none`) on use. -/
 inductive CapTarget where
   | object (id : SeLe4n.ObjId)
   | replyCap (replyId : SeLe4n.ReplyId)
-  /-- WS-SM SM9.A.9: the declassification audit trail.  It names nothing — the
-      trail is a singleton `SystemState` component, not an object in the store —
-      so this capability carries authority and nothing else.  WS-ZA ZA6.35: its
-      one word is a reserved code (`CapTarget.authorityCode`) and means nothing;
-      it is there so every target is a constructor and one word, as a slot
-      holds it. -/
-  | auditTrail (code : UInt64)
   /-- WS-ZA ZA6.4: core `core`'s scheduling control, seL4-MCS's `SchedControl`
       capability: the one authority to configure a scheduling context's budget
       and period (`seL4_SchedControl_ConfigureFlags`).  One per core, created at
@@ -273,8 +247,9 @@ inductive CapTarget where
   /-- WS-ZA ZA6.32: seL4's `IRQControl` capability: the one authority to issue
       an interrupt handler capability (`seL4_IRQControl_Get`).  It names nothing,
       as seL4's does: one is created at boot and held by the root task.  WS-ZA
-      ZA6.35: its one word is the reserved code (`CapTarget.authorityCode`), as
-      the audit trail's is. -/
+      ZA6.35: its one word is a reserved code (`CapTarget.authorityCode`) and
+      means nothing; it is there so every target is a constructor and one word,
+      as a slot holds it. -/
   | irqControl (code : UInt64)
   /-- WS-ZA ZA6.32: the handler capability of interrupt line `irq`, seL4's
       `IRQHandler` capability: the authority to acknowledge the line
@@ -307,19 +282,18 @@ inductive CapTarget where
 noncomputable instance : Inhabited CapTarget := ⟨.object SeLe4n.ObjId.sentinel⟩
 
 /-- WS-UC UC4: **a target's constructor, as a word** (`0` object, `1` reply,
-`2` audit trail, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
-ASID control, `7` ASID pool). -/
+`2` ASID pool, `3` scheduling control, `4` IRQ control, `5` IRQ handler, `6`
+ASID control). -/
 @[inline] def CapTarget.tagWord : CapTarget → UInt64
   | .object _ => 0
   | .replyCap _ => 1
-  | .auditTrail _ => 2
   | .schedControl _ => 3
   | .irqControl _ => 4
   | .irqHandler _ => 5
   | .asidControl _ => 6
-  | .asidPool _ => 7
+  | .asidPool _ => 2
 
-theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 8 := by
+theorem CapTarget.tagWord_lt (t : CapTarget) : t.tagWord < 7 := by
   unfold tagWord; split <;> decide
 
 /-- WS-UC UC4: **a target's one word**: every constructor carries one machine
@@ -328,7 +302,6 @@ the same cell and compiled this is the cell's one field. -/
 @[inline] def CapTarget.word : CapTarget → UInt64
   | .object id => id.word64
   | .replyCap rid => rid.word64
-  | .auditTrail code => code
   | .schedControl core => core
   | .irqControl code => code
   | .irqHandler line => line
@@ -336,13 +309,13 @@ the same cell and compiled this is the cell's one field. -/
   | .asidPool pool => pool.word64
 
 /-- **A target word fits its constructor**: the word of a constructor naming an
-id (object `0`, reply `1`, ASID pool `7`) is below `2 ^ 32`, as an id is.  Every
+id (object `0`, reply `1`, ASID pool `2`) is below `2 ^ 32`, as an id is.  Every
 capability holds this of its two words (`Capability.targetWord_fits`), so reading
 an id back from the word loses nothing (`CapTarget.word_ofTagWords`). -/
-def CapTarget.WordFits (k w : UInt64) : Prop := (k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000
+def CapTarget.WordFits (k w : UInt64) : Prop := (k = 0 ∨ k = 1 ∨ k = 2) → w < 0x100000000
 
 noncomputable instance (k w : UInt64) : Decidable (CapTarget.WordFits k w) :=
-  inferInstanceAs (Decidable ((k = 0 ∨ k = 1 ∨ k = 7) → w < 0x100000000))
+  inferInstanceAs (Decidable ((k = 0 ∨ k = 1 ∨ k = 2) → w < 0x100000000))
 
 /-- A 32-bit word, zero-extended, fits every constructor. -/
 theorem CapTarget.toUInt64_lt (w : UInt32) : w.toUInt64 < 0x100000000 := by
@@ -363,11 +336,10 @@ word that does not (`Capability.clampTargetWord`). -/
 @[inline] def CapTarget.ofTagWords (k w : UInt64) : CapTarget :=
   if k = 0 then .object ⟨w.toUInt32⟩
   else if k = 1 then .replyCap ⟨w.toUInt32⟩
-  else if k = 2 then .auditTrail w
+  else if k = 2 then .asidPool ⟨w.toUInt32⟩
   else if k = 3 then .schedControl w
   else if k = 4 then .irqControl w
   else if k = 6 then .asidControl w
-  else if k = 7 then .asidPool ⟨w.toUInt32⟩
   else .irqHandler w
 
 @[simp] theorem CapTarget.ofTagWords_tagWord_word (t : CapTarget) :
@@ -390,8 +362,8 @@ theorem CapTarget.word_ofTagWords {k w : UInt64} (h : CapTarget.WordFits k w) :
   repeat' split
   all_goals first | rfl | (next e => exact CapTarget.toUInt32_toUInt64 (h (Or.inr (Or.inr e))))
 
-/-- A constructor word below eight is read back. -/
-theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 8) (w : UInt64) :
+/-- A constructor word below seven is read back. -/
+theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 7) (w : UInt64) :
     (CapTarget.ofTagWords k w).tagWord = k := by
   unfold CapTarget.ofTagWords
   split; · next e => exact e.symm
@@ -400,8 +372,7 @@ theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 8) (w : UInt64) :
   split; · next e => exact e.symm
   split; · next e => exact e.symm
   split; · next e => exact e.symm
-  split; · next e => exact e.symm
-  · next h0 h1 h2 h3 h4 h6 h7 =>
+  · next h0 h1 h2 h3 h4 h6 =>
     have hk := UInt64.lt_iff_toNat_lt.mp h
     simp only [← UInt64.toNat_inj, UInt64.reduceToNat] at *
     show (5 : UInt64).toNat = _
@@ -410,7 +381,7 @@ theorem CapTarget.tagWord_ofTagWords {k : UInt64} (h : k < 8) (w : UInt64) :
 
 /-- WS-SX SX53.2: **two targets are equal exactly when their tag and word
 are** (`ofTagWords_tagWord_word`), so equality is decided on the two words.
-Written by hand: the derived instance at eight constructors compiles through a
+Written by hand: the derived instance at seven constructors compiles through a
 same-constructor matcher that captures each argument in a closure, an
 allocation on every comparison the kernel makes. -/
 instance : DecidableEq CapTarget := fun a b =>
@@ -420,7 +391,7 @@ instance : DecidableEq CapTarget := fun a b =>
   else
     isFalse fun e => h ⟨congrArg CapTarget.tagWord e, congrArg CapTarget.word e⟩
 
-/-- WS-ZA ZA6.35: the word an audit-trail or interrupt-control target holds.  It
+/-- WS-ZA ZA6.35: the word an interrupt-control or ASID-control target holds.  It
 carries no meaning (no check reads it); the boot writes it and a copy or mint
 carries it over. -/
 def CapTarget.authorityCode : UInt64 := 0
@@ -565,8 +536,8 @@ structure Capability where
   /-- WS-SX SX2: the guard's width in bits, seL4's six-bit
       `capCNodeGuardSize`, a byte held unboxed beside the guard. -/
   cnodeGuardSize : UInt8 := 0
-  /-- The constructor word is one of the eight. -/
-  targetTag_lt : targetTag < 8
+  /-- The constructor word is one of the seven. -/
+  targetTag_lt : targetTag < 7
   /-- The target word fits the constructor: an id's word is below `2 ^ 32`. -/
   targetWord_fits : CapTarget.WordFits targetTag targetWord
 
@@ -607,7 +578,7 @@ theorem target_tagWord (cap : Capability) : cap.target.tagWord = cap.targetTag :
 /-- A capability holding another's two target words names the other's target. -/
 @[simp] theorem target_mk_words (c : Capability) (r : AccessRightSet) (bw : SeLe4n.Badge) (b : Bool)
     (a : SeLe4n.ASID) (v : SeLe4n.VAddr) (e : UInt64) (m : Bool) (f g : UInt64) (gs : UInt8)
-    (h : c.targetTag < 8) (hw : CapTarget.WordFits c.targetTag c.targetWord) :
+    (h : c.targetTag < 7) (hw : CapTarget.WordFits c.targetTag c.targetWord) :
     (Capability.mk c.targetTag c.targetWord r bw b a v e m f g gs h hw).target = c.target := rfl
 
 @[simp] theorem of_target (t : CapTarget) (r : AccessRightSet) : (of t r).target = t :=
@@ -1048,46 +1019,6 @@ noncomputable def null : Capability :=
 /-- AK7-I: The canonical null capability satisfies `isNull`. -/
 theorem null_isNull : (Capability.null).isNull = true := by
   simp [null, isNull, AccessRightSet.empty, ObjId.isReserved, ObjId.sentinel]
-
-/-- WS-SM SM9.A.9: **the read-only audit capability** a monitoring deployment
-mints for a subject that should be able to read the declassification audit trail
-but not to drain it.
-
-Named rather than left to each mint site to assemble, because the distinction
-between this and `auditTrailManage` is the whole reason the two audit syscalls
-require different rights: a deployment that hands out only this one has a reader
-that provably cannot remove evidence. -/
-noncomputable def auditTrailRead : Capability :=
-  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read]))
-
-/-- WS-SM SM9.A.9: **the read-and-drain audit capability**, for the deployment's
-audit monitor.  Draining additionally requires the configured
-`LabelingContext.auditMonitorClearance`, so this right is necessary and not
-sufficient. -/
-@[inline] def auditTrailManage : Capability :=
-  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
-
-/-- WS-SM SM9.A.9 (**the separation, as a theorem**): a read-only audit
-capability grants the reader's right and **not** the drain's.
-
-The property a monitoring deployment relies on when it hands one out. -/
-theorem auditTrailRead_cannot_drain :
-    Capability.auditTrailRead.hasRight .read = true ∧
-    Capability.auditTrailRead.hasRight .write = false := by
-  constructor <;> rfl
-
-/-- WS-SM SM9.A.9: the monitor's capability grants both. -/
-theorem auditTrailManage_can_drain :
-    Capability.auditTrailManage.hasRight .read = true ∧
-    Capability.auditTrailManage.hasRight .write = true := by
-  constructor <;> rfl
-
-/-- WS-SM SM9.A.9: both audit capabilities are non-null, so they survive the
-AK7-I null-capability gate at every entry point that runs it. -/
-theorem auditTrail_capabilities_not_null :
-    Capability.auditTrailRead.isNull = false ∧
-    Capability.auditTrailManage.isNull = false := by
-  constructor <;> rfl
 
 /-- WS-ZA ZA6.4: **core `core`'s scheduling-control capability**, as the boot
 hands it to the root task: the `.write` right a configure requires

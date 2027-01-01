@@ -23,7 +23,7 @@ import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Operations
-import SeLe4n.Model.TableReferences
+import SeLe4n.Model.State
 
 namespace SeLe4n.Kernel
 
@@ -456,22 +456,6 @@ theorem writeReturnFrameToTcb_preserves_projection
     projectState ctx observer (Architecture.writeReturnFrameToTcb st tid frame)
       = projectState ctx observer st :=
   updateTcb_high_preserves_projection ctx observer st tid _ hHigh hObjInv
-
-/-- The `Call`-gated reply write (`Architecture.writeCallReturnWord`) is a
-return-frame write or the identity, so it is invisible when its thread is
-hidden. -/
-theorem writeCallReturnWord_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (tid : SeLe4n.ThreadId) (w : UInt64)
-    (hHigh : objectObservable ctx observer tid.toObjId = false)
-    (hObjInv : st.objects.invExt) :
-    projectState ctx observer (Architecture.writeCallReturnWord st tid w)
-      = projectState ctx observer st := by
-  cases hTcb : st.getTcb? tid with
-  | none => rw [Architecture.writeCallReturnWord_id_when_not_tcb st tid w hTcb]
-  | some t =>
-      rw [Architecture.writeCallReturnWord_eq_frame st tid w t hTcb]
-      exact writeReturnFrameToTcb_preserves_projection ctx observer st tid _ hHigh hObjInv
 
 /-- **WS-ZA ZA4.7**: so is the delivery write into a hidden thread: it writes
 that thread's saved registers and drops its pending message. -/
@@ -2781,7 +2765,7 @@ theorem objects_insert_preserves_projection_high
   -- Use the full projectState expansion with ObservableState.mk constructor.
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3064,86 +3048,6 @@ theorem markCandidacyGainFor_preserves_projection
       projectState ctx observer st :=
   markCandidacyGainFor_extract_frame (projectState ctx observer) st tid b
     (fun s c => markReschedulePendingOnCore_preserves_projection ctx observer s c)
-
-/-- **A write to the declassification trail is invisible to an observer that may
-not read it** (`auditTrailObservable`).
-
-The trail and its epoch sit in the view of an observer above every label, and of
-no other.  Each entry names `(srcDomain, dstDomain, targetObject)` and its
-position counts the entries before it, hidden ones among them, so a view
-filtered entry by entry would tell a low observer how many downgrades it cannot
-see.  The live reads agree: `.auditRead` and `.auditDrain` serve the configured
-monitor alone, whose clearance dominates every label
-(`validatedAuditMonitorClearance`).
-
-The premise holds wherever one label is hidden from the observer
-(`auditTrailObservable_of_object`), so whatever
-a hidden subject records or drains stays hidden.  A visible subject's write is
-the two-run theorems' (`VisibleCaller`).
-
-The trail and the epoch are one field, the fixed ring, so one statement over any
-ring covers a record, a drain, and the boot's fresh copy of the slots. -/
-theorem declassificationAudit_write_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (trail : SeLe4n.Kernel.AuditRing) (h : auditTrailObservable observer = false) :
-    projectState ctx observer { st with declassificationAudit := trail } =
-      projectState ctx observer st := by
-  unfold projectState
-  congr 1
-  exact projectAuditTrail_eq_of_hidden _ _ h
-
-/-- **A write to the refusal ledger is invisible to an observer that may not
-read it** (`auditTrailObservable`).
-
-The ledger records attempts the kernel refused, attributed to the subject that
-made them, so an observer below one label must not see it: it would learn that a
-hidden thread tried to declassify, against what capability, and why it was
-refused.  A refused syscall commits a state that holds this write; where its
-caller is hidden, the premise holds and the write moves nothing the observer
-sees.  The ledger's own read gate is the other half
-(`refusalLedger_requires_full_dominance`). -/
-theorem declassificationRefusals_write_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (ledger : SeLe4n.Kernel.RefusalLedger) (h : auditTrailObservable observer = false) :
-    projectState ctx observer { st with declassificationRefusals := ledger } =
-      projectState ctx observer st := by
-  unfold projectState
-  congr 1
-  exact projectAuditTrail_eq_of_hidden _ _ h
-
-/-- WS-SM SM9.D.6: **a write of an object's declassification taint words is
-invisible to every observer.**
-
-The provenance analogue of the two theorems above, and the one whose exclusion
-points in a third direction. The trail is excluded because it records
-downgrades that happened; the ledger because it records attempts that were
-refused. The taint records *which subjects and objects hold content released by
-which downgrades* — a per-object read of it would tell a low observer that a
-particular endpoint carried content from a particular high→low release, which
-is the boundary crossing itself rather than a fact about it.  Since WS-ZA
-ZA5.12 the taint lives only in the threads' and notifications' words, so the
-write this states is the slot write of an object's words, which the projection
-strips on every kind (`projectState_of_objectsAgreeOffTaint`).
-
-Unlike the trail and the ledger the taint has **no reader at all**: no syscall
-exports it, so the §3.7 reader-visibility inventory records it as owing neither
-an observational-equivalence clause nor a hidden-write argument *yet*. What a
-monitor sees of it is the per-event snapshot
-(`DeclassificationEvent.predecessorTags`), gated on the configured monitor
-clearance exactly as the epoch is. A future reader inherits both obligations. -/
-theorem declassificationTaint_write_preserves_projection
-    (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
-    (k : SeLe4n.ObjId) (w : SeLe4n.Kernel.TaintWords) :
-    projectState ctx observer
-        { st with objects := st.objects.mapValueAt k (·.withTaintWords w) } =
-      projectState ctx observer st :=
-  projectState_of_objectsAgreeOffTaint ctx observer (fun j => by
-      simp only [ObjectStore.getElem?_mapValueAt,
-        beq_iff_eq]
-      split
-      · simp only [Option.map_map, Function.comp_def, KernelObject.eraseTaint_withTaintWords]
-      · rfl)
-    rfl
 
 /-- AK6-F Step 1: Same as `runQueue_remove_preserves_projection_at_high`
     for `insert` — uses `toList_filter_insert_neg'`. -/
@@ -3567,7 +3471,7 @@ theorem objects_insert_preserves_projection_of_proj_eq
     | false => rfl
   show (ObservableState.mk (projectObjects ctx observer
                               { st with objects := st.objects.insert oid obj })
-          _ _ _ _ _ _ _ _ _ _ _ _ _ _) = _
+          _ _ _ _ _ _ _ _ _ _ _ _ _) = _
   rw [hProjObj]
   rfl
 
@@ -3781,11 +3685,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
           subst h0
           unfold AsidPoolTable.poolAt? at hk
           exact ((asidEntryRoot?_eq_some_iff).mp hk).1 ((asidEntryRoot?_eq_some_iff).mp hk).2)) e
-  have hT : projectAuditTrail observer (retireFinalObject ec target finalWord st) =
-      projectAuditTrail observer st :=
-    projectAuditTrail_eq_of_eq (retireFinalObject_auditRecords ec target finalWord st).1
-      (retireFinalObject_auditRecords ec target finalWord st).2
-  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA hT
+  generalize retireFinalObject ec target finalWord st = s at hS hM hIrq hIdx hO hF hA
   have hPO : projectObjects ctx observer s = projectObjects ctx observer st := by
     funext o
     unfold projectObjects
@@ -3801,7 +3701,7 @@ theorem retireFinalObject_preserves_projection (ctx : LabelingContext) (observer
   rw [projectResident_eq_of_machine_eq hM]
   simp only [projectRunnable, projectCurrent, projectActiveDomain, projectObjectIndex,
     projectDomainTimeRemaining, projectDomainSchedule, projectDomainScheduleIndex,
-    projectMachineRegs, hS, hM, hIdx, hF, hA, hT]
+    projectMachineRegs, hS, hM, hIdx, hF, hA]
 
 /-- **The final-delete retire keeps the id ranges labelled**: it only returns
 ids or marks a range, which keeps every range (`returnObjId_extent`,

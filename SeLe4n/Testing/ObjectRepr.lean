@@ -280,21 +280,6 @@ deriving instance Repr for SeLe4n.Kernel.SchedContext
 
 deriving instance Repr for SeLe4n.Kernel.SchedContextBinding
 
-end SeLe4n.Testing
-
-namespace SeLe4n.Kernel.DeclassificationTaint
-
-/-- WS-SM SM9.D.1: the external rendering — the data fields, since the proof
-field has no content.  Hand-written for the same reason `DecidableEq` is. -/
-instance : Repr DeclassificationTaint where
-  reprPrec T _ := Std.Format.text s!"taint(saturated := {T.saturated}, tags := {T.tags})"
-
-end SeLe4n.Kernel.DeclassificationTaint
-
-namespace SeLe4n.Testing
-
-deriving instance Repr for SeLe4n.Kernel.TaintWords
-
 deriving instance Repr for SeLe4n.Model.AccessRight
 
 end SeLe4n.Testing
@@ -399,10 +384,6 @@ instance : ToString OperationId where
     | .tcbCopyRegisters      => "tcbCopyRegisters"
     | .untypedDescribe       => "untypedDescribe"
     | .cnodeSlotOccupied     => "cnodeSlotOccupied"
-    | .declassify            => "declassify"
-    | .auditRead             => "auditRead"
-    | .auditDrain            => "auditDrain"
-    | .declassifySignal      => "declassifySignal"
     | .cspaceRevoke          => "cspaceRevoke"
     | .untypedRetype         => "untypedRetype"
     | .tcbSetSpace           => "tcbSetSpace"
@@ -517,24 +498,6 @@ instance : ToString SecurityDomain where
 
 end SeLe4n.Kernel.SecurityDomain
 
-namespace SeLe4n.Testing
-
-deriving instance Repr for SeLe4n.Kernel.DeclassificationBasis
-
-deriving instance Repr for SeLe4n.Kernel.RenderedDeclassificationBasis
-
-deriving instance Repr for SeLe4n.Kernel.DeclassificationActor
-
-deriving instance Repr for SeLe4n.Kernel.DeclassificationEvent
-
-deriving instance Repr for SeLe4n.Kernel.RefusalSlot
-
-deriving instance Repr for SeLe4n.Kernel.RefusalLedger
-
-deriving instance Repr for SeLe4n.Kernel.RefusalSeamClass
-
-end SeLe4n.Testing
-
 namespace SeLe4n.Model.and
 
 /-- S2-A: Low-priority blanket `ToString` from `Repr`. Enables standard
@@ -643,10 +606,6 @@ deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.SetIPCBuf
 
 deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.SetAffinityArgs
 
-deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.AuditReadArgs
-
-deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.AuditDrainArgs
-
 deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs
 
 deriving instance Repr for SeLe4n.Kernel.Architecture.SyscallArgDecode.PageTableMapArgs
@@ -718,24 +677,6 @@ deriving instance Repr for SeLe4n.Kernel.FaultDeliveryResult
 deriving instance Repr for SeLe4n.Kernel.IfObserver
 
 deriving instance Repr for SeLe4n.Kernel.KernelOperation
-
-deriving instance Repr for SeLe4n.Kernel.ReadableStructure
-
-deriving instance Repr for SeLe4n.Kernel.AuditReadField
-
-deriving instance Repr for SeLe4n.Kernel.RefusalReadField
-
-deriving instance Repr for SeLe4n.Kernel.DeclassifiedHopAuthorization
-
-deriving instance Repr for SeLe4n.Kernel.DeclassifiedHopRecord
-
-deriving instance Repr for SeLe4n.Kernel.ContentFlowClass
-
-deriving instance Repr for SeLe4n.Kernel.TaintFlowEdge
-
-deriving instance Repr for SeLe4n.Kernel.TaintPlan
-
-deriving instance Repr for SeLe4n.Kernel.SignalDelivery
 
 deriving instance Repr for SeLe4n.Kernel.SyscallGate
 

@@ -973,12 +973,11 @@ theorem _root_.SeLe4n.Model.SystemState.retypeReady.updateTcb {st : SystemState}
     (R : st.retypeReady) (tid : SeLe4n.ThreadId) (f : TCB → TCB)
     (hf : ∀ t, (f t).spaceCells = t.spaceCells ∧ (f t).spaceLinks = t.spaceLinks ∧
       (f t).boundNotificationCode = t.boundNotificationCode := by
-      intro _; exact ⟨rfl, rfl, rfl⟩)
-    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
+      intro _; exact ⟨rfl, rfl, rfl⟩) :
     (st.updateTcb tid f).retypeReady :=
   R.of_kindPreservingWrite
     (SystemState.updateTcb_preserves_objects_invExt st tid f R.objectsInv)
-    (SystemState.updateTcb_kindPreservingWrite st tid f R.objectsInv hf hW)
+    (SystemState.updateTcb_kindPreservingWrite st tid f R.objectsInv hf)
 
 /-- A step that writes no object and keeps every bookkeeping ghost keeps the
 retype readiness. -/

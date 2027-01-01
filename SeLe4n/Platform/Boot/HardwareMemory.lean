@@ -70,7 +70,7 @@ theorem bootFromPlatformCheckedStartedFor_hwRunStart
       mappedWritablePagesBelowFreeIndex (clearPhysicalWrites ist.state) ∧
       (clearPhysicalWrites ist.state).pendingPhysicalWrites = [] ∧
       hwCleared (clearPhysicalWrites ist.state) (hwView M ist.state) := by
-  obtain ⟨-, ⟨-, hSd, hTlb, -, -⟩, -⟩ :=
+  obtain ⟨-, ⟨-, hSd, hTlb, -⟩, -⟩ :=
     bootFromPlatformCheckedStartedFor_bootLinkedShape cores config ist h
   have hFull := bootFromPlatformCheckedStartedFor_capsFull cores config ist h
   refine ⟨fun c e he => ?_, ?_, mappedWritablePagesBelowFreeIndex_of_capsFull hFull,

@@ -393,12 +393,7 @@ theorem dispatchSyscallChecked {ctx : LabelingContext} {decoded : SyscallDecodeR
       (LedgerKept.dispatchYield_physicalWritesDrained h)
   split at h
   · dsimp only at h
-    split at h
-    · cases h
-    · rename_i stPost hArm
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      exact (dispatchSyscallArmChecked hW hArm).trans (k' := 0) checkedArmTaint
+    exact dispatchSyscallArmChecked hW h
   all_goals cases h
 
 end WritesStage

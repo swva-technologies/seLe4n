@@ -544,8 +544,6 @@ inductive StateField where
   | tlb | tlbShootdown
   | perCoreTlb | perCoreICache | pendingIcacheMaintenance | physicalWrites
   | physicalWritesDrained
-  | declassificationAudit
-  | declassificationRefusals
 
 /-- Equality of `StateField`s, decided on constructor indices, for proofs only: no
 kernel code compares two, so none is compiled (the suites run generated
@@ -808,8 +806,6 @@ def SystemState.fieldEq : StateField → SystemState → SystemState → Prop
   | .pendingIcacheMaintenance,   st, st' => st'.pendingIcacheMaintenance = st.pendingIcacheMaintenance
   | .physicalWrites,             st, st' => st'.physicalWrites = st.physicalWrites
   | .physicalWritesDrained,      st, st' => st'.physicalWritesDrained = st.physicalWritesDrained
-  | .declassificationAudit,      st, st' => st'.declassificationAudit = st.declassificationAudit
-  | .declassificationRefusals,   st, st' => st'.declassificationRefusals = st.declassificationRefusals
 
 /-- **`StateField` is total over `SystemState`** (WS-RR RR7 audit round,
 v0.34.109): two states that agree on every named field are the same state.
@@ -834,9 +830,7 @@ theorem SystemState.eq_of_fieldEq_all (st st' : SystemState)
     h .tlb, h .tlbShootdown,
     h .perCoreTlb, h .perCoreICache, congrArg (·.code) (h .pendingIcacheMaintenance),
     congrArg (·.page) (h .pendingIcacheMaintenance), h .physicalWrites,
-    h .physicalWritesDrained,
-    h .declassificationAudit,
-    h .declassificationRefusals⟩
+    h .physicalWritesDrained⟩
 
 /-- **WS-RR RR7.19**: `st'` differs from `st` in no field outside `fs`.
 

@@ -265,7 +265,6 @@ theorem requeueEpWaiter_ringWrite (st : SystemState) (tid : SeLe4n.ThreadId)
         (fun _ h => by rw [hE] at h; cases h; rfl)
         (fun _ h => by rw [hE] at h; cases h; rfl)
         (fun _ h => by rw [hE] at h; cases h; rfl)
-        (fun _ h => by rw [hE] at h; cases h; rfl)
         (fun _ h => by rw [hE] at h; cases h; rfl)).trans
       ((ntfnLinksRewritten.refl hInv1).ofLinkRewrite hL |>.kindPreserving
         (Nat.le_of_eq hL.2.1.symm))

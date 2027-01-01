@@ -331,30 +331,6 @@ theorem activateThreadOnCore_preserves_objects_invExt (st : SystemState) (c : Co
   · exact hInv
   · exact SystemState.completeYieldTo_preserves_objects_invExt st tid hInv
 
-/-- **The activation keeps every taint word** (a table reference frame): a thread's yield-to code and return registers and a context's
-yield-from code and consumed count are neither, so the declassification taint
-is unchanged and the step propagates none — as seL4's `activateThread`, which
-moves no capability and no badge. -/
-theorem activateThreadOnCore_tableReferenceFrame (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) :
-    SystemState.TableReferenceFrame st (activateThreadOnCore st c) :=
-  .of_map (g := KernelObject.withoutYield) (fun o => by cases o <;> rfl)
-    (activateThreadOnCore_objectsAgreeOffYield st c hInv)
-
-/-- **The activation propagates no taint.** -/
-theorem activateThreadOnCore_declassificationTaint (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) :
-    (activateThreadOnCore st c).declassificationTaint = st.declassificationTaint :=
-  (activateThreadOnCore_tableReferenceFrame st c hInv).declassificationTaint
-
-theorem activateThreadAt_declassificationTaint (st : SystemState) (coreId : UInt64)
-    (hInv : st.objects.invExt) :
-    (activateThreadAt st coreId).declassificationTaint = st.declassificationTaint := by
-  unfold activateThreadAt
-  split
-  · exact activateThreadOnCore_declassificationTaint st _ hInv
-  · rfl
-
 /-- The activation writes threads and contexts alone. -/
 theorem activateThreadOnCore_writesTcbScOnly (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) : SystemState.writesTcbScOnly (activateThreadOnCore st c) st := by

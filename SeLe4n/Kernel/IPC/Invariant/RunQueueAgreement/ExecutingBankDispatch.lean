@@ -709,28 +709,6 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     · cases h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA'
-    cases h
-    rw [auditReadFromCore_frame _ _ _ _ _ _ _ hA']
-    exact (bankFrame.writeCallReturnWord_caller _ hInv).bankAgree hA
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA'
-    cases h
-    unfold auditDrainVisiblePrefix at hA'
-    split at hA'
-    · dsimp only at hA'
-      split at hA'
-      case isFalse => cases hA'
-      cases hA'
-      refine (bankFrame.trans ?_ (bankFrame.writeCallReturnWord_caller _ ?_)).bankAgree hA
-      · exact bankFrame.of_frame rfl rfl rfl
-      · exact hInv
-    · cases hA'
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -898,25 +876,6 @@ theorem dispatchWithCapChecked_bankAgree {ctx : LabelingContext}
     obtain ⟨w, i⟩ := endpointReplyRecvOnCore_savedRegsWrittenFree P.dequeued P.queueHeads hRT
       hBNR hInv hRR
     exact ((hW hS w).trans (bankFrame.stageDeliveredMessage_caller _ i)).bankAgree hA
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    unfold declassifyObjectFromCore at h
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
-    exact (bankFrame.of_frame rfl rfl rfl).bankAgree hA
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      obtain ⟨hS, hSInv⟩ := stepCovers_of_pair_eq
-        (notificationSignalDeclassifiedCrossCoreDispatch_stepCovers e' hInv hB.bidirectional) hSig
-      cases h
-      exact (hW hS (declassifySignalArm_savedRegsWrittenFree P hRT hBNR hSig)).bankAgree hA
-    · cases h
 
 /-! ### The yield, the taint pass and the checked dispatch -/
 
@@ -934,14 +893,6 @@ theorem yieldOnCore_contextMatchesCurrentOnCore {st st' : SystemState} {e : Core
   rename_i st1 hCharge
   exact scheduleEffectiveOnCore_establishes_contextMatchesCurrentOnCore st1 e st'
     (yieldChargeOnCore_savedRegsUnwritten hInv hCharge).2 h
-
-/-- The taint pass writes taint words alone: no saved register, slot or bank. -/
-theorem bankFrame.of_taint {e : CoreId} {c0 : SeLe4n.ThreadId} (plan : TaintPlan)
-    (pre post : SystemState) : bankFrame e c0 post (applySyscallTaint plan pre post) :=
-  ⟨by rw [applySyscallTaint_machine], .of_eq (by rw [applySyscallTaint_scheduler]),
-    fun t _ => by
-      rw [savedRegsKeptExcept.of_objectsAgreeOffTaint (W := fun _ => False)
-        (applySyscallTaint_objectsAgreeOffTaint _ _ _) t id]⟩
 
 /-- WS-ZA ZA6.28: **the checked syscall dispatch keeps the executing core's
 agreement**: the yield establishes the match, the capability resolution is a
@@ -967,13 +918,7 @@ theorem dispatchSyscallChecked_bankAgree {ctx : LabelingContext}
       exact bankAgree_of_match (yieldOnCore_contextMatchesCurrentOnCore hInv hYieldOk)
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  suffices hP : bankAgree e tid stPost from
-    checkedArmTaint_induct (bankAgree e tid) (fun _ _ _ h => (bankFrame.of_taint _ _ _).bankAgree h) hP
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
   exact dispatchWithCapChecked_bankAgree P hRT hB hBNR hYA hYN hPlaced hD hA
 
 /-- WS-ZA ZA6.28: **the checked syscall entry keeps the executing core's

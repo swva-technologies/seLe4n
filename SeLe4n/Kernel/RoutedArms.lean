@@ -15,7 +15,7 @@ import SeLe4n.Kernel.RoutedArms.Dispatch
 Import-only hub.  `RoutedArms/Report.lean` is the report word an arm hands its
 result back on; one module per route holds that route's arm as its own
 function (`Signal`, `Wait`, `Yield`, `Send`, `Call`, `Reply`, `Receive`,
-`ReplyRecv`, `Invocation`, `OverflowOne`, `Audited`, `Decoded`); and
+`ReplyRecv`, `Invocation`, `OverflowOne`, `Decoded`); and
 `RoutedArms/Dispatch.lean` is the dispatch over them, the compiled form of the
 continued entry (`syscallEntryCheckedK_eq_routed`).
 -/

@@ -3,7 +3,8 @@ Copyright (c) 2026 seLe4n contributors. All rights reserved.
 Released under GPL-3.0-or-later license as described in the file LICENSE.
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SavedRegistersCallReply
-import SeLe4n.Kernel.Architecture.TaintWordFrame
+import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Model.ReadsOnly
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.SavedRegistersCapabilityDispatch
 import SeLe4n.Kernel.IPC.Invariant.SignalDonationFrame
 import SeLe4n.Kernel.ReplyRecvRefusalErrors
@@ -325,28 +326,6 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
     · cases h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    rw [auditReadFromCore_frame _ _ _ _ _ _ _ hA] at hW ⊢
-    exact hW (.of_kept (writeCallReturnWord_savedRegsKeptExcept st tid _ hInv) fun _ e =>
-      e ▸ hFr)
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    unfold auditDrainVisiblePrefix at hA
-    split at hA
-    · dsimp only at hA
-      split at hA
-      case isFalse => cases hA
-      cases hA
-      exact hW (.of_kept ((savedRegsKeptExcept.of_objects_eq rfl).trans
-        (writeCallReturnWord_savedRegsKeptExcept _ tid _ hInv)) fun _ e => e ▸ hFr)
-    · cases hA
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -466,23 +445,6 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       hBNR hInv hRR
     exact hW (w.trans (.of_kept (stageDeliveredMessage_savedRegsKeptExcept _ tid _ i).1
       fun _ e => e ▸ hFr))
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    unfold declassifyObjectFromCore at h
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1] at hF ⊢
-    exact hF (savedRegsKept.of_objects_eq rfl)
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact hW (declassifySignalArm_savedRegsWrittenFree P hRT hBNR hSig)
-    · cases h
 
 /-! ### The yield -/
 
@@ -593,20 +555,6 @@ theorem yieldOnCore_savedRegsWrittenFree {st st' : SystemState} {e : CoreId}
 
 /-! ### The taint pass and the checked dispatch -/
 
-/-- **A write of taint words alone keeps every saved context**: a thread's TCB
-differs only in its taint words, and a slot that held no TCB holds none. -/
-theorem savedRegsKeptExcept.of_objectsAgreeOffTaint {W : SeLe4n.ThreadId → Prop}
-    {pre post : SystemState} (h : pre.objectsAgreeOffTaint post) :
-    savedRegsKeptExcept W pre post :=
-  savedRegsKeptExcept.of_slotsTcb fun k => by
-    by_cases hT : ∃ x : TCB, pre.objects[k]? = some (.tcb x)
-    · obtain ⟨x, hx⟩ := hT
-      obtain ⟨w, hw⟩ := SystemState.objectsAgreeOffTaint.tcb_fwd_eq h hx
-      exact .inr (.inr ⟨x, _, hx, hw, rfl⟩)
-    · refine .inr (.inl ⟨fun x hx => hT ⟨x, hx⟩, fun y hy => ?_⟩)
-      obtain ⟨x, -, hx, -⟩ := SystemState.objectsAgreeOffTaint.tcb_back_eq h hy
-      exact hT ⟨x, hx⟩
-
 /-- WS-ZA ZA6.26: **the checked syscall dispatch writes the saved registers of no
 thread another core holds**: the yield writes the caller alone, the capability
 resolution is a read, every routed arm writes no other core's thread
@@ -638,15 +586,7 @@ theorem dispatchSyscallChecked_savedRegsKeptOffCore {ctx : LabelingContext}
         hC.residentKept
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  suffices hP : savedRegsKeptOffCore e st stPost from fun d hd t ht =>
-    ((savedRegsKeptExcept.of_objectsAgreeOffTaint (W := fun _ => False)
-      (checkedArmTaint_objectsAgreeOffTaint _)) t id).trans
-      (hP d hd t (by rwa [checkedArmTaint_scheduler, checkedArmTaint_machine] at ht))
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
   have hC := (dispatchWithCapChecked_stepCovers e hInv hB hPlaced P.ready hD).1
   exact dispatchWithCapChecked_savedRegsKeptOffCore P hRT hN hB hBNR hYA hYN hD
     hC.currentKept hC.residentKept
@@ -891,16 +831,8 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
           cancelReplyHolder_objects_invExt _ hd iW⟩
       · -- WS-SX SX34: a reply-receive's stopped state writes only the answered
         -- caller's saved registers
-        obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, hX⟩ := hA.stopped
+        obtain ⟨_, _, _, _, _, _, _, -, -, -, hX⟩ := hA.stopped
         rw [hX]
-        refine replyRecvEntryRefusalTaint_induct
-          (fun x => savedRegsWrittenFree e st
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
-            x.objects.invExt)
-          (fun _ _ x hx => ⟨hx.1.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
-              (savedRegsKeptExcept.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) fun _ h => h.elim),
-            applySyscallTaint_invExt hx.2⟩) ?_
         obtain ⟨w, i⟩ := replyRecvTransferStoppedState_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW
         exact ⟨w.rebase hBase, i⟩
       · -- WS-SX SX36.1: the after-reply stop writes only the answered caller's
@@ -909,14 +841,6 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         rw [hCur1] at hCt
         cases hCt
         rw [hX]
-        refine replyRecvAfterReplyRefusalTaint_induct
-          (fun x => savedRegsWrittenFree e st
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
-            x.objects.invExt)
-          (fun _ _ x hx => ⟨hx.1.trans (savedRegsWrittenFree.of_kept (W := fun _ => False)
-              (savedRegsKeptExcept.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) fun _ h => h.elim),
-            applySyscallTaint_invExt hx.2⟩) ?_
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact ⟨.refl _, iW⟩
@@ -963,13 +887,8 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         | some o =>
           cases o <;> rw [hO] at ht <;> try cases ht
           rw [hEB _ _ hO]; exact ht
-      rcases hB.fault_stop iW hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hR,
-          hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩⟩ <;>
-        refine hTS (fun x => ∀ ep t, (x.getEndpoint? ep).bind (·.recvHead) = some t →
-            offCoreFree e st t)
-          (fun _ _ x hx ep t ht => hx ep t (by
-            rwa [SystemState.objectsAgreeOffTaint.getEndpoint?_eq
-              (applySyscallTaint_objectsAgreeOffTaint _ _ _)] at ht)) ?_ <;>
+      rcases hB.fault_stop iW hCur1 hE hF with hS | ⟨prev, mi, regs, msg, grant, st1, hR,
+          hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop, hX, hS⟩ <;>
         rw [hS]
       · exact hBack _ fun _ _ h => h
       · exact hBack _ (replyTransferOnCoreChecked_endpoint_backward iW hR)
@@ -985,11 +904,9 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
       (.of_objects_eq (post := stR.popEntryReport) rfl) fun _ h => h.elim)
     split at h
     · split at h
-      · -- a dropped fault: the refusal's state and its ledger record
+      · -- a dropped fault: the refusal's state
         cases h
-        exact savedRegsWrittenFree.census (base := st) (w1.trans (.of_kept (W := fun _ => False)
-            (.of_objects_eq (Platform.FFI.recordDroppedFault_objects_eq _ _ _ _ _ _ _))
-            fun _ h => h.elim)) hC.currentKept hC.residentKept
+        exact savedRegsWrittenFree.census (base := st) w1 hC.currentKept hC.residentKept
       · rename_i fault hF _
         have hHR := hFF fault hF
         cases h
@@ -1012,13 +929,10 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
     · split at h
       · cases h
         exact savedRegsWrittenFree.census (base := st) (w1.trans (.of_kept (W := fun _ => False)
-            (.of_objects_eq ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _)))
+            (.of_objects_eq (Architecture.recordErrorOverflow_objects _ _ _))
             fun _ h => h.elim)) hC.currentKept hC.residentKept
       · cases h
-        exact savedRegsWrittenFree.census (base := st) (w1.trans (.of_kept (W := fun _ => False)
-            (.of_objects_eq (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _))
-            fun _ h => h.elim)) hC.currentKept hC.residentKept
+        exact savedRegsWrittenFree.census (base := st) w1 hC.currentKept hC.residentKept
   · rename_i hE
     cases h
     have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hB

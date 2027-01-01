@@ -2052,13 +2052,9 @@ theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
     (SystemState.getTcb?_eq_some_iff st tid tcb).mp hTcb
   have hRes : syscallResolveCap gate st = .ok (cap, st) := syscallLookupCap_resolve gate st cap hLk
   have key : ∀ stPost, dispatchWithCapChecked ctx decoded tid e gate cap st = .ok ((), stPost) →
-      footprintCoversWrites S st (checkedArmTaint ctx decoded tid e gate st stPost) :=
-    fun stPost hD => footprintCoversWrites_trans S
-      (dispatchWithCapChecked_coversWrites ctx decoded tid e tcb gate cap st stPost ops S hObjInv
-        hHeads hGate hLk hOps hSched hD)
-      (footprintCoversWrites_of_scheduler_eq S
-        (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
-        (checkedArmTaint_scheduler _))
+      footprintCoversWrites S st stPost :=
+    fun stPost hD => dispatchWithCapChecked_coversWrites ctx decoded tid e tcb gate cap st stPost
+      ops S hObjInv hHeads hGate hLk hOps hSched hD
   unfold dispatchSyscallChecked at hDisp
   split at hDisp
   · exact absurd hDisp (by simp)
@@ -2066,25 +2062,20 @@ theorem dispatchSyscallChecked_coversWrites (ctx : LabelingContext)
     rw [hTcbObj] at hDisp
     simp only at hDisp
     rw [← hGateEq] at hDisp
-    split at hDisp
-    · exact absurd hDisp (by simp)
-    · rename_i stPost hD
-      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hDisp
-      subst hDisp
-      have hAcc : decoded.operation = .replyRecv →
-          operationTargetAccepted .replyRecv st cap = true := by
-        intro hS
-        rw [hS] at hRg
-        cases hT : operationTargetAccepted .replyRecv st cap
-        · simp [receiveGateRefuses, operationReceivesOnCap, hT] at hRg
-        · rfl
-      have hXf : decoded.operation = .replyRecv → decodedExtraCapsFault? st tid decoded = none :=
-        fun hS => callerExtraCapsFault?_receive st tid _ _ (by rw [hS]; rfl)
-      have hD := dispatchSyscallArmChecked_ok_of_resolved hObjInv hRes hAcc hXf hD
-      obtain ⟨cap', hLk', -, hD⟩ := operationInvokeTyped_ok _ _ _ st () stPost hD
-      rw [hLk] at hLk'
-      cases hLk'
-      exact key stPost hD
+    have hAcc : decoded.operation = .replyRecv →
+        operationTargetAccepted .replyRecv st cap = true := by
+      intro hS
+      rw [hS] at hRg
+      cases hT : operationTargetAccepted .replyRecv st cap
+      · simp [receiveGateRefuses, operationReceivesOnCap, hT] at hRg
+      · rfl
+    have hXf : decoded.operation = .replyRecv → decodedExtraCapsFault? st tid decoded = none :=
+      fun hS => callerExtraCapsFault?_receive st tid _ _ (by rw [hS]; rfl)
+    have hD := dispatchSyscallArmChecked_ok_of_resolved hObjInv hRes hAcc hXf hDisp
+    obtain ⟨cap', hLk', -, hD⟩ := operationInvokeTyped_ok _ _ _ st () st' hD
+    rw [hLk] at hLk'
+    cases hLk'
+    exact key st' hD
 
 -- ============================================================================
 -- §3  The ABI syscall seam
@@ -2228,13 +2219,8 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
       badge grant hGate hLk hOps hSched hRR hTgt hXc' hRRR hAw
     rw [hS]
     exact unifiedLockSetForOperation_coversWrites _ _ _ _ S U _ _ hSched hU
-      (replyRecvEntryRefusalTaint_induct (fun x => footprintCoversWrites S stSpilled x)
-        (fun _ _ x hx => footprintCoversWrites_trans S hx
-          (footprintCoversWrites_of_scheduler_eq S
-            (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
-            (applySyscallTaint_scheduler _ _ _)))
-        (schedLockSet_replyRecvArmOnCore_coversStopped epId tid rid c _ _ grant e stSpilled S
-          hRegsObjInv hL))
+      (schedLockSet_replyRecvArmOnCore_coversStopped epId tid rid c _ _ grant e stSpilled S
+          hRegsObjInv hL)
   · -- WS-SX SX36.1: a reply-receive whose reply answered and whose receive the
     -- entry refuses reports the state its after-reply stop left, inside the
     -- arm's footprint
@@ -2287,16 +2273,11 @@ theorem cancelReceiveBusyReply_coversWrites (ctx : LabelingContext) (e : CoreId)
     rw [hFl] at hL
     rw [hS]
     exact unifiedLockSetForOperation_coversWrites _ _ _ _ S U _ _ hSched hU
-      (taintSteps_of_afterReplyRefusal (fun x => footprintCoversWrites S stSpilled x)
-        (fun _ _ x hx => footprintCoversWrites_trans S hx
-          (footprintCoversWrites_of_scheduler_eq S
-            (schedLockSetForOperation_contains_objStore_write _ _ _ _ _ hSched)
-            (applySyscallTaint_scheduler _ _ _)))
-        (schedLockSet_replyRecvArmOnCore_coversAnsweringRefused ctx _ decoded epId tid rid prev
+      (schedLockSet_replyRecvArmOnCore_coversAnsweringRefused ctx _ decoded epId tid rid prev
           badge grant e stSpilled S hRegsObjInv hW.1
           (fun s hK => ⟨eR, by
             exact (replyRecvReceiveEndpoint_eq_of_cnodeSlotsKept (ctx := ctx) (tid := tid) hK hRc
-              hAcc).trans hEpR⟩) hL))
+              hAcc).trans hEpR⟩) hL)
   rw [h]
   rw [hCur] at hCur'
   cases hCur'
@@ -2553,24 +2534,9 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
       (fun gate => recvBusyReplyHolderCode_congr_objects ctx tid gate decoded hFillObj)
       (fun n => by rw [hFilled]) hOps hSched hU hFilled
     -- WS-SX SX7.2: a `Call` writes the error's fifth word to its IPC buffer;
-    -- any other syscall writes nothing but the refusal record
+    -- any other syscall writes nothing
     by_cases hC : syscallNum = Syscall.call.number.toUInt32 ∨ ke.isInternal = true
     · rw [ite_eq_left hC] at hD
-      rw [syscallDispatchCrossCoreStep_of_ok hD]
-      dsimp only
-      refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
-        (footprintCoversWrites_trans U
-          (footprintCoversWrites_trans U
-            (footprintCoversWrites_trans U
-              (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
-            (footprintCoversWrites_of_scheduler_eq U hTable
-              (SystemState.popEntryReport_scheduler _)))
-          (footprintCoversWrites_of_scheduler_eq U hTable
-            (Architecture.recordErrorOverflow_scheduler _ tid ke.abi)))
-        (footprintCoversWrites_of_scheduler_eq U hTable
-          (Platform.FFI.recordSyscallRefusal_scheduler_eq ctx e _ tid ke x0 _)))
-        (syscallCommitTail_coversWrites U e _ _ _ _ hTable hRunE)
-    · rw [ite_eq_right hC] at hD
       rw [syscallDispatchCrossCoreStep_of_ok hD]
       dsimp only
       refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
@@ -2580,7 +2546,16 @@ theorem syscallDispatchCrossCoreStep_coversWrites (ctx : LabelingContext) (e : C
           (footprintCoversWrites_of_scheduler_eq U hTable
             (SystemState.popEntryReport_scheduler _)))
         (footprintCoversWrites_of_scheduler_eq U hTable
-          (Platform.FFI.recordSyscallRefusal_scheduler_eq ctx e _ tid ke x0 _)))
+          (Architecture.recordErrorOverflow_scheduler _ tid ke.abi)))
+        (syscallCommitTail_coversWrites U e _ _ _ _ hTable hRunE)
+    · rw [ite_eq_right hC] at hD
+      rw [syscallDispatchCrossCoreStep_of_ok hD]
+      dsimp only
+      refine footprintCoversWrites_trans U (footprintCoversWrites_trans U
+        (footprintCoversWrites_trans U
+          (footprintCoversWrites_of_scheduler_eq U hTable hRegsSch) hCancel)
+        (footprintCoversWrites_of_scheduler_eq U hTable
+          (SystemState.popEntryReport_scheduler _)))
         (syscallCommitTail_coversWrites U e _ _ _ _ hTable hRunE)
 
 /-! ### The timer and reschedule entries' tails

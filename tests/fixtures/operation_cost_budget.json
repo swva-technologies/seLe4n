@@ -213,27 +213,6 @@
      "ceiling": 10573
     },
     {
-     "operation": "operation 30",
-     "scenario": "declassify",
-     "ceiling": 12012,
-     "raised": "32-bit object ids (v0.38.28): 11930 -> 12012 (+82). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp."
-    },
-    {
-     "operation": "operation 31",
-     "scenario": "audit-read-refusal-tags",
-     "ceiling": 10031
-    },
-    {
-     "operation": "operation 32",
-     "scenario": "audit-drain",
-     "ceiling": 9982
-    },
-    {
-     "operation": "operation 33",
-     "scenario": "declassified-signal-bound",
-     "ceiling": 15197
-    },
-    {
      "operation": "operation 35",
      "scenario": "cspace-revoke",
      "ceiling": 15074
@@ -388,7 +367,25 @@
    "median": {
     "operation": "median of every round trip",
     "ceiling": 14228
-   }
+   },
+   "removed": [
+    {
+     "operation": "operation 30",
+     "reason": "The in-kernel declassify call is removed, as seL4: a trusted user-level program declassifies."
+    },
+    {
+     "operation": "operation 31",
+     "reason": "The in-kernel audit log read is removed, as seL4: a trusted user-level program declassifies."
+    },
+    {
+     "operation": "operation 32",
+     "reason": "The in-kernel audit log drain is removed, as seL4: a trusted user-level program declassifies."
+    },
+    {
+     "operation": "operation 33",
+     "reason": "The in-kernel declassifying signal is removed, as seL4: a trusted user-level program declassifies."
+    }
+   ]
   }
  }
 }

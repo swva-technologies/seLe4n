@@ -207,8 +207,7 @@ def test_schedContext_configure_budget_held_once : IO Bool := do
 -- as covering "all policy-gated operations" while covering seven of twelve —
 -- `endpointCallChecked` (U5-B), `endpointReplyChecked` (U5-C),
 -- `notificationWaitChecked` (V2-A) and `endpointReplyRecvChecked` (V2-C) landed
--- after the families were written and never joined them, and SM8.C's own
--- `declassifyObjectFromCore` would have been the sixth omission.  Anchored here
+-- after the families were written and never joined them.  Anchored here
 -- rather than only counted, so that deleting one breaks this file's elaboration.
 #check @SeLe4n.Kernel.endpointCallChecked_denied_preserves_state
 #check @SeLe4n.Kernel.enforcement_sufficiency_endpointCall
@@ -218,21 +217,6 @@ def test_schedContext_configure_budget_held_once : IO Bool := do
 #check @SeLe4n.Kernel.enforcement_sufficiency_notificationWait
 #check @SeLe4n.Kernel.endpointReplyRecvChecked_denied_preserves_state
 #check @SeLe4n.Kernel.enforcement_sufficiency_endpointReplyRecv
--- The declassification's members: its sufficiency is a *trichotomy*, because a
--- fail-closed audit-capacity refusal is a third outcome beyond delegate-or-deny.
-#check @SeLe4n.Kernel.declassifyObjectFromCore_denied_preserves_state
-#check @SeLe4n.Kernel.authorizeDeclassificationOnCore_denied_preserves_state
--- WS-SM SM9.C.8 (audit cut): the thirteenth policy-gated entry's members —
--- found missing by exactly the review this comment describes, one phase on.
--- The data-carrying declassification's sufficiency is a FIVE-arm
--- characterization (the delivery is real, so it adds its own failure mode,
--- and the actor is state-resolved, which adds the idle-core refusal), and its
--- denial preservation is an equation on the returned state, since the
--- transition is total.
-#check @SeLe4n.Kernel.enforcement_sufficiency_declassifySignal
-#check @SeLe4n.Kernel.notificationSignalDeclassifiedOnCore_denied_preserves_state
-#check @SeLe4n.Kernel.enforcement_sufficiency_declassify
-
 /-- AK6-E (NI-H01): `niStepConstructorCoverage` is the constructor-level
 discoverability index for `KernelOperation`.  Beyond the compile-time
 `#check` above, this runtime test exercises the theorem on a concrete
@@ -396,38 +380,29 @@ def runSchedContextFlowSuite : IO Bool := do
     IO.println "--- AK6 named sub-tests: FAILURES ---"
   return allOk
 
-/-- PR #889 review round 2: a deployment source configured beyond the labels —
-an audit monitor and a permissive declassification policy — the way a platform
-binding would carry them. -/
+/-- A deployment source whose endpoints all refuse every cross-label flow, as a
+platform binding would carry it. -/
 private def policyOverlayLabeling : SeLe4n.Kernel.DeploymentLabeling :=
   { SeLe4n.Kernel.simDeploymentLabeling with
-      auditMonitorClearance := some ⟨3⟩,
-      declassMask := 0xFFFF }
+      endpointPolicy := { SeLe4n.Kernel.EndpointFlowPolicy.noOverride with maskTail := 0 } }
 
-/-- PR #889 review round 2: configuring the policy fields costs nothing of
-validity by construction. -/
+/-- Configuring the policy fields costs nothing of validity by construction. -/
 example : SeLe4n.Kernel.LabelingContextValid
     (SeLe4n.Kernel.deploymentLabelingContext policyOverlayLabeling) :=
   SeLe4n.Kernel.deploymentLabelingContext_valid _
 
-/-- PR #889 review round 2: the four policy fields travel with the source, so a
+/-- PR #889 review round 2: the policy fields travel with the source, so a
 platform binding configures them where it declares its labeling and the
-production boot entry installs them — before, the constructor's result was the
-only place to set them and `bootAndInitialisePlatform` never exposed it. -/
+production boot entry installs them. -/
 private def runDeploymentPolicyCarriageChecks : IO Unit := do
   let ctx := SeLe4n.Kernel.deploymentLabelingContext policyOverlayLabeling
-  expect "the source's audit-monitor clearance reaches the context"
-    (ctx.auditMonitorClearance == some ⟨3⟩)
-  expect "the source's declassification policy reaches the context"
-    (ctx.declassificationPolicy.canDeclassify ⟨0⟩ ⟨1⟩ == true)
+  expect "the source's endpoint policy reaches the context"
+    (ctx.endpointPolicy.maskAt ⟨7⟩ == 0)
   expect "a configured source is still admitted by the fail-closed guard"
     (SeLe4n.Kernel.isInsecureDefaultContext ctx == false)
   let plain := SeLe4n.Kernel.deploymentLabelingContext SeLe4n.Kernel.simDeploymentLabeling
-  expect "NEGATIVE: an unconfigured source keeps the fail-closed defaults"
-    (plain.auditMonitorClearance == none &&
-     plain.declassificationPolicy.canDeclassify ⟨0⟩ ⟨1⟩ == false &&
-     plain.memoryOwnership.isNone &&
-     (plain.endpointPolicy.endpointPolicy ⟨7⟩).isNone)
+  expect "NEGATIVE: an unconfigured source carries no policy"
+    (plain.memoryOwnership.isNone && plain.endpointPolicy.maskAt ⟨7⟩ == 0xFFFF)
   expect "configuring the policies changes no label"
     (ctx.threadLabelOf ⟨1⟩ == plain.threadLabelOf ⟨1⟩ &&
      ctx.objectLabelOf ⟨1⟩ == plain.objectLabelOf ⟨1⟩)
@@ -736,21 +711,15 @@ def runInformationFlowChecks : IO Unit := do
   -- WS-E5/M-07: Enforcement boundary classification checks
   -- =========================================================================
 
-  -- 13 policy-gated ops: 9 original + notificationWaitChecked + endpointReplyRecvChecked
-  -- + declassifyObjectFromCore (WS-SM SM8.C — the live declassification entry
-  -- point; policy-gated because it consults the declassification policy after
-  -- the ordinary flow check refuses, which is the only path that may lower a
-  -- label) + notificationSignalDeclassifiedCrossCoreDispatch (WS-SM SM9.C — the
-  -- *data-carrying* declassification, policy-gated for the same reason and
-  -- consulting the policy at **two** hops, so an authorized signaller aimed at
-  -- an unauthorized receiver is refused at the second).  14 with the
-  -- notification bind (`bindNotificationChecked`), which replaces the
-  -- capability-only bind: a bind is refused unless the notification's and the
-  -- thread's labels flow both ways.  The service registry's three wrappers
-  -- left with the registry.
-  expect "enforcement boundary: 13 policy-gated operations defined"
+  -- 11 policy-gated ops: the original wrappers, notificationWaitChecked,
+  -- endpointReplyRecvChecked and the notification bind
+  -- (`bindNotificationChecked`), which replaces the capability-only bind: a
+  -- bind is refused unless the notification's and the thread's labels flow both
+  -- ways.  The service registry's three wrappers left with the registry, and
+  -- the two declassifying calls with the in-kernel declassification.
+  expect "enforcement boundary: 11 policy-gated operations defined"
     ((SeLe4n.Kernel.enforcementBoundary.filter (fun c =>
-      match c with | .policyGated _ => true | _ => false)).length == 13)
+      match c with | .policyGated _ => true | _ => false)).length == 11)
 
   expect "enforcement boundary: capability-only operations defined"
     ((SeLe4n.Kernel.enforcementBoundary.filter (fun c =>
@@ -762,15 +731,9 @@ def runInformationFlowChecks : IO Unit := do
 
   -- WS-SX SX6.5: setThreadFaultHandlerOp (PR #887's review round) left with
   -- the retired syscall; SetSpace installs the fault endpoint.  On top of
-  -- notificationSignalDeclassifiedCrossCoreDispatch
-  -- (WS-SM SM9.C — the data-carrying declassification, policy-gated), on top of
-  -- auditReadFromCore and auditDrainVisiblePrefix
-  -- (WS-SM SM9.A.11 — the declassification trail's reader and drain, both
-  -- capability-only because the authority they check is the dedicated
-  -- `CapTarget.auditTrail`, never a right), on top of withLockSet (WS-SM
+  -- withLockSet (WS-SM
   -- SM8.E.3 — the SM3 two-phase-locking bracket, capability-only, promoted here
-  -- from the separate per-core list SM8.B introduced), declassifyObjectFromCore
-  -- (WS-SM SM8.C — the live declassification entry point, policy-gated),
+  -- from the separate per-core list SM8.B introduced),
   -- the cache maintenance (WS-SM SM7.D's unify, made WS-SX SX77.1's
   -- vspaceFlush, pageFlush and pageGetAddressOnCore, capability-only) and
   -- mintReplyCapWithCdt (WS-SM SM6.D / PR #822
@@ -789,8 +752,9 @@ def runInformationFlowChecks : IO Unit := do
   -- definition it named.
   -- WS-SX SX53.2 part 6: the make-pool, capability-only.
   -- WS-SX SX77.2: the untyped's description and the slot query, capability-only.
-  expect "enforcement boundary: total 61 classified operations"
-    (SeLe4n.Kernel.enforcementBoundary.length == 61)
+  -- The in-kernel declassification's four entries left with it.
+  expect "enforcement boundary: total 57 classified operations"
+    (SeLe4n.Kernel.enforcementBoundary.length == 57)
 
   -- Verify enforcement boundary: denied flows produce errors
   let deniedSendResult := SeLe4n.Testing.ipcSendKernelUnder secretSenderCtx .send ⟨10⟩ ⟨1⟩ (.frame testMsg.badge false true) publicEndpointState
@@ -1147,67 +1111,9 @@ def runEnforcementBridgeChecks : IO Unit := do
   let policyGatedCount := extendedBoundary.filter (fun e => match e with
     | .policyGated _ => true | _ => false) |>.length
   expect "enforcement boundary has 13 policy-gated ops"
-    (policyGatedCount = 13)
+    (policyGatedCount = 11)
 
   IO.println "enforcement boundary classification verified"
-
-  -- WS-I3/R-08: declassification runtime checks
-  let declassCtx : SeLe4n.Kernel.GenericLabelingContext :=
-    { policy := .linearOrder
-      objectDomainOf := fun oid => if oid = ⟨902⟩ then ⟨0⟩ else ⟨2⟩
-      threadDomainOf := fun _ => ⟨0⟩
-      endpointDomainOf := fun _ => ⟨0⟩ }
-
-  let declassState :=
-    (BootstrapBuilder.empty
-      |>.withObject ⟨901⟩ (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
-      |>.withObject ⟨902⟩ (.notification { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero })
-      |>.buildChecked)
-
-  let allowDecl : SeLe4n.Kernel.DeclassificationPolicy :=
-    { canDeclassify := fun src dst => src = ⟨2⟩ && dst = ⟨0⟩ }
-  let denyDecl : SeLe4n.Kernel.DeclassificationPolicy :=
-    { canDeclassify := fun _ _ => false }
-
-  let declassObj : KernelObject := .notification { state := .active, hasPendingBadge := true, pendingWord := (SeLe4n.Badge.ofNatMasked 0xAA) }
-
-  let allowedDeclass :=
-    SeLe4n.Kernel.declassifyStore declassCtx allowDecl ⟨2⟩ ⟨0⟩ ⟨902⟩ declassObj declassState
-  expect "declassify succeeds when normal flow denied and policy authorizes"
-    (match allowedDeclass with
-      | .ok ((), st') => st'.objects[(⟨902⟩ : SeLe4n.ObjId)]? == some declassObj
-      | _ => false)
-
-  let normalFlowAllowed :=
-    SeLe4n.Kernel.declassifyStore declassCtx allowDecl ⟨0⟩ ⟨0⟩ ⟨902⟩ declassObj declassState
-  expect "declassify fails when normal flow is already allowed"
-    (match normalFlowAllowed with
-      | .error .flowDenied => true
-      | _ => false)
-
-  let policyDenied :=
-    SeLe4n.Kernel.declassifyStore declassCtx denyDecl ⟨2⟩ ⟨0⟩ ⟨902⟩ declassObj declassState
-  expect "declassify fails when declassification policy denies"
-    (match policyDenied with
-      | .error .declassificationDenied => true
-      | _ => false)
-
-  let triLevelAllow : SeLe4n.Kernel.DeclassificationPolicy :=
-    { canDeclassify := fun src dst => src = ⟨2⟩ && dst = ⟨0⟩ }
-  let triDenied := SeLe4n.Kernel.declassifyStore declassCtx triLevelAllow ⟨2⟩ ⟨0⟩ ⟨902⟩ declassObj declassState
-  let triAllowed := SeLe4n.Kernel.declassifyStore declassCtx triLevelAllow ⟨0⟩ ⟨2⟩ ⟨902⟩ declassObj declassState
-  expect "3-level lattice high→low denied without declassification"
-    ((declassCtx.policy.canFlow ⟨2⟩ ⟨0⟩) = false)
-  expect "3-level lattice high→low declassify succeeds when authorized"
-    (match triDenied with
-      | .ok ((), st') => st'.objects[(⟨902⟩ : SeLe4n.ObjId)]? == some declassObj
-      | _ => false)
-  expect "3-level lattice low→high uses normal flow (declassify rejected)"
-    (match triAllowed with
-      | .error .flowDenied => true
-      | _ => false)
-
-  IO.println "declassification checks passed"
 
   -- WS-H8/A-36: ObservableState domain timing metadata coverage
   -- Verify that projectState includes domain timing fields
@@ -1233,32 +1139,6 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- V6 audit coverage: Information Flow & Cross-Subsystem
   -- ========================================================================
 
-  -- V6-A: Cross-subsystem field-disjointness
-  -- WS-RR RR7 audit round (v0.34.109): 27, not 16 — `StateField` is now total
-  -- over `SystemState` (pinned by `SystemState.eq_of_fieldEq_all`, an
-  -- elaboration-time fact this runtime count merely mirrors).
-  -- WS-BP BP7.2 (v0.36.15): 28, with the physical-write ledger.
-  -- WS-LS (v0.36.70): 26, the two kernel-state lock fields deleted.
-  -- WS-ZA ZA5.2: 25, the per-context thread index retired.
-  -- WS-ZA ZA5.3 part 2: 22, the slot is the derivation node (three CDT index fields gone).
-  -- WS-ZA ZA5.4: 23, the physical-write ledger's drained flag.
-  -- WS-ZA ZA5.4 part 32: 22, the service graph removed.
-  -- WS-ZA ZA5.9: 21, the service registry read off the endpoints.
-  -- WS-ZA ZA5.10: 20, the audit trail and its epoch one field (the ring).
-  -- WS-ZA ZA5.12: 19, the taint read off the objects.
-  -- WS-ZA ZA6.32: 18, the interrupt lines' state read off the derivation tree.
-  -- 17, the interface registry removed with the service registry.
-  expect "StateField enum has 17 variants, one per SystemState field"
-    ([ SeLe4n.Kernel.StateField.machine, .objects, .objectIndex, .objectIndexSet,
-       .scheduler, .lifecycle,
-       .asidPools,
-       .cdt,
-       .tlb,
-       .tlbShootdown,
-       .perCoreTlb, .perCoreICache, .pendingIcacheMaintenance, .physicalWrites,
-       .physicalWritesDrained,
-       .declassificationAudit,
-       .declassificationRefusals ].length = 17)
   expect "StateField is total over SystemState (eq_of_fieldEq_all elaborates)"
     (have _ := @SeLe4n.Kernel.SystemState.eq_of_fieldEq_all; true)
   -- AM4 audit remediation added `lifecycleObjectTypeLockstep_fields`; the
@@ -1290,15 +1170,12 @@ def runEnforcementBridgeChecks : IO Unit := do
   let pgCount := boundary.filter (fun c => match c with | .policyGated _ => true | _ => false) |>.length
   let coCount := boundary.filter (fun c => match c with | .capabilityOnly _ => true | _ => false) |>.length
   let roCount := boundary.filter (fun c => match c with | .readOnly _ => true | _ => false) |>.length
-  expect "enforcement boundary has 13 policy-gated"
-    (pgCount = 13)
+  expect "enforcement boundary has 11 policy-gated"
+    (pgCount = 11)
   -- WS-SM SM8.E.3: 23 → 24 with the 2PL bracket (`withLockSet`), classified
   -- capability-only for the same reason as `storeObject` — an internal building
   -- block used under an already-capability-guarded context, consulting no
-  -- information-flow policy.  WS-SM SM9.A.11: 24 → 26 with the audit trail's
-  -- reader and drain, capability-only because the authority they check is the
-  -- dedicated `CapTarget.auditTrail` rather than a right — a rights-only gate
-  -- would repeat the v0.32.97 confused-deputy class.
+  -- information-flow policy.
   -- WS-RR RR8.16 (`v0.35.190`): 27 → 28 with `cspaceRevokeCdt`, capability-only
   -- because the `.cspaceRevoke` arm's authority is the invoked CNode's write
   -- right and no information-flow policy is consulted.
@@ -1327,62 +1204,116 @@ def runEnforcementBridgeChecks : IO Unit := do
   -- WS-SX SX74.1: 41 → 44, `readRegistersOnCore`, `writeRegistersOnCore` and
   -- `copyRegistersOnCore`.
   -- WS-SX SX77.2: 44 → 46, `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`.
-  expect "enforcement boundary has 46 capability-only"
-    (coCount = 46)
+  -- 46 → 44, the audit trail's reader and drain removed.
+  expect "enforcement boundary has 44 capability-only"
+    (coCount = 44)
   expect "enforcement boundary has 2 read-only"
     (roCount = 2)
-  expect "enforcement boundary total is 61"
-    (boundary.length = 61)
+  expect "enforcement boundary total is 57"
+    (boundary.length = 57)
 
   IO.println "enforcement boundary completeness verified"
 
-  -- V6-H: DeclassificationEvent audit trail
-  -- WS-SM SM8.C: the record now carries the originating core and a typed
-  -- authorization basis.  Timestamps are log positions (0, 1), which is what
-  -- the SM8.C producer computes; the pre-SM8.C fixture used 1 and 2, a
-  -- numbering nothing maintained.
-  let event : SeLe4n.Kernel.DeclassificationEvent :=
-    { srcDomain := ⟨2⟩, dstDomain := ⟨0⟩, targetObject := ⟨902⟩,
-      authorizationBasis := .policyRule,
-      stamp := 0, originatingCore := bootCoreId,
-      actor := { subject := ⟨1⟩, domain := ⟨2⟩ },
-      predecessorWords := {} }
-  let emptyLog : SeLe4n.Kernel.DeclassificationAuditLog := []
-  let log1 := SeLe4n.Kernel.recordDeclassification emptyLog event
-  expect "recording to empty log yields length 1"
-    (log1.length = 1)
-  expect "recorded event is in log"
-    (log1.contains event)
-  let event2 : SeLe4n.Kernel.DeclassificationEvent :=
-    { srcDomain := ⟨3⟩, dstDomain := ⟨1⟩, targetObject := ⟨903⟩,
-      authorizationBasis := .integratorOverride "system-integrator-override",
-      stamp := 1, originatingCore := bootCoreId,
-      actor := { subject := ⟨2⟩, domain := ⟨3⟩ },
-      predecessorWords := {} }
-  let log2 := SeLe4n.Kernel.recordDeclassification log1 event2
-  expect "second record yields length 2"
-    (log2.length = 2)
-  expect "first event still present after second record"
-    (log2.contains event)
-  expect "second event present"
-    (log2.contains event2)
-  -- WS-SM SM8.C.5: the basis is typed, and renders to exactly the string the
-  -- pre-SM8.C `String` field held — an external audit consumer reads the same
-  -- bytes it read before, while the kernel can now check the claim.
-  expect "authorizationBasis captured"
-    (event.authorizationBasis.render == "DeclassificationPolicy.canDeclassify")
-  expect "integrator authority renders verbatim"
-    (event2.authorizationBasis.render == "system-integrator-override")
-  expect "the kernel can vouch for its own basis but not for an integrator's"
-    (event.authorizationBasis.kernelVerifiable &&
-      !event2.authorizationBasis.kernelVerifiable)
-  -- WS-SM SM8.C.1/.3: the originating core is recorded and valid by
-  -- construction (`CoreId` is `Fin numCores`).
-  expect "every event names a core in range"
-    (event.originatingCore.val < SeLe4n.Kernel.Concurrency.numCores &&
-      event2.originatingCore.val < SeLe4n.Kernel.Concurrency.numCores)
+  -- V6-A: Cross-subsystem field-disjointness
+  -- WS-RR RR7 audit round (v0.34.109): 27, not 16 — `StateField` is now total
+  -- over `SystemState` (pinned by `SystemState.eq_of_fieldEq_all`, an
+  -- elaboration-time fact this runtime count merely mirrors).
+  -- WS-BP BP7.2 (v0.36.15): 28, with the physical-write ledger.
+  -- WS-LS (v0.36.70): 26, the two kernel-state lock fields deleted.
+  -- WS-ZA ZA5.2: 25, the per-context thread index retired.
+  -- WS-ZA ZA5.3 part 2: 22, the slot is the derivation node (three CDT index fields gone).
+  -- WS-ZA ZA5.4: 23, the physical-write ledger's drained flag.
+  -- WS-ZA ZA5.4 part 32: 22, the service graph removed.
+  -- WS-ZA ZA5.9: 21, the service registry read off the endpoints.
+  -- WS-ZA ZA5.10: 20, the audit trail and its epoch one field (the ring).
+  -- WS-ZA ZA5.12: 19, the taint read off the objects.
+  -- WS-ZA ZA6.32: 18, the interrupt lines' state read off the derivation tree.
+  -- 17, the interface registry removed with the service registry.
+  -- 15, the declassification audit trail and the refusal ledger removed.
+  expect "StateField enum has 15 variants, one per SystemState field"
+    ([ SeLe4n.Kernel.StateField.machine, .objects, .objectIndex, .objectIndexSet,
+       .scheduler, .lifecycle,
+       .asidPools,
+       .cdt,
+       .tlb,
+       .tlbShootdown,
+       .perCoreTlb, .perCoreICache, .pendingIcacheMaintenance, .physicalWrites,
+       .physicalWritesDrained ].length = 15)
+  expect "StateField is total over SystemState (eq_of_fieldEq_all elaborates)"
+    (have _ := @SeLe4n.Kernel.SystemState.eq_of_fieldEq_all; true)
+  -- AM4 audit remediation added `lifecycleObjectTypeLockstep_fields`; the
+  -- service graph's removal took its two entries out, and the service
+  -- registry's two more.
+  expect "crossSubsystemFieldSets has 6 entries"
+    (SeLe4n.Kernel.crossSubsystemFieldSets.length = 6)
+  -- Verify disjointness witnesses compile and have expected values
+  expect "staleEndpoint shares staleNotification (objects overlap)"
+    (SeLe4n.Kernel.fieldsDisjoint SeLe4n.Kernel.noStaleEndpointQueueReferences_fields
+                    SeLe4n.Kernel.noStaleNotificationWaitReferences_fields = false)
 
-  IO.println "declassification audit trail verified"
+  IO.println "cross-subsystem field-disjointness checks passed"
+
+  -- V6-C: BIBA vs seLe4n integrity witness
+  expect "seLe4n allows trusted→untrusted integrity flow"
+    (SeLe4n.Kernel.integrityFlowsTo .trusted .untrusted = true)
+  expect "BIBA denies trusted→untrusted (no write-down in standalone)"
+    (SeLe4n.Kernel.bibaIntegrityFlowsTo .trusted .untrusted = false)
+  expect "seLe4n denies untrusted→trusted"
+    (SeLe4n.Kernel.integrityFlowsTo .untrusted .trusted = false)
+  expect "BIBA allows untrusted→trusted (standalone)"
+    (SeLe4n.Kernel.bibaIntegrityFlowsTo .untrusted .trusted = true)
+
+  IO.println "BIBA integrity comparison verified"
+
+  -- V6-F: Enforcement boundary completeness
+  let boundary := SeLe4n.Kernel.enforcementBoundary
+  let pgCount := boundary.filter (fun c => match c with | .policyGated _ => true | _ => false) |>.length
+  let coCount := boundary.filter (fun c => match c with | .capabilityOnly _ => true | _ => false) |>.length
+  let roCount := boundary.filter (fun c => match c with | .readOnly _ => true | _ => false) |>.length
+  expect "enforcement boundary has 11 policy-gated"
+    (pgCount = 11)
+  -- WS-SM SM8.E.3: 23 → 24 with the 2PL bracket (`withLockSet`), classified
+  -- capability-only for the same reason as `storeObject` — an internal building
+  -- block used under an already-capability-guarded context, consulting no
+  -- information-flow policy.
+  -- WS-RR RR8.16 (`v0.35.190`): 27 → 28 with `cspaceRevokeCdt`, capability-only
+  -- because the `.cspaceRevoke` arm's authority is the invoked CNode's write
+  -- right and no information-flow policy is consulted.
+  -- WS-ZA ZA4.3: 35 → 36 with `yieldOnCore`, which invokes no capability and
+  -- consults no flow policy.
+  -- WS-ZA ZA5.3 part 8: 36 → 35, `cspaceRevokeCdt` removed with the general
+  -- revocation it named.
+  -- WS-ZA ZA5.4 part 14: 35 → 33, `lifecycleRetypeObject` and
+  -- `lifecycleRevokeDeleteRetype` removed with the in-place retype.
+  -- 33 → 32 and read-only 4 → 3: `revokeService` and
+  -- `lookupServiceByRecordedRegistration` are replaced by their policy-gated wrappers.
+  -- WS-ZA ZA6.9: 32 → 33 with `schedContextConsumedOnCore`, and WS-ZA ZA6.29
+  -- 33 → 34 with `schedContextYieldToOnCore`, both capability-only: the
+  -- context capability's write right is their whole authority.  WS-ZA ZA6.32
+  -- 34 → 35 with `irqHandlerAck`, and 35 → 38 with `irqControlGetFromCap`,
+  -- `irqHandlerSetNotificationFromCap` and `irqHandlerClear`.  Read-only
+  -- 3 → 2 at v0.36.198: `lookupObject` was deleted (nothing called it).
+  -- WS-SX SX6.5: 38 → 37, `setThreadFaultHandlerOp` left with its syscall;
+  -- WS-SX SX7: 37 → 36, the untyped reset left with its syscall; WS-SX
+  -- SX8.3: 36 → 37, `schedContextUnbindThreadObjectOnCore`.
+  -- 37 → 36: `bindNotification` became the policy-gated `bindNotificationChecked`
+  -- (the bind now runs the two-way label gate before any write).
+  -- WS-SX SX53.2 part 3: 36 → 37, `asidPoolAssignFromCap`.
+  -- WS-SX SX53.2 part 6: 37 → 38, `asidControlMakePoolFromCap`.
+  -- WS-SX SX68.1: one more, `setTimeoutEndpoint`.
+  -- WS-SX SX74.1: 41 → 44, `readRegistersOnCore`, `writeRegistersOnCore` and
+  -- `copyRegistersOnCore`.
+  -- WS-SX SX77.2: 44 → 46, `untypedDescribeOnCore` and `cnodeSlotOccupiedOnCore`.
+  -- 46 → 44, the audit trail's reader and drain removed.
+  expect "enforcement boundary has 44 capability-only"
+    (coCount = 44)
+  expect "enforcement boundary has 2 read-only"
+    (roCount = 2)
+  expect "enforcement boundary total is 57"
+    (boundary.length = 57)
+
+  IO.println "enforcement boundary completeness verified"
+
 
   -- V6-I: NI constructor mapping
   expect "kernelOperationNiConstructor is total (27 ops)"
@@ -1431,8 +1362,8 @@ def runEnforcementBridgeChecks : IO Unit := do
   IO.println "default labeling context insecurity verified"
 
   -- V6-L: Extended boundary matches canonical
-  expect "enforcementBoundaryExtended has 61 entries"
-    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 61)
+  expect "enforcementBoundaryExtended has 57 entries"
+    (SeLe4n.Kernel.enforcementBoundaryExtended.length = 57)
   expect "extended boundary matches canonical length"
     (SeLe4n.Kernel.enforcementBoundaryExtended.length = SeLe4n.Kernel.enforcementBoundary.length)
 

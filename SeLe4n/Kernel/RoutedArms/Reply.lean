@@ -27,7 +27,7 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The reply arm**: `dispatchOperandCheckedK` on the operand and the
-reply's arm and taint step (`replyOperandArmThenTaintR`) over the caller's
+reply's arm (`replyOperandArmR`) over the caller's
 message registers, its results reported. -/
 @[noinline] def replyRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (xc : Nat) (length extraCaps label : Nat)
@@ -35,7 +35,7 @@ message registers, its results reported. -/
   match st.getObject? tid.toObjId with
   | some (.tcb tcb) =>
     dispatchOperandCheckedKW .reply (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-      (replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext length
+      (replyOperandArmR ctx SeLe4n.arm64DefaultLayout tcb.registerContext length
         extraCaps label tid executingCore (operationRequiredRight .reply))
       st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
       entryReportLookup entryReportLookupAtW

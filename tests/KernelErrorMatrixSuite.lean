@@ -12,7 +12,7 @@ import SeLe4n.Machine
 import SeLe4n.Model.Object
 import SeLe4n.Model.State
 import SeLe4n.Kernel.API
-import SeLe4n.Kernel.RefusalCarryingDeclassification
+import SeLe4n.Kernel.RefusalCarryingDispatch
 import SeLe4n.Kernel.Architecture.RegisterDecode
 import SeLe4n.Kernel.Architecture.SyscallArgDecode
 import SeLe4n.Kernel.Architecture.IpcBufferValidation
@@ -22,7 +22,6 @@ import SeLe4n.Kernel.IPC.EndpointQueue.Transport
 import SeLe4n.Kernel.IPC.EndpointQueue.WithCaps
 import SeLe4n.Kernel.SchedContext.Operations
 import SeLe4n.Kernel.SchedContext.PriorityManagement
-import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.InformationFlow.Policy
@@ -333,7 +332,7 @@ denies with `.flowDenied`, before it reads the queue.  (It replaced the
 message-info word's length is clamped to 120 when it is decoded, so the
 specification's guard against a longer message is proof-only.) -/
 private def row_flowDenied_send_secret_to_public : KernelErrorRejection :=
-  { syscall       := "sendOperandArmThenTaintR"
+  { syscall       := "sendOperandArmR"
     expectedError := .flowDenied
     scenarioTag   := "AN11A.2.flowDenied.send_secret_to_public"
     scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a send from a" ++
@@ -345,7 +344,7 @@ private def row_flowDenied_send_secret_to_public : KernelErrorRejection :=
 thread to a low endpoint with `.flowDenied`: a call carries the caller's
 message to the receiver as a send does, so the same flow gate stands first. -/
 private def row_flowDenied_call_secret_to_public : KernelErrorRejection :=
-  { syscall       := "callOperandArmThenTaintR"
+  { syscall       := "callOperandArmR"
     expectedError := .flowDenied
     scenarioTag   := "AN11A.2.flowDenied.call_secret_to_public"
     scenarioDesc  := "SeLe4n.Testing.ipcSendKernelUnder refuses a call from a" ++
@@ -675,20 +674,6 @@ private def row_truncatedMessage_cacheFlush : KernelErrorRejection :=
       runUnit (SeLe4n.Kernel.Architecture.SyscallArgDecode.decodeCacheFlushArgs
         (mkDecoded #[rv 0x1000] (operation := .vspaceCleanData))) }
 
-/-- Row: an audit read whose opcode names no read is refused
-`.invalidSyscallArgument` (X5-E / M-11), as `decodeAuditReadOp` refuses it.
-(WS-SX SX6.3, D6 retired the map's permissions-word refusal: seL4's rights and
-attributes words are total.) -/
-private def row_invalidSyscallArgument_auditOpcode : KernelErrorRejection :=
-  { syscall       := "auditReadWordRefusal"
-    expectedError := .invalidSyscallArgument
-    scenarioTag   := "AN11A.5.invalidSyscallArgument.bad_audit_opcode"
-    scenarioDesc  := "X5-E: an audit-read opcode from 30 names no read and" ++
-                     " yields .invalidSyscallArgument"
-    runScenario   := fun _ =>
-      .error (SeLe4n.Kernel.auditReadWordRefusal SeLe4n.Kernel.defaultLabelingContext
-        default (default : SystemState) 30 0 0) }
-
 /-- Row: the production map wrapper rejects a physical address at or above the
 platform's PA window with `.addressOutOfBounds`.  WS-BP BP7.1 retired AK3-E's
 decode-time bound (`decodeVSpaceMapArgsChecked`) with the physical-address
@@ -979,7 +964,6 @@ def errorMatrix : List KernelErrorRejection :=
     row_invalidTypeTag,
     -- AN11-A.5 architecture / residual
     row_truncatedMessage_cacheFlush,
-    row_invalidSyscallArgument_auditOpcode,
     row_addressOutOfBounds_paddr,
     row_objectNotFound_mint_missing_cnode,
     row_illegalState_ipcBuffer_not_frame,

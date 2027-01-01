@@ -8,8 +8,15 @@
 -/
 import SeLe4n.Kernel.Architecture.TlbShootdown
 import SeLe4n.Kernel.Concurrency.Locks.LockSetTransitions
-import SeLe4n.Kernel.InformationFlow.AuditRead
-import SeLe4n.Kernel.InformationFlow.RefusalRecord
+import SeLe4n.Kernel.InformationFlow.Enforcement.Soundness
+import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Kernel.InformationFlow.Projection
+import SeLe4n.Kernel.Architecture.SyscallReturn
+import SeLe4n.Prelude
+import SeLe4n.Kernel.Concurrency.Types
+import SeLe4n.Model.KernelError
+import SeLe4n.Model.KernelErrorWords
+import SeLe4n.Model.Object.Types
 import SeLe4n.Kernel.Scheduler.RunQueue
 import SeLe4n.Testing.SpecCopies
 
@@ -27,10 +34,6 @@ namespace SeLe4n.Testing
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.ShootdownLanes
 
 deriving instance DecidableEq for SeLe4n.Kernel.Concurrency.QueueOwner
-
-deriving instance DecidableEq for SeLe4n.Kernel.AuditReadOp
-
-deriving instance DecidableEq for SeLe4n.Kernel.DeclassificationRefusal
 
 deriving instance DecidableEq for SeLe4n.Model.PageTableInstall
 

@@ -435,14 +435,6 @@ theorem objBindingWords_eq_of_tcbFrame {a b : Option KernelObject}
       rw [hb]; simp only [objBindingWords, e1, e2]
     · rw [(other x (fun t e => hT ⟨t, e⟩)).mpr rfl]
 
-/-- **The off-taint agreement keeps every slot's binding words**: the sibling
-of `SystemState.objectsAgreeOffTaint`, which reads the objects up to their
-taint words. -/
-theorem _root_.SeLe4n.Model.SystemState.objectsAgreeOffTaint.objBindingWords
-    {st st' : SystemState} (h : st.objectsAgreeOffTaint st') (x : SeLe4n.ObjId) :
-    objBindingWords st'.objects[x]? = objBindingWords st.objects[x]? :=
-  objBindingWords_eq_of_map (g := KernelObject.eraseTaint) (fun o => by cases o <;> rfl) (h x)
-
 /-- **A slot agreeing off its derivation links keeps its binding words**: a
 CNode holds none, and a thread differs only in its links. -/
 theorem _root_.SeLe4n.Model.SystemState.objectAgreesOffDerivationLinksAt.objBindingWords

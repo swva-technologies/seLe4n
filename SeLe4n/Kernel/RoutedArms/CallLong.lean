@@ -18,7 +18,7 @@ than the inline words, as its own function, read and filled as the long send's
 (`callLongRoutedArm`).  Its overflow words lie in the
 frame of the caller's IPC buffer (`lookupIPCBuffer`), so they all read when
 slot 0 reads (`ipcBufferOverflowReadable`): slot 0 read, the call is dispatched through the long call's arm
-(`callLongOperandArmThenTaintR`) on the state it is handed.  The
+(`callLongOperandArmR`) on the state it is handed.  The
 operand's address and the
 message length cross as words, the state owned, and the result is the state
 with its report pushed (`RoutedArms.Report`).  The caller's TCB is read here,
@@ -45,7 +45,7 @@ apart, a result under the first. -/
       SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
         (fun _ => callRoutedArm ctx executingCore tid capWord xc 4 st)
         (fun _ => dispatchOperandCheckedKW .call (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-                  (callLongOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
+                  (callLongOperandArmR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
                     length tid executingCore (operationRequiredRight .call))
                   st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
                   entryReportLookup entryReportLookupAtW)

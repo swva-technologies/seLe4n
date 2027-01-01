@@ -589,9 +589,8 @@ private def runRendezvousChecks : IO Unit := do
 -- The per-arm witness family (PR #886 review): each indexed pack field is
 -- exercised with its premises firing — the signal confinement and thread
 -- quiescence on present objects, the send/receive/call stages by evaluating
--- the transitions, the mint badge by computing the decoder, the reply arm to
--- the lever boundary against a stored reply, and the checked tier's
--- declassifying confinement:
+-- the transitions, the mint badge by computing the decoder, and the reply
+-- arm to the lever boundary against a stored reply:
 #check @syscallDispatchQuiescence_inhabited_signal
 #check @syscallDispatchQuiescence_inhabited_send
 #check @syscallDispatchQuiescence_inhabited_receive

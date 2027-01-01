@@ -30,16 +30,6 @@ theorem cspaceCopyChecked_physicalWritesDrained {st st' : SystemState} {a0 a1 a2
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceCopyChecked_physicalWritesDrained (by assumption)) ?_)
 
 set_option maxHeartbeats 600000 in
-@[simp] theorem writeCallReturnWord_physicalWrites (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Architecture.writeCallReturnWord st a1 a2).physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.Architecture.writeCallReturnWord; ledger_pure
-
-set_option maxHeartbeats 600000 in
-@[simp] theorem writeCallReturnWord_physicalWritesDrained (st : SystemState) (a1 a2) :
-    (SeLe4n.Kernel.Architecture.writeCallReturnWord st a1 a2).physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.Architecture.writeCallReturnWord; ledger_pure
-
-set_option maxHeartbeats 600000 in
 theorem cspaceMintChecked_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 a4 r0}
     (h : SeLe4n.Kernel.cspaceMintChecked a0 a1 a2 a3 a4 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
   unfold SeLe4n.Kernel.cspaceMintChecked at h; ledger_ok h

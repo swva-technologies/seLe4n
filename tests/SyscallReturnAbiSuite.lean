@@ -249,15 +249,11 @@ private def payloadCapability : Capability :=
   (Capability.of (.object ntfnId) (AccessRightSet.ofList [.read]))
 
 /-- The notification minted three more ways, for the badge-from-capability
-witnesses (§9s): with the declassified badge, with badge `0x1`, and unbadged
+witnesses (§9s): with badge `0x5C`, with badge `0x1`, and unbadged
 (with a stale word in `badgeWord` that the clear `badged` flag must hide). -/
-private def declassCapPtr : Nat := 11
+private def badgeDeliveredCapPtr : Nat := 11
 private def badgeOneCapPtr : Nat := 12
 private def unbadgedCapPtr : Nat := 13
-
-/-- The audit-trail capability the declassifying signal invokes (WS-SX SX6.7:
-the notification it signals is its extra capability 0, `declassCapPtr`). -/
-private def declassAuditCapPtr : Nat := 14
 
 private def ntfnCapWith (badgeWord : Nat) (badged : Bool) : Capability :=
   { Capability.of (.object ntfnId) (AccessRightSet.ofList [.read, .write]) with
@@ -277,11 +273,9 @@ private def sharedCnOf (replyCap : Capability) : SeLe4n.Model.CNode :=
        (SeLe4n.Slot.ofNat selfTcbCapPtr, selfTcbCap),
        (SeLe4n.Slot.ofNat epCapNoGrantPtr, epCapNoGrant),
        (SeLe4n.Slot.ofNat payloadCapPtr, payloadCapability),
-       (SeLe4n.Slot.ofNat declassCapPtr, ntfnCapWith 0x5C true),
+       (SeLe4n.Slot.ofNat badgeDeliveredCapPtr, ntfnCapWith 0x5C true),
        (SeLe4n.Slot.ofNat badgeOneCapPtr, ntfnCapWith 0x1 true),
-       (SeLe4n.Slot.ofNat unbadgedCapPtr, ntfnCapWith 0x7 false),
-       (SeLe4n.Slot.ofNat declassAuditCapPtr,
-        (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write])))]))
+       (SeLe4n.Slot.ofNat unbadgedCapPtr, ntfnCapWith 0x7 false)]))
 
 private def sharedCn : SeLe4n.Model.CNode := sharedCnOf replyCapability
 
@@ -785,115 +779,6 @@ private def capsSendScenario (epPtr : Nat) :
   pure (stagedFrame st2 callerTid, slot0Occupied)
 
 -- ============================================================================
--- §10  WS-SM SM9.A.10 — the audit reads return their computed word, end to end
--- ============================================================================
---
--- The reason the audit accessors needed WS-RA to land first.  Before the return
--- frame existed, `dispatchWithCapChecked` was `Kernel Unit` and the boundary took
--- its success value from registers no transition wrote — so a reader would have
--- gated correctly, computed correctly, and handed the caller back its **own**
--- preloaded `x0` (the capability pointer).  These assertions drive the full FFI
--- seam and check the value that comes out is the value the kernel selected.
-
-/-- The audit capability's CNode slot — distinct from the notification cap's, so
-the caller holds both and the two are told apart by *target*. -/
-private def auditCapPtr : Nat := 7
-
-private def auditCap : Capability :=
-  (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read, .write]))
-
-/-- A capability with every right, targeting an ordinary object — the shape every
-thread holds to its own TCB.  The confused-deputy negative: it must be rejected
-on the audit syscalls even though it carries `read` and `write`. -/
-private def ordinaryCapPtr : Nat := 8
-
-/-- PR #870 round 5: an ordinary-object capability with **no rights at all** —
-wrong on both axes.  The ordering witness: before round 5 the full lookup's
-rights gate answered this `.illegalAuthority` before the arm could inspect the
-target; the target-first contract answers `.invalidCapability`, whatever the
-rights. -/
-private def rightlessCapPtr : Nat := 9
-
-/-- PR #870 round 5: an audit-trail capability carrying only `.read` — right
-kind, insufficient right for a drain.  The second gate's witness: the target
-check passes, the ARM's rights check refuses `.illegalAuthority`. -/
-private def readOnlyAuditCapPtr : Nat := 10
-
-/-- The deployment that names an audit monitor.  `trustedLabeling` puts every
-subject at `kernelTrusted`, which embeds to domain 3, so the caller dominates the
-configured clearance and qualifies. -/
-private def auditLabeling : LabelingContext :=
-  { trustedLabeling with
-    auditMonitorClearance := some (embedSecurityLabel SecurityLabel.kernelTrusted) }
-
-/-- The same deployment with no monitor named — the fail-closed default. -/
-private def auditUnconfiguredLabeling : LabelingContext := trustedLabeling
-
-/-- Two recorded downgrades, well-formed at epoch 0. -/
-private def auditTrailFixture : SeLe4n.Kernel.DeclassificationAuditLog :=
-  [ { srcDomain := embedSecurityLabel SecurityLabel.kernelTrusted
-      dstDomain := embedSecurityLabel SecurityLabel.publicLabel
-      targetObject := ntfnId, authorizationBasis := .policyRule
-      stamp := 0, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
-      actor := { subject := callerTid, domain := embedSecurityLabel SecurityLabel.kernelTrusted }
-      predecessorWords := {} }
-  , { srcDomain := embedSecurityLabel SecurityLabel.kernelTrusted
-      dstDomain := embedSecurityLabel SecurityLabel.publicLabel
-      targetObject := callerVsp, authorizationBasis := .policyRule
-      stamp := 1, originatingCore := SeLe4n.Kernel.Concurrency.bootCoreId
-      actor := { subject := callerTid,
-                 domain := embedSecurityLabel SecurityLabel.kernelTrusted }
-      predecessorWords := (SeLe4n.Kernel.DeclassificationTaint.singleton 0).toWords } ]
-
-/-- `witnessState` with the audit capability minted, an ordinary all-rights
-capability alongside it, and a two-entry trail already recorded. -/
-private def auditWitnessState : SystemState :=
-  { (BootstrapBuilder.empty
-      |>.withObject callerVsp (.vspaceRoot { asid := SeLe4n.ASID.ofNat 7 })
-      |>.withObject callerCn (.cnode
-          (SeLe4n.Model.CNode.ofSlots 4 ([(SeLe4n.Slot.ofNat capPtrValue, ntfnCap),
-               (SeLe4n.Slot.ofNat auditCapPtr, auditCap),
-               (SeLe4n.Slot.ofNat ordinaryCapPtr,
-                 (Capability.of (.object ntfnId) (AccessRightSet.ofList AccessRight.all))),
-               (SeLe4n.Slot.ofNat rightlessCapPtr,
-                 (Capability.of (.object ntfnId) (AccessRightSet.ofList []))),
-               (SeLe4n.Slot.ofNat readOnlyAuditCapPtr,
-                 (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList [.read])))])))
-      |>.withObject ntfnId (.notification
-          { state := .idle, 
-            hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero, boundTCBCode := 0 })
-      |>.withObject callerTid.toObjId (.tcb
-          { tid := callerTid, priority := ⟨40⟩, domain := ⟨0⟩,
-            spaceCaps := .ofVector (SeLe4n.Model.TCB.spaceCellsOf callerCn callerVsp),
-            ipcBuffer := SeLe4n.VAddr.ofNat 4096,
-            threadState := .Running })
-      |>.withRunnable [callerTid]
-      |>.withCurrent (some callerTid)
-      |>.build) with declassificationAudit := SeLe4n.Kernel.AuditRing.ofList auditTrailFixture }
-
-/-- Drive the FFI seam with three inline message registers and a chosen
-capability pointer — the audit reads' operand shape. -/
-private def dispatchAudit (ctx : LabelingContext) (sid : OperationId) (capPtr : Nat)
-    (regCount : Nat) (r0 r1 r2 : Nat) (st : SystemState) :
-    Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState) :=
-  -- `MessageInfo {length, extraCaps := 0, label := 0}` encodes to `length`
-  -- (the §4 note pins the same identity for length 1).
-  let msgInfoRaw : UInt64 := regCount.toUInt64
-  SeLe4n.Testing.dispatchOperationFromAbi ctx
-    SeLe4n.Kernel.Concurrency.bootCoreId
-    sid
-    capPtr.toUInt64 msgInfoRaw r0.toUInt64 r1.toUInt64 r2.toUInt64 0
-    0 0 0 0 0 st
-
-/-- The `x0` a completed dispatch hands back, or `none` if it blocked/errored. -/
-private def auditReturnedWord
-    (r : Except KernelError (Kernel.Architecture.SyscallOutcome × SystemState)) :
-    Option UInt64 :=
-  match r with
-  | .ok (.returns f, _) => some f.x0
-  | _ => none
-
--- ============================================================================
 -- §8  Golden fixture — the deterministic return-ABI trace (RA.E.4)
 -- ============================================================================
 
@@ -1002,16 +887,6 @@ private def returnAbiTraceLines : List String :=
   , (match sendThenReceiveScenario with
      | .ok (_, _, f) => s!"[ret-abi] completed-sender registers, unwritten: {frameCells f}"
      | .error e => s!"[ret-abi] completed-sender registers, unwritten: dispatch-error {reprStr e}")
-  -- WS-SM SM9.A.10: the two audit accessors, the `.word` members of
-  -- the value-returning surface.  Recorded here rather than only asserted,
-  -- because "the reader hands back a word it computed rather than the caller's
-  -- own `x0`" is exactly the kind of claim a fixture makes checkable in a diff.
-  , outcomeLine "audit status (visible length 2, monitor)"
-      (dispatchAudit auditLabeling OperationId.auditRead auditCapPtr 3
-        (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState)
-  , outcomeLine "audit drain of one entry (new visible length 1)"
-      (dispatchAudit auditLabeling OperationId.auditDrain auditCapPtr 1
-        1 0 0 auditWitnessState)
   -- PR #866 round-2: the transfer-honesty observable — a grant-denied
   -- transfer's staged frame reports extraCaps 0 (x1 = 1, length only),
   -- however many capability addresses the sender's frame names.
@@ -1292,113 +1167,6 @@ private def runBlockedWaiterStagingWitnesses : IO Unit := do
       assertBool "9j control: a caller whose buffer names no receive slot takes nothing" (!slot0)
       assertBool "9j control: ...and the staged x1 reports no extra cap" (frame.x1 == 2)
 
--- ============================================================================
--- §10  WS-SM SM9.A.10 — the audit reads return their computed word, end to end
---       (fixtures above §8, so the golden trace can record their outcomes)
--- ============================================================================
-
-private def runAuditReadEndToEnd : IO Unit := do
-  IO.println "-- §10 WS-SM SM9.A.10: the audit reads return their computed word"
-  -- 10a — `status`: the visible length, through the real boundary.  The caller is
-  -- the configured monitor, so its view is the whole two-entry trail.
-  let statusResult := dispatchAudit auditLabeling
-    OperationId.auditRead auditCapPtr 3
-    (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState
-  assertBool "10a: `status` returns the visible length (2), not the caller's own x0"
-    (match auditReturnedWord statusResult with
-     | none => false
-     | some w =>
-         Kernel.auditStatusVisibleLength w.toNat == 2 &&
-         w != capPtrValue.toUInt64)
-  assertBool "10a: …and the monitor's status carries the global epoch (0 here)"
-    (match auditReturnedWord statusResult with
-     | none => false
-     | some w => Kernel.auditStatusGeneration w.toNat == 0)
-  -- 10b — a record field: entry 1's `targetObject`, chunked.  The value the
-  -- kernel selected, not the operand the caller supplied.
-  let (fieldOp, fieldIdx, fieldChunk) := Kernel.encodeAuditReadOp (.field 1 .targetObject 0)
-  let fieldResult := dispatchAudit auditLabeling
-    OperationId.auditRead auditCapPtr 3 fieldOp fieldIdx fieldChunk auditWitnessState
-  assertBool "10b: a field read returns the SELECTED entry's value"
-    (match auditReturnedWord fieldResult with
-     | none => false
-     | some w => w.toNat == callerVsp.val && w != capPtrValue.toUInt64)
-  -- 10c — the confused-deputy gate at the boundary: an ordinary capability
-  -- carrying EVERY right does not reach the trail, because it does not target
-  -- it.  seL4 selects the operation by the capability's type
-  -- (`decodeInvocation`): a `Call` on a notification capability signals it
-  -- whatever the label, and the caller gets seL4's empty reply
-  -- (`replyFromKernel_success_empty`: x0 = 0, x1 = 0), never a trail word.
-  let ordinaryResult := dispatchAudit auditLabeling OperationId.auditRead ordinaryCapPtr 3
-      (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState
-  assertBool "10c: NEGATIVE — an all-rights notification capability signals; the trail is not read"
-    (match ordinaryResult with
-     | .ok (.returns f, st) =>
-         f.x0 == 0 && f.x1 == 0 &&
-         (match st.getNotification? ntfnId with
-          | some n => n.state != .idle
-          | none => false)
-     | _ => false)
-  -- 10d — the drain returns the new visible length, and the trail really shrank.
-  let drainResult := dispatchAudit auditLabeling
-    OperationId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState
-  assertBool "10d: the drain returns the new visible length (1)"
-    (match auditReturnedWord drainResult with
-     | none => false
-     | some w => w == 1)
-  assertBool "10d: …and the committed state really lost the drained prefix"
-    (match drainResult with
-     | .ok (_, st) =>
-         st.declassificationAuditLog.length == 1 &&
-         st.declassificationAuditEpoch == 1
-     | _ => false)
-  -- 10e — the load-bearing negative on the drain gate: with NO configured
-  -- monitor the same call fails closed, and the trail is untouched.
-  assertBool "10e: NEGATIVE — an unconfigured deployment cannot drain"
-    (match dispatchAudit auditUnconfiguredLabeling
-        OperationId.auditDrain auditCapPtr 1 1 0 0 auditWitnessState with
-     | .ok (.returns f, st) =>
-         f.x1 != 0 && st.declassificationAuditLog.length == 2
-     | _ => false)
-  -- 10f — PR #870 round 2: the load-bearing negative on the READ gate, at the
-  -- full ABI seam.  The audit capability is provisioned (same CSpace, same
-  -- slot) and the caller is the same trusted subject 10a serves — only the
-  -- configuration differs — and with no monitor named the read fails closed
-  -- instead of serving a partial-reader view.  Before round 2 this exact call
-  -- SUCCEEDED, which is what falsified "an unconfigured deployment has no
-  -- audit reader" in the deployment shape that provisions a capability.
-  assertBool "10f: NEGATIVE — an unconfigured deployment cannot read, even holding the audit capability"
-    (match dispatchAudit auditUnconfiguredLabeling
-        OperationId.auditRead auditCapPtr 3
-        (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState with
-     | .ok (.returns f, st) =>
-         f.x1 != 0 && st.declassificationAuditLog.length == 2 &&
-         st.declassificationAuditEpoch == 0
-     | _ => false)
-  -- 10g — PR #870 round 5: **the ordering contract at the full ABI seam.**  A
-  -- capability wrong on BOTH axes — ordinary target, no rights at all — is
-  -- refused for its TARGET (`.invalidCapability`), not for its rights.  Before
-  -- round 5 the full lookup's rights gate front-ran the arm and this exact
-  -- call answered `.illegalAuthority`; the load-bearing negative pins that
-  -- error out.
-  assertBool "10g: a both-axes-wrong capability is refused for its TARGET — invalidCapability, not illegalAuthority"
-    (match dispatchAudit auditLabeling OperationId.auditRead rightlessCapPtr 3
-        (Kernel.encodeAuditReadOp .status).1 0 0 auditWitnessState with
-     | .ok (.returns f, _) =>
-         f.x1 == (Kernel.Architecture.errorFrame (KernelError.invalidCapability 0) false).x1 &&
-         f.x1 != (Kernel.Architecture.errorFrame KernelError.illegalAuthority false).x1
-     | _ => false)
-  -- 10h — the order's other half: an AUDIT capability carrying only `.read`
-  -- passes the target gate and is refused by the ARM's rights check on a
-  -- drain — `.illegalAuthority`, from the second gate, with the trail intact.
-  assertBool "10h: a read-only audit capability passes the target gate and fails the drain's rights gate"
-    (match dispatchAudit auditLabeling OperationId.auditDrain readOnlyAuditCapPtr 1
-        1 0 0 auditWitnessState with
-     | .ok (.returns f, st) =>
-         f.x1 == (Kernel.Architecture.errorFrame KernelError.illegalAuthority false).x1 &&
-         st.declassificationAuditLog.length == 2
-     | _ => false)
-
 /-- **WS-RR RR7.17: the Lean⇄Rust return-shape cross-check.**
 
 `Architecture.operationReturnShape` is total by construction — an exhaustive
@@ -1421,7 +1189,6 @@ tests and by `operation_id_variant_count`. -/
 private def shapeName : Kernel.Architecture.ReturnShape → String
   | .unit    => "unit"
   | .badge   => "badge"
-  | .word    => "word"
   | .message => "message"
 
 private def returnShapeTableLines : List String :=
@@ -1580,53 +1347,37 @@ private def runAbiLayoutFixtureCheck : IO Unit :=
     "rust/sele4n-abi/tests/conformance.rs" abiLayoutTableLines
 
 -- ============================================================================
--- §11  WS-BP BP7.7 — the declassified badge, delivered
+-- §11  WS-BP BP7.7 — a signalled badge, delivered
 -- ============================================================================
 --
--- SM9.C's data-carrying declassification is the one flow the kernel makes
--- visible on purpose, and in the wait-before-signal ordering its badge reaches
--- the waiter only through the return frame: the waiter blocked first, so its
--- own syscall returned nothing.  §9a shows the badge *staged*; this group runs
--- the whole path through the live entry — the waiter's `.notificationWait`, a
--- cleared sender's `.declassifySignal` on another core, the waiter's core
--- taking the `.reschedule` the signal posts — and reads what the context
--- restore hands the hardware.  A sentinel, or the waiter's own stale argument
--- spill, in that `x0` is a failure of this row, not of SM9.
+-- In the wait-before-signal ordering a signal's badge reaches the waiter only
+-- through the return frame: the waiter blocked first, so its own syscall
+-- returned nothing.  §9a shows the badge *staged*; this group runs the whole
+-- path through the live entry — the waiter's `.notificationWait`, a
+-- `.notificationSignal` on another core, the waiter's core taking the
+-- `.reschedule` the signal posts — and reads what the context restore hands the
+-- hardware.  A sentinel, or the waiter's own stale argument spill, in that `x0`
+-- is a failure.
 
-/-- The declassified badge — deliberately not §9a's 42, so a scenario that
-fell back to the plain signal path could not satisfy the assertions. -/
-private def declassBadge : Nat := 0x5C
+/-- The badge of the capability at `badgeDeliveredCapPtr` — deliberately not
+§9a's 42, so a scenario that fell back to another capability could not satisfy
+the assertions. -/
+private def deliveredBadge : Nat := 0x5C
 
-/-- The signaller's label: `kernelTrusted` (high confidentiality). -/
-private def declassHigh : SecurityLabel := SecurityLabel.kernelTrusted
-
-/-- The waiter's and the notification's label: `publicLabel` (low). -/
-private def declassLow : SecurityLabel := SecurityLabel.publicLabel
-
-/-- `trustedLabeling` with the signaller raised to `declassHigh`, the waiter and
-the notification lowered to `declassLow`, and a declassification policy that
-authorizes exactly that downgrade.  So the base lattice DENIES the signal's
-first hop (high → low), the policy authorizes it, and the second hop (the
-notification to its low waiter) is an ordinary flow — one record. -/
-private def declassLabeling : LabelingContext :=
+/-- `trustedLabeling` with the waiter and the notification lowered to
+`publicLabel`: the signaller's high → low flow is denied, so the signal is
+refused — the control that shows the gate decides the delivery. -/
+private def deniedSignalLabeling : LabelingContext :=
   { trustedLabeling with
       threadLabels := trustedLabeling.threadLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let t : SeLe4n.ThreadId := (.ofNat n);
-        if t = peerTid then declassHigh
-        else if t = callerTid then declassLow
+        if t = peerTid then SecurityLabel.kernelTrusted
+        else if t = callerTid then SecurityLabel.publicLabel
         else trustedLabeling.threadLabelOf t,
       objectLabels := trustedLabeling.objectLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
-        if o = ntfnId ∨ o = callerTid.toObjId then declassLow
+        if o = ntfnId ∨ o = callerTid.toObjId then SecurityLabel.publicLabel
         else trustedLabeling.objectLabelOf o,
       endpointLabels := trustedLabeling.endpointLabels.overlay SeLe4n.Testing.harnessLabelTableSize SeLe4n.Testing.harnessLabelTableSize_lt fun n => let o : SeLe4n.ObjId := (.ofNat n);
-        if o = ntfnId then declassLow else trustedLabeling.endpointLabelOf o,
-      declassMask := SeLe4n.Kernel.securityLabelMaskOf (fun s d =>
-        decide (s = embedSecurityLabel declassHigh) && decide (d = embedSecurityLabel declassLow)) }
-
-/-- The same labelling under the deny-all policy an unconfigured deployment
-carries — the control that shows the badge is delivered BECAUSE the policy
-authorized it. -/
-private def declassDeniedLabeling : LabelingContext :=
-  { declassLabeling with declassMask := 0 }
+        if o = ntfnId then SecurityLabel.publicLabel else trustedLabeling.endpointLabelOf o }
 
 /-- One syscall through the live, bracketed entry step on `core`: the
 dispatch, the caller's return staging, the local scheduling point and the
@@ -1638,72 +1389,58 @@ private def entryStepOn (ctx : LabelingContext) (core : SeLe4n.Kernel.Concurrenc
       x0 := capPtr, x1 := sid.msgInfoWithLabel msgInfoRaw, x2 := x2, x7 := sid.syscall.word })
     st
 
-/-- The end-to-end run: wait on the boot core, declassify-signal from core 1,
-then the boot core takes the `.reschedule` the signal posted.  Returns the wait's
-outcome, the signal's outcome and posted SGIs, the post-signal audit trail, and
-what the boot core's restore hands the hardware. -/
-private def declassifiedBadgeRun (ctx : LabelingContext) :
+/-- The end-to-end run: wait on the boot core, signal from core 1, then the
+boot core takes the `.reschedule` the signal posted.  Returns the wait's
+outcome, the signal's outcome and posted SGIs, and what the boot core's restore
+hands the hardware. -/
+private def signalledBadgeRun (ctx : LabelingContext) :
     Kernel.Architecture.SyscallOutcome × Kernel.Architecture.SyscallOutcome ×
       List (SeLe4n.Kernel.Concurrency.CoreId × SeLe4n.Kernel.Concurrency.SgiKind) ×
-      List DeclassificationEvent × Option Kernel.Architecture.SyscallReturnFrame :=
+      Option Kernel.Architecture.SyscallReturnFrame :=
   let (r1, st1) := entryStepOn ctx SeLe4n.Kernel.Concurrency.bootCoreId
     OperationId.notificationWait 0 capPtrValue.toUInt64 0 twoThreadState
-  -- The audit-trail capability invoked, the notification named as extra
-  -- capability 0 (message info: one word, one extra capability).
-  let st1 := SeLe4n.Testing.withSenderCapAddrs st1 peerTid #[SeLe4n.CPtr.ofNat declassCapPtr]
-  let (r2, st2) := entryStepOn ctx core1 OperationId.declassifySignal
-    (({ length := 1, extraCaps := 1, label := 0 } : MessageInfo).encode.toUInt64)
-    declassAuditCapPtr.toUInt64 forgedBadge.toUInt64 st1
+  let (r2, st2) := entryStepOn ctx core1 OperationId.notificationSignal
+    (({ length := 1, extraCaps := 0, label := 0 } : MessageInfo).encode.toUInt64)
+    badgeDeliveredCapPtr.toUInt64 forgedBadge.toUInt64 st1
   let st3 := ((SeLe4n.Kernel.rescheduleBracket 0).run st2).2
   -- The step reports the cores whose reschedule flag it raised as one word;
   -- these are the SGIs it fires (`fireRaisedReschedules_eq`).
   let sgis := (SeLe4n.Kernel.Concurrency.allCores.filter r2.2.1.get).map
     fun c => (c, SeLe4n.Kernel.Concurrency.SgiKind.reschedule)
-  (r1.1, r2.1, sgis, st2.declassificationAuditLog,
-    (SeLe4n.Kernel.Concurrency.restoreTargetAt st3 0).deliveredFrame?)
+  (r1.1, r2.1, sgis, (SeLe4n.Kernel.Concurrency.restoreTargetAt st3 0).deliveredFrame?)
 
-private def runDeclassifiedBadgeDeliveryWitnesses : IO Unit := do
-  IO.println "-- §11 WS-BP BP7.7: the declassified badge reaches the waiter through the live restore"
-  let (wait, signal, sgis, trail, delivered) := declassifiedBadgeRun declassLabeling
+private def runSignalledBadgeDeliveryWitnesses : IO Unit := do
+  IO.println "-- §11 WS-BP BP7.7: a signalled badge reaches the waiter through the live restore"
+  let (wait, signal, sgis, delivered) := signalledBadgeRun trustedLabeling
   assertBool "11: the waiter's own wait blocked — no frame of its own to read the badge from"
     (wait == .blocks)
-  -- Issued as a Call: the empty reply writes x0 and x1, x2-x5 as trapped.
-  assertBool "11: the declassifying signal succeeded as a unit syscall"
+  -- A `Send` writes no reply, as in seL4: the signaller resumes with the
+  -- registers it trapped with.  A refusal under `Send` looks the same to it, so
+  -- the SGI and the delivered badge below are what show the signal ran.
+  assertBool "11: the signaller resumes with the registers it trapped with"
     (match signal with
-     | .returns f => f.x0 == 0 && f.x1 == 0 && f.x2 == forgedBadge.toUInt64 && f.x3 == 0 &&
-         f.x4 == 0 && f.x5 == 0
+     | .returns f => f.x0 == badgeDeliveredCapPtr.toUInt64 && f.x2 == forgedBadge.toUInt64
+     | .resumes => true
      | _ => false)
-  assertBool "11: the fixture is a genuine downgrade — the base lattice denies high → low"
-    (securityFlowsTo declassHigh declassLow == false)
   assertBool "11: the signal posted a .reschedule to the waiter's core, and only that"
     (sgis == [(SeLe4n.Kernel.Concurrency.bootCoreId, .reschedule)])
-  assertBool "11: the trail carries exactly one record: high → low at the notification, by the signaller"
-    (match trail with
-     | [e] => decide (e.srcDomain = embedSecurityLabel declassHigh) &&
-              decide (e.dstDomain = embedSecurityLabel declassLow) &&
-              decide (e.targetObject = ntfnId) &&
-              decide (e.actor.subject = peerTid)
-     | _ => false)
   assertBool "11: the waiter resumes reading THAT badge in x0, with the success label in x1"
     (match delivered with
-     | some f => f.x0 == declassBadge.toUInt64 && f.x1 == 0
+     | some f => f.x0 == deliveredBadge.toUInt64 && f.x1 == 0
      | none => false)
   assertBool "11: the delivered frame decodes as the badge, end to end"
     (match delivered with
-     | some f => rustDecodeResponse (postTrapRegs f) == .ok declassBadge.toUInt64 #[0, 0, 0, 0]
+     | some f => rustDecodeResponse (postTrapRegs f) == .ok deliveredBadge.toUInt64 #[0, 0, 0, 0]
      | none => false)
   assertBool "NEGATIVE: the delivered x0 is not the waiter's own stale cap ptr (the §3.5 hazard)"
     (match delivered with
      | some f => f.x0 != capPtrValue.toUInt64
      | none => false)
-  -- CONTROL: the same run under the deny-all policy.  The signal is refused, the
-  -- trail stays empty, nothing is posted, and the waiter's core has nothing to
-  -- resume — which is what makes the positive run a statement about the policy.
-  let (_, signalD, sgisD, trailD, deliveredD) := declassifiedBadgeRun declassDeniedLabeling
-  assertBool "11 CONTROL: under the deny-all policy the signal is refused as a declassification denial"
-    (signalD == .returns (Kernel.Architecture.errorFrame .declassificationDenied false))
-  assertBool "11 CONTROL: ...no SGI is posted and no record is written"
-    (sgisD.isEmpty && trailD.isEmpty)
+  -- CONTROL: the same run with the waiter below the signaller.  The signal is
+  -- refused, nothing is posted, and the waiter's core has nothing to resume.
+  let (_, _, sgisD, deliveredD) := signalledBadgeRun deniedSignalLabeling
+  assertBool "11 CONTROL: a signal the labels deny posts no SGI"
+    sgisD.isEmpty
   assertBool "11 CONTROL: ...and the waiter's core resumes no badge"
     (deliveredD.isNone)
 
@@ -2187,8 +1924,7 @@ def runSyscallReturnAbiChecks : IO Unit := do
   runFullWidthBadgeWitness
   runBlockedOutcomeWitness
   runBlockedWaiterStagingWitnesses
-  runAuditReadEndToEnd
-  runDeclassifiedBadgeDeliveryWitnesses
+  runSignalledBadgeDeliveryWitnesses
   runOverflowDeliveryWitnesses
   runNotificationDonationDispatchWitnesses
   runTraceFixtureCheck

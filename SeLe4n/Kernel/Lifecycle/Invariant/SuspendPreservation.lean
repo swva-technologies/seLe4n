@@ -697,7 +697,7 @@ theorem updateSchedContext_kindPreservingWrite (st : SystemState)
   split
   · next sc h _ =>
     refine SystemState.rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => ?_)
-      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_)
+      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_)
     all_goals
       rw [(SystemState.getSchedContext?_eq_some_iff st scId sc).mp h] at hOld; cases hOld; rfl
   · exact kindPreservingWrite.refl st

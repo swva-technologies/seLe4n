@@ -50,7 +50,6 @@ import SeLe4n.Kernel.Architecture.TableEntryAgreement
 import SeLe4n.Kernel.Architecture.TableEntryWrite
 import SeLe4n.Kernel.Architecture.TableReferences
 import SeLe4n.Kernel.Architecture.TableWalk
-import SeLe4n.Kernel.Architecture.TaintWordFrame
 import SeLe4n.Kernel.Architecture.TimerModel
 import SeLe4n.Kernel.Architecture.TlbCacheComposition
 import SeLe4n.Kernel.Architecture.TlbInvalidation
@@ -380,15 +379,9 @@ import SeLe4n.Kernel.IPC.WaitRing.Ring
 import SeLe4n.Kernel.IPC.WaitRing.Store
 import SeLe4n.Kernel.IPC.WaitRing.StoreWaits
 import SeLe4n.Kernel.InformationFlow.ArmOperationNonInterference
-import SeLe4n.Kernel.InformationFlow.AuditRead
-import SeLe4n.Kernel.InformationFlow.AuditRecord
 import SeLe4n.Kernel.InformationFlow.CallNonInterference
 import SeLe4n.Kernel.InformationFlow.CapabilityArmNonInterference
 import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
-import SeLe4n.Kernel.InformationFlow.Declassification
-import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
-import SeLe4n.Kernel.InformationFlow.DeclassificationTaintStep
-import SeLe4n.Kernel.InformationFlow.DeclassifiedSignal
 import SeLe4n.Kernel.InformationFlow.Enforcement
 import SeLe4n.Kernel.InformationFlow.Enforcement.Soundness
 import SeLe4n.Kernel.InformationFlow.Enforcement.Wrappers
@@ -414,15 +407,11 @@ import SeLe4n.Kernel.InformationFlow.PriorityNonInterference
 import SeLe4n.Kernel.InformationFlow.Projection
 import SeLe4n.Kernel.InformationFlow.ProjectionPerCore
 import SeLe4n.Kernel.InformationFlow.ReceiveNonInterference
-import SeLe4n.Kernel.InformationFlow.RefusalRecord
 import SeLe4n.Kernel.InformationFlow.ReplyNonInterference
 import SeLe4n.Kernel.InformationFlow.ReplyRecvNonInterference
 import SeLe4n.Kernel.InformationFlow.RetypeNonInterference
 import SeLe4n.Kernel.InformationFlow.SendNonInterference
 import SeLe4n.Kernel.InformationFlow.SuspendResumeNonInterference
-import SeLe4n.Kernel.InformationFlow.Taint
-import SeLe4n.Kernel.InformationFlow.TaintPropagation
-import SeLe4n.Kernel.InformationFlow.TaintWordJoin
 import SeLe4n.Kernel.InformationFlow.TimeoutTickNonInterference
 import SeLe4n.Kernel.InterruptEntry
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutChargeFrame
@@ -431,7 +420,6 @@ import SeLe4n.Kernel.IPC.CrossCore.TimeoutTick
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutTickWritten
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutWritten
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.TimeoutTick
-import SeLe4n.Kernel.KernelRecords.Audit
 import SeLe4n.Kernel.KernelRecords.Boot
 import SeLe4n.Kernel.KernelRecords.Cancellation
 import SeLe4n.Kernel.KernelRecords.Capability
@@ -483,7 +471,6 @@ import SeLe4n.Kernel.Lifecycle.ResumeFootprint
 import SeLe4n.Kernel.Lifecycle.ResumeOnCore
 import SeLe4n.Kernel.Lifecycle.Suspend
 import SeLe4n.Kernel.MappingRecordPreservation
-import SeLe4n.Kernel.MappingRecordStage.Audit
 import SeLe4n.Kernel.MappingRecordStage.Basic
 import SeLe4n.Kernel.MappingRecordStage.Capability
 import SeLe4n.Kernel.MappingRecordStage.Dispatch
@@ -511,7 +498,6 @@ import SeLe4n.Kernel.QueueLabels.NotificationLinks
 import SeLe4n.Kernel.QueueLabels.Stage
 import SeLe4n.Kernel.QueueLabels.ThreadLifecycle
 import SeLe4n.Kernel.QueueLabels.Timer
-import SeLe4n.Kernel.RefusalCarryingDeclassification
 import SeLe4n.Kernel.RefusalCarryingDispatch
 import SeLe4n.Kernel.RefusalCarryingEndpoint
 import SeLe4n.Kernel.RefusalCarryingEntry
@@ -538,7 +524,6 @@ import SeLe4n.Kernel.ReschedulePendingArms.Scheduling
 import SeLe4n.Kernel.ReschedulePendingArms.Tick
 import SeLe4n.Kernel.ReschedulePendingArms.TimeoutTick
 import SeLe4n.Kernel.RoutedArms
-import SeLe4n.Kernel.RoutedArms.Audited
 import SeLe4n.Kernel.RoutedArms.Call
 import SeLe4n.Kernel.RoutedArms.CallLong
 import SeLe4n.Kernel.RoutedArms.Dispatch
@@ -704,7 +689,6 @@ import SeLe4n.Model.State
 import SeLe4n.Model.StoredState
 import SeLe4n.Model.TableEntries
 import SeLe4n.Model.TableEntriesRead
-import SeLe4n.Model.TableReferences
 import SeLe4n.Model.WordArray
 import SeLe4n.PackedString
 import SeLe4n.Platform.Boot

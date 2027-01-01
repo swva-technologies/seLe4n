@@ -1085,14 +1085,12 @@ theorem installRootServer_installed (config : PlatformConfig) (ist : Intermediat
 /-- The stage keeps the quiescent fields: it writes objects and the ledger. -/
 theorem installRootServer_bootQuiescentFields (config : PlatformConfig) (ist : IntermediateState)
     (h : bootQuiescentFields ist.state) : bootQuiescentFields (installRootServer config ist).state := by
-  obtain ⟨h0, h1, h2, h3, h4, h5⟩ := h
+  obtain ⟨h0, h1, h2, h3, h4⟩ := h
   exact ⟨(installRootServer_cdt config ist).trans h0,
     (installRootServer_frame (·.tlb) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h1,
     (installRootServer_frame (·.tlbShootdown) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h2,
     (installRootServer_frame (·.perCoreTlb) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h3,
-    (installRootServer_frame (·.perCoreICache) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h4,
-    (installRootServer_frame (·.declassificationAuditLog) (fun _ _ _ => rfl) (fun _ _ => rfl)
-      config ist).trans h5⟩
+    (installRootServer_frame (·.perCoreICache) (fun _ _ _ => rfl) (fun _ _ => rfl) config ist).trans h4⟩
 
 /-- The buffer frame has the boot shape: a whole page of RAM. -/
 theorem rootServerFrame_bootObjectShape {r : RootServerReservation}
@@ -2171,21 +2169,20 @@ private theorem crossSubsystemInvariant_clearPhysicalWrites {st : SystemState}
   exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
 
 /-- **The drain keeps the proof-layer bundle**: it sets the ledger's drained
-    flag, which no conjunct reads — the carriage the refusal ledger's writer has
-    (`proofLayerInvariantBundle_setDeclassificationRefusals`). -/
+    flag, which no conjunct reads. -/
 theorem proofLayerInvariantBundle_drainBootPhysicalWrites (ist : IntermediateState)
     (h : proofLayerInvariantBundle ist.state) :
     proofLayerInvariantBundle (drainBootPhysicalWrites ist).state := by
   obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
-          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
+          bIcache, bAck, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, ⟨bCoreIpc.1, bCoreIpc.2.1, ipcInvariantFull_clearPhysicalWrites bCoreIpc.2.2⟩,
          ⟨⟨bCoupling.1.1, bCoupling.1.2.1, ipcInvariantFull_clearPhysicalWrites bCoupling.1.2.2⟩,
            bCoupling.2.1, bCoupling.2.2.1, bCoupling.2.2.2⟩,
          bLifecycle, bVSpace,
          crossSubsystemInvariant_clearPhysicalWrites bCross,
          bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := ist.state) rfl bNtfn),
-         bPending, bPerCoreTlb, bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield,
+         bPending, bPerCoreTlb, bIcache, bAck, bRun, bMap, bRel, bRefill, bYield,
          bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-- An object the stage neither adds nor rewrites — no thread, CNode or

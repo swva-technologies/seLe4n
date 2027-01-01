@@ -109,13 +109,6 @@ structure ObservableState where
       TCB, so whether a visible thread is resident somewhere is that thread's
       state: two states that differ only there differ at the next trap. -/
   resident : SeLe4n.Kernel.Concurrency.CoreId → Option SeLe4n.ThreadId
-  /-- **The declassification trail and the refusal ledger, where the observer
-      may read them** (`projectAuditTrail`): the audit reads hand both to the
-      configured monitor alone, and a monitor's clearance dominates every
-      label, so an observer sees them exactly where every label flows to its
-      clearance (`auditTrailObservable`).  Below that an observer sees neither:
-      a row's position counts the rows of labels it cannot see. -/
-  auditTrail : Option (AuditRing × RefusalLedger)
 
 /-- Object observability gate under a labeling context. -/
 noncomputable def objectObservable (ctx : LabelingContext) (observer : IfObserver) (oid : SeLe4n.ObjId) : Bool :=
@@ -140,12 +133,6 @@ noncomputable def capTargetObservable (ctx : LabelingContext) (observer : IfObse
   -- slot reveals that object's identity, so it is observable iff the reply
   -- object is — consistent with the `.object` arm above.
   | .replyCap rid => objectObservable ctx observer rid.toObjId
-  -- WS-SM SM9.A.9: an audit-trail capability names no object, so there is no
-  -- entity whose identity a slot holding it could leak.  Observable to every
-  -- observer, exactly as a fieldless authority should be: the *content* it
-  -- unlocks is gated by the reader's clearance at the read
-  -- (`auditLogVisibleTo`), never by whether the capability is visible.
-  | .auditTrail _ => true
   -- WS-ZA ZA6.4: a scheduling-control capability names a core, which every
   -- observer knows; the authority it carries is the configure's, whose writes
   -- are the context's.
@@ -306,9 +293,6 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
                        -- the content the thread holds, recorded for the
                        -- downgrade detector, not observable state — erased as
                        -- the table they mirror is never projected.
-                       taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0,
-                       taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0,
-                       taintCount := 0, taintSaturated := false,
                        -- WS-ZA ZA6.6: the yield link (seL4-MCS's `tcbYieldTo`)
                        -- names the context the thread yielded to, whatever its
                        -- domain; erased as the binding codes are, and the
@@ -403,12 +387,11 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
   -- frame's `base` and `isDevice` (WS-BP BP7.1: *which* physical memory the
   -- object is), and a page table's `base` and `installedIn`.
   | .endpoint e => .endpoint e
-  -- WS-ZA ZA5.11: a notification's taint words are erased as a thread's are.
-  -- Its scheduling-context link (seL4-MCS's `ntfnSchedContext`) names a context
+  -- A notification's scheduling-context link (seL4-MCS's `ntfnSchedContext`) names a context
   -- of any domain, and the context's thread end is erased (`boundThreadCode`
   -- above), so the link is erased with the context's own end.
   -- WS-SX SX9.1 (D34): shown where the context it names is.
-  | .notification n => .notification { n.withTaintWords {} with
+  | .notification n => .notification { n with
       schedContextCode :=
         if scWordShown ctx observer n.schedContextCode then n.schedContextCode else 0 }
   | .vspaceRoot v => .vspaceRoot v
@@ -418,21 +401,6 @@ noncomputable def projectKernelObject (ctx : LabelingContext) (observer : IfObse
   -- WS-SX SX53.2 part 8: a pool shows its binding array, which names roots of
   -- its own label (`asidBindingsLabelled`).
   | .asidPool p => .asidPool p
-
-/-- WS-ZA ZA5.11 (**the projection strips the taint words, on every kind**):
-an object projects as its erasure does, so a write of nothing but taint words
-moves no observer's view. -/
-theorem projectKernelObject_eraseTaint (ctx : LabelingContext) (observer : IfObserver)
-    (o : KernelObject) :
-    projectKernelObject ctx observer o.eraseTaint = projectKernelObject ctx observer o := by
-  cases o <;> rfl
-
-/-- ...and so does the object with any words written. -/
-theorem projectKernelObject_withTaintWords (ctx : LabelingContext) (observer : IfObserver)
-    (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    projectKernelObject ctx observer (o.withTaintWords w) = projectKernelObject ctx observer o := by
-  rw [← projectKernelObject_eraseTaint ctx observer (o.withTaintWords w),
-    KernelObject.eraseTaint_withTaintWords, projectKernelObject_eraseTaint]
 
 /-- WS-F3/F-22: `projectKernelObject` is idempotent — filtering twice yields
 observationally equivalent results to filtering once.
@@ -818,57 +786,11 @@ theorem mem_allSecurityLabels (l : SecurityLabel) : l ∈ allSecurityLabels := b
   obtain ⟨c, i⟩ := l
   cases c <;> cases i <;> decide
 
-/-- **Whether an observer may see the audit trail**: every label flows to its
-clearance, as the audit monitor's must (`validatedAuditMonitorClearance`). -/
-noncomputable def auditTrailObservable (observer : IfObserver) : Bool :=
-  allSecurityLabels.all fun l => securityFlowsTo l observer.clearance
-
-/-- **An observer that cannot see one label cannot see the trail**: whatever a
-hidden subject writes there stays hidden. -/
-theorem auditTrailObservable_of_hidden {observer : IfObserver} {l : SecurityLabel}
-    (h : securityFlowsTo l observer.clearance = false) :
-    auditTrailObservable observer = false := by
-  cases hA : auditTrailObservable observer with
-  | false => rfl
-  | true =>
-    have := List.all_eq_true.mp hA l (mem_allSecurityLabels l)
-    rw [h] at this; cases this
-
-/-- An observer that cannot see one object cannot see the trail. -/
-theorem auditTrailObservable_of_object {ctx : LabelingContext} {observer : IfObserver}
-    {o : SeLe4n.ObjId} (h : objectObservable ctx observer o = false) :
-    auditTrailObservable observer = false := auditTrailObservable_of_hidden h
-
-/-- **The trail and the ledger, for an observer that may read them**. -/
-noncomputable def projectAuditTrail (observer : IfObserver) (st : SystemState) :
-    Option (AuditRing × RefusalLedger) :=
-  if auditTrailObservable observer then
-    some (st.declassificationAudit, st.declassificationRefusals) else none
-
-/-- A step that keeps both records keeps their view. -/
-theorem projectAuditTrail_eq_of_eq {observer : IfObserver} {st st' : SystemState}
-    (h₁ : st'.declassificationAudit = st.declassificationAudit)
-    (h₂ : st'.declassificationRefusals = st.declassificationRefusals) :
-    projectAuditTrail observer st' = projectAuditTrail observer st := by
-  unfold projectAuditTrail; rw [h₁, h₂]
-
-/-- An observer that cannot see the trail sees the same of any two. -/
-theorem projectAuditTrail_eq_of_hidden {observer : IfObserver} (st st' : SystemState)
-    (h : auditTrailObservable observer = false) :
-    projectAuditTrail observer st' = projectAuditTrail observer st := by
-  unfold projectAuditTrail; rw [h]; rfl
-
 /-- A step that keeps the machine keeps the residency view. -/
 theorem projectResident_eq_of_machine_eq {ctx : LabelingContext} {observer : IfObserver}
     {st st' : SystemState} (h : st'.machine = st.machine) :
     projectResident ctx observer st' = projectResident ctx observer st := by
   unfold projectResident; rw [h]
-
-/-- An object write keeps the trail's view. -/
-theorem projectAuditTrail_storeObject {observer : IfObserver} {st st' : SystemState}
-    {id : SeLe4n.ObjId} {obj : KernelObject} (h : storeObject id obj st = .ok ((), st')) :
-    projectAuditTrail observer st' = projectAuditTrail observer st := by
-  unfold storeObject at h; cases h; rfl
 
 /-- **Releasing a hidden thread from every core keeps the residency view**: the
 cores it leaves showed nobody before and after. -/
@@ -1396,29 +1318,7 @@ noncomputable def projectState (ctx : LabelingContext) (observer : IfObserver) (
     freeIds := projectFreeIds ctx observer st
     asidPools := projectAsidPools ctx observer st
     resident := projectResident ctx observer st
-    auditTrail := projectAuditTrail observer st
   }
-
-/-- WS-ZA ZA5.11: **a step that writes only taint words is invisible to every
-observer** — the projection reads the store through `projectKernelObject`,
-which strips the words on every kind (`projectKernelObject_eraseTaint`). -/
-theorem projectState_of_objectsAgreeOffTaint (ctx : LabelingContext) (observer : IfObserver)
-    {st st' : SystemState} (h : SystemState.objectsAgreeOffTaint st st')
-    (hF : st' = { st with objects := st'.objects }) :
-    projectState ctx observer st' = projectState ctx observer st := by
-  have hO : projectObjects ctx observer st' = projectObjects ctx observer st := by
-    funext oid
-    unfold projectObjects SystemState.getObject?
-    split
-    · have hk := congrArg (Option.map (projectKernelObject ctx observer)) (h oid)
-      simpa only [Option.map_map, Function.comp_def, projectKernelObject_eraseTaint] using hk
-    · rfl
-  have hA : projectAsidPools ctx observer st' = projectAsidPools ctx observer st :=
-    projectAsidPools_eq_of_asidPools_eq ctx observer (by rw [hF])
-  rw [hF]
-  rw [hF] at hA
-  simp only [projectState]
-  congr 1
 
 /-- AK6-F.2a: Modifying `scheduler.replenishQueue` does not affect
 `projectState`. The CBS replenishment queue is a scheduler-internal
@@ -1625,36 +1525,10 @@ macro "resident_close" : tactic => `(tactic| first
   | (apply projectResident_low; assumption; all_goals machine_kept)
   | exact projectResident_eq_of_machine_eq (by machine_kept))
 
-/-- **Two low-equivalent runs whose steps keep the trail and the ledger see
-equal ones after them.** -/
-theorem projectAuditTrail_low {ctx : LabelingContext} {observer : IfObserver}
-    {s₁ s₂ s₁' s₂' : SystemState} (hLow : lowEquivalent ctx observer s₁ s₂)
-    (h₁ : projectAuditTrail observer s₁' = projectAuditTrail observer s₁)
-    (h₂ : projectAuditTrail observer s₂' = projectAuditTrail observer s₂) :
-    projectAuditTrail observer s₁' = projectAuditTrail observer s₂' := by
-  rw [h₁, h₂]; exact congrArg ObservableState.auditTrail hLow
-
-/-- **A step keeps the trail's view**: definitionally, by a hypothesis, by a
-simp lemma, or through a step's own frame lemma.  A module that proves a step
-keeps the trail registers that lemma as one more rule, newest first. -/
-syntax "audit_trail_kept" : tactic
-macro_rules | `(tactic| audit_trail_kept) => `(tactic|
-    (apply projectAuditTrail_eq_of_eq <;> (simp; done)))
-macro_rules | `(tactic| audit_trail_kept) => `(tactic| exact projectAuditTrail_storeObject (by assumption))
-macro_rules | `(tactic| audit_trail_kept) => `(tactic| assumption)
-macro_rules | `(tactic| audit_trail_kept) => `(tactic| rfl)
-
-/-- **Close the trail goal of a projection proof whose step keeps it**: over
-one run, or over two low-equivalent runs. -/
-macro "audit_trail_close" : tactic => `(tactic| first
-  | audit_trail_kept
-  | (apply projectAuditTrail_low; assumption; all_goals audit_trail_kept))
-
 /-- WS-SX SX53.2 part 2: **close the pool components of a projection proof**,
-the free ids and the ASID pool table, the residency record and the audit trail
-after them, as separate goals or as one conjunction. -/
+the free ids and the ASID pool table, and the residency record after them, as separate goals or as one conjunction. -/
 macro "pools_close" : tactic => `(tactic|
-  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
-    all_goals (try (first | free_ids_close | asid_pools_close | resident_close | audit_trail_close))))
+  ((try (refine ⟨?_, ?_⟩)) <;> (try (refine ⟨?_, ?_⟩));
+    all_goals (try (first | free_ids_close | asid_pools_close | resident_close))))
 
 end SeLe4n.Kernel

@@ -373,20 +373,16 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         hEq | ⟨t', hd, hC', hne, hEq⟩ | hA | hB
       · rw [hEq]; exact .refl _
       · rw [hEq]; exact RecordsStage.cancelReplyHolder _ hd
-      · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
+      · obtain ⟨t, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
         rw [hEq]
-        refine replyRecvEntryRefusalTaint_induct (fun x => RecordsStage _ x)
-          (fun _ _ x hx => RecordsStage.trans hx (applySyscallTaint_recordsStage _ _ _)) ?_
         exact RecordsStage.replyRecvTransferStoppedState P1.deletes.1
       · -- WS-SX SX36.1: the after-reply stop keeps the records
         obtain ⟨t, -, decoded', gate, rid, prev, badge, grant, -, hCt, -, -, -, -, hEq⟩ := hB
         rw [hCur1] at hCt
         cases hCt
         rw [hEq]
-        refine replyRecvAfterReplyRefusalTaint_induct (fun x => RecordsStage _ x)
-          (fun _ _ x hx => RecordsStage.trans hx (applySyscallTaint_recordsStage _ _ _)) ?_
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact .refl _
@@ -408,13 +404,9 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
         exact cancelReplyHolder_queueHeadBlockedConsistent _ hd hInv1 (.of_waitRingsConsistent P1.deletes.1.waitRingsConsistent)
       · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
         -- state the signal arm's reply left, or on the nothing-received state
-        rcases hB.fault_stop hInv1 hCur1 hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
+        rcases hB.fault_stop hInv1 hCur1 hE hF with hS | ⟨prev, mi, regs, msg, grant,
             st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
-            hX, hS⟩⟩ <;>
-          refine hTS queueHeadBlockedConsistent
-            (fun _ _ x hx => queueHeadBlockedConsistent_readsOnly_readView
-              (ipcReadViewAgreement.of_objectsAgreeOffTaint
-                (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx) ?_ <;>
+            hX, hS⟩ <;>
           rw [hS]
         · exact hQH1
         · exact (replyTransferOnCoreChecked_receiveLegFacts hInv1
@@ -428,12 +420,9 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
       RecordsFrame.of_objects_eq hI rfl rfl rfl)
     split at h
     · split at h
-      · -- a dropped fault: the refusal's state and its ledger record
+      · -- a dropped fault: the refusal's state
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
-        rw [hL]
-        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI =>
-          RecordsFrame.of_objects_eq hI rfl rfl rfl)
+        exact hW.trans hSP
       · rename_i fault hF _
         have hQR : queueHeadBlockedConsistent stR.popEntryReport :=
           queueHeadBlockedConsistent_readsOnly_readView (.of_getElem_eq (fun _ => rfl)) (hFF fault hF)
@@ -443,18 +432,13 @@ theorem syscallDispatchFromAbi_recordsStage {ctx : LabelingContext} {e : CoreId}
     · split at h
       · cases h
         exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))
+          (Architecture.recordErrorOverflow_objects _ _ _)
           (by
-            rw [Platform.FFI.recordSyscallRefusal_asidPools]
             unfold Architecture.recordErrorOverflow
             split <;> rfl)
-          (by rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine]))
+          (by rw [Architecture.recordErrorOverflow_machine]))
       · cases h
-        exact (hW.trans hSP).trans (RecordsStage.of_frameK fun hI => RecordsFrame.of_objects_eq hI
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-          (Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _)
-          (by rw [Platform.FFI.recordSyscallRefusal_machine_eq]))
+        exact hW.trans hSP
   · rename_i hE
     cases h
     exact (hW.trans (syscallEntryChecked_recordsStage P1 hR1 hE)).trans

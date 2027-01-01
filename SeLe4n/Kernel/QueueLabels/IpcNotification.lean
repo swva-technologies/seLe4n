@@ -183,24 +183,6 @@ theorem notificationSignalBoundOnCore {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge
         exact F1.trans (S2.trans (of_frame F3))
   · exact notificationSignalOnCore hInv hRings hRQ
 
-theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st : SystemState} (hInv : st.objects.invExt) (hRings : waitRingsConsistent st)
-    (hRQ : st.runQueueRefined) :
-    QueueLabelsFrame st (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore ctx declPolicy
-      nid badge c st).1 := by
-  unfold _root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore
-  have S := notificationSignalBoundOnCore (badge := badge) (c := c) hInv hRings hRQ (nid := nid)
-  generalize _root_.SeLe4n.Kernel.notificationSignalBoundOnCore nid badge c st = r at S
-  obtain ⟨st1, res⟩ := r
-  cases res <;> dsimp only at S ⊢ <;> repeat' split
-  all_goals first
-    | exact refl hInv
-    | (rename_i hRec
-       have hEq := recordDeclassifiedHops_frame _ _ _ _ _ hRec
-       exact S.trans (of_frame (RecordsFrame.of_objects_eq S.invExt (by rw [hEq]) (by rw [hEq])
-         (by rw [hEq]))))
-
 end QueueLabelsFrame
 
 namespace QueueLabelsNtfnGrowFrame

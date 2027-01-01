@@ -355,7 +355,7 @@ noncomputable abbrev enforcementBoundaryExtended : List EnforcementClass := enfo
     This theorem is the authority for the entry count; `enforcementBoundary`'s
     own docstring deliberately does not restate it. -/
 theorem enforcementBoundaryExtended_count :
-    enforcementBoundaryExtended.length = 61 := by rfl
+    enforcementBoundaryExtended.length = 57 := by rfl
 
 /-- W2-G (M-3): Element-wise correspondence — `enforcementBoundaryExtended` and
     `enforcementBoundary` are definitionally equal. This closes the M-3 finding
@@ -587,176 +587,6 @@ at the target location (simulating the information transfer) after verifying
 authorization. The key security property is that declassification is observable
 ONLY to the authorized target domain — all other domains see no change. -/
 
-/-- WS-SM SM8.C.9: **the declassification decision, on its own** — the two
-authorization checks `declassifyStore` runs, factored out of the store it gates.
-
-Factored because the live `.declassify` syscall (SM8.C.9) runs exactly these
-checks and records the result, but does **not** perform the store: that store is
-the model's *simulation* of an information transfer (the docstring above says
-so), and simulating a transfer by overwriting an arbitrary object is not
-something a syscall may do — it would let a caller install a chosen
-`KernelObject` at a chosen id and break every object-store invariant at once.
-
-Sharing the decision rather than restating it is what makes
-`authorizeDeclassificationOnCore_agrees_with_gate` an equality of the *same*
-computation instead of a claim that two copies happen to match. -/
-noncomputable def declassificationDecision
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain) : Except KernelError Unit :=
-  if ctx.policy.canFlow srcDomain dstDomain then
-    -- Normal flow allowed — this is not a declassification scenario
-    .error .flowDenied
-  else if declPolicy.canDeclassify srcDomain dstDomain then
-    .ok ()
-  else
-    .error .declassificationDenied
-
-/-- WS-H10/A-39: Declassification-checked object store: authorizes a controlled
-information downgrade from `srcDomain` to `dstDomain` before storing an object.
-
-The operation checks:
-1. Normal flow is DENIED (otherwise this isn't declassification, just normal flow)
-2. Declassification policy explicitly AUTHORIZES this downgrade path
-
-Returns `flowDenied` if normal flow is allowed (use normal checked ops instead).
-Returns `declassificationDenied` if declassification is not authorized. -/
-noncomputable def declassifyStore
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject) : Kernel Unit :=
-  fun st =>
-    if ctx.policy.canFlow srcDomain dstDomain then
-      -- Normal flow allowed — this is not a declassification scenario
-      .error .flowDenied
-    else if declPolicy.canDeclassify srcDomain dstDomain then
-      -- Declassification authorized — perform the controlled downgrade
-      storeObject targetId obj st
-    else
-      .error .declassificationDenied
-
-/-- WS-SM SM8.C.9: the gate **is** the decision followed by the store. The
-correspondence that keeps `declassificationDecision` honest: it is not a second
-implementation of the checks, it is the checks `declassifyStore` performs. -/
-theorem declassifyStore_eq_decision_bind
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject) (st : SystemState) :
-    declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st =
-      (declassificationDecision ctx declPolicy srcDomain dstDomain).bind
-        (fun _ => storeObject targetId obj st) := by
-  unfold declassifyStore declassificationDecision
-  split
-  · rfl
-  · split <;> rfl
-
-/-- WS-SM SM8.C.9: the decision succeeds exactly when the downgrade is
-authorized — base policy denies and the declassification policy permits. The
-decision-level form of `enforcementSoundness_declassifyStore`. -/
-theorem declassificationDecision_ok_iff
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain) :
-    declassificationDecision ctx declPolicy srcDomain dstDomain = .ok () ↔
-      (ctx.policy.canFlow srcDomain dstDomain = false ∧
-        declPolicy.canDeclassify srcDomain dstDomain = true) := by
-  unfold declassificationDecision
-  cases hNormal : ctx.policy.canFlow srcDomain dstDomain with
-  | true => simp
-  | false =>
-    cases hDecl : declPolicy.canDeclassify srcDomain dstDomain with
-    | true => simp
-    | false => simp
-
-/-- WS-SM SM8.C.9: the decision agrees with the `DeclassificationPolicy`
-predicate the rest of the information-flow layer reasons with. -/
-theorem declassificationDecision_ok_iff_isDeclassificationAuthorized
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain) :
-    declassificationDecision ctx declPolicy srcDomain dstDomain = .ok () ↔
-      DeclassificationPolicy.isDeclassificationAuthorized ctx.policy declPolicy
-        srcDomain dstDomain = true := by
-  rw [declassificationDecision_ok_iff]
-  unfold DeclassificationPolicy.isDeclassificationAuthorized
-  simp
-
-/-- WS-H10/A-39: When declassification is authorized, the operation delegates
-to storeObject. -/
-theorem declassifyStore_eq_storeObject_when_authorized
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject)
-    (st : SystemState)
-    (hNormalDenied : ctx.policy.canFlow srcDomain dstDomain = false)
-    (hDeclAuth : declPolicy.canDeclassify srcDomain dstDomain = true) :
-    declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st =
-      storeObject targetId obj st := by
-  simp [declassifyStore, hNormalDenied, hDeclAuth]
-
-/-- WS-H10/A-39: When normal flow is allowed, declassifyStore returns an error
-(use the normal checked operation instead). -/
-theorem declassifyStore_error_when_normal_allowed
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject)
-    (st : SystemState)
-    (hNormalAllowed : ctx.policy.canFlow srcDomain dstDomain = true) :
-    declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st =
-      .error .flowDenied := by
-  simp [declassifyStore, hNormalAllowed]
-
-/-- WS-H10/A-39: When declassification is not authorized, declassifyStore
-returns an error. -/
-theorem declassifyStore_error_when_declass_denied
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject)
-    (st : SystemState)
-    (hNormalDenied : ctx.policy.canFlow srcDomain dstDomain = false)
-    (hDeclDenied : declPolicy.canDeclassify srcDomain dstDomain = false) :
-    declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st =
-      .error .declassificationDenied := by
-  simp [declassifyStore, hNormalDenied, hDeclDenied]
-
-/-- WS-H10/A-39: Declassification preserves state on denial — if either
-authorization check fails, no state mutation occurs. -/
-theorem declassifyStore_denied_no_state_change
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject)
-    (st : SystemState)
-    (e : KernelError)
-    (hResult : declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st = .error e) :
-    ¬∃ st', declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st = .ok ((), st') := by
-  intro ⟨st', h⟩
-  rw [hResult] at h; simp at h
-
-/-- WS-H10/A-39: Enforcement soundness for declassifyStore — if the operation
-succeeds, both authorization checks must have passed. -/
-theorem enforcementSoundness_declassifyStore
-    (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy)
-    (srcDomain dstDomain : SecurityDomain)
-    (targetId : SeLe4n.ObjId) (obj : KernelObject)
-    (st st' : SystemState)
-    (hStep : declassifyStore ctx declPolicy srcDomain dstDomain targetId obj st = .ok ((), st')) :
-    ctx.policy.canFlow srcDomain dstDomain = false ∧
-    declPolicy.canDeclassify srcDomain dstDomain = true := by
-  unfold declassifyStore at hStep
-  cases hNormal : ctx.policy.canFlow srcDomain dstDomain with
-  | true => simp [hNormal] at hStep
-  | false =>
-    cases hDecl : declPolicy.canDeclassify srcDomain dstDomain with
-    | false => simp [hNormal, hDecl] at hStep
-    | true => exact ⟨rfl, rfl⟩
-
 -- ============================================================================
 -- WS-H10: Information-flow invariant bundle
 -- ============================================================================
@@ -768,12 +598,9 @@ properties that must hold for security guarantees. This includes:
 
 1. **Endpoint flow policy well-formedness** (M-16): all per-endpoint policy
    overrides are reflexive and transitive.
-2. **Declassification policy consistency**: declassification paths do not
-   overlap with normal flow paths (ensured by `isDeclassificationAuthorized`).
 
-Note: Since `DomainFlowPolicy`, `EndpointFlowPolicy`, and
-`DeclassificationPolicy` are external configuration parameters (not stored in
-`SystemState`), preservation is trivially satisfied — kernel transitions do not
+Note: Since `DomainFlowPolicy` and `EndpointFlowPolicy` are external
+configuration parameters (not stored in `SystemState`), preservation is trivially satisfied — kernel transitions do not
 modify policy configuration. The bundle is parameterized over these policies
 rather than over system state. -/
 
@@ -784,33 +611,24 @@ configuration. This is checked once at system initialization and holds
 invariantly because kernel transitions do not modify policy objects.
 
 - `globalPolicyWF`: The global domain flow policy is reflexive and transitive.
-- `endpointPolicyWF`: Every per-endpoint override policy is well-formed.
-- `declassConsistent`: Declassification paths are disjoint from normal flow
-  paths (ensured structurally by `isDeclassificationAuthorized`). -/
+- `endpointPolicyWF`: Every per-endpoint override policy is well-formed. -/
 structure InformationFlowConfigInvariant where
   globalPolicy : DomainFlowPolicy
   endpointPolicy : EndpointFlowPolicy
-  declPolicy : DeclassificationPolicy
   globalPolicyWF : globalPolicy.wellFormed
   endpointPolicyWF : ∀ oid p, endpointPolicy.endpointPolicy oid = some p → p.wellFormed
-  declassConsistent : ∀ src dst : SecurityDomain,
-    DeclassificationPolicy.isDeclassificationAuthorized globalPolicy declPolicy src dst = true →
-    globalPolicy.canFlow src dst = false
 
-/-- WS-H10: The default configuration (allowAll + no overrides + no declass) is valid. -/
+/-- WS-H10: The default configuration (allowAll + no overrides) is valid. -/
 theorem defaultConfigInvariant :
     ∃ inv : InformationFlowConfigInvariant,
       inv.globalPolicy = .allowAll ∧
-      inv.endpointPolicy = EndpointFlowPolicy.noOverride ∧
-      inv.declPolicy = .none := by
+      inv.endpointPolicy = EndpointFlowPolicy.noOverride := by
   exact ⟨{
     globalPolicy := .allowAll
     endpointPolicy := EndpointFlowPolicy.noOverride
-    declPolicy := .none
     globalPolicyWF := DomainFlowPolicy.allowAll_wellFormed
     endpointPolicyWF := fun _ _ h => by simp at h
-    declassConsistent := fun _ _ h => by simp [DeclassificationPolicy.isDeclassificationAuthorized, DeclassificationPolicy.none] at h
-  }, rfl, rfl, rfl⟩
+  }, rfl, rfl⟩
 
 /-- WS-H10: Kernel transitions preserve the IF config invariant trivially —
 policy configuration is external to `SystemState` and never modified by

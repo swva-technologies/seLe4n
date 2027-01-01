@@ -170,7 +170,7 @@ theorem word_ofWords (t w1 w2 w3 : UInt64) (i : Nat) :
 
 end LookupFault
 
-/-- F-04: Kernel error codes. This inductive has 56 variants (discriminants 0–60, five retired).
+/-- F-04: Kernel error codes. This inductive has 53 variants (discriminants 0–62, ten retired).
 Five carry seL4's error payload (`setMRs_syscall_error`, `src/object/tcb.c`):
 `invalidCapability`, `invalidArgument`, `rangeError`, `failedLookup` and
 `untypedRegionExhausted`.  The payload rides in the message registers of the
@@ -206,7 +206,8 @@ inductive KernelError where
   | vspaceRootInvalid
   | translationFault
   | flowDenied
-  | declassificationDenied  -- WS-I3/R-08: declassification policy denied downgrade
+  -- Discriminant 14 is retired: it was `declassificationDenied`, the
+  -- declassify call's refusal; a trusted user-level program declassifies.
   | alreadyWaiting
   | cyclicDependency
   | notImplemented
@@ -294,32 +295,9 @@ inductive KernelError where
                            -- scheduler (SM5.C+) and userspace distinguish a
                            -- genuine wrong-core dispatch from an unrelated
                            -- scheduler fault (`schedulerInvariantViolation`).
-  | auditLogCapacityExceeded -- WS-SM SM8.C.8: the declassification audit trail
-                           -- is at `maxDeclassificationAuditEntries`, so the
-                           -- downgrade was refused rather than performed
-                           -- unrecorded.  A distinct discriminant, not
-                           -- `resourceExhausted` or `declassificationDenied`,
-                           -- because the three mean different things to an
-                           -- operator: policy refused the downgrade / the
-                           -- kernel ran out of an unrelated resource / the
-                           -- kernel could not *audit* the downgrade.  Only the
-                           -- last one says "drain the trail"; collapsing it
-                           -- into either sibling would hide a system that has
-                           -- stopped being able to declassify at all.
-  | auditFieldTooLarge     -- WS-SM SM9.A.2: an audit-trail field the reader was
-                           -- asked to export needs more than
-                           -- `maxAuditFieldChunks` chunks, so the kernel
-                           -- **refuses the read** rather than returning a
-                           -- truncated value.  The chunk *coordinates* are
-                           -- themselves single words, so "any `Nat` can be
-                           -- exported" was never true; the honest shape is a
-                           -- bounded domain the reconstruction theorem holds
-                           -- unconditionally on, plus a fail-closed refusal
-                           -- above it.  A distinct discriminant, not
-                           -- `invalidArgument`, because the caller's argument
-                           -- was well-formed — it is the *value* that does not
-                           -- fit, which is a statement about the kernel's
-                           -- export width and not about the request.
+  -- 54, 55: retired (`retiredDiscriminants`), the former
+  -- `auditLogCapacityExceeded` and `auditFieldTooLarge`: the kernel keeps no
+  -- declassification log.
   -- 56: retired (`retiredDiscriminants`), the former
   -- `declassificationDeniedAtReceiver`: the declassifying signal's refusal of
   -- its onward hop into the resolved receiver, deleted once the two-way

@@ -16,7 +16,7 @@
 > `v0.34.88` (RR7.38) — outside Track B, whose rows never touched splice
 > neighbours — by giving the eleven footprints that can write a *queued* TCB
 > the queue owner's write lock.  **Six of the register's seven domains are
-> covered and one remains** — `taintWordsPerKeyCommit` (owned by the
+> covered and one remains** — `objectStorePerKeyCommit` (owned by the
 > representation cut, Track D's PR 13); `syscallSeamSchedulerDomain` (RR7.39's
 > syscall half) closed at `v0.35.181` (RR8.12 Cut C6h).  The register itself is
 > the authority, since its completeness theorem fails until a covered
@@ -170,8 +170,7 @@ commit (Track D) rather than registering it as debt.
 > **Also owed — route the live `.receive` through `endpointReceiveWithCaps`.**
 > The live receive arm runs no capability unwrap (`API.lean` says so in place),
 > so `endpointReceiveWithCaps` is a verified function with zero live
-> callers, and the parked-sender ordering transfers nothing.  Until it is wired,
-> the taint model must not declare receive-side CSpace sinks.  Wiring it changes
+> callers, and the parked-sender ordering transfers nothing.  Wiring it changes
 > live IPC semantics, the return frame's `extraCaps` count, the golden trace and
 > the invariant surface, so it belongs in its own PR alongside this track.
 
@@ -452,7 +451,7 @@ edges are ghost and its links live in the slots (WS-ZA ZA5.3,
 longer a whole-structure `List` in the compiled state.  An object update at a
 resident key is in its slot (`RHTable.modify`, `RobinHood/Core.lean:1129`,
 WS-ZA ZA1.6); `RHTable.insert` (`:999`) still tests the load factor first.
-`taintWordsPerKeyCommit` is still registered (`InformationFlow/FineLockFlow.lean:2706`).
+`objectStorePerKeyCommit` is still registered (`InformationFlow/FineLockFlow.lean:2706`).
 **Zero allocation**: PRs 10 and 11 are proof-only.  PRs 12 and 13 change the
 commit every kernel entry runs, so each states it: PR 12's stripe table is a
 `static` array sized at build time, acquired and released in place; PR 13
@@ -601,7 +600,7 @@ rather than beside it.
   store that may resize) is PR 13's to choose, and it cannot choose without
   this.
 - *Step 3:* register the classification's residue in `UncoveredLockDomain`,
-  beside `taintWordsPerKeyCommit`, which is the same shape and the only one of
+  beside `objectStorePerKeyCommit`, which is the same shape and the only one of
   the family currently named.  Its completeness theorem is what stops a
   whole-structure write from being forgotten; PR 13 deletes the constructors it
   closes, under the deletion-last discipline RR7.40 and RR7.41 used.

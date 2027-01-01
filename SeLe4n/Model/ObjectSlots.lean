@@ -8,7 +8,7 @@
 -/
 
 import SeLe4n.Model.Object.DerivationLinks
-import SeLe4n.Kernel.InformationFlow.TaintWordJoin
+import SeLe4n.Prelude
 
 /-!
 # The capability slots of an object
@@ -65,10 +65,6 @@ noncomputable def spaceLinkAt (t : TCB) (s : SeLe4n.Slot) (f : LinkField) : Opti
   { t with spaceLinks :=
       ⟨CNode.writeLinkIn t.spaceLinks.1 s f c w, by
         rw [CNode.bytes_size_writeLinkIn]; exact t.spaceLinks.2⟩ }
-
-/-- A space-slot link write keeps the thread's taint words. -/
-@[simp] theorem setSpaceLinkWords_taintWords (t : TCB) (s : SeLe4n.Slot) (f : LinkField)
-    (c : UInt32) (w : UInt64) : (t.setSpaceLinkWords s f c w).taintWords = t.taintWords := rfl
 
 /-- The thread with every space-slot link cleared.  The information-flow
 projection reads a thread through this, so the links, like the derivation tree
@@ -526,162 +522,6 @@ tells the reserved id from none; every other kind holds neither.  The part of th
   | .notification n => (0, SeLe4n.ThreadId.optCode n.boundTCB)
   | _ => (0, 0)
 
-/-- **The table back-links an object holds**: the taint words a thread or a
-notification holds (WS-ZA ZA5.11; the carved words, the empty taint, on every
-other kind).  The declassification taint names objects by id outside every
-slot, and each object records the entry naming it, so a write keeping an
-object's back-links keeps its taint (`kindPreservingWrite`,
-`SystemState.TableReferenceFrame`).  Only threads and notifications hold
-content (`contentTrackedFields`), so only they hold taint.  (An interrupt's
-notification is named by the capability in the interrupt's node slot, which the
-derivation tree sees, so it needs no back-link.) -/
-@[inline] def tableBackLinks (o : KernelObject) : SeLe4n.Kernel.TaintWords :=
-  match o with
-  | .notification n => n.taintWords
-  | .tcb t => t.taintWords
-  | _ => {}
-
-/-- WS-ZA ZA5.11: **the taint words an object holds** — a thread's or a
-notification's; the carved words on every other kind. -/
-@[inline] def taintWords (o : KernelObject) : SeLe4n.Kernel.TaintWords :=
-  o.tableBackLinks
-
-/-- WS-ZA ZA5.11: **the object with its taint words written** — a thread or a
-notification; every other kind holds none and is returned as it is. -/
-@[inline] def withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) : KernelObject :=
-  match o with
-  | .tcb t => .tcb (t.withTaintWords w)
-  | .notification n => .notification (n.withTaintWords w)
-  | o => o
-
-/-- WS-ZA ZA5.11: **the object with its taint words carved clean** — the
-erasure the relation "equal modulo taint" is stated through
-(`SystemState.objectsAgreeOffTaint`). -/
-@[inline] def eraseTaint (o : KernelObject) : KernelObject := o.withTaintWords {}
-
-/-- WS-ZA ZA5.11: **the object holds taint words** — a thread or a
-notification, the two kinds that hold content (`contentTrackedFields`). -/
-@[inline] def holdsTaint (o : KernelObject) : Bool :=
-  match o with
-  | .tcb _ => true
-  | .notification _ => true
-  | _ => false
-
-/-- Writing an object's words leaves its kind. -/
-@[simp] theorem holdsTaint_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).holdsTaint = o.holdsTaint := by
-  cases o <;> rfl
-
-/-- An object that holds no words reads the carved ones. -/
-theorem taintWords_of_not_holdsTaint {o : KernelObject} (h : o.holdsTaint = false) :
-    o.taintWords = {} := by
-  cases o <;> first | rfl | (simp [holdsTaint] at h)
-
-/-- A holder reads back the words written into it. -/
-theorem taintWords_withTaintWords {o : KernelObject} (h : o.holdsTaint = true)
-    (w : SeLe4n.Kernel.TaintWords) : (o.withTaintWords w).taintWords = w := by
-  cases o <;> first | rfl | (simp [holdsTaint] at h)
-
-/-- A word write's back-links are the words written. -/
-theorem tableBackLinks_withTaintWords {o : KernelObject} (h : o.holdsTaint = true)
-    (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).tableBackLinks = w := by
-  cases o <;> first | rfl | (simp [holdsTaint] at h)
-
-/-- Erasure forgets every word write. -/
-@[simp] theorem eraseTaint_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).eraseTaint = o.eraseTaint := by
-  cases o <;> rfl
-
-/-- A second word write overrides the first. -/
-@[simp] theorem withTaintWords_withTaintWords (o : KernelObject) (w w' : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).withTaintWords w' = o.withTaintWords w' := by
-  cases o <;> rfl
-
-/-- WS-ZA ZA5.12: **the object's taint words joined with `w`** — the words of
-the join of what the object's words and `w` decode to (`TaintWords.join`),
-written into a thread or a notification; every other kind holds no words and
-is returned as it is, so a join at a key holding no thread or notification
-lands on nothing. -/
-@[inline] def joinTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) : KernelObject :=
-  o.withTaintWords (SeLe4n.Kernel.TaintWords.join o.taintWords w)
-
-/-- WS-ZA ZA5.12: `joinTaintWords` as the taint step compiles it — out of line,
-the source's words handed over as scalars (`joinTaintScalars_eq`), so the
-caller builds no `TaintWords` and the join's scalar code
-(`TaintWords.joinFlat`) is emitted once.  The object is rebuilt over its own
-cell. -/
-@[noinline] def joinTaintScalars (o : KernelObject) (t0 t1 t2 t3 t4 t5 t6 t7 : UInt64)
-    (c : UInt64) (s : Bool) : KernelObject :=
-  o.joinTaintWords ⟨t0, t1, t2, t3, t4, t5, t6, t7, c, s⟩
-
-theorem joinTaintScalars_eq (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    o.joinTaintScalars w.tag0 w.tag1 w.tag2 w.tag3 w.tag4 w.tag5 w.tag6 w.tag7 w.count
-      w.saturated = o.joinTaintWords w := rfl
-
-/-- A join keeps the kind. -/
-@[simp] theorem holdsTaint_joinTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.joinTaintWords w).holdsTaint = o.holdsTaint := holdsTaint_withTaintWords _ _
-
-/-- Erasure forgets a join. -/
-@[simp] theorem eraseTaint_joinTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.joinTaintWords w).eraseTaint = o.eraseTaint := eraseTaint_withTaintWords _ _
-
-/-- A word write keeps the kind. -/
-@[simp] theorem objectType_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).objectType = o.objectType := by
-  cases o <;> rfl
-
-/-- A word write keeps every capability slot. -/
-@[simp] theorem slotCap_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).slotCap = o.slotCap := by
-  cases o <;> rfl
-
-/-- A word write keeps a thread's slots and their links. -/
-@[simp] theorem tcbSlots_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).tcbSlots = o.tcbSlots := by
-  cases o <;> rfl
-
-/-- A holder is no CNode. -/
-theorem objectType_ne_cnode_of_holdsTaint {o : KernelObject} (h : o.holdsTaint = true) :
-    o.objectType ≠ KernelObjectType.cnode := by
-  cases o <;> simp_all [holdsTaint, objectType]
-
-/-- A word write keeps the binding codes. -/
-@[simp] theorem bindingCodes_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).bindingCodes = o.bindingCodes := by
-  cases o <;> rfl
-
-/-- A kind holding no words is its own erasure. -/
-theorem eraseTaint_of_not_holdsTaint {o : KernelObject} (h : o.holdsTaint = false) :
-    o.eraseTaint = o := by
-  cases o <;> first | rfl | (simp [holdsTaint] at h)
-
-/-- **Erasure inverts off the holders**: an object agreeing off its words with
-one of a kind holding none is that object. -/
-theorem eq_of_eraseTaint_eq {o o' : KernelObject} (h' : o'.holdsTaint = false)
-    (h : o'.eraseTaint = o.eraseTaint) : o = o' := by
-  rw [eraseTaint_of_not_holdsTaint h'] at h
-  have hH : o.holdsTaint = false := by
-    rw [← holdsTaint_withTaintWords o {}]; exact (congrArg holdsTaint h).symm.trans h'
-  rw [eraseTaint_of_not_holdsTaint hH] at h
-  exact h.symm
-
-/-- **Erasure keeps a thread a thread.** -/
-theorem eraseTaint_eq_tcb {o : KernelObject} {t' : TCB}
-    (h : (KernelObject.tcb t').eraseTaint = o.eraseTaint) :
-    ∃ t, o = .tcb t ∧ t'.withTaintWords {} = t.withTaintWords {} := by
-  cases o <;> simp only [eraseTaint, withTaintWords, KernelObject.tcb.injEq, reduceCtorEq] at h
-  exact ⟨_, rfl, h⟩
-
-/-- **Erasure keeps a notification a notification.** -/
-theorem eraseTaint_eq_notification {o : KernelObject} {n' : Notification}
-    (h : (KernelObject.notification n').eraseTaint = o.eraseTaint) :
-    ∃ n, o = .notification n ∧ n'.withTaintWords {} = n.withTaintWords {} := by
-  cases o <;> simp only [eraseTaint, withTaintWords, KernelObject.notification.injEq,
-    reduceCtorEq] at h
-  exact ⟨_, rfl, h⟩
-
 /-- **The mapping facts an object holds**: a VSpace root's ASID, translations,
 mapping epochs, table page and top-level entries, a frame's base, and a page table's
 install record and entries (the leaf entries carry each mapping's descriptor
@@ -708,16 +548,6 @@ noncomputable def mappingView (o : KernelObject) :
   | .pageTable t => (none, none, some (t.installedIn, t.entries), (some t.base, none))
   | .untyped ut => (none, none, none, (none, some (ut.regionBase, ut.regionSizeWord, ut.isDevice)))
   | _ => (none, none, none, (none, none))
-
-/-- Clearing an object's derivation links keeps its table back-links. -/
-@[simp] theorem tableBackLinks_withoutLinks (o : KernelObject) :
-    o.withoutLinks.tableBackLinks = o.tableBackLinks := by
-  cases o <;> rfl
-
-/-- A word write keeps the mapping facts. -/
-@[simp] theorem mappingView_withTaintWords (o : KernelObject) (w : SeLe4n.Kernel.TaintWords) :
-    (o.withTaintWords w).mappingView = o.mappingView := by
-  cases o <;> rfl
 
 /-- Clearing an object's derivation links keeps its mapping facts. -/
 @[simp] theorem mappingView_withoutLinks (o : KernelObject) :

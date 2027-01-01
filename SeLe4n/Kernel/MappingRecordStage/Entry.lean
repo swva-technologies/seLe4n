@@ -344,13 +344,9 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact MappingStage.refl _
   · rw [h]; exact cancelReplyHolder_mappingStage _ _
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
+  · obtain ⟨_, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
-    exact replyRecvEntryRefusalTaint_induct (fun x => MappingStage H st x)
-      (fun _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
-        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)
-        ((congrArg SystemState.pendingPhysicalWrites (applySyscallTaint_frame _ _ _)).trans rfl)))
-      replyRecvTransferStoppedState_mappingStage
+    exact replyRecvTransferStoppedState_mappingStage
   · -- WS-SX SX36.1: a reply-receive whose receive was refused after its reply
     exact fun hInv => hB.induct (MappingStage H) (fun s _ => MappingStage.refl s)
       (fun _ _ _ _ h1 h2 => h1.trans h2)
@@ -361,9 +357,6 @@ theorem cancelReceiveBusyReply_mappingStage (ctx : LabelingContext) (e : CoreId)
       (fun s t _ => receiveReturnSchedContext_mappingStage true s t)
       (fun s t _ => descheduleAtPlacement_mappingStage s t)
       (fun _ _ _ _ _ _ _ _ _ _ hT => replyTransferOnCoreChecked_mappingStage hT)
-      (fun _ _ _ _ h => h.trans (MappingStage.of_objectsAgreeOffTaint applySyscallTaint_invExt
-        (applySyscallTaint_objectsAgreeOffTaint _ _ _) (applySyscallTaint_ghostsKept _ _ _)
-        ((congrArg SystemState.pendingPhysicalWrites (applySyscallTaint_frame _ _ _)).trans rfl)))
       hInv hInv
 
 /-- **A thread record rewrite that keeps its space slots keeps the retype's page
@@ -372,11 +365,10 @@ theorem retypePagePremises_updateTcb {st : SystemState} (h : retypePagePremises 
     (tid : SeLe4n.ThreadId) (f : TCB → TCB)
     (hf : ∀ t, (f t).spaceCells = t.spaceCells ∧ (f t).spaceLinks = t.spaceLinks ∧
       (f t).boundNotificationCode = t.boundNotificationCode := by
-      intro _; exact ⟨rfl, rfl, rfl⟩)
-    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
+      intro _; exact ⟨rfl, rfl, rfl⟩) :
     retypePagePremises (st.updateTcb tid f) :=
   have hI := h.1.2.2.2.2.1
-  retypePagePremises.of_kindPreserving h (SystemState.updateTcb_kindPreservingWrite st tid f hI hf hW)
+  retypePagePremises.of_kindPreserving h (SystemState.updateTcb_kindPreservingWrite st tid f hI hf)
     (SystemState.updateTcb_cdt _ _ _) (SystemState.updateTcb_preserves_objects_invExt st tid f hI)
 
 /-- The error overflow word: its page step: it stores into the caller's IPC
@@ -435,31 +427,14 @@ theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} 
   have hC : MappingStage H st (cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
     (hW.trans (cancelReceiveBusyReply_mappingStage ctx e _)).trans (hPop _)
-  have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
-      MappingStage H s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
-    MappingStage.of_objects_eq_page
-      (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-      (by unfold Platform.FFI.recordSyscallRefusal; split
-          · exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩
-          · split <;> (try split) <;>
-              exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
-      (.of_objects_eq (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-        (by unfold Platform.FFI.recordSyscallRefusal; split
-            · rfl
-            · split <;> (try split) <;> rfl))
-  have hDrop : ∀ (s : SystemState) (op : UInt32) (f : Fault),
-      MappingStage H s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
-    cases f with
-    | capFault a r lf => rw [Platform.FFI.recordDroppedFault_capFault]; exact hRec _ _ _
-    | _ => exact MappingStage.refl _
   dsimp only at h
   split at h
   · split at h
-    · -- WS-SX SX7.2: an `NBSend`'s dropped fault resumes, the refusal
-      -- recorded in the ledger and nothing else written
+    · -- WS-SX SX7.2: an `NBSend`'s dropped fault resumes, nothing
+      -- else written
       split at h
       · cases h
-        exact hC.trans (hDrop _ _ _)
+        exact hC
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         exact (hC.trans (writeFaultRegistersToTcb_mappingStage _ tid _)).trans
@@ -472,9 +447,9 @@ theorem syscallDispatchFromAbi_mappingStage_of_premises {ctx : LabelingContext} 
             (by unfold Architecture.recordErrorOverflow; split <;>
                   exact ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩)
             (recordErrorOverflow_pageStep s t k)
-        exact (hC.trans (hOv _ _ _)).trans (hRec _ _ _)
+        exact hC.trans (hOv _ _ _)
       · cases h
-        exact hC.trans (hRec _ _ _)
+        exact hC
   · rename_i hE
     cases h
     exact (hW.trans (syscallEntryChecked_mappingStage P1
@@ -682,7 +657,7 @@ theorem syscallDispatchEntryState_preserves_liveMappingsRecorded (ctx : Labeling
   (syscallDispatchEntryState_mappingStage ctx e trapped frame bytes n st
     (MappingArmPremises.of_kernelRecordsSound hB hR)).preserves
     (objects_invExt_of_capabilityInvariantBundle _ hB.2.1)
-    hB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+    hB.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- **The timeout fault's delivery keeps the mappings recorded**: the charge
 and placement, the Call, the woken handler's frame and the fault record. -/

@@ -117,7 +117,6 @@ private def sd001_kernelErrorDiscriminants : IO Unit := do
     "discriminant 11 is retired: it must decode to no error"
   pin "sd001_12_translationFault"             .translationFault             12
   pin "sd001_13_flowDenied"                   .flowDenied                   13
-  pin "sd001_14_declassificationDenied"       .declassificationDenied       14
   pin "sd001_15_alreadyWaiting"               .alreadyWaiting               15
   pin "sd001_16_cyclicDependency"             .cyclicDependency             16
   pin "sd001_17_notImplemented"               .notImplemented               17
@@ -158,7 +157,8 @@ private def sd001_kernelErrorDiscriminants : IO Unit := do
   -- decodes to none, as the retired syscall number 8 does.
   expect "sd001_37_retired_unassigned"
     (SeLe4n.Model.KernelError.ofDiscriminant? 37 == none &&
-      SeLe4n.Model.KernelError.retiredDiscriminants == [11, 24, 25, 35, 37, 56, 57] &&
+      SeLe4n.Model.KernelError.retiredDiscriminants ==
+        [11, 14, 24, 25, 35, 37, 54, 55, 56, 57] &&
       (Kernel.Architecture.ofErrorLabel? (Kernel.Architecture.errorLabelBase + 37)).isNone)
     "discriminant 37 is retired: it must decode to no error"
   pin "sd001_38_revocationRequired"           .revocationRequired           38
@@ -177,6 +177,10 @@ private def sd001_kernelErrorDiscriminants : IO Unit := do
   pin "sd001_51_partialResolution"            .partialResolution            51
   pin "sd001_52_missingSchedContext"          .missingSchedContext          52
   pin "sd001_53_threadOnDifferentCore"        .threadOnDifferentCore        53
+  -- 14 and 54 to 57 are retired; 14 was the former `declassificationDenied`.
+  expect "sd001_14_retired_unassigned"
+    (SeLe4n.Model.KernelError.ofDiscriminant? 14 == none)
+    "discriminant 14 is retired: it must decode to no error"
   -- 56 is retired (the former `declassificationDeniedAtReceiver`): no error
   -- has it, and it decodes to none.
   expect "sd001_56_retired_unassigned"
@@ -195,7 +199,7 @@ through `ofDiscriminant?`, carries the **offset** label `disc + 1`, and its
 `errorFrame` puts exactly that label and the payload's length in the `x1`
 MessageInfo position and the payload words, in seL4's order, in `x2`–`x5`.  Driven by numeric enumeration over the full range
 rather than a hand-maintained variant list: the retired SD-002's list had
-54 entries against the type's 55 (`.auditLogCapacityExceeded` never
+54 entries against the type's 55 (one variant never
 joined it), which is the silent-under-listing this shape cannot repeat —
 the boundary is pinned both ways below (`.failedLookup` is at 60,
 so the last discriminant the ABI carries is 60 and no label from 61 up decodes;
@@ -1030,9 +1034,8 @@ private def sd050_bindNotification_requires_ntfn_cap : IO Unit := do
 
 /-- **The caller and the executing core are one fact.**  The kernel's entry takes
 its caller from the thread current on the executing core, and a core with none
-refuses the trap with `.illegalState` before any lookup, so the declassification
-and audit arms, which read their subject off `currentOnCore executingCore`, can
-never act for a different thread than the one capability resolution and the flow
+refuses the trap with `.illegalState` before any lookup, so no arm can
+ever act for a different thread than the one capability resolution and the flow
 checks acted as.  The positive control is the same authorised bind with the
 caller current on the core. -/
 private def dispatcherRefusesCallerNotCurrentOnCore : IO Unit := do
@@ -2619,11 +2622,11 @@ private def sd061_every_kind_is_carved : IO Unit := do
     "an untyped with a derivation child must carve on past a stranded object"
   -- The retired numbers decode to no syscall (34 since WS-SX SX6.5, whose
   -- SetSpace installs the fault endpoint; 11 to 13 since the service registry
-  -- left the kernel).
+  -- left the kernel; 30 to 33 since the in-kernel declassification did).
   expect "sd061_retired_number_decodes_to_none"
     (OperationId.retiredNumbers.all (fun n => OperationId.ofNat? n == none) &&
-      OperationId.retiredNumbers == [8, 11, 12, 13, 34, 37])
-    "syscall numbers 8, 11, 12, 13, 34 and 37 must stay reserved"
+      OperationId.retiredNumbers == [8, 11, 12, 13, 30, 31, 32, 33, 34, 37])
+    "operation codes 8, 11 to 13, 30 to 34 and 37 must stay reserved"
 
 /-- SD-062 (WS-ZA ZA5.4 part 14; WS-SX SX44): **the carve's answer does not
 depend on the untyped capability's rights.**

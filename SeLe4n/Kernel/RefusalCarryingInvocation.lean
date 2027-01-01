@@ -26,13 +26,9 @@ record's message-register array.  `dispatchInvocationBy` is
 runs it behind the shared operand check (`dispatchOperandCheckedR`), agreeing
 with `dispatchSyscallChecked` (`dispatchInvocationCheckedR_agrees`).
 
-Every routed invocation is inert and records no declassification, so its taint
-step leaves the state as the arm left it (`applySyscallTaintAfter_inert`), and
-checks its rights in the classic order.  The scheduling-context configure and
+Every routed invocation checks its rights in the classic order.  The scheduling-context configure and
 the CNode copy carry a fifth argument word and are routed as the entry's
-`overflowOne` arm (`dispatchOverflowOneCheckedR`, at the end of this file); the
-declassification and audit calls are the entry's `audited` arm
-(`RefusalCarryingDeclassification`).
+`overflowOne` arm (`dispatchOverflowOneCheckedR`, at the end of this file).
 -/
 
 namespace SeLe4n.Kernel
@@ -727,30 +723,16 @@ noncomputable def dispatchInvocationBy (ctx : LabelingContext) (sid : OperationI
     | _ => .error (.invalidCapability 0)
   | _ => .error .illegalState
 
-/-- What routing an invocation rests on: it is inert, records no
-declassification, and is not the yield. -/
-theorem routedInvocation_classic (sid : OperationId) (h : routedInvocation sid = true) :
-    contentFlowClass sid = .inert ∧ operationRecordsDeclassification sid = false ∧
-      sid ≠ .yield := by
+/-- A routed invocation is not the yield. -/
+theorem routedInvocation_ne_yield (sid : OperationId) (h : routedInvocation sid = true) :
+    sid ≠ .yield := by
   cases sid <;> simp only [routedInvocation, Bool.false_eq_true] at h <;>
-    exact ⟨rfl, rfl, fun h => OperationId.noConfusion h⟩
+    exact fun h => OperationId.noConfusion h
 
 /-- A routed invocation looks up every extra capability its message names. -/
 theorem operationExtraCapCount_of_routedInvocation {sid : OperationId}
     (h : routedInvocation sid = true) (n : Nat) : operationExtraCapCount sid n = n := by
   cases sid <;> simp_all [routedInvocation, operationExtraCapCount, operationReceivesOnCap]
-
-/-- A routed invocation's taint step leaves the state as its arm left it. -/
-theorem applySyscallTaintAfter_routed (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : routedInvocation decoded.operation = true)
-    (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
-    (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
-      post := by
-  obtain ⟨hC, hR, -⟩ := routedInvocation_classic _ h
-  simp only [applySyscallTaintAfter, syscallTaintPlan, hC, hR, Bool.false_eq_true,
-    ↓reduceIte, applyOrigination, applyTaintStep, List.foldl,
-    List.filter]
 
 /-- `dispatchWithCapChecked` at a routed invocation whose message registers are
 the layout's, read from the file, is `dispatchInvocationBy` reading the file. -/
@@ -3388,8 +3370,7 @@ theorem dispatchInvocationByR_agrees (ctx : LabelingContext) (sid : OperationId)
 
 /-- A routed invocation's arm behind the operand check: the gate's type and
 right (`operationInvokeTyped`), then `dispatchInvocationBy` reading the caller's own
-registers.  Its taint step is the identity (`applySyscallTaintAfter_routed`), so
-there is none. -/
+registers. -/
 @[inline] def invocationOperandArmR (ctx : LabelingContext) (sid : OperationId)
     (capAddr : SeLe4n.CPtr) (xc : Nat) (regs : RegisterFile) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) :
@@ -3430,13 +3411,12 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
       (dispatchInvocationCheckedR ctx decoded.operation decoded.capAddr regs tid executingCore
         (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st)
       (dispatchSyscallChecked ctx decoded tid executingCore st) := by
-  obtain ⟨-, -, hNotYield⟩ := routedInvocation_classic _ hRouted
+  have hNotYield := routedInvocation_ne_yield _ hRouted
   apply dispatchOperandCheckedR_agrees_at ctx decoded tid executingCore _ hNotYield st
     (hNR := fun h => by rw [h] at hRouted; cases hRouted)
   intro tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (fun h => by rw [h] at hRouted; cases hRouted),
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
-    applySyscallTaintAfter_routed st tid decoded hRouted]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (fun h => by rw [h] at hRouted; cases hRouted),
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · left; rfl
@@ -3467,8 +3447,7 @@ theorem dispatchInvocationCheckedR_agrees (ctx : LabelingContext)
 WS-ZA ZA5.2.  A configure carries five argument words, one more than the
 layout's message registers: the fifth (WS-SX SX6.4: seL4's flags word) is overflow
 slot 0 of the caller's IPC buffer, read at the entry (`ipcBufferReadMrK`) and
-handed here as the word `w`.  Its taint step is the identity and its rights are
-checked in the classic order, as a routed invocation's are.  WS-ZA ZA6.4: the
+handed here as the word `w`.  Its rights are checked in the classic order, as a routed invocation's are.  WS-ZA ZA6.4: the
 invoked capability is a core's scheduling control and the context is extra
 capability 0 (WS-SX SX6.4; read before any word, as seL4-MCS's
 `decodeSchedControl_ConfigureFlags` does, through `callerExtraCapAddrK` in the
@@ -3615,17 +3594,6 @@ theorem dispatchConfigureByR_eq (layout : SyscallRegisterLayout) (regs : Registe
   | _ => rfl
 
 
-/-- A configure's taint step leaves the state as its arm left it. -/
-theorem applySyscallTaintAfter_configure (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.operation = .schedContextConfigure)
-    (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
-    (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
-      post := by
-  simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
-    applyTaintStep, List.foldl, List.filter]
-
 /-- The configure's arm behind the operand check: the gate's type and right,
 then `dispatchConfigureByR`. -/
 @[inline] def configureOperandArmR (regs : RegisterFile) (w : UInt64) (tid : SeLe4n.ThreadId)
@@ -3665,9 +3633,8 @@ theorem dispatchConfigureCheckedR_eq (ctx : LabelingContext)
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, 
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
-    applySyscallTaintAfter_configure st tid decoded hSid]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel, 
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · rfl
@@ -3685,8 +3652,6 @@ theorem dispatchConfigureCheckedR_eq (ctx : LabelingContext)
           tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .schedContextConfigure }
           cap st hSid hRegs hLen]
-        rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
-          _ | ⟨⟨⟩, stPost⟩ <;> rfl
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
 
 /-! ## The CNode copy
@@ -3695,8 +3660,7 @@ A CNode copy carries five argument words, seL4's: the two slots' index and
 depth, then the rights word, overflow slot 0 of the caller's IPC buffer, read
 at the entry and handed here as the word `w`.  Its source root is extra
 capability 0, the address the caller's message names (`callerExtraCapAddr?`,
-the count `xc`).  Its taint step is the identity and its rights are checked in
-the classic order. -/
+the count `xc`).  Its rights are checked in the classic order. -/
 
 /-- `dispatchWithCapChecked`'s CNode-copy arm, its arguments read from the
 register file `regs` through `layout` and then the overflow word `w`
@@ -3816,17 +3780,6 @@ theorem dispatchCopyByR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc :
           · simp [hF] at hN
   | _ => simp [RefusalCarrying.ofKernel, dispatchCopyBy, hT]
 
-/-- A CNode copy's taint step leaves the state as its arm left it. -/
-theorem applySyscallTaintAfter_cspaceCopy (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.operation = .cspaceCopy)
-    (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
-    (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
-      post := by
-  simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
-    applyTaintStep, List.foldl, List.filter]
-
 /-- The CNode copy's arm behind the operand check: the gate's type and right,
 then `dispatchCopyByR`. -/
 @[inline] def copyOperandArmR (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
@@ -3865,9 +3818,8 @@ theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
-    applySyscallTaintAfter_cspaceCopy st tid decoded hSid]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · rfl
@@ -3885,8 +3837,6 @@ theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
           regs w tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .cspaceCopy }
           cap st hSid hRegs hLen]
-        rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
-          _ | ⟨⟨⟩, stPost⟩ <;> rfl
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
 
 /-! ## The CNode mint
@@ -3894,8 +3844,7 @@ theorem dispatchCopyCheckedR_eq (ctx : LabelingContext)
 A CNode mint carries six argument words, seL4's: a copy's five (the two slots'
 index and depth, and the rights word, overflow slot 0) and the badge, overflow
 slot 1 of the caller's IPC buffer, read at the entry and handed here as the
-words `w0` and `w1`.  Its source root is extra capability 0, as a copy's.  Its
-taint step is the identity and its rights are checked in the classic order.
+words `w0` and `w1`.  Its source root is extra capability 0, as a copy's.  Its rights are checked in the classic order.
 The rights are the request masked by the source capability's
 (`mintMaskedRights`, seL4's `maskCapRights`), so a mint never refuses a mask. -/
 
@@ -4042,17 +3991,6 @@ theorem dispatchMintByR_eq (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc :
           · simp [hF] at hN
   | _ => simp [RefusalCarrying.ofKernel, dispatchMintBy, hT]
 
-/-- A CNode mint's taint step leaves the state as its arm left it. -/
-theorem applySyscallTaintAfter_cspaceMint (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.operation = .cspaceMint)
-    (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
-    (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
-      post := by
-  simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
-    applyTaintStep, List.foldl, List.filter]
-
 /-- The CNode mint's arm behind the operand check: the gate's type and right,
 then `dispatchMintByR`. -/
 @[inline] def mintOperandArmR (ctx : LabelingContext) (tid : SeLe4n.ThreadId) (xc : Nat)
@@ -4092,9 +4030,8 @@ theorem dispatchMintCheckedR_eq (ctx : LabelingContext)
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := by rw [hSid]; decide)
   intro st tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
-    applySyscallTaintAfter_cspaceMint st tid decoded hSid]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (by rw [hSid]; decide), RefusalCarrying.ofKernel,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · rfl
@@ -4112,8 +4049,6 @@ theorem dispatchMintCheckedR_eq (ctx : LabelingContext)
           regs w0 w1 tid executingCore
           { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr, requiredRight := operationRequiredRight .cspaceMint }
           cap st hSid hRegs hLen]
-        rcases dispatchWithCapChecked ctx decoded tid executingCore _ cap st with
-          _ | ⟨⟨⟩, stPost⟩ <;> rfl
       · simp only [hIdle, hType, Bool.not_true, Bool.false_eq_true, hRight, ↓reduceIte, Bool.false_eq_true]
 
 /-! ## The untyped retype (WS-SX SX6.3, D9)
@@ -4123,8 +4058,8 @@ destination node's index and depth, the window's offset and object count); the
 last two are overflow slots 0 and 1 of the caller's IPC buffer, read at the
 entry and handed here as `w0` and `w1`.  The kernel chooses each object's id
 (WS-SX SX53.1, D87).
-Its destination root is extra capability 0.  Its taint step is the identity and
-its rights are checked in the classic order. -/
+Its destination root is extra capability 0.  Its rights are
+checked in the classic order. -/
 
 /-- `dispatchWithCapChecked`'s untyped-retype arm, its arguments read from the
 register file `regs` through `layout` and then the overflow words `w0` and `w1`
@@ -4285,17 +4220,6 @@ theorem dispatchRetypeByR_agrees (tid : SeLe4n.ThreadId) (executingCore : Concur
                     hQ, hR, hW, hP]
   | _ => left; simp [dispatchRetypeBy, hT]
 
-/-- An untyped retype's taint step leaves the state as its arm left it. -/
-theorem applySyscallTaintAfter_untypedRetype (st : SystemState) (tid : SeLe4n.ThreadId)
-    (decoded : SyscallDecodeResult) (h : decoded.operation = .untypedRetype)
-    (preEpoch : Nat) (preLength : Nat) (preTaint : TaintMap)
-    (post : SystemState) :
-    applySyscallTaintAfter (syscallTaintPlan st tid decoded) preEpoch preLength preTaint post =
-      post := by
-  simp only [applySyscallTaintAfter, syscallTaintPlan, h, contentFlowClass,
-    operationRecordsDeclassification, Bool.false_eq_true, ↓reduceIte, applyOrigination,
-    applyTaintStep, List.foldl, List.filter]
-
 /-- The untyped retype's arm behind the operand check: the gate's type and
 right, then `dispatchRetypeByR`. -/
 @[inline] def retypeOperandArmR (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
@@ -4339,9 +4263,8 @@ theorem dispatchRetypeCheckedR_agrees (ctx : LabelingContext)
   apply dispatchOperandCheckedR_agrees_at ctx decoded tid executingCore _ hNotYield st
     (hNR := by rw [hSid]; decide)
   intro tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (by rw [hSid]; decide),
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef,
-    applySyscallTaintAfter_untypedRetype st tid decoded hSid]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (by rw [hSid]; decide),
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · left; rfl

@@ -17,9 +17,6 @@ domains at once:
   about it;
 * `IpcDethreadingEnvironmentCensus` -- an `opaque` invariant conjunct dropped out
   of `measuredConjuncts`;
-* `check_content_flow_coverage.py`'s probe -- an `opaque` writer of
-  `SystemState.declassificationTaint` passed a check whose claim is "one live
-  writer";
 * `check_live_arm_per_core_routing.py`'s probe -- an `opaque` helper in an arm's
   chain made the reach stop there, so the arm beyond it reached "no" per-core
   slot.

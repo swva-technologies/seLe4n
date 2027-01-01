@@ -94,17 +94,9 @@ private def rd001_decodeOperationCodeValid : IO Unit := do
   -- WS-SM SM7.D: vspaceUnifyInstruction=29 (the code-publication path)
   let r29 := decodeOperationCode 29
   expect "vspaceUnifyInstruction=29" (isOkEq r29 .vspaceUnifyInstruction)
-  -- WS-SM SM8.C: declassify=30 (the live declassification entry point)
-  let r30 := decodeOperationCode 30
-  expect "declassify=30" (isOkEq r30 .declassify)
-  -- WS-SM SM9.A: auditRead=31 / auditDrain=32 (the audit trail's reader and
-  -- drain — the read side of the trail SM8.C mounted write-only)
-  let r31 := decodeOperationCode 31
-  expect "auditRead=31" (isOkEq r31 .auditRead)
-  let r32 := decodeOperationCode 32
-  expect "auditDrain=32" (isOkEq r32 .auditDrain)
-  let r33 := decodeOperationCode 33
-  expect "declassifySignal=33" (isOkEq r33 .declassifySignal)
+  -- The retired declassification and audit codes, 30 to 33, name no operation.
+  for code in [30, 31, 32, 33] do
+    expect s!"retired={code}" (isErrEq (decodeOperationCode code) .invalidSyscallNumber)
 
 /-- RD-002: decodeOperationCode — invalid values. -/
 private def rd002_decodeOperationCodeInvalid : IO Unit := do
@@ -117,8 +109,7 @@ private def rd002_decodeOperationCodeInvalid : IO Unit := do
   -- and untypedRetype at 36, on top of
   -- WS-RR RR8.16's cspaceRevoke at 35, the
   -- PR #887 review round's tcbSetFaultHandler at 34 (retired by WS-SX SX6.5), WS-SM SM9.C's
-  -- declassifySignal at 33, SM9.A's auditRead at 31 and auditDrain at 32,
-  -- SM8.C's declassify at 30, SM7.D's vspaceUnifyInstruction at 29 and
+  -- SM7.D's vspaceUnifyInstruction at 29 and
   -- PR #822 Phase H's mintReplyCap at 28)
   -- WS-SX SX77.2: untypedDescribe at 63 and cnodeSlotOccupied at 64
   let r65 := decodeOperationCode 65
@@ -730,12 +721,12 @@ private def lengthZeroIgnoresIpcBuffer : IO Unit := do
     expect "inlineCount=4" (decoded.inlineCount == 4)
   | .error _ => expect "decode failed" false
 
-/-- A signal or a declassified signal reads no word past the inline registers
+/-- A signal reads no word past the inline registers
 (`operationReadsOverflow`), as seL4's `seL4_Signal` reads no message: one whose
 message-info word names ten words decodes with no IPC buffer mapped, merges no
 overflow word, and the router names a long signal a signal. -/
 private def signalLongReadsNoIpcBuffer : IO Unit := do
-  for sid in [OperationId.notificationSignal, OperationId.declassifySignal] do
+  for sid in [OperationId.notificationSignal] do
     let st := buildIpcDecodeState sid.toNat 10 #[⟨0⟩, ⟨0⟩, ⟨0⟩, ⟨0⟩] (mapIpcBuffer := false)
     let tid : SeLe4n.ThreadId := ⟨800⟩
     let regs : SeLe4n.RegisterFile :=
@@ -749,8 +740,6 @@ private def signalLongReadsNoIpcBuffer : IO Unit := do
     | .error _ => expect s!"{sid}: a long message decodes with no IPC buffer" false
     match registerRoutedSyscall sid.toNat SeLe4n.arm64DefaultLayout regs 32, sid with
     | .signal _, .notificationSignal => expect "a long signal routes as a signal" true
-    | .audited s' _, .declassifySignal =>
-      expect "a long declassified signal routes as audited" (s' == .declassifySignal)
     | _, _ => expect s!"{sid}: a long message takes its short route" false
 
 /-- A receive, a wait, a yield and an invocation of at most four arguments (a

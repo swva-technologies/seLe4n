@@ -288,17 +288,12 @@ theorem cancelReceiveBusyReply (ctx : LabelingContext) (e : Concurrency.CoreId)
   rcases cancelReceiveBusyReply_cases_holder ctx e st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact refl _ _ st
   · rw [h]; exact of_ledger_eq (by ledger_close) (by ledger_close)
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
+  · obtain ⟨_, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
-    exact replyRecvEntryRefusalTaint_induct (fun x => WritesStage P (maxExtraCaps + maxOverflowSlots) st x)
-      (fun _ _ _ h => (h.trans applySyscallTaint).mono (by omega))
-      (replyRecvTransferStoppedState hBadge hStage)
+    exact (replyRecvTransferStoppedState hBadge hStage)
   · obtain ⟨tid, -, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, -, -, -, -, -, h⟩ := hB
     rw [h]
-    exact replyRecvAfterReplyRefusalTaint_induct
-      (fun x => WritesStage P (maxExtraCaps + maxOverflowSlots) st x)
-      (fun _ _ x hx => (hx.trans applySyscallTaint).mono (by omega))
-      (replyRecvAnsweringThenRStopped hBadge hStage)
+    exact (replyRecvAnsweringThenRStopped hBadge hStage)
 
 /-- **The checked syscall entry appends at most `armWriteBound` writes**: the
 register and decode reads write nothing, then the checked dispatch. -/
@@ -343,31 +338,22 @@ theorem syscallDispatchFromAbi {ctx : LabelingContext} {e : Concurrency.CoreId}
   have hC : WritesStage anyWrite (maxExtraCaps + maxOverflowSlots) st (Kernel.cancelReceiveBusyReply ctx e
       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport :=
     ((hWr.trans (cancelReceiveBusyReply ctx e badgeAny stageAny)).trans (hPop _)).mono (by omega)
-  have hRec : ∀ (s : SystemState) (op : UInt32) (k : KernelError),
-      WritesStage anyWrite 0 s (Platform.FFI.recordSyscallRefusal ctx e op tid k x0 s) := fun s op k =>
-    of_ledger_eq (by unfold Platform.FFI.recordSyscallRefusal; split <;> (try split) <;> (try split) <;> ledger_close)
-      (by unfold Platform.FFI.recordSyscallRefusal; split <;> (try split) <;> (try split) <;> ledger_close)
-  have hDrop : ∀ (s : SystemState) (op : UInt32) (f : Fault),
-      WritesStage anyWrite 0 s (Platform.FFI.recordDroppedFault ctx e op tid x0 f s) := fun s op f => by
-    cases f with
-    | capFault a r lf => rw [Platform.FFI.recordDroppedFault_capFault]; exact hRec _ _ _
-    | _ => exact refl _ _ _
   dsimp only at h
   split at h
   · split at h
     · split at h
       · cases h
-        exact (hC.trans (hDrop _ _ _)).mono (by decide)
+        exact hC.mono (by decide)
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         exact ((hC.trans (of_ledger_eq (k := 0) (by ledger_close) (by ledger_close))).trans
           (faultDeliverOnCoreChecked badgeAny stageAny)).mono (by decide)
     · split at h
       · cases h
-        exact ((hC.trans (recordErrorOverflow (k := 1) _ _ _ (Nat.le_refl 1)
-          (fun _ _ => trivial))).trans (hRec _ _ _)).mono (by decide)
+        exact (hC.trans (recordErrorOverflow (k := 1) _ _ _ (Nat.le_refl 1)
+          (fun _ _ => trivial))).mono (by decide)
       · cases h
-        exact (hC.trans (hRec _ _ _)).mono (by decide)
+        exact hC.mono (by decide)
   · rename_i hE
     cases h
     have hW' : (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5

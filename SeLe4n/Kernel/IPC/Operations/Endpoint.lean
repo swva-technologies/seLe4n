@@ -1304,7 +1304,7 @@ theorem ntfnLinksRewritten.kindPreserving {st s : SystemState} (h : ntfnLinksRew
   unfold kindPreservingWriteAt
   rcases h.2.2 k with e | ⟨t, t', ht, ht', np, nn, lp, ln, rfl⟩
   · exact Or.inl e
-  · exact Or.inr ⟨.tcb t, .tcb _, ht, ht', rfl, by simp [KernelObject.objectType], rfl, rfl, rfl, rfl, rfl⟩
+  · exact Or.inr ⟨.tcb t, .tcb _, ht, ht', rfl, by simp [KernelObject.objectType], rfl, rfl, rfl, rfl⟩
 
 /-- WS-WQ: a rewrite of the object table that touches queue links only
 (`WaitRing.LinkRewrite`) is a notification-link rewrite of the state around it. -/
@@ -1440,11 +1440,6 @@ theorem detachNtfnHead_eq_objects (st : SystemState) (head : SeLe4n.ThreadId) :
 @[simp] theorem detachNtfnHead_scheduler (st : SystemState) (head : SeLe4n.ThreadId) :
     (detachNtfnHead st head).scheduler = st.scheduler := rfl
 
-/-- WS-ZA ZA4.4: and the declassification audit trail. -/
-@[simp] theorem detachNtfnHead_declassificationAuditLog (st : SystemState)
-    (head : SeLe4n.ThreadId) :
-    (detachNtfnHead st head).declassificationAuditLog = st.declassificationAuditLog := rfl
-
 @[simp] theorem detachNtfnHead_machine (st : SystemState) (head : SeLe4n.ThreadId) :
     (detachNtfnHead st head).machine = st.machine := rfl
 
@@ -1533,15 +1528,13 @@ theorem modifyTcb_kindPreservingWrite {st st' : SystemState} {tid : SeLe4n.Threa
     {f : TCB → TCB} (hObjInv : st.objects.invExt) (h : modifyTcb st tid f = .ok st')
     (hf : ∀ t, (f t).spaceCells = t.spaceCells ∧ (f t).spaceLinks = t.spaceLinks ∧
       (f t).boundNotificationCode = t.boundNotificationCode := by
-      intro _; exact ⟨rfl, rfl, rfl⟩)
-    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
+      intro _; exact ⟨rfl, rfl, rfl⟩) :
     kindPreservingWrite st st' := by
   obtain ⟨tcb, hLk, hS⟩ := modifyTcb_ok_decompose h
   exact storeObject_kindPreservingWrite hObjInv hS
     (lookupTcb_some_objects st tid tcb hLk) rfl (by simp [KernelObject.objectType])
     (by simp only [KernelObject.tcbSlots, (hf tcb).1, (hf tcb).2.1]) rfl
     (by simp only [KernelObject.bindingCodes, (hf tcb).2.2])
-    (by simp only [KernelObject.tableBackLinks, hW tcb])
 
 /-- **Audit IPC-5**: ...and it writes neither CDT table. -/
 theorem modifyTcb_cdt_eq {st st' : SystemState} {tid : SeLe4n.ThreadId}
@@ -5160,7 +5153,7 @@ theorem storeDonationHeadPop_kindPreservingWrite
   · obtain ⟨r, hr⟩ := hRep
     obtain ⟨r', hr', _⟩ := storeDonationHeadPop_reply_rewrite hObjInv h k r hr
     exact Or.inr ⟨.reply r, .reply r', hr, hr', rfl, by simp [KernelObject.objectType, KernelObject.untyped?, KernelObject.bindingCodes,
-      KernelObject.tableBackLinks, KernelObject.mappingView]⟩
+      KernelObject.mappingView]⟩
   · exact Or.inl (storeDonationHeadPop_non_reply_eq hObjInv h k (fun r hr => hRep ⟨r, hr⟩))
 
 /-- A non-Reply found after the pop was there before it. -/
@@ -7546,7 +7539,7 @@ theorem cutReplyFrameOutOrSelf_kindPreservingWrite (st : SystemState)
   rcases cutReplyFrameOutOrSelf_objects_rewrite st rid hObjInv k with h | ⟨r, r', hr, hr', _⟩
   · exact Or.inl h
   · exact Or.inr ⟨.reply r, .reply r', hr, hr', rfl, by simp [KernelObject.objectType, KernelObject.untyped?, KernelObject.bindingCodes,
-      KernelObject.tableBackLinks, KernelObject.mappingView]⟩
+      KernelObject.mappingView]⟩
 
 /-- **WS-RR RR8.16** (`v0.35.199`): and so is the removal — the splice above, then
 the consume, which writes a Reply for a Reply and a TCB for a TCB.
@@ -11080,24 +11073,6 @@ theorem returnDonatedSchedContext_scheduler_eq
     storeDonationHeadPop_scheduler_eq hClear,
     SeLe4n.Model.storeObject_scheduler_eq st s1 _ _ h1]
 
-/-- **The donation return keeps the table back-links**: its store chain is a
-`kindPreservingWrite`, which keeps every object's back-links. -/
-theorem returnDonatedSchedContext_tableReferenceFrame
-    {st st' : SystemState} {serverTid : SeLe4n.ThreadId}
-    {scId : SeLe4n.SchedContextId} {originalOwner : SeLe4n.ThreadId}
-    {newOwner? : Option SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
-    (h : returnDonatedSchedContext st serverTid scId originalOwner newOwner? = .ok st') :
-    SystemState.TableReferenceFrame st st' :=
-  .of_kindPreservingWrite (returnDonatedSchedContext_kindPreservingWrite hObjInv h)
-
-/-- **The held pop keeps the table back-links**: a kind-preserving write. -/
-theorem keepDonatedSchedContext_tableReferenceFrame
-    {st st' : SystemState} {holder : SeLe4n.ThreadId} {scId : SeLe4n.SchedContextId}
-    {newOwner? : Option SeLe4n.ThreadId} (hObjInv : st.objects.invExt)
-    (h : keepDonatedSchedContext st holder scId newOwner? = .ok st') :
-    SystemState.TableReferenceFrame st st' :=
-  .of_kindPreservingWrite (keepDonatedSchedContext_kindPreservingWrite hObjInv h)
-
 /-- WS-ZA ZA6.3: the donation hand-back holds the release queues — its context
 store keeps the release fields, and its other stores are a reply's and two
 threads'. -/
@@ -11206,7 +11181,7 @@ noncomputable def notificationSignal (notificationId : SeLe4n.ObjId) (badge : Se
             let ntfn' : Notification := {
               state := .active
               hasPendingBadge := true, pendingWord := mergedBadge
-              boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode
+              boundTCBCode := ntfn.boundTCBCode, schedContextCode := ntfn.schedContextCode
             }
             storeObject notificationId (.notification ntfn') st
     | some _ => .error (.invalidCapability 0)
@@ -11237,7 +11212,7 @@ noncomputable def notificationWaitPark
         | some badge =>
             let ntfn' : Notification :=
               { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-                boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }
+                boundTCBCode := ntfn.boundTCBCode, schedContextCode := ntfn.schedContextCode }
             match storeObject notificationId (.notification ntfn') st with
             | .error e => .error e
             | .ok ((), st') =>
@@ -11909,7 +11884,7 @@ theorem notificationWaitPark_badge_path_notification
         simp only [hBadge] at hStep
         let newNtfn : Notification :=
           { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero,
-            boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }
+            boundTCBCode := ntfn.boundTCBCode, schedContextCode := ntfn.schedContextCode }
         revert hStep
         cases hStore : storeObject notifId (.notification newNtfn) st with
         | error e => simp
@@ -12305,7 +12280,7 @@ theorem notificationWaitPark_badge_objects {st st' : SystemState} {nid : SeLe4n.
               exact hW1
             let n' : Notification :=
               { state := .idle, hasPendingBadge := false, pendingWord := SeLe4n.Badge.zero
-                boundTCBCode := ntfn.boundTCBCode, taintTag0 := ntfn.taintTag0, taintTag1 := ntfn.taintTag1, taintTag2 := ntfn.taintTag2, taintTag3 := ntfn.taintTag3, taintTag4 := ntfn.taintTag4, taintTag5 := ntfn.taintTag5, taintTag6 := ntfn.taintTag6, taintTag7 := ntfn.taintTag7, taintCount := ntfn.taintCount, taintSaturated := ntfn.taintSaturated, schedContextCode := ntfn.schedContextCode }
+                boundTCBCode := ntfn.boundTCBCode, schedContextCode := ntfn.schedContextCode }
             exact ⟨ntfn, n', tcb, st1, rfl, hBadge, rfl, hW0, hN1,
               fun x hx => storeObject_objects_ne st st1 nid x _ hx hObjInv hStore, hW2, hO2⟩
 

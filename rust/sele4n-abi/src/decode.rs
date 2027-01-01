@@ -164,12 +164,6 @@ impl SyscallResponse {
         Badge::from(self.x0)
     }
 
-    /// The primary return value word from `x0` (`0` for `Unit`-returning
-    /// syscalls).
-    pub const fn value(&self) -> u64 {
-        self.x0
-    }
-
     /// The returned `MessageInfo` (its `length` is the delivered inline
     /// message-register count, `extraCaps` the transferred capability
     /// count; its `label` is the delivered message's own — `0` on every
@@ -198,7 +192,7 @@ mod tests {
         let regs = [badge, 0, 1, 2, 3, 4, 0];
         let resp = decode_response(regs).unwrap();
         assert_eq!(resp.badge(), Badge::from(badge));
-        assert_eq!(resp.value(), badge);
+        assert_eq!(resp.badge().raw(), badge);
         assert_eq!(resp.msg_regs, [1, 2, 3, 4]);
         assert_eq!(resp.msg_info().label(), 0);
     }
@@ -208,7 +202,7 @@ mod tests {
         // x1 = MessageInfo { length 4, extraCaps 0, label 0 } = 4.
         let regs = [7, 4, 10, 20, 30, 40, 0];
         let resp = decode_response(regs).unwrap();
-        assert_eq!(resp.value(), 7);
+        assert_eq!(resp.badge().raw(), 7);
         assert_eq!(resp.msg_info().length(), 4);
         assert_eq!(resp.msg_regs, [10, 20, 30, 40]);
     }
@@ -254,7 +248,7 @@ mod tests {
                 tag,
                 "tag {tag} must reach the handler"
             );
-            assert_eq!(resp.value(), 7);
+            assert_eq!(resp.badge().raw(), 7);
             assert_eq!(resp.msg_regs, [10, 20, 30, 40]);
         }
     }
@@ -367,23 +361,14 @@ mod tests {
     }
 
     #[test]
-    fn decode_retired_declassification_denied_at_receiver_error() {
-        // Discriminant 56 (the former `DeclassificationDeniedAtReceiver`) is
-        // retired — the declassifying signal's onward hop is the identity flow
-        // and is never refused — so a label carrying it decodes to the
-        // forward-compatibility sentinel.
-        let regs = [0, error_x1(56), 0, 0, 0, 0, 0];
-        assert_eq!(decode_response(regs), Err(KernelError::UnknownKernelError));
-    }
-
-    #[test]
-    fn decode_audit_field_too_large_error() {
-        // WS-SM SM9.A.2: discriminant 55 survives the label round trip.  The
-        // reader **refuses** a value too wide to export rather than truncating
-        // it, so this discriminant is the difference between a monitor knowing
-        // it did not get the value and silently reading a wrong one.
-        let regs = [0, error_x1(55), 0, 0, 0, 0, 0];
-        assert_eq!(decode_response(regs), Err(KernelError::AuditFieldTooLarge));
+    fn decode_retired_declassification_errors() {
+        // Discriminants 14 and 54 to 56, the in-kernel declassification's, are
+        // retired, so a label carrying one decodes to the forward-compatibility
+        // sentinel.
+        for code in [14, 54, 55, 56] {
+            let regs = [0, error_x1(code), 0, 0, 0, 0, 0];
+            assert_eq!(decode_response(regs), Err(KernelError::UnknownKernelError));
+        }
     }
 
     #[test]
@@ -421,13 +406,13 @@ mod tests {
     }
 
     #[test]
-    fn badge_and_value_read_x0() {
+    fn badge_reads_x0() {
         // WS-RA: badge() reads x0 (pre-WS-RA it read x1, which the kernel
         // never wrote back — the SM9.C.0 defect's userspace half).
         let regs = [0xBEEF, 0, 0, 0, 0, 0, 0];
         let resp = decode_response(regs).unwrap();
         assert_eq!(resp.badge(), Badge::from(0xBEEFu64));
-        assert_eq!(resp.value(), 0xBEEF);
+        assert_eq!(resp.badge().raw(), 0xBEEF);
     }
 
     /// The decode follows the syscall issued.  One frame — `x1` carrying

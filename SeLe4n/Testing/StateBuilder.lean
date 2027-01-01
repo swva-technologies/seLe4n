@@ -719,8 +719,8 @@ def invokeCapThroughEntry (ctx : SeLe4n.Kernel.LabelingContext) (decoded : Sysca
 `tid` made current on `core` with its registers set to issue `decoded`
 (`withCurrentOnCore`, `withDecodedRegisters`), then the arm the entry runs once
 its operand capability and extra capabilities have looked up
-(`replyOperandArmThenTaintR` for a reply, `sendOperandArmThenTaintR` and
-`callOperandArmThenTaintR` for a send or call, `transferringOperandArmThenTaintR`
+(`replyOperandArmR` for a reply, `sendOperandArmR` and
+`callOperandArmR` for a send or call, `transferringOperandArmR`
 for one carrying extra capabilities, `invocationOperandArmR` for an object
 invocation), handed `cap`.  These are the arms of a message its registers hold
 (at most four words); a longer message goes through the entry

@@ -40,7 +40,7 @@ that change a kernel entry, an object or a type, and how each keeps it:
 ## 1. Motivation
 
 seLe4n's information flow model documents accepted covert channels beyond
-software-only mitigation (the registry has since grown to CC-1..CC-8; the
+software-only mitigation (the registry now lists CC-1..CC-7 and CC-9; the
 four below are the ones this plan targets):
 
 | ID | Channel | Current Status | Target Status |

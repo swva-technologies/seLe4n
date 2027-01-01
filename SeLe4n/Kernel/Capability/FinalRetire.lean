@@ -164,7 +164,6 @@ own capability, after the finalisation has detached or unmapped what it held
     | .object x => if retirableKind st x && st.capIsFinal cnode slot then x.word else 0
     | .replyCap r =>
       if retirableAs st r.toObjId .reply && st.capIsFinal cnode slot then r.toObjId.word else 0
-    | .auditTrail _ => 0
     | .schedControl _ => 0
     | .irqControl _ => 0
     | .asidControl _ => 0
@@ -222,7 +221,6 @@ theorem slotRetireTarget_names {st : SystemState} {cnode : SeLe4n.ObjId} {slot :
         simp only [Bool.and_eq_true] at hc
         exact ⟨c, rfl, by unfold Capability.namedObject; rw [hTg], hc.2⟩
       · exact absurd rfl hT
-    | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
     | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
     | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
     | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
@@ -312,7 +310,6 @@ theorem slotRetireTarget_kind {st : SystemState} {cnode : SeLe4n.ObjId} {slot : 
         rw [ite_eq_left hc]; simp only [retirableIrqNode, Bool.and_eq_true] at hc
         exact ⟨c, rfl, hc.2, .inr (.inr (.inr (.inr (by exact hc.1.1))))⟩
       · exact absurd rfl hT
-    | auditTrail _ => rw [hTg] at hT; exact absurd rfl hT
     | schedControl _ => rw [hTg] at hT; exact absurd rfl hT
     | irqControl _ => rw [hTg] at hT; exact absurd rfl hT
     | asidControl _ => rw [hTg] at hT; exact absurd rfl hT
@@ -2259,37 +2256,6 @@ theorem retireMemoryObject_fields (ec : Concurrency.CoreId) (x : SeLe4n.ObjId)
     · rw [c2, s2, m2]
       exact ⟨rfl, rfl, rfl⟩
 
-/-- **The retire writes neither the declassification trail nor the refusal
-ledger.** -/
-theorem retireFinalObject_auditRecords (ec : Concurrency.CoreId) (target named : UInt32)
-    (st : SystemState) :
-    (retireFinalObject ec target named st).declassificationAudit = st.declassificationAudit ∧
-    (retireFinalObject ec target named st).declassificationRefusals =
-      st.declassificationRefusals := by
-  have hCarved : ∀ (s : SystemState) (x : SeLe4n.ObjId),
-      (retireCarvedObject s x).declassificationAudit = s.declassificationAudit ∧
-      (retireCarvedObject s x).declassificationRefusals = s.declassificationRefusals := by
-    intro s x; unfold retireCarvedObject; repeat' split
-    all_goals exact ⟨rfl, rfl⟩
-  have hErased : ∀ (s : SystemState) (x : SeLe4n.ObjId),
-      (eraseRetiredObject s x).declassificationAudit = s.declassificationAudit ∧
-      (eraseRetiredObject s x).declassificationRefusals = s.declassificationRefusals := by
-    intro s x; rw [eraseRetiredObject_eq]; split <;> exact ⟨rfl, rfl⟩
-  rcases retireFinalObject_cases ec target named st with ⟨-, e⟩ | ⟨-, -, -, e⟩
-  · rw [e]; exact ⟨rfl, rfl⟩
-  · rw [e]
-    have hE := hErased (st.retireCarve ⟨target⟩) ⟨target⟩
-    generalize eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩ = s at hE
-    unfold retireMemoryObject
-    split
-    · obtain ⟨_, _, _, h⟩ := asidReleaseRound_eq_with ec (releasedAsid s ⟨target⟩ _)
-        (retireCarvedObject s ⟨target⟩)
-      rw [h]; exact ⟨(hCarved _ _).1.trans hE.1, (hCarved _ _).2.trans hE.2⟩
-    · split
-      · obtain ⟨_, _, _, _, _, h⟩ := deleteAsidPoolAt_eq_with ec ⟨target⟩ _ s
-        rw [h]; exact hE
-      · exact ⟨(hCarved _ _).1.trans hE.1, (hCarved _ _).2.trans hE.2⟩
-
 /-- **The retire writes no derivation edge, no scheduler and no machine
 state**: of the tree, its carve records alone. -/
 theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt32) (st : SystemState) :
@@ -2306,59 +2272,6 @@ theorem retireFinalObject_fields (ec : Concurrency.CoreId) (target named : UInt3
     obtain ⟨c1, s1, m1⟩ := retireMemoryObject_fields ec ⟨target⟩
       (eraseRetiredObject (st.retireCarve ⟨target⟩) ⟨target⟩)
     exact ⟨c1.trans c0, s1.trans s0, m1.trans m0⟩
-
-/-- **An admitted retire leaves no thread or notification at its target**: one
-there is an erasable kind (`erasableKindAt` reads the store), so the passive
-erase takes it out, and nothing after writes a thread or a notification. -/
-theorem retireFinalObject_target_taint_empty (ec : Concurrency.CoreId)
-    (x : SeLe4n.ObjId) (st : SystemState) (hInv : st.objects.invExt) :
-    objTaint (retireMemoryObject ec x (eraseRetiredObject st x)).objects[x]? =
-      DeclassificationTaint.empty := by
-  obtain ⟨i0, -⟩ := eraseRetiredObject_frame st x hInv
-  have hW := (retireMemoryObject_frame ec x _ i0).2.2.2.2 x
-  have h0 : objTaint (eraseRetiredObject st x).objects[x]? = DeclassificationTaint.empty := by
-    rw [eraseRetiredObject_eq]
-    split
-    · next hK =>
-      have : (st.objects.erase x)[x]? = none := by
-        exact ObjectStore.getElem?_erase_self st.objects x hInv
-      simp only [this]; rfl
-    · next hK =>
-      have hNot : ¬ erasableKernelObject st.objects[x]? :=
-        fun h => hK ((erasableKindAt_iff st x).mpr h)
-      revert hNot
-      cases st.objects[x]? with
-      | none => intro _; rfl
-      | some o => cases o <;> intro hNot <;> first | rfl | exact absurd trivial hNot
-  rcases hW with e | ⟨-, -, hn⟩ | ⟨_, _, _, h1, -, -, h4, -, -⟩
-  · rw [e]; exact h0
-  · rw [hn]; rfl
-  · rw [h1] at h4; cases h4
-
-/-- **The retire forgets its target's declassification provenance and keeps
-every other object's**, or writes no object: a thread or a notification at the
-target is an erasable kind, so the passive erase takes its taint words out
-(`retireFinalObject_target_taint_empty`), and the retire rewrites no other
-thread's or notification's words.  So the id it frees carries no taint, and an
-object a later carve puts there inherits none. -/
-theorem retireFinalObject_taint_cleared (ec : Concurrency.CoreId) (target named : UInt32)
-    (st : SystemState) (hInv : st.objects.invExt) :
-    (retireFinalObject ec target named st).objects = st.objects ∨
-      (retireFinalObject ec target named st).declassificationTaint =
-        st.declassificationTaint.clearAt (⟨target⟩ : SeLe4n.ObjId) := by
-  rcases retireFinalObject_cases ec target named st with ⟨-, hEq⟩ | ⟨-, -, -, hSt⟩
-  · exact .inl (by rw [hEq]; rfl)
-  refine .inr (funext fun k => ?_)
-  by_cases hk : k = (⟨target⟩ : SeLe4n.ObjId)
-  · subst hk
-    rw [TaintMap.clearAt_self, SystemState.taintStored, hSt,
-      retireFinalObject_target_taint_empty ec _ (st.retireCarve ⟨target⟩) hInv]
-  · rw [TaintMap.clearAt_ne _ hk, SystemState.taintStored, SystemState.taintStored]
-    rcases (retireFinalObject_frame ec target named st hInv).2.2.2.2 k with
-      e | ⟨hxo, -, -⟩ | ⟨_, _, _, -, -, -, h4, h5, -⟩
-    · rw [e]
-    · exact absurd hxo hk
-    · rw [h4, h5]; rfl
 
 /-- **The retire writes no derivation edge**: of the tree, its carve records
 alone. -/

@@ -61,9 +61,6 @@ inductive ReturnShape where
   /-- `x0` = full-width badge, `x1`-`x5` untouched (`.notificationWait`;
   seL4's `receiveSignal` writes `badgeRegister` alone). -/
   | badge
-  /-- `x0` = a queried scalar (SM9.A's audit reads).  Distinct from `.badge` because the Rust conformance layer types
-  them differently (`Badge` vs `u64`), not because the frames differ. -/
-  | word
   /-- `x0` = badge, `x1` = `MessageInfo`, `x2`-`x5` = message registers
   (`.receive`, `.call`, `.replyRecv`). -/
   | message
@@ -152,18 +149,6 @@ def operationReturnShape : OperationId → ReturnShape
   -- WS-SX SX77.2: the untyped's description and the slot query return their
   -- answers in the message registers, staged as `GetAddress` stages its word.
   | .untypedDescribe | .cnodeSlotOccupied => .message
-  | .declassify            => .unit
-  -- WS-SM SM9.A.10: the audit reads are the `.word` syscalls.
-  -- `.word` rather than `.badge` for the reason the shape exists: the Rust
-  -- conformance layer types a badge and a queried scalar differently, and an
-  -- audit word is a scalar the kernel computed, not a badge a sender chose.
-  | .auditRead             => .word
-  | .auditDrain            => .word
-  -- WS-SM SM9.C.8: a declassifying signal returns nothing, exactly like the
-  -- ordinary `.notificationSignal` it wraps — the badge it moves is delivered
-  -- to the *receiver*, not returned to the signaller, so there is no value at
-  -- this boundary to shape.
-  | .declassifySignal      => .unit
   -- WS-ZA ZA6.32: an acknowledge returns nothing — seL4's `seL4_IRQHandler_Ack`
   -- returns only an error code.
   | .irqHandlerAck         => .unit
@@ -180,14 +165,14 @@ theorem operationReturnShape_total (sid : OperationId) :
   ⟨_, rfl⟩
 
 /-- The value-returning surface, pinned by enumeration over the ABI's own
-`OperationId.all` (plan §1.3): twelve syscalls return a value — the four WS-RA
-classified, WS-SM SM9.A's two audit reads, WS-ZA ZA6.9's Consumed invocation,
+`OperationId.all` (plan §1.3): ten syscalls return a value — the four WS-RA
+classified, WS-ZA ZA6.9's Consumed invocation,
 WS-ZA ZA6.29's yieldTo invocation, WS-SX SX77.1's GetAddress, WS-SX SX74.1's
 ReadRegisters and WS-SX SX77.2's two object reads. -/
 theorem operationReturnShape_value_returning :
     OperationId.all.filter (fun sid => operationReturnShape sid != .unit) =
       [.receive, .call, .notificationWait, .replyRecv,
-       .auditRead, .auditDrain, .schedContextConsumed, .schedContextYieldTo,
+       .schedContextConsumed, .schedContextYieldTo,
        .pageGetAddress, .tcbReadRegisters, .untypedDescribe, .cnodeSlotOccupied] := by
   decide
 
@@ -636,13 +621,6 @@ theorem writeDeliveredFrameToTcb_machine_eq (st : SystemState) (tid : SeLe4n.Thr
     (writeDeliveredFrameToTcb st tid frame).machine = st.machine :=
   SystemState.updateTcb_machine st tid _
 
-theorem writeDeliveredFrameToTcb_declassificationAuditLog_eq (st : SystemState)
-    (tid : SeLe4n.ThreadId) (frame : SyscallReturnFrame) :
-    (writeDeliveredFrameToTcb st tid frame).declassificationAuditLog =
-      st.declassificationAuditLog := by
-  unfold writeDeliveredFrameToTcb
-  rw [SystemState.updateTcb_eq_objects_update]
-
 theorem writeDeliveredFrameToTcb_kindPreservingWrite (st : SystemState)
     (tid : SeLe4n.ThreadId) (frame : SyscallReturnFrame) (hObjInv : st.objects.invExt) :
     SeLe4n.Model.kindPreservingWrite st (writeDeliveredFrameToTcb st tid frame) :=
@@ -824,22 +802,6 @@ theorem writeReturnFrameToTcb_machine_eq
   unfold writeReturnFrameToTcb
   exact SystemState.updateTcb_machine st tid _
 
-/-- WS-SM SM9.C.8 frame lemma: the declassification audit trail is untouched.
-
-Needed because a *dispatch arm* that stages a return frame after a
-declassifying transition must be shown not to grow the trail — the transition's
-own trail statement covers the transition only, and an arm that appended in its
-post-processing would falsify the arm-level property while leaving the
-transition's theorem true.  The staging writes one TCB, so the trail rides the
-`with` reconstruction definitionally. -/
-theorem writeReturnFrameToTcb_declassificationAuditLog_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId)
-    (frame : SyscallReturnFrame) :
-    (writeReturnFrameToTcb st tid frame).declassificationAuditLog =
-      st.declassificationAuditLog := by
-  unfold writeReturnFrameToTcb
-  rw [SystemState.updateTcb_eq_objects_update]
-
 /-- WS-RA RA.B.1: staging a frame for a target that is not a TCB is the
 identity — the totality witness, mirroring
 `writeFfiRegistersToTcb_id_when_not_tcb`. -/
@@ -1004,24 +966,6 @@ theorem stageDeliveredMessage_machine_eq
         | some msg => exact writeDeliveredFrameToTcb_machine_eq st tid _
       · simp [hReady]
 
-/-- WS-SM SM9.C.8 frame lemma: delivery staging never touches the
-declassification audit trail (the lift of
-`writeReturnFrameToTcb_declassificationAuditLog_eq`). -/
-theorem stageDeliveredMessage_declassificationAuditLog_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) (capInfo : Nat) :
-    (stageDeliveredMessage st tid capInfo).declassificationAuditLog =
-      st.declassificationAuditLog := by
-  unfold stageDeliveredMessage
-  cases st.getTcb? tid with
-  | none => rfl
-  | some tcb =>
-      by_cases hReady : tcb.ipcState = .ready
-      · simp only [hReady, ite_eq_left]
-        cases tcb.pendingMessage with
-        | none => rfl
-        | some msg => exact writeDeliveredFrameToTcb_declassificationAuditLog_eq st tid _
-      · simp [hReady]
-
 /-- A blocked caller stages nothing — `stageDeliveredMessage` is the
 identity whenever the caller's post-state is not `.ready`. -/
 theorem stageDeliveredMessage_id_when_blocked
@@ -1055,73 +999,6 @@ theorem writeReturnFrameToTcb_ofWord_eq_words (st : SystemState) (tid : SeLe4n.T
     (w : UInt64) :
     writeReturnFrameToTcb st tid (returnFrameOfWord w) =
       st.updateTcb tid (SeLe4n.Model.TCB.withReturnWords · w 0 0 0 0 0) := rfl
-
-/-- **A queried word's reply, written only on `Call`**: on a thread that
-trapped with `Call` the word in `x0` and the success label in `x1`, the message
-registers as the thread holds them (a reply of no message words writes none,
-as `copyMRs` writes none); on any other syscall the thread is unchanged. -/
-@[inline] def _root_.SeLe4n.Model.TCB.withCallReturnWord (t : TCB) (w : UInt64) : TCB :=
-  if t.trappedCall then
-    t.withReturnWords w 0 t.registerContext.x2 t.registerContext.x3 t.registerContext.x4
-      t.registerContext.x5
-  else t
-
-/-- **A value-returning invocation's reply** (the audit reads): the queried word staged into the caller's registers when it trapped
-with `Call` (`TCB.withCallReturnWord`), and nothing written otherwise.  One
-`updateTcb`, so every frame fact of that primitive is this write's. -/
-noncomputable def writeCallReturnWord (st : SystemState) (tid : SeLe4n.ThreadId) (w : UInt64) :
-    SystemState :=
-  st.updateTcb tid (SeLe4n.Model.TCB.withCallReturnWord · w)
-
-theorem writeCallReturnWord_machine (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) : (writeCallReturnWord st tid w).machine = st.machine :=
-  SystemState.updateTcb_machine st tid _
-
-/-- **The reply as a return-frame write**: on a thread that trapped with `Call`
-the frame of the word, the success label and the thread's own message
-registers; on any other the thread's own six words, so every frame fact of
-`writeReturnFrameToTcb` is this write's. -/
-theorem writeCallReturnWord_eq_frame (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) (t : TCB) (h : st.getTcb? tid = some t) :
-    writeCallReturnWord st tid w =
-      writeReturnFrameToTcb st tid
-        (if t.trappedCall then
-          { x0 := w, x1 := 0, x2 := t.registerContext.x2, x3 := t.registerContext.x3,
-            x4 := t.registerContext.x4, x5 := t.registerContext.x5 }
-        else
-          { x0 := t.registerContext.x0, x1 := t.registerContext.x1,
-            x2 := t.registerContext.x2, x3 := t.registerContext.x3,
-            x4 := t.registerContext.x4, x5 := t.registerContext.x5 }) := by
-  unfold writeCallReturnWord writeReturnFrameToTcb
-  rw [SystemState.updateTcb_eq_of_some h, SystemState.updateTcb_eq_of_some h]
-  unfold SeLe4n.Model.TCB.withCallReturnWord
-  split <;> rfl
-
-/-- A target that is not a TCB is left alone. -/
-theorem writeCallReturnWord_id_when_not_tcb (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) (h : st.getTcb? tid = none) : writeCallReturnWord st tid w = st :=
-  SystemState.updateTcb_eq_self_of_none h _
-
-/-- **Every property a return-frame write keeps, the reply write keeps**: it is
-one such write or the identity (`writeCallReturnWord_eq_frame`). -/
-theorem writeCallReturnWord_of_frame (P : SystemState → Prop) {st : SystemState}
-    {tid : SeLe4n.ThreadId} {w : UInt64} (hSelf : P st)
-    (hW : ∀ f, P (writeReturnFrameToTcb st tid f)) : P (writeCallReturnWord st tid w) := by
-  cases h : st.getTcb? tid with
-  | none => rw [writeCallReturnWord_id_when_not_tcb st tid w h]; exact hSelf
-  | some t => rw [writeCallReturnWord_eq_frame st tid w t h]; exact hW _
-
-/-- On a `Call`, the reply's read-back is the word, the success label and the
-message registers the caller held. -/
-theorem readReturnFrame_writeCallReturnWord (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) (tcb : TCB) (hTcb : st.getTcb? tid = some tcb)
-    (hObjInv : st.objects.invExt) (hCall : tcb.trappedCall = true) :
-    readReturnFrame (writeCallReturnWord st tid w) tid =
-      { readReturnFrame st tid with x0 := w, x1 := 0 } := by
-  unfold writeCallReturnWord readReturnFrame
-  rw [SystemState.updateTcb_getTcb?_self st tid _ hObjInv, hTcb]
-  simp only [Option.map_some, SeLe4n.Model.TCB.withCallReturnWord, hCall, ↓reduceIte]
-  rfl
 
 -- ============================================================================
 -- §4d  Staging for a woken counterparty (RA.B.5b)
@@ -1233,16 +1110,6 @@ theorem stageWokenDelivery_machine_eq (st : SystemState)
   cases woken? with
   | none => rfl
   | some tid => exact stageDeliveredMessage_machine_eq st tid capInfo
-
-/-- WS-SM SM9.C.8 frame lemma: the delivery stager never touches the
-declassification audit trail. -/
-theorem stageWokenDelivery_declassificationAuditLog_eq (st : SystemState)
-    (woken? : Option SeLe4n.ThreadId) (capInfo : Nat) :
-    (stageWokenDelivery st woken? capInfo).declassificationAuditLog =
-      st.declassificationAuditLog := by
-  cases woken? with
-  | none => rfl
-  | some tid => exact stageDeliveredMessage_declassificationAuditLog_eq st tid capInfo
 
 /-- **WS-RA RA.B.5b — the plan-named theorem (§3.5, §8).**  A payload wake
 leaves the woken waiter's frame staged: whenever a wake delivered `msg`
@@ -1555,11 +1422,6 @@ theorem recordErrorOverflow_scheduler (st : SystemState) (tid : SeLe4n.ThreadId)
 
 theorem recordErrorOverflow_machine (st : SystemState) (tid : SeLe4n.ThreadId) (e : KernelError) :
     (recordErrorOverflow st tid e).machine = st.machine := by
-  unfold recordErrorOverflow; split <;> rfl
-
-theorem recordErrorOverflow_declassificationRefusals (st : SystemState) (tid : SeLe4n.ThreadId)
-    (e : KernelError) :
-    (recordErrorOverflow st tid e).declassificationRefusals = st.declassificationRefusals := by
   unfold recordErrorOverflow; split <;> rfl
 
 /-- No thread's return frame moves with the fifth word's write. -/
@@ -2030,13 +1892,6 @@ owns that mirror). -/
     (st : SystemState) (tid : SeLe4n.ThreadId) (frame : FaultRestartFrame) :
     (writeRestartFrameToTcb st tid frame).machine = st.machine := by
   unfold writeRestartFrameToTcb; exact SystemState.updateTcb_machine st tid _
-
-/-- WS-RR RR4.16 (frame): nor the declassification audit trail. -/
-@[simp] theorem writeRestartFrameToTcb_declassificationAuditLog_eq
-    (st : SystemState) (tid : SeLe4n.ThreadId) (frame : FaultRestartFrame) :
-    (writeRestartFrameToTcb st tid frame).declassificationAuditLog
-      = st.declassificationAuditLog := by
-  unfold writeRestartFrameToTcb; rw [SystemState.updateTcb_eq_objects_update]
 
 /-- WS-RR RR4.16 (frame): every object but the restarted thread's is
 untouched — the restart is a single-TCB write. -/

@@ -1411,26 +1411,6 @@ theorem lockSet_notificationSignal_size_le (a : ThreadId) (b c : ObjId)
   exact Nat.le_trans (lockSetExtendRing_size_le _ _)
     (Nat.le_trans (Nat.add_le_add_right (size_le_3 _ _ _ _) 4) (by simp))
 
-/-- WS-SM SM9.C.8: the data-carrying declassification's footprint is within the
-static bound — the ordinary signal's three-optional shape plus the state-level
-write, so `3 + 4 = 7`, inside `maxLockSetSize` at every value it has held.
-
-Slack remains, which is the honest reading: this is the largest
-notification-side footprint the kernel declares, and it is *not* at the bound
-the way the widest IPC footprints are (`lockSet_replyRecv` reached the ceiling
-at WS-OD OD3.5; since WS-OD `v0.35.4` the footprint that defines the ceiling is
-the state-resolved suspend footprint, `lockSet_tcbSuspendOnCore_size_le_fourteen`
-in `ResolvedFootprintBounds.lean`). -/
-theorem lockSet_declassifySignal_size_le (a : ThreadId) (b c : ObjId)
-    (d : Option ThreadId) (e : Option ObjId) (f : Option ThreadId) :
-    (lockSet_declassifySignal a b c d e f).size ≤ maxLockSetSize := by
-  -- SM9.D.17: five optionals now — the fifth is the signaller's TCB write
-  -- upgrade.  It merges onto a key the base already carries, so the *bound*
-  -- this establishes is one member looser than the set can actually reach;
-  -- `size_le_5` is what the shape admits, and it still clears the maximum.
-  unfold lockSet_declassifySignal lockSet_notificationSignal maxLockSetSize
-  exact Nat.le_trans (size_le_5 _ _ _ _ _ _) (by size_bound)
-
 /-- WS-WQ: the wait's footprint is its three base locks and the ring
 neighbours its insert writes, `3 + 4 = 7`. -/
 theorem lockSet_notificationWait_size_le (a : ThreadId) (b c : ObjId) (r : RingNeighbours) :
@@ -1512,33 +1492,6 @@ theorem lockSet_untypedDescribe_size_le (a : ThreadId) (b c : ObjId) :
 theorem lockSet_cnodeSlotOccupied_size_le (a : ThreadId) (b c : ObjId) :
     (lockSet_cnodeSlotOccupied a b c).size ≤ maxLockSetSize := by
   unfold lockSet_cnodeSlotOccupied maxLockSetSize
-  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
-
-/-- **WS-SM SM8.C.9**: `.declassify` is within the deadlock bound.
-
-Quantified over the target member too.  Stating it at partial application would
-leave the optional defaulted to `none` and the *resolved* shape — the one the
-dispatch builds — silently unbounded: the same defect the `notificationSignal`
-conjunct carried before SM9.C. -/
-theorem lockSet_declassify_size_le (a : ThreadId) (b : ObjId) (t : Option LockKey) :
-    (lockSet_declassify a b t).size ≤ maxLockSetSize := by
-  unfold lockSet_declassify maxLockSetSize
-  exact Nat.le_trans (size_le_1 _ _) (by size_bound)
-
-/-- WS-SM SM9.A.12 (PR #870 round 6): the audit reader's two-lock footprint is
-within the bound.  Registered late — the SM9.A landing declared the sets but
-left them out of the §6b family and the §6c aggregate, which the plan's
-SM9.A.12 row already claimed. -/
-theorem lockSet_auditRead_size_le (a : ThreadId) (b : ObjId) :
-    (lockSet_auditRead a b).size ≤ maxLockSetSize := by
-  unfold lockSet_auditRead maxLockSetSize
-  exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
-
-/-- WS-SM SM9.A.12 (PR #870 round 6): the drain's two-lock footprint is within
-the bound. -/
-theorem lockSet_auditDrain_size_le (a : ThreadId) (b : ObjId) :
-    (lockSet_auditDrain a b).size ≤ maxLockSetSize := by
-  unfold lockSet_auditDrain maxLockSetSize
   exact Nat.le_trans (lockSetOfList_size_le _) (by size_bound)
 
 theorem lockSet_schedContextConfigure_size_le (a : ThreadId) (b : ObjId)
@@ -1728,23 +1681,12 @@ theorem lockSet_tcbSetAffinity_size_le (a : ThreadId) (b : ObjId) (c : ThreadId)
   unfold lockSet_tcbSetAffinity maxLockSetSize
   exact Nat.le_trans (size_le_2 _ _ _) (by size_bound)
 
-/-- WS-SM SM3.D.6b (aggregate): **every** one of the 31 per-transition
+/-- WS-SM SM3.D.6b (aggregate): **every** one of the per-transition
 `lockSet_<τ>` declarations enumerated here has size `≤ maxLockSetSize`, for
 all arguments.  This discharges, once and for all, the size premise of
 `KernelExecution.boundedWait_under_2pl` / the `KernelOperation` invariant for the real
-kernel transition surface — the bound is never vacuous.  (The audit pair
-joined at PR #870 round 6; the count named here was also corrected then —
-it had read "26" across two syscall additions.  WS-SM SM9.C.8's
-`declassifySignal` is the thirtieth, and the same cut generalised the
-`notificationSignal` conjunct over its SM6.B bound-delivery optionals, which
-had been fixed at their `none` defaults and so left the five-member
-bound-delivery footprint unbounded.  PR #887's review round added the
-thirty-first, `tcbSetFaultHandler`, which WS-SX SX6.5 removed with the
-syscall.  **WS-RR RR7.18** added the four the
-enumeration had missed — `mintReplyCap`, `tcbBindNotification`,
-`tcbUnbindNotification`, `tcbSetAffinity` — bringing it to thirty-five, and
-`lockSet_derivedFootprintsBounded` below is why the number is now checked
-rather than counted by hand.) -/
+kernel transition surface — the bound is never vacuous.
+`lockSet_derivedFootprintsBounded` below checks that none is missing. -/
 theorem maxLockSetSize_bounds_ipcLockSets :
     -- WS-OD OD3.11: at the queue-structure-neighbour arity, not at its default.
     (∀ a b c d e f, (lockSet_endpointSend a b c d e f).size ≤ maxLockSetSize) ∧
@@ -1780,10 +1722,6 @@ theorem maxLockSetSize_bounds_ipcLockSets :
     (∀ a b c, (lockSet_pageGetAddress a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_untypedDescribe a b c).size ≤ maxLockSetSize) ∧
     (∀ a b c, (lockSet_cnodeSlotOccupied a b c).size ≤ maxLockSetSize) ∧
-    (∀ a b t, (lockSet_declassify a b t).size ≤ maxLockSetSize) ∧
-    (∀ a b c d e f, (lockSet_declassifySignal a b c d e f).size ≤ maxLockSetSize) ∧
-    (∀ a b, (lockSet_auditRead a b).size ≤ maxLockSetSize) ∧
-    (∀ a b, (lockSet_auditDrain a b).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextConfigure a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextBind a b c d q).size ≤ maxLockSetSize) ∧
     (∀ a b c d q, (lockSet_schedContextUnbind a b c d q).size ≤ maxLockSetSize) ∧
@@ -1819,9 +1757,7 @@ theorem maxLockSetSize_bounds_ipcLockSets :
    lockSet_vspaceMap_size_le, lockSet_vspaceUnmap_size_le,
    lockSet_vspaceFlush_size_le, lockSet_pageFlush_size_le,
    lockSet_pageGetAddress_size_le, lockSet_untypedDescribe_size_le,
-   lockSet_cnodeSlotOccupied_size_le, lockSet_declassify_size_le,
-   lockSet_declassifySignal_size_le,
-   lockSet_auditRead_size_le, lockSet_auditDrain_size_le,
+   lockSet_cnodeSlotOccupied_size_le,
    lockSet_schedContextConfigure_size_le,
    lockSet_schedContextBind_size_le, lockSet_schedContextUnbind_size_le,
    lockSet_schedContextUnbindObject_size_le,

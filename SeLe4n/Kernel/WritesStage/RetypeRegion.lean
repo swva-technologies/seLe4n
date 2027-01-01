@@ -57,16 +57,7 @@ theorem dispatchSyscallChecked_retype_region {ctx : LabelingContext}
   split at h
   · rename_i tcb _
     try dsimp only at h
-    split at h
-    · cases h
-    · rename_i stPost hArm
-      simp only [Except.ok.injEq, Prod.mk.injEq] at h
-      obtain ⟨-, rfl⟩ := h
-      have hT := WritesStage.checkedArmTaint (P := fun _ => False) (ctx := ctx) (decoded := decoded)
-        (tid := tid) (c := c) (st := st) (stPost := stPost)
-        (gate := { callerId := tid, cspaceRootCap := tcb.cspaceRootCap,
-                   capAddr := decoded.capAddr,
-                   requiredRight := operationRequiredRight .untypedRetype })
+    · have hArm := h
       unfold dispatchSyscallArmChecked at hArm
       simp only [hId, reduceCtorEq, ↓reduceIte] at hArm
       unfold operationInvokeTyped at hArm
@@ -104,7 +95,7 @@ theorem dispatchSyscallChecked_retype_region {ctx : LabelingContext}
           dsimp only at hArm
           rcases WritesStage.untypedRetypeInvoke_region hArm hK with ⟨hS, -⟩ | hP
           · rw [hS] at hNS; cases hNS
-          · exact ⟨_, hP.trans (hT.weaken fun _ hF => hF.elim)⟩
+          · exact ⟨_, hP⟩
         | _ => rw [hTg] at hArm; cases hArm
       · cases hArm
   all_goals cases h

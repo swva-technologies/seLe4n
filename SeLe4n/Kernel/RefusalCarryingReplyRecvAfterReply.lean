@@ -119,11 +119,8 @@ noncomputable def replyRecvRefusedOnEntry? (ctx : LabelingContext) (decoded : Sy
 /-- **A routed reply-receive in seL4's order**: where the reply answers and the
 entry refuses the receive capability (`replyRecvRefusedOnEntry?`), the caller's
 currency check, the reply step and the receive capability read after it
-(`replyRecvAnsweringThenR`); `k` otherwise.  A completed route takes the taint
-step of a receive capability read after the reply (`replyRecvAfterReplyTaint`);
-a refused one reports each leg's edge where that leg delivered
-(`replyRecvAfterReplyRefusalTaint`).  A specification: the compiled route runs it out of
-line. -/
+(`replyRecvAnsweringThenR`); `k` otherwise.  A specification: the compiled route
+runs it out of line. -/
 noncomputable def replyRecvRoutedR (ctx : LabelingContext) (decoded : SyscallDecodeResult)
     (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (k : RefusalCarrying Unit) :
     RefusalCarrying Unit := fun st =>
@@ -132,14 +129,8 @@ noncomputable def replyRecvRoutedR (ctx : LabelingContext) (decoded : SyscallDec
   | some (gate, rid, prevCaller, replyBadge, replyGrant) =>
     if !(st.scheduler.currentOnCore executingCore).isEqSome tid then .error (.illegalState, st)
     else
-    match replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid
-        executingCore rid prevCaller replyBadge replyGrant st with
-    | .error (e, s) =>
-      .error (e, replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid prevCaller
-        replyBadge replyGrant st s)
-    | .ok ((), stPost) =>
-      .ok ((), replyRecvAfterReplyTaint ctx decoded tid executingCore gate rid prevCaller replyBadge
-        replyGrant st stPost)
+    replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid
+      executingCore rid prevCaller replyBadge replyGrant st
 
 /-- **The state a routed reply-receive's refusal reports**: the after-reply
 route's (`replyRecvAfterReplyAnsweringReport`) where it runs, `kReport`'s
@@ -149,11 +140,9 @@ noncomputable def replyRecvRoutedReport (ctx : LabelingContext) (decoded : Sysca
     (kReport : SystemState → SystemState) (st : SystemState) : SystemState :=
   match replyRecvRefusedOnEntry? ctx decoded tid st with
   | none => kReport st
-  | some (gate, rid, prevCaller, replyBadge, replyGrant) =>
+  | some (gate, _, _, _, _) =>
     if st.scheduler.currentOnCore executingCore ≠ some tid then st
-    else replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid prevCaller
-      replyBadge replyGrant st
-      (replyRecvAfterReplyAnsweringReport ctx gate decoded tid executingCore st)
+    else replyRecvAfterReplyAnsweringReport ctx gate decoded tid executingCore st
 
 /-- No after-reply route: the entry's order holds for every caller TCB. -/
 theorem replyRecvRefusedOnEntry?_none {ctx : LabelingContext} {decoded : SyscallDecodeResult}
@@ -260,19 +249,6 @@ theorem replyRecvRoutedR_eq {ctx : LabelingContext} {decoded : SyscallDecodeResu
       rw [hE]
       dsimp only
       rw [replyRecvAnsweringThenR_eq_reporting hA]
-      have hT : ∀ stPost, checkedArmTaint ctx decoded tid executingCore
-          { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-            requiredRight := operationRequiredRight decoded.operation } st stPost =
-          replyRecvAfterReplyTaint ctx decoded tid executingCore
-            { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
-              requiredRight := operationRequiredRight decoded.operation }
-            rid prevCaller replyBadge replyGrant st stPost := by
-        intro stPost
-        unfold checkedArmTaint
-        rw [ite_eq_left hRR, hA]
-        dsimp only
-        rw [hE]
-      simp only [hT]
       unfold RefusalCarrying.ofKernelReporting
       generalize replyRecvAnsweringThen ctx _ decoded tid executingCore rid prevCaller replyBadge
         replyGrant st = X

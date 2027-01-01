@@ -948,274 +948,6 @@ Conflating the two would be exactly the SM6.B badge-leak class one abstraction
 up: "the delivery targets this TCB" read as "the delivery to this TCB is
 allowed". -/
 
-/-- WS-SM SM9.C.5: **the authorized effect footprint of a declassifying signal.**
-
-Three components, because a data-carrying declassification touches three kinds
-of thing and an auditor needs all three:
-
-* `notification` — the object the badge is written into. Always present: it is
-  the capability's own target.
-* `receiver` — the thread the badge is delivered onward to, resolved from the
-  *pre-state* by `declassifiedSignalReceiver?` (the bound TCB, else the head
-  waiter). `none` when the signal only accumulates a badge with nobody to
-  deliver it to.
-* `cores` — the scheduler slots and register banks the delivery may write,
-  which is the live signal's own `sendSignalWriteSet`: SM6.B's
-  `notificationSignalBoundWriteSet` and, since WS-SX SX8.2, the home core of
-  the thread the notification's context is donated to. Sharing that
-  definition rather than restating it is deliberate: the dispatch *is* the
-  ordinary bound signal plus a trail append
-  (`notificationSignalDeclassifiedOnCore_frame`) plus seL4's donation, so a
-  footprint naming different cores than the signal's write set would be
-  describing a transition the kernel does not run.
-
-The audit trail is **not** a component. It is written on every authorized
-downgrade, and only an observer cleared for every label sees it
-(`auditTrailObservable`), so it is not part of what the footprint bounds for any
-other observer, and the property that covers it is
-recording (`declassifiedSignal_never_unaudited`), not confinement. -/
-structure DeclassificationEffectFootprint where
-  /-- The notification object the badge is written into. -/
-  notification : SeLe4n.ObjId
-  /-- The thread the badge is delivered onward to, if any. -/
-  receiver : Option SeLe4n.ThreadId
-  /-- The cores whose scheduler slots and register banks the delivery may
-  write. -/
-  cores : List CoreId
-
-/-- WS-SM SM9.C.5: the footprint of a declassifying signal, computed from the
-pre-state alone.
-
-**Takes no `DeclassificationPolicy` and no `LabelingContext`**: the footprint
-cannot carry an authorization, because it reads nothing an authorization is
-decided from. -/
-noncomputable def declassifiedSignalEffectFootprint (st : SystemState) (notificationId : SeLe4n.ObjId) :
-    DeclassificationEffectFootprint :=
-  { notification := notificationId
-    receiver := declassifiedSignalReceiver? st notificationId
-    cores := sendSignalWriteSet st notificationId }
-
-/-- WS-SM SM9.C.5: the footprint's receiver is the transition's own pre-state
-resolution — the same function the delivery and the label theorem below read.
-
-Load-bearing rather than a restatement: the two must name the same thread, or a
-footprint could bound the writes to one TCB while the label fact held of
-another. That is the confused-deputy shape one level up from the v0.32.97
-capability-target finding, and this is where it is excluded. -/
-@[simp] theorem declassifiedSignalEffectFootprint_receiver (st : SystemState)
-    (notificationId : SeLe4n.ObjId) :
-    (declassifiedSignalEffectFootprint st notificationId).receiver =
-      declassifiedSignalReceiver? st notificationId := rfl
-
-/-- WS-SM SM9.C.5: the footprint's cores are the live signal's write set, so
-the information-flow bound and the delivery's own scheduling effects cannot name
-different cores. -/
-@[simp] theorem declassifiedSignalEffectFootprint_cores (st : SystemState)
-    (notificationId : SeLe4n.ObjId) :
-    (declassifiedSignalEffectFootprint st notificationId).cores =
-      sendSignalWriteSet st notificationId := rfl
-
-/-- WS-SM SM9.C.6 (**the footprint's receiver is admissible by label, not by
-being named**): on a state whose notification labels agree (the agreement every
-kernel entry carries, WS-SX SX21), a receiver inside the
-authorized effect footprint carries the notification's own domain, so the
-delivery to it is the identity flow and owes no authorization.
-
-The footprint says *where* the writes land and carries no authorization: what
-makes the receiver admissible is that the checked wait and bind admit a thread
-to a notification only at its label (`notificationFlowGate`) and the boot
-refuses a configuration that does otherwise (`notificationLabelsCoherent`).  A
-reader who took the footprint itself as the permission would have nothing to
-point at on a state where those gates had been bypassed — which is why the
-coherence is this theorem's hypothesis rather than its conclusion. -/
-theorem footprint_receiver_at_notification_label (ctx : LabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (st : SystemState) (receiver : SeLe4n.ThreadId)
-    (hAgree : notificationLabelsAgree ctx st)
-    (hIn : (declassifiedSignalEffectFootprint st notificationId).receiver = some receiver) :
-    (liftLabelingContext ctx).objectDomainOf notificationId =
-        (liftLabelingContext ctx).threadDomainOf receiver ∧
-      declassifiedSignalHopAuthorization (liftLabelingContext ctx) declPolicy
-        ((liftLabelingContext ctx).objectDomainOf notificationId)
-        ((liftLabelingContext ctx).threadDomainOf receiver) = .ok .ordinary :=
-  declassifiedSignalReceiver_flow_ordinary_of_coherent ctx declPolicy st notificationId receiver
-    hAgree (by simpa using hIn)
-
-/-- WS-SM SM9.C.6: and the converse half — **authorization does not widen the
-footprint.**
-
-Whatever the policy decides, a successful declassifying signal writes no
-scheduler slot and no register bank outside `footprint.cores`. The two halves
-together are the independence the sub-phase claims: policy decides *whether*,
-the footprint decides *where*, and neither leaks into the other.
-
-Rides `notificationSignalDeclassifiedOnCore_frame` — the post-state is SM6.B's
-with `declassificationAuditLog` replaced, and that field is neither a scheduler
-slot nor a register bank — so SM6.B's own confinement carries verbatim. -/
-theorem notificationSignalDeclassifiedOnCore_confinedToCores
-    (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
-    (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
-    (st st' : SystemState) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge
-      executingCore st = (st', .ok sgi)) :
-    observableSlotsConfinedToCores st st'
-      (declassifiedSignalEffectFootprint st notificationId).cores := by
-  rw [declassifiedSignalEffectFootprint_cores]
-  refine observableSlotsConfinedToCores_of_framed_suffix ?_ ?_
-    (observableSlotsConfinedToCores_mono (fun x hx => List.mem_append.mpr (Or.inl hx))
-      (notificationSignalBoundOnCore_confinedToCores notificationId badge executingCore st hObjInv))
-  · rw [notificationSignalDeclassifiedOnCore_frame ctx declPolicy notificationId badge
-      executingCore st st' sgi hStep]
-  · rw [notificationSignalDeclassifiedOnCore_frame ctx declPolicy notificationId badge
-      executingCore st st' sgi hStep]
-
-/-- WS-SM SM9.C.6 (**`declassificationRelativeNonInterference`**): the phase's
-headline, and the first theorem in the tree that bounds a flow instead of
-forbidding one.
-
-Three conjuncts, and each is doing separate work:
-
-1. **Confinement.** On every core outside the footprint, the observer's
-   per-core view is literally unchanged. This is ordinary non-interference,
-   restricted to the complement of the authorized footprint — the "relative" in
-   the name.
-2. **Recording.** Every difference the observer *may* see beyond an ordinary
-   flow was authorized by `declassificationDecision` and appended to the trail,
-   with the originating core and the policy basis on each entry. A downgrade
-   that happened without a record is excluded, which is what makes the bound
-   auditable rather than merely stated.
-3. **No widening of the object effect.** The object store is exactly the
-   ordinary bound signal's, so the visible difference in the shared half is the
-   *delivery* and nothing more — the syscall does not take the opportunity to
-   write anything else while it holds the authority to write something.
-
-The `hShared` premise is the same division of labour every theorem in this
-module uses: labels govern the shared half, core identity governs the per-core
-half. It is *not* vacuous here — the delivery genuinely changes the shared half
-for an observer cleared to see the receiver, which is the point of the phase —
-and conjunct 3 is what bounds that change. -/
-theorem declassificationRelativeNonInterference (ctx : LabelingContext)
-    (observer : IfObserver) (gctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (executingCore : CoreId) (st st' : SystemState)
-    (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationSignalDeclassifiedOnCore gctx declPolicy notificationId badge
-      executingCore st = (st', .ok sgi))
-    (hShared : sharedViewUnchanged ctx observer st st') :
-    (∀ c, c ∉ (declassifiedSignalEffectFootprint st notificationId).cores →
-      projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c) ∧
-    (∃ appended : DeclassificationAuditLog,
-      st'.declassificationAuditLog = st.declassificationAuditLog ++ appended ∧
-      ∀ e ∈ appended,
-        declassificationDecision gctx declPolicy e.srcDomain e.dstDomain = .ok () ∧
-        e.originatingCore = executingCore ∧ e.authorizationBasis = .policyRule) ∧
-    st'.objects = (notificationSignalBoundOnCore notificationId badge executingCore st).1.objects := by
-  refine ⟨fun c hne => crossCoreNonInterference_ofCores ctx observer hne
-      (notificationSignalDeclassifiedOnCore_confinedToCores gctx declPolicy notificationId badge
-        executingCore st st' sgi hObjInv hStep) hShared,
-    declassifiedSignal_no_invented_edge gctx declPolicy notificationId badge executingCore
-      st st' sgi hStep,
-    ?_⟩
-  rw [notificationSignalDeclassifiedOnCore_frame gctx declPolicy notificationId badge
-    executingCore st st' sgi hStep]
-
-/-- WS-SM SM9.C.6 (**the live `.declassifySignal` arm's post-state**): the
-confinement of the state the checked dispatch actually commits.
-
-The PR #870 round-4 rule applied to this arm: an inventory entry citing only the
-transition would stay green if the arm drifted onto something an observer reads.
-The arm commits `notificationSignalDeclassifiedCrossCoreDispatch`'s state and
-nothing else (`dispatchWithCapChecked_declassifySignal_delegates`): the
-declassifying signal, then (WS-SX SX8.2) seL4's donation of the notification's
-context to the thread it woke, which writes that thread's home core alone
-(`maybeDonateSchedContext_confinedToCores`) — a core the footprint names, read on
-the entry state because neither the wake nor the trail append moves a link the
-donation's guard reads (`notificationSignalBoundOnCore_signalDonationCores_eq`). -/
-theorem declassifiedSignalDispatch_confinedToCores
-    (gctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
-    (notificationId : SeLe4n.ObjId) (badge : SeLe4n.Badge) (executingCore : CoreId)
-    (st stT : SystemState) (sgi : Option (CoreId × Concurrency.SgiKind))
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationSignalDeclassifiedCrossCoreDispatch gctx declPolicy notificationId badge
-      executingCore st = (stT, .ok sgi)) :
-    observableSlotsConfinedToCores st stT
-      (declassifiedSignalEffectFootprint st notificationId).cores := by
-  unfold notificationSignalDeclassifiedCrossCoreDispatch at hStep
-  generalize hD : notificationSignalDeclassifiedOnCore gctx declPolicy notificationId badge
-    executingCore st = d at hStep
-  obtain ⟨stD, r⟩ := d
-  cases r with
-  | error e => cases hStep
-  | ok sgi' =>
-    simp only [Prod.mk.injEq] at hStep
-    obtain ⟨rfl, -⟩ := hStep
-    have h1 := notificationSignalDeclassifiedOnCore_confinedToCores gctx declPolicy notificationId
-      badge executingCore st stD sgi' hObjInv hD
-    have hF := notificationSignalDeclassifiedOnCore_frame gctx declPolicy notificationId badge
-      executingCore st stD sgi' hD
-    unfold donateToSignalled
-    cases hW : signalWokenThread? st notificationId with
-    | none => exact h1
-    | some t =>
-      have hInvW := notificationSignalBoundOnCore_preserves_objects_invExt notificationId badge
-        executingCore st hObjInv
-      have hInvD : stD.objects.invExt := by rw [hF]; exact hInvW
-      have hC : signalDonationCores stD notificationId t = signalDonationCores st notificationId t := by
-        have hA : signalDonationCores stD notificationId t =
-            signalDonationCores (notificationSignalBoundOnCore notificationId badge executingCore st).1
-              notificationId t := by
-          have hO : stD.objects =
-              (notificationSignalBoundOnCore notificationId badge executingCore st).1.objects :=
-            (congrArg SystemState.objects hF).trans rfl
-          unfold signalDonationCores
-          rw [signalDonationGuard_congr (n := notificationId) (tid := t) (st' := stD)
-            (st := (notificationSignalBoundOnCore notificationId badge executingCore st).1)
-            (by unfold SystemState.getNotification?; rw [hO])
-            (fun s => by unfold SystemState.getSchedContext?; rw [hO])
-            (by unfold SystemState.getTcb?; rw [hO])]
-          unfold determineTargetCore SystemState.getTcb?
-          rw [hO]
-        exact hA.trans (notificationSignalBoundOnCore_signalDonationCores_eq notificationId badge
-          executingCore st hObjInv t)
-      have h2 : observableSlotsConfinedToCores stD
-          (maybeDonateSchedContext stD notificationId t)
-          (signalDonationCores stD notificationId t) :=
-        (maybeDonateSchedContext_confinedToCores stD notificationId t hInvD)
-      rw [hC] at h2
-      refine observableSlotsConfinedToCores_mono ?_ (observableSlotsConfinedToCores.append h1 h2)
-      intro x hx
-      rcases List.mem_append.mp hx with hx | hx
-      · exact hx
-      · rw [declassifiedSignalEffectFootprint_cores, sendSignalWriteSet]
-        refine List.mem_append.mpr (Or.inr ?_)
-        simpa [signalWakeDonationCores, hW] using hx
-
-/-- WS-SM SM9.C.6 (**the inventory's citation**): the live `.declassifySignal`
-arm's committed post-state is invisible on every core outside the authorized
-effect footprint.
-
-This is the theorem `crossCoreNiTheorem` maps `.declassifySignalDispatch` to.
-It names the *whole arm*, not the transition, for the round-4 reason; and it is
-the one entry in the inventory whose write set is genuinely a *permission*
-boundary rather than only a safety one, which is why the footprint it quantifies
-over is `declassifiedSignalEffectFootprint` rather than a bare `List CoreId`. -/
-theorem declassifiedSignalDispatch_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (executingCore : CoreId)
-    (st stT : SystemState) (sgi : Option (CoreId × Concurrency.SgiKind)) (c : CoreId)
-    (hObjInv : st.objects.invExt)
-    (hStep : notificationSignalDeclassifiedCrossCoreDispatch gctx declPolicy notificationId badge
-      executingCore st = (stT, .ok sgi))
-    (hne : c ∉ (declassifiedSignalEffectFootprint st notificationId).cores)
-    (hShared : sharedViewUnchanged ctx observer st stT) :
-    projectStateOnCore ctx observer stT c = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer hne
-    (declassifiedSignalDispatch_confinedToCores gctx declPolicy notificationId badge
-      executingCore st stT sgi hObjInv hStep) hShared
-
 /-- WS-SX SX8.2 (**the live `.notificationSignal` arm**): seL4-MCS `sendSignal`
 (`sendSignalOnCore`) writes no core outside its write set: the wake's
 (`notificationSignalBoundOnCore_confinedToCores`) and the donation's, the home
@@ -1346,209 +1078,6 @@ theorem completeSignalArm_crossCoreNonInterference (ctx : LabelingContext)
 -- §7 Coverage
 -- ============================================================================
 
-/-- SM8.C.9 (**the live `.declassify` bound**): the declassification writes
-**no core**.
-
-Its entire state effect is one entry appended to
-`SystemState.declassificationAuditLog` — not a scheduler slot, not a register
-bank, not any per-core field. The sharpest bound the inventory can express, and
-an honest one: `authorizeDeclassificationOnCore_frame` says the post-state is the
-pre-state with that one field replaced. -/
-theorem declassifyObjectFromCore_confinedToCores
-    (ctx : GenericLabelingContext) (declPolicy : DeclassificationPolicy)
-    (c : CoreId) (targetId : SeLe4n.ObjId) (st st' : SystemState)
-    (hStep : declassifyObjectFromCore ctx declPolicy c targetId st = .ok ((), st')) :
-    observableSlotsConfinedToCores st st' [] := by
-  refine observableSlotsConfinedToCores_nil_of_framed ?_
-  unfold declassifyObjectFromCore at hStep
-  obtain ⟨cur, hCur⟩ : ∃ x, st.scheduler.currentOnCore c = x := ⟨_, rfl⟩
-  rw [hCur] at hStep
-  cases cur with
-  | none => exact absurd hStep (by simp)
-  | some tid =>
-    obtain ⟨ty, hTy⟩ : ∃ t, st.getObjectType? targetId = t := ⟨_, rfl⟩
-    rw [hTy] at hStep
-    cases ty with
-    | none => exact absurd hStep (by simp)
-    | some _ =>
-      obtain ⟨hSt', -, -⟩ := authorizeDeclassificationOnCore_frame ctx declPolicy c
-        (declassificationActorOf ctx tid) (ctx.threadDomainOf tid) (ctx.objectDomainOf targetId)
-        targetId st st' hStep
-      subst hSt'
-      exact ⟨rfl, rfl⟩
-
-/-- SM8.C.9 (**the live `.declassify` arm, cross-core**): a declassification is
-invisible on every core.
-
-The audit trail, the one field it writes, is in the view of an observer above
-every label alone (`projectAuditTrail`), and `hShared` says the shared view is
-unchanged: an observer that one label does not flow to has that by
-`declassificationAudit_write_preserves_projection`. -/
-theorem declassifyObjectFromCore_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (executingCore : CoreId)
-    (targetId : SeLe4n.ObjId) (st st' : SystemState) (c : CoreId)
-    (hStep : declassifyObjectFromCore gctx declPolicy executingCore targetId st = .ok ((), st'))
-    (hShared : sharedViewUnchanged ctx observer st st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer (by simp)
-    (declassifyObjectFromCore_confinedToCores gctx declPolicy executingCore targetId st st'
-      hStep) hShared
-
-/-- SM9.A.10 (**the live `.auditRead` bound**): a trail read writes **no core**,
-and in fact writes nothing at all.
-
-The sharpest bound the inventory can express, and here it is not merely sharp
-but exact: `auditReadFromCore_frame` says the post-state *is* the pre-state. -/
-theorem auditReadFromCore_confinedToCores
-    (ctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
-    (c : CoreId) (op : AuditReadOp) (st : SystemState) (w : Nat) (st' : SystemState)
-    (hStep : auditReadFromCore ctx monitorClearance c op st = .ok (w, st')) :
-    observableSlotsConfinedToCores st st' [] := by
-  have hEq := auditReadFromCore_frame ctx monitorClearance c op st w st' hStep
-  subst hEq
-  exact observableSlotsConfinedToCores_nil_of_framed ⟨rfl, rfl⟩
-
-/-- SM9.A.10 (**the live `.auditRead` arm, cross-core**): a trail read is
-invisible on every core.
-
-Trivially, because it writes nothing — but the entry is not decorative. The
-per-core routing gate demands a cross-core entry for every arm that takes an
-executing core, and this arm takes one (to resolve the *reader's* clearance from
-the running subject). Without the entry there would be nothing bounding what
-the arm writes remotely, and "obviously nothing" is exactly the claim the
-inventory exists to make checkable. -/
-theorem auditReadFromCore_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (monitorClearance : Option SecurityDomain) (executingCore : CoreId)
-    (op : AuditReadOp) (st : SystemState) (w : Nat) (st' : SystemState) (c : CoreId)
-    (hStep : auditReadFromCore gctx monitorClearance executingCore op st = .ok (w, st'))
-    (hShared : sharedViewUnchanged ctx observer st st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer (by simp)
-    (auditReadFromCore_confinedToCores gctx monitorClearance executingCore op st w st' hStep)
-    hShared
-
-/-- SM9.A.10 (**the live `.auditDrain` bound**): a drain writes **no core**.
-
-Its whole state effect is the trail and its epoch — neither a scheduler slot nor
-a register bank on any core. Unlike the read this genuinely *is* a write, so
-the bound is the substantive one: `auditDrain_frame` says the post-state is the
-pre-state with exactly those two fields replaced. -/
-theorem auditDrainVisiblePrefix_confinedToCores
-    (ctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
-    (c : CoreId) (count : Nat) (st : SystemState) (n : Nat) (st' : SystemState)
-    (hStep : auditDrainVisiblePrefix ctx monitorClearance c count st = .ok (n, st')) :
-    observableSlotsConfinedToCores st st' [] := by
-  obtain ⟨hSt', -, -⟩ := auditDrain_frame ctx monitorClearance c count st n st' hStep
-  subst hSt'
-  exact observableSlotsConfinedToCores_nil_of_framed ⟨rfl, rfl⟩
-
-/-- SM9.A.10 (**the live `.auditDrain` arm, cross-core**): a drain is invisible
-on every core.
-
-Like the declassification it is built beside, the field it writes, the audit
-ring holding the trail and the epoch, is in the view of an observer above every
-label alone (`projectAuditTrail`), and `hShared` covers that view. -/
-theorem auditDrainVisiblePrefix_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (monitorClearance : Option SecurityDomain) (executingCore : CoreId) (count : Nat)
-    (st : SystemState) (n : Nat) (st' : SystemState) (c : CoreId)
-    (hStep : auditDrainVisiblePrefix gctx monitorClearance executingCore count st
-      = .ok (n, st'))
-    (hShared : sharedViewUnchanged ctx observer st st') :
-    projectStateOnCore ctx observer st' c = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer (by simp)
-    (auditDrainVisiblePrefix_confinedToCores gctx monitorClearance executingCore count st n st'
-      hStep) hShared
-
-/-- SM9.A.10 (PR #870 round 4): the live `.auditRead` arm's **full** effect —
-the transition *and* the WS-RA return-frame staging.
-
-The checked dispatch does not stop at `auditReadFromCore`: on success it
-writes the returned word into the caller's TCB
-(`Architecture.writeReturnFrameToTcb`, per the delegates equation
-`dispatchWithCapChecked_auditRead_delegates`), and an inventory entry citing
-only the transition would stay green if that second stage drifted onto
-something an observer reads. The staging write touches no scheduler slot and
-no machine register bank (`writeReturnFrameToTcb_scheduler_eq` /
-`_machine_eq`), so the composed step is confined to no core at all — exactly
-as the transition alone is. -/
-theorem auditReadDispatch_confinedToCores
-    (gctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
-    (executingCore : CoreId) (op : AuditReadOp) (st : SystemState) (w : Nat)
-    (st' : SystemState) (tid : SeLe4n.ThreadId)
-    (frame : Architecture.SyscallReturnFrame)
-    (hStep : auditReadFromCore gctx monitorClearance executingCore op st = .ok (w, st')) :
-    observableSlotsConfinedToCores st
-      (Architecture.writeReturnFrameToTcb st' tid frame) [] := by
-  have hEq := auditReadFromCore_frame gctx monitorClearance executingCore op st w st' hStep
-  subst hEq
-  exact observableSlotsConfinedToCores_nil_of_framed
-    ⟨Architecture.writeReturnFrameToTcb_scheduler_eq st' tid frame,
-     Architecture.writeReturnFrameToTcb_machine_eq st' tid frame⟩
-
-/-- SM9.A.10 (PR #870 round 4, **the live `.auditRead` arm's post-state,
-cross-core**): the state the checked dispatch actually commits — transition
-plus staged return frame — is invisible on every core.
-
-This is the theorem the inventory maps `.auditReadDispatch` to. The staged
-frame lands in the caller TCB's `registerContext`, which WS-H12c strips from
-every projection, so the shared-view premise is exactly as dischargeable for
-the composed step as for the bare transition
-(`writeReturnFrameToTcb_preserves_projection` is the whole-projection form). -/
-theorem auditReadDispatch_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (monitorClearance : Option SecurityDomain) (executingCore : CoreId)
-    (op : AuditReadOp) (st : SystemState) (w : Nat) (st' : SystemState)
-    (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame) (c : CoreId)
-    (hStep : auditReadFromCore gctx monitorClearance executingCore op st = .ok (w, st'))
-    (hShared : sharedViewUnchanged ctx observer st
-      (Architecture.writeReturnFrameToTcb st' tid frame)) :
-    projectStateOnCore ctx observer (Architecture.writeReturnFrameToTcb st' tid frame) c
-      = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer (by simp)
-    (auditReadDispatch_confinedToCores gctx monitorClearance executingCore op st w st'
-      tid frame hStep) hShared
-
-/-- SM9.A.10 (PR #870 round 4): the live `.auditDrain` arm's **full** effect —
-the drain *and* the staged new-visible-length word
-(`dispatchWithCapChecked_auditDrain_delegates` is the arm-level equation). -/
-theorem auditDrainDispatch_confinedToCores
-    (gctx : GenericLabelingContext) (monitorClearance : Option SecurityDomain)
-    (executingCore : CoreId) (count : Nat) (st : SystemState) (n : Nat)
-    (st' : SystemState) (tid : SeLe4n.ThreadId)
-    (frame : Architecture.SyscallReturnFrame)
-    (hStep : auditDrainVisiblePrefix gctx monitorClearance executingCore count st
-      = .ok (n, st')) :
-    observableSlotsConfinedToCores st
-      (Architecture.writeReturnFrameToTcb st' tid frame) [] := by
-  obtain ⟨hSt', -, -⟩ := auditDrain_frame gctx monitorClearance executingCore count st n st'
-    hStep
-  subst hSt'
-  exact observableSlotsConfinedToCores_nil_of_framed
-    ⟨Architecture.writeReturnFrameToTcb_scheduler_eq _ tid frame,
-     Architecture.writeReturnFrameToTcb_machine_eq _ tid frame⟩
-
-/-- SM9.A.10 (PR #870 round 4, **the live `.auditDrain` arm's post-state,
-cross-core**): the committed state — trail dropped, epoch advanced, length
-staged — is invisible on every core. The theorem the inventory maps
-`.auditDrainDispatch` to. -/
-theorem auditDrainDispatch_crossCoreNonInterference
-    (ctx : LabelingContext) (observer : IfObserver) (gctx : GenericLabelingContext)
-    (monitorClearance : Option SecurityDomain) (executingCore : CoreId) (count : Nat)
-    (st : SystemState) (n : Nat) (st' : SystemState)
-    (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame) (c : CoreId)
-    (hStep : auditDrainVisiblePrefix gctx monitorClearance executingCore count st
-      = .ok (n, st'))
-    (hShared : sharedViewUnchanged ctx observer st
-      (Architecture.writeReturnFrameToTcb st' tid frame)) :
-    projectStateOnCore ctx observer (Architecture.writeReturnFrameToTcb st' tid frame) c
-      = projectStateOnCore ctx observer st c :=
-  crossCoreNonInterference_ofCores ctx observer (by simp)
-    (auditDrainDispatch_confinedToCores gctx monitorClearance executingCore count st n st'
-      tid frame hStep) hShared
-
 /-- SM8.B.2: the cross-core transitions this module instantiates
 `crossCoreNonInterference` at, one per SM6 sub-phase that has one.
 
@@ -1669,28 +1198,6 @@ inductive CrossCoreTransition where
   capability took with it, and writes no core: the slot copy and the retire are
   the object store and the CDT. -/
   | setTimeoutEndpointDispatch
-  /-- SM8.C.9 — the **live** `.declassify` arm. Takes an executing core (to
-  resolve the running subject whose domain the downgrade is attributed to) and
-  writes **no** core: its whole state effect is one entry appended to the
-  declassification audit trail, which is not a per-core field at all. -/
-  | declassifyDispatch
-  /-- SM9.C.8 — the **live** `.declassifySignal` arm: the data-carrying
-  declassification. The inventory's **only** entry whose write set is a
-  permission boundary as well as a safety one — every other transition here is
-  proven invisible, and this one is proven visible-but-bounded-and-recorded.
-  Its cores are SM6.B's own `notificationSignalBoundWriteSet`, because the
-  transition *is* the ordinary bound signal plus a trail append. -/
-  | declassifySignalDispatch
-  /-- SM9.A.10 — the **live** `.auditRead` arm. Takes an executing core (to
-  resolve the *reader's* clearance from the running subject) and writes **no**
-  core — in fact writes nothing at all. Present because the routing gate
-  demands an entry for every arm that takes a core, which is what makes
-  "obviously nothing" a checkable claim rather than an assertion. -/
-  | auditReadDispatch
-  /-- SM9.A.10 — the **live** `.auditDrain` arm. Takes an executing core and
-  writes no core: its whole state effect is the audit trail and its epoch,
-  neither of which is a per-core field. -/
-  | auditDrainDispatch
   /-- WS-ZA ZA4.3 — the **live** `.yield` arm, run by both dispatchers' guard
   ahead of the caller's CSpace lookup. Takes the executing core and writes only
   that core: the caller's charge and re-enqueue and the scheduling point there. -/
@@ -1752,8 +1259,7 @@ noncomputable def CrossCoreTransition.all : List CrossCoreTransition :=
    .vspaceMapDispatch, .vspaceUnmapDispatch,
    .cspaceDeleteDispatch, .cspaceRevokeDispatch, .untypedRetypeDispatch, .tcbSetSpaceDispatch,
    .setIPCBufferDispatch, .setTimeoutEndpointDispatch,
-   .declassifyDispatch, .declassifySignalDispatch,
-   .auditReadDispatch, .auditDrainDispatch, .yieldDispatch, .schedContextConsumedDispatch,
+   .yieldDispatch, .schedContextConsumedDispatch,
    .schedContextYieldToDispatch, .irqHandlerSetNotificationDispatch, .irqHandlerClearDispatch,
    .schedContextUnbindObjectDispatch, .pageGetAddressDispatch, .untypedDescribeDispatch,
    .slotOccupiedDispatch, .readRegistersDispatch, .writeRegistersDispatch, .copyRegistersDispatch]
@@ -1822,24 +1328,6 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
   | .tcbSetSpaceDispatch => niName! copyThreadSpacesZombie_crossCoreNonInterference
   | .setIPCBufferDispatch => niName! setIPCBufferOp_crossCoreNonInterference
   | .setTimeoutEndpointDispatch => niName! setTimeoutEndpoint_crossCoreNonInterference
-  | .declassifyDispatch =>
-      niName! declassifyObjectFromCore_crossCoreNonInterference
-  -- SM9.C.6: the DISPATCH-level composition, for the round-4 reason and one
-  -- more: this arm's post-processing (the stash clear and both WS-RA stagers)
-  -- runs on threads the delivery just woke, so a citation stopping at the
-  -- transition would leave the arm's most delivery-adjacent writes unbounded.
-  | .declassifySignalDispatch =>
-      niName! declassifiedSignalDispatch_crossCoreNonInterference
-  -- PR #870 round 4: the two audit entries map to the DISPATCH-level
-  -- composition — transition PLUS return-frame staging — because these are
-  -- the inventory's only word-returning arms: the checked dispatch continues
-  -- past the transition and writes the returned word into the caller's TCB,
-  -- and a citation stopping at the transition would stay green if that stage
-  -- drifted onto something an observer reads.
-  | .auditReadDispatch =>
-      niName! auditReadDispatch_crossCoreNonInterference
-  | .auditDrainDispatch =>
-      niName! auditDrainDispatch_crossCoreNonInterference
   | .yieldDispatch => niName! yieldOnCore_crossCoreNonInterference
   | .schedContextConsumedDispatch =>
       niName! schedContextConsumedOnCore_crossCoreNonInterference
@@ -1860,7 +1348,7 @@ noncomputable def crossCoreNiTheorem : CrossCoreTransition → String
       niName! irqHandlerSetNotificationFromCap_crossCoreNonInterference
   | .irqHandlerClearDispatch => niName! irqHandlerClear_crossCoreNonInterference
 
-theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 48 := by rfl
+theorem crossCoreNiTheorem_count : CrossCoreTransition.all.length = 44 := by rfl
 
 /-- SM8.B.2: **which entries are the arms the live syscall dispatch actually
 reaches**, as opposed to the below-API transitions they are built from.
@@ -1938,10 +1426,6 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .vspaceUnmapDispatch => true
   | .cspaceDeleteDispatch => true
   | .cspaceRevokeDispatch => true
-  | .declassifyDispatch => true
-  | .declassifySignalDispatch => true
-  | .auditReadDispatch => true
-  | .auditDrainDispatch => true
   | .untypedRetypeDispatch => true
   | .tcbSetSpaceDispatch => true
   | .setIPCBufferDispatch => true
@@ -1960,7 +1444,7 @@ noncomputable def crossCoreTransitionIsLiveArm : CrossCoreTransition → Bool
   | .schedContextUnbindObjectDispatch => true
 
 theorem crossCoreTransitionIsLiveArm_count :
-    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 39 := by decide
+    (CrossCoreTransition.all.filter crossCoreTransitionIsLiveArm).length = 35 := by decide
 
 -- The check is quadratic in the inventory and linear in each theorem name, and
 -- round 35's three entries (one of them 76 characters) pushed it past the
@@ -2053,10 +1537,6 @@ noncomputable def crossCoreLiveArmOperation : CrossCoreTransition → Option Ope
   | .vspaceUnmapDispatch => some .vspaceUnmap
   | .cspaceDeleteDispatch => some .cspaceDelete
   | .cspaceRevokeDispatch => some .cspaceRevoke
-  | .declassifyDispatch => some .declassify
-  | .declassifySignalDispatch => some .declassifySignal
-  | .auditReadDispatch => some .auditRead
-  | .auditDrainDispatch => some .auditDrain
   | .untypedRetypeDispatch => some .untypedRetype
   | .tcbSetSpaceDispatch => some .tcbSetSpace
   | .setIPCBufferDispatch => some .tcbSetIPCBuffer
@@ -2116,11 +1596,6 @@ noncomputable def crossCoreLiveArmEvidence : CrossCoreTransition → LiveArmEvid
   | .vspaceUnmapDispatch => .delegationProof .vspaceUnmap operationDelegates_vspaceUnmap
   | .cspaceDeleteDispatch => .delegationProof .cspaceDelete operationDelegates_cspaceDelete
   | .cspaceRevokeDispatch => .delegationProof .cspaceRevoke operationDelegates_cspaceRevoke
-  | .declassifyDispatch => .delegationProof .declassify operationDelegates_declassify
-  | .declassifySignalDispatch =>
-      .delegationProof .declassifySignal operationDelegates_declassifySignal
-  | .auditReadDispatch => .delegationProof .auditRead operationDelegates_auditRead
-  | .auditDrainDispatch => .delegationProof .auditDrain operationDelegates_auditDrain
   | .untypedRetypeDispatch =>
       .delegationProof .untypedRetype operationDelegates_untypedRetype
   | .tcbSetSpaceDispatch => .delegationProof .tcbSetSpace operationDelegates_tcbSetSpace
@@ -2187,7 +1662,7 @@ noncomputable def crossCoreLiveArmDelegationBacked : List CrossCoreTransition :=
     crossCoreTransitionIsLiveArm t && (crossCoreLiveArmEvidence t).isDelegationBacked)
 
 theorem crossCoreLiveArmDelegationBacked_count :
-    crossCoreLiveArmDelegationBacked.length = 31 := by decide
+    crossCoreLiveArmDelegationBacked.length = 27 := by decide
 
 /-- SM8.B.2: and the residual — the live arms still resting on a human reading
 of `API.lean`, which is the state every one of the three drifts occurred in. -/
@@ -2249,16 +1724,6 @@ noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   -- WS-SX SX68.1: and the timeout-endpoint change, whose old capability's
   -- retire strands an endpoint and wakes no waiter
   | .setTimeoutEndpointDispatch => false
-  -- SM8.C.9: and the declassification, for a different reason — the only field
-  -- it writes is not per-core at all
-  | .declassifyDispatch => false
-  -- SM9.C.8: and the data-carrying declassification DOES write remotely — it
-  -- wakes the receiver on its own home core, exactly as the ordinary bound
-  -- signal it wraps. The one entry here whose remote write is a *deliberately
-  -- visible* flow rather than an invisible one.
-  | .declassifySignalDispatch => true
-  | .auditReadDispatch => false
-  | .auditDrainDispatch => false
   -- WS-ZA ZA4.3: the yield writes only the core it runs on
   | .yieldDispatch => false
   -- WS-ZA ZA6.9: the Consumed invocation writes no core at all
@@ -2282,6 +1747,6 @@ noncomputable def crossCoreTransitionWritesRemote : CrossCoreTransition → Bool
   | .irqHandlerClearDispatch => true
 
 theorem crossCoreTransitionWritesRemote_count :
-    (CrossCoreTransition.all.filter crossCoreTransitionWritesRemote).length = 34 := by decide
+    (CrossCoreTransition.all.filter crossCoreTransitionWritesRemote).length = 33 := by decide
 
 end SeLe4n.Kernel

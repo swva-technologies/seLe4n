@@ -23,14 +23,14 @@ namespace SeLe4n.Kernel
 open SeLe4n.Model
 
 /-- **The receive arm**: `dispatchOperandCheckedK` on the operand and the
-receive's arm and taint step (`receiveOperandArmThenTaintR`), its results
+receive's arm (`receiveOperandArmR`), its results
 reported; its reply capability's failed lookup is reported with the reply
 capability's address (`replyLookupRefusalW`), the receive's capability fault. -/
 @[noinline] def receiveRoutedArm (ctx : LabelingContext) (executingCore : Concurrency.CoreId)
     (tid : SeLe4n.ThreadId) (capWord : UInt64) (xc : Nat) (canReply : Bool) (replyWord : UInt64)
     (st : SystemState) : SystemState :=
   dispatchOperandCheckedKW .receive (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-    (receiveOperandArmThenTaintR ctx tid canReply (SeLe4n.CPtr.ofWord replyWord) executingCore
+    (receiveOperandArmR ctx tid canReply (SeLe4n.CPtr.ofWord replyWord) executingCore
       (operationRequiredRight .receive))
     st entryReportGeneral (entryReportPushOk 1)
     (replyLookupRefusalW canReply tid (SeLe4n.CPtr.ofWord replyWord) (entryReportPushErrorW 1) (entryReportPushLookupAtW replyWord))

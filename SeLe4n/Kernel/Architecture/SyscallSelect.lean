@@ -47,7 +47,6 @@ object it names (`none` when the store holds none). -/
 inductive CapType where
   | object (kind : Option KernelObjectType)
   | replyCap
-  | auditTrail
   | schedControl
   | irqControl
   | irqHandler
@@ -61,7 +60,6 @@ inductive CapType where
   match cap.target with
   | .object id => .object ((st.getObject? id).map KernelObject.objectType)
   | .replyCap _ => .replyCap
-  | .auditTrail _ => .auditTrail
   | .schedControl _ => .schedControl
   | .irqControl _ => .irqControl
   | .irqHandler _ => .irqHandler
@@ -117,10 +115,6 @@ noncomputable def labelledOperationTakes (sid : OperationId) : CapType → Bool
   | .object (some k) => kindTakesLabel sid k
   | .object none => true
   | .replyCap => false
-  -- The declassifications are invoked on the audit-trail capability, their
-  -- target extra capability 0 (WS-SX SX6.7).
-  | .auditTrail => sid == .auditRead || sid == .auditDrain || sid == .declassify ||
-      sid == .declassifySignal
   | .schedControl => sid == .schedContextConfigure
   | .irqControl => sid == .irqControlGet
   | .irqHandler => sid == .irqHandlerAck || sid == .irqHandlerSetNotification ||
@@ -349,10 +343,6 @@ def labelOperationCode (label : Nat) : Nat :=
   | 53 => OperationId.asidControlMakePool.toNat
   | 54 => OperationId.asidPoolAssign.toNat
   | 60 => OperationId.mintReplyCap.toNat
-  | 61 => OperationId.declassify.toNat
-  | 62 => OperationId.auditRead.toNat
-  | 63 => OperationId.auditDrain.toNat
-  | 64 => OperationId.declassifySignal.toNat
   | 66 => OperationId.tcbSetAffinity.toNat
   | 91 => OperationId.untypedDescribe.toNat
   | 92 => OperationId.cnodeSlotOccupied.toNat
@@ -464,13 +454,6 @@ def labelCode (t : CapType) (label : Nat) : Nat :=
   | .object (some k) => labelCodeOfKind k label
   | .object none => labelOperationCode label
   | .replyCap => OperationId.encodingBound
-  | .auditTrail =>
-    match label with
-    | 61 => OperationId.declassify.toNat
-    | 62 => OperationId.auditRead.toNat
-    | 63 => OperationId.auditDrain.toNat
-    | 64 => OperationId.declassifySignal.toNat
-    | _ => OperationId.encodingBound
   | .schedControl =>
     match label with
     | 33 => OperationId.schedContextConfigure.toNat
@@ -609,7 +592,6 @@ noncomputable def operationCodeOfWords (st : SystemState) (tcb : TCB) (sysWord c
             | some o => selectionCodeOfKind sys o.objectType label
             | none => selectionCodeImpl sys (some (.object none)) label
           | .replyCap _ => selectionCodeImpl sys (some .replyCap) label
-          | .auditTrail _ => selectionCodeImpl sys (some .auditTrail) label
           | .schedControl _ => selectionCodeImpl sys (some .schedControl) label
           | .irqControl _ => selectionCodeImpl sys (some .irqControl) label
           | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label
@@ -649,7 +631,6 @@ def operationCodeOfWordsImpl (st : SystemState) (tcb : TCB) (sysWord capWord inf
             | some o => selectionCodeOfKind sys o.objectType label
             | none => selectionCodeImpl sys (some (.object none)) label
           | .replyCap _ => selectionCodeImpl sys (some .replyCap) label
-          | .auditTrail _ => selectionCodeImpl sys (some .auditTrail) label
           | .schedControl _ => selectionCodeImpl sys (some .schedControl) label
           | .irqControl _ => selectionCodeImpl sys (some .irqControl) label
           | .irqHandler _ => selectionCodeImpl sys (some .irqHandler) label

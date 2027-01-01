@@ -56,7 +56,7 @@ enforcement, and scheduling.
 | **Proved declarations** | 29,097 theorem/lemma declarations (zero sorry/axiom) |
 | **Target hardware** | Raspberry Pi 5 (BCM2712 / ARM Cortex-A76 / ARMv8-A) |
 | **Latest audit** | pre-SM10 completeness audit at `v0.34.3` — [`UNFINISHED_SMP_WORK.md`](../planning/UNFINISHED_SMP_WORK.md), 171 confirmed findings. Prior baselines in [`docs/audits/`](../audits) |
-| **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered declassified badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
+| **Active workstream** | **WS-BP (the bare-metal boot path)** — SM10.1's content, unblocked at v0.35.203; **BP0 (cross-implementation agreement) landed at v0.36.2** (§6.2.2), and **BP1 (aarch64 Lean object code) at v0.36.2** (§6.2.3), **BP2.1 (the Lean heap)** at v0.36.2 (§6.2.4), **BP2.2 (the kernel's Lean runtime, in Rust)** at v0.36.2 (§6.2.5), **BP2.3/BP2.4 (the library initializer, failing closed)** at v0.36.2 (§6.2.6), **BP2.6 (the boot map built from constants)** at v0.36.2 (§6.2.7), and **BP3 (the RPi5 deployment, which boots, and the proof-layer bundle of the state it installs)** at v0.36.2 (§6.2.8, §8.14.2), and **BP4.1/BP4.2 (the `lean_kernel_main` entry, and the install ordered before the secondaries by a type)** at v0.36.2 (§6.2.9), and **BP4.3/BP4.4 (the firmware's device tree reaching Lean, and the entry booting the deployment on the variant it describes)** at v0.36.2 (§6.2.10), and **BP4.5 (the image's loaded bytes cleaned to the Point of Unification before any thread can fetch)** at v0.36.2 (§6.2.11), and **BP4.6 (the verified board's RAM outside the kernel's extent mapped, and the boot map sealed before any secondary is released)** and **BP4.7 (that RAM handed to the root task as untypeds)** at v0.36.2 (§6.2.12), and **BP5.1 (the kernel image, a bare-metal binary entered at `_start` under `link.ld`)** and **BP5.2 (the Lean kernel linked into it, under `--gc-sections` from the archive lane's roots)** and **BP5.3 (the firmware's boot files, `kernel8.img` and `config.txt`, cut from that image and checked against it)** and **BP5.4 (its size and section map published with every CI run)** at v0.36.2 (§6.2.13), and **BP5.5 (the firmware's EL2 entry dropped to EL1, with the PSCI conduit following the entry level)** at v0.36.2 (§6.2.15), and **BP6 (every PE marks itself ready after its own per-PE runtime handshake and before it unmasks IRQs, and the boot halts unless every declared PE serves the kernel)** at v0.36.2 (§6.2.16), and **BP7.10 (the first gigabyte's RAM read off the firmware's account, and the constant boot map shrunk to the kernel's reserved extent)** at v0.36.3 (§6.2.17), and **BP7.1 slices 1–3 (frame capabilities, the untyped carve that mints them, and the untyped reset that returns their memory)** at v0.36.4, v0.36.5 and v0.36.6, slice 4a (child untypeds and subtree resets) at v0.36.8, the in-place VSpace-root refusal at v0.36.9, and slice 4b's VSpace-root carve at v0.36.10, `.tcbSetSpace` (a thread runs in a carved address space) at v0.36.11, intermediate page tables at v0.36.12, and every configured address space owning a table page at v0.36.13, which completes BP7.1 (§8.10.2a); BP7.2's user window and 16-bit hardware ASIDs at v0.36.14 and its physical-write ledger and translation install at v0.36.15; BP7.3–BP7.9 at v0.36.16–v0.36.22 (the whole trap frame saved, per-core restore staging, unblock-frame delivery, the live context restore, the delivered signal badge, overflow message registers, lazily switched FP/SIMD state); and BP7.11 (the boot starts both initial threads, one per domain) at v0.36.23, which completes BP7; BP8.1's first slice (the image built for QEMU's `virt` — its device map from `src/board.rs`, its link script derived from `link.ld`, an arm64 Image header on `_start` — booted there at EL1 and at EL2 by `scripts/test_qemu.sh`) at v0.36.24, and its second (the Lean `virt` binding `SeLe4n/Platform/QemuVirt/` — its board check the RPi5 bridge's own coverage predicates, the RPi5 deployment's layout on it with every boot gate decided, and its own boot entry `lean_kernel_main_qemu_virt`, held by the boot-entry contract's table to its own approved call) at v0.36.25, and its third (the Lean-linked image booted by `scripts/test_qemu.sh --lean-kernel` on four PEs at EL1 and EL2 to every core's first idle dispatch, on every PR — §6.2.18) at v0.36.26, completing BP8.1, and BP8.2 (the four-PE bring-up gate, executed on every PR — §6.2.18) at v0.36.27. **WS-RR (SMP release readiness)** is complete (v0.34.26 → v0.35.203, RR0–RR8). SM10 (release closure → v1.0.0) follows WS-BP. See [`REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
 | **Workstream history** | [`docs/REGISTERED_DEBT.md`](../REGISTERED_DEBT.md) |
 | **Metrics source of truth** | `docs/codebase_map.json` (generated) (`readme_sync` key) |
 | **Codebase map** | `docs/codebase_map.json`, generated by `./scripts/generate_codebase_map.py --pretty` and never committed; Tier 0 checks that it generates, and CI publishes it as the `codebase-map` artifact on each push to `main` |
@@ -1711,8 +1711,7 @@ internal; nothing a thread writes names one.
   - NBSend, NBRecv and NBWait do not block. An NBSend to an endpoint with no
     receiver drops the message, and its drop decision is non-interfering
     (`sendDropsMessage_lowEquivalent`).
-  - A capability fault is dropped by seL4's phase rule (`syscallDropsFault`),
-    and the drop is recorded in the refusal ledger.
+  - A capability fault is dropped by seL4's phase rule (`syscallDropsFault`).
 - **Page_Unmap and Page_Map.** Page_Unmap is invoked on the frame capability
   and reads no message word (`vspaceUnmapFrameCap`). It unmaps the mapping the
   capability records, then clears that record. A capability that records no
@@ -1766,9 +1765,7 @@ internal; nothing a thread writes names one.
   `v0.38.30`: `projectKernelObject` shows a visible thread's saved registers,
   FP context and pending message, and `projectResident` each core's resident
   thread where its TCB is visible; IPC buffers lie outside the view and a
-  blocked sender's badge bits stay erased.  Since `v0.38.31` an observer
-  cleared for every label also sees the audit trail and the refusal ledger
-  (`projectAuditTrail`), and no other observer sees any of them.  For a hidden
+  blocked sender's badge bits stay erased.  For a hidden
   caller the theorems take as premises that a save lands in a hidden TCB or one
   holding the bank, that the executing core's resident thread is hidden at its
   save and settle, and that a thread's label is its TCB's; that every yield
@@ -1870,9 +1867,7 @@ internal; nothing a thread writes names one.
     `rescheduleRequired` leaves `ksCurThread`; the scheduling point then
     takes it off the core without re-enqueueing it if it is still current
     with no context (`dropReturnedContextCaller`), so no thread runs
-    without a context. A refusal carries exactly the taint edges of what it
-    did (`replyRecvRefusalTaint`, `replyRecvReceiveLegRefusalTaint`,
-    `replyRecvEntryRefusalTaint`). Compiled, the after-reply route
+    without a context. Compiled, the after-reply route
     allocates nothing: the reply leg and pop run in place and the receive
     endpoint is read on the state they left, each fast form equal to the
     specification's route (`replyRecvAfterReplyRoute_eq`). A receive that
@@ -3943,8 +3938,7 @@ entry (`syscallEntryCheckedK`) are stated so, the clear writes the report
 fields and nothing else, and the capability-fault classifier reads none of
 them (`syscallCapFaultOf_popEntryReport`).  The FFI
 words entry (`abiEntryFinishW`) builds the frame from the discriminant and the
-words, rebuilding the error only where the declassification ledger records it,
-so a refusal reads 0 heap cells.  A refusal is handed on inline or as scalars, never as a built value: the capability-fault classifier returns a phase code and an address from one out-of-line walk (`syscallCapFaultSelW`), since every fault it raises carries the refusal's own lookup fault, and ReplyRecv's receive-endpoint read hands its refusal to the report through continuations (`replyRecvAfterReplyRunK_eq`) (v0.37.225).  `syscallAbiVersion` is 5; the Rust mirror is
+words and never rebuilds the error, so a refusal reads 0 heap cells.  A refusal is handed on inline or as scalars, never as a built value: the capability-fault classifier returns a phase code and an address from one out-of-line walk (`syscallCapFaultSelW`), since every fault it raises carries the refusal's own lookup fault, and ReplyRecv's receive-endpoint read hands its refusal to the report through continuations (`replyRecvAfterReplyRunK_eq`) (v0.37.225).  `syscallAbiVersion` is 5; the Rust mirror is
 `sele4n_types::{LookupFault, SyscallError}` and `sele4n_abi::decode_error`.
 
 **WS-SX SX2 (v0.37.23) — the guard in the capability, and seL4's
@@ -4210,8 +4204,7 @@ passes.  The same round gave `Fault.capFault` its producer: a syscall whose
 capability lookup fails at the SVC seam is delivered as a capability fault
 (`syscallCapFaultOf` / `deliverSyscallCapFault`, `Platform/FFI.lean`;
 `syscallDispatchFromAbi_capFault_blocks`) through this same flow-checked
-delivery, on every syscall the refusal ledger does not record
-(`capFaultReceivePhase?_none_iff_records`), with the `SVC` instruction as the
+delivery, on every syscall that invokes a capability, with the `SVC` instruction as the
 restart PC so a payload-free reply re-issues the syscall; and the SVC arm
 reads the syscall number at full width.  The same round made the not-ready
 abort fallback halt (`halt_abort_before_lean_ready`) instead of returning a
@@ -4672,14 +4665,13 @@ constructor production code uses.  Its output is `LabelingContextValid`
 unconditionally (`deploymentLabelingContext_valid`): thread/object coherence
 holds by reflexivity because the constructor derives a thread's label and its
 own TCB object's label from the same assignment, and non-triviality is the
-structure's own field.  The source also carries the four policy fields —
-`memoryOwnership`, `endpointPolicy`, `declassMask`,
-`auditMonitorClearance` — with their fail-closed defaults
+structure's own field.  The source also carries the two policy fields —
+`memoryOwnership` and `endpointPolicy` — with their fail-closed defaults
 (`deploymentLabelingContext_policy_fields`; PR #889 review round 2), so a
 platform binding configures them where it declares its labeling and the
-production boot entry installs them; none bears on validity, and their own
-obligations (`endpointPolicyRestricted`, `auditMonitorClearanceIsTop`) stay
-where the live gates consume them.  `confinedLabelingContext` is the canonical two-domain
+production boot entry installs them; neither bears on validity, and the
+endpoint policy's own obligation (`endpointPolicyRestricted`) stays where the
+live gates consume it.  `confinedLabelingContext` is the canonical two-domain
 instance, built from the two *incomparable* corners of the lattice
 (`lowTrusted` / `highUntrusted`), so neither domain can observe or influence the
 other — unlike a `publicLabel` / `kernelTrusted` split, which confines in one
@@ -4781,7 +4773,7 @@ label (`notificationLabelsCoherent`, decided beside the witness check and before
 any physical write or install; `bootAndInitialiseFromPlatformOn_incoherent`,
 `incoherentNotificationLabelsBootError` — the base case of the coherence the
 two-way `notificationFlowGate` keeps at every Wait and bind, under which a
-declassified signal's receiver is at its notification's label; the RPi5 and
+signal's receiver is at its notification's label; the RPi5 and
 QEMU virt deployments are proved coherent under every labeling), and is
 provably the checked idle boot followed by the witness and coherence checks and
 the two installs with the labeling-refusal arm unreachable
@@ -5558,7 +5550,7 @@ hardware target, the expected maximum object count is `maxObjects = 65536`.
   by the default state and boot and kept by every kernel entry
   (`syscallDispatchEntryState_preserves_bookkeepingAgrees` and its timer,
   reschedule, interrupt, fault, unknown-syscall and FP/SIMD siblings, through
-  each step's `MappingStage`) and by the taint-word frame; every compiled read
+  each step's `MappingStage`); every compiled read
   that used to walk them reads
   the object table instead (the capacity check, the
   information-flow index, the SGI walk, `storeIsFresh`, the
@@ -5943,7 +5935,7 @@ no hypothesis.  The `.untypedRetype` arm keeps the bundle
 another** (`v0.36.129`).  The bundle's tree shape (`TreeShapeOver`,
 `Model/SlotTreeShape.lean`) reads the object a capability names
 (`Capability.namedObject`, seL4's `sameObjectAs` by object id: an object
-capability names its object, a reply capability its reply, an audit capability nothing) through a presence reader.
+capability names its object, a reply capability its reply) through a presence reader.
 Two conjuncts join the slot and tree facts: `live`, every capability names an
 object in the store (seL4's `valid_cap`); and `below`, a child naming another
 object than its occupied parent lies, with every slot naming that object,
@@ -6056,8 +6048,8 @@ the slot after a slot is its first child, its next sibling, or a slot outside
 the subtree of the parent it is the last child of, which `below` then makes name
 the object; the slot before it is its parent or lies at or below its previous
 sibling, which then names the object (`ForestOrder.succ_cases`,
-`ForestOrder.pred_cases`, `SystemState.names_up_of_shape`).  An empty slot and
-the audit-trail capability are final.  The page-table teardown of a delete or
+`ForestOrder.pred_cases`, `SystemState.names_up_of_shape`).  An empty slot is
+final.  The page-table teardown of a delete or
 revoke reads it before the delete (`slotPageTables`,
 `cspaceDeleteTeardownAtTable`); a CNode-slot or reply capability naming a table
 id counts as naming it, as seL4's `sameObjectAs` does.
@@ -6657,11 +6649,7 @@ write cover and cross-core non-interference are proven for the zombie delete
 `cspaceDeleteSlotZombie_runQueueEntryStage`, `cspaceDeleteSlotZombie_stepCovers`,
 `cspaceDeleteSlotZombie_confinedToCores`,
 `schedLockSet_cspaceDeleteSlotZombie_coversWrites`,
-`cspaceDeleteSlotZombie_crossCoreNonInterference`).  The retire also forgets
-the freed id's declassification provenance: since `v0.36.162` the provenance is
-the object's own taint words, which the passive erase takes out
-(`retireFinalObject_taint_cleared`), so an object carved at the id later
-inherits no stale tag.  Since `v0.36.149` the reset removes no
+`cspaceDeleteSlotZombie_crossCoreNonInterference`).  Since `v0.36.149` the reset removes no
 id, so the retire is the only path that frees one.  **Set-space** deletes each old root
 through the same loop (`copyThreadSpacesZombie`), so a thread's last
 capability to its old CSpace root CNode empties and retires it; set-space is a
@@ -6995,8 +6983,7 @@ Every kernel object has a decidable well-formedness predicate:
 - **The caller and the executing core are one fact.**
   `dispatchSyscallChecked` refuses with `.illegalState`, before any lookup, a
   caller `tid` that is not `currentOnCore executingCore`, so capability
-  resolution, the flow checks and the declassification/audit arms (which read
-  their subject off the core) always act for the same thread
+  resolution and the flow checks always act for the same thread
   (`dispatchSyscallChecked_ok_caller_current`).
 - **IPC arms on the register file, written in place** (`v0.36.85`, WS-ZA ZA4.7).
   Send, receive, call and reply whose arguments sit in registers are routed on
@@ -7121,13 +7108,11 @@ Every kernel object has a decidable well-formedness predicate:
   `≥ 2^63`.
 - **Capability invocations run on the register file** (`v0.36.96`, WS-ZA
   ZA5.1).  The entry routes the 27 invocations `routedInvocation` names —
-  every one whose arguments fit the message registers, whose taint step is
-  the identity and whose rights are checked in the classic order — as
+  every one whose arguments fit the message registers and whose rights are checked in the classic order — as
   `RegisterRoutedSyscall.invoke`, reading each argument as the register's
   word (`msgRegOfFile`; each decoder's register-file form is equal to it,
   `decodeXArgs_eq_by`).  `dispatchInvocationCheckedR_eq` makes the routed arm
-  `dispatchSyscallChecked`.  The declassifications and the audit calls are
-  routed as their own arm at `v0.36.163` (below); the in-place retype is deleted; the
+  `dispatchSyscallChecked`.  The in-place retype is deleted; the
   scheduling-context configure is routed at `v0.36.98` as the one-overflow-word
   arm (`RegisterRoutedSyscall.overflowOne`, the syscalls `routedOverflowOne`
   names), which reads the fifth argument from overflow slot 0 of the IPC buffer
@@ -7140,130 +7125,20 @@ Every kernel object has a decidable well-formedness predicate:
   is removed; syscall numbers 11–13 are retired and decode to
   `invalidSyscallNumber`.  A client reaches a service through an endpoint
   capability it was given; naming services is a user-space protocol.
-- **The declassification audit trail is a fixed ring** (`v0.36.160`, WS-ZA
-  ZA5.10).  `SystemState.declassificationAudit` is an `AuditRing`: a `Vector`
-  of 256 slots made at boot, the window length and the epoch (the count
-  drained since boot).  The entry stamped `t` lives in slot `t % 256`
-  (`AuditRing.slotOf`), so the head is the epoch's slot and is not stored.  A
-  record writes the slot after the window (`AuditRing.append`) behind the
-  fail-closed check (`recordDeclassificationChecked` refuses at 256, so no
-  record is dropped); a drain advances the epoch and shortens the window and
-  writes no slot (`AuditRing.dropFront`).  The trail and the epoch are readers
-  (`SystemState.declassificationAuditLog`, the window in order;
-  `SystemState.declassificationAuditEpoch`), and the ring's record and drain
-  are the list trail's append and drop (`AuditRing.toList_append`,
-  `AuditRing.toList_dropFront`), so every theorem over the trail keeps its
-  statement.  The taint step reads the new entries off the slots
-  (`recordedSince`, `@[csimp]` to `recordedSinceOfRing`).  `auditLogBounded`
-  holds of every ring (`AuditRing.bounded`).  `initialiseKernelState` installs
-  the ring with its own slot array (`SystemState.withFreshAuditRing`, the
-  state itself), so the first record after boot writes in place.  Only an
-  observer cleared for every label sees the ring (`projectAuditTrail`).
-- **The taint lives in the object it describes** (`v0.36.161`, WS-ZA ZA5.11).
-  A thread and a notification carry their declassification taint as scalar
-  fields: eight `UInt64` tag words, the count in use and a saturated bit
-  (`TCB.taintWords`, `Notification.taintWords`, read as a `TaintWords` view and
-  decoded by `TaintWords.decode`, which reads words naming no canonical tag
-  list as `top`; `DeclassificationTaint.decode_toWords`).  They are carved as zeros, the
-  empty taint, so a retyped id names no provenance; saturation is the object's
-  own.  The taint step is a fold of per-key joins and clears (`joinTaintAt`,
-  `clearTaintAt`) that write the table entry and the key's words together, the
-  words in the key's slot (then `SystemState.writeTaintWordsAt`, an
-  `RHTable.mapValueAt`); a join that moves nothing is elided first, so a step
-  with nothing to join writes nothing.  A flow or an origination joins only at
-  a key the committed state holds as a thread or a notification
-  (`taintHolderAt`), the only kinds holding content, so a key the guard drops
-  holds no tracked content (`taintHolderAt_false_no_content`,
-  `liveTaintEdges_mem_or_no_content`).  The table and the words are two copies
-  for this row, held equal at every id by
-  `SystemState.tableReferencesRecorded.taintStored` (since ZA5.12 the reader's
-  definition, `SystemState.taintStored`), which the step keeps
-  (`applyTaintStep_preserves_tableReferencesRecorded`).  The step moves the
-  store only in its words (`SystemState.objectsAgreeOffTaint`), the relation the
-  projection (which strips the words on every kind,
-  `projectKernelObject_eraseTaint`), the run-queue and mapping stages, the IPC
-  bundle and the whole `proofLayerInvariantBundle` carry across
-  (`Architecture.proofLayerInvariantBundle_of_objectsAgreeOffTaint`, so
-  `applySyscallTaint_preserves_proofLayerInvariantBundle` holds over the word
-  write); `ObservableState` is unchanged.  The table retired in ZA5.12 (below).
-- **The taint table retires and the taint is read off the objects**
-  (`v0.36.162`, WS-ZA ZA5.12).  The `declassificationTaint` field is gone from
-  both states.  `SystemState.declassificationTaint` is a reader: one probe at
-  the key, the decode of the words a thread or a notification holds there,
-  empty at every other key; every reader and propagation theorem is stated
-  over it, and `SystemState.taintStored` is its definition at a key, so the
-  agreement ZA5.11 held is true by construction.  The checked boot installs only clean words
-  (`bootFromPlatformChecked_ok_declassificationTaint`).  Joins are word to
-  word (`TaintWords.join`), compiled as flat scalar code proven equal to the
-  list form (`@[csimp] join_eq_flat`), each slot write out of line with the
-  words as scalars (`SystemState.joinTaintScalarsAt`).  **No compiled path
-  calls the reader**: every fused step captures its sources' words as scalars
-  before the arm (`withTaintWordsAt`), and each compiled-equals-specification
-  proof discharges its source with the decode lemma (`decode_taintWordsAt`).
-  The general dispatcher gives `.declassify`, `.declassifySignal` and the audit
-  pair fused scalar steps (`dispatchCheckedArmThenTaintFused_eq`); every other
-  call there keeps the per-edge path over the words captured at its plan's
-  sources (`planSourceWords`), reached only through the decode.  A recorded
-  event's actor snapshot decodes the actor's words
-  (`declassificationActorTaint`); since `v0.36.163` the event holds the words
-  themselves (below).  `SeLe4n.Testing.TaintReaderCompiledReachCensus`
-  fails the build if a committing `@[export]` reaches the reader along what the
-  compiler runs.
-- **The declassification and audit calls run on the register file**
-  (`v0.36.163`, WS-ZA ZA5.13).  The entry routes `.declassify`,
-  `.declassifySignal`, `.auditRead` and `.auditDrain` as
-  `RegisterRoutedSyscall.audited` (`routedAudited`), reading each argument as
-  the register's word, behind the shared operand check;
-  `dispatchAuditedCheckedR_eq` makes the routed arm `dispatchSyscallChecked`.
-  Each call has an admitted form, every check the specification makes read
-  from the pre-state, and the specification's arm otherwise (`auditedArmSpec`),
-  each with its fused taint step.  A downgrade writes its event over the audit
-  ring's next slot in place (`AuditRing.recordEvent`, equal to
-  `AuditRing.append` by `recordEvent_eq`); the event holds the actor's taint
-  words as its snapshot (`DeclassificationEvent.predecessorWords`, whose decode
-  is `predecessorTags`).  An audit read and drain walk the ring's live window
-  in words (`auditWindowCountWord`, `auditWindowFindWord`,
-  `auditWindowAllVisible`, each equal to the list view) and build neither the
-  trail nor its visible view; a read's value is a word throughout
-  (`auditReadWordCode`).  A drain whose epoch would leave no room for a full
-  trail's stamps is refused `resourceExhausted` (`AuditRing.drainAdmitted`).  The declassified signal's admitted forms are the
-  stored badge, the wake of the head waiter and the delivery to a bound
-  receiver, each writing the record its one downgrade owes; the read's
-  covers every opcode, 0 to 29 (since `v0.36.204`, ZA6.35).  Other cases take
-  the specification's arm.  The shipped QEMU labeling is unchanged and refuses all
-  four calls (`qemuVirt_shippedLabeling_denies`); the allocation exerciser
-  measures them on its own test-image entry (`exerciserKernelMain`), whose
-  labeling permits one downgrade (the boot domain to the upper partition) and
-  configures the audit monitor.  Each reads
-  0 allocations, and so does an IPC carrying the resulting taint.  That entry
-  is a library of its own (`SeLe4nQemuVirtExerciser`, outside `SeLe4n.lean`'s
-  closure) compiled into a second archive, `libsele4n_exerciser.a`, which only
-  the `virt` exerciser image links; the shipped RPi5 and `virt` images define
-  none of its symbols (`scripts/check_kernel_image.py --excludes`).
-- **A refused declassification records its refusal in place** (`v0.37.14`).
-  The refusal ledger holds each refusal as a fixed-size word slot
-  (`RefusalSlot`: an occupancy flag, the scalar fields, a receiver flag and
-  id) rather than an optional record, and a recorded refusal overwrites its
-  slot's own cell (`recordRefusalWords`, the seam's form by the `@[csimp]`
-  `recordSyscallRefusal_eq_impl`); the boot rebuilds the ledger out of its
-  closed term (`SystemState.withFreshRefusalLedger`), so the first record
-  owns the cells it writes.  Since `v0.37.23` a slot holds the refusal's error
-  as its discriminant and five payload words (`RefusalSlot.reasonCode`,
-  `reasonW0`–`reasonW4`, read through `RefusalSlot.reason`), and the entry's
-  record writes the words as handed (`recordSyscallRefusalW_eq`), so a refused
-  lookup's payload builds no error.  The declassify and declassified-signal arms answer
-  a refusal without the specification's general arm (`declassifyRefusal`, and
-  `declassifySignalPresentRefused` deciding `.declassificationDenied`, each
-  proven equal to `auditedArmSpec`), and the audit read splits a slot on its
-  receiver flag instead of building the optional receiver.  Since `v0.37.37` no
-  refusal names a receiver (the declassified signal's second-hop refusal is
-  deleted), so every slot's receiver flag is clear; retiring the field and
-  audit-read opcodes 25/26 is registered debt.  A refused audit read
-  answers from the read's own inputs (`auditReadWordRefusal`, proven the
-  specification's refusal by `auditReadWordRefusal_eq` and
-  `auditReadFastRefusal_spec`), not from its
-  payload words.  A refused declassification
-  read 19 to 25 heap cells before; it reads 0.
+- **The kernel declassifies nothing** (as seL4).  The `declassify`,
+  `declassifySignal`, `auditRead` and `auditDrain` operations, their
+  capability type, the declassification log and its taint words, and the log
+  of refused syscalls (`v0.33.7`-`v0.38.31`, WS-SM SM8.C and SM9.D, WS-ZA
+  ZA5.10-ZA5.13) are removed: seL4 has no such call, and the log was a covert
+  channel between every label that could write it.  Invocation labels 61-64
+  select no operation (`Syscall.selectOperation`), operation codes 30-33 are
+  retired, and nothing is renumbered.  Content crosses labels against the policy only through a
+  user-level program that a deployment trusts to do it
+  (`docs/DEPLOYMENT_GUIDE.md` §2.4).  The `virt` exerciser image boots under a
+  labeling of its own (`exerciserKernelMain`), in a library outside
+  `SeLe4n.lean`'s closure (`SeLe4nQemuVirtExerciser`) compiled into a second
+  archive, `libsele4n_exerciser.a`; the shipped images define none of its
+  symbols (`scripts/check_kernel_image.py --excludes`).
 - **The timer tick, the reschedule SGI and each core's first entry allocate
   nothing** (`v0.36.164`, WS-ZA ZA6.1).  Each entry reads its restore
   target's parts and the core's current thread off the committed state as
@@ -7350,7 +7225,7 @@ Every kernel object has a decidable well-formedness predicate:
   bind when the node slot's delete is the plain one: the slot is emptied and
   the copy's writes follow, which is the delete and the copy on every
   well-formed object table (`irqHandlerSetNotification_inPlace_copy`).  Each
-  invocation has its decode, dispatch-arm, census, lock-set, taint,
+  invocation has its decode, dispatch-arm, census, lock-set,
   enforcement, refusal, non-interference and run-queue coverage, and the
   exerciser's issue, bind, clear and delete each read 0, as does a revoke of
   the notification's slot, after which the raised line signals nothing.
@@ -7625,8 +7500,7 @@ Every kernel object has a decidable well-formedness predicate:
     and table-reference payoffs carry it), a mapping-record stage
     (`activateThreadOnCore_mappingStage`), covered by the reschedule-pending
     accounting (`activateThreadOnCore_stepCovers`), confined to its core's
-    slots (`activateThreadOnCore_confinedToCores`), a table-reference frame
-    that propagates no taint (`activateThreadOnCore_declassificationTaint`),
+    slots (`activateThreadOnCore_confinedToCores`),
     and invisible to an observer who sees neither the linked context nor, on
     the boot core, the current thread
     (`activateThreadOnCore_preserves_projection`).  Its per-core
@@ -7797,7 +7671,7 @@ Every kernel object has a decidable well-formedness predicate:
     the bound thread and the notification's head waiter, the answered
     caller, the faulted thread; `offCoreFree_of_notReady`) or the caller,
     the yield writes the caller alone (`yieldOnCore_savedRegsWrittenFree`),
-    the CSpace, registry, declassification and audit arms and the taint pass
+    the CSpace arms
     write no other thread's saved context, and the capability fault's
     delivery writes only the handler endpoint's receive head, so every
     routed arm, the checked dispatch, the checked entry and the ABI dispatch
@@ -7933,17 +7807,14 @@ Every kernel object has a decidable well-formedness predicate:
   writes the destination slot's own words in place, whatever its target.  A
   send of more than four words copies its overflow words from the sender's
   IPC buffer into the receiver's in place (`sendLongRoutedArm`,
-  `performSendDeliveredLong`).  A signal, declassified signal or interrupt to
+  `performSendDeliveredLong`).  A signal or interrupt to
   a notification whose bound thread is blocked receiving delivers to that
-  thread in place (`performSignalBoundDelivered`,
-  `declassifySignalBoundPerform`) by the written removal (`storeQueueRemove`,
+  thread in place (`performSignalBoundDelivered`) by the written removal (`storeQueueRemove`,
   `queueRemove_written`), which writes every queue shape as the specification
   does and refuses as `queueRemoveRefusal` reads off the entry state, its check
   read off the queue's end codes (`endpointQueueRemovalEnabledCode`); no shape runs
-  the specification's removal.  A downgrade writes its record over the trail
-  (`declassifySignalRecord`), the labels and the downgrade read off the
-  labelling context's tables.
-  Since `v0.37.3` a signal, wait, receive, yield, invocation, audited call
+  the specification's removal.
+  Since `v0.37.3` a signal, wait, receive, yield, invocation
   or five-word call of more than four words, a five-word call short of its
   fifth word, a refused message-info word and an unnamed syscall number each
   take a routed arm that refuses in the state it was handed
@@ -9039,8 +8910,8 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   siblings, `Kernel/MappingRecordPreservation.lean` and
   `Capability/Invariant/Preservation/MappingRecords.lean`).  Since
   `v0.36.151` every step of the IPC paths (with their capability transfer), the
-  thread, scheduling-context, notification, service, audit and
-  declassification arms, the scheduling point, the timer tick, the fault
+  thread, scheduling-context, and
+  notification arms, the scheduling point, the timer tick, the fault
   delivery and the retype keeps it too, each a `MappingStage`
   (`Kernel/MappingRecordStage/*.lean`: from a state whose store keeps its table
   invariant, a step reaching one that keeps it and the records; stages compose
@@ -9530,14 +9401,13 @@ seL4's memory-as-authority kind: `FrameObject` (`base : PAddr`, `isDevice`,
   `tests/SmpSwitchToThreadSuite.lean` (a switched-out caller, with the retired
   bank-only staging as the control), `tests/SmpInformationFlowSuite.lean` and
   `./scripts/test_rust.sh`.
-- **The declassified badge, delivered** (`v0.36.20`, WS-BP BP7.7).  In the
-  wait-before-signal ordering a data-carrying declassification's badge reaches
+- **The signalled badge, delivered** (`v0.36.20`, WS-BP BP7.7).  In the
+  wait-before-signal ordering a signal's badge reaches
   the waiter only through the return frame.  `tests/SyscallReturnAbiSuite.lean`
-  §11 drives the waiter's `.notificationWait`, a cleared signaller's
-  `.declassifySignal` from another core and the waiter's `.reschedule` through
+  §11 drives the waiter's `.notificationWait`, a permitted signaller's
+  `.notificationSignal` from another core and the waiter's `.reschedule` through
   the live bracketed entry step, and asserts the restore target hands the
-  hardware the badge in `x0` with the success label in `x1`, one matching trail
-  record, and one posted SGI; under the deny-all policy the signal is refused
+  hardware the badge in `x0` with the success label in `x1`, and one posted SGI; under the deny-all policy the signal is refused
   and nothing is delivered.
 - **Message registers past the fourth, both directions** (`v0.36.21`, WS-BP
   BP7.8).  A thread's IPC buffer is touched only at the address one resolver
@@ -9669,8 +9539,7 @@ bound fast forms, the routed and overflowed entry arms — ORs in
 `Capability.signalBadge` (`if cap.badged then cap.badgeWord else 0`), read from
 the operand's slot in place, so no `Option` or capability record is built.  No
 message register is read and no length is checked, so a signal of length 0 is
-accepted (the HAL prefilter's minimum for `NotificationSignal` and
-`DeclassifySignal` is 0).  The order of checks is the lookup, then the
+accepted (the HAL prefilter's minimum for `NotificationSignal` is 0).  The order of checks is the lookup, then the
 capability's target and right; there is no argument decode.
 
 `dispatchWithCapChecked_notificationSignal_badge_of_cap` proves
@@ -9681,13 +9550,7 @@ capability, so no word the caller writes can set a badge bit.  Before
 notification write capability forge any badge bits, another client's or an
 interrupt handler's.
 
-`.declassifySignal` takes its badge the same way, from the notification
-capability it names as extra capability 0 (the invoked capability is the audit
-trail's; `dispatchWithCapChecked_declassifySignal_badge_of_cap`): the badge is ORed in
-as notification badge bits, and a declassifying signal whose hop is ordinary is
-the ordinary signal, so a register-supplied badge was a second
-forging path.  What it declassifies is the delivery of the capability's badge
-across the label boundary; no caller-supplied word crosses.  Witnesses:
+Witnesses:
 `tests/SyscallReturnAbiSuite.lean` §9s (an unbadged capability delivers 0; a
 capability minted with `0x1` delivers exactly `0x1` while MR0 asks for `0x2`; a
 length-0 signal is accepted) and `tests/DecodingSuite.lean` SAD-013.
@@ -9941,9 +9804,9 @@ a null `excaprefs[0]`.
 | `schedContextConfigure` | 5 | `decodeSchedControl_ConfigureFlags`, `length < 5` |
 | `irqControlGet` | 3 | `Arch_decodeIRQControlInvocation`, IssueIRQHandler `length < 3` |
 | `schedContextBind`, `tcbBindNotification`, `irqHandlerSetNotification` | 0 | none: seL4 checks only for the extra capability |
-| `mintReplyCap` 2, `auditRead` 3, `auditDrain` 1 | | model calls with no seL4 counterpart |
+| `mintReplyCap` | 2 | a model call with no seL4 counterpart |
 
-The IPC calls, the signal (`notificationSignal`) and the declassifications
+The IPC calls and the signal (`notificationSignal`)
 have minimum 0, because seL4 checks no length for an IPC or a signal.
 
 **The CNode operation word.**  `cspaceCopy` and `cspaceMove` address their two
@@ -9976,8 +9839,7 @@ On the compiled path the resolution runs in continuation form
 (`decodeMintReplyCapArgs`).
 
 **One owner.** `truncationMinimum` (`SyscallArgDecode`) is the table.  The
-router (`routedShortTail`), every decode's first action and the audit arms
-(`auditTruncated`) all read it.  `#assert_decoder_arities`
+router (`routedShortTail`) and every decode's first action read it.  `#assert_decoder_arities`
 (`Architecture/DecoderArity.lean`) reads the elaborated bodies and fails the
 build unless the conditions below hold.  It is an elaborator command, so it
 runs in `SeLe4n.Testing.DecoderArityCheck`, a Tier 1 build target, and stays
@@ -10013,14 +9875,7 @@ in order:
    (`callerExtraCapsFault?`).  The first that does not resolve is a capability
    fault at its own address in the send phase
    (`dispatchSyscallChecked_extraCaps_before_type`).  A receive-phase syscall
-   looks none up (seL4's `handleRecv`).  The declassifying calls
-   (`declassify`, `declassifySignal`) are the one exception, by design rather
-   than by omission: declassification has no seL4 counterpart, and its refused
-   attempts belong in the refusal ledger a monitor reads, so a failed lookup of
-   their invoked capability or of their target (extra capability 0) is
-   returned as the lookup failure and recorded there, not raised as a fault
-   into a handler's mailbox (`capFaultReceivePhase?`,
-   `capFaultReceivePhase?_none_iff_records_or_capabilityFree`).
+   looks none up (seL4's `handleRecv`).
 3. **Null capability.**  A slot that holds no capability user space may hold
    is no failure of the lookup in seL4: it is refused only now, after the extra
    capabilities (`syscallResolveRefusal`,
@@ -10083,7 +9938,6 @@ seLe4n extension: it sits after the type and before the length.
 | `schedContextConfigure` | `decodeSchedControlInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `irqControlGet` | `decodeIRQControlInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
 | `irqHandlerAck`, `irqHandlerSetNotification`, `irqHandlerClear` | `decodeIRQHandlerInvocation` | lookup, type, right (extension), length | `.illegalAuthority` |
-| `declassify`, `declassifySignal`, `auditRead`, `auditDrain` | no counterpart: invocations of the audit-trail capability; `declassify` and `declassifySignal` take their target (any object; a notification with the write right for the signal) as extra capability 0, an absent one refused `.truncatedMessage`, an unusable one `.invalidCapability 1` | lookup, type, right, length, then extra capability 0 | `.illegalAuthority` |
 
 seL4's CNode, TCB, untyped, scheduling, page-table and IRQ capabilities carry
 no rights, so seL4 checks none of these rights; the model's are extensions.
@@ -10901,8 +10755,7 @@ production) covers every capability-gated arm over the per-arm bundle layer
 `dispatchSyscallChecked_preserves_ipcInvariantFull` carry it over the
 flow-checked tier the kernel runs (`SeLe4n/Kernel/IPC/Invariant/DispatchPayoff.lean`,
 staged with the `.call` surface it composes) — each IPC arm's flow gate
-discharged before its per-transition bundle, the four
-live SM9 declassification/audit arms closed from their transitions' frames.
+discharged before its per-transition bundle.
 Both dispatch packs carry machine-checked inhabitation witnesses.  The
 payoff holds under pre-state packs (`capabilityDispatchQuiescence`,
 `syscallDispatchQuiescence`) with stated confinements — `.notificationSignal`
@@ -13387,8 +13240,7 @@ Three properties bound what the per-core observer can learn.
 
 2. **The read set is bounded, and excludes every other core.**
    `onCore_perCore_independence` proves the per-core observable state is a
-   function of the shared state components (since `v0.38.31` the audit trail
-   and refusal ledger among them, for an observer cleared for every label) plus the observer core's
+   function of the shared state components plus the observer core's
    five scheduler slots and its register bank — nothing else. A write to
    another core's scheduler slot or register bank is therefore invisible,
    as are components outside the read set on *any* core: the CBS
@@ -13529,12 +13381,12 @@ contention), which is what leaves the lock-contention channel CC-5 a
 hardware *timing* channel and nothing more.
 
 **The accepted covert channels are data.**  `acceptedCovertChannelsPerCore`
-lists CC-1 … CC-9 as `CovertChannel` records carrying the plan's channel
+lists CC-1 … CC-7 and CC-9 (CC-8, the declassification log, is removed with
+it) as `CovertChannel` records carrying the plan's channel
 number, the WS-W mitigation note, the severity, whether the channel is
-*model-visible* (carried by the model: `ObservableState`, or for CC-8's audit
-trail and CC-9's retype heap admission the caller's own syscall outcome) and
-whether SMP gives it one instance per core — five model-visible, four
-hardware-only, five per-core,
+*model-visible* (carried by the model: `ObservableState`, or for CC-9's retype heap admission the caller's own syscall
+outcome) and whether SMP gives it one instance per core — four model-visible,
+four hardware-only, five per-core,
 each split checked rather than asserted, and each entry paired with the
 theorem that fixes its status.  `enforcementBoundaryPerCore` was, at this round, the canonical
 38-entry boundary plus the one operation SMP adds — the 2PL bracket,
@@ -13548,30 +13400,7 @@ transition freezes core `c`'s per-core fragment outright, so the observer's
 view moves *if and only if* the shared fragment moves — six of the thirteen
 components carry no cross-core flow at all.
 
-**Per-core declassification audit (WS-SM SM8.C, v0.33.7).**
-Declassification is the one path allowed to move information *down* the
-lattice, and until this cut the tree gated it without recording it: nothing
-constructed a `DeclassificationEvent`, so the audit trail was a type with no
-writer.  `declassifyStoreOnCore` is the producer — the same gate, threading an
-append-only log, appending exactly one event per authorized downgrade, with the
-state effect provably identical to the unaudited gate, so auditing adds a record
-and not a transition.  `DeclassificationEvent.originatingCore` is undefaulted
-(a default would attribute every event to the boot core) and
-`authorizationBasis` is typed, so the kernel can check its own records while an
-external consumer reads the same rendered strings as before.
-`declassifyStoreFromCore` reads the source domain off the subject the executing
-core is running, so an event's subject is a fact about the state rather than a
-caller's claim.  The per-core audit views partition the log exactly
-(`declassificationAuditLog_partitions_by_core`), and the theorem that decides the
-design is `crossCoreChain_not_within_one_view`: a declassification chain that
-crosses cores is contained in **no** single core's view, so one log per core —
-the natural SMP implementation — would lose the composed downgrade.  Eight
-cross-core declassification rules ship as data, each supplying a proof of its own
-claim; the substantive ones are laundering (per-hop authorization does not
-compose, detectable only from the trail) and that a per-endpoint policy override
-can never authorize a downgrade.
-
-The same cut wires the per-endpoint flow policy WS-E5/H-04 specified and nothing
+WS-SM SM8.C (`v0.33.7`) wired the per-endpoint flow policy WS-E5/H-04 specified and nothing
 ever read: `LabelingContext.endpointPolicy` is now consulted by the four
 endpoint-keyed gates through `endpointFlowGate`, which **conjoins** the global
 lattice check with the endpoint's override rather than replacing it — so V6-G's
@@ -13657,7 +13486,7 @@ lend is seL4's.  The notification lend's label check was unreachable
 too: the thread the signal wakes carries the notification's label
 (`notificationLabelsAgree`, which every entry carries since SX21, below), and
 the notification its context's (`bindingLabelsEqual`), so SX22 (`v0.37.51`,
-D47) deleted it at its four sites (the signal arm, the declassified signal,
+D47) deleted it at its sites (the signal arm,
 the interrupt delivery and the completed-signal arm of a receive): every
 notification lend is seL4's, and the interrupt entry reads no labelling
 context.

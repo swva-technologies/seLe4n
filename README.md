@@ -155,15 +155,13 @@ pointers into it.
   `enforcementBoundaryPerCore_count` for the per-core boundary); a
   non-interference theorem for every `NonInterferenceStep` constructor (flows
   through the kernel's IPC-buffer stores are not yet covered: see
-  [`docs/CLAIM_EVIDENCE_INDEX.md`](docs/CLAIM_EVIDENCE_INDEX.md) §4); and a
-  bounded, fail-closed declassification audit trail read through an
-  `auditTrail` capability
+  [`docs/CLAIM_EVIDENCE_INDEX.md`](docs/CLAIM_EVIDENCE_INDEX.md) §4).  The
+  kernel declassifies nothing: as in seL4, a trusted user-level program does
 - **Composed proof layer** — `proofLayerInvariantBundle`
   (`SeLe4n/Kernel/Architecture/Invariant.lean`) conjoins every subsystem's
   invariant bundle (scheduler, capability, IPC and its scheduler coupling,
   lifecycle, VSpace, cross-subsystem, TLB and I-cache
-  coherence, TLB shootdown, the declassification audit log, and the
-  agreement of every linked structure with its ghost) into one obligation
+  coherence, TLB shootdown, and the agreement of every linked structure with its ghost) into one obligation
   carried from boot through every operation
 - **Multi-core** — per-core scheduling, cross-core IPC and wake, and TLB
   shootdown in per-initiator lanes; every kernel entry runs under one
@@ -396,7 +394,7 @@ per-file inventory, see the codebase map.
 | **Scheduling** | MCS scheduling contexts with sporadic-server refills | The same refill engine, with its conservation invariant and the one-budget-per-window bound (`refill_window_bound`) proven; a hierarchical CBS with an EDF root is planned (WS-CB) |
 | **Passive servers** | SchedContext donation | Verified donation with the `donationChainAcyclic` invariant |
 | **IPC** | One queue per endpoint, linked through the TCBs | The same shape: one wait ring per endpoint with seL4's state bit, linked through the TCBs and held by priority as in seL4-MCS, with O(1) removal from any position and the links proven to agree with a ghost queue |
-| **Information flow** | Intransitive non-interference between the partitions of a configured system | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, a non-interference theorem per step, and a capability-gated audit trail for every authorized declassification |
+| **Information flow** | Intransitive non-interference between the partitions of a configured system | N-domain configurable policy, an enforcement boundary pinned by `enforcementBoundaryExtended_count`, and a non-interference theorem per step; declassification is left to a trusted user-level program |
 | **Bounded latency** | No formal WCRT bound | `wcrtBound D L_max N B P = D × L_max + N × (B + P)`, proven over the liveness modules |
 | **Object store** | Objects at physical addresses, in their untyped's memory | An array indexed by object id: a lookup or a write is one cell; CNodes are flat slot arrays as in seL4; threads, endpoints, notifications, replies, scheduling contexts and CNodes are built in their untyped's range, and the other kinds follow in WS-UC |
 | **Memory mapping** | W^X not enforced by the kernel | W^X enforced per frame as an invariant; memory-type checks refuse an uncached alias of RAM |

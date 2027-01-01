@@ -86,8 +86,8 @@ theorem notificationBindingCodes_of_absentOrInert {o : Option KernelObject}
     · cases o <;> first | rfl | exact absurd h (by simp [ipcReadInert])
 
 /-- A thread as every IPC bundle conjunct but the reciprocity reads it: the record
-with its run-queue fields, its space-slot links, its bound-notification code,
-(WS-ZA ZA5.11) its taint words and its scheduler `threadState` cleared.  The
+with its run-queue fields, its space-slot links, its bound-notification code
+and its scheduler `threadState` cleared.  The
 code is read by `notificationBindingReciprocal` alone, which the whole-bundle
 transports take as its own hypothesis; `threadState` is read by no IPC
 conjunct (they classify a thread by its `ipcState`), and no IPC conjunct reads
@@ -96,12 +96,7 @@ that links no reply, its program counter at its restart PC, a fault suspension
 -- stays inside the frame. -/
 noncomputable def _root_.SeLe4n.Model.TCB.ipcReadView (t : TCB) : TCB :=
   TCB.withoutLinks { TCB.withoutRunLinks t with
-    threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0,
-    taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }
-
-/-- A thread's taint words are outside its IPC read view. -/
-@[simp] theorem _root_.SeLe4n.Model.TCB.ipcReadView_withTaintWords (t : TCB)
-    (w : SeLe4n.Kernel.TaintWords) : (t.withTaintWords w).ipcReadView = t.ipcReadView := rfl
+    threadState := .Inactive, registerContext := default, boundNotificationCode := 0 }
 
 /-- Two TCBs with the same IPC read view: the first is the second with its
 run-queue fields, space-slot links and bound-notification code rewritten. -/
@@ -113,12 +108,7 @@ theorem _root_.SeLe4n.Model.TCB.eq_withIpcReadView_of_eq {t t' : TCB}
                   ipcCanGrant := t'.ipcCanGrant, ipcCanGrantReply := t'.ipcCanGrantReply, ipcFaultSend := t'.ipcFaultSend,
                   spaceLinks := t'.spaceLinks, threadState := t'.threadState,
                   registerContext := t'.registerContext,
-                  boundNotificationCode := t'.boundNotificationCode,
-                  taintTag0 := t'.taintTag0, taintTag1 := t'.taintTag1,
-                  taintTag2 := t'.taintTag2, taintTag3 := t'.taintTag3,
-                  taintTag4 := t'.taintTag4, taintTag5 := t'.taintTag5,
-                  taintTag6 := t'.taintTag6, taintTag7 := t'.taintTag7,
-                  taintCount := t'.taintCount, taintSaturated := t'.taintSaturated } := by
+                  boundNotificationCode := t'.boundNotificationCode } := by
   cases t; cases t'
   simp only [TCB.ipcReadView, TCB.withoutRunLinks, TCB.withoutLinks, TCB.mk.injEq] at e ⊢
   simp only [e, and_self]
@@ -181,16 +171,6 @@ structure ipcReadViewAgreement (s1 s2 : SystemState) : Prop where
       sc'.boundThread = sc.boundThread
 
 namespace sameNotificationBindings
-
-/-- WS-ZA ZA5.11: stores that agree off the taint words hold the same binding
-codes — a word write moves no binding. -/
-theorem of_objectsAgreeOffTaint {s1 s2 : SystemState}
-    (h : s1.objectsAgreeOffTaint s2) : sameNotificationBindings s1 s2 := fun x => by
-  have e := congrArg (Option.map KernelObject.bindingCodes) (h x)
-  simp only [Option.map_map, Function.comp_def, KernelObject.eraseTaint,
-    KernelObject.bindingCodes_withTaintWords] at e
-  cases h2 : s2.objects[x]? <;> cases h1 : s1.objects[x]? <;> rw [h1, h2] at e <;>
-    first | rfl | cases e | exact Option.some.inj e
 
 /-- Stores that agree off the scheduler links hold the same binding codes. -/
 theorem of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
@@ -296,10 +276,10 @@ theorem of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffSchedulerLinks s1) : ipcReadViewAgreement s1 s2 :=
   ⟨fun _ _ hx => (h.get_tcb' hx).elim fun t ht =>
      ⟨t, ht.1, congrArg (fun u : TCB => TCB.withoutLinks { u with
-       threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }) ht.2⟩,
+       threadState := .Inactive, registerContext := default, boundNotificationCode := 0 }) ht.2⟩,
    fun _ _ hx => (h.get_tcb hx).elim fun t ht =>
      ⟨t, ht.1, congrArg (fun u : TCB => TCB.withoutLinks { u with
-       threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }) ht.2⟩,
+       threadState := .Inactive, registerContext := default, boundNotificationCode := 0 }) ht.2⟩,
    endpointBack_of_iff fun _ _ => h.get_endpoint_iff,
    endpointFwd_of_iff fun _ _ => h.get_endpoint_iff,
    fun _ ntfn hObj => ⟨ntfn, h.get_notification_iff.mp hObj, rfl, id⟩,
@@ -319,41 +299,16 @@ theorem of_objectsAgreeOffDerivationLinks {s1 s2 : SystemState}
     (h : s2.objectsAgreeOffDerivationLinks s1) : ipcReadViewAgreement s1 s2 :=
   ⟨fun _ _ hx => (h.tcb_back hx).elim fun t ht =>
      ⟨t, ht.1, congrArg (fun u : TCB => { TCB.withoutRunLinks u with
-       threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }) ht.2⟩,
+       threadState := .Inactive, registerContext := default, boundNotificationCode := 0 }) ht.2⟩,
    fun _ _ hx => (h.tcb_fwd hx).elim fun t ht =>
      ⟨t, ht.1, congrArg (fun u : TCB => { TCB.withoutRunLinks u with
-       threadState := .Inactive, registerContext := default, boundNotificationCode := 0, taintTag0 := 0, taintTag1 := 0, taintTag2 := 0, taintTag3 := 0, taintTag4 := 0, taintTag5 := 0, taintTag6 := 0, taintTag7 := 0, taintCount := 0, taintSaturated := false }) ht.2⟩,
+       threadState := .Inactive, registerContext := default, boundNotificationCode := 0 }) ht.2⟩,
    endpointBack_of_iff fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    endpointFwd_of_iff fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    fun _ ntfn hObj =>
      ⟨ntfn, h.obj_back hObj (fun _ e => KernelObject.noConfusion e), rfl, id⟩,
    fun _ _ => h.obj_iff (fun _ e => KernelObject.noConfusion e),
    fun _ sc hSc => ⟨sc, h.obj_fwd hSc (fun _ e => KernelObject.noConfusion e), rfl⟩⟩
-
-/-- WS-ZA ZA5.11: **object stores that agree off the taint words are read-view
-agreement** — the relation the taint step induces: a thread's taint words are
-outside its read view (`TCB.ipcReadView_withTaintWords`), a notification's are
-outside the content the clause reads, and every other kind holds none. -/
-theorem of_objectsAgreeOffTaint {s1 s2 : SystemState}
-    (h : s1.objectsAgreeOffTaint s2) : ipcReadViewAgreement s1 s2 :=
-  ⟨fun _ _ hx => (h.tcb_back hx).elim fun t ⟨ht, e⟩ => ⟨t, ht,
-     (TCB.ipcReadView_withTaintWords _ {}).symm.trans
-       ((congrArg TCB.ipcReadView e).trans (TCB.ipcReadView_withTaintWords _ {}))⟩,
-   fun _ _ hx => (h.tcb_fwd hx).elim fun t ⟨ht, e⟩ => ⟨t, ht,
-     (TCB.ipcReadView_withTaintWords _ {}).symm.trans
-       ((congrArg TCB.ipcReadView e).trans (TCB.ipcReadView_withTaintWords _ {}))⟩,
-   endpointBack_of_iff fun oid _ => h.inert_iff oid rfl,
-   endpointFwd_of_iff fun oid _ => h.inert_iff oid rfl,
-   fun _ x hx => (h.notification_back hx).elim fun n ⟨hn, e⟩ =>
-     have hS : x.state = n.state := by
-       have e' := congrArg Notification.state e; exact e'
-     have hW : x.waitHead = n.waitHead := by
-       have e' := congrArg Notification.waitHead e; exact e'
-     have hB : x.pendingBadge = n.pendingBadge := by
-       have e' := congrArg Notification.pendingBadge e; exact e'
-     ⟨n, hn, hB.symm, notificationQueueWellFormed_of_content hS hW hB⟩,
-   fun oid _ => h.inert_iff oid rfl,
-   fun oid sc hSc => ⟨sc, (h.inert_iff oid rfl).mpr hSc, rfl⟩⟩
 
 /-- Full pointwise lookup agreement is read-view agreement. -/
 theorem of_getElem_eq {s1 s2 : SystemState}
@@ -652,33 +607,25 @@ form `run_links_back` substitutes. -/
 theorem get_tcb_back {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t' : TCB} (hx : s2.objects[x]? = some (.tcb t')) :
     ∃ t : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
-      (wc : UInt64) (ws : Bool),
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32),
       s1.objects[x]? = some (.tcb t) ∧
       t' = { t with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
-                    spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
-                    taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,
-                    taintTag4 := w4, taintTag5 := w5, taintTag6 := w6, taintTag7 := w7,
-                    taintCount := wc, taintSaturated := ws } := by
+                    spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc } := by
   obtain ⟨t, ht, e⟩ := hView.tcb x t' hx
-  exact ⟨t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e⟩
+  exact ⟨t, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e⟩
 
 /-- The same, from `s1` to `s2` — the form `run_links_fwd` substitutes. -/
 theorem get_tcb_fwd {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)
     {x : SeLe4n.ObjId} {t : TCB} (hx : s1.objects[x]? = some (.tcb t)) :
     ∃ t' : TCB, ∃ (rc : Nat) (rp : SeLe4n.Priority) (rpv rnx : UInt32) (ib : UInt64) (ibd icg icgr ifs : Bool)
-      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32) (w0 w1 w2 w3 w4 w5 w6 w7 : UInt64)
-      (wc : UInt64) (ws : Bool),
+      (sl : {a : WordArray // a.bytes.size = 8 * (slotLinkWords * 5)}) (ts : ThreadState) (regs : SeLe4n.RegisterFile) (bnc : UInt32),
       s2.objects[x]? = some (.tcb t') ∧
       t = { t' with runCoreCode := rc, runPrio := rp, waitPrevWord := rpv, waitNextWord := rnx,
                     ipcBadge := ib, ipcBadged := ibd, ipcCanGrant := icg, ipcCanGrantReply := icgr, ipcFaultSend := ifs,
-                    spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc,
-                    taintTag0 := w0, taintTag1 := w1, taintTag2 := w2, taintTag3 := w3,
-                    taintTag4 := w4, taintTag5 := w5, taintTag6 := w6, taintTag7 := w7,
-                    taintCount := wc, taintSaturated := ws } := by
+                    spaceLinks := sl, threadState := ts, registerContext := regs, boundNotificationCode := bnc } := by
   obtain ⟨t', ht, e⟩ := hView.tcbFwd x t hx
-  exact ⟨t', _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e.symm⟩
+  exact ⟨t', _, _, _, _, _, _, _, _, _, _, _, _, _, ht, TCB.eq_withIpcReadView_of_eq e.symm⟩
 
 /-- The typed-getter form of the reply clause. -/
 theorem getReply?_iff {s1 s2 : SystemState} (hView : ipcReadViewAgreement s1 s2)

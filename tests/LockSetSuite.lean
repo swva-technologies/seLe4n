@@ -469,26 +469,6 @@ example : permittedKinds .tcbSetMCPriority =
     [.tcb, .cnode, .schedContext, .endpoint, .notification] := by decide
 example : permittedKinds .tcbSetIPCBuffer =
     [.tcb, .cnode, .page, .endpoint, .notification, .objStore] := by decide
--- PR #873 round 6: `.declassify` admits EVERY kind, and that is a statement
--- about the arm rather than a relaxation.  The live arm hands the object its
--- extra capability 0 names (`resolveDeclassifyTarget`, the invoked capability
--- being the audit trail's) to a transition that commits a `storeObject` at it, and SM9.D.17's `targetLock : Option LockId` carries that object's own
--- lock into the resolved footprint — so a downgrade of an endpoint, a
--- notification, a reply, a scheduling context, a VSpace root, an untyped region
--- or a page frame contributes that kind.  Listing three left
--- `lockSet_consistent_declassify` provable only at the default `none` while the
--- resolved footprint could carry a kind the inventory did not admit.
-example : permittedKinds .declassify =
-    [.tcb, .cnode, .objStore,
-     .untyped, .endpoint, .notification, .reply, .schedContext, .vspaceRoot, .page] := by decide
--- ...and the fixed part stays three.  This is the tightness the widening would
--- otherwise give up: a fourth member on the no-target shape is a failure even
--- though the consistency theorem above would still hold of it.
-example : permittedKinds .declassifySignal =
-    [.tcb, .cnode, .notification, .endpoint, .objStore] := by decide
-example : permittedKinds .auditRead = [.tcb, .cnode, .objStore] := by decide
-example : permittedKinds .auditDrain = [.tcb, .cnode, .objStore] := by decide
-
 -- ============================================================================
 -- §6b — LockSet.union semantics
 -- ============================================================================
@@ -619,12 +599,12 @@ example :
 -- §7 — Inventory examples (decidable)
 -- ============================================================================
 
-example : lockSetTheorems.length = 117 := by decide
+example : lockSetTheorems.length = 109 := by decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 48 := by
+example : (lockSetTheorems.filter (fun t => t.category == .lockSet)).length = 44 := by
   decide
 
-example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 54 := by
+example : (lockSetTheorems.filter (fun t => t.category == .consistency)).length = 50 := by
   decide
 
 example : (lockSetTheorems.filter (fun t => t.category == .acquireSort)).length = 6 := by
@@ -1489,8 +1469,8 @@ private def cacheFlushVariants : List OperationId :=
 
 private def runInventoryChecks : IO Unit := do
   IO.println "--- §8 Inventory aggregator ---"
-  assertBool "lockSetTheorems.length = 117"
-    (decide (lockSetTheorems.length = 117))
+  assertBool "lockSetTheorems.length = 109"
+    (decide (lockSetTheorems.length = 109))
   -- WS-RR RR8.16: the figure is DERIVED from the classifier rather than
   -- written down.  `.cspaceRevoke` declares no static footprint (its CDT
   -- subtree is unbounded and a `LockSet` is capped at `maxLockSetSize`), so

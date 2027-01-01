@@ -22,7 +22,7 @@ import SeLe4n.Kernel.Capability.Invariant.Preservation.CopyMoveMutate
 import SeLe4n.Kernel.SchedContext.OperationsPerCore
 import SeLe4n.Kernel.SchedContext.SchedControl
 import SeLe4n.Kernel.Scheduler.Operations.PerCoreCbs
-import SeLe4n.Model.TableReferences
+import SeLe4n.Model.State
 import SeLe4n.Kernel.IPC.CrossCore.Cancellation
 import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.Capability.FrameFinalise

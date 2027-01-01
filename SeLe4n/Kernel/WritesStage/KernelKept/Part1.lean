@@ -169,28 +169,12 @@ theorem asidPoolAssign_physicalWritesDrained {st st' : SystemState} {a0 a1 r0}
   unfold SeLe4n.Kernel.Architecture.asidPoolAssign at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (asidPoolAssign_physicalWritesDrained (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem auditDrainVisiblePrefix_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.auditDrainVisiblePrefix a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.auditDrainVisiblePrefix at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditDrainVisiblePrefix_physicalWrites (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem auditDrainVisiblePrefix_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.auditDrainVisiblePrefix a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.auditDrainVisiblePrefix at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditDrainVisiblePrefix_physicalWritesDrained (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem auditReadFromCore_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.auditReadFromCore a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.auditReadFromCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditReadFromCore_physicalWrites (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem auditReadFromCore_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.auditReadFromCore a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.auditReadFromCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (auditReadFromCore_physicalWritesDrained (by assumption)) ?_)
 
 set_option maxHeartbeats 600000 in

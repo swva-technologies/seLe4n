@@ -46,8 +46,8 @@ same questions, and the ones only a real link can answer, of the image itself
   8. with `--excludes ARCHIVE` (WS-ZA ZA5.13), the image defines no global
      symbol `ARCHIVE` defines.  The shipped RPi5 and QEMU `virt` images are
      checked against the allocation exerciser's archive
-     (`libsele4n_exerciser.a`), so neither carries its boot entry, its
-     labeling or its declassification policy.  An archive that defines no
+     (`libsele4n_exerciser.a`), so neither carries its boot entry or its
+     labeling.  An archive that defines no
      global symbol is refused: an exclusion over nothing decides nothing.
      `--exclusion-only` asks that one question and no other, for an image
      linked under another board's script (the shipped `virt` image, which

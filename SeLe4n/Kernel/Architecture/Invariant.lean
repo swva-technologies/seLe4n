@@ -16,7 +16,7 @@ import SeLe4n.Kernel.Architecture.PerCoreTlbModel
 -- 14th `proofLayerInvariantBundle` conjunct.
 import SeLe4n.Kernel.Architecture.PerCoreCacheModel
 import SeLe4n.Kernel.Capability.Invariant
-import SeLe4n.Model.TableReferences
+import SeLe4n.Model.State
 import SeLe4n.Kernel.CrossSubsystem
 import SeLe4n.Kernel.IPC.Invariant.LookupCongruence
 -- AK8-A audit remediation: retype preservation needs the carve (`untypedRetypeObject`)
@@ -103,18 +103,6 @@ itself just introduced.  Carried here alongside its sibling
 `pendingBounded`: both read only `SystemState.tlbShootdown`, which every
 non-shootdown transition frames, so it transports definitionally through
 the adapter preservation proofs below.
-
-WS-SM SM8.C.8: `auditLogBounded st.declassificationAuditLog` added as the
-16th component — the mounted declassification audit trail is within
-capacity.  Carried for the same reason `pendingBounded` is: the trail is
-durable kernel state a userspace caller can grow (one entry per authorized
-`.declassify`), so an unbounded list would be a caller-controlled
-allocation.  The bound is maintained by construction rather than by a
-counting argument — `recordDeclassificationChecked` is fail-closed, so the
-only writer refuses at capacity and the post-state bound follows from the
-guard alone.  It reads exactly one field, `declassificationAuditLog`, which
-every non-declassifying transition frames, so it transports definitionally
-through the adapter preservation proofs below.
 
 WS-SM SM7.C / SM7.F.2: `tlbInvalidationConsistent_perCore st` added as the
 13th component — the per-core TLB consistency invariant.  SM7.F.2 states it
@@ -226,7 +214,6 @@ def proofLayerInvariantBundle (st : SystemState) : Prop :=
     tlbInvalidationConsistent_perCore st ∧
     icacheCoherent_perCore st ∧
     ackBounded st.tlbShootdown ∧
-    auditLogBounded st.declassificationAuditLog ∧
     st.runQueueRefined ∧
     st.liveMappingsRecorded ∧
     st.releaseQueueRefined ∧
@@ -267,10 +254,10 @@ every invariant the deployment's state does. -/
 theorem proofLayerInvariantBundle_withKernelLevel {st : SystemState} (l : ExceptionLevel)
     (h : proofLayerInvariantBundle st) : proofLayerInvariantBundle (st.withKernelLevel l) := by
   obtain ⟨hA, hB, hC, hD, hE, hF, hG, hH, hI, hJ, hK, hL, hM, hN, hO, hP, hQ, hR,
-    hS, hT, hU, hV⟩ := h
+    hS, hT, hU⟩ := h
   exact ⟨hA, hB, hC, hD, hE, hF, hG, hH, hI, waitRingsConsistent_withKernelLevel l hJ,
-    hK, hL, hM, hN, hO, hP, hQ, hR, hS, hT, bookkeepingAgrees_withKernelLevel l hU,
-    hV⟩
+    hK, hL, hM, hN, hO, hP, hQ, hR, hS, bookkeepingAgrees_withKernelLevel l hT,
+    hU⟩
 
 /-- Proof-carrying local preservation hooks required to compose adapter paths with invariant bundles. -/
 structure AdapterProofHooks (contract : RuntimeBoundaryContract) where
@@ -585,13 +572,13 @@ theorem default_ipcInvariantFull :
 object store. -/
 theorem proofLayerInvariantBundle.bookkeepingAgrees {st : SystemState}
     (h : proofLayerInvariantBundle st) : st.bookkeepingAgrees :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 /-- WS-SX SX8.3: the bundle's 22nd component — a notification and its context
 name each other. -/
 theorem proofLayerInvariantBundle.notificationLinksAgree {st : SystemState}
     (h : proofLayerInvariantBundle st) : SeLe4n.Kernel.notificationLinksAgree st :=
-  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
+  h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 /-- WS-SX SX53.2 part 7: **a stale root is unusable** — in every state the
 bundle holds of, a root whose ASID does not name it (its pool deleted, seL4's
@@ -654,7 +641,7 @@ every pending refill — sum to its configured budget, and fit their capacity. -
 theorem proofLayerInvariantBundle_refillsConserved {st : SystemState}
     (h : proofLayerInvariantBundle st) {s : SeLe4n.SchedContextId} {sc : SchedContext}
     (hs : st.getSchedContext? s = some sc) : refillsConserved sc :=
-  (SystemState.schedContextWellFormed_of_get h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1 hs).2.2.2.2
+  (SystemState.schedContextWellFormed_of_get h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.1 hs).2.2.2.2
 
 /-- WS-ZA ZA6.4: **the per-period bound, system-wide** (seL4-MCS's sporadic-server
 guarantee): for every scheduling context of a state the bundle holds of, over
@@ -876,54 +863,6 @@ private theorem ipcSchedulerCouplingInvariantBundle_setPerCoreTlb {st : SystemSt
 The same five-lemma shape as the `perCoreTlb` layer above, and for the same
 reason: every conjunct transports, none reading the field written. -/
 
-private theorem ipcInvariantFull_setDeclassificationAuditLog {st : SystemState}
-    {trail : SeLe4n.Kernel.AuditRing} (h : ipcInvariantFull st) :
-    ipcInvariantFull { st with declassificationAudit := trail } :=
-  ipcInvariantFull_of_objects_eq rfl h
-
-private theorem crossSubsystemInvariant_setDeclassificationAuditLog {st : SystemState}
-    {trail : SeLe4n.Kernel.AuditRing}
-    (h : crossSubsystemInvariant st) :
-    crossSubsystemInvariant { st with declassificationAudit := trail } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
-
-private theorem coreIpcInvariantBundle_setDeclassificationAuditLog {st : SystemState}
-    {trail : SeLe4n.Kernel.AuditRing}
-    (h : coreIpcInvariantBundle st) :
-    coreIpcInvariantBundle { st with declassificationAudit := trail } :=
-  ⟨h.1, h.2.1, ipcInvariantFull_setDeclassificationAuditLog h.2.2⟩
-
-private theorem ipcSchedulerCouplingInvariantBundle_setDeclassificationAuditLog
-    {st : SystemState} {trail : SeLe4n.Kernel.AuditRing}
-    (h : ipcSchedulerCouplingInvariantBundle st) :
-    ipcSchedulerCouplingInvariantBundle { st with declassificationAudit := trail } :=
-  ⟨coreIpcInvariantBundle_setDeclassificationAuditLog h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-/-- **WS-SM SM8.C.8**: `proofLayerInvariantBundle` carriage across a write to
-the declassification audit trail.
-
-Stated once for *any* trail writer — the live `.declassify` syscall, the model
-primitive and the drain, which moves the epoch in the same ring.
-
-WS-ZA ZA5.10: the trail is the fixed ring, so the sixteenth conjunct, the
-capacity bound, is the ring's own theorem (`AuditRing.bounded`) and the writer
-owes nothing: the bound the list trail made each writer prove is now carried by
-the type. -/
-theorem proofLayerInvariantBundle_setDeclassificationAuditLog (st : SystemState)
-    (trail : SeLe4n.Kernel.AuditRing)
-    (h : proofLayerInvariantBundle st) :
-    proofLayerInvariantBundle { st with declassificationAudit := trail } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
-          bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
-          bIcache, bAck, _bAuditPre, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
-  exact ⟨bSched, bCap, coreIpcInvariantBundle_setDeclassificationAuditLog bCoreIpc,
-         ipcSchedulerCouplingInvariantBundle_setDeclassificationAuditLog bCoupling,
-         bLifecycle, bVSpace,
-         crossSubsystemInvariant_setDeclassificationAuditLog bCross,
-         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
-         bIcache, bAck, SeLe4n.Kernel.AuditRing.bounded trail, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
-
 /-! ### WS-SM SM9.B.3 — `proofLayerInvariantBundle` carriage across a refusal-ledger write
 
 The same five-lemma shape again, for the same three conjuncts that do not
@@ -934,52 +873,6 @@ obligation for the writer to discharge.  The carriage is therefore
 **unconditional**, and that is the whole content of "the ledger needed no
 seventeenth conjunct": not merely that none was added, but that a writer owes
 nothing to the fifteen that were already there. -/
-
-private theorem ipcInvariantFull_setDeclassificationRefusals {st : SystemState}
-    {L : SeLe4n.Kernel.RefusalLedger} (h : ipcInvariantFull st) :
-    ipcInvariantFull { st with declassificationRefusals := L } :=
-  ipcInvariantFull_of_objects_eq rfl h
-
-private theorem crossSubsystemInvariant_setDeclassificationRefusals {st : SystemState}
-    {L : SeLe4n.Kernel.RefusalLedger} (h : crossSubsystemInvariant st) :
-    crossSubsystemInvariant { st with declassificationRefusals := L } := by
-  obtain ⟨d1, d2, d3, d4, d5, d6, d7⟩ := h
-  exact ⟨d1, d2, d3, d4, d5, d6, d7⟩
-
-private theorem coreIpcInvariantBundle_setDeclassificationRefusals {st : SystemState}
-    {L : SeLe4n.Kernel.RefusalLedger} (h : coreIpcInvariantBundle st) :
-    coreIpcInvariantBundle { st with declassificationRefusals := L } :=
-  ⟨h.1, h.2.1, ipcInvariantFull_setDeclassificationRefusals h.2.2⟩
-
-private theorem ipcSchedulerCouplingInvariantBundle_setDeclassificationRefusals
-    {st : SystemState} {L : SeLe4n.Kernel.RefusalLedger}
-    (h : ipcSchedulerCouplingInvariantBundle st) :
-    ipcSchedulerCouplingInvariantBundle { st with declassificationRefusals := L } :=
-  ⟨coreIpcInvariantBundle_setDeclassificationRefusals h.1, h.2.1, h.2.2.1, h.2.2.2⟩
-
-/-- **WS-SM SM9.B.3**: `proofLayerInvariantBundle` carriage across a write to
-`declassificationRefusals` — **unconditional**, because no conjunct reads the
-field.
-
-Stated once for *any* ledger writer, so the FFI refusal seam
-(`Platform.FFI.recordSyscallRefusal`) and any future one discharge it the same
-way.  Without this layer a bundle-preservation proof for the committed dispatch
-would be blocked exactly where the v0.32.151 diagnosis says it would: two
-conjuncts fail `isDefEq` outright, for a reason that is structural (a `match`
-stuck on a symbolic `Nat`) and not about proof budget. -/
-theorem proofLayerInvariantBundle_setDeclassificationRefusals (st : SystemState)
-    (L : SeLe4n.Kernel.RefusalLedger)
-    (h : proofLayerInvariantBundle st) :
-    proofLayerInvariantBundle { st with declassificationRefusals := L } := by
-  obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
-          bCross, bTlb, bSchedExt, bNtfn, bPending, bPerCoreTlb,
-          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
-  exact ⟨bSched, bCap, coreIpcInvariantBundle_setDeclassificationRefusals bCoreIpc,
-         ipcSchedulerCouplingInvariantBundle_setDeclassificationRefusals bCoupling,
-         bLifecycle, bVSpace,
-         crossSubsystemInvariant_setDeclassificationRefusals bCross,
-         bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, bPerCoreTlb,
-         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 /-- **WS-SM SM7.F.5**: `proofLayerInvariantBundle` carriage across a write to
 `perCoreTlb`.
@@ -996,23 +889,23 @@ theorem proofLayerInvariantBundle_setPerCoreTlb (st : SystemState)
     proofLayerInvariantBundle { st with perCoreTlb := t } := by
   obtain ⟨bSched, bCap, bCoreIpc, bCoupling, bLifecycle, bVSpace,
           bCross, bTlb, bSchedExt, bNtfn, bPending, _bPerCoreTlbPre,
-          bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
+          bIcache, bAck, bRun, bMap, bRel, bRefill, bYield, bBook, bNtfnLinks⟩ := h
   exact ⟨bSched, bCap, coreIpcInvariantBundle_setPerCoreTlb bCoreIpc,
          ipcSchedulerCouplingInvariantBundle_setPerCoreTlb bCoupling,
          bLifecycle, bVSpace, crossSubsystemInvariant_setPerCoreTlb bCross,
          bTlb, bSchedExt, (waitRingsConsistent_of_objects_eq (st := st) rfl bNtfn), bPending, hPerCoreTlbConsistent,
-         bIcache, bAck, bAudit, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
+         bIcache, bAck, bRun, bMap, bRel, bRefill, bYield, bBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, bNtfnLinks⟩
 
 theorem advanceTimerState_preserves_proofLayerInvariantBundle
     (ticks : UInt64) (st : SystemState)
     (hInv : proofLayerInvariantBundle st) :
     proofLayerInvariantBundle (advanceTimerState ticks st) := by
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   refine ⟨by exact hSched,
          advanceTimerState_preserves_capabilityInvariantBundle ticks st hCap,
          ?_, ?_, by exact hLife, ?_, ?_, by exact hTlb, by exact hExt, waitRingsConsistent_of_objects_eq (st := st) rfl hNWC,
          by exact hPB, by exact hPCT,
-         by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
+         by exact hIc, by exact hAck, by exact by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- coreIpcInvariantBundle
   · obtain ⟨hS, hC, hI⟩ := hIpc
@@ -1078,7 +971,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
     (hInv : proofLayerInvariantBundle st)
     (hCtx : contextMatchesCurrent (writeRegisterState reg value st)) :
     proofLayerInvariantBundle (writeRegisterState reg value st) := by
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   -- writeRegisterState only changes machine.regs — establish definitional equalities
   have hEq : writeRegisterState reg value st =
       { st with machine := st.machine.setRegsOnCore bootCoreId (SeLe4n.writeReg st.machine.regs reg value) } :=
@@ -1088,7 +981,7 @@ theorem writeRegisterState_preserves_proofLayerInvariantBundle
   refine ⟨?_, ?_, ?_, ?_, by exact hLife,
          writeRegisterState_preserves_vspaceInvariantBundle reg value st hVsp,
          ?_, by exact hTlb, ?_, waitRingsConsistent_of_objects_eq (st := st) rfl hNWC, by exact hPB, by exact hPCT,
-         by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
+         by exact hIc, by exact hAck, by exact by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- schedulerInvariantBundleFull: swap contextMatchesCurrent
   · obtain ⟨hBase, hTs, hCts, _, hRunn, hPri, hDom, hDomE⟩ := hSched
@@ -1182,7 +1075,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
     (SystemState.getTcb?_eq_some_iff st newTid tcb).mp hTcb
   have hN : SeLe4n.ThreadId.linkNorm (some newTid) = some newTid :=
     SeLe4n.ThreadId.linkNorm_some _ h0
-  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hAud, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
+  obtain ⟨hSched, hCap, hIpc, hCoupling, hLife, hVsp, hCross, hTlb, hExt, hNWC, hPB, hPCT, hIc, hAck, hRun, hMap, hRel, hRef, hYld, hBook, hNtfnLinks⟩ := hInv
   -- contextSwitchState changes machine.regs and scheduler.current; objects unchanged
   have hObjs : (contextSwitchState newTid newRegs st).objects = st.objects := rfl
   -- contextMatchesCurrent for the post-state: directly from BEq hypothesis
@@ -1230,7 +1123,7 @@ theorem contextSwitchState_preserves_proofLayerInvariantBundle
   refine ⟨?_, ?_, ?_, ?_, by exact hLife,
          contextSwitchState_preserves_vspaceInvariantBundle newTid newRegs st hVsp,
          ?_, by exact hTlb, ?_, ?_, by exact hPB, by exact hPCT,
-         by exact hIc, by exact hAck, by exact hAud, by exact hRun, by exact hMap, by exact hRel,
+         by exact hIc, by exact hAck, by exact by exact hRun, by exact hMap, by exact hRel,
          by exact hRef, by exact hYld, hBook.of_objects_ghosts rfl ⟨rfl, rfl, rfl, Nat.le_refl _, ⟨rfl, rfl⟩, rfl, fun h => ⟨h, fun _ => rfl⟩⟩, by exact hNtfnLinks⟩
   -- 1. schedulerInvariantBundleFull
   · obtain ⟨⟨_, hUniq, _⟩, hTs, _, _, hRunn, hPri, hDom, hDomE⟩ := hSched

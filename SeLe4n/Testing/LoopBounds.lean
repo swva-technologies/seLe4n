@@ -82,18 +82,6 @@ def bounds : List (Bound × List String) := [
   (.turns ``Architecture.ledgerCapacity, [
     "List.foldl._at_.SeLe4n.Kernel.vspaceUnmapWritesAt.spec_0",
     "SeLe4n.Platform.FFI.applyLedgerWords._redArg"]),
-  -- one turn an audit entry
-  (.turns ``maxDeclassificationAuditEntries, [
-    "SeLe4n.Kernel.auditWindowAllVisible",
-    "SeLe4n.Kernel.auditWindowCountWord",
-    "SeLe4n.Kernel.auditWindowFindWord",
-    "SeLe4n.Kernel.originateWindow",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalBoundPerform.spec_0",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalBoundPerform.spec_1",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalStoredPerform.spec_0",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalStoredPerform.spec_1",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalWokenPerform.spec_1",
-    "SeLe4n.Kernel.seedWordsFrom._at_.SeLe4n.Kernel.declassifySignalWokenPerform.spec_2"]),
   -- one turn a refill
   (.turns ``maxReplenishments, [
     "SeLe4n.Kernel.SchedContext.mergeOverlappingW",

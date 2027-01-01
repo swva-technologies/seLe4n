@@ -17,7 +17,7 @@ The routed entry's `.sendLong` arm (`syscallEntryCheckedK`): a send of more
 than the inline words, as its own function.  Its overflow words lie in the
 frame of the caller's IPC buffer (`lookupIPCBuffer`), so they all read when
 slot 0 reads (`ipcBufferOverflowReadable`): slot 0 read, the send is dispatched as the short send is
-(`sendOperandArmThenTaintR`) on the state it is handed.  The
+(`sendOperandArmR`) on the state it is handed.  The
 operand's address and the
 message length cross as words, the state owned, and the result is the state
 with its report pushed (`RoutedArms.Report`).  The caller's TCB is read here,
@@ -44,7 +44,7 @@ apart, a result under the first. -/
       SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
         (fun _ => sendRoutedArm ctx executingCore tid capWord xc 4 st)
         (fun _ => dispatchOperandCheckedKW .send (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-                  (sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
+                  (sendOperandArmR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
                     length tid executingCore (operationRequiredRight .send))
                   st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
                   entryReportLookup entryReportLookupAtW)

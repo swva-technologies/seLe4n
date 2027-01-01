@@ -16,7 +16,7 @@ The routed entry's `.replyRecvLong` arm (`syscallEntryCheckedK`): a
 reply-receive of more than the inline words, as its own function, read and
 filled as the long reply's (`replyRecvLongRoutedArm`): slot 0 read, the
 reply-receive dispatched through its long arm in continuation form
-(`replyRecvRoutedArmK`, `replyRecvLongOperandArmThenTaintR`'s), every refusal
+(`replyRecvRoutedArmK`, `replyRecvLongOperandArmR`'s), every refusal
 handed on as its words to the one decoder (`noCapRefusalWords`), on the state
 it is handed, its
 receive capability read after the reply where the reply answers and the entry
@@ -63,12 +63,11 @@ apart, a result under the first. -/
                     (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
                     true length extraCaps
                         label)
-                  (fun source s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
+                  (replyRecvRoutedRefusalFlow ctx executingCore tid capWord
                     tcb.registerContext
                     (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
                     (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
-                        true length extraCaps label
-                    source s))
+                        true length extraCaps label))
   | _ => entryReportGeneral (.error (.illegalState, st))
 
 /-- **The long reply-receive arm is the specification's routed reply-receive**
@@ -95,7 +94,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
               length extraCaps label)
             tid executingCore st entryReportResolved entryReportLookupFor
             (dispatchOperandCheckedK .replyRecv (SeLe4n.CPtr.ofWord capWord) tid executingCore 0
-              (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext length extraCaps label
+              (replyRecvLongOperandArmR ctx tcb.registerContext length extraCaps label
                 tid executingCore (operationRequiredRight .replyRecv))
               st entryReportGeneral
               (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext)
@@ -126,7 +125,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
           (SeLe4n.CPtr.ofWord
             (SeLe4n.readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg))
           length extraCaps label) tid executingCore 0
-        (replyRecvLongOperandArmThenTaintR ctx tcb.registerContext length extraCaps label
+        (replyRecvLongOperandArmR ctx tcb.registerContext length extraCaps label
           tid executingCore (operationRequiredRight .replyRecv))
         _ st _ (entryReportPushOk 1)
         (replyLookupRefusalW true tid (replyRecvReplyAddr tcb.registerContext)
@@ -145,7 +144,7 @@ theorem replyRecvLongRoutedArm_eq (ctx : LabelingContext) (executingCore : Concu
           true length
               label rid c g st)
         tcb ?hK rfl hT rfl
-        (fun cap hRes hG => replyRecvLongOperandArmThenTaintR_gateRefused ctx _ _ _ _ _ _ cap st
+        (fun cap hRes hG => replyRecvLongOperandArmR_gateRefused ctx _ _ _ _ _ _ cap st
           hRes hG)
         (fun fb => replyRecvAfterReplyOr_eq ctx
           (replyRecvRoutedDecode (SeLe4n.CPtr.ofWord capWord)

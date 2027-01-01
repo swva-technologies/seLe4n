@@ -342,15 +342,6 @@ theorem getSchedContext? (s : SeLe4n.SchedContextId) :
       simp only [Option.map_some, Option.some.injEq] at hx
       cases o <;> cases o' <;> simp_all [KernelObject.withoutRelease]
 
-/-- No release field is a back-link, so every slot keeps its back-links. -/
-theorem tableBackLinks (k : SeLe4n.ObjId) :
-    (st'.objects[k]?).map KernelObject.tableBackLinks =
-      (st.objects[k]?).map KernelObject.tableBackLinks := by
-  have e : ∀ o : KernelObject, o.withoutRelease.tableBackLinks = o.tableBackLinks := by
-    intro o; cases o <;> rfl
-  have hx := congrArg (Option.map KernelObject.tableBackLinks) (h k)
-  simpa only [Option.map_map, Function.comp_def, e] using hx
-
 /-- Every reading of a context off its release-queue fields is the same. -/
 theorem getSchedContext?_map {α : Type _} (f : SchedContext → α)
     (hf : ∀ sc, f sc.withoutRelease = f sc := by intro; rfl) (s : SeLe4n.SchedContextId) :

@@ -60,33 +60,33 @@ def dispatchOperationFromAbi (ctx : LabelingContext)
 The arms the entry runs once its operand has looked up, compiled once each, for
 the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -/
 
-/-- `replyOperandArmThenTaintR`, compiled once. -/
+/-- `replyOperandArmR`, compiled once. -/
 @[noinline] def replyOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len extraCaps label : Nat) (tid : SeLe4n.ThreadId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
-  replyOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len extraCaps label tid core
+  replyOperandArmR ctx SeLe4n.arm64DefaultLayout rf len extraCaps label tid core
     (operationRequiredRight .reply) operand st
 
-/-- `transferringOperandArmThenTaintR`, compiled once. -/
+/-- `transferringOperandArmR`, compiled once. -/
 @[noinline] def transferringOperandArm (ctx : LabelingContext) (sid : OperationId)
     (rf : SeLe4n.RegisterFile) (len : Nat) (tid : SeLe4n.ThreadId)
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
-  transferringOperandArmThenTaintR ctx sid rf len tid core (operationRequiredRight sid) operand st
+  transferringOperandArmR ctx sid rf len tid core (operationRequiredRight sid) operand st
 
-/-- `sendOperandArmThenTaintR`, compiled once. -/
+/-- `sendOperandArmR`, compiled once. -/
 @[noinline] def sendOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (operand : Option Capability) : RefusalCarrying Unit := fun st =>
-  sendOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
+  sendOperandArmR ctx SeLe4n.arm64DefaultLayout rf len tid core
     (operationRequiredRight .send) operand st
 
-/-- `callOperandArmThenTaintR`, compiled once. -/
+/-- `callOperandArmR`, compiled once. -/
 @[noinline] def callOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len : Nat) (tid : SeLe4n.ThreadId) (core : SeLe4n.Kernel.Concurrency.CoreId)
     (operand : Option Capability) : RefusalCarrying Unit := fun st =>
-  callOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout rf len tid core
+  callOperandArmR ctx SeLe4n.arm64DefaultLayout rf len tid core
     (operationRequiredRight .call) operand st
 
 /-- `invocationOperandArmR`, compiled once. -/
@@ -95,20 +95,6 @@ the harness that hands an arm a capability (`invokeWithCapAsCurrentRefusing`). -
     (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
     RefusalCarrying Unit := fun st =>
   invocationOperandArmR ctx sid capAddr xc rf tid core operand st
-
-/-- `auditReadOperandArmR`, compiled once. -/
-@[noinline] def auditReadOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
-    (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
-    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
-    RefusalCarrying Unit := fun st =>
-  auditReadOperandArmR ctx rf capAddr tid core operand st
-
-/-- `auditDrainOperandArmR`, compiled once. -/
-@[noinline] def auditDrainOperandArm (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
-    (capAddr : SeLe4n.CPtr) (tid : SeLe4n.ThreadId)
-    (core : SeLe4n.Kernel.Concurrency.CoreId) (operand : Option Capability) :
-    RefusalCarrying Unit := fun st =>
-  auditDrainOperandArmR ctx rf capAddr tid core operand st
 
 /-- `syscallDispatchCrossCoreStep`, compiled once. -/
 @[noinline] def dispatchCrossCoreStep (ctx : LabelingContext)

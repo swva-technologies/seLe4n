@@ -71,12 +71,9 @@ inventory was written:
   `PerCoreCacheModel.lean`, `TlbiForSharing.lean`, `SyscallReturn.lean` (WS-RA return frame),
   `IpcBufferRead.lean`.
 - `SeLe4n/Kernel/InformationFlow/` SMP additions — `*PerCore.lean`
-  (SM8 observable state, non-interference, declassification, covert
+  (SM8 observable state, non-interference, covert
   channels), `FineLockFlow.lean` (SM8.D + `UncoveredLockDomain`
-  registry), `AuditRecord.lean`/`AuditRead.lean` (SM8.C/SM9.A trail +
-  reader), `RefusalRecord.lean` (SM9.B), `DeclassifiedSignal.lean`
-  (SM9.C), `Taint.lean`/`TaintPropagation.lean` (SM9.D causal
-  provenance).
+  registry).
 - `SeLe4n/Kernel/SyscallDispatchEntry.lean`, `SecondaryEntry.lean`,
   `PerCoreTimerEntry.lean`, `FaultEntry.lean` (WS-RR RR4) — the live
   `@[export]` dispatch/boot/timer/fault seams the Rust HAL resolves against.
@@ -97,8 +94,7 @@ inventory was written:
   pure or not.  Since the third round the gate has to *dominate* the upcall,
   and a syscall whose capability lookup fails is delivered as a `capFault`
   from the SVC seam (`Platform/FFI.lean`'s `syscallCapFaultOf`) on every
-  syscall the refusal ledger does not record, rather than returned as an
-  error; a not-ready core that takes an EL0 abort halts
+  syscall but a yield, rather than returned as an error; a not-ready core that takes an EL0 abort halts
   (`halt_abort_before_lean_ready`) rather than returning a frame into the
   faulting instruction.
 - `SeLe4n/Kernel/CrossSubsystem.lean` +
@@ -167,8 +163,7 @@ inventory was written:
   - `dispatchWithCapChecked` — per-syscall routing, flow-checked; `dispatchWithCap` is
     its unchecked specification tier, kept because the checked tier's proofs are built
     from it — per-syscall routing for all `OperationId` variants
-    (13 base + IPC compound + SchedContext + TCB/notification + the SM9
-    declassification/audit family); accepts `SyscallDecodeResult` (WS-K-C);
+    (13 base + IPC compound + SchedContext + TCB/notification); accepts `SyscallDecodeResult` (WS-K-C);
     IPC message body population from decoded registers via `extractMessageRegisters`
     (WS-K-E); SchedContext ops via `dispatchCapabilityOnly` (WS-Z5).
   - `operationRequiredRight` — total mapping from `OperationId` to `AccessRight`,
@@ -239,7 +234,7 @@ inventory was written:
 
 - `SeLe4n/Model/Builder.lean` (Q3-B)
   - builder operations for invariant-preserving state construction:
-    `createObject`, `markRunnable`, `withTaint`.
+    `createObject`, `markRunnable`.
 
 ### Scheduler subsystem
 
@@ -490,21 +485,19 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
 - `SeLe4n/Kernel/InformationFlow/Policy.lean`
   - security label type (`Confidentiality`, `Integrity`, `SecurityLabel`),
     policy lattice (`securityFlowsTo`) with algebraic lemmas (refl, trans),
-    N-domain `SecurityDomain`/`DomainFlowPolicy`, BIBA lattice alternatives,
-    `DeclassificationPolicy` with enforcement operation (WS-H10).
+    N-domain `SecurityDomain`/`DomainFlowPolicy`, BIBA lattice alternatives
+    (WS-H10).
 - `SeLe4n/Kernel/InformationFlow/Projection.lean`
   - observer projection helpers, `ObservableState`, including
     domain-gated `machineRegs` (WS-H10), domain timing metadata
-    (`domainTimeRemaining`, `domainScheduleIndex`, WS-H8), `memory`, the
-    audit trail for an observer cleared for every label, and
+    (`domainTimeRemaining`, `domainScheduleIndex`, WS-H8), `memory`, and
     the `lowEquivalent` relation scaffold with refl/symm/trans.
 - `SeLe4n/Kernel/InformationFlow/Enforcement.lean` (re-export hub)
   - `Enforcement/Wrappers.lean` — the policy-checked wrappers (among them
     `endpointSendChecked`, `endpointReceiveChecked`, `cspaceMintChecked`,
     `cspaceCopyChecked`, `cspaceMoveChecked` and `notificationSignalChecked`)
     wiring `securityFlowsTo` policy into enforcement boundaries.
-  - `Enforcement/Soundness.lean` — correctness theorems, soundness proofs,
-    declassification.
+  - `Enforcement/Soundness.lean` — correctness theorems, soundness proofs.
 - `SeLe4n/Kernel/InformationFlow/Invariant.lean` (re-export hub)
   - `Invariant/Helpers.lean` — shared NI proof infrastructure.
   - `Invariant/Operations.lean` — 80 NI preservation theorems covering >80% of
@@ -512,7 +505,7 @@ equivalence theorems (M-01), error asymmetry documentation (L-18).
   - `Invariant/Composition.lean` — the `NonInterferenceStep` inductive
     (WS-J1-D: `syscallDecodeError`, `syscallDispatchHigh`;
     WS-K-G: `lifecycleRevokeDeleteRetype`);
-    `composedNonInterference_trace`; `declassifyStore_NI`;
+    `composedNonInterference_trace`;
     `InformationFlowConfigInvariant` bundle.
 
 ### Testing modules

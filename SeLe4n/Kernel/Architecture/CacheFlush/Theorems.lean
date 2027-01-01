@@ -71,13 +71,6 @@ theorem frame {st st' : SystemState} (h : CacheFlushStep st st') :
   · exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   · cases op <;> exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- A flush writes no taint. -/
-theorem declassificationTaint {st st' : SystemState} (h : CacheFlushStep st st') :
-    st'.declassificationTaint = st.declassificationTaint := by
-  rcases h with rfl | ⟨op, page, offset, bytes, rfl⟩
-  · rfl
-  · cases op <;> rfl
-
 /-- A flush writes none of the bookkeeping ghosts. -/
 theorem ghostsKept {st st' : SystemState} (h : CacheFlushStep st st') :
     SystemState.ghostsKept st' st := by

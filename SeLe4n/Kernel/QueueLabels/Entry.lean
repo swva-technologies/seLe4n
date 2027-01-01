@@ -478,12 +478,9 @@ theorem QueueLabelsFrame.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
   rcases cancelReceiveBusyReply_cases_of_fault hInv hCur hE hF with hE' | ⟨_, holder, -, -, hE'⟩ | hB
   · rw [hE']; exact QueueLabelsFrame.refl hInv
   · rw [hE']; exact QueueLabelsFrame.cancelReplyHolder st holder hInv hRings
-  rcases hB.fault_stop hInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant, st1, hRep,
-      hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hRep, hPop, hX, hS⟩⟩ <;>
-    refine hTS (QueueLabelsFrame st) (fun _ _ x hx => hx.trans (.of_frame
-      (RecordsFrame.of_agreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-        (by rw [applySyscallTaint_frame]) (applySyscallTaint_invExt hx.invExt)
-        (by rw [applySyscallTaint_machine])))) ?_ <;> rw [hS]
+  rcases hB.fault_stop hInv hCur hE hF with hS | ⟨prev, mi, regs, msg, grant, st1, hRep,
+      hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hRep, hPop, hX, hS⟩ <;>
+    rw [hS]
   · exact QueueLabelsFrame.refl hInv
   · exact QueueLabelsFrame.replyTransferOnCoreChecked hInv hR hD hRep
   have F1 : QueueLabelsFrame st st1 := (QueueLabelsFrame.endpointReplyOnCore (replier := t)
@@ -648,26 +645,12 @@ theorem QueueLabelsStage.cancelReceiveBusyReply (ctx : LabelingContext) (e : Cor
   · rw [hE]
     have F := QueueLabelsFrame.cancelReplyHolder st holder hInv hRings
     exact ⟨F.stage, F.invExt⟩
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, hFlow, hS⟩ := hA.stopped
+  · obtain ⟨_, _, _, _, _, _, _, -, -, hFlow, hS⟩ := hA.stopped
     rw [hS]
-    refine replyRecvEntryRefusalTaint_induct
-      (fun x => QueueLabelsStage ctx st x ∧ x.objects.invExt)
-      (fun _ _ x hx =>
-        have F := RecordsFrame.of_agreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-          (by rw [applySyscallTaint_frame]) (applySyscallTaint_invExt hx.2)
-          (by rw [applySyscallTaint_machine])
-        ⟨hx.1.trans (QueueLabelsStage.of_frame F), F.invExt⟩) ?_
     exact ⟨QueueLabelsStage.replyRecvTransferStoppedState hInv hR hD hFlow,
       replyRecvTransferStoppedState_objects_invExt hInv⟩
   · obtain ⟨tid, -, decoded, gate, rid, prevCaller, replyBadge, replyGrant, -, -, -, -, -, -, hS⟩ := hB
     rw [hS]
-    refine replyRecvAfterReplyRefusalTaint_induct
-      (fun x => QueueLabelsStage ctx st x ∧ x.objects.invExt)
-      (fun _ _ x hx =>
-        have F := RecordsFrame.of_agreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-          (by rw [applySyscallTaint_frame]) (applySyscallTaint_invExt hx.2)
-          (by rw [applySyscallTaint_machine])
-        ⟨hx.1.trans (QueueLabelsStage.of_frame F), F.invExt⟩) ?_
     rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
         decoded tid e rid prevCaller replyBadge replyGrant st with hE | ⟨st1, hRep, hE⟩ | hE
     · rw [hE]; exact ⟨QueueLabelsStage.refl _, hInv⟩
@@ -755,9 +738,7 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
     split at h
     · split at h
       · cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
-        rw [hL]
-        exact FSt.trans (QueueLabelsStage.of_objects_eq rfl rfl)
+        exact FSt
       · rename_i fault hF _
         obtain ⟨-, hCurR, hRingsR⟩ := hFF fault hF
         cases h
@@ -779,14 +760,10 @@ theorem syscallDispatchFromAbi_queueLabelsStage {ctx : LabelingContext} {e : Cor
     · split at h
       · cases h
         exact FSt.trans (QueueLabelsStage.of_objects_eq
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))
-          ((Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_asidPools _ _ _)))
+          (Architecture.recordErrorOverflow_objects _ _ _)
+          (Architecture.recordErrorOverflow_asidPools _ _ _))
       · cases h
-        exact FSt.trans (QueueLabelsStage.of_objects_eq
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-          (Platform.FFI.recordSyscallRefusal_asidPools _ _ _ _ _ _ _))
+        exact FSt
   · rename_i hE
     cases h
     exact F1.stage.trans (syscallEntryChecked_queueLabelsStage E1

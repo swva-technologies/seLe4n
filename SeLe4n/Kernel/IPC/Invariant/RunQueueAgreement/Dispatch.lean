@@ -1224,36 +1224,6 @@ theorem notificationWaitCrossCoreDispatchChecked_runQueueEntryStage (ctx : Label
         P.unqueued
   · exact (RunQueueStage.refl _).entry
 
-/-- The declassified signal: the bound signal, then the audit records, which
-touch the trail alone. -/
-theorem notificationSignalDeclassifiedOnCore_runQueueStage (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
-    (hRings : waitRingsConsistent st) :
-    RunQueueStage st
-      (notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st).1 := by
-  unfold notificationSignalDeclassifiedOnCore
-  split
-  · exact RunQueueStage.refl _
-  split
-  · split <;> exact RunQueueStage.refl _
-  dsimp only
-  split
-  · exact RunQueueStage.refl _
-  have hB := notificationSignalBoundOnCore_runQueueStage notificationId badge c st hHeads hBlk hRings
-  generalize notificationSignalBoundOnCore notificationId badge c st = r at hB
-  obtain ⟨st1, res⟩ := r
-  cases res with
-  | error _ => exact RunQueueStage.refl _
-  | ok sgi =>
-    dsimp only at hB ⊢
-    split
-    · exact RunQueueStage.refl _
-    · rename_i st2 hRec
-      rw [recordDeclassifiedHops_frame _ _ _ _ _ hRec]
-      exact hB.trans (RunQueueStage.of_frame rfl rfl rfl)
-
 /-- **seL4-MCS `maybeDonateSchedContext` keeps the run queues in agreement with
 the threads' links**: the identity, or the bind's writes under seL4's guard
 (`schedContextBindPerform_runQueueStage`). -/
@@ -1356,21 +1326,6 @@ theorem sendSignalOnCore_runQueueStage (n : SeLe4n.ObjId)
   have hW := notificationSignalBoundOnCore_runQueueStage n badge c st hHeads hBlk hRings
   sendSignalOnCore_induct (fun s => RunQueueStage st s) n badge c st hW
     (fun t _ _ _ => hW.trans (maybeDonateSchedContext_runQueueStage _ n t))
-
-/-- **The declassifying dispatch keeps the run queues in agreement with the
-threads' links**: the declassifying signal's stage, then the donation's. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState)
-    (hHeads : notificationHeadsWakeable st) (hBlk : blockedCurrentNowhere st)
-    (hRings : waitRingsConsistent st) :
-    RunQueueStage st
-      (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge c st).1 :=
-  have hS := notificationSignalDeclassifiedOnCore_runQueueStage ctx declPolicy notificationId
-    badge c st hHeads hBlk hRings
-  notificationSignalDeclassifiedCrossCoreDispatch_induct (fun s => RunQueueStage st s) ctx
-    declPolicy notificationId badge c st hS
-    (fun t _ _ _ => hS.trans (maybeDonateSchedContext_runQueueStage _ notificationId t))
 
 theorem notificationSignalBoundCrossCoreDispatchChecked_runQueueStage (ctx : LabelingContext)
     (notificationId : SeLe4n.ObjId) (signaler : SeLe4n.ThreadId) (badge : SeLe4n.Badge)
@@ -1737,31 +1692,6 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    rw [auditReadFromCore_frame _ _ _ _ _ _ _ hA]
-    refine RunQueueStage.entry ?_
-    exact Architecture.writeCallReturnWord_of_frame (RunQueueStage _)
-      (RunQueueStage.of_frame rfl rfl rfl) (fun _ => writeReturnFrameToTcb_runQueueStage _ _ _)
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    unfold auditDrainVisiblePrefix at hA
-    split at hA
-    · dsimp only at hA
-      split at hA
-      case isFalse => cases hA
-      cases hA
-      refine RunQueueStage.entry ?_
-      refine RunQueueStage.trans ?_ (Architecture.writeCallReturnWord_of_frame (RunQueueStage _)
-        (RunQueueStage.of_frame rfl rfl rfl) (fun _ => writeReturnFrameToTcb_runQueueStage _ _ _))
-      exact RunQueueStage.of_frame rfl rfl rfl
-    · cases hA
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -1866,26 +1796,6 @@ theorem dispatchWithCapChecked_runQueueEntryStage (ctx : LabelingContext)
     replace hRR := (replyRecvTransferOnCore_ok hRR).2
     exact (endpointReplyRecvOnCore_runQueueEntryStage P.objInv P.refined P.dequeued P.queueHeads
       P.rings P.current P.notIdle hRR).trans (stageDeliveredMessage_runQueueStage _ _ _).entry
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    unfold declassifyObjectFromCore at h
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
-    refine RunQueueStage.entry ?_
-    exact RunQueueStage.of_frame rfl rfl rfl
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact (runQueueStage_of_pair_eq
-        (notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked P.rings) hSig).entry
-    · cases h
 
 /-- WS-ZA ZA6.29: **every arm `dispatchWithCapChecked` routes links only the
 executing core's current thread, to a context its label admits**: the yieldTo's
@@ -1938,16 +1848,8 @@ theorem dispatchSyscallChecked_runQueueEntryStage (ctx : LabelingContext)
       exact (yieldOnCore_runQueueEntryStage hYieldOk (P.placeable executingCore)).toOn _
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  refine SystemState.RunQueueEntryStageOn.trans (st' := stPost) ?_ ((RunQueueStage.of_objectsAgreeOffTaint
-    (checkedArmTaint_objectsAgreeOffTaint _) checkedArmTaint_invExt
-    (by rw [checkedArmTaint_scheduler]) (by rw [checkedArmTaint_scheduler])
-    (by rw [checkedArmTaint_scheduler]) (by rw [checkedArmTaint_scheduler])).entry.toOn _)
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact dispatchWithCapChecked_runQueueEntryStageOn ctx decoded tid executingCore _ cap _ stPost
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_runQueueEntryStageOn ctx decoded tid executingCore _ cap _ st'
     P hD
 
 end SeLe4n.Kernel

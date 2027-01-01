@@ -903,32 +903,6 @@ theorem endpointCallOnCore_runQueueEntryStage (endpointId : SeLe4n.ObjId)
 -- Capability transfer and donation
 -- ============================================================================
 
-/-- The objects at a key agreeing up to derivation metadata hold the same table
-back-links: a CNode and a thread hold none. -/
-theorem _root_.SeLe4n.Model.SystemState.objectAgreesOffDerivationMetadataAt.tableBackLinks
-    {st st' : SystemState} {oid : SeLe4n.ObjId}
-    (h : SystemState.objectAgreesOffDerivationMetadataAt st' st oid) :
-    objTableBackLinks st'.objects[oid]? = objTableBackLinks st.objects[oid]? := by
-  rcases h with e | ⟨_, _, ha, hb, _⟩ | ⟨_, _, ha, hb, _⟩
-  · rw [e]
-  · rw [ha, hb]; rfl
-  · rename_i hw; rw [ha, hb]
-    simp only [objTableBackLinks_some, KernelObject.tableBackLinks,
-      TCB.proj_eq_of_withoutLinks_eq (·.taintWords) hw]
-
-/-- **The capability transfer keeps the table back-links**: every object it
-writes is a CNode or a thread's links. -/
-theorem ipcUnwrapCaps_tableReferenceFrame {caps : Array TransferCap} {endpointId : Option SeLe4n.ObjId}
-    {rtcb : TCB} {slot? : Option CSpaceAddr} {st st' : SystemState} {summary : CapTransferSummary}
-    (hObjInv : st.objects.invExt)
-    (h : ipcUnwrapCaps caps endpointId rtcb slot? st = .ok (summary, st')) :
-    SystemState.TableReferenceFrame st st' := by
-  intro k
-  rcases ipcUnwrapCaps_object_cases caps endpointId rtcb slot? st st' summary k hObjInv h with
-    hA | ⟨_, -, -, ⟨cn, hc⟩, ⟨cn', hc'⟩⟩
-  · exact hA.tableBackLinks
-  · rw [hc, hc']; rfl
-
 /-- The objects at a key agreeing up to derivation metadata hold the same
 release links: a CNode and a thread hold none. -/
 theorem _root_.SeLe4n.Model.SystemState.objectAgreesOffDerivationMetadataAt.releaseLinkOn
@@ -1376,13 +1350,6 @@ theorem writeReturnFrameToTcb_runQueueStage (st : SystemState) (tid : SeLe4n.Thr
     (frame : Architecture.SyscallReturnFrame) :
     RunQueueStage st (Architecture.writeReturnFrameToTcb st tid frame) :=
   RunQueueStage.updateTcb st tid (fun _ _ => rfl)
-
-/-- The `Call`-gated reply write is a run-queue stage: a return-frame write or
-the identity (`Architecture.writeCallReturnWord_of_frame`). -/
-theorem writeCallReturnWord_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) : RunQueueStage st (Architecture.writeCallReturnWord st tid w) :=
-  Architecture.writeCallReturnWord_of_frame (RunQueueStage st) (RunQueueStage.of_frame rfl rfl rfl)
-    (fun _ => writeReturnFrameToTcb_runQueueStage _ _ _)
 
 theorem writeDeliveredFrameToTcb_runQueueStage (st : SystemState) (tid : SeLe4n.ThreadId)
     (frame : Architecture.SyscallReturnFrame) :

@@ -83,9 +83,7 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (Platform.FFI.writeFfiRegistersToTcb_machine _ _ _ _ _ _ _ _ _ _).trans ?_;
    machine_chain))
 macro_rules | `(tactic| machine_chain) => `(tactic|
-  ((first
-     | with_reducible refine (Platform.FFI.recordSyscallRefusal_machine_eq _ _ _ _ _ _ _).trans ?_
-     | with_reducible refine (Architecture.recordErrorOverflow_machine _ _ _).trans ?_);
+  (with_reducible refine (Architecture.recordErrorOverflow_machine _ _ _).trans ?_;
    machine_chain))
 macro_rules | `(tactic| resident_frame) => `(tactic|
   (rw [activateThreadOnCore_residentCode]))
@@ -238,13 +236,9 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
   rcases cancelReceiveBusyReply_cases_holder ctx ec st with h | ⟨_, _, -, -, h⟩ | hA | hB
   · rw [h]; exact ⟨stepCovers_refl e st, hInv⟩
   · rw [h]; exact cancelReplyHolder_stepCovers e st _ hInv
-  · obtain ⟨_, _, _, _, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
+  · obtain ⟨_, _, _, _, _, _, _, -, -, -, h⟩ := hA.stopped
     rw [h]
-    exact replyRecvEntryRefusalTaint_induct (fun x => stepCovers e st x ∧ x.objects.invExt)
-      (fun _ _ _ h => ⟨stepCovers_trans h.1 (stepCovers_of_scheduler_eq
-          (keyInputsEq_of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _))
-          (applySyscallTaint_scheduler _ _ _)), applySyscallTaint_invExt h.2⟩)
-      (replyRecvTransferStoppedState_stepCovers e hInv)
+    exact (replyRecvTransferStoppedState_stepCovers e hInv)
   · -- WS-SX SX36.1: a reply-receive whose receive was refused after its reply
     exact hB.induct (fun a b => stepCovers e a b ∧ b.objects.invExt)
       (fun s h => ⟨stepCovers_refl e s, h⟩)
@@ -264,10 +258,7 @@ theorem cancelReceiveBusyReply_stepCovers (e : CoreId) (ctx : LabelingContext)
         | some o => exact faultReplyApplyOnCore_stepCovers e s t o h)
       (fun s t h => receiveReturnSchedContext_stepCovers e true s t h)
       (fun s t h => descheduleAtPlacement_stepCovers e s t h)
-      (fun _ _ _ _ _ _ _ _ _ hs hT => replyTransferOnCoreChecked_stepCovers e hs hT)
-      (fun _ _ _ _ h => ⟨stepCovers_trans h.1 (stepCovers_of_scheduler_eq
-          (keyInputsEq_of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _))
-          (applySyscallTaint_scheduler _ _ _)), applySyscallTaint_invExt h.2⟩) hInv
+      (fun _ _ _ _ _ _ _ _ _ hs hT => replyTransferOnCoreChecked_stepCovers e hs hT) hInv
 
 /-- **The ABI dispatch covers** on the executing core: the argument spill moves
 no key, the checked entry covers, a capability fault is a covered delivery, and
@@ -301,18 +292,9 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
         hCInv0 rfl rfl))
     split at h
     · split at h
-      · -- an NBSend lookup fault is dropped: the refusal's state and its
-        -- ledger record, nothing more
+      · -- an NBSend lookup fault is dropped: the refusal's state
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e
-          (Platform.FFI.seamOperationCode
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
-          tid x0 _ (cancelReceiveBusyReply ctx e
-            (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
-        rw [hL]
-        refine stepCoversInv_trans (stepCovers_trans hW.stepCovers hC)
-          (capabilityKeyFrame.stepCoversInv ?_)
-        exact capabilityKeyFrame_of_objects_scheduler_eq hCInv rfl rfl
+        exact ⟨stepCovers_trans hW.stepCovers hC, hCInv⟩
       · cases h
         unfold Platform.FFI.deliverSyscallCapFault
         have hF := writeFaultRegistersToTcb_keyFrame
@@ -327,16 +309,10 @@ theorem syscallDispatchFromAbi_stepCovers {ctx : LabelingContext} {e : CoreId}
         refine stepCoversInv_trans (stepCovers_trans hW.stepCovers hC)
           (capabilityKeyFrame.stepCoversInv ?_)
         exact capabilityKeyFrame_of_objects_scheduler_eq hCInv
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))
-          ((Platform.FFI.recordSyscallRefusal_scheduler_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_scheduler _ _ _))
+          (Architecture.recordErrorOverflow_objects _ _ _)
+          (Architecture.recordErrorOverflow_scheduler _ _ _)
       · cases h
-        refine stepCoversInv_trans (stepCovers_trans hW.stepCovers hC)
-          (capabilityKeyFrame.stepCoversInv ?_)
-        exact capabilityKeyFrame_of_objects_scheduler_eq hCInv
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-          (Platform.FFI.recordSyscallRefusal_scheduler_eq _ _ _ _ _ _ _)
+        exact ⟨stepCovers_trans hW.stepCovers hC, hCInv⟩
   · rename_i hE
     cases h
     have hB' := finalisingDeleteBundle_writeFfiRegistersToTcb tid syscallNum x0 x1 x2 x3 x4 x5 x6 hB

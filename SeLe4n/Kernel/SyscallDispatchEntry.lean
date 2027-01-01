@@ -1523,29 +1523,6 @@ theorem syscallEntrySpill_contextMatchesCurrentOnCore
 -- WS-SM SM9.B.9 — the refusal write does not disturb the runtime seam
 -- ============================================================================
 
-/-- WS-SM SM9.B.9: **the cross-core SGIs are unchanged by a refusal write.**
-
-The runtime seam commits the dispatch's post-state and then fires an SGI at each
-remote core whose reschedule flag the step raised (KSC-1).  SM9.B adds a field to
-that post-state on the error path, and this is the statement that the addition is
-invisible to the seam: the refusal write leaves the scheduler, flags included,
-alone, so the pokes the runtime sends are exactly the pokes it sent before the
-ledger existed.
-
-Stated here rather than at the seam because this is where the two meet — "the
-write only touches one field" is a property of `recordSyscallRefusal`, while
-"the seam reads only the flags" is a property of the seam, and only their
-conjunction says the runtime is unaffected. -/
-theorem rescheduleSgisFromFlags_recordSyscallRefusal_eq
-    (ctx : LabelingContext) (executingCore : CoreId) (opCode : UInt32)
-    (tid : SeLe4n.ThreadId) (ke : KernelError) (x0 : UInt64)
-    (pending : PerCoreFlags) (post : SystemState) :
-    rescheduleSgisFromFlags pending
-        (Platform.FFI.recordSyscallRefusal ctx executingCore opCode tid ke x0
-          post).scheduler.reschedulePending
-      = rescheduleSgisFromFlags pending post.scheduler.reschedulePending := by
-  rw [Platform.FFI.recordSyscallRefusal_scheduler_eq]
-
 /-! ### The retype readiness across the entry's register writes
 
 The retype arm reads its carves' freshness off the store's retype readiness

@@ -302,8 +302,7 @@ qemu_build_image() {
         fi
         # WS-ZA ZA5.13: a Lean-linked image without the exercisers is a
         # shipped kernel, so it must carry nothing of the exerciser's
-        # archive: not its boot entry, its labeling or its declassification
-        # policy.  The image's own symbol table decides it.
+        # archive: not its boot entry or its labeling.  The image's own symbol table decides it.
         if [[ "${lean}" -eq 1 && "${exercisers}" -ne 1 ]] \
             && ! python3 "${REPO_ROOT}/scripts/check_kernel_image.py" --exclusion-only \
                 --excludes "${LEAN_EXERCISER_ARCHIVE}" "${KERNEL_BIN}"; then

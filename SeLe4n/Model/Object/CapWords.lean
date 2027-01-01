@@ -172,9 +172,9 @@ end
 /-- A constructor word read from a slot's head, a word past the last constructor
 read as an interrupt handler's (`CapTarget.ofTagWords`); no written head holds
 one (`headTag_headWord`). -/
-@[inline] def clampTag (k : UInt64) : UInt64 := if k < 8 then k else 5
+@[inline] def clampTag (k : UInt64) : UInt64 := if k < 7 then k else 5
 
-theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
+theorem clampTag_lt (k : UInt64) : clampTag k < 7 := by
   unfold clampTag; split
   · assumption
   · decide
@@ -185,12 +185,12 @@ read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`).
 The word is tested first: every written slot fails that one comparison, so the
 constructor is read only for a word at or past `2 ^ 32`. -/
 @[inline] def clampTargetWord (k w : UInt64) : UInt64 :=
-  if !(w < 0x100000000) && (k == 0 || k == 1 || k == 7) then 0 else w
+  if !(w < 0x100000000) && (k == 0 || k == 1 || k == 2) then 0 else w
 
 theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetWord k w) := by
   intro hk
   unfold clampTargetWord
-  have hk' : (k == 0 || k == 1 || k == 7) = true := by
+  have hk' : (k == 0 || k == 1 || k == 2) = true := by
     rcases hk with h | h | h <;> simp [h]
   by_cases hw : w < 0x100000000
   · simp [hk', hw]
@@ -199,8 +199,8 @@ theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetW
 theorem clampTargetWord_of_fits {k w : UInt64} (h : CapTarget.WordFits k w) :
     clampTargetWord k w = w := by
   unfold clampTargetWord
-  by_cases hk : (k == 0 || k == 1 || k == 7) = true
-  · have : k = 0 ∨ k = 1 ∨ k = 7 := by simp at hk; rcases hk with (h | h) | h <;> simp [h]
+  by_cases hk : (k == 0 || k == 1 || k == 2) = true
+  · have : k = 0 ∨ k = 1 ∨ k = 2 := by simp at hk; rcases hk with (h | h) | h <;> simp [h]
     simp [h this]
   · simp [hk]
 
@@ -225,7 +225,7 @@ theorem clampTargetWord_of_fits {k w : UInt64} (h : CapTarget.WordFits k w) :
       targetWord_fits := clampTargetWord_fits _ _ }
 
 theorem targetTag_toNat_lt (c : Capability) : c.targetTag.toNat < 8 :=
-  UInt64.lt_iff_toNat_lt.mp c.targetTag_lt
+  Nat.lt_trans (UInt64.lt_iff_toNat_lt.mp c.targetTag_lt) (by decide)
 
 theorem head_ne_zero (c : Capability) : c.head ≠ 0 :=
   headWord_ne_zero c.targetTag_toNat_lt _ _ _ _ _

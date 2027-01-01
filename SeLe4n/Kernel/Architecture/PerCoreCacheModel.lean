@@ -1425,25 +1425,6 @@ theorem withIcacheBroadcast_frame
       simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
       subst hStep; exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
-/-- The broadcast writes no taint table: it is the wrapped step's. -/
-theorem withIcacheBroadcast_declassificationTaint
-    {mkOp : SystemState → Option ICacheInvalidation} {k : Kernel Unit}
-    {st stB st' : SystemState}
-    (hk : k st = .ok ((), stB))
-    (hStep : withIcacheBroadcast mkOp k st = .ok ((), st')) :
-    st'.declassificationTaint = stB.declassificationTaint := by
-  unfold withIcacheBroadcast at hStep
-  rw [hk] at hStep
-  cases hOp : mkOp st with
-  | none =>
-      rw [hOp] at hStep
-      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-      subst hStep; rfl
-  | some op =>
-      rw [hOp] at hStep
-      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-      subst hStep; rfl
-
 -- ============================================================================
 -- SM7.D.1 — Live wiring (a): the `.vspaceUnmap` instruction-cache broadcast
 -- ============================================================================

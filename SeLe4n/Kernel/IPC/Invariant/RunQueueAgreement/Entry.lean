@@ -10,7 +10,8 @@ import SeLe4n.Kernel.ReschedulePendingArms.Tick
 import SeLe4n.Kernel.IPC.CrossCore.InterruptDelivery
 import SeLe4n.Kernel.ReplyRecvRefusalErrors
 import SeLe4n.Kernel.IPC.Invariant.EndpointsAndIpcStatesBack
-import SeLe4n.Kernel.Architecture.TaintWordFrame
+import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # Every committing entry keeps the run-queue link agreement
@@ -758,15 +759,6 @@ theorem replyRecvNothingReceivedAfterReply_waitRingsConsistent
     ((hPopS.2.2 hI1 hRf1).readyOrAbsent hRdy1) hNIp
   exact replyRecvNothingReceived_preserves_waitRingsConsistent c ret? _ (AS.1.links hIp hRfp).2 hA
 
-/-- WS-WQ WQ3.3: the syscall's taint step writes taint words alone, which no
-ring reads. -/
-theorem applySyscallTaint_waitRingsConsistent (plan : TaintPlan) (pre x : SystemState)
-    (h : waitRingsConsistent x) : waitRingsConsistent (applySyscallTaint plan pre x) :=
-  waitRingsConsistent_of_objects_eq
-    (st := { x with objects := (applySyscallTaint plan pre x).objects }) rfl
-    (Architecture.waitRingsConsistent_readsOnly_taintWritten
-      ⟨(applySyscallTaint_objectsAgreeOffTaint plan pre x), rfl⟩ h)
-
 /-- **The holder-only deschedule keeps core `c`'s current thread** (WS-SX
 SX36.2): the holder current there stays, and another holder's deschedule does
 not touch the slot. -/
@@ -911,16 +903,10 @@ theorem cancelReceiveBusyReply_runQueueEntryStage (ctx : LabelingContext) (e : C
     hEq | ⟨_, hd, -, -, hEq⟩ | hA | hB
   · rw [hEq]; exact (RunQueueStage.refl _).entry
   · rw [hEq]; exact cancelReplyHolder_runQueueEntryStage _ hd E.rings
-  · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
+  · obtain ⟨t, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
     rw [hCur] at hCt
     cases hCt
     rw [hEq]
-    refine replyRecvEntryRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
-      (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
-        (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-          applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-          (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-          (by rw [applySyscallTaint_scheduler])).entry) ?_
     exact replyRecvTransferStoppedState_runQueueEntryStage E.objInv E.refined E.dequeued
       E.queueHeads hCur hNI
   · -- WS-SX SX36.1: the after-reply stop is a stage
@@ -928,12 +914,6 @@ theorem cancelReceiveBusyReply_runQueueEntryStage (ctx : LabelingContext) (e : C
     rw [hCur] at hCt
     cases hCt
     rw [hEq]
-    refine replyRecvAfterReplyRefusalTaint_induct (fun x => SystemState.RunQueueEntryStage _ x)
-      (fun _ _ x hx => SystemState.RunQueueEntryStage.trans hx
-        (RunQueueStage.of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-          applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-          (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-          (by rw [applySyscallTaint_scheduler])).entry) ?_
     rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
         decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
     · rw [h0]; exact (RunQueueStage.refl _).entry
@@ -965,16 +945,9 @@ theorem cancelReceiveBusyReply_faultFacts {ctx : LabelingContext} {e : CoreId}
       cancelReplyHolder_preserves_waitRingsConsistent _ hd E.objInv E.rings⟩
   · -- WS-SX SX36.1: the after-reply fault fires on the entry state, on the
     -- state the signal arm's reply left, or on the nothing-received state
-    rcases hB.fault_stop E.objInv hCur hE hF with ⟨s0, hTS, hS | ⟨prev, mi, regs, msg, grant,
+    rcases hB.fault_stop E.objInv hCur hE hF with hS | ⟨prev, mi, regs, msg, grant,
         st1, hR, hS⟩ | ⟨rid, prev, label, msg, grant, st1, popped, st1p, sgi, ret?, xs, hR, hPop,
-        hX, hS⟩⟩ <;>
-      refine hTS (fun x => queueHeadBlockedConsistent x ∧ x.scheduler.currentOnCore e = some tid ∧
-          waitRingsConsistent x)
-        (fun _ _ x hx => ⟨queueHeadBlockedConsistent_readsOnly_readView
-          (ipcReadViewAgreement.of_objectsAgreeOffTaint
-            (applySyscallTaint_objectsAgreeOffTaint _ _ _)) hx.1,
-          by rw [applySyscallTaint_scheduler]; exact hx.2.1,
-          applySyscallTaint_waitRingsConsistent _ _ _ hx.2.2⟩) ?_ <;>
+        hX, hS⟩ <;>
       rw [hS]
     · exact ⟨E.queueHeads, hCur, E.rings⟩
     · obtain ⟨tcb0, hT0, hRun, -⟩ := E.dequeued.runnable hCur
@@ -1045,14 +1018,9 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     have hSP := hS.trans hP.entry
     split at h
     · split at h
-      · -- a dropped fault: the refusal's state and its ledger record
+      · -- a dropped fault: the refusal's state
         cases h
-        obtain ⟨L, hL⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
-        rw [hL]
-        exact ((hW.entry.trans hSP).trans ((RunQueueStage.of_frame rfl rfl rfl rfl
-          (hS := rfl) (hRes := rfl) :
-            RunQueueStage stR.popEntryReport
-              { stR.popEntryReport with declassificationRefusals := L })).entry).toOn _
+        exact (hW.entry.trans hSP).toOn _
       · rename_i fault hF _
         obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
@@ -1079,22 +1047,15 @@ theorem syscallDispatchFromAbi_runQueueEntryStage {ctx : LabelingContext} {e : C
     · split at h
       · cases h
         exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (hS := by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
+          (Architecture.recordErrorOverflow_objects _ _ _)
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (hS := by rw [Architecture.recordErrorOverflow_scheduler])
           (hRes := by
-            rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine])).entry).toOn _
+            rw [Architecture.recordErrorOverflow_machine])).entry).toOn _
       · cases h
-        exact ((hW.entry.trans hSP).trans (RunQueueStage.of_frame
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (hS := by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (hRes := by rw [Platform.FFI.recordSyscallRefusal_machine_eq])).entry).toOn _
+        exact (hW.entry.trans hSP).toOn _
   · rename_i hE
     cases h
     rw [← SystemState.currentLinksOn_congr (st' := Platform.FFI.writeFfiRegistersToTcb st tid syscallNum

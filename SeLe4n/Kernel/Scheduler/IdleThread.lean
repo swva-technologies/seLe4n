@@ -296,7 +296,6 @@ noncomputable def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability)
   match cap.target with
   | .object oid => isReservedKernelObjId oid
   | .replyCap _ => false
-  | .auditTrail _ => false
   | .schedControl _ => false
   | .irqControl _ => false
   | .irqHandler _ => false
@@ -306,7 +305,7 @@ noncomputable def capTargetsReservedKernelObject (cap : SeLe4n.Model.Capability)
 /-- `capTargetsReservedKernelObject` on a target's two words, out of line: a
 caller passes no capability. -/
 @[noinline] def targetReservedW (tag word : UInt64) : Bool :=
-  (tag == 0 || tag == 7) && word < 0x100000000 && isReservedKernelObjId ⟨word.toUInt32⟩
+  (tag == 0 || tag == 2) && word < 0x100000000 && isReservedKernelObjId ⟨word.toUInt32⟩
 
 /-- `capTargetsReservedKernelObject` as compiled. -/
 @[inline] def capTargetsReservedKernelObjectImpl (cap : SeLe4n.Model.Capability) : Bool :=
@@ -320,10 +319,10 @@ caller passes no capability. -/
   have hF := cap.targetWord_fits
   by_cases h0 : cap.targetTag = 0
   · simp [h0, hF (Or.inl h0)]
-  · by_cases h8 : cap.targetTag = 7
-    · simp [h8, hF (Or.inr (Or.inr h8))]
-    · simp only [h0, h8, ite_false, Bool.false_and,
-        (by simp [h0, h8] : (cap.targetTag == 0 || cap.targetTag == 7) = false)]
+  · by_cases h2 : cap.targetTag = 2
+    · simp [h2, hF (Or.inr (Or.inr h2))]
+    · simp only [h0, h2, ite_false, Bool.false_and,
+        (by simp [h0, h2] : (cap.targetTag == 0 || cap.targetTag == 2) = false)]
       repeat' split
       all_goals first
         | rfl

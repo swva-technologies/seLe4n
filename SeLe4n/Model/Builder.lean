@@ -9,7 +9,6 @@
 
 import SeLe4n.Model.IntermediateState
 import SeLe4n.Kernel.Scheduler.RunQueueLinkFrame
-import SeLe4n.Kernel.InformationFlow.TaintPropagation
 
 /-!
 # Q3-B: Builder Operations — Invariant-Preserving State Construction

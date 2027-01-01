@@ -15,10 +15,6 @@
 //! - `tcb` — TCB operations: suspend, resume, set priority/MCP, set IPC
 //!   buffer, set affinity, bind/unbind notification
 //! - `sched_context` — SchedContext operations: configure, bind, unbind
-//! - `declassify` — Authorized cross-domain downgrades: `declassify`,
-//!   data-carrying `declassify_signal` (WS-SM SM9.C)
-//! - `audit` — Declassification audit trail: privileged read, chunked
-//!   fold, drain (WS-SM SM9.A)
 //! - `cap` — Phantom-typed capability handles (`Cap<Obj, Rts>`)
 //!
 //! # Safety
@@ -53,10 +49,8 @@
 #[cfg(feature = "std")]
 extern crate std;
 
-pub mod audit;
 pub mod cap;
 pub mod cspace;
-pub mod declassify;
 pub mod ipc;
 pub mod irq;
 pub mod lifecycle;

@@ -9,7 +9,7 @@
 
 import SeLe4n.Model.State
 import SeLe4n.Kernel.Architecture.TableWalk
-import SeLe4n.Kernel.InformationFlow.AuditRecord
+import SeLe4n.Kernel.InformationFlow.SecurityDomain
 import SeLe4n.Kernel.Scheduler.IdleThread
 
 namespace SeLe4n.Kernel
@@ -347,10 +347,7 @@ Design:
   proving that the generic system strictly subsumes the original. -/
 
 -- `SecurityDomain` and its instances live in
--- `SeLe4n.Kernel.InformationFlow.AuditRecord`, below `Model.State`, because
--- `SystemState` mounts a log of `DeclassificationEvent`s keyed by domain
--- (WS-SM SM8.C.8) and this module imports `Model.State`.  Same namespace, so
--- every reference below resolves unchanged.
+-- `SeLe4n.Kernel.InformationFlow.SecurityDomain`.
 
 /-- WS-E5/H-04: Explicit flow-authorization policy between security domains.
 
@@ -440,46 +437,6 @@ theorem domainFlowsTo_trans
 -- ============================================================================
 -- WS-E5/H-04: Per-endpoint flow policy overrides
 -- ============================================================================
-
-/-- WS-H10/A-39: Declassification policy specifying authorized downgrade paths.
-
-`canDeclassify src dst` returns `true` iff domain `src` is authorized to
-declassify (downgrade) information to domain `dst`. This is distinct from
-the normal flow policy: declassification explicitly permits flows that the
-base lattice would deny.
-
-**Well-formedness:** A declassification policy should never authorize
-declassification along paths that the base policy already allows (that
-would be redundant, not declassification). -/
-structure DeclassificationPolicy where
-  canDeclassify : SecurityDomain → SecurityDomain → Bool
-
-namespace DeclassificationPolicy
-
-/-- No declassification allowed (strictest policy). -/
-noncomputable def none : DeclassificationPolicy :=
-  { canDeclassify := fun _ _ => false }
-
-/-- Declassification is authorized iff: the base policy does NOT allow the
-flow (otherwise it's not declassification) AND the declassification policy
-explicitly permits it. -/
-noncomputable def isDeclassificationAuthorized
-    (basePolicy : DomainFlowPolicy)
-    (declPolicy : DeclassificationPolicy)
-    (src dst : SecurityDomain) : Bool :=
-  !basePolicy.canFlow src dst && declPolicy.canDeclassify src dst
-
-/-- Declassification from domain `a` to itself is never a true declassification
-(the base policy is always reflexive for well-formed policies). -/
-theorem isDeclassificationAuthorized_not_reflexive
-    (basePolicy : DomainFlowPolicy)
-    (declPolicy : DeclassificationPolicy)
-    (d : SecurityDomain)
-    (hRefl : basePolicy.isReflexive) :
-    isDeclassificationAuthorized basePolicy declPolicy d d = false := by
-  simp [isDeclassificationAuthorized, hRefl d]
-
-end DeclassificationPolicy
 
 -- ============================================================================
 -- Labels as data
@@ -886,50 +843,6 @@ structure LabelingContext where
       so an override is written against domains 0–3, one per point of the legacy
       2×2 lattice. -/
   endpointPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
-  /-- WS-SM SM8.C.9: the **declassification policy** the live `.declassify`
-      syscall consults — which domain pairs may be downgraded along.
-
-      Defaulted to **deny everything**, which is the fail-closed default and not
-      merely a compatibility one: without a configured policy there is no such
-      thing as an authorized downgrade, so an unconfigured deployment cannot
-      declassify at all and `.declassify` returns `.declassificationDenied` on
-      every call (`declassificationDecision_default_denies`).
-
-      Stated over `SecurityDomain`, like `endpointPolicy`, and reached from the
-      live path through `liftLabelingContext` — so a policy is written against
-      domains 0–3, one per point of the legacy 2×2 lattice.
-
-      Held as data: the 16-bit mask of the legacy pairs it admits (bit
-      `4 * src + dst`), read through `LabelingContext.declassificationPolicy`. -/
-  declassMask : UInt64 := 0
-  /-- WS-SM SM9.A: the **audit-monitor clearance** — the deployment's single
-      privileged-reader gate.
-
-      A caller qualifies as the audit monitor iff it dominates this domain
-      (`auditMonitorAuthorized`).  Drain and the export of *global* entry
-      identities key off it, and SM9.B's refusal ledger will too.
-
-      **Configured, never derived from the records.**  The natural-looking
-      alternative — "the caller dominates every `srcDomain` currently
-      recorded" — is unsound in the direction that matters: drain a trail to
-      `[]` and that predicate is *vacuously true*, so a low audit-capability
-      holder would be reclassified as a fully-dominating monitor and handed the
-      global epoch that counts the entries the drain just removed.  A predicate
-      over rows that drains delete cannot gate access to a quantity that drains
-      preserve (`auditMonitorGate_records_derived_unsound`).
-
-      Defaulted to `none`, which **denies every caller** — the same fail-closed
-      posture `declassificationPolicy` has, and it means an unconfigured
-      deployment cannot drain at all.  The operator obligation that makes this a
-      genuine full-dominance gate is `auditMonitorClearanceIsTop`: the
-      configured domain must be one everything flows to.  A deployment that sets
-      it lower has a monitor that cannot see the whole trail, and the 256-entry
-      cliff returns for it — the conservative default, and the operator's to
-      know about.
-
-      Stated over `SecurityDomain`, like the two policy fields above, and
-      reached from the live path through `liftLabelingContext`. -/
-  auditMonitorClearance : Option SecurityDomain := none
   /-- WS-RR RR5.4: the deployment's **declared domain-separation witness** — two
       admissible thread ids (`separationWitnessAdmissible`: neither the reserved
       sentinel nor a per-core idle thread) this labeling puts in different
@@ -987,18 +900,14 @@ def yieldLinkAdmits (ctx : LabelingContext) (k : SeLe4n.ObjId) (n : UInt32) : Pr
 @[inline] def endpointLabelOf (ctx : LabelingContext) (oid : SeLe4n.ObjId) : SecurityLabel :=
   ctx.endpointLabels.applyW oid.word64
 
-/-- The declassification policy: the legacy pairs `declassMask` admits. -/
-noncomputable def declassificationPolicy (ctx : LabelingContext) : DeclassificationPolicy :=
-  ⟨securityLabelMaskAllows ctx.declassMask⟩
+@[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p w (oid : SeLe4n.ObjId) :
+    (LabelingContext.mk o t e m p w).objectLabelOf oid = o.apply oid.toNat := rfl
 
-@[simp] theorem objectLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
-    (LabelingContext.mk o t e m p d a w).objectLabelOf oid = o.apply oid.toNat := rfl
+@[simp] theorem threadLabelOf_mk (o t e : LabelMap) m p w (tid : SeLe4n.ThreadId) :
+    (LabelingContext.mk o t e m p w).threadLabelOf tid = t.apply tid.toNat := rfl
 
-@[simp] theorem threadLabelOf_mk (o t e : LabelMap) m p d a w (tid : SeLe4n.ThreadId) :
-    (LabelingContext.mk o t e m p d a w).threadLabelOf tid = t.apply tid.toNat := rfl
-
-@[simp] theorem endpointLabelOf_mk (o t e : LabelMap) m p d a w (oid : SeLe4n.ObjId) :
-    (LabelingContext.mk o t e m p d a w).endpointLabelOf oid = e.apply oid.toNat := rfl
+@[simp] theorem endpointLabelOf_mk (o t e : LabelMap) m p w (oid : SeLe4n.ObjId) :
+    (LabelingContext.mk o t e m p w).endpointLabelOf oid = e.apply oid.toNat := rfl
 
 end LabelingContext
 
@@ -1336,14 +1245,6 @@ structure DeploymentLabeling where
       anywhere.  Its subset obligation, `endpointPolicyRestricted`, is stated
       where the gate consumes it and stays the deployment's. -/
   endpointPolicy : EndpointFlowPolicy := EndpointFlowPolicy.noOverride
-  /-- PR #889 review round 2: the declassification policy the live `.declassify`
-      syscall consults — default: deny every downgrade.  The mask of the legacy
-      pairs it admits (`LabelingContext.declassMask`). -/
-  declassMask : UInt64 := 0
-  /-- PR #889 review round 2: the audit-monitor clearance — default: `none`,
-      which denies every audit reader.  `auditMonitorClearanceIsTop` is the
-      operator obligation that makes it a full-dominance gate. -/
-  auditMonitorClearance : Option SecurityDomain := none
   /-- One side of the declared domain-separation witness. -/
   separatedLower : SeLe4n.ThreadId
   /-- The other side of the declared domain-separation witness. -/
@@ -1404,28 +1305,23 @@ structure DeploymentLabeling where
     goes through it cannot ship a labeling that defeats information-flow
     enforcement by accident.
 
-    The four policy fields — `memoryOwnership`, `endpointPolicy`,
-    `declassificationPolicy`, `auditMonitorClearance` — are **carried by the
+    The two policy fields — `memoryOwnership` and `endpointPolicy` — are **carried by the
     source** (PR #889 review round 2) with the same fail-closed defaults
-    `LabelingContext` has (no ownership map, no override anywhere, deny every
-    downgrade, deny every audit reader).  A platform binding therefore
+    `LabelingContext` has (no ownership map, no override anywhere).  A platform binding therefore
     configures them where it declares its labeling
     (`PlatformBinding.deploymentLabeling`), and `bootAndInitialisePlatform`
     installs them; before this the constructor's result was the only place to
     set them and the production boot entry never exposed it, so every hardware
-    boot was forced to the defaults — no declassification, no audit monitor.
-    None of the four bears on `LabelingContextValid`, so validity by
-    construction is unaffected; their own obligations
-    (`endpointPolicyRestricted`, `auditMonitorClearanceIsTop`) are stated where
-    the live gates consume them and remain the deployment's. -/
+    boot was forced to the defaults.
+    Neither bears on `LabelingContextValid`, so validity by
+    construction is unaffected; `endpointPolicyRestricted` is stated where
+    the live gates consume it and remains the deployment's. -/
 def deploymentLabelingContext (d : DeploymentLabeling) : LabelingContext :=
   { objectLabels          := d.entityMap
     threadLabels          := d.entityMap
     endpointLabels        := d.endpointMap
     memoryOwnership       := d.memoryOwnership
     endpointPolicy        := d.endpointPolicy
-    declassMask           := d.declassMask
-    auditMonitorClearance := d.auditMonitorClearance
     separatedThreads      := some (d.separatedLower, d.separatedUpper) }
 
 /-- An object's label under a deployment's context is its entity label. -/
@@ -1451,10 +1347,8 @@ def deploymentLabelingContext (d : DeploymentLabeling) : LabelingContext :=
     one. -/
 theorem deploymentLabelingContext_policy_fields (d : DeploymentLabeling) :
     (deploymentLabelingContext d).memoryOwnership = d.memoryOwnership ∧
-    (deploymentLabelingContext d).endpointPolicy = d.endpointPolicy ∧
-    (deploymentLabelingContext d).declassMask = d.declassMask ∧
-    (deploymentLabelingContext d).auditMonitorClearance = d.auditMonitorClearance :=
-  ⟨rfl, rfl, rfl, rfl⟩
+    (deploymentLabelingContext d).endpointPolicy = d.endpointPolicy :=
+  ⟨rfl, rfl⟩
 
 /-- WS-RR RR5.1: a thread and its own TCB object always carry the same label
     under a constructed deployment context — the definitional fact
@@ -2164,10 +2058,8 @@ Mapping:
 - `{high, trusted}`   → domain 3 (kernel, highest)
 
 The embedding is injective, so nothing about the legacy lattice is lost in the
-*labels*.  What a lifted context does with them is a separate question: see
-`DomainFlowPolicy.securityLabelLattice` below, which is the policy that reproduces
-`securityFlowsTo` exactly.  `linearOrder` does **not** — it is a strict
-over-approximation, and `linearOrder_is_not_faithful_to_legacy` names the single
+*labels*.  `linearOrder` on the embedded domains does **not** reproduce
+`securityFlowsTo`: it is a strict over-approximation, and `linearOrder_is_not_faithful_to_legacy` names the single
 pair where it differs. -/
 def embedSecurityLabel (l : SecurityLabel) : SecurityDomain :=
   match l.confidentiality, l.integrity with
@@ -2175,21 +2067,6 @@ def embedSecurityLabel (l : SecurityLabel) : SecurityDomain :=
   | .low,  .trusted   => ⟨1⟩
   | .high, .untrusted => ⟨2⟩
   | .high, .trusted   => ⟨3⟩
-
-/-- Whether the declassification mask admits `src → dst`, read on the labels'
-codes as the compiled kernel reads it, so the test builds no policy. -/
-@[inline] def LabelingContext.declassifiesLabels (ctx : LabelingContext)
-    (src dst : SecurityLabel) : Bool :=
-  ((ctx.declassMask >>> ((src.code.toUInt64 <<< 2) ||| dst.code.toUInt64)) &&& 1) == 1
-
-/-- The declassification policy at two labels' domains is the mask's bit. -/
-theorem LabelingContext.declassificationPolicy_embed (ctx : LabelingContext)
-    (src dst : SecurityLabel) :
-    ctx.declassificationPolicy.canDeclassify (embedSecurityLabel src) (embedSecurityLabel dst) =
-      ctx.declassifiesLabels src dst := by
-  rcases src with ⟨c₁, i₁⟩
-  rcases dst with ⟨c₂, i₂⟩
-  cases c₁ <;> cases i₁ <;> cases c₂ <;> cases i₂ <;> rfl
 
 /-- The legacy `publicLabel` maps to domain 0. -/
 theorem embedSecurityLabel_public :
@@ -2218,90 +2095,10 @@ theorem embedSecurityLabel_preserves_flow
         simp [securityFlowsTo, confidentialityFlowsTo, integrityFlowsTo] at hFlow <;>
         simp [embedSecurityLabel, DomainFlowPolicy.linearOrder, SecurityDomain.id]
 
-/-! ### WS-SM SM8.C: the faithful lift of the legacy lattice (PR #863 review)
-
-`liftLabelingContext` used to carry `.linearOrder`, and the review observed that
-this is an *over-approximation* of the legacy 2×2 relation.  It is: over the
-sixteen label pairs the two agree on fifteen and differ on exactly one —
-
-    {low, trusted} → {high, untrusted}     (domain 1 → domain 2)
-
-which `securityFlowsTo` **denies** (the integrity dimension: `integrityFlowsTo
-.untrusted .trusted = false`) and `1 ≤ 2` allows.  There is no pair in the other
-direction, so `linearOrder` is a strict over-approximation.
-
-Why that mattered on the live path: `declassificationDecision` reads a *true*
-base-policy verdict as "this flow is already permitted, so it is not a
-declassification" and returns `.flowDenied` before the declassification policy is
-ever consulted.  On that one pair a deployment could therefore configure an
-authorized downgrade and never be able to use it.  **Fail-closed** — the error
-refuses a legitimate downgrade rather than authorizing an illegitimate one, so
-this was a completeness defect and not a vulnerability — but a lift that does not
-reproduce the relation it lifts is the wrong foundation for a policy decision.
-
-`securityLabelLattice` is that relation, exactly. -/
-
-/-- WS-SM SM8.C: decode an embedded domain back to its legacy label.
-
-Total, and `none` outside the embedding's image — the four domains `0..3` are the
-only ones `embedSecurityLabel` produces, and a lifted context can name no other. -/
-def unembedSecurityLabel (d : SecurityDomain) : Option SecurityLabel :=
-  match d.word with
-  | 0 => some { confidentiality := .low,  integrity := .untrusted }
-  | 1 => some { confidentiality := .low,  integrity := .trusted }
-  | 2 => some { confidentiality := .high, integrity := .untrusted }
-  | 3 => some { confidentiality := .high, integrity := .trusted }
-  | _ => none
-
-/-- WS-SM SM8.C: the decoder inverts the embedding. -/
-@[simp] theorem unembedSecurityLabel_embed (l : SecurityLabel) :
-    unembedSecurityLabel (embedSecurityLabel l) = some l := by
-  cases l with
-  | mk c i => cases c <;> cases i <;> rfl
-
-/-- WS-SM SM8.C: **the legacy lattice as a domain policy** — `securityFlowsTo`
-transported along the embedding, rather than approximated by a linear order.
-
-The diagonal is admitted separately so the policy is reflexive on *every*
-`SecurityDomain`, including ids outside the embedding's image; that costs nothing
-on embedded domains, since `securityFlowsTo l l` is already `true`.  A domain
-outside the image flows only to itself — fail-closed, and unreachable from a
-lifted context anyway. -/
-def securityLabelDomainFlows : Option SecurityLabel → Option SecurityLabel → Bool
-  | some s, some d => securityFlowsTo s d
-  | _, _ => false
-
-@[simp] theorem securityLabelDomainFlows_some (s d : SecurityLabel) :
-    securityLabelDomainFlows (some s) (some d) = securityFlowsTo s d := rfl
-
-@[simp] theorem securityLabelDomainFlows_none_left (d : Option SecurityLabel) :
-    securityLabelDomainFlows none d = false := by cases d <;> rfl
-
-@[simp] theorem securityLabelDomainFlows_none_right (s : Option SecurityLabel) :
-    securityLabelDomainFlows s none = false := by cases s <;> rfl
-
-@[inline] def DomainFlowPolicy.securityLabelLattice : DomainFlowPolicy :=
-  { canFlow := fun src dst =>
-      decide (src = dst) ||
-        securityLabelDomainFlows (unembedSecurityLabel src) (unembedSecurityLabel dst) }
-
-/-- WS-SM SM8.C (**the faithfulness theorem**): on embedded labels the policy
-*is* `securityFlowsTo` — an equality, so both the admitted and the denied flows
-carry, which is what `embedSecurityLabel_preserves_flow` gives only half of. -/
-@[simp] theorem securityLabelLattice_canFlow_embed (src dst : SecurityLabel) :
-    DomainFlowPolicy.securityLabelLattice.canFlow (embedSecurityLabel src) (embedSecurityLabel dst)
-      = securityFlowsTo src dst := by
-  cases src with
-  | mk sc si =>
-    cases dst with
-    | mk dc di =>
-      cases sc <;> cases si <;> cases dc <;> cases di <;> rfl
-
-/-- WS-SM SM8.C: the load-bearing negative — `linearOrder` does **not** have the
-property above, and this is the single pair that breaks it.  Keeping the
-counterexample as a theorem means a future edit that "simplifies"
-`liftLabelingContext` back to a linear order fails to build rather than silently
-reopening the gap. -/
+/-- **The linear order over-approximates the legacy lattice**, and this is the
+single pair where it does: of the sixteen label pairs the two agree on fifteen,
+and `{low, trusted} → {high, untrusted}` is denied by `securityFlowsTo` (the
+integrity dimension) and admitted by `1 ≤ 2`. -/
 theorem linearOrder_is_not_faithful_to_legacy :
     DomainFlowPolicy.linearOrder.canFlow
         (embedSecurityLabel { confidentiality := .low, integrity := .trusted })
@@ -2309,42 +2106,6 @@ theorem linearOrder_is_not_faithful_to_legacy :
       securityFlowsTo { confidentiality := .low, integrity := .trusted }
         { confidentiality := .high, integrity := .untrusted } = false := by
   constructor <;> rfl
-
-/-- WS-SM SM8.C: `securityLabelLattice` is reflexive — the diagonal disjunct. -/
-theorem DomainFlowPolicy.securityLabelLattice_reflexive :
-    DomainFlowPolicy.securityLabelLattice.isReflexive := by
-  intro d; simp [DomainFlowPolicy.securityLabelLattice]
-
-/-- WS-SM SM8.C: `securityLabelLattice` is transitive, because `securityFlowsTo` is
-(both dimensions are partial orders, and the reversed integrity comparison is
-still a partial order). -/
-theorem DomainFlowPolicy.securityLabelLattice_transitive :
-    DomainFlowPolicy.securityLabelLattice.isTransitive := by
-  intro a b c hab hbc
-  simp only [DomainFlowPolicy.securityLabelLattice, Bool.or_eq_true, decide_eq_true_eq] at hab hbc ⊢
-  rcases hab with rfl | hab
-  · exact hbc
-  rcases hbc with rfl | hbc
-  · exact Or.inr hab
-  refine Or.inr ?_
-  cases ha : unembedSecurityLabel a with
-  | none => rw [ha] at hab; simp at hab
-  | some la =>
-    cases hb : unembedSecurityLabel b with
-    | none => rw [ha, hb] at hab; simp at hab
-    | some lb =>
-      cases hc : unembedSecurityLabel c with
-      | none => rw [hb, hc] at hbc; simp at hbc
-      | some lc =>
-        rw [ha, hb] at hab
-        rw [hb, hc] at hbc
-        exact securityFlowsTo_trans la lb lc hab hbc
-
-/-- WS-SM SM8.C: hence well-formed, so it is a drop-in for `linearOrder`
-everywhere a lifted context is required to carry a well-formed policy. -/
-theorem DomainFlowPolicy.securityLabelLattice_wellFormed :
-    DomainFlowPolicy.securityLabelLattice.wellFormed :=
-  ⟨securityLabelLattice_reflexive, securityLabelLattice_transitive⟩
 
 -- ============================================================================
 -- WS-SM SM8.C: the live per-endpoint flow gate
@@ -2591,37 +2352,6 @@ theorem endpointGateRestricted_survives_widening_override :
           ⟨0⟩, SecurityLabel.kernelTrusted, SecurityLabel.publicLabel,
           by decide, by decide, by decide⟩
 
-/-- Lift a legacy `LabelingContext` into a `GenericLabelingContext` using the
-embedding and linearOrder policy.
-
-WS-SM SM8.C: the lift carries the *global* policy only.  A caller that needs the
-endpoint overrides too reads them through `endpointFlowGate` on the original
-context, which is what the live IPC arms do.
-
-WS-SM SM8.C.9: the lift **does** have a live consumer now — the `.declassify`
-arm builds the `GenericLabelingContext` the declassification gate needs from the
-`LabelingContext` the checked dispatch already carries, so an operator writes one
-labeling and gets both.  What the arm supplies separately is the
-`DeclassificationPolicy`, which is its own `LabelingContext` field: the lift's
-`policy` is the *base* lattice (the one that must deny), not the downgrade
-policy. -/
-noncomputable def liftLabelingContext (ctx : LabelingContext) : GenericLabelingContext :=
-  {
-    -- WS-SM SM8.C (PR #863 review): the **faithful** legacy relation, not the
-    -- `linearOrder` over-approximation this used to carry.  The two differ on
-    -- exactly one pair ({low,trusted} → {high,untrusted}), and on the live
-    -- `.declassify` path that difference made a configurable downgrade
-    -- unreachable: `declassificationDecision` reads a `true` base verdict as
-    -- "already permitted, not a declassification" and returns `.flowDenied`
-    -- before the declassification policy is consulted.  See
-    -- `securityLabelLattice_canFlow_embed` (the equality) and
-    -- `linearOrder_is_not_faithful_to_legacy` (the counterexample).
-    policy := .securityLabelLattice
-    objectDomainOf := fun oid => embedSecurityLabel (ctx.objectLabelOf oid)
-    threadDomainOf := fun tid => embedSecurityLabel (ctx.threadLabelOf tid)
-    endpointDomainOf := fun oid => embedSecurityLabel (ctx.endpointLabelOf oid)
-  }
-
 -- ============================================================================
 -- WS-H10/A-34: Security lattice resolution — integrity model documentation
 -- ============================================================================
@@ -2646,32 +2376,6 @@ The generic `DomainFlowPolicy` model (introduced in WS-E5/H-04) subsumes this
 design choice: configuring a `DomainFlowPolicy` with BIBA-standard integrity
 is straightforward via a `linearOrder` policy. Production deployments should
 select the appropriate policy for their threat model. -/
-
--- `DeclassificationBasis`, `DeclassificationEvent`, `DeclassificationAuditLog`,
--- `recordDeclassification` and the SM8.C.8 capacity bound live in
--- `SeLe4n.Kernel.InformationFlow.AuditRecord`, below `Model.State`, because
--- `SystemState` mounts the audit trail and this module imports `Model.State`.
--- Same namespace, so every reference below resolves unchanged.
-
--- ============================================================================
--- WS-H10/A-39: Declassification model
--- ============================================================================
-
-/-! ## WS-H10/A-39 — Controlled Declassification
-
-Declassification allows explicit, authorized downgrade of information from a
-higher security domain to a lower one. Without declassification, any cross-
-domain information flow that violates the lattice ordering is permanently
-blocked. In practice, controlled declassification is needed for:
-
-- Audit log publication (high → low for transparency)
-- Sanitized data export (removing sensitive fields before downgrade)
-- Inter-domain service results (a trusted service returning results to
-  an untrusted caller)
-
-The model uses a `DeclassificationPolicy` that explicitly authorizes which
-domain pairs may declassify, preventing unrestricted downgrade. -/
-
 
 -- ============================================================================
 -- WS-H10/M-16: Endpoint flow policy well-formedness

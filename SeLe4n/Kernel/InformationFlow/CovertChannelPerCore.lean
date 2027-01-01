@@ -172,45 +172,10 @@ classified. -/
 noncomputable def enforcementBoundaryPerCore : List EnforcementClass :=
   enforcementBoundaryExtended ++ crossCoreEnforcementEntries
 
-/-- SM8.B.6: the per-core boundary has 68 entries — the live canonical 54 (40
-plus the 2PL bracket SM8.E.3 promoted into it, plus WS-SM SM9.A.11's two
-audit-trail entries, plus WS-SM SM9.C.8's data-carrying declassification, plus
-WS-BP
-BP7.1's untyped carve `untypedRetypeFromCap`, and the
-two finalising destroyers `cspaceDeleteSlotFinalising` /
-`cspaceRevokeCdtFinalising`, its space change `copyThreadSpaces`, and the two
-page-table operations `pageTableMap` / `pageTableUnmap`, plus WS-ZA ZA4.3's
-yield `yieldOnCore`, WS-ZA ZA6.9's Consumed invocation
-`schedContextConsumedOnCore`, WS-ZA ZA6.29's yieldTo invocation
-`schedContextYieldToOnCore` and WS-ZA ZA6.32's interrupt acknowledge
-`irqHandlerAck`, handler issue `irqControlGetFromCap`, handler bind
-`irqHandlerSetNotificationFromCap` and handler clear `irqHandlerClear` and WS-SX SX8.3's
-unbind-object invocation `schedContextUnbindThreadObjectOnCore` and WS-SX SX53.2 part 3's
-ASID pool assign `asidPoolAssignFromCap` and part 6's ASID control MakePool
-`asidControlMakePoolFromCap` and WS-SX SX68.1's timeout-endpoint change
-`setTimeoutEndpoint`, less WS-ZA ZA5.4 part 14's two retired in-place retype
-entries `lifecycleRetypeObject` / `lifecycleRevokeDeleteRetype` and the
-read-only `lookupObject`, which nothing called, and WS-SX SX7's retired reset
-`untypedResetFromCap`) and the
-fourteen cross-core wrappers (the in-place retype's left with it).  Re-anchored at the
-SM8.A cut, in the fourth review round, again in rounds 10 and 12 as the `.send`,
-resume and architecture arms joined the cross-core surface, in round 37 as the
-routing gate found `.tcbSetAffinity`, at SM9.A.11, at SM9.C.8, at the
-PR #887 review round, at WS-RR RR8.16, at WS-BP BP7.1 (five times), at
-WS-ZA ZA4.3, at WS-ZA ZA5.3 part 8, which removed WS-RR RR8.16's
-`cspaceRevokeCdt` with the general revocation it named, and at WS-ZA ZA5.4
-part 14, which removed the in-place retype, and at WS-SX SX6.5, which retired
-the PR #887 fault-handler configuration `setThreadFaultHandlerOp` into the
-space change's fault slot, and at WS-SX SX7.1, which removed the untyped
-reset.
-`enforcementBoundaryExtended_count` is the authority for the base figure and
-this theorem for the total; the sentence above is worth what they are worth, and
-round 38 caught it stale at 53 one commit after the theorem moved.
-
-The SM8.E.3 promotion left the total **unchanged**, which is the point of
-appending the bracket last in the canonical list; SM9.A.11 moves it, because the
-two audit entries are genuinely new operations rather than a reclassification. -/
-theorem enforcementBoundaryPerCore_count : enforcementBoundaryPerCore.length = 75 := by rfl
+/-- SM8.B.6: the per-core boundary's size, the canonical entries and the
+cross-core wrappers together.  `enforcementBoundaryExtended_count` is the
+authority for the canonical figure and this theorem for the total. -/
+theorem enforcementBoundaryPerCore_count : enforcementBoundaryPerCore.length = 71 := by rfl
 
 /-- SM8.B.7 (completeness, part 1): the per-core boundary **extends** the
 canonical one — it is the canonical list followed by the fourteen live cross-core
@@ -587,68 +552,6 @@ noncomputable def acceptedCovertChannel_icacheResidency : CovertChannel :=
     modelVisible := false
     perCoreInstance := true }
 
-/-- WS-SM SM9.A / PR #870 round 7: **CC-8 — audit-trail occupancy.**
-
-The declassification audit trail is bounded (`auditLogBounded`, the 16th
-`proofLayerInvariantBundle` conjunct) and **fail-closed** at the bound: an
-authorized downgrade against a full trail is refused with
-`.auditLogCapacityExceeded` rather than left unrecorded
-(`recordDeclassificationChecked_isSome_iff`).  Those two deliberate security
-decisions make the trail's **fill level** an observable that every
-policy-authorized declassifier reads through its own syscall outcome — and
-everyone who moves the fill level transmits: other declassifiers by
-appending, and the SM9.A monitor by draining
-(`auditDrain_flips_declassify_outcome` in `AuditRead.lean` is the flip
-witness — the same authorized request refused at the full trail succeeds
-after a monitor's drain).
-
-The channel is **functionally forced**, not an implementation slip.  The
-impossibility triangle: removing it means an unbounded trail (rejected —
-`auditLogBounded` is a mounted invariant), or dropping records instead of
-refusing (rejected — an unrecorded authorized downgrade is the exact failure
-`declassifyStoreOnCore_never_unaudited` excludes), or a trail nobody can
-drain (the pre-SM9.A 256-entry cliff the phase exists to close).  Per-domain
-capacity partitioning would shrink the declassifier-to-declassifier half but
-cannot remove the monitor half — freeing capacity a subject can
-consume-and-observe *is* transmitting to that subject — and per-domain
-quotas are unbuildable over an unbounded domain space, the
-`observerScopedGeneration_not_mountable` argument again.  Round 6 closed the
-occupancy's *gratuitous* receiver surface (the audit reader, now
-monitor-only); the capacity refusal is the irreducible one, so it is
-registered and bounded rather than half-closed a third time.
-
-`modelVisible := true` with a caveat the other `true` entries do not need:
-the carrier is not `ObservableState` but the caller's **own syscall
-outcome** (WS-RA's error frame) — still the honest side of the split, since
-the model alone transmits and no hardware instrument is involved. -/
-noncomputable def acceptedCovertChannel_auditOccupancy : CovertChannel :=
-  { channelId := 8
-    name := "audit-trail occupancy"
-    description :=
-      "The bounded, fail-closed declassification audit trail refuses an \
-       authorized downgrade at capacity (.auditLogCapacityExceeded), so its \
-       fill level is observable to every policy-authorized declassifier \
-       through its own syscall outcome; appends (other declassifiers) and \
-       drains (the SM9.A monitor) both move it, so a monitor-controlled \
-       drain changes lower-domain declassification results."
-    mitigation :=
-      "Functionally forced by bounded + fail-closed + drainable; every \
-       removal route is rejected by design (unbounded trail; dropped \
-       records; a permanent capacity cliff). Bounds: the receiver set is \
-       the policy-authorized declassifiers — empty under the deny-all \
-       default; one observation is one bit; the fill level ranges over \
-       maxDeclassificationAuditEntries + 1 = 257 values \
-       (auditOccupancy_alphabet_bounded), so one drain transmits at most \
-       the freed count plus its timing (about 8 bits); a SUCCESSFUL probe \
-       appends an attributed record to the very trail the monitor reads \
-       (declassifyObjectFromCore_never_unaudited), and refused probes are \
-       counted and attributed in SM9.B's refusal ledger — landed, which is \
-       the channel's monitoring half. The drain-flip witness is \
-       auditDrain_flips_declassify_outcome."
-    severity := .low
-    modelVisible := true
-    perCoreInstance := false }
-
 /-- **CC-9 — the retype's heap admission** (registered at `v0.37.115`).
 
 A retype the kernel heap cannot hold is refused with `untypedRegionExhausted`
@@ -666,7 +569,7 @@ seL4 has no such bit: its `seL4_NotEnoughMemory` reads only the caller's own
 untyped.  The channel retires with the heap check, when WS-UC UC9 puts every
 carve's cells in its untyped's memory (`docs/REGISTERED_DEBT.md` table C).
 
-`modelVisible := true` with CC-8's caveat: the carrier is the caller's own
+`modelVisible := true`, with a caveat: the carrier is the caller's own
 syscall outcome, not `ObservableState`; the model alone transmits. -/
 noncomputable def acceptedCovertChannel_heapAdmission : CovertChannel :=
   { channelId := 9
@@ -690,11 +593,11 @@ noncomputable def acceptedCovertChannel_heapAdmission : CovertChannel :=
 /-- SM8.B.10: the accepted covert channels, in the plan's §3.5 order.
 CC-1 … CC-4 are the pre-SMP inventory; CC-5 is SM8.B.8's lock-contention
 channel; CC-6 and CC-7 were registered at the SM8.A cut when SM7.C and SM7.D
-mounted the per-core TLB and instruction-cache views; CC-8 was registered at
-the SM9.A PR #870 round-7 cut, when the audit trail's capacity refusal was
-recognised as the occupancy channel's irreducible receiver surface; CC-9 at
+mounted the per-core TLB and instruction-cache views; CC-9 at
 `v0.37.115`, when the retype's heap refusal stopped carrying the heap's free
-bytes and its admission bit was registered. -/
+bytes and its admission bit was registered.  CC-8, the occupancy of the
+kernel's declassification trail, is retired with the trail; its number is not
+reused. -/
 noncomputable def acceptedCovertChannelsPerCore : List CovertChannel :=
   [ acceptedCovertChannel_scheduling_perCore
   , acceptedCovertChannel_machineTimer
@@ -703,40 +606,37 @@ noncomputable def acceptedCovertChannelsPerCore : List CovertChannel :=
   , acceptedCovertChannel_lockContention
   , acceptedCovertChannel_tlbResidency
   , acceptedCovertChannel_icacheResidency
-  , acceptedCovertChannel_auditOccupancy
   , acceptedCovertChannel_heapAdmission ]
 
-/-- SM8.B.10: **nine** accepted covert channels.
+/-- SM8.B.10: **eight** accepted covert channels.
 
 The plan's sub-task line reads "= 5", written before CC-6 and CC-7 existed: the
 SM8.A cut registered them when SM7.C mounted `SystemState.perCoreTlb` and SM7.D
-mounted `SystemState.perCoreICache`; CC-8 joined at the SM9.A PR #870 round-7
-cut, and CC-9 at `v0.37.115`.  Asserting a stale figure here would produce a *false* count, so it is
+mounted `SystemState.perCoreICache`, and CC-9 joined at `v0.37.115`.  Asserting a stale figure here would produce a *false* count, so it is
 re-anchored against the inventory — the same correction the plan applies to its
 own 32→35 constructor and 22→38 boundary figures. -/
-theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore.length = 9 := by rfl
+theorem acceptedCovertChannel_perCoreCount : acceptedCovertChannelsPerCore.length = 8 := by rfl
 
 /-- SM8.B.10: the inventory carries the plan's §3.5 numbering, in order and
-without repetition — CC-1 … CC-9.  Distinctness of the entries follows, so the
+without repetition — CC-1 … CC-7 and CC-9.  Distinctness of the entries follows, so the
 count above counts channels rather than list cells, and a re-ordering or a
 duplicated entry is a build failure. -/
 theorem acceptedCovertChannel_perCore_ids :
-    acceptedCovertChannelsPerCore.map CovertChannel.channelId = [1, 2, 3, 4, 5, 6, 7, 8, 9] := rfl
+    acceptedCovertChannelsPerCore.map CovertChannel.channelId = [1, 2, 3, 4, 5, 6, 7, 9] := rfl
 
-/-- SM8.B.10: exactly five of the nine are carried by the model; the other
-four exist only through hardware the projection excludes.  Three of the five
-model-carried channels flow through `ObservableState`; the other two (CC-8 and
-CC-9) flow through the caller's own syscall outcome — model-level either way,
+/-- SM8.B.10: exactly four of the eight are carried by the model; the other
+four exist only through hardware the projection excludes.  Three of the four
+model-carried channels flow through `ObservableState`; the other (CC-9) flows
+through the caller's own syscall outcome — model-level either way,
 no instrument required.  The split is what the `modelVisible` field exists to
 record, and pinning it means a future channel cannot be filed on the wrong
 side by accident. -/
 theorem acceptedCovertChannel_modelVisible_count :
-    (acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 5 := rfl
+    (acceptedCovertChannelsPerCore.filter CovertChannel.modelVisible).length = 4 := rfl
 
-/-- SM8.B.10: five of the nine have one instance **per core** under SMP, so
-their aggregate capacity scales with `numCores`.  The four that do not — the
-two label-filtered metadata channels, CC-8's shared trail and CC-9's shared
-heap — read shared state. -/
+/-- SM8.B.10: five of the eight have one instance **per core** under SMP, so
+their aggregate capacity scales with `numCores`.  The three that do not — the
+two label-filtered metadata channels and CC-9's shared heap — read shared state. -/
 theorem acceptedCovertChannel_perCoreInstance_count :
     (acceptedCovertChannelsPerCore.filter CovertChannel.perCoreInstance).length = 5 := rfl
 
@@ -757,15 +657,14 @@ theorem acceptedCovertChannel_hardwareChannels_are_not_modelVisible :
       acceptedCovertChannel_scheduling_perCore.modelVisible = true ∧
       acceptedCovertChannel_tcbMetadata.modelVisible = true ∧
       acceptedCovertChannel_objectStoreMetadata.modelVisible = true ∧
-      acceptedCovertChannel_auditOccupancy.modelVisible = true ∧
       acceptedCovertChannel_heapAdmission.modelVisible = true :=
-  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- SM8.B.10 (the SMP delta): CC-5, CC-6 and CC-7 are the three channels SMP
 adds, and all three are per-core hardware channels.  The pre-SMP inventory
 (CC-1 … CC-4) is unchanged — SM8 widens the inventory, it does not reclassify
-what was already in it.  (The filter's upper bound exists because CC-8 is
-SM9.A's addition, not SMP's — a plain `≥ 5` would silently absorb it into the
+what was already in it.  (The filter's upper bound exists because CC-9 is
+the retype's, not SMP's: a plain `≥ 5` would silently absorb it into the
 SMP delta.) -/
 theorem acceptedCovertChannel_smp_additions :
     (acceptedCovertChannelsPerCore.filter
@@ -1409,13 +1308,12 @@ inductive CovertChannelId where
   | lockContention
   | tlbResidency
   | icacheResidency
-  | auditOccupancy
   | heapAdmission
   deriving DecidableEq
 
 noncomputable def CovertChannelId.all : List CovertChannelId :=
   [.schedulingState, .machineTimer, .tcbMetadata, .objectStoreMetadata, .lockContention,
-   .tlbResidency, .icacheResidency, .auditOccupancy, .heapAdmission]
+   .tlbResidency, .icacheResidency, .heapAdmission]
 
 /-- SM8.B.8: **`all` really is all of them.**
 
@@ -1445,7 +1343,6 @@ noncomputable def covertChannelEntry : CovertChannelId → CovertChannel
   | .lockContention => acceptedCovertChannel_lockContention
   | .tlbResidency => acceptedCovertChannel_tlbResidency
   | .icacheResidency => acceptedCovertChannel_icacheResidency
-  | .auditOccupancy => acceptedCovertChannel_auditOccupancy
   | .heapAdmission => acceptedCovertChannel_heapAdmission
 
 /-- SM8.B.8 (PR #861 review round 17): **the property each channel's evidence
@@ -1511,11 +1408,6 @@ def CovertChannelId.evidenceProp : CovertChannelId → Prop
         (covertChannelEntry .icacheResidency).modelVisible = false ∧
           ObservableState.onCore ctx c L { s with perCoreICache := vIcache }
             = ObservableState.onCore ctx c L s
-  | .auditOccupancy =>
-      ∀ (trail : AuditRing) (e : DeclassificationEvent),
-        (covertChannelEntry .auditOccupancy).modelVisible = true ∧
-          ((recordDeclassificationChecked trail e).isSome = true ↔
-            trail.toList.length < maxDeclassificationAuditEntries)
   | .heapAdmission =>
       ∀ (st : SystemState) (src dst : CSpaceAddr) (childId : SeLe4n.ObjId) (heapOk : Bool)
         (ty : KernelObjectType) (size count : Nat) (free : UInt64),
@@ -1549,22 +1441,6 @@ theorem acceptedCovertChannel_heapAdmission_one_bit :
     ⟨rfl, untypedRetypeRefusalWith_heapFree st src dst childId heapOk ty size free,
       untypedRetypeWindowRefusalWith_heapFree st src dst ty size heapOk count free⟩
 
-/-- WS-SM SM9.A / PR #870 round 7 (the CC-8 witness): the entry's
-`modelVisible := true` conjoined with the **capacity gate** that carries the
-channel — the checked recorder succeeds exactly below the bound, so an
-authorized caller's outcome is a function of the fill level.  The richer
-witnesses — the drain-flip (`auditDrain_flips_declassify_outcome`) and the
-occupancy alphabet (`auditOccupancy_alphabet_bounded`) — live in
-`AuditRead.lean`, below this module's import reach the other way; the binding
-theorem `acceptedCovertChannel_auditOccupancy_bounded` in
-`DeclassificationPerCore.lean` ties this entry's literals to them. -/
-theorem acceptedCovertChannel_auditOccupancy_capacity_gates :
-    ∀ (trail : AuditRing) (e : DeclassificationEvent),
-      (covertChannelEntry .auditOccupancy).modelVisible = true ∧
-        ((recordDeclassificationChecked trail e).isSome = true ↔
-          trail.toList.length < maxDeclassificationAuditEntries) :=
-  fun trail e => ⟨rfl, recordDeclassificationChecked_isSome_iff trail e⟩
-
 /-- SM8.B.8 (review round 17): **the evidence itself**, as a dependently-typed
 total function — the load-bearing obligation the string table below only names.
 
@@ -1596,7 +1472,6 @@ theorem covertChannelEvidence : (id : CovertChannelId) → id.evidenceProp
       let ⟨_, hIcache, _, hViewIcache⟩ :=
         acceptedCovertChannel_residency_excluded_from_view ctx L s c s.perCoreTlb vIcache
       ⟨hIcache, hViewIcache⟩
-  | .auditOccupancy => acceptedCovertChannel_auditOccupancy_capacity_gates
   | .heapAdmission => acceptedCovertChannel_heapAdmission_one_bit
 
 /-- SM8.B.8: **the projection theorem that justifies each entry's
@@ -1618,7 +1493,6 @@ noncomputable def covertChannelEvidenceName : CovertChannelId → String
   | .lockContention => niName! acceptedCovertChannel_lockContention_is_timing_only
   | .tlbResidency => niName! acceptedCovertChannel_residency_excluded_from_view
   | .icacheResidency => niName! acceptedCovertChannel_residency_excluded_from_view
-  | .auditOccupancy => niName! acceptedCovertChannel_auditOccupancy_capacity_gates
   | .heapAdmission => niName! acceptedCovertChannel_heapAdmission_one_bit
 
 /-- SM8.B.8: the id-indexed inventory **is** the list one, entry for entry and in
@@ -1636,11 +1510,10 @@ theorem covertChannelEvidence_nonempty :
   intro id; cases id <;> decide
 
 /-- SM8.B.8: the two residency channels share a witness (it proves both
-exclusions at once) and every other channel — CC-8 included since PR #870
-round 7, CC-9 since `v0.37.115` — has its own.  Pinned so a reader knows the sharing is intentional
+exclusions at once) and every other channel has its own.  Pinned so a reader knows the sharing is intentional
 rather than a copy-paste. -/
 theorem covertChannelEvidence_shared_only_for_residency :
-    (CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 8 := by decide
+    (CovertChannelId.all.map covertChannelEvidenceName).eraseDups.length = 7 := by decide
 
 -- ============================================================================
 -- §3  SM8.B.11 — `endpointPolicyRestricted_perCore`

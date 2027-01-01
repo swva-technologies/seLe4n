@@ -37,9 +37,9 @@ deriving instance DecidableEq for SeLe4n.Model.PagePermissions
 /-- The zero address, as the kernel's proof-only default. -/
 instance : Inhabited SeLe4n.PAddr := ⟨SeLe4n.PAddr.ofWord 0⟩
 
-deriving instance DecidableEq for SeLe4n.Kernel.ReadableStructure,
+deriving instance DecidableEq for
   SeLe4n.Kernel.CoreDispatch.ContextSwitchSite, SeLe4n.Model.Syscall,
-  SeLe4n.Model.LinkField, SeLe4n.Model.TreeField, SeLe4n.Kernel.RefusalSeamClass,
+  SeLe4n.Model.LinkField, SeLe4n.Model.TreeField,
   SeLe4n.Kernel.Architecture.PageTableLevel, SeLe4n.Kernel.Architecture.CacheBarrierKind,
   SeLe4n.Kernel.Architecture.KernelCodeWriteSite, SeLe4n.Kernel.KernelOperation,
   SeLe4n.Platform.RPi5.BCM2712Config, SeLe4n.Irq
@@ -55,10 +55,6 @@ instance : Inhabited SeLe4n.CPtr := ⟨SeLe4n.CPtr.ofNat 0⟩
 
 /-- The empty reply object, as the kernel's proof-only default. -/
 instance : Inhabited SeLe4n.Kernel.Reply := ⟨SeLe4n.Kernel.Reply.empty SeLe4n.ReplyId.sentinel⟩
-
-/-- Taints compared as the compiled kernel compares them. -/
-instance : DecidableEq SeLe4n.Kernel.DeclassificationTaint :=
-  SeLe4n.Kernel.DeclassificationTaint.decEqImpl
 
 /-- A register name hashed by its number, for the suites. -/
 instance : Hashable SeLe4n.RegName := ⟨fun r => hash r.val⟩
@@ -158,12 +154,6 @@ instance {α : Sort u} [Inhabited α] : Inhabited (Erased α) := ⟨mk default�
 
 end SeLe4n.Erased
 
-namespace SeLe4n.Kernel.DeclassificationTaint
-
-instance : Inhabited DeclassificationTaint := ⟨empty⟩
-
-end SeLe4n.Kernel.DeclassificationTaint
-
 namespace SeLe4n.Testing
 
 deriving instance DecidableEq for SeLe4n.Model.AccessRight
@@ -240,22 +230,6 @@ instance : Inhabited PhysicalWriteLedger := ⟨empty⟩
 end SeLe4n.Kernel.Architecture.PhysicalWriteLedger
 
 namespace SeLe4n.Testing
-
-deriving instance DecidableEq for SeLe4n.Kernel.RenderedDeclassificationBasis
-
-deriving instance DecidableEq for SeLe4n.Kernel.RefusalLedger
-
-end SeLe4n.Testing
-
-namespace SeLe4n.Kernel.RefusalLedger
-
-instance : Inhabited RefusalLedger := ⟨initial⟩
-
-end SeLe4n.Kernel.RefusalLedger
-
-namespace SeLe4n.Testing
-
-deriving instance Inhabited for SeLe4n.Kernel.RefusalSeamClass
 
 deriving instance DecidableEq for SeLe4n.Model.PerCoreFlags
 
@@ -412,10 +386,6 @@ deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.Se
 
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.SetAffinityArgs
 
-deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.AuditReadArgs
-
-deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.AuditDrainArgs
-
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.SetSpaceArgs
 
 deriving instance DecidableEq for SeLe4n.Kernel.Architecture.SyscallArgDecode.PageTableMapArgs
@@ -502,37 +472,6 @@ deriving instance DecidableEq for SeLe4n.Kernel.FaultDeliveryResult
 deriving instance Inhabited for SeLe4n.Kernel.FaultDeliveryResult
 
 deriving instance DecidableEq for SeLe4n.Kernel.IfObserver
-
-end SeLe4n.Testing
-
-namespace SeLe4n.Kernel
-
-/-- WS-SM SM9.A.1a: decidable, like the predicate it generalises — an audit
-consumer can check a concrete snapshot. -/
-instance (st : SystemState) : Decidable (declassificationTrailWellFormed st = true) :=
-  inferInstanceAs (Decidable (_ = true))
-
-end SeLe4n.Kernel
-
-namespace SeLe4n.Testing
-
-deriving instance Inhabited for SeLe4n.Kernel.ReadableStructure
-
-deriving instance Inhabited for SeLe4n.Kernel.AuditReadField
-
-deriving instance Inhabited for SeLe4n.Kernel.RefusalReadField
-
-deriving instance DecidableEq for SeLe4n.Kernel.DeclassifiedHopAuthorization
-
-deriving instance Inhabited for SeLe4n.Kernel.DeclassifiedHopAuthorization
-
-deriving instance DecidableEq for SeLe4n.Kernel.DeclassifiedHopRecord
-
-deriving instance DecidableEq for SeLe4n.Kernel.ContentFlowClass
-
-deriving instance DecidableEq for SeLe4n.Kernel.TaintPlan
-
-deriving instance DecidableEq for SeLe4n.Kernel.SignalDelivery
 
 deriving instance DecidableEq for SeLe4n.Kernel.SyscallGate
 

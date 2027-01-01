@@ -241,7 +241,6 @@ noncomputable def schedLockSetForOperation (sid : OperationId) (ops : SyscallLoc
   | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
-  | .declassify | .declassifySignal
   -- WS-ZA ZA6.9: the Consumed invocation writes a context's consumed time and
   -- its caller's registers, no scheduler slot.
   | .schedContextConsumed
@@ -254,8 +253,7 @@ noncomputable def schedLockSetForOperation (sid : OperationId) (ops : SyscallLoc
   | .asidPoolAssign
   -- WS-SX SX53.2 part 6: the MakePool writes two slots, the derivation tree and
   -- the ASID table; no scheduler slot.
-  | .asidControlMakePool
-  | .auditRead | .auditDrain => none
+  | .asidControlMakePool => none
 
 /-- **Cut C4**: the arms `schedLockSetForOperation` declares a footprint for.
 
@@ -303,10 +301,8 @@ noncomputable def declaredSchedFootprintOperation : OperationId → Bool
   | .pageGetAddress | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters | .untypedDescribe | .cnodeSlotOccupied
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .pageTableMap | .pageTableUnmap
   | .tcbBindNotification | .tcbUnbindNotification
-  | .declassify | .declassifySignal
   | .schedContextConsumed | .irqHandlerAck | .irqControlGet | .asidPoolAssign
-  | .asidControlMakePool
-  | .auditRead | .auditDrain => false
+  | .asidControlMakePool => false
 
 /-- **Cut C4**: every arm this module has not declared is undeclared, whatever
 the operands and whatever the state.

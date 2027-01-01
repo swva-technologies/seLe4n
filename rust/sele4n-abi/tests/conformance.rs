@@ -510,7 +510,6 @@ fn message_info_exhaustive_bounds() {
 /// Verify OperationId roundtrip for all variants (D6: +D1/D2/D3 TCB ops;
 /// WS-SM SM5.H.4: +TcbSetAffinity; SM6.B: +Tcb{Bind,Unbind}Notification;
 /// PR #822 Phase H: +MintReplyCap; WS-SM SM7.D: +VSpaceUnifyInstruction;
-/// WS-SM SM8.C.9: +Declassify; WS-SM SM9.A.6: +AuditRead/+AuditDrain;
 /// PR #887 review: +TcbSetFaultHandler, retired at 34 by WS-SX SX6.5).
 #[test]
 fn operation_id_exhaustive_roundtrip() {
@@ -535,7 +534,6 @@ fn live_syscall_numbers() -> impl Iterator<Item = u64> {
 }
 
 /// Verify KernelError roundtrip for every variant (0–60).
-/// Discriminant 56 (the former DeclassificationDeniedAtReceiver) is retired.
 #[test]
 fn kernel_error_exhaustive_roundtrip() {
     // 61 discriminants (0–60), FailedLookup at 60.
@@ -835,7 +833,10 @@ fn decode_response_u64_overflow() {
 
     // A huge x0 is a legitimate full-width value under the new convention.
     let regs = [0x1_0000_0000u64, 0, 0, 0, 0, 0, 0];
-    assert_eq!(decode_response(regs).unwrap().value(), 0x1_0000_0000u64);
+    assert_eq!(
+        decode_response(regs).unwrap().badge().raw(),
+        0x1_0000_0000u64
+    );
 
     // A huge x1 is an undecodable MessageInfo — fail-closed, never a
     // truncated wrong error.
@@ -1053,29 +1054,10 @@ fn kernel_error_variant_count() {
     );
 }
 
-/// W1-H / AA1 / D6: OperationId variant count matches Lean (34 variants, 0-33;
-/// PR #822 Phase H added MintReplyCap at 28; WS-SM SM7.D added
-/// VSpaceUnifyInstruction at 29; WS-SM SM8.C.9 added Declassify at 30; WS-SM
-/// SM9.A.6 added AuditRead at 31 and AuditDrain at 32; WS-SM SM9.C.8 added
-/// DeclassifySignal at 33; PR #887's review round added TcbSetFaultHandler at
-/// 34; WS-RR RR8.16 added CspaceRevoke at 35; WS-BP BP7.1 added UntypedRetype at
-/// 36, UntypedReset at 37 (retired at WS-SX SX7.1), TcbSetSpace at 38, and PageTableMap / PageTableUnmap
-/// at 39 and 40; WS-ZA ZA4.3 added Yield at 41; WS-ZA ZA5.4 part 14 retired
-/// LifecycleRetype at 8; WS-ZA ZA6.9 added SchedContextConsumed at 42; WS-ZA
-/// ZA6.29 added SchedContextYieldTo at 43; WS-ZA ZA6.32 added IrqHandlerAck at
-/// 44 and IrqControlGet, IrqHandlerSetNotification and IrqHandlerClear at 45 to
-/// 47; WS-SX SX6.5 retired TcbSetFaultHandler at 34 and WS-SX SX7.1 the
-/// untyped reset at 37; WS-SX SX8.3 added SchedContextUnbindObject at 48;
-/// WS-SX SX53.2 part 3 added AsidPoolAssign at 49 and part 6
-/// AsidControlMakePool at 50; the service registry's register, revoke and
-/// query retired at 11 to 13; WS-SX SX77.1 added seL4's cache maintenance and
-/// GetAddress at 51 to 58; WS-SX SX68.1 added TcbSetTimeoutEndpoint at 59,
-/// leaving 54 variants under an encoding bound of 60; WS-SX SX74.1 added the
-/// register operations at 60 to 62 and WS-SX SX77.2 UntypedDescribe and
-/// CNodeSlotOccupied at 63 and 64, leaving 59 under a bound of 65).
+/// The OperationId variant count and encoding bound match Lean's.
 #[test]
 fn operation_id_variant_count() {
-    const SYSCALL_COUNT: u64 = 59;
+    const SYSCALL_COUNT: u64 = 55;
     assert_eq!(OperationId::COUNT, SYSCALL_COUNT as usize);
     assert_eq!(OperationId::ENCODING_BOUND, 65);
     for i in live_syscall_numbers() {
@@ -1243,13 +1225,11 @@ fn sched_context_boundary() {
 /// UntypedReset, TcbSetSpace, PageTableMap and PageTableUnmap, on top of
 /// WS-RR RR8.16's CspaceRevoke, on top of
 /// PR #887's review round's TcbSetFaultHandler (retired by WS-SX SX6.5, whose
-/// SetSpace installs the fault endpoint), WS-SM SM9.C.8's
-/// DeclassifySignal, WS-SM SM9.A.6's AuditRead/AuditDrain, WS-SM SM8.C.9's
-/// Declassify, WS-SM SM7.D's VSpaceUnifyInstruction and PR #822 Phase H's
+/// SetSpace installs the fault endpoint), WS-SM SM7.D's VSpaceUnifyInstruction and PR #822 Phase H's
 /// MintReplyCap).
 #[test]
 fn syscall_count_updated() {
-    assert_eq!(OperationId::COUNT, 59);
+    assert_eq!(OperationId::COUNT, 55);
 }
 
 /// AA1-B-6: SchedContext syscalls require Write access (API.lean:381-383).
@@ -1390,9 +1370,7 @@ fn ipc_timeout_result() {
 }
 
 /// AA1-H-4/AG3 + WS-AL AL1b + AN7-E + R5.E + WS-SM SM5.B + SM8.C.9: Boundary —
-/// discriminant 55 is out of range (InvalidIrq at 48, InvalidObjectType at 49,
-/// NullCapability at 50, PartialResolution at 51, MissingSchedContext at 52,
-/// ThreadOnDifferentCore at 53, AuditLogCapacityExceeded at 54).
+/// the discriminants from InvalidIrq (48) on, the retired ones among them.
 #[test]
 fn error_boundary_after_invalid_irq() {
     assert!(KernelError::from_u32(48).is_some()); // InvalidIrq
@@ -1401,8 +1379,8 @@ fn error_boundary_after_invalid_irq() {
     assert!(KernelError::from_u32(51).is_some()); // PartialResolution (AN7-E)
     assert!(KernelError::from_u32(52).is_some()); // MissingSchedContext (R5.E)
     assert!(KernelError::from_u32(53).is_some()); // ThreadOnDifferentCore (SM5.B)
-    assert!(KernelError::from_u32(54).is_some()); // AuditLogCapacityExceeded (SM8.C.9)
-    assert!(KernelError::from_u32(55).is_some()); // AuditFieldTooLarge (SM9.A.2)
+    assert!(KernelError::from_u32(54).is_none()); // retired (AuditLogCapacityExceeded)
+    assert!(KernelError::from_u32(55).is_none()); // retired (AuditFieldTooLarge)
     assert!(KernelError::from_u32(56).is_none()); // retired (DeclassificationDeniedAtReceiver)
     assert!(KernelError::from_u32(57).is_none()); // retired (WS-SX SX4, IpcCancelled)
     assert!(KernelError::from_u32(58).is_some()); // TruncatedMessage
@@ -1558,22 +1536,6 @@ fn vspace_unify_instruction_roundtrip() {
     assert_eq!(sid.required_right(), None);
 }
 
-/// WS-SM SM8.C.9: Declassify roundtrip (discriminant 30).
-///
-/// Authorize and audit a cross-domain downgrade.  Requires the **write** right:
-/// recording a downgrade appends to the audit trail, matching API.lean
-/// `operationRequiredRight .declassify = .write` on the invoked audit-trail
-/// capability.  It takes no inline argument registers — the target is extra
-/// capability 0 (which needs `write` too: the flow runs subject -> object) and
-/// both domains are resolved kernel-side.
-#[test]
-fn declassify_roundtrip() {
-    let sid = OperationId::from_u64(30).expect("Declassify must exist");
-    assert_eq!(sid, OperationId::Declassify);
-    assert_eq!(sid.to_u64(), 30);
-    assert_eq!(sid.required_right(), Some(AccessRight::Write));
-}
-
 /// D6-D5: Boundary — discriminant 50 is out of range for OperationId
 /// (WS-BP BP7.1 added PageTableMap and PageTableUnmap, moving the boundary
 /// from 39 to 41; WS-ZA ZA4.3 added Yield, moving it to 42; WS-ZA ZA6.9 added
@@ -1595,7 +1557,7 @@ fn syscall_boundary() {
     for n in 11..=13 {
         assert!(OperationId::from_u64(n).is_none()); // Retired (the service registry)
     }
-    assert_eq!(OperationId::COUNT, 59);
+    assert_eq!(OperationId::COUNT, 55);
 }
 
 /// WS-ZA ZA6.9: SchedContextConsumed roundtrip (discriminant 42).
@@ -1708,38 +1670,6 @@ fn yield_roundtrip() {
     let sid = OperationId::from_u64(41).expect("Yield must exist");
     assert_eq!(sid, OperationId::Yield);
     assert_eq!(sid.to_u64(), 41);
-}
-
-/// WS-SM SM9.A.6: AuditRead roundtrip (discriminant 31).
-///
-/// Reads one word of the declassification audit trail through a view filtered
-/// by the caller's own clearance.  Requires the **read** right — and, before
-/// that, a capability whose *target* is the audit trail, which is the gate that
-/// keeps the reader from being reachable by any thread holding any readable
-/// capability (the v0.32.97 confused-deputy class).  Three inline argument
-/// registers: opcode, view index, chunk index.
-#[test]
-fn audit_read_roundtrip() {
-    let sid = OperationId::from_u64(31).expect("AuditRead must exist");
-    assert_eq!(sid, OperationId::AuditRead);
-    assert_eq!(sid.to_u64(), 31);
-    assert_eq!(sid.required_right(), Some(AccessRight::Read));
-}
-
-/// WS-SM SM9.A.6: AuditDrain roundtrip (discriminant 32).
-///
-/// Removes a prefix of the declassification audit trail, which is what makes
-/// the fail-closed 256-entry capacity bound survivable.  Requires the **write**
-/// right — a different right from the reader's, so a monitoring deployment can
-/// mint a read-only audit capability that provably cannot drain — plus the
-/// deployment's configured audit-monitor clearance, checked inside the kernel.
-/// One inline argument register: the count of entries to remove.
-#[test]
-fn audit_drain_roundtrip() {
-    let sid = OperationId::from_u64(32).expect("AuditDrain must exist");
-    assert_eq!(sid, OperationId::AuditDrain);
-    assert_eq!(sid.to_u64(), 32);
-    assert_eq!(sid.required_right(), Some(AccessRight::Write));
 }
 
 /// D6-D6: All TCB operations require Write access (API.lean:387-392).
@@ -1920,14 +1850,12 @@ enum ReturnShape {
     Unit,
     /// `x0` = full-width badge, no message registers.
     Badge,
-    /// `x0` = a queried scalar word.
-    Word,
     /// `x0` = badge, `x1` = MessageInfo, `x2`-`x5` = message registers.
     Message,
 }
 
 /// The mirror of `Architecture.operationReturnShape` — total over the same
-/// 41 variants (`OperationId` here is `sele4n-types`', whose count pin is
+/// variants (`OperationId` here is `sele4n-types`', whose count pin is
 /// `operation_id_variant_count`).
 ///
 /// **WS-RR RR7.17: no wildcard.**  This match had a `_ => ReturnShape::Unit`
@@ -1972,12 +1900,6 @@ fn syscall_return_shape(sid: OperationId) -> ReturnShape {
 
         // --- Badge: a full-width badge the *sender* chose. ---
         OperationId::NotificationWait => ReturnShape::Badge,
-
-        // --- Word: a scalar the *kernel* computed. ---
-        // WS-SM SM9.A.10: the two audit accessors are `Word` — a scalar the
-        // kernel computed, not a badge a sender chose, and the Rust wrapper
-        // layer types the two differently.
-        OperationId::AuditRead | OperationId::AuditDrain => ReturnShape::Word,
 
         // --- Unit: x0 = 0, no message.  Everything else, spelled out. ---
         OperationId::Send
@@ -2032,11 +1954,6 @@ fn syscall_return_shape(sid: OperationId) -> ReturnShape {
         | OperationId::PageInvalidateData
         | OperationId::PageCleanInvalidateData
         | OperationId::PageUnifyInstruction
-        | OperationId::Declassify
-        // WS-SM SM9.C.8: a declassifying signal returns nothing, exactly like
-        // the ordinary signal it wraps — the badge it moves goes to the
-        // *receiver*, not back to the signaller.
-        | OperationId::DeclassifySignal
         // WS-ZA ZA6.32: the acknowledge unmasks a line and returns nothing.
         | OperationId::IrqHandlerAck
         // WS-ZA ZA6.32: the handler issue, bind and unbind return nothing.
@@ -2060,14 +1977,12 @@ fn syscall_return_shape(sid: OperationId) -> ReturnShape {
 fn return_shape_mirror_is_total_and_partitions_the_surface() {
     let mut message = std::vec::Vec::new();
     let mut badge = std::vec::Vec::new();
-    let mut word = std::vec::Vec::new();
     let mut unit_count = 0usize;
     for raw in live_syscall_numbers() {
         let sid = OperationId::from_u64(raw).expect("count-pinned range");
         match syscall_return_shape(sid) {
             ReturnShape::Message => message.push(sid),
             ReturnShape::Badge => badge.push(sid),
-            ReturnShape::Word => word.push(sid),
             ReturnShape::Unit => unit_count += 1,
         }
     }
@@ -2091,17 +2006,12 @@ fn return_shape_mirror_is_total_and_partitions_the_surface() {
         [OperationId::NotificationWait],
         "notification_wait is the only badge-shaped syscall"
     );
-    assert_eq!(
-        word,
-        [OperationId::AuditRead, OperationId::AuditDrain],
-        "the word-shaped surface is SM9.A's two audit reads"
-    );
-    // The complement, so the three sets above plus Unit account for every
+    // The complement, so the two sets above plus Unit account for every
     // variant: a new syscall cannot be absorbed without moving this number.
     assert_eq!(
         unit_count,
-        OperationId::COUNT - 12,
-        "exactly twelve syscalls are value-returning; the rest are Unit"
+        OperationId::COUNT - 10,
+        "exactly ten syscalls are value-returning; the rest are Unit"
     );
 }
 
@@ -2134,7 +2044,6 @@ fn return_shape_mirror_matches_the_lean_table() {
         let shape = match syscall_return_shape(sid) {
             ReturnShape::Unit => "unit",
             ReturnShape::Badge => "badge",
-            ReturnShape::Word => "word",
             ReturnShape::Message => "message",
         };
         rendered.push_str(&std::format!("{raw} {shape}\n"));
@@ -2400,8 +2309,6 @@ fn return_shape_value_returning_surface() {
             OperationId::Call,
             OperationId::NotificationWait,
             OperationId::ReplyRecv,
-            OperationId::AuditRead,
-            OperationId::AuditDrain,
             OperationId::SchedContextConsumed,
             OperationId::SchedContextYieldTo,
             OperationId::PageGetAddress,
@@ -2446,17 +2353,13 @@ fn return_shape_matches_wrapper_signatures() {
 fn return_frame_roundtrip_per_shape() {
     // Unit: the zero frame decodes as success with value 0.
     let unit = decode_response([0, 0, 0, 0, 0, 0, 0]).unwrap();
-    assert_eq!(unit.value(), 0);
+    assert_eq!(unit.badge().raw(), 0);
     assert_eq!(unit.msg_info().length(), 0);
 
     // Badge: full-width x0, empty MessageInfo.
     let badge_val = 0xFFFF_FFFF_FFFF_FFFFu64;
     let badge = decode_response([badge_val, 0, 0, 0, 0, 0, 0]).unwrap();
     assert_eq!(badge.badge(), Badge::from(badge_val));
-
-    // Word: x0 carries the queried scalar.
-    let word = decode_response([12345, 0, 0, 0, 0, 0, 0]).unwrap();
-    assert_eq!(word.value(), 12345);
 
     // Message: badge + MessageInfo{length 3, extraCaps 1, label 0} + MRs.
     let mi = MessageInfo::new(3, 1, 0).unwrap();
@@ -2777,17 +2680,6 @@ fn wrappers_name_their_syscalls() {
 
     let _ = sele4n_sys::cspace::mint_reply_cap(cap, Slot::from(0u64), Slot::from(1u64));
     assert_names("mint_reply_cap", OperationId::MintReplyCap);
-
-    let _ = sele4n_sys::declassify::declassify(cap, cap, &mut buf);
-    assert_names("declassify", OperationId::Declassify);
-    let _ = sele4n_sys::declassify::declassify_signal(cap, cap, &mut buf);
-    assert_names("declassify_signal", OperationId::DeclassifySignal);
-    assert_no_badge_operand("declassify_signal");
-
-    let _ = sele4n_sys::audit::audit_read(cap, sele4n_sys::audit::AuditReadOpcode::Status, 0, 0);
-    assert_names("audit_read", OperationId::AuditRead);
-    let _ = sele4n_sys::audit::audit_drain(cap, 1);
-    assert_names("audit_drain", OperationId::AuditDrain);
 
     // The tripwire fires here: a syscall added without joining this sweep
     // (or without a `sele4n-sys` wrapper at all) is a missing discriminant,

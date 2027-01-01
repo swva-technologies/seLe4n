@@ -446,35 +446,6 @@ theorem applyMachineConfig_pendingIcacheMaintenance_eq (ist : IntermediateState)
     (applyMachineConfig ist config).state.pendingIcacheMaintenance =
       ist.state.pendingIcacheMaintenance := rfl
 
-/-- WS-SM SM8.C.8: `applyMachineConfig` preserves the declassification audit
-trail — boot configures hardware, it never declassifies. -/
-theorem applyMachineConfig_declassificationAuditLog_eq (ist : IntermediateState)
-    (config : MachineConfig) :
-    (applyMachineConfig ist config).state.declassificationAuditLog =
-      ist.state.declassificationAuditLog := rfl
-
-/-- WS-SM SM9.A.1a: `applyMachineConfig` preserves the declassification audit
-epoch — boot drains nothing, so no timestamp offset moves. -/
-theorem applyMachineConfig_declassificationAuditEpoch_eq (ist : IntermediateState)
-    (config : MachineConfig) :
-    (applyMachineConfig ist config).state.declassificationAuditEpoch =
-      ist.state.declassificationAuditEpoch := rfl
-
-/-- WS-SM SM9.B.7: `applyMachineConfig` preserves the declassification refusal
-ledger — boot issues no syscalls, so nothing is refused. -/
-theorem applyMachineConfig_declassificationRefusals_eq (ist : IntermediateState)
-    (config : MachineConfig) :
-    (applyMachineConfig ist config).state.declassificationRefusals =
-      ist.state.declassificationRefusals := rfl
-
-/-- WS-SM SM9.D.5: `applyMachineConfig` preserves the declassification taint
-side table — boot performs no declassification and moves no message, so no
-object acquires provenance. -/
-theorem applyMachineConfig_declassificationTaint_eq (ist : IntermediateState)
-    (config : MachineConfig) :
-    (applyMachineConfig ist config).state.declassificationTaint =
-      ist.state.declassificationTaint := rfl
-
 /-- AH2-F: `applyMachineConfig` preserves lifecycle metadata. -/
 theorem applyMachineConfig_lifecycle_eq (ist : IntermediateState) (config : MachineConfig) :
     (applyMachineConfig ist config).state.lifecycle = ist.state.lifecycle := rfl
@@ -774,8 +745,6 @@ def endpointReferencesReservedIdleSlot (ep : Endpoint) : Bool :=
 def notificationReferencesReservedIdleSlot (notif : Notification) : Bool :=
   match notif with
   | ⟨_state, waitHeadCode, _hasPendingBadge, _pendingWord, _cleared, boundTCBCode,
-      -- The taint words name no object.
-      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
       _schedContextCode⟩ =>
     (SeLe4n.ThreadId.ofLinkCode waitHeadCode).any SeLe4n.Kernel.isIdleThreadId ||
     (SeLe4n.ThreadId.ofLinkCode boundTCBCode).any SeLe4n.Kernel.isIdleThreadId
@@ -831,8 +800,7 @@ def tcbReferencesReservedIdleSlot (tcb : TCB) : Bool :=
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The taint words name no object.
-     _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
+     _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The priority-run leader links name threads, as the wait links do.
@@ -2471,19 +2439,16 @@ def bootSafeEndpointCheck (ep : Endpoint) : Bool :=
 @[simp] theorem bootSafeEndpointCheck_def (ep : Endpoint) :
     bootSafeEndpointCheck ep = ep.waitHead.isNone := rfl
 
-/-- A boot **notification** is idle, unwaited and unbadged, and carries clean
-    taint words (the boot records no taint, `SystemState.taintStored`).  `boundTCB` is
+/-- A boot **notification** is idle, unwaited and unbadged.  `boundTCB` is
     unconstrained here — a boot notification may be pre-bound to a config
     thread; what it may not be bound to is an idle thread, which is the
     reservation's `notificationReferencesReservedIdleSlot`. -/
 def bootSafeNotificationCheck (notif : Notification) : Bool :=
   match notif with
   | ⟨_state, _waitHeadCode, _hasPendingBadge, _pendingWord, _cleared, _boundTCBCode,
-      -- The taint words name no object.
-      _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
       _schedContextCode⟩ =>
     decide (notif.state = .idle) && notif.waitHead.isNone &&
-    notif.pendingBadge.isNone && decide (notif.taintWords = {}) &&
+    notif.pendingBadge.isNone &&
     -- Bound to no scheduling context: a boot state has run no
     -- `SchedContext_Bind`, and a boot context names no notification.
     notif.schedContextCode == 0
@@ -2491,8 +2456,7 @@ def bootSafeNotificationCheck (notif : Notification) : Bool :=
 @[simp] theorem bootSafeNotificationCheck_def (notif : Notification) :
     bootSafeNotificationCheck notif =
       (decide (notif.state = .idle) && notif.waitHead.isNone &&
-       notif.pendingBadge.isNone && decide (notif.taintWords = {}) &&
-       notif.schedContextCode == 0) := rfl
+       notif.pendingBadge.isNone && notif.schedContextCode == 0) := rfl
 
 /-- **WS-BP BP3.5**: a boot **capability** carries a valid badge if it carries
     one, and is not a reply capability.
@@ -2601,9 +2565,7 @@ theorem bootSafeCnodeCheck_caps {cn : CNode}
     `runCoreCode` names a core, and the enqueue that sets it writes them all.  The
     blocked-sender fields (`ipcBadge`, `ipcBadged`, `ipcCanGrant`,
     `ipcFaultSend`, WS-ZA ZA4.7) are read only while the thread is blocked
-    on a send or call, and the send or fault that blocks it writes them all.
-    The taint words must be clean: the boot records no taint, and the table
-    agrees with the words (`SystemState.taintStored`). -/
+    on a send or call, and the send or fault that blocks it writes them all. -/
 def bootSafeTcbCheck (tcb : TCB) : Bool :=
   match tcb with
   | ⟨_tid, _priority, _domain, _spaceCaps, _spaceLinks, _ipcBuffer, _ipcObjectCode, _threadState,
@@ -2615,8 +2577,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The taint words name no object.
-     _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated,
      -- The yield link is empty (WS-ZA ZA6.6): a boot state has yielded to nothing.
      _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
@@ -2632,7 +2592,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
     decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
     tcb.waitPrev.isNone && tcb.waitNext.isNone &&
     tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
-    decide (tcb.taintWords = {}) &&
     decide (tcb.yieldToCode = 0) &&
     tcb.pendingFault.isNone
 
@@ -2646,7 +2605,6 @@ def bootSafeTcbCheck (tcb : TCB) : Bool :=
        decide (tcb.runCoreCode = SeLe4n.Kernel.Concurrency.numCores) &&
        tcb.waitPrev.isNone && tcb.waitNext.isNone &&
        tcb.spaceSlotCaps.all (fun p => bootSafeCapCheck p.2) && tcb.spaceLinksClear &&
-       decide (tcb.taintWords = {}) &&
        decide (tcb.yieldToCode = 0) &&
        tcb.pendingFault.isNone) := rfl
 
@@ -2914,7 +2872,7 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   | notification notif =>
     simp only [bootSafeObjectCheck, bootSafeNotificationCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨h1, h2⟩, h3⟩, -⟩, hSc0⟩ := h
+    obtain ⟨⟨⟨h1, h2⟩, h3⟩, hSc0⟩ := h
     exact ⟨fun _ he => by injection he, fun _ he => by injection he; subst_vars; exact ⟨h1, Option.eq_none_of_isNone h2, Option.eq_none_of_isNone h3, by simpa using hSc0⟩,
            fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he, fun _ he => by injection he,
@@ -2934,8 +2892,8 @@ private theorem bootSafeObjectCheck_sound_core (obj : KernelObject)
   | tcb tcb =>
     simp only [bootSafeObjectCheck, bootSafeTcbCheck_def, Bool.and_eq_true,
       decide_eq_true_eq] at h
-    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h6⟩, h7⟩, h8⟩, h9⟩, hRun⟩, hNP⟩, hNN⟩,
-      hSC⟩, hSL⟩, -⟩, hYield⟩, hFault⟩ := h
+    obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨h1, h2⟩, h6⟩, h7⟩, h8⟩, h9⟩, hRun⟩, hNP⟩, hNN⟩,
+      hSC⟩, hSL⟩, hYield⟩, hFault⟩ := h
     exact ⟨fun _ he => by injection he, fun _ he => by injection he,
            fun _ he => by injection he,
            fun _ he => by injection he; subst_vars; exact ⟨Option.eq_none_of_isNone h1, h2, h6, Option.eq_none_of_isNone h7, Option.eq_none_of_isNone h8, h9, hRun, Option.eq_none_of_isNone hNP, Option.eq_none_of_isNone hNN, bootSpaceSlotsSafe_of_check hSC hSL, hYield, Option.eq_none_of_isNone hFault⟩,
@@ -3626,12 +3584,6 @@ or satisfy the boot preconditions.
     (createBootObject ist e).state.perCoreICache = ist.state.perCoreICache := rfl
 @[simp] private theorem createBootObject_pendingIcacheMaintenance (ist : IntermediateState) (e : ObjectEntry) :
     (createBootObject ist e).state.pendingIcacheMaintenance = ist.state.pendingIcacheMaintenance := rfl
-@[simp] private theorem createBootObject_declassificationAuditLog (ist : IntermediateState) (e : ObjectEntry) :
-    (createBootObject ist e).state.declassificationAuditLog = ist.state.declassificationAuditLog := rfl
-@[simp] private theorem createBootObject_declassificationAuditEpoch (ist : IntermediateState) (e : ObjectEntry) :
-    (createBootObject ist e).state.declassificationAuditEpoch = ist.state.declassificationAuditEpoch := rfl
-@[simp] private theorem createBootObject_declassificationRefusals (ist : IntermediateState) (e : ObjectEntry) :
-    (createBootObject ist e).state.declassificationRefusals = ist.state.declassificationRefusals := rfl
 @[simp] private theorem createBootObject_objects (ist : IntermediateState) (e : ObjectEntry) :
     (createBootObject ist e).state.objects = ist.state.objects.insert e.id e.obj := rfl
 /-- WS-SX SX53.2 part 4, part 8: a boot install writes no slot of the ASID
@@ -3687,30 +3639,6 @@ private theorem foldObjects_pendingIcacheMaintenance (objs : List ObjectEntry)
     (ist : IntermediateState) :
     (foldObjects objs ist).state.pendingIcacheMaintenance =
       ist.state.pendingIcacheMaintenance := by
-  induction objs generalizing ist with
-  | nil => rfl
-  | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
-
-private theorem foldObjects_declassificationAuditLog (objs : List ObjectEntry)
-    (ist : IntermediateState) :
-    (foldObjects objs ist).state.declassificationAuditLog =
-      ist.state.declassificationAuditLog := by
-  induction objs generalizing ist with
-  | nil => rfl
-  | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
-
-theorem foldObjects_declassificationAuditEpoch (objs : List ObjectEntry)
-    (ist : IntermediateState) :
-    (foldObjects objs ist).state.declassificationAuditEpoch =
-      ist.state.declassificationAuditEpoch := by
-  induction objs generalizing ist with
-  | nil => rfl
-  | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
-
-private theorem foldObjects_declassificationRefusals (objs : List ObjectEntry)
-    (ist : IntermediateState) :
-    (foldObjects objs ist).state.declassificationRefusals =
-      ist.state.declassificationRefusals := by
   induction objs generalizing ist with
   | nil => rfl
   | cons _ _ ih => simp [foldObjects, List.foldl] at ih ⊢; exact ih _
@@ -4495,8 +4423,7 @@ def tcbAffinityDeclared (cores : List SeLe4n.Kernel.Concurrency.CoreId) (tcb : T
      _runCoreCode, _runPrio,
      _ipcStateCode,
      _ipcBadge, _ipcBadged, _ipcCanGrant, _ipcFaultSend,
-     -- The taint words name no object.
-     _taintTag0, _taintTag1, _taintTag2, _taintTag3, _taintTag4, _taintTag5, _taintTag6, _taintTag7, _taintCount, _taintSaturated, _yieldToCode,
+     _yieldToCode,
      -- The grant-reply bit of a blocked sender names no object.
      _ipcCanGrantReply,
      -- The priority-run leader links are read only for a thread in a wait
@@ -5655,44 +5582,6 @@ theorem bootFromPlatform_pendingIcacheMaintenance_eq (config : PlatformConfig) :
       bootInitial_state_eq]
   rfl
 
-/-- WS-SM SM8.C.8: boot declassifies nothing, so the audit trail after boot is
-the empty default.  The general bridge carrying `default_auditLogBounded` (the
-16th `proofLayerInvariantBundle` conjunct) from the default state to any
-platform-booted one. -/
-theorem bootFromPlatform_declassificationAuditLog_eq (config : PlatformConfig) :
-    (bootFromPlatform config).state.declassificationAuditLog =
-    (default : SystemState).declassificationAuditLog := by
-  show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationAuditLog_eq,
-      foldObjects_declassificationAuditLog,
-      bootInitial_state_eq]
-
-/-- WS-SM SM9.A.1a: boot drains nothing, so the audit epoch after boot is the
-zero default.  Together with `bootFromPlatform_declassificationAuditLog_eq`
-this is what makes a platform-booted trail well-formed *at its epoch* — the
-0-anchored SM8.C predicate is the boot instance rather than an invariant that
-happens to hold. -/
-theorem bootFromPlatform_declassificationAuditEpoch_eq (config : PlatformConfig) :
-    (bootFromPlatform config).state.declassificationAuditEpoch =
-    (default : SystemState).declassificationAuditEpoch := by
-  show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationAuditEpoch_eq,
-      foldObjects_declassificationAuditEpoch,
-      bootInitial_state_eq]
-
-/-- WS-SM SM9.B.7: boot refuses nothing, so the refusal ledger after boot is the
-empty default.  The general bridge that makes "a platform-booted system has
-recorded no declassification attempt" a fact about *any* configuration rather
-than only about the default state — which is what a monitor's first read
-depends on to distinguish a quiet system from an unexamined one. -/
-theorem bootFromPlatform_declassificationRefusals_eq (config : PlatformConfig) :
-    (bootFromPlatform config).state.declassificationRefusals =
-    (default : SystemState).declassificationRefusals := by
-  show _ = _; unfold bootFromPlatform
-  rw [applyMachineConfig_declassificationRefusals_eq,
-      foldObjects_declassificationRefusals,
-      bootInitial_state_eq]
-
 /-- AH2-F: After boot, machine config-set fields come from `config.machineConfig`.
     This replaces the pre-AH2 `bootFromPlatform_machine_eq` which stated the
     machine state was always default — that is no longer true since `bootFromPlatform`
@@ -6389,16 +6278,14 @@ production boot are its two instances.
 -/
 
 /-- **WS-BP BP3.5**: the fields a booted state leaves at their defaults —
-    every TLB and instruction-cache view, the shootdown state and the audit
-    trail.  Boot writes none of them: it installs objects,
+    every TLB and instruction-cache view and the shootdown state.  Boot writes none of them: it installs objects,
     registers ASIDs, stores the idle threads, starts the initial threads and
     links the capabilities, and each of those is framed here. -/
 noncomputable def bootQuiescentFieldsOffCdt (st : SystemState) : Prop :=
   st.tlb = (default : SystemState).tlb ∧
   st.tlbShootdown = (default : SystemState).tlbShootdown ∧
   st.perCoreTlb = (default : SystemState).perCoreTlb ∧
-  st.perCoreICache = (default : SystemState).perCoreICache ∧
-  st.declassificationAuditLog = (default : SystemState).declassificationAuditLog
+  st.perCoreICache = (default : SystemState).perCoreICache
 
 /-- ...and, until `linkBootCapabilities` links the capabilities, the
     capability derivation tree. -/
@@ -6472,7 +6359,7 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
     (hCounted : ist.state.idPoolsCounted) (hIndexed : ist.state.objectIndexBounded)
     (hMappings : ist.state.liveMappingsRecorded) :
     Architecture.proofLayerInvariantBundle ist.state := by
-  obtain ⟨hTlb, hShoot, hPerCoreTlb, hPerCoreICache, hAudit⟩ := hFields
+  obtain ⟨hTlb, hShoot, hPerCoreTlb, hPerCoreICache⟩ := hFields
   obtain ⟨hComp, hAcyc, hLinks, hTreeShape, hKinds, hGeom, hCarves⟩ := hTree
   have hAllTables := ist.hAllTables
   have hBS := hShape
@@ -6734,20 +6621,14 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
   have hAckBounded : SeLe4n.Kernel.Architecture.ackBounded
       ist.state.tlbShootdown := by
     rw [hShoot]; exact SeLe4n.Model.default_tlbShootdown_ackBounded
-  -- 16. auditLogBounded (WS-SM SM8.C.8): boot declassifies nothing, so the
-  -- post-boot audit trail is the empty default — trivially within capacity.
-  have hAuditBounded : SeLe4n.Kernel.auditLogBounded
-      ist.state.declassificationAuditLog := by
-    rw [hAudit]
-    exact SeLe4n.Model.default_auditLogBounded
-  -- 17. runQueueRefined: the caller's hypothesis.
-  -- 18. liveMappingsRecorded (WS-ZA ZA5.4 parts 37 and 39; WS-SX SX5.3): the
+  -- 16. runQueueRefined: the caller's hypothesis.
+  -- 17. liveMappingsRecorded (WS-ZA ZA5.4 parts 37 and 39; WS-SX SX5.3): the
   -- caller's hypothesis — every mapping a boot root carries under an epoch (the
   -- root task's IPC buffer, which the boot maps) is recorded on the root CNode's
   -- frame capability, and no thread's space slot records one.
-  -- 19. releaseQueueRefined (WS-ZA ZA6.3): the caller's hypothesis.
-  -- 20. refillsSound (WS-ZA ZA6.4): the caller's hypothesis.
-  -- 21. yieldLinksAgree (WS-ZA ZA6.6): no boot thread yields to a context and
+  -- 18. releaseQueueRefined (WS-ZA ZA6.3): the caller's hypothesis.
+  -- 19. refillsSound (WS-ZA ZA6.4): the caller's hypothesis.
+  -- 20. yieldLinksAgree (WS-ZA ZA6.6): no boot thread yields to a context and
   -- no boot context is yielded from, so every code is 0 and no link is open.
   have hYield : ist.state.yieldLinksAgree := SystemState.yieldLinksAgree_of_clear fun k => by
     cases hO : ist.state.objects[k]? with
@@ -6761,10 +6642,10 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         show (0, sc.yieldFromCode) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.1]
       | _ => rfl
-  -- 22. bookkeepingAgrees (WS-UC UC2): every intermediate state carries the
+  -- 21. bookkeepingAgrees (WS-UC UC2): every intermediate state carries the
   -- agreement, and (WS-SX SX53.1) the caller supplies the pools' freshness,
   -- placement and count, which bounds the object count.
-  -- 23. notificationLinksAgree (WS-SX SX8.3): no boot notification is bound
+  -- 22. notificationLinksAgree (WS-SX SX8.3): no boot notification is bound
   -- to a context and no boot context to a notification, so every code is 0.
   have hNtfnLinks : notificationLinksAgree ist.state := notificationLinksAgree_of_clear fun k => by
     cases hO : ist.state.objects[k]? with
@@ -6779,11 +6660,11 @@ theorem proofLayerInvariantBundle_of_bootShape (ist : IntermediateState)
         show (0, SeLe4n.ObjId.optCode (SeLe4n.ObjId.ofLinkCode sc.notificationCode)) = (0, 0)
         rw [((hShape _ _ hO).2.2.2.2.2.1 sc rfl).2.2.2.2.2.2]; rfl
       | _ => rfl
-  -- Compose all 23 components
+  -- Compose all 22 components
   exact ⟨h1, hCapBundle, ⟨h1.1, hCapBundle, hIpcFull⟩, hCouplingBundle,
          hLifeBundle, hVspaceBundle, hCrossBundle, hTlbBundle, hExtBundle,
          hNtfnWaiter, hPBBundle, hPerCoreTlbBundle, hPerCoreICacheBundle, hAckBounded,
-         hAuditBounded, hRun, hMappings, hRel, hRefill, hYield, ⟨ist.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,
+         hRun, hMappings, hRel, hRefill, hYield, ⟨ist.hLifecycleConsistent, hFresh, hPlaced, hCounted, hIndexed,
            hCarves ▸ .of_empty⟩, hNtfnLinks⟩
 
 /-- WS-ZA ZA6.8: **a boot-shaped state keeps no linked thread current or
@@ -7742,8 +7623,7 @@ theorem bootFromPlatform_bootQuiescentFields (config : PlatformConfig) :
     bootQuiescentFields (bootFromPlatform config).state :=
   ⟨bootFromPlatform_cdt_eq config,
    bootFromPlatform_tlb_eq config, bootFromPlatform_tlbShootdown_eq config,
-   bootFromPlatform_perCoreTlb_eq config, bootFromPlatform_perCoreICache_eq config,
-   bootFromPlatform_declassificationAuditLog_eq config⟩
+   bootFromPlatform_perCoreTlb_eq config, bootFromPlatform_perCoreICache_eq config⟩
 
 /-- **WS-BP BP3.5**: a successful checked boot leaves every quiescent field at
     its default — the plain boot does, and the root install and the interrupt
@@ -8501,63 +8381,6 @@ theorem bootFromPlatformChecked_ok_irqSignalLines (config : PlatformConfig)
   rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
   · exact bootFromPlatform_irqSignalLines config
   · exact bootFromPlatform_irqSignalLines config
-
-/-- A configured object that passes the boot check carries clean taint words. -/
-theorem bootSafeObjectCheck_taintWords {obj : KernelObject}
-    (h : bootSafeObjectCheck obj = true) : obj.taintWords = {} := by
-  cases obj with
-  | notification n =>
-    simp only [bootSafeObjectCheck, bootSafeNotificationCheck_def, Bool.and_eq_true,
-      decide_eq_true_eq] at h
-    exact h.1.2
-  | tcb t =>
-    simp only [bootSafeObjectCheck, bootSafeTcbCheck_def, Bool.and_eq_true,
-      decide_eq_true_eq] at h
-    exact h.1.1.2
-  | _ => rfl
-
-/-- **Every object the checked boot holds that holds a table back-link is a
-    configured object at its id** — the binding's VSpace root holds none. -/
-theorem bootFromPlatformChecked_ok_backLinkedObject_of_config (config : PlatformConfig)
-    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist)
-    (oid : SeLe4n.ObjId) (obj : KernelObject)
-    (hObj : ist.state.objects[oid]? = some obj) (hb : obj.tableBackLinks ≠ {}) :
-    ∃ e ∈ config.initialObjects, e.id = oid ∧ e.obj = obj := by
-  have hBase := bootFromPlatform_objects_of_config config oid obj
-  obtain ⟨_, _, hShape⟩ := bootFromPlatformChecked_ok_shape config ist h
-  rcases hShape with ⟨_, rfl⟩ | ⟨entry, _, rfl⟩
-  · rw [bootEnableInterruptsOp_objects_eq] at hObj; exact hBase hObj
-  · rw [bootEnableInterruptsOp_objects_eq] at hObj
-    by_cases hEq : entry.id = oid
-    · subst hEq
-      rw [installBootVSpaceRoot_objects_lookup] at hObj
-      cases hObj; exact absurd rfl hb
-    · rw [installBootVSpaceRoot_objects_ne _ _ _ _ hEq] at hObj; exact hBase hObj
-
-/-- WS-SM SM9.D.5, WS-ZA ZA5.12: **the checked boot records no taint** — every
-object it installs carries clean words: a configured one passed
-`bootSafeObjectCheck`, and the binding's VSpace root and the idle threads hold
-none.  So a platform-booted system carries no declassification provenance,
-whatever its configuration, which is what the causal detector's base case rests
-on: a chain reported on a freshly booted system must have been produced by the
-run, not inherited from the image. -/
-theorem bootFromPlatformChecked_ok_declassificationTaint (config : PlatformConfig)
-    (ist : IntermediateState) (h : bootFromPlatformChecked config = .ok ist) :
-    ist.state.declassificationTaint = SeLe4n.Kernel.TaintMap.empty := by
-  funext k
-  rw [SystemState.taintStored, SeLe4n.Kernel.TaintMap.empty_apply]
-  cases hO : ist.state.objects[k]? with
-  | none => rfl
-  | some o =>
-    have hW : o.taintWords = {} := by
-      by_cases hb : o.tableBackLinks = {}
-      · exact hb
-      · obtain ⟨en, hMem, -, hEo⟩ :=
-          bootFromPlatformChecked_ok_backLinkedObject_of_config config ist h k o hO hb
-        obtain ⟨_, hSafe, -⟩ := bootFromPlatformChecked_ok_shape config ist h
-        exact hEo ▸ bootSafeObjectCheck_taintWords (List.all_eq_true.mp hSafe en hMem)
-    simp only [objTaint, objTableBackLinks_some]
-    rw [show o.tableBackLinks = o.taintWords from rfl, hW]; rfl
 
 /-- **WS-ZA ZA5.4**: ...and the idle store keeps it so: an idle TCB holds no
     capability. -/
@@ -9362,7 +9185,7 @@ theorem bootSafeObjectCheck_slotCap_freeIndex {obj : KernelObject}
   | tcb t =>
     simp only [bootSafeObjectCheck, bootSafeTcbCheck_def, Bool.and_eq_true] at h
     obtain ⟨_, hm⟩ := TCB.mem_spaceSlotCaps hs
-    have hc := (List.all_eq_true.mp h.1.1.1.1.2) _ hm
+    have hc := (List.all_eq_true.mp h.1.1.1.2) _ hm
     simp only at hc
     unfold bootSafeCapCheck at hc
     simp only [Bool.and_eq_true, beq_iff_eq] at hc
@@ -9562,7 +9385,7 @@ theorem emptyBoot_bootLinkedShape :
   have hE : (bootFromPlatform { initialObjects := [] }).state.scheduler.runQueueOnCore
       bootCoreId = SeLe4n.Kernel.RunQueue.empty :=
     (default_state_perCoreInitialized bootCoreId).2.1
-  refine ⟨fun oid _ h => (by rw [hO] at h; cases h), ⟨rfl, rfl, rfl, rfl, rfl⟩,
+  refine ⟨fun oid _ h => (by rw [hO] at h; cases h), ⟨rfl, rfl, rfl, rfl⟩,
     ⟨fun a _ h => (by rw [emptyBoot_asidLookup_none] at h; cases h),
       emptyBoot_asidLookup_none _, fun oid _ h => (by rw [hO] at h; cases h)⟩,
     fun o₁ _ _ _ h => (by rw [hO] at h; cases h),

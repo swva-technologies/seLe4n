@@ -2231,29 +2231,6 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    rw [auditReadFromCore_frame _ _ _ _ _ _ _ hA]
-    refine readyKeptStage.of_stage ?_
-    exact writeCallReturnWord_runQueueStage _ _ _
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    unfold auditDrainVisiblePrefix at hA
-    split at hA
-    · dsimp only at hA
-      split at hA
-      case isFalse => cases hA
-      cases hA
-      refine readyKeptStage.of_stage ?_
-      refine SystemState.RunQueueStage.trans ?_ (writeCallReturnWord_runQueueStage _ _ _)
-      exact SystemState.RunQueueStage.of_frame rfl rfl rfl
-    · cases hA
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -2370,26 +2347,6 @@ theorem dispatchWithCapChecked_readyKeptStage (ctx : LabelingContext)
       P.current P.notIdle hRR).trans (endpointReplyRecvOnCore_runQueueEntryStage P.objInv
         P.refined P.dequeued P.queueHeads P.rings P.current P.notIdle hRR).1
       (.of_stage (stageDeliveredMessage_runQueueStage _ _ _))
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    unfold declassifyObjectFromCore at h
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
-    refine readyKeptStage.of_stage ?_
-    exact SystemState.RunQueueStage.of_frame rfl rfl rfl
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact .of_stage (runQueueStage_of_pair_eq
-        (notificationSignalDeclassifiedCrossCoreDispatch_runQueueStage _ _ _ _ _ _ P.ntfnHeads
-          P.blocked P.rings) hSig)
-    · cases h
 
 /-- **The checked syscall dispatch keeps every ready thread other than the
 caller ready**: the yield moves no thread's IPC state, the capability
@@ -2413,22 +2370,8 @@ theorem dispatchSyscallChecked_readyKeptStage (ctx : LabelingContext)
       exact yieldOnCore_readyKeptStage hYieldOk (P.placeable executingCore)
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  suffices hP : SystemState.RunQueueEntryStageOn (SystemState.currentLinksOn st executingCore
-      ctx.yieldLinkAdmits)
-      st stPost ∧ readyKeptStage (· = tid) st stPost from
-    readyKeptStage.trans_links hP.1.1.links hP.2 (readyKeptStage.of_stage
-      (SystemState.RunQueueStage.of_objectsAgreeOffTaint
-        (checkedArmTaint_objectsAgreeOffTaint _) checkedArmTaint_invExt
-        (by rw [checkedArmTaint_scheduler]) (by rw [checkedArmTaint_scheduler])
-        (by rw [checkedArmTaint_scheduler]) (by rw [checkedArmTaint_scheduler])))
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact ⟨dispatchWithCapChecked_runQueueEntryStageOn ctx decoded tid executingCore _ cap _
-    stPost P hD,
-    dispatchWithCapChecked_readyKeptStage ctx decoded tid executingCore _ cap _ stPost P hD⟩
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_readyKeptStage ctx decoded tid executingCore _ cap _ st' P hD
 
 /-! ### The syscall entry -/
 
@@ -2514,23 +2457,10 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
       · rw [hEq]
         exact ⟨cancelReplyHolder_runQueueEntryStage _ hd E1.rings,
           cancelReplyHolder_readyKeptStage _ hd⟩
-      · obtain ⟨t, _, _, _, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
+      · obtain ⟨t, _, _, _, _, _, _, hCt, -, -, hEq⟩ := hA.stopped
         rw [hCur1] at hCt
         cases hCt
         rw [hEq]
-        refine replyRecvEntryRefusalTaint_induct
-          (fun x => SystemState.RunQueueEntryStage
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
-            readyKeptStage (· = tid)
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
-          (fun _ _ x hx =>
-            have hS := SystemState.RunQueueStage.of_objectsAgreeOffTaint
-              (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-              applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler])
-            ⟨SystemState.RunQueueEntryStage.trans hx.1 hS.entry,
-              readyKeptStage.trans_links hx.1.1.links hx.2 (readyKeptStage.of_stage hS)⟩) ?_
         exact ⟨replyRecvTransferStoppedState_runQueueEntryStage E1.objInv E1.refined E1.dequeued
             E1.queueHeads hCur1 hNI,
           replyRecvTransferStoppedState_readyKeptStage E1.objInv E1.refined E1.dequeued
@@ -2540,19 +2470,6 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
         rw [hCur1] at hCt
         cases hCt
         rw [hEq]
-        refine replyRecvAfterReplyRefusalTaint_induct
-          (fun x => SystemState.RunQueueEntryStage
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x ∧
-            readyKeptStage (· = tid)
-              (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) x)
-          (fun _ _ x hx =>
-            have hS := SystemState.RunQueueStage.of_objectsAgreeOffTaint
-              (applySyscallTaint_objectsAgreeOffTaint _ _ _)
-              applySyscallTaint_invExt (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler]) (by rw [applySyscallTaint_scheduler])
-              (by rw [applySyscallTaint_scheduler])
-            ⟨SystemState.RunQueueEntryStage.trans hx.1 hS.entry,
-              readyKeptStage.trans_links hx.1.1.links hx.2 (readyKeptStage.of_stage hS)⟩) ?_
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact ⟨(SystemState.RunQueueStage.refl _).entry, .refl _⟩
@@ -2579,14 +2496,9 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
     have hL := (hW.entry.1.trans hS.1).trans hP.entry.1
     split at h
     · split at h
-      · -- a dropped fault: the refusal's state and its ledger record
+      · -- a dropped fault: the refusal's state
         cases h
-        obtain ⟨L, hLd⟩ := Platform.FFI.recordDroppedFault_frame ctx e _ tid x0 _ stR.popEntryReport
-        rw [hLd]
-        exact readyKeptStage.trans hL hKWP (.of_stage ((SystemState.RunQueueStage.of_frame
-          rfl rfl rfl rfl (hS := rfl) (hRes := rfl) :
-            SystemState.RunQueueStage stR.popEntryReport
-              { stR.popEntryReport with declassificationRefusals := L })))
+        exact hKWP
       · rename_i fault hF _
         obtain ⟨hQR, hCurR, hRingsR⟩ := hFF fault hF
         cases h
@@ -2611,22 +2523,15 @@ theorem syscallDispatchFromAbi_readyKeptStage {ctx : LabelingContext} {e : CoreI
     · split at h
       · cases h
         exact readyKeptStage.trans hL hKWP (.of_stage (SystemState.RunQueueStage.of_frame
-          ((Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _).trans
-            (Architecture.recordErrorOverflow_objects _ _ _))
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
-          (hS := by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq, Architecture.recordErrorOverflow_scheduler])
+          (Architecture.recordErrorOverflow_objects _ _ _)
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (by rw [Architecture.recordErrorOverflow_scheduler])
+          (hS := by rw [Architecture.recordErrorOverflow_scheduler])
           (hRes := by
-            rw [Platform.FFI.recordSyscallRefusal_machine_eq, Architecture.recordErrorOverflow_machine])))
+            rw [Architecture.recordErrorOverflow_machine])))
       · cases h
-        exact readyKeptStage.trans hL hKWP (.of_stage (SystemState.RunQueueStage.of_frame
-          (Platform.FFI.recordSyscallRefusal_objects_eq _ _ _ _ _ _ _)
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (hS := by rw [Platform.FFI.recordSyscallRefusal_scheduler_eq])
-          (hRes := by rw [Platform.FFI.recordSyscallRefusal_machine_eq])))
+        exact hKWP
   · rename_i hE
     cases h
     -- the entry clears the report slot, which writes no object

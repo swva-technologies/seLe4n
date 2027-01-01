@@ -5,13 +5,11 @@
 
 use crate::rights::AccessRight;
 
-/// Syscall identifier. 53 variants matching the Lean `OperationId` inductive.
+/// Syscall identifier. One variant for each of the Lean `OperationId` inductive.
 ///
 /// The `toNat` encoding from Lean is reflected in the `#[repr(u64)]` discriminants.
-/// Numbers 8, the retired in-place `lifecycleRetype`, 34, the retired
-/// `tcbSetFaultHandler`, and 37, the retired untyped reset, are reserved: no
-/// variant carries them and they are never reassigned (see
-/// [`OperationId::RETIRED`]).
+/// Retired numbers are reserved: no variant carries one and none is reassigned
+/// (see [`OperationId::RETIRED`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(u64)]
 pub enum OperationId {
@@ -61,34 +59,8 @@ pub enum OperationId {
     // cache are cleaned there first.  Invoked on the VSpace root capability
     // with the range's start and end in message registers 0 and 1.
     VSpaceUnifyInstruction = 29,
-    // Declassification (WS-SM SM8.C.9): authorize and audit a cross-domain
-    // downgrade.  The one syscall whose authority is a *policy* rather than a
-    // capability alone — the base lattice must deny the flow and the configured
-    // declassification policy must permit it — and whose entire state effect is
-    // one entry appended to the kernel's declassification audit trail.
-    Declassify = 30,
-    // Audit-trail access (WS-SM SM9.A.6).  Two syscalls rather than one with a
-    // mode operand, so authority stays per-operation: `required_right` is keyed
-    // on the `OperationId`, and a monitoring deployment can therefore hand out a
-    // read-only audit capability that provably cannot drain.
-    //
-    // Both are gated first on the capability *targeting* the audit trail
-    // (`CapTarget::AuditTrail` in the Lean model), not merely on carrying the
-    // right: `syscallLookupCap` never constrains a capability's target, so a
-    // rights-only gate would be reachable by any thread holding any readable
-    // capability.
-    AuditRead = 31,
-    AuditDrain = 32,
-    // Data-carrying declassification (WS-SM SM9.C.8): signal a notification
-    // whose badge may cross a boundary the base lattice denies.
-    //
-    // Unlike `Declassify`, which authorizes a downgrade and records it without
-    // moving any user data, this one performs the real delivery — the badge
-    // lands where an ordinary `NotificationSignal` would put it — and gates the
-    // signaller's hop into the notification.  The onward delivery needs no gate:
-    // only a thread of the notification's own label can wait on it or be bound
-    // to it, so that flow is the identity flow.
-    DeclassifySignal = 33,
+    // 30-33: retired (the in-kernel declassification and its audit trail's read
+    // and drain); reserved.
     // 34: retired (WS-SX SX6.5, `tcbSetFaultHandler`: seL4-MCS installs the
     // fault endpoint in `TCB_SetSpace`, extra capability 0); reserved.
     /// WS-RR RR8.16 (`v0.35.190`): revoke every capability derived from the one
@@ -258,7 +230,7 @@ pub enum OperationId {
 
 impl OperationId {
     /// Total number of modeled syscalls (variants).
-    pub const COUNT: usize = 59;
+    pub const COUNT: usize = 55;
 
     /// One past the largest syscall number: every number below it is a
     /// variant's or a retired one.
@@ -272,8 +244,11 @@ impl OperationId {
     /// the untyped reset; seL4 resets inside `Untyped_Retype`, as the carve
     /// does (WS-SX SX7.1).  `11`, `12` and `13` were the service registry's
     /// register, revoke and query; the kernel keeps no service registry,
-    /// and naming is user space's, as in seL4.
-    pub const RETIRED: [u64; 6] = [8, 11, 12, 13, 34, 37];
+    /// and naming is user space's, as in seL4.  `30` to `33` were the
+    /// declassify, the audit trail's read and drain, and the declassifying
+    /// signal; a trusted user program moves data across labels, as in seL4.
+    /// Their invocation labels, 61 to 64, are never reassigned either.
+    pub const RETIRED: [u64; 10] = [8, 11, 12, 13, 30, 31, 32, 33, 34, 37];
 
     /// Convert from a raw `u64` value. Returns `None` for out-of-range.
     /// Lean: `OperationId.ofNat?`
@@ -305,10 +280,6 @@ impl OperationId {
             27 => Some(Self::TcbUnbindNotification),
             28 => Some(Self::MintReplyCap),
             29 => Some(Self::VSpaceUnifyInstruction),
-            30 => Some(Self::Declassify),
-            31 => Some(Self::AuditRead),
-            32 => Some(Self::AuditDrain),
-            33 => Some(Self::DeclassifySignal),
             35 => Some(Self::CspaceRevoke),
             36 => Some(Self::UntypedRetype),
             38 => Some(Self::TcbSetSpace),
@@ -399,10 +370,6 @@ impl OperationId {
             Self::AsidControlMakePool => Some(53),
             Self::AsidPoolAssign => Some(54),
             Self::MintReplyCap => Some(60),
-            Self::Declassify => Some(61),
-            Self::AuditRead => Some(62),
-            Self::AuditDrain => Some(63),
-            Self::DeclassifySignal => Some(64),
             Self::TcbSetAffinity => Some(66),
             // WS-SX SX77.2: after 67-90, which the hypervisor's operations hold.
             Self::UntypedDescribe => Some(91),
@@ -462,9 +429,6 @@ impl OperationId {
             | Self::PageCleanInvalidateData
             | Self::PageUnifyInstruction
             | Self::PageGetAddress => None,
-            Self::Declassify | Self::DeclassifySignal => Some(AccessRight::Write),
-            Self::AuditRead => Some(AccessRight::Read),
-            Self::AuditDrain => Some(AccessRight::Write),
             Self::NotificationSignal => Some(AccessRight::Write),
             Self::NotificationWait | Self::ReplyRecv => Some(AccessRight::Read),
             Self::SchedContextConfigure
@@ -645,7 +609,7 @@ mod tests {
 
     #[test]
     fn retired_lifecycle_retype_number_is_reserved() {
-        assert_eq!(OperationId::RETIRED, [8, 11, 12, 13, 34, 37]);
+        assert_eq!(OperationId::RETIRED, [8, 11, 12, 13, 30, 31, 32, 33, 34, 37]);
         assert!(OperationId::from_u64(8).is_none());
     }
 

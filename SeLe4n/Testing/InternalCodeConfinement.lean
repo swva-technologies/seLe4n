@@ -30,8 +30,7 @@ unless:
    skipped, a `@[csimp]` or `@[implemented_by]` replacement followed beside the
    body) are followed transitively, stopping at the delete runs, at a
    definition whose result type holds no `KernelError` (it can hand no error
-   on), and at a definition a listed theorem proves never answers an internal
-   code.  The closure must name no internal constructor, no decode that makes
+   on).  The closure must name no internal constructor, no decode that makes
    an error from a number (one that names an internal constructor is found
    the same way), and neither of the delete loop's internal exits.
 2. **A delete run reaches the internal codes only through the loop's
@@ -42,8 +41,6 @@ unless:
    reach that names a run names it only inside an arm of a match on the
    syscall, and each such arm's syscall is one of the listed delete arms;
    every listed arm is found.
-4. **Each stopping theorem says what it is trusted for**: its statement is
-   `(f …).isInternal = false` for the definition `f` the walk stops at.
 
 Everything the walk cannot classify is followed, so the check over-approximates
 and fails closed.
@@ -271,45 +268,10 @@ partial def armScan (env : Environment) (runs : Array Name) (sidType : Name) (e 
   | .mdata _ b | .proj _ _ b => armScan env runs sidType b
   | _ => pure ()
 
-/-- **The definition a trusted theorem is about**: its statement, past its
-arguments, must be `(f …).isInternal = false`, or `e.isInternal = false` for an
-argument `e` that a hypothesis `f … = .error e` names. -/
-def trustedSubject? (env : Environment) (isInternal : Name) (thm : Name) : Option Name := do
-  -- a theorem: a declaration with a value that is no program (`bodyBearing`)
-  let some t := env.find? thm | none
-  unless t.hasValue (allowOpaque := true) && !DeclarationKind.bodyBearing t do none
-  -- the binders' types, outermost first, and the statement past them
-  let rec go (e : Expr) (doms : Array Expr) : Array Expr × Expr :=
-    match e with
-    | .forallE _ d b _ => go b (doms.push d)
-    | _ => (doms, e)
-  let (doms, body) := go t.type #[]
-  let some (_, lhs, rhs) := body.eq? | none
-  guard (rhs.isConstOf ``Bool.false)
-  guard (lhs.getAppFn.isConstOf isInternal && lhs.getAppNumArgs == 1)
-  match lhs.appArg! with
-  | .bvar k =>
-    -- the binder `e` is `doms[n - 1 - k]`; a hypothesis after it names it
-    let n := doms.size
-    let ie := n - 1 - k
-    let hyp? := (List.range n).find? fun j =>
-      ie < j && match doms[j]!.eq? with
-        | some (_, l, r) =>
-          r.getAppFn.isConstOf ``Except.error && r.appArg! == .bvar (j - 1 - ie) &&
-            l.getAppFn.isConst
-        | none => false
-    let j ← hyp?
-    let some (_, l, _) := doms[j]!.eq? | none
-    let .const f _ := l.getAppFn | none
-    return f
-  | x =>
-    let .const f _ := x.getAppFn | none
-    return f
-
 syntax (name := assertInternalCodesConfined) "#assert_internal_codes_confined"
-  &"entries" "[" ident,* "]" &"internal" "[" ident,* "]" &"mark" ident
+  &"entries" "[" ident,* "]" &"internal" "[" ident,* "]"
   &"decoders" "[" ident,* "]" &"runs" "[" ident,* "]" &"exits" "[" ident,* "]"
-  &"loops" "[" ident,* "]" &"arms" "[" ident,* "]" &"trusted" "[" ident,* "]"
+  &"loops" "[" ident,* "]" &"arms" "[" ident,* "]"
   &"preemptible" ident : command
 
 /-- The constants a list of identifiers names. -/
@@ -326,15 +288,13 @@ def inductOf (c : Name) : CommandElabM Name := do
 def elabAssertInternalCodesConfined : CommandElab := fun stx => do
   let roots ← resolveAll (stx[3].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
   let internal ← resolveAll (stx[7].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let mark ← liftCoreM (realizeGlobalConstNoOverloadWithInfo (TSyntax.mk (ks := identKind) stx[10]))
-  let decoders ← resolveAll (stx[13].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let runs ← resolveAll (stx[17].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let exitNames ← resolveAll (stx[21].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let loops ← resolveAll (stx[25].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let arms ← resolveAll (stx[29].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
-  let trusted ← resolveAll (stx[33].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
+  let decoders ← resolveAll (stx[11].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
+  let runs ← resolveAll (stx[15].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
+  let exitNames ← resolveAll (stx[19].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
+  let loops ← resolveAll (stx[23].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
+  let arms ← resolveAll (stx[27].getSepArgs.map (TSyntax.mk (ks := identKind) ·))
   let preemptible ← liftCoreM
-    (realizeGlobalConstNoOverloadWithInfo (TSyntax.mk (ks := identKind) stx[36]))
+    (realizeGlobalConstNoOverloadWithInfo (TSyntax.mk (ks := identKind) stx[30]))
   let env ← getEnv
   if internal.isEmpty || runs.isEmpty || exitNames.size < 2 || loops.isEmpty || arms.isEmpty then
     throwError "#assert_internal_codes_confined: an empty list decides nothing"
@@ -367,15 +327,9 @@ def elabAssertInternalCodesConfined : CommandElab := fun stx => do
   -- stuck one (argument 3).
   let exits : Array (Name × Nat) :=
     (exitNames.pop.map (·, 2)).push (exitNames.back!, 3)
-  -- (4) each trusted theorem's subject
-  let mut cuts : Array Name := #[]
-  for t in trusted do
-    match trustedSubject? env mark t with
-    | some f => cuts := cuts.push f
-    | none => failures := failures.push m!"{t} does not state `({mark} (f …)) = false`"
   let banned := internal ++ decoders ++ exitNames
   -- (1) outside the runs
-  let (seen, cache) := (walk env errTy roots fun n => runs.contains n || cuts.contains n).run {}
+  let (seen, cache) := (walk env errTy roots fun n => runs.contains n).run {}
   for b in banned do
     if seen.contains b then
       failures := failures.push m!"outside the delete runs, {b} is reached: {pathTo seen b}"
@@ -387,7 +341,7 @@ def elabAssertInternalCodesConfined : CommandElab := fun stx => do
     | some body =>
       for n in strayExits exits loops body do
         failures := failures.push m!"{r} names {n} other than as the loop's continuation"
-    let (seenR, cache') := (walk env errTy #[r] fun n => exitNames.contains n || cuts.contains n).run cache
+    let (seenR, cache') := (walk env errTy #[r] fun n => exitNames.contains n).run cache
     cache := cache'
     for b in internal ++ decoders do
       if seenR.contains b then
@@ -438,13 +392,11 @@ reset stops at a preemption point, or after clearing bytes before a carve built
 in its range (`untypedRetypeResetK`); the exits are the
 loops' preemption answers and then the delete loop's stuck answer; the arms
 are the four syscalls whose arm runs the delete loop and the untyped retype, a
-list checked to be exactly the constructors `invocationPreemptible` marks.  An audit read decodes ledger words into
-a refusal record, and each form of it is trusted by its theorem. -/
+list checked to be exactly the constructors `invocationPreemptible` marks. -/
 #assert_internal_codes_confined
   entries [SeLe4n.Kernel.syscallEntryChecked, SeLe4n.Kernel.syscallEntryCheckedR,
     SeLe4n.Kernel.syscallEntryRoutedWith]
   internal [SeLe4n.Model.KernelError.preempted, SeLe4n.Model.KernelError.deleteStuck]
-  mark SeLe4n.Model.KernelError.isInternal
   decoders [SeLe4n.Model.KernelError.ofDiscriminant?, SeLe4n.Model.KernelError.ofPayloadWords,
     SeLe4n.Kernel.Architecture.ofErrorLabel?]
   runs [SeLe4n.Kernel.zombieDeleteRunR, SeLe4n.Kernel.cspaceRevokeRunR,
@@ -456,6 +408,4 @@ a refusal record, and each form of it is trusted by its theorem. -/
   arms [SeLe4n.Model.OperationId.cspaceDelete, SeLe4n.Model.OperationId.cspaceRevoke,
     SeLe4n.Model.OperationId.irqHandlerClear, SeLe4n.Model.OperationId.tcbSetSpace,
     SeLe4n.Model.OperationId.untypedRetype]
-  trusted [SeLe4n.Kernel.auditReadWordRefusal_not_internal,
-    SeLe4n.Kernel.auditReadWord_error_not_internal]
   preemptible SeLe4n.Kernel.invocationPreemptible

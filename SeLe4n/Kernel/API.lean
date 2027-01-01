@@ -37,7 +37,7 @@ import SeLe4n.Kernel.Lifecycle.Operations
 import SeLe4n.Kernel.Lifecycle.Operations.RetypeReset
 import SeLe4n.Kernel.Lifecycle.Invariant
 import SeLe4n.Kernel.Lifecycle.Invariant.RegionsCleared
-import SeLe4n.Model.TableReferences
+import SeLe4n.Model.State
 import SeLe4n.Kernel.InformationFlow.Policy
 import SeLe4n.Kernel.InformationFlow.Projection
 import SeLe4n.Kernel.InformationFlow.Invariant
@@ -45,18 +45,15 @@ import SeLe4n.Kernel.InformationFlow.Enforcement.Wrappers
 -- WS-SM SM8.C.9: the live `.declassify` transition.  Deliberately the small
 -- production module, not the staged `DeclassificationPerCore` that carries the
 -- per-core audit theory on top of the SM8.A/SM8.B non-interference layer.
-import SeLe4n.Kernel.InformationFlow.Declassification
+import SeLe4n.Kernel.InformationFlow.Enforcement.Soundness
 -- WS-SM SM9.A: the audit trail's reader and drain.  Production, like the
 -- transition it reads: the live `.auditRead` / `.auditDrain` arms import it, so
 -- staging it would break the production/staged partition gate.
-import SeLe4n.Kernel.InformationFlow.AuditRead
 -- WS-SM SM9.C: the data-carrying declassification.  Production for the same
 -- reason: the live `.declassifySignal` arm calls it, and it is deliberately the
 -- transition module rather than the staged `NonInterferenceCrossCore` that
 -- carries its declassification-relative non-interference on top.
-import SeLe4n.Kernel.InformationFlow.DeclassifiedSignal
-import SeLe4n.Kernel.InformationFlow.TaintPropagation
-import SeLe4n.Kernel.InformationFlow.DeclassificationTaintStep
+import SeLe4n.Kernel.IPC.CrossCore.NotificationInvariant
 
 import SeLe4n.Kernel.Architecture.Assumptions
 import SeLe4n.Kernel.Architecture.RegisterDecode
@@ -552,45 +549,6 @@ theorem lookupReplyCapK_eq {α : Type} (gate : SyscallGate) (st : SystemState)
         · simp only [hIdle, hRight, Bool.false_eq_true, ↓reduceIte, Bool.not_false,
             Bool.true_and, Bool.false_and]; rfl
 
-/-- WS-SM SM9.A.9: **bind the audit syscalls to an audit capability.**
-
-`syscallLookupCap` verifies that the caller holds a capability carrying the
-required right and **nothing about that capability's target**.  So a reader
-gated only on `.read` would be available to any thread holding any readable
-capability — which in practice is every thread, since its own TCB suffices.
-That is precisely the confused deputy the project closed at **v0.32.97**, where
-a thread holding only a writable capability to its own TCB unmapped an
-executable page in a different address space; the fix there was
-binding the capability to the root its ASID resolves to, and the fix here is the same shape and cheaper,
-because the trail is a singleton with no operand to bind against.
-
-Written in the shape `lookupReplyCap` checks a reply capability with.  On the composed path the
-gate checks the same type first (`operationTargetAccepted`), so the target is
-checked before the right for the audit pair as for every syscall, with
-`dispatchSyscallChecked_type_before_rights` the composed witness. -/
-noncomputable def extractAuditAuthority (cap : Capability) : Except KernelError Unit :=
-  match cap.target with
-  | .auditTrail _ => .ok ()
-  | _ => .error (.invalidCapability 0)
-
-/-- WS-SM SM9.A.9: the authority check succeeds exactly on an audit
-capability. -/
-theorem extractAuditAuthority_eq_ok_iff (cap : Capability) :
-    extractAuditAuthority cap = .ok () ↔ ∃ code, cap.target = .auditTrail code := by
-  unfold extractAuditAuthority
-  cases cap.target <;> simp
-
-/-- WS-SM SM9.A.9 (**the load-bearing negative**): a capability that carries the
-required right but does **not** target the audit trail is **rejected**.
-
-The v0.32.97 class, stated as a theorem so a later cut cannot quietly drop back
-to a rights-only gate.  The witness is the case that makes the class real: a
-fully-rights-bearing capability to an ordinary object — the shape every thread
-holds to its own TCB — fails the check. -/
-theorem extractAuditAuthority_rejects_non_audit_capability (oid : SeLe4n.ObjId) :
-    extractAuditAuthority
-        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) = .error (.invalidCapability 0) := rfl
-
 /-- **The reply capability's address a receive names**, when it names one
 (WS-SX SX7.3: seL4-MCS's `replyRegister`, x6): a `.receive` with `canReply`
 and every `.replyRecv`, read as each arm reads it (`resolveRecvReplyId`,
@@ -929,35 +887,6 @@ noncomputable def clearWokenReceiverStash (receiver? : Option SeLe4n.ThreadId) :
                   (.tcb { rTcb with pendingReceiveReplyCode := 0 }) st
             | none => .ok ((), st)
         | none => .ok ((), st)
-
-/-- WS-SM SM9.C.8 frame lemma: clearing a woken receiver's stash never touches
-the declassification audit trail.
-
-Every arm is either the identity or a single `storeObject`, whose own trail
-frame this lifts.  Needed at the dispatch level rather than the transition
-level: the `.declassifySignal` arm runs this *after* the declassifying
-transition, and an arm-level statement about the trail has to cover the whole
-arm — a post-processing step that appended would falsify the arm property while
-leaving the transition's own theorem true. -/
-theorem clearWokenReceiverStash_declassificationAuditLog_eq
-    (receiver? : Option SeLe4n.ThreadId) (st : SystemState) (pair : Unit × SystemState)
-    (hStep : clearWokenReceiverStash receiver? st = .ok pair) :
-    pair.2.declassificationAuditLog = st.declassificationAuditLog := by
-  unfold clearWokenReceiverStash at hStep
-  cases receiver? with
-  | none => cases hStep; rfl
-  | some receiver =>
-    simp only at hStep
-    cases hTcb : st.getTcb? receiver with
-    | none => rw [hTcb] at hStep; cases hStep; rfl
-    | some rTcb =>
-      rw [hTcb] at hStep
-      simp only at hStep
-      cases hStash : rTcb.pendingReceiveReply with
-      | none => rw [hStash] at hStep; cases hStep; rfl
-      | some rid =>
-        rw [hStash] at hStep
-        exact storeObject_declassificationAuditLog_eq st _ _ pair hStep
 
 /-- WS-SM SM9.C.6 frame lemma: clearing a woken receiver's stash never touches
 the scheduler.  Every arm is the identity or one `storeObject`. -/
@@ -1518,23 +1447,6 @@ def operationRequiredRight : OperationId → Option AccessRight
   -- read right, as a read of a thread's registers asks read.
   | .untypedDescribe => none
   | .cnodeSlotOccupied => some .read
-  -- WS-SX SX6.7: the declassifications are invocations of the audit-trail
-  -- capability, and recording a downgrade appends to the trail, so each takes
-  -- the trail's **write** right, the drain's.  The object released into is
-  -- extra capability 0 and needs its own write right as well
-  -- (`declassifyTargetRight`): the flow runs from the caller into the object,
-  -- and the data-carrying one signals the notification, which the ordinary
-  -- `.notificationSignal` also asks write for — the declassification is an
-  -- *additional* gate on top of that authority, never a substitute for it.
-  | .declassify         => some .write
-  | .declassifySignal   => some .write
-  -- WS-SM SM9.A.10: the audit reader needs the **read** right and the drain the
-  -- **write** right, on an audit capability (`extractAuditAuthority` is the
-  -- first gate; this is the second).  Two rights on one target rather than one
-  -- syscall with a mode operand, so a monitoring deployment can mint a
-  -- read-only audit capability that provably cannot drain.
-  | .auditRead          => some .read
-  | .auditDrain         => some .write
   | .notificationSignal => some .write
   | .notificationWait   => some .read
   | .replyRecv          => some .read
@@ -1631,7 +1543,7 @@ def operationObjectKind? : OperationId → Option KernelObjectType
   | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .tcbBindNotification
   | .tcbUnbindNotification => some .tcb
   | .pageTableMap | .pageTableUnmap => some .pageTable
-  | .declassify | .declassifySignal | .reply | .auditRead | .auditDrain | .schedContextConfigure
+  | .reply | .schedContextConfigure
   | .irqControlGet | .irqHandlerAck | .irqHandlerSetNotification | .irqHandlerClear
   | .asidPoolAssign | .asidControlMakePool | .yield => none
 
@@ -1652,8 +1564,6 @@ noncomputable def operationTargetAccepted (sid : OperationId) (st : SystemState)
       | some kind => objectKindIs st id kind
       | none => false
   | .replyCap _ => sid == .reply
-  | .auditTrail _ =>
-      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal
   | .schedControl _ => sid == .schedContextConfigure
   | .irqControl _ => sid == .irqControlGet
   -- WS-SX SX53.2: the ASID-control capability selects the MakePool (part 6);
@@ -1674,8 +1584,6 @@ its state unshared. -/
       | some kind => objectKindIs st id kind
       | none => false
   | .replyCap _ => sid == .reply
-  | .auditTrail _ =>
-      sid == .auditRead || sid == .auditDrain || sid == .declassify || sid == .declassifySignal
   | .schedControl _ => sid == .schedContextConfigure
   | .irqControl _ => sid == .irqControlGet
   | .asidControl _ => sid == .asidControlMakePool
@@ -1706,7 +1614,6 @@ def operationMissingRightError : OperationId → KernelError
   | .receive | .notificationWait | .replyRecv => (.invalidCapability 0)
   | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .untypedRetype | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
-  | .declassify | .declassifySignal | .auditRead | .auditDrain
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
   | .tcbSetAffinity | .tcbSetSpace | .tcbSetTimeoutEndpoint | .pageTableMap
@@ -1770,7 +1677,7 @@ reply-receive.  No wildcard: a new syscall states its answer.  Pinned against
   | .receive | .notificationWait | .replyRecv => true
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
-  | .vspaceUnifyInstruction | .declassify | .auditRead | .auditDrain | .declassifySignal
+  | .vspaceUnifyInstruction
   | .notificationSignal
   | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend
   | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
@@ -2081,7 +1988,7 @@ noncomputable def operationNamesReply : OperationId → Bool
   | .receive | .replyRecv => true
   | .send | .call | .reply | .cspaceMint | .cspaceCopy | .cspaceMove | .cspaceDelete
   | .cspaceRevoke | .untypedRetype | .vspaceMap | .vspaceUnmap
-  | .vspaceUnifyInstruction | .declassify | .auditRead | .auditDrain | .declassifySignal
+  | .vspaceUnifyInstruction
   | .notificationSignal
   | .notificationWait | .schedContextConfigure | .schedContextBind | .schedContextUnbind | .schedContextUnbindObject
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer
@@ -2155,12 +2062,6 @@ theorem operationNamesReply_of_routedOverflowOne {sid : OperationId}
 /-- No register-routed invocation names a reply capability. -/
 theorem operationNamesReply_of_routedInvocation {sid : OperationId}
     (h : Architecture.RegisterDecode.routedInvocation sid = true) :
-    operationNamesReply sid = false := by
-  revert h; cases sid <;> decide
-
-/-- No audited syscall names a reply capability. -/
-theorem operationNamesReply_of_routedAudited {sid : OperationId}
-    (h : Architecture.RegisterDecode.routedAudited sid = true) :
     operationNamesReply sid = false := by
   revert h; cases sid <;> decide
 
@@ -3346,129 +3247,6 @@ theorem resolveCallerCapObjectK_eq {α : Type} (callerTid : SeLe4n.ThreadId)
   cases resolveCallerCapSlot callerTid addr right st with
   | error e => rfl
   | ok r => obtain ⟨_, _, _⟩ := r; rfl
-
-/-- WS-SX SX6.7: the argument capability number a declassification's object
-answers to — extra capability 0, numbered `1` as seL4 numbers an extra
-capability's `invalidCapNumber`. -/
-def declassifyTargetCapNumber : UInt64 := 1
-
-/-- WS-SX SX6.7: the right a declassification asks of the object it releases
-into.  The flow runs from the caller into the object, so the authority is the
-**write** right on the object's capability: a read-only holder can observe the
-object, it cannot make the kernel record that its own domain was downgraded into
-the object's. -/
-def declassifyTargetRight : AccessRight := .write
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- **WS-SX SX6.7: the object a declassification releases into, extra
-capability 0.**  `.declassify` and `.declassifySignal` are invocations of the
-audit-trail capability, so no label selects an operation on an endpoint or a
-notification; the object (for the signal, the notification) is the caller's
-extra capability 0, resolved through the caller's own CSpace with
-`declassifyTargetRight`.  A message naming no extra capability is
-`.truncatedMessage`; an empty slot, a capability to a kernel-reserved object or
-one naming no object is `invalidCapability 1`, a capability without the right
-`.illegalAuthority`. -/
-@[inline] noncomputable def resolveDeclassifyTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
-    Except KernelError (Capability × SeLe4n.ObjId) :=
-  match callerExtraCapAddr? st tid xc 0 with
-  | none => .error .truncatedMessage
-  | some addr =>
-    match resolveCallerCapObject tid addr declassifyTargetRight st with
-    | .error e => .error (e.forArgumentCap declassifyTargetCapNumber)
-    | .ok r => .ok r
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- **WS-SX SX6.7: the notification a `.declassifySignal` signals**, extra
-capability 0 (`resolveDeclassifyTarget`), which must name a notification
-(`objectKindIs`; anything else is `invalidCapability 1`). -/
-@[inline] noncomputable def resolveDeclassifySignalTarget (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState) :
-    Except KernelError (Capability × SeLe4n.ObjId) :=
-  match resolveDeclassifyTarget tid xc st with
-  | .error e => .error e
-  | .ok (cap, oid) =>
-    if objectKindIs st oid .notification then .ok (cap, oid)
-    else .error (.invalidCapability declassifyTargetCapNumber)
-
-/-- What `resolveDeclassifyTarget` answers is extra capability 0's capability,
-as the taint planner reads it (`syscallOperandCap?`), naming the object
-returned and carrying the right. -/
-theorem resolveDeclassifyTarget_ok (tid : SeLe4n.ThreadId) (xc : Nat) (st : SystemState)
-    (cap : Capability) (oid : SeLe4n.ObjId)
-    (h : resolveDeclassifyTarget tid xc st = .ok (cap, oid)) :
-    ∃ addr, callerExtraCapAddr? st tid xc 0 = some addr ∧
-      syscallOperandCap? st tid addr = some cap ∧ cap.target = .object oid ∧
-      cap.hasRight declassifyTargetRight = true := by
-  unfold resolveDeclassifyTarget at h
-  cases hA : callerExtraCapAddr? st tid xc 0 with
-  | none => rw [hA] at h; cases h
-  | some addr =>
-    rw [hA] at h
-    simp only at h
-    cases hR : resolveCallerCapObject tid addr declassifyTargetRight st with
-    | error e => rw [hR] at h; cases h
-    | ok r =>
-      rw [hR] at h
-      cases h
-      obtain ⟨callerTcb, ref, hT, hL, hC, hRt, hTg⟩ :=
-        resolveCallerCapObject_ok tid addr declassifyTargetRight st cap oid hR
-      exact ⟨addr, rfl, by simp only [syscallOperandCap?, hT, hL, hC], hTg, hRt⟩
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- `resolveDeclassifyTarget` in continuation form, through
-`resolveCallerCapObjectK`: no capability pair or result cell is built
-(`resolveDeclassifyTargetK_eq`). -/
-@[inline] def resolveDeclassifyTargetK {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) (onErr : KernelError → α) (onOk : Capability → SeLe4n.ObjId → α) : α :=
-  match callerExtraCapAddr? st tid xc 0 with
-  | none => onErr .truncatedMessage
-  | some addr =>
-    resolveCallerCapObjectK tid addr declassifyTargetRight st
-      (KernelError.argumentCapRefusal declassifyTargetCapNumber onErr) onOk
-
-theorem resolveDeclassifyTargetK_eq {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) (onErr : KernelError → α) (onOk : Capability → SeLe4n.ObjId → α) :
-    resolveDeclassifyTargetK tid xc st onErr onOk =
-      match resolveDeclassifyTarget tid xc st with
-      | .error e => onErr e
-      | .ok (cap, oid) => onOk cap oid := by
-  unfold resolveDeclassifyTargetK resolveDeclassifyTarget
-  cases callerExtraCapAddr? st tid xc 0 with
-  | none => rfl
-  | some addr =>
-    simp only
-    rw [resolveCallerCapObjectK_eq]
-    cases resolveCallerCapObject tid addr declassifyTargetRight st with
-    | error e => rfl
-    | ok r => obtain ⟨_, _⟩ := r; rfl
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- `resolveDeclassifySignalTarget` in continuation form
-(`resolveDeclassifySignalTargetK_eq`). -/
-@[inline] def resolveDeclassifySignalTargetK {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) (onErr : KernelError → α) (onOk : Capability → SeLe4n.ObjId → α) : α :=
-  resolveDeclassifyTargetK tid xc st onErr fun cap oid =>
-    if objectKindIs st oid .notification then onOk cap oid
-    else onErr (.invalidCapability declassifyTargetCapNumber)
-
-theorem resolveDeclassifySignalTargetK_eq {α : Type} (tid : SeLe4n.ThreadId) (xc : Nat)
-    (st : SystemState) (onErr : KernelError → α) (onOk : Capability → SeLe4n.ObjId → α) :
-    resolveDeclassifySignalTargetK tid xc st onErr onOk =
-      match resolveDeclassifySignalTarget tid xc st with
-      | .error e => onErr e
-      | .ok (cap, oid) => onOk cap oid := by
-  unfold resolveDeclassifySignalTargetK resolveDeclassifySignalTarget
-  rw [resolveDeclassifyTargetK_eq]
-  cases resolveDeclassifyTarget tid xc st with
-  | error e => rfl
-  | ok r =>
-    obtain ⟨cap, oid⟩ := r
-    simp only
-    split <;> rfl
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
 set_option compiler.extract_closed false in
@@ -8951,150 +8729,6 @@ noncomputable def dispatchWithCapChecked (ctx : LabelingContext)
                 receiveResolvedArm ctx decoded gate tid epId executingCore
                   (cancelRecvBusyReply ctx tid gate decoded st)
     | _ => fun _ => .error (.invalidCapability 0)
-  -- WS-SM SM8.C.9: **the live declassification.**
-  --
-  -- WS-SX SX6.7: an invocation of the audit-trail capability, the object it
-  -- releases into extra capability 0 (`resolveDeclassifyTarget`).  A capability
-  -- names the target object, so there is no confused deputy: the operand is a
-  -- capability, not a caller-supplied id.  Neither domain comes
-  -- from the caller either — `declassifyObjectFromCore` reads the source off the
-  -- subject the executing core is running and the destination off the target
-  -- object — so both endpoints of the recorded downgrade are facts about the
-  -- state.
-  --
-  -- The base policy is the embedded legacy lattice (`liftLabelingContext`) and the
-  -- declassification policy is the context's, which defaults to deny-all: an
-  -- operator who has not configured one gets `.declassificationDenied` on every
-  -- call, exactly as on the unchecked path.
-  | .declassify =>
-    match cap.target with
-    | .auditTrail _ =>
-        fun st =>
-          match resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st with
-          | .error e => .error e
-          | .ok (_, targetId) =>
-            declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
-              executingCore targetId st
-    | _ => fun _ => .error (.invalidCapability 0)
-  -- WS-SM SM9.C.8: **the live data-carrying declassification.**
-  --
-  -- WS-SX SX6.7: an invocation of the audit-trail capability, the notification
-  -- extra capability 0 (`resolveDeclassifySignalTarget`).
-  -- Structurally the `.notificationSignal` arm — same notification, same
-  -- badge (the notification capability's, `Capability.signalBadge`: no message register is
-  -- read, so the declassified datum is the identity the capability was minted
-  -- with, never a caller-chosen word) — with the
-  -- bound-aware cross-core dispatch replaced by the declassifying one.  Keeping
-  -- the surrounding shape identical is deliberate: the transition really does
-  -- perform the ordinary signal's writes
-  -- (`declassifiedSignal_ordinary_eq_signal`), so the woken thread's badge
-  -- register and a woken bound receiver's reply stash are written by the wake
-  -- itself, as on the ordinary path, and nothing runs after it.
-  --
-  -- Neither domain is an operand.  The source is the *actor's* — read off the
-  -- subject the executing core is running — and the destination is the
-  -- notification's own domain.  The thread that receives the badge needs no
-  -- gate of its own: the two-way wait and bind gates and the boot's label check
-  -- put only threads of the notification's label there, so the onward flow is
-  -- the identity flow (`declassifiedSignalReceiver_flow_ordinary_of_coherent`).
-  | .declassifySignal =>
-    match cap.target with
-    | .auditTrail _ =>
-      fun st =>
-        match resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st with
-        | .error e => .error e
-        | .ok (ntfnCap, notifId) =>
-          match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
-                  ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
-          | (st', .ok _) =>
-              .ok ((), st')
-          | (_, .error e) => .error e
-    | _ => fun _ => .error (.invalidCapability 0)
-  -- WS-SM SM9.A.10: **the live audit read.**
-  --
-  -- The authority is `extractAuditAuthority` — the capability must *target* the
-  -- audit trail.  The gate checks the same type, then the right, before this
-  -- arm runs (`operationInvokeTyped`), so a wrong-kind capability is
-  -- `.invalidCapability` whatever rights it carries (the v0.32.97
-  -- confused-deputy class is the reason the target gate exists at all); the
-  -- arm's own checks restate the gate's.
-  --
-  -- The reader's clearance is not an operand: `auditReadFromCore` reads it off
-  -- the subject the executing core is running.  A caller that could name its own
-  -- clearance could read the whole trail.  Since PR #870 round 6 the transition
-  -- also refuses a resolved subject the monitor gate refuses — the live
-  -- facility is monitor-only, because a partial reader's visible length moves
-  -- under a monitor's drain (a one-bit-per-drain downward signal;
-  -- `auditReadFromCore_partial_reader_denied` / `auditDrain_moves_partial_readers_status`).
-  --
-  -- **The result is written into the caller's return register.**  Without this
-  -- the reader would gate correctly, compute correctly and hand back the
-  -- caller's own preloaded `x0` — the failure WS-RA's return-frame path exists
-  -- to prevent.  `auditReadFromCore` guarantees the word is below `2 ^ 64`
-  -- (`auditReadFromCore_word_fits`), so the conversion here is lossless.
-  | .auditRead =>
-    fun st =>
-      match extractAuditAuthority cap with
-      | .error e => .error e
-      | .ok () =>
-        if cap.admitsRight gate.requiredRight then
-          match decodeAuditReadArgs decoded with
-          | .error e => .error e
-          | .ok args =>
-              match decodeAuditReadOp args.opcode args.index args.chunk with
-              | none => .error .invalidSyscallArgument
-              | some op =>
-                  -- PR #870 review (P1): the VALIDATED clearance, so a
-                  -- misconfigured deployment (a clearance that does not
-                  -- dominate every subject label) has no monitor at all —
-                  -- no epoch, no global identities — rather than a monitor
-                  -- with blind spots.  Round 2: the validated clearance is
-                  -- also the read facility's on/off switch — the transition
-                  -- refuses outright when it is `none`
-                  -- (`auditRead_unconfigured_denied`), so a boot-provisioned
-                  -- audit capability cannot open a reader the deployment's
-                  -- configuration never did.
-                  match auditReadFromCore (liftLabelingContext ctx)
-                      (validatedAuditMonitorClearance ctx)
-                      executingCore op st with
-                  | .error e => .error e
-                  | .ok (w, st') =>
-                      .ok ((), Architecture.writeCallReturnWord st' tid w.toUInt64)
-        else .error .illegalAuthority
-  -- WS-SM SM9.A.10: **the live audit drain**, which is what makes the
-  -- fail-closed 256-entry capacity bound survivable rather than a feature that
-  -- disables itself.
-  --
-  -- Same first gate (`extractAuditAuthority`), a stronger second one: the
-  -- `.write` right — checked here in the arm since PR #870 round 5, after the
-  -- target — so a monitoring deployment can mint a read-only audit capability
-  -- that provably cannot drain.  The third gate is inside the transition — the
-  -- configured `auditMonitorClearance` — and it is *not* computed from the
-  -- trail's current rows, because a rows-derived dominance predicate goes
-  -- vacuously true on a trail drained to empty.
-  --
-  -- Returns the new visible length, staged into the caller's return register.
-  | .auditDrain =>
-    fun st =>
-      match extractAuditAuthority cap with
-      | .error e => .error e
-      | .ok () =>
-        if cap.admitsRight gate.requiredRight then
-          match decodeAuditDrainArgs decoded with
-          | .error e => .error e
-          | .ok args =>
-              -- PR #870 review (P1): the VALIDATED clearance — a misconfigured
-              -- deployment cannot drain, exactly as an unconfigured one cannot
-              -- (`misconfiguredDeployment_cannot_drain`); the transition's own
-              -- `auditDrainViewComplete` guard is the defense in depth behind
-              -- it.
-              match auditDrainVisiblePrefix (liftLabelingContext ctx)
-                  (validatedAuditMonitorClearance ctx)
-                  executingCore args.count st with
-              | .error e => .error e
-              | .ok (n, st') =>
-                  .ok ((), Architecture.writeCallReturnWord st' tid n.toUInt64)
-        else .error .illegalAuthority
   -- AE1-A/AE1-B/AE1-C: All remaining capability-only arms (tcbSetPriority,
   -- tcbSetMCPriority, tcbSetIPCBuffer, cspaceDelete, vspaceMap,
   -- vspaceUnmap, schedContextConfigure,
@@ -9670,53 +9304,6 @@ theorem endpointReplyRecvAnsweringBodyThenR_split (answer : Option Architecture.
         obtain ⟨ret, st1q⟩ := p
         dsimp only
 
-/-- **The state an answering reply-receive reads its receive capability on**:
-the state its reply step leaves, where that step completes -- the `.reply`
-arm's transition where the receive completes a signal
-(`replyRecvCompletesSignalArmThen`), otherwise the reply leg, the pop, the
-reply's capability transfer and the caller's answer
-(`replyRecvAnsweringReplyLegR`) -- and none where it refuses. -/
-noncomputable def replyRecvAnsweringReadState? (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (rid : SeLe4n.ReplyId)
-    (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge) (replyGrant : Bool)
-    (st : SystemState) : Option SystemState :=
-  let msg : IpcMessage :=
-    { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
-  if receiveCompletesSignal ctx st tid then
-    match replyTransferOnCoreChecked ctx tid prevCaller
-        (replyRecvReplyMessageInfo decoded.msgInfo.label msg) msg.registers msg replyGrant
-        executingCore st true with
-    | .ok ((), st1) => some st1
-    | .error _ => none
-  else if replyRecvPopAdmits st rid prevCaller then
-    let answer := replyRecvCallerFaultAnswer? st prevCaller decoded.msgInfo.label msg
-    match replyRecvAnsweringReplyLegR answer tid rid prevCaller (replyRecvLegMessage answer msg)
-        executingCore (if answer.isSome then none else replyCapRequest st tid replyGrant)
-        (receiverCapTarget? st prevCaller) st with
-    | .error _ => none
-    | .ok (_, sA) => some sA
-  else none
-
-/-- **An answering reply-receive's taint step, its receive capability read
-after the reply**: the receive leg's edges (`replyRecvReceiveLegPlan`) on the
-state the receive capability is read on (`replyRecvAnsweringReadState?`) and
-the endpoint read there, then the reply leg's edge (`replyRecvReplyLegPlan`)
-from the entry state.  The receive leg is read where the receive runs, since
-its endpoint exists only there (the reply's capability transfer installed it);
-its flow sources are read on that state too. -/
-noncomputable def replyRecvAfterReplyTaint (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
-    (replyGrant : Bool) (st stPost : SystemState) : SystemState :=
-  applySyscallTaint (replyRecvReplyLegPlan st tid decoded) st
-    (match replyRecvAnsweringReadState? ctx decoded tid executingCore rid prevCaller replyBadge
-        replyGrant st with
-      | some sA =>
-        match replyRecvReceiveEndpoint ctx gate tid sA with
-        | .ok epId => applySyscallTaint (replyRecvReceiveLegPlan sA tid epId) sA stPost
-        | .error _ => stPost
-      | none => stPost)
-
 /-- The syscall gate a reply-receive's caller looks its receive capability up
 through, as `dispatchSyscallChecked` builds it. -/
 noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (tcb : TCB) :
@@ -9724,431 +9311,60 @@ noncomputable def replyRecvCallerGate (decoded : SyscallDecodeResult) (tid : SeL
   { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
     requiredRight := operationRequiredRight decoded.operation }
 
-/-- **The state a refused answering reply-receive reports, with its reply's
-flow** (WS-SX SX36): where the reply was delivered -- the caller it answers no
-longer waits for it on the state the refusal carries -- the one edge from the
-server to that caller (`replyRecvAnsweredPlan`), its source read on the entry
-state, since the server's message reached the caller whatever the receive leg
-then did; the state as it is where the reply step itself refused, which
-delivered nothing (every such refusal carries a state on which the caller
-still waits).  One rule for every route of the reply-receive. -/
-noncomputable def replyRecvRefusalTaint (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
-    (s : SystemState) : SystemState :=
-  if replyRecvCallerAwaitsReply s prevCaller then s
-  else applySyscallTaint (replyRecvAnsweredPlan prevCaller tid) st s
-
-/-- **An answering reply's leg is the one edge to the caller it answers**: the
-reply capability the caller's gate resolves names a reply object whose caller
-is `prevCaller`, and the reply leg's plan reads that same slot. -/
-theorem replyRecvReplyLegEdges_of_answering {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {tcb : TCB} {st : SystemState}
-    {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge}
-    {replyGrant : Bool} (hT : st.getObject? tid.toObjId = some (.tcb tcb))
-    (hA : replyRecvAnsweringReply? ctx (replyRecvCallerGate decoded tid tcb) decoded tid st =
-      some (rid, prevCaller, replyBadge, replyGrant)) :
-    replyRecvReplyLegEdges st tid decoded =
-      [{ sink := prevCaller.toObjId, source := tid.toObjId }] := by
-  have hT' : st.getTcb? tid = some tcb :=
-    (SystemState.getTcb?_eq_some_iff _ _ _).mpr
-      (by rw [← SystemState.getObject?_eq_getElem]; exact hT)
-  unfold replyRecvAnsweringReply? at hA
-  unfold replyRecvReplyLegEdges syscallOperandCap?
-  rw [hT']
-  cases hX : callerExtraCapsFault? st tid decoded.msgInfo.extraCaps with
-  | some _ => rw [hX] at hA; cases hA
-  | none =>
-    rw [hX] at hA
-    simp only [Option.isSome_none, Bool.false_eq_true, ↓reduceIte]
-    dsimp only at hA
-    unfold resolveReplyRecvReply at hA
-    cases hL : lookupReplyCap { replyRecvCallerGate decoded tid tcb with
-        capAddr := decoded.replyCPtr } st with
-    | error lf => rw [hL] at hA; cases hA
-    | ok q =>
-      obtain ⟨rcap, rid'⟩ := q
-      rw [hL] at hA
-      dsimp only at hA
-      cases hC : replyAnsweredCaller? st rid' with
-      | none => rw [hC] at hA; cases hA
-      | some c =>
-        rw [hC] at hA
-        dsimp only at hA
-        split at hA
-        · cases hA
-          unfold lookupReplyCap at hL
-          cases hS : syscallLookupCap { { replyRecvCallerGate decoded tid tcb with
-              capAddr := decoded.replyCPtr } with requiredRight := some .write } st with
-          | error e => rw [hS] at hL; cases hL
-          | ok r =>
-            obtain ⟨rc, s'⟩ := r
-            rw [hS] at hL
-            dsimp only at hL
-            obtain ⟨ref, hRef, hCap, -, -⟩ := syscallLookupCap_implies_capability_held _ _ _ _ hS
-            simp only [replyRecvCallerGate, SyscallGate.lookupSlot_mk] at hRef
-            rw [hRef]
-            dsimp only
-            rw [hCap]
-            dsimp only
-            cases hTg : rc.target with
-            | replyCap r0 =>
-              rw [hTg] at hL
-              dsimp only at hL
-              by_cases h0 : r0.word = 0
-              · rw [ite_eq_left h0] at hL; cases hL
-              rw [ite_eq_right h0] at hL
-              simp only [Except.ok.injEq, Prod.mk.injEq] at hL
-              obtain ⟨-, rfl⟩ := hL
-              dsimp only
-              unfold replyTaintEdges
-              unfold replyAnsweredCaller? at hC
-              rw [hC]
-            | _ => rw [hTg] at hL; cases hL
-        · cases hA
-
-/-- **Whether a sender still waits to be received**: its TCB is found and it is
-blocked sending or calling.  The receive leg's analogue of
-`replyRecvCallerAwaitsReply`: a sender the receive took is no longer blocked
-there.  Read-only. -/
-def replyRecvSenderAwaitsReceive (st : SystemState) (sender : SeLe4n.ThreadId) : Bool :=
-  match lookupTcb st sender with
-  | some tcb =>
-      match tcb.ipcState with
-      | .blockedOnSend _ => true
-      | .blockedOnCall _ => true
-      | _ => false
-  | none => false
-
-/-- **The state a refused reply-receive reports, with its receive leg's flow**
-(WS-SX SX36): where the receive copied the message of the sender at the head
-of the endpoint's send queue on the state the receive ran on (`sA`) -- that
-sender waited to be received on `sA` and no longer waits on the state the
-refusal carries -- the one edge from that sender into the server
-(`replyRecvReceivedSenderPlan`), its source read on `sA`, since the sender's
-message reached the server whatever the rest of the step then did; the state
-as it is otherwise.  Exact: a receive that refuses reports the state it was
-handed (`endpointReceiveWithCapsOnCore_error_state`), so a sender that
-stopped waiting had its message copied, and no refusal delivers a bound
-notification's word, so its edge is never part of a refusal's flow.  The
-receive leg's form of the rule `replyRecvRefusalTaint` states for the reply
-leg. -/
-noncomputable def replyRecvReceiveLegRefusalTaint (sA : SystemState) (tid : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (s : SystemState) : SystemState :=
-  match (sA.getEndpoint? epId).bind (·.sendHead) with
-  | some sender =>
-      if replyRecvSenderAwaitsReceive sA sender && !replyRecvSenderAwaitsReceive s sender then
-        applySyscallTaint (replyRecvReceivedSenderPlan tid sender) sA s
-      else s
-  | none => s
-
-/-- A refusal that reports the state the receive was read on carries no
-receive-leg flow: the sender, if any, still waits. -/
-theorem replyRecvReceiveLegRefusalTaint_self (sA : SystemState) (tid : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) : replyRecvReceiveLegRefusalTaint sA tid epId sA = sA := by
-  unfold replyRecvReceiveLegRefusalTaint
-  split
-  · rename_i sender _
-    cases replyRecvSenderAwaitsReceive sA sender <;> rfl
-  · rfl
-
-/-- **The state a refused answering reply-receive reports, its receive
-capability read after the reply** (WS-SX SX36): the receive leg's flow where
-the receive copied a sender's message (`replyRecvReceiveLegRefusalTaint`, on the state the
-receive capability is read on and the endpoint read there), then the reply
-leg's where the reply was delivered (`replyRecvRefusalTaint`). -/
-noncomputable def replyRecvAfterReplyRefusalTaint (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
-    (replyGrant : Bool) (st s : SystemState) : SystemState :=
-  replyRecvRefusalTaint st tid prevCaller
-    (match replyRecvAnsweringReadState? ctx decoded tid executingCore rid prevCaller replyBadge
-        replyGrant st with
-      | some sA =>
-        match replyRecvReceiveEndpoint ctx gate tid sA with
-        | .ok epId => replyRecvReceiveLegRefusalTaint sA tid epId s
-        | .error _ => s
-      | none => s)
-
-/-- Every property the taint step keeps, the refusal's taint keeps. -/
-theorem replyRecvAfterReplyRefusalTaint_induct (P : SystemState → Prop)
-    (hStep : ∀ (plan : TaintPlan) (pre s : SystemState), P s → P (applySyscallTaint plan pre s))
-    {ctx : LabelingContext} {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId}
-    {executingCore : Concurrency.CoreId} {gate : SyscallGate} {rid : SeLe4n.ReplyId}
-    {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge} {replyGrant : Bool}
-    {st s : SystemState} (h : P s) :
-    P (replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid prevCaller
-      replyBadge replyGrant st s) := by
-  have hR : ∀ x, P x → P (replyRecvRefusalTaint st tid prevCaller x) := by
-    intro x hx
-    unfold replyRecvRefusalTaint
-    split
-    · exact hx
-    · exact hStep _ _ _ hx
-  unfold replyRecvAfterReplyRefusalTaint
-  refine hR _ ?_
-  split
-  · split
-    · unfold replyRecvReceiveLegRefusalTaint
-      split
-      · split
-        · exact hStep _ _ _ h
-        · exact h
-      · exact h
-    · exact h
-  · exact h
-
-/-- The sender a receive on `epId` takes, as its code (`SeLe4n.ThreadId.optCode`
-of the send side's first waiter), `0` where the endpoint is missing. -/
-@[inline] def receiveLegSourceCode (sA : SystemState) (epId : SeLe4n.ObjId) : UInt32 :=
-  match sA.getEndpoint? epId with
-  | some ep => (ep.headCodeOf false)
-  | none => 0
-
-/-- The reply leg's refusal step, without the plan (`replyRecvRefusalTaint`):
-the server's words `wT` join the caller's where the caller no longer waits. -/
-@[inline] def replyRecvRefusalTaintStep (prevCaller : SeLe4n.ThreadId)
-    (wT : TaintWords) (s : SystemState) : SystemState :=
-  if replyRecvCallerAwaitsReply s prevCaller then s else joinTaintAt s prevCaller.toObjId wT
-
-/-- Whether the sender a link code names (`SeLe4n.ThreadId.linkCode`) waits to be
-received, `false` for no sender.  Read before the receive runs, as a scalar. -/
-@[inline] def senderAwaitsReceiveOfCode (sA : SystemState) (sourceCode : UInt32) : Bool :=
-  if sourceCode = 0 then false else replyRecvSenderAwaitsReceive sA ⟨sourceCode⟩
-
-/-- The receive leg's refusal step, without the plan
-(`replyRecvReceiveLegRefusalTaint`): the sender's words `wS` join the
-receiver's where the sender the code names waited before the receive
-(`awaited`) and no longer waits. -/
-@[inline] def receiveLegRefusalTaintStep (sourceCode : UInt32) (awaited : Bool)
-    (tid : SeLe4n.ThreadId) (wS : TaintWords) (s : SystemState) : SystemState :=
-  if sourceCode = 0 then s
-  else if awaited && !replyRecvSenderAwaitsReceive s ⟨sourceCode⟩ then joinTaintAt s tid.toObjId wS
-  else s
-
-/-- **An answering reply-receive whose receive capability is read after the
-reply, compiled** (WS-SX SX36): `replyRecvAnsweringThenR` with its taint step
-taken through words captured as scalars -- the server's before the reply
-(`wT`), the receive leg's bound notification and sender on the state the
-receive capability is read on (`wN`, `wS`) -- so the step reads no taint map
-(`replyRecvAfterReplyRunR_eq`).  The specification's form of the after-reply
-route: the compiled route runs its written form (`replyRecvAfterReplyRunW`) in
-continuation form (`replyRecvAfterReplyRunK`), which runs no specification step. -/
-@[inline] noncomputable def replyRecvAfterReplyRunWith
-    (leg : SeLe4n.ObjId → SeLe4n.ThreadId → SeLe4n.ReplyId → Concurrency.CoreId →
-      Option (SeLe4n.SchedContextId × SeLe4n.ThreadId) → RefusalCarrying Unit)
-    (ctx : LabelingContext) (gate : SyscallGate)
+/-- **The after-reply route over the staged receive leg**
+(`replyRecvAnsweringReceiveLegS`), as the specification runs it
+(`replyRecvAfterReplyRunR_eq`).  The compiled route runs its written form
+(`replyRecvAfterReplyRunW`, by `replyRecvAfterReplyRunW_eq`) in continuation
+form (`replyRecvAfterReplyRunK_eq`), which takes no specification step. -/
+@[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
     (replyGrant : Bool) : RefusalCarrying Unit := fun st =>
   let msg : IpcMessage :=
     { registers := extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := replyBadge }
-  withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
   if receiveCompletesSignal ctx st tid then
     match replyTransferOnCoreChecked ctx tid prevCaller
         (replyRecvReplyMessageInfo decoded.msgInfo.label msg) msg.registers msg replyGrant
         executingCore st true with
-    | .error e =>
-      .error (e, replyRecvRefusalTaintStep prevCaller
-        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+    | .error e => .error (e, st)
     | .ok ((), st1) =>
       match replyRecvReceiveEndpoint ctx gate tid st1 with
-      | .error e =>
-        .error (e, replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
-      | .ok epId =>
-        let sc := boundSignalTaintCode st1 tid
-        let so := receiveLegSourceCode st1 epId
-        withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+      | .error e => .error (e, st1)
+      | .ok _ =>
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
             completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
-          | .ok ((), s) =>
-            .ok ((), joinTaintAt
-              (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
-          | .error e =>
-            .error (e, replyRecvRefusalTaintStep prevCaller
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
+          | .ok ((), s) => .ok ((), s)
+          | .error e => .error (e, st1)
         else
-          .ok ((), joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          .ok ((), st1)
   else if replyRecvPopAdmits st rid prevCaller then
     let answer := replyRecvCallerFaultAnswer? st prevCaller decoded.msgInfo.label msg
     match replyRecvAnsweringReplyLegR answer tid rid prevCaller (replyRecvLegMessage answer msg)
         executingCore (if answer.isSome then none else replyCapRequest st tid replyGrant)
         (receiverCapTarget? st prevCaller) st with
-    | .error (e, s) =>
-      .error (e, replyRecvRefusalTaintStep prevCaller
-        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ s)
+    | .error (e, s) => .error (e, s)
     | .ok (returnedSc?, stA) =>
       match replyRecvReceiveEndpoint ctx gate tid stA with
-      | .error e =>
-        .error (e, replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          (replyRecvNothingReceived executingCore returnedSc? stA))
+      | .error e => .error (e, replyRecvNothingReceived executingCore returnedSc? stA)
       | .ok epId =>
-        let sc := boundSignalTaintCode stA tid
-        let so := receiveLegSourceCode stA epId
-        let aw := senderAwaitsReceiveOfCode stA so
-        withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        match leg epId tid rid executingCore returnedSc? stA with
-        | .error (e, s) =>
-          .error (e, replyRecvRefusalTaintStep prevCaller
-            ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-            (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
-        | .ok ((), s) =>
-          .ok ((), joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+        match replyRecvAnsweringReceiveLegS epId tid rid executingCore returnedSc? stA with
+        | .error (e, s) => .error (e, s)
+        | .ok ((), s) => .ok ((), s)
   else
-    .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
-      ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+    .error (.invalidArgument 0, st)
 
-/-- The after-reply route over the staged receive leg
-(`replyRecvAnsweringReceiveLegS`), as the specification runs it.  The compiled
-route runs its written form (`replyRecvAfterReplyRunW`, by
-`replyRecvAfterReplyRunW_eq`) in continuation form (`replyRecvAfterReplyRunK_eq`),
-which takes no specification step. -/
-@[inline] noncomputable def replyRecvAfterReplyRunR (ctx : LabelingContext) (gate : SyscallGate)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId) (replyBadge : Option SeLe4n.Badge)
-    (replyGrant : Bool) : RefusalCarrying Unit :=
-  replyRecvAfterReplyRunWith replyRecvAnsweringReceiveLegS ctx gate decoded tid executingCore rid
-    prevCaller replyBadge replyGrant
-
-/-- **The reply leg's plan is the compiled step** where its one edge is to
-`prevCaller`: the server's words captured on the entry state join the
-caller's. -/
-theorem applySyscallTaint_replyLegPlan_of_edges {st : SystemState} {tid prevCaller : SeLe4n.ThreadId}
-    {decoded : SyscallDecodeResult}
-    (hEdges : replyRecvReplyLegEdges st tid decoded =
-      [{ sink := prevCaller.toObjId, source := tid.toObjId }]) (s : SystemState) :
-    applySyscallTaint (replyRecvReplyLegPlan st tid decoded) st s =
-      joinTaintAt s prevCaller.toObjId (st.taintWordsAt tid.toObjId) := by
-  unfold applySyscallTaint replyRecvReplyLegPlan
-  rw [hEdges]
-  simp [ planOriginationTags, applyOrigination, applyTaintStep,
-    joinTaintAt_toWords_of_decode _ _ (decode_taintWordsAt st tid.toObjId)]
-
-/-- **The receive leg's plan is the compiled step**, its words captured on the
-state it is read on. -/
-theorem applySyscallTaint_receiveLegPlan (sA : SystemState) (tid : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (s : SystemState) :
-    applySyscallTaint (replyRecvReceiveLegPlan sA tid epId) sA s =
-      receiveTaintStep (boundSignalTaintCode sA tid) (receiveLegSourceCode sA epId) tid
-        (sA.taintWordsAt (notifObjOfCode (boundSignalTaintCode sA tid)))
-        (sA.taintWordsAt (threadObjOfCode (receiveLegSourceCode sA epId))) s := by
-  have hN := decode_taintWordsAt sA (notifObjOfCode (boundSignalTaintCode sA tid))
-  have hS := decode_taintWordsAt sA (threadObjOfCode (receiveLegSourceCode sA epId))
-  revert hN hS
-  unfold applySyscallTaint replyRecvReceiveLegPlan receiveLegSourceCode receiverTaintEdges
-    boundSignalTaintEdges
-  generalize sA.taintWordsAt (notifObjOfCode (boundSignalTaintCode sA tid)) = wN
-  generalize boundSignalTaintCode sA tid = sc
-  cases sA.getEndpoint? epId with
-  | none =>
-    intro hn _
-    simp only [notifObjOfCode] at hn
-    by_cases h0 : sc = 0
-    · simp [h0, receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep]
-    · simp [h0, receiveTaintStep, planOriginationTags, applyOrigination, applyTaintStep,
-        joinTaintAt_toWords_of_decode _ _ hn]
-  | some ep =>
-    generalize sA.taintWordsAt (threadObjOfCode (ep.headCodeOf false)) = wS
-    simp only [Option.bind_some, ← Endpoint.ofLinkCode_headCodeOf_send]
-    generalize (ep.headCodeOf false) = c
-    intro hn h
-    simp only [threadObjOfCode, notifObjOfCode] at h hn
-    by_cases h0 : sc = 0 <;> by_cases h1 : c = 0
-    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
-        applyOrigination, applyTaintStep]
-    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
-        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h]
-    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
-        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ hn]
-    · simp [h0, h1, receiveTaintStep, SeLe4n.ThreadId.ofLinkCode, planOriginationTags,
-        applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h,
-        joinTaintAt_toWords_of_decode _ _ hn]
-
-/-- **The answered reply's plan is the compiled step**: the server's words
-captured on the entry state join the caller's. -/
-theorem applySyscallTaint_answeredPlan (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
-    (s : SystemState) :
-    applySyscallTaint (replyRecvAnsweredPlan prevCaller tid) st s =
-      joinTaintAt s prevCaller.toObjId (st.taintWordsAt tid.toObjId) := by
-  unfold applySyscallTaint replyRecvAnsweredPlan
-  simp [ planOriginationTags, applyOrigination, applyTaintStep,
-    joinTaintAt_toWords_of_decode _ _ (decode_taintWordsAt st tid.toObjId)]
-
-/-- **The reply leg's refusal rule is its compiled step**, the server's words
-captured on the entry state. -/
-theorem replyRecvRefusalTaint_eq_step (st : SystemState) (tid prevCaller : SeLe4n.ThreadId)
-    (s : SystemState) :
-    replyRecvRefusalTaint st tid prevCaller s =
-      replyRecvRefusalTaintStep prevCaller
-        (st.taintWordsAt tid.toObjId) s := by
-  unfold replyRecvRefusalTaint replyRecvRefusalTaintStep
-  rw [applySyscallTaint_answeredPlan]
-
-/-- **The receive leg's refusal rule is its compiled step**, the sender's words
-and whether it waited captured on the state the receive is read on. -/
-theorem replyRecvReceiveLegRefusalTaint_eq_step (sA : SystemState) (tid : SeLe4n.ThreadId)
-    (epId : SeLe4n.ObjId) (s : SystemState) :
-    replyRecvReceiveLegRefusalTaint sA tid epId s =
-      receiveLegRefusalTaintStep (receiveLegSourceCode sA epId)
-        (senderAwaitsReceiveOfCode sA (receiveLegSourceCode sA epId)) tid
-        (sA.taintWordsAt (threadObjOfCode (receiveLegSourceCode sA epId))) s := by
-  unfold replyRecvReceiveLegRefusalTaint receiveLegSourceCode
-  cases sA.getEndpoint? epId with
-  | none => rfl
-  | some ep =>
-    have hS := decode_taintWordsAt sA (threadObjOfCode (ep.headCodeOf false))
-    revert hS
-    generalize sA.taintWordsAt (threadObjOfCode (ep.headCodeOf false)) = wS
-    simp only [Option.bind_some, ← Endpoint.ofLinkCode_headCodeOf_send]
-    by_cases hk : (ep.headCodeOf false) = 0
-    · intro _; simp [hk, SeLe4n.ThreadId.ofLinkCode, receiveLegRefusalTaintStep]
-    · intro h
-      simp only [threadObjOfCode] at h
-      simp only [SeLe4n.ThreadId.ofLinkCode, hk, ↓reduceIte,
-        receiveLegRefusalTaintStep, senderAwaitsReceiveOfCode]
-      split
-      · simp [applySyscallTaint, replyRecvReceivedSenderPlan, planOriginationTags,
-          applyOrigination, applyTaintStep, joinTaintAt_toWords_of_decode _ _ h]
-      · rfl
-
-/-- **The compiled after-reply route is the specification's**, its taint step
-included: on a commit, the receive leg's edges read on the state the receive
-capability is read on and the reply leg's from the entry state
-(`replyRecvAfterReplyTaint`); on a refusal, each leg's edge where that leg
-delivered (`replyRecvAfterReplyRefusalTaint`).  Given only that the reply
-leg's one edge is to `prevCaller`, which holds wherever the reply answers
-(`replyRecvReplyLegEdges_of_answering`). -/
+/-- **The after-reply route over the staged receive leg is the specification's**
+(`replyRecvAnsweringThenR`). -/
 theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
     {rid : SeLe4n.ReplyId} {prevCaller : SeLe4n.ThreadId} {replyBadge : Option SeLe4n.Badge}
-    {replyGrant : Bool} {st : SystemState}
-    (hEdges : replyRecvReplyLegEdges st tid decoded =
-      [{ sink := prevCaller.toObjId, source := tid.toObjId }]) :
+    {replyGrant : Bool} {st : SystemState} :
     replyRecvAfterReplyRunR ctx gate decoded tid executingCore rid prevCaller replyBadge
         replyGrant st =
-      match replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid
-          executingCore rid prevCaller replyBadge replyGrant st with
-      | .ok ((), stPost) =>
-        .ok ((), replyRecvAfterReplyTaint ctx decoded tid executingCore gate rid prevCaller
-          replyBadge replyGrant st stPost)
-      | .error (e, s) =>
-        .error (e, replyRecvAfterReplyRefusalTaint ctx decoded tid executingCore gate rid
-          prevCaller replyBadge replyGrant st s) := by
-  have hR := applySyscallTaint_replyLegPlan_of_edges hEdges
-  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAnsweringThenR
-    replyRecvAfterReplyRefusalTaint
-    replyRecvAfterReplyTaint replyRecvAnsweringReadState? replyRecvAnsweringReceiveLegS
-  simp only [withTaintWordsAt_eq, TaintWords.mk_fields, replyRecvRefusalTaint_eq_step, hR,
-    applySyscallTaint_receiveLegPlan]
+      replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx gate tid) decoded tid
+          executingCore rid prevCaller replyBadge replyGrant st := by
+  unfold replyRecvAfterReplyRunR replyRecvAnsweringThenR replyRecvAnsweringReceiveLegS
   by_cases hSig : receiveCompletesSignal ctx st tid = true
   · simp only [hSig, ↓reduceIte]
     unfold replyRecvCompletesSignalArmThenR
@@ -10157,15 +9373,13 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
     · next st1 heq =>
       simp only [heq]
       split
-      · next e hE => simp only [hE]
-      · next epId hE =>
-        simp only [hE]
-        by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
+      · rfl
+      · by_cases hC : (receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
           completeSignalAdmits st1 tid) = true
         · simp only [hC, ↓reduceIte]
           split
           · next s hS => simp only [hS]
-          · next e hS => simp only [hS, replyRecvReceiveLegRefusalTaint_self]
+          · next e hS => simp only [hS]
         · simp only [hC, Bool.false_eq_true, ↓reduceIte]
   · simp only [hSig, Bool.false_eq_true, ↓reduceIte]
     unfold replyRecvTransferThenR
@@ -10176,140 +9390,11 @@ theorem replyRecvAfterReplyRunR_eq {ctx : LabelingContext} {gate : SyscallGate}
       · next ret stA heq =>
         simp only [heq]
         split
-        · next e hE => simp only [hE]
-        · next epId hE =>
-          simp only [hE]
-          split
-          · next e s hL => simp only [hL, replyRecvReceiveLegRefusalTaint_eq_step]
+        · rfl
+        · split
+          · next e s hL => simp only [hL]
           · next summary s hL => simp only [hL]
     · simp only [hAd, Bool.false_eq_true, ↓reduceIte]
-
-/-- **The taint step a checked arm's commit takes** (WS-SX SX36): the plan of
-the syscall on the entry state (`syscallTaintPlan`), except for a reply-receive
-whose reply answers and whose receive capability the entry refuses, whose
-receive capability is read after the reply (`replyRecvAfterReplyTaint`). -/
-noncomputable def checkedArmTaint (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (st stPost : SystemState) : SystemState :=
-  if decoded.operation = .replyRecv then
-    match replyRecvAnsweringReply? ctx gate decoded tid st with
-    | some (rid, prevCaller, replyBadge, replyGrant) =>
-      match replyRecvReceiveEndpoint ctx gate tid st with
-      | .error _ =>
-        replyRecvAfterReplyTaint ctx decoded tid executingCore gate rid prevCaller replyBadge
-          replyGrant st stPost
-      | .ok _ => applySyscallTaint (syscallTaintPlan st tid decoded) st stPost
-    | none => applySyscallTaint (syscallTaintPlan st tid decoded) st stPost
-  else applySyscallTaint (syscallTaintPlan st tid decoded) st stPost
-
-/-- **Every property the taint step keeps, the commit's taint step keeps**:
-`checkedArmTaint` is one or two `applySyscallTaint` steps over the arm's
-state. -/
-theorem checkedArmTaint_induct (P : SystemState → Prop)
-    (hStep : ∀ (plan : TaintPlan) (pre s : SystemState), P s → P (applySyscallTaint plan pre s))
-    {ctx : LabelingContext} {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId}
-    {executingCore : Concurrency.CoreId} {gate : SyscallGate} {st stPost : SystemState}
-    (h : P stPost) : P (checkedArmTaint ctx decoded tid executingCore gate st stPost) := by
-  unfold checkedArmTaint replyRecvAfterReplyTaint
-  split
-  · split
-    · split
-      · refine hStep _ _ _ ?_
-        split
-        · split
-          · exact hStep _ _ _ h
-          · exact h
-        · exact h
-      · exact hStep _ _ _ h
-    · exact hStep _ _ _ h
-  · exact hStep _ _ _ h
-
-/-- The commit's taint step writes nothing but the objects' taint words. -/
-theorem checkedArmTaint_frame {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    checkedArmTaint ctx decoded tid executingCore gate st stPost =
-      { stPost with objects := (checkedArmTaint ctx decoded tid executingCore gate st stPost).objects } :=
-  checkedArmTaint_induct (fun s => s = { stPost with objects := s.objects })
-    (fun plan pre s h => by rw [applySyscallTaint_frame]; rw [h]) rfl
-
-@[simp] theorem checkedArmTaint_scheduler {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).scheduler = stPost.scheduler := by
-  rw [checkedArmTaint_frame]
-
-@[simp] theorem checkedArmTaint_machine {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).machine = stPost.machine := by
-  rw [checkedArmTaint_frame]
-
-theorem checkedArmTaint_objectsAgreeOffTaint {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
-    {gate : SyscallGate} {st : SystemState} (stPost : SystemState) :
-    stPost.objectsAgreeOffTaint (checkedArmTaint ctx decoded tid executingCore gate st stPost) :=
-  checkedArmTaint_induct (fun s => stPost.objectsAgreeOffTaint s)
-    (fun _ _ _ h => h.trans (applySyscallTaint_objectsAgreeOffTaint _ _ _))
-    (SystemState.objectsAgreeOffTaint.refl _)
-
-/-- The commit's taint step writes no ASID pool slot. -/
-theorem checkedArmTaint_asidPools {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).asidPools = stPost.asidPools :=
-  checkedArmTaint_induct (fun s => s.asidPools = stPost.asidPools)
-    (fun _ _ _ h => (applySyscallTaint_asidPools _ _ _).trans h) rfl
-
-theorem checkedArmTaint_ghostsKept {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    SystemState.ghostsKept (checkedArmTaint ctx decoded tid executingCore gate st stPost) stPost :=
-  checkedArmTaint_induct (fun s => SystemState.ghostsKept s stPost)
-    (fun _ _ _ h => SystemState.ghostsKept.trans (applySyscallTaint_ghostsKept _ _ _) h)
-    (SystemState.ghostsKept.refl _)
-
-theorem checkedArmTaint_invExt {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st stPost : SystemState} (h : stPost.objects.invExt) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).objects.invExt :=
-  checkedArmTaint_induct (fun s => s.objects.invExt) (fun _ _ _ h => applySyscallTaint_invExt h) h
-
-theorem checkedArmTaint_size {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).objects.size =
-      stPost.objects.size :=
-  checkedArmTaint_induct (fun s => s.objects.size = stPost.objects.size)
-    (fun _ _ _ h => (applySyscallTaint_size _ _ _).trans h) rfl
-
-theorem checkedArmTaint_capacity {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState} (stPost : SystemState) :
-    (checkedArmTaint ctx decoded tid executingCore gate st stPost).objects.capacity =
-      stPost.objects.capacity :=
-  checkedArmTaint_induct (fun s => s.objects.capacity = stPost.objects.capacity)
-    (fun _ _ _ h => (applySyscallTaint_capacity _ _ _).trans h) rfl
-
-/-- Off the after-reply route the commit's taint step is the entry plan's. -/
-theorem checkedArmTaint_of_entryOrder {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {gate : SyscallGate}
-    {st : SystemState}
-    (hOrd : decoded.operation ≠ .replyRecv ∨
-      replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
-      ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) (stPost : SystemState) :
-    checkedArmTaint ctx decoded tid executingCore gate st stPost =
-      applySyscallTaint (syscallTaintPlan st tid decoded) st stPost := by
-  unfold checkedArmTaint
-  by_cases hSid : decoded.operation = .replyRecv
-  · rw [ite_eq_left hSid]
-    rcases hOrd with h | h | ⟨epId, h⟩
-    · exact absurd hSid h
-    · rw [h]
-    · cases replyRecvAnsweringReply? ctx gate decoded tid st with
-      | none => rfl
-      | some q => obtain ⟨_, _, _, _⟩ := q; dsimp only; rw [h]
-  · rw [ite_eq_right hSid]
 
 /-- **A checked syscall's arm, after the caller and its gate are known**: the
 `.replyRecv` syscall in seL4's order (`dispatchReplyRecvAfterReply`, its receive
@@ -10716,38 +9801,18 @@ theorem dispatchSyscallArmChecked_preserves_projection {ctx : LabelingContext}
   exact hInnerProj s cap hS (syscallResolveCap_of_lookup gate s cap s hL) st' hD
 
 /-- T6-I: Policy-checked dispatch variant. Routes syscalls through
-    information-flow-checked wrappers when a `LabelingContext` is provided.
-
-    **WS-SM SM9.D.7 (PR #873 round 6): the taint seam is applied here, not at the
-    entry above it.**
-
-    It used to live in `syscallEntryChecked`, one layer up — which was wrong
-    because this function is what an integrator writing a production
-    user-space entry calls.  An integrator who did so called *this*
-    function directly and never reached the seam, so a successful send or receive
-    moved tagged content with no provenance following it, and a successful retype
-    kept the replaced object's tags on its replacement.  The recommendation was
-    right; the seam was in the wrong place.
-
-    Applied to the state **this** function was given, so composing it under an
-    entry that pre-processes the state (the SM7.F.5 TLB fill) is unchanged: the
-    entry passes the filled state, and the plan and the pre-state are both that.
-    Nothing is applied on the error arm, because nothing moved. -/
+    information-flow-checked wrappers when a `LabelingContext` is provided. -/
 noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) : Kernel Unit :=
   fun st =>
     -- The caller and the executing core are one fact: `tid` must be the
-    -- thread current on `executingCore`.  Capability resolution and the flow
-    -- checks act as `tid`, while the `.declassify`, `.declassifySignal` and
-    -- audit arms take their acting subject from `currentOnCore executingCore`;
-    -- a mismatched pair would let one core's subject authorize or attribute a
-    -- downgrade for another core's caller.  Refused before any lookup, with
-    -- the state untouched (`dispatchSyscallChecked_ok_caller_current`).
+    -- thread current on `executingCore`, since capability resolution and the
+    -- flow checks act as `tid`.  A mismatched pair is refused before any
+    -- lookup, with the state untouched.
     if st.scheduler.currentOnCore executingCore ≠ some tid then .error .illegalState
     -- WS-ZA ZA4.3: a yield invokes no capability, so it runs before the
-    -- caller's CSpace is consulted and moves no content (`contentFlowClass
-    -- .yield = .inert`), so no taint step follows it.
+    -- caller's CSpace is consulted.
     else if decoded.operation = .yield then dispatchYield executingCore st
     else
     match st.getObject? tid.toObjId with
@@ -10758,346 +9823,10 @@ noncomputable def dispatchSyscallChecked (ctx : LabelingContext)
         capAddr      := decoded.capAddr
         requiredRight := operationRequiredRight decoded.operation
       }
-      -- PR #870 round 5: the target-first syscalls (the audit pair) take the
-      -- resolve-only lookup, so their arms see the capability BEFORE any
-      -- rights verdict and can honour the documented order — target first
-      -- (`.invalidCapability` for every non-audit target, whatever its
-      -- rights), right second.  Everything else keeps the classic
-      -- rights-gated lookup.
-      match dispatchSyscallArmChecked ctx decoded tid executingCore gate
-          (decodedExtraCapsFault? st tid decoded) st with
-      | .error e => .error e
-      | .ok ((), stPost) => .ok ((), checkedArmTaint ctx decoded tid executingCore gate st stPost)
+      dispatchSyscallArmChecked ctx decoded tid executingCore gate
+        (decodedExtraCapsFault? st tid decoded) st
     | some _ => .error .illegalState
     | none   => .error .objectNotFound
-
-/-- WS-ZA ZA1.1: `dispatchSyscallChecked`'s arm and taint step, given what the
-taint step reads of the pre-state (`applySyscallTaintAfter`): the audit epoch,
-the trail's length and the taint at the plan's flow sources.  A separate,
-non-inlined function so its arguments are read before the arm runs. -/
-@[noinline] noncomputable def dispatchCheckedArmThenTaint (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (xf : Option (SeLe4n.CPtr × LookupFault))
-    (plan : TaintPlan) (preEpoch : Nat) (preLength : Nat)
-    (preTaint : TaintMap) : Kernel Unit :=
-  fun st =>
-    match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
-    | .error e => .error e
-    | .ok ((), stPost) => .ok ((), applySyscallTaintAfter plan preEpoch preLength preTaint stPost)
-
-/-- Where the entry's order holds, the arm and the entry plan's taint step are
-the arm and the commit's taint step (`checkedArmTaint_of_entryOrder`): the
-match `dispatchSyscallChecked` runs once the caller and its gate are known. -/
-theorem dispatchCheckedArmThenTaint_of_entryOrder {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
-    {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {st : SystemState}
-    (hOrd : decoded.operation ≠ .replyRecv ∨
-      replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
-      ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) :
-    dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf
-        (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
-        st.declassificationAudit.length st.declassificationTaint st =
-      (match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
-      | .error e => .error e
-      | .ok ((), stPost) => .ok ((), checkedArmTaint ctx decoded tid executingCore gate st stPost)) := by
-  unfold dispatchCheckedArmThenTaint
-  simp only [checkedArmTaint_of_entryOrder hOrd]
-  rfl
-
-/-- Off `.replyRecv`, a checked arm and its taint step run behind the syscall
-gate on the state handed in. -/
-theorem dispatchCheckedArmThenTaint_of_ne {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
-    {gate : SyscallGate} {xf : Option (SeLe4n.CPtr × LookupFault)} {plan : TaintPlan}
-    {preEpoch preLength : Nat} {preTaint : TaintMap}
-    (hNR : decoded.operation ≠ .replyRecv) :
-    dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf plan preEpoch preLength
-        preTaint =
-      fun s =>
-        match operationInvokeTyped decoded.operation gate xf
-            (dispatchWithCapChecked ctx decoded tid executingCore gate) s with
-        | .error e => .error e
-        | .ok ((), stPost) =>
-          .ok ((), applySyscallTaintAfter plan preEpoch preLength preTaint stPost) := by
-  unfold dispatchCheckedArmThenTaint
-  rw [dispatchSyscallArmChecked_of_ne hNR]
-
-/-- WS-ZA ZA5.12: a `.declassify`'s arm, then its fused taint step
-(`declassifyTaintStep`), given the scalars standing for its plan's `noRelease`
-and the audit epoch and trail length read before the arm. -/
-@[noinline] noncomputable def dispatchCheckedArmThenDeclassifyTaint (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (xf : Option (SeLe4n.CPtr × LookupFault))
-    (nrB : Bool) (nrId : SeLe4n.ObjId) (preEpoch preLength : UInt64) : Kernel Unit :=
-  fun st =>
-    match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
-    | .error e => .error e
-    | .ok ((), stPost) => .ok ((), declassifyTaintStep nrB nrId preEpoch preLength stPost)
-
-/-- WS-ZA ZA5.12: a `.declassifySignal`'s arm, then its fused taint step
-(`declassifySignalTaintStep`), given its taint case, the notification
-its operand names, the caller's and the notification's taint words as scalars,
-and the audit epoch and trail length — all read before the arm. -/
-@[noinline] noncomputable def dispatchCheckedArmThenDeclassifySignalTaint (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (xf : Option (SeLe4n.CPtr × LookupFault))
-    (taintCase : SignalTaintCase) (nid : SeLe4n.ObjId)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool)
-    (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
-    (preEpoch preLength : UInt64) : Kernel Unit :=
-  fun st =>
-    match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
-    | .error e => .error e
-    | .ok ((), stPost) =>
-        .ok ((), declassifySignalTaintStep taintCase nid tid
-          ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          preEpoch preLength stPost)
-
-/-- WS-ZA ZA5.12: an audit call's arm; its taint step is the identity
-(`auditTaintStep_eq`). -/
-@[noinline] noncomputable def dispatchCheckedArmOnly (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (xf : Option (SeLe4n.CPtr × LookupFault)) : Kernel Unit :=
-  fun st =>
-    match dispatchSyscallArmChecked ctx decoded tid executingCore gate xf st with
-    | .error e => .error e
-    | .ok ((), stPost) => .ok ((), stPost)
-
-/-- WS-ZA ZA5.12: **the arm and taint step the compiled general dispatcher
-runs.**  The declassifications and the audit pair take their fused steps, their
-source words and plan scalars captured before the arm; every other syscall
-reaching the general dispatcher takes the specification's step over the words
-captured at its plan's flow sources (`planSourceWords`).  Equal to the arm and
-step over the pre-state's taint (`dispatchCheckedArmThenTaintFused_eq`). -/
-@[inline] noncomputable def dispatchCheckedArmThenTaintFused (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate) : Kernel Unit :=
-  fun st =>
-    match decoded.operation with
-    | .declassify =>
-        let operand := declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
-        dispatchCheckedArmThenDeclassifyTaint ctx decoded tid executingCore gate
-          (decodedExtraCapsFault? st tid decoded)
-          (declassifyBypassB st operand) (operandObjectId operand)
-          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord st
-    | .declassifySignal =>
-        let operand := declassifyPlanOperand? st tid decoded.capAddr decoded.msgInfo.extraCaps
-        let nid := operandObjectId operand
-        withTaintWordsAt st tid.toObjId fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-        withTaintWordsAt st nid fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-        dispatchCheckedArmThenDeclassifySignalTaint ctx decoded tid executingCore gate
-          (decodedExtraCapsFault? st tid decoded)
-          (signalTaintCaseOf st operand) nid a0 a1 a2 a3 a4 a5 a6 a7 ac as
-          b0 b1 b2 b3 b4 b5 b6 b7 bc bs
-          st.declassificationAudit.epochWord st.declassificationAudit.lengthWord st
-    | .auditRead | .auditDrain =>
-        dispatchCheckedArmOnly ctx decoded tid executingCore gate (decodedExtraCapsFault? st tid decoded) st
-    | _ =>
-        dispatchCheckedArmThenTaint ctx decoded tid executingCore gate
-          (decodedExtraCapsFault? st tid decoded) (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
-          st.declassificationAudit.length
-          (sourceTaint (planSourceWords (syscallTaintPlan st tid decoded) st)) st
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- **The compiled general dispatcher's arm and taint step, once the caller's
-gate is known** (WS-SX SX36): a reply-receive whose reply answers and whose
-receive capability the gate refuses runs the one compiled after-reply route
-(`replyRecvAfterReplyRunR`), its refusal's state forgotten; every other syscall
-runs the fused arm and taint step (`dispatchCheckedArmThenTaintFused`). -/
-@[inline] noncomputable def dispatchCheckedImplArm (ctx : LabelingContext) (decoded : SyscallDecodeResult)
-    (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate) :
-    Kernel Unit := fun st =>
-  if decoded.operation = .replyRecv then
-    match replyRecvAnsweringReply? ctx gate decoded tid st with
-    | some (rid, prevCaller, replyBadge, replyGrant) =>
-      match replyRecvReceiveEndpoint ctx gate tid st with
-      | .error _ =>
-        match replyRecvAfterReplyRunR ctx gate decoded tid executingCore rid prevCaller replyBadge
-            replyGrant st with
-        | .ok r => .ok r
-        | .error (e, _) => .error e
-      | .ok _ => dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st
-    | none => dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st
-  else dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st
-
-/-- Where the entry's order holds, the compiled arm is the fused arm. -/
-theorem dispatchCheckedImplArm_of_entryOrder {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId}
-    {gate : SyscallGate} {st : SystemState}
-    (hOrd : decoded.operation ≠ .replyRecv ∨
-      replyRecvAnsweringReply? ctx gate decoded tid st = none ∨
-      ∃ epId, replyRecvReceiveEndpoint ctx gate tid st = .ok epId) :
-    dispatchCheckedImplArm ctx decoded tid executingCore gate st =
-      dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st := by
-  unfold dispatchCheckedImplArm
-  by_cases hRR : decoded.operation = .replyRecv
-  · rw [ite_eq_left hRR]
-    rcases hOrd with h | h | ⟨epId, h⟩
-    · exact absurd hRR h
-    · rw [h]
-    · split
-      · rw [h]
-      · rfl
-  · rw [ite_eq_right hRR]
-
--- Else the module initializer holds its closed terms, though the image never runs it.
-set_option compiler.extract_closed false in
-/-- WS-ZA ZA1.1: the compiled `dispatchSyscallChecked`.  It reads what the taint
-step needs of the pre-state before the arm, so the arm owns the state it writes
-(WS-ZA D1).  WS-ZA ZA5.12: the taint it reads is the
-words stored at the plan's flow sources, captured before the arm
-(`planSourceWords`), never the reader over the whole store. -/
-noncomputable def dispatchSyscallCheckedImpl (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) : Kernel Unit :=
-  fun st =>
-    if st.scheduler.currentOnCore executingCore ≠ some tid then .error .illegalState
-    -- WS-ZA ZA4.3: a yield invokes no capability, so it runs before the
-    -- caller's CSpace is consulted and moves no content (`contentFlowClass
-    -- .yield = .inert`), so no taint step follows it.
-    else if decoded.operation = .yield then dispatchYield executingCore st
-    else
-    match st.getObject? tid.toObjId with
-    | some (.tcb tcb) =>
-      let gate : SyscallGate := {
-        callerId     := tid
-        cspaceRootCap := tcb.cspaceRootCap
-        capAddr      := decoded.capAddr
-        requiredRight := operationRequiredRight decoded.operation
-      }
-      dispatchCheckedImplArm ctx decoded tid executingCore gate st
-    | some _ => .error .illegalState
-    | none   => .error .objectNotFound
-
-/-- WS-ZA ZA5.12 (**the decode lemma at the general dispatcher**): the arm and
-taint step over the captured source words is the one over the pre-state's taint
-(`applySyscallTaintAfter_planSourceWords`). -/
-theorem dispatchCheckedArmThenTaint_planSourceWords (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate)
-    (xf : Option (SeLe4n.CPtr × LookupFault)) (plan : TaintPlan)
-    (st : SystemState) :
-    dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf plan
-        st.declassificationAuditEpoch st.declassificationAudit.length
-        (sourceTaint (planSourceWords plan st)) st =
-      dispatchCheckedArmThenTaint ctx decoded tid executingCore gate xf plan
-        st.declassificationAuditEpoch st.declassificationAudit.length
-        st.declassificationTaint st := by
-  unfold dispatchCheckedArmThenTaint
-  split
-  · rfl
-  · rw [applySyscallTaintAfter_planSourceWords]; rfl
-
-/-- WS-ZA ZA5.12 (**the decode lemma at each fused declassify and audit step**):
-the arm and step the compiled general dispatcher runs is the arm and the
-specification's step over the pre-state's taint.  The declassified signal's
-captured words are discharged by `decode_taintWordsAt`. -/
-theorem dispatchCheckedArmThenTaintFused_eq (ctx : LabelingContext)
-    (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate) (st : SystemState) :
-    dispatchCheckedArmThenTaintFused ctx decoded tid executingCore gate st =
-      dispatchCheckedArmThenTaint ctx decoded tid executingCore gate
-        (decodedExtraCapsFault? st tid decoded)
-        (syscallTaintPlan st tid decoded) st.declassificationAuditEpoch
-        st.declassificationAudit.length st.declassificationTaint st := by
-  unfold dispatchCheckedArmThenTaintFused
-  split
-  next h =>
-    unfold dispatchCheckedArmThenDeclassifyTaint dispatchCheckedArmThenTaint
-    split
-    · rfl
-    · exact congrArg (fun x => Except.ok ((), x))
-        (declassifyTaintStep_eq st tid decoded h st.declassificationAudit.epochWord _ _ _).symm
-  next h =>
-    simp only [withTaintWordsAt_eq]
-    unfold dispatchCheckedArmThenDeclassifySignalTaint dispatchCheckedArmThenTaint
-    split
-    · rfl
-    · exact congrArg (fun x => Except.ok ((), x))
-        (declassifySignalTaintStep_eq st tid decoded h st.declassificationAudit.epochWord _
-          st.declassificationTaint (st.taintWordsAt tid.toObjId)
-          (st.taintWordsAt (operandObjectId (declassifyPlanOperand? st tid decoded.capAddr
-            decoded.msgInfo.extraCaps)))
-          (decode_taintWordsAt st _) (decode_taintWordsAt st _) _).symm
-  next h =>
-    unfold dispatchCheckedArmOnly dispatchCheckedArmThenTaint
-    split
-    · rfl
-    · rw [auditTaintStep_eq st tid decoded (Or.inl h)]
-  next h =>
-    unfold dispatchCheckedArmOnly dispatchCheckedArmThenTaint
-    split
-    · rfl
-    · rw [auditTaintStep_eq st tid decoded (Or.inr h)]
-  next => exact dispatchCheckedArmThenTaint_planSourceWords ctx decoded tid executingCore gate _ _ st
-
-/-- **The compiled arm is the arm and the commit's taint step**
-(`checkedArmTaint`), on the caller's gate: the after-reply route through
-`replyRecvAfterReplyRunR_eq`, every other case through the fused arm. -/
-theorem dispatchCheckedImplArm_eq {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {executingCore : Concurrency.CoreId} {tcb : TCB} {st : SystemState}
-    (hT : st.getObject? tid.toObjId = some (.tcb tcb)) :
-    dispatchCheckedImplArm ctx decoded tid executingCore (replyRecvCallerGate decoded tid tcb) st =
-      (match dispatchSyscallArmChecked ctx decoded tid executingCore
-          (replyRecvCallerGate decoded tid tcb) (decodedExtraCapsFault? st tid decoded) st with
-      | .error e => .error e
-      | .ok ((), stPost) => .ok ((), checkedArmTaint ctx decoded tid executingCore
-          (replyRecvCallerGate decoded tid tcb) st stPost)) := by
-  by_cases hRR : decoded.operation = .replyRecv
-  · cases hA : replyRecvAnsweringReply? ctx (replyRecvCallerGate decoded tid tcb) decoded tid st with
-    | none =>
-      rw [dispatchCheckedImplArm_of_entryOrder (Or.inr (Or.inl hA)),
-        dispatchCheckedArmThenTaintFused_eq,
-        dispatchCheckedArmThenTaint_of_entryOrder (Or.inr (Or.inl hA))]
-    | some q =>
-      obtain ⟨rid, prevCaller, replyBadge, replyGrant⟩ := q
-      cases hE : replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded tid tcb) tid st with
-      | ok epId =>
-        rw [dispatchCheckedImplArm_of_entryOrder (Or.inr (Or.inr ⟨epId, hE⟩)),
-          dispatchCheckedArmThenTaintFused_eq,
-          dispatchCheckedArmThenTaint_of_entryOrder (Or.inr (Or.inr ⟨epId, hE⟩))]
-      | error e0 =>
-        unfold dispatchCheckedImplArm
-        rw [ite_eq_left hRR, hA]
-        dsimp only
-        rw [hE]
-        dsimp only
-        rw [replyRecvAfterReplyRunR_eq (replyRecvReplyLegEdges_of_answering hT hA),
-          dispatchSyscallArmChecked_replyRecv hRR]
-        unfold dispatchReplyRecvAfterReply checkedArmTaint
-        rw [hA]
-        dsimp only
-        rw [hE]
-        dsimp only
-        rw [← replyRecvAnsweringThenR_eq]
-        simp only [hRR, ↓reduceIte]
-        cases replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx
-            (replyRecvCallerGate decoded tid tcb) tid) decoded tid executingCore rid prevCaller
-            replyBadge replyGrant st with
-        | error es => obtain ⟨e, s⟩ := es; rfl
-        | ok p => obtain ⟨⟨⟩, stPost⟩ := p; rfl
-  · rw [dispatchCheckedImplArm_of_entryOrder (Or.inl hRR), dispatchCheckedArmThenTaintFused_eq,
-      dispatchCheckedArmThenTaint_of_entryOrder (Or.inl hRR)]
-
-@[csimp] theorem dispatchSyscallChecked_eq_impl :
-    @dispatchSyscallChecked = @dispatchSyscallCheckedImpl := by
-  funext ctx decoded tid executingCore st
-  unfold dispatchSyscallChecked dispatchSyscallCheckedImpl
-  split
-  · rfl
-  · split
-    · rfl
-    · split
-      · next tcb hT =>
-        exact (dispatchCheckedImplArm_eq (ctx := ctx) (decoded := decoded)
-          (executingCore := executingCore) hT).symm
-      · rfl
-      · rfl
 
 /-- T6-I/M-IF-1: Top-level register-sourced syscall entry point with
     information-flow enforcement. All cross-domain operations are gated by
@@ -11152,13 +9881,6 @@ noncomputable def syscallEntryChecked (ctx : LabelingContext)
           -- `lookupIPCBuffer`'s kernel pointer), so no user translation is
           -- cached on this core and the dispatcher is handed the entry's own
           -- state.
-          -- WS-SM SM9.D.7: **the taint propagation seam is inherited, not
-          -- repeated.**  `dispatchSyscallChecked` applies the plan to the state
-          -- it was handed, so every entry, including one written tomorrow,
-          -- inherits it.  The classification `contentFlowClass` is total on
-          -- `OperationId`, so a new syscall is a missing case at elaboration; that
-          -- its *callees* do not move content the declared edges miss is checked
-          -- by reach, in `scripts/check_content_flow_coverage.py`.
           dispatchSyscallChecked ctx decoded tid executingCore st
 
 -- ============================================================================
@@ -11328,8 +10050,7 @@ theorem dispatchWithCapChecked_wildcard_unreachable (sid : OperationId) :
             .tcbSetPriority, .tcbSetMCPriority,
             .tcbSetIPCBuffer, .tcbSetAffinity,
             .tcbBindNotification, .tcbUnbindNotification, .mintReplyCap,
-            .vspaceUnifyInstruction, .declassify, .declassifySignal,
-            .auditRead, .auditDrain,
+            .vspaceUnifyInstruction,
             .cspaceRevoke, .untypedRetype, .tcbSetSpace,
             .pageTableMap, .pageTableUnmap, .yield, .schedContextConsumed,
             .schedContextYieldTo, .irqHandlerAck, .irqControlGet,
@@ -11917,72 +10638,6 @@ theorem dispatchArm_notificationWait_matches_returnShape
       (writeReturnFrameToTcb_preserves_objects_invExt _ _ _ hObjInv)]
     exact Architecture.readReturnFrame_writeReturnFrame st1 tid _ tcb hTcb hObjInv
 
-/-- RA.B.8 / WS-SM SM9.A.10, `.auditRead` (`.word`): the arm stages **the
-selected word** — the entry the caller's index names, at the caller's own
-clearance — and the boundary read recovers it.
-
-The theorem the sub-phase's whole point rests on.  Without the staging step the
-reader gates correctly, computes correctly, and the boundary hands back the
-caller's own preloaded `x0`; the `hRead` hypothesis is what makes this a
-statement about the *selected* word rather than about the arm's generic shape,
-so it is load-bearing rather than decorative. -/
-theorem dispatchArm_auditRead_matches_returnShape
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
-    (st st' : SystemState) (w : Nat) (tcb : TCB)
-    (hSyscall : decoded.operation = .auditRead)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
-    (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op)
-    (hRead : auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
-      executingCore op st = .ok (w, st'))
-    (hTcb : st'.getTcb? tid = some tcb)
-    (hCall : tcb.trappedCall = true)
-    (hObjInv : st'.objects.invExt) :
-    Architecture.operationReturnShape .auditRead = .word ∧
-    ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
-      Architecture.readReturnFrame stPost tid
-        = { Architecture.readReturnFrame st' tid with x0 := w.toUInt64, x1 := 0 } := by
-  refine ⟨rfl,
-    Architecture.writeCallReturnWord st' tid w.toUInt64,
-    ?_, ?_⟩
-  · unfold dispatchWithCapChecked dispatchCapabilityOnly
-    rw [hSyscall]
-    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, hRead, ite_true]
-  · exact Architecture.readReturnFrame_writeCallReturnWord st' tid _ tcb hTcb hObjInv hCall
-
-/-- RA.B.8 / WS-SM SM9.A.10, `.auditDrain` (`.word`): the arm stages the **new
-visible length**, which is what a monitor recovering from the capacity cliff
-reads to confirm the trail is drained. -/
-theorem dispatchArm_auditDrain_matches_returnShape
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditDrainArgs)
-    (st st' : SystemState) (n : Nat) (tcb : TCB)
-    (hSyscall : decoded.operation = .auditDrain)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
-    (hDrain : auditDrainVisiblePrefix (liftLabelingContext ctx)
-      (validatedAuditMonitorClearance ctx)
-      executingCore args.count st = .ok (n, st'))
-    (hTcb : st'.getTcb? tid = some tcb)
-    (hCall : tcb.trappedCall = true)
-    (hObjInv : st'.objects.invExt) :
-    Architecture.operationReturnShape .auditDrain = .word ∧
-    ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
-      Architecture.readReturnFrame stPost tid
-        = { Architecture.readReturnFrame st' tid with x0 := n.toUInt64, x1 := 0 } := by
-  refine ⟨rfl,
-    Architecture.writeCallReturnWord st' tid n.toUInt64,
-    ?_, ?_⟩
-  · unfold dispatchWithCapChecked dispatchCapabilityOnly
-    rw [hSyscall]
-    simp only [extractAuditAuthority, hTarget, hRight, hArgs, hDrain, ite_true]
-  · exact Architecture.readReturnFrame_writeCallReturnWord st' tid _ tcb hTcb hObjInv hCall
-
 /-- RA.B.8, `.receive` (`.message`): the arm's non-blocking consume stages
 the delivered message — the boundary read is of the fresh delivery, not the
 caller's staged arguments.  The delivery hypotheses are read at the state
@@ -12284,8 +10939,7 @@ it, the post-state satisfies it.
 Compositional: the context check is state-free, the register lookup is
 read-only and the decode is pure, so the dispatcher is handed the entry's own
 state, which satisfies it.  The caller provides the
-dispatcher's preservation, which composes its per-arm results with the taint
-seam's (`applySyscallTaint_preserves_proofLayerInvariantBundle`). -/
+dispatcher's preservation, which composes its per-arm results. -/
 theorem syscallEntryChecked_preserves_proofLayerInvariantBundle
     (ctx : LabelingContext) (layout : SeLe4n.SyscallRegisterLayout)
     (executingCore : Concurrency.CoreId) (regCount : Nat)
@@ -12506,69 +11160,6 @@ theorem dispatchCapabilityOnly_preserves_projection
 -- WS-SM SM9.D.7 (PR #873 round 6): the seam is at the dispatcher
 -- ============================================================================
 
-/-- **No success path through the checked dispatcher skips the taint seam.**
-
-The property that makes moving the seam down a layer worth anything: whatever
-route a successful `dispatchSyscallChecked` takes — the target-first resolve or
-the classic rights-gated lookup, any of the 33 arms — the state it returns is the
-plan applied to the state the invoke committed, keyed on the state the dispatcher
-itself was given and on the decoded syscall.
-
-Stated existentially over the committed state rather than as an equation against
-a named inner function, because there is no inner function: the seam wraps the
-invoke in place.  That is the stronger form for this purpose — it quantifies over
-every path rather than pinning one spelling, so an arm added tomorrow either
-satisfies it or stops this elaborating.
-
-`entryDecode_some_entry_dispatches` (SM8.D) pins the *entry* to the dispatcher;
-this pins the dispatcher to the seam.  Together they say what the old
-entry-level equation said, one layer down and over every caller rather than
-over one.
-
-WS-SX SX36: the one route whose plan is not the entry state's is a
-reply-receive whose reply answers and whose receive capability the entry
-refuses: its receive capability is read on the state the reply step left, so
-its receive leg's edges are read there (`replyRecvAfterReplyTaint`). -/
-theorem dispatchSyscallChecked_applies_taint_plan
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (st st' : SystemState)
-    (h : dispatchSyscallChecked ctx decoded tid executingCore st = .ok ((), st')) :
-    (∃ stPost, st' = applySyscallTaint (syscallTaintPlan st tid decoded) st stPost) ∨
-      (decoded.operation = .replyRecv ∧
-        ∃ gate rid prevCaller replyBadge replyGrant e stPost,
-          replyRecvAnsweringReply? ctx gate decoded tid st =
-            some (rid, prevCaller, replyBadge, replyGrant) ∧
-          replyRecvReceiveEndpoint ctx gate tid st = .error e ∧
-          st' = replyRecvAfterReplyTaint ctx decoded tid executingCore gate rid prevCaller
-            replyBadge replyGrant st stPost) := by
-  simp only [dispatchSyscallChecked, SystemState.getObject?] at h
-  -- The caller/core guard: a mismatched pair is refused before any lookup.
-  split at h
-  · exact absurd h (by simp)
-  -- WS-ZA ZA4.3: a yield's plan is inert, so the step leaves its state as is.
-  by_cases hY : decoded.operation = .yield
-  · exact .inl ⟨st', by rw [syscallTaintPlan_yield st tid decoded hY, applySyscallTaint_inert]⟩
-  rw [ite_eq_right hY] at h
-  split at h
-  · split at h
-    · exact absurd h (by simp)
-    · next stPost _ =>
-      obtain ⟨g, hSt⟩ : ∃ g, st' = checkedArmTaint ctx decoded tid executingCore g st stPost :=
-        ⟨_, by simpa using h.symm⟩
-      rw [hSt]
-      unfold checkedArmTaint
-      by_cases hRR : decoded.operation = .replyRecv
-      · rw [ite_eq_left hRR]
-        split
-        · next rid prevCaller replyBadge replyGrant hA =>
-          split
-          · next e hE => exact .inr ⟨hRR, _, rid, prevCaller, replyBadge, replyGrant, e, stPost, hA, hE, rfl⟩
-          · exact .inl ⟨stPost, rfl⟩
-        · exact .inl ⟨stPost, rfl⟩
-      · rw [ite_eq_right hRR]; exact .inl ⟨stPost, rfl⟩
-  · exact absurd h (by simp)
-  · exact absurd h (by simp)
-
 /-- **The caller and the executing core are one fact.**  A mismatched pair —
 `tid` not the thread current on `executingCore` — is refused `.illegalState`
 by the checked dispatcher before any lookup.
@@ -12653,25 +11244,11 @@ theorem dispatchSyscallChecked_preserves_projection
   -- Layer 1: TCB lookup (read-only)
   split at hStep
   · -- some (.tcb tcb)
-    -- PR #873 round 6: layer 4 — the provenance seam.  It writes only
-    -- `declassificationTaint`, which is not on the projection surface
-    -- (`applySyscallTaint_preserves_projection`), so the observer's view of
-    -- the sealed state is the view of the state the invoke committed, and the
-    -- inner-NI hypothesis carries the rest.
-    split at hStep
-    · simp at hStep
-    next stPost hInvoke =>
-      obtain ⟨g, hSt⟩ : ∃ g, st' = checkedArmTaint ctx decoded tid executingCore g st stPost :=
-        ⟨_, by simpa using hStep.symm⟩
-      rw [hSt]
-      refine checkedArmTaint_induct
-        (fun s => projectState ctx observer s = projectState ctx observer st)
-        (fun plan pre s h => by dsimp -failIfUnchanged only; rw [applySyscallTaint_preserves_projection]; exact h) ?_
-      -- The arm ran only on a capability its lookup returned, on the state
-      -- that lookup ran on (the entry state, or for an answering `.replyRecv`
-      -- the state its reply step left), so the inner-NI hypothesis, stated
-      -- over that resolve, covers it.
-      exact dispatchSyscallArmChecked_preserves_projection (hInnerProj _) hInvoke
+    -- The arm ran only on a capability its lookup returned, on the state
+    -- that lookup ran on (the entry state, or for an answering `.replyRecv`
+    -- the state its reply step left), so the inner-NI hypothesis, stated
+    -- over that resolve, covers it.
+    exact dispatchSyscallArmChecked_preserves_projection (hInnerProj _) hStep
   · -- some (not .tcb): error
     simp at hStep
   · -- none: error
@@ -12704,90 +11281,6 @@ theorem dispatchSyscallChecked_preserves_projection
 -- that it says anything about the arm citing it.
 -- ============================================================================
 
-/-- **WS-SM SM8.C.9: the live `.declassify` arm routes to
-`declassifyObjectFromCore`.**
-
-Checked dispatch only — `.declassify` is the one syscall with no unchecked twin
-(`dispatchWithCap_declassify_denied` is its dual), because "unchecked
-declassification" would mean "every downgrade authorized". -/
-theorem dispatchWithCapChecked_declassify_delegates
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
-    (targetId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.operation = .declassify)
-    (hTarget : cap.target = .auditTrail code)
-    (hRes : resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId)) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
-        executingCore targetId st := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rw [hSyscall]
-  simp only [hTarget, hRes]
-
-/-- **WS-SM SM8.C.9**: an unconfigured deployment cannot declassify.
-
-`LabelingContext.declassificationPolicy` defaults to deny-all, so the checked
-arm refuses too — the fail-closed default, stated where an operator reading the
-dispatch would look for it. -/
-theorem dispatchWithCapChecked_declassify_default_denied
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
-    (targetId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.operation = .declassify)
-    (hTarget : cap.target = .auditTrail code)
-    (hRes : resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId))
-    (hDefault : ctx.declassificationPolicy.canDeclassify = fun _ _ => false) :
-    ¬ ∃ st', dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st') := by
-  rintro ⟨st', hStep⟩
-  rw [dispatchWithCapChecked_declassify_delegates ctx decoded tid executingCore gate cap code
-    targetCap targetId st hSyscall hTarget hRes] at hStep
-  obtain ⟨cur, hCur⟩ : ∃ x, st.scheduler.currentOnCore executingCore = x :=
-    ⟨_, rfl⟩
-  cases cur with
-  | none =>
-    rw [declassifyObjectFromCore_no_subject _ _ _ _ _ hCur] at hStep
-    simp at hStep
-  | some tid' =>
-    obtain ⟨ty, hTy⟩ : ∃ t, st.getObjectType? targetId = t := ⟨_, rfl⟩
-    cases ty with
-    | none =>
-      rw [declassifyObjectFromCore_absent_target _ _ _ _ _ _ hCur hTy] at hStep
-      simp at hStep
-    | some t =>
-      obtain ⟨_, hDecl⟩ := declassifyObjectFromCore_authorized _ _ _ _ _ _ _ t hCur hTy hStep
-      rw [hDefault] at hDecl
-      exact Bool.noConfusion hDecl
-
-/-- **WS-SM SM9.C.8/SM9.C.9: the live `.declassifySignal` arm routes to
-`notificationSignalDeclassifiedCrossCoreDispatch`.**
-
-Checked dispatch only, like `.declassify` (`dispatchWithCap_declassifySignal_denied`
-is its dual).
-
-The conclusion names the **whole arm**, not just the transition: the arm runs
-nothing after the declassifying signal, exactly as on the ordinary
-`.notificationSignal` path (the wake itself writes the badge register and drops
-a woken bound receiver's reply stash).  Stating it that way is the point — an
-arm that ran anything else around the transition would not satisfy this, and the
-per-core routing gate and the cross-core inventory both consume this equation
-as their tie to the dispatch. -/
-theorem dispatchWithCapChecked_declassifySignal_delegates
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
-    (notifId : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.operation = .declassifySignal)
-    (hTarget : cap.target = .auditTrail code)
-    (hRes : resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId)) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
-              ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
-       | (st', .ok _) =>
-           .ok ((), st')
-       | (_, .error e) => .error e) := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rw [hSyscall]
-  simp only [hTarget, hRes]
-
 /-- The checked signal arm's badge is its capability's too
 (`dispatchWithCap_notificationSignal_badge_of_cap`'s checked twin). -/
 theorem dispatchWithCapChecked_notificationSignal_badge_of_cap (ctx : LabelingContext)
@@ -12799,155 +11292,6 @@ theorem dispatchWithCapChecked_notificationSignal_badge_of_cap (ctx : LabelingCo
       dispatchWithCapChecked ctx decoded' tid executingCore gate cap := by
   unfold dispatchWithCapChecked dispatchCapabilityOnly
   rw [h, h']
-
-/-- The declassifying signal's badge is its notification capability's: no word
-of the decode reaches it (`dispatchWithCapChecked_declassifySignal_delegates`
-names `ntfnCap.signalBadge`, extra capability 0's), so two calls naming the same
-extra capabilities are the same arm, and neither can forge a badge. -/
-theorem dispatchWithCapChecked_declassifySignal_badge_of_cap (ctx : LabelingContext)
-    (decoded decoded' : SyscallDecodeResult) (tid : SeLe4n.ThreadId)
-    (executingCore : Concurrency.CoreId) (gate : SyscallGate) (cap : Capability)
-    (h : decoded.operation = .declassifySignal)
-    (h' : decoded'.operation = .declassifySignal)
-    (hXc : decoded.msgInfo.extraCaps = decoded'.msgInfo.extraCaps) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap =
-      dispatchWithCapChecked ctx decoded' tid executingCore gate cap := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rw [h, h', hXc]
-
-/-- **WS-SM SM9.C.8**: an unconfigured deployment performs no downgrade through
-a signal.
-
-`LabelingContext.declassificationPolicy` defaults to deny-all, and the honest
-statement of what that buys is *not* "the syscall fails".  A declassifying
-signal whose hops the base lattice already permits is an ordinary signal, and
-refusing it under the default would be a usability decision dressed up as a
-security one.  What the default guarantees is that the **audit trail cannot
-grow** — and since an entry is appended exactly when a downgrade is authorized
-(`declassifiedSignal_never_unaudited`), that is precisely "no downgrade
-happened".
-
-Stated at the dispatch, over the committed post-state of the whole arm, because
-the post-processing after the transition (the stash clear) must not touch the
-trail either — an arm that appended there would
-falsify this while the transition's own theorem stayed true. -/
-theorem dispatchWithCapChecked_declassifySignal_default_no_downgrade
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
-    (notifId : SeLe4n.ObjId)
-    (st st' : SystemState)
-    (hSyscall : decoded.operation = .declassifySignal)
-    (hTarget : cap.target = .auditTrail code)
-    (hRes : resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId))
-    (hDefault : ctx.declassificationPolicy.canDeclassify = fun _ _ => false)
-    (hStep : dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), st')) :
-    st'.declassificationAuditLog = st.declassificationAuditLog := by
-  rw [dispatchWithCapChecked_declassifySignal_delegates ctx decoded tid executingCore gate cap code
-    ntfnCap notifId st hSyscall hTarget hRes] at hStep
-  unfold notificationSignalDeclassifiedCrossCoreDispatch at hStep
-  obtain ⟨pair, hPair⟩ : ∃ p, notificationSignalDeclassifiedOnCore (liftLabelingContext ctx)
-      ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st = p :=
-    ⟨_, rfl⟩
-  rw [hPair] at hStep
-  obtain ⟨stT, res⟩ := pair
-  cases res with
-  | error e => exact absurd hStep (by simp)
-  | ok sgi =>
-    simp only at hStep
-    -- The transition's own trail statement: the arm runs nothing after it.
-    have hTrail := declassifiedSignal_default_policy_never_downgrades (liftLabelingContext ctx)
-      ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st stT
-      sgi hDefault hPair
-    simp only [Except.ok.injEq, Prod.mk.injEq] at hStep
-    obtain ⟨-, hSt'⟩ := hStep
-    -- seL4's `sendSignal` donation after the record writes no audit entry.
-    rw [← hSt', donateToSignalled_declassificationAuditLog_eq]
-    exact hTrail
-
-/-- **WS-SM SM9.A.10: the live `.auditRead` arm routes to `auditReadFromCore`,
-and writes the selected word into the caller's return register.**
-
-Checked dispatch only, like `.declassify`, and for a neighbouring reason: every
-value the reader returns is selected by the caller's *clearance*, which lives in
-the `LabelingContext` the unchecked path does not carry
-(`dispatchWithCap_auditRead_denied` is its dual).
-
-The conclusion names the return-frame write, not just the transition.  That is
-the load-bearing part: a reader that gates correctly, computes correctly and
-does not stage its result hands the caller back its own preloaded `x0`. -/
-theorem dispatchWithCapChecked_auditRead_delegates
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
-    (st : SystemState)
-    (hSyscall : decoded.operation = .auditRead)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
-    (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
-          executingCore op st with
-       | .error e => .error e
-       | .ok (w, st') =>
-           .ok ((), Architecture.writeCallReturnWord st' tid w.toUInt64)) := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rw [hSyscall]
-  simp only [extractAuditAuthority, hTarget, hRight, hArgs, hOp, ite_true]
-
-/-- **WS-SM SM9.A.10: the live `.auditDrain` arm routes to
-`auditDrainVisiblePrefix`, and writes the new visible length back.** -/
-theorem dispatchWithCapChecked_auditDrain_delegates
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
-    (hSyscall : decoded.operation = .auditDrain)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-      (match auditDrainVisiblePrefix (liftLabelingContext ctx)
-          (validatedAuditMonitorClearance ctx)
-          executingCore args.count st with
-       | .error e => .error e
-       | .ok (n, st') =>
-           .ok ((), Architecture.writeCallReturnWord st' tid n.toUInt64)) := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rw [hSyscall]
-  simp only [extractAuditAuthority, hTarget, hRight, hArgs, ite_true]
-
-/-- **WS-SM SM9.A.9 (the confused-deputy gate, at the arm)**: a capability that
-carries the required right but does **not** target the audit trail is rejected,
-on both audit syscalls.
-
-The v0.32.97 class stated where a reviewer of the dispatch would look for it.
-`syscallLookupCap` has already accepted the capability by the time this arm
-runs — it checks the right and nothing about the target — so without this the
-reader would be reachable by any thread holding any readable capability. -/
-theorem dispatchWithCapChecked_audit_rejects_non_audit_capability
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (oid : SeLe4n.ObjId) (st : SystemState)
-    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
-    (hTarget : cap.target = .object oid) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error (.invalidCapability 0) := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rcases hSyscall with h | h <;> rw [h] <;> simp only [extractAuditAuthority, hTarget]
-
-/-- **WS-SM SM9.A.9 (PR #870 round 5, the second gate at the arm)**: an audit
-capability that lacks the required right is refused `.illegalAuthority` — by
-the ARM, after the target check, which is what "target first, right second"
-means now that the checked dispatch routes the audit ids through the
-resolve-only lookup. -/
-theorem dispatchWithCapChecked_audit_insufficient_right_denied
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (st : SystemState)
-    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = false) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
-  unfold dispatchWithCapChecked dispatchCapabilityOnly
-  rcases hSyscall with h | h <;> rw [h] <;>
-    simp only [extractAuditAuthority, hTarget, hRight, ite_false, Bool.false_eq_true]
 
 /-- **The type check precedes every right, at the dispatch the syscall takes**:
 a resolvable capability that is not of the syscall's type
@@ -13126,16 +11470,11 @@ theorem dispatchSyscallChecked_requires_right
   split at hOk
   next tcb hTcb =>
     refine ⟨tcb, (SystemState.getTcb?_eq_some_iff st tid tcb).mpr hTcb, ?_⟩
-    split at hOk
-    · simp at hOk
-    next stPost hInvokeOk =>
-      -- Every arm runs behind the typed gate, which checks the right after
-      -- the type and before the arm, on the state its lookup ran on: the
-      -- entry state, or for an answering `.replyRecv` the state the reply
-      -- step left (seL4's `handleRecv` after `handleInvocation`).
-      obtain ⟨s, cap, ref, hS, hResolve, hSlot, hRight⟩ :=
-        dispatchSyscallArmChecked_requires_right hInvokeOk
-      exact ⟨s, cap, ref, hS, hResolve, hSlot, hRight⟩
+    -- Every arm runs behind the typed gate, which checks the right after
+    -- the type and before the arm, on the state its lookup ran on: the
+    -- entry state, or for an answering `.replyRecv` the state the reply
+    -- step left (seL4's `handleRecv` after `handleInvocation`).
+    exact dispatchSyscallArmChecked_requires_right hOk
   · simp at hOk
   · simp at hOk
 
@@ -13202,147 +11541,6 @@ theorem syscallEntryChecked_implies_capability_held
           subst hStEq
           exact ⟨tid, regs, decoded, hCurrent, hLookup, hDecode, fun hCap =>
             dispatchSyscallChecked_requires_right ctx decoded tid executingCore _ st' hCap hOk⟩
-
-/-- **WS-SM SM9.A.10**: an unconfigured deployment cannot drain.
-
-`LabelingContext.auditMonitorClearance` defaults to `none`, which denies every
-caller, so the 256-entry cliff stays until an operator names a monitor.  That is
-the conservative default and it is the operator's to know about — stated where a
-reviewer of the dispatch would look for it. -/
-theorem dispatchWithCapChecked_auditDrain_default_denied
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState)
-    (hSyscall : decoded.operation = .auditDrain)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args)
-    (hDefault : ctx.auditMonitorClearance = none) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
-  rw [dispatchWithCapChecked_auditDrain_delegates ctx decoded tid executingCore gate cap args st
-    hSyscall hTarget hRight hArgs,
-    validatedAuditMonitorClearance_none ctx hDefault,
-    auditDrain_unconfigured_denied (liftLabelingContext ctx) executingCore
-      args.count st]
-
-/-- **WS-SM SM9.A.10 (PR #870 round 2)**: an unconfigured deployment cannot
-read — the `.auditRead` sibling of `dispatchWithCapChecked_auditDrain_default_denied`,
-and the arm-level witness of the reviewer's exact scenario: a boot-provisioned
-`.auditTrail` capability with the `.read` right, a well-formed operation, and no
-configured monitor clearance.  The refusal comes from the transition's own
-configuration gate (`auditRead_unconfigured_denied`), not from the capability
-checks the capability was provisioned to pass. -/
-theorem dispatchWithCapChecked_auditRead_default_denied
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability)
-    (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
-    (st : SystemState)
-    (hSyscall : decoded.operation = .auditRead)
-    {code : UInt64} (hTarget : cap.target = .auditTrail code)
-    (hRight : cap.admitsRight gate.requiredRight = true)
-    (hArgs : Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args)
-    (hOp : decodeAuditReadOp args.opcode args.index args.chunk = some op)
-    (hDefault : ctx.auditMonitorClearance = none) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .error .illegalAuthority := by
-  rw [dispatchWithCapChecked_auditRead_delegates ctx decoded tid executingCore gate cap args op st
-    hSyscall hTarget hRight hArgs hOp,
-    validatedAuditMonitorClearance_none ctx hDefault,
-    auditRead_unconfigured_denied (liftLabelingContext ctx) executingCore
-      op st]
-
-/-- **WS-SM SM9.A.9 (PR #870 round 2, the universal half of the acceptance
-witness)**: in an unconfigured deployment, **no capability whatsoever makes an
-audit syscall succeed** — not an ordinary object capability (rejected by the
-target gate), and not a boot-provisioned full-rights `.auditTrail` capability
-either (the transition's configuration gate refuses the read, the monitor gate
-refuses the drain).  Capability provisioning is an axis the labeling context
-cannot see, so a claim quantified over a *particular* capability shape would be
-silent about exactly the deployment that provisions one; this one is quantified
-over the capability. -/
-theorem unconfiguredDeployment_audit_never_succeeds
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (cap : Capability) (st st' : SystemState)
-    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
-    (hNoMonitor : ctx.auditMonitorClearance = none) :
-    dispatchWithCapChecked ctx decoded tid executingCore gate cap st ≠ .ok ((), st') := by
-  intro hOk
-  unfold dispatchWithCapChecked dispatchCapabilityOnly at hOk
-  rcases hSyscall with h | h <;> rw [h, validatedAuditMonitorClearance_none ctx hNoMonitor] at hOk
-  · simp only [auditRead_unconfigured_denied] at hOk
-    split at hOk
-    · exact absurd hOk (by simp)
-    · split at hOk
-      · split at hOk
-        · exact absurd hOk (by simp)
-        · split at hOk
-          · exact absurd hOk (by simp)
-          · exact absurd hOk (by simp)
-      · exact absurd hOk (by simp)
-  · simp only [auditDrain_unconfigured_denied] at hOk
-    split at hOk
-    · exact absurd hOk (by simp)
-    · split at hOk
-      · split at hOk
-        · exact absurd hOk (by simp)
-        · exact absurd hOk (by simp)
-      · exact absurd hOk (by simp)
-
-/-- **WS-SM SM9.A.9 (the acceptance witness): an unconfigured deployment has no
-audit reader at all.**
-
-Five facts, in one place, because "no audit reader by default" is a claim about
-their conjunction rather than about any one of them — and every one of the five
-is a **conjunct**, not a citation, so none can drift out from under the claim:
-
-1. with **any** capability — including a boot-provisioned full-rights audit
-   capability, the shape capability provisioning can install without the
-   labeling context's knowledge — **neither audit syscall can succeed**: the
-   read is refused by the transition's own configuration gate
-   (`auditRead_unconfigured_denied`), the drain by the monitor gate (PR #870
-   round 2; before it, this claim was silent about provisioned capabilities
-   and false of them);
-2. an ordinary capability — the shape every thread holds to its own TCB — is
-   **rejected** on both audit syscalls with `.invalidCapability`, so the reader
-   is not reachable by right alone (the v0.32.97 confused-deputy class);
-3. audit authority cannot be **forged** by minting — the kernel's capability
-   derivation path preserves targets — so a deployment holds an audit
-   capability exactly where its boot/CSpace layer put one (discharged by
-   `mintDerivedCap_no_audit_forgery`, whose home is the mint);
-4. with no configured monitor clearance nothing may **drain**, so the trail
-   cannot be emptied by a caller that merely holds a capability; and
-5. a read-only audit capability provably lacks the drain's right, so a
-   monitoring deployment can hand out a reader that cannot remove evidence.
-
-Stated over the *checked* dispatch, since that is the only path the audit
-syscalls have. -/
-theorem unconfiguredDeployment_has_no_audit_reader
-    (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-    (gate : SyscallGate) (oid : SeLe4n.ObjId) (c : Concurrency.CoreId) (count : Nat)
-    (st : SystemState)
-    (hSyscall : decoded.operation = .auditRead ∨ decoded.operation = .auditDrain)
-    (hNoMonitor : ctx.auditMonitorClearance = none) :
-    (∀ (anyCap : Capability) (st' : SystemState),
-      dispatchWithCapChecked ctx decoded tid executingCore gate anyCap st ≠ .ok ((), st')) ∧
-    dispatchWithCapChecked ctx decoded tid executingCore gate
-        (Capability.of (.object oid) (AccessRightSet.ofList AccessRight.all)) st = .error (.invalidCapability 0) ∧
-    (∀ (parent : NonNullCap) (rights : AccessRightSet) (kind : CapDataKind)
-        (badge : Option SeLe4n.Badge) (child : Capability) (code : UInt64),
-      mintDerivedCap parent rights kind badge = .ok child → child.target = .auditTrail code →
-        parent.val.target = .auditTrail code) ∧
-    auditDrainVisiblePrefix (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
-        c count st =
-      .error .illegalAuthority ∧
-    Capability.auditTrailRead.hasRight .write = false := by
-  refine ⟨fun anyCap st' =>
-      unconfiguredDeployment_audit_never_succeeds ctx decoded tid executingCore gate anyCap st st'
-        hSyscall hNoMonitor,
-    dispatchWithCapChecked_audit_rejects_non_audit_capability ctx decoded tid executingCore gate _ oid st
-      hSyscall (Capability.of_target _ _),
-    fun parent rights kind badge child _ hMint hChild =>
-      mintDerivedCap_no_audit_forgery parent rights kind badge child hMint hChild,
-    ?_, Capability.auditTrailRead_cannot_drain.2⟩
-  rw [validatedAuditMonitorClearance_none ctx hNoMonitor]
-  exact auditDrain_unconfigured_denied (liftLabelingContext ctx) c count st
 
 /-- **The live `.tcbSuspend` arm routes to `suspendThreadOnCore`.**  Capability-only,
 and `dispatchWithCapChecked` consults `dispatchCapabilityOnly` first. -/
@@ -13760,73 +11958,6 @@ def operationDelegates : OperationId → Prop
           .ok (slot, slotCap, slotObj) →
         dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
           vspaceUnmapFrameCap executingCore slot st
-  -- Every other syscall: no delegation theorem exists yet.  `False` rather than
-  -- `True` so the absence is unforgeable — an inventory entry claiming
-  -- delegation evidence for one of these cannot be constructed.
-  -- WS-SM SM8.C.9: the live `.declassify` arm.  Stated over the *checked*
-  -- dispatch, like `.receive`, because that is the only path it has: the
-  -- unchecked one fails closed (`dispatchWithCap_declassify_denied`).
-  | .declassify =>
-      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (code : UInt64) (targetCap : Capability)
-        (targetId : SeLe4n.ObjId) (st : SystemState),
-        decoded.operation = .declassify →
-        cap.target = .auditTrail code →
-        resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st = .ok (targetCap, targetId) →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          declassifyObjectFromCore (liftLabelingContext ctx) ctx.declassificationPolicy
-            executingCore targetId st
-  -- WS-SM SM9.C.9: the live data-carrying declassification.  Checked dispatch
-  -- only, like `.declassify` — and the conclusion names the *whole arm*, so an
-  -- arm that ran anything after the transition would not satisfy this.
-  | .declassifySignal =>
-      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability) (code : UInt64) (ntfnCap : Capability)
-        (notifId : SeLe4n.ObjId) (st : SystemState),
-        decoded.operation = .declassifySignal →
-        cap.target = .auditTrail code →
-        resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st = .ok (ntfnCap, notifId) →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match notificationSignalDeclassifiedCrossCoreDispatch (liftLabelingContext ctx)
-                  ctx.declassificationPolicy notifId ntfnCap.signalBadge executingCore st with
-           | (st', .ok _) =>
-               .ok ((), st')
-           | (_, .error e) => .error e)
-  -- WS-SM SM9.A.10: the live audit arms.  Stated over the *checked* dispatch,
-  -- like `.declassify`, because that is the only path they have — and the
-  -- conclusion names the return-frame write, so an arm that computed the right
-  -- word and failed to stage it would not satisfy this.
-  | .auditRead =>
-      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability)
-        (args : Architecture.SyscallArgDecode.AuditReadArgs) (op : AuditReadOp)
-        (st : SystemState) (code : UInt64),
-        decoded.operation = .auditRead →
-        cap.target = .auditTrail code →
-        cap.admitsRight gate.requiredRight = true →
-        Architecture.SyscallArgDecode.decodeAuditReadArgs decoded = .ok args →
-        decodeAuditReadOp args.opcode args.index args.chunk = some op →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match auditReadFromCore (liftLabelingContext ctx) (validatedAuditMonitorClearance ctx)
-              executingCore op st with
-           | .error e => .error e
-           | .ok (w, st') =>
-               .ok ((), Architecture.writeCallReturnWord st' tid w.toUInt64))
-  | .auditDrain =>
-      ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
-        (gate : SyscallGate) (cap : Capability)
-        (args : Architecture.SyscallArgDecode.AuditDrainArgs) (st : SystemState) (code : UInt64),
-        decoded.operation = .auditDrain →
-        cap.target = .auditTrail code →
-        cap.admitsRight gate.requiredRight = true →
-        Architecture.SyscallArgDecode.decodeAuditDrainArgs decoded = .ok args →
-        dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
-          (match auditDrainVisiblePrefix (liftLabelingContext ctx)
-              (validatedAuditMonitorClearance ctx)
-              executingCore args.count st with
-           | .error e => .error e
-           | .ok (n, st') =>
-               .ok ((), Architecture.writeCallReturnWord st' tid n.toUInt64))
   -- WS-ZA ZA5.4 part 14: the carve, the one way a kernel object is made.
   | .untypedRetype =>
       ∀ (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
@@ -14213,30 +12344,6 @@ theorem operationDelegates_vspaceMap : operationDelegates .vspaceMap := by
     hDecode hRoot hOps
   exact dispatchWithCapChecked_vspaceMap_delegates ctx decoded tid executingCore gate cap objId
     words rootCPtr rootId args st hSyscall hTarget hDecode hRoot hOps
-
-/-- WS-SM SM8.C.9: the `.declassify` obligation, discharged. -/
-theorem operationDelegates_declassify : operationDelegates .declassify := by
-  intro ctx decoded tid executingCore gate cap code targetCap targetId st hSyscall hTarget hRes
-  exact dispatchWithCapChecked_declassify_delegates ctx decoded tid executingCore gate cap code
-    targetCap targetId st hSyscall hTarget hRes
-
-/-- WS-SM SM9.C.9: the `.declassifySignal` obligation, discharged. -/
-theorem operationDelegates_declassifySignal : operationDelegates .declassifySignal := by
-  intro ctx decoded tid executingCore gate cap code ntfnCap notifId st hSyscall hTarget hRes
-  exact dispatchWithCapChecked_declassifySignal_delegates ctx decoded tid executingCore gate cap code
-    ntfnCap notifId st hSyscall hTarget hRes
-
-/-- WS-SM SM9.A.10: the `.auditRead` obligation, discharged. -/
-theorem operationDelegates_auditRead : operationDelegates .auditRead := by
-  intro ctx decoded tid executingCore gate cap args op st _ hSyscall hTarget hRight hArgs hOp
-  exact dispatchWithCapChecked_auditRead_delegates ctx decoded tid executingCore gate cap args op st
-    hSyscall hTarget hRight hArgs hOp
-
-/-- WS-SM SM9.A.10: the `.auditDrain` obligation, discharged. -/
-theorem operationDelegates_auditDrain : operationDelegates .auditDrain := by
-  intro ctx decoded tid executingCore gate cap args st _ hSyscall hTarget hRight hArgs
-  exact dispatchWithCapChecked_auditDrain_delegates ctx decoded tid executingCore gate cap args st
-    hSyscall hTarget hRight hArgs
 
 /-- WS-SM SM8.B: the `.vspaceUnmap` obligation, discharged. -/
 theorem operationDelegates_vspaceUnmap : operationDelegates .vspaceUnmap := by

@@ -8,7 +8,6 @@
 -/
 
 import SeLe4n.Model.State
-import SeLe4n.Model.TableReferences
 import SeLe4n.Kernel.Scheduler.IdleThread
 import SeLe4n.Kernel.SchedContext.ReleaseLinks
 import SeLe4n.Kernel.SchedContext.RefillState
@@ -221,22 +220,6 @@ theorem mapTcbInPlace_getTcb?_ne (st : SystemState) (t : SeLe4n.ThreadId) (g : T
 
 @[simp] theorem mapTcbInPlace_scheduler (st : SystemState) (t : SeLe4n.ThreadId) (g : TCB → TCB) :
     (st.mapTcbInPlace t g).scheduler = st.scheduler := rfl
-
-/-- **The in-place thread write primitive keeps the table references**: a
-thread's only back-link is its taint words, which the write keeps. -/
-theorem TableReferenceFrame.mapTcbInPlace (st : SystemState) (t : SeLe4n.ThreadId)
-    (g : TCB → TCB) (hW : ∀ x, (g x).taintWords = x.taintWords := by taint_words_kept) :
-    TableReferenceFrame st (st.mapTcbInPlace t g) :=
-  fun x => by
-    rw [objects_mapTcbInPlace]
-    split
-    · cases st.objects[x]? with
-      | none => rfl
-      | some o =>
-        cases o <;> try rfl
-        simp only [Option.map_some, objTableBackLinks_some, KernelObject.mapTcb,
-          KernelObject.tableBackLinks, hW]
-    · rfl
 
 /-- **The in-place thread write primitive holds the release queues**: it writes
 a thread, which holds no release link, and no scheduler slot. -/
@@ -507,13 +490,6 @@ theorem updateTcbAtCode_objects_invExt (st : SystemState) (k : UInt32) (g : TCB 
   unfold updateTcbAtCode; split
   · exact hInv
   · exact mapTcbInPlace_objects_invExt _ _ _ hInv
-
-theorem TableReferenceFrame.updateTcbAtCode (st : SystemState) (k : UInt32) (g : TCB → TCB)
-    (hW : ∀ x, (g x).taintWords = x.taintWords := by taint_words_kept) :
-    TableReferenceFrame st (st.updateTcbAtCode k g) := by
-  unfold SystemState.updateTcbAtCode; split
-  · exact .refl st
-  · exact .mapTcbInPlace _ _ _ hW
 
 theorem updateTcbAtCode_scheduler (st : SystemState) (k : UInt32) (g : TCB → TCB) :
     (st.updateTcbAtCode k g).scheduler = st.scheduler := by
@@ -3468,40 +3444,6 @@ theorem RunQueueEntryStage.of_frameThen {st m st' : SystemState} (hO : m.objects
     fun h r r'' d => let ⟨h', r'⟩ := P h r
       h2.2 h' r' r'' (currentDequeuedUniqueExcept_of_eq hC (fun c t => runLinkOn_of_objects hO c t)
         (StateMono.of_objects hO) d)⟩
-
-/-- WS-ZA ZA5.11: **a word write is a stage** — a step whose store agrees with
-the pre-state's off the taint words, keeping the run queues, their ends and every
-core's current slot: no thread's links or state fields are taint words. -/
-theorem RunQueueStage.of_objectsAgreeOffTaint {st st' : SystemState}
-    (hA : st.objectsAgreeOffTaint st')
-    (hI : st.objects.invExt → st'.objects.invExt)
-    (hQ : st'.scheduler.runQueue = st.scheduler.runQueue)
-    (hE : st'.scheduler.runQueueEnds = st.scheduler.runQueueEnds)
-    (hC : st'.scheduler.currentCode = st.scheduler.currentCode)
-    (hS : st'.scheduler.releaseSlots = st.scheduler.releaseSlots := by release_frame)
-    (hRes : st'.machine.residentCode = st.machine.residentCode := by resident_frame) :
-    RunQueueStage st st' := by
-  have hRel : releaseStateAgree st' st :=
-    ⟨.of_map KernelObject.eraseTaint (fun o _ => by cases o <;> rfl) hA, hS⟩
-  have hL : ∀ c t, st'.runLinkOn c t = st.runLinkOn c t := fun c t => by
-    have e := getTcb?_map_of_objectsAgreeOffTaint hA (fun x => x.runLinkOn c) (fun _ => rfl) t
-    unfold runLinkOn
-    cases h2 : st'.getTcb? t <;> cases h1 : st.getTcb? t <;> rw [h1, h2] at e <;>
-      first | rfl | cases e | exact Option.some.inj e
-  have hM : StateMono st st' := StateMono.of_stateFields
-    (getTcb?_map_of_objectsAgreeOffTaint hA _ (fun _ => rfl))
-  have hV : RefillViewsKept st' st :=
-    .of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA
-  have hY : YieldLinksKept st' st :=
-    .of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA
-  have hN : NotificationLinksKept st' st :=
-    .of_map KernelObject.eraseTaint (fun o => by cases o <;> rfl) hA
-  exact ⟨⟨fun h r => ⟨hI h, runQueueRefined_of_frame hL hQ hE r⟩,
-      fun _ _ q => hRel.refined q,
-      fun _ _ _ q s => refillsSoundExcept_of_kept hV (fun c => by rw [hRel.replenishQueueOnCore c])
-        (hRel.refined q) s, fun _ _ y => yieldLinksAgree_of_kept hY y,
-        fun _ _ n => notificationLinksAgree_of_kept hN n, fun _ _ => .of_kept hY hRes⟩,
-    fun _ _ _ _ d => currentDequeuedUniqueExcept_of_eq hC hL hM d, fun _ _ => hM⟩
 
 /-- WS-ZA ZA6.3: **a step that keeps every thread's TCB is a stage** — it
 writes only objects no thread is (a release-queue edit writes contexts' links),

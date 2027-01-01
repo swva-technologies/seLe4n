@@ -25,7 +25,7 @@ namespace SeLe4n.Model.KernelError
 /-- The canonical numeric discriminant of each `KernelError` — the table
 that previously lived only in `Platform.FFI.KernelError.toUInt32` (which
 becomes this function's `UInt32` instance, so the table exists exactly once).
-Discriminants `11`, `24`, `25`, `35`, `37`, `56` and `57` are retired (`retiredDiscriminants`) and no variant has one.  Below `kernelErrorAbiBound` it mirrors `rust/sele4n-types/src/error.rs` exactly; the codes at and above it are internal (`isInternal`), never encoded, and Rust has none of them;
+Discriminants `11`, `14`, `24`, `25`, `35`, `37`, `54`, `55`, `56` and `57` are retired (`retiredDiscriminants`) and no variant has one.  Below `kernelErrorAbiBound` it mirrors `rust/sele4n-types/src/error.rs` exactly; the codes at and above it are internal (`isInternal`), never encoded, and Rust has none of them;
 `tests/SyscallDispatchSuite.lean` round-trips the pairing. -/
 @[inline] def toDiscriminant : KernelError → Nat
   | .invalidCapability _           => 0
@@ -42,7 +42,7 @@ Discriminants `11`, `24`, `25`, `35`, `37`, `56` and `57` are retired (`retiredD
   -- 11: retired (`retiredDiscriminants`).
   | .translationFault              => 12
   | .flowDenied                    => 13
-  | .declassificationDenied        => 14
+  -- 14: retired (`retiredDiscriminants`).
   | .alreadyWaiting                => 15
   | .cyclicDependency              => 16
   | .notImplemented                => 17
@@ -82,8 +82,8 @@ Discriminants `11`, `24`, `25`, `35`, `37`, `56` and `57` are retired (`retiredD
   | .partialResolution             => 51
   | .missingSchedContext           => 52
   | .threadOnDifferentCore         => 53
-  | .auditLogCapacityExceeded      => 54
-  | .auditFieldTooLarge            => 55
+  -- 54: retired (`retiredDiscriminants`).
+  -- 55: retired (`retiredDiscriminants`).
   -- 56: retired (`retiredDiscriminants`).
   -- 57: retired (`retiredDiscriminants`).
   -- seL4's `seL4_TruncatedMessage`: a message shorter than its decode reads.
@@ -114,7 +114,7 @@ noncomputable def ofDiscriminant? : Nat → Option KernelError
   -- 11: retired (`retiredDiscriminants`), decodes to `none`.
   | 12 => some .translationFault
   | 13 => some .flowDenied
-  | 14 => some .declassificationDenied
+  -- 14: retired (`retiredDiscriminants`), decodes to `none`.
   | 15 => some .alreadyWaiting
   | 16 => some .cyclicDependency
   | 17 => some .notImplemented
@@ -154,8 +154,8 @@ noncomputable def ofDiscriminant? : Nat → Option KernelError
   | 51 => some .partialResolution
   | 52 => some .missingSchedContext
   | 53 => some .threadOnDifferentCore
-  | 54 => some .auditLogCapacityExceeded
-  | 55 => some .auditFieldTooLarge
+  -- 54: retired (`retiredDiscriminants`), decodes to `none`.
+  -- 55: retired (`retiredDiscriminants`), decodes to `none`.
   -- 56: retired (`retiredDiscriminants`), decodes to `none`.
   -- 57: retired (`retiredDiscriminants`), decodes to `none`.
   | 58 => some .truncatedMessage
@@ -207,7 +207,9 @@ def kernelErrorEncodingBound : Nat := 63
 
 /-- **Retired discriminants**, reserved and never reassigned: `11`, the
 `mappingConflict` a map onto an entry already in use answered before it answered
-seL4's `seL4_DeleteFirst` (`targetSlotOccupied`), `24` and `25`, the
+seL4's `seL4_DeleteFirst` (`targetSlotOccupied`), `14`, `54` and `55`, the
+`declassificationDenied`, `auditLogCapacityExceeded` and `auditFieldTooLarge` of
+the declassify call and its log, which the kernel no longer has, `24` and `25`, the
 `childIdSelfOverwrite` and `childIdCollision` a carve answered for a child id
 that named its own untyped or a live object, before every carve's id was drawn
 fresh from its untyped's range (WS-SX SX53.1), and `35`, the
@@ -220,7 +222,7 @@ refused its onward hop, before the two-way notification gates and the boot's
 label check made that hop the identity flow, and `57`, the `ipcCancelled` a
 cancelled IPC answered before a cancelled IPC restarted its system call
 (WS-SX SX4).  No variant has one, and `ofDiscriminant?` decodes one to `none`. -/
-def retiredDiscriminants : List Nat := [11, 24, 25, 35, 37, 56, 57]
+def retiredDiscriminants : List Nat := [11, 14, 24, 25, 35, 37, 54, 55, 56, 57]
 
 /-- **One past the largest discriminant the ABI carries**: the codes below it
 are the ones a frame may encode and `rust/sele4n-types/src/error.rs` mirrors;

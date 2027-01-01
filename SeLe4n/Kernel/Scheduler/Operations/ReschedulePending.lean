@@ -637,30 +637,6 @@ theorem rescheduleSgisFromFlags_nil_of_eq (v : PerCoreFlags) :
   markKeyChangeFor_extract_frame (fun s => s.tlb) st tid k
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFor_declassificationAuditLog (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).declassificationAuditLog = st.declassificationAuditLog :=
-  markKeyChangeFor_extract_frame (fun s => s.declassificationAuditLog) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFor_declassificationAuditEpoch (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).declassificationAuditEpoch = st.declassificationAuditEpoch :=
-  markKeyChangeFor_extract_frame (fun s => s.declassificationAuditEpoch) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFor_declassificationRefusals (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).declassificationRefusals = st.declassificationRefusals :=
-  markKeyChangeFor_extract_frame (fun s => s.declassificationRefusals) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFor_declassificationTaint (st : SystemState) (tid : SeLe4n.ThreadId)
-    (k : SeLe4n.Priority × SeLe4n.DomainId) :
-    (markKeyChangeFor st tid k).declassificationTaint = st.declassificationTaint :=
-  markKeyChangeFor_extract_frame (fun s => s.declassificationTaint) st tid k
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFor_getTcb? (st : SystemState) (tid tid' : SeLe4n.ThreadId)
     (k : SeLe4n.Priority × SeLe4n.DomainId) :
     (markKeyChangeFor st tid k).getTcb? tid' = st.getTcb? tid' := by
@@ -836,26 +812,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
   markKeyChangeFrom_extract_frame (fun s => s.tlb) pre st tid
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
-@[simp] theorem markKeyChangeFrom_declassificationAuditLog (pre st : SystemState) (tid : SeLe4n.ThreadId) :
-    (markKeyChangeFrom pre st tid).declassificationAuditLog = st.declassificationAuditLog :=
-  markKeyChangeFrom_extract_frame (fun s => s.declassificationAuditLog) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFrom_declassificationAuditEpoch (pre st : SystemState) (tid : SeLe4n.ThreadId) :
-    (markKeyChangeFrom pre st tid).declassificationAuditEpoch = st.declassificationAuditEpoch :=
-  markKeyChangeFrom_extract_frame (fun s => s.declassificationAuditEpoch) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFrom_declassificationRefusals (pre st : SystemState) (tid : SeLe4n.ThreadId) :
-    (markKeyChangeFrom pre st tid).declassificationRefusals = st.declassificationRefusals :=
-  markKeyChangeFrom_extract_frame (fun s => s.declassificationRefusals) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markKeyChangeFrom_declassificationTaint (pre st : SystemState) (tid : SeLe4n.ThreadId) :
-    (markKeyChangeFrom pre st tid).declassificationTaint = st.declassificationTaint :=
-  markKeyChangeFrom_extract_frame (fun s => s.declassificationTaint) pre st tid
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
 @[simp] theorem markKeyChangeFrom_getTcb? (pre st : SystemState) (tid tid' : SeLe4n.ThreadId) :
     (markKeyChangeFrom pre st tid).getTcb? tid' = st.getTcb? tid' := by
   unfold SystemState.getTcb?; rw [markKeyChangeFrom_objects]
@@ -999,26 +955,6 @@ theorem markKeyChangeFor_reschedulePendingOnCore_mono (st : SystemState)
 @[simp] theorem markCandidacyGainFor_tlb (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
     (markCandidacyGainFor st tid b).tlb = st.tlb :=
   markCandidacyGainFor_extract_frame (fun s => s.tlb) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_declassificationAuditLog (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
-    (markCandidacyGainFor st tid b).declassificationAuditLog = st.declassificationAuditLog :=
-  markCandidacyGainFor_extract_frame (fun s => s.declassificationAuditLog) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_declassificationAuditEpoch (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
-    (markCandidacyGainFor st tid b).declassificationAuditEpoch = st.declassificationAuditEpoch :=
-  markCandidacyGainFor_extract_frame (fun s => s.declassificationAuditEpoch) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_declassificationRefusals (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
-    (markCandidacyGainFor st tid b).declassificationRefusals = st.declassificationRefusals :=
-  markCandidacyGainFor_extract_frame (fun s => s.declassificationRefusals) st tid b
-    (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
-
-@[simp] theorem markCandidacyGainFor_declassificationTaint (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool) :
-    (markCandidacyGainFor st tid b).declassificationTaint = st.declassificationTaint :=
-  markCandidacyGainFor_extract_frame (fun s => s.declassificationTaint) st tid b
     (fun _ _ => by first | rfl | simp [SystemState.markReschedulePendingOnCore])
 
 @[simp] theorem markCandidacyGainFor_getSchedContext? (st : SystemState) (tid : SeLe4n.ThreadId) (b : Bool)

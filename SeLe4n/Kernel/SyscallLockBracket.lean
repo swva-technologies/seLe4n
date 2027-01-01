@@ -153,10 +153,7 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                  tid ke with
              | some fault =>
                  if Platform.FFI.syscallDropsFault syscallNum fault then
-                   .ok (.resumes, Platform.FFI.recordDroppedFault ctx executingCore
-                     (Platform.FFI.seamOperationCode
-                       (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
-                     tid x0 fault
+                   .ok (.resumes,
                      (cancelReceiveBusyReply ctx executingCore
                        (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
                  else
@@ -173,21 +170,13 @@ theorem abiEntryPlan_dispatches (ctx : LabelingContext) (executingCore : CoreId)
                         (cancelReceiveBusyReply ctx executingCore
                           (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                         tid ke.abi)),
-                      Platform.FFI.recordSyscallRefusal ctx executingCore
-                        (Platform.FFI.seamOperationCode
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
-                        tid ke x0
-                        (Architecture.recordErrorOverflow
+                      (Architecture.recordErrorOverflow
                           (cancelReceiveBusyReply ctx executingCore
                             (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport
                           tid ke.abi))
                  else
                  .ok (Architecture.SyscallOutcome.ofRefusal ke .resumes,
-                      Platform.FFI.recordSyscallRefusal ctx executingCore
-                        (Platform.FFI.seamOperationCode
-                          (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6) tid)
-                        tid ke x0
-                        (cancelReceiveBusyReply ctx executingCore
+                      (cancelReceiveBusyReply ctx executingCore
                           (Platform.FFI.writeFfiRegistersToTcb st tid syscallNum x0 x1 x2 x3 x4 x5 x6)).popEntryReport)
          | .ok ((), st') =>
              .ok (Platform.FFI.syscallOkOutcome syscallNum
@@ -798,7 +787,6 @@ theorem abiEntryLockOperands_tcbSuspend_target_valid {ctx : LabelingContext} (de
       -- guard is `ThreadId.toValid?`, whose witness carries the refusal.
       cases hTgt : cap.target with
       | replyCap _ => rw [hTgt] at h; exact absurd h (by simp)
-      | auditTrail _ => rw [hTgt] at h; exact absurd h (by simp)
       | schedControl _ => rw [hTgt] at h; exact absurd h (by simp)
       | irqHandler _ => rw [hTgt] at h; exact absurd h (by simp)
       | irqControl _ => rw [hTgt] at h; exact absurd h (by simp)

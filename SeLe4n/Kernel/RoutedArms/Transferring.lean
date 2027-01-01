@@ -15,7 +15,7 @@ import SeLe4n.Kernel.RoutedArms.Report
 The routed entry's `.transferring` arm (`syscallEntryCheckedK`): a send or a
 call whose message carries capabilities, as its own function
 (`transferringRoutedArm`).  Within the inline words it is the operand
-dispatch over the transferring arm (`transferringOperandArmThenTaintR`);
+dispatch over the transferring arm (`transferringOperandArmR`);
 past them, slot 0 is read and the dispatch
 runs on the state it is handed, as the long send's.  The
 caller's TCB is read here, off the state the arm is handed.
@@ -39,19 +39,19 @@ filled first as the long send's. -/
   | some (.tcb tcb) =>
     if length ≤ 4 then
       dispatchOperandCheckedKW sid (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-        (transferringOperandArmThenTaintR ctx sid tcb.registerContext length tid executingCore
+        (transferringOperandArmR ctx sid tcb.registerContext length tid executingCore
           (operationRequiredRight sid))
         st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
         entryReportLookup entryReportLookupAtW
     else
       SeLe4n.Kernel.Architecture.IpcBufferRead.ipcBufferReadMrK st tid 0
         (fun _ => dispatchOperandCheckedKW sid (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-          (transferringOperandArmThenTaintR ctx sid tcb.registerContext 4 tid executingCore
+          (transferringOperandArmR ctx sid tcb.registerContext 4 tid executingCore
             (operationRequiredRight sid))
           st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
           entryReportLookup entryReportLookupAtW)
         (fun _ => dispatchOperandCheckedKW sid (SeLe4n.CPtr.ofWord capWord) tid executingCore xc
-                  (transferringOperandArmThenTaintR ctx sid tcb.registerContext length tid
+                  (transferringOperandArmR ctx sid tcb.registerContext length tid
                     executingCore (operationRequiredRight sid))
                   st entryReportGeneral (entryReportPushOk 1) (entryReportPushErrorW 1)
                   entryReportLookup entryReportLookupAtW)

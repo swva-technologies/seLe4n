@@ -2172,20 +2172,15 @@ def runWSJ1DecodeChecks : IO Unit := do
   -- J1-NEG-04: decodeOperationCode with value beyond modeled set → invalidSyscallNumber
   -- WS-RR RR8.16 (`v0.35.190`): OperationId now covers 0..35 (count=36,
   -- +cspaceRevoke — `seL4_CNode_Revoke`, the arm the revocation family had never
-  -- had — on top of PR #887's +tcbSetFaultHandler, WS-SM SM9.C.8's
-  -- +declassifySignal, SM9.A.6's +auditRead/+auditDrain, SM8.C.9's +declassify,
-  -- SM7.D's +vspaceUnifyInstruction and PR #822 Phase H's +mintReplyCap); value
+  -- had — on top of PR #887's +tcbSetFaultHandler, SM7.D's +vspaceUnifyInstruction and PR #822 Phase H's +mintReplyCap); value
   -- 36 is the first invalid number.  The six most recent additions are each
   -- checked as VALID, so the boundary is pinned from both sides and a future
   -- off-by-one in `ofNat?` cannot pass silently.
-  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (30 = declassify)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 30)
-  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (31 = auditRead)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 31)
-  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (32 = auditDrain)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 32)
-  let _ ← expectOkVal "J1 decodeOperationCode valid boundary (33 = declassifySignal)"
-    (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 33)
+  -- 30 to 33, the retired declassification and audit operations.
+  for code in [30, 31, 32, 33] do
+    expectErr s!"J1 decodeOperationCode retired ({code})"
+      (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode code)
+      .invalidSyscallNumber
   -- WS-SX SX6.5: 34, the retired tcbSetFaultHandler, names no syscall.
   expectErr "J1 decodeOperationCode retired (34)"
     (SeLe4n.Kernel.Architecture.RegisterDecode.decodeOperationCode 34)

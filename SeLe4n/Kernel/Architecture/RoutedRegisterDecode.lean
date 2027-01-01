@@ -438,45 +438,6 @@ theorem decodeSyscallArgsFromState_of_routedInvoke
         (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
   · cases h
 
-/-- WS-ZA ZA5.13: what a routed declassification or audit call pins about the
-decode: it succeeds, as `sid`, one of `routedAudited`, at `capAddr`, with no
-overflow words, its words the layout's message registers. -/
-theorem decodeSyscallArgsFromState_of_routedAudited
-    (st : SystemState) (tid : ThreadId)
-    (layout : SyscallRegisterLayout) (regs : RegisterFile) (regCount : Nat)
-    (sid : OperationId) (capAddr : CPtr)
-    (h : registerRoutedSyscall opCode layout regs regCount = .audited sid capAddr) :
-    ∃ decoded, decodeSyscallArgsFromState opCode st tid layout regs regCount = .ok decoded ∧
-      decoded.operation = sid ∧ routedAudited sid = true ∧ decoded.capAddr = capAddr ∧
-      decoded.overflowCount = 0 ∧
-      decoded.msgRegs = layout.msgRegs.map (readReg regs) ∧
-      decodeMsgInfo (readReg regs layout.msgInfoReg) = .ok decoded.msgInfo := by
-  unfold registerRoutedSyscall at h
-  split at h
-  · next hB =>
-    unfold registerRoutedSyscallOf at h
-    simp only [routedShortTail_eq, routedLongTail_eq, decodeMsgInfoWord_readReg] at h
-    have hC := decodeCapPtr_readReg regs layout.capPtrReg
-    rcases hM : decodeMsgInfo (readReg regs layout.msgInfoReg) with e | mi
-    · simp only [hM] at h; cases h
-    simp only [hM] at h
-    by_cases hLen : mi.length ≤ layout.msgRegs.size ∨
-        syscallNumberReadsOverflow opCode = false
-    · rw [ite_eq_left hLen] at h
-      have hD := fun sid hS =>
-        decodeSyscallArgsFromState_of_routed st tid layout regs regCount _ mi sid hB hC hM hLen hS
-      repeat' (first | (cases h; done) | split at h |
-        (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-      next sid' hSid =>
-        cases h
-        obtain ⟨hR, hN⟩ := routedAuditedSid?_some hSid
-        exact ⟨_, hD sid hN, rfl, hR, rfl, rfl, rfl, by first | exact hM | rfl⟩
-    · rw [ite_eq_right hLen] at h
-      replace hLen := (not_or.mp hLen).1
-      repeat' (first | (cases h; done) | split at h |
-        (rcases unroutedSyscall_eq h with h' | ⟨h', -⟩ <;> cases h'; done))
-  · cases h
-
 /-- WS-ZA ZA5.2, ZA5.5: what a routed one-overflow-word invocation pins about
 the decode: as `sid`, one of `routedOverflowOne`, at `capAddr`, with one
 overflow word, its words the layout's message registers and then overflow slot
@@ -1409,9 +1370,6 @@ theorem registerRoutedSyscall_of_decodeError (st : SystemState) (tid : ThreadId)
     exact absurd h (hOk d)
   | invoke sid c =>
     obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedInvoke (st := st) (tid := tid) (h := hR)
-    exact absurd h (hOk d)
-  | audited sid c =>
-    obtain ⟨d, h, -⟩ := decodeSyscallArgsFromState_of_routedAudited (st := st) (tid := tid) (h := hR)
     exact absurd h (hOk d)
   | overflowOne sid c =>
     obtain ⟨-, _, -, h⟩ :=

@@ -1375,114 +1375,6 @@ theorem dispatchWithCapChecked_preserves_ipcInvariantFull
                     exact stageDeliveredMessage_preserves_ipcInvariantFull stB tid _
                       hObjInvB hInvB
         all_goals cases hStep
-      case declassify =>
-        cases hTgt : cap.target <;> simp only [hTgt] at hStep
-        case auditTrail code =>
-          cases hR : resolveDeclassifyTarget tid decoded.msgInfo.extraCaps st with
-          | error e => simp only [hR] at hStep; cases hStep
-          | ok pr =>
-          obtain ⟨_, targetId⟩ := pr
-          simp only [hR] at hStep
-          obtain ⟨tidC, hCur, hEq⟩ := declassifyObjectFromCore_frame_of_ok
-            (liftLabelingContext ctx) ctx.declassificationPolicy
-            executingCore targetId st st' hStep
-          rw [hEq]
-          refine ipcInvariantFull_of_objects_eq ?_ hInv
-          · rfl
-        all_goals cases hStep
-      case declassifySignal =>
-        cases hTgt : cap.target <;> simp only [hTgt] at hStep
-        case auditTrail code =>
-          cases hR : resolveDeclassifySignalTarget tid decoded.msgInfo.extraCaps st with
-          | error e => simp only [hR] at hStep; cases hStep
-          | ok pr =>
-              obtain ⟨ntfnCap, notifId⟩ := pr
-              simp only [hR] at hStep
-              cases hDisp : notificationSignalDeclassifiedCrossCoreDispatch
-                  (liftLabelingContext ctx) ctx.declassificationPolicy notifId
-                  ntfnCap.signalBadge executingCore st with
-              | mk st1 res1 =>
-                  rw [hDisp] at hStep
-                  cases res1 with
-                  | error e => simp only at hStep; cases hStep
-                  | ok sgi1 =>
-                      simp only at hStep
-                      have hSigInv : ipcInvariantFull st1 :=
-                        notificationSignalDeclassifiedCrossCoreDispatch_preserves_ipcInvariantFull
-                          (liftLabelingContext ctx) ctx.declassificationPolicy notifId
-                          ntfnCap.signalBadge executingCore st st1 sgi1
-                          hInv hObjInv hQ.base.reachable.waitRingsConsistent
-
-                          (schedContextBindingBidirectional_of_consistent
-                            hPack.capOnly.schedContextLinks.binding hInv.donationOwnerValid) hDisp
-                      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-                      rw [← hStep]
-                      exact hSigInv
-        all_goals cases hStep
-      case auditRead =>
-        cases hAuth : extractAuditAuthority cap with
-        | error e => simp only [hAuth] at hStep; cases hStep
-        | ok u =>
-            simp only [hAuth] at hStep
-            split at hStep
-            case isTrue =>
-              cases hDecA : decodeAuditReadArgs decoded with
-              | error e => simp only [hDecA] at hStep; cases hStep
-              | ok args =>
-                  simp only [hDecA] at hStep
-                  cases hOp : decodeAuditReadOp args.opcode args.index args.chunk with
-                  | none => simp only [hOp] at hStep; cases hStep
-                  | some op =>
-                      simp only [hOp] at hStep
-                      cases hRead : auditReadFromCore (liftLabelingContext ctx)
-                          (validatedAuditMonitorClearance ctx)
-                          executingCore op st with
-                      | error e => rw [hRead] at hStep; cases hStep
-                      | ok pairR =>
-                          obtain ⟨w, st1⟩ := pairR
-                          rw [hRead] at hStep
-                          simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-                          have hFr := auditReadFromCore_frame (liftLabelingContext ctx)
-                            (validatedAuditMonitorClearance ctx)
-                            executingCore op st w st1 hRead
-                          rw [← hStep, hFr]
-                          exact Architecture.writeCallReturnWord_of_frame _ hInv
-                            (fun _ => writeReturnFrameToTcb_preserves_ipcInvariantFull st tid _
-                              hObjInv hInv)
-            case isFalse => cases hStep
-      case auditDrain =>
-        cases hAuth : extractAuditAuthority cap with
-        | error e => simp only [hAuth] at hStep; cases hStep
-        | ok u =>
-            simp only [hAuth] at hStep
-            split at hStep
-            case isTrue =>
-              cases hDecA : decodeAuditDrainArgs decoded with
-              | error e => simp only [hDecA] at hStep; cases hStep
-              | ok args =>
-                  simp only [hDecA] at hStep
-                  cases hDrain : auditDrainVisiblePrefix (liftLabelingContext ctx)
-                      (validatedAuditMonitorClearance ctx)
-                      executingCore args.count st with
-                  | error e => rw [hDrain] at hStep; cases hStep
-                  | ok pairD =>
-                      obtain ⟨n, st1⟩ := pairD
-                      rw [hDrain] at hStep
-                      simp only [Except.ok.injEq, Prod.mk.injEq, true_and] at hStep
-                      obtain ⟨hEq, -, -⟩ := auditDrain_frame (liftLabelingContext ctx)
-                        (validatedAuditMonitorClearance ctx)
-                        executingCore args.count st n st1 hDrain
-                      have hInv1 : ipcInvariantFull st1 := by
-                        rw [hEq]
-                        refine ipcInvariantFull_of_objects_eq ?_ hInv
-                        · rfl
-                      have hObjInv1 : st1.objects.invExt := by
-                        rw [hEq]; exact hObjInv
-                      rw [← hStep]
-                      exact Architecture.writeCallReturnWord_of_frame _ hInv1
-                        (fun _ => writeReturnFrameToTcb_preserves_ipcInvariantFull st1 tid _
-                          hObjInv1 hInv1)
-            case isFalse => cases hStep
       all_goals cases hStep
 
 /-- The checked top-level dispatcher preserves `ipcInvariantFull`.  The
@@ -1535,8 +1427,7 @@ theorem dispatchSyscallChecked_preserves_ipcInvariantFull
               have hInvPost := dispatchWithCapChecked_preserves_ipcInvariantFull
                 ctx decoded tid executingCore _ cap st stPost (hPack s _ cap hRz) hReady hInvk
               rw [← hStep]
-              exact ipcInvariantFull_readsOnly_offTaint
-                (checkedArmTaint_objectsAgreeOffTaint _) hInvPost
+              exact hInvPost
       | cnode _ | endpoint _ | notification _ | vspaceRoot _ | untyped _
       | schedContext _ | reply _ | frame _ | pageTable _ | asidPool _ => simp only [hT] at hStep; cases hStep
 
@@ -2441,16 +2332,6 @@ theorem syscallDispatchQuiescence_inhabited_mint :
     simp [witnessDecodedMint, receivesWithoutReply] at hSy
   · intro hSy
     simp [witnessDecodedMint] at hSy
-
-/-- A `.declassifySignal` decode: the checked tier's splice premise fires. -/
-private noncomputable def witnessDecodedDeclassifySignal : SyscallDecodeResult :=
-  { capAddr := SeLe4n.CPtr.ofNat 0, msgInfo := default,
-    operation := .declassifySignal }
-
-private def witnessGateDeclassifySignal : SyscallGate :=
-  { callerId := witnessTid, cspaceRootCap := none,
-    capAddr := SeLe4n.CPtr.ofNat 0,
-    requiredRight := operationRequiredRight .declassifySignal }
 
 /-- A fresh reply object at slot `⟨3⟩`: the reply arm's object-lookup premise
 fires against a real stored reply.  Its `caller` is `none` -- the retype

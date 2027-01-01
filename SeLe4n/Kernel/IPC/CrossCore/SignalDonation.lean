@@ -125,13 +125,4 @@ theorem sendSignalOnCore_fst_of_error {n : SeLe4n.ObjId} {badge : SeLe4n.Badge} 
     (sendSignalOnCore n badge c st).1 = (notificationSignalBoundOnCore n badge c st).1 := by
   rw [sendSignalOnCore_fst, h]
 
-/-- The donation after a signal keeps the declassification audit trail, as the
-donation does. -/
-theorem donateToSignalled_declassificationAuditLog_eq (st st' : SystemState) (n : SeLe4n.ObjId) :
-    (donateToSignalled st st' n).declassificationAuditLog = st'.declassificationAuditLog := by
-  unfold donateToSignalled
-  split
-  · exact maybeDonateSchedContext_declassificationAuditLog_eq _ _ _
-  · rfl
-
 end SeLe4n.Kernel

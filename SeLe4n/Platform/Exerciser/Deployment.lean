@@ -29,32 +29,11 @@ boot maps outside the kernel's extent (`extensions`).  So the HAL drives one
 layout on both boards, and a count that differs between them is a finding
 about the kernel, not about the deployment.
 
-The shipped deployments refuse four of the calls the exerciser measures — the
-declassification, the declassified signal, the audit read and the audit drain
-— before they do anything: their declassification policy denies every
-downgrade and they configure no audit monitor.  A refusal measures nothing, so
-this deployment differs from the shipped labeling in five ways, each the least
-its scenarios need, and in nothing else.
+The labeling (`deploymentLabeling`) is the shipped one: the shipped partition
+at the shipped boundary (`upperDomainBase`) with the shipped witnesses.
 
-* **The labeling** (`deploymentLabeling`): the shipped partition at the shipped
-  boundary (`upperDomainBase`) with the shipped witnesses, its lower half
-  labeled `kernelTrusted` rather than `lowTrusted`.  The audit monitor's
-  clearance must be a top of the lattice (`validatedAuditMonitorClearance`), and
-  a monitor must dominate it, so the boot domain's threads must be at the top;
-  the upper half stays `highUntrusted`, so the two halves still carry
-  different labels (the boot guard's `verifiesDeclaredSeparation`).
-  Information may now flow up into the boot domain, which the shipped
-  confinement forbids: this image is a test image, and the shipped images keep
-  the confinement.
-* **One downgrade** (`declassificationPolicy`): from the boot domain to the
-  upper one, the one pair the base lattice refuses that a boot thread can
-  reach.
-* **The audit monitor**: the clearance is the top, so the boot domain's
-  threads qualify, and the root task holds the boot audit capability in slot
-  10 (`auditSlot`, the exerciser's copy slot), which the exerciser deletes
-  before the invocation scenarios copy into it.
-* **Interrupt handlers at run time** (WS-ZA ZA6.32): the boot binds no line,
-  as seL4's does not.  The exerciser issues the handler capabilities of two
+**Interrupt handlers at run time** (WS-ZA ZA6.32): the boot binds no line, as
+seL4's does not.  The exerciser issues the handler capabilities of two
   shared peripheral interrupts its board wires to nothing (the HAL's
   `IRQ_BOUND_LINE` / `IRQ_UNBOUND_LINE`, per board) from the root task's
   IRQControl capability (`seL4_IRQControl_Get`) into slots 24 and 25, and binds
@@ -126,57 +105,10 @@ theorem lowerWitnessIndex_below_boundary :
     lowerWitnessIndex < SeLe4n.Kernel.separationBoundary upperDomainBase := by
   decide
 
-/-- The exerciser's one authorized downgrade: from the boot domain
-    (`kernelTrusted`, domain 3) to the upper one (`highUntrusted`, domain 2). -/
-def declassificationPolicy : SeLe4n.Kernel.DeclassificationPolicy :=
-  { canDeclassify := fun src dst =>
-      src.id == (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted).id &&
-        dst.id == (SeLe4n.Kernel.embedSecurityLabel .highUntrusted).id }
-
-/-- The exerciser's declassification policy as the boot-installed mask: one
-bit, `kernelTrusted` (domain 3) to `highUntrusted` (domain 2), at
-`3 * 4 + 2`. -/
-def declassificationMask : UInt64 := 0x4000
-
-/-- The exerciser's entity labels: the shipped partition, its lower half at the
-    top of the lattice. -/
-def entityLabel (index : Nat) : SeLe4n.Kernel.SecurityLabel :=
-  SeLe4n.Kernel.indexPartitionedLabel upperDomainBase .kernelTrusted .highUntrusted index
-
-/-- The exerciser's labeling: the shipped partition at the shipped boundary and
-    witnesses, its lower half at the top of the lattice, one downgrade and the
-    top as the audit monitor's clearance.  An endpoint's flow
-    label is its entity label, so the two agree everywhere. -/
+/-- The exerciser's labeling: the shipped boards' confined partition. -/
 def deploymentLabeling : SeLe4n.Kernel.DeploymentLabeling :=
-  { SeLe4n.Kernel.indexPartitionedDeploymentLabeling upperDomainBase
-      lowerWitnessIndex .kernelTrusted .highUntrusted (by decide)
-      lowerWitnessIndex_admissible lowerWitnessIndex_below_boundary with
-    entityLabelOf := entityLabel
-    endpointLabelOf := fun oid => entityLabel oid.toNat
-    hSeparated := by decide
-    hEndpointObjectCoherence := fun _ => SeLe4n.Kernel.securityFlowsTo_refl _
-    declassMask := declassificationMask
-    auditMonitorClearance := some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) }
-
-/-- The exerciser's policy authorizes exactly one pair: the boot domain to the
-    upper one. -/
-theorem declassificationPolicy_canDeclassify_iff (src dst : SeLe4n.Kernel.SecurityDomain) :
-    declassificationPolicy.canDeclassify src dst = true ↔
-      src = SeLe4n.Kernel.embedSecurityLabel .kernelTrusted ∧
-        dst = SeLe4n.Kernel.embedSecurityLabel .highUntrusted := by
-  obtain ⟨s⟩ := src
-  obtain ⟨d⟩ := dst
-  simp [declassificationPolicy, SeLe4n.Kernel.embedSecurityLabel,
-    SeLe4n.Kernel.SecurityLabel.kernelTrusted, SeLe4n.Kernel.SecurityLabel.highUntrusted,
-    SeLe4n.Kernel.SecurityDomain.id, ← UInt64.toNat_inj]
-
-/-- The exerciser's monitor clearance validates — it is the top — so its audit
-    calls are not refused for want of a monitor. -/
-theorem validatedAuditMonitorClearance_eq :
-    SeLe4n.Kernel.validatedAuditMonitorClearance
-        (SeLe4n.Kernel.deploymentLabelingContext deploymentLabeling) =
-      some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) := by
-  decide
+  SeLe4n.Kernel.confinedDeploymentLabeling upperDomainBase lowerWitnessIndex
+    lowerWitnessIndex_admissible lowerWitnessIndex_below_boundary
 
 -- ============================================================================
 -- Object ids and the root CNode's slots
@@ -322,11 +254,6 @@ def emptyAsidPoolSlot : Nat := 56
     `rust/sele4n-hal/src/smp_exercisers.rs` names it `ASID_CONTROL_SLOT`. -/
 def asidControlSlot : Nat := 57
 
-/-- The root CNode slot holding the boot audit capability: the exerciser's copy
-    slot, which no scenario fills before the audit scenarios end, and whose
-    next use is a copy rather than a carve. -/
-def auditSlot : SeLe4n.Slot := SeLe4n.Slot.ofNat 10
-
 /-- **WS-SX SX5.1**: the root CNode slot of the root task's IPC buffer frame's
     capability, which the boot installs mapped (seL4's
     `seL4_CapInitThreadIPCBuffer`), the three tables' in the slots after it:
@@ -375,8 +302,7 @@ def rootIpcBufferVAddr : Nat := 2 <<< 39
     context (slot 9 is left free for the reply capability the exerciser mints
     from slot 8, and slots 10 to 15 for what it copies and carves), the
     interrupt control, each
-    core's scheduling control, the audit trail's
-    capability with read and write (`Capability.auditTrailManage`), and one
+    core's scheduling control, and one
     per further extension's untyped (`extraUntypeds`, `count` of them), and
     (WS-SX SX53.1) the untrusted domain's untyped (`upperUntypedSlot`), and
     (WS-SX SX53.2 part 3) pool 0's capability (`asidPoolSlot`), and the
@@ -402,8 +328,7 @@ def rootTaskCNodeSlots (count : Nat) : List (SeLe4n.Slot × Capability) :=
   , (SeLe4n.Slot.ofNat upperUntypedSlot,
       rpi5InitialCap upperUntypedId [.read, .write, .retype])
   , (SeLe4n.Slot.ofNat deviceUntypedSlot,
-      rpi5InitialCap deviceUntypedId [.read, .write, .retype]),
-    (auditSlot, Capability.auditTrailManage) ] ++
+      rpi5InitialCap deviceUntypedId [.read, .write, .retype]) ] ++
   (List.range count).map fun i =>
     (SeLe4n.Slot.ofNat (extraUntypedSlotBase + i),
       rpi5InitialCap (.ofNat (extraUntypedIdBase + i)) [.read, .write, .retype])

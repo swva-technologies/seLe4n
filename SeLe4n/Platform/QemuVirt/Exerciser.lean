@@ -119,26 +119,6 @@ def exerciserKernelMain (dtb : ByteArray) (console : UInt8) : BaseIO Unit :=
 -- What differs, and what does not
 -- ============================================================================
 
-/-- **The shipped `virt` labeling refuses all four calls**: its declassification
-    policy denies every pair and it configures no audit monitor, so the shipped
-    image's `.declassify` and `.declassifySignal` are `.declassificationDenied`
-    and its `.auditRead` and `.auditDrain` `.illegalAuthority`
-    (`auditRead_unconfigured_denied`, `auditDrain_unconfigured_denied`). -/
-theorem qemuVirt_shippedLabeling_denies :
-    (∀ src dst, (PlatformBinding.labeling (platform := QemuVirtPlatform)).declassificationPolicy.canDeclassify
-        src dst = false) ∧
-    (PlatformBinding.labeling (platform := QemuVirtPlatform)).auditMonitorClearance = none ∧
-    SeLe4n.Kernel.validatedAuditMonitorClearance
-        (PlatformBinding.labeling (platform := QemuVirtPlatform)) = none :=
-  ⟨fun a b => SeLe4n.Kernel.securityLabelMaskAllows_zero a b, rfl, rfl⟩
-
-/-- The exerciser's monitor clearance validates on `virt`. -/
-theorem qemuVirtExerciser_validatedAuditMonitorClearance :
-    SeLe4n.Kernel.validatedAuditMonitorClearance
-        (PlatformBinding.labeling (platform := QemuVirtExerciserPlatform)) =
-      some (SeLe4n.Kernel.embedSecurityLabel .kernelTrusted) :=
-  Exerciser.validatedAuditMonitorClearance_eq
-
 /-- The exerciser's labeling declares the shipped witnesses, so its boot starts
     the shipped initial threads. -/
 theorem qemuVirtExerciser_initialThreads :

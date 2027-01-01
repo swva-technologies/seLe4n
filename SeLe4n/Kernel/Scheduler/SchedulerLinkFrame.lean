@@ -285,23 +285,6 @@ theorem getReply? (rid : SeLe4n.ReplyId) : st'.getReply? rid = st.getReply? rid 
   · rw [ht, ht']
   · rw [hs, hs']
 
-/-- No scheduler link is a taint word. -/
-theorem declassificationTaint : st'.declassificationTaint = st.declassificationTaint :=
-  funext fun x => by
-    have hx := h x
-    have key : ∀ o : KernelObject, o.withoutSchedulerLinks.taintWords = o.taintWords := by
-      intro o; cases o <;> rfl
-    show (st'.taintWordsAt x).decode = (st.taintWordsAt x).decode
-    rw [SystemState.taintWordsAt_eq, SystemState.taintWordsAt_eq]
-    revert hx
-    cases st'.objects[x]? <;> cases st.objects[x]? <;> intro hx
-    · rfl
-    · cases hx
-    · cases hx
-    · simp only [Option.map_some, Option.some.injEq] at hx
-      dsimp only
-      rw [← key, hx, key]
-
 omit h in
 /-- A reading of an object that a context's release fields do not reach reads
 two contexts agreeing off those fields alike. -/
@@ -324,12 +307,9 @@ theorem kindPreservingAt (oid : SeLe4n.ObjId) : SeLe4n.Model.kindPreservingWrite
           TCB.proj_eq_of_withoutRunLinks_eq (·.spaceCells) e,
           TCB.proj_eq_of_withoutRunLinks_eq (·.spaceLinks) e], rfl, by
         simp only [KernelObject.bindingCodes,
-          TCB.proj_eq_of_withoutRunLinks_eq (·.boundNotificationCode) e], by
-        simp only [KernelObject.tableBackLinks,
-          TCB.proj_eq_of_withoutRunLinks_eq (·.taintWords) e], rfl⟩
+          TCB.proj_eq_of_withoutRunLinks_eq (·.boundNotificationCode) e], rfl⟩
   · exact Or.inr ⟨_, _, hs, hs', rfl, by simp [KernelObject.objectType], rfl, rfl,
       sc_proj KernelObject.bindingCodes (fun o => by cases o <;> rfl) e,
-      sc_proj KernelObject.tableBackLinks (fun o => by cases o <;> rfl) e,
       sc_proj KernelObject.mappingView (fun o => by cases o <;> rfl) e⟩
 
 /-- A step that writes only scheduler links rewrites each object to one of its

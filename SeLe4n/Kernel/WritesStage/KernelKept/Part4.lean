@@ -87,28 +87,12 @@ theorem cspaceDeleteSlotCore_physicalWritesDrained {st st' : SystemState} {a0 r0
   unfold SeLe4n.Kernel.cspaceDeleteSlotCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (cspaceDeleteSlotCore_physicalWritesDrained (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem authorizeDeclassificationOnCore_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 a4 a5 a6 r0}
-    (h : SeLe4n.Kernel.authorizeDeclassificationOnCore a0 a1 a2 a3 a4 a5 a6 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.authorizeDeclassificationOnCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (authorizeDeclassificationOnCore_physicalWrites (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem authorizeDeclassificationOnCore_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 a4 a5 a6 r0}
-    (h : SeLe4n.Kernel.authorizeDeclassificationOnCore a0 a1 a2 a3 a4 a5 a6 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.authorizeDeclassificationOnCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (authorizeDeclassificationOnCore_physicalWritesDrained (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem declassifyObjectFromCore_physicalWrites {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.declassifyObjectFromCore a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWrites = st.physicalWrites := by
-  unfold SeLe4n.Kernel.declassifyObjectFromCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (declassifyObjectFromCore_physicalWrites (by assumption)) ?_)
 
-set_option maxHeartbeats 600000 in
-theorem declassifyObjectFromCore_physicalWritesDrained {st st' : SystemState} {a0 a1 a2 a3 r0}
-    (h : SeLe4n.Kernel.declassifyObjectFromCore a0 a1 a2 a3 st = .ok (r0, st')) : st'.physicalWritesDrained = st.physicalWritesDrained := by
-  unfold SeLe4n.Kernel.declassifyObjectFromCore at h; ledger_ok h
 macro_rules | `(tactic| ledger_step) => `(tactic| first | refine Eq.trans (declassifyObjectFromCore_physicalWritesDrained (by assumption)) ?_)
 
 -- SKIP SeLe4n.Kernel.dispatchCapabilityOnly ['decoded cap tid executingCore', '999', 'other:Option (SeLe4n.Model.Kernel Unit)']

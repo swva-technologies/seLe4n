@@ -331,8 +331,6 @@ def chainNeutralConstructors : List (Name × String) :=
       "seL4-MCS `maybeReturnSchedContext`'s writes on a running receiver: `{ sc with boundThreadCode := 0 }`, the TCB's binding codes and reschedule flags; `scReply` is untouched")
   , (`SeLe4n.Kernel.schedContextReturnLinksImpl,
       "the compiled form of the same return; same reason")
-  , (`SeLe4n.Kernel.declassifySignalBoundWrites,
-      "a declassified bound delivery: the endpoint removal, the bound thread's TCB, its wake and the audit records, then seL4's `sendSignal` donation (`maybeDonateSchedContextFast`, the bind's perform above); `scReply` is untouched")
   , (`SeLe4n.Kernel.SchedContextOps.schedContextUnbindPerform,
       "`{ sc with boundThreadCode := 0, isActive := false }` and the TCB's binding codes; `scReply` is untouched")
   , (`SeLe4n.Kernel.SchedContextOps.schedContextUnbindPerformImpl,

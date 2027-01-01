@@ -270,10 +270,10 @@ def operationReadsOverflow : OperationId → Bool
   -- (`Lifecycle.TcbRegisters.messageWordOf`), not through a decoded message,
   -- so it is routed as an invocation of its registers.
   | .tcbReadRegisters | .tcbWriteRegisters | .tcbCopyRegisters => false
-  | .notificationSignal | .declassifySignal | .receive | .notificationWait | .yield
+  | .notificationSignal | .receive | .notificationWait | .yield
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
-  | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction | .declassify
-  | .auditRead | .auditDrain | .schedContextBind
+  | .vspaceMap | .vspaceUnmap | .vspaceUnifyInstruction
+  | .schedContextBind
   | .schedContextUnbind | .schedContextUnbindObject | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
   | .tcbSetIPCBuffer | .tcbSetAffinity | .tcbSetSpace | .pageTableMap
   | .pageTableUnmap | .schedContextConsumed | .schedContextYieldTo | .irqHandlerAck
@@ -1100,10 +1100,6 @@ inductive RegisterRoutedSyscall where
       send's or the call's is; the capabilities are looked up at the
       rendezvous. -/
   | transferring (sid : OperationId) (capAddr : CPtr) (msgInfo : MessageInfo)
-  /-- WS-ZA ZA5.13: a declassification or an audit call (`routedAudited`) with
-      no overflow words: the syscall and its operand address; its arguments
-      are the layout's message registers. -/
-  | audited (sid : OperationId) (capAddr : CPtr)
   /-- A five-word invocation (`routedOverflowOne`) whose message runs past
       the layout's message registers and its first overflow word: the
       syscall, its operand address and its message length.  The decode reads
@@ -1122,13 +1118,10 @@ inductive RegisterRoutedSyscall where
   | viaDecode
 
 /-- WS-ZA ZA5.1: the capability invocations the register file routes as
-`invoke`: every invocation whose arguments fit the layout's message registers,
-whose taint step is the identity and whose rights are checked in the classic
-order.  The scheduling-context configure, the service register, the CNode copy
+`invoke`: every invocation whose arguments fit the layout's message registers
+and whose rights are checked in the classic order.  The scheduling-context configure, the service register, the CNode copy
 and mint and the untyped retype carry argument words past the registers and are
-routed as `overflowOne` or `overflowed` (`routedOverflowOne`); the
-declassification and audit calls, whose taint steps are not the identity or
-whose targets are checked first, are routed as `audited` (`routedAudited`). -/
+routed as `overflowOne` or `overflowed` (`routedOverflowOne`). -/
 def routedInvocation : OperationId → Bool
   | .cspaceMove | .cspaceDelete | .cspaceRevoke
   | .mintReplyCap
@@ -1193,32 +1186,6 @@ theorem routedOverflowOneSid?_some {n : Nat} {sid : OperationId}
     · cases h
   · cases h
 
-/-- WS-ZA ZA5.13: the calls the register file routes as `audited`: the two
-declassifications, which record into the audit trail and carry a taint step,
-and the audit read and drain, which check their target before their right. -/
-def routedAudited : OperationId → Bool
-  | .declassify | .declassifySignal | .auditRead | .auditDrain => true
-  | _ => false
-
-/-- The audited syscall number `n` names, if any. -/
-@[inline] def routedAuditedSid? (n : Nat) : Option OperationId :=
-  match OperationId.ofNat? n with
-  | some sid => if routedAudited sid then some sid else none
-  | none => none
-
-theorem routedAuditedSid?_some {n : Nat} {sid : OperationId}
-    (h : routedAuditedSid? n = some sid) :
-    routedAudited sid = true ∧ n = sid.toNat := by
-  unfold routedAuditedSid? at h
-  split at h
-  · next sid' hOf =>
-    split at h
-    · next hR =>
-      cases h
-      exact ⟨hR, (OperationId.toNat_ofNat hOf).symm⟩
-    · cases h
-  · cases h
-
 /-- The route of a call no other route names: a syscall number the decode
 refuses is refused as the decode refuses it, before anything else is read; any
 other takes the decode. -/
@@ -1242,7 +1209,6 @@ route (`routedShortTail_eq`). -/
   | some sid =>
     if routedInvocation sid then
       if len < truncationMinimum sid then .shortArgs sid capAddr else .invoke sid capAddr
-    else if routedAudited sid then .audited sid capAddr
     else if routedOverflowOne sid then
       if len < truncationMinimum sid then .shortArgs sid capAddr else .viaDecode
     else .viaDecode
@@ -1254,14 +1220,11 @@ theorem routedShortTail_eq (capAddr : CPtr) (len n : Nat) :
       | some sid =>
         if len < truncationMinimum sid then .shortArgs sid capAddr else .invoke sid capAddr
       | none =>
-        match routedAuditedSid? n with
-        | some sid => .audited sid capAddr
-        | none =>
-          match routedOverflowOneSid? n with
-          | some sid =>
-            if len < truncationMinimum sid then .shortArgs sid capAddr else .viaDecode
-          | none => unroutedSyscall n := by
-  unfold routedShortTail routedInvocationSid? routedAuditedSid? routedOverflowOneSid?
+        match routedOverflowOneSid? n with
+        | some sid =>
+          if len < truncationMinimum sid then .shortArgs sid capAddr else .viaDecode
+        | none => unroutedSyscall n := by
+  unfold routedShortTail routedInvocationSid? routedOverflowOneSid?
     unroutedSyscall
   cases OperationId.ofNat? n with
   | none => rfl

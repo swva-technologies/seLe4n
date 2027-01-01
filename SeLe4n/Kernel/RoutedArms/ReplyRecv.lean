@@ -32,8 +32,8 @@ open SeLe4n.Model
 
 set_option maxHeartbeats 400000 in
 /-- **The reply-receive arm**: `replyRecvOperandCheckedKW` on the operand and
-the reply-receive's arm and taint step in continuation form
-(`replyRecvRoutedArmK`, `replyRecvOperandArmThenTaintR`'s) over the caller's
+the reply-receive's arm in continuation form
+(`replyRecvRoutedArmK`, `replyRecvOperandArmR`'s) over the caller's
 message registers, its results reported, every refusal of the arm handed on as
 its words to the one decoder (`noCapRefusalWords`); a refusal of the receive
 capability that writes nothing runs the after-reply route where the reply
@@ -62,13 +62,12 @@ heartbeats. -/
         (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
         (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
         false length extraCaps label)
-      (fun source s => replyRecvRoutedRefusalFlow ctx executingCore tid capWord
+      (replyRecvRoutedRefusalFlow ctx executingCore tid capWord
         tcb.registerContext
         (rootHeldOf tcb.cspaceRootCap) (rootNodeOf tcb.cspaceRootCap)
         (rootGuardOf tcb.cspaceRootCap) (rootGuardSizeOf tcb.cspaceRootCap)
         false length
-            extraCaps label
-        source s)
+            extraCaps label)
   | _ => entryReportGeneral (.error (.illegalState, st))
 
 /-- **The reply-receive arm is the specification's routed reply-receive**
@@ -89,7 +88,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
             length extraCaps label)
           tid executingCore st entryReportResolved entryReportLookupFor
           (dispatchOperandCheckedK .replyRecv (SeLe4n.CPtr.ofWord capWord) tid executingCore 0
-            (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
+            (replyRecvOperandArmR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
               length extraCaps label tid executingCore (operationRequiredRight .replyRecv))
             st entryReportGeneral
             (replyLookupRefusal true tid (replyRecvReplyAddr tcb.registerContext)
@@ -110,7 +109,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
           (SeLe4n.CPtr.ofWord
             (SeLe4n.readRegWord tcb.registerContext SeLe4n.arm64DefaultLayout.replyReg))
           length extraCaps label) tid executingCore 0
-        (replyRecvOperandArmThenTaintR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
+        (replyRecvOperandArmR ctx SeLe4n.arm64DefaultLayout tcb.registerContext
           length extraCaps label tid executingCore (operationRequiredRight .replyRecv))
         _ st _ (entryReportPushOk 1)
         (replyLookupRefusalW true tid (replyRecvReplyAddr tcb.registerContext)
@@ -129,7 +128,7 @@ theorem replyRecvRoutedArm_eq (ctx : LabelingContext) (executingCore : Concurren
           false
               length label rid c g st)
         tcb ?hK rfl hT rfl
-        (fun cap hRes hG => replyRecvOperandArmThenTaintR_gateRefused ctx _ _ _ _ _ _ _ cap st
+        (fun cap hRes hG => replyRecvOperandArmR_gateRefused ctx _ _ _ _ _ _ _ cap st
           hRes hG)
         (fun fb => replyRecvAfterReplyOr_eq ctx
           (replyRecvRoutedDecode (SeLe4n.CPtr.ofWord capWord)

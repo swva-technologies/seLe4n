@@ -177,25 +177,6 @@ structure OffSchedulerAgrees (s1 s2 : SystemState) : Prop where
   /-- WS-BP BP7.2: the physical-write ledger agrees. -/
   pendingPhysicalWrites :
     s2.pendingPhysicalWrites = s1.pendingPhysicalWrites
-  /-- WS-SM SM8.C.8: the declassification audit trail agrees.  A scheduler-only
-      substitution must not silently forge or drop a recorded downgrade. -/
-  declassificationAuditLog :
-    s2.declassificationAuditLog = s1.declassificationAuditLog
-  /-- WS-SM SM9.A.1a: the declassification audit epoch agrees.  The trail's own
-      clause says a scheduler-only substitution forges no downgrade; this one
-      says it does not silently *renumber* the downgrades that are there —
-      which, once drain exists, is a distinct way to falsify
-      `declassificationAuditLog_timestamp_identifies_event`. -/
-  declassificationAuditEpoch :
-    s2.declassificationAuditEpoch = s1.declassificationAuditEpoch
-  /-- WS-SM SM9.B.6: the declassification **refusal** ledger agrees.  The
-      trail's clauses say a scheduler-only substitution neither forges nor
-      renumbers an authorized downgrade; this one says it cannot forge, drop or
-      re-order a recorded *attempt* — which, since the ledger's `version` is
-      the token a monitor brackets its reads with, would also let a
-      substitution hide an overwrite. -/
-  declassificationRefusals :
-    s2.declassificationRefusals = s1.declassificationRefusals
   /-- WS-SX SX53.1 (D87): the id pools agree. -/
   idPools : s2.idPools = s1.idPools := by first | rfl | assumption
 
@@ -203,7 +184,7 @@ namespace OffSchedulerAgrees
 
 /-- Reflexivity. -/
 theorem refl (st : SystemState) : OffSchedulerAgrees st st :=
-  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  ⟨.refl _, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 /-- Symmetry. -/
 theorem symm {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2) :
@@ -212,8 +193,7 @@ theorem symm {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2) :
    h.objectIndexSet.symm, h.irqSignalLines.symm, h.lifecycle.symm,
    h.asidPools.symm, h.cdt.symm,
    h.tlb.symm, h.perCoreTlb.symm, h.perCoreICache.symm,
-   h.pendingIcacheMaintenance.symm, h.pendingPhysicalWrites.symm, h.declassificationAuditLog.symm,
-   h.declassificationAuditEpoch.symm, h.declassificationRefusals.symm, h.idPools.symm⟩
+   h.pendingIcacheMaintenance.symm, h.pendingPhysicalWrites.symm, h.idPools.symm⟩
 
 /-- Transitivity. -/
 theorem trans {s1 s2 s3 : SystemState}
@@ -228,9 +208,6 @@ theorem trans {s1 s2 s3 : SystemState}
    hSecond.perCoreTlb.trans hFirst.perCoreTlb, hSecond.perCoreICache.trans hFirst.perCoreICache,
    hSecond.pendingIcacheMaintenance.trans hFirst.pendingIcacheMaintenance,
    hSecond.pendingPhysicalWrites.trans hFirst.pendingPhysicalWrites,
-   hSecond.declassificationAuditLog.trans hFirst.declassificationAuditLog,
-   hSecond.declassificationAuditEpoch.trans hFirst.declassificationAuditEpoch,
-   hSecond.declassificationRefusals.trans hFirst.declassificationRefusals,
    hSecond.idPools.trans hFirst.idPools⟩
 
 /-- WS-SX SX53.2 part 8: **the two states hold the same ASID pool objects**: a
@@ -266,16 +243,6 @@ theorem ghostsKept {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2)
   ⟨h.objectIndex, h.objectIndexSet, by rw [h.lifecycle], hC, ⟨h.idPools, by rw [h.cdt]⟩, h.asidPools,
     fun h1 => ⟨hI h1, h.asidPoolAt?⟩⟩
 
-/-- WS-SM SM9.D.5: **the declassification taint agrees** — the provenance
-analogue of the trail and ledger clauses, and load-bearing for the same reason:
-a scheduler substitution that silently re-keyed an object's taint would move a
-recorded downgrade's causal ancestry.  Since WS-ZA ZA5.12 the taint is read off
-the objects' words, which the run-queue fields do not hold, so the objects
-clause carries it. -/
-theorem declassificationTaint {s1 s2 : SystemState} (h : OffSchedulerAgrees s1 s2) :
-    s2.declassificationTaint = s1.declassificationTaint :=
-  h.objects.declassificationTaint
-
 end OffSchedulerAgrees
 
 -- ============================================================================
@@ -290,7 +257,7 @@ theorem OffSchedulerAgrees.of_runLinkStep {st st' : SystemState}
     OffSchedulerAgrees st st' := by
   have hD' := hD
   replace hD' := hD'.eq
-  refine ⟨.of_runLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨.of_runLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (rw [hD']; try rfl)
 
 /-- WS-ZA ZA6.3: a step that writes only the release queues — the object store
@@ -300,7 +267,7 @@ theorem OffSchedulerAgrees.of_releaseStep {st st' : SystemState}
     (hW : st'.releaseOnlyWrite st) (hA : st'.objectsAgreeOffReleaseLinks st) :
     OffSchedulerAgrees st st' := by
   have hD' := hW.1
-  refine ⟨.of_releaseLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
+  refine ⟨.of_releaseLinks hA, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩ <;>
     (rw [hD']; try rfl)
 
 /-- SM6.D: `ensureRunnable` (the single-core boot enqueue) agrees with its
@@ -401,8 +368,7 @@ theorem storeObject_offSchedulerAgrees_of_agree {s1 s2 r1 r2 : SystemState}
     refine ⟨hObjEq, hRel.machine, ?_, ?_, hRel.irqSignalLines, ?_, ?_,
       hRel.cdt, hRel.tlb,
       hRel.perCoreTlb, hRel.perCoreICache, hRel.pendingIcacheMaintenance, hRel.pendingPhysicalWrites,
-      hRel.declassificationAuditLog, hRel.declassificationAuditEpoch,
-      hRel.declassificationRefusals, hRel.idPools⟩
+      hRel.idPools⟩
     · have hS := objects_isSome_of_getObjectType? (hRel.objects.getObjectType? id)
       simp only [SystemState.objectIndex, hS]
       split
@@ -861,26 +827,6 @@ theorem badgeWellFormed_of_objectsAgreeOffSchedulerLinks {s1 s2 : SystemState}
     (hA : s2.objectsAgreeOffSchedulerLinks s1) (h : badgeWellFormed s1) : badgeWellFormed s2 :=
   ⟨fun oid n b hO hb => h.1 oid n b (hA.get_notification_iff.mp hO) hb,
    capabilityBadgesWellFormed_of_objectsAgreeOffSchedulerLinks hA h.2⟩
-
-/-- WS-ZA ZA5.11: the capability half of `badgeWellFormed` carries across a
-word write: no word is a capability slot. -/
-theorem capabilityBadgesWellFormed_readsOnly_offTaint :
-    ReadsOnly SystemState.objectsAgreeOffTaint capabilityBadgesWellFormed :=
-  fun _ _ hA h =>
-  capabilityBadgesWellFormed_of_slotCap_back h fun oid o' hO =>
-    (hA.some_iff oid o' hO).elim fun o ⟨ho, e⟩ => ⟨o, ho, by
-      have e' := congrArg KernelObject.slotCap e
-      simpa only [KernelObject.eraseTaint, KernelObject.slotCap_withTaintWords] using e'⟩
-
-/-- WS-ZA ZA5.11: **the whole bundle carries across the taint step** — two
-states whose stores agree off the taint words satisfy `ipcInvariantFull`
-interchangeably (`ipcReadViewAgreement.of_objectsAgreeOffTaint`). -/
-theorem ipcInvariantFull_readsOnly_offTaint :
-    ReadsOnly SystemState.objectsAgreeOffTaint ipcInvariantFull :=
-  fun _ _ hA h =>
-  ipcInvariantFull_of_readViewAgreement (.of_objectsAgreeOffTaint hA)
-    (.of_objectsAgreeOffTaint hA)
-    (capabilityBadgesWellFormed_readsOnly_offTaint hA h.badgeWellFormed.2) h
 
 /-- WS-ZA ZA6.3: `ipcInvariant` reads the notifications alone, which hold no
 scheduler link. -/

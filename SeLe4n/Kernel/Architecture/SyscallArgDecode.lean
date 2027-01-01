@@ -147,7 +147,7 @@ Every other syscall reads no argument word, or is an IPC or a signal, for
 which seL4 checks no length (`notificationSignal` included). -/
 def truncationMinimum : OperationId → Nat
   | .cspaceMove => 4
-  | .vspaceMap | .irqControlGet | .auditRead => 3
+  | .vspaceMap | .irqControlGet => 3
   | .mintReplyCap | .vspaceUnifyInstruction
   | .pageTableMap | .tcbSetSpace | .asidControlMakePool => 2
   | .vspaceCleanData | .vspaceInvalidateData | .vspaceCleanInvalidateData
@@ -156,7 +156,7 @@ def truncationMinimum : OperationId → Nat
   | .tcbReadRegisters | .tcbWriteRegisters => 2
   | .cspaceDelete | .cspaceRevoke | .tcbCopyRegisters
   | .tcbSetPriority | .tcbSetMCPriority | .tcbSetIPCBuffer | .tcbSetAffinity
-  | .auditDrain | .cnodeSlotOccupied => 1
+  | .cnodeSlotOccupied => 1
   | .schedContextConfigure | .cspaceCopy => 5
   | .cspaceMint | .untypedRetype => 6
   | _ => 0
@@ -1636,69 +1636,6 @@ theorem decodeSetAffinityArgs_roundtrip (args : SetAffinityArgs) :
 -- ============================================================================
 -- WS-SM SM9.A.10: audit-trail read and drain arguments
 -- ============================================================================
-
-/-- WS-SM SM9.A.10: `auditRead` arguments.
-    Register mapping: x2=opcode, x3=index, x4=chunk.
-
-    The sub-operation and the field it selects share the **opcode** rather than
-    taking a register each: `AuditReadOp.field` needs three coordinates (index,
-    field, chunk) and a fourth operand register would buy nothing, since the
-    field space is four values and the opcode space is free.  The semantic range
-    check is `decodeAuditReadOp`'s responsibility (fail-closed on an unknown
-    opcode), so the decode itself only extracts the three raw words. -/
-structure AuditReadArgs where
-  opcode : Nat
-  index : Nat
-  chunk : Nat
-
-/-- WS-SM SM9.A.10: decode `auditRead` arguments from message registers.
-    Requires 3 message registers. -/
-@[inline] def decodeAuditReadArgs (decoded : SyscallDecodeResult)
-    : Except KernelError AuditReadArgs := do
-  requireMessageLength decoded (truncationMinimum .auditRead)
-  let r0 ← requireMsgReg decoded.msgRegs 0
-  let r1 ← requireMsgReg decoded.msgRegs 1
-  let r2 ← requireMsgReg decoded.msgRegs 2
-  pure { opcode := r0.val, index := r1.val, chunk := r2.val }
-
-/-- WS-SM SM9.A.10: encode `auditRead` arguments into message registers. -/
-@[inline] def encodeAuditReadArgs (args : AuditReadArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.opcode), RegValue.ofNat (args.index), RegValue.ofNat (args.chunk)]
-
-/-- WS-SM SM9.A.10: AuditReadArgs decode round-trip. -/
-theorem decodeAuditReadArgs_roundtrip (args : AuditReadArgs)
-    (hOp : args.opcode < 2 ^ 64) (hIdx : args.index < 2 ^ 64) (hChunk : args.chunk < 2 ^ 64) :
-    decodeAuditReadArgs (stubDecoded (encodeAuditReadArgs args)) = .ok args := by
-  simp [RegValue.val_ofNat_of_lt hOp, RegValue.val_ofNat_of_lt hIdx,
-        RegValue.val_ofNat_of_lt hChunk, decodeAuditReadArgs, encodeAuditReadArgs, stubDecoded, requireMsgReg, requireMessageLength,
-        truncationMinimum, Bind.bind, Except.bind, Pure.pure, Except.pure]
-
-/-- WS-SM SM9.A.10: `auditDrain` arguments.
-    Register mapping: x2=count (entries to remove).
-
-    A `count` at or above the trail's length clears it, which is the call a
-    monitor recovering from the capacity cliff makes. -/
-structure AuditDrainArgs where
-  count : Nat
-
-/-- WS-SM SM9.A.10: decode `auditDrain` arguments from message registers.
-    Requires 1 message register. -/
-@[inline] def decodeAuditDrainArgs (decoded : SyscallDecodeResult)
-    : Except KernelError AuditDrainArgs := do
-  requireMessageLength decoded (truncationMinimum .auditDrain)
-  let r0 ← requireMsgReg decoded.msgRegs 0
-  pure { count := r0.val }
-
-/-- WS-SM SM9.A.10: encode `auditDrain` arguments into message registers. -/
-@[inline] def encodeAuditDrainArgs (args : AuditDrainArgs) : Array RegValue :=
-  #[RegValue.ofNat (args.count)]
-
-/-- WS-SM SM9.A.10: AuditDrainArgs decode round-trip. -/
-theorem decodeAuditDrainArgs_roundtrip (args : AuditDrainArgs)
-    (hCount : args.count < 2 ^ 64) :
-    decodeAuditDrainArgs (stubDecoded (encodeAuditDrainArgs args)) = .ok args := by
-  simp [RegValue.val_ofNat_of_lt hCount, decodeAuditDrainArgs, encodeAuditDrainArgs, stubDecoded, requireMsgReg, requireMessageLength,
-        truncationMinimum, Bind.bind, Except.bind, Pure.pure, Except.pure]
 
 
 -- ============================================================================

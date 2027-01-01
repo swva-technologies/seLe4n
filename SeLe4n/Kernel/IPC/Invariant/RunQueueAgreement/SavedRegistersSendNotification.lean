@@ -428,38 +428,6 @@ theorem notificationSignalBoundCrossCoreDispatchChecked_savedRegsKept
     ctx notificationId signaler badge c st ⟨.refl _, hInv⟩
     (sendSignalOnCore_savedRegsKept notificationId badge c hInv)
 
-/-- The declassifying signal writes the saved registers of the thread it wakes
-alone: the bound signal, then the audit trail. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch_savedRegsKept
-    {ctx : GenericLabelingContext} {declPolicy : DeclassificationPolicy}
-    {notificationId : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st st' : SystemState} {sgi : Option (CoreId × Concurrency.SgiKind)} (hInv : st.objects.invExt)
-    (h : notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge c st
-      = (st', .ok sgi)) :
-    savedRegsKeptExcept (signalWritten st notificationId) st st' ∧ st'.objects.invExt := by
-  unfold notificationSignalDeclassifiedCrossCoreDispatch at h
-  cases hOn : notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge c st with
-  | mk s0 r =>
-    rw [hOn] at h
-    cases r with
-    | error e => cases h
-    | ok sgi0 =>
-      simp only [Prod.mk.injEq, Except.ok.injEq] at h
-      obtain ⟨rfl, -⟩ := h
-      have hF := notificationSignalDeclassifiedOnCore_frame ctx declPolicy notificationId badge c
-        st s0 sgi0 hOn
-      obtain ⟨k, i⟩ := notificationSignalBoundOnCore_savedRegsKept notificationId badge c hInv
-      have hO : s0.objects = (notificationSignalBoundOnCore notificationId badge c st).1.objects := by
-        rw [hF]
-      have hI0 : s0.objects.invExt := by rw [hO]; exact i
-      -- seL4's `sendSignal` donation writes no saved register.
-      unfold donateToSignalled
-      split
-      · exact ⟨(k.trans (.of_objects_eq hO)).trans
-            (maybeDonateSchedContext_savedRegsKeptExcept notificationId _ hI0),
-            maybeDonateSchedContext_preserves_objects_invExt _ notificationId _ hI0⟩
-      · exact ⟨k.trans (.of_objects_eq hO), hI0⟩
-
 /-- The per-core wait writes no saved register: the badge's consumption clears
 the notification and readies the caller; the block appends the caller, stores
 its state, links it and deschedules it. -/
@@ -561,12 +529,6 @@ theorem stageDeliveredMessage_savedRegsKeptExcept (st : SystemState) (tid : SeLe
 theorem writeReturnFrameToTcb_savedRegsKeptExcept (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : Architecture.SyscallReturnFrame) (hInv : st.objects.invExt) :
     savedRegsKeptExcept (· = tid) st (Architecture.writeReturnFrameToTcb st tid f) :=
-  savedRegsKeptExcept.updateTcb_written (W := (· = tid)) _ tid _ hInv rfl
-
-/-- The `Call`-gated reply write writes the caller alone. -/
-theorem writeCallReturnWord_savedRegsKeptExcept (st : SystemState) (tid : SeLe4n.ThreadId)
-    (w : UInt64) (hInv : st.objects.invExt) :
-    savedRegsKeptExcept (· = tid) st (Architecture.writeCallReturnWord st tid w) :=
   savedRegsKeptExcept.updateTcb_written (W := (· = tid)) _ tid _ hInv rfl
 
 /-- **A woken thread's delivery writes that thread alone**, so it writes only
@@ -696,18 +658,6 @@ theorem notificationSignalArm_savedRegsWrittenFree {ctx : LabelingContext} {nid 
     ec P.objInv
   rw [hSig] at h1
   exact signalArm_savedRegsWrittenFree P.toEntryPremises hRT hBNR h1
-
-/-- The declassifying signal arm. -/
-theorem declassifySignalArm_savedRegsWrittenFree {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {tid : SeLe4n.ThreadId}
-    {badge : SeLe4n.Badge} {ec e : CoreId} {st s1 : SystemState}
-    {r : Option (CoreId × Concurrency.SgiKind)} (P : SyscallArmPremises st ec tid)
-    (hRT : st.residentsHaveTcbs) (hBNR : st.blockedNotResident)
-    (hSig : notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy nid badge ec st
-      = (s1, .ok r)) :
-    savedRegsWrittenFree e st st s1 :=
-  signalArm_savedRegsWrittenFree P.toEntryPremises hRT hBNR
-    (notificationSignalDeclassifiedCrossCoreDispatch_savedRegsKept P.objInv hSig)
 
 /-- WS-ZA ZA6.32: **the interrupt step writes only the thread its signal
 wakes**: seL4's `handleInterrupt` signals the bound notification

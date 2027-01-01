@@ -22,7 +22,7 @@ import SeLe4n.Kernel.RoutedArms.CallLong
 import SeLe4n.Kernel.RoutedArms.ReplyLong
 import SeLe4n.Kernel.RoutedArms.ReplyRecvLong
 import SeLe4n.Kernel.RoutedArms.Transferring
-import SeLe4n.Kernel.RoutedArms.Audited
+import SeLe4n.Kernel.RoutedArms.Report
 import SeLe4n.Kernel.RoutedArms.Overflowed
 
 /-!
@@ -110,8 +110,6 @@ continuations are compiled once. -/
       | .transferring sid capAddr msgInfo =>
         finish sid capAddr.word
           (transferringRoutedArm ctx executingCore tid sid capAddr.word (operationExtraCapCount sid msgInfo.extraCaps) msgInfo.length st)
-      | .audited sid capAddr =>
-        finish sid capAddr.word (auditedRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) st)
       | .overflowed sid capAddr len =>
         finish sid capAddr.word
           (overflowedRoutedArm ctx executingCore tid sid capAddr.word (routedExtraCapCount sid tcb.registerContext) len st)
@@ -436,10 +434,6 @@ theorem syscallEntryRoutedWith_eq {β : Type} (ctx : LabelingContext)
         hO, hS, ↓reduceIte,
           ipcBufferReadMrK_comp (finish _ _), finish_operand finish kGen kRes kLook hG hR hL hRL]
         rfl
-    next sid capAddr hRt =>
-      rw [hRt]; symm
-      simp only [auditedRoutedArm, dispatchOperandCheckedKW_report,
-        hO, finish_operand finish kGen kRes kLook hG hR hL hRL]; rfl
     next sid capAddr len hRt =>
       rw [hRt]; symm
       obtain ⟨-, -, -, -, -, hOv, -⟩ :=

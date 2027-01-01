@@ -104,7 +104,6 @@ EXPECTED_PHASE_CODES = {
     "crossCoreIpc": "SM6",
     "tlbShootdown": "SM7",
     "informationFlow": "SM8",
-    "declassification": "SM9",
     "releaseClosure": "SM10",
 }
 PHASE_CODES = list(EXPECTED_PHASE_CODES.values())

@@ -10,7 +10,7 @@
 import SeLe4n.Kernel.MappingRecordStage.Capability
 import SeLe4n.Kernel.MappingRecordStage.Scheduling
 import SeLe4n.Kernel.MappingRecordStage.Retype
-import SeLe4n.Kernel.MappingRecordStage.Audit
+import SeLe4n.Kernel.MappingRecordStage.Ipc
 import SeLe4n.Kernel.MappingRecordStage.Fault
 import SeLe4n.Kernel.Lifecycle.TcbRegisters.Theorems
 
@@ -967,6 +967,22 @@ theorem dispatchCapabilityOnly_mappingStage
 
 /-! ### The wrapping steps of the capability dispatch -/
 
+/-- **Clearing a woken receiver's stash keeps the mappings recorded**: it
+rewrites one thread's stash code. -/
+theorem clearWokenReceiverStash_mappingStage (receiver? : Option SeLe4n.ThreadId)
+    {st st' : SystemState} (h : clearWokenReceiverStash receiver? st = .ok ((), st')) :
+    MappingStage H st st' := by
+  unfold clearWokenReceiverStash at h
+  split at h
+  · cases h; exact MappingStage.refl _
+  · split at h
+    · rename_i rTcb hT
+      split at h
+      · exact MappingStage.storeObject h ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) rfl
+          (by simp [KernelObject.objectType])
+      · cases h; exact MappingStage.refl _
+    · cases h; exact MappingStage.refl _
+
 /-- The tail every waking arm ends with: clear the woken receiver's stash, then
 stage the delivered frames. -/
 theorem clearStashStage_mappingStage {st s st' : SystemState}
@@ -1117,18 +1133,6 @@ theorem sendSignalOnCore_mappingStage {n : SeLe4n.ObjId}
     (fun t _ _ _ => notificationSignalBoundOnCore_mappingStage.trans
       (maybeDonateSchedContext_mappingStage _ n t))
 
-/-- **The declassifying signal's dispatch keeps the mapping records**: the
-declassifying signal, then seL4's `sendSignal` donation. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch_mappingStage (ctx : GenericLabelingContext)
-    (declPolicy : DeclassificationPolicy) (notificationId : SeLe4n.ObjId)
-    (badge : SeLe4n.Badge) (c : Concurrency.CoreId) (st : SystemState) :
-    MappingStage H st
-      (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge c st).1 :=
-  have hS : MappingStage H _ _ := notificationSignalDeclassifiedOnCore_mappingStage ctx declPolicy notificationId badge c st
-  notificationSignalDeclassifiedCrossCoreDispatch_induct (MappingStage H st) ctx declPolicy
-    notificationId badge c st hS
-    (fun t _ _ _ => hS.trans (maybeDonateSchedContext_mappingStage _ notificationId t))
-
 theorem notificationSignalBoundCrossCoreDispatchChecked_mappingStage {ctx : LabelingContext}
     {notificationId : SeLe4n.ObjId} {signaler : SeLe4n.ThreadId} {badge : SeLe4n.Badge}
     {executingCore : Concurrency.CoreId} {st : SystemState} :
@@ -1210,22 +1214,6 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact (auditReadFromCore_mappingStage hA).trans
-      (Architecture.writeCallReturnWord_of_frame (MappingStage H _) (MappingStage.refl _)
-        (fun _ => writeReturnFrameToTcb_mappingStage _ _ _))
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    exact (auditDrainVisiblePrefix_mappingStage hA).trans
-      (Architecture.writeCallReturnWord_of_frame (MappingStage H _) (MappingStage.refl _)
-        (fun _ => writeReturnFrameToTcb_mappingStage _ _ _))
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -1314,19 +1302,6 @@ theorem dispatchWithCapChecked_mappingStage (ctx : LabelingContext)
     cases h
     exact (endpointReplyRecvOnCore_mappingStage (replyRecvTransferOnCore_ok hRR).2).trans
       (stageDeliveredMessage_mappingStage _ _ _)
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    · exact declassifyObjectFromCore_mappingStage h
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact (MappingStage.of_fst_eq (notificationSignalDeclassifiedCrossCoreDispatch_mappingStage _ _ _ _ _ _) hSig)
-    · cases h
 
 /-- **The checked syscall dispatch keeps the mappings recorded**: the yield, the
 capability resolution (a read, so the arm runs on the dispatcher's state and
@@ -1350,16 +1325,7 @@ theorem dispatchSyscallChecked_mappingStage (ctx : LabelingContext)
       exact yieldOnCore_mappingStage hYieldOk
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  refine MappingStage.trans (st' := stPost) ?_
-    (MappingStage.of_objectsAgreeOffTaint checkedArmTaint_invExt
-      (checkedArmTaint_objectsAgreeOffTaint _)
-      (checkedArmTaint_ghostsKept _)
-      ((congrArg SystemState.pendingPhysicalWrites (checkedArmTaint_frame _)).trans rfl))
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact dispatchWithCapChecked_mappingStage ctx decoded tid executingCore _ cap _ stPost P hH hD
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_mappingStage ctx decoded tid executingCore _ cap _ st' P hH hD
 
 end SeLe4n.Kernel

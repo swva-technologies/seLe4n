@@ -247,7 +247,6 @@ theorem removeFromBlockingEndpoint_ringWrite (st : SystemState) (tid : SeLe4n.Th
         (fun _ h => by rw [hE1] at h; cases h; rfl)
         (fun _ h => by rw [hE1] at h; cases h; rfl)
         (fun _ h => by rw [hE1] at h; cases h; rfl)
-        (fun _ h => by rw [hE1] at h; cases h; rfl)
         (fun _ h => by rw [hE1] at h; cases h; rfl))
 
 /-- WS-WQ: the destroy path's dequeue has the endpoint dequeue's reach. -/

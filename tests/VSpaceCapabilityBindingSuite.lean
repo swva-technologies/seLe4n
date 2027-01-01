@@ -3922,24 +3922,13 @@ private def runZombieDeleteChecks : IO Unit := do
     assertBool "setup: the carved CNode holds the notification's capability"
       (storedAt st 970 && storedAt st 971 &&
         (SystemState.lookupSlotCap st { cnode := SeLe4n.ObjId.ofNat 970, slot := SeLe4n.Slot.ofNat 0 }).isSome)
-    -- The notification carries declassification provenance in its taint
-    -- words, which its retire removes with it, so a later carve at its id
-    -- inherits none.
-    let ep := SeLe4n.ObjId.ofNat 971
-    let tainted : SystemState :=
-      st.mapObjectAt ep (·.withTaintWords (SeLe4n.Kernel.DeclassificationTaint.singleton 3).toWords)
-    assertBool "setup: the notification carries a declassification tag"
-      ((tainted.declassificationTaint ep).contains 3)
-    match runAll tainted [decodeDelete 12] with
+    match runAll st [decodeDelete 12] with
     | .error e => assertBool s!"deleting the populated CNode's last capability succeeds (got {repr e})" false
     | .ok st1 => do
       assertBool "deleting a populated CNode's last capability retires the notification it held and the CNode"
         (!storedAt st1 970 && !storedAt st1 971 && !recordsChildAt st1 carveUt 970 &&
           !recordsChildAt st1 carveUt 971 && !ownSlotHolds st1 12)
-      assertBool "the retire removes the notification's declassification provenance"
-        (!(st1.declassificationTaint ep).contains 3)
-      -- The carve's reset removes no id, so it owes no clear; the id the
-      -- retire freed is carved again with no tag.
+      -- The id the retire freed is carved again.
       let stR := st1
       do
         assertBool "the next carve resets the emptied untyped"
@@ -3947,8 +3936,8 @@ private def runZombieDeleteChecks : IO Unit := do
         match carveCallsOf notificationTag 971 12 4 0 stR with
         | none => assertBool "carving the notification's id again, re-issued after the reset, succeeds" false
         | some (_, st2) =>
-          assertBool "a notification carved at the retired id inherits no tag"
-            (storedAt st2 971 && !(st2.declassificationTaint ep).contains 3)
+          assertBool "the carve installs a notification at the retired id"
+            (storedAt st2 971)
   -- A carved thread holding the last capability to a carved CNode, its CSpace
   -- root: the thread's last capability's delete finalises it, then deletes its
   -- space slots, which retires the CNode; the boot VSpace root, named by

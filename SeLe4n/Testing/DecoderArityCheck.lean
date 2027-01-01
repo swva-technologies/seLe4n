@@ -32,7 +32,7 @@ the build unless its first action is the truncation check at the syscall's
 minimum and the words it reads are exactly `0, …, minimum - 1`
 (`DecoderArity`).  The pairing is pinned against the checked dispatch
 (`dispatchWithCapChecked`): each listed syscall's arm calls exactly its listed
-decode, and no other syscall's arm calls one.  The signal, the receives and the declassifications have
+decode, and no other syscall's arm calls one.  The signal and the receives have
 minimum 0, as seL4 checks no length for an IPC or a signal. -/
 #assert_decoder_arities truncationMinimum requireMessageLength requireMsgReg
     SyscallDecodeResult.msgRegs SyscallDecodeResult.operation dispatchWithCapChecked [
@@ -52,7 +52,6 @@ minimum 0, as seL4 checks no length for an IPC or a signal. -/
   (.tcbSetIPCBuffer, decodeSetIPCBufferArgs), (.tcbSetAffinity, decodeSetAffinityArgs),
   (.tcbSetSpace, decodeSetSpaceArgs), (.tcbReadRegisters, decodeReadRegistersArgs),
   (.tcbWriteRegisters, decodeWriteRegistersArgs), (.tcbCopyRegisters, decodeCopyRegistersArgs),
-  (.pageTableMap, decodePageTableMapArgs), (.auditRead, decodeAuditReadArgs),
-  (.auditDrain, decodeAuditDrainArgs), (.cnodeSlotOccupied, decodeCSpaceDeleteArgs)]
+  (.pageTableMap, decodePageTableMapArgs), (.cnodeSlotOccupied, decodeCSpaceDeleteArgs)]
 
 end SeLe4n.Kernel

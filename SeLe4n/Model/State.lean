@@ -25,33 +25,13 @@ import SeLe4n.Kernel.Architecture.TlbShootdown
 -- must not pull the architecture layer's import closure.
 import SeLe4n.Kernel.Architecture.CacheInvalidation
 import SeLe4n.Kernel.Architecture.PhysicalWrite
--- WS-SM SM8.C.8: the pure declassification audit record — the payload of the
--- `declassificationAuditLog` trail mounted below.  Extracted for exactly the
--- reason `TlbInvalidation` and `CacheInvalidation` were: a state-layer field
--- must not pull the information-flow policy layer's import closure (which
--- imports this module).
-import SeLe4n.Kernel.InformationFlow.AuditRecord
--- WS-SM SM9.B.3: the pure declassification refusal record and its bounded
--- ledger — the payload of the `declassificationRefusals` field mounted below.
--- `RefusalRecord.lean` names `KernelError`, which is why that inductive now
--- lives in the import-free leaf imported on the next line rather than here.
-import SeLe4n.Kernel.InformationFlow.RefusalRecord
--- WS-SM SM9.D.1: the bounded declassification taint — what the objects' taint
--- words decode to (`SystemState.declassificationTaint`), and (via `AuditRecord`) of
--- the per-event `predecessorTags` snapshot.  A leaf importing only `Prelude`,
--- so mounting it costs the state layer no closure at all.
-import SeLe4n.Kernel.InformationFlow.Taint
+import SeLe4n.Model.KernelError
+import SeLe4n.Model.KernelErrorWords
+import SeLe4n.Model.Object.Types
 
 namespace SeLe4n.Model
 
 open SeLe4n.Kernel.Concurrency (numCores CoreId bootCoreId)
-
-/- WS-SM SM9.B.1: `KernelError` moved to the import-free leaf
-`SeLe4n/Model/KernelError.lean` so the refusal ledger's payload
-(`InformationFlow/RefusalRecord.lean`) can name it *below* this module.  The
-namespace and every constructor are unchanged and this module imports it, so
-every existing reference resolves exactly as before — the extraction SM7.A,
-SM7.D and SM8.C.8 each performed for a mounted field's payload type. -/
 
 /-- M-05/WS-E6: One entry in the round-robin domain schedule table.
 Mirrors seL4's `dschedule[]` — each entry specifies a domain and how
@@ -1953,108 +1933,6 @@ structure SystemState where
       recorded a write. -/
   physicalWritesDrained : Bool := false
 
-  /-- WS-SM SM8.C.8 / SM9.A.1a / WS-ZA ZA5.10: the **declassification audit
-      trail** — the record of every authorized cross-domain downgrade the
-      kernel performed, and the **epoch**: how many entries have been drained
-      from it so far.
-
-      **Representation** (WS-ZA ZA5.10): a fixed ring (`AuditRing`) of
-      `maxDeclassificationAuditEntries` slots made at boot and written in
-      place, with the live window's length and the epoch.  A record writes the
-      slot after the window; a drain advances the epoch and frees the drained
-      slots for the records after it.  The trail in order and the epoch are
-      read through `SystemState.declassificationAuditLog` and
-      `SystemState.declassificationAuditEpoch`, which every theorem cites.
-
-      Mounted because the trail has to outlive the syscall that writes it.  Up
-      to SM8.C the log was a value threaded through `declassifyStoreOnCore`, so
-      a chain of downgrades could only be reasoned about *within* one call; the
-      live `.declassify` syscall (SM8.C.9) makes each hop a separate kernel
-      entry, and a trail that resets between them records nothing.
-
-      **Ordering**: entries are recorded in occurrence order and the
-      `timestamp` of an entry is the epoch plus its index, so the trail is
-      totally ordered across cores and a cross-core chain can be reconstructed
-      (`declassificationAuditLog_timestamp_identifies_event`).  A per-core
-      buffer cannot do this — see `crossCoreChain_not_within_one_view`, which
-      is why the trail is global and the per-core views
-      (`auditLogOnCore`) are *derived* from it rather than the other way round.
-
-      **The epoch** is the offset that turns a *position in the current trail*
-      into a *global identity* (`declassificationEventOnCore_timestamp`).  It
-      is zero at boot, unchanged by every record and advanced by exactly the
-      number of entries a drain removes (`auditDrainVisiblePrefix`, SM9.A.3).
-      Without it the producer's `timestamp := log.length` **reuses** a
-      timestamp after any prefix removal
-      (`preEpochTimestamp_reused_after_drain`, the load-bearing negative).  It
-      is a word, and the ring's type keeps every stamp of the window inside it
-      (`AuditRing.epoch_room`): a drain that would pass the bound is refused.
-
-      **Capacity**: the ring's type bounds the window (`AuditRing.bounded`),
-      and the bound is **fail-closed** — at capacity the declassification
-      itself is refused (`recordDeclassificationChecked` returns `none`)
-      rather than an entry dropped, because a downgrade the kernel authorized
-      and did not record is the exact failure SM8.C exists to prevent.  The
-      16th `proofLayerInvariantBundle` conjunct (`auditLogBounded`) is kept,
-      discharged by that theorem.
-
-      **Information flow**: in the view of an observer cleared for every
-      label, and of no other (`auditTrailObservable`, `projectAuditTrail`).
-      The trail records `(srcDomain, dstDomain, targetObject)` triples, so
-      showing any of it to a lower observer would tell it that a high→low
-      downgrade happened and which object it targeted
-      (`declassificationAudit_write_preserves_projection`).  The epoch
-      **counts** entries, including entries a partially-cleared reader may not
-      see, so it reaches only a caller holding the configured audit-monitor
-      clearance (`auditReadStatus_partial_hides_generation`).  `storeObject`
-      frames the field (`storeObject_declassificationAuditLog_eq`,
-      `storeObject_declassificationAuditEpoch_eq`). -/
-  declassificationAudit : SeLe4n.Kernel.AuditRing := SeLe4n.Kernel.AuditRing.empty
-
-  /-- WS-SM SM9.B.3: the **declassification refusal ledger** — a saturating
-      count of refused declassification attempts and a bounded ring of the most
-      recent ones, attributed.
-
-      **Algebra**: a `RefusalLedger` (`InformationFlow/RefusalRecord.lean`) —
-      two `Fin`-bounded cumulative counters, a `Vector` ring of
-      `refusalRingSize` slots, the slot the next record occupies, and a
-      `version` advanced by every write.
-
-      **Lifecycle**: empty at boot; written **only** at the FFI seam
-      (`Platform.FFI.syscallDispatchFromAbi`'s error arm) and only for syscalls
-      the total `refusalSeamClass` classifies as `.records`; never written by a
-      kernel transition, and `storeObject` frames it
-      (`storeObject_declassificationRefusals_eq`).  The seam is the right
-      writer because `Kernel α`'s `.error` arm carries no post-state, while one
-      layer up the boundary already commits a state for every refusal and holds
-      every field a record needs.
-
-      **Capacity**: bounded **structurally**, not by an invariant conjunct — a
-      `Vector` cannot exceed its size and a `Fin` cannot exceed its ceiling
-      (`refusalLedger_bounded_structurally`).  So, unlike the trail, this field
-      carries no `proofLayerInvariantBundle` conjunct: there is nothing for a
-      transition to preserve that the type does not already guarantee.  At the
-      bound the ring **evicts and counts the eviction** (`droppedCount`) rather
-      than refusing, which is the opposite of the trail's fail-closed
-      behaviour and deliberately so: an authorized downgrade the kernel did not
-      record is a soundness failure, an evicted refusal is a monitoring loss —
-      and refusing to record would have to be reported to the caller, handing
-      an unprivileged subject the ledger's occupancy.
-
-      **Information flow**: shown with the trail, to an observer cleared for
-      every label and to no other (`projectAuditTrail`) — a record names
-      `(subject, subjectDomain, operation, reason, requestedTarget)`, so
-      showing it to a lower observer would tell that
-      observer that a downgrade was attempted, by whom and against what
-      (`declassificationRefusals_write_preserves_projection`).  It is readable
-      only by the deployment's configured audit monitor
-      (`refusalLedger_requires_full_dominance`), which is a full-dominance gate
-      computed from configuration rather than from the ring's surviving rows —
-      the ring evicts while its counters are cumulative, so a records-derived
-      gate would shrink while the data it guards does not
-      (`refusalLedger_records_gate_unsound`). -/
-  declassificationRefusals : SeLe4n.Kernel.RefusalLedger := SeLe4n.Kernel.RefusalLedger.initial
-
 /-- WS-VZ VZ1.3: **the state with the level the kernel runs at recorded**
 (`MachineState.kernelLevel`), and nothing else changed.  The hardware boot
 installs the deployment's state through this, at the level it reads off
@@ -2105,11 +1983,11 @@ place. -/
     (o : SeLe4n.Kernel.Architecture.IcacheOwed) :
     (st.withIcacheOwed o).pendingIcacheMaintenance = o := rfl
 
-@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndex = f_objectIndexGhost.out := rfl
+@[simp] theorem SystemState.objectIndex_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained).objectIndex = f_objectIndexGhost.out := rfl
 
-@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals} :
-    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained f_declassificationAudit f_declassificationRefusals).objectIndexSet = f_objectIndexSetGhost.out := rfl
+@[simp] theorem SystemState.objectIndexSet_mk {f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained} :
+    (SystemState.mk f_machine f_objects f_objectIndexGhost f_objectIndexSetGhost f_scheduler f_lifecycle f_idPools f_asidPools f_globalVSpaceRoot f_cdt f_tlb f_tlbShootdown f_perCoreTlb f_perCoreICache f_icacheOwedCode f_icacheOwedPage f_physicalWrites f_physicalWritesDrained).objectIndexSet = f_objectIndexSetGhost.out := rfl
 
 @[simp] theorem SystemState.objectIndexGhost_out (st : SystemState) :
     st.objectIndexGhost.out = st.objectIndex := rfl
@@ -2126,92 +2004,6 @@ step that leaves the tree leaves it.  The notification a line signals is the
 capability in its interrupt node's slot (`irqNodeAddr`), not a part of this set. -/
 abbrev SystemState.irqSignalLines (st : SystemState) : InterruptLineSet :=
   st.cdt.issuedIrqLines
-
-/-- WS-ZA ZA5.10: **the declassification audit trail in order** — the live
-window of the ring (`AuditRing.toList`).  The specification every theorem about
-the trail cites; the writers write the ring. -/
-noncomputable abbrev SystemState.declassificationAuditLog (st : SystemState) :
-    SeLe4n.Kernel.DeclassificationAuditLog :=
-  st.declassificationAudit.toList
-
-/-- WS-ZA ZA5.10: **the declassification audit epoch** — how many entries have
-been drained from the trail since boot (`AuditRing.epoch`). -/
-abbrev SystemState.declassificationAuditEpoch (st : SystemState) : Nat :=
-  st.declassificationAudit.epoch
-
-/-- WS-ZA ZA5.13: an audit slot's event rebuilt into cells of its own — the
-event record, its actor and its snapshot words, each through `opaqueId` — so a
-record that writes the slot over in place (`DeclassificationEvent.overwrite`)
-finds all three exclusive.  The identity (`freshEvent_eq`). -/
-@[inline] def _root_.SeLe4n.Kernel.AuditRing.freshEvent (e : SeLe4n.Kernel.DeclassificationEvent) :
-    SeLe4n.Kernel.DeclassificationEvent :=
-  { e with
-    targetObject := opaqueId e.targetObject
-    actor := { e.actor with subject := opaqueId e.actor.subject }
-    predecessorWords := { e.predecessorWords with count := opaqueId e.predecessorWords.count } }
-
-theorem _root_.SeLe4n.Kernel.AuditRing.freshEvent_eq (e : SeLe4n.Kernel.DeclassificationEvent) :
-    SeLe4n.Kernel.AuditRing.freshEvent e = e := rfl
-
-/-- WS-ZA ZA5.10: the audit ring rebuilt with its own slot array.  The boot's
-ring is the shared initial constant, so the first record would copy all of its
-slots; each slot passes through `opaqueId`, so the compiler builds a fresh array
-rather than handing back the constant's.  WS-ZA ZA5.13: every slot's event is
-rebuilt too (`AuditRing.freshEvent`): the initial ring's slots all hold the one
-vacant event, so a record writing its slot over in place would otherwise find
-that event shared and copy it. -/
-@[noinline] def _root_.SeLe4n.Kernel.AuditRing.fresh (r : SeLe4n.Kernel.AuditRing) :
-    SeLe4n.Kernel.AuditRing :=
-  { r with slots := r.slots.map SeLe4n.Kernel.AuditRing.freshEvent }
-
-theorem _root_.SeLe4n.Kernel.AuditRing.fresh_eq (r : SeLe4n.Kernel.AuditRing) : r.fresh = r := by
-  have h : SeLe4n.Kernel.AuditRing.freshEvent = id :=
-    funext SeLe4n.Kernel.AuditRing.freshEvent_eq
-  simp only [SeLe4n.Kernel.AuditRing.fresh, h, Vector.map_id]
-
-/-- WS-ZA ZA5.10: **the audit ring prepared at boot** — the installed state's
-ring gets its own slots (`AuditRing.fresh`), so the first record after boot
-writes its slot in place.  The state itself (`withFreshAuditRing_eq`). -/
-def SystemState.withFreshAuditRing (st : SystemState) : SystemState :=
-  { st with declassificationAudit := st.declassificationAudit.fresh }
-
-theorem SystemState.withFreshAuditRing_eq (st : SystemState) : st.withFreshAuditRing = st := by
-  simp only [SystemState.withFreshAuditRing, SeLe4n.Kernel.AuditRing.fresh_eq]
-
-/-- A refusal-ledger slot rebuilt into a cell of its own, through `opaqueId`, so
-a record that writes the slot over in place (`RefusalSlot.overwrite`) finds it
-exclusive.  The identity (`freshSlot_eq`). -/
-@[inline] def _root_.SeLe4n.Kernel.RefusalLedger.freshSlot (s : SeLe4n.Kernel.RefusalSlot) :
-    SeLe4n.Kernel.RefusalSlot :=
-  { s with subject := opaqueId s.subject }
-
-theorem _root_.SeLe4n.Kernel.RefusalLedger.freshSlot_eq (s : SeLe4n.Kernel.RefusalSlot) :
-    SeLe4n.Kernel.RefusalLedger.freshSlot s = s := rfl
-
-/-- The refusal ledger rebuilt with its own slot array and a cell per slot.
-The boot's ledger is the shared initial constant, whose slots are one vacant
-slot, so the first refusal recorded would copy the array and the slot; each
-slot passes through `opaqueId`, so the compiler builds a fresh array of fresh
-slots rather than handing back the constant's. -/
-@[noinline] def _root_.SeLe4n.Kernel.RefusalLedger.fresh (L : SeLe4n.Kernel.RefusalLedger) :
-    SeLe4n.Kernel.RefusalLedger :=
-  { L with slots := L.slots.map SeLe4n.Kernel.RefusalLedger.freshSlot }
-
-theorem _root_.SeLe4n.Kernel.RefusalLedger.fresh_eq (L : SeLe4n.Kernel.RefusalLedger) :
-    L.fresh = L := by
-  have h : SeLe4n.Kernel.RefusalLedger.freshSlot = id :=
-    funext SeLe4n.Kernel.RefusalLedger.freshSlot_eq
-  simp only [SeLe4n.Kernel.RefusalLedger.fresh, h, Vector.map_id]
-
-/-- **The refusal ledger prepared at boot** — the installed state's ledger gets
-its own slots (`RefusalLedger.fresh`), so the first refusal recorded after boot
-writes its slot in place.  The state itself (`withFreshRefusalLedger_eq`). -/
-def SystemState.withFreshRefusalLedger (st : SystemState) : SystemState :=
-  { st with declassificationRefusals := st.declassificationRefusals.fresh }
-
-theorem SystemState.withFreshRefusalLedger_eq (st : SystemState) :
-    st.withFreshRefusalLedger = st := by
-  simp only [SystemState.withFreshRefusalLedger, SeLe4n.Kernel.RefusalLedger.fresh_eq]
 
 /-- A register file rebuilt through `opaqueWord`: its own cell. -/
 @[inline] def RegisterFile.fresh (rf : RegisterFile) : RegisterFile :=
@@ -2469,17 +2261,6 @@ theorem four_le_bootTableCapacity : 4 ≤ bootTableCapacity := by decide
     -- WS-BP BP7.2: no physical write is owed at boot.
     physicalWrites := .empty
     physicalWritesDrained := false
-    -- WS-SM SM8.C.8 / SM9.A.1a: no declassification has occurred and nothing
-    -- has been drained at boot, so the audit trail is the empty ring at epoch
-    -- zero.  Explicit listing pins `default_declassificationAuditLog` and
-    -- `default_declassificationAuditEpoch`, which make
-    -- `declassificationAuditLogWellFormed` the boot instance of the
-    -- epoch-parameterised predicate.
-    declassificationAudit := SeLe4n.Kernel.AuditRing.empty
-    -- WS-SM SM9.B.3: no declassification has been refused at boot, so the
-    -- refusal ledger is the empty ring with zero counters.  Explicit listing
-    -- pins `default_declassificationRefusals`.
-    declassificationRefusals := SeLe4n.Kernel.RefusalLedger.initial
   }
 
 /-- WS-UC UC2: the default state's ghost bookkeeping is empty. -/
@@ -2645,41 +2426,6 @@ step makes is the first SGI the commit surfaces. -/
 @[simp] theorem default_reschedulePendingOnCore (c : CoreId) :
     (default : SystemState).scheduler.reschedulePendingOnCore c = false :=
   PerCoreFlags.get_none c
-
-/-- WS-SM SM8.C.8: at boot no declassification has occurred, so the audit trail
-is empty.  The `.declassify` syscall is the only writer, so this is the trail's
-whole content until userspace runs. -/
-@[simp] theorem default_declassificationAuditLog :
-    (default : SystemState).declassificationAuditLog = [] := rfl
-
-/-- WS-SM SM9.A.1a: at boot nothing has been drained, so the audit epoch is
-zero and the trail's timestamps are exactly its indices.  This is what makes
-`declassificationAuditLogWellFormed` (the 0-anchored predicate SM8.C shipped)
-the boot instance of the epoch-parameterised `auditTimestampsFrom`. -/
-@[simp] theorem default_declassificationAuditEpoch :
-    (default : SystemState).declassificationAuditEpoch = 0 := rfl
-
-/-- WS-SM SM9.B.3: nothing has been refused at boot, so the refusal ledger is
-the empty ring — the base case every refusal-audit statement starts from, and
-the reason a boot-state monitor read reports "no attempts" rather than an
-unexamined ring. -/
-@[simp] theorem default_declassificationRefusals :
-    (default : SystemState).declassificationRefusals =
-      SeLe4n.Kernel.RefusalLedger.initial := rfl
-
-/-- WS-SM SM9.B.3: and the boot ledger's own components are zero — the form
-the suite's "no attempts" assertions read, without unfolding `initial`. -/
-@[simp] theorem default_declassificationRefusals_counters :
-    (default : SystemState).declassificationRefusals.attemptCount.val = 0 ∧
-      (default : SystemState).declassificationRefusals.droppedCount.val = 0 ∧
-      (default : SystemState).declassificationRefusals.version = 0 :=
-  ⟨rfl, rfl, rfl⟩
-
-/-- WS-SM SM8.C.8: boot witness for the 16th `proofLayerInvariantBundle`
-conjunct — the empty trail is within capacity. -/
-theorem default_auditLogBounded :
-    SeLe4n.Kernel.auditLogBounded (default : SystemState).declassificationAuditLog :=
-  SeLe4n.Kernel.auditLogBounded_nil
 
 namespace SystemState.allTablesInvExtK
 
@@ -3791,54 +3537,6 @@ theorem storeObject_reschedulePendingOnCore_eq
     pair.2.scheduler.reschedulePendingOnCore c = st.scheduler.reschedulePendingOnCore c := by
   unfold storeObject at hStore; cases hStore; rfl
 
-/-- WS-SM SM8.C.8: `storeObject` frames the declassification audit trail.
-
-Load-bearing rather than routine: `declassifyStore` *is* a `storeObject` under
-two authorization checks, so without this frame the audited form could not
-establish that the trail it appends to is the one the pre-state carried — the
-store would be free to have rewritten it.  The gate and the record are then
-composed by `declassifyStoreOnCore`, never by the store itself. -/
-theorem storeObject_declassificationAuditLog_eq
-    (st : SystemState)
-    (id : SeLe4n.ObjId)
-    (obj : KernelObject)
-    (pair : Unit × SystemState)
-    (hStore : storeObject id obj st = .ok pair) :
-    pair.2.declassificationAuditLog = st.declassificationAuditLog := by
-  unfold storeObject at hStore; cases hStore; rfl
-
-/-- WS-SM SM9.A.1a: `storeObject` frames the declassification audit epoch.
-
-The trail's frame above says a store cannot rewrite *which* events are
-recorded; this one says it cannot rewrite their *identities* either.  Both are
-needed by the audited declassification, whose event carries `epoch + length`
-as its timestamp: without this frame the store composed into
-`declassifyStoreOnCore` would be free to have moved the offset the event was
-stamped from. -/
-theorem storeObject_declassificationAuditEpoch_eq
-    (st : SystemState)
-    (id : SeLe4n.ObjId)
-    (obj : KernelObject)
-    (pair : Unit × SystemState)
-    (hStore : storeObject id obj st = .ok pair) :
-    pair.2.declassificationAuditEpoch = st.declassificationAuditEpoch := by
-  unfold storeObject at hStore; cases hStore; rfl
-
-/-- WS-SM SM9.B.3: **an object write does not touch the refusal ledger.**
-
-The frame that makes the seam the ledger's only writer a checkable fact rather
-than a reading of the call graph: every kernel transition commits through
-`storeObject`, and none of them can move a counter, a ring slot or the version
-a monitor brackets its reads with. -/
-theorem storeObject_declassificationRefusals_eq
-    (st : SystemState)
-    (id : SeLe4n.ObjId)
-    (obj : KernelObject)
-    (pair : Unit × SystemState)
-    (hStore : storeObject id obj st = .ok pair) :
-    pair.2.declassificationRefusals = st.declassificationRefusals := by
-  unfold storeObject at hStore; cases hStore; rfl
-
 theorem storeObject_objects_eq
     (st st' : SystemState)
     (id : SeLe4n.ObjId)
@@ -4213,106 +3911,6 @@ theorem slotCap_fwd {st st' : SystemState} (h : kindPreservingWriteUpToBindings 
 
 end kindPreservingWriteUpToBindings
 
-/-- WS-ZA ZA5.11 (**the one frame for a taint-word write**): `st'` holds
-`st`'s objects **up to their taint words**, at every key — the same objects,
-read through `KernelObject.eraseTaint`.  The taint step writes nothing else into
-the store (`InformationFlow.applySyscallTaint_objectsAgreeOffTaint`), so every
-consumer that reads no taint word carries across it through this one
-relation. -/
-def SystemState.objectsAgreeOffTaint (st st' : SystemState) : Prop :=
-  ∀ k : SeLe4n.ObjId,
-    (st'.objects[k]?).map KernelObject.eraseTaint = (st.objects[k]?).map KernelObject.eraseTaint
-
-/-- WS-SX SX59: **a step that writes at most taint words into the store**:
-`post` is `pre` with another object store, which holds `pre`'s objects up to
-their taint words.  The frame of `ReadsOnly` facts about the taint step. -/
-abbrev SystemState.taintWritten (pre post : SystemState) : Prop :=
-  pre.objectsAgreeOffTaint post ∧ post = { pre with objects := post.objects }
-
-namespace SystemState.objectsAgreeOffTaint
-
-theorem refl (st : SystemState) : objectsAgreeOffTaint st st := fun _ => rfl
-
-theorem trans {a b c : SystemState} (h1 : objectsAgreeOffTaint a b)
-    (h2 : objectsAgreeOffTaint b c) : objectsAgreeOffTaint a c := fun k => (h2 k).trans (h1 k)
-
-theorem symm {a b : SystemState} (h : objectsAgreeOffTaint a b) : objectsAgreeOffTaint b a :=
-  fun k => (h k).symm
-
-/-- The objects at a key: present on one side exactly when on the other, of the
-same kind, equal off their taint words. -/
-theorem some_iff {st st' : SystemState} (h : objectsAgreeOffTaint st st') (k : SeLe4n.ObjId)
-    (o' : KernelObject) (h' : st'.objects[k]? = some o') :
-    ∃ o, st.objects[k]? = some o ∧ o'.eraseTaint = o.eraseTaint := by
-  have hk := h k
-  rw [h'] at hk
-  cases ho : st.objects[k]? with
-  | none => rw [ho] at hk; cases hk
-  | some o => rw [ho] at hk; exact ⟨o, rfl, Option.some.inj hk⟩
-
-/-- The same from the first state to the second. -/
-theorem some_fwd {st st' : SystemState} (h : objectsAgreeOffTaint st st') (k : SeLe4n.ObjId)
-    (o : KernelObject) (h1 : st.objects[k]? = some o) :
-    ∃ o', st'.objects[k]? = some o' ∧ o'.eraseTaint = o.eraseTaint :=
-  (some_iff h.symm k o h1).elim fun o' ⟨h2, e⟩ => ⟨o', h2, e.symm⟩
-
-/-- WS-SX SX53.2 part 8: **a taint-word write keeps every ASID pool**: a pool
-holds no words, so a key holds the same pool on both sides. -/
-theorem asidPoolAt? {st st' : SystemState} (h : objectsAgreeOffTaint st st') (k : SeLe4n.ObjId) :
-    st'.asidPoolAt? k = st.asidPoolAt? k := by
-  have hk := h k
-  unfold SystemState.asidPoolAt?
-  cases h1 : st'.objects[k]? with
-  | none =>
-    cases h2 : st.objects[k]? with
-    | none => rfl
-    | some o => rw [h1, h2] at hk; cases hk
-  | some o' =>
-    cases h2 : st.objects[k]? with
-    | none => rw [h1, h2] at hk; cases hk
-    | some o =>
-      rw [h1, h2] at hk
-      simp only [Option.map_some, Option.some.injEq] at hk
-      cases o' <;> cases o <;>
-        simp_all [KernelObject.eraseTaint, KernelObject.withTaintWords]
-
-/-- **A kind holding no words is read alike on both sides.** -/
-theorem inert_iff {st st' : SystemState} (h : objectsAgreeOffTaint st st') (k : SeLe4n.ObjId)
-    {o : KernelObject} (hN : o.holdsTaint = false) :
-    st'.objects[k]? = some o ↔ st.objects[k]? = some o :=
-  ⟨fun h2 => (some_iff h k o h2).elim fun _ ⟨h1, e⟩ =>
-      (KernelObject.eq_of_eraseTaint_eq hN e) ▸ h1,
-   fun h1 => (some_fwd h k o h1).elim fun _ ⟨h2, e⟩ =>
-      (KernelObject.eq_of_eraseTaint_eq hN e.symm) ▸ h2⟩
-
-/-- A thread of the second state is one of the first, equal off its words. -/
-theorem tcb_back {st st' : SystemState} (h : objectsAgreeOffTaint st st') {k : SeLe4n.ObjId}
-    {t' : TCB} (h2 : st'.objects[k]? = some (.tcb t')) :
-    ∃ t, st.objects[k]? = some (.tcb t) ∧ t'.withTaintWords {} = t.withTaintWords {} :=
-  (some_iff h k _ h2).elim fun _ ⟨h1, e⟩ =>
-    (KernelObject.eraseTaint_eq_tcb e).elim fun t ⟨ho, et⟩ => ⟨t, ho ▸ h1, et⟩
-
-/-- A thread of the first state is one of the second, equal off its words. -/
-theorem tcb_fwd {st st' : SystemState} (h : objectsAgreeOffTaint st st') {k : SeLe4n.ObjId}
-    {t : TCB} (h1 : st.objects[k]? = some (.tcb t)) :
-    ∃ t', st'.objects[k]? = some (.tcb t') ∧ t'.withTaintWords {} = t.withTaintWords {} :=
-  (tcb_back h.symm h1).elim fun t' ⟨h2, e⟩ => ⟨t', h2, e.symm⟩
-
-/-- A notification of the second state is one of the first, equal off its words. -/
-theorem notification_back {st st' : SystemState} (h : objectsAgreeOffTaint st st')
-    {k : SeLe4n.ObjId} {n' : Notification} (h2 : st'.objects[k]? = some (.notification n')) :
-    ∃ n, st.objects[k]? = some (.notification n) ∧ n'.withTaintWords {} = n.withTaintWords {} :=
-  (some_iff h k _ h2).elim fun _ ⟨h1, e⟩ =>
-    (KernelObject.eraseTaint_eq_notification e).elim fun n ⟨ho, en⟩ => ⟨n, ho ▸ h1, en⟩
-
-/-- A notification of the first state is one of the second, equal off its words. -/
-theorem notification_fwd {st st' : SystemState} (h : objectsAgreeOffTaint st st')
-    {k : SeLe4n.ObjId} {n : Notification} (h1 : st.objects[k]? = some (.notification n)) :
-    ∃ n', st'.objects[k]? = some (.notification n') ∧ n'.withTaintWords {} = n.withTaintWords {} :=
-  (notification_back h.symm h1).elim fun n' ⟨h2, e⟩ => ⟨n', h2, e.symm⟩
-
-end SystemState.objectsAgreeOffTaint
-
 /-- WS-RR RR8.16 (`v0.35.199`): **at every key, the store is unchanged or holds
 an object of the same kind, and that kind is not `cnode`.**
 
@@ -4332,11 +3930,6 @@ A rewrite also keeps the object's notification-binding codes
 only a bind, an unbind and a final delete write them, and none of those is a
 kind-preserving chain step.
 
-And it keeps the object's table back-links (`KernelObject.tableBackLinks`),
-which the table references read: only a service registration, a revocation and
-the boot's interrupt binding write them, and none of those is a kind-preserving
-chain step either.
-
 And it keeps the object's mapping facts (`KernelObject.mappingView`: a root's
 ASID, translations and mapping epochs, a frame's base), which the mapping
 records read (`SystemState.liveMappingsRecorded`): only the address-space
@@ -4355,27 +3948,27 @@ def kindPreservingWriteAt (st st' : SystemState) (oid : SeLe4n.ObjId) : Prop :=
       st.objects[oid]? = some pre ∧ st'.objects[oid]? = some post ∧
       post.objectType = pre.objectType ∧ post.objectType ≠ KernelObjectType.cnode ∧
       post.tcbSlots = pre.tcbSlots ∧ post.untyped? = pre.untyped? ∧
-      post.bindingCodes = pre.bindingCodes ∧ post.tableBackLinks = pre.tableBackLinks ∧
+      post.bindingCodes = pre.bindingCodes ∧
       post.mappingView = pre.mappingView
 
 /-- Two key-wise kind-preserving writes in sequence are one. -/
 theorem kindPreservingWriteAt.trans {st st' st'' : SystemState} {oid : SeLe4n.ObjId}
     (h₁ : kindPreservingWriteAt st st' oid) (h₂ : kindPreservingWriteAt st' st'' oid) :
     kindPreservingWriteAt st st'' oid := by
-  rcases h₁ with e₁ | ⟨p₁, q₁, hp₁, hq₁, ht₁, hn₁, hs₁, hu₁, hb₁, hl₁, hm₁⟩
-  · rcases h₂ with e₂ | ⟨p₂, q₂, hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hl₂, hm₂⟩
+  rcases h₁ with e₁ | ⟨p₁, q₁, hp₁, hq₁, ht₁, hn₁, hs₁, hu₁, hb₁, hm₁⟩
+  · rcases h₂ with e₂ | ⟨p₂, q₂, hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hm₂⟩
     · exact Or.inl (e₂.trans e₁)
-    · exact Or.inr ⟨p₂, q₂, e₁ ▸ hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hl₂, hm₂⟩
-  · rcases h₂ with e₂ | ⟨p₂, q₂, hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hl₂, hm₂⟩
-    · exact Or.inr ⟨p₁, q₁, hp₁, e₂.trans hq₁, ht₁, hn₁, hs₁, hu₁, hb₁, hl₁, hm₁⟩
+    · exact Or.inr ⟨p₂, q₂, e₁ ▸ hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hm₂⟩
+  · rcases h₂ with e₂ | ⟨p₂, q₂, hp₂, hq₂, ht₂, hn₂, hs₂, hu₂, hb₂, hm₂⟩
+    · exact Or.inr ⟨p₁, q₁, hp₁, e₂.trans hq₁, ht₁, hn₁, hs₁, hu₁, hb₁, hm₁⟩
     · rw [hq₁] at hp₂
       cases hp₂
       exact Or.inr ⟨p₁, q₂, hp₁, hq₂, ht₂.trans ht₁, hn₂, hs₂.trans hs₁, hu₂.trans hu₁,
-        hb₂.trans hb₁, hl₂.trans hl₁, hm₂.trans hm₁⟩
+        hb₂.trans hb₁, hm₂.trans hm₁⟩
 
 /-- **A kind-preserving write** (see `kindPreservingWriteAt`): at every key the
 store is unchanged or holds an object of the same non-`cnode` kind with the same
-slots, untyped record, binding codes, table back-links and mapping facts, and
+slots, untyped record, binding codes and mapping facts, and
 the bookkeeping ghosts are unchanged.  It applies as a function of the key. -/
 structure kindPreservingWrite (st st' : SystemState) : Prop where
   objectsAt : ∀ oid : SeLe4n.ObjId, kindPreservingWriteAt st st' oid
@@ -4397,7 +3990,7 @@ theorem trans {st st' st'' : SystemState}
 /-- Forgetting the binding codes. -/
 theorem upToBindings {st st' : SystemState} (h : kindPreservingWrite st st') :
     kindPreservingWriteUpToBindings st st' := fun oid =>
-  (h oid).imp id fun ⟨pre, post, hp, hq, ht, hn, hs, hu, _, _, _⟩ =>
+  (h oid).imp id fun ⟨pre, post, hp, hq, ht, hn, hs, hu, _, _⟩ =>
     ⟨pre, post, hp, hq, ht, hn, hs, hu⟩
 
 /-- A kind-preserving write keeps every thread's slots, key by key. -/
@@ -4414,25 +4007,16 @@ theorem untyped {st st' : SystemState} (h : kindPreservingWrite st st') (oid : S
 theorem bindingCodes {st st' : SystemState} (h : kindPreservingWrite st st') (oid : SeLe4n.ObjId) :
     (st'.objects[oid]?).map KernelObject.bindingCodes =
       (st.objects[oid]?).map KernelObject.bindingCodes := by
-  rcases h oid with e | ⟨_, _, hp, hq, _, _, _, _, hb, _, _⟩
+  rcases h oid with e | ⟨_, _, hp, hq, _, _, _, _, hb, _⟩
   · rw [e]
   · rw [hp, hq]; simp only [Option.map_some, hb]
-
-/-- A kind-preserving write keeps every slot's table back-links, key by key. -/
-theorem tableBackLinks {st st' : SystemState} (h : kindPreservingWrite st st')
-    (oid : SeLe4n.ObjId) :
-    (st'.objects[oid]?).map KernelObject.tableBackLinks =
-      (st.objects[oid]?).map KernelObject.tableBackLinks := by
-  rcases h oid with e | ⟨_, _, hp, hq, _, _, _, _, _, hl, _⟩
-  · rw [e]
-  · rw [hp, hq]; simp only [Option.map_some, hl]
 
 /-- A kind-preserving write keeps every slot's mapping facts, key by key. -/
 theorem mappingView {st st' : SystemState} (h : kindPreservingWrite st st')
     (oid : SeLe4n.ObjId) :
     (st'.objects[oid]?).map KernelObject.mappingView =
       (st.objects[oid]?).map KernelObject.mappingView := by
-  rcases h oid with e | ⟨_, _, hp, hq, _, _, _, _, _, _, hm⟩
+  rcases h oid with e | ⟨_, _, hp, hq, _, _, _, _, _, hm⟩
   · rw [e]
   · rw [hp, hq]; simp only [Option.map_some, hm]
 
@@ -4470,12 +4054,6 @@ theorem storeObject_kindPreservingWrite
     (hSlots : obj.tcbSlots = pre.tcbSlots := by rfl)
     (hUntyped : obj.untyped? = pre.untyped? := by rfl)
     (hBindings : obj.bindingCodes = pre.bindingCodes := by rfl)
-    (hBackLinks : obj.tableBackLinks = pre.tableBackLinks := by
-      first
-        | rfl
-        | (dsimp only; split <;> rfl)
-        | (simp only [KernelObject.tableBackLinks, Endpoint.withSendQ, Endpoint.withReceiveQ]
-            <;> split <;> rfl))
     (hMapping : obj.mappingView = pre.mappingView := by
       first
         | rfl
@@ -4489,7 +4067,7 @@ theorem storeObject_kindPreservingWrite
   · subst hEq
     exact Or.inr ⟨pre, obj, hPre,
       storeObject_objects_eq st st' k obj hObjInv hStore, hKind, hNotCnode, hSlots, hUntyped,
-      hBindings, hBackLinks, hMapping⟩
+      hBindings, hMapping⟩
   · exact Or.inl (storeObject_objects_ne st st' oid k obj hEq hObjInv hStore)
 
 /-- A kind-preserving `storeObject` that may move the binding codes: the
@@ -4932,68 +4510,6 @@ noncomputable def getObject? (st : SystemState) (id : SeLe4n.ObjId) : Option Ker
 @[simp] theorem getObject?_eq_getElem (st : SystemState) (id : SeLe4n.ObjId) :
     st.getObject? id = st.objects[id]? := rfl
 
-/-- WS-ZA ZA5.12: **the taint words stored at an id** — the object's
-(`KernelObject.taintWords`: a thread's or a notification's, the carved words on
-every other kind), the carved words where nothing is stored.  One probe. -/
-@[inline] def taintWordsAt (st : SystemState) (k : SeLe4n.ObjId) : SeLe4n.Kernel.TaintWords :=
-  match st.getObject? k with
-  | some o => o.taintWords
-  | none => {}
-
-/-- WS-ZA ZA5.12: **the declassification taint, read off the objects** — for
-each object id, the identities of the authorized downgrades whose released
-content reached it.
-
-The taint lives in the object it describes (WS-ZA ZA5.11): a thread's or a
-notification's words, the two kinds that hold content
-(`contentTrackedFields`).  This reads them at one key and decodes them, the
-empty taint where no thread or notification is, so a reused id names no
-provenance.  It is the specification's view, the value every reader and
-propagation theorem is stated over; no compiled code calls it — the compiled
-taint step reads and writes the words in place, capturing a source's words as
-scalars before the arm (`InformationFlow.applySyscallTaint`).
-
-**Information flow**: the words are outside the projection surface — the
-projection erases them on every kind (`projectKernelObject_eraseTaint`) — and
-no syscall exports them.  What a monitor sees is the per-event snapshot
-`DeclassificationEvent.predecessorTags`. -/
-@[inline] noncomputable def declassificationTaint (st : SystemState) : SeLe4n.Kernel.TaintMap :=
-  fun k => (st.taintWordsAt k).decode
-
-/-- WS-ZA ZA5.12: the taint words at an id, read off the stored object. -/
-theorem taintWordsAt_eq (st : SystemState) (k : SeLe4n.ObjId) :
-    st.taintWordsAt k = match st.objects[k]? with
-      | some o => o.taintWords
-      | none => {} := rfl
-
-/-- WS-ZA ZA5.12: a store that agrees at an id reads the same words there. -/
-theorem taintWordsAt_congr {st st' : SystemState} {k : SeLe4n.ObjId}
-    (h : st'.objects[k]? = st.objects[k]?) : st'.taintWordsAt k = st.taintWordsAt k := by
-  rw [taintWordsAt_eq, taintWordsAt_eq, h]
-
-/-- WS-ZA ZA5.12: a store that agrees at an id reads the same taint there. -/
-theorem declassificationTaint_congr {st st' : SystemState} {k : SeLe4n.ObjId}
-    (h : st'.objects[k]? = st.objects[k]?) :
-    st'.declassificationTaint k = st.declassificationTaint k := by
-  show (st'.taintWordsAt k).decode = (st.taintWordsAt k).decode
-  rw [taintWordsAt_congr h]
-
-/-- WS-ZA ZA5.12: two states storing the same objects read the same taint. -/
-theorem declassificationTaint_eq_of_objects {st st' : SystemState}
-    (h : st'.objects = st.objects) : st'.declassificationTaint = st.declassificationTaint :=
-  funext fun _ => declassificationTaint_congr (by rw [h])
-
-/-- WS-SM SM9.D.2: **no object carries declassification provenance at boot** —
-the boot store holds no object, and the base case of every propagation
-result. -/
-@[simp] theorem default_declassificationTaint :
-    (default : SystemState).declassificationTaint = SeLe4n.Kernel.TaintMap.empty := by
-  funext k
-  have h : (default : SystemState).objects[k]? = none := SystemState.default_objects_getElem? k
-  show ((default : SystemState).taintWordsAt k).decode = _
-  rw [taintWordsAt_eq, h]
-  rfl
-
 /-- **WS-SM SM7.D**: read a stored object's *type* from the global object store,
 without discriminating its variant.
 
@@ -5124,36 +4640,6 @@ theorem getObject?_congr_at {st st' : SystemState} {id : SeLe4n.ObjId}
 theorem getTcb?_frame {st st' : SystemState} (h : st'.objects = st.objects)
     (tid : SeLe4n.ThreadId) : st'.getTcb? tid = st.getTcb? tid :=
   getTcb?_congr_at (by rw [h])
-
-/-- WS-ZA ZA5.11 (**the per-accessor frame**): across a word write every thread
-reads alike through any accessor blind to its taint words. -/
-theorem getTcb?_map_of_objectsAgreeOffTaint {st st' : SystemState}
-    (hA : st.objectsAgreeOffTaint st') {α : Type _} (p : TCB → α)
-    (hp : ∀ x, p (x.withTaintWords {}) = p x) (tid : SeLe4n.ThreadId) :
-    (st'.getTcb? tid).map p = (st.getTcb? tid).map p := by
-  unfold getTcb?
-  have hk := hA tid.toObjId
-  cases h2 : st'.objects[tid.toObjId]? with
-  | none =>
-    rw [h2] at hk
-    cases h1 : st.objects[tid.toObjId]? with
-    | none => rfl
-    | some _ => rw [h1] at hk; cases hk
-  | some o' =>
-    obtain ⟨o, h1, e⟩ := hA.some_iff _ o' h2
-    rw [h1]
-    cases hH : o'.holdsTaint with
-    | false => rw [KernelObject.eq_of_eraseTaint_eq hH e]
-    | true =>
-      cases o' with
-      | tcb x =>
-        obtain ⟨y, rfl, ex⟩ := KernelObject.eraseTaint_eq_tcb e
-        show some (p x) = some (p y)
-        rw [← hp x, ex, hp y]
-      | notification n =>
-        obtain ⟨m, rfl, -⟩ := KernelObject.eraseTaint_eq_notification e
-        rfl
-      | _ => simp [KernelObject.holdsTaint] at hH
 
 /-- A step that preserves the object table preserves every SchedContext read. -/
 theorem getSchedContext?_frame {st st' : SystemState} (h : st'.objects = st.objects)
@@ -8277,8 +7763,6 @@ theorem rewriteObject_kindPreservingWrite (st : SystemState) (id : SeLe4n.ObjId)
     (hSlots : ∀ old, st.objects[id]? = some old → new.tcbSlots = old.tcbSlots)
     (hUntyped : ∀ old, st.objects[id]? = some old → new.untyped? = old.untyped?)
     (hBindings : ∀ old, st.objects[id]? = some old → new.bindingCodes = old.bindingCodes)
-    (hBackLinks : ∀ old, st.objects[id]? = some old →
-      new.tableBackLinks = old.tableBackLinks := by intro old _; cases old <;> rfl)
     (hMapping : ∀ old, st.objects[id]? = some old →
       new.mappingView = old.mappingView := by intro old _; cases old <;> rfl) :
     kindPreservingWrite st (st.rewriteObject id new h) := by
@@ -8291,7 +7775,7 @@ theorem rewriteObject_kindPreservingWrite (st : SystemState) (id : SeLe4n.ObjId)
     obtain ⟨pre, hPre, hKind, hNeutral⟩ := hAdm
     refine Or.inr ⟨pre, new, hPre, rewriteObject_objects_self st id new h hInv,
       hKind.symm, ?_, hSlots pre hPre, hUntyped pre hPre, hBindings pre hPre,
-      hBackLinks pre hPre, hMapping pre hPre⟩
+      hMapping pre hPre⟩
     intro hCn
     rw [hCn] at hNeutral
     exact absurd hNeutral (by simp [KernelObjectType.rewriteNeutral])
@@ -8302,8 +7786,7 @@ theorem rewriteObject_kindPreservingWrite (st : SystemState) (id : SeLe4n.ObjId)
 theorem rewriteObject_tcb_kindPreservingWrite {st : SystemState} {tid : SeLe4n.ThreadId}
     {t : TCB} (h : st.getTcb? tid = some t) (t' : TCB) (hInv : st.objects.invExt)
     (hS : t'.spaceCells = t.spaceCells ∧ t'.spaceLinks = t.spaceLinks ∧
-      t'.boundNotificationCode = t.boundNotificationCode)
-    (hW : t'.taintWords = t.taintWords := by taint_words_kept) :
+      t'.boundNotificationCode = t.boundNotificationCode) :
     kindPreservingWrite st (st.rewriteObject tid.toObjId (.tcb t') (rewriteAdmissible_tcb h t')) :=
   rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => by
     rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
@@ -8312,9 +7795,6 @@ theorem rewriteObject_tcb_kindPreservingWrite {st : SystemState} {tid : SeLe4n.T
     (fun old hOld => by
       rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
       simp only [KernelObject.bindingCodes, hS.2.2])
-    (fun old hOld => by
-      rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
-      simp only [KernelObject.tableBackLinks, hW])
     fun old hOld => by
       rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld; rfl
 
@@ -9267,21 +8747,18 @@ theorem updateTcb_kindPreservingWrite (st : SystemState) (tid : SeLe4n.ThreadId)
     (f : TCB → TCB) (hInv : st.objects.invExt)
     (hf : ∀ t, (f t).spaceCells = t.spaceCells ∧ (f t).spaceLinks = t.spaceLinks ∧
       (f t).boundNotificationCode = t.boundNotificationCode := by
-      intro _; exact ⟨rfl, rfl, rfl⟩)
-    (hW : ∀ t, (f t).taintWords = t.taintWords := by taint_words_kept) :
+      intro _; exact ⟨rfl, rfl, rfl⟩) :
     kindPreservingWrite st (st.updateTcb tid f) := by
   unfold updateTcb
   split
   · next t h _ =>
     refine rewriteObject_kindPreservingWrite _ _ _ _ hInv (fun old hOld => ?_)
-      (fun old hOld => ?_) (fun old hOld => ?_) (fun old hOld => ?_) fun old hOld => ?_
+      (fun old hOld => ?_) (fun old hOld => ?_) fun old hOld => ?_
     · rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
       simp only [KernelObject.tcbSlots, (hf t).1, (hf t).2.1]
     · rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld; rfl
     · rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
       simp only [KernelObject.bindingCodes, (hf t).2.2]
-    · rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld
-      simp only [KernelObject.tableBackLinks, hW t]
     · rw [(getTcb?_eq_some_iff st tid t).mp h] at hOld; cases hOld; rfl
   · exact kindPreservingWrite.refl st
 

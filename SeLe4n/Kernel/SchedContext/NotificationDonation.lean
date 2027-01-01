@@ -446,12 +446,6 @@ theorem maybeDonateSchedContext_onlyObjectsSchedulerDiffer (st : SystemState) (n
   maybeDonateSchedContext_induct (fun a b => SystemState.onlyObjectsSchedulerDiffer b a) st n t
     (.refl st) (fun vS vT _ _ => schedContextBindPerform_onlyObjectsSchedulerDiffer st vS vT)
 
-/-- A donation keeps the declassification audit trail. -/
-theorem maybeDonateSchedContext_declassificationAuditLog_eq (st : SystemState) (n : SeLe4n.ObjId)
-    (t : SeLe4n.ThreadId) :
-    (maybeDonateSchedContext st n t).declassificationAuditLog = st.declassificationAuditLog := by
-  rw [(maybeDonateSchedContext_onlyObjectsSchedulerDiffer st n t).eq]
-
 /-! ### seL4-MCS `maybeReturnSchedContext` -/
 
 /-- **seL4-MCS `maybeReturnSchedContext`'s guard** (`notification.h`): the

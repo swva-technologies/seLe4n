@@ -13,7 +13,8 @@
 import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
 import SeLe4n.Kernel.Concurrency.Locks.LockSetForOperation
 import SeLe4n.Kernel.Concurrency.Locks.BracketSpec
-import SeLe4n.Kernel.Architecture.TaintWordFrame
+import SeLe4n.Kernel.Architecture.Invariant
+import SeLe4n.Model.ReadsOnly
 
 /-!
 # WS-SM SM8.D — information flow under fine locks
@@ -1642,61 +1643,6 @@ theorem syscallEntryChecked_error_perCore_NI (ctx : LabelingContext)
 -- §4b  WS-SM SM9.D.18 — the taint propagation carries the non-interference
 -- ============================================================================
 
-/-- WS-SM SM9.D.18: **the propagation writes no core's observable slots.**
-
-`applySyscallTaint` changes two `SystemState` fields — the taint table and,
-since WS-ZA ZA5.11, the taint words in the store — and neither is in the six
-per-core components `observableSlotsConfinedToCores` reads —
-no run queue, no current slot, no domain state, no register bank.  So it is
-confined to the **empty** set of cores, which is the sharpest statement
-available and the one the cross-core inventory composes with: a content-moving
-arm's write set is exactly the transition's, unchanged by the propagation the
-entry runs on top of it. -/
-theorem applySyscallTaint_confinedToCores_nil (plan : TaintPlan) (pre post : SystemState) :
-    observableSlotsConfinedToCores post (applySyscallTaint plan pre post) [] := by
-  rw [applySyscallTaint_frame]
-  exact ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl,
-   fun _ _ => rfl⟩
-
-/-- WS-SM SM9.D.18 / SM9.D.6: **the propagation is invisible on every core.**
-
-The per-core companion of `applySyscallTaint_preserves_projection`.  Both halves
-are needed and neither implies the other: being outside the projection says the
-write moves no observer's global view, and being outside the per-core read set
-says the same on a core other than the one the propagating syscall executed on —
-which is the statement the cross-core non-interference inventory consumes, since
-every content-moving arm can run on any core. -/
-theorem applySyscallTaint_preserves_onCore (ctx : LabelingContext) (L : SecurityLabel)
-    (c : CoreId) (plan : TaintPlan) (pre post : SystemState) :
-    ObservableState.onCore ctx c L (applySyscallTaint plan pre post)
-      = ObservableState.onCore ctx c L post := by
-  unfold ObservableState.onCore projectStateOnCore
-  rw [applySyscallTaint_preserves_projection, applySyscallTaint_frame]
-  rfl
-
-/-- WS-SM SM9.D.18, WS-ZA ZA5.11: **the whole invariant bundle across the
-propagation.**
-
-Unconditional.  The step writes the taint words of threads and notifications
-alone, which no `proofLayerInvariantBundle` conjunct reads: the store after the step agrees
-with the one before off the words (`applySyscallTaint_objectsAgreeOffTaint`),
-keeps its table invariant, and every conjunct carries across that
-one frame (`Architecture.proofLayerInvariantBundle_of_objectsAgreeOffTaint`).
-This is the carriage the mount checklist's step 8 requires of *every* mounted
-field, and it is what a whole-entry bundle-preservation proof for the live path
-composes with. -/
-theorem applySyscallTaint_preserves_proofLayerInvariantBundle (plan : TaintPlan)
-    (pre post : SystemState) (h : Architecture.proofLayerInvariantBundle post) :
-    Architecture.proofLayerInvariantBundle (applySyscallTaint plan pre post) := by
-  have hA : post.objectsAgreeOffTaint
-      { post with objects := (applySyscallTaint plan pre post).objects } :=
-    applySyscallTaint_objectsAgreeOffTaint plan pre post
-  have hB := Architecture.proofLayerInvariantBundle_of_objectsAgreeOffTaint hA
-    (fun hI => applySyscallTaint_invExt hI)
-    (Nat.le_of_eq (applySyscallTaint_capacity plan pre post).symm) h
-  rw [applySyscallTaint_frame plan pre post]
-  exact hB
-
 /-- SM8.D.5 (**WS-LS LS2.1**: over the pair): **the 2PL-bracketed live syscall
 entry** — the shape SM3.C.9 installs at the `@[export]` bodies: take the
 declared footprint in the executing core's name, run the
@@ -2763,27 +2709,18 @@ inductive UncoveredLockDomain where
   -- two locks, which is why the cut unifies the footprints rather than
   -- nesting two brackets: nesting would take that one word twice and walk the
   -- SM0.I ladder backwards.
-  /-- WS-SM SM9.D.17 (audit): the **taint's per-key commit**.
+  /-- The **object store's per-key commit**.
 
-  Every content-moving syscall writes the declassification taint at the keys
-  its plan names, and declares the *objects'* own locks for them — a deliberate
-  choice, since `stateLevelLock` on the eight content-moving arms would
-  serialise unrelated IPC on unrelated endpoints and break the tick-budget fit
-  the IPC suites pin.  Since WS-ZA ZA5.12 the taint is per-object storage — the
-  threads' and notifications' own words, read by
-  `SystemState.declassificationTaint` — so the key-local reading is the object
-  store's: the **model** commits `SystemState.objects` whole, so two cores
-  committing disjoint taint keys from their own pre-states would each write the
-  whole store and the later commit would discard the other's provenance.
+  A syscall declares the locks of the objects it writes, and the **model**
+  commits `SystemState.objects` whole: two cores committing disjoint objects
+  from their own pre-states would each write the whole store, and the later
+  commit would discard the other's writes.
 
-  Not a live race — SM5.I's global entry lock serialises every commit, and
-  `withLockSet` is deferred at the export bodies (SM3.C.9).  `storeObject`
-  carries the identical obligation under the same discipline, which is why the
-  owner is the commit-partitioning cut rather than this phase.  Registered here
-  rather than left in `TaintPropagation`'s prose because that is the difference
-  between an obligation a later cut must discharge and one it can forget: the
-  completeness theorem below now fails until this entry is removed. -/
-  | taintWordsPerKeyCommit
+  Not a live race: SM5.I's global entry lock serialises every commit, and
+  `withLockSet` is deferred at the export bodies (SM3.C.9).  The owner is the
+  commit-partitioning cut, registered here so that a later cut must discharge
+  it: the completeness theorem below fails until this entry is removed. -/
+  | objectStorePerKeyCommit
   deriving DecidableEq
 
 /-- SM8.D.5: the domains this bracket does **not** cover, and the workstream that
@@ -2838,14 +2775,14 @@ table key — and the two domains were never two locks, and
 the seam acquires **one** unified footprint (`declaredUnifiedLockSetForAbiEntry`)
 rather than nesting two brackets that would take that word twice. -/
 noncomputable def declaredFootprintUncoveredDomains : List (UncoveredLockDomain × String) :=
-  [(.taintWordsPerKeyCommit, "SM10.1 (fine-lock Track D)"),
+  [(.objectStorePerKeyCommit, "SM10.1 (fine-lock Track D)"),
 ]
 
 /-- SM8.D.5: the exhaustive list of uncovered domains, in the shape the claim
 inventory uses — so completeness can be quantified over the *constructors*
 rather than compared against a literal. -/
 noncomputable def UncoveredLockDomain.all : List UncoveredLockDomain :=
-  [.taintWordsPerKeyCommit]
+  [.objectStorePerKeyCommit]
 
 /-- SM8.D.5: every constructor is listed.  This is the clause a literal
 comparison cannot supply: adding a new domain makes `cases d` non-exhaustive
@@ -2882,7 +2819,7 @@ as a complete serialization discipline yet?**
 consult* rather than a sequencing intention recorded in prose.
 
 Every entry in `declaredFootprintUncoveredDomains` names a write the bracket does
-not order.  `taintWordsPerKeyCommit` is the sharpest of them: the model commits
+not order.  `objectStorePerKeyCommit` is the sharpest of them: the model commits
 `SystemState.objects` whole, and the taint lives in the objects' words, so two
 cores committing **disjoint** taint keys from their own pre-states would each
 write the whole store and the later commit would discard the other's
@@ -2924,20 +2861,6 @@ theorem fineLockDiscipline_requires_every_domain_covered :
     fineLockDisciplineComplete = true ↔ declaredFootprintUncoveredDomains = [] := by
   unfold fineLockDisciplineComplete
   exact List.isEmpty_iff
-
-/-- SM8.D.5 (PR #873 round 6): **and the taint store specifically gates it.**
-
-Named on its own because it is the entry PR #873's review pressed twice, and
-because a reader should be able to check the dependency without reconstructing it
-from the list: while `taintWordsPerKeyCommit` is registered, the flag is false, so
-nothing may treat a key-local taint write as serialised by the key's own lock. -/
-theorem taintPerKeyStore_blocks_fineLockDiscipline
-    (h : UncoveredLockDomain.taintWordsPerKeyCommit
-      ∈ declaredFootprintUncoveredDomains.map Prod.fst) :
-    fineLockDisciplineComplete = false := by
-  cases hEmpty : declaredFootprintUncoveredDomains with
-  | nil => rw [hEmpty] at h; simp at h
-  | cons a rest => simp [fineLockDisciplineComplete, hEmpty]
 
 /-- SM8.D.5 (**WS-LS LS2.1**: over the pair): the 2PL-bracketed live entry
 **over the declared footprint** — `declaredLockSetForEntry`'s output at the

@@ -67,15 +67,12 @@ structure storeAndQueueWrite (st st' : SystemState) : Prop where
   pools : st'.idPools = st.idPools := by first | rfl | assumption
   asidPools : st'.asidPools = st.asidPools := by first | rfl | assumption
   resident : st'.machine.residentCode = st.machine.residentCode := by first | rfl | assumption
-  audit : st'.declassificationAudit = st.declassificationAudit := by first | rfl | assumption
-  refusals : st'.declassificationRefusals = st.declassificationRefusals := by
-    first | rfl | assumption
 
 /-- A write to the object table alone is one. -/
 theorem storeAndQueueWrite.of_objects {st st' : SystemState}
     (h : st' = { st with objects := st'.objects }) : storeAndQueueWrite st st' := by
   rw [h]; exact ⟨rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl, fun _ => rfl,
-    fun _ => rfl, rfl, rfl, rfl, rfl, rfl⟩
+    fun _ => rfl, rfl, rfl, rfl⟩
 
 /-- **The two-run frame**: two low-equivalent states, each written in its store
 and run queues alone, stay low-equivalent where the written stores project the
@@ -95,7 +92,7 @@ theorem lowEquivalent_smp_pair_of_storeAndQueueWrite {s₁ s₂ s₁' s₂' : Sy
     SharedObservableFragment.mk.injEq, PerCoreObservableFragment.mk.injEq] at hS hP
   refine ObservableState.ext_fragments ?_ ?_
   · simp only [projectStateOnCore_sharedFragment, SharedObservableFragment.mk.injEq]
-    refine ⟨hObj, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
+    refine ⟨hObj, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · have e₁ : projectIrqSignalLines ctx observer s₁' = projectIrqSignalLines ctx observer s₁ := by
         unfold projectIrqSignalLines; rw [h₁.irqSignalLines]
       have e₂ : projectIrqSignalLines ctx observer s₂' = projectIrqSignalLines ctx observer s₂ := by
@@ -122,10 +119,7 @@ theorem lowEquivalent_smp_pair_of_storeAndQueueWrite {s₁ s₂ s₁' s₂' : Sy
     · have e : ∀ {a b : SystemState}, b.machine.residentCode = a.machine.residentCode →
           projectResident ctx observer b = projectResident ctx observer a := fun h =>
         projectResident_eq_of_machine fun d => by unfold MachineState.residentOnCore; rw [h]
-      rw [e h₁.resident, e h₂.resident]; exact hS.2.2.2.2.2.2.2.1
-    · rw [projectAuditTrail_eq_of_eq h₁.audit h₁.refusals,
-        projectAuditTrail_eq_of_eq h₂.audit h₂.refusals]
-      exact hS.2.2.2.2.2.2.2.2
+      rw [e h₁.resident, e h₂.resident]; exact hS.2.2.2.2.2.2.2
   · simp only [projectStateOnCore_perCoreFragment, PerCoreObservableFragment.mk.injEq]
     refine ⟨hRun c, ?_, ?_, ?_, ?_, ?_⟩
     · rw [projectCurrentOnCore_frame _ _ (h₁.current c),
@@ -262,7 +256,7 @@ theorem storeAndQueueWrite.runEnqueueOnCore (st : SystemState) (c : CoreId)
   have hD := SystemState.runEnqueueOnCore_onlyObjectsSchedulerDiffer st c t p
   have hS := SystemState.runEnqueueOnCore_scheduler st c t p
   refine ⟨by rw [hD.eq], by rw [hD.eq], by rw [hD.eq], ?_, ?_, ?_, ?_, ?_, fun _ => by rw [hD.eq], by rw [hD.eq],
-    by rw [hD.eq], by rw [hD.eq], by rw [hD.eq], by rw [hD.eq]⟩
+    by rw [hD.eq], by rw [hD.eq]⟩
   all_goals first
     | (intro c'; rw [hS]; split <;> rfl)
     | (rw [hS]; split <;> rfl)
@@ -323,7 +317,7 @@ theorem storeAndQueueWrite.of_releaseOnlyWrite {st st' : SystemState}
     (h : SystemState.releaseOnlyWrite st' st) : storeAndQueueWrite st st' :=
   ⟨by rw [h.1], by rw [h.1], by rw [h.1], by rw [h.2], h.currentOnCore,
     h.activeDomainOnCore, h.domainTimeRemainingOnCore, h.domainScheduleIndexOnCore,
-    fun _ => by rw [h.1], by rw [h.1], by rw [h.1], by rw [h.1], by rw [h.1], by rw [h.1]⟩
+    fun _ => by rw [h.1], by rw [h.1], by rw [h.1], by rw [h.1]⟩
 
 /-- **Context `s`'s slot reads the same in two states**, as the observer
 projects it. -/

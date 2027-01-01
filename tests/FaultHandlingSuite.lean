@@ -1719,49 +1719,22 @@ private def runSyscallCapFaultChecks : IO Unit := do
     (seamErrorFrame (seamDispatch seamCtx .call 1) (.invalidCapability 0))
   assertBool "a refusal raised BEFORE the lookup (the insecure default context) is never delivered as a fault, even at an unresolvable CPtr"
     (seamErrorFrame (seamDispatch permissiveCtx .call unresolvedCPtr) .policyDenied)
-  -- A declassification is selected by its label on the audit-trail capability
-  -- (an empty slot selects the syscall's own IPC operation, as seL4's null
-  -- capability decodes no label), so the audit-trail capability is parked at
-  -- slot 3 without the right the declassification needs: the arm refuses it
-  -- `illegalAuthority`.
-  let auditCapAt3 : SystemState :=
-    let cap : Capability :=
-      (Capability.of (.auditTrail CapTarget.authorityCode) (AccessRightSet.ofList []))
-    let cn : KernelObject := .cnode (rootCnode.insert (SeLe4n.Slot.ofNat 3) cap)
-    { stRunning with objects := stRunning.objects.insert cnRoot cn }
-  let declassifyAt3 := SeLe4n.Testing.dispatchOperationFromAbi seamCtx c0 OperationId.declassify 3
-      0 0 0 0 0 0 svcElr svcSpsr svcSpEl0 svcX30 auditCapAt3
-  assertBool "a declassifying syscall at the same CPtr returns the error AND records it — the refusal ledger's partition, not the handler's"
-    (match declassifyAt3 with
-     | .ok (.returns f, st) =>
-         decide (f = errorFrame KernelError.illegalAuthority false) &&
-           pendingFaultOf st faulter == none &&
-           (match st.declassificationRefusals.recent.get
-               stRunning.declassificationRefusals.nextSlot with
-            | some r => decide (r.reason = KernelError.illegalAuthority) &&
-                        decide (r.operation = OperationId.declassify)
-            | none => false)
-     | _ => false)
   -- seL4 drops an NBSend's invoke-phase lookup fault (`handleInvocation`
-  -- without `isBlocking`), and the refusal ledger still records the refusal a
-  -- recording operation met: a declassification on the audit-trail capability
-  -- whose one extra capability (`lookupExtraCaps`) does not resolve.
-  let nbDeclassifyBadExtra := SeLe4n.Testing.dispatchFromAbi seamCtx c0
-      Syscall.nbSend.number.toUInt32 3
-      (OperationId.declassify.msgInfoWithLabel
+  -- without `isBlocking`): a CNode copy whose one extra capability
+  -- (`lookupExtraCaps`) does not resolve faults under `Call` and is dropped
+  -- under `NBSend`, and neither changes the thread's registers.
+  let badExtra (sys : Syscall) := SeLe4n.Testing.dispatchFromAbi seamCtx c0
+      sys.number.toUInt32 3
+      (OperationId.cspaceCopy.msgInfoWithLabel
         (MessageInfo.encode { length := 0, extraCaps := 1, label := 0 }).toUInt64)
       0 0 0 0 0 svcElr svcSpsr svcSpEl0 svcX30
-      (SeLe4n.Testing.withSenderCapAddrs auditCapAt3 faulter
+      (SeLe4n.Testing.withSenderCapAddrs (cnodeCapAt3 [.read, .write]) faulter
         #[SeLe4n.CPtr.ofNat unresolvedCPtr.toNat])
-  assertBool "an NBSend declassification whose extra capability does not resolve drops its fault, resumes, and records the failed lookup in the ledger"
-    (match nbDeclassifyBadExtra with
-     | .ok (.resumes, st) =>
-         pendingFaultOf st faulter == none &&
-           (match st.declassificationRefusals.recent.get
-               stRunning.declassificationRefusals.nextSlot with
-            | some r => decide (r.reason = KernelError.failedLookup false (.guardMismatch 64 0 62)) &&
-                        decide (r.operation = OperationId.declassify)
-            | none => false)
+  assertBool "CONTROL: a Call whose extra capability does not resolve faults on the lookup"
+    (seamCapFault (badExtra .call) (unresolvedFault false))
+  assertBool "an NBSend whose extra capability does not resolve drops its fault and resumes"
+    (match badExtra .nbSend with
+     | .ok (.resumes, st) => pendingFaultOf st faulter == none
      | _ => false)
 
 -- ============================================================================

@@ -15,8 +15,8 @@ operations. The proof surface includes NI preservation theorems across all
 subsystems, a **31-constructor** `NonInterferenceStep` inductive (extended by
 WS-J1-D, WS-K-G, and AG5-F), `composedNonInterference_trace` covering all constructors,
 `syscallNI_coverage_witness` documenting exhaustive 31-constructor match, BIBA
-lattice alternatives with refl/trans proofs, `DeclassificationPolicy` with
-`declassifyStore_NI`, and `InformationFlowConfigInvariant` bundle. IF-M1 through
+lattice alternatives with refl/trans proofs, and the
+`InformationFlowConfigInvariant` bundle. IF-M1 through
 IF-M4 and WS-F3 are all completed. WS-J1-D added `syscallDecodeError` and
 `syscallDispatchHigh` constructors. WS-K-G completed the last deferred NI proof
 (`lifecycleRevokeDeleteRetype_preserves_lowEquivalent`). WS-K-F proved
@@ -96,12 +96,9 @@ Deliverables:
   - scheduler yield/choose,
   - endpoint send/receive/await,
   - one capability mutation path,
-- classify explicit declassification points (if any).  **Answered by WS-SM
-  SM8.C and completed by SM9.C**: there are exactly two — the `.declassify`
-  syscall (authorization only, moves no data) and the data-carrying
-  `.declassifySignal` (SM9.C) — and every downgrade either authorizes is
-  recorded in an attributed, bounded, fail-closed audit trail (refusals in
-  the SM9.B ledger).
+- classify explicit declassification points (if any).  **There are none**, as in
+  seL4: a trusted user-level program declassifies
+  ([`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) §2.4).
 - bound the accepted timing channels rather than only registering them.
   **Answered for the lock-contention channel (CC-5) by WS-SM SM8.D** (v0.33.9):
   `lockContention_delay_bounded` caps a contending core's observation at
@@ -188,11 +185,9 @@ Delivered anchors (WS-E5 closeout):
 - `enforcementBoundary` — canonical operation classification table, 17 entries
   (3 policy-gated) **as M-07 delivered it**; it has grown with every later
   phase and the live count is pinned by `enforcementBoundaryExtended_count`
-  (44 entries / 13 policy-gated / 27 capability-only / 4 read-only since
-  WS-SM SM9.C.8),
+  and its siblings,
 - denial-preserves-state theorems for all 3 base checked operations (7 in extended boundary),
-  since completed across the policy-gated entries (12 by WS-SM SM8.C; the
-  13th, the data-carrying declassification, by SM9.C),
+  since completed across the policy-gated entries,
 - `enforcement_sufficiency_*` — gateway equivalence theorems for all checked operations.
 
 ## WS-F3 closeout — Information-flow completeness ✅ completed
@@ -280,13 +275,8 @@ Delivered (WS-F3 closeout):
   BIBA and `authorityIntegrity_underLockSet` its twin about seLe4n's reversed
   order — a result about only one would say nothing about a deployment
   configured with the other, which `writeRules_differ` records.
-- `DeclassificationPolicy` with `declassifyStore` enforcement operation
-  (5 theorems) and `declassifyStore_NI` non-interference proof.
-  **Superseded in reach by WS-SM SM8.C** (v0.33.7 → v0.33.8): the gate is now
-  audited (`declassifyStoreOnCore`), the trail is mounted in `SystemState`
-  bounded and fail-closed, and `.declassify` is a live syscall.  `declassifyStore`
-  itself is unchanged and remains the model primitive both paths share their
-  decision with (`declassificationDecision`).
+- An in-kernel declassification gate, since removed: the kernel declassifies
+  nothing ([`DEPLOYMENT_GUIDE.md`](DEPLOYMENT_GUIDE.md) §2.4).
 - `endpointFlowPolicyWellFormed` predicate with reflexivity/transitivity
   inheritance proofs.
 - `InformationFlowConfigInvariant` bundle.

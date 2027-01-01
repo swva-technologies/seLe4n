@@ -2289,16 +2289,6 @@ const fn kernel_step(name: &'static str, syscall: u64) -> RoundTrip {
 const REFILL_BUDGET: u64 = 1;
 #[cfg(feature = "hw_target")]
 const REFILL_PERIOD: u64 = 2;
-/// The declassification and audit calls (WS-ZA ZA5.13), by `OperationId`.
-#[cfg(feature = "hw_target")]
-const DECLASSIFY: u64 = 30;
-#[cfg(feature = "hw_target")]
-const AUDIT_READ: u64 = 31;
-#[cfg(feature = "hw_target")]
-const AUDIT_DRAIN: u64 = 32;
-#[cfg(feature = "hw_target")]
-const DECLASSIFY_SIGNAL: u64 = 33;
-
 /// The root CNode's guard bit (the top bit of its 58-bit guard over a 64-slot
 /// radix, `Exerciser.rootTaskCNode`): a slot's capability address is the
 /// slot with bit 63 set, so
@@ -2741,13 +2731,6 @@ const SCHED_CONTEXT_SLOT: u64 = 0;
 /// round trip invokes, the context it configures named at MR0.
 #[cfg(feature = "hw_target")]
 const SCHED_CONTROL_SLOT: u64 = 16;
-/// The slot of the exerciser image's boot audit capability
-/// (`Exerciser.auditSlot`, WS-ZA ZA5.13): the copy slot, deleted once
-/// the declassification scenario ends.  Its next use is the invocation
-/// scenarios' copy, which writes the copied capability's target over the
-/// slot's record and its target cell.
-#[cfg(feature = "hw_target")]
-const AUDIT_SLOT: u64 = COPY_SLOT;
 /// The slot of the root task's interrupt-control capability
 /// (`Exerciser.irqControlSlot`, WS-ZA ZA6.32): the authority every handler the
 /// exerciser holds is issued from (`seL4_IRQControl_Get`).
@@ -2871,9 +2854,6 @@ const MINT_CAP: u64 = cap_address(MINT_SLOT);
 /// maps it.
 #[cfg(feature = "hw_target")]
 const MOVE_CAP: u64 = cap_address(MOVE_SLOT);
-/// The boot audit capability (WS-ZA ZA5.13).
-#[cfg(feature = "hw_target")]
-const AUDIT_CAP: u64 = cap_address(AUDIT_SLOT);
 #[cfg(feature = "hw_target")]
 const PAGE_TABLE_CAPS: [u64; 3] = [
     cap_address(PAGE_TABLE_SLOTS[0]),
@@ -3604,10 +3584,8 @@ const EMPTY_SOURCE_SLOT: u64 = 48;
 const NO_FAULT_HANDLER: u64 = cap_address(EMPTY_SOURCE_SLOT);
 
 /// A root slot no scenario leaves filled: the destination of the empty-source
-/// Copy.
-/// seL4's `decodeCNodeInvocation` refuses an occupied destination before it
-/// looks the source up, and the copy slot still holds the boot audit
-/// capability (`AUDIT_SLOT`) when the refusal scenarios run.
+/// Copy.  seL4's `decodeCNodeInvocation` refuses an occupied destination
+/// before it looks the source up.
 #[cfg(feature = "hw_target")]
 const EMPTY_DEST_SLOT: u64 = 49;
 
@@ -3901,9 +3879,6 @@ const RIGHTLESS_COPY_SLOTS: [u64; 2] = [54, 55];
 /// copy slot, each empty while it runs.
 #[cfg(feature = "hw_target")]
 const FOUR_PAGE_SLOTS: [u64; 4] = [MOVE_SLOT, MINT_SLOT, FRAME_SLOT, RIGHTLESS_COPY_SLOTS[0]];
-/// `KernelError.illegalAuthority`'s discriminant (`sele4n-types`).
-#[cfg(feature = "hw_target")]
-const ILLEGAL_AUTHORITY: u64 = 3;
 /// `KernelError.alignmentError`'s discriminant (`sele4n-types`'
 /// `AlignmentError`), and the refusal frame's `x1` that carries it.
 #[cfg(feature = "hw_target")]
@@ -3929,8 +3904,7 @@ const PARTNER_PRIORITY: u64 = 255;
 /// The retype windows' root slots: the windows start at root slot 37, past
 /// every slot a boot object holds; the kernel draws their objects' ids.  A
 /// full window ([`RETYPE_FAN_OUT_LIMIT`] objects) fills root slots 37 to 62,
-/// past the empty slots the refusal and walk scenarios name (48 to 52) and the
-/// read-only audit slot (60, deleted before these scenarios run); each window
+/// past the empty slots the refusal and walk scenarios name (48 to 52); each window
 /// deletes every capability it wrote, so it leaves those slots empty again.
 #[cfg(feature = "hw_target")]
 const WINDOW_FIRST_SLOT: u64 = 37;
@@ -6226,39 +6200,6 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
         overflowed(
             "overflowed-page-table-unmap",
             PAGE_TABLE_UNMAP,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        overflowed(
-            "overflowed-audit-read",
-            AUDIT_READ,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        overflowed(
-            "overflowed-audit-drain",
-            AUDIT_DRAIN,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        // A declassify invokes the audit-trail capability (its target is
-        // extra capability 0), so the interrupt control does not take it.
-        overflowed(
-            "overflowed-declassify",
-            DECLASSIFY,
-            IRQ_CONTROL_CAP,
-            5,
-            INVALID_SYSCALL_NUMBER,
-        ),
-        // A declassified signal reads no word past its inline registers
-        // (seL4's `seL4_Signal` reads no message), so a long one takes the
-        // audited route and reads no IPC-buffer word; refused on its type.
-        overflowed(
-            "long-declassify-signal",
-            DECLASSIFY_SIGNAL,
             IRQ_CONTROL_CAP,
             5,
             INVALID_SYSCALL_NUMBER,
@@ -20053,8 +19994,6 @@ const WIDE_WORD: u64 = 1 << 63;
 /// discriminants (`sele4n-types`).
 #[cfg(feature = "hw_target")]
 const ADDRESS_OUT_OF_BOUNDS: u64 = 26;
-#[cfg(feature = "hw_target")]
-const INVALID_SYSCALL_ARGUMENT: u64 = 41;
 /// `KernelError.invalidSyscallNumber`'s discriminant (`sele4n-types`): seL4's
 /// `IllegalOperation`, a label the invoked capability's type does not take.
 #[cfg(feature = "hw_target")]
@@ -20193,149 +20132,35 @@ const STASHED_REPLY_SCENARIO: [RoundTrip; 6] = [
 /// thread resumed onto core 0's run queue, the reply capability minted from
 /// the reply object into its free slot, and the badged endpoint capability
 /// minted from the endpoint's.
-/// **WS-ZA ZA5.13: the declassification scenario**, run on the exerciser
-/// image's labeling (`SeLe4n.Platform.Exerciser.deploymentLabeling`): its boot domain is
-/// the top of the lattice and its downgrade is from there to the upper
-/// domain.  A notification is carved (unmeasured, into the frame slot) from the
-/// root task's untrusted-domain untyped ([`UPPER_UNTYPED_CAP`]), its id drawn
-/// from that untyped's range, so the notification is in the upper domain.
-/// Then, as whichever thread is current:
-/// - the notification declassified (one audit record, and the caller tagged
-///   with its timestamp);
-/// - a declassified signal on it (one more record: no thread waits, so the
-///   one hop is the caller's into the notification);
-/// - a send that blocks carrying the caller's tags, and the other thread's
-///   receive that takes the message — and the tags — from it: the tainted
-///   path, IPC whose content carries a declassification's provenance;
-/// - a wait on the notification, refused `flowDenied` before any write: the
-///   waiter's label is not the notification's (the two-way label gate), so a
-///   boot-domain thread never joins an upper-domain queue;
-/// - a second declassified signal, which leaves the word pending (one more
-///   record);
-/// - a refused declassification, unmeasured, then the audit monitor's drain
-///   and reads ([`AUDIT_SCENARIO`]) and the carved notification's only
-///   capability deleted.
-///
-/// Run twice like every scenario: the second run's caller and receiver are
-/// already tagged, so it is the steady state of the tainted path too.
+/// **A wait across labels, refused** (WS-SX D35), run on a notification carved
+/// (unmeasured, into the frame slot) from the root task's untrusted-domain
+/// untyped ([`UPPER_UNTYPED_CAP`]), so at an id of the upper domain.  The
+/// waiter's label is not the notification's (the two-way label gate), so the
+/// wait answers `flowDenied` before any write and a boot-domain thread never
+/// joins an upper-domain queue.  The notification's only capability is deleted
+/// after.
 #[cfg(feature = "hw_target")]
-const DECLASSIFICATION_SCENARIO: [RoundTrip; 6] = [
-    cap_argument(
-        "declassify",
-        DECLASSIFY,
-        AUDIT_CAP,
-        FRAME_CAP,
-        ROOT_IPC_BUFFER,
-    ),
-    cap_argument(
-        "declassified-signal",
-        DECLASSIFY_SIGNAL,
-        AUDIT_CAP,
-        FRAME_CAP,
-        ROOT_IPC_BUFFER,
-    ),
-    partner_step(
-        "send-tainted-blocks",
-        SEND,
-        ENDPOINT_CAP,
-        1,
-        [0x77, 0],
-        true,
-    ),
-    partner_step("receive-tainted", RECEIVE, ENDPOINT_CAP, 0, [0, 0], false),
-    // A boot-domain wait on the upper notification: the two-way label gate
-    // refuses it before any write, so the stored badge stays pending.  A Wait
-    // is not a Call, so the refused caller resumes with its trapped registers.
+const CROSS_LABEL_WAIT: [RoundTrip; 2] = [
+    // A Wait is not a Call, so the refused caller resumes with its trapped
+    // registers.
     resuming(partner_step(
-        "declassified-wait-refused",
+        "cross-label-wait-refused",
         WAIT,
         FRAME_CAP,
         0,
         [0, 0],
         false,
     )),
-    // A second declassified signal on it: its one hop the caller's downgrade
-    // into the notification (one record), the word left pending.
-    cap_argument(
-        "declassified-signal-pending",
-        DECLASSIFY_SIGNAL,
-        AUDIT_CAP,
-        FRAME_CAP,
-        ROOT_IPC_BUFFER,
+    invocation(
+        "upper-notification-delete",
+        CSPACE_DELETE,
+        CNODE_CAP,
+        [FRAME_SLOT, 0, 0, 0],
     ),
 ];
-/// A refused declassification (WS-ZA ZA6.35), measured, and it gives the
-/// refusal ledger a slot for the audit reads to read: the boot domain's endpoint
-/// (extra capability 0, the audit capability invoked) is in the caller's own
-/// domain, a flow the base lattice already permits, which `.declassify`
-/// refuses (`flowDenied`) and the seam records.
-#[cfg(feature = "hw_target")]
-const DECLASSIFICATION_REFUSAL: RoundTrip = RoundTrip {
-    returns: Some((
-        (crate::svc_dispatch::ERROR_LABEL_BASE + FLOW_DENIED) << 12,
-        [None; 4],
-    )),
-    ..cap_argument(
-        "declassify-refused",
-        DECLASSIFY,
-        AUDIT_CAP,
-        ENDPOINT_CAP,
-        ROOT_IPC_BUFFER,
-    )
-};
 /// `KernelError::FlowDenied`'s discriminant.
 #[cfg(feature = "hw_target")]
 const FLOW_DENIED: u64 = 13;
-/// A declassification whose target address misses the root guard, measured: the
-/// audit-trail capability invoked, its extra capability 0 a bare slot number
-/// below the root guard.  The declassifying calls return their lookup failures
-/// rather than fault (`capFaultReceivePhase?`: the refusal ledger records them),
-/// so this is a refused lookup whose error carries a payload (a guard
-/// mismatch) recorded in the refusal ledger from its words, neither the error
-/// nor the record built on the entry path.  The fifth word (`GuardFound`'s
-/// size) goes to the caller's IPC buffer, and only the root task has one here,
-/// so the length is 5 only with the root task as the caller: the driver runs it
-/// with the partner suspended, where no tick can hand core 0 to another thread.
-/// The buffer is not at `FRAME_VADDR` in this phase, so the word itself is not
-/// probed.
-#[cfg(feature = "hw_target")]
-const DECLASSIFICATION_LOOKUP_REFUSAL: RoundTrip = RoundTrip {
-    returns: refused_with(
-        FAILED_LOOKUP,
-        5,
-        [Some(0), Some(4), Some(64), Some(ROOT_CNODE_GUARD >> 6)],
-    ),
-    ..cap_argument(
-        "declassify-guard-mismatch-refused",
-        DECLASSIFY,
-        AUDIT_CAP,
-        1,
-        ROOT_IPC_BUFFER,
-    )
-};
-/// The same refused lookup through a declassified signal, measured: its
-/// refusal is recorded by the seam like the declassification's, and it is the
-/// declassified signal's measured refusal: a cross-label bind or wait is
-/// itself refused, so the signal has no refusal past its caller's hop.  Root task as the caller,
-/// for the same reason.
-#[cfg(feature = "hw_target")]
-const DECLASSIFIED_SIGNAL_LOOKUP_REFUSAL: RoundTrip = RoundTrip {
-    returns: refused_with(
-        FAILED_LOOKUP,
-        5,
-        [Some(0), Some(4), Some(64), Some(ROOT_CNODE_GUARD >> 6)],
-    ),
-    ..cap_argument(
-        "declassified-signal-guard-mismatch-refused",
-        DECLASSIFY_SIGNAL,
-        AUDIT_CAP,
-        1,
-        ROOT_IPC_BUFFER,
-    )
-};
-/// A root slot no other scenario names: the read-only audit capability's.
-#[cfg(feature = "hw_target")]
-const READ_ONLY_AUDIT_SLOT: u64 = 60;
 /// **WS-SX SX53.2 part 3: `ASIDPool_Assign`** on the boot capability to pool
 /// 0, refused in the state it was handed: with no extra capability
 /// (`TruncatedMessage`), and naming the root task's own address space, which
@@ -20767,558 +20592,6 @@ const DELETE_ASID_CONTROL: RoundTrip = RoundTrip {
         [ASID_CONTROL_SLOT, 0, 0, 0],
     )
 };
-/// The boot audit capability minted read-only into [`READ_ONLY_AUDIT_SLOT`],
-/// unmeasured, while the root task's IPC buffer holds the mint's fifth word
-/// (after [`PARTNER_SETUP`]); deleted with the boot audit capability.
-#[cfg(feature = "hw_target")]
-const READ_ONLY_AUDIT_MINT: RoundTrip = mint(
-    "mint-read-only-audit-capability",
-    AUDIT_SLOT,
-    READ_ONLY_AUDIT_SLOT,
-    READ_ONLY_RIGHTS,
-    0,
-    ROOT_IPC_BUFFER,
-);
-/// **The audit monitor's reads** (WS-ZA ZA5.13, every opcode family at
-/// ZA6.35), through the boot audit capability ([`AUDIT_CAP`]): the trail's
-/// first entry drained, so the trail has an epoch for the archived verdict to
-/// read below; the status, an entry's field, its authorization basis (a chunk
-/// past the first among them), the refusal ledger's status, counters and the
-/// refused declassification's slot, and the causality verdicts; four refused
-/// reads (a chunk, an entry and a ledger slot past the last, and an opcode
-/// past the last), each answered in place; then the
-/// whole trail drained and the carved notification's only capability deleted.
-#[cfg(feature = "hw_target")]
-const AUDIT_SCENARIO: [RoundTrip; 33] = [
-    // A drain and a read a word short of their arguments, through the audit
-    // capability: refused `TruncatedMessage` once the target and the right
-    // are checked, the trail untouched.
-    truncated("audit-drain-short", AUDIT_DRAIN, AUDIT_CAP, 0),
-    truncated("audit-read-short", AUDIT_READ, AUDIT_CAP, 2),
-    RoundTrip {
-        name: "audit-drain-first",
-        syscall: AUDIT_DRAIN,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 1,
-        msg: [1, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // The trail's status.
-    RoundTrip {
-        name: "audit-read-status",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [0, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // The target object of the first visible entry, chunk 0.
-    RoundTrip {
-        name: "audit-read-entry",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [7, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // The first visible entry's authorization basis: its byte count.
-    RoundTrip {
-        name: "audit-read-basis-count",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [10, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its second chunk: a chunk past the first.
-    RoundTrip {
-        name: "audit-read-basis-chunk",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [11, 0, 1, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // The refusal ledger's status.
-    RoundTrip {
-        name: "audit-read-refusal-status",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [12, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its counters.
-    RoundTrip {
-        name: "audit-read-refusal-counters",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [13, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Slot 0's refusal: its tags.
-    RoundTrip {
-        name: "audit-read-refusal-tags",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [14, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its subject's chunk count.
-    RoundTrip {
-        name: "audit-read-refusal-subject-count",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [15, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its subject domain's chunk count.
-    RoundTrip {
-        name: "audit-read-refusal-domain-count",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [16, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its requested target's chunk count.
-    RoundTrip {
-        name: "audit-read-refusal-target-count",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [17, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its subject, chunk 0.
-    RoundTrip {
-        name: "audit-read-refusal-subject",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [18, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its subject domain, chunk 0.
-    RoundTrip {
-        name: "audit-read-refusal-domain",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [19, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its requested target, chunk 0.
-    RoundTrip {
-        name: "audit-read-refusal-target",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [20, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Its refused receiver's chunk count (none: 0).
-    RoundTrip {
-        name: "audit-read-refusal-receiver-count",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [25, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Whether the second visible entry names the first.
-    RoundTrip {
-        name: "audit-read-chain-predecessor",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [27, 1, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // The same verdict over the pair named in full.
-    RoundTrip {
-        name: "audit-read-chain-entry",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [28, 1, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Whether the first visible entry names the drained timestamp 0 of its run.
-    RoundTrip {
-        name: "audit-read-chain-archived",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [29, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    // Refused reads, each answered in place from the read's own code
-    // (`auditReadFastRefusal`): a chunk past the first visible entry's
-    // target object (`InvalidArgument` of the chunk word),
-    RoundTrip {
-        name: "audit-read-entry-chunk-past",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [7, 0, 99, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(2), None, None, None]),
-    },
-    // an entry past the visible ones (`InvalidArgument` of the index word),
-    RoundTrip {
-        name: "audit-read-entry-index-past",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [9, 1000, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(1), None, None, None]),
-    },
-    // a refusal-ledger slot past the ring (the index word again),
-    RoundTrip {
-        name: "audit-read-refusal-slot-past",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [14, 1000, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(1), None, None, None]),
-    },
-    // and an opcode past the last (`InvalidSyscallArgument`).
-    RoundTrip {
-        name: "audit-read-unknown-op",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [30, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused(INVALID_SYSCALL_ARGUMENT),
-    },
-    // Reads whose index or chunk word is at or above `2 ^ 63`, each read on
-    // the word (`auditReadFastCodeW`, `auditReadFastRefusalW`), so no word is
-    // made a number: an entry index (`InvalidArgument` of the index word),
-    RoundTrip {
-        name: "audit-read-entry-index-wide",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [7, WIDE_WORD, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(1), None, None, None]),
-    },
-    // a chunk of the first visible entry's target object (the chunk word),
-    RoundTrip {
-        name: "audit-read-entry-chunk-wide",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [7, 0, WIDE_WORD, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(2), None, None, None]),
-    },
-    // a refusal-ledger slot (the index word),
-    RoundTrip {
-        name: "audit-read-refusal-slot-wide",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [14, WIDE_WORD, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(1), None, None, None]),
-    },
-    // a causality verdict between two wide entries, compared on the words
-    // (the index word),
-    RoundTrip {
-        name: "audit-read-chain-wide",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [28, WIDE_WORD + 1, WIDE_WORD, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(1), None, None, None]),
-    },
-    // and an archived predecessor past the epoch (the chunk word).
-    RoundTrip {
-        name: "audit-read-archived-chunk-wide",
-        syscall: AUDIT_READ,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 3,
-        msg: [29, 0, WIDE_WORD, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused_with(INVALID_ARGUMENT, 1, [Some(2), None, None, None]),
-    },
-    // A drain through the read-only copy of the audit capability
-    // ([`READ_ONLY_AUDIT_MINT`]), which cannot drain
-    // (`operationRequiredRight .auditDrain` is the write right): refused
-    // `IllegalAuthority` in place (`auditedArmSpec_auditDrain_refused`).
-    RoundTrip {
-        name: "audit-drain-read-only-refused",
-        syscall: AUDIT_DRAIN,
-        cptr: cap_address(READ_ONLY_AUDIT_SLOT),
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 1,
-        msg: [256, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: refused(ILLEGAL_AUTHORITY),
-    },
-    // A drain whose count is at or above `2 ^ 63`: the whole trail, the count
-    // read on the word (`auditDrainCountW`).
-    RoundTrip {
-        name: "audit-drain-wide-count",
-        syscall: AUDIT_DRAIN,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 1,
-        msg: [WIDE_WORD, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    RoundTrip {
-        name: "audit-drain",
-        syscall: AUDIT_DRAIN,
-        cptr: AUDIT_CAP,
-        reply: None,
-        issued: None,
-        selects: None,
-        msg_len: 1,
-        msg: [256, 0, 0, 0],
-        primed: None,
-        blocks: false,
-        resumes: false,
-        caps_or_badges: None,
-        overflow: None,
-        returns: None,
-    },
-    invocation(
-        "upper-notification-delete",
-        CSPACE_DELETE,
-        CNODE_CAP,
-        [FRAME_SLOT, 0, 0, 0],
-    ),
-];
 /// A CNode carved from the untrusted-domain untyped, and a copy and a mint of
 /// the root task's endpoint into it refused `flowDenied` (`cspaceCopyChecked`,
 /// `cspaceMintChecked`: the root task's CNode's label does not flow to the
@@ -21379,7 +20652,7 @@ const UPPER_CNODE_FLOW_REFUSALS: [RoundTrip; 4] = [
         [FRAME_SLOT, 0, 0, 0],
     ),
 ];
-/// The declassification scenario's carve, unmeasured.
+/// The upper-domain notification's carve, unmeasured.
 #[cfg(feature = "hw_target")]
 const UPPER_NOTIFICATION_CARVE: RoundTrip = retype(
     "untyped-retype-upper-notification",
@@ -21393,7 +20666,7 @@ const BOUND_THREAD_CAP: u64 = CHAIN_TCB_CAP;
 const BOUND_ENDPOINT_CAP: u64 = STACK_TOP_TCB_CAP;
 /// The bound scenario's setup, unmeasured.
 #[cfg(feature = "hw_target")]
-const BOUND_SIGNAL_SETUP: [RoundTrip; 11] = [
+const BOUND_SIGNAL_SETUP: [RoundTrip; 10] = [
     retype(
         "untyped-retype-bound-thread",
         UNTYPED_CAP,
@@ -21446,17 +20719,6 @@ const BOUND_SIGNAL_SETUP: [RoundTrip; 11] = [
         MOVE_CAP,
         ROOT_IPC_BUFFER,
     ),
-    // The second thread names its declassified signal's notification as extra
-    // capability 0, so it is given a buffer on the root task's buffer frame,
-    // where every word the driver writes to the root task's buffer is mirrored
-    // ([`PARTNER_IPC_BUFFER`]).
-    set_ipc_buffer(
-        "bound-thread-ipc-buffer",
-        BOUND_THREAD_CAP,
-        PARTNER_IPC_BUFFER,
-        ROOT_IPC_BUFFER_FRAME_CAP,
-        ROOT_IPC_BUFFER,
-    ),
     invocation("bound-thread-resume", TCB_RESUME, BOUND_THREAD_CAP, [0; 4]),
 ];
 /// The root task's receive on the boot endpoint, which blocks and runs the
@@ -21470,20 +20732,6 @@ const BOUND_ROOT_RECEIVES: RoundTrip = partner_step(
     [0, 0],
     true,
 );
-/// The second thread's declassified signal to the root task, bound and blocked.
-#[cfg(feature = "hw_target")]
-const DECLASSIFIED_SIGNAL_BOUND: RoundTrip = RoundTrip {
-    msg_len: ONE_EXTRA_CAP,
-    caps_or_badges: Some((ROOT_IPC_BUFFER, [MOVE_CAP, 0, 0], None)),
-    ..partner_step(
-        "declassified-signal-bound",
-        DECLASSIFY_SIGNAL,
-        AUDIT_CAP,
-        0,
-        [0, 0],
-        false,
-    )
-};
 /// The second thread's plain signal to the root task, bound and blocked.
 #[cfg(feature = "hw_target")]
 const SIGNAL_BOUND: RoundTrip = partner_step("signal-bound", SIGNAL, MOVE_CAP, 1, [6, 0], false);
@@ -21626,8 +20874,8 @@ const BOUND_SIGNAL_TEARDOWN: [RoundTrip; 6] = [
     ),
 ];
 
-/// **WS-ZA ZA6.35: a declassified signal's bound delivery, and a bind across
-/// labels refused**: a thread carved from the root task's untyped, given the
+/// **WS-ZA ZA6.35: a signal's bound delivery, and a bind across labels
+/// refused**: a thread carved from the root task's untyped, given the
 /// root task's spaces and priority, and an endpoint carved from it, both in the
 /// boot domain (an endpoint and a notification carry traffic only
 /// between threads of their own label), beside a notification in the boot
@@ -21636,30 +20884,27 @@ const BOUND_SIGNAL_TEARDOWN: [RoundTrip; 6] = [
 /// two threads are the core's only runnable ones, so a step that blocks one
 /// restores the other.  Then:
 /// - the root task's receive on the boot endpoint blocks, and the second
-///   thread's declassified signal on the root task's notification delivers to
-///   it, bound and blocked receiving (seL4's `sendSignal` bound arm: an
-///   ordinary flow, no record); the second thread's yield runs the root task,
-///   whose receive blocks again, and its plain signal delivers the same way;
-///   once more, and the bound line's interrupt (its handler issued and bound
+///   thread's signal on the root task's notification delivers to it, bound and
+///   blocked receiving (seL4's `sendSignal` bound arm); the second thread's
+///   yield runs the root task, whose receive blocks again, and the bound line's interrupt (its handler issued and bound
 ///   to that notification) delivers the same way, and its acknowledge
 ///   follows; the second thread's receive on its endpoint blocks;
 /// - the upper notification's bind to the second thread, refused `flowDenied`
 ///   before any write: the thread's label is not the notification's, so a
-///   declassified signal's delivery can never reach a thread of another
-///   label.
+///   signal's delivery never reaches a thread of another label.
 /// - the image's scheduling context bound to the upper notification, and to a
 ///   thread carved from the untrusted-domain untyped, at an upper id, each
 ///   refused `flowDenied` before any write
 ///   (WS-SX SX9.3): a context binds only to a holder of its own label.
 ///
-/// The three deliveries and the three refusals are measured; the setup, the
+/// The two deliveries and the three refusals are measured; the setup, the
 /// upper thread's carve, the switches and the deletes that leave the slots empty
 /// again are not.
 ///
 /// One run (`which` names the first call); the caller masks the timer across
 /// it.
 #[cfg(feature = "hw_target")]
-fn bound_declassified_signals(which: &str) -> bool {
+fn bound_signals(which: &str) -> bool {
     let irq_bound = KernelEntry {
         name: "irq-signal-bound",
         enter: irq_bound_line_entry,
@@ -21699,12 +20944,6 @@ fn bound_declassified_signals(which: &str) -> bool {
         || !heap_allocations_interrupt(&irq_wakes_handler, which)
         || !unmeasured(&BOUND_IRQ_ACK, "the bound line was not acknowledged")
         || !unmeasured(&resume_low, "the second thread was not resumed")
-        || !unmeasured(
-            &BOUND_ROOT_RECEIVES,
-            "the root task's receive did not block",
-        )
-        || heap_allocations_round_trip(&DECLASSIFIED_SIGNAL_BOUND, which) != Some(true)
-        || !unmeasured(&BOUND_THREAD_YIELDS, "the second thread's yield failed")
         || !unmeasured(
             &BOUND_ROOT_RECEIVES,
             "the root task's receive did not block",
@@ -22916,12 +22155,6 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             return Some(false);
         }
     }
-    if !unmeasured(
-        &READ_ONLY_AUDIT_MINT,
-        "the read-only audit capability was not minted",
-    ) {
-        return Some(false);
-    }
     for scenario in PARTNER_SCENARIOS.iter() {
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
@@ -22947,7 +22180,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             return Some(false);
         }
     }
-    // WS-ZA ZA5.13: the declassification scenario, the partner runnable.
+    // The wait and the capability operations across labels, the partner runnable.
     for first in [true, false] {
         if !unmeasured(
             &UPPER_NOTIFICATION_CARVE,
@@ -22956,15 +22189,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             return Some(false);
         }
         let which = if first { " (first call)" } else { "" };
-        for step in DECLASSIFICATION_SCENARIO.iter() {
-            if heap_allocations_round_trip(step, which) != Some(true) {
-                return Some(false);
-            }
-        }
-        if heap_allocations_round_trip(&DECLASSIFICATION_REFUSAL, which) != Some(true) {
-            return Some(false);
-        }
-        for step in AUDIT_SCENARIO.iter() {
+        for step in CROSS_LABEL_WAIT.iter() {
             if heap_allocations_round_trip(step, which) != Some(true) {
                 return Some(false);
             }
@@ -23003,19 +22228,12 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     ) {
         return Some(false);
     }
-    // WS-ZA ZA6.35: the declassified signal's refused lookups, its bound
-    // delivery and the refused bind across labels, the partner suspended and
-    // the timer masked across each run; then the boot audit capability deleted so
-    // its slot is the copy's again.  Each run opens with the refused lookup,
-    // which needs the root task as its caller: with the partner suspended the
-    // root task is the only thread core 0 can run, whatever a tick did before.
+    // WS-ZA ZA6.35: a signal's bound delivery and the refused bind across
+    // labels, the partner suspended and the timer masked across each run.
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
         let saved = crate::interrupts::disable_interrupts();
-        let ok = heap_allocations_round_trip(&DECLASSIFICATION_LOOKUP_REFUSAL, which) == Some(true)
-            && heap_allocations_round_trip(&DECLASSIFIED_SIGNAL_LOOKUP_REFUSAL, which)
-                == Some(true)
-            && bound_declassified_signals(which)
+        let ok = bound_signals(which)
             && timeout_faults(which)
             && timeout_round_robin_overrun(which)
             && timeout_blocked_call(which);
@@ -23023,27 +22241,6 @@ fn heap_allocations_per_syscall() -> Option<bool> {
         if !ok {
             return Some(false);
         }
-    }
-    let delete_read_only_audit = invocation(
-        "delete-read-only-audit-capability",
-        CSPACE_DELETE,
-        CNODE_CAP,
-        [READ_ONLY_AUDIT_SLOT, 0, 0, 0],
-    );
-    if !unmeasured(
-        &delete_read_only_audit,
-        "the read-only audit capability was not deleted",
-    ) {
-        return Some(false);
-    }
-    let delete_audit = invocation(
-        "delete-audit-capability",
-        CSPACE_DELETE,
-        CNODE_CAP,
-        [AUDIT_SLOT, 0, 0, 0],
-    );
-    if !unmeasured(&delete_audit, "the boot audit capability was not deleted") {
-        return Some(false);
     }
     // The mint slot is the invocation scenarios' own again.
     let delete_badged = invocation(

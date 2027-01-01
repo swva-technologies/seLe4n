@@ -235,7 +235,6 @@ import SeLe4n.Kernel.KernelRecords.Thread
 import SeLe4n.Kernel.KernelRecords.Capability
 import SeLe4n.Kernel.KernelRecords.SchedulingArms
 import SeLe4n.Kernel.KernelRecords.Timer
-import SeLe4n.Kernel.KernelRecords.Audit
 import SeLe4n.Kernel.KernelRecords.Boot
 import SeLe4n.Kernel.KernelRecords.Finalise
 import SeLe4n.Kernel.KernelRecords.Delete
@@ -639,8 +638,7 @@ import SeLe4n.Kernel.InformationFlow.ObservableStatePerCore
 -- boot-core confinement lemmas *derived* rather than assumed (which discharges
 -- the SM4.C / SM4.D `hOtherIdle` obligation for those operations),
 -- `niStepCoverage_perCore`, non-interference under the SM3 two-phase-locking
--- bracket, and `crossCoreLeakage_bounded`.  Reachability: staged at SM8.B;
--- SM8.C's per-core declassification audit is the next consumer.
+-- bracket, and `crossCoreLeakage_bounded`.
 import SeLe4n.Kernel.InformationFlow.NonInterferencePerCore
 -- WS-ZA ZA6.30: the per-core scheduler steps inside the non-interference step
 -- relation — the tick, the release drain, the exhausting and yield charges,
@@ -684,8 +682,8 @@ import SeLe4n.Kernel.InformationFlow.CallNonInterference
 -- the cross-core reply with its donation return, inheritance revert and
 -- capability transfer), over its operation.
 import SeLe4n.Kernel.InformationFlow.ReplyNonInterference
--- WS-SX SX52: the declassify, audit-drain, context-consumed, context-unbind and
--- frame-map arms, over their operations.
+-- WS-SX SX52: the context-consumed, context-unbind and frame-map arms, over
+-- their operations.
 import SeLe4n.Kernel.InformationFlow.ArmOperationNonInterference
 -- WS-SX SX52: the retype arm (the window, carve by carve) and the send arm
 -- (the checked cross-core send, the stash clear and the staged delivery),
@@ -700,8 +698,8 @@ import SeLe4n.Kernel.InformationFlow.ReplyRecvNonInterference
 import SeLe4n.Kernel.InformationFlow.LowEquivalencePairs
 import SeLe4n.Kernel.InformationFlow.NotificationLendTwoRun
 -- WS-SM SM8.B: the SMP enforcement boundary (`enforcementBoundaryPerCore`, the
--- canonical 38 entries plus the 2PL bracket) with its completeness witness, the
--- seven-entry accepted covert-channel inventory as data (CC-1 … CC-7, each
+-- canonical entries plus the 2PL bracket) with its completeness witness, the
+-- accepted covert-channel inventory as data (each channel
 -- carrying the theorem that fixes its model-visible status), the per-core
 -- endpoint-policy restriction, and the bridge from the release-grade
 -- single-core dispatch non-interference witnesses to the per-core statement.
@@ -714,22 +712,11 @@ import SeLe4n.Kernel.InformationFlow.CovertChannelPerCore
 -- two-element set an endpoint call needs) and a reusable home-core frame layer.
 -- Strictly stronger than the SM6 per-core NI results on the per-core half: those
 -- require the woken thread to be non-observable, these hold for a fully visible
--- one.  Reachability: staged at SM8.B; SM8.C is the next consumer.
+-- one.
 import SeLe4n.Kernel.InformationFlow.NonInterferenceCrossCore
--- WS-SM SM8.C: the per-core declassification audit.  The one path allowed to
--- move information *down* the lattice, made SMP-faithful: the audited producer
--- `declassifyStoreOnCore` (the pre-SM8.C `DeclassificationEvent` had no writer
--- at all), the attributed entry point `declassifyStoreFromCore` (source domain
--- read off the executing core's running subject, not accepted from the caller),
--- the per-core audit views with their exact partition, cross-core chains with a
--- decidable laundering detector, `authorizationBasis_perCore`, and the eight
--- cross-core declassification rules as data with dependently-typed evidence.
--- Reachability: staged at SM8.C; SM8.D / SM8.E closure is the next consumer.
-import SeLe4n.Kernel.InformationFlow.DeclassificationPerCore
 -- What a caller the observer sees can learn: two states that look the same answer
 -- each of these calls alike and still look the same (`…_answersAlike`).  The rest
 -- of the directory comes in through these.
-import SeLe4n.Kernel.InformationFlow.VisibleCaller.AuditCalls
 import SeLe4n.Kernel.InformationFlow.VisibleCaller.CNodePremises
 import SeLe4n.Kernel.InformationFlow.VisibleCaller.Interrupts
 import SeLe4n.Kernel.InformationFlow.VisibleCaller.PageUnmap

@@ -618,8 +618,7 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
     {st s : SystemState} {ke : KernelError} (hA : ReplyRecvAnsweringEntry ctx e st s)
     (h : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke) :
     ∃ (tid : SeLe4n.ThreadId) (tcb : TCB) (decoded : SyscallDecodeResult) (epId : SeLe4n.ObjId)
-      (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage) (grant : Bool)
-      (cap : Capability),
+      (rid : SeLe4n.ReplyId) (c : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage) (grant : Bool),
       st.scheduler.currentOnCore e = some tid ∧
       st.objects[tid.toObjId]? = some (.tcb tcb) ∧
       SeLe4n.Kernel.Architecture.RegisterDecode.decodeSyscallArgsFromState
@@ -630,8 +629,7 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
         { callerId := tid, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,
           requiredRight := operationRequiredRight decoded.operation }
         (operationExtraCapCount decoded.operation decoded.msgInfo.extraCaps) st = .ok () ∧
-      s = replyRecvEntryRefusalTaint ctx tid decoded.msgInfo.extraCaps decoded.replyCPtr cap st
-        (replyRecvTransferStoppedState epId tid rid c label msg grant e st) ∧
+      s = (replyRecvTransferStoppedState epId tid rid c label msg grant e st) ∧
       replyRecvTransferOnCore epId tid rid c label msg grant e st = .error ke := by
   obtain ⟨tid, tcb, decoded, ref, hCtx, hCur, hObj, hDec, hRR, hRef, cap, epId, rid, c, badge,
     grant, hCap, hRes, hAcc, hRight, hTgt, hFlow, hXc, hR, hAns, hSig, hS⟩ := hA
@@ -645,7 +643,7 @@ theorem ReplyRecvAnsweringEntry.entry_error {ctx : LabelingContext} {e : CoreId}
     simp only [syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, hCap, hRes, Bool.false_eq_true,
       ↓reduceIte]
   have hXc0 : ∀ n, operationExtraCapCount .replyRecv n = 0 := fun _ => rfl
-  refine ⟨tid, tcb, decoded, epId, rid, c, _, _, grant, cap, hCur, hObj', hDec, hRR, ?_, hS, ?_⟩
+  refine ⟨tid, tcb, decoded, epId, rid, c, _, _, grant, hCur, hObj', hDec, hRR, ?_, hS, ?_⟩
   · rw [hRR]
     simp only [operationOperandLookup, hResolve, hXc0, callerExtraCapsFault?_zero, receiveGateRefuses,
       hAcc, hRight, receiveBoundRefuses, Bool.not_true, Bool.and_false,
@@ -684,13 +682,13 @@ theorem ReplyRecvAnsweringEntry.capFault_none {ctx : LabelingContext} {e : CoreI
     (hCur : st.scheduler.currentOnCore e = some t)
     (h : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke) :
     s = st ∨ Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st s t ke = none := by
-  obtain ⟨tid, tcb, decoded, epId, rid, c, label, msg, grant, cap, hCur', hObj, hDec, hRR, hLookup,
+  obtain ⟨tid, tcb, decoded, epId, rid, c, label, msg, grant, hCur', hObj, hDec, hRR, hLookup,
     hS, hErr⟩ := hA.entry_error h
   rw [hCur] at hCur'
   cases hCur'
   rcases replyRecvTransferOnCore_refusal_notLookup epId t rid c label msg grant e st hInv hErr with
     hSt | hKe
-  · exact Or.inl (hS.trans (by rw [hSt]; exact replyRecvEntryRefusalTaint_self ..))
+  · exact Or.inl (hS.trans hSt)
   · exact Or.inr (syscallCapFaultAt_none_of_lookup_ok_of_notLookup ctx _ st s t ke tcb decoded true
       hObj hDec (by rw [hRR]; rfl) hLookup hKe)
 
@@ -871,41 +869,6 @@ theorem replyRecvReceiveEndpoint_error_notLookup {ctx : LabelingContext} {gate :
 
 /-! ### The after-reply refusal's taint (WS-SX SX36) -/
 
-/-- **A taint-word write keeps every CNode**: the objects agree off their taint
-words, and a CNode holds none. -/
-theorem CNodeSlotsKept.of_objectsAgreeOffTaint {st st' : SystemState}
-    (h : st.objectsAgreeOffTaint st') : CNodeSlotsKept st st' := by
-  refine ⟨fun id => ?_, fun id cn hC => ⟨cn, ?_, rfl, fun _ c hL => ⟨c, hL, rfl, fun _ => rfl⟩⟩⟩
-  · have hk := h id
-    have e : ∀ o : KernelObject, o.eraseTaint.objectType = o.objectType :=
-      fun o => KernelObject.objectType_withTaintWords o {}
-    cases h1 : st.objects[id]? <;> cases h2 : st'.objects[id]? <;> rw [h1, h2] at hk <;>
-      simp only [Option.map_none, Option.map_some, Option.some.injEq, reduceCtorEq] at hk ⊢
-    rename_i o1 o2
-    rw [← e o2, hk, e o1]
-  · rw [SystemState.getCNode?_eq_some_iff] at hC ⊢
-    exact (SystemState.objectsAgreeOffTaint.inert_iff h id (o := .cnode cn) rfl).2 hC
-
-/-- **The after-reply refusal's taint is taint steps**: every property each
-taint step keeps carries from `s0` to the state the refusal reports. -/
-theorem taintSteps_of_afterReplyRefusal {ctx : LabelingContext} {decoded : SyscallDecodeResult}
-    {tid : SeLe4n.ThreadId} {e : CoreId} {gate : SyscallGate} {rid : SeLe4n.ReplyId}
-    {prev : SeLe4n.ThreadId} {badge : Option SeLe4n.Badge} {grant : Bool} {st s0 : SystemState} :
-    ∀ P : SystemState → Prop,
-      (∀ (plan : TaintPlan) (pre x : SystemState), P x → P (applySyscallTaint plan pre x)) →
-        P s0 → P (replyRecvAfterReplyRefusalTaint ctx decoded tid e gate rid prev badge grant st s0) :=
-  fun P hStep h => replyRecvAfterReplyRefusalTaint_induct P hStep h
-
-/-- Taint steps keep every CNode. -/
-theorem CNodeSlotsKept.of_taintSteps {s0 s : SystemState}
-    (h : ∀ P : SystemState → Prop,
-      (∀ (plan : TaintPlan) (pre x : SystemState), P x → P (applySyscallTaint plan pre x)) →
-        P s0 → P s) :
-    CNodeSlotsKept s0 s :=
-  CNodeSlotsKept.of_objectsAgreeOffTaint (h (fun x => s0.objectsAgreeOffTaint x)
-    (fun plan pre x hx => hx.trans (applySyscallTaint_objectsAgreeOffTaint plan pre x))
-    (SystemState.objectsAgreeOffTaint.refl s0))
-
 /-- The caller an answering reply answers waits for it. -/
 theorem replyRecvCallerAwaitsReply_of_answering {ctx : LabelingContext} {gate : SyscallGate}
     {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {st : SystemState}
@@ -924,82 +887,6 @@ theorem replyRecvCallerAwaitsReply_of_answering {ctx : LabelingContext} {gate : 
         exact (Bool.and_eq_true_iff.1 hAns).2
       · cases h
     · cases h
-
-/-- **The state the receive capability is read on keeps every CNode** of the
-entry state: the reply step writes none. -/
-theorem replyRecvAnsweringReadState?_cnodeSlotsKept {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {e : CoreId} {rid : SeLe4n.ReplyId}
-    {prev : SeLe4n.ThreadId} {badge : Option SeLe4n.Badge} {grant : Bool} {st sA : SystemState}
-    (hInv : st.objects.invExt)
-    (h : replyRecvAnsweringReadState? ctx decoded tid e rid prev badge grant st = some sA) :
-    CNodeSlotsKept st sA := by
-  unfold replyRecvAnsweringReadState? at h
-  dsimp only at h
-  split at h
-  · split at h
-    · rename_i st1 hR
-      cases h
-      exact replyTransferOnCoreChecked_cnodeSlotsKept hInv hR
-    · cases h
-  · split at h
-    · split at h
-      · cases h
-      · rename_i ret sA' hL
-        cases h
-        unfold replyRecvAnsweringReplyLegR at hL
-        revert hL
-        generalize hR : endpointReplyOnCore _ _ _ _ st = R
-        obtain ⟨st1, r1⟩ := R
-        cases r1 with
-        | error e1 => intro hL; cases hL
-        | ok sgi =>
-          dsimp only
-          cases hEn : replyRecvEntryPopRefusal? st rid prev with
-          | some e => intro hL; cases hL
-          | none =>
-          dsimp only
-          cases hP : replyRecvPopDonationR rid prev st1 with
-          | error es => intro hL; cases hL
-          | ok p =>
-            obtain ⟨ret', st1q⟩ := p
-            intro hL
-            dsimp only at hL
-            have hPop : replyRecvPopDonation rid prev st1 = .ok (ret', st1q) := by
-              rw [← replyRecvPopDonationR_eq, hP]; rfl
-            have hXo := receiveTransferCaps_eq_done
-              (if (replyRecvCallerFaultAnswer? st prev decoded.msgInfo.label
-                { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs
-                    decoded.msgInfo, badge := badge }).isSome = true then none
-                else replyCapRequest st tid grant) none (receiverCapTarget? st prev) st1q
-            generalize receiveTransferCapsDone _ none (receiverCapTarget? st prev) st1q = D at hXo hL
-            obtain ⟨xs, st1p⟩ := D
-            simp only [Except.ok.injEq, Prod.mk.injEq] at hL
-            obtain ⟨-, rfl⟩ := hL
-            exact replyRecvReplyStep_cnodeSlotsKept hInv hR hPop hXo
-    · cases h
-
-/-- **A refusal on the state handed in reports it as it is**, where the
-receive's endpoint refuses on every state keeping the entry's CNodes: the reply
-was not delivered (its caller still waits) and the receive leg did not run. -/
-theorem replyRecvAfterReplyRefusalTaint_self {ctx : LabelingContext}
-    {decoded : SyscallDecodeResult} {tid : SeLe4n.ThreadId} {e : CoreId} {gate : SyscallGate}
-    {rid : SeLe4n.ReplyId} {prev : SeLe4n.ThreadId} {badge : Option SeLe4n.Badge} {grant : Bool}
-    {st : SystemState} {eR : KernelError} (hInv : st.objects.invExt)
-    (hAns : replyRecvAnsweringReply? ctx gate decoded tid st = some (rid, prev, badge, grant))
-    (hEp : ∀ x, CNodeSlotsKept st x → replyRecvReceiveEndpoint ctx gate tid x = .error eR) :
-    replyRecvAfterReplyRefusalTaint ctx decoded tid e gate rid prev badge grant st st = st := by
-  unfold replyRecvAfterReplyRefusalTaint
-  cases hS : replyRecvAnsweringReadState? ctx decoded tid e rid prev badge grant st with
-  | none =>
-    dsimp only
-    unfold replyRecvRefusalTaint
-    rw [ite_eq_left (replyRecvCallerAwaitsReply_of_answering hAns)]
-  | some sA =>
-    dsimp only
-    rw [hEp sA (replyRecvAnsweringReadState?_cnodeSlotsKept hInv hS)]
-    dsimp only
-    unfold replyRecvRefusalTaint
-    rw [ite_eq_left (replyRecvCallerAwaitsReply_of_answering hAns)]
 
 /-- **A reply-receive whose receive the entry refused after its reply raises no
 capability fault where its receive capability resolved on entry, or reports the
@@ -1070,8 +957,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
     rw [hY] at hEq
     simp only [Except.mapError, Except.error.injEq] at hEq
     subst hEq
-    have hSs : s = replyRecvAfterReplyRefusalTaint ctx decoded t e
-        (replyRecvCallerGate decoded t tcb) rid prev badge grant st s' := by
+    have hSs : s = s' := by
       rw [hS]; unfold RefusalCarrying.stoppedState; rw [hY]
     have hEpK : ∀ x, CNodeSlotsKept st x →
         replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded t tcb) t x = .error eR :=
@@ -1079,7 +965,7 @@ theorem ReplyRecvAfterReplyEntry.capFault_none_of_dispatch {ctx : LabelingContex
         hAcc).trans hEpR
     rcases replyRecvAnsweringThenR_refused_error hInv hEpK hY with hSt | hKe
     · subst hSt
-      exact Or.inl (hSs.trans (replyRecvAfterReplyRefusalTaint_self hInv hAnsR hEpK))
+      exact Or.inl hSs
     · subst hKe
       refine Or.inr (syscallCapFaultAt_none_of_lookup_ok_of_notLookup ctx _ st s t _ tcb decoded true
         (by rw [← SystemState.getObject?_eq_getElem]; exact hObj) hDec (by rw [hRR]; rfl) hLookup ?_)
@@ -1231,8 +1117,7 @@ theorem ReplyRecvAfterReplyEntry.composite_error {ctx : LabelingContext} {e : Co
       ∃ s0, replyRecvAnsweringThenR ctx
         (replyRecvReceiveEndpoint ctx (replyRecvCallerGate decoded tid tcb) tid)
         decoded tid e rid prev badge grant st = .error (ke, s0) ∧
-      s = replyRecvAfterReplyRefusalTaint ctx decoded tid e (replyRecvCallerGate decoded tid tcb)
-        rid prev badge grant st s0 := by
+      s = s0 := by
   obtain ⟨t, tcb, decoded, gate, rid, prev, badge, grant, hCtx, hCur, hObj, hDec, hRR, hRef,
     hS⟩ := hA
   obtain ⟨tcbR, eR, hTR, rfl, hAnsR, hEpR⟩ := replyRecvRefusedOnEntry?_some hRef
@@ -1291,12 +1176,10 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
     (hCur : st.scheduler.currentOnCore e = some t)
     (hE : syscallEntryChecked ctx SeLe4n.arm64DefaultLayout e 32 st = .error ke)
     (hF : Platform.FFI.syscallCapFaultAt ctx SeLe4n.arm64DefaultLayout st s t ke = some f) :
-    ∃ s0, (∀ P : SystemState → Prop,
-      (∀ (plan : TaintPlan) (pre x : SystemState), P x → P (applySyscallTaint plan pre x)) →
-        P s0 → P s) ∧ (s0 = st ∨
+    s = st ∨
       (∃ (prev : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
         (msg : IpcMessage) (grant : Bool) (st1 : SystemState),
-        replyTransferOnCoreChecked ctx t prev mi regs msg grant e st true = .ok ((), st1) ∧ s0 = st1) ∨
+        replyTransferOnCoreChecked ctx t prev mi regs msg grant e st true = .ok ((), st1) ∧ s = st1) ∨
       (∃ (rid : SeLe4n.ReplyId) (prev : SeLe4n.ThreadId) (label : Nat) (msg : IpcMessage)
         (grant : Bool) (st1 popped st1p : SystemState) (sgi : Option (CoreId × Concurrency.SgiKind))
         (ret? : Option (SeLe4n.SchedContextId × SeLe4n.ThreadId)) (xs : CapTransferSummary),
@@ -1306,15 +1189,12 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
         replyRecvPopDonation rid prev st1 = .ok (ret?, popped) ∧
         replyRecvReplyTransfer (replyRecvCallerFaultAnswer? st prev label msg) st t prev grant
           popped = .ok (xs, st1p) ∧
-        s0 = replyRecvNothingReceived e ret?
+        s = replyRecvNothingReceived e ret?
           (replyRecvAnswerCaller (replyRecvCallerFaultAnswer? st prev label msg) st1p prev
-            xs.capInfo))) := by
+            xs.capInfo)) := by
   obtain ⟨tid, tcb, decoded, rid, prev, badge, grant, hCur', hObj, hDec, hRR, hRef, s0, hY, hW⟩ :=
     hA.composite_error hE
-  have hTS : ∀ P : SystemState → Prop,
-      (∀ (plan : TaintPlan) (pre x : SystemState), P x → P (applySyscallTaint plan pre x)) →
-        P s0 → P s := hW ▸ taintSteps_of_afterReplyRefusal
-  refine ⟨s0, hTS, ?_⟩
+  subst hW
   rw [hCur] at hCur'
   cases hCur'
   unfold replyRecvAnsweringThenR at hY
@@ -1373,11 +1253,11 @@ theorem ReplyRecvAfterReplyEntry.fault_stop {ctx : LabelingContext} {e : CoreId}
   have hK : CNodeSlotsKept (replyRecvAnswerCaller (replyRecvCallerFaultAnswer? st prev
       decoded.msgInfo.label
       { registers := Architecture.RegisterDecode.extractMessageRegisters decoded.msgRegs decoded.msgInfo, badge := badge })
-      st1p prev xs.capInfo) s0 := by
+      st1p prev xs.capInfo) s := by
     rw [hRan]; exact K1.trans (replyRecvNothingReceived_cnodeSlotsKept _ _ _)
   obtain ⟨cap, hL, hAcc, -⟩ := replyRecvReceiveEndpoint_resolved hEok
   obtain ⟨_, -, -, hRt, -⟩ := syscallLookupCap_implies_capability_held _ _ cap _ hL
-  obtain ⟨hResS, hAccS⟩ := replyRecvReceiveCap_of_cnodeSlotsKept (hK.trans (CNodeSlotsKept.of_taintSteps hTS)) _
+  obtain ⟨hResS, hAccS⟩ := replyRecvReceiveCap_of_cnodeSlotsKept hK _
     (syscallResolveCap_of_lookup _ _ cap _ hL) hAcc
   have hLs : operationOperandLookup decoded.operation
       { callerId := t, cspaceRootCap := tcb.cspaceRootCap, capAddr := decoded.capAddr,

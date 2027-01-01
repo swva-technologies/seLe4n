@@ -160,11 +160,6 @@ private def slotTargetBacked (st : SystemState) (cap : Capability) : Bool :=
   -- merely *some* object sharing that ObjId namespace — `getReply?`
   -- returns `some` only for a `.reply` at `rid.toObjId`.
   | .replyCap rid => (st.getReply? rid).isSome
-  -- WS-SM SM9.A.9: an audit-trail capability names no object, so
-  -- there is nothing in the store for it to be backed by.  Vacuously
-  -- coherent — and deliberately not "check the trail exists", since a
-  -- `SystemState` always has one.
-  | .auditTrail _ => true
   -- WS-ZA ZA6.4: a scheduling-control capability names a core, not an object.
   | .schedControl _ => true
   -- WS-ZA ZA6.32: the interrupt authorities name no object.

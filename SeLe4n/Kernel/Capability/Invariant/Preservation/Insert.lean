@@ -297,7 +297,6 @@ theorem mintReplyCap_preserves_capabilityBundleOffCoverage
                 (by unfold capTargetKindBackedAt; rw [Capability.of_target]; dsimp only; rw [hRep]; simp)
                 (cnodeCapGeometryAt_of_noGuard rfl rfl (fun _ _ h => by cases h)) hInsert
       | replyCap rid => simp [hSrc, hTgt] at hStep
-      | auditTrail _ => simp [hSrc, hTgt] at hStep
       | schedControl _ => simp [hSrc, hTgt] at hStep
       | irqControl _ => simp [hSrc, hTgt] at hStep
       | asidControl _ => simp [hSrc, hTgt] at hStep

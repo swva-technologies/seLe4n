@@ -87,7 +87,6 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   match c.target with
   | .object o => some o
   | .replyCap r => some r.toObjId
-  | .auditTrail _ => none
   | .schedControl _ => none
   | .irqControl _ => none
   | .irqHandler l => some (irqNodeIdW l)
@@ -102,7 +101,7 @@ def Capability.namedObject (c : Capability) : Option SeLe4n.ObjId :=
   | .replyCap r => r.toObjId.word
   | .irqHandler l => (irqNodeIdW l).word
   | .asidPool p => p.word
-  | .auditTrail _ | .schedControl _ | .irqControl _ | .asidControl _ => 0
+  | .schedControl _ | .irqControl _ | .asidControl _ => 0
 
 theorem Capability.namedObject_of_namedWord {c : Capability} (h : c.namedWord ≠ 0) :
     c.namedObject = some ⟨c.namedWord⟩ := by

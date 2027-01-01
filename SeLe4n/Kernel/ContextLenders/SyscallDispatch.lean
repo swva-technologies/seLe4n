@@ -111,20 +111,6 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    have F := LendersFrame.auditReadFromCore hInv hA
-    exact (F.andThen fun hI => LendersFrame.writeCallReturnWord _ _ _ hI).stage
-  case auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    have F := LendersFrame.auditDrainVisiblePrefix hInv hA
-    exact (F.andThen fun hI => LendersFrame.writeCallReturnWord _ _ _ hI).stage
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -231,20 +217,6 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     split at h
     · cases h; exact (LendersFrame.writeReturnFrameToTcb _ _ _ hInv).stage
     exact (LendersStep.completeSignalArm hInv hCaller.notParked h).stage
-  case declassify.auditTrail code =>
-    split at h
-    · cases h
-    exact (LendersFrame.declassifyObjectFromCore hInv h).stage
-  case declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      cases h
-      exact LendersStage.of_fst_eq
-        (LendersStep.notificationSignalDeclassifiedCrossCoreDispatch ctx _ _ _ _ st hInv hA).stage hSig
-    · cases h
 
 namespace LendersFrame
 
@@ -278,35 +250,6 @@ theorem yieldOnCore {st st' : SystemState} {c : CoreId} (hInv : st.objects.invEx
       exact (yieldChargeOnCore hInv hC).andThen fun h' => scheduleEffectiveOnCore h' h
 
 end LendersFrame
-
-theorem objStackViews_map_eraseTaint (o? : Option KernelObject) :
-    objStackHead (o?.map KernelObject.eraseTaint) = objStackHead o? ∧
-    objStackPrev (o?.map KernelObject.eraseTaint) = objStackPrev o? ∧
-    objStackCaller (o?.map KernelObject.eraseTaint) = objStackCaller o? := by
-  cases o? with
-  | none => exact ⟨rfl, rfl, rfl⟩
-  | some o => cases o <;> exact ⟨rfl, rfl, rfl⟩
-
-/-- **A write of taint words alone** is a frame of the three views. -/
-theorem contextStackViewsAgree_of_objectsAgreeOffTaint {st st' : SystemState}
-    (h : st.objectsAgreeOffTaint st') : contextStackViewsAgree st st' := by
-  have key : ∀ x : SeLe4n.ObjId, objStackHead st'.objects[x]? = objStackHead st.objects[x]? ∧
-      objStackPrev st'.objects[x]? = objStackPrev st.objects[x]? ∧
-      objStackCaller st'.objects[x]? = objStackCaller st.objects[x]? := fun x => by
-    have a := objStackViews_map_eraseTaint st'.objects[x]?
-    have b := objStackViews_map_eraseTaint st.objects[x]?
-    rw [h x] at a
-    exact ⟨a.1.symm.trans b.1, a.2.1.symm.trans b.2.1, a.2.2.symm.trans b.2.2⟩
-  refine ⟨fun s => ?_, fun r => ?_, fun r => ?_, h.objBindingWords⟩
-  · rw [contextStackHead_eq_obj, contextStackHead_eq_obj]; exact (key _).1
-  · rw [replyStackPrev_eq_obj, replyStackPrev_eq_obj]; exact (key _).2.1
-  · rw [replyStackCaller_eq_obj, replyStackCaller_eq_obj]; exact (key _).2.2
-
-/-- **The taint pass keeps the lenders' flow**: it writes the taint words alone. -/
-theorem applySyscallTaint_lendersStage {ctx : LabelingContext} (plan : TaintPlan)
-    (pre post : SystemState) : LendersStage ctx post (applySyscallTaint plan pre post) :=
-  LendersStage.of_viewsAgree
-    (contextStackViewsAgree_of_objectsAgreeOffTaint (applySyscallTaint_objectsAgreeOffTaint _ _ _))
 
 /-- **The checked syscall dispatch carries the lenders' flow**: the yield, the
 capability resolution (a read, so the arm runs on the dispatcher's state and
@@ -342,16 +285,8 @@ theorem dispatchSyscallChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
   rename_i tcb hTcb
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  refine LendersStage.trans (b := stPost) ?_
-    (checkedArmTaint_induct (fun x => LendersStage ctx stPost x)
-      (fun _ _ _ h => LendersStage.trans h (applySyscallTaint_lendersStage _ _ _))
-      (LendersStage.refl stPost))
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
-  exact dispatchWithCapChecked_lendersStage_of_capabilityOnly ctx decoded tid ec _ cap st stPost
-    (P tcb hTcb cap) hCaller hDq hW hA (fun k hk => hCapOnly _ cap k stPost (P tcb hTcb cap) hk) hD
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
+  exact dispatchWithCapChecked_lendersStage_of_capabilityOnly ctx decoded tid ec _ cap st st'
+    (P tcb hTcb cap) hCaller hDq hW hA (fun k hk => hCapOnly _ cap k st' (P tcb hTcb cap) hk) hD
 
 end SeLe4n.Kernel

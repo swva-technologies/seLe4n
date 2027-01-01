@@ -464,16 +464,12 @@ def modelRow (label : Nat) (name : String) (capType : CapType) (minLength : Nat)
   { label, name, decode := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, capType := some capType,
     minLength, extraCaps := 0, returns, errors := [], blocks := false, status := .modelOnly op }
 
-/-- The model-only labels, after seL4's last (56): the
-reply-capability mint, the declassification audit, the affinity call and
+/-- The model-only labels, after seL4's last (56), 61 to 64 retired: the
+reply-capability mint, the affinity call and
 (WS-SX SX77.2, after the labels 67–90 the hypervisor's operations hold) the
 untyped's description and the slot query. -/
 def modelLabelRows : List LabelRow := [
   modelRow 60 "MintReplyCap" (.object (some .cnode)) 2 .unit .mintReplyCap,
-  modelRow 61 "Declassify" .auditTrail 0 .unit .declassify,
-  modelRow 62 "AuditRead" .auditTrail 3 .word .auditRead,
-  modelRow 63 "AuditDrain" .auditTrail 1 .word .auditDrain,
-  modelRow 64 "DeclassifySignal" .auditTrail 0 .unit .declassifySignal,
   modelRow 66 "TCBSetAffinity" (.object (some .tcb)) 1 .unit .tcbSetAffinity,
   modelRow 91 "UntypedDescribe" (.object (some .untyped)) 0 .message .untypedDescribe,
   modelRow 92 "CNodeSlotOccupied" (.object (some .cnode)) 1 .message .cnodeSlotOccupied ]
@@ -686,14 +682,6 @@ def sel4RightRows : List RightRow := [
     status := .modelOnly (some .grant) },
   { op := .vspaceUnifyInstruction, source := src "decodeARMVSpaceRootInvocation" "arch/arm/64/kernel/vspace.c" 1423, sel4 := none,
     status := .seL4 },
-  { op := .declassify, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .write) },
-  { op := .auditRead, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .read) },
-  { op := .auditDrain, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .write) },
-  { op := .declassifySignal, source := ⟨"(no seL4 counterpart)", "seLe4n", 0⟩, sel4 := none,
-    status := .modelOnly (some .write) },
   { op := .cspaceRevoke, source := src "decodeCNodeInvocation" "object/cnode.c" 195, sel4 := none,
     status := .hardening .write "hardening: seLe4n asks a right of a capability seL4 gives no rights" },
   { op := .untypedRetype, source := src "decodeUntypedInvocation" "object/untyped.c" 26, sel4 := none,
@@ -824,7 +812,7 @@ def capTypesAll : List CapType :=
   [.object none, .object (some .tcb), .object (some .endpoint), .object (some .notification),
     .object (some .cnode), .object (some .vspaceRoot), .object (some .untyped),
     .object (some .schedContext), .object (some .reply), .object (some .frame),
-    .object (some .pageTable), .object (some .asidPool), .replyCap, .auditTrail,
+    .object (some .pageTable), .object (some .asidPool), .replyCap,
     .schedControl, .irqControl, .irqHandler, .asidControl, .asidPool]
 
 /-- **A hypervisor row agrees with the interface and with the kernel**: its

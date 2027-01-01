@@ -339,41 +339,6 @@ macro_rules | `(tactic| machine_chain) => `(tactic|
 macro_rules | `(tactic| machine_chain) => `(tactic|
   (with_reducible refine (storeTcbWith_machine _ _ _).trans ?_; machine_chain))
 
-/-- The declassified signal covers: the bound signal, then the audit records,
-which touch the trail alone. -/
-theorem notificationSignalDeclassifiedOnCore_stepCovers (e : CoreId)
-    {ctx : GenericLabelingContext} {declPolicy : DeclassificationPolicy}
-    {notificationId : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId} {st : SystemState}
-    (hInv : st.objects.invExt) :
-    stepCovers e st (notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge
-      c st).1 ∧
-    (notificationSignalDeclassifiedOnCore ctx declPolicy notificationId badge
-      c st).1.objects.invExt := by
-  have hRefl : stepCovers e st st ∧ st.objects.invExt := ⟨stepCovers_refl e st, hInv⟩
-  unfold notificationSignalDeclassifiedOnCore
-  split
-  · exact hRefl
-  split
-  · split <;> exact hRefl
-  dsimp only
-  split
-  · exact hRefl
-  have hB := notificationSignalBoundOnCore_stepCovers e (notificationId := notificationId)
-    (badge := badge) (executingCore := c) hInv
-  generalize notificationSignalBoundOnCore notificationId badge c st = r at hB
-  obtain ⟨st1, res⟩ := r
-  obtain ⟨hB, hBInv⟩ := hB
-  cases res with
-  | error _ => exact hRefl
-  | ok sgi =>
-    dsimp only at hB ⊢
-    split
-    · exact hRefl
-    · rename_i st2 hRec
-      rw [recordDeclassifiedHops_frame _ _ _ _ _ hRec]
-      exact ⟨stepCovers_trans hB (stepCovers_of_scheduler_eq (keyInputsEq_of_objects_eq rfl) rfl),
-        hBInv⟩
-
 /-- A key frame covers and keeps the store invariant. -/
 theorem capabilityKeyFrame.stepCoversInv {e : CoreId} {st st' : SystemState}
     (h : capabilityKeyFrame st st')
@@ -451,14 +416,6 @@ theorem asidPoolAssignFromCap_stepCovers {e : CoreId} {st st' : SystemState}
   exact (asidPoolAssign_keyFrame _ _ _ _ hObjInv hA).stepCoversInv
     (hRes := by rw [hM]) (hBank := banksKeptOffCore_of_eq (by rw [hM]))
       (hFp := by rw [hM])
-
-/-- The `Call`-gated reply write keeps the capability key frame: it is a
-return-frame write or the identity (`Architecture.writeCallReturnWord_of_frame`). -/
-theorem writeCallReturnWord_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId) (w : UInt64)
-    (hInv : st.objects.invExt) :
-    capabilityKeyFrame st (Architecture.writeCallReturnWord st tid w) :=
-  Architecture.writeCallReturnWord_of_frame (capabilityKeyFrame st) (capabilityKeyFrame_refl hInv)
-    (fun _ => writeReturnFrameToTcb_keyFrame _ _ _ hInv)
 
 /-- Coverage composes, the invariant read off the second leg. -/
 theorem stepCoversInv_trans {e : CoreId} {a b d : SystemState} (h₁ : stepCovers e a b)
@@ -2183,26 +2140,6 @@ theorem sendSignalOnCore_stepCovers (e : CoreId)
     (schedContextBindingBidirectional.of_bindingLinksAgree
       (notificationSignalBoundOnCore_schedLinkFrame n badge c st hInv).binding hBi))
 
-/-- **The declassifying dispatch covers**, on a state where the binding pair
-holds: the declassifying signal, then seL4's `sendSignal` donation, whose
-binding pair the signal left as it found it. -/
-theorem notificationSignalDeclassifiedCrossCoreDispatch_stepCovers (e : CoreId)
-    {ctx : GenericLabelingContext} {declPolicy : DeclassificationPolicy}
-    {notificationId : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId} {st : SystemState}
-    (hInv : st.objects.invExt) (hBi : schedContextBindingBidirectional st) :
-    stepCovers e st (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy
-      notificationId badge c st).1 ∧
-    (notificationSignalDeclassifiedCrossCoreDispatch ctx declPolicy notificationId badge
-      c st).1.objects.invExt := by
-  have hS := notificationSignalDeclassifiedOnCore_stepCovers e (ctx := ctx)
-    (declPolicy := declPolicy) (notificationId := notificationId) (badge := badge) (c := c) hInv
-  refine notificationSignalDeclassifiedCrossCoreDispatch_induct
-    (fun s => stepCovers e st s ∧ s.objects.invExt) ctx declPolicy notificationId badge c st hS
-    (fun t _ _ hOk => ?_)
-  exact stepCoversInv_trans hS.1 (maybeDonateSchedContext_stepCovers e _ notificationId t hS.2
-    (schedContextBindingBidirectional.of_bindingLinksAgree
-      (notificationSignalDeclassifiedOnCore_bindingLinksAgree hOk hInv) hBi))
-
 /-- The checked signal covers: a refused gate is the identity, a passed one is
 the signal (`sendSignalOnCore`). -/
 theorem notificationSignalBoundCrossCoreDispatchChecked_stepCovers (e : CoreId)
@@ -2351,34 +2288,6 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
   dsimp only at h
   cases hId : decoded.operation <;> rw [hId] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
-  case none.auditRead =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    rw [auditReadFromCore_frame _ _ _ _ _ _ _ hA]
-    exact (writeCallReturnWord_keyFrame _ _ _ hInv).stepCoversInv
-      (hRes := by rw [Architecture.writeCallReturnWord_machine])
-      (hBank := banksKeptOffCore_of_eq (by rw [Architecture.writeCallReturnWord_machine]))
-      (hFp := by rw [Architecture.writeCallReturnWord_machine])
-  case none.auditDrain =>
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rename_i hA
-    cases h
-    unfold auditDrainVisiblePrefix at hA
-    split at hA
-    · dsimp only at hA
-      split at hA
-      case isFalse => cases hA
-      cases hA
-      refine stepCoversInv_trans (stepCovers_of_scheduler_eq (keyInputsEq_of_objects_eq rfl) rfl) ?_
-      apply capabilityKeyFrame.stepCoversInv
-      all_goals first
-        | exact writeCallReturnWord_keyFrame _ _ _ (by exact hInv)
-        | rw [Architecture.writeCallReturnWord_machine]
-        | exact banksKeptOffCore_of_eq (by rw [Architecture.writeCallReturnWord_machine])
-    · cases hA
   all_goals
     cases hT : cap.target <;> rw [hT] at h <;> dsimp only at h
   all_goals first | (cases h; done) | skip
@@ -2493,25 +2402,6 @@ theorem dispatchWithCapChecked_stepCovers (e : CoreId) {ctx : LabelingContext}
     cases h
     obtain ⟨hS, hSInv⟩ := endpointReplyRecvOnCore_stepCovers e hInv (replyRecvTransferOnCore_ok hRR).2
     exact stepCoversInv_trans hS (stageDeliveredMessage_keyFrame _ tid _ hSInv).stepCoversInv
-  case none.declassify.auditTrail code =>
-    split at h
-    · cases h
-    unfold declassifyObjectFromCore at h
-    repeat' split at h
-    all_goals first | (cases h; done) | skip
-    rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
-    exact ⟨stepCovers_of_scheduler_eq (keyInputsEq_of_objects_eq rfl) rfl, hInv⟩
-  case none.declassifySignal.auditTrail code =>
-    split at h
-    · cases h
-    try dsimp only at h
-    split at h
-    · rename_i hSig
-      obtain ⟨hS, hSInv⟩ := stepCovers_of_pair_eq
-        (notificationSignalDeclassifiedCrossCoreDispatch_stepCovers e hInv hB.bidirectional) hSig
-      cases h
-      exact ⟨hS, hSInv⟩
-    · cases h
 
 /-! ### The checked syscall dispatch -/
 
@@ -2547,16 +2437,7 @@ theorem dispatchSyscallChecked_stepCovers {ctx : LabelingContext}
       exact yieldOnCore_stepCovers st _ e hInv hB.bidirectional hAwayCur hYieldOk
   simp only [hY, ↓reduceIte] at h
   split at h <;> try (cases h; done)
-  split at h
-  · cases h
-  rename_i stPost hD
-  cases h
-  suffices hP : stepCovers e st stPost ∧ stPost.objects.invExt from
-    ⟨stepCovers_trans hP.1 (stepCovers_of_scheduler_eq
-        (keyInputsEq_of_objectsAgreeOffTaint (checkedArmTaint_objectsAgreeOffTaint _))
-        (checkedArmTaint_scheduler _)),
-      checkedArmTaint_invExt hP.2⟩
-  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok hD
+  obtain ⟨-, cap, -, -, -, hD⟩ := dispatchSyscallArmChecked_ok h
   exact dispatchWithCapChecked_stepCovers e hInv hB hPlaced hReady hD
 
 /-- **The checked syscall entry covers** on the executing core: the register

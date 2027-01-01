@@ -714,21 +714,6 @@ theorem views_of_erasure {E : KernelObject → KernelObject}
     simp only [Option.map_none, Option.map_some, Option.some.injEq, reduceCtorEq] at hk
   all_goals first | rfl | exact hE _ _ hk
 
-theorem erasure_taint (o o' : KernelObject) (h : o.eraseTaint = o'.eraseTaint) :
-    recordViewOf (some o) = recordViewOf (some o') := by
-  cases o <;> cases o' <;>
-    simp only [KernelObject.eraseTaint, KernelObject.withTaintWords, reduceCtorEq,
-      KernelObject.tcb.injEq, KernelObject.vspaceRoot.injEq,
-      KernelObject.notification.injEq, KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at h ⊢ <;>
-    first | rfl | (subst h; rfl) | skip
-  · rename_i t t'
-    show some (Sum.inl t.recordView) = some (Sum.inl t'.recordView)
-    rw [TCB.recordView_eq_of_erasure (fun u => u.withTaintWords {}) h
-      (fun _ => ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩)]
-  · rename_i n n'
-    have := congrArg Notification.recordView h
-    simpa [Notification.recordView, Notification.withTaintWords] using this
-
 theorem erasure_yield (o o' : KernelObject) (h : o.withoutYield = o'.withoutYield) :
     recordViewOf (some o) = recordViewOf (some o') := by
   cases o <;> cases o' <;>
@@ -748,12 +733,6 @@ theorem erasure_release (o o' : KernelObject) (h : o.withoutRelease = o'.without
       KernelObject.vspaceRoot.injEq, KernelObject.notification.injEq,
       KernelObject.endpoint.injEq, KernelObject.asidPool.injEq] at h ⊢ <;>
     first | rfl | (subst h; rfl)
-
-theorem of_agreeOffTaint {st st' : SystemState} (h : st.objectsAgreeOffTaint st')
-    (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)
-    (hW : st'.machine.physicalAddressWidth = st.machine.physicalAddressWidth := by
-      first | rfl | assumption) : RecordsFrame st st' :=
-  ⟨views_of_erasure erasure_taint h, hA, hInv, hW⟩
 
 theorem of_agreeOffYield {st st' : SystemState} (h : SystemState.objectsAgreeOffYield st' st)
     (hA : st'.asidPools = st.asidPools) (hInv : st'.objects.invExt)
@@ -950,7 +929,7 @@ theorem of_frame {st st' : SystemState} (F : RecordsFrame st st') : RecordsStep 
 /-- A kind-preserving write keeps every root's address-space view. -/
 theorem rootViews_of_kindPreservingWrite {st st' : SystemState} (h : kindPreservingWrite st st') :
     ∀ k : SeLe4n.ObjId, rootViewOf st'.objects[k]? = rootViewOf st.objects[k]? := fun k => by
-  rcases h k with e | ⟨pre, post, hp, hq, -, -, -, -, -, -, hm⟩
+  rcases h k with e | ⟨pre, post, hp, hq, -, -, -, -, -, hm⟩
   · rw [e]
   · rw [hp, hq]; simp only [rootViewOf, Option.bind_some, hm]
 

@@ -48,7 +48,6 @@ line's interrupt node. -/
   match c.target with
   | .object x => x.word == o
   | .replyCap r => r.word == o
-  | .auditTrail _ => false
   | .schedControl _ => false
   | .irqControl _ => false
   | .asidControl _ => false
@@ -63,7 +62,6 @@ theorem Capability.namesObjectWord_iff (c : Capability) (o : SeLe4n.ObjId) :
   cases c.target with
   | object x => exact hw x
   | replyCap r => exact hw r.toObjId
-  | auditTrail _ => simp
   | schedControl _ => simp
   | irqControl _ => simp
   | asidControl _ => simp
@@ -101,7 +99,6 @@ def capIsFinal (st : SystemState) (cnode : SeLe4n.ObjId) (slot : SeLe4n.Slot) : 
     match c.target with
     | .object x => st.linksMissObject ⟨cnode, slot⟩ x.word
     | .replyCap rp => st.linksMissObject ⟨cnode, slot⟩ rp.word
-    | .auditTrail _ => true
     | .schedControl _ => true
     | .irqControl _ => true
     | .asidControl _ => true
@@ -164,7 +161,6 @@ theorem capIsFinal_eq_true_iff_links (st : SystemState) (r : SlotRef) :
       have h := linksMissObject_iff st r rp.toObjId
       rw [show rp.toObjId.word = rp.word from rfl] at h
       simpa using h
-    | auditTrail _ => simp
     | schedControl _ => simp
     | irqControl _ => simp
     | asidControl _ => simp

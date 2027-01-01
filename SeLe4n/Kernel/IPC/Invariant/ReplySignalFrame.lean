@@ -52,7 +52,7 @@ theorem notificationsBackward_of_kindPreservingAt {st st' : SystemState}
     ∀ (oid : SeLe4n.ObjId) (n : Notification),
       st'.objects[oid]? = some (.notification n) → st.objects[oid]? = some (.notification n) := by
   intro oid n hn
-  rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -, -⟩
+  rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -⟩
   · rw [← e]; exact hn
   · rw [hn] at hq
     cases hq
@@ -86,7 +86,7 @@ theorem of_kindPreservingAt {st st' : SystemState}
       st'.objects[oid]? = some (.notification n) → st.objects[oid]? = some (.notification n)) :
     notificationsAndBindingsKept st st' := by
   refine ⟨fun oid n hn => ?_, fun oid => ?_, hB⟩
-  · rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -, -⟩
+  · rcases hK oid with e | ⟨pre, post, hp, hq, ht, -, -, -, -, -⟩
     · rw [e]; exact hn
     · rw [hn] at hp; cases hp
       cases post <;> simp [KernelObject.objectType] at ht
@@ -94,7 +94,7 @@ theorem of_kindPreservingAt {st st' : SystemState}
       have := hB oid n' hq
       rw [hn] at this; cases this
       exact hq
-  · rcases hK oid with e | ⟨pre, post, hp, hq, -, -, -, -, hb, -, -⟩
+  · rcases hK oid with e | ⟨pre, post, hp, hq, -, -, -, -, hb, -⟩
     · rw [e]
     · rw [hp, hq]; simp only [notificationBindingCodes, hb]
 

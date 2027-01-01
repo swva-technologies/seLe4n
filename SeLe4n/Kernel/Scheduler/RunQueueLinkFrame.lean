@@ -312,24 +312,6 @@ theorem get_of_not_tcb' {x : SeLe4n.ObjId} {o : KernelObject}
     (hNot : ∀ t, o ≠ .tcb t) (hx : st'.objects[x]? = some o) : st.objects[x]? = some o :=
   h.symm.get_of_not_tcb hNot hx
 
-/-- WS-ZA ZA5.12: **the run-queue fields hold no taint words**, so two stores
-agreeing off them read the same declassification taint. -/
-theorem declassificationTaint : st'.declassificationTaint = st.declassificationTaint :=
-  funext fun x => by
-    have hx := h x
-    have key : ∀ o : KernelObject, o.withoutRunLinks.taintWords = o.taintWords := by
-      intro o; cases o <;> rfl
-    show (st'.taintWordsAt x).decode = (st.taintWordsAt x).decode
-    rw [SystemState.taintWordsAt_eq, SystemState.taintWordsAt_eq]
-    revert hx
-    cases st'.objects[x]? <;> cases st.objects[x]? <;> intro hx
-    · rfl
-    · cases hx
-    · cases hx
-    · simp only [Option.map_some, Option.some.injEq] at hx
-      dsimp only
-      rw [← key, hx, key]
-
 /-- A TCB in `st` is a TCB in `st'` agreeing off its run-queue fields. -/
 theorem get_tcb {x : SeLe4n.ObjId} {t : TCB} (hx : st.objects[x]? = some (.tcb t)) :
     ∃ t', st'.objects[x]? = some (.tcb t') ∧ t'.withoutRunLinks = t.withoutRunLinks := by
@@ -539,9 +521,7 @@ theorem kindPreserving (hG : SystemState.ghostsKept st' st := by ghosts_kept) :
           TCB.proj_eq_of_withoutRunLinks_eq (·.spaceCells) ht,
           TCB.proj_eq_of_withoutRunLinks_eq (·.spaceLinks) ht], rfl, by
         simp only [KernelObject.bindingCodes,
-          TCB.proj_eq_of_withoutRunLinks_eq (·.boundNotificationCode) ht], by
-        simp only [KernelObject.tableBackLinks,
-          TCB.proj_eq_of_withoutRunLinks_eq (·.taintWords) ht], rfl⟩
+          TCB.proj_eq_of_withoutRunLinks_eq (·.boundNotificationCode) ht], rfl⟩
     | _ => exact Or.inl (h.get_of_not_tcb (fun _ e => KernelObject.noConfusion e) e)
 
 end objectsAgreeOffRunLinks
@@ -1507,7 +1487,7 @@ namespace SeLe4n.Model.SystemState
 `get_tcb_back` (`objectsAgreeOffRunLinks st' st`, or the IPC read view) and
 `h : st'.objects[x]? = some (.tcb t)`, replace `t` by the pre-state TCB (with
 its run-queue fields — and, for the IPC read view, its space-slot links,
-`threadState`, saved registers, bound-notification code and taint words — rewritten, so every other field reads the pre-state's)
+`threadState`, saved registers and bound-notification code — rewritten, so every other field reads the pre-state's)
 and `h` by the pre-state read `st.objects[x]? = some (.tcb t)`. -/
 syntax (name := runLinksBack) "run_links_back " term " at " Lean.Parser.Tactic.rcasesPatLo ident : tactic
 
@@ -1517,7 +1497,7 @@ macro_rules
     `(tactic| (first
                 | obtain ⟨$t, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
                     ($e).get_tcb_back $h
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, hPreRunLinks, rfl⟩ :=
                     ($e).get_tcb_back $h
                clear $h
                have $h := hPreRunLinks
@@ -1532,7 +1512,7 @@ macro_rules
     `(tactic| (first
                 | obtain ⟨$t, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
                     ($e).get_tcb_fwd $h
-                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
+                | obtain ⟨$t, _, _, _, _, _, _, _, _, _, _, _, _, _, hPostRunLinks, rfl⟩ :=
                     ($e).get_tcb_fwd $h
                clear $h
                have $h := hPostRunLinks

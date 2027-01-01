@@ -101,16 +101,6 @@ theorem notificationWaitCrossCoreDispatchChecked {ctx : LabelingContext} {nid : 
   RecordsStage.of_step (RecordsStep.notificationWaitCrossCoreDispatchChecked hR.objects_invExt
     hC.notParked)
 
-/-- **The declassified signal keeps the records**: the bound signal, then the
-audit ledger's hops. -/
-theorem notificationSignalDeclassifiedOnCore {ctx : GenericLabelingContext}
-    {declPolicy : DeclassificationPolicy} {nid : SeLe4n.ObjId} {badge : SeLe4n.Badge} {c : CoreId}
-    {st : SystemState} (hR : ipcReachable st) :
-    RecordsStage st (_root_.SeLe4n.Kernel.notificationSignalDeclassifiedOnCore ctx declPolicy nid
-      badge c st).1 :=
-  RecordsStage.of_step (RecordsStep.notificationSignalDeclassifiedOnCore hR.objects_invExt
-    hR.waitRingsConsistent)
-
 end RecordsStage
 
 end SeLe4n.Kernel

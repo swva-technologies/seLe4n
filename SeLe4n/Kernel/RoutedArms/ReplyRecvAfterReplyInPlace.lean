@@ -712,7 +712,7 @@ def ReplyRecvLongRouted (st : SystemState) (tid : SeLe4n.ThreadId) (rf : SeLe4n.
     (∀ stcb, st.getTcb? tid = some stcb → stcb.registerContext = rf)
 
 /-- **The after-reply route's specification run, written past its signal
-branch**: `replyRecvAfterReplyRunWith`, its reply step where the pop is
+branch**: `replyRecvAfterReplyRunR`, its reply step where the pop is
 admitted the reply step's checks on the entry state and its writes
 (`replyRecvReplyStepK` over `replyRecvReplyWritten`, or
 `replyRecvReplyWrittenLong` where `long`), the receive leg at the code of what
@@ -724,7 +724,6 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
     (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid : SeLe4n.ReplyId) (prevCaller : SeLe4n.ThreadId)
     (replyGrant : Bool) (rf : SeLe4n.RegisterFile) (long : Bool) : RefusalCarrying Unit := fun st =>
-  withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
   if receiveCompletesSignal ctx st tid then
     let len := decoded.msgInfo.length
     let label := decoded.msgInfo.label
@@ -733,8 +732,7 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
       (replyArmRefusalCode ctx SeLe4n.arm64DefaultLayout rf len label tid executingCore rid SeLe4n.Badge.zero false
         replyGrant true st)
     if code != 0 then
-      .error (replyArmErrorOf code, replyRecvRefusalTaintStep prevCaller
-        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+      .error (replyArmErrorOf code, st)
     else
       let st1 := cond long
         (replyArmLongWritten ctx rf len label tid executingCore rid SeLe4n.Badge.zero false replyGrant true st)
@@ -742,27 +740,17 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
           replyGrant true st)
       match replyRecvReceiveEndpointR ctx (rootOfWords rh rn rg rz) capAddr tid st1 with
       | .error e =>
-        .error (e, replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
-      | .ok epId =>
-        let sc := boundSignalTaintCode st1 tid
-        let so := receiveLegSourceCode st1 epId
-        withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+        .error (e, st1)
+      | .ok _ =>
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
             completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
-            .ok ((), joinTaintAt
-              (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+            .ok ((), s)
           | .error e =>
-            .error (e, replyRecvRefusalTaintStep prevCaller
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
+            .error (e, st1)
         else
-          .ok ((), joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          .ok ((), st1)
   else if replyRecvPopAdmits st rid prevCaller then
     replyRecvReplyStepK prevCaller rid st
       (fun s => cond long
@@ -772,33 +760,19 @@ noncomputable def replyRecvAfterReplyRunW (ctx : LabelingContext)
         (replyRecvReplyWritten s tid prevCaller rid replyGrant SeLe4n.arm64DefaultLayout rf
           decoded.msgInfo.length decoded.msgInfo.label SeLe4n.Badge.zero
           false executingCore))
-      (fun e => .error (e, replyRecvRefusalTaintStep prevCaller
-        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st))
+      (fun e => .error (e, st))
       fun code stA =>
       match replyRecvReceiveEndpointR ctx (rootOfWords rh rn rg rz) capAddr tid stA with
       | .error e =>
-        .error (e, replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          (replyRecvNothingReceivedCode executingCore code stA))
+        .error (e, replyRecvNothingReceivedCode executingCore code stA)
       | .ok epId =>
-        let sc := boundSignalTaintCode stA tid
-        let so := receiveLegSourceCode stA epId
-        let aw := senderAwaitsReceiveOfCode stA so
-        withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
         match replyRecvReceiveLegCode epId tid rid executingCore code stA with
         | .error (e, s) =>
-          .error (e, replyRecvRefusalTaintStep prevCaller
-            ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-            (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
+          .error (e, s)
         | .ok ((), s) =>
-          .ok ((), joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          .ok ((), s)
   else
-    .error (.invalidArgument 0, replyRecvRefusalTaintStep prevCaller
-      ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+    .error (.invalidArgument 0, st)
 
 /-- A function of the reply step's answer is the reply step into that function
 of each continuation. -/
@@ -825,7 +799,6 @@ refusal is built. -/
     (replyGrant : Bool) (rf : SeLe4n.RegisterFile) (long : Bool) (kOk : SystemState → β)
     (kErr : Nat → UInt64 → UInt64 → UInt64 → UInt64 → UInt64 → SystemState → β)
     (st : SystemState) : β :=
-  withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
   if receiveCompletesSignal ctx st tid then
     let code := cond long
       (replyArmLongRefusalCode ctx rf len label tid executingCore rid SeLe4n.Badge.zero false replyGrant true st)
@@ -834,36 +807,25 @@ refusal is built. -/
     if code != 0 then
       let e := replyArmErrorOf code
       kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
-        (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+        (e.payloadWord 4) st
     else
       let st1 := cond long
         (replyArmLongWritten ctx rf len label tid executingCore rid SeLe4n.Badge.zero false replyGrant true st)
         (replyArmWritten ctx SeLe4n.arm64DefaultLayout rf len label tid executingCore rid SeLe4n.Badge.zero false
           replyGrant true st)
       replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid st1
-        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 (replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1))
-        fun epId =>
-        let sc := boundSignalTaintCode st1 tid
-        let so := receiveLegSourceCode st1 epId
-        withTaintWordsAt st1 (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt st1 (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
+        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 st1)
+        fun _ =>
         if receiveCompletesSignal ctx st1 tid && receiverIpcReady st1 tid &&
             completeSignalAdmits st1 tid then
           match completeSignalArm ctx tid (receiverBoundNotification st1 tid) executingCore st1 with
           | .ok ((), s) =>
-            kOk (joinTaintAt
-              (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-                ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+            kOk s
           | .error e =>
             kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
-              (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
-                ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st1)
+              (e.payloadWord 3) (e.payloadWord 4) st1
         else
-          kOk (joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ st1) prevCaller.toObjId ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          kOk st1
   else if replyRecvPopAdmits st rid prevCaller then
     replyRecvReplyStepK prevCaller rid st
       (fun s => cond long
@@ -874,35 +836,21 @@ refusal is built. -/
           len label SeLe4n.Badge.zero
           false executingCore))
       (fun e => kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
-        (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st))
+        (e.payloadWord 3) (e.payloadWord 4) st)
       fun code stA =>
       replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
-        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 (replyRecvRefusalTaintStep prevCaller
-          ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-          (replyRecvNothingReceivedCode executingCore code stA)))
+        (fun d w0 w1 w2 w3 w4 => kErr d w0 w1 w2 w3 w4 (replyRecvNothingReceivedCode executingCore code stA))
         fun epId =>
-        let sc := boundSignalTaintCode stA tid
-        let so := receiveLegSourceCode stA epId
-        let aw := senderAwaitsReceiveOfCode stA so
-        withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
         match replyRecvReceiveLegCode epId tid rid executingCore code stA with
         | .error (e, s) =>
           kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2)
-            (e.payloadWord 3) (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-              (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
+            (e.payloadWord 3) (e.payloadWord 4) s
         | .ok ((), s) =>
-          kOk (joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) prevCaller.toObjId
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          kOk s
   else
     let e := KernelError.invalidArgument 0
     kErr e.toDiscriminant (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
-      (e.payloadWord 4) (replyRecvRefusalTaintStep prevCaller
-        ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ st)
+      (e.payloadWord 4) st
 
 /-- The continuation form is the written run, its result taken apart
 (`liftReport`). -/
@@ -918,7 +866,7 @@ theorem replyRecvAfterReplyRunK_eq {β : Type} (ctx : LabelingContext)
       liftReport kOk kErr (replyRecvAfterReplyRunW ctx rh rn rg rz capAddr decoded tid
         executingCore rid prevCaller replyGrant rf long st) := by
   unfold replyRecvAfterReplyRunK replyRecvAfterReplyRunW
-  simp only [withTaintWordsAt_eq, replyRecvReceiveEndpointK_eq, replyRecvReceiveEndpointR_eq]
+  simp only [replyRecvReceiveEndpointK_eq, replyRecvReceiveEndpointR_eq]
   split
   · split
     · rfl
@@ -962,11 +910,10 @@ theorem replyRecvAfterReplyRunW_eq (ctx : LabelingContext) (rh : Bool) (rn : SeL
       replyRecvAfterReplyRunR ctx
         (replyRecvOperandGate tid (rootOfWords rh rn rg rz) recvAddr) (replyRecvAfterReplyDecode capAddr tid rf long len extraCaps
         label st) tid executingCore rid c none grant st := by
-  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyRunW
+  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunW
   simp only [replyRecvReceiveEndpointR_eq]
   generalize replyRecvOperandGate tid (rootOfWords rh rn rg rz) recvAddr = gate
   rw [replyRecvAnsweringReceiveLegS_eq_legC]
-  rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
   by_cases hSig : receiveCompletesSignal ctx st tid = true
   · rw [ite_eq_left hSig, ite_eq_left hSig]
     cases long with
@@ -1125,8 +1072,7 @@ leg guard passes and a receive that completes no bound notification, takes the
 arm's reply leg and pop in place and its frame written into the caller's saved
 registers (`replyRecvAnsweringReplyLegR_arm_inPlace`); the receive's endpoint is
 then read on that state in continuation form, a refusal taking the
-nothing-received outcome and the reply leg's refusal step on words captured
-before the reply, then handed on as its words (`replyRecvAfterReplyOutcomeW`).
+nothing-received outcome, then handed on as its words (`replyRecvAfterReplyOutcomeW`).
 Every other shape takes the specification's path.  Out of line, the caller's
 register file and CSpace root handed in, so the caller's TCB is not held. -/
 @[noinline] def replyRecvAfterReplyRouteOn (ctx : LabelingContext) (executingCore : CoreId)
@@ -1140,7 +1086,6 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
   let code := replyRecvAfterReplyLegCode st tid c rid grant
   if !long && decide (Architecture.regMessageLength SeLe4n.arm64DefaultLayout len ≤ 4) &&
       !receiveCompletesSignal ctx st tid && code != 0 then
-    withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
     let arm := ReplyRecvArm.ofCode code
     let scId : SeLe4n.SchedContextId := ⟨scCode⟩
     let X := arm.pop (storeReplyLegReady st c rid) c tid scId home
@@ -1150,26 +1095,16 @@ register file and CSpace root handed in, so the caller's TCB is not held. -/
     replyRecvReceiveEndpointK ctx (rootOfWords rh rn rg rz) capAddr tid stA
       (fun d w0 w1 w2 w3 w4 =>
         replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk d w0 w1 w2 w3 w4
-          (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-            (replyRecvNothingReceivedArm arm tid executingCore stA)))
+          (replyRecvNothingReceivedArm arm tid executingCore stA))
       fun epId =>
-        let sc := boundSignalTaintCode stA tid
-        let so := receiveLegSourceCode stA epId
-        let aw := senderAwaitsReceiveOfCode stA so
-        withTaintWordsAt stA (notifObjOfCode sc) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-        withTaintWordsAt stA (threadObjOfCode so) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
         match replyRecvReceiveLegW epId tid rid executingCore arm.donates tid stA with
         | .error (e, s) =>
           replyRecvAfterReplyOutcomeW tid rh rn rg rz capAddr replyAddr entryOk e.toDiscriminant
             (e.payloadWord 0) (e.payloadWord 1) (e.payloadWord 2) (e.payloadWord 3)
             (e.payloadWord 4)
-            (replyRecvRefusalTaintStep c ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-              (receiveLegRefusalTaintStep so aw tid ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s))
+            s
         | .ok ((), s) =>
-          entryReportPushOk 1 (joinTaintAt
-            (receiveTaintStep sc so tid ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩
-              ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s) c.toObjId
-              ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩)
+          entryReportPushOk 1 s
   else
     replyRecvAfterReplyRunK ctx rh rn rg rz capAddr len label tid executingCore rid
       c grant rf long (entryReportPushOk 1)
@@ -1238,8 +1173,7 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
       (fun _ => (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).pop
         (storeReplyLegReady st c rid) c tid ⟨replyHeadContextCode st rid⟩
         (determineTargetCore st c)) = stA at hLeg ⊢
-    unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith replyRecvAfterReplyDecode replyRecvRoutedDecode
-    rw [withTaintWordsAt_eq, withTaintWordsAt_eq]
+    unfold replyRecvAfterReplyRunR replyRecvAfterReplyDecode replyRecvRoutedDecode
     dsimp only [Bool.cond_false]
     rw [ite_eq_right (by rw [hSig]; exact Bool.false_ne_true), ite_eq_left hPop,
       replyRecvCallerFaultAnswer?_eq_none _ _ _ _ hF]
@@ -1263,7 +1197,6 @@ theorem replyRecvAfterReplyRoute_eq (ctx : LabelingContext) (executingCore : Cor
       rw [replyRecvNothingReceivedArm_eq _ ⟨replyHeadContextCode st rid⟩]
     | ok epId =>
       dsimp only
-      rw [withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq, withTaintWordsAt_eq]
       rw [replyRecvAnsweringReceiveLegS_returned]
       cases replyRecvReceiveLegW epId tid rid executingCore
           (ReplyRecvArm.ofCode (replyRecvAfterReplyLegCode st tid c rid grant)).donates tid stA with
@@ -1330,7 +1263,7 @@ theorem replyRecvAfterReplyRunR_rootOfWords (ctx : LabelingContext) (tid : SeLe4
         (rootOfWords (rootHeldOf r) (rootNodeOf r) (rootGuardOf r) (rootGuardSizeOf r)) a) =
       replyRecvAfterReplyRunR ctx (replyRecvOperandGate tid r a) := by
   funext decoded t core rid c badge grant st
-  unfold replyRecvAfterReplyRunR replyRecvAfterReplyRunWith
+  unfold replyRecvAfterReplyRunR
   simp only [replyRecvReceiveEndpoint_rootOfWords]
 
 /-- Whether the operand's lookup passes is read of the root's words as of the
@@ -1400,7 +1333,7 @@ theorem replyRecvAfterReplyRoute_routedK (ctx : LabelingContext)
   rw [hR]
   dsimp only
   rw [hCur, Bool.not_true, ite_eq_right Bool.false_ne_true,
-    replyRecvAfterReplyRunR_eq (replyRecvReplyLegEdges_of_answering hT (hG ▸ hA)), hG, hGate,
+    replyRecvAfterReplyRunR_eq, hG, hGate,
     ← replyRecvEntryLookupOk_rootOfWords, ← replyRecvEntryLookupOkW_eq _ tid _ _ _ _ _ st rfl]
   rcases replyRecvAnsweringThenR ctx (replyRecvReceiveEndpoint ctx (replyRecvOperandGate tid
       tcb.cspaceRootCap (SeLe4n.CPtr.ofWord capWord)) tid)

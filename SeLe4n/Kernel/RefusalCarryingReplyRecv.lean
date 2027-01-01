@@ -168,31 +168,6 @@ noncomputable def replyRecvArmReport (ctx : LabelingContext) (tid : SeLe4n.Threa
       receiveArmReport ctx tid true replyAddr cap st
     else replyRecvAnsweringReport ctx tid mi regs replyAddr executingCore cap st
 
-/-- **The flow a refused answering reply-receive carries, its receive
-capability resolved on entry** (WS-SX SX36): where no extra capability fails
-and the reply answers its caller `c` on the entry state, the reply leg's edge
-where the reply was delivered (`replyRecvRefusalTaint`) and the receive leg's
-where the receive copied a sender's message (`replyRecvReceiveLegRefusalTaint`,
-on the endpoint the capability names, read on the entry state as the commit's
-plan reads it); the state as it is otherwise, since a refusal that skips the
-reply delivered nothing to a caller.  The rule the after-reply route's refusal
-follows (`replyRecvAfterReplyRefusalTaint`), on the entry state. -/
-noncomputable def replyRecvEntryRefusalTaint (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
-    (extraCaps : Nat) (replyAddr : SeLe4n.CPtr) (cap : Capability) (st s : SystemState) :
-    SystemState :=
-  match callerExtraCapsFault? st tid extraCaps with
-  | some _ => s
-  | none =>
-    match resolveReplyRecvReplyR st tid replyAddr with
-    | .ok (some (_, c, _, _)) =>
-      if replyRecvReplyAnswers ctx st tid c then
-        replyRecvRefusalTaint st tid c
-          (match cap.target with
-            | .object epId => replyRecvReceiveLegRefusalTaint st tid epId s
-            | _ => s)
-      else s
-    | _ => s
-
 /-- The checked reply-receive arm (`dispatchWithCapChecked`'s `.replyRecv`
 case) through the specification's path
 (`endpointReplyRecvCheckedArmGeneralR_eq`): a refusal before the reply is
@@ -280,19 +255,6 @@ as the operand is.  WS-ZA ZA4.7. -/
       (fun cnode slot =>
         replyRecvCapK st (SystemState.lookupSlotCap st { cnode := cnode, slot := slot })
           answers onErr onNone onOk)
-
-/-- **The caller a reply-receive's reply answers, as its code**
-(`SeLe4n.ThreadId.linkCode`: the id itself, `0` for none), on the state it is handed, in continuation form:
-the caller the reply capability at `replyWord` names, where no extra
-capability of the reply fails and the reply answers it
-(`replyRecvReplyAnswers`), and `0` otherwise.  Out of line, with the state
-borrowed, so nothing is built and the state is not held. -/
-@[noinline] def replyRecvAnsweringCallerCode (ctx : @& LabelingContext) (tid : SeLe4n.ThreadId)
-    (replyWord : UInt64) (extraCaps : Nat) (st : @& SystemState) : UInt32 :=
-  callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
-    resolveReplyRecvK st tid (SeLe4n.CPtr.ofWord replyWord)
-      (fun c => replyRecvReplyAnswers ctx st tid c) (fun _ => 0) (fun _ => 0)
-      (fun _ _ c _ _ => c.word)
 
 /-- WS-ZA ZA4.7: a reply-receive answers a caller blocked on the reply and
 then blocks, every write in its slot: the caller's reply leg may write in place
@@ -1064,80 +1026,15 @@ receives alone (WS-SX SX7.2). -/
               resolved)
     | _ => .error (.invalidCapability 0, st)
 
-/-- The caller a reply-receive's reply leg reaches, read from the pre-state
-before the arm, as its link word (`SeLe4n.ThreadId.linkCode`): the caller recorded
-by the reply object the capability at the reply register (x6, WS-SX SX7.3)
-names (`replyRecvReplyLegEdges`).  The slot is resolved in continuation form, so
-nothing is built. -/
-@[inline] def replyRecvTaintCallerCode (st : SystemState) (tid : SeLe4n.ThreadId)
-    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (extraCaps : Nat) : UInt32 :=
-  callerExtraCapsFailK st tid extraCaps (fun _ => 0) fun _ =>
-    match callerCspaceRoot st tid with
-    | none => 0
-    | some root =>
-    lookupSlotFromK root
-      (SeLe4n.CPtr.ofWord (SeLe4n.readRegWord rf layout.replyReg)) st (fun _ _ _ _ => 0)
-      (fun cnode slot =>
-        match SystemState.lookupSlotCap st { cnode := cnode, slot := slot } with
-        | some rc =>
-            match rc.target with
-            | .replyCap rid =>
-                match st.getReply? rid with
-                | some r => r.callerCode
-                | none => 0
-            | _ => 0
-        | none => 0)
-
-/-- The reply-receive's taint step, without the plan: the receive leg's bound
-notification words `wN` and sender words `wS` join the server's, then the server's words `wT` — both captured
-before the arm, so the server's are its pre-state's — join the answered
-caller's (`replyRecvTaintStep_eq`). -/
-@[inline] def replyRecvTaintStep (signalCode sourceCode callerCode : UInt32)
-    (tid : SeLe4n.ThreadId) (wN wS wT : TaintWords) (post : SystemState) : SystemState :=
-  sendTaintStep callerCode tid wT (receiveTaintStep signalCode sourceCode tid wN wS post)
-
-/-- The entry route's refusal step, without the plan
-(`replyRecvEntryRefusalTaint`): where the reply answers the caller the code
-`answered` names, the receive leg's refusal step, then the reply leg's; the
-state as it is where it answers none. -/
-@[inline] def replyRecvEntryRefusalTaintStep (answered sourceCode : UInt32) (awaited : Bool)
-    (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) : SystemState :=
-  if answered = 0 then s
-  else
-    replyRecvRefusalTaintStep ⟨answered⟩ wT
-      (receiveLegRefusalTaintStep sourceCode awaited tid wS s)
-
-/-- **The entry route's refusal step, out of line, on words**
-(`replyRecvEntryRefusalTaintStep`): the words captured before the arm cross as
-scalars, so each refusal site of an arm calls it once, the step compiled once
-rather than at every site, and no record is built
-(`replyRecvEntryRefusalStepW_fields`). -/
-@[noinline] def replyRecvEntryRefusalStepW (answered sourceCode : UInt32) (awaited : Bool)
-    (tid : SeLe4n.ThreadId) (b0 b1 b2 b3 b4 b5 b6 b7 : UInt64) (bc : UInt64) (bs : Bool)
-    (a0 a1 a2 a3 a4 a5 a6 a7 : UInt64) (ac : UInt64) (as : Bool) (s : SystemState) : SystemState :=
-  replyRecvEntryRefusalTaintStep answered sourceCode awaited tid
-    ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ s
-
-/-- The out-of-line refusal step on a record's fields is the step on the
-records.  Unconditional. -/
-theorem replyRecvEntryRefusalStepW_fields (answered sourceCode : UInt32) (awaited : Bool)
-    (tid : SeLe4n.ThreadId) (wT wS : TaintWords) (s : SystemState) :
-    replyRecvEntryRefusalStepW answered sourceCode awaited tid
-        wT.tag0 wT.tag1 wT.tag2 wT.tag3 wT.tag4 wT.tag5 wT.tag6 wT.tag7 wT.count wT.saturated
-        wS.tag0 wS.tag1 wS.tag2 wS.tag3 wS.tag4 wS.tag5 wS.tag6 wS.tag7 wS.count wS.saturated s =
-      replyRecvEntryRefusalTaintStep answered sourceCode awaited tid wT wS s := rfl
-
-/-- WS-ZA ZA4.7: the reply-receive's slot check, gate, arm and taint step on
+/-- WS-ZA ZA4.7: the reply-receive's slot check, gate and arm on
 the capability its operand resolved to.  A refusal of the arm carries the
-state the arm stopped in, with an answering reply-receive's flow taken through
-words captured before the arm (`replyRecvEntryRefusalTaint`,
-`replyRecvOperandArmThenTaintR_eq`).
+state the arm stopped in (`replyRecvOperandArmR_eq`).
 
 A specification: the routed arms run it in continuation form
-(`replyRecvOperandArmThenTaintKE`, proven equal by
-`replyRecvOperandArmThenTaintKE_eq`), so no compiled path calls it and no code
+(`replyRecvOperandArmKE`, proven equal by
+`replyRecvOperandArmKE_eq`), so no compiled path calls it and no code
 is generated for it, as for `dispatchReplyRecvCheckedR`. -/
-noncomputable def replyRecvOperandArmThenTaintR (ctx : LabelingContext)
+noncomputable def replyRecvOperandArmR (ctx : LabelingContext)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat)
     (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
@@ -1149,30 +1046,13 @@ noncomputable def replyRecvOperandArmThenTaintR (ctx : LabelingContext)
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
         else if !operationTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
-          let signalCode := receiveTaintSignalCode st tid cap
-          let sourceCode := receiveTaintSourceCode st cap
-          let callerCode := replyRecvTaintCallerCode st tid layout rf extraCaps
-          let answered := replyRecvAnsweringCallerCode ctx tid
-            (SeLe4n.readRegWord rf layout.replyReg) extraCaps st
-          let awaited := senderAwaitsReceiveOfCode st sourceCode
-          withTaintWordsAt st (notifObjOfCode signalCode) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-          withTaintWordsAt st (threadObjOfCode sourceCode) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-          withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-          match endpointReplyRecvCheckedArmR ctx layout rf len extraCaps label tid executingCore
-              cap st with
-          | .error (e, s) =>
-              .error (e, replyRecvEntryRefusalStepW answered sourceCode awaited tid
-                b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as s)
-          | .ok ((), stPost) =>
-              .ok ((), replyRecvTaintStep signalCode sourceCode callerCode tid
-                ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-                stPost)
+          endpointReplyRecvCheckedArmR ctx layout rf len extraCaps label tid executingCore
+              cap st
         else .error (operationMissingRightError .replyRecv, st)
 
 /-- **The state a refusal of a reply-receive's operand arm reports**: its
-arm's (`replyRecvArmReport`) once the operand's slot check and rights pass,
-with the flow an answering reply-receive's refusal carries
-(`replyRecvEntryRefusalTaint`); the state it was handed otherwise, since every
+arm's (`replyRecvArmReport`) once the operand's slot check and rights pass;
+the state it was handed otherwise, since every
 refusal before the arm writes nothing. -/
 noncomputable def replyRecvOperandReport (ctx : LabelingContext) (tid : SeLe4n.ThreadId)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (replyAddr : SeLe4n.CPtr) (executingCore : Concurrency.CoreId)
@@ -1184,8 +1064,7 @@ noncomputable def replyRecvOperandReport (ctx : LabelingContext) (tid : SeLe4n.T
     if SeLe4n.Kernel.capTargetsReservedKernelObject cap then st
     else if !operationTargetAccepted .replyRecv st cap then st
     else if cap.admitsRight requiredRight then
-      replyRecvEntryRefusalTaint ctx tid mi.extraCaps replyAddr cap st
-        (replyRecvArmReport ctx tid mi regs replyAddr executingCore cap st)
+      replyRecvArmReport ctx tid mi regs replyAddr executingCore cap st
     else st
 
 /-! ### The long reply-receive -/
@@ -1656,15 +1535,14 @@ replier's overflow words into the caller's buffer
                   (replyRecvLongSignalArmR ctx rf len label tid executingCore rid grant) st))
     | _ => .error (.invalidCapability 0, st)
 
-/-- The long reply-receive's slot check, gate, arm and taint step on the
-capability its operand resolved to (`endpointReplyRecvLongCheckedArmR`), its
-taint the short reply-receive's (`replyRecvTaintStep`), and its refusals the
-short one's (`replyRecvEntryRefusalTaint`, `replyRecvLongOperandArmThenTaintR_eq`).
+/-- The long reply-receive's slot check, gate and arm on the
+capability its operand resolved to (`endpointReplyRecvLongCheckedArmR`,
+`replyRecvLongOperandArmR_eq`).
 
 A specification, as the short one is: the routed long arm runs it in
-continuation form (`replyRecvLongOperandArmThenTaintKE_eq`), so no code is
+continuation form (`replyRecvLongOperandArmKE_eq`), so no code is
 generated for it. -/
-noncomputable def replyRecvLongOperandArmThenTaintR (ctx : LabelingContext)
+noncomputable def replyRecvLongOperandArmR (ctx : LabelingContext)
     (rf : SeLe4n.RegisterFile) (len extraCaps label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (requiredRight : Option AccessRight)
     (operand : Option Capability) : RefusalCarrying Unit :=
@@ -1675,25 +1553,8 @@ noncomputable def replyRecvLongOperandArmThenTaintR (ctx : LabelingContext)
         if SeLe4n.Kernel.capTargetsReservedKernelObject cap then .error (.invalidCapability 0, st)
         else if !operationTargetAccepted .replyRecv st cap then .error (.invalidCapability 0, st)
         else if cap.admitsRight requiredRight then
-          let signalCode := receiveTaintSignalCode st tid cap
-          let sourceCode := receiveTaintSourceCode st cap
-          let callerCode := replyRecvTaintCallerCode st tid SeLe4n.arm64DefaultLayout rf
-            extraCaps
-          let answered := replyRecvAnsweringCallerCode ctx tid
-            (SeLe4n.readRegWord rf SeLe4n.arm64DefaultLayout.replyReg) extraCaps st
-          let awaited := senderAwaitsReceiveOfCode st sourceCode
-          withTaintWordsAt st (notifObjOfCode signalCode) fun n0 n1 n2 n3 n4 n5 n6 n7 nc ns =>
-          withTaintWordsAt st (threadObjOfCode sourceCode) fun a0 a1 a2 a3 a4 a5 a6 a7 ac as =>
-          withTaintWordsAt st tid.toObjId fun b0 b1 b2 b3 b4 b5 b6 b7 bc bs =>
-          match endpointReplyRecvLongCheckedArmR ctx rf len extraCaps label tid executingCore
-              cap st with
-          | .error (e, s) =>
-              .error (e, replyRecvEntryRefusalStepW answered sourceCode awaited tid
-                b0 b1 b2 b3 b4 b5 b6 b7 bc bs a0 a1 a2 a3 a4 a5 a6 a7 ac as s)
-          | .ok ((), stPost) =>
-              .ok ((), replyRecvTaintStep signalCode sourceCode callerCode tid
-                ⟨n0, n1, n2, n3, n4, n5, n6, n7, nc, ns⟩ ⟨a0, a1, a2, a3, a4, a5, a6, a7, ac, as⟩ ⟨b0, b1, b2, b3, b4, b5, b6, b7, bc, bs⟩
-                stPost)
+          endpointReplyRecvLongCheckedArmR ctx rf len extraCaps label tid executingCore
+              cap st
         else .error (operationMissingRightError .replyRecv, st)
 
 end SeLe4n.Kernel

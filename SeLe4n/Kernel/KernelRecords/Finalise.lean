@@ -7,7 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 
-import SeLe4n.Kernel.KernelRecords.Audit
+import SeLe4n.Kernel.KernelRecords.Timer
 
 /-!
 # The finalisation keeps the records

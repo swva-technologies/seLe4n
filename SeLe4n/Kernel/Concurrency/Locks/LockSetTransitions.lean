@@ -289,9 +289,8 @@ inductive QueueOwner where
 
 This is why `QueueOwner` exists rather than a bare `Option LockKey`: a `LockKey`
 carries an arbitrary kind, so a footprint parameterised by one could only be
-admitted by a `permittedKinds` arm listing *every* kind — the `.declassify`
-shape, honest there because the target really can be any object, and dishonest
-here because a wait queue is owned by an endpoint or a notification and nothing
+admitted by a `permittedKinds` arm listing *every* kind, which would claim
+too much: a wait queue is owned by an endpoint or a notification and nothing
 else.  With the kind fixed by construction the eleven arms below admit exactly
 those two, and the fixed part of each footprint stays pinned. -/
 theorem QueueOwner.lock_kind (q : QueueOwner) :
@@ -400,10 +399,8 @@ the object store as a whole (hierarchy level 0), and since WS-LS LS3.1 it is
 a key of the ghost lock table like every other kind, with no word on
 `SystemState` behind it.  It guards the RobinHood table's
 structure and, by the SM3.A.10 convention this cut makes **structural**, the
-SystemState-level auxiliary structures: the declassification audit trail and
-its epoch, whose three accessors (`.declassify` append, `.auditRead` read,
-`.auditDrain` read-modify-write) now declare it instead of citing the
-convention in prose.  One canonical spelling, `ObjId 0`, so two footprints can
+SystemState-level auxiliary structures, such as the derivation tree the
+capability operations write.  One canonical spelling, `ObjId 0`, so two footprints can
 never alias the singleton under different ids.  **WS-LS LS1.2**: the one
 spelling is now `LockKey.objStore` itself. -/
 @[inline] def stateLevelLock : LockKey :=
@@ -556,8 +553,7 @@ and `some` adds **two** members rather than one:
   `stateLevelLock` is SM3.A.10's `objStore` singleton, the declared subject
   for `SystemState`-level auxiliary structures.  Without it two transfers
   into *different* CSpaces would be provably disjoint while read-modify-
-  writing one derivation map — the same lost-update shape PR #870 round 7
-  closed for the audit trail.
+  writing one derivation map, which loses an update.
 
 `none` is the capless shape and is definitionally the identity
 (`lockSetExtendOpt _ none = _`), so every pin taken before this member
@@ -1550,302 +1546,6 @@ noncomputable def lockSet_cnodeSlotOccupied (callerTid : ThreadId)
     [(tcbLock callerTid, .write),
      (cnodeLock cnodeRootObjId, .read),
      (cnodeLock cnodeObjId, .read)]
-
-/-! ## Declassification (2 transitions)
-
-`.declassify` is the one syscall whose entire state effect is on a
-`SystemState` field rather than on an object: it appends to
-`declassificationAuditLog`.  That field is no more a per-object lock subject
-than `tlbShootdown` is (SM7.B gave that one its own cross-domain
-`TlbShootdownLockKey`), so the per-object footprint here covers only the two
-universal reads plus the state-level singleton.
-
-WS-SM SM9.C.8's `.declassifySignal` is the *data-carrying* declassification:
-it does everything the ordinary `.notificationSignal` does — badge delivery,
-waiter wake, the seL4 bound-delivery path — **and** appends one audit entry
-per authorized hop.  Its footprint is therefore the union of the two:
-`.notificationSignal`'s object-level set, plus the state-level write the
-trail append needs.  Stating it as a union rather than as a fresh list is
-deliberate: the notification half must never drift from the syscall it wraps
-(`lockSet_declassifySignal_extends_notificationSignal` is the tie), and the
-state-level half must never be dropped (`lockSet_declassifySignal_stateLevel_write_mem`). -/
-
-/-- WS-SM SM8.C.9: `lockSet` for `declassify`.
-
-**The caller TCB is write mode, and the resolved target carries its own lock.**
-An authorized hop appends an audit event, and SM9.D's origination writes that
-event's identity into the taint table at two keys — the event's `targetObject`
-and the actor's TCB (`taintOriginationKeys`).  Those are taint writes, and the
-serialization subject for a taint write is the **key's own object lock**: that is
-the whole point of §3d in `TaintPropagation.lean`, which declines to put
-`stateLevelLock` on the eight content-moving syscalls because a globally
-contended lock on the IPC path is a design regression.
-
-So `stateLevelLock` cannot stand in for those two keys.  It serialises this
-transition against other *state-level* writers — another declassification, an
-`.auditDrain` — and against nothing else; an ordinary IPC updating the same
-object's taint holds only that object's lock and, by that same decision, no
-state-level lock at all.  Two such commits would have provably disjoint
-footprints while both writing one taint key, and 2PL would admit them
-concurrently with one update lost.  Declaring the keys under their own locks is
-what makes the two sides meet on the same subject.
-
-The target's lock is supplied by the caller rather than derived here, because a
-`LockKey` is `⟨kind, objId⟩` and the kind is a property of the *state* — the
-target capability (extra capability 0 of the audit-trail invocation,
-`resolveDeclassifyTarget`) names `.object targetId` of any kind.  `none` is the
-capless/unresolved shape and is definitionally the identity, so every pin taken
-before this member existed survives by `rfl`.
-
-Caller CNode stays **read**: capability resolution reads it — both the invoked
-audit-trail capability and the target in extra capability 0 resolve through the
-caller's root CNode — and nothing keys a taint write at a CSpace root on this
-path.  The transition's other write is the
-audit-trail append — a `SystemState` field, not an object — and since PR #870
-round 7
-that write is declared through the **state-level lock** in write mode:
-`stateLevelLock` is the `.objStore` table key's singleton, and it is the
-serialization subject for the SystemState-level auxiliary structures.  Without it, two
-declassifications — or a declassification and an `.auditDrain` — from
-different callers had provably disjoint footprints while read-modify-writing
-the same trail, so SM3.C.9's fine locks would have admitted a lost append
-(the exact failure `declassifyStoreOnCore_never_unaudited` excludes; the
-SM5.I kernel-entry lock masks it today).
-`auditState_footprints_share_serialization` is the non-disjointness capstone.
-
-The target object is read once, for its kind tag, with no field access — a
-read the same state-level member covers.  Either direction of a concurrent
-race on it is benign: a target created concurrently makes the check fail and
-the syscall return `.objectNotFound`, and a target destroyed concurrently
-leaves an audit entry naming an id that no longer resolves — a fidelity
-artefact, not an authority one, since the authority came from the
-capability. -/
-noncomputable def lockSet_declassify (callerTid : ThreadId) (cnodeRootObjId : ObjId)
-    (targetLock : Option LockKey := none) : LockSet :=
-  lockSetExtendOpt
-    (lockSetOfList
-      [(tcbLock callerTid, .write),
-       (cnodeLock cnodeRootObjId, .read),
-       (stateLevelLock, .write)])
-    (targetLock.map (fun l => (l, AccessMode.write)))
-
-/-- WS-SM SM9.C.8: `lockSet` for `declassifySignal` — the data-carrying
-declassification.
-
-**Defined as** `lockSet_notificationSignal` extended with the state-level
-write, rather than as a fresh list.  The transition *is* the ordinary signal
-plus an audit append (`declassifiedSignal_ordinary_eq_signal` proves the
-unauthorized-hop-free case is literally `notificationSignalOnCore`), so its
-object-level footprint must be exactly the signal's: the caller TCB read, the
-CSpace root read (through which both the invoked audit-trail capability and the
-notification in extra capability 0 resolve), the notification write, the woken waiter's TCB write, and —
-on the seL4 bound-delivery path — the bound TCB's endpoint write and the bound
-TCB's own write.  Writing those out again here would let the two drift the
-moment SM6.B's footprint changes; composing them cannot.
-
-The state-level write is the trail append, declared exactly as `.declassify`
-declares it (PR #870 round 7): two concurrent declassifying signals, or one
-against an `.auditDrain`, read-modify-write the same
-`declassificationAuditLog`, and with only per-object members their footprints
-are provably disjoint whenever they name different notifications — so a 2PL
-consumer would admit a lost append, the failure
-`declassifiedSignal_never_unaudited` excludes.  Unlike `.declassify`, this
-syscall genuinely writes objects too, so the state-level member is an
-*addition* to a non-trivial footprint rather than the whole of it.
-
-The caller TCB stays **read**: the syscall is `.unit`-shaped
-(`operationReturnShape .declassifySignal = .unit`), so unlike the audit pair
-there is no `writeReturnFrameToTcb` staging write at the committed dispatch —
-the badge this transition moves is delivered to the *receiver*, not returned
-to the signaller. -/
-noncomputable def lockSet_declassifySignal (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (waiterTid : Option ThreadId)
-    (boundEndpoint : Option ObjId := none)
-    (boundTcb : Option ThreadId := none) : LockSet :=
-  -- WS-SM SM9.D.17 (audit): the signaller's own TCB is a **write**, and that is
-  -- a difference from the plain signal rather than an inherited property.  An
-  -- authorized `.declassifySignal` records a hop, and an origination tags the
-  -- event's `sourceSubject` — the signaller — so its taint key is written.  The
-  -- plain `.notificationSignal` records nothing and correctly holds the caller
-  -- read-only, so the upgrade belongs here and not in the footprint it extends.
-  --
-  -- `stateLevelLock` cannot stand in for it, for the reason §3d of
-  -- `TaintPropagation.lean` records: it is deliberately kept off the eight
-  -- content-moving syscalls, so an ordinary IPC writing this same TCB's taint
-  -- holds only that TCB's lock.  Two such commits would otherwise have provably
-  -- disjoint footprints while both writing one taint key.
-  --
-  -- Merged rather than appended: `insertOrMerge` takes the `AccessMode.lub` of
-  -- an existing key, so this upgrades the read the extended footprint already
-  -- carries instead of adding a member — the size bound is unchanged.
-  lockSetExtendOpt
-    (lockSetExtendOpt
-      (lockSet_notificationSignal callerTid cnodeRootObjId notificationObjId
-        waiterTid boundEndpoint boundTcb)
-      (some (stateLevelLock, .write)))
-    (some (tcbLock callerTid, AccessMode.write))
-
-/-! ## Audit-trail access (2 transitions)
-
-WS-SM SM9.A.12.  The *transitions'* whole state effect is on `SystemState`
-fields — the trail and its epoch — exactly like `.declassify`'s.  But a
-declared footprint covers the **committed dispatch**, not the inner transition
-alone (PR #870 round 6, the round-4 rule applied to the lock domain): both
-audit syscalls are `.word`-shaped, so on success their arms continue into
-WS-RA's `writeReturnFrameToTcb`, which **writes the caller's TCB**
-(`registerContext` — the staged return frame).  The caller lock is therefore
-`.write`; declaring it `.read` would let another TCB writer run concurrently
-with the staging write once SM3.C.9 starts consuming these footprints.  The
-CNode stays `.read` (capability resolution only).
-
-**And the shared trail itself is a declared subject** (PR #870 round 7): the
-reader inspects — and the drain read-modify-writes — the same
-`declassificationAuditLog` / `declassificationAuditEpoch` pair that
-`.declassify` appends to, so all three footprints carry `stateLevelLock`
-(SM3.A.10's SystemState-level singleton): read mode for the reader, write
-mode for the drain and the append.  A drain computed from a stale trail
-could otherwise discard a concurrently appended record under fine locks —
-breaking the exactly-one-record guarantee — with every pairwise footprint
-provably disjoint.
-
-The drain additionally requires the `.write` *right* on the audit capability —
-a separate gate (`operationRequiredRight`) and deliberately so: rights bound what
-a capability holder may do, lock sets bound what the committed dispatch
-touches, and conflating them is how a footprint stops being honest. -/
-
-/-- WS-SM SM9.A.12: `lockSet` for `auditRead`.
-
-Caller TCB **write** (PR #870 round 6): the transition is a pure query over
-`declassificationAuditLog`, but the arm stages the returned word into the
-caller's TCB via `writeReturnFrameToTcb` — a genuine TCB write the committed
-dispatch performs on every success (`lockSet_auditRead_staging_write_mem` ties
-it to the footprint by name).  CNode **read** for capability resolution.
-State-level lock **read** (PR #870 round 7): the query inspects the shared
-trail and epoch — and, since WS-SM SM9.B.10, the refusal ledger, which the
-seam read-modify-writes on every recorded refusal — so a concurrent drain's or
-refusal's write must exclude against it. -/
-noncomputable def lockSet_auditRead (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
-  lockSetOfList
-    [(tcbLock callerTid, .write),
-     (cnodeLock cnodeRootObjId, .read),
-     (stateLevelLock, .read)]
-
-/-- WS-SM SM9.A.12: `lockSet` for `auditDrain`.
-
-The reader's caller/CNode pair — the arm stages the returned length into the
-caller's TCB (`writeReturnFrameToTcb`), the caller-TCB write the `.write`
-mode declares (PR #870 round 6; `lockSet_auditDrain_staging_write_mem`) —
-plus the state-level lock in **write** mode (PR #870 round 7): the drain
-read-modify-writes `declassificationAuditLog` and
-`declassificationAuditEpoch`, and computing the drop from a stale trail while
-`.declassify` appends would silently discard the appended record
-(`lockSet_auditDrain_stateLevel_write_mem` ties the member to the footprint
-by name). -/
-noncomputable def lockSet_auditDrain (callerTid : ThreadId) (cnodeRootObjId : ObjId) : LockSet :=
-  lockSetOfList
-    [(tcbLock callerTid, .write),
-     (cnodeLock cnodeRootObjId, .read),
-     (stateLevelLock, .write)]
-
-/-- WS-SM SM9.A.12 (PR #870 round 6): the staging write is **in** the declared
-footprint — `(tcbLock callerTid, .write)` is a member of the reader's lock set,
-by name, so a cut that reverts the caller lock to `.read` stops elaborating
-here rather than silently under-declaring the committed dispatch's writes. -/
-theorem lockSet_auditRead_staging_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) :
-    (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_auditRead callerTid cnodeRootObjId).pairs := by
-  unfold lockSet_auditRead lockSetOfList
-  simp only [List.foldl]
-  exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-    (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-      (by simp [LockSet.insertOrMerge]))
-
-/-- WS-SM SM9.A.12 (PR #870 round 6): the drain's staging write is in its
-declared footprint. -/
-theorem lockSet_auditDrain_staging_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) :
-    (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_auditDrain callerTid cnodeRootObjId).pairs := by
-  unfold lockSet_auditDrain lockSetOfList
-  simp only [List.foldl]
-  exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-    (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-      (by simp [LockSet.insertOrMerge]))
-
-/-- **WS-SM SM9.D: the origination keys ride their own locks, not the trail's.**
-
-An authorized `.declassify` appends an audit event, and the SM9.D origination
-writes that event's identity into the taint table at two keys: the event's
-`targetObject` and the actor's TCB.  A taint write is serialised by the key's
-own object lock — §3d of `TaintPropagation.lean` declines to put
-`stateLevelLock` on the content-moving syscalls precisely so the IPC path is not
-globally contended — so `stateLevelLock` cannot stand in for either key: it
-serialises this transition against other state-level writers and against nothing
-else, while an ordinary IPC writing the same key holds only that key's lock.
-
-Both halves are stated separately so the pair cannot silently collapse to one,
-and the target half is stated at `some` because that is the shape the resolved
-dispatch builds — `none` is the unresolved footprint, which writes no
-origination because it names no target. -/
-theorem lockSet_declassify_originationKeys_write_mem
-    (callerTid : ThreadId) (cnodeRootObjId : ObjId) (targetLock : LockKey) :
-    (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_declassify callerTid cnodeRootObjId (some targetLock)).pairs ∧
-    (targetLock, AccessMode.write)
-      ∈ (lockSet_declassify callerTid cnodeRootObjId (some targetLock)).pairs := by
-  constructor
-  · unfold lockSet_declassify lockSetExtendOpt lockSetOfList
-    simp only [List.foldl, Option.map]
-    exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-      (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-        (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-          (by simp [LockSet.insertOrMerge])))
-  · unfold lockSet_declassify lockSetExtendOpt
-    simp only [Option.map]
-    exact LockSet.mem_insertOrMerge_write_self _ _
-
-/-- WS-SM SM9.D.17 (audit): the **signalling** declassification writes its
-signaller's TCB too.
-
-The sibling of `lockSet_declassify_originationKeys_write_mem`, and it was
-missing: `.declassifySignal` extends `lockSet_notificationSignal`, which holds
-the caller read-only because a plain signal records no event — but a
-declassifying one does, and the origination tags the signaller.  Without this
-the declared footprint permitted an ordinary IPC writing the same TCB's taint to
-run concurrently, losing one of the two predecessor updates once SM3.C.9 starts
-consuming these footprints. -/
-theorem lockSet_declassifySignal_originationKeys_write_mem
-    (callerTid : ThreadId) (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (waiterTid : Option ThreadId) (boundEndpoint : Option ObjId)
-    (boundTcb : Option ThreadId) :
-    (tcbLock callerTid, AccessMode.write)
-      ∈ (lockSet_declassifySignal callerTid cnodeRootObjId notificationObjId
-          waiterTid boundEndpoint boundTcb).pairs := by
-  unfold lockSet_declassifySignal lockSetExtendOpt
-  exact LockSet.mem_insertOrMerge_write_self _ _
-
-/-- WS-SM SM9.A.12 (PR #870 round 7): the drain's trail read-modify-write is a
-declared **write** on the state-level lock. -/
-theorem lockSet_auditDrain_stateLevel_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) :
-    (stateLevelLock, AccessMode.write)
-      ∈ (lockSet_auditDrain callerTid cnodeRootObjId).pairs := by
-  unfold lockSet_auditDrain lockSetOfList
-  simp only [List.foldl]
-  exact List.mem_cons_self ..
-
-/-- WS-SM SM9.A.12 (PR #870 round 7): the reader's trail inspection is a
-declared **read** on the state-level lock, so a concurrent drain's write
-excludes against it. -/
-theorem lockSet_auditRead_stateLevel_read_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) :
-    (stateLevelLock, AccessMode.read)
-      ∈ (lockSet_auditRead callerTid cnodeRootObjId).pairs := by
-  unfold lockSet_auditRead lockSetOfList
-  simp only [List.foldl]
-  exact List.mem_cons_self ..
 
 /-- **WS-RR RR7.9**: each of the four capability operations declares the
 state-level **write** its CDT mutation needs.
@@ -3579,137 +3279,6 @@ theorem stateLevelLock_written_by_capsCarryingIpcArms
       none none replyIdA none none none {} none none none
       none none none none none none senderRoot?⟩⟩
 
-/-- WS-SM SM8.C.9 (PR #870 round 7): the declassification's trail append is a
-declared **write** on the state-level lock. -/
-theorem lockSet_declassify_stateLevel_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) :
-    (stateLevelLock, AccessMode.write)
-      ∈ (lockSet_declassify callerTid cnodeRootObjId).pairs := by
-  unfold lockSet_declassify lockSetOfList
-  simp only [List.foldl]
-  exact List.mem_cons_self ..
-
-/-- WS-SM SM9.C.8: the declassifying signal's trail append is a declared
-**write** on the state-level lock.
-
-The half of `lockSet_declassifySignal` that `lockSet_notificationSignal` does
-not supply.  A cut that drops the extension — reverting the footprint to the
-plain signal's — stops elaborating here rather than silently letting two
-concurrent declassifying signals race on the trail. -/
-theorem lockSet_declassifySignal_stateLevel_write_mem (callerTid : ThreadId)
-    (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (waiterTid : Option ThreadId) (boundEndpoint : Option ObjId)
-    (boundTcb : Option ThreadId) :
-    (stateLevelLock, AccessMode.write)
-      ∈ (lockSet_declassifySignal callerTid cnodeRootObjId notificationObjId
-          waiterTid boundEndpoint boundTcb).pairs := by
-  unfold lockSet_declassifySignal lockSetExtendOpt
-  exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-    (LockSet.mem_insertOrMerge_write_self _ _)
-
-/-- WS-SM SM9.C.8: the declassifying signal's footprint **contains** the
-ordinary signal's — every write mode member of the wrapped syscall's set is a
-member here.
-
-The other half of the composition, and the one that keeps the two from
-drifting: the transition really does perform the ordinary signal's writes
-(`declassifiedSignal_ordinary_eq_signal` proves the no-downgrade case is
-literally `notificationSignalOnCore`), so under-declaring them would let a
-concurrent IPC writer run against a badge delivery.  Stated over write-mode
-members because those are the ones exclusion is about; the read members ride
-`mem_insertOrMerge_of_mem_of_ne` on the same argument (`stateLevelLock` is
-distinct from every per-object key). -/
-theorem lockSet_declassifySignal_extends_notificationSignal
-    (callerTid : ThreadId) (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (waiterTid : Option ThreadId) (boundEndpoint : Option ObjId)
-    (boundTcb : Option ThreadId) (l : LockKey)
-    (hMem : (l, AccessMode.write)
-      ∈ (lockSet_notificationSignal callerTid cnodeRootObjId notificationObjId
-          waiterTid boundEndpoint boundTcb).pairs) :
-    (l, AccessMode.write)
-      ∈ (lockSet_declassifySignal callerTid cnodeRootObjId notificationObjId
-          waiterTid boundEndpoint boundTcb).pairs := by
-  unfold lockSet_declassifySignal lockSetExtendOpt
-  exact LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _
-    (LockSet.mem_insertOrMerge_write_of_mem_write _ _ _ _ hMem)
-
-/-- WS-SM SM9.A.12 (PR #870 round 7, **the non-disjointness capstone**;
-extended by SM9.C.8): every footprint that touches the audit trail shares the
-state-level lock — write mode at all three writers, read mode at the reader —
-for **every** combination of caller TCBs, CSpace roots and notification ids.
-
-This is the fact the round-7 finding said was missing: with only per-object
-members, `.declassify` from one caller and `.auditDrain` from another had
-provably disjoint footprints while read-modify-writing the same trail, so a
-2PL consumer of the declared sets would have admitted a lost append.  With
-the shared member, any pair among {append, signal-append, drain} × {append,
-signal-append, drain, read} on distinct callers has a write-mode intersection
-on `stateLevelLock`, which is exactly what two-phase locking serializes.
-
-`.declassifySignal` is the fourth conjunct and the one whose omission would be
-easiest to miss: its footprint is *dominated* by object-level members (a
-notification write, a waiter TCB write, possibly an endpoint and a bound TCB),
-so unlike the other three it looks like an ordinary IPC syscall — and two
-declassifying signals on *different* notifications would then have disjoint
-sets while appending to the same trail. -/
-theorem auditState_footprints_share_serialization :
-    ∀ (callerA : ThreadId) (rootA : ObjId) (callerB : ThreadId) (rootB : ObjId)
-      (callerC : ThreadId) (rootC : ObjId)
-      (callerD : ThreadId) (rootD : ObjId) (ntfnD : ObjId)
-      (waiterD : Option ThreadId) (epD : Option ObjId) (boundD : Option ThreadId),
-      (stateLevelLock, AccessMode.write) ∈ (lockSet_declassify callerA rootA).pairs ∧
-      (stateLevelLock, AccessMode.write) ∈ (lockSet_auditDrain callerB rootB).pairs ∧
-      (stateLevelLock, AccessMode.read) ∈ (lockSet_auditRead callerC rootC).pairs ∧
-      (stateLevelLock, AccessMode.write)
-        ∈ (lockSet_declassifySignal callerD rootD ntfnD waiterD epD boundD).pairs :=
-  fun callerA rootA callerB rootB callerC rootC callerD rootD ntfnD waiterD epD boundD =>
-    ⟨lockSet_declassify_stateLevel_write_mem callerA rootA,
-     lockSet_auditDrain_stateLevel_write_mem callerB rootB,
-     lockSet_auditRead_stateLevel_read_mem callerC rootC,
-     lockSet_declassifySignal_stateLevel_write_mem callerD rootD ntfnD waiterD epD boundD⟩
-
-/-- WS-SM SM9.B.9 (**the refusal ledger's serialization subject**): the syscall
-whose refusals the seam records declares the state-level lock in **write** mode.
-
-The ledger is a `SystemState` field, like the audit trail, and it is written on
-the *error* path of the very syscall whose footprint this is — so under
-SM3.C.9's fine locks two concurrent refused declassifications would otherwise
-hold provably disjoint sets while read-modify-writing the same ring, losing a
-record.  `lockSet_declassify` already carries `(stateLevelLock, .write)` for its
-trail append, and the same member covers the ledger.
-
-The first conjunct is what makes this a *gate* rather than a coincidence: it
-enumerates **every** syscall the seam records, so a new recording syscall — one
-the total `refusalSeamClass` forces its author to classify — breaks this
-theorem and has to declare its own state-level write here before it can be
-added.  It did exactly that at SM9.C.8: `.declassifySignal` joined the recorded
-class, this conjunct stopped being a singleton, and the second and third
-conjuncts are the two footprints that now carry the member.
-
-**Which bracket this assumes, stated rather than left implicit.**  The refusal
-write happens at the FFI boundary, *after* `syscallEntryChecked` returns its
-error — so this member covers it only if SM3.C.9 installs `withLockSet` around
-the **committed dispatch** (the `@[export]` body) rather than around the inner
-transition alone.  That is already the rule PR #870 rounds 4 and 6 established
-for the audit pair — a declared footprint covers what the dispatch commits, not
-what the transition writes — and it is the constraint this footprint places on
-SM3.C.9's installation point. -/
-theorem lockSet_refusalSeam_writer_declares_stateLevel_write
-    (callerTid : ThreadId) (cnodeRootObjId : ObjId) (notificationObjId : ObjId)
-    (waiterTid : Option ThreadId) (boundEndpoint : Option ObjId)
-    (boundTcb : Option ThreadId) :
-    (∀ sid : SeLe4n.Model.OperationId,
-      SeLe4n.Kernel.refusalSeamClass sid = .records →
-        sid = .declassify ∨ sid = .declassifySignal) ∧
-    (stateLevelLock, AccessMode.write) ∈ (lockSet_declassify callerTid cnodeRootObjId).pairs ∧
-    (stateLevelLock, AccessMode.write)
-      ∈ (lockSet_declassifySignal callerTid cnodeRootObjId notificationObjId
-          waiterTid boundEndpoint boundTcb).pairs :=
-  ⟨fun sid h => (SeLe4n.Kernel.refusalSeamClass_records_iff sid).mp h,
-   lockSet_declassify_stateLevel_write_mem callerTid cnodeRootObjId,
-   lockSet_declassifySignal_stateLevel_write_mem callerTid cnodeRootObjId
-     notificationObjId waiterTid boundEndpoint boundTcb⟩
-
 /-! ## SchedContext syscalls (3 transitions) -/
 
 /-- WS-SM SM3.B.3: `lockSet` for `schedContextConfigure`.
@@ -4348,53 +3917,6 @@ noncomputable def permittedKinds (sid : OperationId) : List LockKind :=
   -- and writes that capability's mapping record.
   | .vspaceMap =>
       [.tcb, .cnode, .vspaceRoot, .page, .objStore]
-  -- WS-SM SM8.C.9: `.declassify` reads the caller TCB (to resolve the running
-  -- subject's domain) and the caller's CNode (capability resolution), and its
-  -- only state-level write is `SystemState.declassificationAuditLog` —
-  -- declared since PR #870 round 7 through the `.objStore` singleton
-  -- (`stateLevelLock`, write mode): the trail append must exclude against a
-  -- concurrent `.auditDrain`'s read-modify-write.
-  --
-  -- **And every remaining kind, because the target can be any object.**  The
-  -- live arm takes `cap.target = .object targetId` and hands that id to
-  -- `declassifyObjectFromCore`, which commits a `storeObject` at it; nothing
-  -- narrows the object's *type*.  SM9.D.17 then gave `lockSet_declassify` a
-  -- `targetLock : Option LockKey` for the origination key, and a `LockKey` is
-  -- `⟨kind, objId⟩` with the kind read off the state — so a downgrade of an
-  -- endpoint, a notification, a reply, a scheduling context, a VSpace root, an
-  -- untyped region or a page frame contributes that kind to the resolved
-  -- footprint.  Listing only `[.tcb, .cnode, .objStore]` (PR #873 round 6) made
-  -- `lockSet_consistent_declassify` provable *only* at the default `none`,
-  -- while `permittedKinds`' own contract is "over all argument values,
-  -- including all possible `Option` cases" — so the resolved footprint could
-  -- carry a kind the inventory downstream deadlock and consistency reasoning
-  -- reads did not admit.
-  --
-  -- Admitting every kind is honest rather than lax: what keeps this arm pinned
-  -- is `lockSet_declassify_nonTarget_kinds`, which holds the three members the
-  -- transition itself takes to exactly `[.tcb, .cnode, .objStore]`, so drift in
-  -- the *fixed* part is still a failure.  The by-kind ladder is unaffected —
-  -- acquisition order is by `LockKind.level`, which is a total order over all
-  -- ten kinds, so admitting more kinds cannot introduce a cycle.
-  | .declassify =>
-      [.tcb, .cnode, .objStore,
-       .untyped, .endpoint, .notification, .reply, .schedContext, .vspaceRoot, .page]
-  -- WS-SM SM9.C.8: `.declassifySignal` is the *data-carrying* declassification —
-  -- the ordinary `.notificationSignal` (whose kinds it inherits wholesale,
-  -- bound-delivery `.endpoint` included) plus the trail append `.declassify`
-  -- performs, hence the `.objStore` singleton.  The union is deliberate rather
-  -- than a fresh list: the transition really does both, so listing fewer kinds
-  -- than either half would under-declare a write the dispatch commits.
-  | .declassifySignal =>
-      [.tcb, .cnode, .notification, .endpoint, .objStore]
-  -- WS-SM SM9.A.12: the audit reader and the drain read the caller TCB (for the
-  -- reader's clearance) and the caller's CNode (capability resolution), and
-  -- touch only `SystemState` fields — the trail and its epoch — which is
-  -- exactly why they carry the `.objStore` singleton (PR #870 round 7): read
-  -- mode at the reader, write mode at the drain, the shared-state
-  -- serialization no per-object kind can express.
-  | .auditRead | .auditDrain =>
-      [.tcb, .cnode, .objStore]
   -- **WS-RR RR7.38 — `.endpoint` and `.notification` on every arm that can
   -- write a *queued* TCB.**  Splicing a blocked thread out of its wait queue
   -- writes its neighbours' link fields, TCBs the splice holds no `tcbLock` for.
@@ -4545,8 +4067,7 @@ noncomputable def declaresStaticLockFootprint : OperationId → Bool
   | .schedContextYieldTo | .irqHandlerAck | .irqControlGet | .irqHandlerSetNotification | .irqHandlerClear
   | .tcbSuspend | .tcbResume | .tcbSetPriority | .tcbSetMCPriority
   | .tcbSetIPCBuffer | .tcbSetTimeoutEndpoint | .tcbSetAffinity | .tcbSetSpace | .pageTableMap | .pageTableUnmap
-  | .tcbBindNotification | .tcbUnbindNotification | .asidPoolAssign | .asidControlMakePool
-  | .declassify | .declassifySignal | .auditRead | .auditDrain => true
+  | .tcbBindNotification | .tcbUnbindNotification | .asidPoolAssign | .asidControlMakePool => true
 
 /-- **The exemption is exactly five arms**: two unbounded state-discovered
 walks — `.cspaceRevoke`'s derivation tree and `.yield`'s timeouts with the
@@ -4561,18 +4082,6 @@ theorem declaresStaticLockFootprint_false_iff (sid : OperationId) :
       sid = .cspaceRevoke ∨ sid = .yield ∨ sid = .tcbReadRegisters ∨
         sid = .tcbWriteRegisters ∨ sid = .tcbCopyRegisters := by
   cases sid <;> simp [declaresStaticLockFootprint]
-
-/-- WS-SM SM3.B.4 (PR #873 round 6): **the kind inventory admits any target.**
-
-The honest reading of the widened `permittedKinds .declassify`, as a checked
-value rather than as a comment: the arm hands `cap.target = .object targetId`
-to a transition that commits a `storeObject` at it, so the target's kind is
-whatever the state says and nothing narrows it — any *object* kind
-(`LockKind.isObjectKind`; the two scheduler-queue kinds name no object). -/
-theorem permittedKinds_declassify_admits_every_kind (k : LockKind)
-    (hObj : k.isObjectKind = true) :
-    k ∈ permittedKinds .declassify := by
-  cases k <;> first | decide | exact absurd hObj (by decide)
 
 /-- WS-SM SM3.B.4 helper: `Decidable` `kind ∈ permittedKinds τ`. -/
 noncomputable instance (k : LockKind) (sid : OperationId) :
@@ -5647,50 +5156,6 @@ theorem lockSet_consistent_notificationSignal (callerTid : ThreadId)
         | none => simp at hpp
         | some bt => simp at hpp; rw [← hpp]; simp; decide)) (by decide)
 
-/-- WS-SM SM3.B.4 for `.declassifySignal` (SM9.C.8).
-
-The notification-signal proof with a fourth optional extension — the
-state-level write — because `lockSet_declassifySignal` **is** the signal's set
-plus that member.  Deliberately re-derived rather than transported from
-`lockSet_consistent_notificationSignal`: the permitted-kinds lists differ (this
-one additionally carries `.objStore`), so a transport would need a
-monotonicity step whose hypothesis is exactly what a drifted list would
-falsify silently. -/
-theorem lockSet_consistent_declassifySignal (callerTid : ThreadId)
-    (cnRoot nId : ObjId) (wTid : Option ThreadId)
-    (boundEndpoint : Option ObjId := none) (boundTcb : Option ThreadId := none) :
-    ∀ p ∈ (lockSet_declassifySignal callerTid cnRoot nId wTid boundEndpoint boundTcb).pairs,
-      p.fst.kind ∈ permittedKinds .declassifySignal :=
-  -- SM9.D.17: a **fifth** optional — the signaller's TCB write upgrade — so the
-  -- tier moves with it.  A four-optional builder would still elaborate against
-  -- the inner four and leave the outermost member unchecked, which is the
-  -- silent-drift shape these builders exist to prevent.
-  lockSet_consistent_base_plus_five_opts _ _ _ _ _ _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-    (by intro pp hpp
-        cases wTid with
-        | none => simp at hpp
-        | some wt => simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        cases boundEndpoint with
-        | none => simp at hpp
-        | some ep => simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        cases boundTcb with
-        | none => simp at hpp
-        | some bt => simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        simp at hpp; rw [← hpp]; simp; decide)
-    (by intro pp hpp
-        simp at hpp; rw [← hpp]; simp; decide)
-
 /-- WS-SM SM3.B.4 for `.notificationWait`. -/
 theorem lockSet_consistent_notificationWait (callerTid : ThreadId)
     (cnRoot nId : ObjId) (ring : RingNeighbours) :
@@ -6056,85 +5521,6 @@ theorem lockSet_consistent_vspaceUnmap (callerTid : ThreadId)
         | some l =>
             cases hpp
             simp [pageLock]; decide)
-
-/-- WS-SM SM3.B.4 for `.declassify` (SM8.C.9). -/
-theorem lockSet_consistent_declassify (callerTid : ThreadId)
-    (cnRoot : ObjId) (targetLock : Option LockKey := none)
-    -- **WS-LS LS1.2**: the declassified target is an object; the two
-    -- scheduler-queue kinds are on the ladder but name no object.
-    (hTarget : ∀ k, targetLock = some k → k.kind.isObjectKind = true := by
-      intro k h; cases h) :
-    ∀ p ∈ (lockSet_declassify callerTid cnRoot targetLock).pairs,
-      p.fst.kind ∈ permittedKinds .declassify :=
-  -- PR #873 round 6: stated over **every** `targetLock`, not only the default
-  -- `none`.  It used to take no such argument, so it proved consistency for the
-  -- capless shape alone while the resolved footprint — the one a fine-lock
-  -- consumer acquires — could carry a target of any object kind.  A
-  -- `permittedKinds` documented as covering "all argument values, including all
-  -- possible `Option` cases" was therefore checked against one of them.
-  lockSet_consistent_base_plus_opt _ _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-    (by intro pp hpp
-        obtain ⟨k, hk, rfl⟩ := Option.map_eq_some_iff.mp hpp
-        exact permittedKinds_declassify_admits_every_kind k.kind (hTarget k hk))
-
-/-- WS-SM SM3.B.4 (PR #873 round 6): **and the members the transition itself
-takes are still exactly three.**
-
-The tightness that admitting every target kind would otherwise give up.  Stated
-at `none` — the shape with no target — so it pins the *fixed* part of the
-footprint: the caller's TCB, the caller's CSpace root, and the state-level lock
-the trail append needs.  A fourth member appearing here is a failure even though
-`lockSet_consistent_declassify` above would still hold of it. -/
-theorem lockSet_declassify_nonTarget_kinds (callerTid : ThreadId) (cnRoot : ObjId) :
-    ∀ p ∈ (lockSet_declassify callerTid cnRoot none).pairs,
-      p.fst.kind ∈ [LockKind.tcb, LockKind.cnode, LockKind.objStore] :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp [tcbLock]
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp [cnodeLock]
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; decide
-        exact absurd hMem (by intro h; cases h))
-
-/-- WS-SM SM3.B.4 for `.auditRead` (SM9.A.12). -/
-theorem lockSet_consistent_auditRead (callerTid : ThreadId)
-    (cnRoot : ObjId) :
-    ∀ p ∈ (lockSet_auditRead callerTid cnRoot).pairs,
-      p.fst.kind ∈ permittedKinds .auditRead :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
-
-/-- WS-SM SM3.B.4 for `.auditDrain` (SM9.A.12). -/
-theorem lockSet_consistent_auditDrain (callerTid : ThreadId)
-    (cnRoot : ObjId) :
-    ∀ p ∈ (lockSet_auditDrain callerTid cnRoot).pairs,
-      p.fst.kind ∈ permittedKinds .auditDrain :=
-  lockSet_consistent_of_extended_base _ _
-    (by intro p hMem
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        rcases List.mem_cons.mp hMem with h | hMem
-        · rw [h]; simp; decide
-        exact absurd hMem (by intro h; cases h))
 
 /-- **WS-RR RR7.38**: the queue-owner member's kind obligation, discharged once
 for all eleven footprints that carry it.  `QueueOwner.lock_kind` is what makes

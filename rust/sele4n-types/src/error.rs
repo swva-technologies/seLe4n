@@ -2,28 +2,9 @@
 //! Kernel error enumeration — mirrors `SeLe4n.Model.KernelError`.
 //!
 //! Lean source: `SeLe4n/Model/KernelError.lean`.
-//! Discriminants 0–60 other than the retired 11, 24, 25, 35, 37, 56 and 57 are a 1:1 mapping from
-//! the Lean inductive (54 variants after `RangeError` at 59 and `FailedLookup` at
-//! 60 — seL4's `seL4_RangeError` and `seL4_FailedLookup` for a CNode
-//! operation's address — and `TruncatedMessage` at 58 — seL4's
-//! `seL4_TruncatedMessage`, an invocation's message shorter than its decode
-//! reads — WS-SM SM9.A.2's `AuditFieldTooLarge` at 55, WS-SM SM8.C.9's
-//! `AuditLogCapacityExceeded` at 54 and WS-SM SM5.B's
-//! `ThreadOnDifferentCore` at 53, extending R5.E's
-//! `MissingSchedContext` at 52 and AN7-E's `PartialResolution` at 51).
-//! Discriminant 11 is retired (WS-SX SX7, the former `MappingConflict`: a map
-//! onto an entry already in use answers seL4's `seL4_DeleteFirst`), 24 and 25
-//! are retired (WS-SX SX53.1, the former `ChildIdSelfOverwrite` and
-//! `ChildIdCollision`: every carve's id is drawn fresh from its untyped's range),
-//! 35 is retired (WS-SX SX1.3, the former `InvalidCapPtr`, which
-//! no register can provoke once a register is a 64-bit word) and 37 is retired
-//! (WS-ZA ZA5.4 part 14, the former `AllocationMisaligned`), 56 is retired (the
-//! former `DeclassificationDeniedAtReceiver`: the declassifying signal's onward
-//! hop is the identity flow once the notification gates are two-way and the boot
-//! checks labels, so it is never refused), and 57 is retired
-//! (WS-SX SX4, the former `IpcCancelled`: a cancelled IPC restarts its system
-//! call, as seL4's does): no variant carries one and none is reassigned (see
-//! [`KernelError::RETIRED`]).
+//! Discriminants 0–60 are a 1:1 mapping from the Lean inductive, except the
+//! retired ones ([`KernelError::RETIRED`] says what each was): no variant
+//! carries one and none is reassigned.
 //! `UnknownKernelError` (255) is a Rust-only sentinel for forward compatibility.
 //!
 //! A discriminant names an error's **code**.  Five codes carry seL4's error
@@ -32,7 +13,7 @@
 
 /// All kernel error variants, plus a Rust-only forward-compatibility sentinel.
 ///
-/// Discriminants 0–60 (11, 35, 37, 56 and 57 retired) match the Lean `KernelError` inductive exactly.
+/// Discriminants 0–60 (those of [`KernelError::RETIRED`] aside) match the Lean `KernelError` inductive exactly.
 /// `UnknownKernelError` (255) is a Rust-side sentinel for unrecognized codes.
 /// The discriminant values use `#[repr(u32)]` for ABI stability.
 ///
@@ -58,7 +39,7 @@ pub enum KernelError {
     // in use answers seL4's `seL4_DeleteFirst`, `TargetSlotOccupied`); reserved.
     TranslationFault = 12,
     FlowDenied = 13,
-    DeclassificationDenied = 14,
+    // 14: retired (`DeclassificationDenied`); reserved.
     AlreadyWaiting = 15,
     CyclicDependency = 16,
     NotImplemented = 17,
@@ -142,19 +123,8 @@ pub enum KernelError {
     /// scheduler and userspace can tell a genuine wrong-core dispatch from an
     /// unrelated scheduler fault.
     ThreadOnDifferentCore = 53,
-    /// WS-SM SM8.C.9: the declassification audit trail is at
-    /// `maxDeclassificationAuditEntries`, so the downgrade was refused rather
-    /// than performed unrecorded.  Distinct from `DeclassificationDenied`
-    /// (policy refused) and `ResourceExhausted` (an unrelated resource): only
-    /// this one means "drain the audit trail".
-    AuditLogCapacityExceeded = 54,
-    /// WS-SM SM9.A.2: an audit-trail field the reader was asked to export needs
-    /// more than `maxAuditFieldChunks` chunks, so the kernel **refused the
-    /// read** rather than returning a truncated value.  Distinct from
-    /// `InvalidArgument`, because the caller's argument was well-formed — it is
-    /// the *value* that does not fit, which is a statement about the kernel's
-    /// export width and not about the request.
-    AuditFieldTooLarge = 55,
+    // 54, 55: retired (`AuditLogCapacityExceeded` and `AuditFieldTooLarge`, the
+    // in-kernel declassification log's refusals); reserved.
     // 56: retired (`DeclassificationDeniedAtReceiver`, the declassifying
     // signal's refusal of its onward hop); reserved.
     // 57: retired (WS-SX SX4, `IpcCancelled`); reserved.
@@ -189,9 +159,12 @@ impl KernelError {
     /// `DeclassificationDeniedAtReceiver`, which no signal answers once the
     /// two-way notification gates and the boot's label check make the onward
     /// hop the identity flow; `57` was `IpcCancelled`, which no
-    /// thread reads once a cancelled IPC restarts its system call.  `from_u32`
+    /// thread reads once a cancelled IPC restarts its system call; `14`, `54`
+    /// and `55` were `DeclassificationDenied`, `AuditLogCapacityExceeded` and
+    /// `AuditFieldTooLarge`, answers of the in-kernel declassification and its
+    /// log, which a trusted user program replaces.  `from_u32`
     /// maps each to `None`.  Mirrors Lean's `KernelError.retiredDiscriminants`.
-    pub const RETIRED: [u32; 7] = [11, 24, 25, 35, 37, 56, 57];
+    pub const RETIRED: [u32; 10] = [11, 14, 24, 25, 35, 37, 54, 55, 56, 57];
 
     /// Convert from a raw `u32` discriminant. Returns `None` for out-of-range
     /// and retired values.
@@ -210,7 +183,6 @@ impl KernelError {
             10 => Some(Self::VspaceRootInvalid),
             12 => Some(Self::TranslationFault),
             13 => Some(Self::FlowDenied),
-            14 => Some(Self::DeclassificationDenied),
             15 => Some(Self::AlreadyWaiting),
             16 => Some(Self::CyclicDependency),
             17 => Some(Self::NotImplemented),
@@ -246,8 +218,6 @@ impl KernelError {
             51 => Some(Self::PartialResolution),
             52 => Some(Self::MissingSchedContext),
             53 => Some(Self::ThreadOnDifferentCore),
-            54 => Some(Self::AuditLogCapacityExceeded),
-            55 => Some(Self::AuditFieldTooLarge),
             58 => Some(Self::TruncatedMessage),
             59 => Some(Self::RangeError),
             60 => Some(Self::FailedLookup),
@@ -274,7 +244,6 @@ impl std::fmt::Display for KernelError {
             Self::VspaceRootInvalid => write!(f, "vspace root invalid"),
             Self::TranslationFault => write!(f, "translation fault"),
             Self::FlowDenied => write!(f, "flow denied"),
-            Self::DeclassificationDenied => write!(f, "declassification denied"),
             Self::AlreadyWaiting => write!(f, "already waiting"),
             Self::CyclicDependency => write!(f, "cyclic dependency"),
             Self::NotImplemented => write!(f, "not implemented"),
@@ -310,8 +279,6 @@ impl std::fmt::Display for KernelError {
             Self::PartialResolution => write!(f, "partial capability resolution (noisy-resolution debug mode)"),
             Self::MissingSchedContext => write!(f, "scheduler bound thread references missing SchedContext (cross-subsystem invariant drift)"),
             Self::ThreadOnDifferentCore => write!(f, "thread bound to a different core (context switch never migrates)"),
-            Self::AuditLogCapacityExceeded => write!(f, "declassification audit trail full (downgrade refused rather than left unrecorded)"),
-            Self::AuditFieldTooLarge => write!(f, "audit field too wide to export (read refused rather than truncated)"),
             Self::TruncatedMessage => write!(f, "message shorter than the invocation's arguments"),
             Self::RangeError => write!(f, "argument outside its operation's range"),
             Self::FailedLookup => write!(f, "capability address lookup failed"),
@@ -499,9 +466,6 @@ mod tests {
         // AN7-E (API-M01): variants 0-51 added through prior workstreams.
         // R5.E (DEEP-SCH-04): MissingSchedContext added at discriminant 52.
         // WS-SM SM5.B.4: ThreadOnDifferentCore added at discriminant 53.
-        // WS-SM SM8.C.9: AuditLogCapacityExceeded added at discriminant 54.
-        // WS-SM SM9.A.2: AuditFieldTooLarge added at discriminant 55.
-        // WS-SM SM9.C.1 added DeclassificationDeniedAtReceiver at 56; it is retired.
         // WS-RR RR7.14 added IpcCancelled at 57; WS-SX SX4 retired it.
         // TruncatedMessage added at discriminant 58.
         // RangeError and FailedLookup added at discriminants 59 and 60.
@@ -537,14 +501,19 @@ mod tests {
         assert!(KernelError::from_u32(35).is_none());
         assert_eq!(KernelError::ObjectStoreCapacityExceeded as u32, 36);
         // 37 is retired: no variant carries it.
-        assert_eq!(KernelError::RETIRED, [11, 24, 25, 35, 37, 56, 57]);
+        assert_eq!(
+            KernelError::RETIRED,
+            [11, 14, 24, 25, 35, 37, 54, 55, 56, 57]
+        );
         // 11 is retired: no variant carries it.
         assert!(KernelError::from_u32(11).is_none());
         // 24 and 25 are retired: no variant carries either.
         assert!(KernelError::from_u32(24).is_none());
         assert!(KernelError::from_u32(25).is_none());
-        // 56 is retired: no variant carries it.
-        assert!(KernelError::from_u32(56).is_none());
+        // 14 and 54 to 56, the in-kernel declassification's, are retired.
+        for retired in [14, 54, 55, 56] {
+            assert!(KernelError::from_u32(retired).is_none());
+        }
         // 57 is retired: no variant carries it.
         assert!(KernelError::from_u32(57).is_none());
         assert!(KernelError::from_u32(37).is_none());
@@ -574,12 +543,12 @@ mod tests {
 
     /// T1-H: Cross-validation — verify Lean-Rust enum correspondence
     /// The Lean KernelError inductive has these 2 variants at positions 34 and
-    /// 36, and 11, 24, 25, 35, 37, 56 and 57 are retired:
+    /// 36:
     ///   | resourceExhausted       (34)
     ///   | objectStoreCapacityExceeded (36)
     #[test]
     fn lean_rust_correspondence() {
-        // 61 discriminants (0-60, 11, 24, 25, 35, 37, 56 and 57 retired) — verify the range matches
+        // 61 discriminants (0-60, the retired ones among them) — verify the range matches
         // Lean's `kernelErrorAbiBound` (FailedLookup at 60; the internal codes
         // 61 and 62 never cross the ABI).
         let max_valid = 60u32;

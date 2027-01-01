@@ -9,7 +9,7 @@
 
 import SeLe4n.Kernel.RefusalCarryingEndpoint
 import SeLe4n.Kernel.RefusalCarryingInvocation
-import SeLe4n.Kernel.RefusalCarryingDeclassification
+import SeLe4n.Kernel.RefusalCarryingDispatch
 
 /-!
 # Calls past their inline words, or short of their arguments, refusing in their own state
@@ -156,23 +156,11 @@ theorem dispatchShortArgsCheckedR_eq (ctx : LabelingContext) (decoded : SyscallD
       RefusalCarrying.ofKernel (dispatchSyscallChecked ctx decoded tid executingCore) := by
   have hNotYield : decoded.operation ≠ .yield := by
     intro h; rw [h] at hR; cases hR
-  have hTaint : ∀ st pe pl pt post,
-      applySyscallTaintAfter (syscallTaintPlan st tid decoded) pe pl pt post = post := by
-    intro st pe pl pt post
-    cases hI : routedInvocation decoded.operation
-    · rw [hI, Bool.false_or] at hR
-      cases h : decoded.operation <;> rw [h] at hR <;> first | (cases hR; done) | skip
-      all_goals first
-        | exact applySyscallTaintAfter_configure st tid decoded h pe pl pt post
-        | exact applySyscallTaintAfter_cspaceMint st tid decoded h pe pl pt post
-        | exact applySyscallTaintAfter_cspaceCopy st tid decoded h pe pl pt post
-        | exact applySyscallTaintAfter_untypedRetype st tid decoded h pe pl pt post
-    · exact applySyscallTaintAfter_routed st tid decoded hI pe pl pt post
   apply dispatchOperandCheckedR_eq ctx decoded tid executingCore _ hNotYield
     (hNR := fun h => by rw [h] at hR; cases hR)
   intro st tcb ref _ hRef
-  simp only [dispatchCheckedArmThenTaint_of_ne (decoded := decoded) (fun h => by rw [h] at hR; cases hR), RefusalCarrying.ofKernel,
-    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef, hTaint]
+  simp only [dispatchSyscallArmChecked_of_ne (decoded := decoded) (fun h => by rw [h] at hR; cases hR), RefusalCarrying.ofKernel,
+    operationInvokeTyped, syscallResolveCap, SyscallGate.lookupSlot_mk, hRef]
   generalize SystemState.lookupSlotCap st ref = operand
   rcases operand with _ | cap
   · rfl

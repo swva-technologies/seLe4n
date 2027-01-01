@@ -473,21 +473,7 @@ for driver in drivers:
         # the exerciser (smp_exercisers.rs) must change this set too, so the
         # evidence cannot disappear while the gate stays green.
         expected = {
-            "audit-drain", "audit-drain-first",
-            "audit-drain-read-only-refused", "audit-drain-wide-count", "audit-read-basis-chunk",
-            "audit-read-basis-count", "audit-read-chain-archived", "audit-read-chain-entry",
-            "audit-read-chain-predecessor", "audit-read-entry",
-            "audit-read-entry-chunk-past", "audit-read-entry-index-past",
-            "audit-read-refusal-slot-past", "audit-read-unknown-op", "audit-read-refusal-counters",
-            "audit-read-entry-index-wide", "audit-read-entry-chunk-wide",
-            "audit-read-refusal-slot-wide", "audit-read-chain-wide",
-            "audit-read-archived-chunk-wide",
-            "audit-read-refusal-domain", "audit-read-refusal-domain-count",
-            "audit-read-refusal-receiver-count",
-            "audit-read-refusal-status",
-            "audit-read-refusal-subject", "audit-read-refusal-subject-count",
-            "audit-read-refusal-tags", "audit-read-refusal-target",
-            "audit-read-refusal-target-count", "audit-read-status", "badged-call",
+            "badged-call",
             "badged-send-blocks", "badged-send-to-receiver", "bind-carved-notification",
             "bind-carved-sched-context", "bind-carved-tcb", "bound-notification-delete",
             "bound-sched-context-delete", "bound-tcb-delete", "busy-endpoint-delete",
@@ -546,7 +532,6 @@ for driver in drivers:
             "asid-control-make-pool-four-page-untyped", "four-page-untyped-delete",
             "asid-control-make-pool-short",
             "delete-asid-control-capability",
-            "declassified-signal", "declassified-signal-bound", "declassified-signal-pending",
             # WS-SX SX69.1: the timeout fault delivered, the context not
             # donated, three ticks that drain its refill while the handler
             # holds the thread, the reply that restarts it; then a configure
@@ -563,10 +548,8 @@ for driver in drivers:
             "timeout-round-robin-overrun-not-faulted-2", "timeout-blocked-call",
             "timeout-blocked-call-use-up-tick", "timeout-blocked-call-drain-tick",
             "blocked-call-not-timed-out",
-            "declassified-wait-refused", "bind-upper-notification-refused",
+            "cross-label-wait-refused", "bind-upper-notification-refused",
             "sched-context-bind-upper-notification-refused", "sched-context-bind-upper-thread-refused",
-            "declassify", "declassify-refused", "declassify-guard-mismatch-refused",
-            "declassified-signal-guard-mismatch-refused",
             "endpoint-delete", "exhaust-drain-tick",
             "exhaust-tick", "failed-lookup-depth-mismatch", "failed-lookup-guard-mismatch",
             "receive-reply-cap-guard-mismatch", "reply-recv-reply-cap-guard-mismatch",
@@ -675,7 +658,7 @@ for driver in drivers:
             "vspace-map-wide-rights", "vspace-map-wide-vaddr", "vspace-map-wide-attr",
             "vspace-unify-instruction-wide-vaddr", "tcb-set-affinity-wide",
             "mint-wide-badged-notification",
-            "receive-tainted", "receive-with-carved-reply", "refill-bind-root",
+            "receive-with-carved-reply", "refill-bind-root",
             "refill-configure", "refill-drain-tick", "refill-partner-suspends",
             "refill-partner-wakes-root", "refill-resume-partner", "refill-root-waits",
             "refill-unbind-root", "refill-wait-tick",
@@ -691,7 +674,7 @@ for driver in drivers:
             "sched-context-consumed-reset", "sched-context-rebind", "sched-context-unbind",
             "sched-context-unbind-suspended", "sched-context-unbind-waiting",
             "sched-context-yield-to", "sched-context-yield-to-linked",
-            "sched-context-yield-to-requeue", "send-blocks", "send-tainted-blocks",
+            "sched-context-yield-to-requeue", "send-blocks",
             "send-to-receiver", "send-to-unstashed-receiver",
             "set-carved-tcb-space", "signal",
             "signal-bound",
@@ -749,7 +732,6 @@ for driver in drivers:
             "held-reply-recv-installs-cap-installed-signal",
             "held-reply-recv-installs-cap-installed-wait",
             "held-reply-recv-installs-cap-installed-delete",
-           
             "held-reply-recv-installs-cap-partner-wakes-root",
             "held-reply-recv-installs-cap-partner-waits",
             "held-reply-recv-installs-cap-suspend-partner",
@@ -766,12 +748,10 @@ for driver in drivers:
             "untyped-retype-held-long-reply-recv-installs-cap-context",
             "held-long-reply-recv-installs-cap-carved-configure",
             "held-long-reply-recv-installs-cap-bind-lender",
-           
             "held-long-reply-recv-installs-cap",
             "held-long-reply-recv-installs-cap-installed-signal",
             "held-long-reply-recv-installs-cap-installed-wait",
             "held-long-reply-recv-installs-cap-installed-delete",
-           
             "held-long-reply-recv-installs-cap-partner-wakes-root",
             "held-long-reply-recv-installs-cap-partner-waits",
             "held-long-reply-recv-installs-cap-suspend-partner",
@@ -1299,9 +1279,8 @@ for driver in drivers:
             "overflowed-tcb-set-space", "overflowed-mint-reply-cap", "overflowed-irq-handler-ack",
             "overflowed-irq-control-get", "overflowed-irq-handler-set-notification",
             "overflowed-irq-handler-clear", "overflowed-page-table-map",
-            "overflowed-page-table-unmap", "overflowed-audit-read", "overflowed-audit-drain",
-            "overflowed-declassify",
-            "long-declassify-signal", "overflowed-untyped-retype",
+            "overflowed-page-table-unmap",
+            "overflowed-untyped-retype",
             # Every invocation with a truncation minimum, one word short of
             # its arguments: refused TruncatedMessage before any argument read.
             "cspace-mint-short", "cspace-copy-short", "cspace-move-short",
@@ -1318,7 +1297,6 @@ for driver in drivers:
             "tcb-set-mc-priority-short", "tcb-set-ipc-buffer-short",
             "tcb-set-affinity-short", "set-space-extra-caps-short", "tcb-set-space-short",
             "irq-control-get-short", "irq-handler-set-notification-short",
-            "audit-drain-short", "audit-read-short",
             # Each IPC route's refusal: a send, call, reply and signal on the
             # root CNode's capability, label 0, which no CNode operation
             # takes; the call answered IllegalOperation, the rest resumed.
