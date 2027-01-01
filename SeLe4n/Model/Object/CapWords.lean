@@ -181,11 +181,9 @@ theorem clampTag_lt (k : UInt64) : clampTag k < 8 := by
 
 /-- A target word read from a slot, checked against its constructor: a word
 naming an id (`CapTarget.WordFits`) that is not below `2 ^ 32` is refused and
-read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`).
-The word is tested first: every written slot passes that one comparison, so the
-constructor is read only for a word at or past `2 ^ 32`. -/
+read as `0`, never truncated.  No written slot holds one (`ofSlotWords_words`). -/
 @[inline] def clampTargetWord (k w : UInt64) : UInt64 :=
-  if w < 0x100000000 then w else if k == 0 || k == 1 || k == 7 then 0 else w
+  if (k == 0 || k == 1 || k == 7) && !(w < 0x100000000) then 0 else w
 
 theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetWord k w) := by
   intro hk
@@ -193,8 +191,8 @@ theorem clampTargetWord_fits (k w : UInt64) : CapTarget.WordFits k (clampTargetW
   have hk' : (k == 0 || k == 1 || k == 7) = true := by
     rcases hk with h | h | h <;> simp [h]
   by_cases hw : w < 0x100000000
-  · simp [hw]
-  · simp only [hw, hk', ↓reduceIte]; decide
+  · simp [hk', hw]
+  · simp only [hk', hw, decide_false, Bool.not_false, Bool.and_self, ↓reduceIte]; decide
 
 theorem clampTargetWord_of_fits {k w : UInt64} (h : CapTarget.WordFits k w) :
     clampTargetWord k w = w := by
