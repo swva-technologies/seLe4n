@@ -1396,13 +1396,21 @@ private def bootRefusesUnequalBindingPairs : IO Unit := do
   | Except.error e =>
       failLine "boot_binding_free_unexpected_error" s!"the unbound objects should boot, got: {e}"
   | Except.ok st =>
+      -- WS-SX SX60.2: but each core's idle thread and its idle context, which
+      -- name each other.
+      let idlePair := fun (k : SeLe4n.ObjId) (tcbWord scWord : UInt64) =>
+        SeLe4n.Kernel.Concurrency.allCores.any fun c =>
+          (k == (SeLe4n.Kernel.idleThreadId c).toObjId &&
+            tcbWord == (SeLe4n.Kernel.idleSchedContextId c).word) ||
+          (k == (SeLe4n.Kernel.idleSchedContextId c).toObjId &&
+            scWord == SeLe4n.ThreadId.linkCode (some (SeLe4n.Kernel.idleThreadId c)))
       expect "boot_binding_free_installs_no_binding_word"
-        (st.objects.fold true fun acc _ o => acc && (match o with
-          | .tcb t => t.scBindingScCode == 0
-          | .schedContext c => c.boundThreadCode == 0
+        (st.objects.fold true fun acc k o => acc && (match o with
+          | .tcb t => t.scBindingScCode == 0 || idlePair k t.scBindingScCode 0
+          | .schedContext c => c.boundThreadCode == 0 || idlePair k 0 c.boundThreadCode
           | .notification n => n.schedContextCode == 0
           | _ => true))
-        "the installed state holds no binding word"
+        "the installed state holds no binding word but the idle pairs'"
 
 /-- SD-056 (PR #889 review round 5): **the declared witnesses are not the boot
 VSpace root's id, and the binding's core count is structural.**

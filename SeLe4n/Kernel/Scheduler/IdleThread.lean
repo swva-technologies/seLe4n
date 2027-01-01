@@ -142,13 +142,6 @@ theorem idleSchedContextId_val (c : CoreId) :
   simp only [SeLe4n.SchedContextId.val_mk, UInt64.toNat_add, e, e2, UInt64.reduceToNat]
   omega
 
-/-- **WS-SX SX60.2**: distinct cores get distinct idle contexts. -/
-theorem idleSchedContextId_injective {c₁ c₂ : CoreId}
-    (h : idleSchedContextId c₁ = idleSchedContextId c₂) : c₁ = c₂ := by
-  have hv := congrArg SeLe4n.SchedContextId.val h
-  rw [idleSchedContextId_val, idleSchedContextId_val] at hv
-  exact Fin.ext (by omega)
-
 /-- **WS-SX SX60.2**: distinct cores' idle contexts take distinct object
     slots. -/
 theorem idleSchedContextId_toObjId_injective {c₁ c₂ : CoreId}

@@ -164,14 +164,6 @@ theorem storeIdleThreadOnCore_objects_ne (st : SystemState) (c : CoreId) (oid : 
     ObjectStore.getElem?_insert_ne _ _ (Ne.symm h) (ObjectStore.invExt_insert _ _ _ hInv)]
   exact ObjectStore.getElem?_insert_ne st.objects _ (Ne.symm hS) hInv
 
-/-- The store frames every slot outside the idle objects' range. -/
-theorem storeIdleThreadOnCore_objects_ne_of_not_idle (st : SystemState) (c : CoreId)
-    (oid : SeLe4n.ObjId) (hInv : st.objects.invExt) (h : isIdleObjId oid = false) :
-    (storeIdleThreadOnCore st c).objects[oid]? = st.objects[oid]? :=
-  storeIdleThreadOnCore_objects_ne st c oid hInv
-    (fun e => by rw [← e, isIdleObjId_idleThreadId_toObjId] at h; exact Bool.noConfusion h)
-    (fun e => by rw [← e, isIdleObjId_idleSchedContextId_toObjId] at h; exact Bool.noConfusion h)
-
 /-- After the store, core `c`'s idle thread resolves to the ready idle TCB. -/
 theorem storeIdleThreadOnCore_getTcb?_self (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) :

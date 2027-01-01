@@ -1205,10 +1205,10 @@ private def runObjectBudgetChecks : IO Unit := do
   | .ok ist =>
       assertBool "the boot state's object index is within maxObjects"
         (ist.state.objectIds.length <= cap)
-      assertBool "...and it carries the config's objects plus one idle thread per core"
+      assertBool "...and it carries the config's objects plus one idle thread and one idle context per core"
         (ist.state.objectIds.length ==
           (cap - cores - 1 - SeLe4n.InterruptLineSet.capacity - SeLe4n.Platform.rootServerPages) +
-            SeLe4n.Kernel.Concurrency.numCores)
+            2 * SeLe4n.Kernel.Concurrency.numCores)
   | .error e =>
       assertBool s!"the budget-respecting config must boot (got: {e})" false
   -- PR #889 review round 19: the budget has its own diagnostic.  Round 18 added
