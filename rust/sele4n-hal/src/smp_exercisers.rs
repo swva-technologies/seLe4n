@@ -10026,6 +10026,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-held-take-reply-recv-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "held-take-reply-recv-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "held-take-reply-recv-resume-sender",
             TCB_RESUME,
@@ -10071,6 +10091,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "held-take-reply-recv-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         with_reply(
             partner_step(
@@ -10278,6 +10304,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-held-take-reply-recv-long-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "held-take-reply-recv-long-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-long-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "held-take-reply-recv-long-resume-sender",
             TCB_RESUME,
@@ -10323,6 +10369,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "held-take-reply-recv-long-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         with_reply(
             partner_step(
@@ -10530,6 +10582,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-held-take-reply-recv-installs-cap-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "held-take-reply-recv-installs-cap-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-reply-recv-installs-cap-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "held-take-reply-recv-installs-cap-resume-sender",
             TCB_RESUME,
@@ -10615,6 +10687,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "held-take-reply-recv-installs-cap-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         with_reply(
             partner_step(
@@ -10822,6 +10900,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-held-take-long-reply-recv-installs-cap-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "held-take-long-reply-recv-installs-cap-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "held-take-long-reply-recv-installs-cap-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "held-take-long-reply-recv-installs-cap-resume-sender",
             TCB_RESUME,
@@ -10907,6 +11005,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "held-take-long-reply-recv-installs-cap-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         with_reply(
             partner_step(
@@ -12335,6 +12439,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-orphan-take-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "orphan-take-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "orphan-take-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "orphan-take-resume-sender",
             TCB_RESUME,
@@ -12380,6 +12504,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "orphan-take-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "orphan-take-suspend-partner",
@@ -12557,6 +12687,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-orphan-long-take-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "orphan-long-take-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "orphan-long-take-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "orphan-long-take-resume-sender",
             TCB_RESUME,
@@ -12602,6 +12752,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "orphan-long-take-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "orphan-long-take-suspend-partner",
@@ -12992,6 +13148,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unheld-take-caps-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unheld-take-caps-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unheld-take-caps-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unheld-take-caps-resume-sender",
             TCB_RESUME,
@@ -13073,6 +13249,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "unheld-take-caps-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "unheld-take-caps-suspend-partner",
@@ -13243,6 +13425,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unheld-long-take-caps-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unheld-long-take-caps-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unheld-long-take-caps-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unheld-long-take-caps-resume-sender",
             TCB_RESUME,
@@ -13328,6 +13530,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "unheld-long-take-caps-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "unheld-long-take-caps-suspend-partner",
@@ -14711,6 +14919,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unlinked-take-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unlinked-take-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unlinked-take-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unlinked-take-resume-sender",
             TCB_RESUME,
@@ -14756,6 +14984,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "unlinked-take-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "unlinked-take-suspend-partner",
@@ -14959,6 +15193,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unlinked-long-take-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unlinked-long-take-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unlinked-long-take-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unlinked-long-take-resume-sender",
             TCB_RESUME,
@@ -15004,6 +15258,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "unlinked-long-take-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "unlinked-long-take-suspend-partner",
@@ -16657,6 +16917,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unlinked-take-caps-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unlinked-take-caps-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unlinked-take-caps-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unlinked-take-caps-resume-sender",
             TCB_RESUME,
@@ -16742,6 +17022,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "unlinked-take-caps-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "unlinked-take-caps-suspend-partner",
@@ -17395,6 +17681,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_PRIORITY,
             FRAME_VADDR,
         ),
+        retype(
+            "untyped-retype-unlinked-long-take-caps-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "unlinked-long-take-caps-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "unlinked-long-take-caps-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "unlinked-long-take-caps-resume-sender",
             TCB_RESUME,
@@ -17482,6 +17788,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [CHAIN_TCB_SLOT, 0, 0, 0],
         ),
         invocation(
+            "unlinked-long-take-caps-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
+        ),
+        invocation(
             "unlinked-long-take-caps-suspend-partner",
             TCB_SUSPEND,
             PARTNER_TCB_CAP,
@@ -17559,6 +17871,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             1,
             [0xa0, 0],
             true,
+        ),
+        retype(
+            "untyped-retype-queued-sender-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "queued-sender-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "queued-sender-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
         ),
         invocation(
             "queued-sender-resume-sender",
@@ -17920,6 +18252,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
         ),
+        invocation(
+            "queued-sender-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
+        ),
         // A receive through a reply object still held by a caller (seL4-MCS
         // `receiveIPC`: a reply whose `replyTCB` is another thread has that
         // thread's IPC cancelled first, `cancelIPC` → `reply_remove_tcb`,
@@ -17973,6 +18311,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             1,
             [0xc0, 0],
             true,
+        ),
+        retype(
+            "untyped-retype-busy-reply-sender-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "busy-reply-sender-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        cap_argument(
+            "busy-reply-bind-sender",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
         ),
         invocation(
             "busy-reply-resume-sender",
@@ -18028,6 +18386,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CSPACE_DELETE,
             CNODE_CAP,
             [CHAIN_TCB_SLOT, 0, 0, 0],
+        ),
+        invocation(
+            "busy-reply-sender-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         // The call that queues with no receiver waiting, and the receive that
         // takes it: a third thread, holding the image's scheduling context,
@@ -19400,10 +19764,62 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             FRAME_VADDR,
         ),
-        invocation("stack-resume-server", TCB_RESUME, CHAIN_TCB_CAP, [0; 4]),
+        retype(
+            "untyped-retype-stack-helper-context",
+            UNTYPED_CAP,
+            [SCHED_CONTEXT_TYPE, CNODE_CAP, SERVER_CONTEXT_SLOT],
+            FRAME_VADDR,
+        ),
+        configure(
+            "stack-helper-context-configure",
+            FRAME_VADDR,
+            SERVER_CONTEXT_CAP,
+            SCHED_CONTEXT_BUDGET,
+            SCHED_CONTEXT_PERIOD,
+        ),
+        retype(
+            "untyped-retype-stack-middle",
+            UNTYPED_CAP,
+            [TCB_TYPE, CNODE_CAP, SERVER_TCB_SLOT],
+            FRAME_VADDR,
+        ),
+        set_space(
+            "stack-middle-set-space",
+            SERVER_TCB_CAP,
+            [NO_FAULT_HANDLER, CNODE_CAP, VSPACE_CAP],
+            0,
+            FRAME_VADDR,
+        ),
+        set_priority(
+            "stack-middle-set-priority",
+            TCB_SET_PRIORITY,
+            SERVER_TCB_CAP,
+            PARTNER_PRIORITY,
+            FRAME_VADDR,
+        ),
+        cap_argument(
+            "stack-bind-middle",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            SERVER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation("stack-resume-middle", TCB_RESUME, SERVER_TCB_CAP, [0; 4]),
+        self_suspend(invocation(
+            "stack-root-parks-for-middle",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "stack-middle-restarts-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
+            [0; 4],
+        ),
         with_reply(
             partner_step(
-                "stack-root-receives",
+                "stack-middle-receives",
                 RECEIVE,
                 ENDPOINT_CAP,
                 0,
@@ -19413,9 +19829,29 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         invocation(
-            "stack-server-resumes-top",
+            "stack-unbind-middle",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        cap_argument(
+            "stack-bind-server",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation("stack-resume-server", TCB_RESUME, CHAIN_TCB_CAP, [0; 4]),
+        self_suspend(invocation(
+            "stack-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "stack-server-restarts-root",
             TCB_RESUME,
-            STACK_TOP_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
@@ -19430,15 +19866,48 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CHAIN_REPLY_CAP,
         ),
         invocation(
-            "stack-top-resumes-partner",
-            TCB_RESUME,
-            PARTNER_TCB_CAP,
+            "stack-unbind-server",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
             [0; 4],
         ),
+        cap_argument(
+            "stack-bind-top",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            STACK_TOP_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation("stack-resume-top", TCB_RESUME, STACK_TOP_TCB_CAP, [0; 4]),
+        self_suspend(invocation(
+            "stack-root-parks-for-top",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation("stack-top-restarts-root", TCB_RESUME, ROOT_TCB_CAP, [0; 4]),
         with_reply(
             partner_step("stack-top-receives", RECEIVE, ENDPOINT_CAP, 0, [0, 0], true),
             STACK_TOP_REPLY_CAP,
         ),
+        invocation(
+            "stack-unbind-top",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        invocation(
+            "stack-root-resumes-partner",
+            TCB_RESUME,
+            PARTNER_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "stack-root-parks",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         partner_step(
             "stack-partner-calls",
             CALL,
@@ -19447,7 +19916,7 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [0x6a, 0],
             true,
         ),
-        partner_step("stack-root-calls", CALL, ENDPOINT_CAP, 1, [0x6b, 0], true),
+        partner_step("stack-middle-calls", CALL, ENDPOINT_CAP, 1, [0x6b, 0], true),
         partner_step("stack-server-calls", CALL, ENDPOINT_CAP, 1, [0x6c, 0], true),
         invocation(
             "middle-reply-cap-delete",
@@ -19476,6 +19945,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             SCHED_CONTEXT_UNBIND,
             SCHED_CONTEXT_CAP,
             [0; 4],
+        ),
+        invocation(
+            "stack-middle-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_TCB_SLOT, 0, 0, 0],
         ),
         // A context deleted under a two-frame stack, then the final delete of
         // the stack's old top.  A context is carved, configured and bound to
@@ -19507,24 +19982,29 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             PARTNER_TCB_CAP,
             FRAME_VADDR,
         ),
+        cap_argument(
+            "contextless-bind-server",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation(
             "contextless-resume-server",
             TCB_RESUME,
             CHAIN_TCB_CAP,
             [0; 4],
         ),
-        partner_step(
-            "contextless-root-waits",
-            WAIT,
-            NOTIFICATION_CAP,
-            0,
-            [0, 0],
-            true,
-        ),
+        self_suspend(invocation(
+            "contextless-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
-            "contextless-server-resumes-top",
+            "contextless-server-restarts-root",
             TCB_RESUME,
-            STACK_TOP_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
@@ -19539,9 +20019,34 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             REPLY_CAP,
         ),
         invocation(
-            "contextless-top-resumes-partner",
+            "contextless-unbind-server",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        cap_argument(
+            "contextless-bind-top",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            STACK_TOP_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "contextless-resume-top",
             TCB_RESUME,
-            PARTNER_TCB_CAP,
+            STACK_TOP_TCB_CAP,
+            [0; 4],
+        ),
+        self_suspend(invocation(
+            "contextless-root-parks-for-top",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation(
+            "contextless-top-restarts-root",
+            TCB_RESUME,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
@@ -19554,6 +20059,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
                 true,
             ),
             STACK_TOP_REPLY_CAP,
+        ),
+        invocation(
+            "contextless-unbind-top",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        invocation(
+            "contextless-root-resumes-partner",
+            TCB_RESUME,
+            PARTNER_TCB_CAP,
+            [0; 4],
+        ),
+        partner_step(
+            "contextless-root-waits",
+            WAIT,
+            NOTIFICATION_CAP,
+            0,
+            [0, 0],
+            true,
         ),
         partner_step(
             "contextless-partner-calls",
@@ -19622,15 +20147,42 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             [ENDPOINT_TYPE, CNODE_CAP, MOVE_SC_SLOT],
             FRAME_VADDR,
         ),
+        cap_argument(
+            "queue-bind-top",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            STACK_TOP_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation("queue-resume-top", TCB_RESUME, STACK_TOP_TCB_CAP, [0; 4]),
-        partner_step("queue-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
+        self_suspend(invocation(
+            "queue-root-parks-for-top",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation("queue-top-restarts-root", TCB_RESUME, ROOT_TCB_CAP, [0; 4]),
+        partner_step("queue-top-receives", RECEIVE, MOVE_SC_CAP, 0, [0, 0], true),
         invocation(
-            "queue-top-resumes-partner",
+            "queue-unbind-top",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        cap_argument(
+            "queue-bind-partner",
+            SCHED_CONTEXT_BIND,
+            SCHED_CONTEXT_CAP,
+            PARTNER_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation(
+            "queue-root-resumes-partner",
             TCB_RESUME,
             PARTNER_TCB_CAP,
             [0; 4],
         ),
-        partner_step("queue-top-receives", RECEIVE, MOVE_SC_CAP, 0, [0, 0], true),
+        partner_step("queue-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
         signal("queue-partner-wakes-root"),
         partner_step(
             "queue-partner-receives",
@@ -19651,6 +20203,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             "queue-suspend-partner",
             TCB_SUSPEND,
             PARTNER_TCB_CAP,
+            [0; 4],
+        ),
+        invocation(
+            "queue-unbind-partner",
+            SCHED_CONTEXT_UNBIND,
+            SCHED_CONTEXT_CAP,
             [0; 4],
         ),
         // WS-ZA ZA6.34: a holder's final delete under a two-frame stack, then
@@ -19706,12 +20264,24 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CNODE_CAP,
             [STACK_TOP_REPLY_OBJECT_SLOT, STACK_TOP_REPLY_CAP_SLOT, 0, 0],
         ),
+        cap_argument(
+            "orphan-bind-server",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            CHAIN_TCB_CAP,
+            FRAME_VADDR,
+        ),
         invocation("orphan-resume-server", TCB_RESUME, CHAIN_TCB_CAP, [0; 4]),
-        partner_step("orphan-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
+        self_suspend(invocation(
+            "orphan-root-parks-for-server",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
         invocation(
-            "orphan-server-resumes-top",
+            "orphan-server-restarts-root",
             TCB_RESUME,
-            STACK_TOP_TCB_CAP,
+            ROOT_TCB_CAP,
             [0; 4],
         ),
         with_reply(
@@ -19726,11 +20296,26 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             CHAIN_REPLY_CAP,
         ),
         invocation(
-            "orphan-top-resumes-partner",
-            TCB_RESUME,
-            PARTNER_TCB_CAP,
+            "orphan-unbind-server",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
             [0; 4],
         ),
+        cap_argument(
+            "orphan-bind-top",
+            SCHED_CONTEXT_BIND,
+            SERVER_CONTEXT_CAP,
+            STACK_TOP_TCB_CAP,
+            FRAME_VADDR,
+        ),
+        invocation("orphan-resume-top", TCB_RESUME, STACK_TOP_TCB_CAP, [0; 4]),
+        self_suspend(invocation(
+            "orphan-root-parks-for-top",
+            TCB_SUSPEND,
+            ROOT_TCB_CAP,
+            [0; 4],
+        )),
+        invocation("orphan-top-restarts-root", TCB_RESUME, ROOT_TCB_CAP, [0; 4]),
         with_reply(
             partner_step(
                 "orphan-top-receives",
@@ -19742,6 +20327,19 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             ),
             STACK_TOP_REPLY_CAP,
         ),
+        invocation(
+            "orphan-unbind-top",
+            SCHED_CONTEXT_UNBIND,
+            SERVER_CONTEXT_CAP,
+            [0; 4],
+        ),
+        invocation(
+            "orphan-root-resumes-partner",
+            TCB_RESUME,
+            PARTNER_TCB_CAP,
+            [0; 4],
+        ),
+        partner_step("orphan-root-waits", WAIT, NOTIFICATION_CAP, 0, [0, 0], true),
         partner_step(
             "orphan-partner-calls",
             CALL,
@@ -19841,6 +20439,12 @@ const INVOCATION_SCENARIOS: [&[RoundTrip]; 14] = [
             STACK_TOP_TCB_CAP,
             PARTNER_PRIORITY,
             FRAME_VADDR,
+        ),
+        invocation(
+            "stack-helper-context-delete",
+            CSPACE_DELETE,
+            CNODE_CAP,
+            [SERVER_CONTEXT_SLOT, 0, 0, 0],
         ),
         invocation(
             "stack-server-delete",
@@ -24118,16 +24722,49 @@ const UNBIND_SUSPENDED_PARTNER: RoundTrip = invocation(
 #[cfg(feature = "hw_target")]
 const YIELD_TO_CLEARED: RoundTrip = yield_to("yield-to-link-cleared");
 
+/// WS-SX SX61.1: the boot's spare context bound to the partner, which
+/// seL4-MCS needs before the partner can run; unmeasured.
 #[cfg(feature = "hw_target")]
-const PARTNER_SETUP: [RoundTrip; 3] = [
-    partner_step(
-        "resume-partner",
-        TCB_RESUME,
-        PARTNER_TCB_CAP,
-        0,
-        [0, 0],
-        false,
+const PARTNER_CONTEXT_BIND: RoundTrip = cap_argument(
+    "partner-context-bind",
+    SCHED_CONTEXT_BIND,
+    SCHED_CONTEXT_CAP,
+    PARTNER_TCB_CAP,
+    ROOT_IPC_BUFFER,
+);
+/// The context taken back from the partner once it is suspended; unmeasured.
+#[cfg(feature = "hw_target")]
+const PARTNER_CONTEXT_UNBIND: RoundTrip = invocation(
+    "partner-context-unbind",
+    SCHED_CONTEXT_UNBIND,
+    SCHED_CONTEXT_CAP,
+    [0; 4],
+);
+/// The partner resumed; unmeasured.
+#[cfg(feature = "hw_target")]
+const RESUME_PARTNER: RoundTrip = partner_step(
+    "resume-partner",
+    TCB_RESUME,
+    PARTNER_TCB_CAP,
+    0,
+    [0, 0],
+    false,
+);
+
+#[cfg(feature = "hw_target")]
+const PARTNER_SETUP: [RoundTrip; 5] = [
+    // WS-SX SX61.1: seL4-MCS runs no thread without a scheduling context, so
+    // the partner is bound the boot's spare context before it is resumed and
+    // holds it until it is suspended again.
+    configure(
+        "partner-context-configure",
+        ROOT_IPC_BUFFER,
+        SCHED_CONTEXT_CAP,
+        SCHED_CONTEXT_BUDGET,
+        SCHED_CONTEXT_PERIOD,
     ),
+    PARTNER_CONTEXT_BIND,
+    RESUME_PARTNER,
     partner_step(
         "mint-reply-cap",
         MINT_REPLY_CAP,
@@ -24822,6 +25459,12 @@ fn heap_allocations_per_syscall() -> Option<bool> {
             ROOT_IPC_BUFFER,
         ),
         "the partner's buffer was not emptied",
+    ) {
+        return Some(false);
+    }
+    if !unmeasured(
+        &PARTNER_CONTEXT_UNBIND,
+        "the partner's context was not unbound",
     ) {
         return Some(false);
     }
@@ -26104,7 +26747,7 @@ fn queued_overflow_cap_fault(
         returns: Some((info, [None; 4])),
     };
     let reply = partner_step(reply, REPLY, REPLY_CAP, 0, [0, 0], false);
-    unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+    unmeasured(&RESUME_PARTNER, "the partner was not resumed")
         && heap_allocations_trap(trap, which) == Some(true)
         && heap_allocations_round_trip(&receive, which) == Some(true)
         && heap_allocations_round_trip(&reply, which) == Some(true)
@@ -26703,7 +27346,7 @@ fn queued_fault_sees_written_registers(receive_fault: &RoundTrip) -> bool {
     }
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || heap_allocations_trap(&unknown_syscall("unknown-syscall-queued-written"), which)
                 != Some(true)
             || heap_allocations_round_trip(&write, which) != Some(true)
@@ -27062,7 +27705,10 @@ const CALL_TAKE_FAMILIES: [CallTakeFamily; 4] = [
             "untyped-retype-orphan-take-server",
             "orphan-take-sender-set-priority",
         ),
-        queue: Some(("orphan-take-resume-sender", "orphan-take-sender-wakes-root")),
+        queue: Some((
+            "untyped-retype-orphan-take-sender-context",
+            "orphan-take-sender-wakes-root",
+        )),
         teardown: ("orphan-take-sender-delete", "orphan-take-reply-delete"),
         context: CallTakeContext::Owned,
         reply: CHAIN_REPLY_CAP,
@@ -27721,7 +28367,7 @@ fn extra_cap_guard_mismatch(
         [FAULT_REPLY_WORD, 0],
         false,
     );
-    if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+    if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
         || !unmeasured(handler_waits, "the handler did not wait on the endpoint")
         || !write_caps_or_badges(FRAME_VADDR, trip.caps)
         || heap_allocations_trap(&invoke, which) != Some(true)
@@ -27864,7 +28510,7 @@ fn receive_side_faults(
         }
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || !unmeasured(handler_waits, "the handler did not wait on the endpoint")
                 || heap_allocations_trap(&fault.trip, which) != Some(true)
             {
@@ -28041,7 +28687,7 @@ fn reply_recv_receive_cap_after_reply() -> bool {
         }
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || !unmeasured(&root_calls, "the root task's call did not block")
                 || !unmeasured(&server_receives, "the partner did not take the call")
                 || heap_allocations_trap(&reply_recv, which) != Some(true)
@@ -28091,7 +28737,7 @@ fn reply_recv_receive_cap_after_reply() -> bool {
     }
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&root_calls, "the root task's call did not block")
             || !unmeasured(&server_receives, "the partner did not take the call")
             || heap_allocations_trap(&flow_denied, which) != Some(true)
@@ -28224,7 +28870,7 @@ fn partner_blocked_in_send(
     handler_waits: &RoundTrip,
     wake_handler: &RoundTrip,
 ) -> bool {
-    if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+    if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
         || !unmeasured(handler_waits, "the root task did not wait on the endpoint")
         || !unmeasured(wake_handler, "the waiting root task was not woken")
     {
@@ -28419,7 +29065,7 @@ fn stopped_in_syscall_restarts() -> bool {
     };
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&root_waits, "the root task did not wait on the endpoint")
             || !unmeasured(&wake_root, "the waiting root task was not woken")
             || heap_allocations_round_trip_at(&self_suspend_call, which, None, FAULT_PC + 4)
@@ -28440,7 +29086,7 @@ fn stopped_in_syscall_restarts() -> bool {
         {
             return false;
         }
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&root_waits, "the root task did not wait on the endpoint")
             || heap_allocations_round_trip_at(&call, which, None, FAULT_PC + 4) != Some(true)
             || heap_allocations_round_trip(&call_resume, which) != Some(true)
@@ -28503,7 +29149,7 @@ fn install_fault_handlers() -> bool {
     );
     let resume_root = invocation("resume-root-handled", TCB_RESUME, ROOT_TCB_CAP, [0; 4]);
     if !unmeasured(&partner_buffer, "the partner's IPC buffer was not set")
-        || !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        || !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
     {
         return false;
     }
@@ -28570,7 +29216,7 @@ fn fault_entries() -> Option<bool> {
         let resume_root = invocation(FAULT_RESUMES[kind], TCB_RESUME, ROOT_TCB_CAP, [0; 4]);
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || heap_allocations_trap(&fault_trip(kind, name), which) != Some(true)
                 || heap_allocations_round_trip(&resume_root, which) != Some(true)
                 || !suspend_partner()
@@ -28605,7 +29251,7 @@ fn fault_entries() -> Option<bool> {
     let reply_fault = partner_step("reply-queued-fault", REPLY, REPLY_CAP, 0, [0, 0], false);
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || heap_allocations_trap(&data_abort("vm-fault-queued"), which) != Some(true)
             || heap_allocations_round_trip(&receive_fault, which) != Some(true)
             || heap_allocations_round_trip(&reply_fault, which) != Some(true)
@@ -28636,7 +29282,7 @@ fn fault_entries() -> Option<bool> {
         );
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || heap_allocations_trap(&fault_trip(kind, FAULT_QUEUED[kind]), which) != Some(true)
                 || heap_allocations_round_trip(&receive, which) != Some(true)
                 || heap_allocations_round_trip(&reply, which) != Some(true)
@@ -28671,7 +29317,7 @@ fn fault_entries() -> Option<bool> {
         );
         for first in [true, false] {
             let which = if first { " (first call)" } else { "" };
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || heap_allocations_trap(
                     &fault_trip(kind, FAULT_QUEUED_FOR_REPLY_RECV[kind]),
                     which,
@@ -28694,7 +29340,7 @@ fn fault_entries() -> Option<bool> {
     let wake_handler = partner_step("wake-handler", SEND, ENDPOINT_CAP, 1, [0x55, 0], false);
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
         {
             return Some(false);
@@ -28738,7 +29384,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
         {
             return Some(false);
@@ -29113,7 +29759,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             || heap_allocations_trap(&fault_trip(2, "cap-fault-delivered-to-long-reply"), which)
                 != Some(true)
@@ -29189,7 +29835,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             || heap_allocations_trap(
                 &fault_trip(2, "cap-fault-delivered-to-take-reply-recv"),
@@ -29226,7 +29872,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             || heap_allocations_trap(
                 &fault_trip(2, "cap-fault-delivered-to-take-reply-recv-long"),
@@ -29895,7 +30541,7 @@ fn fault_entries() -> Option<bool> {
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
         for reply_recv in rendezvous_call_takes.iter() {
-            if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             {
                 return Some(false);
@@ -29955,7 +30601,7 @@ fn fault_entries() -> Option<bool> {
             if !unmeasured_all(
                 &call_take_root_owns,
                 "the root task's context was not bound",
-            ) || !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+            ) || !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
                 || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             {
                 return Some(false);
@@ -30134,7 +30780,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || !unmeasured(&handler_waits, "the handler did not wait on the endpoint")
             || heap_allocations_trap(
                 &TrapTrip {
@@ -30257,7 +30903,7 @@ fn fault_entries() -> Option<bool> {
     );
     for first in [true, false] {
         let which = if first { " (first call)" } else { "" };
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed")
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed")
             || heap_allocations_trap(&fp_access("fp-access"), which) != Some(true)
             || heap_allocations_round_trip(&fp_blocks, which) != Some(true)
             || heap_allocations_trap(&fp_access("fp-access-partner"), which) != Some(true)
@@ -32160,8 +32806,11 @@ fn heap_allocations_yield_to_linked(which: &str) -> Option<bool> {
 /// the current thread between steps.
 #[cfg(feature = "hw_target")]
 fn busy_and_stashed_reply_scenarios(suspend: &RoundTrip) -> bool {
+    if !unmeasured(&PARTNER_CONTEXT_BIND, "the partner was not bound a context") {
+        return false;
+    }
     for first in [true, false] {
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed") {
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed") {
             return false;
         }
         let which = if first { " (first call)" } else { "" };
@@ -32172,7 +32821,7 @@ fn busy_and_stashed_reply_scenarios(suspend: &RoundTrip) -> bool {
         }
         // The stashed reply's final delete: the partner resumed again, and
         // suspending itself after its send leaves the root task current.
-        if !unmeasured(&PARTNER_SETUP[0], "the partner was not resumed") {
+        if !unmeasured(&RESUME_PARTNER, "the partner was not resumed") {
             return false;
         }
         for step in STASHED_REPLY_SCENARIO.iter() {
@@ -32187,7 +32836,10 @@ fn busy_and_stashed_reply_scenarios(suspend: &RoundTrip) -> bool {
             return false;
         }
     }
-    true
+    unmeasured(
+        &PARTNER_CONTEXT_UNBIND,
+        "the partner's context was not unbound",
+    )
 }
 
 /// WS-SX SX61.1: the steps that left a thread with no scheduling context
