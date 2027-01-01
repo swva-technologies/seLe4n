@@ -484,13 +484,21 @@ also holds each operation's instruction count to
 `instructions=<n>` on every routed line, from a QEMU plugin
 (`scripts/qemu_plugin_vcpu_instructions.c`, built against the header
 `scripts/setup_rpi5_machine.sh` keeps) that gives each PE its own count, and
-`scripts/check_operation_cost.py` fails a reading above its ceiling, a gain more
-than 1% below it that the file has not taken, or a ceiling raised against
+`scripts/check_operation_cost.py` fails a reading more than 64 instructions above
+its ceiling, a gain more than 1% below it that the file has not taken, or a ceiling raised against
 `origin/main` (`SELE4N_OPERATION_COST_BASE` names another revision) whose entry
 carries no `raised` reason. The run's log is kept as
 `.lake/build/exerciser-rpi5.log`; to lower the ceilings after a speed change, run
 `python3 scripts/check_operation_cost.py --log .lake/build/exerciser-rpi5.log --board rpi5 --update`.
-The figures are exact and the same on every run of one image; on `virt` the
+Each reading leaves out the time the PE spent waiting on the others (the
+kernel-entry lock, a remote core leaving user mode or saving, a shootdown's
+acknowledgements) and prints it beside the count as `waited=<n>`; the check
+reports the waits without holding them. The plugin's per-PE count relies on
+rpi5_machine's patch to QEMU's vCPU index (its patch 0060): without it, a
+block's instructions were credited to the PE that translated it. A reading
+then moves between emulated timings only by a contended atomic's retries and
+the untimed steps into a wait, at most 61 instructions, hence the 64 of slack
+above a ceiling. On `virt` the
 distribution's QEMU has no plugin, so its readings are printed and not held.
 
 The board itself (WS-BP BP8.6) runs on a bench: the computer beside the

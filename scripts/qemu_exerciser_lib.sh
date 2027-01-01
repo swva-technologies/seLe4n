@@ -2076,7 +2076,7 @@ for driver in drivers:
         # evidence is each pinned scenario's operation, routed words and answer, as the
         # exerciser printed them beside its reading, routed by the same
         # router.  A tool that cannot run, or answers nonzero, fails the gate.
-        routed_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: routed op=([0-9]+) x7=(0x[0-9a-f]+) x1=(0x[0-9a-f]+) answered (0x[0-9a-f]+|blocked|resumed) instructions=[0-9]+")
+        routed_re = re.compile(r"\[smp-test\] heap-allocations-per-syscall: ([a-z0-9-]+): core 0( \(first call\))?: routed op=([0-9]+) x7=(0x[0-9a-f]+) x1=(0x[0-9a-f]+) answered (0x[0-9a-f]+|blocked|resumed) instructions=[0-9]+(?: waited=[0-9]+)?")
         # A round trip is evidence for its arm only if its reading's window
         # entered the kernel through the syscall entry: a trip the HAL refused
         # before the kernel ran measured no arm.

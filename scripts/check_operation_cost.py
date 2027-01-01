@@ -9,20 +9,33 @@
 The allocation exerciser's driver (`heap-allocations-per-syscall`,
 `rust/sele4n-hal/src/smp_exercisers.rs`) reads the cycle counter on either side
 of each `dispatch_svc` call, with interrupts masked, and prints it on the
-trip's routed line as `instructions=<n>`.  Under QEMU's `-icount shift=0` the
-counter advances one per instruction retired, so the figure is exact and the
-same on every run of the same image.
+trip's routed line as `instructions=<n>`, less the cycles it spent waiting
+on other PEs (the kernel-entry lock, a remote core leaving user mode or
+saving, a shootdown's acknowledgements), which it prints beside it as
+`waited=<n>` and this check reports without holding.  The emulator's plugin
+counts each PE's own instructions (with rpi5_machine's fix to QEMU's vCPU index,
+its patch 0060).  What is left varies only where PEs contend for one atomic
+word, whose exclusive-store retries cost a few instructions each, and where a
+call has to wait at all: the untimed steps into and out of a wait cost about
+50 instructions.  Across emulated timings a held reading moves by at most 61.
+A reading up to `NOISE_ABOVE` over its ceiling therefore passes; the ceiling
+itself still only falls.
 
 `tests/fixtures/operation_cost_budget.json` names one measured round trip for
 each operation (by the driver's scenario name) and its ceiling, per board, and
 the median of every steady-state round trip.  This check fails when:
 
-- a reading is above its ceiling (a slower operation);
+- a reading is more than `NOISE_ABOVE` above its ceiling (a slower operation);
 - a reading is more than 1% and 20 instructions below its ceiling (a gain the
   file has not locked in: run with `--update`, which only lowers);
 - a named scenario was not measured, or a routed line carries no count;
 - with `--base REV`, a ceiling is higher than at REV and its entry carries no
-  `raised` reason (raising a ceiling is a deliberate, explained edit).
+  `raised` reason (raising a ceiling is a deliberate, explained edit), or an
+  entry at REV is gone and the board's `removed` list gives no reason for it
+  (entries are matched by their `operation` name, which therefore stays fixed);
+- two entries share one `operation` name.
+
+A restarted retype's reading is the sum over every call of its round trip.
 
 seL4's figures for the same operations, measured with sel4bench on the same
 emulator under the same counter (the file's `sel4` block), print beside them.
@@ -47,16 +60,22 @@ BUDGET = REPO / "tests" / "fixtures" / "operation_cost_budget.json"
 BUDGET_REL = "tests/fixtures/operation_cost_budget.json"
 ROUTED = re.compile(
     r"\[smp-test\] heap-allocations-per-syscall: (?P<name>\S+): core \d+(?P<first> \(first call\))?: "
-    r"routed op=(?P<op>\d+) x7=\S+ x1=\S+ answered \S+(?: instructions=(?P<n>\d+))?$"
+    r"routed op=(?P<op>\d+) x7=\S+ x1=\S+ answered \S+(?: instructions=(?P<n>\d+)(?: waited=(?P<w>\d+))?)?$"
 )
 SLACK_FRACTION = 0.01
 SLACK_MIN = 20
+# Contended exclusive stores and the untimed steps into a wait move a reading
+# between runs (at most 61 seen across -icount shift=0, 1 and 2); a regression
+# is larger.
+NOISE_ABOVE = 64
 
 
-def readings(log: Path) -> tuple[dict[str, int], dict[str, int], list[str]]:
-    """Steady-state count per scenario (its largest), its operation, and faults."""
+def readings(log: Path) -> tuple[dict[str, int], dict[str, int], dict[str, int], list[str]]:
+    """Steady-state count per scenario (its largest), its operation, its
+    largest wait on other PEs, and faults."""
     counts: dict[str, int] = {}
     ops: dict[str, int] = {}
+    waits: dict[str, int] = {}
     faults: list[str] = []
     for number, line in enumerate(log.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
         m = ROUTED.search(line)
@@ -70,7 +89,9 @@ def readings(log: Path) -> tuple[dict[str, int], dict[str, int], list[str]]:
         name = m.group("name")
         counts[name] = max(counts.get(name, 0), int(m.group("n")))
         ops[name] = int(m.group("op"))
-    return counts, ops, faults
+        if m.group("w") is not None:
+            waits[name] = max(waits.get(name, 0), int(m.group("w")))
+    return counts, ops, waits, faults
 
 
 def base_budget(rev: str) -> dict:
@@ -91,7 +112,7 @@ def entries(board: dict) -> list[dict]:
 
 def check(args: argparse.Namespace) -> int:
     budget = json.loads(args.budget.read_text(encoding="utf-8"))
-    counts, _ops, failures = readings(args.log)
+    counts, _ops, waits, failures = readings(args.log)
     if not counts:
         failures.append("no steady-state routed line was measured")
     board = budget["boards"].get(args.board)
@@ -108,26 +129,40 @@ def check(args: argparse.Namespace) -> int:
         if reading is None:
             failures.append(f"{entry['operation']}: scenario {scenario!r} was not measured")
             continue
-        if reading > ceiling:
+        if reading > ceiling + NOISE_ABOVE:
             failures.append(f"{entry['operation']} ({scenario or 'all round trips'}): {reading} is above its ceiling {ceiling}")
         elif ceiling - reading > max(SLACK_MIN, int(ceiling * SLACK_FRACTION)):
             if args.update:
                 entry["ceiling"] = reading
             else:
                 failures.append(f"{entry['operation']} ({scenario or 'all round trips'}): {reading} is below its ceiling {ceiling}: lower it (--update)")
-        rows.append((entry["operation"], reading, ceiling, sel4.get(entry.get("sel4", ""), None)))
+        waited = "" if scenario is None else waits.get(scenario, "")
+        rows.append((entry["operation"], reading, ceiling, sel4.get(entry.get("sel4", ""), None), waited))
+    names = [e["operation"] for e in entries(board)]
+    for name in sorted({n for n in names if names.count(n) > 1}):
+        failures.append(f"{name}: two entries share this operation name")
     if args.base:
-        old = {e["operation"]: e["ceiling"]
-               for e in entries(base_budget(args.base)["boards"].get(args.board, {"operations": [], "median": {"operation": "median", "ceiling": 1 << 62}}))}
+        base_board = base_budget(args.base)["boards"].get(args.board)
+        old = {} if base_board is None else {e["operation"]: e["ceiling"] for e in entries(base_board)}
+        removed = {r["operation"] for r in board.get("removed", []) if str(r.get("reason", "")).strip()}
+        # An entry is the same entry under the same name: a renamed or deleted
+        # one drops its ceiling, so it needs a reason in the board's 'removed'.
+        for name in sorted(set(old) - set(names) - removed):
+            failures.append(f"{name}: in the budget at {args.base} but not here, with no reason in 'removed'")
         for entry in entries(board):
             before = old.get(entry["operation"])
             if before is not None and entry["ceiling"] > before and not str(entry.get("raised", "")).strip():
                 failures.append(f"{entry['operation']}: ceiling raised {before} -> {entry['ceiling']} with no 'raised' reason")
     print(f"WS-PF PF1 operation cost on {args.board} ({len(counts)} round trips measured)")
-    print(f"  {'operation':<44} {'seLe4n':>9} {'ceiling':>9} {'seL4':>6} {'ratio':>6}")
-    for name, reading, ceiling, theirs in rows:
+    print(f"  {'operation':<44} {'seLe4n':>9} {'ceiling':>9} {'seL4':>6} {'ratio':>6} {'waited':>9}")
+    for name, reading, ceiling, theirs, waited in rows:
         ratio = f"{reading / theirs:.0f}x" if theirs else ""
-        print(f"  {name:<44} {reading:>9} {ceiling:>9} {theirs or '':>6} {ratio:>6}")
+        print(f"  {name:<44} {reading:>9} {ceiling:>9} {theirs or '':>6} {ratio:>6} {waited:>9}")
+    if waits:
+        total = sum(waits.values())
+        busiest = max(waits, key=lambda n: waits[n])
+        print(f"  waits on other PEs, left out of the readings: {total} cycles over "
+              f"{sum(1 for w in waits.values() if w)} round trips; longest {waits[busiest]} ({busiest})")
     if args.update and not failures:
         args.budget.write_text(json.dumps(budget, indent=1) + "\n", encoding="utf-8")
         print(f"  ceilings lowered where the readings allow: {args.budget}")
