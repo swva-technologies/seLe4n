@@ -1046,6 +1046,30 @@ theorem finaliseThreadUnbindSchedContext_closed (P : SystemState → Prop)
       · exact h4
   · exact h4
 
+/-- **A property the thread finalisation's steps keep holds before its last
+step**, the held context's yield completion (`completeHeldYield`): the state
+that step reads. -/
+theorem finaliseThread_beforeYield_closed (P : SystemState → Prop) (hUnbind : FinaliseUnbindStep P)
+    (hRel : FinaliseScReleaseStep P) (hCancel : FinaliseNotificationCancelStep P)
+    (hEndpoint : FinaliseEndpointCancelStep P)
+    (hSuspend : FinaliseSuspendStep P) (hRelease : FinaliseReleaseStep P)
+    (hRep : FinaliseReplyStep P)
+    (hYieldCancel : ∀ (s : SystemState) (t : SeLe4n.ThreadId), P s → P (cancelYieldTo s t))
+    (hCut : FinaliseCutStep P) (x : SeLe4n.ObjId) (st : SystemState)
+    (hA : threadFinaliseAdmitted st x = true) (h : P st) :
+    P (finaliseThreadUnbindSchedContext
+        (finaliseThreadReleaseCores
+          (cancelYieldTo
+            (finaliseThreadSuspend
+              (finaliseThreadCancel
+                (finaliseThreadUnbindNotification st ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩)
+            ⟨x.word⟩) ⟨x.word⟩) := by
+  obtain ⟨t, hT, hG⟩ := threadFinaliseAdmitted_notificationUnbind hA
+  exact finaliseThreadUnbindSchedContext_closed P hRel _ _ (hRelease _ _ (hYieldCancel _ _
+    (finaliseThreadSuspend_closed P hSuspend _ _
+      (finaliseThreadCancel_closed P hCancel hEndpoint hRep hCut _ _
+        (finaliseThreadUnbindNotification_closed P hUnbind _ _ hT hG h)))))
+
 /-- **A property the thread finalisation's steps keep holds after it.** -/
 theorem finaliseThread_closed (P : SystemState → Prop) (hUnbind : FinaliseUnbindStep P)
     (hRel : FinaliseScReleaseStep P) (hCancel : FinaliseNotificationCancelStep P)
@@ -1057,12 +1081,8 @@ theorem finaliseThread_closed (P : SystemState → Prop) (hUnbind : FinaliseUnbi
   unfold finaliseThread; dsimp only
   split
   · rename_i hA
-    obtain ⟨t, hT, hG⟩ := threadFinaliseAdmitted_notificationUnbind hA
-    refine hYield.completeHeldYield _ _ ?_
-    exact finaliseThreadUnbindSchedContext_closed P hRel _ _ (hRelease _ _ (hYield.cancel _ _
-      (finaliseThreadSuspend_closed P hSuspend _ _
-        (finaliseThreadCancel_closed P hCancel hEndpoint hRep hCut _ _
-          (finaliseThreadUnbindNotification_closed P hUnbind _ _ hT hG h)))))
+    exact hYield.completeHeldYield _ _ (finaliseThread_beforeYield_closed P hUnbind hRel hCancel
+      hEndpoint hSuspend hRelease hRep hYield.cancel hCut x st hA h)
   · exact h
 
 /-- **A property the stash clear keeps holds after `finaliseReplyUnstash`.** -/

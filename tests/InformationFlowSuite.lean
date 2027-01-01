@@ -311,9 +311,10 @@ def test_dispatchCapabilityOnly_projection_invariant : IO Bool := do
   let secretHidden : Bool := secretProbeA.isNone && secretProbeB.isNone
   return publicAgree && secretHidden
 
-/-- AK6-G (NI-M01): `projectKernelObject` strips `pendingMessage` from a
-projected TCB so a low observer cannot read its value across domain
-boundaries. -/
+/-- AK6-G (NI-M01), restated at v0.38.30: a visible TCB's `pendingMessage` is
+in the observer's view (it is what a visible thread receives), so the proofs see
+where a message goes; a hidden TCB is gated out whole by `projectObjects`.  AK6-G
+erased the field, which let no theorem see a payload's destination. -/
 def test_projectKernelObject_strips_tcb_signals : IO Bool := do
   let testMsg : SeLe4n.Model.IpcMessage :=
     { registers := #[], badge := none }
@@ -330,7 +331,7 @@ def test_projectKernelObject_strips_tcb_signals : IO Bool := do
       reviewer (.tcb tcb)
   match projected with
   | .tcb projTcb =>
-      return (projTcb.pendingMessage = none)
+      return (projTcb.pendingMessage = some testMsg)
   | _ => return false
 
 /-- AK6-H (NI-M02): `defaultLabelingContext` (which assigns `publicLabel`
@@ -1564,11 +1565,12 @@ def runEnforcementBridgeChecks : IO Unit := do
     IO.println "NI-symmetric missing-receiver behaviour verified for send/call"
 
   -- ======================================================================
-  -- AK6-G (NI-M01): projectKernelObject strips pendingMessage
+  -- AK6-G (NI-M01), restated at v0.38.30: a visible TCB's pendingMessage
+  -- is in the view
   -- ======================================================================
   do
-    -- Build a TCB with its pendingMessage field set to an observable
-    -- value. projectKernelObject must ERASE it (to prevent covert channels).
+    -- Build a TCB with its pendingMessage field set.  The projection of a
+    -- visible TCB keeps it, so the proofs see where a message goes.
     let testMsg : SeLe4n.Model.IpcMessage :=
       { registers := #[], badge := none }
     let tcbWithSignals : SeLe4n.Model.TCB :=
@@ -1585,10 +1587,10 @@ def runEnforcementBridgeChecks : IO Unit := do
         (.tcb tcbWithSignals)
     match projected with
     | .tcb projTcb =>
-        expect "projectKernelObject erases pendingMessage"
-          (projTcb.pendingMessage = none)
+        expect "projectKernelObject keeps a visible TCB's pendingMessage"
+          (projTcb.pendingMessage = some testMsg)
     | _ => expect "projection preserves TCB tag" false
-    IO.println "projectKernelObject TCB-field stripping verified"
+    IO.println "projectKernelObject keeps a visible TCB's message verified"
 
   -- ======================================================================
   -- AK6-H (NI-M02): defaultLabelingContext fails LabelingContextValid

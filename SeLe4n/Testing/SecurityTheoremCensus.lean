@@ -61,7 +61,6 @@ def noninterferenceTheorems : List Name := [
   ``SeLe4n.Kernel.lowEquivalent_symm,
   ``SeLe4n.Kernel.markCandidacyGainFor_preserves_projection,
   ``SeLe4n.Kernel.pendingPhysicalWrites_write_preserves_projection,
-  ``SeLe4n.Kernel.projectKernelObject_erases_cross_domain_ipc,
   ``SeLe4n.Kernel.projectKernelObject_erases_pendingReceiveReply,
   ``SeLe4n.Kernel.projectKernelObject_erases_replyObject,
   ``SeLe4n.Kernel.projectKernelObject_erases_reply_caller,

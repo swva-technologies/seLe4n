@@ -1845,6 +1845,40 @@ theorem finaliseFinalObject_runQueueEntryStage (target : UInt32) (st : SystemSta
   SystemState.RunQueueEntryStage.of_refined fun hInv hR =>
     (finaliseFinalObject_rings_runQueueEntryStage target st hInv hR hRings).2
 
+/-- **The state a thread's finalisation completes its held yield on** is
+reached by run-queue stages (`finaliseThread_beforeYield_closed` over
+`FinaliseRingsStage`): the yield links still agree there and no link was set,
+which the completion's information-flow proof reads. -/
+theorem finaliseThread_beforeYield_runQueueEntryStage (x : SeLe4n.ObjId) (st : SystemState)
+    (hInv : st.objects.invExt) (hR : st.runQueueRefined) (hRings : waitRingsConsistent st)
+    (hA : threadFinaliseAdmitted st x = true) :
+    SystemState.RunQueueEntryStage st (finaliseThreadUnbindSchedContext
+        (finaliseThreadReleaseCores
+          (cancelYieldTo
+            (finaliseThreadSuspend
+              (finaliseThreadCancel
+                (finaliseThreadUnbindNotification st ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩) ⟨x.word⟩)
+            ⟨x.word⟩) ⟨x.word⟩) := by
+  obtain ⟨-, -, c3, -, c5, c6, c7, c8, c9, -, c11, -, c13, -, c15, -⟩ :=
+    finaliseRingsStage_cases st hInv hR
+  exact (finaliseThread_beforeYield_closed (FinaliseRingsStage st) c3 c5 c6 c7 c8 c9 c11 c13.cancel
+    c15 x st hA ⟨hRings, SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩).2
+
+/-- **The state a scheduling context's destroy cleanup reads** is reached by
+run-queue stages: the holder's deschedule, its release and the reply-stack
+unlink (`FinaliseRingsStage`). -/
+theorem finaliseSchedContext_beforeCleanup_runQueueEntryStage (x : SeLe4n.ObjId)
+    (st : SystemState) (hInv : st.objects.invExt) (hR : st.runQueueRefined)
+    (hRings : waitRingsConsistent st) (hA : schedContextFinaliseAdmitted st x = true) :
+    SystemState.RunQueueEntryStage st (schedContextUnbindReply
+      (finaliseSchedContextUnbind (finaliseSchedContextDeschedule st x) x) x) := by
+  obtain ⟨-, -, -, c4, c5, -, -, -, -, c10, -, -, -, -, -, -⟩ :=
+    finaliseRingsStage_cases st hInv hR
+  have h0 : FinaliseRingsStage st st := ⟨hRings, SystemState.RunQueueLinkStage.refl st, fun _ _ _ d => d⟩
+  have hD := finaliseSchedContextDeschedule_closed (FinaliseRingsStage st) c4 st x hA h0
+  exact (schedContextUnbindReply_closed (FinaliseRingsStage st) c10 x st h0 hA _ rfl
+    (finaliseSchedContextUnbind_closed (FinaliseRingsStage st) c5 _ x hD)).2
+
 /-- **The finalisation keeps the reachable state**: the bundle, the notification
 queues, the budgets and the donation chains carried one
 walk step at a time (`finaliseFinalObject_closed_linked`, `finaliseStepInvariant`;

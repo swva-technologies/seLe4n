@@ -344,7 +344,7 @@ theorem endpointReplyRecvAnsweringOnCore_preserves_projection
   have hPA : projectState ctx observer (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) =
       projectState ctx observer st1p := by
     cases answer with
-    | none => exact stageDeliveredMessage_preserves_projection ctx observer st1p prevCaller _ hIp
+    | none => exact stageDeliveredMessage_preserves_projection ctx observer st1p prevCaller _ hCO hIp
     | some o => exact faultReplyApplyOnCore_preserves_projection hCH hCO hIp
   have hLendA : lendingLabelsEqual ctx (replyRecvAnswerCaller answer st1p prevCaller xs.capInfo) := by
     have := replyRecvReplyStep_lendersStage (ctx := ctx) (answer := answer) (grant := grant) hObjInv
@@ -572,7 +572,8 @@ theorem dispatchWithCapChecked_replyRecv_preserves_projection {decoded : Syscall
         subst h
         have hI := endpointReplyRecvOnCore_preserves_objects_invExt _ _ _ _ _ _ _ _ _ _ hObjInv
           (replyRecvTransferOnCore_ok hX).2
-        rw [stageDeliveredMessage_preserves_projection ctx observer stX tid _ hI]
+        rw [stageDeliveredMessage_preserves_projection ctx observer stX tid _
+          (hValid.coherenceImpliesObjectHigh observer tid hReceiverHigh) hI]
         exact replyRecvTransferOnCore_preserves_projection hValid hReceiverHigh
           hG hFlow (resolveReplyRecvReply_answered _ _ _ _ _ _ _ hRes)
           (H.replyTransfer rid prevCaller replyBadge replyGrant hRes)

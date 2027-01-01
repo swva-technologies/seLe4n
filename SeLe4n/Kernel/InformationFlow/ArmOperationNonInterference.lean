@@ -52,18 +52,22 @@ theorem declassifyObjectFromCore_preserves_projection {gctx : GenericLabelingCon
     · rw [(authorizeDeclassificationOnCore_frame _ _ _ _ _ _ _ _ _ h).1]
       exact declassificationAudit_write_preserves_projection ctx observer st _
 
-/-- **The `.auditDrain` arm's operation is invisible**: the drain writes only
-the audit trail, which no view reads, and the count it returns is written in
-the caller's return word, which the projection strips. -/
+/-- **The `.auditDrain` arm's operation is invisible at a hidden caller**: the
+drain writes only the audit trail, which no view reads, and the count it returns
+is written in the caller's saved registers, which the view shows where the
+caller's TCB is visible, so the caller is hidden here.  The drain read by a
+visible caller is the visible-caller theorem's, with the audit trail in the view
+filtered by the observer. -/
 theorem auditDrainVisiblePrefix_preserves_projection {gctx : GenericLabelingContext}
     {monitorClearance : Option SecurityDomain} {c : CoreId} {count n : Nat}
     {tid : SeLe4n.ThreadId} {st st' : SystemState} (hObjInv : st.objects.invExt)
+    (hHigh : objectObservable ctx observer tid.toObjId = false)
     (h : auditDrainVisiblePrefix gctx monitorClearance c count st = .ok (n, st')) :
     projectState ctx observer (Architecture.writeCallReturnWord st' tid n.toUInt64) =
       projectState ctx observer st := by
   obtain ⟨hSt, -, -⟩ := auditDrain_frame gctx monitorClearance c count st n st' h
   subst hSt
-  refine (writeCallReturnWord_preserves_projection ctx observer _ tid _ ?_).trans
+  refine (writeCallReturnWord_preserves_projection ctx observer _ tid _ hHigh ?_).trans
     (declassificationAudit_write_preserves_projection ctx observer st _)
   exact hObjInv
 

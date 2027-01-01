@@ -98,7 +98,7 @@ theorem lowEquivalent_smp_of_views {st st' : SystemState}
   refine ObservableState.ext_fragments ?_ ?_
   · simp only [projectStateOnCore_sharedFragment, SharedObservableFragment.mk.injEq]
     exact ⟨hShared.objects, hShared.irqSignalLines, hShared.objectIndex,
-      hShared.domainSchedule, hShared.memory, hShared.freeIds, hShared.asidPools⟩
+      hShared.domainSchedule, hShared.memory, hShared.freeIds, hShared.asidPools, hShared.resident⟩
   · simp only [projectStateOnCore_perCoreFragment, PerCoreObservableFragment.mk.injEq]
     exact ⟨hRun c, hCur c, projectActiveDomainOnCore_frame _ _ (hAD c),
       projectDomainTimeRemainingOnCore_frame _ _ (hDTR c),
@@ -135,10 +135,11 @@ theorem sharedViewUnchanged_of_parts {st st' : SystemState}
     (hMemory : st'.machine.memory = st.machine.memory)
     (hDomSched : st'.scheduler.domainSchedule = st.scheduler.domainSchedule)
     (hPools : st'.idPools = st.idPools := by first | rfl | assumption)
-    (hAsidPools : st'.asidPools = st.asidPools := by first | rfl | assumption) :
+    (hAsidPools : st'.asidPools = st.asidPools := by first | rfl | assumption)
+    (hResident : projectResident ctx observer st' = projectResident ctx observer st := by first | rfl | assumption | exact projectResident_eq_of_machine_eq (by assumption) | exact projectResident_eq_of_machine (by assumption)) :
     sharedViewUnchanged ctx observer st st' := by
   refine ⟨hObj, ?_, ?_, ?_, ?_, projectFreeIds_eq_of_idPools_eq ctx observer hPools,
-    projectAsidPools_eq_of_asidPools_eq ctx observer hAsidPools⟩
+    projectAsidPools_eq_of_asidPools_eq ctx observer hAsidPools, hResident⟩
   · funext irq; simp only [projectIrqSignalLines]; rw [hIrq]
   · simp only [projectObjectIndex]; rw [hIndex]
   · simp only [projectDomainSchedule]; rw [hDomSched]
@@ -268,6 +269,24 @@ def currentHiddenOn (ctx : LabelingContext) (observer : IfObserver) (st : System
     (c : CoreId) : Prop :=
   ∀ t, st.scheduler.currentOnCore c = some t → threadObservable ctx observer t = false
 
+/-- Core `c`'s current thread's TCB is hidden from the observer, or it has none:
+the object half of `threadHidden`, read where a save writes the TCB. -/
+def currentObjectHiddenOn (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
+    (c : CoreId) : Prop :=
+  ∀ t, st.scheduler.currentOnCore c = some t → objectObservable ctx observer t.toObjId = false
+
+/-- Core `c`'s resident thread's TCB is hidden from the observer, or it has
+none: what a vacated core's save writes. -/
+def residentObjectHiddenOn (ctx : LabelingContext) (observer : IfObserver) (st : SystemState)
+    (c : CoreId) : Prop :=
+  ∀ t, st.machine.residentOnCore c = some t → objectObservable ctx observer t.toObjId = false
+
+/-- A hidden current thread's TCB is hidden, under coherence. -/
+theorem currentObjectHiddenOn_of_coherent {st : SystemState} {c : CoreId}
+    (hCoh : threadObjectsCoherent ctx) (h : currentHiddenOn ctx observer st c) :
+    currentObjectHiddenOn ctx observer st c :=
+  fun t e => threadObjectHidden_of_coherent hCoh (h t e)
+
 theorem projectCurrentOnCore_of_currentHiddenOn {st : SystemState} {c : CoreId}
     (h : currentHiddenOn ctx observer st c) : projectCurrentOnCore ctx observer st c = none := by
   unfold projectCurrentOnCore
@@ -289,8 +308,11 @@ theorem lowEquivalent_smp_of_regsWrite {st st' : SystemState} (c : CoreId)
     (hSt : st' = { st with machine := st'.machine })
     (hMem : st'.machine.memory = st.machine.memory)
     (hRegs : ∀ d, d ≠ c → st'.machine.regsOnCore d = st.machine.regsOnCore d)
-    (hCur : currentHiddenOn ctx observer st c) :
+    (hCur : currentHiddenOn ctx observer st c)
+    (hRes : st'.machine.residentCode = st.machine.residentCode := by first | rfl | assumption) :
     lowEquivalent_smp ctx observer st' st := by
+  have hResident : projectResident ctx observer st' = projectResident ctx observer st :=
+    projectResident_eq_of_machine fun d => by unfold MachineState.residentOnCore; rw [hRes]
   have hO : st'.objects = st.objects := by rw [hSt]
   have hS : st'.scheduler = st.scheduler := by rw [hSt]
   have hI : st'.objectIndex = st.objectIndex := by rw [hSt]
@@ -413,23 +435,33 @@ structure schedulingPointHidden (ctx : LabelingContext) (observer : IfObserver)
   queue : queueHiddenOn ctx observer st c
   current : currentHiddenOn ctx observer st c
   idle : threadObservable ctx observer (Kernel.idleThreadId c) = false
+  /-- A hidden thread's TCB is hidden (`threadObjectsCoherent`): the save of
+  the hidden outgoing thread's registers writes a hidden TCB. -/
+  coherent : threadObjectsCoherent ctx
 
-/-- **The outgoing context saved** is invisible on every core: it writes the
-saved register file the projection erases. -/
+/-- **The outgoing context saved** is invisible on every core when the outgoing
+thread's TCB is hidden or already holds what core `c`'s bank holds: the view
+shows a visible thread's saved registers. -/
 theorem saveOutgoingContextOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt)
+    (hOut : ∀ t tcb, st.scheduler.currentOnCore c = some t → st.getTcb? t = some tcb →
+      objectObservable ctx observer t.toObjId = false ∨
+        tcb.registerContext = st.machine.regsOnCore c) :
     lowEquivalent_smp ctx observer (saveOutgoingContextOnCore st c) st := by
   unfold saveOutgoingContextOnCore
   split
   · exact lowEquivalent_smp_refl st
-  · exact lowEquivalent_smp_of_projectedObjectsWrite
-      (projectedObjectsWrite.updateTcb _ _ _ hInv (fun _ => rfl))
+  · rename_i outTid hC
+    exact lowEquivalent_smp_of_projectedObjectsWrite
+      (projectedObjectsWrite.updateTcbHiddenOr _ _ _ hInv fun x hx =>
+        (hOut outTid x hC hx).imp id fun e => by rw [← e])
 
 /-- **A hidden current thread preempted back onto its queue** is invisible on
-every core: its saved registers are erased, and the queue's filter drops it. -/
+every core: its TCB is hidden too, so the save into it is, and the queue's
+filter drops it. -/
 theorem preemptCurrentOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (incoming : SeLe4n.ThreadId) (hInv : st.objects.invExt)
-    (hCur : currentHiddenOn ctx observer st c) :
+    (hCur : currentHiddenOn ctx observer st c) (hCurObj : currentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (preemptCurrentOnCore st c incoming) st := by
   rw [preemptCurrentOnCore_eq_impl]
   unfold preemptCurrentOnCoreImpl
@@ -442,16 +474,18 @@ theorem preemptCurrentOnCore_lowEquivalent (st : SystemState) (c : CoreId)
       · exact lowEquivalent_smp_trans
           (runEnqueueOnCore_lowEquivalent _ c prev _ (hCur prev hC))
           (lowEquivalent_smp_of_projectedObjectsWrite
-            (projectedObjectsWrite.updateTcb _ _ _ hInv (fun _ => rfl)))
+            (projectedObjectsWrite.updateTcbHiddenOr _ _ _ hInv fun _ _ =>
+              Or.inl (hCurObj prev hC)))
       · exact lowEquivalent_smp_refl st
 
 /-- **A hidden current thread dropped** — preempted, the slot cleared. -/
 theorem dropCurrentOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c) :
+    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c)
+    (hCurObj : currentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (dropCurrentOnCore st c) st := by
   unfold dropCurrentOnCore
   have hP := preemptCurrentOnCore_lowEquivalent (ctx := ctx) (observer := observer) st c
-    (Kernel.idleThreadId c) hInv hCur
+    (Kernel.idleThreadId c) hInv hCur hCurObj
   refine lowEquivalent_smp_trans (setCurrentOnCore_lowEquivalent _ c none ?_ ?_) hP
   · intro t e
     rw [preemptCurrentOnCore_currentOnCore] at e
@@ -529,7 +563,7 @@ theorem scheduleEffectiveOnCoreState_lowEquivalent (st : SystemState) (c : CoreI
     (h : schedulingPointHidden ctx observer st c) :
     lowEquivalent_smp ctx observer (scheduleEffectiveOnCoreState st c) st := by
   have hSave := saveOutgoingContextOnCore_lowEquivalent (ctx := ctx) (observer := observer)
-    st c h.objects
+    st c h.objects fun t _ e _ => Or.inl (threadObjectHidden_of_coherent h.coherent (h.current t e))
   have hCurSave : currentHiddenOn ctx observer (saveOutgoingContextOnCore st c) c :=
     currentHiddenOn_of_currentCode (by rw [saveOutgoingContextOnCore_scheduler]) h.current
   unfold scheduleEffectiveOnCoreState
@@ -573,6 +607,7 @@ theorem rescheduleNoCandidateOnCore_lowEquivalent (st : SystemState) (c : CoreId
   unfold rescheduleNoCandidateOnCore
   split
   · have hD := dropCurrentOnCore_lowEquivalent st c h.objects h.current
+      (currentObjectHiddenOn_of_coherent h.coherent h.current)
     have hDR := (dropCurrentOnCore_runQueueSwitchStage st c).1.links h.objects h.refined
     exact lowEquivalent_smp_trans (parkUnfundedHeadOnCore_lowEquivalent _ c (hDR.2 c)
       (queueHiddenOn_of_lowEquivalent (hD c) h.queue)) hD
@@ -605,7 +640,7 @@ theorem handleRescheduleOnCoreState_lowEquivalent (st : SystemState) (c : CoreId
     · split
       · split
         · have hP := preemptCurrentOnCore_lowEquivalent (ctx := ctx) (observer := observer)
-            st c ⟨k⟩ h.objects h.current
+            st c ⟨k⟩ h.objects h.current (currentObjectHiddenOn_of_coherent h.coherent h.current)
           have hCurP : currentHiddenOn ctx observer (preemptCurrentOnCore st c ⟨k⟩) c :=
             fun t e => h.current t (by rw [preemptCurrentOnCore_currentOnCore] at e; exact e)
           have hDeq := runRemoveOnCore_lowEquivalent (ctx := ctx) (observer := observer)
@@ -661,9 +696,11 @@ theorem perCoreRescheduleStep_lowEquivalent (st : SystemState) (coreId : UInt64)
 /-- **The domain switch's save and re-enqueue of a hidden current thread** is
 invisible on every core. -/
 theorem requeueOutgoingOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c) :
+    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c)
+    (hCurObj : currentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (requeueOutgoingOnCore st c) st := by
   have hSave := saveOutgoingContextOnCore_lowEquivalent (ctx := ctx) (observer := observer) st c hInv
+    fun t _ e _ => Or.inl (hCurObj t e)
   unfold requeueOutgoingOnCore; dsimp only
   split
   · exact hSave
@@ -749,6 +786,8 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     (hLow : lowEquivalent_smp ctx observer s₁ s₂)
     (hInv₁ : s₁.objects.invExt) (hInv₂ : s₂.objects.invExt)
     (hCur₁ : currentHiddenOn ctx observer s₁ c) (hCur₂ : currentHiddenOn ctx observer s₂ c)
+    (hCurObj₁ : currentObjectHiddenOn ctx observer s₁ c)
+    (hCurObj₂ : currentObjectHiddenOn ctx observer s₂ c)
     (hStep₁ : switchDomainOnCore s₁ c = .ok s₁') (hStep₂ : switchDomainOnCore s₂ c = .ok s₂') :
     lowEquivalent_smp ctx observer s₁' s₂' := by
   have hP : projectStateOnCore ctx observer s₁ c = projectStateOnCore ctx observer s₂ c := hLow c
@@ -763,11 +802,11 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     rw [hE] at ht
     exact h t ht
   have hDrop : ∀ s : SystemState, s.objects.invExt → currentHiddenOn ctx observer s c →
-      lowEquivalent_smp ctx observer { requeueOutgoingOnCore s c with
+      currentObjectHiddenOn ctx observer s c → lowEquivalent_smp ctx observer { requeueOutgoingOnCore s c with
         scheduler := (requeueOutgoingOnCore s c).scheduler.setCurrentOnCore c none } s :=
-    fun s hI hC => lowEquivalent_smp_trans
+    fun s hI hC hO => lowEquivalent_smp_trans
       (setCurrentOnCore_lowEquivalent _ c none (hCurQ s hC) (fun t e => by cases e))
-      (requeueOutgoingOnCore_lowEquivalent s c hI hC)
+      (requeueOutgoingOnCore_lowEquivalent s c hI hC hO)
   have hIdxW : s₁.scheduler.domainScheduleIndexWordOnCore c = s₂.scheduler.domainScheduleIndexWordOnCore c :=
     UInt64.toNat_inj.mp hIdx
   rw [switchDomainOnCore_eq_state] at hStep₁ hStep₂
@@ -780,7 +819,8 @@ theorem switchDomainOnCore_lowEquivalent_pair {s₁ s₂ s₁' s₂' : SystemSta
     rw [switchDomainOnCoreState_cons s₁ c hd tl hcase,
       switchDomainOnCoreState_cons s₂ c hd tl (hSched.symm.trans hcase), ← hIdxW]
     exact withDomainSlotsOnCore_lowEquivalent_pair
-      (fun d => ((hDrop s₁ hInv₁ hCur₁) d).trans ((hLow d).trans ((hDrop s₂ hInv₂ hCur₂) d).symm))
+      (fun d => ((hDrop s₁ hInv₁ hCur₁ hCurObj₁) d).trans
+        ((hLow d).trans ((hDrop s₂ hInv₂ hCur₂ hCurObj₂) d).symm))
       c _ _ _
 
 end SchedulingPoints
@@ -1253,6 +1293,8 @@ structure tickHidden (ctx : LabelingContext) (observer : IfObserver) (st : Syste
   charge : ∀ tid tcb, (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
     (timerTickOnCorePrepared st c).getTcb? tid = some tcb →
     chargeHidden ctx observer tcb
+  /-- A hidden thread's TCB is hidden (`threadObjectsCoherent`). -/
+  coherent : threadObjectsCoherent ctx
 
 /-- **The per-core timer tick is invisible on every core** when what it reads
 is hidden (`tickHidden`): the drain of core `c`'s release
@@ -1273,7 +1315,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     rw [processReplenishmentsDueOnCore_currentOnCore_eq] at ht
     exact h.current t ht
   have hSPP : schedulingPointHidden ctx observer (timerTickOnCorePrepared st c) c :=
-    ⟨hIP, hRP, hD.2.2.2.2, fun t ht => (hCurP t ht).1, h.idle⟩
+    ⟨hIP, hRP, hD.2.2.2.2, fun t ht => (hCurP t ht).1, h.idle, h.coherent⟩
   have hPoint : ∀ tid tcb (hTcb : (timerTickOnCorePrepared st c).getTcb? tid = some tcb) st3 b,
       (timerTickOnCorePrepared st c).scheduler.currentOnCore c = some tid →
       timerTickBudgetOnCore (timerTickOnCorePrepared st c) c tid tcb hTcb = (st3, b) →
@@ -1287,7 +1329,7 @@ theorem timerTickOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     have hK := timerTickBudgetOnCore_currentOnCore _ c tid tcb hTcb c
     rw [hB] at hL hQ hK
     exact ⟨lowEquivalent_smp_trans hL hL0, hI3, hR3, hQ,
-      fun t ht => (hCurP t (hK ▸ ht)).1, h.idle⟩
+      fun t ht => (hCurP t (hK ▸ ht)).1, h.idle, h.coherent⟩
   rcases timerTickOnCore_cases st c with ⟨_, e⟩ | ⟨_, _, _, e⟩ |
       ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ | ⟨tid, tcb, hTcb, st3, hCur, hB, e⟩ <;> rw [e]
   · exact lowEquivalent_smp_trans (rescheduleIfPendingOnCore_lowEquivalent _ c hSPP) hL0
@@ -1341,6 +1383,8 @@ structure yieldHidden (ctx : LabelingContext) (observer : IfObserver) (st : Syst
     tcb.schedContextBinding.scId? = some scId → objectObservable ctx observer scId.toObjId = false
   idle : threadObservable ctx observer (Kernel.idleThreadId c) = false
   placeable : st.currentContextPlaceableOnCore c
+  /-- A hidden thread's TCB is hidden (`threadObjectsCoherent`). -/
+  coherent : threadObjectsCoherent ctx
 
 /-- **The yield syscall is invisible on every core** when what it reads is
 hidden: the charge, then core `c`'s dispatch. -/
@@ -1362,7 +1406,8 @@ theorem yieldOnCore_lowEquivalent {st st' : SystemState} {c : CoreId}
       subst h
       have hK := yieldChargeOnCore_currentOnCore hC c
       refine lowEquivalent_smp_trans (scheduleEffectiveOnCoreState_lowEquivalent st2 c
-        ⟨hI2, hR2, hQ c hH.queue, fun t ht => (hH.current t (hK ▸ ht)).1, hH.idle⟩) hL
+        ⟨hI2, hR2, hQ c hH.queue, fun t ht => (hH.current t (hK ▸ ht)).1, hH.idle,
+          hH.coherent⟩) hL
 
 end Charges
 
@@ -1390,24 +1435,28 @@ def activationContextHidden (ctx : LabelingContext) (observer : IfObserver) (st 
     t.yieldToCode = k → k ≠ 0 →
     objectObservable ctx observer (⟨k⟩ : SeLe4n.SchedContextId).toObjId = false
 
-/-- **The completion's hidden write**: the yielder's link and saved registers
-(erased by the projection) and the hidden context it yielded to. -/
+/-- **The completion's hidden write**: the yielder's link and saved registers,
+hidden with the context it yielded to (`yieldLinksLabelled`: the context's label
+flows to the yielder's), and that hidden context. -/
 theorem completeYieldTo_lowEquivalent (st : SystemState) (c : CoreId) (tid : SeLe4n.ThreadId)
     (hInv : st.objects.invExt) (hX : activationContextHidden ctx observer st c)
-    (hC : st.scheduler.currentOnCore c = some tid) :
+    (hC : st.scheduler.currentOnCore c = some tid)
+    (hYL : yieldLinksLabelled ctx st) (hCoh : threadObjectsCoherent ctx) :
     lowEquivalent_smp ctx observer (completeYieldTo st tid) st :=
   lowEquivalent_smp_of_projectedObjectsWrite
-    (projectedObjectsWrite.completeYieldTo st tid hInv (fun t k hT hY hk => hX tid t k hC hT hY hk))
+    (projectedObjectsWrite.completeYieldTo st tid hInv (fun t k hT hY hk => hX tid t k hC hT hY hk)
+      hYL hCoh)
 
 /-- **The activation of a hidden yielder** is invisible on every core. -/
 theorem activateThreadOnCore_lowEquivalent (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hX : activationContextHidden ctx observer st c)
-    (hCur : currentHiddenOn ctx observer st c) :
+    (hCur : currentHiddenOn ctx observer st c)
+    (hYL : yieldLinksLabelled ctx st) (hCoh : threadObjectsCoherent ctx) :
     lowEquivalent_smp ctx observer (activateThreadOnCore st c) st := by
   rcases activateThreadOnCore_cases st c with h | ⟨tid, t, k, hC, hT, hY, h⟩
   · rw [h]; exact lowEquivalent_smp_refl st
   rw [h]
-  have hP := completeYieldTo_lowEquivalent st c tid hInv hX hC
+  have hP := completeYieldTo_lowEquivalent st c tid hInv hX hC hYL hCoh
   have hSch : (completeYieldTo st tid).scheduler = st.scheduler := by
     rw [SystemState.completeYieldTo_eq_objects st tid]
   unfold completeCurrentYield
@@ -1541,7 +1590,9 @@ theorem activateThreadOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : C
     (hL : lowEquivalent_smp ctx observer s₁ s₂) (hInv₁ : s₁.objects.invExt)
     (hInv₂ : s₂.objects.invExt) (hX₁ : activationContextHidden ctx observer s₁ c)
     (hX₂ : activationContextHidden ctx observer s₂ c)
-    (hRead : activationRead s₁ c = activationRead s₂ c) :
+    (hRead : activationRead s₁ c = activationRead s₂ c)
+    (hYL₁ : yieldLinksLabelled ctx s₁) (hYL₂ : yieldLinksLabelled ctx s₂)
+    (hCoh : threadObjectsCoherent ctx) :
     lowEquivalent_smp ctx observer (activateThreadOnCore s₁ c) (activateThreadOnCore s₂ c) := by
   rw [activateThreadOnCore_eq_read, activateThreadOnCore_eq_read, ← hRead]
   cases h₁ : activationRead s₁ c with
@@ -1551,9 +1602,9 @@ theorem activateThreadOnCore_lowEquivalent_pair {s₁ s₂ : SystemState} (c : C
     have hC₁ := activationRead_currentOnCore h₁
     have hC₂ := activationRead_currentOnCore (hRead ▸ h₁)
     have hW₁ := projectedObjectsWrite.completeYieldTo s₁ tid hInv₁
-      (fun t k hT hY hk => hX₁ tid t k hC₁ hT hY hk)
+      (fun t k hT hY hk => hX₁ tid t k hC₁ hT hY hk) hYL₁ hCoh
     have hW₂ := projectedObjectsWrite.completeYieldTo s₂ tid hInv₂
-      (fun t k hT hY hk => hX₂ tid t k hC₂ hT hY hk)
+      (fun t k hT hY hk => hX₂ tid t k hC₂ hT hY hk) hYL₂ hCoh
     cases w with
     | none =>
       exact lowEquivalent_smp_trans (lowEquivalent_smp_of_projectedObjectsWrite hW₁)
@@ -1658,6 +1709,7 @@ theorem yieldToLink_lowEquivalent_of (st2 : SystemState) (c : CoreId) (s : SeLe4
     (hCur2 : st2.scheduler.currentOnCore c = some caller) (hCH : threadHidden ctx observer caller)
     (hTH : threadHidden ctx observer t)
     (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false)
+    (hCoh : threadObjectsCoherent ctx)
     {st : SystemState} (hL : lowEquivalent_smp ctx observer st2 st) :
     lowEquivalent_smp ctx observer (SchedContextOps.yieldToLink st2 c s caller t pC pT) st := by
   unfold SchedContextOps.yieldToLink SchedContextOps.yieldToLinkPrefix
@@ -1695,7 +1747,7 @@ theorem yieldToLink_lowEquivalent_of (st2 : SystemState) (c : CoreId) (s : SeLe4
     ⟨hI4, hR4, queueHiddenOn_runEnqueueHeadOnCore _ hTH.1
       (queueHiddenOn_runEnqueueHeadOnCore _ hCH.1
         (queueHiddenOn_runDescheduleOnCore (queueHiddenOn_runRemoveOnCore hQ0))),
-      (fun x hx => by rw [hNone] at hx; cases hx), hIdle⟩) ?_
+      (fun x hx => by rw [hNone] at hx; cases hx), hIdle, hCoh⟩) ?_
   exact lowEquivalent_smp_trans (runEnqueueHeadOnCore_lowEquivalent _ c t pT hTH.1)
     (lowEquivalent_smp_trans (runEnqueueHeadOnCore_lowEquivalent _ c caller pC hCH.1)
       (lowEquivalent_smp_trans (runDescheduleOnCore_lowEquivalent _ c caller hCH.1 hCH1)
@@ -1719,11 +1771,14 @@ structure yieldToHidden (ctx : LabelingContext) (observer : IfObserver) (st : Sy
 /-- **The yieldTo invocation is invisible on every core** when what it reads is
 hidden: the completion of the context's earlier yield, its resume, then the
 consumed time returned, the requeue, or the link and core `c`'s scheduling
-point.  The consumed-time return writes the caller's saved registers, which the
-projection erases, and the hidden context's count. -/
+point.  The consumed-time return writes the hidden caller's saved registers
+and the hidden context's count; the earlier yield's completion writes its
+yielder's, hidden with the context (`yieldLinksLabelled`). -/
 theorem schedContextYieldToOnCore_lowEquivalent {s : SeLe4n.SchedContextId} {c : CoreId}
     {st st' : SystemState} (h : SchedContextOps.schedContextYieldToOnCore s c st = .ok st')
-    (hH : yieldToHidden ctx observer st c s) : lowEquivalent_smp ctx observer st' st := by
+    (hH : yieldToHidden ctx observer st c s)
+    (hYL : yieldLinksLabelled ctx st) (hAgree : st.yieldLinksAgree)
+    (hCoh : threadObjectsCoherent ctx) : lowEquivalent_smp ctx observer st' st := by
   obtain ⟨caller, sc0, t, -, -, hCur, hS, hb, -, -, -, -, -, rfl⟩ :=
     SchedContextOps.schedContextYieldToOnCore_ok h
   have hInv := hH.objects
@@ -1732,7 +1787,8 @@ theorem schedContextYieldToOnCore_lowEquivalent {s : SeLe4n.SchedContextId} {c :
     hH.target sc0 t hS ((SeLe4n.ThreadId.ofLinkCode_eq_some_iff _ _).mpr hb)
   have hI1 := SystemState.completeYieldFrom_preserves_objects_invExt st s hInv
   have hL1 : lowEquivalent_smp ctx observer (completeYieldFrom st s) st :=
-    lowEquivalent_smp_of_projectedObjectsWrite (projectedObjectsWrite.completeYieldFrom st s hInv hH.context)
+    lowEquivalent_smp_of_projectedObjectsWrite (projectedObjectsWrite.completeYieldFrom st s hInv hH.context
+      hYL hAgree hCoh)
   have hR1 := ((SystemState.completeYieldFrom_runQueueStage st s).1 hInv hH.runRefined).2
   unfold SchedContextOps.yieldToBound
   dsimp only
@@ -1754,7 +1810,7 @@ theorem schedContextYieldToOnCore_lowEquivalent {s : SeLe4n.SchedContextId} {c :
   have hSet : ∀ X : SystemState, X.objects.invExt → lowEquivalent_smp ctx observer X st →
       lowEquivalent_smp ctx observer (setConsumed X s caller true) st := fun X hX hXL =>
     lowEquivalent_smp_trans (lowEquivalent_smp_of_projectedObjectsWrite
-      (projectedObjectsWrite.setConsumed X s caller hX hH.context)) hXL
+      (projectedObjectsWrite.setConsumed X s caller hX hH.context hCH.2)) hXL
   split
   · exact hSet _ hI2 hL12
   · split
@@ -1767,7 +1823,7 @@ theorem schedContextYieldToOnCore_lowEquivalent {s : SeLe4n.SchedContextId} {c :
               (lowEquivalent_smp_trans (yieldToRequeue_lowEquivalent _ home t _ hTH.1) hL12)
           · rename_i cT _ _ _ _ _
             exact yieldToLink_lowEquivalent_of st2 c s caller t _ _ hI2 hR2 hQ2 hCur2 hCH hTH
-              hH.idle hL12
+              hH.idle hCoh hL12
         · exact hSet _ hI2 hL12
 
 end YieldTo
@@ -1798,10 +1854,20 @@ theorem currentHiddenOn_of_lowEquivalent {st st' : SystemState} {c : CoreId}
   · rfl
   · simp only [hT, ite_true] at e'; cases e'
 
-/-- **The current thread's frame saved**: its saved context, which the
-projection erases, and its core's bank, which the projection hides with it. -/
+/-- The entry's save leaves every core's resident thread. -/
+theorem saveTrapFrameOnCore_residentOnCore (st : SystemState) (c : CoreId) (rf : RegisterFile)
+    (d : CoreId) :
+    (Architecture.saveTrapFrameOnCore st c rf).machine.residentOnCore d =
+      st.machine.residentOnCore d := by
+  rcases Architecture.saveTrapFrameOnCore_frame st c rf with e | ⟨tid, tcb, -, -, -, e⟩ <;> rw [e]
+  unfold MachineState.residentOnCore
+  simp [MachineState.setRegsOnCore]
+
+/-- **The current thread's frame saved**: its saved context, in its hidden TCB,
+and its core's bank, which the projection hides with it. -/
 theorem saveTrapFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf : RegisterFile)
-    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c) :
+    (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c)
+    (hCurObj : currentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (Architecture.saveTrapFrameOnCore st c rf) st := by
   unfold Architecture.saveTrapFrameOnCore
   split
@@ -1809,8 +1875,8 @@ theorem saveTrapFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf : 
     · rename_i tid _
       split
       · dsimp only
-        have hW := projectedObjectsWrite.updateTcb (ctx := ctx) (observer := observer) st tid
-          (fun t => { t with registerContext := rf }) hInv (fun _ => rfl)
+        have hW := projectedObjectsWrite.updateTcbHiddenOr (ctx := ctx) (observer := observer) st tid
+          (fun t => { t with registerContext := rf }) hInv (fun _ _ => Or.inl (hCurObj tid ‹_›))
         have hSch : (st.updateTcb tid fun t => { t with registerContext := rf }).scheduler =
             st.scheduler := by rw [hW.1]
         exact lowEquivalent_smp_trans (setRegsOnCore_lowEquivalent _ c rf
@@ -1821,9 +1887,10 @@ theorem saveTrapFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf : 
   · exact lowEquivalent_smp_refl st
 
 /-- **A vacated core's frame saved** into its resident thread's saved context,
-which the projection erases. -/
+in its hidden TCB: the core's resident is hidden from an observer a step on the
+core is invisible to. -/
 theorem saveVacatedFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf saved : RegisterFile)
-    (hInv : st.objects.invExt) :
+    (hInv : st.objects.invExt) (hRes : residentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (Architecture.saveVacatedFrameOnCore st c rf saved) st := by
   unfold Architecture.saveVacatedFrameOnCore
   split
@@ -1831,8 +1898,8 @@ theorem saveVacatedFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf
     · rename_i tid _ _
       split
       · exact lowEquivalent_smp_of_projectedObjectsWrite
-          (projectedObjectsWrite.updateTcb st tid (fun t => { t with registerContext := saved }) hInv
-            (fun _ => rfl))
+          (projectedObjectsWrite.updateTcbHiddenOr st tid (fun t => { t with registerContext := saved })
+            hInv (fun _ _ => Or.inl (hRes tid ‹_›)))
       · exact lowEquivalent_smp_refl st
     · exact lowEquivalent_smp_refl st
   · exact lowEquivalent_smp_refl st
@@ -1840,7 +1907,8 @@ theorem saveVacatedFrameOnCore_lowEquivalent (st : SystemState) (c : CoreId) (rf
 /-- **The entry's save** is invisible when the core's current thread is hidden. -/
 theorem saveCapturedTrapFrame_lowEquivalent (st : SystemState) (c : CoreId)
     (frame : Option Architecture.InFlightContext) (hInv : st.objects.invExt)
-    (hCur : currentHiddenOn ctx observer st c) :
+    (hCur : currentHiddenOn ctx observer st c) (hCoh : threadObjectsCoherent ctx)
+    (hRes : residentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer (Architecture.saveCapturedTrapFrame st c frame) st := by
   cases frame with
   | none => exact lowEquivalent_smp_refl st
@@ -1848,8 +1916,9 @@ theorem saveCapturedTrapFrame_lowEquivalent (st : SystemState) (c : CoreId)
     show lowEquivalent_smp ctx observer (Architecture.saveVacatedFrameOnCore
       (Architecture.saveTrapFrameOnCore st c ic.snapshot) c ic.snapshot ic.snapshot) st
     exact lowEquivalent_smp_trans (saveVacatedFrameOnCore_lowEquivalent _ c _ _
-      (Architecture.saveTrapFrameOnCore_preserves_objects_invExt st c _ hInv))
-      (saveTrapFrameOnCore_lowEquivalent st c _ hInv hCur)
+      (Architecture.saveTrapFrameOnCore_preserves_objects_invExt st c _ hInv)
+      (fun t e => hRes t (by rw [← saveTrapFrameOnCore_residentOnCore st c _ c]; exact e)))
+      (saveTrapFrameOnCore_lowEquivalent st c _ hInv hCur (currentObjectHiddenOn_of_coherent hCoh hCur))
 
 /-- The hardware ledgers are no view's. -/
 theorem clearPhysicalWrites_lowEquivalent (st : SystemState) :
@@ -1862,14 +1931,15 @@ theorem clearIcacheMaintenance_lowEquivalent (st : SystemState) :
 invisible on every core. -/
 theorem switchToThreadOnCore_lowEquivalent {st st' : SystemState} {c : CoreId} {tid : SeLe4n.ThreadId}
     (h : switchToThreadOnCore st c tid = .ok st') (hInv : st.objects.invExt)
-    (hCur : currentHiddenOn ctx observer st c) (hT : threadObservable ctx observer tid = false) :
+    (hCur : currentHiddenOn ctx observer st c) (hT : threadObservable ctx observer tid = false)
+    (hCurObj : currentObjectHiddenOn ctx observer st c) :
     lowEquivalent_smp ctx observer st' st := by
   unfold switchToThreadOnCore at h
   split at h
   · split at h
     · rw [Except.ok.injEq] at h
       subst h
-      have hP := preemptCurrentOnCore_lowEquivalent st c tid hInv hCur
+      have hP := preemptCurrentOnCore_lowEquivalent st c tid hInv hCur hCurObj
       have hD := lowEquivalent_smp_trans (runRemoveOnCore_lowEquivalent _ c tid hT) hP
       have hR := lowEquivalent_smp_trans (restoreIncomingContextOnCoreUnlessCurrent_lowEquivalent _ c tid
         (currentHiddenOn_of_lowEquivalent hD hCur)) hD
@@ -1883,7 +1953,8 @@ reloaded into the hidden bank, and the core switched to its hidden idle thread
 or left with none. -/
 theorem deferResidentElsewhere_lowEquivalent (st : SystemState) (c : CoreId)
     (hInv : st.objects.invExt) (hCur : currentHiddenOn ctx observer st c)
-    (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false) :
+    (hIdle : threadObservable ctx observer (Kernel.idleThreadId c) = false)
+    (hCoh : threadObjectsCoherent ctx) :
     lowEquivalent_smp ctx observer (CoreDispatch.deferResidentElsewhere st c) st := by
   unfold CoreDispatch.deferResidentElsewhere
   split
@@ -1896,8 +1967,10 @@ theorem deferResidentElsewhere_lowEquivalent (st : SystemState) (c : CoreId)
       have hC0 := currentHiddenOn_of_lowEquivalent hL0 hCur
       split
       · rename_i st' hSw
-        exact lowEquivalent_smp_trans (switchToThreadOnCore_lowEquivalent hSw hI0 hC0 hIdle) hL0
-      · exact lowEquivalent_smp_trans (dropCurrentOnCore_lowEquivalent _ c hI0 hC0) hL0
+        exact lowEquivalent_smp_trans (switchToThreadOnCore_lowEquivalent hSw hI0 hC0 hIdle
+          (currentObjectHiddenOn_of_coherent hCoh hC0)) hL0
+      · exact lowEquivalent_smp_trans (dropCurrentOnCore_lowEquivalent _ c hI0 hC0
+          (currentObjectHiddenOn_of_coherent hCoh hC0)) hL0
     · exact lowEquivalent_smp_refl st
   · exact lowEquivalent_smp_refl st
 
@@ -1914,24 +1987,52 @@ theorem dispatchVacatedCore_lowEquivalent (st : SystemState) (c : CoreId)
       exact handleRescheduleSgiOnCore_lowEquivalent st st' c h hStep
     · exact lowEquivalent_smp_refl st
 
+/-- **A core's residency record rewritten** is invisible on every core when the
+thread it records and the one it replaces are hidden: the view shows a core's
+resident only where its TCB is observable. -/
+theorem setResidentOnCore_lowEquivalent (st : SystemState) (c : CoreId) (v : Option SeLe4n.ThreadId)
+    (hNew : ∀ t, v = some t → objectObservable ctx observer t.toObjId = false)
+    (hOld : residentObjectHiddenOn ctx observer st c) :
+    lowEquivalent_smp ctx observer { st with machine := st.machine.setResidentOnCore c v } st := by
+  have hResident : projectResident ctx observer { st with machine := st.machine.setResidentOnCore c v } =
+      projectResident ctx observer st :=
+    projectResident_setResidentOnCore rfl
+      (fun t e => hNew t (SeLe4n.ThreadId.of_linkNorm_eq_some e)) hOld
+  exact lowEquivalent_smp_of_views (sharedViewUnchanged_of_parts rfl rfl rfl rfl rfl)
+    (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl) (fun _ => rfl)
+
 /-- **The residency settle** is invisible on every core when core `c`'s
-scheduling point is hidden: the vacated core's dispatch, the deferral, the
-resident record (no view's) and the released resident's poke (a flag). -/
+scheduling point is hidden and so is the resident it replaces: the vacated
+core's dispatch, the deferral, the resident record (the hidden current thread
+or none, over a hidden resident) and the released resident's poke (a flag). -/
 theorem settleResidencyOnCore_lowEquivalent (st : SystemState) (c : CoreId)
-    (h : schedulingPointHidden ctx observer st c) :
+    (h : schedulingPointHidden ctx observer st c)
+    (hRes : residentObjectHiddenOn ctx observer
+      (CoreDispatch.deferResidentElsewhere (CoreDispatch.dispatchVacatedCore st c) c) c) :
     lowEquivalent_smp ctx observer (CoreDispatch.settleResidencyOnCore st c) st := by
   have hL1 := dispatchVacatedCore_lowEquivalent st c h
   have hI1 := dispatchVacatedCore_preserves_objects_invExt c st h.objects
   have hL2 := lowEquivalent_smp_trans (deferResidentElsewhere_lowEquivalent _ c hI1
-    (currentHiddenOn_of_lowEquivalent hL1 h.current) h.idle) hL1
+    (currentHiddenOn_of_lowEquivalent hL1 h.current) h.idle h.coherent) hL1
   unfold CoreDispatch.settleResidencyOnCore
   dsimp only
   generalize CoreDispatch.deferResidentElsewhere (CoreDispatch.dispatchVacatedCore st c) c
-    = st2 at hL2
+    = st2 at hL2 hRes
   refine lowEquivalent_smp_trans ?_ hL2
+  have hCur2 := currentHiddenOn_of_lowEquivalent hL2 h.current
+  have hSet := setResidentOnCore_lowEquivalent (ctx := ctx) (observer := observer) st2 c
+    (match Architecture.restoreTargetOnCore st2 c with
+      | Architecture.RestoreTarget.user _ _ _ _ => st2.scheduler.currentOnCore c
+      | _ => none)
+    (fun t e => by
+      split at e
+      · exact threadObjectHidden_of_coherent h.coherent (hCur2 t e)
+      · cases e) hRes
   rcases CoreDispatch.pokeReleasedResident_cases
       { st2 with machine := st2.machine.setResidentOnCore c _ } c _ _ with e | ⟨q, -, e⟩ <;>
-    rw [e] <;> exact fun _ => rfl
+    rw [e]
+  · exact hSet
+  · exact lowEquivalent_smp_trans (markReschedulePendingOnCore_lowEquivalent _ q) hSet
 
 /-- **The state the per-core reschedule entry commits** on core `c` for the
 raw id `coreId`, with the frame the HAL handed over: the frame saved, the
@@ -1956,6 +2057,15 @@ structure rescheduleEntryHidden (ctx : LabelingContext) (observer : IfObserver) 
     ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c
   activation : activationContextHidden ctx observer (CoreDispatch.settleResidencyOnCore
     ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c
+  /-- Core `c`'s resident thread is hidden: a vacated core's save writes it. -/
+  resident : residentObjectHiddenOn ctx observer st c
+  /-- …and so is the one the settle replaces. -/
+  settleResident : residentObjectHiddenOn ctx observer (CoreDispatch.deferResidentElsewhere
+    (CoreDispatch.dispatchVacatedCore
+      ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c) c
+  /-- The yield links are labelled where the activation completes one. -/
+  yieldLabelled : yieldLinksLabelled ctx (CoreDispatch.settleResidencyOnCore
+    ((rescheduleBracket coreId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c)
 
 /-- **The reschedule entry's commit is invisible on every core** when what it
 reads is hidden. -/
@@ -1963,14 +2073,17 @@ theorem perCoreRescheduleEntryState_lowEquivalent (st : SystemState) (c : CoreId
     (frame : Option Architecture.InFlightContext)
     (h : rescheduleEntryHidden ctx observer st c coreId frame) :
     lowEquivalent_smp ctx observer (perCoreRescheduleEntryState st c coreId frame) st := by
-  have hL0 := saveCapturedTrapFrame_lowEquivalent st c frame h.objects h.current
+  have hL0 := saveCapturedTrapFrame_lowEquivalent st c frame h.objects h.current h.settle.coherent
+    h.resident
   have hL1 := lowEquivalent_smp_trans
     (perCoreRescheduleStep_lowEquivalent _ coreId h.step) hL0
-  have hL2 := lowEquivalent_smp_trans (settleResidencyOnCore_lowEquivalent _ c h.settle) hL1
+  have hL2 := lowEquivalent_smp_trans (settleResidencyOnCore_lowEquivalent _ c h.settle
+    h.settleResident) hL1
   have hL3 := lowEquivalent_smp_trans (activateThreadOnCore_lowEquivalent _ c
     (settleResidencyOnCore_preserves_objects_invExt c _ h.settle.objects) h.activation
-    (currentHiddenOn_of_lowEquivalent (settleResidencyOnCore_lowEquivalent _ c h.settle)
-      h.settle.current)) hL2
+    (currentHiddenOn_of_lowEquivalent (settleResidencyOnCore_lowEquivalent _ c h.settle
+      h.settleResident)
+      h.settle.current) h.yieldLabelled h.settle.coherent) hL2
   exact lowEquivalent_smp_trans (clearIcacheMaintenance_lowEquivalent _)
     (lowEquivalent_smp_trans (clearPhysicalWrites_lowEquivalent _) hL3)
 
@@ -2218,6 +2331,15 @@ structure interruptEntryHidden (ctx : LabelingContext) (observer : IfObserver) (
     ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c
   activation : activationContextHidden ctx observer (CoreDispatch.settleResidencyOnCore
     ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c
+  /-- Core `c`'s resident thread is hidden: a vacated core's save writes it. -/
+  resident : residentObjectHiddenOn ctx observer st c
+  /-- …and so is the one the settle replaces. -/
+  settleResident : residentObjectHiddenOn ctx observer (CoreDispatch.deferResidentElsewhere
+    (CoreDispatch.dispatchVacatedCore
+      ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c) c) c
+  /-- The yield links are labelled where the activation completes one. -/
+  yieldLabelled : yieldLinksLabelled ctx (CoreDispatch.settleResidencyOnCore
+    ((interruptBracket coreId intId).run (Architecture.saveCapturedTrapFrame st c frame)).2 c)
 
 /-- **The interrupt entry's commit is invisible on every core** when what it
 reads is hidden. -/
@@ -2225,14 +2347,16 @@ theorem interruptEntryState_lowEquivalent (st : SystemState) (c : CoreId) (coreI
     (frame : Option Architecture.InFlightContext)
     (h : interruptEntryHidden ctx observer st c coreId intId frame) :
     lowEquivalent_smp ctx observer (interruptEntryState st c coreId intId frame) st := by
-  have hL0 := saveCapturedTrapFrame_lowEquivalent st c frame h.objects h.current
+  have hL0 := saveCapturedTrapFrame_lowEquivalent st c frame h.objects h.current h.settle.coherent
+    h.resident
   have hL1 := lowEquivalent_smp_trans (interruptEntryStep_lowEquivalent ctx _ coreId intId
     (saveCapturedTrapFrame_preserves_objects_invExt st c frame h.objects) h.step) hL0
-  have hL2 := lowEquivalent_smp_trans (settleResidencyOnCore_lowEquivalent _ c h.settle) hL1
+  have hL2 := lowEquivalent_smp_trans (settleResidencyOnCore_lowEquivalent _ c h.settle
+    h.settleResident) hL1
   have hL3 := lowEquivalent_smp_trans (activateThreadOnCore_lowEquivalent _ c
     (settleResidencyOnCore_preserves_objects_invExt c _ h.settle.objects) h.activation
-    (currentHiddenOn_of_lowEquivalent (settleResidencyOnCore_lowEquivalent _ c h.settle)
-      h.settle.current)) hL2
+    (currentHiddenOn_of_lowEquivalent (settleResidencyOnCore_lowEquivalent _ c h.settle
+      h.settleResident) h.settle.current) h.yieldLabelled h.settle.coherent) hL2
   exact lowEquivalent_smp_trans (clearIcacheMaintenance_lowEquivalent _)
     (lowEquivalent_smp_trans (clearPhysicalWrites_lowEquivalent _) hL3)
 

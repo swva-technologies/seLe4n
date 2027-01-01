@@ -25,6 +25,9 @@ open SeLe4n.Kernel.Concurrency (bootCoreId)
 -- R5-C.1: Memory projection preservation helper
 -- ============================================================================
 
+/-- A slot insert keeps the machine (`machine_kept`). -/
+macro_rules | `(tactic| machine_kept) => `(tactic| exact cspaceInsertSlot_preserves_machine _ _ _ _ (by assumption))
+
 /-- R5-C.1: storeObject preserves memory projection (storeObject does not modify machine state). -/
 theorem storeObject_preserves_projectMemory
     (ctx : LabelingContext) (observer : IfObserver)
@@ -554,6 +557,7 @@ theorem removeRunnable_preserves_projection
       projectMemory ctx observer st :=
     projectMemory_eq_of_memory_eq ctx observer (removeRunnable st tid) st (by rw [hD])
   have hAsidPools : (removeRunnable st tid).asidPools = st.asidPools := by rw [hD]
+  have hMach : (removeRunnable st tid).machine = st.machine := by rw [hD]
   simp only [projectState, hObj, hRun, hCur, hDom, hIrq, hIdx, hDTR, hDS, hDSI, hMR, hMem]
   congr 1
   pools_close
