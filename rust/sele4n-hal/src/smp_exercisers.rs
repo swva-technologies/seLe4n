@@ -27028,7 +27028,7 @@ fn heap_allocations_per_syscall() -> Option<bool> {
     }
     // WS-SX SX61.1: every step left a thread holding a scheduling context
     // running, or none (each offender was named as it ran).
-    if UNBOUND_RUNNERS.load(Ordering::Relaxed) != 0 {
+    if UNBOUND_RUNNERS.load(Ordering::Relaxed) != 0 || !running_context_check_catches() {
         return Some(false);
     }
     Some(true)
@@ -32839,7 +32839,7 @@ fn dispatch_round_trip(trip: &RoundTrip) -> (Dispatched, Option<u64>, Option<u64
 fn check_running_context(name: &str) {
     let core = crate::per_cpu::current_core_id_from_tpidr();
     let word = lean_running_context_word(core);
-    if word != NO_RUNNING_THREAD && word & 0xFFFF_FFFF == 0 {
+    if runs_without_context(word) {
         crate::kprintln_fmt!(
             "[smp-test] FAIL: heap-allocations-per-syscall: {name}: core {core}: leaves thread \
              {} running with no scheduling context",
@@ -32847,6 +32847,44 @@ fn check_running_context(name: &str) {
         );
         UNBOUND_RUNNERS.fetch_add(1, Ordering::Relaxed);
     }
+}
+
+/// The first idle thread's id, core 0's: `SeLe4n.Kernel.idleThreadIdBase`,
+/// core `c`'s idle thread at this plus `c` (`idleThreadId`).
+#[cfg(feature = "hw_target")]
+const IDLE_THREAD_ID_BASE: u64 = 0x7146;
+
+/// Whether a running-context word ([`lean_running_context_word`]) names a
+/// thread running with no scheduling context.  The idle threads are passed
+/// over, exactly the core count's reserved ids from [`IDLE_THREAD_ID_BASE`]:
+/// the model's idle threads hold no context yet, where seL4-MCS binds each
+/// `ksIdleThreadSC`.  WS-SX SX60.2 binds them and deletes this exception.
+#[cfg(feature = "hw_target")]
+fn runs_without_context(word: u64) -> bool {
+    let thread = word >> 32;
+    let idle = (IDLE_THREAD_ID_BASE..IDLE_THREAD_ID_BASE + CORE_COUNT as u64).contains(&thread);
+    word != NO_RUNNING_THREAD && word & 0xFFFF_FFFF == 0 && !idle
+}
+
+/// The exception's planted cases: a user thread and the first id past the
+/// idle threads, both running with no context, are caught; an idle thread is
+/// passed over; a thread holding a context and an empty core are clean.
+#[cfg(feature = "hw_target")]
+fn running_context_check_catches() -> bool {
+    let caught = runs_without_context(7 << 32)
+        && runs_without_context((IDLE_THREAD_ID_BASE + CORE_COUNT as u64) << 32)
+        && runs_without_context((IDLE_THREAD_ID_BASE - 1) << 32);
+    let clean = !runs_without_context(IDLE_THREAD_ID_BASE << 32)
+        && !runs_without_context((IDLE_THREAD_ID_BASE + CORE_COUNT as u64 - 1) << 32)
+        && !runs_without_context((7 << 32) | 0x10)
+        && !runs_without_context(NO_RUNNING_THREAD);
+    if !(caught && clean) {
+        crate::kprintln_fmt!(
+            "[smp-test] FAIL: heap-allocations-per-syscall: the running-context check \
+             misclassified a planted word"
+        );
+    }
+    caught && clean
 }
 
 /// [`dispatch_round_trip`] with the frame's return address `pc`: the address
