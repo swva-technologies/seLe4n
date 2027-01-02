@@ -58,7 +58,7 @@
      "scenario": "yield",
      "ceiling": 11678,
      "sel4": "Yield",
-     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the caller is bound, so Yield charges its context (seL4's chargeBudget: the round-robin fold and the move to the back of its priority) instead of the unbound slice expiry, which goes when unbound threads stop running: 10871 -> 11678 (+807)."
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: the charge of the caller's context (chargeSchedContext, its write back, hasSufficientBudget, the key hook) is 755 instructions, seL4's chargeBudget work, of which 164 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 10871 -> 11678 (+807)."
     },
     {
      "operation": "Map a page",
@@ -145,19 +145,19 @@
      "operation": "operation 16",
      "scenario": "chain-server-reply-recv-installs-cap",
      "ceiling": 40668,
-     "raised": "32-bit object ids (v0.38.28): 40107 -> 40264 (+157). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the chain server is bound and takes no loan, so the reply path returns the caller's context rather than a loan to the server; not traced by function: 40264 -> 40668 (+404)."
+     "raised": "32-bit object ids (v0.38.28): 40107 -> 40264 (+157). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 1,676 instructions of context work, mostly the reply returning the donated context to its caller (returnDonatedSchedContextInPlace), which seL4's reply also does; 217 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 40264 -> 40668 (+404)."
     },
     {
      "operation": "operation 17",
      "scenario": "held-take-reply-recv-long-carved-configure",
      "ceiling": 13574,
-     "raised": "32-bit object ids (v0.38.28): 13071 -> 13170 (+99). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the thread the configured context is bound to is itself bound from boot; not traced by function: 13170 -> 13574 (+404)."
+     "raised": "32-bit object ids (v0.38.28): 13071 -> 13170 (+99). An id held in a 64-bit word (a capability's target, an ASID pool entry, a register) is checked below 2^32 before it names an object, refused and never truncated; traced against 46c2f4672 by function, the rest of the rise is those checks and the capability slot decode's range clamp. Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 298 instructions of context work (the configured context's write and its removal from the release queues); the rest of the rise is not attributed: 13170 -> 13574 (+404)."
     },
     {
      "operation": "operation 18",
      "scenario": "held-take-reply-recv-installs-cap-bind-lender",
      "ceiling": 13669,
-     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the lender is a bound thread; not traced by function: 13234 -> 13669 (+435)."
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 605 instructions of context work, the bind and donation writes seL4's schedContext_bindTCB makes; 164 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 13234 -> 13669 (+435)."
     },
     {
      "operation": "operation 19",
@@ -173,7 +173,7 @@
      "operation": "operation 21",
      "scenario": "queued-sender-long-resume-partner",
      "ceiling": 13410,
-     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the resumed partner is bound, so Resume checks its context's refill before placing it, as seL4's schedContext_resume does (the cause read from the code, not traced by function): 12451 -> 13410 (+959)."
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 969 instructions of context work, seL4's schedContext_resume checks (resumeContext, resumeSchedulable, contextHolderActive, hasSufficientBudget) and the key hook; 217 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 12451 -> 13410 (+959)."
     },
     {
      "operation": "operation 22",
@@ -194,7 +194,7 @@
      "operation": "operation 25",
      "scenario": "cross-core-home-server",
      "ceiling": 11196,
-     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. The root no longer changes its own core (it orchestrates every scenario, bound); the server it moves is bound, so SetAffinity also moves its context's home core (read from the code, not traced by function): 10609 -> 11196 (+587)."
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: no scheduling-context work runs in it; the scenario now moves a blocked server rather than the running root, so it takes another path through SetAffinity; not traced further without a profile of the old scenario: 10609 -> 11196 (+587)."
     },
     {
      "operation": "operation 26",
@@ -267,7 +267,7 @@
      "operation": "operation 41",
      "scenario": "caps-no-grant-send-yield",
      "ceiling": 12570,
-     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here the caller is bound, so Yield charges its context (seL4's chargeBudget) instead of the unbound slice expiry, which goes when unbound threads stop running: 11020 -> 12570 (+1550)."
+     "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 1,313 instructions of context work; this caller's context is sporadic and used up, so Yield also postpones it onto the release queue (seL4's postpone), which plain Yield's round-robin context never needs; 171 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 11020 -> 12570 (+1550)."
     },
     {
      "operation": "operation 42",
