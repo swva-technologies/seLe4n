@@ -245,6 +245,7 @@ dir_apply() {
 dir_undo() {
     # Only the bench's own files, then the directory if that empties it.
     run_sudo rm -f "${TFTP_DIR}/config.txt" "${TFTP_DIR}/kernel8.img" "${TFTP_DIR}/bcm2712-rpi-5-b.dtb" \
+        "${TFTP_DIR}/bl31.bin" \
         && if [[ -d "${TFTP_DIR}" ]]; then
             run_sudo rmdir --ignore-fail-on-non-empty "${TFTP_DIR}"
         fi
