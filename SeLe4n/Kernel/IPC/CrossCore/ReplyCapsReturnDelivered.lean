@@ -334,7 +334,7 @@ pop, the transfer, then the frame. -/
 
 /-- **The checked reply that transfers capabilities, written**: it commits
 `performReplyPopCapsDelivered`'s state. -/
-theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : SystemState)
+theorem replyDeliverChecked_popCapsWritten (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
     (rid : SeLe4n.ReplyId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
     (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
@@ -352,7 +352,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (hS : st.getTcb? replier = some stcb) (hRq : ReplyFrameCounted st replier)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
+    replyDeliverOnCoreChecked ctx replier c mi regs msg true core st keep =
       .ok ((), performReplyPopCapsDelivered st c rid layout rf len badgeWord badged core
         stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
         stcb.rootNode stcb.rootGuard stcb.rootGuardSize
@@ -376,7 +376,7 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
   have hAX := (ipcBufferReadsAgree_replyPopWritten _ rid c
       (determineTargetCore (storeReplyLegReady st c rid) c) keep core).trans
       (ipcBufferReadsAgree_storeReplyLegReady st c rid)
-  unfold replyTransferOnCoreChecked
+  unfold replyDeliverOnCoreChecked
   rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
   simp only [Bool.false_eq_true, ↓reduceIte]
   rw [hD]
@@ -392,6 +392,37 @@ theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : System
   exact replyHeldCaps_eq_delivered st _ c layout rf len badgeWord badged stcb ct _ hAX hSz4
     ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))
 
+
+/-- The checked transfer: the delivery above, then the reply's timeout tail. -/
+theorem replyTransferChecked_popCapsWritten (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct stcb : TCB) (ep : SeLe4n.ObjId)
+    (rid : SeLe4n.ReplyId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : Concurrency.CoreId) (msg : IpcMessage)
+    (hMsg : msg =
+      { registers := Architecture.regMessageBody layout rf len,
+        badge := SeLe4n.Badge.opt badgeWord badged })
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
+    (hS : st.getTcb? replier = some stcb) (hRq : ReplyFrameCounted st replier)
+    (keep : Bool := false) :
+    replyTransferOnCoreChecked ctx replier c mi regs msg true core st keep =
+      .ok ((), replyTimeoutTail ctx core
+        (performReplyPopCapsDelivered st c rid layout rf len badgeWord badged core
+        stcb.bufferFrame stcb.bufferRights stcb.ipcBuffer
+        stcb.rootNode stcb.rootGuard stcb.rootGuardSize
+        (routedExtraCaps stcb.registerContext) ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize
+        keep)
+        c (answersTimeoutFault st c)) := by
+  rw [replyTransferOnCoreChecked_eq, replyDeliverChecked_popCapsWritten ctx st replier c ct stcb ep rid mi regs layout rf len badgeWord badged core msg hMsg hSz4 hT hIpc hRO hCRes hK hNoF hFlow hS hRq keep]
+  rfl
 
 /-! ## The request a routed long reply makes -/
 

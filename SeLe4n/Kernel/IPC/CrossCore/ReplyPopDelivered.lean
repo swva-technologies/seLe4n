@@ -443,6 +443,55 @@ private theorem replyWritten_entry (st : SystemState) (c : SeLe4n.ThreadId) (ct 
 words that transfers no capability, to an unfaulted caller blocked on it, the
 pop's refusal code reading nothing, commits `performReplyPopDelivered`'s state,
 for every reply-stack shape. -/
+theorem replyDeliverChecked_popWritten (ctx : LabelingContext) (st : SystemState)
+    (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
+    (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
+    (layout : SeLe4n.SyscallRegisterLayout) (rf : SeLe4n.RegisterFile) (len : Nat)
+    (badgeWord : SeLe4n.Badge) (badged : Bool) (core : CoreId) (msg : IpcMessage)
+    (grant : Bool)
+    (hMsg : msg =
+      { registers := Architecture.regMessageBody layout rf len, badge := SeLe4n.Badge.opt badgeWord badged })
+    (hSz4 : Architecture.regMessageLength layout len ≤ 4)
+    (hT : st.objects[c.toObjId]? = some (.tcb ct))
+    (hIpc : ct.ipcState = .blockedOnReply ep)
+    (hRO : ct.replyObject = some rid)
+    (hCRes : c.isReserved = false)
+    (hK : replyPopRefusalCode st rid c = 0)
+    (hNoF : ct.faultWords.isFault = false)
+    (hX : replyTransferInert st replier ct grant = true)
+    (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
+    (keep : Bool := false) :
+    replyDeliverOnCoreChecked ctx replier c mi regs msg grant core st keep =
+      .ok ((), performReplyPopDelivered st c rid layout rf len badgeWord badged core keep) := by
+  replace hMsg := hMsg.symm
+  obtain ⟨hTc, hLC, hPre⟩ := replyWritten_entry st c ct rid hT hK
+  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
+    rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
+  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
+  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c ct ep rid
+    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv hPre
+  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
+  have hNF : threadHasPendingFault st c = false := by
+    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
+  unfold replyDeliverOnCoreChecked
+  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
+  simp only [Bool.false_eq_true, ↓reduceIte,
+    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
+  rw [hD]
+  simp only []
+  unfold replyDispatchWritten performReplyPopDelivered
+  rw [storeReplyLeg_eq_hold _ _ _ _]
+  subst hMsg
+  dsimp only [Bool.cond_false]
+  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
+    Architecture.regMessageFrameW_eq,
+    stageDeliveredMessage_holdMessage _ _ _
+      (by rw [Architecture.regMessageBody_size]; exact hSz4),
+    Architecture.returnFrameOfMessage_regMessageBody]
+  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _)
+    ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))]
+
+/-- The checked transfer: the delivery above, then the reply's timeout tail. -/
 theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemState)
     (replier c : SeLe4n.ThreadId) (ct : TCB) (ep : SeLe4n.ObjId) (rid : SeLe4n.ReplyId)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
@@ -462,34 +511,11 @@ theorem replyTransferChecked_popWritten (ctx : LabelingContext) (st : SystemStat
     (hFlow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf c) = true)
     (keep : Bool := false) :
     replyTransferOnCoreChecked ctx replier c mi regs msg grant core st keep =
-      .ok ((), performReplyPopDelivered st c rid layout rf len badgeWord badged core keep) := by
-  replace hMsg := hMsg.symm
-  obtain ⟨hTc, hLC, hPre⟩ := replyWritten_entry st c ct rid hT hK
-  have hSz' : ¬ msg.registers.size > maxMessageRegisters := by
-    rw [← hMsg, Architecture.regMessageBody_size]; simp only [maxMessageRegisters]; omega
-  obtain ⟨cv, hcv⟩ := Option.isSome_iff_exists.mp ((SeLe4n.ThreadId.toValid?_isSome_iff c).mpr hCRes)
-  obtain ⟨sgi, hD⟩ := endpointReplyCrossCoreDispatch_written st replier c ct ep rid
-    msg core keep cv hSz' hT hIpc hRO hCRes hLC hcv hPre
-  have hPF : ct.pendingFault = none := TCB.pendingFault_eq_none_of_not_isFault hNoF
-  have hNF : threadHasPendingFault st c = false := by
-    simp only [threadHasPendingFault, hTc, Option.bind_some, hPF, Option.isSome_none]
-  unfold replyTransferOnCoreChecked
-  rw [hNF, endpointReplyCrossCoreDispatchChecked_flow_allowed _ _ _ _ _ _ hFlow keep]
-  simp only [Bool.false_eq_true, ↓reduceIte,
-    replyTransferCaps_of_inert st replier c grant ct hTc hX, CapTransferSummary.capInfo_empty]
-  rw [hD]
-  simp only []
-  unfold replyDispatchWritten performReplyPopDelivered
-  rw [storeReplyLeg_eq_hold _ _ _ _]
-  subst hMsg
-  dsimp only [Bool.cond_false]
-  rw [determineTargetCore_msg c id _ id, replyPopWritten_msg c id _ id,
-    Architecture.regMessageFrameW_eq,
-    stageDeliveredMessage_holdMessage _ _ _
-      (by rw [Architecture.regMessageBody_size]; exact hSz4),
-    Architecture.returnFrameOfMessage_regMessageBody]
-  rw [writeDeliveredFrameIfReady_of_ready _ _ (fun _ => _)
-    ((replyPopWritten_agreeOffPop _ _ _ _ _ _).keepsReady (storeReplyLegReady_callerReady _ _ _))]
+      .ok ((), replyTimeoutTail ctx core
+        (performReplyPopDelivered st c rid layout rf len badgeWord badged core keep)
+        c (answersTimeoutFault st c)) := by
+  rw [replyTransferOnCoreChecked_eq, replyDeliverChecked_popWritten ctx st replier c ct ep rid mi regs layout rf len badgeWord badged core msg grant hMsg hSz4 hT hIpc hRO hCRes hK hNoF hX hFlow keep]
+  rfl
 
 end ReplyPopDelivered
 

@@ -160,7 +160,8 @@ theorem syscallDispatchFromAbi_stagedContextMatches {ctx : LabelingContext} {e :
         rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
             decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
         · rw [h0]; exact .refl _
-        · rw [h1]; exact replyTransferOnCoreChecked_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW hR
+        · rw [h1]; exact replyTransferOnCoreChecked_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW E1.refined
+            E1.rings hR
         · rw [h2]
           exact (replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW).1
       · rw [hX]

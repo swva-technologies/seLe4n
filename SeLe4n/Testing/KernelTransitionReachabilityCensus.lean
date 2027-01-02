@@ -1416,7 +1416,6 @@ def nonExecutedTransitionsPlain : List Name :=
   -- performers take the reply's inline words read once on the pre-state.
   , `SeLe4n.Kernel.ReplyRecvArm.callTakeLegs
   , `SeLe4n.Kernel.ReplyRecvArm.callTakeLegsLong
-  , `SeLe4n.Kernel.replyTransferOnCore
   , `SeLe4n.Kernel.restoreIncomingContext
   , `SeLe4n.Kernel.restoreIncomingContextChecked
   , `SeLe4n.Kernel.restoredAndConsumed

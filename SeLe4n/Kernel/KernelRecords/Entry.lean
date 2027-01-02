@@ -108,14 +108,6 @@ theorem fpAccessOnCore (st : SystemState) (c : CoreId) (hInv : st.objects.invExt
 
 end RecordsFrame
 
-/-- The queue heads read endpoints and threads alone, which a write to
-scheduling contexts keeps. -/
-theorem queueHeadBlockedConsistent_of_agreeOffSchedContexts {st st' : SystemState}
-    (h : queueHeadBlockedConsistent st) (hA : objectsAgreeOffSchedContexts st' st) :
-    queueHeadBlockedConsistent st' := fun epId ep hd tcb hE hT =>
-  h epId ep hd tcb ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hE)
-    ((hA _ _ (fun _ e => KernelObject.noConfusion e)).mp hT)
-
 /-- **The timeout fault's delivery keeps the records**: the charge writes a
 context's budget and release links, the Call parks its caller, the woken
 handler's frame writes registers, and the fault record lands on the parked

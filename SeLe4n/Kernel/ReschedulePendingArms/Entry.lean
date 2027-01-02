@@ -38,11 +38,6 @@ theorem faultSuspendOnCore_stepCovers (e : CoreId) (st : SystemState) (tid : SeL
     (f := fun tcb => { tcb with threadState := .Inactive }) (fun _ => rfl) (removeRunnableOnCore_objects_invExt st tid c hInv)
   exact ⟨stepCovers_trans (removeRunnableOnCore_stepCovers e st tid c) hF.stepCovers, hF.2.2⟩
 
-theorem recordPendingFault_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId) (tf : ThreadFault)
-    (hInv : st.objects.invExt) : capabilityKeyFrame st (recordPendingFault st tid tf) :=
-  updateTcb_keyFrame st tid (f := fun tcb => { tcb.setPendingFault (some tf) with ipcFaultSend := true }) (fun _ => rfl)
-    hInv
-
 theorem writeFaultRegistersToTcb_keyFrame (st : SystemState) (tid : SeLe4n.ThreadId)
     (w : FaultRegisterWindow) (hInv : st.objects.invExt) :
     capabilityKeyFrame st (writeFaultRegistersToTcb st tid w) :=

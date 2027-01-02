@@ -49,7 +49,7 @@ enforcement, and scheduling.
 
 | Attribute | Value |
 |-----------|-------|
-| **Package version** | `0.38.35` (`lakefile.toml`) |
+| **Package version** | `0.38.36` (`lakefile.toml`) |
 | **Lean toolchain** | `v4.37.1` (`lean-toolchain`) |
 | **Production LoC** | 722,275 across 893 Lean files |
 | **Test LoC** | 86,173 across 69 Lean test suites |
@@ -5835,9 +5835,14 @@ queue at the tick, where seL4 places it at the handler's reply: no program can
 tell the two apart, because the context runs nothing while its thread waits on
 the handler, release processing wakes only runnable threads, and the reply runs
 the thread at once when its refill is ready; the one trace is a timer
-interrupt at the refill time.  A reply to a thread whose refill is not ready
-waits for the refill rather than raising a second timeout fault until SX69.2
-adds `doReplyTransfer`'s re-fault branch.  The timer entry's write ledger is
+interrupt at the refill time.  A Reply to a thread whose refill is not ready
+raises a second timeout fault from inside the reply when the thread has an
+admitted timeout handler and the answered fault was not a timeout
+(`doReplyTransfer`'s re-fault branch, `replyTimeoutTail`); whenever it fires
+the context is on a release queue (`replyTimeoutOutcome_refaults_releaseQueued`).
+A ReplyRecv answer to such a thread waits for the refill instead until SX69.3
+puts the same tail on the reply-receive arms: the thread is not run before the
+refill and runs when it lands.  The timer entry's write ledger is
 bounded by one fault delivery (`maxExtraCaps + maxOverflowSlots`).
 
 What keeps a timeout from carrying information across labels is the gate every

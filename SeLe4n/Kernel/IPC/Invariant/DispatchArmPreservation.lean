@@ -162,13 +162,6 @@ theorem writeReturnFrameToTcb_preserves_ipcInvariantFull
       exact ipcInvariantFull_of_tcbFieldUpdate st _ tid.toObjId tcb (tcb.withReturnFrame frame)
         hInv hPre hAt hFrame rfl rfl rfl rfl rfl rfl
 
-/-- **WS-ZA ZA4.7**: the delivery write keeps the object-store invariant. -/
-theorem writeDeliveredFrameToTcb_preserves_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (frame : Architecture.SyscallReturnFrame)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.writeDeliveredFrameToTcb st tid frame).objects.invExt :=
-  SystemState.updateTcb_preserves_objects_invExt st tid _ hObjInv
-
 /-- **WS-ZA ZA4.7**: the delivery write on a `.ready` thread keeps the bundle.  It
 rewrites the saved registers, which no conjunct reads, and drops the message,
 which no conjunct asks of a ready thread (`pendingMessageReadAgrees_ready_none`). -/
@@ -4787,35 +4780,6 @@ theorem stageWokenDelivery_preserves_ipcInvariantFull
   | some tid =>
       rw [Architecture.stageWokenDelivery_some]
       exact stageDeliveredMessage_preserves_ipcInvariantFull st tid capInfo hObjInv hInv
-
-/-- Review round (PR #887): the delivered-message staging is a single
-`writeReturnFrameToTcb` insert or the identity, so it preserves the
-object-store invariant. -/
-theorem stageDeliveredMessage_objects_invExt
-    (st : SystemState) (tid : SeLe4n.ThreadId) (capInfo : Nat)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.stageDeliveredMessage st tid capInfo).objects.invExt := by
-  unfold Architecture.stageDeliveredMessage
-  cases st.getTcb? tid with
-  | none => exact hObjInv
-  | some tcb =>
-      dsimp only
-      split
-      · cases tcb.pendingMessage with
-        | none => exact hObjInv
-        | some msg => exact writeDeliveredFrameToTcb_preserves_objects_invExt st tid _ hObjInv
-      · exact hObjInv
-
-/-- Review round (PR #887): and so does the woken-delivery wrapper. -/
-theorem stageWokenDelivery_preserves_objects_invExt
-    (st : SystemState) (woken? : Option SeLe4n.ThreadId) (capInfo : Nat)
-    (hObjInv : st.objects.invExt) :
-    (Architecture.stageWokenDelivery st woken? capInfo).objects.invExt := by
-  cases woken? with
-  | none => exact hObjInv
-  | some tid =>
-      rw [Architecture.stageWokenDelivery_some]
-      exact stageDeliveredMessage_objects_invExt st tid capInfo hObjInv
 
 /-- **WS-RM (`v0.35.6`)**: a return-frame writeback carries no chain data.  Its
 one write is a `.tcb` at a key that already held one (`getTcb?` is what selects

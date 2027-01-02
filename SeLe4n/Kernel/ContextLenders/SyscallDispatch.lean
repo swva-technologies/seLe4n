@@ -165,7 +165,8 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
   case reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact (LendersStep.replyTransferOnCoreChecked hInv hIpc.replyCallerLinkage.1 h).stage
+    exact (LendersStep.replyTransferOnCoreChecked hInv hIpc.replyCallerLinkage.1
+      P.reach.donationChainWellFormed h).stage
   case replyRecv.object epId =>
     split at h
     · cases h
@@ -183,7 +184,8 @@ theorem dispatchWithCapChecked_lendersStage_of_capabilityOnly (ctx : LabelingCon
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact receiveResolvedArm_lendersStage ctx decoded tid ec gate epId st st' hInv hRings hCaller hW hGate (P.receive epId hT) h) | skip
-    · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1 h).stage
+    · exact (LendersStep.replyRecvCompletesSignalArm hInv hIpc.replyCallerLinkage.1
+      P.reach.donationChainWellFormed h).stage
     rename_i hX
     cases h
     have hS := replyRecvTransferOnCore_lendersStage hInv P.reach.runQueueRefined hDq

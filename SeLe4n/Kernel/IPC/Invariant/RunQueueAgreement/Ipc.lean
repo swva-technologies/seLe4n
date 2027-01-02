@@ -475,12 +475,13 @@ theorem faultReplyApplyOnCore_runQueueEntryStage (st : SystemState) (faulted : S
 
 /-- The fault reply: the reply chain wakes the faulted thread, blocked on the
 reply and so no idle thread, then the decoded outcome. -/
-theorem faultReplyOnCore_runQueueEntryStage (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
-    (regs : Array SeLe4n.RegValue) (c : Concurrency.CoreId) (st : SystemState)
-    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) (keep : Bool := false) :
+theorem faultReplyOnCore_runQueueEntryStage_of (replier faulted : SeLe4n.ThreadId)
+    (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (c : Concurrency.CoreId) (st : SystemState)
+    (hInv : st.objects.invExt) (hBlk : blockedCurrentNowhere st) (hIdle : idleThreadsReady st)
+    (keep : Bool := false) :
     SystemState.RunQueueEntryStage st (faultReplyOnCore replier faulted mi regs c st keep).1 := by
   have hE := endpointReplyCrossCoreDispatch_runQueueStage replier faulted IpcMessage.empty c st
-    (blockedCurrentNowhere_of_currentDequeuedUnique hD) keep
+    hBlk keep
   unfold faultReplyOnCore
   split
   · exact (RunQueueStage.refl _).entry
@@ -496,8 +497,16 @@ theorem faultReplyOnCore_runQueueEntryStage (replier faulted : SeLe4n.ThreadId) 
     exact hE.entry.trans (faultReplyApplyOnCore_runQueueEntryStage stR faulted _
       (fun x hx => endpointReplyCrossCoreDispatch_ok_target_ready replier faulted _ c st hInv
         (by rw [hR]) (by rw [hR]; exact hx))
-      (notIdle_of_blocked hD (getTcb?_of_lookupTcb _ _ _ hL)
+      (notIdle_of_blocked_of_idleThreadsReady hIdle (getTcb?_of_lookupTcb _ _ _ hL)
         (by rw [hS]; exact fun h => by cases h)))
+
+theorem faultReplyOnCore_runQueueEntryStage (replier faulted : SeLe4n.ThreadId) (mi : MessageInfo)
+    (regs : Array SeLe4n.RegValue) (c : Concurrency.CoreId) (st : SystemState)
+    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) (keep : Bool := false) :
+    SystemState.RunQueueEntryStage st (faultReplyOnCore replier faulted mi regs c st keep).1 :=
+  faultReplyOnCore_runQueueEntryStage_of replier faulted mi regs c st hInv
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD) (idleThreadsReady_of_currentDequeuedUnique hD)
+    keep
 
 theorem replyTransferOnCore_runQueueEntryStage {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
@@ -533,17 +542,22 @@ theorem replyTransferOnCore_runQueueEntryStage {replier callerTid : SeLe4n.Threa
         exact ((hE.trans (receiveTransferCaps_runQueueStage hX)).trans
           (stageDeliveredMessage_runQueueStage _ _ _)).entry
 
-theorem replyTransferOnCoreChecked_runQueueEntryStage {ctx : LabelingContext}
+/-- The reply leg's run-queue stage, read off the two facts of
+`currentDequeuedUnique` it needs: a blocked thread is current nowhere, and every
+idle thread is ready. -/
+theorem replyDeliverOnCoreChecked_runQueueEntryStage_of {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
     {st st' : SystemState}
-    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) {keep : Bool}
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    (hInv : st.objects.invExt) (hBlk : blockedCurrentNowhere st) (hIdle : idleThreadsReady st)
+    {keep : Bool}
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
     SystemState.RunQueueEntryStage st st' := by
-  have hF := faultReplyOnCore_runQueueEntryStage replier callerTid mi regs c st hInv hD keep
+  have hF := faultReplyOnCore_runQueueEntryStage_of replier callerTid mi regs c st hInv hBlk hIdle
+    keep
   have hE := endpointReplyCrossCoreDispatchChecked_runQueueStage ctx replier callerTid msg c st
-    (blockedCurrentNowhere_of_currentDequeuedUnique hD) keep
-  unfold replyTransferOnCoreChecked at h
+    hBlk keep
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · revert h hF
     generalize faultReplyOnCore replier callerTid mi regs c st keep = r
@@ -567,6 +581,16 @@ theorem replyTransferOnCoreChecked_runQueueEntryStage {ctx : LabelingContext}
         cases h
         exact ((hE.trans (receiveTransferCaps_runQueueStage hX)).trans
           (stageDeliveredMessage_runQueueStage _ _ _)).entry
+
+theorem replyDeliverOnCoreChecked_runQueueEntryStage {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
+    {st st' : SystemState}
+    (hInv : st.objects.invExt) (hD : st.currentDequeuedUnique) {keep : Bool}
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st')) :
+    SystemState.RunQueueEntryStage st st' :=
+  replyDeliverOnCoreChecked_runQueueEntryStage_of hInv
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD) (idleThreadsReady_of_currentDequeuedUnique hD) h
 
 /-- WS-ZA ZA6.33: **the rendezvous donor is not suspended** — its guard reads it
 blocked on the reply (`rendezvousDequeuedCall`), and a coherent blocked thread is

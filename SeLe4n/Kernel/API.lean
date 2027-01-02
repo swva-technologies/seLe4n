@@ -12179,7 +12179,8 @@ delivery is itself a Call, and the two cannot be the same one.
 The frame reports the reply's capability transfer (`replyTransferCaps`, seL4's
 `doReplyTransfer` → `doIPCTransfer` under the reply capability's grant right):
 the boundary reads the delivered reply with the transfer's `capInfo`, in the
-state the transfer leaves. -/
+state the transfer leaves.  The reply then runs its timeout tail
+(`replyTimeoutTail`, seL4 `doReplyTransfer`'s last step) on that state. -/
 theorem dispatchArm_call_frame_delivered_by_reply
     (ctx : LabelingContext) (decoded : SyscallDecodeResult) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId) (gate : SyscallGate)
     (cap : Capability) (rid : SeLe4n.ReplyId) (reply : Reply)
@@ -12203,14 +12204,17 @@ theorem dispatchArm_call_frame_delivered_by_reply
     (hMsg : tcb.pendingMessage = some msg)
     (hObjInv : stX.objects.invExt) :
     Architecture.operationReturnShape .call = .message ∧
-    ∃ stPost, dispatchWithCapChecked ctx decoded tid executingCore gate cap st = .ok ((), stPost) ∧
-      Architecture.readReturnFrame stPost callerTid
+    ∃ stDel, dispatchWithCapChecked ctx decoded tid executingCore gate cap st =
+        .ok ((), replyTimeoutTail ctx executingCore stDel callerTid
+          (answersTimeoutFault st callerTid)) ∧
+      Architecture.readReturnFrame stDel callerTid
         = (Architecture.returnFrameOfMessage msg summary.capInfo
             (Architecture.messageOverflowWrites stX tcb msg).length).deliveredOver
             tcb.registerContext := by
   refine ⟨rfl, Architecture.stageDeliveredMessage stX callerTid summary.capInfo, ?_, ?_⟩
   · simp [dispatchWithCapChecked, dispatchCapabilityOnly, hSyscall, hTarget,
-      replyAnsweredCaller?, hReply, hCaller, hFlow, replyTransferOnCoreChecked, hNoFault, hDispatch, hX]
+      replyAnsweredCaller?, hReply, hCaller, hFlow, replyTransferOnCoreChecked,
+      replyDeliverOnCoreChecked, hNoFault, hDispatch, hX]
   · exact Architecture.blockedReturn_staged_in_waiter_frame stX callerTid tcb msg summary.capInfo
       hTcb hReady hMsg hObjInv
 

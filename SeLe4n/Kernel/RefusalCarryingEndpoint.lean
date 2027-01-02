@@ -39,6 +39,7 @@ import SeLe4n.Kernel.IPC.CrossCore.ReplyPopRefusalCode
 import SeLe4n.Kernel.IPC.CrossCore.ReplyPopDelivered
 import SeLe4n.Kernel.IPC.CrossCore.FaultPopDelivered
 import SeLe4n.Kernel.IPC.CrossCore.LongReplyPopDelivered
+import SeLe4n.Kernel.IPC.CrossCore.ReplyTimeoutTailWritten
 
 /-!
 # The endpoint syscalls, refusing in the state they were refused in
@@ -3076,15 +3077,16 @@ theorem replyTransferOnCoreChecked_notWaiting (ctx : LabelingContext)
       .error (match st.getTcb? c with
         | none => .objectNotFound
         | some _ => if c.isReserved then .objectNotFound else .replyCapInvalid) := by
+  rw [replyTransferOnCoreChecked_error_iff]
   cases hT : st.getTcb? c with
   | none =>
-    simp [replyTransferOnCoreChecked, threadHasPendingFault, hT,
+    simp [replyDeliverOnCoreChecked, threadHasPendingFault, hT,
       endpointReplyCrossCoreDispatchChecked, hFlow, endpointReplyCrossCoreDispatch,
       endpointReplyOnCore, Nat.not_lt.mpr (extractMessageRegisters_length regs mi), lookupTcb]
   | some ct =>
     have hNB := hW ct hT
     cases hF : ct.pendingFault <;> cases hI : ct.ipcState <;> by_cases hR : c.isReserved <;>
-      simp_all [replyTransferOnCoreChecked, threadHasPendingFault, faultReplyOnCore,
+      simp_all [replyDeliverOnCoreChecked, threadHasPendingFault, faultReplyOnCore,
         endpointReplyCrossCoreDispatchChecked, endpointReplyCrossCoreDispatch,
         endpointReplyOnCore, lookupTcb, IpcMessage.empty,
         Nat.not_lt.mpr (extractMessageRegisters_length regs mi)]
@@ -3120,7 +3122,8 @@ theorem replyTransferOnCoreChecked_noReplyObject (ctx : LabelingContext)
     replyTransferOnCoreChecked ctx tid c mi regs
       { registers := extractMessageRegisters regs mi, badge := badge } grant core st keep =
       .error (if c.isReserved then .objectNotFound else .illegalState) := by
-  unfold replyTransferOnCoreChecked
+  rw [replyTransferOnCoreChecked_error_iff]
+  unfold replyDeliverOnCoreChecked
   split
   · unfold faultReplyOnCore
     rw [hT]
@@ -3245,9 +3248,10 @@ theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     (hSz4 : Architecture.regMessageLength layout len ≤ 4)
     (hRq : ReplyFrameCounted st tid)
     (keep : Bool) :
-    (.ok ((), performReplyPopCapsOfReplier st c rid layout rf len SeLe4n.Badge.zero
-        false executingCore tid ct.bufferFrame ct.bufferRights ct.ipcBuffer
-        ct.rootNode ct.rootGuard ct.rootGuardSize keep) :
+    (.ok ((), replyTimeoutTail ctx executingCore
+        (performReplyPopCapsOfReplier st c rid layout rf len SeLe4n.Badge.zero
+          false executingCore tid ct.bufferFrame ct.bufferRights ct.ipcBuffer
+          ct.rootNode ct.rootGuard ct.rootGuardSize keep) c (answersTimeoutFault st c)) :
         Except (KernelError × SystemState) (Unit × SystemState)) =
       endpointReplyCheckedArmGeneralR ctx
         { length := len, extraCaps := extraCaps, label := label }
@@ -3265,25 +3269,34 @@ theorem performReplyPopCapsOfReplier_eq_general (ctx : LabelingContext)
     rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes hK hNoF
     hFlow hS hRq keep]
 
+/-- The reply's timeout tail (seL4 `doReplyTransfer`'s last step), its one
+pre-state reading taken as an argument ahead of the writes, so the writes hold
+nothing of the state they replace. -/
+@[inline] def replyTimeoutTailAfter (ctx : LabelingContext) (core : Concurrency.CoreId)
+    (t : SeLe4n.ThreadId) (answeredTimeout : Bool) (st : SystemState) : SystemState :=
+  replyTimeoutTail ctx core st t answeredTimeout
+
 /-- **The reply arm's writes, after its checks** (`performFaultReplyPopAnswer`,
-`performReplyPopDelivered`, `performReplyPopCapsOfReplier`).  Out of line, so
-the arm holds nothing across them. -/
+`performReplyPopDelivered`, `performReplyPopCapsOfReplier`), then the reply's
+timeout tail (`replyTimeoutTail`).  Out of line, so the arm holds nothing
+across them. -/
 @[noinline] def replyPopWrite (layout : SeLe4n.SyscallRegisterLayout)
     (rf : SeLe4n.RegisterFile) (len label : Nat) (tid : SeLe4n.ThreadId)
     (executingCore : Concurrency.CoreId) (badgeWord : SeLe4n.Badge) (badged grant : Bool)
-    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool) (st : SystemState) :
-    SystemState :=
+    (c : SeLe4n.ThreadId) (rid : SeLe4n.ReplyId) (keep : Bool) (ctx : LabelingContext)
+    (st : SystemState) : SystemState :=
   match st.getTcb? c with
   | some ct =>
-      if ct.faultWords.isFault then
-        performFaultReplyPopAnswer st c rid executingCore ct.faultKind label ct.faultIp
-          ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-          ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
-      else if replyRecvCallTakeReplyInert st tid c grant then
-        performReplyPopDelivered st c rid layout rf len badgeWord badged executingCore keep
-      else performReplyPopCapsOfReplier st c rid layout rf len badgeWord badged executingCore
-        tid ct.bufferFrame ct.bufferRights ct.ipcBuffer
-          ct.rootNode ct.rootGuard ct.rootGuardSize keep
+      replyTimeoutTailAfter ctx executingCore c (!ct.lendsOnTake)
+        (if ct.faultWords.isFault then
+          performFaultReplyPopAnswer st c rid executingCore ct.faultKind label ct.faultIp
+            ct.faultSp ct.faultLr ct.faultX0 ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+            ct.faultX6 ct.faultX7 layout rf (min len layout.msgRegs.size) keep
+        else if replyRecvCallTakeReplyInert st tid c grant then
+          performReplyPopDelivered st c rid layout rf len badgeWord badged executingCore keep
+        else performReplyPopCapsOfReplier st c rid layout rf len badgeWord badged executingCore
+          tid ct.bufferFrame ct.bufferRights ct.ipcBuffer
+            ct.rootNode ct.rootGuard ct.rootGuardSize keep)
   | none => st
 
 -- Else the module initializer holds its closed terms, though the image never runs it.
@@ -3322,7 +3335,7 @@ the reply object, its badge and whether it grants. -/
                           .error (popRefusalError (replyPopRefusalCode st rid c), st)
                         else
                           .ok ((), replyPopWrite layout rf len label tid executingCore
-                            badgeWord badged grant c rid keep st)
+                            badgeWord badged grant c rid keep ctx st)
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | _ =>
@@ -3484,7 +3497,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
       (Architecture.regMessageRegs layout rf) tid
         executingCore cap keep st := by
   rw [endpointReplyCheckedArmR_eq_branches]
-  unfold endpointReplyArmOnR replyPopWrite
+  unfold endpointReplyArmOnR replyPopWrite replyTimeoutTailAfter
   split
   · next rid0 hTgt =>
     split
@@ -3538,7 +3551,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                   { length := len, extraCaps := extraCaps, label := label } layout rf _ _
                   executingCore ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes
                   (by simpa using hKn) hF keep,
-                  performFaultReplyPopAnswer_eq]
+                  performFaultReplyPopAnswer_eq, answersTimeoutFault_of_getTcb? hT]
               split
               rotate_left
               · rename_i hKn hFn hI
@@ -3550,6 +3563,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                   simp only [Reply.caller] at hC
                   rw [hC] at this
                   cases c; simp_all [SeLe4n.ThreadId.isReserved]
+                rw [← answersTimeoutFault_of_getTcb? hT]
                 exact performReplyPopCapsOfReplier_eq_general ctx layout rf len extraCaps label tid
                   executingCore cap c rid rid0 ct ep st hTgt
                   (by rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]) hFlow hT hIpc hRO
@@ -3574,7 +3588,7 @@ theorem endpointReplyCheckedArmR_eq_general (ctx : LabelingContext)
                 { registers := extractMessageRegisters (Architecture.regMessageRegs layout rf) { length := len, extraCaps := extraCaps, label := label }, badge := none }
                 _ rfl hSz4 ((SystemState.getTcb?_eq_some_iff _ _ _).mp hT) hIpc hRO hCRes
                 (by simpa using hKn) (by simpa using hFn)
-                (replyTransferInert_of_W hI) hFlow keep]
+                (replyTransferInert_of_W hI) hFlow keep, answersTimeoutFault_of_getTcb? hT]
             · next hRO =>
               have hAns : replyAnsweredCaller? st rid0 = some c := by
                 rw [replyAnsweredCaller?_of_getReply st rid0 rp0 hR0, hC]
@@ -4564,8 +4578,9 @@ shape.  It then answers a fault (`performFaultReplyPopAnswerLong`, seL4's
 IPC buffer), or runs the capability transfer in place, writes the inline words
 into the caller's saved registers and copies the rest from the replier's IPC
 buffer into the caller's (`performReplyPopCapsLongOfReplier`), as seL4's
-`doReplyTransfer` does.  No reply takes the specification's dispatch.  The reply
-capability is read as its words. -/
+`doReplyTransfer` does, and then runs the reply's timeout tail
+(`replyTimeoutTailAfter`).  No reply takes the specification's dispatch.  The
+reply capability is read as its words. -/
 @[inline] def endpointReplyLongArmOnR (ctx : LabelingContext) (rf : SeLe4n.RegisterFile)
     (len label : Nat) (tid : SeLe4n.ThreadId) (executingCore : Concurrency.CoreId)
     (rid0 : SeLe4n.ReplyId) (badgeWord : SeLe4n.Badge) (badged grant : Bool) (keep : Bool) :
@@ -4586,14 +4601,16 @@ capability is read as its words. -/
                         if replyPopRefusalCode st rid c != 0 then
                           .error (popRefusalError (replyPopRefusalCode st rid c), st)
                         else if ct.faultWords.isFault then
-                          .ok ((), performFaultReplyPopAnswerLong st c rid executingCore
-                            ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
-                            ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
-                            ct.faultX6 ct.faultX7 tid rf len keep)
+                          .ok ((), replyTimeoutTailAfter ctx executingCore c (!ct.lendsOnTake)
+                            (performFaultReplyPopAnswerLong st c rid executingCore
+                              ct.faultKind label ct.faultIp ct.faultSp ct.faultLr ct.faultX0
+                              ct.faultX1 ct.faultX2 ct.faultX3 ct.faultX4 ct.faultX5
+                              ct.faultX6 ct.faultX7 tid rf len keep))
                         else
-                          .ok ((), performReplyPopCapsLongOfReplier st c rid rf len tid
-                            badgeWord badged executingCore ct.bufferFrame ct.bufferRights
-                            ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize grant keep)
+                          .ok ((), replyTimeoutTailAfter ctx executingCore c (!ct.lendsOnTake)
+                            (performReplyPopCapsLongOfReplier st c rid rf len tid
+                              badgeWord badged executingCore ct.bufferFrame ct.bufferRights
+                              ct.ipcBuffer ct.rootNode ct.rootGuard ct.rootGuardSize grant keep))
                     | none =>
                         .error ((if c.isReserved then .objectNotFound else .illegalState), st)
                 | _ =>
@@ -4754,7 +4771,7 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
       none).registers.size > maxMessageRegisters := by
     rw [longSendMessage_size _ _ _ _ _ _ hSz4 (by omega)]; omega
   rw [endpointReplyLongCheckedArmR_eq_branches]
-  unfold endpointReplyLongArmOnR
+  unfold endpointReplyLongArmOnR replyTimeoutTailAfter
   split
   · next rid0 hTgt =>
     split
@@ -4797,7 +4814,7 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
                 rw [faultReplyTransferChecked_popWrittenLong ctx st tid c ct ep rid
                   mi.length mi.extraCaps mi.label rf _ _ executingCore (by omega) hT' hIpc hRO
                   hCRes (by simpa using hKn) hF keep,
-                  performFaultReplyPopAnswerLong_eq]
+                  performFaultReplyPopAnswerLong_eq, answersTimeoutFault_of_getTcb? hT]
               · next hF =>
                 have hNoF : ct.faultWords.isFault = false := Bool.eq_false_iff.mpr hF
                 simp only [performReplyPopCapsLongOfReplier, hS]
@@ -4805,7 +4822,7 @@ theorem endpointReplyLongCheckedArmR_eq_general (ctx : LabelingContext)
                   ep rid { length := mi.length, extraCaps := mi.extraCaps, label := mi.label }
                   _ rf SeLe4n.Badge.zero false executingCore capAddr mi sid
                   (cap.rights.mem .grant) hT' hIpc hRO hCRes (by simpa using hKn) hNoF
-                  hFlowT hS (hRf stcb hS) hRL hRead keep]
+                  hFlowT hS (hRf stcb hS) hRL hRead keep, answersTimeoutFault_of_getTcb? hT]
             · next hRO =>
               simp only [endpointReplyLongGeneralR, endpointReplyCheckedArmGeneralR, hTgt, hAns,
                 hFlowT, ↓reduceIte]

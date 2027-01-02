@@ -7,6 +7,7 @@
   under certain conditions. See: https://github.com/swva-technologies/seLe4n/blob/main/LICENSE
 -/
 import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.Entry
+import SeLe4n.Kernel.IPC.Invariant.RunQueueAgreement.ReplyTimeoutTail
 import SeLe4n.Kernel.IPC.CrossCore.TimeoutChargeFrame
 import SeLe4n.Kernel.TimeoutTickBracket
 
@@ -81,32 +82,6 @@ theorem timeoutChargeState_runQueueStage {st : SystemState} {c : CoreId} {scId :
         unfold SystemState.releaseFreeFor
         rw [SystemState.releaseCoreOf_rewriteObject_schedContext _ _ _ _ hSc hI h2]
         exact hF))
-
-/-- Every endpoint head stays wakeable across a write that keeps every endpoint,
-thread and current slot. -/
-theorem endpointHeadsWakeable_of_agreeOffSchedContexts {st st' : SystemState}
-    (h : endpointHeadsWakeable st) (hA : objectsAgreeOffSchedContexts st' st)
-    (hC : ∀ d, st'.scheduler.currentOnCore d = st.scheduler.currentOnCore d) :
-    endpointHeadsWakeable st' := by
-  intro epId ep hEp r hr
-  rw [hA.getEndpoint?] at hEp
-  obtain ⟨hN, hB⟩ := h epId ep hEp r hr
-  exact ⟨fun d => by rw [hC d]; exact hN d, fun tcb hT => hB tcb (by rw [← hA.getTcb?]; exact hT)⟩
-
-/-- The wait rings read threads, endpoints and notifications alone. -/
-theorem waitRingsConsistent_of_agreeOffSchedContexts {st st' : SystemState}
-    (h : waitRingsConsistent st) (hA : objectsAgreeOffSchedContexts st' st) :
-    waitRingsConsistent st' := by
-  have hNot : ∀ o : KernelObject, o.isRingHolder → ∀ sc, o ≠ .schedContext sc := by
-    intro o ho sc e; subst e; exact ho
-  refine waitRingsConsistent_of_tcbLinkFrame h ?_ ?_ ?_ ?_
-  · intro k o hk hH; exact (hA k o (hNot o hH)).mp hk
-  · intro k o hk hH; exact (hA k o (hNot o hH)).mpr hk
-  · intro k ty hk
-    exact ⟨ty, (hA k _ (fun _ e => KernelObject.noConfusion e)).mpr hk, rfl,
-      rfl, rfl, rfl, rfl, rfl⟩
-  · intro k tx hk
-    exact ⟨tx, (hA k _ (fun _ e => KernelObject.noConfusion e)).mp hk, rfl, rfl, rfl, rfl⟩
 
 /-- The context a delivered timeout fault charges is found. -/
 theorem timeoutTickDelivered?_schedContext {st st2 : SystemState} {c : CoreId}

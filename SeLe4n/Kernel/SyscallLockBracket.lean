@@ -610,7 +610,8 @@ noncomputable def abiEntryLockOperands (ctx : LabelingContext) (decoded : Syscal
                          decoded.msgInfo,
                      badge := none },
                  replyMessageInfo := some decoded.msgInfo,
-                 replyRegisters := some decoded.msgRegs }
+                 replyRegisters := some decoded.msgRegs,
+                 replyGrant := some (cap.rights.mem .grant) }
       -- **Cut C4b**: `.replyRecv` carries the reply *payload* — the whole
       -- message, MR0 on, as the live arm sends it (WS-SX SX7.3: the reply
       -- capability is named by the reply register) — badged with the REPLY

@@ -374,7 +374,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact hW (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv h)
+    exact hW (replyTransferOnCoreChecked_savedRegsWrittenFree P.dequeued hRT hBNR hInv P.refined P.rings h)
   case none.cspaceMint.object cnodeId =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
@@ -447,7 +447,7 @@ theorem dispatchWithCapChecked_savedRegsKeptOffCore {ctx : LabelingContext}
       -- caller's badge register.
       obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
       have w1 := replyTransferOnCoreChecked_savedRegsWrittenFree (e := ec) P.dequeued hRT hBNR
-        hInv hR
+        hInv P.refined P.rings hR
       rcases hOr with rfl | ⟨st2, badge, _, _, hWt, _, rfl⟩
       · exact hW w1
       · have hI1 : st1.objects.invExt := (replyTransferOnCoreChecked_stepCovers ec hInv hR).2
@@ -757,13 +757,6 @@ end registerWrite
 
 /-! ### The capability-fault delivery and the ABI dispatch -/
 
-/-- The fault record writes a thread's pending fault and its fault-send bit. -/
-theorem recordPendingFault_savedRegsKeptExcept (s : SystemState) (tid : SeLe4n.ThreadId)
-    (tf : ThreadFault) (hInv : s.objects.invExt) :
-    savedRegsKeptExcept (fun _ => False) s (recordPendingFault s tid tf) := by
-  unfold recordPendingFault
-  exact .updateTcb _ _ _ hInv fun _ => rfl
-
 /-- WS-ZA ZA6.26: **the fault delivery writes only the woken handler**: the
 suspend and the fault record write a thread's state and its pending fault, the
 fault's call writes no saved register (WS-SX SX45: a fault sender's `Inactive`
@@ -922,7 +915,7 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
         · rw [h0]; exact ⟨.refl _, iW⟩
         · rw [h1]
           exact ⟨(replyTransferOnCoreChecked_savedRegsWrittenFree E1.dequeued hRT1 hBNR1 iW
-            hR).rebase hBase, replyTransferOnCoreChecked_objects_invExt iW hR⟩
+            E1.refined E1.rings hR).rebase hBase, replyTransferOnCoreChecked_objects_invExt iW hR⟩
         · rw [h2]
           obtain ⟨w, i⟩ := replyRecvTransferThenStoppedState_savedRegsWrittenFree E1.dequeued hRT1
             hBNR1 iW
@@ -972,7 +965,13 @@ theorem syscallDispatchFromAbi_savedRegsKeptOffCore {ctx : LabelingContext} {e :
               (applySyscallTaint_objectsAgreeOffTaint _ _ _)] at ht)) ?_ <;>
         rw [hS]
       · exact hBack _ fun _ _ h => h
-      · exact hBack _ (replyTransferOnCoreChecked_endpoint_backward iW hR)
+      · -- WS-SX SX69.2: the reply's re-fault may change its handler's endpoint;
+        -- a receive head there waited at the entry's start all the same
+        intro ep t ht
+        exact hBase _ (offCoreFree_of_receiveHeadAfter E1.dequeued hRT1 hBNR1
+          (replyTransferOnCoreChecked_readyKeptStage E1.dequeued E1.rings hR iW E1.refined)
+          (replyTransferOnCoreChecked_preserves_waitRingsConsistent iW E1.refined E1.dequeued
+            E1.rings hR) ht)
       · exact hBack _ (replyRecvNothingReceivedAfterReply_endpoint_backward iW hR hPop hX)
     obtain ⟨w0, iR⟩ := hSC
     have w1 := (savedRegsWrittenFree.of_kept hW1 fun _ e => e ▸ hFr).trans w0

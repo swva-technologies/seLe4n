@@ -9,6 +9,7 @@
 
 import SeLe4n.Kernel.MappingRecordStage.Ipc
 import SeLe4n.Kernel.CNodeSlotsKept
+import SeLe4n.Kernel.IPC.Invariant.ReplySignalFrame
 
 /-!
 # The reply-receive's reply step keeps every CNode
@@ -452,14 +453,14 @@ theorem faultReplyOnCore_cnodeSlotsKept {replier faulted : SeLe4n.ThreadId} {mi 
 
 /-- **The `.reply` arm's transition keeps every CNode**: the fault reply, or the
 cross-core reply, the reply's capability transfer and the staged message. -/
-theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {executingCore : Concurrency.CoreId} {st st' : SystemState}
     {keep : Bool} (hInv : st.objects.invExt)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
       = .ok ((), st')) :
     CNodeSlotsKept st st' := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   by_cases hF : threadHasPendingFault st callerTid = true
   · rw [ite_eq_left hF] at h
     have k := faultReplyOnCore_cnodeSlotsKept (replier := replier) (faulted := callerTid)
@@ -502,6 +503,60 @@ theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
 A reply-receive whose receive capability looks up after its reply runs the
 receive legs on the answered state; they keep every CNode too, so a lookup that
 resolved before them resolves after. -/
+
+/-- The Call with its capability half keeps every CNode: the Call writes no
+kind, and the receive side's transfer keeps every CNode's slots. -/
+theorem endpointCallWithCapsOnCore_cnodeSlotsKept (endpointId : SeLe4n.ObjId)
+    (caller : SeLe4n.ThreadId) (payload : SendPayload) (ec : Concurrency.CoreId)
+    {st : SystemState} (hInv : st.objects.invExt) :
+    CNodeSlotsKept st (endpointCallWithCapsOnCore endpointId caller payload ec st).1 := by
+  have h0 : CNodeSlotsKept st _ := .of_kindPreservingWrite
+    (endpointCallOnCore_kindPreservingWrite endpointId caller payload ec st hInv)
+  have hI0 := endpointCallOnCore_preserves_objects_invExt endpointId caller payload ec st hInv
+  unfold endpointCallWithCapsOnCore
+  generalize endpointCallOnCore endpointId caller payload ec st = r at h0 hI0
+  obtain ⟨st1, res⟩ := r
+  cases res with
+  | error _ => exact h0
+  | ok sgi =>
+    dsimp only
+    split
+    · exact h0
+    · split
+      · split
+        · exact h0
+        · rename_i hT
+          exact h0.trans (receiveTransferCaps_cnodeSlotsKept hI0 hT)
+      · exact h0
+
+/-- **The reply's timeout tail keeps every CNode.** -/
+theorem replyTimeoutTail_cnodeSlotsKept (ctx : LabelingContext) (c : Concurrency.CoreId)
+    (st : SystemState) (t : SeLe4n.ThreadId) (a : Bool) (hInv : st.objects.invExt) :
+    CNodeSlotsKept st (replyTimeoutTail ctx c st t a) :=
+  replyTimeoutTail_induction (R := CNodeSlotsKept) CNodeSlotsKept.refl
+    (fun h₁ h₂ => h₁.trans h₂)
+    (fun s scId _ hI _ => .of_kindPreservingWrite
+      (SystemState.updateSchedContext_kindPreservingWrite s scId _ hI))
+    (fun s t _ => descheduleAtPlacement_cnodeSlotsKept s t)
+    (fun _ ep t payload c hI => endpointCallWithCapsOnCore_cnodeSlotsKept ep t payload c hI)
+    (fun s w n hI => .of_kindPreservingWrite
+      (Architecture.stageWokenDelivery_kindPreservingWrite s w n hI))
+    (fun s t tf hI => .of_kindPreservingWrite (recordPendingFault_kindPreservingWrite s t tf hI))
+    ctx c st t a hInv
+
+/-- **The `.reply` arm's transition keeps every CNode**: the delivery, then the
+timeout tail. -/
+theorem replyTransferOnCoreChecked_cnodeSlotsKept {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {executingCore : Concurrency.CoreId} {st st' : SystemState}
+    {keep : Bool} (hInv : st.objects.invExt)
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st keep
+      = .ok ((), st')) :
+    CNodeSlotsKept st st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact (replyDeliverOnCoreChecked_cnodeSlotsKept hInv h1).trans
+    (replyTimeoutTail_cnodeSlotsKept ctx executingCore s1 callerTid _
+      (replyDeliverOnCoreChecked_objects_invExt hInv h1))
 
 /-- **The receive leg keeps every CNode**: the state itself, or the receive's
 kind-preserving write followed by scheduler links alone. -/

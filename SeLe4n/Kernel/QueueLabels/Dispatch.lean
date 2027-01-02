@@ -208,19 +208,21 @@ theorem notificationSignalBoundCrossCoreDispatchChecked {ctx : LabelingContext}
     badge c st (refl E.objInv) (sendSignalOnCore E)
 
 /-- **A reply-receive whose receive completes its bound notification**: the
-reply leg, then the completion. -/
-theorem _root_.SeLe4n.Kernel.QueueLabelsGatedFrame.replyRecvCompletesSignalArm {ctx : LabelingContext}
+reply leg (its timeout tail may block the answered thread on its timeout
+handler's endpoint, at that endpoint's label), then the completion. -/
+theorem _root_.SeLe4n.Kernel.QueueLabelsStage.replyRecvCompletesSignalArm {ctx : LabelingContext}
     {tid prevCaller : SeLe4n.ThreadId} {label : Nat} {msg : IpcMessage} {grant : Bool}
     {c : CoreId} {st st' : SystemState} (hInv : st.objects.invExt) (hRQ : st.runQueueRefined)
-    (hD : st.currentDequeuedUnique)
+    (hD : st.currentDequeuedUnique) (hRings : waitRingsConsistent st)
     (h : SeLe4n.Kernel.replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st
-      = .ok ((), st')) : QueueLabelsGatedFrame ctx st st' := by
+      = .ok ((), st')) : QueueLabelsStage ctx st st' := by
   obtain ⟨st1, hR, hOr⟩ := replyRecvCompletesSignalArm_cases h
-  have F := replyTransferOnCoreChecked hInv hRQ hD hR
+  have F := QueueLabelsStage.replyTransferOnCoreChecked (ctx := ctx) hInv hRQ hD hRings hR
   rcases hOr with rfl | ⟨_, _, -, -, hW, -, rfl⟩
-  · exact .of_frame F
-  · have hR1 := ((replyTransferOnCoreChecked_runQueueEntryStage hInv hD hR).1.links hInv hRQ).2
-    exact .of_frame (F.trans (consumedSignalTail _ F.invExt hR1 hW))
+  · exact F.1
+  · have hR1 := ((replyTransferOnCoreChecked_runQueueEntryStage hInv hRQ hD hRings hR).1.links
+      hInv hRQ).2
+    exact F.1.trans (consumedSignalTail _ F.2.1 hR1 hW).stage
 
 end QueueLabelsFrame
 
@@ -423,7 +425,7 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
   case none.reply.replyCap rid =>
     repeat' split at h
     all_goals first | (cases h; done) | skip
-    exact (QueueLabelsFrame.replyTransferOnCoreChecked hInv P.refined P.dequeued h).stage
+    exact (QueueLabelsStage.replyTransferOnCoreChecked hInv P.refined P.dequeued P.rings h).1
   case none.replyRecv.object epId =>
     split at h
     · cases h
@@ -440,7 +442,7 @@ theorem dispatchWithCapChecked_queueLabelsStage (ctx : LabelingContext)
     repeat' split at h
     -- WS-SX SX33: a refused reply runs the receive alone, as the skip does
     all_goals first | (cases h; done) | (exact QueueLabelsStage.receiveResolvedArm decoded tid executingCore gate epId st st' P hGate h) | skip
-    · exact (QueueLabelsGatedFrame.replyRecvCompletesSignalArm hInv P.refined P.dequeued h).stage
+    · exact QueueLabelsStage.replyRecvCompletesSignalArm hInv P.refined P.dequeued P.rings h
     rename_i hX
     cases h
     replace hX := (replyRecvTransferOnCore_ok hX).2

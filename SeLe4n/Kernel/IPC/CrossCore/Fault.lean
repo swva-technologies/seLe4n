@@ -11,6 +11,7 @@ import SeLe4n.Kernel.IPC.Operations.Fault
 import SeLe4n.Kernel.IPC.CrossCore.EndpointCallDispatch
 import SeLe4n.Kernel.IPC.CrossCore.EndpointReplyDispatch
 import SeLe4n.Kernel.InformationFlow.Policy
+import SeLe4n.Kernel.IPC.CrossCore.ReplyTimeoutTail
 
 /-!
 # WS-RR RR4.12 — fault delivery across cores
@@ -205,20 +206,6 @@ theorem faultAbandonOnCore_not_runnable (st : SystemState) (tid : SeLe4n.ThreadI
 -- ============================================================================
 -- §2  RR4.12 — the cross-core delivery transition
 -- ============================================================================
-
-/-- WS-RR RR4.12: what a cross-core fault delivery produces alongside the
-post-state — the disposition, and the optional SGI the runtime must fire once
-the state is committed (the handler's home core, when the handler was woken on
-a core other than the faulting one). -/
-structure FaultDeliveryResult where
-  /-- Delivered to a handler endpoint, or suspended fail-closed. -/
-  disposition : FaultDisposition
-  /-- The cross-core poke to fire after the commit, if any.  `none` on the
-      suspend path: a thread that was descheduled on the core it faulted on
-      needs no remote core told about it, and the executing core's own
-      rescheduling is the trap path's business — exactly the posture the
-      `.call` chain takes for its blocked caller. -/
-  sgi : Option (CoreId × SgiKind) := none
 
 /-- WS-RR RR4.11/RR4.12 (**fault delivery**): send a thread's fault to its
 handler from the core it faulted on, or fail closed.
@@ -789,8 +776,11 @@ Only the ordinary branch differs: it routes through
 second gate — the checked dispatch arm applies
 `securityFlowsTo replier→caller` before reaching either branch, which is the
 identical test `endpointReplyCrossCoreDispatchChecked` applies, so the two
-coincide under it (`replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed`). -/
-noncomputable def replyTransferOnCoreChecked (ctx : LabelingContext)
+coincide under it (`replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed`).
+
+This is the delivery alone; `replyTransferOnCoreChecked` runs it and then
+`doReplyTransfer`'s tail on the answered thread. -/
+noncomputable def replyDeliverOnCoreChecked (ctx : LabelingContext)
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
     (st : SystemState) (keepCurrent : Bool := false) :
@@ -807,6 +797,68 @@ noncomputable def replyTransferOnCoreChecked (ctx : LabelingContext)
             .ok ((), Architecture.stageDeliveredMessage st'' callerTid summary.capInfo)
         | .error e => .error e
     | (_, .error e) => .error e
+
+/-- WS-SX SX69.2: **seL4-MCS's `doReplyTransfer`, whole**: the reply's delivery
+(`replyDeliverOnCoreChecked`, the fault reply or the ordinary one), then the
+tail on the answered thread (`replyTimeoutTail`: it runs, re-faults to its
+timeout handler, or waits for its refill).  Whether the reply answers a timeout
+fault is read before the delivery clears the fault record.  A refused reply runs
+no tail. -/
+noncomputable def replyTransferOnCoreChecked (ctx : LabelingContext)
+    (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+    (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
+    (st : SystemState) (keepCurrent : Bool := false) :
+    Except KernelError (Unit × SystemState) :=
+  let answered := answersTimeoutFault st callerTid
+  match replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant executingCore st
+      keepCurrent with
+  | .ok ((), st') => .ok ((), replyTimeoutTail ctx executingCore st' callerTid answered)
+  | .error e => .error e
+
+/-- Over a thread the state holds, whether its reply answers a timeout fault
+reads its own record. -/
+theorem answersTimeoutFault_of_getTcb? {st : SystemState} {t : SeLe4n.ThreadId} {tcb : TCB}
+    (h : st.getTcb? t = some tcb) : answersTimeoutFault st t = !tcb.lendsOnTake := by
+  simp only [answersTimeoutFault, h]
+
+/-- The whole reply is its delivery with the tail applied to the delivered state. -/
+theorem replyTransferOnCoreChecked_eq (ctx : LabelingContext)
+    (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+    (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (c : CoreId)
+    (st : SystemState) (keep : Bool) :
+    replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+      (replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep).map
+        (fun x => ((), replyTimeoutTail ctx c x.2 callerTid (answersTimeoutFault st callerTid))) := by
+  unfold replyTransferOnCoreChecked
+  rcases replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep with
+    _ | ⟨⟨⟩, st'⟩ <;> rfl
+
+/-- A reply refuses exactly when its delivery does, with the delivery's error. -/
+theorem replyTransferOnCoreChecked_error_iff {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st : SystemState} {keep : Bool} {e : KernelError} :
+    replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .error e ↔
+      replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .error e := by
+  rw [replyTransferOnCoreChecked_eq]
+  rcases replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep with
+    _ | ⟨⟨⟩, st'⟩ <;> simp [Except.map]
+
+/-- A reply that succeeds delivered, and its state is the tail's over the
+delivered state. -/
+theorem replyTransferOnCoreChecked_ok_iff {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : CoreId}
+    {st st' : SystemState} {keep : Bool} :
+    replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok ((), st') ↔
+      ∃ s1, replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+        .ok ((), s1) ∧ st' = replyTimeoutTail ctx c s1 callerTid (answersTimeoutFault st callerTid) := by
+  rw [replyTransferOnCoreChecked_eq]
+  rcases replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep with
+    _ | ⟨⟨⟩, s1⟩
+  · simp [Except.map]
+  · simp only [Except.map, Except.ok.injEq, Prod.mk.injEq, true_and]
+    exact ⟨fun h => ⟨s1, rfl, h.symm⟩, fun ⟨_, h1, h2⟩ => by cases h1; exact h2.symm⟩
 
 /-- A fault reply that succeeds found its faulted thread waiting for the
 reply (`replyRecvCallerAwaitsReply`): it runs the reply leg. -/
@@ -828,12 +880,12 @@ theorem replyRecvCallerAwaitsReply_of_faultReplyOnCore_ok {replier faulted : SeL
 
 /-- A checked reply transfer that succeeds found its caller waiting for the
 reply (`replyRecvCallerAwaitsReply`), on both of its branches. -/
-theorem replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok {ctx : LabelingContext}
+theorem replyRecvCallerAwaitsReply_of_replyDeliverOnCoreChecked_ok {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st : SystemState} {x : Unit × SystemState}
-    {keep : Bool} (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok x) :
+    {keep : Bool} (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok x) :
     replyRecvCallerAwaitsReply st callerTid = true := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · cases hF : faultReplyOnCore replier callerTid mi regs c st keep with
     | mk s1 r =>
@@ -850,6 +902,19 @@ theorem replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok {ctx : Label
         · exact replyRecvCallerAwaitsReply_of_endpointReplyCrossCoreDispatch_ok hD
         · simp at hD
 
+/-- ...and so did the whole reply, whose tail runs only after the delivery. -/
+theorem replyRecvCallerAwaitsReply_of_replyTransferOnCoreChecked_ok {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {c : CoreId} {st : SystemState} {x : Unit × SystemState}
+    {keep : Bool} (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep = .ok x) :
+    replyRecvCallerAwaitsReply st callerTid = true := by
+  rw [replyTransferOnCoreChecked_eq] at h
+  revert h
+  rcases hD : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep with
+    _ | y
+  · simp [Except.map]
+  · intro _; exact replyRecvCallerAwaitsReply_of_replyDeliverOnCoreChecked_ok hD
+
 /-- **The checked reply transfer reads its words only through the fault
 decode**: two readings of the reply that agree on its label and its first
 eleven words (`Architecture.decodeFaultReply_congr`) make one transfer.  An
@@ -864,21 +929,21 @@ theorem replyTransferOnCoreChecked_congr_words (ctx : LabelingContext)
     replyTransferOnCoreChecked ctx replier callerTid mi₁ regs₁ msg grant c st keep =
       replyTransferOnCoreChecked ctx replier callerTid mi₂ regs₂ msg grant c st keep := by
   have h := fun f fc => Architecture.decodeFaultReply_congr f fc mi₁ mi₂ regs₁ regs₂ hl hw
-  unfold replyTransferOnCoreChecked faultReplyOnCore
+  unfold replyTransferOnCoreChecked replyDeliverOnCoreChecked faultReplyOnCore
   simp only [h]
 
 /-- WS-RR RR4.14: under the arm's own flow guard, checked and unchecked reply
 transfer coincide — on **both** branches.  This is what keeps
 `checkedDispatch_reply_eq_unchecked_when_allowed` a two-line proof after the
 fault branch was added. -/
-theorem replyTransferOnCoreChecked_eq_unchecked_of_flow_allowed (ctx : LabelingContext)
+theorem replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed (ctx : LabelingContext)
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
     (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (c : CoreId) (st : SystemState)
     (hAllow : securityFlowsTo (ctx.threadLabelOf replier) (ctx.threadLabelOf callerTid) = true)
     (keep : Bool := false) :
-    replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+    replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
       = replyTransferOnCore replier callerTid mi regs msg grant c st keep := by
-  unfold replyTransferOnCoreChecked replyTransferOnCore
+  unfold replyDeliverOnCoreChecked replyTransferOnCore
   rw [endpointReplyCrossCoreDispatchChecked_flow_allowed ctx replier callerTid msg c st hAllow keep]
 
 -- ============================================================================
@@ -1059,6 +1124,20 @@ noncomputable def replyTransferReplenishCores (replier callerTid : SeLe4n.Thread
   else
     endpointReplyDispatchReplenishCores replier callerTid msg executingCore st
 
+/-- WS-SX SX69.2: **the cores the reply's tail may write**, read on the state the
+delivery leaves — the delivery re-run, unchecked: the arm runs the tail only
+after its flow gate admitted the reply, where the checked delivery is the
+unchecked one (`replyDeliverOnCoreChecked_eq_unchecked_of_flow_allowed`).
+Whether the reply answers a timeout fault is read on the entry state, as the arm
+reads it. -/
+noncomputable def replyTransferTailCores (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
+    (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
+    (st : SystemState) (keep : Bool := false) : List CoreId :=
+  match replyTransferOnCore replier callerTid mi regs msg grant executingCore st keep with
+  | .ok ((), s1) =>
+      replyTimeoutTailCores executingCore s1 callerTid (answersTimeoutFault st callerTid)
+  | .error _ => []
+
 /-- **WS-RR RR8.12 Cut C3a**: the scheduler-domain footprint of the live `.reply`
 arm — `schedFootprintOfCores` of the seam's write set and of its replenish cores.
 On an unfaulted caller it is exactly the dispatch's footprint
@@ -1068,9 +1147,10 @@ plus, on an abandon, the faulted thread's home-core run-queue write lock.  Every
 core is derived, nothing is a parameter, and the branch is the seam's own
 predicate `threadHasPendingFault`. -/
 noncomputable def schedLockSet_replyTransferOnCore (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo)
-    (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (executingCore : CoreId)
-    (st : SystemState) : List (LockKey × Concurrency.AccessMode) :=
-  schedFootprintOfCores (replyTransferWriteSet replier callerTid mi regs msg executingCore st)
+    (regs : Array SeLe4n.RegValue) (msg : IpcMessage) (grant : Bool) (executingCore : CoreId)
+    (st : SystemState) (keep : Bool := false) : List (LockKey × Concurrency.AccessMode) :=
+  schedFootprintOfCores (replyTransferWriteSet replier callerTid mi regs msg executingCore st ++
+      replyTransferTailCores replier callerTid mi regs msg grant executingCore st keep)
     (replyTransferReplenishCores replier callerTid msg executingCore st)
 
 @[simp] theorem replyTransferWriteSet_of_no_fault (replier callerTid : SeLe4n.ThreadId)
@@ -1122,27 +1202,29 @@ theorem faultReplyWriteSet_eq_of_dispatch (replier faulted : SeLe4n.ThreadId)
 caller the arm's footprint **is** the dispatch's, segment for segment. -/
 theorem schedLockSet_replyTransferOnCore_covers_dispatch_of_no_fault
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (msg : IpcMessage) (executingCore : CoreId) (st : SystemState)
+    (msg : IpcMessage) (grant : Bool) (executingCore : CoreId) (st : SystemState) (keep : Bool)
     (hNoFault : threadHasPendingFault st callerTid = false) :
     ∀ p ∈ schedLockSet_endpointReplyOnCore replier callerTid msg executingCore st,
-      p ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg executingCore st := by
+      p ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg grant executingCore st
+        keep := by
   unfold schedLockSet_replyTransferOnCore schedLockSet_endpointReplyOnCore
   rw [replyTransferWriteSet_of_no_fault replier callerTid mi regs msg executingCore st hNoFault,
     replyTransferReplenishCores_of_no_fault replier callerTid msg executingCore st hNoFault]
-  exact fun _ h => h
+  exact schedFootprintOfCores_subset (fun _ h => List.mem_append_left _ h) (fun _ h => h)
 
 /-- **WS-RR RR8.12 Cut C3a (coverage, the fault branch)**: on a faulted caller the
 arm's footprint covers the dispatch's at the empty message — the message the fault
 branch hands it — member for member, and names besides whatever the outcome writes. -/
 theorem schedLockSet_replyTransferOnCore_covers_dispatch_of_fault
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (msg : IpcMessage) (executingCore : CoreId) (st st' : SystemState) (tcb : TCB)
+    (msg : IpcMessage) (grant : Bool) (executingCore : CoreId) (st st' : SystemState) (keep : Bool) (tcb : TCB)
     (tf : ThreadFault) (sgi : Option (CoreId × SgiKind))
     (hTcb : st.getTcb? callerTid = some tcb) (hFault : tcb.pendingFault = some tf)
     (hDisp : endpointReplyCrossCoreDispatch replier callerTid IpcMessage.empty executingCore st
       = (st', .ok sgi)) :
     ∀ p ∈ schedLockSet_endpointReplyOnCore replier callerTid IpcMessage.empty executingCore st,
-      p ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg executingCore st := by
+      p ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg grant executingCore st
+        keep := by
   have hHas : threadHasPendingFault st callerTid = true := by
     simp [threadHasPendingFault, hTcb, hFault]
   unfold schedLockSet_replyTransferOnCore schedLockSet_endpointReplyOnCore
@@ -1150,7 +1232,8 @@ theorem schedLockSet_replyTransferOnCore_covers_dispatch_of_fault
     replyTransferReplenishCores_of_fault replier callerTid msg executingCore st hHas,
     faultReplyWriteSet_eq_of_dispatch replier callerTid mi regs executingCore st st' tcb tf sgi
       hTcb hFault hDisp]
-  exact schedFootprintOfCores_subset (fun _ h => List.mem_append.mpr (Or.inl h)) (fun _ h => h)
+  exact schedFootprintOfCores_subset
+    (fun _ h => List.mem_append_left _ (List.mem_append.mpr (Or.inl h))) (fun _ h => h)
 
 /-- **WS-RR RR8.12 Cut C3a (the abandon)**: on a faulted caller whose reply decodes
 to an abandon, the footprint names the run-queue write lock of the core the faulted
@@ -1158,14 +1241,15 @@ thread is placed on at the dispatch's post-state (`faultAbandonCore`) — the co
 `faultAbandonOnCore` deschedules it on.  This is the member a footprint over the dispatch alone would have missed. -/
 theorem schedLockSet_replyTransferOnCore_contains_abandon_runQueue_write
     (replier callerTid : SeLe4n.ThreadId) (mi : MessageInfo) (regs : Array SeLe4n.RegValue)
-    (msg : IpcMessage) (executingCore : CoreId) (st st' : SystemState) (tcb : TCB)
+    (msg : IpcMessage) (grant : Bool) (executingCore : CoreId) (st st' : SystemState) (keep : Bool) (tcb : TCB)
     (tf : ThreadFault) (sgi : Option (CoreId × SgiKind))
     (hTcb : st.getTcb? callerTid = some tcb) (hFault : tcb.pendingFault = some tf)
     (hDisp : endpointReplyCrossCoreDispatch replier callerTid IpcMessage.empty executingCore st
       = (st', .ok sgi))
     (hAbandon : decodeFaultReply tf.fault tf.context mi regs = .abandon) :
     (LockKey.runQueue (faultAbandonCore st' callerTid), Concurrency.AccessMode.write)
-      ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg executingCore st := by
+      ∈ schedLockSet_replyTransferOnCore replier callerTid mi regs msg grant executingCore st
+        keep := by
   have hHas : threadHasPendingFault st callerTid = true := by
     simp [threadHasPendingFault, hTcb, hFault]
   refine (mem_schedFootprintOfCores_runQueue_iff _ _ _).mpr ?_

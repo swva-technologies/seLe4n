@@ -842,14 +842,14 @@ theorem endpointReplyCrossCoreDispatch_keep_currentOnCore {replier target t : Se
 current thread** (WS-SX SX36.2), where the answered caller is not that thread:
 the reply, its capability transfer and the caller's answer write no other
 current slot. -/
-theorem replyTransferOnCoreChecked_keep_currentOnCore {ctx : LabelingContext}
+theorem replyDeliverOnCoreChecked_keep_currentOnCore {ctx : LabelingContext}
     {replier callerTid t : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
     {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
     (hInv : st.objects.invExt)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st true = .ok ((), st'))
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st true = .ok ((), st'))
     (hCur : st.scheduler.currentOnCore c = some t) (hNe : callerTid ≠ t) :
     st'.scheduler.currentOnCore c = some t := by
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · split at h
     · rename_i st1 x hF
@@ -882,6 +882,20 @@ theorem replyTransferOnCoreChecked_keep_currentOnCore {ctx : LabelingContext}
       · cases h
     · cases h
 
+
+/-- **The whole `.reply` transition keeps core `c`'s current thread** where the
+answered caller is not that thread: the delivery, then the tail, which writes
+no current slot but the answered thread's. -/
+theorem replyTransferOnCoreChecked_keep_currentOnCore {ctx : LabelingContext}
+    {replier callerTid t : SeLe4n.ThreadId} {mi : MessageInfo} {regs : Array SeLe4n.RegValue}
+    {msg : IpcMessage} {grant : Bool} {c : CoreId} {st st' : SystemState}
+    (hInv : st.objects.invExt)
+    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st true = .ok ((), st'))
+    (hCur : st.scheduler.currentOnCore c = some t) (hNe : callerTid ≠ t) :
+    st'.scheduler.currentOnCore c = some t := by
+  obtain ⟨s1, hDel, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp h
+  exact replyTimeoutTail_currentOnCore_kept ctx c s1 callerTid _
+    (replyDeliverOnCoreChecked_keep_currentOnCore hInv hDel hCur hNe) hNe
 /-- The reply leg's answer to its caller links the run queues for any start:
 the ordinary staging and the restart are stages, the abandon a deschedule then
 an off-queue write. -/
@@ -937,7 +951,8 @@ theorem cancelReceiveBusyReply_runQueueEntryStage (ctx : LabelingContext) (e : C
     rcases replyRecvAnsweringThenR_stoppedState_cases ctx (replyRecvReceiveEndpoint ctx gate tid)
         decoded' tid e rid prev badge grant _ with h0 | ⟨st1, hR, h1⟩ | h2
     · rw [h0]; exact (RunQueueStage.refl _).entry
-    · rw [h1]; exact replyTransferOnCoreChecked_runQueueEntryStage E.objInv E.dequeued hR
+    · rw [h1]; exact replyTransferOnCoreChecked_runQueueEntryStage E.objInv E.refined E.dequeued
+        E.rings hR
     · rw [h2]
       exact replyRecvTransferThenStoppedState_runQueueEntryStage E.objInv E.refined
         E.dequeued E.queueHeads hCur hNI
@@ -978,10 +993,9 @@ theorem cancelReceiveBusyReply_faultFacts {ctx : LabelingContext} {e : CoreId}
       rw [hS]
     · exact ⟨E.queueHeads, hCur, E.rings⟩
     · obtain ⟨tcb0, hT0, hRun, -⟩ := E.dequeued.runnable hCur
-      refine ⟨(replyTransferOnCoreChecked_receiveLegFacts E.objInv E.queueHeads
-        (fun x hx => by rw [hT0] at hx; cases hx; exact hRun) hR).1, ?_,
-        replyTransferOnCoreChecked_preserves_waitRingsConsistent E.objInv E.refined
-          E.dequeued E.rings hR⟩
+      have hRg := replyTransferOnCoreChecked_preserves_waitRingsConsistent E.objInv E.refined
+        E.dequeued E.rings hR
+      refine ⟨hRg.queueHeadBlockedConsistent, ?_, hRg⟩
       -- The signal arm's reply keeps the executing core's current thread: the
       -- answered caller waits for its reply, so it is not that ready thread.
       have hNe : prev ≠ tid := by

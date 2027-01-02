@@ -56,7 +56,7 @@
     {
      "operation": "Yield",
      "scenario": "yield",
-     "ceiling": 11678,
+     "ceiling": 11481,
      "sel4": "Yield",
      "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: the charge of the caller's context (chargeSchedContext, its write back, hasSufficientBudget, the key hook) is 755 instructions, seL4's chargeBudget work, of which 164 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 10871 -> 11678 (+807)."
     },
@@ -97,7 +97,8 @@
     {
      "operation": "operation 3",
      "scenario": "caps-long-unwrap-call-take-partner-replies",
-     "ceiling": 18155
+     "ceiling": 18273,
+     "raised": "The reply now ends with seL4-MCS's doReplyTransfer timeout check on the answered thread (whether its context's head refill is ready, and whether it has a timeout handler to fault to), which every Reply pays; this round trip places no context, so the release-queue skip that pays for the check on the other replies saves nothing here."
     },
     {
      "operation": "operation 4",
@@ -156,7 +157,7 @@
     {
      "operation": "operation 18",
      "scenario": "held-take-reply-recv-installs-cap-bind-lender",
-     "ceiling": 13669,
+     "ceiling": 13461,
      "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 605 instructions of context work, the bind and donation writes seL4's schedContext_bindTCB makes; 164 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 13234 -> 13669 (+435)."
     },
     {
@@ -172,7 +173,7 @@
     {
      "operation": "operation 21",
      "scenario": "queued-sender-long-resume-partner",
-     "ceiling": 13410,
+     "ceiling": 13206,
      "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 969 instructions of context work, seL4's schedContext_resume checks (resumeContext, resumeSchedulable, contextHolderActive, hasSufficientBudget) and the key hook; 217 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 12451 -> 13410 (+959)."
     },
     {
@@ -266,7 +267,7 @@
     {
      "operation": "operation 41",
      "scenario": "caps-no-grant-send-yield",
-     "ceiling": 12570,
+     "ceiling": 12444,
      "raised": "Bound boot (v0.38.33): every thread the exerciser measures now holds a scheduling context, as seL4-MCS requires, where before it ran unbound. Here traced by function: 1,313 instructions of context work; this caller's context is sporadic and used up, so Yield also postpones it onto the release queue (seL4's postpone), which plain Yield's round-robin context never needs; 171 are a release-queue removal and re-placement run on a context that is on no release queue and needs no place (seL4 reads the thread's in-release-queue flag and skips both): 11020 -> 12570 (+1550)."
     },
     {
@@ -392,7 +393,7 @@
    ],
    "median": {
     "operation": "median of every round trip",
-    "ceiling": 13788
+    "ceiling": 13584
    }
   }
  }

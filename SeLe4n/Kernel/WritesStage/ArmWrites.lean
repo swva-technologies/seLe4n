@@ -207,7 +207,7 @@ theorem replyRecvCompletesSignalArm {ctx : LabelingContext} {tid prevCaller : Se
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
     (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
     (h : Kernel.replyRecvCompletesSignalArm ctx tid prevCaller label msg grant c st = .ok (u, st')) :
-    WritesStage P (maxExtraCaps + maxOverflowSlots) st st' := by
+    WritesStage P replyTransferWriteBound st st' := by
   unfold Kernel.replyRecvCompletesSignalArm at h
   split at h
   · cases h
@@ -422,7 +422,7 @@ theorem replyRecvCompletesSignalArmThen {ctx : LabelingContext}
     (hStage : ∀ s tid ci, WritesStage P maxOverflowSlots s (Architecture.stageDeliveredMessage s tid ci))
     (h : Kernel.replyRecvCompletesSignalArmThen ctx recvEp tid prevCaller label msg grant c st =
       .ok (u, st')) :
-    WritesStage P (maxExtraCaps + maxOverflowSlots) st st' := by
+    WritesStage P replyTransferWriteBound st st' := by
   unfold Kernel.replyRecvCompletesSignalArmThen at h
   split at h
   · cases h
@@ -449,7 +449,8 @@ theorem replyRecvAnsweringThen {ctx : LabelingContext}
   unfold Kernel.replyRecvAnsweringThen at h
   dsimp only at h
   split at h
-  · exact (replyRecvCompletesSignalArmThen hBadge hStage h).mono (by omega)
+  · exact (replyRecvCompletesSignalArmThen hBadge hStage h).mono
+      (by unfold replyTransferWriteBound; omega)
   · split at h
     · rename_i summary st1 hT
       cases h

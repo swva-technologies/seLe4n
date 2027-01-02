@@ -902,9 +902,8 @@ theorem releasePlace_mem_iff_of_ne (st : SystemState) (c : CoreId) (s : SeLe4n.S
       cases hf : st.releaseFreeFor c' s with
       | false => rw [releasePlace_of_not_free hf]; exact m
       | true =>
-        have hm : e ∈ ((st.scheduler.replenishQueueOnCore c').remove s).entries := by
-          obtain ⟨a, b⟩ := e
-          exact List.mem_filter.mpr ⟨m, by simpa using he⟩
+        have hm : e ∈ (st.releaseDropped c' s).entries :=
+          releaseDropped_mem_of_ne st c' s m he
         by_cases hs0 : s.val = 0
         · rw [releasePlace_replenishQueueOnCore_self_of_zero hf hs0]; exact hm
         rw [releasePlace_replenishQueueOnCore_self hf hs0]

@@ -371,18 +371,18 @@ theorem replyRecvAnswerCaller (answer : Option FaultReplyOutcome) (st : SystemSt
   · exact hStage _ _ _
   · writes_kept
 
-/-- **A checked reply transfers at most three capabilities and stages at most one
+/-- **A checked reply delivery transfers at most three capabilities and stages at most one
 message's overflow.** -/
-theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
+theorem replyDeliverOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
     {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
     {c : Concurrency.CoreId} {keep : Bool} {st st' : SystemState} {u : Unit}
     (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
     (hStage : ∀ s tid ci, WritesStage P IpcBufferRead.maxOverflowSlots s
       (Architecture.stageDeliveredMessage s tid ci))
-    (h : Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+    (h : Kernel.replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
       .ok (u, st')) :
     WritesStage P (maxExtraCaps + IpcBufferRead.maxOverflowSlots) st st' := by
-  unfold Kernel.replyTransferOnCoreChecked at h
+  unfold Kernel.replyDeliverOnCoreChecked at h
   split at h
   · split at h
     · cases h; writes_kept
@@ -395,6 +395,68 @@ theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : 
           ((replyTransferCaps hBadge hR).trans (hStage _ _ _))).mono (by simp)
       · cases h
     · cases h
+
+/-- The writes a checked reply may hand the HAL: its delivery's capability
+transfer and overflow slots, then one timeout fault delivery's (WS-SX SX69.2). -/
+def replyTransferWriteBound : Nat :=
+  (maxExtraCaps + IpcBufferRead.maxOverflowSlots) + (maxExtraCaps + IpcBufferRead.maxOverflowSlots)
+
+/-- WS-SX SX69.2: **the reply's timeout tail hands the HAL at most one fault
+delivery's writes**: the consumed count's restart and the answered thread's
+removal write none, the timeout Call at most its capability transfer's, the
+woken handler's frame its overflow slots, the record none. -/
+theorem replyTimeoutTail {ctx : LabelingContext} {c : Concurrency.CoreId} {st : SystemState}
+    {t : SeLe4n.ThreadId} {a : Bool}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P IpcBufferRead.maxOverflowSlots s
+      (Architecture.stageDeliveredMessage s tid ci)) :
+    WritesStage P (maxExtraCaps + IpcBufferRead.maxOverflowSlots) st
+      (Kernel.replyTimeoutTail ctx c st t a) := by
+  rcases replyTimeoutTail_shape ctx c st t a with h | ⟨scId, sc, f, fctx, -, -, h⟩ <;> rw [h]
+  · exact refl P _ _
+  have h0 : WritesStage P 0 st
+      (descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t) :=
+    of_ledger_eq
+      (by rw [LedgerKept.descheduleAtPlacement_physicalWrites]
+          unfold SystemState.updateSchedContext; ledger_pure)
+      (by rw [LedgerKept.descheduleAtPlacement_physicalWritesDrained]
+          unfold SystemState.updateSchedContext; ledger_pure)
+  generalize descheduleAtPlacement (st.updateSchedContext scId SchedContext.updateConsumed) t
+    = X at h0
+  rcases timeoutFaultDeliverOnCore_shape X t f fctx c with
+    hx | ⟨tgt, -, ⟨st', er, hc, hx⟩ | ⟨st', sm, sg, hc, hx⟩⟩ <;> rw [hx]
+  · exact h0.mono (by omega)
+  · have h1 := endpointCallWithCapsOnCore (P := P) (endpointId := tgt.endpoint) (caller := t)
+      (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) (st := X) hBadge
+    rw [hc] at h1
+    exact (h0.trans h1).mono (by omega)
+  · have h1 := endpointCallWithCapsOnCore (P := P) (endpointId := tgt.endpoint) (caller := t)
+      (payload := .fault f fctx tgt.cap.badge tgt.cap.canLinkReply) (c := c) (st := X) hBadge
+    rw [hc] at h1
+    have h2 : WritesStage P IpcBufferRead.maxOverflowSlots st'
+        (Architecture.stageWokenDelivery st' ((X.getEndpoint? tgt.endpoint).bind (·.recvHead))
+          sm.capInfo) := by
+      unfold Architecture.stageWokenDelivery
+      split
+      · exact hStage _ _ _
+      · exact refl P _ _
+    exact (((h0.trans h1).trans h2).trans
+      (of_ledger_eq (k := 0) (by unfold recordPendingFault; ledger_close)
+        (by unfold recordPendingFault; ledger_close))).mono (by omega)
+
+/-- **A checked reply hands the HAL its delivery's writes, then at most one
+timeout fault delivery's.** -/
+theorem replyTransferOnCoreChecked {ctx : LabelingContext} {replier callerTid : SeLe4n.ThreadId}
+    {mi : MessageInfo} {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool}
+    {c : Concurrency.CoreId} {keep : Bool} {st st' : SystemState} {u : Unit}
+    (hBadge : ∀ rtcb s i b, WritesStage P 1 s (Kernel.recordUnwrappedBadge s rtcb i b))
+    (hStage : ∀ s tid ci, WritesStage P IpcBufferRead.maxOverflowSlots s
+      (Architecture.stageDeliveredMessage s tid ci))
+    (h : Kernel.replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep =
+      .ok (u, st')) :
+    WritesStage P replyTransferWriteBound st st' := by
+  obtain ⟨s1, h1, rfl⟩ := replyTransferOnCoreChecked_ok_iff.mp (by cases u; exact h)
+  exact (replyDeliverOnCoreChecked hBadge hStage h1).trans (replyTimeoutTail hBadge hStage)
 
 end WritesStage
 

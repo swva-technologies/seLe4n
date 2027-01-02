@@ -198,9 +198,10 @@ noncomputable def schedLockSetForOperation (sid : OperationId) (ops : SyscallLoc
           ops.message.bind fun msg =>
             ops.replyMessageInfo.bind fun mi =>
               ops.replyRegisters.bind fun regs =>
-                LockSet.ofList?
-                  (schedLockSet_replyTransferOnCore ops.caller answered mi regs msg
-                    executingCore st)
+                ops.replyGrant.bind fun grant =>
+                  LockSet.ofList?
+                    (schedLockSet_replyTransferOnCore ops.caller answered mi regs msg grant
+                      executingCore st)
   | .replyRecv =>
       ops.targetObject.bind fun epId =>
         ops.targetReply.bind fun rid =>
@@ -471,13 +472,15 @@ theorem schedLockSetForOperation_reply_isSome_iff
     (ops : SyscallLockOperands) (executingCore : CoreId) (st : SystemState) :
     (schedLockSetForOperation .reply ops executingCore st).isSome
       ↔ (∃ rid, ops.targetReply = some rid ∧ (replyAnsweredCaller? st rid).isSome) ∧
-        ops.message.isSome ∧ ops.replyMessageInfo.isSome ∧ ops.replyRegisters.isSome := by
+        ops.message.isSome ∧ ops.replyMessageInfo.isSome ∧ ops.replyRegisters.isSome ∧
+        ops.replyGrant.isSome := by
   unfold schedLockSetForOperation
   cases hR : ops.targetReply with
   | none => simp
   | some rid =>
       cases hA : replyAnsweredCaller? st rid <;>
         cases ops.message <;> cases ops.replyMessageInfo <;> cases ops.replyRegisters <;>
+          cases ops.replyGrant <;>
           simp [hA, LockSet.ofList?, schedLockSet_replyTransferOnCore,
             schedFootprintOfCores_keys_nodup]
 

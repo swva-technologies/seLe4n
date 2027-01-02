@@ -1879,12 +1879,11 @@ theorem endpointReplyCrossCoreDispatchChecked_preserves_waitRingsConsistent
 
 /-- WS-WQ WQ3.3: the fault reply keeps the rings: the reply chain, then the
 decoded outcome (`NtfnFrame.ofAnswerCaller`). -/
-theorem faultReplyOnCore_preserves_waitRingsConsistent (replier faulted : SeLe4n.ThreadId)
+theorem faultReplyOnCore_preserves_waitRingsConsistent_of (replier faulted : SeLe4n.ThreadId)
     (mi : MessageInfo) (regs : Array SeLe4n.RegValue) (c : Concurrency.CoreId) (st : SystemState)
-    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hD : st.currentDequeuedUnique)
+    (hInv : st.objects.invExt) (hRf : st.runQueueRefined) (hBlk : blockedCurrentNowhere st)
     (hC : waitRingsConsistent st) (keep : Bool := false) :
     waitRingsConsistent (faultReplyOnCore replier faulted mi regs c st keep).1 := by
-  have hBlk := blockedCurrentNowhere_of_currentDequeuedUnique hD
   have hR1 := endpointReplyCrossCoreDispatch_preserves_waitRingsConsistent replier faulted
     IpcMessage.empty c st hInv hRf hBlk hC keep
   have hE := endpointReplyCrossCoreDispatch_runQueueStage replier faulted IpcMessage.empty c st
@@ -1902,26 +1901,24 @@ theorem faultReplyOnCore_preserves_waitRingsConsistent (replier faulted : SeLe4n
     rw [hR] at hR1 hI1 hRf1
     exact ((NtfnFrame.ofAnswerCaller (some _) stR faulted 0 hI1 hRf1).parts hR1)
 
-/-- WS-WQ WQ3.3: **the checked reply transfer keeps the rings**, on both of its
-branches: the fault reply, or the reply dispatch, the capability transfer and
-the staged frame. -/
-theorem replyTransferOnCoreChecked_preserves_waitRingsConsistent {ctx : LabelingContext}
+/-- The reply leg keeps the rings, read off the one fact of
+`currentDequeuedUnique` it needs: a blocked thread is current nowhere. -/
+theorem replyDeliverOnCoreChecked_preserves_waitRingsConsistent_of {ctx : LabelingContext}
     {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
     {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
     {st st' : SystemState} {keep : Bool} (hInv : st.objects.invExt) (hRf : st.runQueueRefined)
-    (hD : st.currentDequeuedUnique) (hC : waitRingsConsistent st)
-    (h : replyTransferOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+    (hBlk : blockedCurrentNowhere st) (hC : waitRingsConsistent st)
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
       = .ok ((), st')) :
     waitRingsConsistent st' := by
-  have hBlk := blockedCurrentNowhere_of_currentDequeuedUnique hD
-  have hF := faultReplyOnCore_preserves_waitRingsConsistent replier callerTid mi regs c st hInv hRf
-    hD hC keep
+  have hF := faultReplyOnCore_preserves_waitRingsConsistent_of replier callerTid mi regs c st hInv
+    hRf hBlk hC keep
   have hE := endpointReplyCrossCoreDispatchChecked_preserves_waitRingsConsistent ctx replier
     callerTid msg c st hInv hRf hBlk hC keep
   have hES := endpointReplyCrossCoreDispatchChecked_runQueueStage ctx replier callerTid msg c st
     hBlk keep
   obtain ⟨hI1, hRf1⟩ := hES.1.links hInv hRf
-  unfold replyTransferOnCoreChecked at h
+  unfold replyDeliverOnCoreChecked at h
   split at h
   · cases hr : faultReplyOnCore replier callerTid mi regs c st keep with
     | mk s res =>
@@ -1947,6 +1944,20 @@ theorem replyTransferOnCoreChecked_preserves_waitRingsConsistent {ctx : Labeling
           obtain ⟨hI2, hRf2⟩ := S2.1.links hI1 hRf1
           exact ((F2.trans (NtfnFrame.ofAnswerCaller none sX callerTid summary.capInfo hI2
             hRf2)).parts hE)
+
+/-- WS-WQ WQ3.3: **the checked reply transfer keeps the rings**, on both of its
+branches: the fault reply, or the reply dispatch, the capability transfer and
+the staged frame. -/
+theorem replyDeliverOnCoreChecked_preserves_waitRingsConsistent {ctx : LabelingContext}
+    {replier callerTid : SeLe4n.ThreadId} {mi : MessageInfo}
+    {regs : Array SeLe4n.RegValue} {msg : IpcMessage} {grant : Bool} {c : Concurrency.CoreId}
+    {st st' : SystemState} {keep : Bool} (hInv : st.objects.invExt) (hRf : st.runQueueRefined)
+    (hD : st.currentDequeuedUnique) (hC : waitRingsConsistent st)
+    (h : replyDeliverOnCoreChecked ctx replier callerTid mi regs msg grant c st keep
+      = .ok ((), st')) :
+    waitRingsConsistent st' :=
+  replyDeliverOnCoreChecked_preserves_waitRingsConsistent_of hInv hRf
+    (blockedCurrentNowhere_of_currentDequeuedUnique hD) hC h
 
 /-- WS-WQ WQ3.3: the nothing-received tail keeps the rings: the returned
 context's holder descheduled where it is placed, or kept current. -/

@@ -169,15 +169,15 @@ theorem replenishOnCore_replenishQueueOnCore_self {st : SystemState} {c : CoreId
     {scId : SchedContextId} (hf : st.releaseFreeFor c scId = true) (hs0 : scId.val ≠ 0) :
     (replenishOnCore st c scId).scheduler.replenishQueueOnCore c
       = match st.releaseKeyOf scId with
-        | some t => ((st.scheduler.replenishQueueOnCore c).remove scId).insert scId t
-        | none => (st.scheduler.replenishQueueOnCore c).remove scId :=
+        | some t => (st.releaseDropped c scId).insert scId t
+        | none => st.releaseDropped c scId :=
   SystemState.releasePlace_replenishQueueOnCore_self hf hs0
 
 /-- ...and the reserved id `0`, never queued, is only dropped. -/
 theorem replenishOnCore_replenishQueueOnCore_self_of_zero {st : SystemState} {c : CoreId}
     {scId : SchedContextId} (hf : st.releaseFreeFor c scId = true) (hs0 : scId.val = 0) :
     (replenishOnCore st c scId).scheduler.replenishQueueOnCore c
-      = (st.scheduler.replenishQueueOnCore c).remove scId :=
+      = st.releaseDropped c scId :=
   SystemState.releasePlace_replenishQueueOnCore_self_of_zero hf hs0
 
 /-- ...and on a core not free for it, nothing is written. -/
@@ -262,13 +262,14 @@ theorem replenishOnCore_preserves_replenishQueueValidOnCore (st : SystemState)
   unfold replenishQueueValidOnCore
   by_cases hs0 : scId.val = 0
   · rw [replenishOnCore_replenishQueueOnCore_self_of_zero hf hs0]
-    exact ⟨remove_preserves_sorted hValid.1, remove_sizeConsistent⟩
+    exact ⟨st.releaseDropped_sorted c scId hValid.1, st.releaseDropped_sizeConsistent c scId hValid.2⟩
   rw [replenishOnCore_replenishQueueOnCore_self hf hs0]
   cases st.releaseKeyOf scId with
   | some t =>
-    exact ⟨insert_preserves_sorted (remove_preserves_sorted hValid.1),
-      insert_sizeConsistent remove_sizeConsistent⟩
-  | none => exact ⟨remove_preserves_sorted hValid.1, remove_sizeConsistent⟩
+    exact ⟨insert_preserves_sorted (st.releaseDropped_sorted c scId hValid.1),
+      insert_sizeConsistent (st.releaseDropped_sizeConsistent c scId hValid.2)⟩
+  | none =>
+    exact ⟨st.releaseDropped_sorted c scId hValid.1, st.releaseDropped_sizeConsistent c scId hValid.2⟩
 
 /-- WS-SM SM5.H.3: scheduling on core `c` preserves a *different* core `c'`'s
 replenish-queue validity (its queue at most loses the context's entry). -/
@@ -317,15 +318,15 @@ theorem replenishOnCore_preserves_replenishmentPipelineOrderOnCore (st : SystemS
   | true =>
   by_cases hs0 : scId.val = 0
   · rw [replenishOnCore_replenishQueueOnCore_self_of_zero hf hs0] at hMem
-    exact hPipeline pair (mem_remove_entries hMem).1
+    exact hPipeline pair (st.releaseDropped_entries_subset c scId hMem)
   rw [replenishOnCore_replenishQueueOnCore_self hf hs0] at hMem
   cases hk : st.releaseKeyOf scId with
   | some t =>
     rw [hk] at hMem
     rcases (mem_insertSorted_iff _ scId t pair).mp hMem with hEq | hOld
     · rw [hEq]; exact hFuture t hk
-    · exact hPipeline pair (mem_remove_entries hOld).1
-  | none => rw [hk] at hMem; exact hPipeline pair (mem_remove_entries hMem).1
+    · exact hPipeline pair (st.releaseDropped_entries_subset c scId hOld)
+  | none => rw [hk] at hMem; exact hPipeline pair (st.releaseDropped_entries_subset c scId hMem)
 
 /-- WS-SM SM5.H.6: scheduling on core `c` preserves a *different* core `c'`'s
 pipeline order (its queue at most loses an entry; the timer is untouched). -/
